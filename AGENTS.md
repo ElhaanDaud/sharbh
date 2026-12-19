@@ -4,7 +4,7 @@
 
 * Analyze competing ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools. Build first-party pure-Rust replacements inside Sharbh. Do not wrap competing tools as the primary runtime.
 * Study public specifications, wire protocols, observable UX, benchmarks, and open-source designs. Build lower idle-RSS, lower-latency, memory-safe Rust equivalents.
-* **Clean-room license boundary:** Keep Sharbh core code under `MIT OR Apache-2.0`.
+* **Clean-room license boundary:** Keep Sharbh core code under `MIT` (`LICENSE`).
 * **Cargo license allowlist:** Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for specification documents and external model weights with attribution.
 * **Excluded licenses:** Do not copy source code, prompts, templates, or verbatim schemas from incompatible repos. This includes proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), `BSD-4-Clause`, and all-rights-reserved repos. It also excludes source-available licenses (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`). This rule applies to `mycelium/`, `trinity/`, and `yantra/` until their licenses change.
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
@@ -15,21 +15,22 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 
 * **`Supersede` (Build First-Party in Rust):** Build a native Rust replacement for each differentiating ADE surface and agent workflow. Examples include terminals, multiplexers, editors, orchestrators, worktree DAGs, memory systems, sidecar critique, diff review, voice UX, local model routers, collaboration UIs, and STE-100 linters.
 * **`Foundation` (Reuse Permissive OSS, CNCF, Open Formats, and Protocols):** Reuse commodity building blocks that do not differentiate the product. Examples include permissive crates: `tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `duckdb`, `llguidance`, `mistral.rs`, `harper-core`, and optional `z3`/`z3-sys`. Examples also include Git formats, OCI, Kubernetes/CNCF, and open specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
-  * Wrap every `Foundation` crate behind a first-party Sharbh trait. If an existing crate lacks required features, fork permissive allowlisted code with attribution or build a new clean-room pure-Rust library crate. Document trade-offs, fork paths, and future enhancements in `design/adr/`.
+  * Wrap every `Foundation` crate behind a first-party Sharbh trait. If an existing crate lacks required features, fork permissive allowlisted code with attribution or build a new clean-room pure-Rust library crate. Document trade-offs, fork paths, and future enhancements in `adr/`.
 * **`Interop` (Optional External Targets Only):** Invoke external ecosystems that Sharbh does not replace. Examples include Xcode, Unity, Godot, Figma, Postgres/Dolt/Neon, `git` CLI (`GPL-2.0`), Lean 4, Verus, Kani, and remote K8s cluster runners. Also allow optional BYO-subscription `ACP` escape hatches. Do not use `Interop` targets as the primary runtime.
 * **`Disqualified`:** Exclude tools with incompatible licenses, compromised supply chains, or archived status.
 
 ## 3. Design and Dossier Conventions (`design/`)
 
-* **Single-word naming:** Prefer single-word names for files, directories, modules, and identifiers when one word stays clear. Keep standard ecosystem names (`README.md`, `AGENTS.md`, `LICENSE`, `Cargo.toml`, `SKILL.md`) and upstream tool slugs (`design/<tool-slug>/README.md`).
+* **Single-word naming:** Prefer single-word names for files, directories, modules, and identifiers when one word stays clear. Keep standard ecosystem and OSS names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`).
 * Store generated design Markdown files inside `design/`:
   * Landscape matrix: `design/landscape.md`
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
   * Per-tool dossiers: `design/<tool-slug>/README.md`
-  * Architecture Decision Records: `design/adr/README.md`
+  * Architecture Decision Records: `adr/README.md`
   * Iconography standard: `design/ICONOGRAPHY.md`
   * Feature matrix and specs: `features/README.md` and `features/matrix.md`
   * Master index: `design/INDEX.md`
+  * Packaging scripts: `scripts/README.md`
 * Use `## How Sharbh Surpasses or Uses This` in every per-tool dossier. Do not use `## Sharbh Integration Strategy`. Document these three subsections:
   1. What makes the tool effective today.
   2. How Sharbh outperforms or replaces it in pure Rust (or why Sharbh uses it as `Foundation` or `Interop`).
@@ -53,8 +54,12 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 
 * Use the native `ask_question` tool for clarifying, alignment, and handoff questions. Prefix Option 0 with `(Recommended)`.
 
-## 6. Git Commit and Push Rules
+## 6. Versioning, Git Commit, and Push Rules
 
+* Follow SemVer (`MAJOR.MINOR.BUGFIX`) from `0.0.1` in `VERSION`.
+* Bump `MAJOR` for incompatible changes, `MINOR` for compatible features, and `BUGFIX` for compatible fixes or docs.
+* Sign release tags (`vMAJOR.MINOR.BUGFIX`) with SSH per `tag.gpgsign=true`.
 * Make small atomic commits. Group each commit around one logical change.
-* Follow `~/.gitconfig` strictly (`user.name`, `user.email`, `gpg.format=ssh`, `commit.gpgsign=true`, `pull.rebase=true`). Do not pass `--no-gpg-sign`.
+* Use repo-local email `sarvex.jatasra@gmail.com` for Sharbh commits, disclosures, and community docs.
+* Keep `user.name`, `gpg.format=ssh`, `commit.gpgsign=true`, and `pull.rebase=true` from `~/.gitconfig`. Do not pass `--no-gpg-sign`.
 * Push verified commits periodically to `origin/main` after checks pass. Do not force-push `main`.
