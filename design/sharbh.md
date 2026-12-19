@@ -21,6 +21,7 @@
 | `/egm-draft` Specs + 7-Goldfish Review | 9 spec writers + 7 cold auditors across `specs/` | Complete | Published 9 normative Rust crate specs in [specs/README.md](../specs/README.md) and reconciled all deduplicated `P0`/`P1` findings. |
 | Internet ADE Wishlist Swarm | 8 vertical research scouts + matrix/spec fold-in | Complete | Gathered `84` sourced demands and `12` anti-features in [wishlist.md](../features/wishlist.md); folded `W-01`–`W-14` and `U-01`–`U-12`. |
 | Master Architecture `/egm-review` | 8 Wave-1 + 2 Wave-2 cold auditors + cross-spec reconciliation | Complete | Approved [architecture.md](./architecture.md); zero remaining Blockers/Majors across DAG, `srx-onnx`, `CheckpointPhase`, Edition 2024 `unsafe` wall, risks, and wishlist tags. |
+| AppSec & CNAPP `/egm-brainstorm` | 7 Goldfish lenses + 16 new dossiers + `CodeRabbit` refresh | Complete | Cataloged `SonarQube`, `Wiz`, and 14 peers (`363` total); folded shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, and `SARIF` rules. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -53,14 +54,14 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **347** dossiers (7 manual source-level audits and 340 track dossiers) in [INDEX.md](./INDEX.md):
+Across **363** dossiers (7 manual source-level audits and 356 track dossiers) in [INDEX.md](./INDEX.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
-| **`Supersede`** | 109 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
-| **`Foundation`** | 57 | Reuse permissive Rust crates (including optional `z3`/`z3-sys` and `harper-core`) and open specs. |
-| **`Interop`** | 137 | Invoke optional external targets (`git` CLI, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, cluster runners, `ACP` escape hatches). |
-| **`Disqualified`** | 44 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
+| **`Supersede`** | 114 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
+| **`Foundation`** | 59 | Reuse permissive Rust crates (including optional `z3`/`z3-sys`, `harper-core`, `rustsec`, and OSV 1.x schema) and open specs. |
+| **`Interop`** | 145 | Invoke optional external targets (`git` CLI, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, `Wiz`, `SonarQube`, `Trivy`, `Opengrep`, `Gitleaks`, `Checkov`, `Falco`, cluster runners, `ACP` escape hatches). |
+| **`Disqualified`** | 45 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
 
 ### Evidence from 3 Checked-Out Workspace Repositories
 

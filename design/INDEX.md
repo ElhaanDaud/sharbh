@@ -4,8 +4,8 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 347 (7 manual source-level audits + 340 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 109 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
+* **Total Tool Dossiers:** 363 (7 manual source-level audits + 356 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 114 | `Foundation`: 59 | `Interop`: 145 | `Disqualified`: 45
 
 ---
 
@@ -205,7 +205,7 @@
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | ast-grep-core | [ast-grep-core](./ast-grep-core/README.md) | Open-source, **MIT** (`0.51.x` workspace) | **Foundation** |
-| CodeRabbit | [coderabbit](./coderabbit/README.md) | **Proprietary** SaaS/CLI/ext. *(config templates MIT)* | **Supersede** |
+| CodeRabbit | [coderabbit](./coderabbit/README.md) | **Proprietary** SaaS/CLI/IDE/MCP *(config templates MIT)* | **Supersede** |
 | PR-Agent / Qodo | [pr-agent-qodo](./pr-agent-qodo/README.md) | Community **MIT** *(history: Apache->AGPL->MIT)*; Qodo **Proprietary** | **Supersede** |
 | Shellphish Artiphishell | [artiphishell](./artiphishell/README.md) | Open-source, **MIT** | **Supersede** |
 | Visa VVAH | [visa-vvah](./visa-vvah/README.md) | Open-source, **Apache-2.0** | **Interop** |
@@ -220,6 +220,22 @@
 | CAI | [cai](./cai/README.md) | Split research / commercial | **Disqualified** |
 | Big Sleep / XBOW | [big-sleep-xbow](./big-sleep-xbow/README.md) | **Proprietary** | **Disqualified** |
 | Greptile / Cursor BugBot / Sourcery / Cubic / Ellipsis / Bito | [closed-pr-review-bots](./closed-pr-review-bots/README.md) | **Proprietary** SaaS | **Supersede** |
+| SonarQube | [sonarqube](./sonarqube/README.md) | Community **`LGPL-3.0`**; Dev/Ent/DC **`Proprietary`** | **Supersede** |
+| Corgea | [corgea](./corgea/README.md) | **Proprietary** SaaS + CLI + MCP | **Supersede** |
+| Aikido Security | [aikido-security](./aikido-security/README.md) | **Proprietary** SaaS + CLI + IDE + MCP | **Supersede** |
+| Socket (`socket.dev`) | [socket-dev](./socket-dev/README.md) | **Proprietary** SaaS + Firewall + MCP (`socket-cli` **MIT**) | **Supersede** |
+| Endor Labs | [endor-labs](./endor-labs/README.md) | **Proprietary** SaaS + `endorctl` + AURI MCP | **Supersede** |
+| RustSec / `cargo-audit` | [rustsec-cargo-audit](./rustsec-cargo-audit/README.md) | **`Apache-2.0 OR MIT`** (`advisory-db`: `CC0-1.0` + `CC-BY-4.0`) | **Foundation** |
+| OSV-Scanner / OSV 1.x | [osv-scanner](./osv-scanner/README.md) | **`Apache-2.0`** (data: `CC0-1.0`/`CC-BY-4.0`) | **Foundation** |
+| Wiz | [wiz](./wiz/README.md) | **Proprietary** SaaS *(Google Cloud acq. Mar 11, 2026)* | **Interop** |
+| Opengrep | [opengrep](./opengrep/README.md) | **`LGPL-2.1`** *(excludes `Semgrep Rules License v1.0`)* | **Interop** |
+| Trivy | [trivy](./trivy/README.md) | **`Apache-2.0`** *(separate DB terms)* | **Interop** |
+| Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
+| Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
+| Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
+| Falco | [falco](./falco/README.md) | **`Apache-2.0`** (CNCF Graduated) | **Interop** |
+| Enterprise AppSec & CNAPP | [enterprise-appsec-cnapp](./enterprise-appsec-cnapp/README.md) | **Proprietary** commercial suites | **Interop** |
+| TruffleHog | [trufflehog](./trufflehog/README.md) | **`AGPL-3.0`** *(pre-v3 `GPL-2.0`; Ent. commercial)* | **Disqualified** |
 
 ### 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 

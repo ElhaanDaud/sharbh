@@ -16,7 +16,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" />
   <img alt="Phase Full Vision Induction" src="https://img.shields.io/badge/Phase-Full_Vision_Induction-2563EB?style=flat-square" />
   <img alt="Standard ASD-STE100 Issue 9" src="https://img.shields.io/badge/Docs-ASD--STE100_Issue_9-475569?style=flat-square" />
-  <img alt="347 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-347-D97706?style=flat-square" />
+  <img alt="363 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-363-D97706?style=flat-square" />
   <img alt="63 Verified arXiv Papers" src="https://img.shields.io/badge/arXiv-63_Verified_Papers-B91C1C?style=flat-square&logo=arxiv&logoColor=white" />
 </p>
 
@@ -37,7 +37,7 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction and `/egm-draft`:** This repository holds 347 tool dossiers, 15 feature docs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
+> **Full Vision Induction and `/egm-draft`:** This repository holds 363 tool dossiers, 15 feature docs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
 
 Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex, multi-agent software factories inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
 
@@ -160,14 +160,14 @@ Key storage and security invariants:
 
 ## 16-Track Verdict Ledger
 
-Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **347** cataloged dossiers:
+Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **363** cataloged dossiers:
 
 | Verdict | Count | Share | Role in Sharbh |
 | :--- | ---: | ---: | :--- |
-| **`Supersede`** | 109 | 31.4% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
-| **`Foundation`** | 57 | 16.4% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
-| **`Interop`** | 137 | 39.5% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
-| **`Disqualified`** | 44 | 12.7% | Do not bundle or link due to license, security, or archive status. |
+| **`Supersede`** | 114 | 31.4% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
+| **`Foundation`** | 59 | 16.3% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
+| **`Interop`** | 145 | 39.9% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
+| **`Disqualified`** | 45 | 12.4% | Do not bundle or link due to license, security, or archive status. |
 
 <details>
 <summary><b>Inspect the 3 Checked-Out Workspace Audits and Key Additions</b></summary>
@@ -192,7 +192,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **347** catalog
 | [design/architecture.md](./design/architecture.md) | Finalized `/egm-draft` master design document with CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs plus [wishlist.md](./features/wishlist.md) (internet ADE demands and gap analysis). |
-| [design/INDEX.md](./design/INDEX.md) | Master index of all 347 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
+| [design/INDEX.md](./design/INDEX.md) | Master index of all 363 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
 | [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
 | [adr/README.md](./adr/README.md) | Seven accepted Architecture Decision Records locking foundation crates and exit triggers. |
