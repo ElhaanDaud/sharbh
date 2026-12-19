@@ -1,0 +1,36 @@
+# Contributing to Sharbh
+
+Thank you for your interest in Sharbh. Contact the lead maintainer at `sarvex.jatasra@gmail.com` with questions.
+
+## Before You Start
+
+Read these files first:
+
+* [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.
+* [README.md](./README.md) for full architecture context and frozen ADR decisions.
+* [design/INDEX.md](./design/INDEX.md) for all 349 cataloged dossiers.
+* [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.
+
+## Contribution Workflow
+
+1. Fork the repository and create a branch from `main`.
+2. Group each commit around one logical change.
+3. Sign every commit with SSH or GPG and include a `Signed-off-by:` DCO line.
+4. Follow ASD-STE100 Issue 9 rules in all docs, ADRs, specs, UI labels, and error text.
+5. Open a pull request using the template in `.github/PULL_REQUEST_TEMPLATE.md`.
+
+## Mandatory Standards
+
+* **Clean-room license boundary:** Core code uses `MIT` (`LICENSE`). Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`.
+* **Excluded code:** Do not copy source code, prompts, templates, or schemas from proprietary, copyleft, source-available, `BSD-4-Clause`, or all-rights-reserved repositories.
+* **No copyrighted ASD dictionary files:** Do not commit or bundle official ASD-STE100 dictionary files or specification text.
+* **Single-word filenames:** Prefer single-word filenames for new authored files when one word stays clear.
+* **Diagrams:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
+* **arXiv links:** Write every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/<id>`. Do not commit third-party PDF files.
+* **Versioning:** Follow SemVer (`MAJOR.MINOR.BUGFIX`) in [VERSION](./VERSION). Record every user-visible change in [CHANGELOG.md](./CHANGELOG.md).
+
+## Licensing of Contributions
+
+Contributions enter Sharbh under `MIT`. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
+
+For security issues, follow [SECURITY.md](./SECURITY.md) instead of opening a public pull request.

@@ -1,0 +1,13 @@
+Sharbh
+Copyright 2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>
+
+This product is licensed under the MIT License (LICENSE).
+
+Third-party dependency allowlist:
+Core Rust crates must use one of: MIT, Apache-2.0, BSD-2-Clause,
+BSD-3-Clause, ISC, Unlicense, CC0-1.0, or Apache-2.0 WITH LLVM-exception.
+Specification documents and externally downloaded model weights may use
+CC-BY-4.0 with attribution.
+
+No copyrighted ASD-STE100 Issue 9 specification text or official ASD
+dictionary files are bundled or redistributed with this repository.
