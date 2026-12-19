@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -19,6 +19,7 @@
 | Wave-1 Authoring Swarm | 9 parallel writers | Complete | Wrote 326 dossiers, matrix updates, index, and initial brief. |
 | Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, 4 editors, and `opentunnel` (347 total). |
 | `/egm-draft` Specs + 7-Goldfish Review | 9 spec writers + 7 cold auditors across `specs/` | Complete | Published 9 normative Rust crate specs in [specs/README.md](../specs/README.md) and reconciled all deduplicated `P0`/`P1` findings. |
+| Internet ADE Wishlist Swarm | 8 vertical research scouts + matrix/spec fold-in | Complete | Gathered `84` sourced demands and `12` anti-features in [wishlist.md](../features/wishlist.md); folded `W-01`–`W-14` and `U-01`–`U-12`. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -26,7 +27,7 @@ Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final 
 
 ## Overview
 
-Sharbh is a modular, local-first, pure-Rust ADE (`MIT OR Apache-2.0` core). It covers 16 research tracks:
+Sharbh is a modular, local-first, pure-Rust ADE (`MIT` core). It covers 16 research tracks:
 
 1. Agentic terminals, multiplexers, and persistent session daemons
 2. Multi-agent orchestrators and worktree control planes
@@ -49,7 +50,7 @@ Sharbh is a modular, local-first, pure-Rust ADE (`MIT OR Apache-2.0` core). It c
 
 Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public specs, wire protocols, and observable UX. It builds lower idle-RSS, lower-latency, memory-safe pure-Rust replacements. It does not wrap competitors as its primary runtime. Sharbh follows the principle of sensible defaults with zero-config startup, fail-closed security, and progressive disclosure (see [defaults.md](../features/defaults.md)).
 
-Core code stays `MIT OR Apache-2.0`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
+Core code stays `MIT`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
 Across **347** dossiers (7 manual source-level audits and 340 track dossiers) in [INDEX.md](./INDEX.md):
 
@@ -68,10 +69,10 @@ Across **347** dossiers (7 manual source-level audits and 340 track dossiers) in
 | `rscode` (`1.151.0.4`) | **Apache-2.0** (VS Code `MIT` notice) | `Supersede` | **RSCode is not an ADE.** It removed AI chat, agents, MCP, Copilot, and remote/SSH. Proves Rust GPU speed on M1 Max (`234 MiB` vs `741 MiB`, ready `1.79 s` vs `11.99 s`). Defects: `VSCODE_SRC` debt, `81 MiB` Bun exthost, no Rust Git/LSP, `Vec<String>` 20 MB cutoff, non-persistent PTYs. |
 | `orca` (`1.4.214`) | **MIT** (`orca-cloud` private) | `Supersede` | CoW worktrees (`clonefile`/`FICLONE`), `prepareHandover` 4 MiB PTY swap, `CMD_FENCED_WRITE`, lockless socket claim, Run/Task/Dispatch/Gate states, `orca-sidecar` 50 ms watcher, `OSC 7501`, hybrid skill stubs, E2EE v2 QR. Defects: Electron `45.6.1`, 34k TS files, 32 npm patches, split JS-VT/Rust-PTY IPC, no local merge queue, default Full Access, fail-open hooks, `0600` secret files. |
 
-### The `anomalyco` Open-Source Ecosystem (22 Projects)
+### The `anomalyco` Open-Source Ecosystem (23 Projects)
 
 * **`Foundation` (5):** `rune` (MIT UI ADR), `opencode-ai` (MIT, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`). Also `psychoscript` (MIT PTC), `models.dev` (MIT catalog), and `tear` (MIT DST).
-* **`Supersede` (7):** `opencode`, `opencode-desktop` (76 crates on `rune`; reject no-tests rule), and `opencode-mobile` (verify SPDX; replace HTTP/SSE with `iroh`). Also `opencode-pty` (MSRV `1.90`, reference only), `opentui` (MIT), `hex` (MIT dictation), and `wrath` (`Apache-2.0` plugin hub).
+* **`Supersede` (8):** `opencode`, `opencode-desktop` (76 crates on `rune`), and `opencode-mobile` (replace HTTP/SSE with `iroh`). Also `opencode-pty`, `opentui`, `hex`, `wrath` (`Apache-2.0`), and `opentunnel` (`MIT` blind-TLS fallback).
 * **`Interop` (9):** `browse`, `blood`, `darkline`, `isocast`, `fiend` *(hold pending license verification)*, `baku` (`GPL-3.0-or-later`, CLI/MCP only), `strobe`, `sst`, `openauth`.
 * **`Disqualified` (1):** `nightmail` (email app, outside ADE scope).
 
@@ -222,7 +223,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 ## Goals vs. Non-Goals
 
 ### Full-Vision Goals
-* One pure-Rust `MIT OR Apache-2.0` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and 8 lazy workers.
+* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and 8 lazy workers.
 * Two thin clients on one Unix-socket RPC: `Ratatui` TUI baseline and GPU desktop (`gpui`/`rune`/`iced`/`floem` ADR) with `AccessKit`.
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * Z3-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
@@ -247,7 +248,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 | `LiteLLM` | Repeated 2026 compromises (`v1.82.7`/`v1.82.8`, `v1.107.0`) and CVEs (`CVE-2026-42271`, `CVE-2026-42208`). |
 | `CodeQL` | Proprietary engine restricts free automated CI to OSI OSS repos on GitHub.com. |
 | `Smithery` | Legacy proxy shut down; CLI is `AGPL-3.0`. |
-| `Renovate` / `bacon` / `unsloth_cli` | `AGPL-3.0` incompatible with `MIT OR Apache-2.0`. |
+| `Renovate` / `bacon` / `unsloth_cli` | `AGPL-3.0` incompatible with `MIT`. |
 | `Piper TTS` / `espeak-ng` | `GPL-3.0-or-later` copyleft; excluded from builds. |
 | `ste_checker` (`BlueOak-1.0.0`) | Outside Sharbh's Cargo license allowlist; superseded by `srx-lint` on `Apache-2.0` `harper-core`. |
 | Restricted `LiveKit` turn-detection weights | License restricts weights to LiveKit Agents only. |
