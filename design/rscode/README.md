@@ -1,0 +1,86 @@
+# RSCode (`rokartur/rscode`)
+
+* **Category:** Track 3 — Code Editors & Full IDEs
+* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/rscode/` (`git@github.com:rokartur/rscode.git`, `main`, commit `e34b3d0c3cb`, targeting VS Code `1.151.0`, release `1.151.0.4`)
+* **Access & License:** Open-source, **Apache-2.0** (`LICENSE.txt`, `native/Cargo.toml`); derived from Visual Studio Code (`MIT` preserved in `NOTICE.txt`, along with `site/` MIT credit). Vendored crate licenses (`native/vendor/README.md`): `gpui-fast` Apache-2.0 (fonts OFL), `onig` 6.5.3 MIT, `notify` 9.0.0 CC0-1.0.
+* **Language / Stack:** Rust Edition `2024` (pinned toolchain `1.100.0`, 11 workspace crates, 1,023 `.rs` files), `gpui-fast` Retained Mode fork, `libghostty-vt` `1.0.2` (Zig `0.17`), `wasmtime` `48.0.12`, OS-native webviews (`WKWebView`/`WebKitGTK`/`WebView2`), external Bun `1.4.5` (or Node.js `24`) VS Code extension host.
+* **Sharbh Verdict:** **Supersede** — **IMPORTANT: RSCode is NOT an ADE** (it explicitly deleted all AI/chat/agent/MCP/remote features); Sharbh supersedes it with a native Rust GPU editor *plus* the full 16-track Agentic Development Environment (selectively studying RSCode's pure Apache-2.0 crates)
+
+---
+
+## Core Concepts & Technical Mechanisms
+
+### Workspace Layering & `#![forbid(unsafe_code)]` Discipline
+* `native/Cargo.toml` splits the codebase into 11 crates (`members = ["crates/*"]`, `exclude = ["vendor"]`).
+* Nine crates enforce `#![forbid(unsafe_code)]`: `config` (22 `.rs` files), `diff` (11), `files` (12), `ghostty_vt` (3), `pixeldiff` (2), `search` (9), `storage` (5), `textmate` (8), and `treesitter` (13).
+* `unsafe` is confined to OS platform glue inside `app` (891 `.rs` files) and `exthost` (47 `.rs` files), audited by a checked inventory in `docs/memory-safety.md` with `unsafe_op_in_unsafe_fn = "deny"` and `clippy::undocumented_unsafe_blocks = "deny"`.
+
+### Single-Entity `Workbench` & Retained-Mode `PartView`
+* `app/src/workbench.rs::Workbench` holds window state as one GPUI entity extended across `app/src/workbench/*.rs`, keeping non-UI models free of GPUI imports for headless unit testing.
+* `app/src/workbench/part_view.rs::PartView` caches major layout regions (title bar, activity bar, side bar, editor, panel, auxiliary bar, status bar) on `longbridge/gpui-fast` Retained Mode. Targeted invalidation (`notify_editor_view`, `notify_parts`, `redraw_root`) avoids full-window repaints; `app/src/workbench/part_view/tests.rs` enforces render-count assertions.
+* Keystrokes bypass GPUI's default action routing through `app/src/workbench/keyboard.rs::dispatch_key` -> `keybindings.rs::Resolver` + `contextkey.rs` -> `commands.rs::execute_command`.
+
+### Unmodified VS Code Extension Host on Bun
+* `port/tools/build/build-exthost` applies 11 patch files from `port/patches/` to an external `microsoft/vscode` `1.151.0` checkout (`upstream/` / `VSCODE_SRC`) and bundles `out-exthost/bootstrap-exthost.js` with `Bun.build`.
+* Matches upstream's 13-byte `PersistentProtocol` wire framing (`exthost/src/frame.rs`), RPC proxy IDs (`exthost/src/proxy_ids.rs`), and Unix-socket / named-pipe transport (`exthost/src/pipe.rs`).
+* Routes `MainThread*` requests across three paths (`app/src/main_thread_commands.rs::route`, `exthost/src/session.rs`): direct session-thread execution (files, watchers, config, storage, secrets, search), `Path::Blocking` (open document, edits, selections, clipboard), and `Path::Forwarded` (commands, languages, webviews, debug, SCM, terminals).
+* Flushes `HostSync` (`app/src/host_sync.rs`) before every reply so edits arrive before dependent responses. Character-to-UTF-16 index conversion happens at this RPC boundary.
+* `port/patches/src-extHostInertModules.patch` stubs `@vscode/extension-telemetry` and `vscode-tas-client` to no-op modules.
+
+### Syntax, Diff, Terminal & Multi-Store Extensions
+* **Text buffer & tokenization:** `app/src/editor.rs::TextDocument` stores lines as `Vec<String>`. TextMate (`textmate/src/grammar.rs` over patched `onig`) tokenizes visible lines on-frame and remaining lines in 1 ms slices. Tree-sitter (`treesitter/src/`) executes WASM grammars on `wasmtime 48.0.12` (caching compiled modules under `CachedData/tree-sitter`) and stores results in a 2-3 tree (`TokenStore`) with `min_quality` subtree pruning. Documents over 20 MB or 300,000 lines disable both syntax engines (`docs/tree-sitter.md`).
+* **Terminal (`ghostty_vt` + Rust PTY):** Wraps `libghostty-vt 1.0.2` via `rokartur/libghostty-rs`. `grid.rs::paint` fetches visible rows in one `viewport_rows` call with no intermediate cell buffer. Three worker threads (`pty-read`, `pty-write`, `pty-wait`) enforce `FlowControl` backpressure (pause >100,000 bytes, resume <5,000 bytes), a 2 ms foreground parse budget (`pty_turn.rs`), and a 4 MiB automatic reply cap (`docs/terminal.md`).
+* **Open VSX & Ed25519 VSIX verification:** Defaults to Open VSX (`port/product.json`) and supports multi-store `extensions.stores`. `exthost/src/sign.rs::verify` validates Ed25519 signatures against the public key URL returned by the store response over TLS (no pinned root key or certificate chain).
+
+### Measured M1 Max Benchmarks (`port/results/project/benchmark.md`, `1.151.0.4`, median of 5)
+* `window_s`: RSCode `0.65 s` vs VS Code `0.87 s` vs Zed `0.61 s`
+* `ready_s`: RSCode `1.79 s` vs VS Code `11.99 s` vs Zed `2.36 s`
+* `cpu_s`: RSCode `1.41 s` vs VS Code `9.21 s` vs Zed `1.98 s`
+* `quit_s`: RSCode `0.12 s` vs VS Code `0.69 s` vs Zed `0.29 s`
+* `footprint_mib` at 90 s: RSCode `234 MiB` (`81 MiB` exthost) vs VS Code `741 MiB` (`107 MiB` exthost) vs Zed `176 MiB` (`0 MiB` exthost)
+* `rss_mib` at 90 s: RSCode `353 MiB` vs VS Code `1674 MiB` vs Zed `228 MiB`
+
+---
+
+## Architectural Trade-offs & Limitations
+
+1. **Hard coupling to upstream VS Code & Bun:** Building requires cloning/compiling `microsoft/vscode` `1.151.0` with `pnpm`, plus Bun `1.4.5`, Node.js `24`, and Zig `0.17`. Unpackaged binaries read `upstream/` at runtime for `product.json`, built-in extensions, icons, shell scripts, and webview `pre/index.html`. Each VS Code release demands an uplift across 11 patches and 442 ledger rows.
+2. **Zero native Git or LSP in Rust:** `native/crates/*/Cargo.toml` contains no `gix`/`git2` or LSP client. SCM and language intelligence fail completely unless the Bun extension host starts.
+3. **Unsandboxed Bun extension host & runtime quirks:** Extensions run with full OS user permissions (`~81 MiB` baseline footprint). Bun lacks `@vscode/native-watchdog` (stuck hosts can outlive the app on macOS), ignores `Error.prepareStackTrace` (`oven-sh/bun#50026`), and lacks `module.registerHooks`, forcing source/loader rewriting shims.
+4. **Security hardening gaps:** `exthost/src/sign.rs` relies on TLS to the store without a pinned root key/cert chain; `exthost/src/zip.rs` does not cap total uncompressed bytes against zip bombs; `docs/memory-safety.md` documents `std::env::set_var` after thread spawn (`app/src/main.rs`), uncaught Objective-C selectors (`accessibility.rs`), and KVO swizzling (`touch_bar.rs`).
+5. **`Vec<String>` buffer & terminal lifetime:** `Vec<String>` avoids a rope dependency but contributes to the 20 MB / 300k-line syntax cutoff. Terminals spawn inside the app process and do not survive window close/reload (history replays via serialized escapes only).
+6. **Removed AI/remote capabilities:** By explicit product decision, RSCode deletes AI chat, agents, MCP, Copilot, language models, and remote/SSH/WSL — the opposite of Sharbh's core ADE scope.
+7. **Vendored forks & platform gaps:** Maintains patched copies of `gpui-fast` (5 crates), `libghostty-rs`, `onig`, and `notify`. Uncomposited native webviews require manual `covered` hiding beneath GPUI overlays. Windows CI is manual-only. `docs/webviews.md` has internal inconsistency on Linux Wayland webview support (`supported` returns false despite describing offscreen GTK textures).
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### Critical Distinction: RSCode Is Not an ADE
+RSCode explicitly removed **AI chat, coding agents, MCP, Copilot, language models, settings sync, and remote/SSH/WSL** by product decision. It is a native GPU replacement for VS Code's *classic editor shell* — not an Agentic Development Environment.
+
+### What Makes RSCode Effective Today
+* Proves Electron-free native Rust GPU editing beats VS Code decisively on real hardware (M1 Max median 90 s footprint `234 MiB` vs VS Code `741 MiB`, startup ready `1.79 s` vs `11.99 s`).
+* Clean crate isolation: 9 of 11 crates enforce `#![forbid(unsafe_code)]`, with `unsafe` OS glue tracked in a checked inventory (`docs/memory-safety.md`).
+* Retained-mode `PartView` caching with render-count regression tests, `ghostty_vt` terminal `FlowControl` (100 KB/5 KB + 2 ms parse slice + 4 MiB reply cap), and background WASM `TokenStore` 2-3 tree caching.
+
+### How Sharbh Outperforms and Replaces It in Pure Rust
+* **Full 16-track ADE, not just an editor:** Sharbh ships native multi-agent worktree orchestration, GPU mux/PTY persistence (`ade-pty-shim`), built-in text/audio/video/CRDT collaboration, blind-holdout Software Factory verification, local LLM routing, voice dictation, and CNCF/K8s scale-out.
+* **Native Rust Git 3.0 & LSP/DAP with zero Bun overhead:** Eliminates the `81 MiB` Bun extension host entirely for core coding workflows; Git/LSP/DAP run natively without waiting for JS extensions to activate.
+* **Rope/SumTree text buffer instead of `Vec<String>`:** Scales cleanly past RSCode's 20 MB / 300k-line syntax cutoff using typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions.
+* **Crash-surviving PTYs & stronger supply-chain signing:** `ade-pty-shim` outlives UI/daemon restarts; extension signing uses pinned Sigstore/OIDC roots and zip-bomb inflated-byte caps.
+* **Selective Apache-2.0 crate/pattern study:** Reuses or adapts engineering discipline from pure crates (`diff`, `config`, `files`, `storage`, `treesitter`, `textmate`, `ghostty_vt`) and external perf benchmarking (`window_s`, `ready_s`, `footprint_mib`, 8 ms / 16 ms frame gates).
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+* Zero AI, agent, MCP, or remote/SSH capabilities.
+* Build/runtime coupling to an external compiled `microsoft/vscode` checkout (`VSCODE_SRC`) and permanent 442-unit upstream uplift debt.
+* Unsandboxed Bun `1.4.5` extension host (`~81 MiB`, no macOS watchdog, `Error.prepareStackTrace` bug) and zero native Git/LSP in Rust.
+* `Vec<String>` editor storage, single-struct monolithic `Workbench`, vendored fork sprawl, and OS-view webviews requiring manual `covered` hiding.
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 3, 17.1)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Design Directory Index](../INDEX.md)
