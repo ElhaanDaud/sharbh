@@ -31,7 +31,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 
 | ADR | Primary Trade-off | Mitigation | First-Party / Fork Path | Key Future Enhancements |
 | :--- | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | Missing table, editor, and a11y widgets; large shader graph | Build `srx-editor`, `AccessKit`, and `ADEMark` gates | Fork `gpui` or build `srx-ui-kit` / `sharbh-gpu` | Partial-damage paint, `cpu-boot`, headless UI test driver, narrow `<768 px`, `wasm32` |
+| [ADR-0001](./ui.md) | Missing table/editor widgets; `cbindgen` build dep; unthrottled `AccessKit` | Patch `gpui_platform_apple`; throttle `AccessKit`; build `srx-editor` and `srx-kit` | Fork `gpui` or build `sharbh-gpu` over `srx-kit` | Partial-damage paint, `srx-drive` UDS harness, narrow `<768 px`, `wasm32` |
 | [ADR-0002](./crdt.md) | Non-Yjs wire bytes; undo vs checkpoint split | JSON/OT edge bridge; separate `Keystroke Undo` | Fork `loro` or build clean-room `srx-crdt` | Binary `iroh` deltas, `ChangeId` compaction, MLS mailboxes, time-travel UI |
 | [ADR-0003](./search.md) | Slower than `tantivy` on huge regex queries; alpha vectors | Optional `Zoekt`; rebuildable schema stamp | Build safe pure-Rust `srx-search` | Merkle SHA-256 skip, `SCIP` PageRank RRF, quantized HNSW/IVF |
 | [ADR-0004](./buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srx-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |

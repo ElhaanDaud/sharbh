@@ -181,6 +181,7 @@ pub struct WorktreeBootstrapSpec {
 }
 
 /// Line-level AI provenance record for a source range.
+/// Stores digests only; raw prompts remain in the local encrypted vault.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AiBlameSpan {
@@ -191,7 +192,9 @@ pub struct AiBlameSpan {
     pub line_end: u32,
     pub author_kind: AuthorKind,
     pub model_id: Option<String>,
-    pub prompt_sha256: Option<[u8; 32]>,
+    pub session_id: Option<[u8; 16]>,
+    pub turn_seq: Option<u32>,
+    pub prompt_digest: Option<[u8; 32]>,
     pub patch_hash: [u8; 32],
     pub verification_tier: Option<String>,
 }
@@ -682,7 +685,7 @@ AI Blame and taste-feed SQLite tables live inside `srx-kernel.db` (exclusive wri
 
 | Table / Store | Key Columns | Constraints and Retention |
 | :--- | :--- | :--- |
-| `ai_blame_spans` | `change_id BLOB(16)`, `oid_algo INTEGER`, `oid_bytes BLOB`, `file_path TEXT`, `line_start INTEGER`, `line_end INTEGER`, `patch_hash BLOB(32)` | `CHECK (oid_algo IN (1, 2))`; `CHECK ((oid_algo = 1 AND length(oid_bytes) = 20) OR (oid_algo = 2 AND length(oid_bytes) = 32))` |
+| `ai_blame_spans` | `change_id BLOB(16)`, `oid_algo INTEGER`, `oid_bytes BLOB`, `file_path TEXT`, `line_start INTEGER`, `line_end INTEGER`, `patch_hash BLOB(32)`, `author_kind TEXT`, `model_id TEXT`, `session_id BLOB(16)`, `turn_seq INTEGER`, `prompt_digest BLOB(32)`, `verification_tier TEXT` | `CHECK (oid_algo IN (1, 2))`; `CHECK (length(oid_bytes) = 32)`; zero raw prompts |
 | `ghost_commits` | `checkpoint_id TEXT PRIMARY KEY`, `change_id BLOB(16)`, `oid_algo INTEGER`, `tree_oid BLOB`, `shadow_ref TEXT`, `phase TEXT` | Startup GC deletes unpromoted rows in `Preparing` or `RollingBack` |
 | `refinery_queue` | `queue_id INTEGER PRIMARY KEY`, `change_id BLOB(16)`, `target_branch TEXT`, `state TEXT`, `idempotency_key TEXT UNIQUE` | Serializes landings per `target_branch`; enforces `idempotency_key` deduplication |
 | `taste_diff_events` | `event_id TEXT PRIMARY KEY`, `change_id BLOB(16)`, `decision TEXT`, `file_path TEXT`, `unified_hunk TEXT`, `decided_ns INTEGER` | Append-only feed; `srx-dream` reads with monotonic cursor to update `.srx/taste.md` |
@@ -699,7 +702,10 @@ Shadow refs use `refs/sharbh/ghost/<change_id_hex>/<checkpoint_id>`.
 | `refs/sharbh/issues/<issue_id>` | Issues, epics, comments, labels, Task DAG links | Append-only COB DAG over `loro` | `SSHSIG` per op |
 | `refs/sharbh/boards/<board_id>` | Sprints, Kanban columns, card rank CRDT | Append-only COB DAG over `loro` | `SSHSIG` per op |
 | `refs/sharbh/reviews/<change_id>` | Inline diff comments, EGM notes, `VerificationEnvelope` badges | Rebase-stable `ChangeId` COB | `SSHSIG` per op |
+| `loro` doc `srx:pins:v1` (`v0.3.0`) | Ordered desktop and mobile pinned thread IDs | `LoroMovableList` mirroring `thread_pins` | `SSHSIG` / MLS peer auth |
 | `.srx/blobs/<name>.torrent` | `BEP 52` SHA-256 Merkle-tree pointer manifest | Bencode; strict maximum `2048` bytes | Git commit + optional `SSHSIG` |
+
+Three-tier `ChangeId` provenance rule: Git `COBs` and `srx-audit.db` hold digests only. Local encrypted CAS (`0600`) holds purgeable raw prompts. `Srx::Peer` click-through defaults to metadata-only and requires `RoomShared && ScrubStatus::Clean` plus `Cedar` `ReadProvenance`.
 
 Rules for `BlobSwarm` discovery and `Egress Tier`:
 

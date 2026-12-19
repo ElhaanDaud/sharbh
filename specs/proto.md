@@ -172,6 +172,8 @@ pub enum ProtoError {
     IdempotencyConflict,
     #[error("unknown field rejected by strict schema")]
     UnknownField,
+    #[error("unsupported required extension tag: {0}")]
+    UnsupportedExtension(u16),
     #[error("stream or ring would block due to back-pressure")]
     WouldBlock,
     #[error("non-canonical OID padding bytes rejected")]
@@ -423,6 +425,7 @@ pub struct ClientHello {
     pub max_ver: ProtoVersion,
     pub plane: SocketPlane,
     pub client_nonce: [u8; 32],
+    pub client_caps: u64,
     pub auth: HandshakeAuth,
 }
 
@@ -440,7 +443,8 @@ pub struct ServerHello {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reject {
-    pub error: ProtoError,
+    pub code: u16,
+    pub detail: String,
 }
 
 /// Final handshake confirmation. Raw ReconnectSecret never crosses the wire.
@@ -480,6 +484,8 @@ pub struct PeerContext {
 #[serde(deny_unknown_fields)]
 pub struct ShmRingDesc {
     pub ring_id: u64,
+    /// 0 = ByteStreamRing, 1 = DoubleBufferedViewportV1, 2 = ReadOnlyBulkBlob.
+    pub ring_kind: u8,
     pub byte_len: u64,
     pub slot_count: u32,
     pub slot_bytes: u32,
@@ -1046,11 +1052,45 @@ Parent directories MUST carry mode `0700` on Unix and owner-only DACLs on Window
 
 | Step | Sender | Message | Rule |
 | :--- | :--- | :--- | :--- |
-| 1 | Client or Worker | `ClientHello` | Carries `min_ver`, `max_ver`, `plane`, `client_nonce: [u8; 32]`, and `HandshakeAuth`. Raw `ReconnectSecret` never crosses the wire. |
+| 1 | Client or Worker | `ClientHello` | Carries `min_ver`, `max_ver`, `plane`, `client_nonce: [u8; 32]`, `client_caps: u64`, and `HandshakeAuth`. Raw `ReconnectSecret` never crosses the wire. |
 | 2 | `srxd` | OS Peer Check | Reads `SO_PEERCRED` (Linux), `LOCAL_PEERCRED` + `LOCAL_PEERPID` + `LOCAL_PEERTOKEN` (macOS), or Named Pipe token (Windows). |
 | 3 | `srxd` | Version Select | Picks highest `v` in intersection where `v.major == local.major` and `|v.minor - local.minor| <= 1`. |
-| 4 | `srxd` | `ServerHello` or `Reject` | On success, returns `negotiated: ProtoVersion`, `daemon_nonce: [u8; 32]`, `requires_reconnect_mac`, and `session_caps`. On mismatch, returns `Reject` and closes socket. |
+| 4 | `srxd` | `ServerHello` or `Reject` | On success, returns `negotiated: ProtoVersion`, `daemon_nonce: [u8; 32]`, `requires_reconnect_mac`, and `client_caps & session_caps`. On mismatch, returns numeric `Reject` and closes socket. |
 | 5 | Client or Worker | `Ready` | Confirms `negotiated` version and sends `reconnect_mac` (`HMAC-SHA256(secret, client_nonce \|\| daemon_nonce)`) when reconnecting. No RPC executes before step 5 finishes. |
+
+Capability bits in `client_caps` and `session_caps`:
+
+* Bit `0`: `CAP_EXT_TLV_V1` (mandatory baseline)
+* Bit `1`: `CAP_SHM_VIEWPORT_V1` (`srx-pty` double-buffered GPU cells)
+* Bit `2`: `CAP_THREAD_RAIL_V1` (workspace/worktree/thread rail and pin order)
+* Bit `3`: `CAP_PROVENANCE_V1` (`ChangeId` edit-to-prompt lookup)
+* Bit `4`: `CAP_MULTIBUFFER_DIFF_V1` (diff stream, annotations, and `UndoToast`)
+* Bit `5`: `CAP_MCP_APPS_HOST_V1` (`ui://` widget bridge)
+* Bit `6`: `CAP_DRIVE_CONTROL_V1` (valid on opt-in `--drive-sock` only; `srxd` rejects it)
+
+`RpcEnvelope::ext_bytes` TLV layout:
+
+* Repeated entries encode `(tag: u16 LE, flags: u8, len: u32 LE, value: [u8; len])`.
+* Bit `0` (`0x01`) sets `MUST_UNDERSTAND`. Unknown tags with bit `0 == 0` skip safely. Unknown tags with bit `0 == 1` return `ProtoError::UnsupportedExtension(tag)` (`Reject` code `1014`).
+
+Partitioned `RpcEnvelope::kind: u16` ranges:
+
+| Range | Domain / Owner | Reserved Notable IDs |
+| :--- | :--- | :--- |
+| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` existing `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM` |
+| `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox | `srxd` operational RPCs |
+| `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
+| `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span` |
+| `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410` `PROVENANCE_LOOKUP_FILE`; `0x0411` `PROVENANCE_GET_CHANGE` |
+| `0x0500..=0x05FF` | Editor, diff review, annotations | `0x0501` `DIFF_OPEN_MULTIBUFFER`; `0x0502` `DIFF_HUNK_CHUNK`; `0x0503` `DIFF_ANNOTATION_EVENT`; `0x0504` `DIFF_DECISION_APPLY`; `0x0505` `DIFF_RESTORE_TOAST` |
+| `0x0600..=0x06FF` | Thread rail, pin order, subagents | `0x0601` `THREAD_RAIL_SNAPSHOT`; `0x0602` `THREAD_RAIL_DELTA`; `0x0603` `THREAD_PIN_MUTATE`; `0x0604` `THREAD_PIN_APPLY_REMOTE` |
+| `0x0700..=0x07FF` | PTY viewport data plane | `0x0701` `PTY_SUBSCRIBE_VIEWPORT`; `0x0702` `PTY_VIEWPORT_DELTA`; `0x0703` `PTY_VIEWPORT_REBIND`; `0x0704` `PTY_STDIN_WAIT_PROMPT` |
+| `0x0800..=0x08FF` | Index, search, SCIP/LSP, `CodeGraph` | `srx-index` queries |
+| `0x0900..=0x09FF` | Verify and oracle | `srx-verify` and `srx-oracle` |
+| `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest` | `srx-collab` and `srx-voice` (`v0.3.0`) |
+| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug | `v0.4.0` workers |
+| `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
+| `0x0E00..=0x0EFF` | `srx-drive` headless test control | `--drive-sock` only; `srxd` rejects this range |
 
 `N-1` skew contract:
 
@@ -1063,10 +1103,10 @@ Parent directories MUST carry mode `0700` on Unix and owner-only DACLs on Window
 
 Payloads larger than `64 KiB` (PTY byte streams, large diffs, AST snapshots, WASI bulk outputs) pass through a shared-memory ring rather than inline frames:
 
-1. Creator allocates anonymous memory via `memfd_create` with `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL` on Linux, or `shm_open` followed immediately by `shm_unlink` on macOS.
+1. Creator allocates anonymous memory via `memfd_create` with `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL` on Linux. On macOS, GPU viewport slabs (`ring_kind = 1`) use truncation-immune `mach_vm_allocate` or `IOSurface`. General buffers use `shm_open` with immediate `shm_unlink`.
 2. Creator sends at most `4` file descriptors per `sendmsg` `SCM_RIGHTS` message alongside a `SHM_REF` frame that holds `ShmRingDesc`.
 3. Windows uses a page-file-backed section object (`CreateFileMappingW`) with restricted handle duplication.
-4. Receiver verifies `fstat` byte length equals `ShmRingDesc::byte_len` before `mmap`.
+4. Receiver verifies `fstat` byte length equals `ShmRingDesc::byte_len` before `mmap`. `srx-ui` maps producer rings `PROT_READ` only (`INV-GUI-12`).
 5. Ring header holds cache-line-aligned atomic `write_idx` and `read_idx` offsets. Overwrite of unread slots is forbidden; producers back-pressure or return `WouldBlock`.
 
 ### 3.5 `WASI 0.3` WIT Contract (`srx-wit`)

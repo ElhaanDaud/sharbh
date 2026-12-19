@@ -144,6 +144,37 @@ pub struct VtSnapshot {
     pub truncated_before: Option<ByteOffset>,
 }
 
+/// Fixed 16-byte GPU terminal cell inside `PackedViewportFrameV1`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PackedCell {
+    pub codepoint_or_pool_idx: u32,
+    pub fg: u32,
+    pub bg: u32,
+    pub attrs_flags: u32,
+}
+
+/// Double-buffered SHM viewport header (`ring_kind = 1`).
+/// `srx-pty` writes; `srxd` brokers the FD via `SCM_RIGHTS`; `srx-ui` maps `PROT_READ` only.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PackedViewportFrameV1 {
+    pub magic: u32,
+    pub version: u16,
+    pub cols: u16,
+    pub rows: u16,
+    pub cursor_col: u16,
+    pub cursor_row: u16,
+    pub cursor_style: u8,
+    pub flags: u8,
+    pub active_slot_gen: u64,
+    pub sync_frame_gen: u64,
+    pub palette_gen: u32,
+    pub grapheme_pool_off: u32,
+    pub image_count: u32,
+    pub dirty_row_bitmap_len: u32,
+}
+
 /// Clean-room trait abstracting alacritty_terminal and optional libghostty-vt.
 ///
 /// Implementations never perform blocking PTY writes or IPC inside callbacks.
@@ -568,6 +599,8 @@ All `CMD_*` commands travel as `RpcEnvelope::kind` (`u16`) message kinds framed 
 | `0x07` | `CMD_ABORT_HANDOVER` | `srxd -> srx-pty` | `4 KiB` | Unfreezes old shim and preserves active sessions on upgrade failure. |
 | `0x08` | `CMD_RESIZE` | `srxd -> srx-pty` | `1 KiB` | Runs OS PTY resize and `VtBackend::resize` as one actor command. |
 | `0x09` | `CMD_KILL_GROUP` | `srxd -> srx-pty` | `1 KiB` | Terminates the full supervised child process group with grace timeout. |
+| `0x000A` | `CMD_OPEN_VIEWPORT_SHM` | `srxd -> srx-pty` | `4 KiB` | Allocates sealed `PackedViewportFrameV1` (`ring_kind = 1`) slab for direct `srx-ui` `PROT_READ` mapping. |
+| `0x000B` | `CMD_REBIND_VIEWPORT_SHM` | `srxd -> srx-pty` | `4 KiB` | Rebinds replacement sealed viewport slab after `prepareHandover` shim cutover. |
 
 Payloads larger than `64 KiB` use `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) on Linux or `shm_open` with immediate `shm_unlink` on macOS, passed via `SCM_RIGHTS`. On Windows, large payloads use anonymous shared memory sections inside a restricted Named Pipe session.
 
@@ -759,6 +792,7 @@ mirror_batch_size = 32
 | `PTY-14` | `srx-pty` | Test shell integration matrix for `zsh`, `bash`, `fish 4.0+`, `nushell`, and `POSIX sh` with `tmux`, `zellij`, `Starship`, and `Atuin` (`W-14`). | `fish 4.0+` skips duplicate `OSC 133`; Bash preserves exact exit code; nested mux and prompt-manager guards prevent conflicts. | `VerifyLane::Lane1` |
 | `PTY-15` | `srx-pty` | Trigger instant cancel on nested process tree and stall a `y/n` stdin prompt (`U-04`). | Escalates `SIGINT` -> `SIGTERM` -> `cgroup.kill` within `200 ms` with zero orphans; emits `StdinWaitPrompt` structured card. | `VerifyLane::Lane1` |
 | `PTY-16` | `srx-pty` | Stream Kitty graphics and `OSC 1337` images past `64 MiB` cap (`U-09`). | `OSC 1337` fallback renders outside `4,096`-byte control cap; LRU evicts oldest images at `image_storage_limit_bytes`. | `VerifyLane::Lane1` |
+| `PTY-17` | `srx-pty` | Stream `500 MB/s` burst into `PackedViewportFrameV1` (`ring_kind = 1`) and run `prepareHandover`. | `srx-ui` reads `PROT_READ` cells with zero `srxd` byte copy; `CMD_REBIND_VIEWPORT_SHM` cuts over with zero dropped frames. | `VerifyLane::Lane1` |
 | `ORC-01` | `srx-oracle` | Attempt to open `srx-oracle.db` and holdout fixtures from `srx-agent` namespace. | Kernel returns `EACCES` or `ENOENT`; zero bytes read. | `VerifyLane::Lane1` |
 | `ORC-02` | `srx-oracle` | Send `AuthorView` JSON with extra field `max_probes: 999`. | Rejected with `BarrierSchemaViolation` by `#[serde(deny_unknown_fields)]`. | `VerifyLane::Lane0` |
 | `ORC-03` | `srx-oracle` | Inspect serialized `AuditorView` output for holdout paths, expected strings, or logs. | Zero holdout fields exist in schema or wire payload. | `VerifyLane::Lane0` |

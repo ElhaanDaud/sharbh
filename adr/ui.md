@@ -14,7 +14,7 @@ Four permissive Rust frameworks compete for this role: `gpui`, `rune`, `iced`, a
 
 Sharbh adopts **`gpui`** (`Apache-2.0`, `0.2.x–0.3.x`) for the native GPU desktop client. Sharbh keeps `Ratatui` (`MIT`) as the SSH and CLI baseline client.
 
-Sharbh isolates UI code from `srxd` behind the framed Unix-socket RPC protocol. Sharbh pairs `gpui` with `AccessKit 0.25.x` (`macos 0.27`, `unix 0.24`) throttled to `10–15 Hz`. Linux software fallback uses Vulkan `lavapipe`.
+Sharbh isolates UI code from `srxd` behind the framed Unix-socket RPC protocol and pure `wasm32`-clean `srx-kit` headless models. `gpui 0.3.0` already embeds `AccessKit` (`macos`, `unix`, `windows` UIA). Sharbh patches `gpui_platform_apple` to remove banned `MPL-2.0` `cbindgen`. It also throttles streaming `AccessKit` commits to `10–15 Hz` with `0 ms` flush on focus, typing, and caret moves. Linux software fallback uses Vulkan `lavapipe`.
 
 Sharbh applies retained-mode region caching and automated render-count assertions on every major pane.
 
@@ -29,19 +29,21 @@ Sharbh applies retained-mode region caching and automated render-count assertion
 
 ### Trade-offs and Mitigations
 
-* `gpui` omits built-in table, editor, and accessibility widgets. Sharbh builds `srx-editor` (`ropey` + `Tree-sitter`) and `AccessKit` adapters explicitly.
-* `gpui` pulls `parley`, `swash`, `naga`, `objc2`, and `xkbcommon`. CI tracks binary size and cold-start latency through `ADEMark`.
+* `gpui` omits built-in table and code-editor widgets. Sharbh builds `srx-editor` (`ropey` + `Tree-sitter`), `srx-kit` headless models, and `A11ySubtreeBuilder` extensions explicitly.
+* `gpui` uses CoreText (macOS), DirectWrite plus `unicode-bidi` (Windows), and `CosmicTextSystem` plus `swash` (Linux), not `parley`. It also pulls `naga`, `objc2`, and `xkbcommon`. CI tracks binary size and cold-start latency through `ADEMark`.
+* `gpui_platform_apple` pulls banned `MPL-2.0` `cbindgen` in `[build-dependencies]`. Sharbh patches `build.rs` to use a checked-in `scene.h` with `size_of` and `offset_of!` ABI tests.
+* In-process OS WebViews fail on Wayland and pull `LGPL` plus `openssl-sys`. `v0.2.0` ships zero embedded WebViews (native `tui_fallback` plus `PreviewProxy`); `v0.3.0` adds an optional out-of-process `srx-webview` helper.
 * Vulkan `lavapipe` raises frame latency on GPU-less virtual machines. Sharbh directs SSH and headless users to the `Ratatui` TUI baseline.
 
 ## First-Party Library and Fork Path
 
-If `gpui` blocks editor widgets, accessibility, or software rendering, Sharbh may fork `Apache-2.0` `gpui` with attribution. Sharbh may also build a new first-party `srx-ui-kit` or `sharbh-gpu` crate from permissive designs in `gpui`, `rune` (`MIT`), `rscode` `PartView` (`Apache-2.0`), `taffy` (`MIT`), and `parley`.
+If `gpui` blocks editor widgets, accessibility, or software rendering, Sharbh may fork `Apache-2.0` `gpui` with attribution. Headless models stay in `srx-kit` (`#![forbid(unsafe_code)]`, `wasm32`-clean, zero `gpui`). Sharbh may build a first-party `sharbh-gpu` renderer from permissive `gpui`, `rune`, `rscode`, `taffy`, and `parley` designs.
 
 ## Future Enhancements
 
 * Add retained-mode partial-damage rendering across scrolled panes and diff views.
 * Add a pure-CPU `cpu-boot` fallback renderer for headless Linux hosts and virtual machines.
-* Build a headless WebSocket UI test driver with PNG and MP4 diff capture (inspired by `rune-drive`).
+* Build the dev/CI-only `srx-drive` harness over ephemeral `0600` UDS (`0x0E00..0x0EFF`, never TCP/WebSocket).
 * Support adaptive narrow layouts under `768 px` for split panes and side drawers.
 * Explore a WebGPU `wasm32` thin-client build that speaks the same framed RPC schema.
 

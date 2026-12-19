@@ -6,17 +6,17 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`
 * **License:** `MIT` (allowlisted Cargo dependencies only)
-* **Owned Crates:** `srx`, `srx-tui`, `srx-ui`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-design`, `srx-icons`
+* **Owned Crates:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-design`, `srx-icons`
 * **Frozen ADRs:** [ADR-0001: GPU UI Framework](../adr/ui.md), [ADR-0002: CRDT Engine](../adr/crdt.md), [ADR-0004: Text Buffer Line](../adr/buffer.md), [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md), [ADR Index](../adr/README.md)
 * **Cross-References:** [Surfaces Feature Spec](../features/surfaces.md) | [Editor Feature Spec](../features/editor.md) | [Sensible Defaults](../features/defaults.md) | [Frontier Capabilities](../features/frontier.md) | [Security Spec](../features/security.md) | [Feature Matrix](../features/matrix.md) | [Iconography Spec](../design/ICONOGRAPHY.md) | [AccessKit Dossier](../design/accesskit/README.md) | [RSCode Dossier](../design/rscode/README.md) | [Zed Dossier](../design/zed/README.md) | [Sublime Text Dossier](../design/sublime-text/README.md) | [Neovim Dossier](../design/neovim/README.md) | [LazyVim Dossier](../design/lazyvim/README.md) | [Doom Emacs Dossier](../design/doom-emacs/README.md) | [OpenCode Mobile Dossier](../design/opencode-mobile/README.md) | [ADEMark Dossier](../design/ademark/README.md) | [MCP Dossier](../design/mcp/README.md) | [Storybook MCP Dossier](../design/storybook-mcp/README.md) | [Cedar Policy Dossier](../design/cedar-policy/README.md) | [iroh Dossier](../design/iroh/README.md) | [Packaging Scripts](../scripts/README.md) | [Workspace Rules](../AGENTS.md)
 
-This specification defines the normative contracts for all six Sharbh user interfaces, the typed text editor, the visual design host, and the shared icon registry. All ten owned crates compile as pure Rust under the clean-room `MIT` boundary in [AGENTS.md](../AGENTS.md). They copy zero code, prompts, or schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo).
+This specification defines normative contracts for six Sharbh user interfaces, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, and `srx-icons`. All twelve owned crates compile as pure Rust under the clean-room `MIT` boundary in [AGENTS.md](../AGENTS.md). They copy zero code, prompts, or schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 
 ## 1. Architecture and Boundaries
 
-### 1.1 Ten Owned Crates and Resource Budgets
+### 1.1 Twelve Owned Crates and Resource Budgets
 
 Every surface client attaches to one immutable `srxd` daemon through the framed `srx-proto` RPC schema. No surface crate links `srxd` internals, LLM credentials, or sandboxed worker runtimes.
 
@@ -24,14 +24,16 @@ Every surface client attaches to one immutable `srxd` daemon through the framed 
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `srx` | Binary | `clap` (`MIT OR Apache-2.0`) | macOS, Linux, Windows | `<20 MB` RSS | Scriptable CLI, JSON and `SARIF` output, config checks, live semantic bridge. |
 | `srx-tui` | Binary + lib | `ratatui 0.30.x` (`MIT`) | macOS, Linux, Windows (SSH / ConPTY) | `<30 MB` RSS | Terminal client, PTY attach, DAG view, structured-text `MCP Apps` fallback. |
-| `srx-ui` | Binary + lib | `gpui` (exact minor workspace pin in `Cargo.toml`; `Apache-2.0`), `accesskit 0.25.x` (`MIT OR Apache-2.0`) | macOS (Metal), Windows (DirectX), Linux (Vulkan / `lavapipe`) | `<250 MB` base RSS | Morphing multi-pane desktop client, `MCP Apps` host, `AccessKit` adapter. |
-| `srx-editor` | Library | `ropey 1.6.x` (`MIT`), optional `syntect` (`MIT`) | Desktop, Tablet, Web, TUI | `<5 MB` core overhead | `TextBuffer`, typed offset newtypes, CUA/Vim/Helix modes, multi-cursor, `Goto Anything`. |
+| `srx-ui` | Binary + lib | `gpui` (`Apache-2.0`, patched `gpui_platform_apple`, built-in `AccessKit`) | macOS (Metal), Windows (DirectX), Linux (Vulkan / `lavapipe`) | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`; `+60 MiB` `4K`; `<= 320 MiB` active PSS) | Morphing `ThreadFirst <-> IdeFull` client, native `tui_fallback` `MCP Apps`, direct SHM GPU PTY. |
+| `srx-kit` | Library | `srx-proto`, `srx-icons`, `srx-editor` (`#![forbid(unsafe_code)]`, zero `gpui`) | Native, `wasm32` | `<2 MB` overhead | Headless view-models, `LayoutTree`, `OverlayDispatcher`, `UiStateStore`, `RenderGuard`, `.srxcap`. |
+| `srx-drive` | Binary (dev/CI) | `srx-proto`, `srx-kit` (`#![forbid(unsafe_code)]`, excluded from release) | CI / dev hosts | Not shipped | Ephemeral `0600` UDS harness (`0x0E00..0x0EFF`), never TCP/WebSocket. |
+| `srx-editor` | Library | `ropey 1.6.x` (`MIT`), optional `syntect` (`MIT`) | Desktop, Tablet, Web, TUI | `<5 MB` core overhead | `TextBuffer`, typed offset newtypes, UAX #29 graphemes, CUA/Vim/Helix modes, `Goto Anything`. |
 | `srx-web` | Binary (`wasm32`) | `wgpu` WebGPU / Canvas2D (`MIT OR Apache-2.0`) | Modern browsers (`wasm32-unknown-unknown`) | `<8 MB` gzip bundle target | Thin browser client over TLS `WebTransport` or `WebSocket`; zero stored secrets. |
 | `srx-mobile` | Staticlib + lib | `iroh` (`MIT OR Apache-2.0`), pure `extern "C"` C-ABI shim (see Section 3.6) | iOS, Android phones (`<600 px`) | `<80 MB` app RSS target | Shared `libsrx_mobile.a` core, QR pairing, `Cedar` approvals, biometric gate. |
 | `srx-tablet` | Library + app shell | `srx-mobile` + `srx-editor` | iPadOS, Android tablets (`768 px+`) | `<140 MB` app RSS target | Adaptive split panes, stylus ink layer, hardware keyboard parity, live handoff. |
 | `srx-tv` | Library + app shell | `srx-mobile` + `srx-icons` | tvOS, Android TV, Linux/Web kiosk | `<120 MB` app RSS target | 10-foot `1080p`/`4K` wallboard, `5%` overscan safe area, D-pad focus, read-only kiosk. |
-| `srx-design` | Library | `srx-icons`, sandboxed preview bridge | Desktop (`srx-ui` only; excluded from `srx-web`) | Lazy (`0 MB` idle) | Live browser preview, click-to-select DOM picker, CSS token editor, device emulation. |
-| `srx-icons` | Library | Build-time embedded `Lucide` (`ISC`) + first-party SVGs | All six surfaces | `<1 MB` embedded asset | Canonical SVGs, dark/light color tokens, BMP Unicode, ASCII fallback, `AccessKit` names. |
+| `srx-design` | Library | `srx-icons`, `srx-kit` (`v0.3.0` optional `srx-webview` helper) | Desktop (`srx-ui` only; excluded from `srx-web`) | Lazy (`0 MB` idle) | Live browser preview, click-to-select DOM picker, CSS token editor, device emulation. |
+| `srx-icons` | Library | Build-time embedded `Lucide` (`ISC`) + first-party SVGs | All six surfaces | `<1 MB` embedded asset | Canonical SVGs, dark/light/high-contrast tokens, BMP Unicode, ASCII fallback, `AccessKit` names. |
 
 ### 1.2 Shared Client Topology
 
@@ -42,18 +44,27 @@ flowchart TD
     Daemon["srxd Daemon (srx-proto RPC, loro CRDT, Cedar Policy)"]
     Icons["srx-icons (Lucide ISC, Sharbh SVGs, BMP, ASCII)"]
     Editor["srx-editor (TextBuffer over ropey 1.6.x, Typed Offsets)"]
+    Kit["srx-kit (Headless Models, LayoutTree, OverlayDispatcher, wasm32)"]
+    Drive["srx-drive (Dev/CI UDS Harness, Excluded From Release)"]
     Design["srx-design (Live Preview, DOM Picker, CSS Tokens)"]
     MobileCore["srx-mobile Core (libsrx_mobile.a FFI, iroh E2EE)"]
 
     Daemon -->|"UDS / Named Pipe RPC"| Cli["srx CLI (JSON, SARIF, Doctor)"]
     Daemon -->|"UDS / Named Pipe + PTY / ConPTY"| Tui["srx-tui (Ratatui 0.30.x, under 30 MB)"]
-    Daemon -->|"UDS / Named Pipe + PTY / ConPTY"| Gui["srx-ui (gpui, under 250 MB, AccessKit)"]
+    Daemon -->|"UDS / Named Pipe + SHM Viewport"| Gui["srx-ui (gpui, 180 MiB PSS base, built-in AccessKit)"]
     Daemon -->|"TLS WebTransport / WebSocket"| Web["srx-web (wasm32, WebGPU / Canvas2D)"]
     Daemon -->|"iroh QUIC E2EE / Blind-TLS 443"| MobileCore
 
     MobileCore --> Phone["Phone UI (under 600 px, One-Hand Gate)"]
     MobileCore --> Tablet["srx-tablet (768 px+, Stylus Ink)"]
     MobileCore --> Tv["srx-tv (1080p/4K, 5% Overscan, Read-Only Kiosk)"]
+
+    Icons --> Kit
+    Editor --> Kit
+    Kit --> Gui
+    Kit --> Web
+    Kit --> Drive
+    Tui -.->|"Optional models"| Kit
 
     Editor --> Gui
     Editor --> Tui
@@ -78,8 +89,9 @@ flowchart TD
 | Breakpoint Class | Viewport Width | Default Surface | Navigation Layout | Mandatory Interaction Rules |
 | :--- | :--- | :--- | :--- | :--- |
 | `Compact` | `<600 px` | `srx-mobile` | Single-column bar + bottom approval sheet | One-hand `Cedar` approvals, push-to-talk voice button, swipe diff cards. |
-| `Medium` | `600–1023 px` | `srx-tablet` (portrait) or narrow `srx-ui` | Two-pane split (list + active editor or PTY) | Adaptive drawer collapse, hardware keyboard parity, touch target `>= 44 pt`. |
-| `Expanded` | `>= 1024 px` | `srx-ui`, `srx-web`, or landscape `srx-tablet` | Morphing multi-pane workspace | Full CUA/Vim/Helix bindings, `Goto Anything`, `SPC` leader HUD, live `srx-design`. |
+| `NarrowDesktop` | `600–767 px` | Narrow `srx-ui` | Slide-over rail drawer + single active pane | Auto-collapse Left Rail (`Cmd+B`); fold Subagent Tree into breadcrumb picker. |
+| `Medium` | `768–1023 px` | `srx-tablet` (portrait) or split `srx-ui` | Two-pane split (list + active editor or PTY) | Adaptive drawer collapse, hardware keyboard parity, touch target `>= 44 pt`. |
+| `Expanded` | `>= 1024 px` | `srx-ui`, `srx-web`, or landscape `srx-tablet` | Morphing multi-pane workspace | Full CUA/Vim/Helix bindings, `Goto Anything`, `Ctrl+K` / `SPC` leader HUD. |
 | `TenFoot` | `>= 1920 px` (`3 m` view) | `srx-tv` | Overscan-safe tile grid (`5%` margin) | High-contrast D-pad focus rings, `>= 24 sp` body text, `>= 40 sp` headers, read-only kiosk. |
 
 Auto-select precedence evaluates in this order:
@@ -95,7 +107,7 @@ Auto-select precedence evaluates in this order:
 * **Daemon isolation:** `srx-ui`, `srx-tui`, `srx-web`, `srx-mobile`, `srx-tablet`, and `srx-tv` communicate with `srxd` strictly through `srx-proto`. Direct imports of `srx-agent`, `srx-llm`, `srx-sandbox`, or `srx-oracle` internals fail workspace lint checks.
 * **Headless editor purity:** `srx-editor` depends on zero GPU, windowing, or network crates. It compiles for native desktop, `wasm32`, iOS, and Android.
 * **Icon registry purity:** `srx-icons` contains zero network fetches, zero runtime font downloads, and zero non-allowlisted SVG assets.
-* **Backend swap paths:** Per [ADR-0001](../adr/ui.md), Sharbh may fork `Apache-2.0` `gpui` or build a first-party `srx-ui-kit` / `sharbh-gpu` crate without edits to `srxd`. Per [ADR-0004](../adr/buffer.md), Sharbh may migrate `TextBuffer` to `ropey 2.0.x` or a clean-room `srx-rope` crate inside `srx-editor` alone.
+* **Backend swap paths and bans:** Per [ADR-0001](../adr/ui.md), headless UI models live in `srx-kit` (`#![forbid(unsafe_code)]`, `wasm32`-clean, zero `gpui`). Sharbh may fork `Apache-2.0` `gpui` or build `sharbh-gpu` without edits to `srxd`. `srx-ui` bans `wry`, `tao`, `gtk`, `gdkx11`, `webkit2gtk`, `rfd` `gtk3`, `muda` on Linux, `bzip2-sys`, `chrono`, and `openssl-sys`. In `v0.2.0`, `srx-ui` renders `MCP Apps` natively via `tui_fallback` and routes previews to session-scoped `PreviewProxy` in the system browser; optional out-of-process `srx-webview` arrives in `v0.3.0`. Per [ADR-0004](../adr/buffer.md), Sharbh may migrate `TextBuffer` inside `srx-editor` alone.
 * **Design-mode isolation:** `srx-design` lives inside the native desktop client (`srx-ui`) only. It does not link into the `<10 MB` `wasm32` `srx-web` thin client. Idle desktop sessions allocate `0 MB` for browser preview engines.
 
 ### 1.5 `srx-editor` Architecture and Coordinate Flow
@@ -161,7 +173,7 @@ All snippets below define normative API contracts for Rust Edition `2024` (MSRV 
 
 ### 2.1 `srx-editor` Typed Coordinates, `TextBuffer`, and Modal Engine
 
-Per [ADR-0004](../adr/buffer.md), zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, `parley`, and `LSP`.
+Per [ADR-0004](../adr/buffer.md), zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP`. Cursor stepping obeys UAX #29 grapheme clusters, and `preferred_col` tracks visual x-advance. Active IME `preedit` text renders in an ephemeral overlay without changing `BufferRev`. Vim and Helix `Normal` mode auto-suspends IME input.
 
 ```rust
 use srx_proto::{BufferRev, ByteOffset, ByteSpan, CharOffset, Utf16UnitOffset};
@@ -336,18 +348,63 @@ pub enum SurfaceError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PaneId(pub u64);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WorkspaceMode {
+    #[default]
+    ThreadFirst,
+    IdeFull,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaneKind {
     Editor,
     Terminal,
     TaskDag,
     DiffReview,
+    ThreadTimeline,
+    LiveInbox,
+    SubagentTree,
     DocsOutline,
     KanbanBoard,
     VoiceConsole,
     DesignPreview,
     McpWidget,
     CollabRoom,
+}
+
+/// Shared desktop and mobile approval card (zero focus-steal, 300 ms arming deadzone).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalCard {
+    pub request_id: [u8; 16],
+    pub rule_id: String,
+    pub scope_summary: String,
+    pub command_preview: String,
+    pub impacted_files: u32,
+    pub impacted_symbols: u32,
+    pub reversible: bool,
+    pub prompt_options: Vec<String>,
+    pub arming_deadzone_ms: u16, // Minimum 300
+}
+
+/// Canonical cross-surface live handoff payload (`srx-tui` <-> `srx-ui` <-> `srx-mobile`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferManifest {
+    pub active_worktree: String,
+    pub active_thread_id: [u8; 16],
+    pub active_mode: WorkspaceMode,
+    pub focused_pane: PaneKind,
+    pub diff_scope: DiffScopeMode,
+    pub keymap_mode: KeymapMode,
+    pub open_files_with_cursors: Vec<(String, u64, u32)>,
+}
+
+/// Machine-local UI geometry saved by `srx-ui` at `$XDG_STATE_HOME/srx/ui-state.v1.json` (0600, <= 1 MiB).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UiStateStore {
+    pub schema_ver: u16,
+    pub repo_root_hash: [u8; 32],
+    pub mode: WorkspaceMode,
+    pub left_rail_open: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -825,13 +882,14 @@ Project `.srx/config.toml` may tighten limits or set style preferences. It must 
 ```toml
 [surface]
 default = "auto"                # values: auto, ui, tui, web, kiosk-tv
-render_budget_rss_mb = 250      # May only lower below 250 for srx-ui
+default_shell_mode = "thread-first" # "thread-first" | "ide"
+render_budget_rss_mb = 250      # May only lower below 250 for srx-ui raw VmRSS at 1440p
 tui_budget_rss_mb = 30          # May only lower below 30 for srx-tui
-a11y_throttle_hz = 12           # Valid range: 10..=15
+a11y_throttle_hz = 12           # Valid range: 10..=15 for streaming panes (0 ms interactive)
 
 [editor]
 keymap = "cua"                  # "cua" | "vim" | "helix"
-leader_key = "Space"
+leader_key = "Ctrl+K"           # CUA default; Vim/Helix use Space
 leader_hud_delay_ms = 250
 multi_cursor_limit = 1024
 syntect_fallback = false        # Opt-in MIT syntect DFA grammar fallback
@@ -840,12 +898,12 @@ tab_arbitration = "lsp-menu-first" # "lsp-menu-first" | "prediction-first" | "de
 
 [icons]
 mode = "auto"                   # values: auto, unicode, ascii, nerd-font
-theme = "dark"                  # "dark" | "light" | "system"
+theme = "dark"                  # values: dark, light, high-contrast-dark, high-contrast-light, system
 reduced_motion = "system"       # "system" | "always" | "never"
 
 [design]
 enabled = false                 # Lazy-loaded on user command
-allowed_hosts = ["127.0.0.1", "localhost"]
+preview_proxy_only = true       # Uses <branch>.srx.localhost + X-Srx-Preview-Token; never wildcard 127.0.0.1
 default_preset = "desktop-1440" # "mobile-390" | "tablet-768" | "desktop-1440"
 
 [tv]
@@ -887,14 +945,17 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | [scripts/tablet.sh](../scripts/tablet.sh) | `SrxTablet.xcframework` (`libsrx_mobile.a`), `sharbh-ipados-v<VERSION>.ipa`, Android `.aab`/`.apk` | `srx-mobile`, `srx-editor` |
 | [scripts/tv.sh](../scripts/tv.sh) | `SrxTv.xcframework` (`libsrx_mobile.a`), tvOS `.ipa`, Leanback `.aab`/`.apk`, `sharbh-tv-kiosk-v<VERSION>.tar.gz` | `srx-mobile`, `srx-tv`, `srx-ui`, `srx-web` |
 
+**Release Packaging Rule:** Desktop scripts bundle all `14` `v0.2.0` runtime binaries via three isolated Cargo build passes (keeping `srx-sandbox --bins --features proxy,kdf` separate from `srxd`). Release installers exclude `srx-drive`. Optional out-of-process `srx-webview` ships in `v0.3.0`.
+
 **C-ABI Binding License Boundary:** `UniFFI` and `cbindgen` carry `MPL-2.0` and remain forbidden as runtime or build dependencies under [AGENTS.md](../AGENTS.md). `libsrx_mobile.a` exports pure `extern "C"` C-ABI shims with hand-written or `MIT`/`Apache-2.0` Swift and Kotlin bindings behind `MobileBridge`. This keeps `srx-mobile`, `srx-tablet`, and `srx-tv` compliant with `cargo-deny`.
 
 ### 3.7 Keybinding Presets, `Goto Anything`, and `SPC` Leader Taxonomy
 
-* **Default `CUA` preset:** Standard OS copy, paste, undo, redo, find, and multi-cursor shortcuts match platform expectations on first launch.
+* **Default `CUA` preset:** Keep `Ctrl+Space` exclusively for LSP completion to avoid CJK IME and PTY `NUL` clashes. Bind the `CUA` leader HUD to `Ctrl+K` (or `Cmd+K` on macOS). Use `Cmd+Alt+M` / `Ctrl+Alt+M` (plus a clickable `[Thread | IDE]` pill) for one-chord mode morph. Use `Shift+Esc` to toggle `PTY Raw Lock`.
 * **Modal toggles:** Users switch to `Vim` or `Helix` via command palette, `.srx/config.toml`, or `SPC u m` without restart.
 * **`Goto Anything` prefixes:** Empty query matches fuzzy file paths; `@` matches `SCIP` or `Tree-sitter` symbols; `:` jumps to line numbers; `>` invokes workspace commands.
-* **`SPC` leader HUD:** Press `SPC` in `Vim` or `Helix` normal mode (or `Ctrl+Space` in `CUA`) to open the mnemonic `which-key` overlay. It shows two-keystroke screen-jump labels across `srx-ui` and `srx-tui`.
+* **`SPC` leader HUD:** Press `SPC` in `Vim` or `Helix` normal mode (`Ctrl+K` / `Cmd+K` in `CUA`) to open the mnemonic `which-key` overlay. `SPC w m` serves as the Vim/Helix morph alias.
+* **Shell architecture (`srx-ui` + `srx-kit`):** `srx-ui` uses native `gpui` `Entity<T>` and `cx.spawn` scheduling (zero poll-loop `StateSlots` or Kahn frame solver). `srx-kit` owns `OverlayDispatcher` (LIFO `Esc` stack plus `WebViewOcclusion`) and one root keystroke interceptor. It also owns stacked hunk-list diff review, draft annotations, non-stealing `ApprovalCard` (`Alt+A`), and metadata-only `.srxcap` (`4 MiB` ring, `K-INV-12` scan).
 
 | Leader Group | Label | Example Action |
 | :--- | :--- | :--- |
@@ -933,18 +994,30 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `INV-SURF-09` | Voice commands and mobile taps require OS biometric confirmation before any `Non-Reversible` edit, push, or policy override. | Missing or expired `BiometricAssertion`. | Deny action in `srxd` `Cedar` engine; keep pending state queued. |
 | `INV-SURF-10` | `srx-tv` runs under a read-only `Cedar` wallboard role; TV remote clicks never authorize `Non-Reversible` actions. | Forged or accidental TV select RPC arrives for mutation. | Return `Cedar` denial; display companion phone QR step-up prompt. |
 | `INV-SURF-11` | `srx-tv` preserves a minimum `5%` overscan safe area at `1080p` and `4K` and keeps visible D-pad focus rings. | Clipping on consumer TV displays or lost focus state. | Clamp layout grid inside `5%` inset; restore focus to last valid tile. |
-| `INV-SURF-12` | `AccessKit` commits coalesce at `10–15 Hz` (`66–100 ms`) with semantic `OSC 133`/`OSC 7501` flattening; focus moves flush immediately. | High-volume build log floods `AT-SPI` / D-Bus. | Drop intermediate cell deltas; retain latest viewport snapshot only. |
+| `INV-SURF-12` | Built-in `gpui` `AccessKit` (`macos`, `unix`, `windows` UIA) flushes focus, typing, caret, selection, and live-region alerts at `0 ms`. Streaming panes coalesce at `10–15 Hz` (`66–100 ms`). | High-volume build log floods `AT-SPI` or D-Bus, or typing lags. | Drop intermediate stream deltas; flush interactive edits immediately. |
 | `INV-SURF-13` | No status indicator encodes meaning by color alone; every icon pairs silhouette, color token, short text, and `AccessKit` label. | Missing fallback text or missing `a11y_label` in `srx-icons`. | Fail compile-time / unit test registry check. |
 | `INV-SURF-14` | `srx-ui` enforces `<250 MB` base RSS and `srx-tui` enforces `<30 MB` RSS; `srx-ui` asserts render-count budgets per keystroke. | Memory leak or full-window repaint loop. | Fail `ADEMark` regression gate and emit pane damage trace. |
 | `INV-SURF-15` | Optional `syntect` fallback bounds line length (`syntect_max_line_bytes`, default `4096`) to prevent CPU stalls on minified files. | Single-line `10 MB` bundle hits syntax highlighter. | Skip DFA highlight for oversized line; render plain text. |
 | `INV-SURF-16` | `srx` CLI semantic bridge degrades when no `srx-ui` or `srx-index` process runs; blind-TLS relay carries ciphertext only. | Desktop client closed during CI script or relay compromised. | Fall back to local read-only disk inspection; relay never sees plaintext. |
-| `INV-SURF-17` | Batch `Reject All` creates a checkpoint and `10_000 ms` `UndoToast` (`U-01`); expiry clears stale review banners. | Missing checkpoint or stale review banner after undo TTL. | Block destructive batch reject without checkpoint; prune banner on expiry. |
+| `INV-SURF-17` | Batch `Reject` uses scope-dynamic labels, protects manual human edits, creates a checkpoint, and pauses `UndoToast` on hover, focus, or active `AccessKit`. | Accidental scope wipe or missed `10 s` screen-reader undo window. | Require explicit choice for human edits; keep `checkpoint_ref` restorable in reflog. |
 | `INV-SURF-18` | LSP completion menus and `Zeta2` next-edit predictions obey `TabArbitrationPolicy` (`U-03`). | Both completion engines consume one `Tab` keystroke. | Route `Tab` to one active owner per policy; reject double accept. |
 | `INV-SURF-19` | `/context` reports exact bytes, tokens, and `tokens_per_sec` for all five segment classes (`U-07`). | Missing deferred MCP block or stale byte/token total. | Flag incomplete segment rows before display. |
 | `INV-SURF-20` | Streaming Markdown and Mermaid enforce bounded layout and `min_contrast_ratio_pct >= 450` (`U-09`). | Overlapping streaming blocks or unreadable dark-mode text. | Cap nodes per frame; fall back to high-contrast theme tokens. |
 | `INV-SURF-21` | `ResourceSparkline` pulls bounded history from `srx diag top` with fixed `max_samples` (`U-10`). | Unbounded telemetry buffer inflates `srx-tui` or `srx-ui` RSS. | Drop oldest samples past `max_samples`. |
 | `INV-SURF-22` | Phone and tablet approvals require a valid `MobileApprovalCard` with scope, options, and blast-radius counts (`U-11`). | Empty `scope_summary` or empty `prompt_options`. | Reject approval with `SurfaceError::BlastRadiusMissing`. |
 | `INV-SURF-23` | `DevToolsCapture` returns console errors, failed headers, and targeted perf spans only (`W-08`). | Raw HTTP response body or full-CDP dump enters capture payload. | Strip forbidden body and CDP fields; mark `truncated = true`. |
+| `INV-GUI-01` | `sharbh://v1/` uses a closed allowlist (`<= 2048 B`), zero auto-exec, `>= 500 ms` dwell confirm, and `TrustRank::UntrustedExternal`. | Crafted deep link triggers command, clone, or NTLM leak. | Reject unknown verb or path; require dwell modal confirm. |
+| `INV-GUI-02` | External or quarantined drops and HTML paste taint `Cedar`; use `O_NOFOLLOW \| O_NONBLOCK`, dotfile block, `K-INV-12` scan, metadata-stripped images (`<= 10 MiB`, `<= 4096²`). | Taint bypass, symlink secret read, or image bomb in `srx-ui`. | Tag `UntrustedExternal`, strip EXIF/HTML, block `\x1b[201~`. |
+| `INV-GUI-03` | Delta updater defaults `off` in `AirgapLocal`, ignores repo `.srx/` URLs, checks Ed25519 anti-rollback plus offline `sigstore`, swaps matched bundle. | Silent egress, downgrade, or mismatched `srxd`/`srx-ui`. | Refuse update without user opt-in and valid signatures. |
+| `INV-GUI-04` | Windows thin-launcher locks `srx_ui_core.dll` (`FILE_SHARE_READ`), verifies compile-time SHA-256 plus Authenticode, enforces `LOAD_LIBRARY_SEARCH_SYSTEM32`. | DLL sideloading or TOCTOU hijack in `%LOCALAPPDATA%`. | Abort load on path, hash, or signer mismatch. |
+| `INV-GUI-05` | OS WebViews run only in lazy `srx-webview` (`0 MB` idle); Linux enforces `WEBKIT_FORCE_SANDBOX=1` and fails closed to `tui_fallback`. | Unsandboxed `WebKitWebProcess` or Wayland/LGPL leak in `srx-ui`. | Refuse HTML mount when `bwrap`/userns check fails. |
+| `INV-GUI-06` | `MCP Apps` (`ui://`) use response-header CSP inside opaque `null`-origin `<iframe sandbox="allow-scripts">`, zero egress, `64 KiB` / `30 msg/s` caps. | Custom scheme origin leak or pre-marshal `postMessage` OOM. | Drop oversized frame and terminate `mount_id`. |
+| `INV-GUI-07` | `srx-design` routes solely through session-scoped `PreviewProxy` (`X-Srx-Preview-Token` plus SSRF proxy); wildcard `127.0.0.1:*` is forbidden. | Preview page hits host `llama-server` or another worktree port. | Block unleased port and cross-site `Sec-Fetch-Site`. |
+| `INV-GUI-08` | `OverlayDispatcher` freezes and hides native WebViews beneath any modal; destructive `Cedar` sheets never share WebView airspace. | Native child WebView spoofs or covers approval modal. | Hide native view before overlay paint. |
+| `INV-GUI-09` | Zero raw prompts enter Git `COBs`, `srx-audit.db`, or `AdeSpanEvent`; `Srx::Peer` click-through requires `RoomShared && ScrubStatus::Clean`. | Immutable secret poisoning or horizontal peer leak. | Deny `ReadProvenance` via `Cedar` Invariant 3d. |
+| `INV-GUI-10` | `srx-drive` never binds TCP/WebSocket (ephemeral `0600` UDS only, excluded from releases); synthetic events cannot sign real `Cedar` receipts. | Local hijack clicks real approval dialog. | Reject `0x0E00..0x0EFF` in `srxd`; bar synthetic signatures. |
+| `INV-GUI-11` | Default `.srxcap` records metadata only (`4 MiB` ring, `50 MiB` dir cap); `K-INV-12` canary scan aborts export on match. | Secret or source leak inside bug-report capture. | Scrub field and abort capture export. |
+| `INV-GUI-12` | `srx-ui` maps producer SHM `PROT_READ` only (Linux `F_SEAL_*`, macOS `mach_vm_allocate`/`IOSurface`); never maps untrusted worker/WebView SHM. | `ftruncate` `SIGBUS` or rogue SHM mutation. | Verify `fstat` length and reject untrusted FDs. |
 
 ### 4.1 Degraded-Mode State Transitions
 
@@ -987,3 +1060,14 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-23` | `srx-ui`, `srx-tui` | Unit + bench (`U-10`) | Feed CPU, RAM, GPU load, VRAM, power, and disk free history from `srx diag top` past `max_samples`. | Ring caps at `max_samples`; sparklines render within RSS budgets. |
 | `VER-SURF-24` | `srx-mobile`, `srx-tablet` | Security fault (`U-11`) | Submit approval without `MobileApprovalCard` scope or options, then submit complete card with biometric proof. | Incomplete card returns `BlastRadiusMissing`; valid card displays options and executes. |
 | `VER-SURF-25` | `srx-design` | Security + unit (`W-08`) | Trigger JS error, HTTP 500 with `1 MB` body, and perf trace; call `capture_devtools`. | Source-mapped error, failed headers, and spans return; zero raw body or full-CDP dump. |
+| `VER-SURF-26` | `srx-ui`, `srx-kit` | `TestAppContext` + `proptest` | Toggle `Cmd+Alt+M` / `SPC w m` 50 times with open diff, PTY, and subagent tree. | Exact cursor, PTY, and `ChangeId` preserved; `0` leaked observers. |
+| `VER-SURF-27` | `srx-kit` | Unit + `proptest` | Exercise `OverlayDispatcher` LIFO `Esc` stack, `WebViewOcclusion`, and single root keystroke interceptor. | Strict LIFO pop order; `Esc` never dismisses `UndoToast` or denies `Cedar` card. |
+| `VER-SURF-28` | `srx-ui` | `TestAppContext` + virtual clock | Boot `v0.2.0` desktop idle, mount `MCP App` `ui://`, and minimize window. | `0` WebViews spawned; native `tui_fallback` renders; `0 Hz` tick when dormant. |
+| `VER-SURF-29` | `srxd`, `srx-ui` | Migration + fault | Upgrade `srx-kernel.db` (`v1 -> v2`), simulate 2 crashes before `10 s` gate, corrupt `ui-state.v1.json`. | Backup restores `v1` DB on boot failure; corrupt layout rotates and boots default. |
+| `VER-SURF-30` | `srx-ui`, `srx-drive` | Headless CI GPU matrix | Run workflow on Linux X11/Wayland `lavapipe`, macOS Metal, and Windows WARP. | `<= 5 MiB` leak slope / 1,000 frames on `lavapipe`; `<= 250 MiB` `VmRSS` on Metal. |
+| `VER-SURF-31` | `srx-ui` | Fault injection | Inject 1 GPU device-lost event, then 3 in `60 s`; kill with dirty buffer. | First reset recovers; 3rd trips software/safe mode; journal restores buffer. |
+| `VER-SURF-32` | `srx-ui`, `srxd`, `srx-pty` | Restart + skew | Restart `srxd` mid-edit; test `N-1` and `N-2` `srx-proto` peers. | Non-blocking `Reconnecting` banner; `PackedViewportFrameV1` rebinds; `N-2` rejects. |
+| `VER-SURF-33` | `srx-ui`, `srx-policy` | Security + watchdog | Stall UI thread `3.5 s`, inject canary secrets into `.srxcap`, write 15 captures. | Stack sample captured; `0` canary matches; dir capped at `<= 50 MiB`; `0` dormant alerts. |
+| `VER-SURF-34` | `srx-ui`, `srx-icons` | `ldd` + contrast lint | Inspect Linux binary `ldd` and enumerate all `ICONOGRAPHY` tokens and TUI glyphs. | Zero `libwebkit*`/`libgtk*`/`libssl*`; `GLIBC <= 2.35`; WCAG AA `>= 4.5:1`; unique glyphs. |
+| `VER-SURF-35` | `scripts/*` | Cross-OS dry-run + smoke | Build macOS, Linux, and Windows packages; test decoy `srx_ui_core.dll` and `sharbh://`. | All `14` `v0.2.0` binaries present; no `--deep`; `srx-drive` excluded; valid `winget` v1.6. |
+| `VER-SURF-36` | `srx-ui`, `srx-editor` | IME + `AccessKit` | Compose CJK `preedit`, switch to Vim `Normal`, step ZWJ graphemes, type with `AccessKit` active. | `preedit` leaves `BufferRev` intact; `Normal` suspends IME; `0 ms` typing flush. |

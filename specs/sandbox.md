@@ -563,7 +563,7 @@ namespace Srx {
 
     action ReadFile, WriteFile, ExecCommand, ForcePush, InstallPlugin,
            EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
-           InvokeTool, CallMcp, CallA2a;
+           InvokeTool, CallMcp, CallA2a, ReadProvenance;
 
     action ReadFile appliesTo {
         principal: [User, Agent, Worker, Plugin],
@@ -684,6 +684,16 @@ namespace Srx {
             declassified: Bool,
         }
     };
+
+    action ReadProvenance appliesTo {
+        principal: [User, Agent, Peer],
+        resource: [Repo],
+        context: {
+            axes: Axes,
+            roomShared: Bool,
+            scrubbedClean: Bool,
+        }
+    };
 }
 ```
 
@@ -759,6 +769,16 @@ forbid (
     context.protectedPath &&
     !context.humanApproved &&
     !context.declassified
+};
+
+// Invariant 3d (Provenance / INV-GUI-09): Block Srx::Peer raw prompt reads unless RoomShared and K-INV-12 ScrubStatus::Clean.
+// Agent ReadProvenance reads inherit TrustRank::UntrustedExternal taint inside middleware.
+forbid (
+    principal is Srx::Peer,
+    action == Srx::Action::"ReadProvenance",
+    resource
+) when {
+    !context.roomShared || !context.scrubbedClean
 };
 
 // Invariant 4: Forbid voice-only confirmation on destructive or tier-promoting actions.

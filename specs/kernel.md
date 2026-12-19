@@ -1020,6 +1020,7 @@ CREATE TABLE debug_probes (
 ) STRICT;
 
 -- VCS and collaboration durable tables (canonical behavior in specs/collab.md; UTC *_ns timestamps).
+-- Zero raw prompt text enters ai_blame_spans; raw prompts stay in the local encrypted vault.
 CREATE TABLE ai_blame_spans (
     span_id BLOB PRIMARY KEY CHECK (length(span_id) = 16),
     change_id BLOB NOT NULL CHECK (length(change_id) = 16),
@@ -1029,7 +1030,35 @@ CREATE TABLE ai_blame_spans (
     line_start INTEGER NOT NULL CHECK (line_start >= 1),
     line_end INTEGER NOT NULL CHECK (line_end >= line_start),
     patch_hash BLOB NOT NULL CHECK (length(patch_hash) = 32),
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('Human','Agent','Mixed')),
+    model_id TEXT NULL,
+    session_id BLOB NULL CHECK (session_id IS NULL OR length(session_id) = 16),
+    turn_seq INTEGER NULL CHECK (turn_seq IS NULL OR turn_seq >= 0),
+    prompt_digest BLOB NULL CHECK (prompt_digest IS NULL OR length(prompt_digest) = 32),
+    verification_tier TEXT NULL,
     recorded_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_ai_blame_file_oid ON ai_blame_spans (file_path, oid_algo, oid_bytes);
+CREATE INDEX idx_ai_blame_change ON ai_blame_spans (change_id);
+
+-- Non-checkpointed v0.2.0 thread rail and shared pin-order tables (user_version = 2; excluded from HolisticCheckpoint rewind).
+CREATE TABLE workspace_threads (
+    thread_id BLOB PRIMARY KEY CHECK (length(thread_id) = 16),
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    worktree_path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE thread_pins (
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    thread_id BLOB NOT NULL CHECK (length(thread_id) = 16),
+    pin_rank TEXT NOT NULL,
+    pinned_rev INTEGER NOT NULL CHECK (pinned_rev >= 0),
+    updated_ns INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, thread_id)
 ) STRICT;
 
 CREATE TABLE ghost_commits (
@@ -1264,6 +1293,8 @@ BEGIN
     SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
 END;
 
+CREATE INDEX idx_compute_receipts_change_id ON compute_receipts (change_id);
+
 CREATE TABLE verify_receipts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     envelope_id BLOB NOT NULL UNIQUE CHECK (length(envelope_id) = 16),
@@ -1293,6 +1324,8 @@ CREATE TRIGGER trg_verify_receipt_no_delete BEFORE DELETE ON verify_receipts
 BEGIN
     SELECT RAISE(ABORT, 'srx-audit.db verify_receipts is append-only');
 END;
+
+CREATE INDEX idx_verify_receipts_change_id ON verify_receipts (change_id);
 ```
 
 Hash-chain computation rule (all seven append-only tables in `srx-audit.db`):

@@ -21,7 +21,7 @@ This folder holds nine normative pure-Rust crate specifications for Sharbh. Each
 | [compute.md](./compute.md) | `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-mcp` | `ADR-0006`, `ADR-0007` | Routed `srx compute`, multi-arch pools, lazy K8s burst, 9 local-default traits, local telemetry, `srx-mcp` (`rmcp` + `DbIntrospect`). |
 | [agent.md](./agent.md) | `srx-agent`, `srx-llm`, `srx-index`, `srx-onnx`, `srx-dream`, `srx-debug` | `ADR-0003`, `ADR-0006`, `ADR-0007` | Agent loop, `CAS` compression, `opencode-ai` transport, auth rotation, `srx-index.db` FTS5/SCIP, shared `srx-onnx` (`ort = "=2.0.0-rc.12"`), sleep-time, `DAP`/`DevTools`/`Profiler`. |
 | [collab.md](./collab.md) | `srx-vcs`, `srx-collab`, `srx-voice`, `srx-relay` | `ADR-0001`, `ADR-0002`, `ADR-0003` | Git 3.0, CoW worktrees, `loro` CRDT, `TransferManifest`, `BEP 52`/`BEP 27`, `iroh` + blind-TLS 443, A/V, voice. |
-| [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-design`, `srx-icons` | `ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007` | Six first-party interfaces, `ropey`, `gpui`, `Ratatui`, C-ABI shims, `MCP Apps`, `srx-design`, `AccessKit`, `Lucide`. |
+| [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-design`, `srx-icons` | `ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007` | Six interfaces, `srx-kit` headless models, `srx-drive` UDS harness, `ropey`, `gpui`, `Ratatui`, `MCP Apps`, `AccessKit`, `Lucide`. |
 | [verify.md](./verify.md) | `srx-verify`, `srx-lint`, CI gates | `ADR-0003`, `ADR-0004`, `ADR-0007` | `VerifyLane 0/1/2`, `Bucket D`/`N`, `AssuranceRank`, `harper-core` STE-100 lint, `DEFERRED.md`, SBOM, `sigstore`. |
 
 ---
@@ -46,7 +46,8 @@ flowchart TD
     Compute["srx-remote, srx-cluster (K8s Wall), srx-telemetry"]
     Lint["srx-lint (pure leaf, harper-core)"]
     Verify["srx-verify (VerifyLane 0, 1, 2)"]
-    Libs["Shared Libs: srx-editor (wasm32), srx-icons, srx-design (desktop)"]
+    Libs["Shared Libs: srx-editor (wasm32), srx-kit (wasm32), srx-icons, srx-design (desktop)"]
+    Drive["srx-drive (dev/CI UDS harness, excluded from release)"]
     Apps["6 Surfaces (7 Crates): srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"]
 
     ProtoSys --> Proto
@@ -82,6 +83,8 @@ flowchart TD
     Verify -.->|"IPC"| Sandbox
     Verify -.->|"IPC"| Pty
     Libs --> Proto
+    Drive --> Proto
+    Drive --> Libs
     Apps --> Proto
     Apps --> Libs
     Apps -.->|"IPC"| Daemon
@@ -160,3 +163,5 @@ Security, sandbox, egress, and budget keys follow the canonical `ConfigLayer` la
 | `.srx/pty.toml` (at `HEAD`) | [pty.md](./pty.md) | Repo terminal integration and `OSC` rules | Tighten-only |
 | `.srx/oracle.toml` | [pty.md](./pty.md) | Holdout suite paths and probe caps | Operator-owned; repo blocked |
 | `.srx/ste-glossary.toml` (at `HEAD`) | [verify.md](./verify.md) | Project ASD-STE100 Technical Names and Verbs | Additive terms only |
+| `$XDG_STATE_HOME/srx/ui-state.v1.json` | [surfaces.md](./surfaces.md) | Machine-local desktop geometry (`0600`, max `1 MiB`) | Never in `.srx/` |
+| `$XDG_STATE_HOME/srx/captures/*.srxcap` | [surfaces.md](./surfaces.md) | Opt-in metadata-only UI capture (`0600`, `50 MiB` cap) | Never in `.srx/` |
