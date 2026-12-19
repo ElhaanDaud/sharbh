@@ -5,7 +5,7 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-sf-worker`, `ade-oracle`, `ade-daemon`
-* **ADRs:** [ADR-0003](../design/adr/search.md)
+* **ADRs:** [ADR-0003](../adr/search.md)
 * **References:** [Feature Matrix](./matrix.md) | [Trinity](../design/trinity/README.md) | [Mycelium](../design/mycelium/README.md) | [ASD-STE100 Linters](../design/asd-ste100-linters/README.md)
 
 Sharbh separates code generation from proof and holdout evaluation so autonomous agents cannot game tests or hide failures.

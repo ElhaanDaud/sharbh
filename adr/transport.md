@@ -57,7 +57,7 @@ Fork `opencode-ai`, build `ade-llm-transport`, or switch to `genai` if `opencode
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [`opencode-ai` Dossier](../opencode-ai/README.md)
-* [OpenCode Dossier](../opencode/README.md)
+* [`opencode-ai` Dossier](../design/opencode-ai/README.md)
+* [OpenCode Dossier](../design/opencode/README.md)
 * [Constrained Decoding Paper (`2603.03305v2`)](https://arxiv.org/abs/2603.03305v2)
-* [ADE Landscape Matrix](../landscape.md)
+* [ADE Landscape Matrix](../design/landscape.md)

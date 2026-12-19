@@ -58,6 +58,6 @@ Remove `psychoscript` (or replace it with `ade-ptc-vm`) if it incurs an unpatche
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [`psychoscript` Dossier](../psychoscript/README.md)
-* [Security Research Brief](../../research/security.md)
-* [Sharbh Concept Brief](../sharbh.md)
+* [`psychoscript` Dossier](../design/psychoscript/README.md)
+* [Security Research Brief](../research/security.md)
+* [Sharbh Concept Brief](../design/sharbh.md)

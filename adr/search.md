@@ -53,6 +53,6 @@ Re-open this decision for `ade-search-index` or an isolated `tantivy` worker if 
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [`adebench` Memory Dossier](../adebench-memory/README.md)
-* [Memory and Indexing Brief](../../research/memory.md)
-* [ADE Landscape Matrix](../landscape.md)
+* [`adebench` Memory Dossier](../design/adebench-memory/README.md)
+* [Memory and Indexing Brief](../research/memory.md)
+* [ADE Landscape Matrix](../design/landscape.md)

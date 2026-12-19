@@ -57,5 +57,5 @@ Re-open this decision if `loro` exceeds the `<40 MB` idle RSS target for `ade-co
 * [ADR Index](./README.md)
 * [Eg-walker Paper (`2409.14252v1`)](https://arxiv.org/abs/2409.14252v1)
 * [ESBT Sequence CRDT Paper (`2607.28101v1`)](https://arxiv.org/abs/2607.28101v1)
-* [CRDT Research Brief](../../research/crdt.md)
-* [Sharbh Concept Brief](../sharbh.md)
+* [CRDT Research Brief](../research/crdt.md)
+* [Sharbh Concept Brief](../design/sharbh.md)

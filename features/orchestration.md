@@ -5,7 +5,7 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-daemon` (`ade-kernel`), `ade-agent-worker`, `ade-ui`
-* **ADRs:** [ADR-0006](../design/adr/transport.md), [ADR-0007](../design/adr/sandbox.md)
+* **ADRs:** [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
 * **References:** [Feature Matrix](./matrix.md) | [OmO](../design/omo/README.md) | [Orca](../design/orca/README.md) | [Yantra](../design/yantra/README.md) | [Trinity](../design/trinity/README.md) | [Mycelium](../design/mycelium/README.md)
 
 `ade-kernel` turns single prompts and multi-agent plans into durable, lease-fenced Task DAGs inside SQLite WAL.

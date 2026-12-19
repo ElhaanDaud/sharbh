@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Feature Matrix](./matrix.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../design/adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
 
 This folder defines every Sharbh product capability. Each specification maps user-facing features to pure-Rust binaries, frozen ADRs, security boundaries, and verification lanes.
 

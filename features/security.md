@@ -5,7 +5,7 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-sandbox`, `ade-wasm-worker`
-* **ADRs:** [ADR-0007](../design/adr/sandbox.md)
+* **ADRs:** [ADR-0007](../adr/sandbox.md)
 * **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Sharbh Brief](../design/sharbh.md)
 
 Sharbh enforces fail-closed isolation and policy governance over every agent tool call, plugin, script, and HTTP request.
@@ -41,7 +41,7 @@ flowchart LR
 * **Strict hop order:** Move remote HTTP MCP traffic strictly from `AgentPolicyGate` (`agentgateway` or `kgateway`) to `Credential Injector` to upstream. Never log bearer tokens in gateway traces.
 * **SSRF and rebinding blocks:** Block `169.254.169.254`, `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254` (plus RFC1918 outside `LAN/VPN-Mesh`). Pin resolved IPs at connect time and re-validate every HTTP `30x` redirect.
 * **Isolated KDF helper:** Run `64 MiB+` `Argon2id` inside a short-lived zeroized helper so `ade-daemon` stays under `50 MB`.
-* **Dual extension boundary:** Execute durable plugins inside `WASI 0.3` (`wasmtime 48.0.x` LTS). Execute ephemeral PTC scripts inside confined `psychoscript` (`MIT`) per [ADR-0007](../design/adr/sandbox.md).
+* **Dual extension boundary:** Execute durable plugins inside `WASI 0.3` (`wasmtime 48.0.x` LTS). Execute ephemeral PTC scripts inside confined `psychoscript` (`MIT`) per [ADR-0007](../adr/sandbox.md).
 
 ---
 

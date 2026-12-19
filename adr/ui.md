@@ -58,7 +58,7 @@ Re-open this decision for `rune` or a first-party `sharbh-gpu` crate if `gpui` b
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [Zed Dossier](../zed/README.md)
-* [Rune Dossier](../opencode-rune/README.md)
-* [RSCode Dossier](../rscode/README.md)
-* [ADEMark Dossier](../ademark/README.md)
+* [Zed Dossier](../design/zed/README.md)
+* [Rune Dossier](../design/opencode-rune/README.md)
+* [RSCode Dossier](../design/rscode/README.md)
+* [ADEMark Dossier](../design/ademark/README.md)

@@ -5,7 +5,7 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-vcs`, `ade-daemon`
-* **ADRs:** [ADR-0002](../design/adr/crdt.md)
+* **ADRs:** [ADR-0002](../adr/crdt.md)
 * **References:** [Feature Matrix](./matrix.md) | [Orca](../design/orca/README.md) | [Code2Prompt](../design/code2prompt/README.md)
 
 `ade-vcs` prepares Sharbh for Git 3.0 (`SHA-1` and `SHA-256`), fast Copy-on-Write worktrees, and atomic multi-state checkpoints.

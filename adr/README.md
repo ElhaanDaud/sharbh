@@ -54,8 +54,8 @@ flowchart LR
 
 ## Cross-References
 
-* [Sharbh Concept Brief](../sharbh.md)
-* [ADE Landscape Matrix](../landscape.md)
-* [Design Directory Index](../INDEX.md)
-* [arXiv Research Index](../../research/README.md)
-* [Root README](../../README.md)
+* [Sharbh Concept Brief](../design/sharbh.md)
+* [ADE Landscape Matrix](../design/landscape.md)
+* [Design Directory Index](../design/INDEX.md)
+* [arXiv Research Index](../research/README.md)
+* [Root README](../README.md)

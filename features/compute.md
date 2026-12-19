@@ -5,8 +5,8 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-llm-worker`, `ade-cluster-bridge`, `ade-telemetry`
-* **ADRs:** [ADR-0006](../design/adr/transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [ADR-0006](../design/adr/transport.md)
+* **ADRs:** [ADR-0006](../adr/transport.md)
+* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [ADR-0006](../adr/transport.md)
 
 Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts heavy verification and DAG workloads onto CNCF clusters on demand.
 
@@ -14,7 +14,7 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
 
 ## 1. Local LLM Inference and Constrained Decoding (`ade-llm-worker`)
 
-* **Unified transport:** Wrap `opencode-ai` (`MIT`, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`) behind `LlmTransport` with `.no_auth()` pointing at the host credential proxy (per [ADR-0006](../design/adr/transport.md)).
+* **Unified transport:** Wrap `opencode-ai` (`MIT`, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`) behind `LlmTransport` with `.no_auth()` pointing at the host credential proxy (per [ADR-0006](../adr/transport.md)).
 * **Local engines:** Support `mistral.rs` natively and optional external `llama-server`, `mlx-lm`, or `Exo` pools for airgapped and privacy-sensitive tasks.
 * **Constrained decoding:** Apply `llguidance` grammars so local smaller models emit valid tool JSON, patch edits, and structured review envelopes reliably.
 * **VRAM lease lifecycle:** Track GPU VRAM and Apple unified memory inside the Resource Lease Broker. Issue a 5 s soft unload ack before force-killing idle model workers.

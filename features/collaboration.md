@@ -5,7 +5,7 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-collab-worker`, `ade-voice-worker`, `ade-vcs`, `ade-index-worker`
-* **ADRs:** [ADR-0002](../design/adr/crdt.md), [ADR-0003](../design/adr/search.md)
+* **ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)
 * **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Radicle](../design/radicle/README.md) | [rqbit / mtorrent](../design/rqbit-mtorrent/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [Iconography](../design/ICONOGRAPHY.md)
 
 Sharbh replaces paid tools such as Notion, Linear, Jira, Confluence, Slack, Discord, Zoom, Git LFS, and Drive. It uses Git, `loro` CRDTs, `iroh` QUIC, and BitTorrent v2 (`BEP 52`).
@@ -41,7 +41,7 @@ flowchart TD
 
 ## 3. Git + BitTorrent v2 (`BEP 52`) Artifact Rules
 
-* **Single CRDT engine:** Standardize on `loro` (`MIT OR Apache-2.0`), based on `Eg-walker` ([2409.14252v1](https://arxiv.org/abs/2409.14252v1)), behind `CrdtStore` (per [ADR-0002](../design/adr/crdt.md)).
+* **Single CRDT engine:** Standardize on `loro` (`MIT OR Apache-2.0`), based on `Eg-walker` ([2409.14252v1](https://arxiv.org/abs/2409.14252v1)), behind `CrdtStore` (per [ADR-0002](../adr/crdt.md)).
 * **Small Git objects:** Store only text, Markdown, CRDT ops, and `<2 KB` `BEP 52` `SHA-256` Merkle-tree `.torrent` pointer manifests inside Git. Never bloat `.git/objects` with gigabyte media or model weights.
 * **Verified chunk swarming:** `BlobSwarm` verifies every block against its `SHA-256` Merkle root before writing to local `CAS`. Peers, CI runners, and LAN nodes share bandwidth with zero cloud egress fees.
 * **Strict `BEP 27` private-swarm lock:** Set `private=1` on every private team manifest. This hard-disables public BitTorrent DHT (`BEP 5`) and public PEX so internal file metadata never leaks.

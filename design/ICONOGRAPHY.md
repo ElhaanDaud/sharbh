@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh.md) | [ADR Index](./adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 
@@ -118,7 +118,7 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 
 * Bind an ASD-STE100 `AccessKit` name and tooltip to every interactive or status icon.
 * Never encode status by color alone. Pair a unique silhouette, a color token, and a short text label.
-* Throttle `AccessKit` badge announcements to `10–15 Hz` per [ADR-0001](./adr/ui.md).
+* Throttle `AccessKit` badge announcements to `10–15 Hz` per [ADR-0001](../adr/ui.md).
 
 ---
 

@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Features Index](./README.md) | [README](../README.md) | [Design Matrix](../design/landscape.md) | [Design Index](../design/INDEX.md) | [ADR Index](../design/adr/README.md)
+* **References:** [Features Index](./README.md) | [README](../README.md) | [Design Matrix](../design/landscape.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md)
 
 Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party add-on), `Partial` (limited scope), `Cloud` (hosted service required), `External` (separate runtime or CLI), and `None` (absent).
 
@@ -27,8 +27,8 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Electron-free GPU desktop client | `Native` (`gpui`) | `Native` (`gpui`) | `None` (Electron) | `Partial` (`opencode-desktop`) | `None` (Electron) | `None` (CLI / app) | `Native` (Warp) / `None` (Wave) | `ade-ui` (`ADR-0001`) |
-| First-class SSH/CLI `Ratatui` TUI | `Native` | `None` | `None` | `Native` (OpenTUI) | `None` | `Native` (TUI) | `None` | `ade-tui` ([spec](./editor.md)) |
+| Electron-free GPU desktop client | `Native` (`gpui`; macOS, Windows, Linux) | `Native` (`gpui`) | `None` (Electron) | `Partial` (`opencode-desktop`) | `None` (Electron) | `None` (CLI / app) | `Native` (Warp) / `None` (Wave) | `ade-ui` (`ADR-0001`) |
+| First-class SSH/CLI `Ratatui` TUI | `Native` (macOS, Windows, Linux) | `None` | `None` | `Native` (OpenTUI) | `None` | `Native` (TUI) | `None` | `ade-tui` ([spec](./editor.md)) |
 | Morphing workspace layouts | `Native` | `Partial` | `Partial` | `Partial` | `Partial` | `None` | `Partial` (widgets) | `ade-ui` ([spec](./editor.md)) |
 | Rope text buffer (`ropey` + typed offsets) | `Native` | `Native` (`SumTree`) | `External` (Monaco) | `Partial` | `External` (Monaco) | `None` | `Partial` | `ade-editor-core` (`ADR-0004`) |
 | Live `Tree-sitter` + `SCIP` + LRU `LSP` | `Native` | `Native` | `Native` (VS Code) | `None` (`v2.6.4` no LSP) | `External` | `External` (MCP/shell) | `None` | `ade-index-worker` ([spec](./editor.md)) |
@@ -222,7 +222,34 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 
 ---
 
-## 4. Sharbh Binary-to-Feature Ownership and Exit Budget Matrix
+## 4. Power-Editor and Modal Ergonomics Comparison Matrix
+
+This matrix compares keyboard-first ergonomics across Sharbh and seven reference editors. Sharbh copies zero `GPL-3.0` Emacs/Elisp code and zero proprietary source.
+
+Dossiers: [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/neovim/README.md) | [LazyVim](../design/lazyvim/README.md) | [Doom Emacs](../design/doom-emacs/README.md)
+
+| Capability | Sharbh (Pure Rust) | Sublime Text | Neovim | LazyVim | Doom Emacs | Helix | Zed / RSCode | Cursor / Windsurf |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Modal grammar (operators, motions, marks, macros) | `Native` (Vim + Helix presets) | `Partial` (Vintage mode) | `Native` (Vim grammar) | `Native` (Neovim core) | `Native` (`Evil` mode) | `Native` (selection-first) | `Partial` (Vim mode) | `Plugin` (Vim extension) |
+| Multi-cursor and multi-selection | `Native` (GUI, TUI, tablet) | `Native` (benchmark) | `Plugin` | `Plugin` | `Plugin` (`evil-mc`) | `Native` (core model) | `Native` | `Native` (VS Code) |
+| Mnemonic leader-key HUD (`which-key` / `SPC`) | `Native` (`ade-ui` + `ade-tui`) | `None` | `Plugin` | `Native` (`which-key`) | `Native` (`SPC` taxonomy) | `Native` (`SPC` popup) | `Partial` | `Plugin` |
+| Fuzzy `Goto Anything` and incremental narrowing | `Native` (files, `@`, `:`, cmds) | `Native` (`Goto Anything`) | `Plugin` (Telescope/fzf) | `Native` (snacks/fzf) | `Native` (Vertico/Consult) | `Native` (pickers) | `Native` (command/file) | `Native` (Quick Open) |
+| Two-keystroke screen-jump labels | `Native` (`ade-ui` + `ade-tui`) | `Plugin` | `Plugin` | `Native` (`flash.nvim`) | `Native` (`Avy`) | `Native` (`gw` jump) | `None` | `Plugin` |
+| `100 MB+` large-file fluency | `Native` (`ropey` + viewport) | `Native` (benchmark) | `Partial` (plugin tuned) | `Partial` (bigfile extra) | `Partial` (so-long mode) | `Native` (`ropey`) | `Native` (`SumTree`) | `Partial` (Electron RAM) |
+| Cold start and idle RAM | `<50 ms` TUI / `<250 MB` GUI | `<100 ms` / `30–80 MB` | `<20 ms` / low RAM | `<50 ms` / moderate | `~1 s` / Elisp GC | `<20 ms` / low RAM | Fast / `~234 MiB` | Slow / `741–2,397 MiB` |
+| Magit-class hunk/line staging and rebase | `Native` (`ade-vcs`) | `External` (Sublime Merge) | `Plugin` (Neogit/Fugitive) | `Partial` (gitsigns/lazygit) | `Native` (`Magit`) | `None` | `Partial` (git panel) | `Partial` (SCM panel) |
+| Org-mode/Notion plain-text outliner and runbooks | `Native` (`refs/sharbh/docs`) | `None` | `Plugin` (neorg/orgmode) | `Plugin` | `Native` (`Org-mode` / `roam`) | `None` | `None` | `None` |
+| Declarative module flags and `ade doctor` | `Native` (`ade sync`/`doctor`) | `None` | `None` (manual Lua) | `Partial` (Extras/checkhealth) | `Native` (`doom sync`/`doctor`) | `Partial` (`hx --health`) | `None` | `None` |
+| `WASI 0.3` sandboxed plugin boundary | `Native` (`wasmtime`) | `None` (Python 3.8 GIL) | `None` (LuaJIT full host) | `None` (LuaJIT full host) | `None` (Elisp full host) | `None` (no plugins yet) | `Partial` (`WASM` ext) | `None` (Node ext host) |
+| Headless RPC across all 5 surfaces | `Native` (`ade-proto`) | `None` | `Partial` (MessagePack-RPC) | `Partial` (Neovim RPC) | `Partial` (emacsclient) | `None` | `Partial` (desktop/collab) | `Partial` (remote tunnel) |
+| `Tree-sitter` + `SCIP` + `LSP` (+ opt `syntect`) | `Native` (opt `syntect` `MIT`) | `Partial` (`.sublime-syntax`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`LSP` + TextMate) |
+| Native agent, `Cedar`, and `ade-oracle` | `Native` (all three) | `None` | `Plugin` (agent only) | `Plugin` (agent only) | `Plugin` (agent only) | `None` | `Partial` (agent only) | `Partial` (agent only) |
+
+---
+
+## 5. Sharbh Binary-to-Feature Ownership and Exit Budget Matrix
+
+`ade-ui` and `ade-tui` support macOS, Windows, and Linux. See [scripts/README.md](../scripts/README.md) for all desktop, CLI, web, mobile, and tablet release targets.
 
 | Binary | Idle RSS Budget (16 GB Host) | Primary Owned Feature Specs | Verification Lane |
 | :--- | :--- | :--- | :--- |
@@ -237,5 +264,5 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | `ade-collab-worker` | `<40 MB` idle | `iroh` QUIC, `loro` docs/issues/boards, `BlobSwarm` (`librqbit`/`mtorrent`), `webrtc-rs` | `Tier 1` (`turmoil`) |
 | `ade-wasm-worker` | `<25 MB` idle | `WASI 0.3` (`wasmtime 48.0.x`), confined `psychoscript` PTC | `Tier 1` + sandbox test |
 | `ade-cluster-bridge` | `<50 MB` idle (not spawned offline) | 9 local-default traits, `kube-rs`, `async-nats`, `SPIFFE`, `kagent` CRDs | CI `cargo tree` wall |
-| `ade-ui` / `ade-tui` | `<250 MB` GPU / `<30 MB` TUI | Morphing desktop UI, CLI/SSH TUI, `ade-editor-core`, `AccessKit`, `ICONOGRAPHY` | `Tier 0` + render tests |
+| `ade-ui` / `ade-tui` | `<250 MB` GPU / `<30 MB` TUI | Morphing desktop UI (macOS, Windows, Linux), CLI/SSH TUI, `ade-editor-core`, `AccessKit`, `ICONOGRAPHY` | `Tier 0` + render tests |
 | `ade-web` / `ade-mobile` | Browser `wasm32` / FFI app | WebGPU thin client, iOS/Android phone and tablet split-pane + stylus | `390`/`768`/`1440 px` tests |

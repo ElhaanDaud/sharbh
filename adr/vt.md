@@ -55,6 +55,6 @@ Promote `libghostty-vt` to default (or author `ade-vt`) if Kitty protocol gaps b
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [Orca Dossier](../orca/README.md)
-* [RSCode Dossier](../rscode/README.md)
-* [ADE Landscape Matrix](../landscape.md)
+* [Orca Dossier](../design/orca/README.md)
+* [RSCode Dossier](../design/rscode/README.md)
+* [ADE Landscape Matrix](../design/landscape.md)

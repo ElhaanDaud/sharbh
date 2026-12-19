@@ -23,7 +23,7 @@ Radicle stores social collaboration objects inside Git repositories so teams coo
 
 * **Custom identity layer:** Radicle introduces its own node identity (`DID:key`) and gossip network separate from Sharbh's `iroh` QUIC mesh and `SPIFFE` traits.
 * **No large binary transport:** Git object graphs cannot hold multi-gigabyte model weights, datasets, or video recordings without bloat.
-* **Separate CRDT model:** Running a second CRDT stack beside `loro` (per [ADR-0002](../adr/crdt.md)) increases code surface and maintenance cost.
+* **Separate CRDT model:** Running a second CRDT stack beside `loro` (per [ADR-0002](../../adr/crdt.md)) increases code surface and maintenance cost.
 
 ---
 
@@ -51,5 +51,5 @@ Radicle stores social collaboration objects inside Git repositories so teams coo
 
 * [Collaboration Feature Spec](../../features/collaboration.md)
 * [Feature Matrix](../../features/matrix.md)
-* [ADR-0002: CRDT Engine](../adr/crdt.md)
+* [ADR-0002: CRDT Engine](../../adr/crdt.md)
 * [Design Directory Index](../INDEX.md)

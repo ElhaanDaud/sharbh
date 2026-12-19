@@ -5,7 +5,7 @@
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `ade-agent-worker`, `ade-pty-shim`, `ade-index-worker`, `ade-llm-worker`
-* **ADRs:** [ADR-0003](../design/adr/search.md), [ADR-0006](../design/adr/transport.md)
+* **ADRs:** [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md)
 * **References:** [Feature Matrix](./matrix.md) | [Headroom](../design/headroom/README.md) | [RTK](../design/rtk/README.md) | [Context Mode](../design/context-mode/README.md) | [Caveman](../design/caveman/README.md) | [LLMLingua](../design/llmlingua/README.md) | [Repomix](../design/repomix/README.md) | [Code2Prompt](../design/code2prompt/README.md)
 
 Sharbh cuts input and output token waste inside pure Rust. It replaces separate Node.js, Python, and CLI proxy chains with one policy-aware pipeline.
@@ -41,7 +41,7 @@ flowchart LR
 * Always preserve `SAFETY:` comments, public contracts, and compiler directives.
 
 ### Stage 4: SQLite FTS5/BM25 Virtualizer (`Context Mode` Equivalent)
-* Index tool outputs above a configured byte threshold inside `ade-index.db` (per [ADR-0003](../design/adr/search.md)).
+* Index tool outputs above a configured byte threshold inside `ade-index.db` (per [ADR-0003](../adr/search.md)).
 * Return compact BM25-ranked snippets matched to the active task query instead of dumping raw multi-kilobyte payloads.
 * Keep zero `ELv2` code and zero external `~/.context-mode` databases.
 
