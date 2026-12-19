@@ -39,7 +39,7 @@
 ### How Sharbh Outperforms or Uses It
 * **Reused directly as a `Foundation` inside `srx-collab`:** Handles desktop-to-desktop multiplayer sync, desktop-mobile pairing, and encrypted store-and-forward offline mailboxes behind a dedicated internal transport trait so upstream `iroh` pre-1.0 churn stays isolated.
 * **Airlocked from execution sandboxes:** `srx-collab` operates outside `srx-sandbox`, enforcing the 3-tier OS egress lattice (`Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay`). Solo local sessions disable relay sockets entirely when `Airgap-Local` is active.
-* **Cryptographic peer authorization:** Pairs `iroh` node keypairs with MLS group state, device linking, key rotation, revocation, and `Ade::Peer` `Cedar` policy attenuation so remote peers or paired phones cannot raise agent autonomy or approve `Tier 3` destructive commands without local confirmation rules.
+* **Cryptographic peer authorization:** Pairs `iroh` node keypairs with MLS group state, device linking, key rotation, revocation, and `Srx::Peer` `Cedar` policy attenuation so remote peers or paired phones cannot raise agent autonomy or approve `Tier 3` destructive commands without local confirmation rules.
 * **One-channel transport reuse:** Shares the same authenticated transport layer for CRDT deltas, content-addressed diff artifacts, and signed session handoffs instead of stacking separate WebSocket servers, REST relays, and proprietary sync SaaS clients.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

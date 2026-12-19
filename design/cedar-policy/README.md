@@ -35,7 +35,7 @@ Cedar (`cedar-policy`) is a CNCF Sandbox (accepted October 2025) open-source aut
 * Enables static schema checking and Z3-backed security proofs over authorization rules across both solo laptops and cluster deployments.
 
 ### How Sharbh Outperforms or Uses It
-* **Single in-process policy kernel in `srxd`:** Evaluates every sensitive boundary uniformly — `MCP` tool calls (`AgentPolicyGate`), `ACP` permission requests, `Ade::Peer` remote collaboration capabilities, `srx-voice` destructive-command confirmation gates, `srx-cluster` delegations, and OS egress tier promotions.
+* **Single in-process policy kernel in `srxd`:** Evaluates every sensitive boundary uniformly — `MCP` tool calls (`AgentPolicyGate`), `ACP` permission requests, `Srx::Peer` remote collaboration capabilities, `srx-voice` destructive-command confirmation gates, `srx-cluster` delegations, and OS egress tier promotions.
 * **Monotonic composition with optional enterprise `OPA`:** Composes via strict deny-wins (`cedar_allow AND !cedar_forbid AND opa_allow`), failing closed offline when signed OPA bundles are absent or stale — guaranteeing an external overlay can never weaken local Cedar `forbid` rules.
 * **Non-amplification context inputs:** Pairs Cedar evaluation with `TrustRank × ActionRisk` taint tracking and signed scoped declassification receipts so prompt-injected agent memory cannot satisfy high-risk `permit` conditions.
 

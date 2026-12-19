@@ -37,7 +37,7 @@
 ### How Sharbh Outperforms or Uses It
 * **Default data-channel `Foundation`:** Powers browser-facing and cross-NAT collaborative data channels (cursors, diff annotations, lightweight control messages) alongside `iroh` inside `srx-collab`.
 * **Clean split from heavy A/V:** Rather than forcing every Sharbh build to carry `libwebrtc` and BoringSSL for occasional multi-party video rooms, Sharbh keeps `webrtc-rs` enabled for lightweight collaboration and isolates multi-party A/V, simulcast, and FlexFEC inside the default-off `collab-livekit` feature (`livekit-webrtc`).
-* **Unified security boundary:** All peer channels authenticate through `Ade::Peer` identity mappings and `Cedar` capability policies; `webrtc-rs` sockets stay strictly inside `srx-collab`, airlocked from `srx-sandbox` and `srx-pty`.
+* **Unified security boundary:** All peer channels authenticate through `Srx::Peer` identity mappings and `Cedar` capability policies; `webrtc-rs` sockets stay strictly inside `srx-collab`, airlocked from `srx-sandbox` and `srx-pty`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No DIY audio/video DSP stack:** Sharbh does not attempt to reimplement AEC, NS, FlexFEC, or hardware video encoding inside `webrtc-rs`; those workloads route to optional `livekit-webrtc` + external LiveKit SFU rooms.

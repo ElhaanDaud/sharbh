@@ -35,7 +35,7 @@ The Agent-to-Agent (A2A) protocol was launched by Google (April 2025) and donate
 
 ### How Sharbh Outperforms or Uses It
 * **Strict boundary for remote delegation only:** Same-machine subagents inside Sharbh communicate via authenticated Unix Domain Sockets (UDS) inside `srxd` / `srx-agent`, never A2A HTTP stacks.
-* **Optional enterprise `Interop`:** Exposes outbound/inbound A2A task delegation behind `AgentPolicyGate`, `Cedar` authorization, and optional `agentgateway` egress proxies (single hop, `ade.policy_applied=true`), carrying `TrustRank` taint tags on opaque remote responses.
+* **Optional enterprise `Interop`:** Exposes outbound/inbound A2A task delegation behind `AgentPolicyGate`, `Cedar` authorization, and optional `agentgateway` egress proxies (single hop, `srx.policy_applied=true`), carrying `TrustRank` taint tags on opaque remote responses.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No local HTTP server attack surface on solo laptops:** Default local workflows spawn zero A2A listeners.

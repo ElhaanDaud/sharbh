@@ -42,7 +42,7 @@ OpenTelemetry GenAI defines a vendor-neutral telemetry schema for model invocati
 * **Reused directly as a `Foundation`:** Sharbh emits `gen_ai.*` spans from `srx-telemetry` behind a pinned schema adapter targeting `semconv-genai-dev`.
 * **Typed internal model decoupled from `0.33.x` churn:** Internal workers emit typed `AdeSpanEvent` records; only the exporter layer in `srx-telemetry` maps those fields to explicit `KeyValue` string keys, isolating the workspace from stripped `opentelemetry-semantic-conventions 0.33.x` constants and minor-version schema shifts.
 * **Zero-egress and redaction by default:** Prompt and response capture stays off by default. Before serialization to local JSONL or optional OTLP sinks, `srx-telemetry` runs deterministic regex and exact-secret-match scrubbing and tracks dropped-telemetry counters surfaced in `srx diag top`.
-* **Single emission path:** Workers do not embed per-vendor telemetry SDKs; the `ade.policy_applied=true` marker prevents duplicate counting across `AgentPolicyGate` hops.
+* **Single emission path:** Workers do not embed per-vendor telemetry SDKs; the `srx.policy_applied=true` marker prevents duplicate counting across `AgentPolicyGate` hops.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never binds core domain crates to unstable `gen_ai.*` constants from `opentelemetry-semantic-conventions`.

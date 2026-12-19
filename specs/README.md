@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** `/egm-draft` (Normative Specifications)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [README](../README.md) | [Feature Specs](../features/README.md) | [ADR Index](../adr/README.md) | [Design Index](../design/INDEX.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [README](../README.md) | [Master Design](../design/architecture.md) | [Feature Specs](../features/README.md) | [ADR Index](../adr/README.md) | [Design Index](../design/INDEX.md) | [Workspace Rules](../AGENTS.md)
 
 This folder holds nine normative pure-Rust crate specifications for Sharbh. Each document defines crate boundaries, Rust traits, wire or storage contracts, security invariants, and verification gates.
 
@@ -16,10 +16,10 @@ This folder holds nine normative pure-Rust crate specifications for Sharbh. Each
 | :--- | :--- | :--- | :--- |
 | [proto.md](./proto.md) | `srx-proto`, `srx-proto-sys`, `srx-wit` | `ADR-0004`, `ADR-0006`, `ADR-0007` | Framed `postcard` RPC, HMAC challenge-response, `SCM_RIGHTS` rings, typed `u64` offsets, `Oid`, `Sha384Digest`, `VerificationEnvelope`, `WASI 0.3` WIT. |
 | [kernel.md](./kernel.md) | `srxd`, `srx-kernel`, `srx-store`, `srx-sys` | `ADR-0002`, `ADR-0003`, `ADR-0006`, `ADR-0007` | `<50 MB` kernel, Task DAG IR, `srx-kernel.db` + `srx-audit.db` DDL, `ConfigLayer`, leases, `HolisticCheckpoint`, 5 breakers, broker, inbox. |
-| [sandbox.md](./sandbox.md) | `srx-sandbox`, `srx-sandbox-sys`, `srx-policy`, `srx-wasm` | `ADR-0007` | Three control axes, `Cedar` + `OPA`, OS confinement, local-CA egress proxy, `Argon2id` helper, `WASI 0.3`, `PtcRuntime` (`psychoscript`). |
-| [pty.md](./pty.md) | `srx-pty`, `srx-oracle` | `ADR-0005`, `ADR-0007` | Persistent mux, `VtBackend`, `OSC 133`/`7501`/`7577`, child reaping, `srx-oracle.db`, isolated oracle barrier. |
-| [compute.md](./compute.md) | `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-mcp` | `ADR-0006`, `ADR-0007` | Routed `srx compute`, multi-arch pools, lazy K8s burst, 9 local-default traits, local telemetry. |
-| [agent.md](./agent.md) | `srx-agent`, `srx-llm`, `srx-index`, `srx-dream`, `srx-debug` | `ADR-0003`, `ADR-0006`, `ADR-0007` | Agent loop, `CAS` compression, `opencode-ai` transport, auth rotation, `srx-index.db` FTS5/SCIP, sleep-time, `DAP` debug. |
+| [sandbox.md](./sandbox.md) | `srx-sandbox`, `srx-sandbox-sys`, `srx-policy`, `srx-wasm` | `ADR-0007` | Three control axes, `Cedar` + `OPA` trait facade, OS confinement, local-CA egress proxy, `Argon2id` helper, `WASI 0.3`, `PtcRuntime` (`psychoscript`). |
+| [pty.md](./pty.md) | `srx-pty`, `srx-oracle` | `ADR-0005`, `ADR-0007` | Persistent mux, `VtBackend`, `OSC 133`/`7501`/`7577`/`1337`, child reaping, `srx-oracle.db`, isolated oracle barrier. |
+| [compute.md](./compute.md) | `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-mcp` | `ADR-0006`, `ADR-0007` | Routed `srx compute`, multi-arch pools, lazy K8s burst, 9 local-default traits, local telemetry, `srx-mcp` (`rmcp` + `DbIntrospect`). |
+| [agent.md](./agent.md) | `srx-agent`, `srx-llm`, `srx-index`, `srx-onnx`, `srx-dream`, `srx-debug` | `ADR-0003`, `ADR-0006`, `ADR-0007` | Agent loop, `CAS` compression, `opencode-ai` transport, auth rotation, `srx-index.db` FTS5/SCIP, shared `srx-onnx` (`ort = "=2.0.0-rc.12"`), sleep-time, `DAP`/`DevTools`/`Profiler`. |
 | [collab.md](./collab.md) | `srx-vcs`, `srx-collab`, `srx-voice`, `srx-relay` | `ADR-0001`, `ADR-0002`, `ADR-0003` | Git 3.0, CoW worktrees, `loro` CRDT, `TransferManifest`, `BEP 52`/`BEP 27`, `iroh` + blind-TLS 443, A/V, voice. |
 | [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-design`, `srx-icons` | `ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007` | Six first-party interfaces, `ropey`, `gpui`, `Ratatui`, C-ABI shims, `MCP Apps`, `srx-design`, `AccessKit`, `Lucide`. |
 | [verify.md](./verify.md) | `srx-verify`, `srx-lint`, CI gates | `ADR-0003`, `ADR-0004`, `ADR-0007` | `VerifyLane 0/1/2`, `Bucket D`/`N`, `AssuranceRank`, `harper-core` STE-100 lint, `DEFERRED.md`, SBOM, `sigstore`. |
@@ -30,52 +30,72 @@ This folder holds nine normative pure-Rust crate specifications for Sharbh. Each
 
 ```mermaid
 flowchart TD
-    Proto["srx-proto, srx-proto-sys, srx-wit (Zero LLM, K8s, UI, SQLite)"]
-    Policy["srx-policy (in-process Cedar, OPA, TrustRank)"]
-    Kernel["srxd, srx-kernel, srx-store, srx-sys (under 50 MB, Zero LLM, K8s, UI)"]
-    Sandbox["srx-sandbox, srx-sandbox-sys, srx-wasm (OS Confinement, Proxy, KDF, WASI 0.3, PTC)"]
-    Pty["srx-pty and srx-oracle (Crash-Isolated OS Peers)"]
-    Vcs["srx-vcs, srx-collab, srx-voice, srx-relay"]
+    Proto["srx-proto (no_std+alloc), srx-wit"]
+    ProtoSys["srx-proto-sys (Windows/OS FFI leaf)"]
+    Policy["srx-policy (Cedar, TrustRank, OPA trait facade)"]
+    Core["srx-kernel, srx-store, srx-sys (Zero LLM, K8s, UI)"]
+    Daemon["srxd (under 50 MB idle RSS)"]
+    Sandbox["srx-sandbox facade, srx-sandbox-sys"]
+    Wasm["srx-wasm (WASI 0.3, PTC)"]
+    Pty["srx-pty, srx-oracle (Crash-Isolated OS Peers)"]
+    Vcs["srx-vcs (Git 3.0 library)"]
+    Collab["Lazy Workers: srx-collab, srx-voice, srx-relay"]
+    Mcp["srx-mcp (rmcp 3.15.x + DbIntrospect)"]
+    Onnx["srx-onnx (single ort =2.0.0-rc.12 pin)"]
     Agent["srx-agent, srx-llm, srx-index, srx-dream, srx-debug"]
-    Compute["srx-remote, srx-cluster, srx-telemetry, srx-mcp (K8s Crate Wall)"]
-    Verify["srx-verify and srx-lint"]
-    Surfaces["6 Surfaces: srx, tui, ui, editor, design, icons, web, mobile, tablet, tv"]
+    Compute["srx-remote, srx-cluster (K8s Wall), srx-telemetry"]
+    Lint["srx-lint (pure leaf, harper-core)"]
+    Verify["srx-verify (VerifyLane 0, 1, 2)"]
+    Libs["Shared Libs: srx-editor (wasm32), srx-icons, srx-design (desktop)"]
+    Apps["6 Surfaces (7 Crates): srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"]
 
+    ProtoSys --> Proto
     Policy --> Proto
-    Kernel --> Proto
-    Kernel --> Policy
-    Kernel --> Sandbox
-    Kernel --> Vcs
+    Core --> Proto
+    Core --> Policy
+    Daemon --> Core
+    Daemon --> Sandbox
     Sandbox --> Proto
     Sandbox --> Policy
+    Wasm --> Proto
+    Wasm --> Policy
+    Daemon -.->|"IPC"| Wasm
+    Agent -.->|"IPC"| Wasm
     Pty --> Proto
     Vcs --> Proto
+    Collab -.->|"IPC"| Daemon
+    Collab --> Onnx
+    Mcp --> Proto
+    Mcp --> Policy
     Agent --> Proto
-    Agent --> Policy
-    Agent --> Sandbox
+    Agent --> Mcp
+    Agent --> Onnx
+    Agent -.->|"IPC"| Daemon
+    Agent -.->|"IPC"| Sandbox
+    Agent -.->|"IPC"| Pty
     Agent --> Vcs
-    Agent --> Pty
-    Agent --> Kernel
     Compute --> Proto
     Compute --> Policy
-    Compute --> Kernel
+    Compute -.->|"IPC"| Daemon
     Verify --> Proto
-    Verify --> Sandbox
-    Verify --> Pty
-    Verify --> Kernel
-    Surfaces --> Proto
-    Surfaces --> Kernel
-    Surfaces --> Verify
+    Verify --> Lint
+    Verify -.->|"IPC"| Sandbox
+    Verify -.->|"IPC"| Pty
+    Libs --> Proto
+    Apps --> Proto
+    Apps --> Libs
+    Apps -.->|"IPC"| Daemon
+    Apps -.->|"IPC"| Compute
 ```
 
-Note: `srxd` links only the `srx-sandbox` supervisor trait facade. `wasmtime`, `argon2`, `Firecracker`, and `OPA` run inside disposable child workers and never enter the `srxd` dependency graph.
+Note: `srxd` links only the `srx-sandbox` supervisor facade (`srx-proxy` and `srx-kdf` deps stay behind `required-features` bin flags). `wasmtime`, `argon2`, `rustls`, `Firecracker`, and `OPA` Rego execution never enter `cargo tree -p srxd --no-default-features`. Only opt-in `srx-editor` uses `srx-lint`; `srx-design` stays desktop-only and invokes `srx-debug` over `srx-proto` IPC. Dashed arrows denote IPC; solid arrows denote Cargo edges.
 
 ---
 
 ## 3. Workspace Build Baseline
 
 * **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, latest stable `1.100.x`, rolling MSRV `1.92.0+`.
-* **Safety and TLS:** Set `#![deny(unsafe_code)]` outside allowlisted FFI glue crates (`srx-proto-sys`, `srx-sandbox-sys`, `srx-sys`). Use `rustls` only and forbid `openssl-sys` via `cargo tree`.
+* **Safety and TLS:** Pure-Rust core crates set `#![forbid(unsafe_code)]`. Narrow `#![deny(unsafe_code)]` FFI leaves apply to `srx-proto-sys` (Windows gaps), `srx-sandbox-sys`, `srx-sys`, and `srx-onnx`. They also cover `srx-mobile` (`#[unsafe(no_mangle)]` `extern "C"` shims), `srx-ui` OS bridges, and optional `srx-pty` `ghostty-vt`. Use `rustls` only and forbid `openssl-sys` via `cargo tree`.
 * **License allowlist:** Permit only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception` (plus `CC-BY-4.0` for docs and external weights with attribution). `MPL-2.0` (`UniFFI`, `cbindgen`) is forbidden.
 * **Compile-time walls:** CI runs `cargo tree --no-default-features` and `--all-features` on `srx-proto`, `srxd`, `srx-kernel`, `srx-store`, and `srx-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, `spiffe`, `openssl-sys`, LLM, or UI crates may enter those trees.
 * **Sensible defaults:** Every binary starts safely with zero `.srx/` files, zero Docker, and zero cloud accounts. Project configs at committed `HEAD` never weaken user security.
@@ -120,7 +140,7 @@ Wave 2 ran seven cold-context EGM Goldfish auditors against all nine specificati
 | `VVAH` | Vulnerability Verification Agentic Harness executed read-only inside `srx-verify` `VerifyLane 2`. |
 | `omo` | Oh-My-OpenAgent lineage (`SUL-1.0`, excluded source; clean-room concepts only). |
 | `Rattle` | AI-targeted systems language supported as an optional `Interop` compiler target. |
-| `Pantograph` | Spatial visual canvas and design-diff overlay concept in `srx-design`. |
+| `Pantograph` | `leanprover/Pantograph` (`Apache-2.0`) Lean 4 machine-to-machine proof-search REPL used out-of-process in `VerifyLane 2`. |
 | `OpenClaw` | External agent orchestrator (`MIT`, optional `Interop` target). |
 | `SandboxTier 1/2/3` | OS confinement axis (`Tier1MicroVm`, `Tier2OsSandbox`, `Tier3WorktreeOnly`). |
 | `VerifyLane 0/1/2` | Risk-tiered verification latency lanes (`Lane0` `<200 ms`, `Lane1` seconds, `Lane2` async). |

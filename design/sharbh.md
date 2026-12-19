@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Master Architecture](./architecture.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -20,6 +20,7 @@
 | Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, 4 editors, and `opentunnel` (347 total). |
 | `/egm-draft` Specs + 7-Goldfish Review | 9 spec writers + 7 cold auditors across `specs/` | Complete | Published 9 normative Rust crate specs in [specs/README.md](../specs/README.md) and reconciled all deduplicated `P0`/`P1` findings. |
 | Internet ADE Wishlist Swarm | 8 vertical research scouts + matrix/spec fold-in | Complete | Gathered `84` sourced demands and `12` anti-features in [wishlist.md](../features/wishlist.md); folded `W-01`–`W-14` and `U-01`–`U-12`. |
+| Master Architecture `/egm-review` | 8 Wave-1 + 2 Wave-2 cold auditors + cross-spec reconciliation | Complete | Approved [architecture.md](./architecture.md); zero remaining Blockers/Majors across DAG, `srx-onnx`, `CheckpointPhase`, Edition 2024 `unsafe` wall, risks, and wishlist tags. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -96,11 +97,11 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 
 #### 1. Control-Plane Auth, Peer Credentials, and `srx-pty`
 * **Same-UID threat:** On one workstation, `srxd`, UI clients, workers, CLIs, and `Tier 3` processes share one OS UID. Bare `SO_PEERCRED` cannot block a `Tier 3` child from raising autonomy.
-* **Socket split and tokens:** Use three Unix sockets (`client`, `worker`, `admin`). Combine OS peer credentials (`SO_PEERCRED` on Linux; `LOCAL_PEERCRED`, `LOCAL_PEERPID`, and `LOCAL_PEERTOKEN` on macOS) with ephemeral capability tokens. Deliver worker/client tokens via inherited `socketpair` FDs only (zero on-disk or env-var tokens). Apply `PR_SET_DUMPABLE=0`, Yama `ptrace_scope`, and macOS Hardened Runtime.
+* **Socket split and tokens:** Use named Unix sockets for `client` and `admin`, and anonymous `socketpair` FDs only for the `worker` plane (no on-disk `worker.sock`). Combine OS peer credentials (`SO_PEERCRED` on Linux; `LOCAL_PEERCRED`, `LOCAL_PEERPID`, and `LOCAL_PEERTOKEN` on macOS) with ephemeral capability tokens. Deliver worker/client tokens via inherited `socketpair` FDs only (zero on-disk or env-var tokens). Apply `PR_SET_DUMPABLE=0`, Yama `ptrace_scope`, and macOS Hardened Runtime.
 * **`Tier 3` residual risk:** Unsandboxed `Tier 3` inherits zero sockets or tokens. If an OS lacks `ptrace` isolation for same-UID peers, Sharbh records explicit same-UID compromise risk.
 * **Daemon-to-shim reconnect secret:** Store a persisted, OS-keyring-sealed daemon-to-shim reconnect secret separate from ephemeral client/worker tokens. After a daemon crash, a fresh `srxd` proves ownership to `srx-pty` and blocks rogue same-UID hijackers.
 * **Shim cardinality and upgrade split:** Run `srx-pty` as one process per workspace group (outside `srxd`'s process group). Separate daemon restart reconnect (`SessionManifest { session_id, shim_pid, ctl_sock, vt_backend, last_seq_id, child_exit_status }`) from shim binary upgrade (`prepareHandover` 4 MiB swap + `CMD_FENCED_WRITE`). Keep N-1 `proto_minor` skew and bump `proto_major` only with drain-or-restart notice (no silent N-2 fallback). Verify APFS `link()` behavior on Unix sockets before lockless `link -> probe -> rename`.
-* **Bulk IPC and reaping:** Pass payloads over `64 KiB` via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` + immediate `shm_unlink` with `SCM_RIGHTS`. Reap descendants via Linux cgroup v2 + `PR_SET_PDEATHSIG` or macOS `kqueue` `EVFILT_PROC`/`NOTE_EXIT`. Back off restarts (`200 ms -> 2 s -> 10 s -> 30 s` cap). Quarantine a worker after 5 crashes in 60 s.
+* **Bulk IPC and reaping:** Pass payloads over `64 KiB` via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` + immediate `shm_unlink` with `SCM_RIGHTS`. Reap descendants via Linux cgroup v2 + `PR_SET_PDEATHSIG` (omitted on handover-eligible `srx-pty` children so live shells survive shim upgrades) or macOS `kqueue` `EVFILT_PROC`/`NOTE_EXIT`. Back off restarts (`200 ms -> 2 s -> 10 s -> 30 s` cap). Quarantine a worker after 5 crashes in 60 s.
 
 #### 2. Host-Wide Resource Lease Broker and Exit Budgets
 * **Four dimensions:** Track (1) CPU RSS (LSPs, Chromium, external `Ollama`/`vLLM`), (2) GPU VRAM or unified memory, (3) codec slots, and (4) priority (`Interactive > Foreground > Batch`).
@@ -138,8 +139,8 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 
 #### 4. Single `AgentPolicyGate` Hop, `Cedar` Schema, and `OPA` Composition
 * **Single hop and ordering:** Run one `AgentPolicyGate` hop per trust boundary. Locally, `rmcp` runs in-process `cedar-policy` for stdio MCP. For remote HTTP MCP/A2A, order hops strictly: `AgentPolicyGate` (`agentgateway` locally; `kgateway` in cluster) -> `Credential Injector` -> upstream. Injected bearer tokens never enter `agentgateway` logs or traces.
-* **Anti-spoof headers:** Strip and set `ade.policy_applied=true` and `ade.telemetry_role=egress_proxy` only at authenticated trust boundaries (mTLS/`SPIFFE` or local peer creds).
-* **`Cedar` model:** Entities cover `Ade::User`, `Ade::Agent`, `Ade::Worker`, `Ade::Plugin`, `Ade::Peer`, and canonicalized resources. Hard-deny `ForcePush` for agents. Encode approvals with `@advice("require_approval")`. Note: `cedar-policy` does not enforce `@advice` natively. Sharbh middleware reads matched annotations via `diagnostics.reason()` so approval-required dominates bare `permit`. Enforce: `egress_tier != Airgap-Local && tainted_by_untrusted_read && !human_approved -> forbid`.
+* **Anti-spoof headers:** Strip and set `srx.policy_applied=true` and `srx.telemetry_role=egress_proxy` only at authenticated trust boundaries (mTLS/`SPIFFE` or local peer creds).
+* **`Cedar` model:** Entities cover `Srx::User`, `Srx::Agent`, `Srx::Worker`, `Srx::Plugin`, `Srx::Peer`, and canonicalized resources. Hard-deny `ForcePush` for agents. Encode approvals with `@advice("require_approval")`. Note: `cedar-policy` does not enforce `@advice` natively. Sharbh middleware reads matched annotations via `diagnostics.reason()` so approval-required dominates bare `permit`. Enforce: `egress_tier != AirgapLocal && tainted_by_untrusted_read && !human_approved -> forbid`.
 * **`OPA` deny-wins rule:** `effective_allow = cedar_allow && !cedar_forbid && opa_allow`. Unreachable `OPA` fails closed (with signed cached TTL bundles). Deny-wins preserves Z3-proved `Cedar` safety/forbid invariants under `OPA` (not liveness/availability).
 
 #### 5. Host Credential-Injecting Egress Proxy and Key Derivation
@@ -147,7 +148,7 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 * **HTTPS TLS termination:** Blind `CONNECT` tunnels hide headers and bodies. Generate an ephemeral per-session local CA and inject `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and `rustls` roots. Fail closed on cert-pinned binaries that reject the session CA.
 * **Response scrubbing (defense-in-depth):** Run streaming sliding-window matching across chunk splits and common encodings (base64, URL, hex, JSON-unicode). Do not treat scrubbing as the sole boundary.
 * **KDF isolation:** Run 64 MiB+ `Argon2id` inside a short-lived zeroized helper to keep `srxd` under `50 MB`. Use short-lived OIDC/STS/`SPIRE` JWT-SVIDs or sealed vault leases for headless runs.
-* **Supply-chain and SSRF rules:** Ban unpinned `npx`/`uvx` installs. Restrict LLM/MCP URLs to user-global config only. Block `169.254.169.254`, RFC1918 (unless `LAN/VPN-Mesh`), `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254`. Pin resolved IPs at connect time (DNS rebinding guard) and re-validate every HTTP `30x` redirect.
+* **Supply-chain and SSRF rules:** Ban unpinned `npx`/`uvx` installs. Restrict LLM/MCP URLs to user-global config only. Block `169.254.169.254`, RFC1918 (unless `LanVpnMesh`), `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254`. Pin resolved IPs at connect time (DNS rebinding guard) and re-validate every HTTP `30x` redirect.
 
 #### 6. Four-DB Single-Writer SQLite Split and `HolisticCheckpoint`
 * **Four separate databases:**
@@ -157,15 +158,15 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
   * `srx-oracle.db`: separate mount namespace and permissions, unreachable by `srx-agent`. Decrement and persist probe budgets here *before* probe execution so crashes cannot grant free probes. Mirror receipts idempotently to `srx-audit.db`.
 * **Cross-DB atomicity:** SQLite WAL `ATTACH` does not commit atomically across two DB files. Write audit intents into a transactional outbox inside `srx-kernel.db`. Reconcile them idempotently into `srx-audit.db`.
 * **Migrations:** Hold an exclusive startup lock, run `VACUUM INTO` backup, bump monotonic `PRAGMA user_version`, use transactional DDL, and restore on error.
-* **Two-phase `HolisticCheckpoint`:** Store `{ checkpoint_id, parent_checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch: Option<DbBranchSnapshot>, phase: Preparing | Committed | RollingBack | Degraded }`. Agent memory lives inside `sqlite_snapshot_id`. Order writes: DB branch -> VCS snapshot -> flat-log offset -> SQLite memory snapshot. Restore only `Committed` records. Run startup GC to clean orphaned `Preparing`/`RollingBack` DB branches and shadow-Git trees. Badge `git push`, chat messages, `OpenClaw` messages, and cloud triggers as `Non-Reversible`.
+* **Two-phase `HolisticCheckpoint`:** Store `{ checkpoint_id, parent_checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch: Option<DbBranchSnapshot>, phase: Preparing | Committed | RollingBack | Reverted | Degraded }`. Agent memory lives inside `sqlite_snapshot_id`. Order writes: DB branch -> VCS snapshot -> flat-log offset -> SQLite memory snapshot. Restore only `Committed` records. Run startup GC to clean orphaned `Preparing`/`RollingBack` DB branches and shadow-Git trees. Badge `git push`, chat messages, `OpenClaw` messages, and cloud triggers as `NonReversible`.
 
 #### 7. Verification, Blind Holdouts, STE-100, and VCS Correctness
 * **Terms defined:** `Bucket D` covers deterministic checks (AST, crypto, ledger, replay oracle). `Bucket N` covers probabilistic LLM checks. `Bucket N` cannot override `Bucket D` failures. `EvidenceTier` ranks deterministic proofs above unverified candidates. `two-halves` liveness requires every detector to pass a clean control and catch a planted positive before judging targets.
 * **Isolated `srx-oracle` and `VerificationEnvelope`:** Separate mount NS locally and K8s NS/SA/bucket in cluster. Enforce `#[serde(deny_unknown_fields)]` `AuthorView` vs `AuditorView`. Return `{ Verified | BoundedVerified { bound } | CounterexampleFound | Violated | Unknown { reason } | TimedOut | Unsupported | Error }`. Never auto-retry blindly on `Unknown`, `TimedOut`, or `Unsupported`. Pair `read_only_verified` pre/post tree hashes (with stat-cache optimization) with OS read-only mounts and egress blocks.
 * **Three risk-tiered lanes (plus `srx-lint`):**
-  * **Tier 0 (`<200 ms` sync):** `cargo check --message-format=json`, `ast-grep-core`, targeted `cargo-nextest`, applicable `Rattle`, and **`srx-lint`** (`Apache-2.0` `harper-core` + `.srx/ste-glossary.toml`, zero bundled ASD dictionary data).
-  * **Tier 1 (seconds, pre-Refinery):** `proptest`/`turmoil`/`bolero`, `Miri` on `unsafe` leaves, `Z3` on `Cedar`, user-installed `Kani`.
-  * **Tier 2 (minutes+, merge/Argo burst):** `Verus`, `Lean 4`/`Pantograph`, `VVAH`/`Strix`, `cargo-fuzz`/`OSS-Fuzz-Gen`.
+  * **`VerifyLane 0` (`<200 ms` sync):** `ast-grep-core`, targeted `cargo-nextest`, applicable `Rattle`, and **`srx-lint`** (`Apache-2.0` `harper-core` + `.srx/ste-glossary.toml`, zero bundled ASD dictionary data); debounced async `cargo check --message-format=json`.
+  * **`VerifyLane 1` (seconds, pre-Refinery):** `proptest`/`turmoil`/`bolero`, `Miri` on `unsafe` leaves, `Z3` on `Cedar`, user-installed `Kani`.
+  * **`VerifyLane 2` (minutes+, merge/Argo burst):** `Verus`, `Lean 4`/`Pantograph`, `VVAH`/`Strix`, `cargo-fuzz`/`OSS-Fuzz-Gen`.
 * **Assurance gates:** Keep a shrink-only `DEFERRED.md` honesty register. Run 5 append-only SQLite circuit breakers (per-attempt, per-task USD, campaign USD/cost-per-clean-task, 3 systemic faults excluding rate limits, rolling clean rate `<0.65`). `/egm-draft` must freeze exact thresholds and window `N`, plus `TrustRank × ActionRisk` enums and `(source_hash, destination_scope, action_risk, expiry)` declassification receipts.
 * **Concurrency and Git 3.0:** Commit `idempotency_key` + `request_sha256` inside the same SQLite transaction (return `IdempotencyConflict` on payload mismatch; enforce TTL). Claim leases via `UNIQUE WHERE released_at IS NULL`. Use `clonefile`/`FICLONE` CoW worktrees. Key provenance on `ChangeId` and `(oid_algo: u8, oid_bytes: BLOB)`. Write via `git`/`jj` CLI (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path, `--`). Use typed `ByteOffset`, `CharOffset`, and `Utf16UnitOffset` newtypes.
 * **External benchmark suites:** Run `ADE-bench` (`dbt-labs/ade-bench`) to grade Domain B `dbt`/`DuckDB` workflows deterministically via `dbt test`. Run `adebench` (`adecubed/adebench`) to score SQLite memory recall, updates, temporal order, and abstention across 55 deterministic points.
@@ -188,15 +189,15 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
   * `z3 0.25.x` / `z3-sys 0.14.x`: use `vendored` or system `libz3`; never enable `gh-release` offline.
   * `baml-bridge`: pre-warm `$BAML_HOME/bridges` via `ensure_library_cached()?` and set `BAML_BRIDGE_DISABLE_DOWNLOAD=1`.
   * `wasmtime 48.0.x` LTS: execute verified `.wasm`/`SKILL.md` from immutable CAS FDs.
-  * `ort 2.0.0-rc.12+` pinned inside `srx-onnx`; `rmcp 3.15.x` behind `srx-mcp`.
+  * `ort = "=2.0.0-rc.12"` pinned inside `srx-onnx`; `rmcp 3.15.x` behind `srx-mcp`.
   * `sqlite-vec 0.1.10-alpha` and `tantivy 0.27.x` (`unsafe mmap`) stay isolated in `srx-index`.
   * `gix 0.80.x` handles reads; `git`/`jj` CLI owns writes (`jj-lib =0.48.x` optional).
 * **Three CI supply-chain gates:** `cargo-deny`, `cargo-about` + non-Cargo SBOM (including `ring` and `libsqlite3-sys`), and external binary/weight/dictionary manifest policy.
 
 #### 11. Unified User-Facing Models
-* **Three orthogonal control axes:** `Autonomy Mode` (`Manual`, `Pair/XP`, `Supervised Wave`, `Dark Factory`) × `Sandbox Tier` (`Tier 1`, `Tier 2`, `Tier 3`) × `Egress Tier` (`Airgap-Local`, `LAN/VPN-Mesh`, `Internet-Relay`). Hard-block `Dark Factory × Tier 3` without per-session override.
+* **Three orthogonal control axes:** `AutonomyMode` (`Manual`, `PairXp`, `SupervisedWave`, `DarkFactory`) × `SandboxTier` (`Tier1MicroVm`, `Tier2OsSandbox`, `Tier3WorktreeOnly`) × `EgressTier` (`AirgapLocal`, `LanVpnMesh`, `InternetRelay`). Hard-block `DarkFactory × Tier3WorktreeOnly` without per-session override.
 * **Four-layer undo:** `Keystroke Undo` -> `File/Turn Snapshot` -> `Holistic Checkpoint` -> `VCS Commit / Op-Log`.
-* **Repo layout:** `AGENTS.md` + `.srx/` (settings, `.srx/taste.md`, `.srx/ste-glossary.toml`, specs, one-way `kagent` export) + lazy `SKILL.md` (`sharbh skills get <topic>`).
+* **Repo layout:** `AGENTS.md` + `.srx/` (settings, `.srx/taste.md`, `.srx/ste-glossary.toml`, specs, one-way `kagent` export) + lazy `SKILL.md` (`srx skills get <topic>`).
 * **Six authoring options:** `SKILL.md` | `MCP` | `ACP` | `WASI 0.3` | `wasmCloud` | `psychoscript`.
 
 ---
@@ -206,7 +207,7 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 | # | Contradiction | Pattern | Mechanism | Trade-off |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Local Zero-Daemon Simplicity vs. CNCF Scale-Out | Extraction + Intermediary | Keep `srxd` (`<50 MB` idle) on 9 local traits; isolate `kube-rs`/`async-nats`/`SPIFFE` in `srx-cluster` (`cargo tree` wall). | Extra RPC hop and eventual-consistency mapping. |
-| 2 | Formal Proof Rigor vs. Rapid Iteration | Segmentation + Preliminary Action | Split `srx-verify` into 3 cached lanes (`Tier 0 <200 ms` incl. `srx-lint`, `Tier 1` sec, `Tier 2` min+/Argo). | Transitive invalidation risk and late merge rejections. |
+| 2 | Formal Proof Rigor vs. Rapid Iteration | Segmentation + Preliminary Action | Split `srx-verify` into 3 cached lanes (`VerifyLane 0 <200 ms` incl. `srx-lint`, `VerifyLane 1` sec, `VerifyLane 2` min+/Argo). | Transitive invalidation risk and late merge rejections. |
 | 3 | Local Distillation vs. Privacy and VRAM | Inversion + Dynamics | 3-stage offline pipeline: sanitized JSONL -> dynamic GPU lease broker (`Unsloth` core/`Axolotl`/`TRL`) -> `sigstore` eval-gated promotion. | Batch cadence and reload delay after eviction. |
 | 4 | Always-On Voice and A11y vs. PTY/GPU Speed | Segmentation + Cushioning | Double-buffer `AccessKit` at `10–15 Hz`; keep CPU `Silero VAD` resident; lazy-wake `Parakeet`/`Kokoro`; gate destructive actions. | First-utterance wake delay and extra confirm step. |
 | 5 | Tool Proliferation vs. One Policy Plane | Intermediary + Extraction | Single `AgentPolicyGate` hop -> `Credential Injector` -> upstream; `sigstore` MCP cache; 50–100 token progressive stubs. | Proxy hop latency and `Cedar`/`OPA` authoring work. |
@@ -223,8 +224,8 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 ## Goals vs. Non-Goals
 
 ### Full-Vision Goals
-* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and 8 lazy workers.
-* Two thin clients on one Unix-socket RPC: `Ratatui` TUI baseline and GPU desktop (`gpui`/`rune`/`iced`/`floem` ADR) with `AccessKit`.
+* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `39` crates and binaries).
+* Six client surfaces use one framed `srx-proto` contract: `CLI`/`TUI` (`srx`/`srx-tui`) and desktop `GUI` (`srx-ui` on `gpui`, `ADR-0001`). It also covers `Web` (`srx-web`), `Mobile` (`srx-mobile`), `Tablet` (`srx-tablet`), and `TV` (`srx-tv`) with `AccessKit`.
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * Z3-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
 * Built-in `iroh` P2P/CRDT/A/V collab, local voice with safety gates, local LLM routing, offline LoRA distillation, `srx-lint`, and optional CNCF burst.

@@ -77,7 +77,7 @@ flowchart TD
 * `srx-voice` keeps only CPU `Silero VAD` (`10–15 MB` RSS, single thread) resident during voice standby.
 * `srx-voice` requests a Host Resource Lease Broker slot before it loads `Parakeet INT8` STT or `Kokoro-82M` TTS (`1.5–2 GB` active).
 * `srx-voice` yields memory within `5 s` after a soft unload signal from the lease broker.
-* `srx-voice` runs `Silero VAD`, `Parakeet INT8`, and `Kokoro-82M` through the shared workspace `srx-onnx` pin (`ort = "2.0.0-rc.12"`), or uses STT/VAD-only `sherpa-onnx = "2.0.4"`.
+* `srx-voice` runs `Silero VAD`, `Parakeet INT8`, and `Kokoro-82M` through the shared workspace `srx-onnx` pin (`ort = "=2.0.0-rc.12"`), or uses STT/VAD-only `sherpa-onnx = "2.0.4"`.
 * `srx-voice` excludes `GPL-3.0` `espeak-ng` and `piper-phonemize` from every build, archive, and linked library.
 * `srx-voice` enforces the `Non-Reversible` confirmation gate on every voice-initiated mutation across desktop, mobile, tablet, and TV surfaces.
 

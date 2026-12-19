@@ -157,7 +157,7 @@ flowchart LR
 
 ## 2. Normative Rust Traits and Data Types
 
-All snippets below define normative API contracts for Rust Edition `2024` (MSRV `1.92.0+`). No module uses `#![allow(unsafe_code)]` except the isolated C-ABI FFI shim inside `srx-mobile` and OS bridge crates inside `srx-ui`.
+All snippets below define normative API contracts for Rust Edition `2024` (MSRV `1.92.0+`). Pure-Rust modules use `#![forbid(unsafe_code)]`; only the isolated `srx-mobile` C-ABI shim (`#[unsafe(no_mangle)]` `extern "C"`) and `srx-ui` OS bridge leaves use `#![deny(unsafe_code)]`.
 
 ### 2.1 `srx-editor` Typed Coordinates, `TextBuffer`, and Modal Engine
 

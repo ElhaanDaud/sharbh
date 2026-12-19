@@ -57,7 +57,7 @@ The lane scheduler follows these rules:
 4. `Z3` links behind an optional feature flag in `srx-verify`. It uses system `libz3` by default or opt-in `vendored` (never deprecated `bundled`). Offline profiles forbid `gh-release`.
 5. `Kani` runs as a user-installed external CLI only. Sharbh never links `bolero-kani` or redistributes `BSD-4-Clause` `CBMC`.
 6. `VerifyLane::Lane2` runs asynchronously under Resource Lease Broker budgets. `Verus` checks synchronous Rust leaf crates in isolated `rust-toolchain.toml` directories (compare VeruSteer [`2610.29755v1`](https://arxiv.org/abs/2610.29755v1)). `Lean 4` and `Pantograph` run out-of-process over stdio/LSP pipes. Model-checker tests adopt hardened cross-checks (compare [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1)).
-7. `VVAH` runs with `--stop-after s9` or `--mode report-only` inside a sandbox. `Strix` runs inside a `SandboxTier 1` microVM or `SandboxTier 2` namespace sandbox with `Airgap-Local` egress.
+7. `VVAH` runs with `--stop-after s9` or `--mode report-only` inside a sandbox. `Strix` runs inside a `SandboxTier 1` microVM or `SandboxTier 2` namespace sandbox with `AirgapLocal` egress.
 
 ### 1.3 Epistemic Subordination, `EvidenceTier`, and `AssuranceRank`
 
@@ -616,7 +616,7 @@ Normative rules for Section 2.4:
 
 ### 3.1 IPC and Cache Key Contract
 
-`srx-verify` communicates with `srxd` over the authenticated `worker` Unix Domain Socket. `srxd` passes the worker capability token through an inherited `socketpair` FD only. Payloads over `64 KiB` (such as SARIF `2.1.0` reports or SBOM documents) transfer via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` plus immediate `shm_unlink` with `SCM_RIGHTS`.
+`srx-verify` communicates with `srxd` over an anonymous `socketpair` FD on the `worker` plane (no on-disk `worker.sock`). `srxd` passes the worker capability token through that inherited FD only. Payloads over `64 KiB` (such as SARIF `2.1.0` reports or SBOM documents) transfer via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` plus immediate `shm_unlink` with `SCM_RIGHTS`.
 
 Cache key computation uses canonical length-prefixed SHA-256 over the `SHA-384` tree custody digest:
 
@@ -670,10 +670,10 @@ CREATE TABLE IF NOT EXISTS rule_rejection_counts (
 Referencing contract for `verify_receipts` inside `srx-audit.db` (DDL owned by [Kernel Spec](./kernel.md)):
 
 * `srx-audit.db` stores append-only `verify_receipts` rows written solely by the `srxd` audit-writer task.
-* Core columns: `seq_id`, `envelope_id`, `change_id`, `lane`, `bucket`, `evidence_tier`, `assurance_rank`, `disposition`, `status_tag`, and `verdict`.
-* Integrity columns: `attribution`, `read_only_ok`, `pre_tree_sha384` (48 B), `post_tree_sha384` (48 B), `recorded_ns`, `prev_row_hash` (32 B), and `row_hash` (32 B).
+* Core columns: `seq`, `envelope_id`, `change_id`, `lane`, `bucket`, `evidence_tier`, `assurance_rank`, `disposition`, `status_tag`, and `verdict`.
+* Integrity columns: `attribution`, `read_only_ok`, `pre_tree_sha384` (48 B), `post_tree_sha384` (48 B), `created_ns`, `prev_row_hash` (32 B), and `row_hash` (32 B).
 * `BEFORE UPDATE` and `BEFORE DELETE` triggers abort every mutation.
-* `row_hash` equals `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`. Startup checks verify chain continuity from genesis row `seq_id = 1`.
+* `row_hash` equals `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`. Startup checks verify chain continuity from genesis row `seq = 1`.
 
 ### 3.3 STE-100 Glossary and Runtime Dictionary Contract
 
@@ -750,7 +750,7 @@ CI generates Apache-2.0 `NOTICE` bundles via `cargo-about`. It also emits a Cycl
 | `libghostty-vt` | Zig `0.17+` + C ABI | Audit bundled `simdutf`, Highway, Wuffs |
 | `webrtc-sys-build` | `libwebrtc` + BoringSSL | `Apache-2.0` (`webrtc-sys-build`), `BSD-3-Clause` (`libwebrtc`), `ISC` (BoringSSL); default-off feature `collab-livekit`, pin via `LK_CUSTOM_WEBRTC` |
 | `sherpa-onnx` | C++ / prebuilt archive | Inspect symbol table for zero `GPL-3.0` `espeak-ng` linkage |
-| `onnxruntime` | Prebuilt / linked lib | Single `ort = "2.0.0-rc.12"` workspace pin (`srx-onnx`) |
+| `onnxruntime` | Prebuilt / linked lib | Single `ort = "=2.0.0-rc.12"` workspace pin (`srx-onnx`) |
 | `libz3` | C++ library | System `libz3` or `vendored`; never `gh-release` offline |
 
 #### Gate 3: External Binary, Weight, and Attestation Policy

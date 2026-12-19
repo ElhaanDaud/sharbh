@@ -37,7 +37,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` sidecar for remote egress:** Engaged when routing external/remote HTTP MCP or A2A traffic across team or enterprise trust boundaries, keeping local `stdio` MCP tools direct through `srx-agent` (`rmcp`).
-* **Single `AgentPolicyGate` hop invariant:** Stamps forwarded requests with `ade.policy_applied=true` so either the local `rmcp` + `cedar-policy` hop or the `agentgateway` / `kgateway` edge hop owns masking, rate-limiting, and counting — **never double-proxying or double-masking**.
+* **Single `AgentPolicyGate` hop invariant:** Stamps forwarded requests with `srx.policy_applied=true` so either the local `rmcp` + `cedar-policy` hop or the `agentgateway` / `kgateway` edge hop owns masking, rate-limiting, and counting — **never double-proxying or double-masking**.
 * **No fictional `crates.io` dependency:** Explicitly models `agentgateway` as an external out-of-process binary discovered by `srx doctor` (not a Cargo library), keeping `srxd` free of proxy runtime bloat.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -22,7 +22,7 @@
 * **Stack & runtime profile:** **Envoy + Kubernetes Gateway API** control plane plus embedded `agentgateway` Rust proxy — strictly an external cluster-boundary deployment, never linked or bundled inside Sharbh.
 * **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox).
 * **Double-masking / double-counting risk:** If Sharbh's local `AgentPolicyGate` (`rmcp` + `cedar-policy`) masks payloads, emits token metrics, and checks RBAC **and** `kgateway` repeats the exact same pass without coordination, PII placeholders double-wrap, OTel counts double, and debugging fails.
-* **Verdict rationale:** Optional cluster-boundary proxy (marks `ade.policy_applied=true` to prevent double masking/counting).
+* **Verdict rationale:** Optional cluster-boundary proxy (marks `srx.policy_applied=true` to prevent double masking/counting).
 
 ---
 
@@ -33,12 +33,12 @@
 * Gives platform teams one centralized cluster-egress boundary for provider failover, spend caps, and compliance logging.
 
 ### How Sharbh Outperforms or Uses It
-* **Single-hop contract (`ade.policy_applied=true`):** When `srx-cluster` or remote workers route through `kgateway`, Sharbh propagates **`ade.policy_applied=true`** headers/attributes so PII masking, rate-limiting, and token accounting execute **once** across the trust boundary rather than double-applying between `rmcp` and `kgateway`/`agentgateway`.
+* **Single-hop contract (`srx.policy_applied=true`):** When `srx-cluster` or remote workers route through `kgateway`, Sharbh propagates **`srx.policy_applied=true`** headers/attributes so PII masking, rate-limiting, and token accounting execute **once** across the trust boundary rather than double-applying between `rmcp` and `kgateway`/`agentgateway`.
 * **Optional enterprise edge only:** Local laptop workflows route directly through `srxd`'s lightweight host credential-injecting egress proxy; `kgateway` is never required locally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No Envoy/K8s Gateway API stack on developer laptops:** Keeps solo idle footprint under `<50 MB` RSS.
-* **No uncoordinated stacked proxies:** Eliminates duplicate policy evaluation and double-counted OTel spans via explicit `ade.policy_applied=true` propagation.
+* **No uncoordinated stacked proxies:** Eliminates duplicate policy evaluation and double-counted OTel spans via explicit `srx.policy_applied=true` propagation.
 
 ---
 

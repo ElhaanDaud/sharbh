@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** `/egm-draft` (Normative Specification)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owned Crates:** `srxd`, `srx-kernel`, `srx-store`
+* **Owned Crates:** `srxd`, `srx-kernel`, `srx-store`, `srx-sys`
 * **Frozen ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Brief](../design/sharbh.md) | [ADE Landscape Matrix](../design/landscape.md) | [ADR Index](../adr/README.md) | [Orchestration Spec](../features/orchestration.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [Compute Spec](../features/compute.md) | [Frontier Spec](../features/frontier.md) | [Workloads Spec](../features/workloads.md) | [Orchestration Research](../research/orchestration.md) | [Verification Research](../research/verification.md) | [Memory Research](../research/memory.md) | [Security Research](../research/security.md)
 
@@ -71,7 +71,7 @@ Note: OS peer-credential socket calls (`SO_PEERCRED`, `LOCAL_PEERCRED`, `LOCAL_P
 ```mermaid
 flowchart TD
     Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"] --> ClientSock["client.sock (UDS + FD token)"]
-    Workers["Lazy Workers: agent, index, llm, verify, wasm, collab, voice, cluster"] --> WorkerSock["worker.sock (UDS + FD token)"]
+    Workers["Lazy Workers: agent, index, llm, verify, wasm, collab, voice, cluster"] --> WorkerSock["Anonymous socketpair FD (Worker plane)"]
     Admin["Operator Admin CLI"] --> AdminSock["admin.sock (UDS + peer cred)"]
 
     ClientSock --> Daemon["srxd Control Daemon (under 50 MB RSS, under 150 ms start)"]
@@ -801,12 +801,12 @@ PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
 PRAGMA temp_store = MEMORY;
-PRAGMA cache_size = -16384;
+PRAGMA cache_size = -6144; -- Role-scaled: kernel 6 MiB, audit 2 MiB, index 4 MiB (16 MiB active), oracle 4 MiB
 PRAGMA mmap_size = 0;
 PRAGMA trusted_schema = OFF;
 ```
 
-Set `mmap_size = 0` to eliminate `SIGBUS` crashes when external tools truncate files. Cap SQLite page cache at `16 MiB` per connection (`cache_size = -16384`) and cap `gix` pack caches at `16 MiB` inside worker processes so `srxd` stays under `50 MB` RSS.
+Set `mmap_size = 0` to eliminate `SIGBUS` crashes when external tools truncate files. Scale idle page caches by role: `srx-kernel.db` `6 MiB`, `srx-audit.db` `2 MiB`, `srx-index.db` `4 MiB` (`16 MiB` active), and `srx-oracle.db` `4 MiB`. Invoke `PRAGMA shrink_memory` on pressure so `srxd` stays under `50 MB` RSS.
 
 ### 3.2 Normative SQL DDL
 
@@ -1091,6 +1091,26 @@ CREATE TABLE sync_queue (
 ) STRICT;
 
 CREATE INDEX idx_sync_queue_state ON sync_queue (state, created_ns);
+
+-- Programmatic Tool Calling checkpoints (specs/sandbox.md, specs/agent.md).
+CREATE TABLE ptc_checkpoints (
+    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    state_bytes BLOB NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+-- Atomic remote-compute spend reservations (specs/compute.md).
+CREATE TABLE spend_reservations (
+    leg_id TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    reserved_micro_usd INTEGER NOT NULL CHECK (reserved_micro_usd >= 0),
+    settled_micro_usd INTEGER NULL,
+    state TEXT NOT NULL CHECK (state IN ('reserved', 'settled', 'released')),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
 ```
 
 #### 3.2.2 `srx-audit.db` (Append-Only Hash Chain)
@@ -1251,8 +1271,10 @@ CREATE TABLE verify_receipts (
     lane TEXT NOT NULL,
     bucket TEXT NOT NULL,
     evidence_tier INTEGER NOT NULL,
+    assurance_rank INTEGER NOT NULL,
     disposition INTEGER NOT NULL,
     status_tag TEXT NOT NULL,
+    verdict TEXT NOT NULL,
     attribution TEXT NOT NULL,
     read_only_ok INTEGER NOT NULL CHECK (read_only_ok IN (0, 1)),
     pre_tree_sha384 BLOB NOT NULL CHECK (length(pre_tree_sha384) = 48),
@@ -1281,48 +1303,13 @@ Hash-chain computation rule (all seven append-only tables in `srx-audit.db`):
 * Corrections append a new row to `tombstones` that names the superseded `target_event_id`. Never delete or alter prior rows.
 * Read current `BreakerState` from the highest `seq` row per `(scope_id, kind)` in `breaker_events`.
 
-#### 3.2.3 `srx-index.db` (Rebuildable Stamp)
+#### 3.2.3 `srx-index.db` (Reference Summary; Sole DDL Owner: `specs/agent.md`)
 
-`srx-index` owns `srx-index.db` exclusively per [ADR-0003](../adr/search.md). `srx-store` defines only the stamp table contract:
+`srx-index` owns `srx-index.db` exclusively per [ADR-0003](../adr/search.md). Canonical 7-table DDL (including `index_meta`: `index_schema_version`, `sqlite_vec_version`, `embedding_model`, `embedding_model_license`, `embedding_dim`, `merkle_root_sha256`, `rebuilt_ns`) lives in [agent.md](./agent.md) Section 3.1. `srx-store` provides only a stamp-check helper. If any version field differs from the active binary, drop and rebuild `srx-index.db`.
 
-```sql
-CREATE TABLE index_meta (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    index_schema_version INTEGER NOT NULL,
-    sqlite_vec_version TEXT NOT NULL,
-    tokenizer_version INTEGER NOT NULL,
-    built_ns INTEGER NOT NULL
-) STRICT;
-```
+#### 3.2.4 `srx-oracle.db` (Reference Summary; Sole DDL Owner: `specs/pty.md`)
 
-If any version field differs from the active binary, drop and rebuild `srx-index.db`.
-
-#### 3.2.4 `srx-oracle.db` (Isolated Pre-Execution Budget)
-
-`srx-oracle.db` resides inside a separate OS mount namespace with `0600` file mode. `srx-agent` receives `EACCES` or `ENOENT` on any open attempt.
-
-```sql
-CREATE TABLE probe_budgets (
-    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
-    suite_id TEXT NOT NULL,
-    remaining INTEGER NOT NULL CHECK (remaining >= 0),
-    max_probes INTEGER NOT NULL CHECK (max_probes >= 1),
-    updated_ns INTEGER NOT NULL,
-    PRIMARY KEY (campaign_id, suite_id)
-) STRICT;
-
-CREATE TABLE probe_ledger (
-    receipt_id BLOB PRIMARY KEY CHECK (length(receipt_id) = 16),
-    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
-    suite_id TEXT NOT NULL,
-    phase TEXT NOT NULL CHECK (phase IN ('Reserved','Completed','Crashed')),
-    verdict_jcs TEXT NULL,
-    mirrored_ns INTEGER NULL,
-    created_ns INTEGER NOT NULL
-) STRICT;
-```
-
-`srx-oracle` decrements `remaining` and commits a `Reserved` row inside `probe_ledger` BEFORE probe execution starts. A crash after commit consumes that probe slot and grants zero free retries.
+`srx-oracle.db` resides inside a separate OS mount namespace on Linux (`0600`, unreachable by `srx-agent`). The canonical 3-table DDL (`probe_budgets`, `probe_executions`, `detector_liveness`) is owned by [pty.md](./pty.md) Section 3.5. `srx-oracle` decrements probe budgets and commits a `reserved` row before probe execution so crashes never grant free retries.
 
 ### 3.3 Transactional Outbox and Cross-DB Mirror
 
@@ -1442,10 +1429,10 @@ Untrusted repositories ignore `.srx/config.toml` security keys. A repository bec
 
 ### 3.9 Daemon Socket Split and IPC Reference
 
-`srxd` binds three Unix domain sockets inside a `0700` runtime directory: `client.sock`, `worker.sock`, and `admin.sock`.
+`srxd` binds two named Unix domain sockets (`client.sock` and `admin.sock`) inside a `0700` runtime directory. The `worker` plane uses anonymous `socketpair` FDs only (inherited handles on Windows), with no on-disk socket path.
 
 * Authenticate every connection with OS peer credentials (`SO_PEERCRED` on Linux; `LOCAL_PEERCRED`, `LOCAL_PEERPID`, `LOCAL_PEERTOKEN` on macOS).
-* Require ephemeral capability tokens delivered through inherited `socketpair` FDs only for `client.sock` and `worker.sock`. Store zero tokens on disk or in environment variables.
+* Require ephemeral capability tokens delivered through inherited `socketpair` FDs only for `client.sock` and the `worker` plane. Store zero tokens on disk or in environment variables.
 * Pass payloads larger than `64 KiB` via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` plus immediate `shm_unlink` over `SCM_RIGHTS`.
 * Maintain `N-1` `proto_minor` skew. Reject `N-2` or `proto_major` mismatches with a clear drain-or-restart error.
 * Store the daemon-to-shim (`srx-pty`) reconnect secret in the OS keyring, separate from ephemeral client and worker tokens.
@@ -1463,7 +1450,7 @@ On startup, `srxd` executes these steps in order:
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
 8. Drain unmirrored `audit_outbox` rows into `srx-audit.db`.
-9. Bind `client.sock`, `worker.sock`, and `admin.sock` and begin event loop.
+9. Bind `client.sock` and `admin.sock`, initialize the `worker` `socketpair` launcher, and start the event loop.
 
 ### 3.11 Port Lease Registry (`W-02`) and Offline Sync Queue (`W-13`)
 

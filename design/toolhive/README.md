@@ -42,7 +42,7 @@ ToolHive runs each MCP server inside an isolated container and wraps lifecycle, 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires Docker, Podman, or Colima as a prerequisite to run local MCP tools.
 * Never passes plaintext provider secrets into child process environments where compromised MCP servers can exfiltrate them.
-* Never duplicates policy enforcement with competing CEL and `Cedar` engines; `ade.policy_applied=true` marks Sharbh's single `AgentPolicyGate` boundary.
+* Never duplicates policy enforcement with competing CEL and `Cedar` engines; `srx.policy_applied=true` marks Sharbh's single `AgentPolicyGate` boundary.
 
 ---
 

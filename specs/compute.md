@@ -4,11 +4,11 @@
 * **Date:** 2026-12-19
 * **Phase:** /egm-draft (Normative Specification)
 * **Standard:** ASD-STE100 Issue 9
-* **Owned Crates:** `srx-remote`, `srx-cluster`, `srx-telemetry`
+* **Owned Crates:** `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-mcp`
 * **Frozen ADRs:** [ADR-0006 (`transport.md`)](../adr/transport.md), [ADR-0007 (`sandbox.md`)](../adr/sandbox.md)
 * **Cross-References:** [Proto Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Sandbox Spec](./sandbox.md) | [Verify Spec](./verify.md) | [Compute Feature Spec](../features/compute.md) | [Defaults](../features/defaults.md) | [Security](../features/security.md) | [Workloads](../features/workloads.md) | [Feature Matrix](../features/matrix.md) | [Sharbh Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [`kagent`](../design/kagent/README.md) | [`kube-rs`](../design/kube-rs/README.md) | [`async-nats`](../design/async-nats/README.md) | [`spiffe-spire`](../design/spiffe-spire/README.md) | [`opentelemetry-genai`](../design/opentelemetry-genai/README.md) | [`duckdb`](../design/duckdb/README.md) | [`cedar-policy`](../design/cedar-policy/README.md) | [`opa`](../design/opa/README.md) | [`sigstore`](../design/sigstore/README.md) | [`dolt-doltgresql`](../design/dolt-doltgresql/README.md) | [`neon`](../design/neon/README.md) | [`argo-workflows-tekton`](../design/argo-workflows-tekton/README.md) | [`wasmcloud`](../design/wasmcloud/README.md) | [Workspace Rules](../AGENTS.md)
 
-This document defines the normative contracts for `srx-remote`, `srx-cluster`, and `srx-telemetry`. All three crates follow Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`. Sharbh keeps core code under `MIT` and allows only allowlisted Cargo licenses per [AGENTS.md](../AGENTS.md). No code, prompts, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
+This document defines the normative contracts for `srx-remote`, `srx-cluster`, `srx-telemetry`, and `srx-mcp`. All four crates follow Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`. Sharbh keeps core code under `MIT` and allows only allowlisted Cargo licenses per [AGENTS.md](../AGENTS.md). No code, prompts, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 
@@ -66,7 +66,7 @@ flowchart LR
 
 ## 2. Normative Rust Traits and Data Types
 
-All public crate types use `#[deny(unsafe_code)]`, `#[serde(deny_unknown_fields)]` on external config inputs, and opaque ID newtypes. Core traits contain zero `PathBuf`, `kube`, `k8s-openapi`, `async-nats`, or `spiffe` types.
+All public crate types use crate-level `#![forbid(unsafe_code)]`, `#[serde(deny_unknown_fields)]` on external config inputs, and opaque ID newtypes. Core traits contain zero `PathBuf`, `kube`, `k8s-openapi`, `async-nats`, or `spiffe` types.
 
 ### 2.1 `srx-remote` Core Types
 

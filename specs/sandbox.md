@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** `/egm-draft` (Normative Specification)
 * **Standard:** ASD-STE100 Issue 9
-* **Owned Crates:** `srx-sandbox`, `srx-policy`, `srx-wasm`
+* **Owned Crates:** `srx-sandbox`, `srx-sandbox-sys`, `srx-policy`, `srx-wasm`
 * **Frozen ADRs:** [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md) | [ADR Index](../adr/README.md)
 * **Cross-References:** [Security Feature Spec](../features/security.md) | [Sensible Defaults](../features/defaults.md) | [Compute Fabric](../features/compute.md) | [Factory Workloads](../features/workloads.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Security Research](../research/security.md) | [Workspace Rules](../AGENTS.md) | [`cedar-policy`](../design/cedar-policy/README.md) | [`OPA`](../design/opa/README.md) | [`Z3`](../design/z3-smt-solver/README.md) | [`Landlock` + `seccompiler`](../design/linux-landlock-seccompiler/README.md) | [`bubblewrap`](../design/bubblewrap/README.md) | [`Seatbelt`](../design/macos-seatbelt/README.md) | [`Firecracker`](../design/firecracker/README.md) | [`apple/containerization`](../design/apple-containerization/README.md) | [`WASI 0.3`](../design/wasm-wasi/README.md) | [`psychoscript`](../design/psychoscript/README.md) | [`agentgateway`](../design/agentgateway/README.md) | [`kgateway`](../design/kgateway/README.md) | [`sigstore`](../design/sigstore/README.md) | [`wasmCloud`](../design/wasmcloud/README.md)
 
@@ -410,7 +410,7 @@ pub enum SandboxError {
 | `SandboxTier 2` | Windows `10/11` | Windows Job Objects + AppContainer/restricted token | `false` | Kills full child tree on exit; enforces CPU, RAM, and UI limits. |
 | `SandboxTier 3` | All OS | Worktree-only process wrapper | `false` | Zero inherited sockets or tokens; logs residual risk in `srx-audit.db`. |
 
-`SandboxProvider::spawn` fails closed with `SandboxError::InsufficientAirgap` if the caller requests `EgressTier::AirgapLocal` and the chosen backend reports `can_enforce_airgap_alone == false` without a verified `netns` or proxy wrapper.
+When `can_enforce_airgap_alone == false` without a verified `netns` or proxy wrapper, `SandboxProvider::spawn` surfaces `EgressEnforcement::BestEffort` and requires explicit operator acknowledgment (never silent downgrade). Strict airgap-required profiles fail closed with `SandboxError::InsufficientAirgap`.
 
 #### 2.4.1 `srx doctor` Capability Diagnostics
 
@@ -854,7 +854,7 @@ Security, sandbox, egress, and budget keys obey tighten-only monotonicity agains
 ### 4.1 Hard Security Invariants
 
 1. **Zero ambient secrets:** Child processes, `WASI 0.3` guests, and `psychoscript` scripts receive zero host API keys, bearer tokens, or `SSH_AUTH_SOCK`.
-2. **Socket separation:** `srxd` uses three Unix sockets (`client`, `worker`, `admin`). `SandboxTier 3` children inherit zero sockets and zero capability tokens.
+2. **Socket separation:** `srxd` exposes named `client.sock` and `admin.sock`, plus anonymous `socketpair` FDs for the `worker` plane. `SandboxTier 3` children inherit zero sockets and zero capability tokens.
 3. **Immutable trusted kernel:** Neither plugins nor PTC scripts can patch `Cedar` rules, egress allowlists, or sandbox descriptors.
 4. **Fail-closed defaults:** Missing policy bundles, stale `OPA` caches, unknown kernel ABIs, cert-pinned binaries, or expired receipts deny execution.
 5. **Single-hop policy integrity:** Remote HTTP MCP requests never bypass `AgentPolicyGate` or reach `Credential Injector` before policy approval.

@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** /egm-draft (Normative Specification)
 * **Standard:** ASD-STE100 Issue 9
-* **Owned Crates:** `srx-proto`, `srx-wit`
+* **Owned Crates:** `srx-proto`, `srx-proto-sys`, `srx-wit`
 * **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)
 * **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Compute Spec](../features/compute.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [Terminal Spec](../features/terminal.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [WASM/WASI Dossier](../design/wasm-wasi/README.md)
 
@@ -60,7 +60,7 @@ flowchart LR
 | Databases and search | `rusqlite`, `libsqlite3-sys`, `duckdb`, `tantivy`, `sqlite-vec` | `cargo tree -p srx-proto` |
 | Copyleft or source-available | Any crate outside the `AGENTS.md` allowlist | `cargo-deny check licenses` |
 
-Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `sha2`, `hmac`, `subtle` (`BSD-3-Clause`), and `zeroize`. Platform wrappers stay optional (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; modules `types` and `codec` compile under `no_std` + `alloc` for `wasm32` clients and guest adapters. Module `ipc` (`rustix`, `windows-sys`, `LocalIpcTransport`) requires `std`.
+Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `sha2`, `hmac`, `crc32fast`, `crc32c`, `subtle` (`BSD-3-Clause`), and `zeroize`. Platform wrappers stay optional (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; modules `types` and `codec` compile under `no_std` + `alloc` for `wasm32` clients and guest adapters. Module `ipc` (`rustix`, `windows-sys`, `LocalIpcTransport`) requires `std`.
 
 ### 1.3 Clean-Room Provenance
 
@@ -74,14 +74,14 @@ Sharbh defines every type, enum variant, and wire field in `srx-proto` and `srx-
 
 ## 2. Normative Rust Traits and Data Types
 
-All core modules in `srx-proto` compile with `#![deny(unsafe_code)]`, `#![forbid(rust_2018_idioms)]`, and strict `clippy::await_holding_lock = "deny"`. Platform credential and FD calls use safe wrappers in `rustix` (Unix) or isolated, audited `srx-proto-sys` leaves on Windows.
+All core modules in `srx-proto` compile with `#![forbid(unsafe_code)]`, `#![forbid(rust_2018_idioms)]`, and strict `clippy::await_holding_lock = "deny"`. Platform credential and FD calls use safe wrappers in `rustix` (Unix) or isolated, audited `#![deny(unsafe_code)]` `srx-proto-sys` leaves on Windows.
 
 All persisted or cross-boundary structs derive `#[serde(deny_unknown_fields)]` when decoded from JSON or TOML. Wire frames use positional binary `postcard` encoding keyed to `proto_major` and `proto_minor`.
 
 ### 2.1 Protocol Version, Sockets, and Error Enums
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -188,7 +188,7 @@ pub enum ProtoError {
 No raw `usize` crosses module or wire boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP` (see [ADR-0004](../adr/buffer.md)).
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -235,7 +235,7 @@ impl ByteSpan {
 `srx-vcs` supports `SHA-1` and `SHA-256` repositories (see [VCS Spec](../features/vcs.md)).
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -336,7 +336,7 @@ pub enum ChildExitStatus {
 ### 2.4 Peer Identity, Capabilities, and IPC Traits
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
@@ -529,7 +529,7 @@ pub trait PeerAuthenticator: Send + Sync {
 `srx-proto` defines these canonical policy and tier types once. `srx-policy`, `srx-kernel`, `srx-sandbox`, `srx-verify`, and `srx-agent` re-export them instead of declaring duplicates.
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -624,7 +624,7 @@ pub struct SessionTierOverride {
 #### `VerificationEnvelope`
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -809,7 +809,7 @@ Mapping table from `VerificationStatus` to `Verdict`:
 #### `AdeSpanEvent`
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -849,7 +849,7 @@ pub struct AdeSpanEvent {
 `SessionManifest` survives `srxd` restarts and does not interrupt `srx-pty` processes (see [Terminal Spec](../features/terminal.md)).
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -882,7 +882,7 @@ pub struct SessionManifest {
 `ComputeReceipt` records provenance for every local, SSH, cloud VM, or cluster execution (see [Compute Spec](../features/compute.md)).
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -955,7 +955,7 @@ pub struct ComputeReceipt {
 `DistillationRecord` enforces privacy and license gates before local JSONL export (see [Sharbh Concept Brief](../design/sharbh.md)).
 
 ```rust
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
@@ -1304,7 +1304,7 @@ CI executes every gate below before any commit lands on `main`.
 | Fuzzing | Frame header parser, `RpcEnvelope` decoder, `Oid` decoder, `SessionManifest` loader | `cargo-fuzz` (`libFuzzer`) | Zero crashes, OOMs, or UB across `10M` executions |
 | Dependency wall | `srx-proto` crate graph (`--no-default-features` and `--all-features`) | `cargo tree` | Zero LLM, K8s, UI, SQLite, or `openssl-sys` crates |
 | License wall | All dependencies of `srx-proto` and `srx-wit` | `cargo-deny` | Only allowlisted SPDX expressions appear |
-| `unsafe` audit | Core `srx-proto` crate modules | `rustc` `#![deny(unsafe_code)]` | Zero `unsafe` blocks outside audited OS leaf crate |
+| `unsafe` audit | Core `srx-proto` crate modules | `rustc` `#![forbid(unsafe_code)]` | Zero `unsafe` blocks outside audited OS leaf crate |
 | WIT validation | `srx-wit` package compilation and `wasmtime 48.0.x` bindgen | `wit-component` + `wasm-tools` | Clean `WASI 0.3` `async` component instantiation |
 | Peer auth injection | Wrong UID, forged `pid`, missing `socketpair` token, symlinked socket path | Integration harness | Every spoof fails closed with typed `ProtoError` |
 | SHM fault injection | Truncated `memfd`, missing `F_SEAL_GROW`, oversized `fd_count > 4`, ring full | Integration harness | Zero `SIGBUS`, zero overwrite, clean error return |

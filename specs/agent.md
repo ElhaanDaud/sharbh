@@ -689,13 +689,13 @@ pub struct DebugHypothesis {
     pub id: String,
     pub summary: String,
     pub state: HypothesisState,
-    pub probe_ids: Vec<String>,
+    pub probe_ids: Vec<[u8; 16]>,
     pub evidence_count: u32,
 }
 
 #[derive(Clone, Debug)]
 pub struct ProbeRecord {
-    pub probe_id: String,
+    pub probe_id: [u8; 16],
     pub session: SessionId,
     pub file_id: String,
     pub line: u32,
@@ -876,13 +876,14 @@ CREATE TABLE IF NOT EXISTS ptc_checkpoints (
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS debug_probes (
-    probe_id         TEXT PRIMARY KEY,
+    probe_id         BLOB PRIMARY KEY CHECK (length(probe_id) = 16),
     session_id       BLOB NOT NULL CHECK (length(session_id) = 16),
     file_id          TEXT NOT NULL,
-    line_no          INTEGER NOT NULL,
+    line_no          INTEGER NOT NULL CHECK (line_no >= 1),
     is_source_marker INTEGER NOT NULL CHECK (is_source_marker IN (0, 1)),
-    marker_digest    BLOB,
-    removed          INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))
+    marker_digest    BLOB NULL CHECK (marker_digest IS NULL OR length(marker_digest) = 32),
+    removed          INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1)),
+    created_ns       INTEGER NOT NULL
 ) STRICT;
 ```
 

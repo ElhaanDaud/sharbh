@@ -36,7 +36,7 @@ The Model Context Protocol (MCP) is the open tool, resource, and prompt bus conn
 
 ### How Sharbh Outperforms or Uses It
 * **Progressive schema disclosure (`~50–100` token stubs):** Advertises lightweight tool stubs initially and expands full JSON Schemas on demand (paired with `llguidance`/`baml-bridge` decoding), preserving scarce context windows on local laptop models.
-* **Single `AgentPolicyGate` hop:** Routes tool calls through `srx-mcp` wrapped around `rmcp` `3.15.x` with in-process `cedar-policy` evaluation (`forbid`-overrides-`permit`). Remote HTTP egress can hand off to an optional `agentgateway` sidecar stamped with `ade.policy_applied=true` so PII masking, RBAC, and telemetry never double-run.
+* **Single `AgentPolicyGate` hop:** Routes tool calls through `srx-mcp` wrapped around `rmcp` `3.15.x` with in-process `cedar-policy` evaluation (`forbid`-overrides-`permit`). Remote HTTP egress can hand off to an optional `agentgateway` sidecar stamped with `srx.policy_applied=true` so PII masking, RBAC, and telemetry never double-run.
 * **Isolated `3.x` crate boundary:** Wrapping `rmcp` behind internal Sharbh traits prevents upstream breaking releases from leaking across workers.
 * **Hardened supply-chain execution:** Forbids unpinned `npx`/`uvx` MCP launchers; verifies local plugin/skill artifacts via `sigstore` offline bundles and CAS file-descriptor execution.
 
