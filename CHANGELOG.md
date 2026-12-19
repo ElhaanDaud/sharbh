@@ -18,6 +18,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Added nine normative Rust crate specifications and index in `specs/README.md` (`/egm-draft`), covering `proto`, `kernel`, `sandbox`, `pty`, `compute`, `agent`, `collab`, `surfaces`, and `verify`.
 * Added `features/wishlist.md` with `84` sourced 2025–2026 internet ADE feature demands (`18` net-new, `16` partial) and `12` rejected anti-features.
 * Folded all `14` wishlist gaps (`W-01`–`W-14`) and `12` upgrades (`U-01`–`U-12`) into `features/matrix.md` Section `1.19` and eight normative `specs/*.md` files.
+* Published and approved master architecture document in `design/architecture.md` after 2-wave `/egm-review` (8 Wave-1 + 2 Wave-2 Goldfish audits) and cross-spec reconciliation. `VERSION` remains `0.0.1`.
 
 ### Changed
 

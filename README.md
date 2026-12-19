@@ -189,6 +189,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **347** catalog
 | Artifact | Contents |
 | :--- | :--- |
 | [specs/README.md](./specs/README.md) | Nine reconciled normative Rust crate specifications (`/egm-draft`), workspace DAG, glossary, and 7-Goldfish audit ledger. |
+| [design/architecture.md](./design/architecture.md) | Finalized `/egm-draft` master design document with CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs plus [wishlist.md](./features/wishlist.md) (internet ADE demands and gap analysis). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 347 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
