@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Feature Matrix](./matrix.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [Normative Specs](../specs/README.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
 
 This folder defines every Sharbh product capability. Each specification maps user-facing features to pure-Rust binaries, frozen ADRs, security boundaries, and verification lanes.
 
@@ -20,12 +20,12 @@ This folder defines every Sharbh product capability. Each specification maps use
 | [terminal.md](./terminal.md) | `srx-pty` | `ADR-0005` | Workspace-group mux, `N-1` skew, `prepareHandover`, `OSC 133`/`7501`/`7577`, and `VtBackend`. |
 | [editor.md](./editor.md) | `srx-ui`, `srx-tui`, `srx-editor` | `ADR-0001`, `ADR-0004` | Morphing panes, `gpui` desktop, `Ratatui` SSH baseline, `ropey`, and `AccessKit`. |
 | [orchestration.md](./orchestration.md) | `srxd` (`srx-kernel`) | `ADR-0006`, `ADR-0007` | Task DAG IR, single-active leases, EGM cold review, advisory sidecar, and 5 SQLite breakers. |
-| [security.md](./security.md) | `srx-sandbox`, `srx-wasm` | `ADR-0007` | Three control axes, `Cedar` + `OPA`, local-CA egress proxy, SSRF guards, and `WASI 0.3`. |
+| [security.md](./security.md) | `srx-sandbox`, `srx-policy`, `srx-wasm` | `ADR-0007` | Three control axes, `Cedar` + `OPA`, local-CA egress proxy, SSRF guards, and `WASI 0.3`. |
 | [verification.md](./verification.md) | `srx-verify`, `srx-oracle` | `ADR-0003` | Risk-tiered verification lanes, separate-namespace holdouts, formal proofs, and `srx-lint`. |
 | [vcs.md](./vcs.md) | `srx-vcs` | `ADR-0002` | Git 3.0 (`SHA-1`/`SHA-256`), `gix` reads, CoW worktrees, `HolisticCheckpoint`, and Refinery. |
 | [collaboration.md](./collaboration.md) | `srx-collab`, `srx-voice`, `srx-vcs` | `ADR-0002`, `ADR-0003` | Zero-SaaS Git docs/issues/boards, `BEP 52` BitTorrent v2 swarming, `iroh` A/V, and voice. |
 | [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-web`, `srx-mobile`, `srx-tv` | `ADR-0001`, `ADR-0002`, `ADR-0004` | All six first-party interfaces: CLI, GUI, Web (`wasm32`), Mobile, Tablet, and TV. |
-| [compute.md](./compute.md) | `srx-llm`, `srx-remote`, `srx-cluster` | `ADR-0006` | Local inference, routed multi-arch remote compute (SSH/cloud/pools), and K8s burst. |
+| [compute.md](./compute.md) | `srx-llm`, `srx-remote`, `srx-cluster`, `srx-telemetry` | `ADR-0006` | Local inference, routed multi-arch remote compute (SSH/cloud/pools), and K8s burst. |
 | [workloads.md](./workloads.md) | `srxd`, `srx-vcs`, `srx-sandbox`, `srx-oracle` | `ADR-0001`–`0007` | De-facto ADE host for `trinity`, `mycelium`, and `yantra` software factories. |
 | [frontier.md](./frontier.md) | `srxd`, `srx-ui`, `srx-agent`, `srx-index`, `srx-llm`, `srx-tv` | `ADR-0001`–`0007` | Multi-surface variations, 10 frontier capabilities, and December 2026 tech baseline. |
 | [defaults.md](./defaults.md) | `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-tv` | `ADR-0001`–`0007` | Zero-config startup, fail-closed precedence, progressive disclosure, and 10 defaults. |
@@ -51,4 +51,4 @@ flowchart TD
 
 ## Next Stage
 
-After review of these feature specifications, Sharbh moves to `/egm-draft` to write normative crate trait signatures and RPC schemas.
+All nine normative Rust crate specifications from `/egm-draft` live in [specs/README.md](../specs/README.md). After final review, Sharbh starts release slicing and workspace scaffolding.

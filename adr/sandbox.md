@@ -2,7 +2,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-19
-* **Scope:** `srx-wasm` extensions and `srx-agent` Programmatic Tool Calling (PTC)
+* **Scope:** `srx-wasm` hosts both `ExtensionRuntime` (`WASI 0.3`) and optional `PtcRuntime` (`psychoscript`) in disposable OS-confined workers. `srx-agent` invokes `PtcRuntime` over IPC and stores `toBytes` checkpoints in `srx-kernel.db`.
 
 ## Context
 
@@ -15,7 +15,7 @@ Two runtimes qualify: `WASI 0.3` (`wasmtime 48.0.x` LTS) and `psychoscript` (`MI
 Sharbh enforces a **strict dual boundary** behind internal `ExtensionRuntime` and `PtcRuntime` traits:
 
 1. **Durable extensions (`srx-wasm`):** Run strictly on **`WASI 0.3` (`wasmtime 48.0.x` LTS, `Apache-2.0 WITH LLVM-exception`)** using shared `srx-wit` interfaces, `fuel` caps, linear-memory caps, and immutable CAS FD loading.
-2. **Ephemeral PTC scripts (`srx-agent`):** Run optionally inside confined **`psychoscript`** (`MIT`) with instruction-step budgets, heap caps, wall-clock timeouts, and `toBytes` step checkpointing in `srx-kernel.db`.
+2. **Ephemeral PTC scripts (`srx-wasm` worker):** `srx-agent` calls `psychoscript` (`MIT`) over IPC. Workers enforce step budgets, heap caps, timeouts, and `toBytes` checkpoints in `srx-kernel.db`.
 
 Neither runtime acts as a sole security boundary. Every host tool call crosses Sharbh's single **`AgentPolicyGate`** (`Cedar` deny-wins plus `TrustRank × ActionRisk`).
 

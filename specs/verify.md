@@ -1,4 +1,4 @@
-# Verification Lanes, STE-100 Linting, and Supply-Chain Gates
+# Normative Specification: Verification Lanes, STE-100 Linting, and Supply-Chain Gates (`srx-verify`, `srx-lint`)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
@@ -7,7 +7,7 @@
 * **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`
 * **Owned Crates:** `srx-verify`, `srx-lint`, and supply-chain CI gates
 * **Frozen ADRs:** [ADR Index](../adr/README.md) | [ADR-0003: Search](../adr/search.md) | [ADR-0004: Buffer](../adr/buffer.md) | [ADR-0007: Sandbox](../adr/sandbox.md)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Concept Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [Verification Feature](../features/verification.md) | [Security Feature](../features/security.md) | [Defaults Feature](../features/defaults.md) | [Harper Core](../design/harper-core/README.md) | [ASD-STE100 Linters](../design/asd-ste100-linters/README.md) | [ast-grep-core](../design/ast-grep-core/README.md) | [bolero/turmoil](../design/bolero-turmoil/README.md) | [Tear](../design/tear/README.md) | [Miri](../design/miri/README.md) | [Z3](../design/z3-smt-solver/README.md) | [Kani](../design/kani/README.md) | [Verus](../design/verus/README.md) | [Lean 4](../design/lean-4/README.md) | [Visa VVAH](../design/visa-vvah/README.md) | [Strix](../design/strix/README.md) | [sigstore](../design/sigstore/README.md) | [ADEMark](../design/ademark/README.md) | [ADE-bench](../design/ade-bench/README.md) | [adebench](../design/adebench-memory/README.md) | [Mycelium](../design/mycelium/README.md) | [Trinity](../design/trinity/README.md) | [Verification Research](../research/verification.md) | [Fuzzing Research](../research/fuzzing.md)
+* **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Workspace Rules](../AGENTS.md) | [Concept Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [Verification Feature](../features/verification.md) | [Security Feature](../features/security.md) | [Defaults Feature](../features/defaults.md) | [Harper Core](../design/harper-core/README.md) | [ASD-STE100 Linters](../design/asd-ste100-linters/README.md) | [ast-grep-core](../design/ast-grep-core/README.md) | [bolero/turmoil](../design/bolero-turmoil/README.md) | [Tear](../design/tear/README.md) | [Miri](../design/miri/README.md) | [Z3](../design/z3-smt-solver/README.md) | [Kani](../design/kani/README.md) | [Verus](../design/verus/README.md) | [Lean 4](../design/lean-4/README.md) | [Visa VVAH](../design/visa-vvah/README.md) | [Strix](../design/strix/README.md) | [sigstore](../design/sigstore/README.md) | [ADEMark](../design/ademark/README.md) | [ADE-bench](../design/ade-bench/README.md) | [adebench](../design/adebench-memory/README.md) | [Mycelium](../design/mycelium/README.md) | [Trinity](../design/trinity/README.md) | [Verification Research](../research/verification.md) | [Fuzzing Research](../research/fuzzing.md)
 
 This document specifies `srx-verify`, `srx-lint`, and supply-chain CI gates for Sharbh. All core code stays clean-room `MIT` under [AGENTS.md](../AGENTS.md). Sharbh copies zero source code, prompts, templates, or schemas from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
 
@@ -19,65 +19,67 @@ This document specifies `srx-verify`, `srx-lint`, and supply-chain CI gates for 
 
 `srx-verify` runs as a lazy, disposable worker process supervised by `srxd`. It stays under `40 MB` idle RSS and exits when idle leases expire. `srx-verify` never links into `srxd`, so `srxd` stays under `50 MB` idle RSS.
 
-`srx-lint` compiles as a pure-Rust library crate and CLI subcommand. Both `srx-verify` (Tier 0 checks) and `srx-editor` (inline diagnostics) link `srx-lint` directly. `srx-lint` uses `harper-core` (`Apache-2.0`) behind an internal trait.
+`srx-lint` compiles as a pure-Rust library crate and CLI subcommand. Both `srx-verify` (`VerifyLane::Lane0` checks) and `srx-editor` (inline diagnostics) link `srx-lint` directly. `srx-lint` uses `harper-core` (`Apache-2.0`) behind an internal trait.
 
 Supply-chain CI gates run as automated workspace checks outside `srxd`. They enforce Cargo allowlists, non-Cargo SBOM records, external binary manifests, and attestation verification.
 
-Core crates (`srx-verify`, `srx-lint`, `srxd`) exclude `kube`, `k8s-openapi`, `async-nats`, and `spiffe`. Heavy Tier 2 jobs burst to remote hosts through optional `srx-cluster` only.
+Core crates (`srx-verify`, `srx-lint`, `srxd`) exclude `kube`, `k8s-openapi`, `async-nats`, and `spiffe`. Heavy `VerifyLane::Lane2` jobs burst to remote hosts through optional `srx-cluster` only.
 
 ### 1.2 Three Risk-Tiered Verification Lanes
 
-`srx-verify` splits checks into three cached lanes. This split pairs fast edit loops with deep formal proofs and dynamic security tests.
+`srx-verify` splits checks into three cached `VerifyLane` stages (distinct from `SandboxTier` 1/2/3). This split pairs fast edit loops with deep formal proofs and dynamic security tests.
 
 ```mermaid
 flowchart LR
     Edit["Worktree Diff"] --> Cache{"Cache Hit?"}
     Cache -->|"Yes"| Env["VerificationEnvelope"]
     Cache -->|"No"| Liveness["two-halves Self-Test"]
-    Liveness -->|"Pass"| T0["Tier 0 (under 200 ms): cargo check, ast-grep-core, srx-lint"]
-    Liveness -->|"Inert"| Block["Emit STANDALONE_INSTRUMENT_INERT (BLOCK)"]
-    T0 -->|"Pass"| T1["Tier 1 (Seconds): proptest, bolero, turmoil, tear, Miri, Z3, Kani"]
-    T1 -->|"Pass"| T2["Tier 2 (Async): Verus, Lean 4, VVAH, Strix, cargo-fuzz"]
-    T2 --> Oracle["srx-oracle Holdout Barrier"]
+    Liveness -->|"Pass"| L0["Lane 0 (under 200 ms): cargo check, ast-grep-core, srx-lint"]
+    Liveness -->|"Inert"| Block["Emit DetectorInert (BLOCK)"]
+    L0 -->|"Pass"| L1["Lane 1 (Seconds): proptest, bolero, turmoil, tear, Miri, Z3, Kani"]
+    L1 -->|"Pass"| L2["Lane 2 (Async): Verus, Lean 4, VVAH, Strix, cargo-fuzz"]
+    L2 --> Oracle["srx-oracle Holdout Barrier"]
     Oracle --> Env
     Env --> Outbox["srxd Outbox to srx-audit.db"]
 ```
 
-| Lane | Budget | Mode | Tools and Linkage | Verdict Class |
+| `VerifyLane` | Budget | Mode | Tools and Linkage | Verdict Class |
 | :--- | :--- | :--- | :--- | :--- |
-| `Tier 0` | `<200 ms` | Sync per edit | `cargo check --message-format=json`, `ast-grep-core` (`0.51.x`, `MIT`), `srx-lint` (`harper-core`, `Apache-2.0`), targeted `cargo-nextest` (`Interop`), applicable `Rattle` (`Interop`) | `Foundation` / `Supersede` / `Interop` |
-| `Tier 1` | Seconds | Sync pre-Refinery | `proptest` (`1.12.0`), `bolero` (`0.13.x`), `turmoil`, `tear` (`tear-pbt`), `Miri` (`Interop` CLI), `Z3` (`0.25.x` / `z3-sys 0.14.x`, `Foundation`), `Kani` (optional user `Interop` CLI) | `Foundation` / `Interop` |
-| `Tier 2` | Minutes+ | Async merge or `srx-cluster` burst | `Verus` (`Interop` CLI), `Lean 4` / `Pantograph` (`Interop` LSP/REPL), `VVAH` (`Interop` CLI), `Strix` (`Interop` CLI), `cargo-fuzz` (`Foundation` dev) | `Foundation` / `Interop` |
+| `Lane0` | `<200 ms` | Sync per edit | `cargo check --message-format=json`, `ast-grep-core` (`0.51.x`, `MIT`), `srx-lint` (`harper-core`, `Apache-2.0`), targeted `cargo-nextest` (`Interop`), applicable `Rattle` (`Interop`) | `Foundation` / `Supersede` / `Interop` |
+| `Lane1` | Seconds | Sync pre-Refinery | `proptest` (`1.12.0`), `bolero` (`0.13.x`), `turmoil`, `tear` (`tear-pbt`), `Miri` (`Interop` CLI), `Z3` (`0.25.x` / `z3-sys 0.14.x`, `Foundation`), `Kani` (optional user `Interop` CLI) | `Foundation` / `Interop` |
+| `Lane2` | Minutes+ | Async merge or `srx-cluster` burst | `Verus` (`Interop` CLI), `Lean 4` / `Pantograph` (`Interop` LSP/REPL), `VVAH` (`Interop` CLI), `Strix` (`Interop` CLI), `cargo-fuzz` (`Foundation` dev) | `Foundation` / `Interop` |
 
 The lane scheduler follows these rules:
 
-1. `Tier 0` runs on every agent edit before review. `srx-verify` caches negative and `Unknown` results by `(tree_hash, tool_version, rule_pack_hash, lane_config_hash)`.
-2. `Tier 1` runs before Refinery enqueue. `proptest` checks pure data invariants. `turmoil` checks Tokio TCP and filesystem faults (with trait-wrapped UDS shims). `tear` checks SSE/provider model sequences and emits compact `tpbt1_` or `tpbt2_` replay tokens.
+1. `VerifyLane::Lane0` runs on every agent edit before review. `srx-verify` caches deterministic `Verified`, `Violated`, `CounterexampleFound`, and non-transient `Unknown` results by `(tree_hash, tool_version, rule_pack_hash, lane_config_hash)`. It excludes transient `Unknown` statuses from permanent `verify_cache`.
+2. `VerifyLane::Lane1` runs before Refinery enqueue. `proptest` checks pure data invariants. `turmoil` checks Tokio TCP and filesystem faults (with trait-wrapped UDS shims). `tear` checks SSE/provider model sequences and emits compact `tpbt1_` or `tpbt2_` replay tokens.
 3. `Miri` runs out-of-process via `cargo +nightly miri` on `unsafe` leaf crates only. It executes Stacked Borrows as the default check and records `-Zmiri-tree-borrows` as advisory output.
 4. `Z3` links behind an optional feature flag in `srx-verify`. It uses system `libz3` by default or opt-in `vendored` (never deprecated `bundled`). Offline profiles forbid `gh-release`.
-5. `Kani` runs strictly as a user-installed external CLI. Sharbh never links `bolero-kani` or redistributes `BSD-4-Clause` `CBMC`.
-6. `Tier 2` runs asynchronously under Resource Lease Broker budgets. `Verus` checks synchronous Rust leaf crates in isolated `rust-toolchain.toml` directories (compare VeruSteer [`2610.29755v1`](https://arxiv.org/abs/2610.29755v1)). `Lean 4` and `Pantograph` run out-of-process over stdio/LSP pipes. Model-checker tests adopt hardened cross-checks (compare [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1)).
-7. `VVAH` runs strictly with `--stop-after s9` or `--mode report-only` inside a sandbox. `Strix` runs strictly inside a `Tier 1` microVM or `Tier 2` namespace sandbox with `Airgap-Local` egress.
+5. `Kani` runs as a user-installed external CLI only. Sharbh never links `bolero-kani` or redistributes `BSD-4-Clause` `CBMC`.
+6. `VerifyLane::Lane2` runs asynchronously under Resource Lease Broker budgets. `Verus` checks synchronous Rust leaf crates in isolated `rust-toolchain.toml` directories (compare VeruSteer [`2610.29755v1`](https://arxiv.org/abs/2610.29755v1)). `Lean 4` and `Pantograph` run out-of-process over stdio/LSP pipes. Model-checker tests adopt hardened cross-checks (compare [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1)).
+7. `VVAH` runs with `--stop-after s9` or `--mode report-only` inside a sandbox. `Strix` runs inside a `SandboxTier 1` microVM or `SandboxTier 2` namespace sandbox with `Airgap-Local` egress.
 
-### 1.3 Epistemic Subordination and Evidence Lattice
+### 1.3 Epistemic Subordination, `EvidenceTier`, and `AssuranceRank`
 
-Sharbh separates deterministic verification (`Bucket D`) from probabilistic LLM checks (`Bucket N`). These clean-room concepts originate from the design audit in [Mycelium](../design/mycelium/README.md).
+Sharbh separates deterministic verification (`Bucket::Deterministic`, or `Bucket D`) from probabilistic LLM checks (`Bucket::NonDeterministic`, or `Bucket N`). These clean-room concepts originate from the design audit in [Mycelium](../design/mycelium/README.md).
 
 ```mermaid
 flowchart TD
-    D["Bucket D: Deterministic AST, Compiler, Crypto, Replay, SMT"] --> Lattice["EvidenceTier Rank 0..5"]
-    N["Bucket N: Probabilistic LLM Review (CaMeL Isolated)"] --> Cap["Max Tier: UNVERIFIED_CANDIDATE"]
+    D["Bucket D: Deterministic AST, Compiler, Crypto, Replay, SMT"] --> Lattice["AssuranceRank 0..5 and EvidenceTier 0..4"]
+    N["Bucket N: Probabilistic LLM Review (CaMeL Isolated)"] --> Cap["Cap: EvidenceTier::Heuristic and AssuranceRank::UnverifiedCandidate"]
     Cap --> Lattice
     Lattice --> Sub{"Bucket D Failure Present?"}
     Sub -->|"Yes"| Hold["Force BLOCK or HOLD (Bucket N Cannot Clear)"]
     Sub -->|"No"| Disp["Compute Disposition: Block, Hold, ShipEligible, Ship"]
 ```
 
-* **`Bucket D`:** Compiler diagnostics, `ast-grep-core` rules, `srx-lint`, `proptest`, DST replay, `Miri`, `Z3`, `Kani`, `Verus`, `Lean 4`, crypto checks, and `srx-oracle` replay.
-* **`Bucket N`:** LLM code review, cold-context EGM Goldfish audits, and speculative triage. `Bucket N` executes under CaMeL control/data isolation with zero shell or write access.
-* **Subordination rule:** `Bucket N` may raise a `Hold` candidate or propose a deterministic check. `Bucket N` cannot override a `Bucket D` failure, discharge a formal obligation, or emit `Ship`.
+* **`Bucket D` (`Bucket::Deterministic`):** Compiler diagnostics, `ast-grep-core` rules, `srx-lint`, `proptest`, DST replay, `Miri`, `Z3`, `Kani`, `Verus`, `Lean 4`, crypto checks, and `srx-oracle` replay.
+* **`Bucket N` (`Bucket::NonDeterministic`):** LLM code review, cold-context EGM Goldfish audits, and speculative triage. `Bucket N` executes under CaMeL control/data isolation with zero shell or write access.
+* **Subordination rule:** `Bucket N` may raise a `Hold` candidate or propose a deterministic check. `Bucket N` cannot override a `Bucket D` failure, discharge a formal obligation, raise `EvidenceTier` above `Heuristic`, or emit `Ship`.
 
-`EvidenceTier` defines a total order from rank `0` (strongest) to rank `5` (weakest):
+`EvidenceTier` (from `srx-proto`) defines ascending evidence strength from `0` (weakest) to `4` (strongest): `Unverified = 0`, `Heuristic = 1`, `DynamicTest = 2`, `BoundedProof = 3`, `FormalProof = 4`.
+
+`AssuranceRank` (from `srx-proto`) defines finding severity and assurance rank from `0` (strongest) to `5` (weakest):
 
 | Rank | Variant | Bucket | Blocking Eligible | Allowed Disposition Impact |
 | :--- | :--- | :--- | :--- | :--- |
@@ -88,16 +90,16 @@ flowchart TD
 | `4` | `ScopedExecutedClean` | `Bucket D` | No | Supports `ShipEligible` inside tested scope only |
 | `5` | `ExperimentalPrototype` | `Bucket N` or `Bucket D` | No | Quarantined; barred from mutating verdicts or ledgers |
 
-`Disposition` forms a strict lattice: `Block (0) < Hold (1) < ShipEligible (2) < Ship (3)`. Any aggregate combines multiple envelopes with `min()`.
+`Disposition` forms a closed lattice: `Block (0) < Hold (1) < ShipEligible (2) < Ship (3)`. Any aggregate combines multiple envelopes with `min()`.
 
-`VerificationEnvelope` records `FailureAttribution` separately from pass/fail counts. This design prevents conflation of broken tests, spec bugs, or sandbox faults with genuine task difficulty.
+`VerifyReport` embeds the canonical `srx_proto::VerificationEnvelope` and records `FailureAttribution` separately from pass/fail counts. This design prevents conflation of broken tests, spec bugs, or sandbox faults with genuine task difficulty.
 
 ### 1.4 Defect Promotion, Honesty Register, and Liveness
 
 Three self-audit mechanisms protect verification soundness over time (clean-room concepts from [Mycelium](../design/mycelium/README.md) and [Trinity](../design/trinity/README.md)):
 
-1. **`two-halves` liveness self-tests:** Before a deterministic detector inspects any target, it executes two controls. First, a clean-twin fixture must pass with zero findings. Second, a planted-positive fixture must emit its exact rule code. Any detector that fails either control emits `STANDALONE_INSTRUMENT_INERT` and returns `Block`.
-2. **Defect-to-rule promotion:** `srx-verify` tracks repeated rejection signatures inside `srx-audit.db`. When the same rejection signature occurs `3` times (default threshold), `srx-verify` emits a rule candidate scaffold. Every promoted rule ships with one paired planted-positive fixture and one clean-twin fixture.
+1. **`two-halves` liveness self-tests:** Before a deterministic detector inspects any target, it executes two controls. First, a clean-twin fixture must pass with zero findings. Second, a planted-positive fixture must emit its exact rule code. Any detector that fails either control emits `STANDALONE_INSTRUMENT_INERT` (mapped to `UnknownReason::DetectorInert`) and returns `Disposition::Block`.
+2. **Defect-to-rule promotion:** `srx-verify` tracks repeated rejection signatures inside `srx-kernel.db` (`rule_rejection_counts`). When the same rejection signature occurs `3` times (default threshold), `srx-verify` emits a rule candidate scaffold. Every promoted rule ships with one paired planted-positive fixture and one clean-twin fixture.
 3. **`DEFERRED.md` honesty register:** Every prose requirement without executable code enforcement appears as one row in `DEFERRED.md`. CI enforces a shrink-only ratchet on the open-entry count. When prose and code diverge, the stricter rule governs until code and docs match.
 
 ### 1.5 Supply-Chain Gates and External Benchmarks
@@ -129,87 +131,19 @@ All normative traits and data types compile with Rust Edition `2024`, Cargo reso
 
 ### 2.1 `srx-verify` Core Types and Traits
 
+`srx-verify` imports all canonical lattice, envelope, offset, and ID types from `srx-proto` (see [Protocol Spec](./proto.md)). No local duplicate enums or `usize` offsets cross crate boundaries.
+
 ```rust
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
+use srx_proto::{
+    AssuranceRank, Bucket, ByteOffset, ByteSpan, ChangeId, ContentDigest, Disposition,
+    EvidenceTier, Oid, Sha384Digest, UnknownReason, Verdict, VerificationEnvelope,
+    VerificationStatus, VerifyLane,
+};
 use std::collections::BTreeMap;
-
-/// Risk-tiered verification lane selector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum LaneTier {
-    /// Sync checks under 200 ms: cargo check, ast-grep-core, srx-lint.
-    Tier0,
-    /// Sync pre-Refinery checks in seconds: proptest, DST, Miri, Z3, Kani.
-    Tier1,
-    /// Async merge or burst checks: Verus, Lean 4, VVAH, Strix, cargo-fuzz.
-    Tier2,
-}
-
-/// Epistemic bucket separating deterministic checks from LLM judgments.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum EvidenceBucket {
-    /// Deterministic compiler, AST, crypto, SMT, replay, or oracle check.
-    BucketD,
-    /// Probabilistic LLM review under CaMeL isolation.
-    BucketN,
-}
-
-/// Ordered assurance lattice (rank 0 strongest, rank 5 weakest).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum EvidenceTier {
-    /// Rank 0: reproduced exploit or PoC (blocking eligible).
-    VerifiedExploit = 0,
-    /// Rank 1: deductive proof, SMT unsat, or bounded check with unwind pass.
-    DeterministicProof = 1,
-    /// Rank 2: unverified finding or Bucket N output (capped at Hold).
-    UnverifiedCandidate = 2,
-    /// Rank 3: unsupported target, missing tool, or stale snapshot (capped at Hold).
-    CoverageGap = 3,
-    /// Rank 4: clean run strictly inside executed scope.
-    ScopedExecutedClean = 4,
-    /// Rank 5: quarantined prototype telemetry (no verdict mutation).
-    ExperimentalPrototype = 5,
-}
-
-/// Closed disposition lattice ordered from strictest to weakest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum Disposition {
-    Block = 0,
-    Hold = 1,
-    ShipEligible = 2,
-    Ship = 3,
-}
-
-/// Canonical eight-state verification outcome.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum VerificationStatus {
-    Verified,
-    BoundedVerified { bound: u64, unwind_asserted: bool },
-    CounterexampleFound,
-    Violated,
-    Unknown { reason: UnknownReason },
-    TimedOut,
-    Unsupported { reason: String },
-    Error { code: String, detail: String },
-}
-
-/// Typed sub-reasons when a check returns Unknown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum UnknownReason {
-    SolverUnknown,
-    ResourceExhausted,
-    Cancelled,
-    SkippedByPolicy,
-    LivenessInert,
-    TreeMutated,
-}
+use thiserror::Error;
 
 /// Failure cause tag for eval scoring and defect attribution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -228,47 +162,39 @@ pub enum FailureAttribution {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CacheKey {
-    pub tree_sha256: [u8; 32],
+    pub tree_sha384: Sha384Digest,
     pub tool_id: String,
     pub tool_version: String,
     pub rule_pack_sha256: [u8; 32],
     pub lane_config_sha256: [u8; 32],
 }
 
-/// Structured finding attached to a VerificationEnvelope.
+/// Structured finding attached to a VerifyReport.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerificationFinding {
     pub rule_id: String,
-    pub bucket: EvidenceBucket,
-    pub tier: EvidenceTier,
+    pub bucket: Bucket,
+    pub evidence_tier: EvidenceTier,
+    pub assurance_rank: AssuranceRank,
     pub attribution: FailureAttribution,
     pub path: String,
-    pub byte_start: usize,
-    pub byte_end: usize,
+    pub span: ByteSpan,
     pub message: String,
     pub replay_token: Option<String>,
 }
 
-/// Envelope emitted by every srx-verify backend and srx-oracle bridge.
+/// Extended srx-verify report wrapping the canonical srx_proto::VerificationEnvelope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct VerificationEnvelope {
-    pub schema_version: u32,
-    pub envelope_id: String,
-    pub change_id: String,
-    pub lane: LaneTier,
-    pub bucket: EvidenceBucket,
-    pub evidence_tier: EvidenceTier,
+pub struct VerifyReport {
+    pub envelope: VerificationEnvelope,
+    pub lane: VerifyLane,
+    pub assurance_rank: AssuranceRank,
     pub disposition: Disposition,
-    pub status: VerificationStatus,
     pub attribution: FailureAttribution,
-    pub read_only_verified: bool,
-    pub pre_tree_sha256: [u8; 32],
-    pub post_tree_sha256: [u8; 32],
-    pub eval_utc: String,
     pub cache_key: CacheKey,
-    pub duration_ms: u64,
+    pub recorded_ns: i64,
     pub replay_tokens: Vec<String>,
     pub findings: Vec<VerificationFinding>,
     pub metadata: BTreeMap<String, String>,
@@ -289,8 +215,9 @@ pub struct LivenessReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifyRequest {
-    pub change_id: String,
-    pub lane: LaneTier,
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub lane: VerifyLane,
     pub worktree_root: String,
     pub changed_paths: Vec<String>,
     pub eval_utc: String,
@@ -302,10 +229,10 @@ pub struct VerifyRequest {
 pub trait VerifierBackend: Send + Sync {
     fn tool_id(&self) -> &str;
     fn tool_version(&self) -> &str;
-    fn lane(&self) -> LaneTier;
-    fn bucket(&self) -> EvidenceBucket;
+    fn lane(&self) -> VerifyLane;
+    fn bucket(&self) -> Bucket;
     fn run_liveness(&self) -> Result<LivenessReport, VerifyError>;
-    fn execute(&self, req: &VerifyRequest) -> Result<VerificationEnvelope, VerifyError>;
+    fn execute(&self, req: &VerifyRequest) -> Result<VerifyReport, VerifyError>;
 }
 
 /// Wrapper trait isolating ast-grep-core 0.51.x from callers.
@@ -320,14 +247,20 @@ pub trait StructuralRuleEngine: Send + Sync {
     ) -> Result<Vec<VerificationFinding>, VerifyError>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Error, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum VerifyError {
+    #[error("policy denied: {0}")]
     PolicyDenied(String),
+    #[error("sandbox violation: {0}")]
     SandboxViolation(String),
+    #[error("detector failed liveness self-test: {0}")]
     InertDetector(String),
+    #[error("verification timed out after {0} ms")]
     Timeout(u64),
+    #[error("io failure: {0}")]
     Io(String),
+    #[error("invalid verification input: {0}")]
     InvalidInput(String),
 }
 ```
@@ -336,14 +269,15 @@ Reconciliation note with [Verification Feature](../features/verification.md):
 
 | `features/verification.md` Label | Normative `VerificationStatus` Mapping |
 | :--- | :--- |
-| `Pass` | `Verified` (or `BoundedVerified` when loop unwind is bounded) |
+| `Pass` | `Verified` (or `BoundedVerified { unwind_asserted: true }` when loop unwind holds) |
 | `Fail` | `Violated` (or `CounterexampleFound` with concrete witness) |
-| `Unknown` | `Unknown { reason: SolverUnknown }` |
-| `Timeout` | `TimedOut` |
-| `ResourceExhausted` | `Unknown { reason: ResourceExhausted }` |
-| `Cancelled` | `Unknown { reason: Cancelled }` |
-| `Skipped` | `Unknown { reason: SkippedByPolicy }` |
-| `NotApplicable` | `Unsupported { reason }` |
+| `Unknown` | `Unknown { reason: UnknownReason::SolverInconclusive }` |
+| `Timeout` | `TimedOut` (maps to `Verdict::Unknown { reason: UnknownReason::TimedOut }`) |
+| `ResourceExhausted` | `Unknown { reason: UnknownReason::ResourceExhausted }` |
+| `Cancelled` | `Unknown { reason: UnknownReason::Cancelled }` |
+| `Skipped` | `Unknown { reason: UnknownReason::Skipped }` |
+| `NotApplicable` | `Unsupported { reason }` (or `Unknown { reason: UnknownReason::NotApplicable }`) |
+| `STANDALONE_INSTRUMENT_INERT` | `Unknown { reason: UnknownReason::DetectorInert }` |
 
 ### 2.2 `srx-lint` Types and Traits
 
@@ -351,12 +285,10 @@ Reconciliation note with [Verification Feature](../features/verification.md):
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
+use srx_proto::{ByteOffset, ByteSpan};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-
-/// Typed UTF-8 byte offset aligned with ADR-0004 (never bare usize across crates).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct ByteOffset(pub usize);
+use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -437,12 +369,16 @@ pub trait SteLinter: Send + Sync {
     ) -> Result<Vec<SteDiagnostic>, LintError>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Error, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum LintError {
+    #[error("untrusted dictionary path rejected: {0}")]
     UntrustedDictPath(String),
+    #[error("dictionary SHA-256 digest mismatch")]
     DictDigestMismatch,
+    #[error("glossary parse failure: {0}")]
     GlossaryParseError(String),
+    #[error("harper-core engine failure: {0}")]
     EngineFailure(String),
 }
 ```
@@ -454,6 +390,7 @@ pub enum LintError {
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use thiserror::Error;
 
 /// Offline-capable artifact signing and verification boundary.
 pub trait ArtifactSigner: Send + Sync {
@@ -480,8 +417,8 @@ pub trait ArtifactSigner: Send + Sync {
 #[serde(deny_unknown_fields)]
 pub struct TrustRoot {
     pub version: u64,
-    pub not_before_utc: String,
-    pub expires_utc: String,
+    pub not_before_ns: i64,
+    pub expires_ns: i64,
     pub quorum_m: u16,
     pub signers: Vec<TrustRootSigner>,
     pub revoked_key_ids: BTreeSet<String>,
@@ -503,6 +440,7 @@ pub struct AttestationRecord {
     pub predicate_type: String,
     pub signer_identity: String,
     pub trust_root_version: u64,
+    pub verified_ns: i64,
     pub eval_utc: String,
     pub offline_verified: bool,
 }
@@ -539,16 +477,24 @@ pub struct NonCargoComponent {
     pub forbidden_symbols_checked: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Error, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum SupplyChainError {
+    #[error("trust root rollback detected: seen {seen}, got {got}")]
     RollbackDetected { seen: u64, got: u64 },
+    #[error("trust root expired: {0}")]
     ExpiredTrustRoot(String),
+    #[error("separation-of-duties violation: {0}")]
     SodViolation(String),
+    #[error("revoked signer key: {0}")]
     RevokedSigner(String),
+    #[error("network access forbidden in Airgap-Local mode")]
     NetworkForbiddenInAirgap,
+    #[error("signature verification failed: {0}")]
     SignatureInvalid(String),
+    #[error("replay nonce detected: {0}")]
     ReplayDetected(String),
+    #[error("forbidden license detected: {0}")]
     ForbiddenLicense(String),
 }
 ```
@@ -561,12 +507,12 @@ pub enum SupplyChainError {
 
 `srx-verify` communicates with `srxd` over the authenticated `worker` Unix Domain Socket. `srxd` passes the worker capability token through an inherited `socketpair` FD only. Payloads over `64 KiB` (such as SARIF `2.1.0` reports or SBOM documents) transfer via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` plus immediate `shm_unlink` with `SCM_RIGHTS`.
 
-Cache key computation uses canonical length-prefixed SHA-256:
+Cache key computation uses canonical length-prefixed SHA-256 over the `SHA-384` tree custody digest:
 
 ```text
 key = SHA-256(concat(
   "srx.verify.cache/v1\0",
-  len32be(tree_sha256), tree_sha256,
+  len32be(tree_sha384), tree_sha384,
   len32be(tool_id), tool_id,
   len32be(tool_version), tool_version,
   len32be(rule_pack_sha256), rule_pack_sha256,
@@ -576,69 +522,47 @@ key = SHA-256(concat(
 
 Cache rules:
 
-* Store `Verified`, `Violated`, `CounterexampleFound`, and `Unknown` envelopes in `verify_cache`.
-* Key hits strictly by exact `key` digest; any rule-pack or tool version bump invalidates stale entries.
-* Treat `eval_utc` as an explicit input parameter; never call ambient wall clocks inside pure evaluators.
+* Store `Verified`, `Violated`, `CounterexampleFound`, and non-transient `Unknown` envelopes (such as `SolverInconclusive` and `DetectorInert`) in `verify_cache`.
+* Exclude transient `Unknown` statuses (`TimedOut`, `ResourceExhausted`, `Cancelled`, `AvailabilityHold`, `InternalError`), `VerificationStatus::TimedOut`, and `VerificationStatus::Error` from permanent `verify_cache`.
+* Key hits by exact `key` digest; any rule-pack or tool version bump invalidates stale entries.
+* Treat `eval_utc` as an explicit input parameter for deterministic verifiers and CLI display; store UTC timestamps in SQLite and structs as `*_ns: i64`.
 
-### 3.2 Audit Ledger and Outbox Schema
+### 3.2 Audit Ledger, Mutable Kernel State, and Cache Schema
 
-`srx-verify` never opens `srx-oracle.db` and never writes `srx-audit.db` directly. It submits `VerificationEnvelope` records to `srxd`, which commits them through the transactional outbox inside `srx-kernel.db`. The single `srxd` audit-writer task appends mirrored rows to `srx-audit.db`.
+`srx-verify` never opens `srx-oracle.db` and never writes `srx-audit.db` directly. It submits `VerifyReport` records to `srxd`, which commits them through the transactional outbox inside `srx-kernel.db`. The single `srxd` audit-writer task appends mirrored rows to `srx-audit.db`.
+
+All SQLite timestamps use `*_ns INTEGER NOT NULL` UTC nanoseconds.
 
 ```sql
 -- Rebuildable local cache owned by srx-verify (separate from srx-audit.db).
 CREATE TABLE IF NOT EXISTS verify_cache (
-  cache_key_sha256 BLOB PRIMARY KEY,
+  cache_key_sha256 BLOB PRIMARY KEY CHECK (length(cache_key_sha256) = 32),
   tool_id          TEXT NOT NULL,
   tool_version     TEXT NOT NULL,
-  lane             TEXT NOT NULL,
-  status_tag       TEXT NOT NULL,
+  lane             TEXT NOT NULL CHECK (lane IN ('lane0', 'lane1', 'lane2')),
+  status_tag       TEXT NOT NULL CHECK (status_tag NOT IN ('timed_out', 'error')),
   envelope_json    TEXT NOT NULL,
-  created_utc      TEXT NOT NULL,
-  last_hit_utc     TEXT NOT NULL
+  created_ns       INTEGER NOT NULL,
+  last_hit_ns      INTEGER NOT NULL
 ) STRICT;
 
--- Append-only receipt table inside srx-audit.db (single writer: srxd audit-writer).
-CREATE TABLE IF NOT EXISTS verify_receipts (
-  seq_id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  envelope_id      TEXT NOT NULL UNIQUE,
-  change_id        TEXT NOT NULL,
-  lane             TEXT NOT NULL,
-  bucket           TEXT NOT NULL,
-  evidence_tier    INTEGER NOT NULL,
-  disposition      INTEGER NOT NULL,
-  status_tag       TEXT NOT NULL,
-  attribution      TEXT NOT NULL,
-  read_only_ok     INTEGER NOT NULL CHECK (read_only_ok IN (0, 1)),
-  pre_tree_sha256  BLOB NOT NULL,
-  post_tree_sha256 BLOB NOT NULL,
-  eval_utc         TEXT NOT NULL,
-  prev_row_hash    BLOB NOT NULL,
-  row_hash         BLOB NOT NULL
-) STRICT;
-
-CREATE TRIGGER IF NOT EXISTS verify_receipts_no_update
-BEFORE UPDATE ON verify_receipts
-BEGIN
-  SELECT RAISE(ABORT, 'verify_receipts is append-only');
-END;
-
-CREATE TRIGGER IF NOT EXISTS verify_receipts_no_delete
-BEFORE DELETE ON verify_receipts
-BEGIN
-  SELECT RAISE(ABORT, 'verify_receipts is append-only');
-END;
-
--- Append-only rejection counter table for defect-to-rule promotion.
+-- Mutable rejection counter table owned by srx-kernel.db (NOT srx-audit.db).
 CREATE TABLE IF NOT EXISTS rule_rejection_counts (
-  signature_sha256 BLOB PRIMARY KEY,
+  signature_sha256 BLOB PRIMARY KEY CHECK (length(signature_sha256) = 32),
   rule_hint        TEXT NOT NULL,
   occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1),
   promoted_rule_id TEXT,
-  last_seen_utc    TEXT NOT NULL
+  last_seen_ns     INTEGER NOT NULL
 ) STRICT;
 ```
 
-`row_hash` equals `SHA-256(prev_row_hash || canonical_jcs_bytes(row_without_row_hash))`. Startup checks verify chain continuity from genesis row `seq_id = 1`.
+Referencing contract for `verify_receipts` inside `srx-audit.db` (DDL owned by [Kernel Spec](./kernel.md)):
+
+* `srx-audit.db` stores append-only `verify_receipts` rows written solely by the `srxd` audit-writer task.
+* Core columns: `seq_id`, `envelope_id`, `change_id`, `lane`, `bucket`, `evidence_tier`, `assurance_rank`, `disposition`, `status_tag`, and `verdict`.
+* Integrity columns: `attribution`, `read_only_ok`, `pre_tree_sha384` (48 B), `post_tree_sha384` (48 B), `recorded_ns`, `prev_row_hash` (32 B), and `row_hash` (32 B).
+* `BEFORE UPDATE` and `BEFORE DELETE` triggers abort every mutation.
+* `row_hash` equals `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`. Startup checks verify chain continuity from genesis row `seq_id = 1`.
 
 ### 3.3 STE-100 Glossary and Runtime Dictionary Contract
 
@@ -650,6 +574,7 @@ schema_version = 1
 technical_names = [
   "VerificationEnvelope",
   "EvidenceTier",
+  "AssuranceRank",
   "AgentPolicyGate",
   "HolisticCheckpoint",
   "TrustRoot",
@@ -710,12 +635,11 @@ CI generates Apache-2.0 `NOTICE` bundles via `cargo-about`. It also emits a Cycl
 | `ring` | C / asm under `rustls` | Verify default TLS crypto provider; ban `openssl-sys` |
 | `libduckdb-sys` | DuckDB C++ | Feature-isolated `bundled` flag check |
 | `whisper.cpp` / GGML | C++ static lib | `Unlicense` / `MIT` attribution check |
-| `baml-bridge` | Shared library | Pre-warmed `$BAML_HOME/bridges`; `BAML_BRIDGE_DISABLE_DOWNLOAD=1` |
 | `aws-lc-rs` | Optional C / asm | Audited when enabled; default remains `ring` |
 | `libghostty-vt` | Zig `0.17+` + C ABI | Audit bundled `simdutf`, Highway, Wuffs |
-| `webrtc-sys-build` | `libwebrtc` + BoringSSL | Default-off feature `collab-livekit` |
+| `webrtc-sys-build` | `libwebrtc` + BoringSSL | `Apache-2.0` (`webrtc-sys-build`), `BSD-3-Clause` (`libwebrtc`), `ISC` (BoringSSL); default-off feature `collab-livekit`, pin via `LK_CUSTOM_WEBRTC` |
 | `sherpa-onnx` | C++ / prebuilt archive | Inspect symbol table for zero `GPL-3.0` `espeak-ng` linkage |
-| `onnxruntime` | Prebuilt / linked lib | Single `ort 2.0.0-rc.12+` pin across workspace |
+| `onnxruntime` | Prebuilt / linked lib | Single `ort = "2.0.0-rc.12"` workspace pin (`srx-onnx`) |
 | `libz3` | C++ library | System `libz3` or `vendored`; never `gh-release` offline |
 
 #### Gate 3: External Binary, Weight, and Attestation Policy
@@ -733,13 +657,13 @@ Attestation rules:
 
 ### 3.5 External Benchmark CI Hooks
 
-CI runs three external evaluation suites strictly out-of-process as `Interop` jobs:
+CI runs three external evaluation suites out-of-process as `Interop` jobs:
 
 | Suite | Repo and License | Scope | Scoring Rule | CI Output |
 | :--- | :--- | :--- | :--- | :--- |
-| `ADEMark` | `zqkra/ademark` (`Apache-2.0` code, `CC-BY-4.0` data) | Cold start, idle RAM, typing lag, hello tax, 30 s network-cut recovery vs Bare CLI | Numeric regression gate on macOS and Linux | `VerificationEnvelope` (`Tier 2`, `Bucket D`); never use ADEMark name as Sharbh branding |
-| `ADE-bench` | `dbt-labs/ade-bench` (`Apache-2.0`) | Domain B `dbt` + `DuckDB` / `Snowflake` tickets | Deterministic `dbt test` pass/fail (`Bucket D`) | `VerificationEnvelope` (`Tier 2`, `Bucket D`); short-lived proxy creds only |
-| `adebench` | `adecubed/adebench` (`MIT`) | SQLite memory recall (`55` pts: `Door 25`, `Updates 10`, `Time 10`, `Abstention 10`) | Deterministic token match (`Bucket D`, zero LLM judge) | `VerificationEnvelope` (`Tier 1/2`, `Bucket D`) |
+| `ADEMark` | `zqkra/ademark` (`Apache-2.0` code, `CC-BY-4.0` data) | Cold start, idle RAM, typing lag, hello tax, 30 s network-cut recovery vs Bare CLI | Numeric regression gate on macOS and Linux | `VerificationEnvelope` (`VerifyLane::Lane2`, `Bucket D`); never use ADEMark name as Sharbh branding |
+| `ADE-bench` | `dbt-labs/ade-bench` (`Apache-2.0`) | Domain B `dbt` + `DuckDB` / `Snowflake` tickets | Deterministic `dbt test` pass/fail (`Bucket D`) | `VerificationEnvelope` (`VerifyLane::Lane2`, `Bucket D`); short-lived proxy creds only |
+| `adebench` | `adecubed/adebench` (`MIT`) | SQLite memory recall (`55` pts: `Door 25`, `Updates 10`, `Time 10`, `Abstention 10`) | Deterministic token match (`Bucket D`, zero LLM judge) | `VerificationEnvelope` (`VerifyLane::Lane1`/`Lane2`, `Bucket D`) |
 
 ### 3.6 `DEFERRED.md` Honesty Register and Fixture Layout
 
@@ -763,59 +687,59 @@ Paired fixtures live under `tests/fixtures/<rule_id>/`:
 
 Every invariant below is mandatory and fail-closed.
 
-* **`V-INV-01` (Epistemic Subordination):** `Bucket N` outputs cannot clear `Bucket D` failures, raise `EvidenceTier` above `UnverifiedCandidate`, or emit `Ship`.
-* **`V-INV-02` (No Silent Pass):** `Unknown`, `TimedOut`, `Unsupported`, and `Error` never map to `Verified` or `BoundedVerified`. Schedulers never auto-retry blindly on unchanged `CacheKey`.
-* **`V-INV-03` (Bounded Model Honesty):** `Kani` or bounded checks without `unwind_asserted == true` emit `BoundedVerified { unwind_asserted: false }` and cannot satisfy unbounded proof obligations.
-* **`V-INV-04` (Two-Halves Liveness):** Every deterministic detector runs its paired clean-twin and planted-positive controls before target inspection. Inert detectors emit `STANDALONE_INSTRUMENT_INERT` and return `Block`.
-* **`V-INV-05` (Read-Only Scan Integrity):** Every scanner computes `pre_tree_sha256` and `post_tree_sha256` alongside OS read-only mounts. Any mismatch sets `read_only_verified = false`, records `UnknownReason::TreeMutated`, and quarantines the run.
-* **`V-INV-06` (VVAH Safe Invocation):** `srx-verify` unconditionally passes `--stop-after s9` or `--mode report-only` to `vvaharness`. Live HTTP exploit probes in `S6` stay off without explicit `Cedar` approval.
-* **`V-INV-07` (Strix Sandbox Boundary):** `Strix` runs inside a `Tier 1` microVM or `Tier 2` namespace sandbox with Landlock. It enforces `Airgap-Local` egress and zero host credentials or sockets.
+* **`V-INV-01` (Epistemic Subordination):** `Bucket N` outputs cannot clear `Bucket D` failures, raise `EvidenceTier` above `EvidenceTier::Heuristic`, raise `AssuranceRank` above `AssuranceRank::UnverifiedCandidate`, or emit `Ship`.
+* **`V-INV-02` (No Silent Pass):** `Unknown`, `TimedOut`, `Unsupported`, `Error`, and `BoundedVerified { unwind_asserted: false }` never map to `Verdict::Pass`. Schedulers never auto-retry on an unchanged `CacheKey`.
+* **`V-INV-03` (Bounded Model Honesty):** `Kani` or bounded checks without `unwind_asserted == true` emit `BoundedVerified { unwind_asserted: false }` (mapped to `Verdict::Unknown { reason: UnknownReason::SolverInconclusive }`) and cannot satisfy unbounded proof obligations.
+* **`V-INV-04` (Two-Halves Liveness):** Every deterministic detector runs its paired clean-twin and planted-positive controls before target inspection. Inert detectors emit `STANDALONE_INSTRUMENT_INERT` (`UnknownReason::DetectorInert`) and return `Disposition::Block`.
+* **`V-INV-05` (Read-Only Scan Integrity):** Every scanner computes `pre_tree_sha384` and `post_tree_sha384` (`Sha384Digest`, 48 bytes) alongside OS read-only mounts. Any mismatch sets `read_only_verified = false`, records `UnknownReason::TreeMutated`, and quarantines the run.
+* **`V-INV-06` (VVAH Safe Invocation):** `srx-verify` always passes `--stop-after s9` or `--mode report-only` to `vvaharness`. Live HTTP exploit probes in `S6` stay off without explicit `Cedar` approval.
+* **`V-INV-07` (Strix Sandbox Boundary):** `Strix` runs inside a `SandboxTier 1` microVM or `SandboxTier 2` namespace sandbox with Landlock. It enforces `Airgap-Local` egress and zero host credentials or sockets.
 * **`V-INV-08` (Oracle Isolation):** `srx-verify` holds zero file descriptors, mount paths, or SQLite handles to `srx-oracle.db`. It receives only typed `AuditorView` verdicts.
 * **`V-INV-09` (STE-100 IP Boundary):** Zero copyrighted ASD-STE100 Issue 9 text or official dictionary files enter Git, crates, containers, or release archives. Runtime dictionary paths accept user-global config or CLI flags only.
 * **`V-INV-10` (Untrusted Rule-Pack Guard):** `srx-verify` pins repo or skill `ast-grep-core` rules by SHA-256. Each rule runs with `stopBy` bounds and regex timeouts, with zero shell or remote fetch.
-* **`V-INV-11` (Z3 Offline and Fail-Closed):** Offline builds forbid `z3-sys/gh-release`. Every `Z3` query sets an explicit `rlimit` or timeout. Solver `unknown` fails closed for `Cedar` safety checks.
+* **`V-INV-11` (Z3 Offline and Fail-Closed):** Offline builds forbid `z3-sys/gh-release`. Every `Z3` query sets an explicit `rlimit` or timeout. Solver `unknown` fails closed (`Disposition::Block`) for `Cedar` safety checks.
 * **`V-INV-12` (CBMC / `espeak-ng` License Wall):** CI blocks `bolero-kani` from Cargo graphs and blocks `espeak-ng` symbols from `sherpa-onnx` archives.
 * **`V-INV-13` (Proof-Loop Anti-Cheat):** `Lean 4` runs reject any proof term with `sorry`, custom `axiom`, or `admit`. `Verus` runs execute inside isolated pinned `rust-toolchain.toml` directories with explicit `--rlimit`.
-* **`V-INV-14` (Offline Sigstore and Anti-TOCTOU):** In `Airgap-Local`, `sigstore` performs zero outbound HTTPS calls. Verified `.wasm` and `SKILL.md` artifacts execute exclusively from immutable CAS file descriptors.
+* **`V-INV-14` (Offline Sigstore and Anti-TOCTOU):** In `Airgap-Local`, `sigstore` performs zero outbound HTTPS calls. Verified `.wasm` and `SKILL.md` artifacts execute from immutable CAS file descriptors only.
 * **`V-INV-15` (Byte-Exact DSSE and TrustRoot):** `DSSE` checks hash exact received bytes via pinned `/usr/bin/ssh-keygen -Y` with `shell=False` and scrubbed env. `TrustRoot` rejects version rollbacks, expired `eval_utc` windows, revoked keys, and Unicode-duplicate SoD signers.
-* **`V-INV-16` (Attribution Integrity):** `VerificationEnvelope` records `FailureAttribution` distinctly from task difficulty. `srx-audit.db` triggers reject every `UPDATE` and `DELETE` on `verify_receipts`.
+* **`V-INV-16` (Attribution Integrity):** `VerifyReport` records `FailureAttribution` separately from task difficulty. `srx-audit.db` triggers reject every `UPDATE` and `DELETE` on `verify_receipts`.
 
 ---
 
 ## 5. Verification and Fault-Injection Matrix
 
-| ID | Target | Fault Injection or Test Scenario | Expected Outcome | `EvidenceTier` | Lane |
+| ID | Target | Fault Injection or Test Scenario | Expected Outcome | `AssuranceRank` | `VerifyLane` |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `V-TEST-01` | `srx-verify` | Inject `Bucket N` pass over a `Bucket D` `ast-grep-core` failure | Aggregate stays `Block`; `Bucket N` cannot clear failure | `DeterministicProof` | `Tier 0` |
-| `V-TEST-02` | `srx-verify` | Disable one planted-positive match inside a detector | Emits `STANDALONE_INSTRUMENT_INERT` and returns `Block` | `DeterministicProof` | `Tier 0` |
-| `V-TEST-03` | `srx-verify` | Run Tier 0 loop on 50 changed files (`cargo check`, `ast-grep-core`, `srx-lint`) | Median latency `<200 ms` with warm cache; idle RSS `<40 MB` | `ScopedExecutedClean` | `Tier 0` |
-| `V-TEST-04` | `srx-lint` | Feed prose with a contraction, a banned filler verb, a progressive tense, and a 30-word sentence | Reports exact `ByteOffset` spans for all four violations | `DeterministicProof` | `Tier 0` |
-| `V-TEST-05` | `srx-lint` | Repo `.srx/config.toml` sets `lint.asd_dict_path = "/tmp/evil"` | Ignored fail-closed; emits `UntrustedDictPath` audit event | `DeterministicProof` | `Tier 0` |
-| `V-TEST-06` | `srx-lint` | Point `--asd-dict-path` at a symlink with wrong SHA-256 | Rejected via `O_NOFOLLOW` or `DictDigestMismatch` | `DeterministicProof` | `Tier 0` |
-| `V-TEST-07` | `ast-grep-core` | Supply malicious regex rule with unbounded backtracking | Timeout triggers cleanly; zero process hang | `DeterministicProof` | `Tier 0` |
-| `V-TEST-08` | `srx-verify` | Cache hit with identical `tree_sha256` after `rule_pack_sha256` bump | Cache misses and re-runs detector cleanly | `DeterministicProof` | `Tier 0` |
-| `V-TEST-09` | `tear` / `turmoil` | Drop SSE chunks, reorder deltas, and cancel mid-stream | Fails with deterministic `tpbt1_`/`tpbt2_` token; replays identically | `DeterministicProof` | `Tier 1` |
-| `V-TEST-10` | `Miri` | Plant aliasing bug inside `unsafe` leaf crate | Caught by Stacked Borrows (`cargo +nightly miri`); reports `Violated` | `DeterministicProof` | `Tier 1` |
-| `V-TEST-11` | `Z3` | Feed non-linear query that exceeds `rlimit` | Returns `Unknown { reason: SolverUnknown }`; `Cedar` fails closed | `DeterministicProof` | `Tier 1` |
-| `V-TEST-12` | `Kani` | Run harness with `--default-unwind 4` and unwinding checks off | Status records `BoundedVerified { bound: 4, unwind_asserted: false }` | `DeterministicProof` | `Tier 1` |
-| `V-TEST-13` | `Verus` | Trigger quantifier loop hitting `--rlimit` | Emits `TimedOut` or `Unknown`; never emits `Verified` | `DeterministicProof` | `Tier 2` |
-| `V-TEST-14` | `Lean 4` | Submit theorem containing `sorry` or custom `axiom` | Kernel check rejects proof; emits `Violated` | `DeterministicProof` | `Tier 2` |
-| `V-TEST-15` | `VVAH` | Wrapper mock attempts in-place file write inside worktree | `post_tree_sha256 != pre_tree_sha256`; sets `read_only_verified = false` | `VerifiedExploit` | `Tier 2` |
-| `V-TEST-16` | `Strix` | Exploit probe tries `169.254.169.254` and host socket access | Blocked by `Airgap-Local` egress and OS sandbox | `VerifiedExploit` | `Tier 2` |
-| `V-TEST-17` | `srx-verify` | Trigger 3 identical rejection signatures | Emits promoted rule scaffold + paired positive/clean fixtures | `DeterministicProof` | `Tier 1` |
+| `V-TEST-01` | `srx-verify` | Inject `Bucket N` pass over a `Bucket D` `ast-grep-core` failure | Aggregate stays `Disposition::Block`; `Bucket N` cannot clear failure | `DeterministicProof` | `Lane0` |
+| `V-TEST-02` | `srx-verify` | Disable one planted-positive match inside a detector | Emits `STANDALONE_INSTRUMENT_INERT` (`UnknownReason::DetectorInert`) and returns `Disposition::Block` | `DeterministicProof` | `Lane0` |
+| `V-TEST-03` | `srx-verify` | Run `Lane0` loop on 50 changed files (`cargo check`, `ast-grep-core`, `srx-lint`) | Median latency `<200 ms` with warm cache; idle RSS `<40 MB` | `ScopedExecutedClean` | `Lane0` |
+| `V-TEST-04` | `srx-lint` | Feed prose with a contraction, a banned filler verb, a progressive tense, and a 30-word sentence | Reports exact `ByteOffset` (`u64`) spans for all four violations | `DeterministicProof` | `Lane0` |
+| `V-TEST-05` | `srx-lint` | Repo `.srx/config.toml` sets `lint.asd_dict_path = "/tmp/evil"` | Ignored fail-closed; emits `UntrustedDictPath` audit event | `DeterministicProof` | `Lane0` |
+| `V-TEST-06` | `srx-lint` | Point `--asd-dict-path` at a symlink with wrong SHA-256 | Rejected via `O_NOFOLLOW` or `DictDigestMismatch` | `DeterministicProof` | `Lane0` |
+| `V-TEST-07` | `ast-grep-core` | Supply malicious regex rule with unbounded backtracking | Timeout triggers within budget; zero process hang | `DeterministicProof` | `Lane0` |
+| `V-TEST-08` | `srx-verify` | Cache hit with identical `tree_sha384` after `rule_pack_sha256` bump | Cache misses and re-runs detector | `DeterministicProof` | `Lane0` |
+| `V-TEST-09` | `tear` / `turmoil` | Drop SSE chunks, reorder deltas, and cancel mid-stream | Fails with deterministic `tpbt1_`/`tpbt2_` token; replays identically | `DeterministicProof` | `Lane1` |
+| `V-TEST-10` | `Miri` | Plant aliasing bug inside `unsafe` leaf crate | Caught by Stacked Borrows (`cargo +nightly miri`); reports `Violated` | `DeterministicProof` | `Lane1` |
+| `V-TEST-11` | `Z3` | Feed non-linear query that exceeds `rlimit` | Returns `Unknown { reason: UnknownReason::SolverInconclusive }`; `Cedar` fails closed with `Disposition::Block` | `DeterministicProof` | `Lane1` |
+| `V-TEST-12` | `Kani` | Run harness with `--default-unwind 4` and unwinding checks off | Status records `BoundedVerified { bound: 4, unwind_asserted: false }`; `to_verdict()` returns `Verdict::Unknown { reason: UnknownReason::SolverInconclusive }` | `DeterministicProof` | `Lane1` |
+| `V-TEST-13` | `Verus` | Trigger quantifier loop hitting `--rlimit` | Emits `TimedOut` or `Unknown { reason: UnknownReason::SolverInconclusive }`; returns `Disposition::Hold`; never emits `Verified` | `DeterministicProof` | `Lane2` |
+| `V-TEST-14` | `Lean 4` | Submit theorem containing `sorry`, custom `axiom`, or `admit` | Kernel check rejects proof; emits `VerificationStatus::Violated`, `Verdict::Fail`, and `Disposition::Block` | `DeterministicProof` | `Lane2` |
+| `V-TEST-15` | `VVAH` | Wrapper mock attempts in-place file write inside worktree | `post_tree_sha384 != pre_tree_sha384`; sets `read_only_verified = false`, `UnknownReason::TreeMutated`, and `Disposition::Block` | `VerifiedExploit` | `Lane2` |
+| `V-TEST-16` | `Strix` | Exploit probe tries `169.254.169.254` and host socket access | Blocked by `Airgap-Local` egress and OS sandbox | `VerifiedExploit` | `Lane2` |
+| `V-TEST-17` | `srx-verify` | Trigger 3 identical rejection signatures | Emits promoted rule scaffold + paired positive/clean fixtures; updates `srx-kernel.db` `rule_rejection_counts` | `DeterministicProof` | `Lane1` |
 | `V-TEST-18` | `DEFERRED.md` | PR adds 1 unenforced row with no ADR exception | CI shrink-only ratchet fails build | `DeterministicProof` | `CI` |
-| `V-TEST-19` | `cargo-deny` | Add `BlueOak-1.0.0`, `BSD-4-Clause`, `openssl-sys`, or `bolero-kani` | Gate 1 fails CI immediately | `DeterministicProof` | `CI` |
+| `V-TEST-19` | `cargo-deny` | Add `BlueOak-1.0.0`, `BSD-4-Clause`, `openssl-sys`, or `bolero-kani` | Gate 1 fails CI | `DeterministicProof` | `CI` |
 | `V-TEST-20` | Non-Cargo SBOM | Link archive containing `espeak-ng` symbol into `sherpa-onnx` | Gate 2 symbol audit fails CI | `DeterministicProof` | `CI` |
 | `V-TEST-21` | `sigstore` | Run offline verification inside `Airgap-Local` with stale/valid bundle | Zero outbound HTTPS packets; valid bundle passes, tampered fails | `DeterministicProof` | `CI` |
 | `V-TEST-22` | `DSSE` / `SSHSIG` | Whitespace-mutate JSON bytes after signing, or replay nonce | Signature fails byte-exact check; replay store rejects duplicate | `VerifiedExploit` | `CI` |
 | `V-TEST-23` | `TrustRoot` | Submit lower `version`, expired `eval_utc`, or NFD/NFC duplicate signer | Returns `RollbackDetected`, `ExpiredTrustRoot`, or `SodViolation` | `VerifiedExploit` | `CI` |
-| `V-TEST-24` | `srx-audit.db` | Attempt `UPDATE` and `DELETE` on `verify_receipts` | SQLite triggers abort both statements; chain hash verifies intact | `DeterministicProof` | `Tier 1` |
-| `V-TEST-25` | `srx-verify` | Attempt to open `srx-oracle.db` from `srx-verify` sandbox | Fails with `EACCES` or `ENOENT` | `VerifiedExploit` | `Tier 1` |
+| `V-TEST-24` | `srx-audit.db` | Attempt `UPDATE` and `DELETE` on `verify_receipts` | SQLite triggers abort both statements; chain hash verifies under `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))` | `DeterministicProof` | `Lane1` |
+| `V-TEST-25` | `srx-verify` | Attempt to open `srx-oracle.db` from `srx-verify` sandbox | Fails with `EACCES` or `ENOENT` | `VerifiedExploit` | `Lane1` |
 | `V-TEST-26` | Benchmarks | Execute `ADEMark`, `ADE-bench`, and `adebench` CI hooks | All three emit deterministic `Bucket D` `VerificationEnvelope` records | `ScopedExecutedClean` | `CI` |
 
-### Exit Criteria
+### 5.1 Exit Criteria
 
-* `srx-verify` stays under `40 MB` idle RSS and completes warm `Tier 0` checks in `<200 ms`.
+* `srx-verify` stays under `40 MB` idle RSS and completes warm `VerifyLane::Lane0` checks in `<200 ms`.
 * `srx-lint` passes paired planted-positive and clean-twin fixtures for every ASD-STE100 rule with zero bundled ASD dictionary files.
 * All three supply-chain gates (`cargo-deny`, `cargo-about` + non-Cargo SBOM, external binary/weight manifest) pass on `main`.
 * `verify_receipts` hash chain passes integrity checks after fault-injection runs.

@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -18,6 +18,7 @@
 | Pass-2 Goldfish Review | 7 fresh-context reviewers (including TRIZ and implementation readiness) | Complete | Produced 6 TRIZ resolutions, 16-track IFR, security invariants, and ADR gates. |
 | Wave-1 Authoring Swarm | 9 parallel writers | Complete | Wrote 326 dossiers, matrix updates, index, and initial brief. |
 | Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, 4 editors, and `opentunnel` (350 total). |
+| `/egm-draft` Specs + 7-Goldfish Review | 9 spec writers + 7 cold auditors across `specs/` | Complete | Published 9 normative Rust crate specs in [specs/README.md](../specs/README.md) and reconciled all deduplicated `P0`/`P1` findings. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -269,7 +270,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 
 ### Seven Frozen ADR Decisions (Ready for `/egm-draft`)
 
-All 7 gates are **Accepted** in [design/adr/README.md](../adr/README.md). Each ADR hides its crate behind an internal trait and records trade-offs, first-party fork paths, and future enhancements:
+All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hides its crate behind an internal trait and records trade-offs, first-party fork paths, and future enhancements:
 
 | # | ADR Decision | Chosen Stack | Blocked Spec | Exit Trigger |
 | :--- | :--- | :--- | :--- | :--- |
@@ -285,7 +286,7 @@ All 7 gates are **Accepted** in [design/adr/README.md](../adr/README.md). Each A
 
 1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, editor, and `opentunnel` dossiers (350 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
 2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](../adr/README.md) with status `Accepted` and explicit exit triggers.
-3. **Draft normative specs in strict ASD-STE100 Issue 9 (Full Vision):**
+3. **Draft normative specs in strict ASD-STE100 Issue 9 (Complete):** Published and reconciled nine specifications in [specs/README.md](../specs/README.md):
    * `srx-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.
    * `srx-kernel`: Task DAG IR, 4-DB split, audit-writer task + outbox + hash chain, transactional idempotency, single-lease claiming, `HolisticCheckpoint` + orphan GC, 5 breaker thresholds, Resource Lease Broker.
    * `srx-sandbox` and `srx-policy`: `Cedar` schema, `@advice` middleware, `OPA` deny-wins, local-CA egress proxy + SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srx doctor`.

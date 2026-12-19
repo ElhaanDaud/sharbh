@@ -15,9 +15,11 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Added `features/frontier.md` and Section `1.18` in `features/matrix.md` (`101` rows total) covering 30 multi-surface tool families and 10 frontier capabilities.
 * Added `features/defaults.md` codifying the principle of sensible defaults (zero-config startup, fail-closed precedence, progressive disclosure) and expanded `features/matrix.md` to `102` rows across `14` subsystem specs.
 * Added clean-room pure-Rust routed remote compute (`srx compute` and `srx-remote`, inspired by Trinity concepts) to `features/compute.md`, `design/trinity/README.md`, `features/defaults.md`, `features/workloads.md`, and `features/matrix.md` (`106` rows total).
+* Added nine normative Rust crate specifications and index in `specs/README.md` (`/egm-draft`), covering `proto`, `kernel`, `sandbox`, `pty`, `compute`, `agent`, `collab`, `surfaces`, and `verify`.
 
 ### Changed
 
+* Reconciled all seven cold-context EGM Goldfish audits across `specs/`, `adr/README.md`, and `adr/sandbox.md`. Removed `MPL-2.0` `UniFFI`, unified `VerificationEnvelope` and `Sha384Digest`, fixed `Cedar` schema holes, fixed `PR_SET_PDEATHSIG`, and aligned `PtcRuntime` in `srx-wasm`.
 * Switched the three-letter binary, crate, and config prefix from `srb`/`srbd`/`srb-*`/`.srb/` to `srx`/`srxd`/`srx-*`/`.srx/`.
 * Refreshed 32 dossiers across all official and unofficial CLI, TUI, Desktop GUI, IDE, Web, Mobile, and hidden-flag variations (plus `opencode-mobile` and `opencode-desktop`).
 * Updated technology baseline to Rust Edition `2024`, Cargo resolver `3`, latest stable `1.100.x`, rolling MSRV `1.92.0+`, `WASI 0.3`, `MCP Apps`, `ACP v2`, and `Git 3.0`.

@@ -22,7 +22,7 @@ Every Sharbh daemon, worker, CLI, GUI, TUI, and extension imports these shared t
 
 ```mermaid
 flowchart LR
-    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-tv"] --> Proto["srx-proto (Framing, Envelopes, Peer Auth, Offset Types)"]
+    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"] --> Proto["srx-proto (Framing, Envelopes, Peer Auth, Offset Types)"]
     Workers["Workers: srx-pty, srx-agent, srx-verify, srx-oracle, srx-remote"] --> Proto
     Daemon["srxd (Immutable Control Plane)"] --> Proto
     Proto --> Uds["Unix Domain Socket (client, worker, admin) or Named Pipe"]
@@ -40,7 +40,8 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | Static heap per connection | `<= 128 KiB` | Control frame ring and codec scratch | Unit test + allocator count |
 | Inline frame cap | `<= 64 KiB` | Inline `postcard` payload before SHM handoff | Frame decoder hard reject |
-| Absolute control frame cap | `<= 16 MiB` | Hard ceiling for handshake and bulk metadata | Frame decoder hard reject |
+| Unauthenticated handshake cap | `<= 4 KiB` | `ClientHello` / `ServerHello` / `Reject` / `Ready` | Frame decoder hard reject |
+| Absolute control frame cap | `<= 16 MiB` | Hard ceiling for authenticated bulk metadata | Frame decoder hard reject |
 | SHM ring slot default | `4 MiB` | Zero-copy `SCM_RIGHTS` ring for PTY and diffs | `RingConfig::default()` |
 | Encode/decode latency (p99) | `<= 25 us` | `1 KiB` RPC envelope on Apple M1 / x86_64 | Criterion benchmark gate |
 | Handshake latency (p99) | `<= 2 ms` | Peer credential check plus version negotiation | Integration benchmark |
@@ -59,7 +60,7 @@ flowchart LR
 | Databases and search | `rusqlite`, `libsqlite3-sys`, `duckdb`, `tantivy`, `sqlite-vec` | `cargo tree -p srx-proto` |
 | Copyleft or source-available | Any crate outside the `AGENTS.md` allowlist | `cargo-deny check licenses` |
 
-Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `zeroize`, and optional platform wrappers (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; `no_std` + `alloc` compiles core types for `wasm32` clients and guest adapters.
+Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `sha2`, `hmac`, `subtle` (`BSD-3-Clause`), and `zeroize`. Platform wrappers stay optional (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; modules `types` and `codec` compile under `no_std` + `alloc` for `wasm32` clients and guest adapters. Module `ipc` (`rustix`, `windows-sys`, `LocalIpcTransport`) requires `std`.
 
 ### 1.3 Clean-Room Provenance
 
@@ -67,7 +68,7 @@ Sharbh defines every type, enum variant, and wire field in `srx-proto` and `srx-
 
 ### 1.4 Cross-Document Name Alignment
 
-`AdeSpanEvent` keeps its canonical name across [Compute Spec](../features/compute.md), [Orchestration Spec](../features/orchestration.md), and [Sharbh Concept Brief](../design/sharbh.md). `srx-proto` does not rename `AdeSpanEvent` in protocol major version `1`.
+`AdeSpanEvent` keeps its canonical name across [Compute Spec](../features/compute.md), [Orchestration Spec](../features/orchestration.md), and [Sharbh Concept Brief](../design/sharbh.md) (`ADE` means Agentic Development Environment). `srx-proto` does not rename `AdeSpanEvent` in protocol major version `1`.
 
 ---
 
@@ -97,7 +98,10 @@ pub const FRAME_MAGIC: [u8; 4] = [b'S', b'R', b'X', 0x01];
 /// Threshold above which payloads move to an SCM_RIGHTS ring.
 pub const INLINE_PAYLOAD_CAP: usize = 64 * 1024;
 
-/// Absolute cap for any single framed control message.
+/// Hard cap for any unauthenticated handshake frame.
+pub const MAX_HANDSHAKE_FRAME_BYTES: usize = 4 * 1024;
+
+/// Absolute cap for any single authenticated framed control message.
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 /// Socket plane selector.
@@ -168,6 +172,12 @@ pub enum ProtoError {
     IdempotencyConflict,
     #[error("unknown field rejected by strict schema")]
     UnknownField,
+    #[error("stream or ring would block due to back-pressure")]
+    WouldBlock,
+    #[error("non-canonical OID padding bytes rejected")]
+    NonCanonicalOid,
+    #[error("sequence violation: expected {expected}, got {actual}")]
+    SequenceViolation { expected: u64, actual: u64 },
     #[error("io failure: {0}")]
     Io(String),
 }
@@ -288,15 +298,39 @@ pub struct ChangeId(pub [u8; 16]);
 #[repr(transparent)]
 pub struct SessionId(pub [u8; 16]);
 
+/// Opaque workspace-group identifier shared by srxd and srx-pty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct WorkspaceGroupId(pub [u8; 16]);
+
+/// Strictly monotonic stream or PTY output sequence identifier.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct SeqId(pub u64);
+
 /// Opaque request idempotency key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(transparent)]
 pub struct IdempotencyKey(pub [u8; 16]);
 
-/// BLAKE3 digest of a canonical payload or artifact.
+/// BLAKE3 digest of a canonical payload or CAS artifact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(transparent)]
 pub struct ContentDigest(pub [u8; 32]);
+
+/// SHA-384 digest for descriptor-pinned tree and file custody records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Sha384Digest(pub [u8; 48]);
+
+/// Normalized child process exit state for PTY supervision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ChildExitStatus {
+    Running = 0,
+    Exited(i32) = 1,
+    Signaled(i32) = 2,
+    Reaped = 3,
+}
 ```
 
 ### 2.4 Peer Identity, Capabilities, and IPC Traits
@@ -305,6 +339,7 @@ pub struct ContentDigest(pub [u8; 32]);
 #![deny(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
 use zeroize::ZeroizeOnDrop;
 
 /// Platform-specific peer authentication evidence.
@@ -333,13 +368,9 @@ impl CapabilityToken {
         Self(bytes)
     }
 
-    /// Constant-time comparison helper for token validation.
+    /// Constant-time comparison using subtle::ConstantTimeEq.
     pub fn ct_eq(&self, other: &[u8; 32]) -> bool {
-        let mut diff: u8 = 0;
-        for (a, b) in self.0.iter().zip(other.iter()) {
-            diff |= a ^ b;
-        }
-        diff == 0
+        bool::from(self.0.ct_eq(other))
     }
 }
 
@@ -351,6 +382,87 @@ impl ReconnectSecret {
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
+
+    /// Computes HMAC-SHA256 proof over client_nonce || daemon_nonce.
+    pub fn compute_challenge_mac(
+        &self,
+        client_nonce: &[u8; 32],
+        daemon_nonce: &[u8; 32],
+    ) -> [u8; 32] {
+        use hmac::{Hmac, Mac};
+        use sha2::Sha256;
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.0)
+            .expect("HMAC accepts 32-byte key");
+        mac.update(client_nonce);
+        mac.update(daemon_nonce);
+        mac.finalize().into_bytes().into()
+    }
+}
+
+/// Opaque OS file descriptor (Unix) or duplicated handle (Windows) for SCM_RIGHTS.
+#[derive(Debug)]
+pub struct IpcFd(pub u64);
+
+/// Authentication method presented during handshake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum HandshakeAuth {
+    /// Ephemeral capability token delivered over inherited socketpair FD.
+    CapabilityTokenDigest([u8; 32]),
+    /// Request a daemon challenge nonce for ReconnectSecret proof.
+    ReconnectChallenge,
+    /// Same-UID peer-credential-only check for Client/Admin sockets.
+    OsPeerCredOnly,
+}
+
+/// Initial unauthenticated client or worker greeting (<= 4 KiB).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientHello {
+    pub min_ver: ProtoVersion,
+    pub max_ver: ProtoVersion,
+    pub plane: SocketPlane,
+    pub client_nonce: [u8; 32],
+    pub auth: HandshakeAuth,
+}
+
+/// Daemon greeting or challenge response (<= 4 KiB).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHello {
+    pub negotiated: ProtoVersion,
+    pub daemon_nonce: [u8; 32],
+    pub requires_reconnect_mac: bool,
+    pub session_caps: u64,
+}
+
+/// Explicit handshake rejection sent before socket close.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reject {
+    pub error: ProtoError,
+}
+
+/// Final handshake confirmation. Raw ReconnectSecret never crosses the wire.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ready {
+    pub negotiated: ProtoVersion,
+    /// HMAC-SHA256(reconnect_secret, client_nonce || daemon_nonce) when reconnecting.
+    pub reconnect_mac: Option<[u8; 32]>,
+}
+
+/// Version-enveloped RPC payload preserving N-1 positional postcard skew.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RpcEnvelope {
+    pub proto_version: ProtoVersion,
+    /// Stable message kind identifier (e.g., CMD_FENCED_WRITE, VERIFY_RUN).
+    pub kind: u16,
+    /// Positional postcard bytes for proto_major.0 baseline fields.
+    pub body_bytes: Vec<u8>,
+    /// Optional trailing extension sub-record decoded only when minor >= 1.
+    pub ext_bytes: Vec<u8>,
 }
 
 /// Authenticated peer context produced by handshake.
@@ -381,16 +493,20 @@ pub trait LocalIpcTransport: Send + Sync {
     /// Validates OS peer credentials and returns structured evidence.
     fn query_peer_evidence(&self, stream: &Self::Stream) -> Result<PeerEvidence, ProtoError>;
 
-    /// Sends one framed payload and optional ancillary FD count.
+    /// Sends one framed payload and optional ancillary descriptors.
     fn send_frame(
         &self,
         stream: &Self::Stream,
         frame: &[u8],
-        fd_count: usize,
+        fds: &[IpcFd],
     ) -> Result<(), ProtoError>;
 
-    /// Receives one framed payload within the configured cap.
-    fn recv_frame(&self, stream: &Self::Stream, cap: usize) -> Result<Vec<u8>, ProtoError>;
+    /// Receives one framed payload and any ancillary descriptors within cap.
+    fn recv_frame(
+        &self,
+        stream: &Self::Stream,
+        cap: usize,
+    ) -> Result<(Vec<u8>, Vec<IpcFd>), ProtoError>;
 }
 
 /// Verifier trait separating OS credential lookup from token policy.
@@ -406,7 +522,104 @@ pub trait PeerAuthenticator: Send + Sync {
 
 `CapabilityToken` and `ReconnectSecret` intentionally omit `Debug`, `Display`, `Clone`, and `Serialize` derives so secrets cannot leak into logs or disk snapshots.
 
-### 2.5 Normative Envelopes
+### 2.5 Security Axes, Policy Primitives, and Normative Envelopes
+
+#### Security Axes and Policy Primitives
+
+`srx-proto` defines these canonical policy and tier types once. `srx-policy`, `srx-kernel`, `srx-sandbox`, `srx-verify`, and `srx-agent` re-export them instead of declaring duplicates.
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Session autonomy axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum AutonomyMode {
+    Manual = 0,
+    PairXp = 1,
+    SupervisedWave = 2,
+    DarkFactory = 3,
+}
+
+/// OS sandbox isolation axis (distinct from VerifyLane).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum SandboxTier {
+    Tier1MicroVm = 1,
+    Tier2OsSandbox = 2,
+    Tier3WorktreeOnly = 3,
+}
+
+/// Outbound network egress axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum EgressTier {
+    AirgapLocal = 0,
+    LanVpnMesh = 1,
+    InternetRelay = 2,
+}
+
+/// Verification execution lane (distinct from SandboxTier).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum VerifyLane {
+    /// Under 200 ms: cargo check, ast-grep-core, srx-lint.
+    Lane0 = 0,
+    /// Seconds: proptest, turmoil, Miri, Z3, Kani.
+    Lane1 = 1,
+    /// Async merge/burst: Verus, Lean 4, VVAH, Strix, cargo-fuzz.
+    Lane2 = 2,
+}
+
+/// Source trust lattice (ascending trust).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum TrustRank {
+    UntrustedExternal = 0,
+    RepoUnverified = 1,
+    ToolOutput = 2,
+    VerifiedArtifact = 3,
+    OperatorSigned = 4,
+}
+
+/// Tool or action risk classification (ascending risk).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ActionRisk {
+    ReadOnly = 0,
+    LocalReversible = 1,
+    LocalStateWrite = 2,
+    NetworkRead = 3,
+    ExternalMutation = 4,
+    DestructiveOrPrivilege = 5,
+}
+
+/// Signed receipt permitting one tainted datum to cross a higher-risk boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeclassificationReceipt {
+    pub receipt_id: [u8; 16],
+    pub source_digest: ContentDigest,
+    pub destination_scope: String,
+    pub action_risk: ActionRisk,
+    pub approved_by: String,
+    pub expires_ns: i64,
+    pub signature: [u8; 64],
+}
+
+/// Signed per-session override allowing DarkFactory paired with SandboxTier 3.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionTierOverride {
+    pub override_id: [u8; 16],
+    pub session_id: SessionId,
+    pub approved_by: String,
+    pub expires_ns: i64,
+    pub signature: [u8; 64],
+}
+```
 
 #### `VerificationEnvelope`
 
@@ -425,7 +638,7 @@ pub enum Bucket {
     NonDeterministic = 2,
 }
 
-/// Ranked evidence strength tier.
+/// Ascending evidence strength tier (0 weakest, 4 strongest).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum EvidenceTier {
@@ -441,7 +654,35 @@ pub enum EvidenceTier {
     FormalProof = 4,
 }
 
-/// Structured reason for an Unknown verdict.
+/// Ordered finding severity and assurance rank (0 strongest, 5 weakest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum AssuranceRank {
+    /// Rank 0: reproduced exploit or PoC (blocking eligible).
+    VerifiedExploit = 0,
+    /// Rank 1: deductive proof, SMT unsat, or bounded check with unwind pass.
+    DeterministicProof = 1,
+    /// Rank 2: unverified finding or Bucket N output (capped at Hold).
+    UnverifiedCandidate = 2,
+    /// Rank 3: unsupported target, missing tool, or stale snapshot (capped at Hold).
+    CoverageGap = 3,
+    /// Rank 4: clean run strictly inside executed scope.
+    ScopedExecutedClean = 4,
+    /// Rank 5: quarantined prototype telemetry (no verdict mutation).
+    ExperimentalPrototype = 5,
+}
+
+/// Closed disposition lattice ordered from strictest to weakest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Disposition {
+    Block = 0,
+    Hold = 1,
+    ShipEligible = 2,
+    Ship = 3,
+}
+
+/// Structured reason for an Unknown verdict (unified superset).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum UnknownReason {
@@ -452,10 +693,26 @@ pub enum UnknownReason {
     NotApplicable = 5,
     SolverInconclusive = 6,
     AvailabilityHold = 7,
-    InternalError = 8,
+    DetectorInert = 8,
+    TreeMutated = 9,
+    InternalError = 10,
 }
 
-/// Canonical four-variant verification verdict.
+/// Canonical eight-variant verification status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum VerificationStatus {
+    Verified,
+    BoundedVerified { bound: u64, unwind_asserted: bool },
+    CounterexampleFound,
+    Violated,
+    Unknown { reason: UnknownReason },
+    TimedOut,
+    Unsupported { reason: String },
+    Error { code: String, detail: String },
+}
+
+/// Canonical four-variant decision verdict derived from VerificationStatus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Verdict {
@@ -465,36 +722,69 @@ pub enum Verdict {
     Unsupported,
 }
 
-/// Envelope returned by srx-verify and srx-oracle across the airlock.
+impl VerificationStatus {
+    /// Deterministic mapping to Verdict. Only Verified and unwind-asserted BoundedVerified pass.
+    pub const fn to_verdict(&self) -> Verdict {
+        match self {
+            Self::Verified => Verdict::Pass,
+            Self::BoundedVerified { unwind_asserted: true, .. } => Verdict::Pass,
+            Self::BoundedVerified { unwind_asserted: false, .. } => {
+                Verdict::Unknown { reason: UnknownReason::SolverInconclusive }
+            }
+            Self::CounterexampleFound | Self::Violated => Verdict::Fail,
+            Self::Unknown { reason } => Verdict::Unknown { reason: *reason },
+            Self::TimedOut => Verdict::Unknown { reason: UnknownReason::TimedOut },
+            Self::Unsupported { .. } => Verdict::Unsupported,
+            Self::Error { .. } => Verdict::Unknown { reason: UnknownReason::InternalError },
+        }
+    }
+}
+
+/// Single canonical envelope returned by srx-verify and srx-oracle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerificationEnvelope {
+    pub schema_version: ProtoVersion,
     pub envelope_id: [u8; 16],
     pub change_id: ChangeId,
     pub tree_oid: Oid,
+    pub pre_tree_sha384: Sha384Digest,
+    pub post_tree_sha384: Sha384Digest,
     pub bucket: Bucket,
     pub tier: EvidenceTier,
+    pub status: VerificationStatus,
     pub verdict: Verdict,
     pub verifier_id: String,
     pub tool_version: String,
+    pub eval_utc: String,
     pub duration_ms: u64,
     pub evidence_digest: ContentDigest,
     pub read_only_verified: bool,
-    pub bounded_limit: Option<u64>,
     pub summary: String,
 }
 
 impl VerificationEnvelope {
-    /// Returns true only for an explicit Pass verdict.
+    /// Returns true only for an explicit Pass verdict with intact read-only custody.
     pub const fn is_pass(&self) -> bool {
-        matches!(self.verdict, Verdict::Pass)
+        matches!(self.verdict, Verdict::Pass) && self.read_only_verified
     }
 
-    /// Returns true when Bucket N tries to override a Bucket D failure.
-    pub const fn may_override(&self, prior: &Self) -> bool {
+    /// Returns true only when `self` may supersede `prior` on the same (change_id, tree_oid).
+    pub fn may_override(&self, prior: &Self) -> bool {
+        if self.change_id != prior.change_id || self.tree_oid != prior.tree_oid {
+            return false;
+        }
+        // Bucket N never overrides a Bucket D Fail or Unknown result.
         if matches!(prior.bucket, Bucket::Deterministic)
-            && matches!(prior.verdict, Verdict::Fail)
+            && matches!(prior.verdict, Verdict::Fail | Verdict::Unknown { .. })
             && matches!(self.bucket, Bucket::NonDeterministic)
+        {
+            return false;
+        }
+        // Weaker EvidenceTier Pass never overrides a stronger EvidenceTier Fail.
+        if matches!(prior.verdict, Verdict::Fail)
+            && matches!(self.verdict, Verdict::Pass)
+            && self.tier < prior.tier
         {
             return false;
         }
@@ -503,18 +793,18 @@ impl VerificationEnvelope {
 }
 ```
 
-Mapping table from [Verification Spec](../features/verification.md) and [Sharbh Concept Brief](../design/sharbh.md) statuses:
+Mapping table from `VerificationStatus` to `Verdict`:
 
-| Operational Status (`features/verification.md`) | Formal Status (`design/sharbh.md`) | `srx-proto` `Verdict` | Maps to `Pass`? |
-| :--- | :--- | :--- | :--- |
-| `Pass` | `Verified`, `BoundedVerified` (with `bounded_limit`) | `Verdict::Pass` | Yes |
-| `Fail` | `CounterexampleFound`, `Violated` | `Verdict::Fail` | No |
-| `Unknown` | `Unknown` | `Verdict::Unknown { reason: SolverInconclusive }` | No |
-| `Timeout` | `TimedOut` | `Verdict::Unknown { reason: TimedOut }` | No |
-| `ResourceExhausted` | `Error` | `Verdict::Unknown { reason: ResourceExhausted }` | No |
-| `Cancelled` | `Error` | `Verdict::Unknown { reason: Cancelled }` | No |
-| `Skipped` | `Unsupported` | `Verdict::Unknown { reason: Skipped }` | No |
-| `NotApplicable` | `Unsupported` | `Verdict::Unsupported` | No |
+| `VerificationStatus` | `srx-proto` `Verdict` | Maps to `Pass`? |
+| :--- | :--- | :--- |
+| `Verified` | `Verdict::Pass` | Yes (when `read_only_verified == true`) |
+| `BoundedVerified { unwind_asserted: true }` | `Verdict::Pass` | Yes (when `read_only_verified == true`) |
+| `BoundedVerified { unwind_asserted: false }` | `Verdict::Unknown { SolverInconclusive }` | No |
+| `CounterexampleFound`, `Violated` | `Verdict::Fail` | No |
+| `Unknown { reason }` | `Verdict::Unknown { reason }` | No |
+| `TimedOut` | `Verdict::Unknown { TimedOut }` | No |
+| `Unsupported { .. }` | `Verdict::Unsupported` | No |
+| `Error { .. }` | `Verdict::Unknown { InternalError }` | No |
 
 #### `AdeSpanEvent`
 
@@ -545,8 +835,8 @@ pub struct AdeSpanEvent {
     pub session_id: SessionId,
     pub bucket: SpanBucket,
     pub operation: String,
-    pub start_unix_ns: u64,
-    pub end_unix_ns: u64,
+    pub start_unix_ns: i64,
+    pub end_unix_ns: i64,
     pub status_ok: bool,
     pub dropped_spans_total: u64,
     /// Structured attributes; prompt and tool args stay off by default.
@@ -572,15 +862,17 @@ pub enum VtBackendKind {
 }
 
 /// Durable reconnect descriptor emitted by srxd and srx-pty.
+/// Reserved for PTY reconnect; /teleport uses TransferManifest in srx-collab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionManifest {
     pub session_id: SessionId,
+    pub workspace_group_id: WorkspaceGroupId,
     pub shim_pid: u32,
     pub ctl_sock: String,
     pub vt_backend: VtBackendKind,
-    pub last_seq_id: u64,
-    pub child_exit_status: Option<i32>,
+    pub last_seq_id: SeqId,
+    pub child_exit_status: ChildExitStatus,
     pub proto_version: ProtoVersion,
 }
 ```
@@ -735,9 +1027,10 @@ Decoder rules:
 
 1. Validate `magic`, `hdr_ver`, reserved zero `flags`, and `header_crc32` before any heap allocation.
 2. Reject `payload_len > MAX_FRAME_BYTES` immediately with `ProtoError::FrameTooLarge`.
-3. Reject `payload_len > INLINE_PAYLOAD_CAP` when `SHM_REF` is absent, except during initial handshake frames.
-4. Verify `payload_crc32c` before `postcard::from_bytes`.
-5. Track `seq_id` per stream and drop duplicate or reordered frames with a fatal stream reset.
+3. Reject unauthenticated handshake frames with `payload_len > MAX_HANDSHAKE_FRAME_BYTES` (`4 KiB`) before allocation.
+4. Reject `payload_len > INLINE_PAYLOAD_CAP` when `SHM_REF` is absent on authenticated streams.
+5. Verify `payload_crc32c` before `postcard::from_bytes`.
+6. Track `seq_id` per stream and drop duplicate or reordered frames with `ProtoError::SequenceViolation`.
 
 ### 3.2 Socket Planes and Transport Paths
 
@@ -753,16 +1046,16 @@ Parent directories MUST carry mode `0700` on Unix and owner-only DACLs on Window
 
 | Step | Sender | Message | Rule |
 | :--- | :--- | :--- | :--- |
-| 1 | Client or Worker | `ClientHello` | Carries `min_ver`, `max_ver`, `plane`, `auth_token` (or `ReconnectSecret` for shim), and `client_nonce: [u8; 32]`. |
+| 1 | Client or Worker | `ClientHello` | Carries `min_ver`, `max_ver`, `plane`, `client_nonce: [u8; 32]`, and `HandshakeAuth`. Raw `ReconnectSecret` never crosses the wire. |
 | 2 | `srxd` | OS Peer Check | Reads `SO_PEERCRED` (Linux), `LOCAL_PEERCRED` + `LOCAL_PEERPID` + `LOCAL_PEERTOKEN` (macOS), or Named Pipe token (Windows). |
 | 3 | `srxd` | Version Select | Picks highest `v` in intersection where `v.major == local.major` and `|v.minor - local.minor| <= 1`. |
-| 4 | `srxd` | `ServerHello` or `Reject` | On success, returns `negotiated: ProtoVersion`, `daemon_nonce: [u8; 32]`, and `session_caps`. On mismatch, returns `VersionMismatch` and closes socket. |
-| 5 | Client or Worker | `Ready` | Confirms `negotiated` version. No RPC executes before step 5 finishes. |
+| 4 | `srxd` | `ServerHello` or `Reject` | On success, returns `negotiated: ProtoVersion`, `daemon_nonce: [u8; 32]`, `requires_reconnect_mac`, and `session_caps`. On mismatch, returns `Reject` and closes socket. |
+| 5 | Client or Worker | `Ready` | Confirms `negotiated` version and sends `reconnect_mac` (`HMAC-SHA256(secret, client_nonce \|\| daemon_nonce)`) when reconnecting. No RPC executes before step 5 finishes. |
 
 `N-1` skew contract:
 
 * Same `proto_major` with `|peer.minor - local.minor| <= 1` negotiates the lower `minor`.
-* New optional fields appear only at the end of structs or in tagged `enum` variants after a minor bump.
+* `RpcEnvelope` wraps baseline `major.0` bytes in `body_bytes` and places minor extensions in `ext_bytes`. A `1.0` decoder skips `ext_bytes` safely without positional `postcard` decode errors.
 * `|peer.minor - local.minor| >= 2` returns `ProtoError::VersionMismatch` immediately. Silent `N-2` fallback is forbidden.
 * Any `proto_major` mismatch closes the connection and emits a drain-or-restart operator notice.
 
@@ -823,7 +1116,20 @@ interface types {
         not-applicable,
         solver-inconclusive,
         availability-hold,
+        detector-inert,
+        tree-mutated,
         internal-error,
+    }
+
+    variant verification-status {
+        verified,
+        bounded-verified(tuple<u64, bool>),
+        counterexample-found,
+        violated,
+        unknown(unknown-reason),
+        timed-out,
+        unsupported(string),
+        error(tuple<string, string>),
     }
 
     variant verdict {
@@ -833,19 +1139,25 @@ interface types {
         unsupported,
     }
 
+    type sha384-digest = list<u8>;
+
     record verification-envelope {
+        schema-version: proto-version,
         envelope-id: list<u8>,
         change-id: change-id,
         tree-oid: oid,
+        pre-tree-sha384: sha384-digest,
+        post-tree-sha384: sha384-digest,
         bucket: bucket,
         tier: evidence-tier,
+        status: verification-status,
         verdict: verdict,
         verifier-id: string,
         tool-version: string,
+        eval-utc: string,
         duration-ms: u64,
         evidence-digest: content-digest,
         read-only-verified: bool,
-        bounded-limit: option<u64>,
         summary: string,
     }
 
@@ -865,8 +1177,8 @@ interface types {
         session-id: list<u8>,
         bucket: span-bucket,
         operation: string,
-        start-unix-ns: u64,
-        end-unix-ns: u64,
+        start-unix-ns: s64,
+        end-unix-ns: s64,
         status-ok: bool,
     }
 }
@@ -952,8 +1264,8 @@ Configuration knobs live under `[ipc]` in user-global config only:
 4. Implementations **MUST NOT** write `CapabilityToken` or `ReconnectSecret` values to disk, environment variables, command-line arguments, logs, or `AdeSpanEvent` attributes.
 5. Implementations **MUST** store the daemon-to-shim `ReconnectSecret` sealed inside the OS keyring, separate from ephemeral client and worker tokens.
 6. Implementations **MUST** apply `PR_SET_DUMPABLE=0` (Linux), Yama `ptrace_scope` checks, and macOS Hardened Runtime on `srxd` and `srx-pty`.
-7. Implementations **MUST** record `same_uid_residual_risk = true` inside `srx-audit.db` when an OS lacks same-UID `ptrace` isolation for `Tier 3` children.
-8. Implementations **MUST** compare tokens and digests with constant-time equality (`ct_eq`).
+7. Implementations **MUST** record `same_uid_residual_risk = true` inside `srx-audit.db` when an OS lacks same-UID `ptrace` isolation for `SandboxTier 3` children.
+8. Implementations **MUST** compare tokens, MACs, and digests with constant-time equality (`subtle::ConstantTimeEq`).
 9. Implementations **MUST** validate `FRAME_MAGIC`, `hdr_ver`, zeroed reserved `flags`, `payload_len`, and `header_crc32` before they allocate receive buffers.
 10. Implementations **MUST NOT** map `Verdict::Unknown` or `Verdict::Unsupported` to `Verdict::Pass`.
 11. Implementations **MUST NOT** permit a `Bucket::NonDeterministic` envelope to override a `Bucket::Deterministic` `Verdict::Fail` envelope.
@@ -1005,7 +1317,7 @@ CI executes every gate below before any commit lands on `main`.
 1. **Bit-flip header fuzz:** Flip every single bit in bytes `0..28` of a valid frame. Verify zero allocations occur before `HeaderChecksumMismatch` or `InvalidMagic`.
 2. **Oversized length bomb:** Send `payload_len = u32::MAX` with valid header CRC. Verify immediate `FrameTooLarge` rejection with constant memory usage.
 3. **Half-open reconnect storm:** Kill `srxd` with `SIGKILL` mid-stream while `srx-pty` outputs bytes. Verify a rogue same-UID process without `ReconnectSecret` receives `PeerAuthFailed`, and a restarted `srxd` resumes from `last_seq_id`.
-4. **Bucket N override attempt:** Submit `Bucket::NonDeterministic` `Verdict::Pass` after `Bucket::Deterministic` `Verdict::Fail` on identical `(change_id, tree_oid)`. Verify `may_override` returns `false`.
+4. **Bucket N override attempt:** Submit `Bucket::NonDeterministic` `Verdict::Pass` after `Bucket::Deterministic` `Verdict::Fail` or `Unknown` on identical `(change_id, tree_oid)`. Verify `may_override` returns `false`.
 5. **Non-canonical `SHA-1` `Oid`:** Set byte `25` of a `RepoHashAlgo::Sha1` `Oid` to `0x01`. Verify decoder rejects it as non-canonical.
 6. **APFS socket `link()` probe:** On macOS APFS, test atomic `link -> probe -> rename` on Unix socket paths before you turn on lockless claim. Fall back to `flock` if APFS returns `EOPNOTSUPP`.
 7. **Slow-reader ring pressure:** Stall a client consumer while `srx-pty` fills a `4 MiB` `SCM_RIGHTS` ring. Verify producers never overwrite unread slots and `srxd` RSS stays under `50 MiB`.

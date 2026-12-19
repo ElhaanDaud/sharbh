@@ -33,6 +33,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Architecture Decision Records: `adr/README.md`
   * Iconography standard: `design/ICONOGRAPHY.md`
   * Feature matrix and specs: `features/README.md` and `features/matrix.md`
+  * Normative crate specifications: `specs/README.md`
   * Master index: `design/INDEX.md`
   * Packaging scripts: `scripts/README.md`
 * Use `## How Sharbh Surpasses or Uses This` in every per-tool dossier. Do not use `## Sharbh Integration Strategy`. Document these three subsections:

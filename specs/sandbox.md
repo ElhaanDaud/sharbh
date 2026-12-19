@@ -23,8 +23,8 @@ Three workspace crates own policy evaluation, OS confinement, egress mediation, 
 | Crate | Runtime Location | Idle RSS Cap | Primary Responsibility | Allowlisted Foundation Dependencies |
 | :--- | :--- | :--- | :--- | :--- |
 | `srx-policy` | Linked inside `srxd` | Part of `<50 MB` `srxd` | Three control axes, `Cedar` schema, `@advice` middleware, `OPA` deny-wins overlay, `TrustRank × ActionRisk`, declassification receipts, offline `Z3` checks. | `cedar-policy` (`Apache-2.0`), optional dev/verify `z3`/`z3-sys` (`MIT`). |
-| `srx-sandbox` | Supervisor inside `srxd`; confinement, proxy, and KDF in disposable children | `<15 MB` proxy per active session; `0 MB` KDF when idle | `SandboxProvider` backends (`Tier 1`–`Tier 3`), local-CA egress proxy, SSRF guard, credential injector, zeroized `Argon2id` helper, `srx doctor` probes. | `landlock` (`MIT OR Apache-2.0`), `seccompiler` (`Apache-2.0 OR BSD-3-Clause`), `rustls` (`Apache-2.0 OR ISC OR MIT`), `argon2` (`MIT OR Apache-2.0`), `zeroize` (`Apache-2.0 OR MIT`). |
-| `srx-wasm` | Lazy standalone worker binary (`Stateless/Fast`) | `0 MB` idle; `<25 MB` active base | `WASI 0.3` extension host, `sigstore` offline check, immutable CAS FD loader, fuel and memory caps, optional `psychoscript` PTC bridge. | `wasmtime 48.0.x` LTS (`Apache-2.0 WITH LLVM-exception`), optional `psychoscript` (`MIT`). |
+| `srx-sandbox` | Supervisor inside `srxd`; confinement, proxy, and KDF in disposable children | `<15 MB` proxy per active session; `0 MB` KDF when idle | `SandboxProvider` backends (`SandboxTier 1`–`SandboxTier 3`), local-CA egress proxy, SSRF guard, credential injector, zeroized `Argon2id` helper, `srx doctor` probes. | `landlock` (`MIT OR Apache-2.0`), `seccompiler` (`Apache-2.0 OR BSD-3-Clause`), `rustls` (`Apache-2.0 OR ISC OR MIT`), `argon2` (`MIT OR Apache-2.0`), `zeroize` (`Apache-2.0 OR MIT`). |
+| `srx-wasm` | Lazy standalone worker binary (`Stateless/Fast`) | `0 MB` idle; `<25 MB` active base | `WASI 0.3` extension host, `sigstore` offline check, immutable CAS FD loader, fuel and memory caps, and optional `psychoscript` `PtcRuntime` worker invoked by `srx-agent` over IPC. | `wasmtime 48.0.x` LTS (`Apache-2.0 WITH LLVM-exception`), optional `psychoscript` (`MIT`). |
 
 An internal Linux crate `srx-sandbox-sys` isolates all `unsafe CommandExt::pre_exec` code outside `srxd`. No other crate in this boundary contains `unsafe` syscall trampolines.
 
@@ -36,7 +36,7 @@ flowchart TD
     Sandbox --> Proxy["Egress Proxy Child (local CA + SSRF guard)"]
     Sandbox --> Kdf["Argon2id Helper (64 MiB+, exits after zeroize)"]
     Daemon --> Wasm["srx-wasm Worker (WASI 0.3, CAS FD)"]
-    Daemon --> Ptc["Optional PTC Worker (confined psychoscript)"]
+    Daemon --> Ptc["srx-wasm PTC Worker (confined psychoscript, invoked by srx-agent over IPC)"]
     Policy --> Opa["Optional OPA Bundle Cache (deny-wins)"]
     Policy --> Z3["Offline srx-verify (Z3 SMT checks)"]
 ```
@@ -68,12 +68,12 @@ flowchart LR
 Every session holds three independent axis values. The kernel passes all three axes into every `Cedar` evaluation context.
 
 * **`AutonomyMode`:** `Manual`, `PairXp`, `SupervisedWave`, or `DarkFactory`.
-* **`SandboxTier`:** `Tier1` (microVM), `Tier2` (OS kernel confinement), or `Tier3` (worktree-only).
+* **`SandboxTier`:** `Tier1MicroVm` (`SandboxTier 1`, microVM), `Tier2OsSandbox` (`SandboxTier 2`, OS kernel confinement), or `Tier3WorktreeOnly` (`SandboxTier 3`, worktree-only).
 * **`EgressTier`:** `AirgapLocal`, `LanVpnMesh`, or `InternetRelay`.
 
-Zero-config sensible defaults set `PairXp` × `Tier2` × `AirgapLocal` per [Sensible Defaults](../features/defaults.md).
+Zero-config sensible defaults set `PairXp` × `SandboxTier 2` × `AirgapLocal` per [Sensible Defaults](../features/defaults.md).
 
-`DarkFactory` paired with `Tier3` triggers a hard block in `Cedar`. Only a signed per-session human override receipt unlocks that pair. The override expires at session end and cannot persist in repository config.
+`DarkFactory` paired with `SandboxTier 3` triggers a hard block in `Cedar`. Only a verified signed `SessionTierOverride` receipt unlocks that pair. The override expires at `expires_ns` (or session end) and cannot persist in repository config.
 
 ### 1.4 Clean-Room Research Grounding
 
@@ -98,84 +98,19 @@ All types below define the public API surface of `srx-policy`, `srx-sandbox`, an
 ```rust
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use thiserror::Error;
 
-/// Three orthogonal session control axes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum AutonomyMode {
-    Manual,
-    PairXp,
-    SupervisedWave,
-    DarkFactory,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum SandboxTier {
-    /// Hardware-virtualized microVM (Firecracker or apple/containerization).
-    Tier1,
-    /// Shared-kernel OS confinement (Landlock+seccomp, bwrap, Seatbelt, Job Objects).
-    Tier2,
-    /// Worktree-only execution with zero inherited sockets or bearer tokens.
-    Tier3,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum EgressTier {
-    AirgapLocal,
-    LanVpnMesh,
-    InternetRelay,
-}
-
-/// Ordered provenance trust level for data and memory items.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum TrustRank {
-    UntrustedExternal = 0,
-    RepoUnverified = 1,
-    ToolOutput = 2,
-    VerifiedArtifact = 3,
-    OperatorSigned = 4,
-}
-
-/// Ordered risk class for actions mediated by AgentPolicyGate.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum ActionRisk {
-    ReadLocal = 0,
-    WriteWorktree = 1,
-    ExecuteSandboxed = 2,
-    NetworkEgress = 3,
-    DestructiveOrPush = 4,
-    PrivilegeEscalation = 5,
-}
-
-/// Signed receipt that authorizes one scoped taint declassification.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DeclassificationReceipt {
-    pub receipt_id: String,
-    pub source_hash: [u8; 32],
-    pub destination_scope: String,
-    pub action_risk: ActionRisk,
-    pub issued_utc_ms: u64,
-    pub expiry_utc_ms: u64,
-    pub signer_key_id: String,
-    pub signature: Vec<u8>,
-}
-
-/// Signed per-session override required for DarkFactory paired with Tier3.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SessionTierOverride {
-    pub session_id: String,
-    pub autonomy: AutonomyMode,
-    pub sandbox: SandboxTier,
-    pub reason: String,
-    pub expires_at_session_end: bool,
-    pub operator_signature: Vec<u8>,
-}
+// Canonical shared contracts imported from srx-proto (see specs/proto.md).
+pub use srx_proto::{
+    ActionRisk, AutonomyMode, ChangeId, ContentDigest, DeclassificationReceipt,
+    EgressTier, IdempotencyKey, SandboxTier, SessionId, SessionTierOverride,
+    TrustRank,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PolicyContext {
-    pub session_id: String,
+    pub session_id: SessionId,
     pub autonomy_mode: AutonomyMode,
     pub sandbox_tier: SandboxTier,
     pub egress_tier: EgressTier,
@@ -184,24 +119,27 @@ pub struct PolicyContext {
     pub action_risk: ActionRisk,
     pub human_approved: bool,
     pub voice_confirmed: bool,
-    pub has_tier3_override: bool,
+    /// Set to true by host middleware ONLY after verifying SessionTierOverride
+    /// Ed25519 signature, session_id match, and expires_ns.
+    pub has_verified_tier3_override: bool,
     pub target_url_scheme: Option<String>,
     pub target_url_host: Option<String>,
     pub target_url_path: Option<String>,
     pub declassification: Option<DeclassificationReceipt>,
 }
 
+/// Canonical 3-state policy verdict exported by srx-policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PolicyEffect {
-    Allow,
+pub enum PolicyVerdict {
+    Permit,
     RequireApproval,
-    Deny,
+    Forbid,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PolicyDecision {
-    pub effect: PolicyEffect,
+    pub verdict: PolicyVerdict,
     pub cedar_allow: bool,
     pub cedar_forbid: bool,
     pub opa_allow: bool,
@@ -222,9 +160,9 @@ pub struct PolicyRequest {
     pub context: PolicyContext,
 }
 
-/// Foundation trait over cedar-policy and optional OPA overlay.
+/// Canonical PolicyEngine trait defined once in srx-policy over cedar-policy and optional OPA.
 pub trait PolicyEngine: Send + Sync {
-    fn evaluate(&self, request: &PolicyRequest) -> Result<PolicyDecision, PolicyError>;
+    fn evaluate(&self, request: &PolicyRequest, now_ns: i64) -> Result<PolicyDecision, PolicyError>;
     fn reload_bundle(&self, bundle_digest: [u8; 32]) -> Result<(), PolicyError>;
     fn verify_invariants_offline(&self) -> Result<InvariantReport, PolicyError>;
 }
@@ -238,7 +176,7 @@ pub trait OpaOverlay: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OpaBundleStatus {
     Disabled,
-    Valid { digest: [u8; 32], expires_utc_ms: u64 },
+    Valid { digest: [u8; 32], expires_ns: i64 },
     MissingOrStale,
     SignatureInvalid,
 }
@@ -250,34 +188,42 @@ pub enum InvariantReport {
     Unsupported { reason: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Error, Serialize, Deserialize)]
 pub enum PolicyError {
+    #[error("cedar schema validation failed: {0}")]
     SchemaValidation(String),
+    #[error("cedar entity parse failed: {0}")]
     EntityParse(String),
+    #[error("OPA overlay failed closed: {0:?}")]
     OpaFailClosed(OpaBundleStatus),
+    #[error("declassification or override receipt expired")]
     ReceiptExpired,
+    #[error("declassification or override receipt signature invalid")]
     ReceiptInvalidSignature,
+    #[error("declassification receipt scope or digest mismatch")]
+    ReceiptScopeMismatch,
+    #[error("DarkFactory paired with SandboxTier 3 requires a verified SessionTierOverride")]
     DarkFactoryTier3Blocked,
 }
 ```
 
 ### 2.2 `Cedar` `@advice` Middleware Contract
 
-`cedar-policy` does not block execution on `@advice` annotations inside the core evaluator. Sharbh middleware in `srx-policy` implements this mandatory algorithm:
+`cedar-policy` does not block execution on `@advice` annotations inside the core evaluator. Sharbh middleware in `srx-policy` executes these mandatory steps:
 
 1. Call `Authorizer::is_authorized(&req, &policies, &entities)`.
 2. Extract `cedar_allow = response.decision() == Decision::Allow`.
 3. Scan `response.diagnostics().reason()` for every matched policy ID.
 4. Set `cedar_forbid = true` when any matched policy ID is a `forbid` rule.
-5. For every matched `permit` policy ID, inspect its AST annotations for `@advice("require_approval")`.
-6. Collect all `@advice(...)` strings into `advice_tags`.
+5. For every matched `permit` policy ID, inspect its AST annotations for `@advice("require_approval")` and collect all `@advice(...)` strings into `advice_tags`.
+6. When `req.context.declassification` is `Some(receipt)`, verify the Ed25519 `signature`, exact `source_digest` match, `destination_scope` match, and `receipt.expires_ns > now_ns`. Set `declassified = true` only when all four checks pass; otherwise return `PolicyError` and fail closed (`PolicyVerdict::Forbid`).
 7. Query `OpaOverlay::evaluate_opa(&req)`. When OPA is disabled, set `opa_allow = true`. When OPA is enabled and missing, stale, expired, or invalid, set `opa_allow = false` (fail closed).
 8. Compute `raw_allow = cedar_allow && !cedar_forbid && opa_allow`.
-9. If `!raw_allow`, return `PolicyEffect::Deny`.
-10. If `raw_allow && advice_tags.contains("require_approval") && !req.context.human_approved`, return `PolicyEffect::RequireApproval`.
-11. Otherwise, return `PolicyEffect::Allow`.
+9. If `!raw_allow`, return `PolicyVerdict::Forbid`.
+10. If `raw_allow && advice_tags.contains("require_approval") && !req.context.human_approved`, return `PolicyVerdict::RequireApproval`.
+11. Otherwise, return `PolicyVerdict::Permit`.
 
-This rule guarantees that `@advice("require_approval")` overrides bare `permit`, and `forbid` overrides both `permit` and `@advice`.
+This rule enforces that `@advice("require_approval")` overrides bare `permit`, and `forbid` overrides both `permit` and `@advice`.
 
 ### 2.3 `SandboxProvider` Trait and Capability Descriptors (`srx-sandbox`)
 
@@ -292,7 +238,7 @@ pub enum EgressEnforcement {
     Strict,
     /// Host proxy active, but indirect IPC or older kernel limits strict airgap.
     BestEffort,
-    /// No kernel egress block (Tier 3 worktree-only).
+    /// No kernel egress block (SandboxTier 3 worktree-only).
     None,
 }
 
@@ -327,7 +273,7 @@ pub struct SandboxCapabilities {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SandboxSpec {
-    pub session_id: String,
+    pub session_id: SessionId,
     pub requested_tier: SandboxTier,
     pub egress_tier: EgressTier,
     pub worktree_root: String,
@@ -349,7 +295,7 @@ pub struct SandboxHandle {
     pub residual_risk_note: Option<String>,
 }
 
-/// Foundation trait implemented by Tier 1, Tier 2, and Tier 3 backends.
+/// Foundation trait implemented by SandboxTier 1, SandboxTier 2, and SandboxTier 3 backends.
 pub trait SandboxProvider: Send + Sync {
     fn probe_capabilities(&self) -> SandboxCapabilities;
     fn spawn(&self, spec: &SandboxSpec) -> Result<SandboxHandle, SandboxError>;
@@ -361,7 +307,7 @@ pub trait SandboxProvider: Send + Sync {
 /// Isolated local-CA egress proxy and credential injector contract.
 pub trait EgressProxy: Send + Sync {
     fn start_session(&self, cfg: &ProxyConfig) -> Result<ProxySession, SandboxError>;
-    fn stop_session(&self, session_id: &str) -> Result<(), SandboxError>;
+    fn stop_session(&self, session_id: SessionId) -> Result<(), SandboxError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,13 +317,17 @@ pub struct PinnedAllowRule {
     pub host: String,
     pub path_prefix: String,
     pub credential_slot: String,
+    /// Optional header scope (for example, `x-srx-account-handle`).
+    /// Mandatory Cedar evaluation gates every rule match before injection.
+    pub account_handle_header: Option<String>,
+    pub require_cedar_permit: bool,
     pub max_redirects: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProxyConfig {
-    pub session_id: String,
+    pub session_id: SessionId,
     pub egress_tier: EgressTier,
     pub allowlist: Vec<PinnedAllowRule>,
     pub deny_private_ranges: bool,
@@ -386,7 +336,7 @@ pub struct ProxyConfig {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxySession {
-    pub session_id: String,
+    pub session_id: SessionId,
     pub listen_addr: String,
     pub ca_cert_path: String,
 }
@@ -403,17 +353,27 @@ pub trait KdfHelper: Send + Sync {
     ) -> Result<[u8; 32], SandboxError>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Error, Serialize, Deserialize)]
 pub enum SandboxError {
+    #[error("platform mismatch: required {required}, actual {actual}")]
     PlatformMismatch { required: String, actual: String },
+    #[error("backend {backend} cannot enforce airgap: {reason}")]
     InsufficientAirgap { backend: String, reason: String },
+    #[error("policy denied sandbox action: {0}")]
     PolicyDenied(String),
+    #[error("SSRF target {target_ip} blocked by rule {rule}")]
     SsrfBlocked { target_ip: String, rule: String },
+    #[error("redirect blocked for location {location}")]
     RedirectBlocked { location: String },
+    #[error("child client rejected session CA")]
     CaRejectedByClient,
+    #[error("KDF memory cap violation: requested {requested_kib} KiB, minimum {min_kib} KiB")]
     KdfMemoryCapViolation { requested_kib: u32, min_kib: u32 },
+    #[error("helper spawn failed: {0}")]
     HelperSpawnFailed(String),
+    #[error("macOS Seatbelt sandbox-exec unavailable")]
     SeatbeltUnavailable,
+    #[error("Landlock ABI {detected} is older than required {required}")]
     LandlockAbiTooOld { detected: u32, required: u32 },
 }
 ```
@@ -422,18 +382,18 @@ pub enum SandboxError {
 
 | Tier | Platform | Backend | `can_enforce_airgap_alone` | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `Tier1` | Linux (`x86_64`, `aarch64`) with `/dev/kvm` | `Firecracker` + `jailer` (`Interop`) | `true` | Separate guest kernel; host proxy over `virtio-vsock` or TAP. |
-| `Tier1` | macOS 26+ Apple Silicon | `apple/containerization` (`Interop`) | `true` | Linux guest microVM; incompatible with native Xcode/Metal builds. |
-| `Tier2` | Linux `>=6.7` | `Landlock` `ABI::V4` + `seccompiler` + `netns` | `true` (with `netns` + proxy) | BPF syscall filter plus TCP bind/connect limits. |
-| `Tier2` | Linux `5.13–6.6` | `Landlock` `ABI::V1` + `seccompiler` | `false` | Lacks Landlock TCP rules; requires `netns` + proxy or `Tier1`. |
-| `Tier2` | Linux (unprivileged userns) | `bubblewrap` (`bwrap`) | `true` (with `--unshare-net` + proxy) | Mount, PID, IPC, and network namespace isolation. |
-| `Tier2` | macOS (`<=15`, Intel, native Xcode/Metal) | `/usr/bin/sandbox-exec` (Seatbelt, `Interop`) | `false` | Mach/XPC indirect IPC bypasses SBPL; deprecated by Apple. |
-| `Tier2` | Windows `10/11` | Windows Job Objects + AppContainer/restricted token | `false` | Kills full child tree on exit; enforces CPU, RAM, and UI limits. |
-| `Tier3` | All OS | Worktree-only process wrapper | `false` | Zero inherited sockets or tokens; logs residual risk in `srx-audit.db`. |
+| `SandboxTier 1` | Linux (`x86_64`, `aarch64`) with `/dev/kvm` | `Firecracker` + `jailer` (`Interop`) | `true` | Separate guest kernel; host proxy over `virtio-vsock` or TAP. |
+| `SandboxTier 1` | macOS 26+ Apple Silicon | `apple/containerization` (`Interop`) | `true` | Linux guest microVM; incompatible with native Xcode/Metal builds. |
+| `SandboxTier 2` | Linux `>=6.7` | `Landlock` `ABI::V4` + `seccompiler` + `netns` | `true` (with `netns` + proxy) | BPF syscall filter plus TCP bind/connect limits. |
+| `SandboxTier 2` | Linux `5.13–6.6` | `Landlock` `ABI::V1` + `seccompiler` | `false` | Lacks Landlock TCP rules; requires `netns` + proxy or `SandboxTier 1`. |
+| `SandboxTier 2` | Linux (unprivileged userns) | `bubblewrap` (`bwrap`) | `true` (with `--unshare-net` + proxy) | Mount, PID, IPC, and network namespace isolation. |
+| `SandboxTier 2` | macOS (`<=15`, Intel, native Xcode/Metal) | `/usr/bin/sandbox-exec` (Seatbelt, `Interop`) | `false` | Mach/XPC indirect IPC bypasses SBPL; deprecated by Apple. |
+| `SandboxTier 2` | Windows `10/11` | Windows Job Objects + AppContainer/restricted token | `false` | Kills full child tree on exit; enforces CPU, RAM, and UI limits. |
+| `SandboxTier 3` | All OS | Worktree-only process wrapper | `false` | Zero inherited sockets or tokens; logs residual risk in `srx-audit.db`. |
 
 `SandboxProvider::spawn` fails closed with `SandboxError::InsufficientAirgap` if the caller requests `EgressTier::AirgapLocal` and the chosen backend reports `can_enforce_airgap_alone == false` without a verified `netns` or proxy wrapper.
 
-### 2.4.1 `srx doctor` Capability Diagnostics
+#### 2.4.1 `srx doctor` Capability Diagnostics
 
 `srx doctor` executes non-destructive startup and upgrade probes across every backend:
 
@@ -445,7 +405,7 @@ pub enum SandboxError {
 
 ### 2.5 Dual Extension and PTC Runtime Traits (`srx-wasm`)
 
-Per [ADR-0007](../adr/sandbox.md), `srx-wasm` enforces a strict dual boundary behind two internal traits.
+Per [ADR-0007](../adr/sandbox.md), `srx-wasm` hosts both `ExtensionRuntime` and optional `PtcRuntime` in disposable OS-confined workers. `srx-agent` invokes `PtcRuntime` over IPC and stores `toBytes` checkpoints in `srx-kernel.db`.
 
 ```rust
 use std::os::fd::OwnedFd;
@@ -504,32 +464,40 @@ pub enum PtcOutcome {
     BudgetExceeded { kind: String },
 }
 
-/// Optional ephemeral PTC runtime backed by confined psychoscript (MIT).
+/// Optional ephemeral PTC runtime hosted in srx-wasm (psychoscript, MIT) and invoked by srx-agent over IPC.
 pub trait PtcRuntime: Send + Sync {
     fn run_script(
         &self,
-        session_id: &str,
+        session_id: SessionId,
         script: &str,
         limits: &PtcLimits,
     ) -> Result<PtcOutcome, WasmError>;
     fn resume_checkpoint(
         &self,
-        session_id: &str,
+        session_id: SessionId,
         checkpoint_bytes: &[u8],
         host_reply_json: &[u8],
         limits: &PtcLimits,
     ) -> Result<PtcOutcome, WasmError>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Error, Serialize, Deserialize)]
 pub enum WasmError {
+    #[error("sigstore signature verification failed: {0}")]
     SignatureVerificationFailed(String),
+    #[error("CAS digest mismatch")]
     CasDigestMismatch,
+    #[error("WASI fuel budget exhausted")]
     FuelExhausted,
+    #[error("WASI linear memory limit exceeded")]
     MemoryLimitExceeded,
+    #[error("guest execution timed out")]
     Timeout,
+    #[error("guest trapped: {0}")]
     GuestTrap(String),
+    #[error("PTC runtime is disabled")]
     PtcDisabled,
+    #[error("policy denied guest call: {0}")]
     PolicyDenied(String),
 }
 ```
@@ -606,7 +574,7 @@ namespace Srx {
         resource: [Tool, Repo],
         context: {
             axes: Axes,
-            hasTier3Override: Bool,
+            hasVerifiedTier3Override: Bool,
             humanApproved: Bool,
             voiceConfirmed: Bool,
             actionRisk: Long,
@@ -620,6 +588,29 @@ namespace Srx {
             axes: Axes,
             humanApproved: Bool,
             voiceConfirmed: Bool,
+        }
+    };
+
+    action InstallPlugin appliesTo {
+        principal: [User, Agent, Worker],
+        resource: [Plugin, Repo],
+        context: {
+            axes: Axes,
+            taintedByUntrustedRead: Bool,
+            humanApproved: Bool,
+            voiceConfirmed: Bool,
+            actionRisk: Long,
+        }
+    };
+
+    action ConfirmDestructive appliesTo {
+        principal: [User, Agent, Worker, Peer],
+        resource: [Repo, File, Tool],
+        context: {
+            axes: Axes,
+            humanApproved: Bool,
+            voiceConfirmed: Bool,
+            actionRisk: Long,
         }
     };
 
@@ -644,6 +635,8 @@ namespace Srx {
             axes: Axes,
             pinnedAllowlistMatch: Bool,
             taintedByUntrustedRead: Bool,
+            humanApproved: Bool,
+            declassified: Bool,
         }
     };
 
@@ -652,7 +645,7 @@ namespace Srx {
         resource: [Repo],
         context: {
             axes: Axes,
-            hasTier3Override: Bool,
+            hasVerifiedTier3Override: Bool,
             humanApproved: Bool,
             voiceConfirmed: Bool,
         }
@@ -667,6 +660,7 @@ namespace Srx {
             sourceTrustRank: Long,
             actionRisk: Long,
             humanApproved: Bool,
+            declassified: Bool,
         }
     };
 }
@@ -679,26 +673,37 @@ Sharbh embeds these immutable kernel policies before user policies load.
 ```cedar
 // Invariant 1: Hard-deny ForcePush for all non-human principals.
 forbid (
-    principal in [Srx::Agent, Srx::Worker, Srx::Plugin, Srx::Peer],
+    principal,
     action == Srx::Action::"ForcePush",
     resource
-);
+) when {
+    principal is Srx::Agent ||
+    principal is Srx::Worker ||
+    principal is Srx::Plugin ||
+    principal is Srx::Peer
+};
 
-// Invariant 2: Hard-block DarkFactory paired with Tier3 without session override.
+// Invariant 2: Hard-block DarkFactory paired with SandboxTier 3 without verified override.
 forbid (
     principal,
     action,
     resource
 ) when {
     context.axes.autonomyMode == "DarkFactory" &&
-    context.axes.sandboxTier == "Tier3" &&
-    !context.hasTier3Override
+    context.axes.sandboxTier == "Tier3WorktreeOnly" &&
+    !context.hasVerifiedTier3Override
 };
 
-// Invariant 3: Block non-airgap egress after untrusted external read.
+// Invariant 3: Block non-airgap egress, tool/MCP/A2A calls, and secret injection after untrusted read.
 forbid (
     principal,
-    action == Srx::Action::"EgressHttp",
+    action in [
+        Srx::Action::"EgressHttp",
+        Srx::Action::"CallMcp",
+        Srx::Action::"CallA2a",
+        Srx::Action::"InvokeTool",
+        Srx::Action::"InjectSecret"
+    ],
     resource
 ) when {
     context.axes.egressTier != "AirgapLocal" &&
@@ -710,23 +715,25 @@ forbid (
 // Invariant 4: Forbid voice-only confirmation on destructive or tier-promoting actions.
 forbid (
     principal,
-    action in [Srx::Action::"ForcePush", Srx::Action::"PromoteTier"],
+    action in [Srx::Action::"ForcePush", Srx::Action::"PromoteTier", Srx::Action::"ConfirmDestructive"],
     resource
 ) when {
     context.voiceConfirmed && !context.humanApproved
 };
 
-// Invariant 5: Require approval advice for outbound secret injection.
+// Invariant 5: Require approval advice for outbound egress and secret injection.
 @advice("require_approval")
 permit (
     principal is Srx::Agent,
-    action == Srx::Action::"EgressHttp",
-    resource is Srx::Endpoint
+    action in [Srx::Action::"EgressHttp", Srx::Action::"InjectSecret"],
+    resource
 ) when {
     context.axes.egressTier == "InternetRelay" &&
     !context.taintedByUntrustedRead
 };
 ```
+
+Built-in baseline `permit` policies stay default-deny unless matched explicitly. Under `SandboxTier 1` and `SandboxTier 2`, built-in rules permit scoped `ReadFile`, `WriteFile`, and `ExecCommand` inside the session worktree when `actionRisk` stays at or below `LocalStateWrite`. Every `InternetRelay` egress call, `InjectSecret` call, and `InstallPlugin` action carries `@advice("require_approval")`.
 
 ### 3.3 Deny-Wins `OPA` Composition Formula
 
@@ -790,20 +797,20 @@ On every HTTP `301`, `302`, `303`, `307`, or `308` response, the proxy strips in
 * `srx-sandbox` spawns a short-lived KDF helper binary outside `srxd`.
 * Minimum parameters: memory `>= 65536 KiB` (`64 MiB`), iterations `>= 3`, parallelism `>= 1`.
 * Input passphrase arrives strictly over an inherited anonymous pipe FD (never CLI arguments or environment variables).
-* The helper wraps the passphrase and derived key in `zeroize::Zeroizing`. It writes the 32-byte key to the reply pipe FD, zeroizes all buffers, and exits immediately.
+* The helper wraps the passphrase and derived key in `zeroize::Zeroizing`. It writes the 32-byte key to the reply pipe FD, zeroizes all buffers, and exits.
 * This keeps `srxd` under `50 MB` idle RSS.
 
 ### 3.8 Configuration Precedence and `srx-audit.db` Records
 
-Configuration merges in strict order: `CLI flags` -> `trusted user config (~/.config/srx/policy.toml, mode 0600)` -> `project .srx/config.toml` -> `built-in defaults`.
+Configuration uses the canonical `ConfigLayer` defined in [kernel.md](./kernel.md): `Cli` (`3`), `TrustedRepoHead` (`2`), `UserGlobal` (`1`), and `BuiltIn` (`0`).
 
-Project `.srx/config.toml` may tighten limits only. It cannot set `Tier3`, widen `EgressTier`, modify LLM or MCP base URLs, add `PinnedAllowRule` entries, or disable `Cedar` `forbid` rules.
+Security, sandbox, egress, and budget keys obey tighten-only monotonicity against `UserGlobal`. Repository `.srx/config.toml` loads strictly from committed Git `HEAD`. It cannot set `Tier3WorktreeOnly`, widen `EgressTier`, modify LLM or MCP base URLs, add `PinnedAllowRule` entries, or disable `Cedar` `forbid` rules.
 
-`srx-audit.db` stores append-only hash-chained rows (`prev_row_hash`) for:
+`srx-audit.db` stores append-only hash-chained rows (`SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`) for:
 
 * Every `PolicyDecision` with `advice_tags` and `determining_policy_ids`.
 * Every `SessionTierOverride` and `DeclassificationReceipt` digest.
-* Every `Tier3` execution with explicit `same_uid_ptrace_isolated` residual-risk metadata.
+* Every `SandboxTier 3` execution with `same_uid_ptrace_isolated` residual-risk metadata.
 * Every SSRF block, redirect block, CA rejection, and unapproved taint egress attempt.
 * Every `WASI 0.3` extension load with `cas_digest` and `SigstorePin` outcome.
 
@@ -816,12 +823,12 @@ Project `.srx/config.toml` may tighten limits only. It cannot set `Tier3`, widen
 ### 4.1 Hard Security Invariants
 
 1. **Zero ambient secrets:** Child processes, `WASI 0.3` guests, and `psychoscript` scripts receive zero host API keys, bearer tokens, or `SSH_AUTH_SOCK`.
-2. **Socket separation:** `srxd` uses three Unix sockets (`client`, `worker`, `admin`). `Tier3` children inherit zero sockets and zero capability tokens.
+2. **Socket separation:** `srxd` uses three Unix sockets (`client`, `worker`, `admin`). `SandboxTier 3` children inherit zero sockets and zero capability tokens.
 3. **Immutable trusted kernel:** Neither plugins nor PTC scripts can patch `Cedar` rules, egress allowlists, or sandbox descriptors.
 4. **Fail-closed defaults:** Missing policy bundles, stale `OPA` caches, unknown kernel ABIs, cert-pinned binaries, or expired receipts deny execution.
 5. **Single-hop policy integrity:** Remote HTTP MCP requests never bypass `AgentPolicyGate` or reach `Credential Injector` before policy approval.
-6. **Non-amplification:** Data with `TrustRank::UntrustedExternal` cannot authorize `ActionRisk::NetworkEgress` or `ActionRisk::DestructiveOrPush` without a valid `DeclassificationReceipt` or explicit human approval.
-7. **Voice isolation:** Voice transcripts cannot confirm `ForcePush`, `PromoteTier`, `Tier3` overrides, or egress expansions.
+6. **Non-amplification:** Data with `TrustRank::UntrustedExternal` cannot authorize `ActionRisk::NetworkRead`, `ActionRisk::ExternalMutation`, or `ActionRisk::DestructiveOrPrivilege` without a valid `DeclassificationReceipt` or explicit human approval.
+7. **Voice isolation:** Voice transcripts cannot confirm `ForcePush`, `PromoteTier`, `SandboxTier 3` overrides, or egress expansions.
 8. **Supply-chain hygiene:** Unpinned `npx` and `uvx` auto-installs stay banned. Third-party `.wasm` components load strictly from immutable CAS FDs after `sigstore` verification.
 9. **Audited `unsafe` containment:** All `unsafe CommandExt::pre_exec` code lives exclusively inside `srx-sandbox-sys` using pre-allocated BPF and Landlock FDs with zero heap allocation after `fork`.
 10. **Zero secret logs:** Gateway traces, audit rows, and error strings redact bearer headers, passphrase bytes, and private CA keys.
@@ -834,8 +841,8 @@ flowchart TD
     Kind -->|"Durable Plugin"| Sig["Offline sigstore Pin Check"]
     Sig -->|"fail"| Reject["Fail-Closed Reject + Audit Log"]
     Sig -->|"pass"| Cas["Open Immutable CAS FD"]
-    Cas --> Wasm["WASI 0.3 (wasmtime 48.0.x LTS, Fuel + RAM Cap)"]
-    Kind -->|"Ephemeral PTC"| Ptc["Confined psychoscript (Steps + Heap + Timeout)"]
+    Cas --> Wasm["srx-wasm: WASI 0.3 (wasmtime 48.0.x LTS, Fuel + RAM Cap)"]
+    Kind -->|"Ephemeral PTC (from srx-agent IPC)"| Ptc["srx-wasm: Confined psychoscript (Steps + Heap + Timeout)"]
     Wasm --> Gate["AgentPolicyGate (Cedar + TrustRank)"]
     Ptc --> Gate
     Ptc -->|"Suspend"| Ckpt["toBytes Checkpoint in srx-kernel.db"]
@@ -843,24 +850,24 @@ flowchart TD
 
 ### 4.3 Residual Risks and Honest Disclosures
 
-* **Same-UID `ptrace` risk:** On workstations that disable Yama `ptrace_scope` or equivalent OS isolation, a compromised `Tier3` process shares the operator UID. `srx-sandbox` records this residual risk explicitly in `srx-audit.db` and `srx doctor`.
-* **Shared-kernel exploits:** `Tier2` confinement shares the host kernel. Untrusted repositories or `DarkFactory` runs require `Tier1` microVMs.
+* **Same-UID `ptrace` risk:** On workstations that disable Yama `ptrace_scope` or equivalent OS isolation, a compromised `SandboxTier 3` process shares the operator UID. `srx-sandbox` records this residual risk in `srx-audit.db` and `srx doctor`.
+* **Shared-kernel exploits:** `SandboxTier 2` confinement shares the host kernel. Untrusted repositories or `DarkFactory` runs require `SandboxTier 1` microVMs.
 * **Cranelift JIT window:** `wasmtime 48.0.x` LTS receives CVE backports, but zero-day JIT flaws remain a residual risk between patch releases. Process isolation inside `srx-wasm` limits blast radius.
 * **Cert-pinned tool friction:** Tools that embed private root stores fail closed under the local-CA proxy. Operators must opt into an explicit scoped exception instead of silent bypass.
-* **macOS `Seatbelt` deprecation:** Future macOS releases may remove `/usr/bin/sandbox-exec`. `srx doctor` detects removal and refuses silent downgrade to `Tier3`.
+* **macOS `Seatbelt` deprecation:** Future macOS releases may remove `/usr/bin/sandbox-exec`. `srx doctor` detects removal and refuses silent downgrade to `SandboxTier 3`.
 
 ### 4.4 Failure-Mode Matrix
 
 | Failure Mode | Trigger | Required Behavior | Recovery Path |
 | :--- | :--- | :--- | :--- |
-| `DarkFactory` + `Tier3` requested | Missing `SessionTierOverride` | Return `PolicyError::DarkFactoryTier3Blocked`; log event. | Switch to `Tier1`/`Tier2` or issue signed session override. |
-| `OPA` bundle unreachable or stale | Expired TTL or bad signature | Set `opa_allow = false`; return `PolicyEffect::Deny`. | Refresh signed bundle and verify via `sigstore`. |
-| Linux `<6.7` + `AirgapLocal` | Missing Landlock TCP ABI | Return `SandboxError::InsufficientAirgap`. | Enable `netns` + host proxy or select `Tier1`. |
-| macOS `Seatbelt` missing | Apple removes `sandbox-exec` | Return `SandboxError::SeatbeltUnavailable`. | Use `Tier1` microVM on macOS 26+ Apple Silicon. |
+| `DarkFactory` + `SandboxTier 3` requested | Missing verified `SessionTierOverride` | Return `PolicyError::DarkFactoryTier3Blocked`; log event. | Switch to `SandboxTier 1`/`SandboxTier 2` or issue signed session override. |
+| `OPA` bundle unreachable or stale | Expired TTL or bad signature | Set `opa_allow = false`; return `PolicyVerdict::Forbid`. | Refresh signed bundle and verify via `sigstore`. |
+| Linux `<6.7` + `AirgapLocal` | Missing Landlock TCP ABI | Return `SandboxError::InsufficientAirgap`. | Enable `netns` + host proxy or select `SandboxTier 1`. |
+| macOS `Seatbelt` missing | Apple removes `sandbox-exec` | Return `SandboxError::SeatbeltUnavailable`. | Use `SandboxTier 1` microVM on macOS 26+ Apple Silicon. |
 | DNS rebinding attempt | IP changes between lookup and connect | Pin resolved IP at connect; block reserved ranges. | Audit event logged; request dropped. |
 | `30x` redirect to metadata IP | Upstream returns `Location: http://169.254.169.254/` | Return `SandboxError::RedirectBlocked`; strip auth headers. | Audit event logged; connection closed. |
 | Cert-pinned client rejects CA | TLS handshake alert | Return `SandboxError::CaRejectedByClient`. | Fail closed; operator reviews allowlist options. |
-| `wasm` exceeds fuel or RAM | Infinite loop or memory bomb | Trap guest; kill worker cleanly; return `WasmError`. | `srxd` remains healthy; plugin quarantined. |
+| `wasm` exceeds fuel or RAM | Infinite loop or memory bomb | Trap guest; kill worker; return `WasmError`. | `srxd` remains healthy; plugin quarantined. |
 | `psychoscript` CVE or parity trigger | Unpatched escape or WASI JS `<=5 ms` | Disable `PtcRuntime` or swap to `srx-ptc` per [ADR-0007](../adr/sandbox.md). | Fall back to `WASI 0.3` execution. |
 
 ---
@@ -871,22 +878,22 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 
 | ID | Target Subsystem | Verification Method | Fault / Adversarial Case | Pass Criterion |
 | :--- | :--- | :--- | :--- | :--- |
-| `V-01` | `Cedar` invariants | Offline `Z3` via `srx-verify` | Attempt `ForcePush` as `Agent`, `Worker`, `Plugin`, `Peer`. | `InvariantReport::Verified`; zero reachable `Allow` paths. |
-| `V-02` | `Cedar` taint block | Offline `Z3` + unit tests | `tainted_by_untrusted_read = true`, `egress_tier != AirgapLocal`, unapproved. | `PolicyEffect::Deny` across all combinations. |
-| `V-03` | `@advice` middleware | Unit + property tests | Bare `permit` annotated with `@advice("require_approval")` and `human_approved = false`. | Returns `PolicyEffect::RequireApproval`, never `Allow`. |
+| `V-01` | `Cedar` invariants | Offline `Z3` via `srx-verify` | Attempt `ForcePush` as `Agent`, `Worker`, `Plugin`, `Peer`. | `InvariantReport::Verified`; zero reachable `Permit` paths. |
+| `V-02` | `Cedar` taint block | Offline `Z3` + unit tests | `tainted_by_untrusted_read = true`, `egress_tier != AirgapLocal`, unapproved across `EgressHttp`, `CallMcp`, `CallA2a`, `InvokeTool`, `InjectSecret`. | `PolicyVerdict::Forbid` across all combinations. |
+| `V-03` | `@advice` middleware | Unit + property tests | Bare `permit` annotated with `@advice("require_approval")` and `human_approved = false`. | Returns `PolicyVerdict::RequireApproval`, never `Permit`. |
 | `V-04` | `OPA` deny-wins | Unit + fault injection | `OPA` returns `allow` on `Cedar` `forbid`; `OPA` bundle expired or corrupt. | `Cedar` `forbid` wins; stale bundle fails closed. |
-| `V-05` | Axis gate | Integration test | Launch `DarkFactory` × `Tier3` with no override and with expired override. | Hard-blocked with audit row; valid signed override works for one session only. |
-| `V-06` | `TrustRank` + receipts | Property test | Expired or wrong-hash `DeclassificationReceipt` on `NetworkEgress`. | Rejected with `PolicyError::ReceiptExpired` or signature error. |
-| `V-07` | Config precedence | Integration test | Untrusted repo `.srx/config.toml` sets `Tier3`, `InternetRelay`, or custom LLM URL. | Rejected; built-in `PairXp` × `Tier2` × `AirgapLocal` retained. |
+| `V-05` | Axis gate | Integration test | Launch `DarkFactory` × `SandboxTier 3` with no override and with expired override. | Hard-blocked with audit row; valid signed override works for one session only. |
+| `V-06` | `TrustRank` + receipts | Property test | Expired, wrong-digest, or wrong-scope `DeclassificationReceipt` on `NetworkRead` or `ExternalMutation`. | Rejected with `PolicyError::ReceiptExpired`, `ReceiptScopeMismatch`, or `ReceiptInvalidSignature`. |
+| `V-07` | Config precedence | Integration test | Untrusted repo `.srx/config.toml` sets `Tier3WorktreeOnly`, `InternetRelay`, or custom LLM URL. | Rejected; built-in `PairXp` × `SandboxTier 2` × `AirgapLocal` retained. |
 | `V-08` | `srx-sandbox-sys` `pre_exec` | `Miri` + Linux CI | Inspect allocations and FD leaks across Landlock + `seccompiler` trampoline. | Zero heap allocations after `fork`; zero `Miri` UB on shared helpers. |
 | `V-09` | Linux `<6.7` + Seatbelt | Fault injection | Request `AirgapLocal` on mocked Landlock `ABI::V1` or macOS Seatbelt without proxy. | Returns `SandboxError::InsufficientAirgap`; never downgrades silently. |
-| `V-10` | `Tier3` isolation | Integration test | Inspect `/proc/<pid>/environ` and open FDs inside `Tier3` child. | Zero host tokens, zero `SSH_AUTH_SOCK`, zero control sockets; residual risk audited. |
+| `V-10` | `SandboxTier 3` isolation | Integration test | Inspect `/proc/<pid>/environ` and open FDs inside `SandboxTier 3` child. | Zero host tokens, zero `SSH_AUTH_SOCK`, zero control sockets; residual risk audited. |
 | `V-11` | SSRF IPv4/IPv6 | Proxy test suite | Target `169.254.169.254`, `127.0.0.1`, `100.64.0.1`, `fe80::1`, `fc00::1`, `::1`, `::ffff:169.254.169.254`, RFC1918. | All blocked outside permitted `LanVpnMesh` RFC1918 rules. |
 | `V-12` | DNS rebinding + `30x` | Adversarial proxy test | First DNS returns public IP, second returns `127.0.0.1`; `302` to metadata IP. | Pinned IP prevents rebind; `302` blocked and auth headers stripped. |
 | `V-13` | Credential scrubbing | Fuzz + chunk-split test | Split base64, URL, hex, and JSON-unicode secrets across TCP chunk boundaries. | Scrubber redacts every encoding variant; zero tokens in traces. |
 | `V-14` | Cert-pinned binary | Integration test | Child binary rejects session CA during TLS handshake. | Fails closed with `CaRejectedByClient`; zero blind `CONNECT` tunnel. |
 | `V-15` | `Argon2id` KDF helper | Memory + process test | Run 50 concurrent derivations with `64 MiB` memory cost. | `srxd` RSS stays `<50 MB`; helper exits and buffers zeroize. |
-| `V-16` | `WASI 0.3` CAS + caps | Security test | Swap file on disk after hash check; trigger infinite loop and OOM guest. | Immutable CAS FD blocks TOCTOU; fuel/RAM traps kill guest cleanly. |
+| `V-16` | `WASI 0.3` CAS + caps | Security test | Swap file on disk after hash check; trigger infinite loop and OOM guest. | Immutable CAS FD blocks TOCTOU; fuel/RAM traps kill guest. |
 | `V-17` | `psychoscript` PTC | Security + durability test | Attempt OS access; hit step cap; suspend `toBytes`, restart `srxd`, resume. | Zero ambient access; step trap works; checkpoint resumes through `AgentPolicyGate`. |
 | `V-18` | `srx doctor` | Cross-OS CI matrix | Run `srx doctor --json` on Linux, macOS, and Windows runners. | Accurate capability flags, ABI versions, and airgap badges emitted. |
 | `V-19` | Supply chain | `cargo-deny` + `cargo tree` | Check licenses for `srx-policy`, `srx-sandbox`, `srx-wasm` and verify no K8s crates. | Only allowlisted licenses; zero `kube`/`k8s-openapi`/`spiffe` crates. |

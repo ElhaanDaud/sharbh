@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-pty`, `srx-oracle`
 * **Frozen ADRs:** [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)
-* **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Terminal Spec](../features/terminal.md) | [Verification Spec](../features/verification.md) | [Token Spec](../features/tokens.md) | [Security Spec](../features/security.md) | [Surfaces Spec](../features/surfaces.md) | [Alacritty Dossier](../design/alacritty/README.md) | [Ghostty Dossier](../design/ghostty/README.md) | [opencode-pty Dossier](../design/opencode-pty/README.md) | [Orca Dossier](../design/orca/README.md) | [Trinity Dossier](../design/trinity/README.md) | [Mycelium Dossier](../design/mycelium/README.md) | [Workspace Rules](../AGENTS.md)
+* **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Terminal Spec](../features/terminal.md) | [Verification Spec](../features/verification.md) | [Token Spec](../features/tokens.md) | [Security Spec](../features/security.md) | [Surfaces Spec](../features/surfaces.md) | [Alacritty Dossier](../design/alacritty/README.md) | [Ghostty Dossier](../design/ghostty/README.md) | [opencode-pty Dossier](../design/opencode-pty/README.md) | [Orca Dossier](../design/orca/README.md) | [Trinity Dossier](../design/trinity/README.md) | [Mycelium Dossier](../design/mycelium/README.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines normative contracts for `srx-pty` and `srx-oracle`. Both crates target Rust Edition `2024`, Cargo resolver `3`, stable toolchain `1.100.x`, and rolling MSRV `1.92.0+`.
 
@@ -43,7 +43,7 @@ Key boundaries for `srx-pty`:
 
 * **Cardinality:** Spawn one `srx-pty` shim per workspace group. Multiple sessions and panes share that shim.
 * **No daemon eviction:** The host lease broker never evicts `srx-pty` while any child PTY stays alive.
-* **Separate sockets:** Bind one control socket per workspace group outside child mount and environment scopes. `Tier 3` children inherit zero control sockets or tokens.
+* **Separate sockets:** Bind one control socket per workspace group outside child mount and environment scopes. `SandboxTier 3` (`SandboxTier::Tier3WorktreeOnly`) children inherit zero control sockets or tokens.
 * **Dual process modes:** Support interactive `pty` mode (Unix PTY or Windows ConPTY) and merged `pipe` mode (stdout and stderr to a file without TTY allocation).
 * **Swappable VT core:** Default to pure-Rust `alacritty_terminal 0.26.x` (`Apache-2.0`) plus `vte 0.15.x`. Gate `libghostty-vt 1.0.2` (`MIT`) behind the non-default `ghostty-vt` Cargo feature per [ADR-0005](../adr/vt.md).
 * **First-party fallback path:** If upstream crates stall or miss protocol needs, fork `Apache-2.0` `alacritty_terminal` with attribution or build clean-room `srx-vt`.
@@ -72,9 +72,9 @@ flowchart LR
 Key boundaries for `srx-oracle`:
 
 * **No shared direct channel:** Author processes and holdout evaluators never share writable files, environment variables, or raw logs.
-* **Epistemic split:** Tag every check as `Bucket D` (deterministic byte, AST, crypto, or replay check) or `Bucket N` (probabilistic model check). `Bucket N` cannot override any `Bucket D` failure.
-* **Explicit clock:** Require callers to supply `eval_utc` for time-sensitive checks. Do not read ambient wall clocks inside verifiers.
-* **Two-halves liveness:** Every detector passes one clean control and one planted positive before it grades target artifacts. An inert detector returns `VerificationEnvelope::Error` with reason `DetectorInert`.
+* **Epistemic split:** Tag every check as `Bucket::Deterministic` (`Bucket D`) or `Bucket::NonDeterministic` (`Bucket N`). `Bucket N` cannot override any `Bucket D` failure.
+* **Explicit clock:** Require callers to supply `eval_utc` for time-sensitive checks. Do not read ambient wall clocks inside verifiers. Store UTC timestamps in SQLite and structs as `*_ns: i64`.
+* **Two-halves liveness:** Every detector passes one clean control and one planted positive before it grades target artifacts. An inert detector returns a `VerificationEnvelope` with `VerificationStatus::Unknown { reason: UnknownReason::DetectorInert }` (or `VerificationStatus::Error` for internal faults) and `Verdict::Unknown { reason: UnknownReason::DetectorInert }`.
 * **Zero secret inheritance:** Holdout runners start with a scrubbed environment, read-only target mounts, and zero network egress.
 
 ### 1.3 Crate Budget and Toolchain Baseline
@@ -90,36 +90,17 @@ Both crates reject `openssl-sys` and copyleft dependencies via `cargo-deny` and 
 
 ## 2. Normative Rust Traits and Data Types
 
-### 2.1 `srx-pty` Identifiers, Offsets, and Protocol Types
+### 2.1 Canonical `srx-proto` Imports and Local `srx-pty` Types
 
-All wire and manifest types use typed newtypes so byte offsets, sequence numbers, and process IDs never mix silently.
+`srx-pty` and `srx-oracle` import all shared wire, identity, offset, and verification types from `srx-proto` (see [Protocol Spec](./proto.md)). Neither crate declares local duplicates.
 
 ```rust
 use serde::{Deserialize, Serialize};
-
-/// Opaque identifier for a workspace group (one srx-pty mux per group).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
-pub struct WorkspaceGroupId(pub [u8; 16]);
-
-/// Opaque identifier for a single PTY or pipe session.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
-pub struct SessionId(pub [u8; 16]);
-
-/// Monotonic per-session output sequence number (strictly increases per chunk).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
-pub struct SeqId(pub u64);
-
-/// Absolute UTF-8 byte offset inside raw session replay or text buffers.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
-pub struct ByteOffset(pub u64);
-
-/// Active VT backend kind recorded inside SessionManifest.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum VtBackendKind {
-    AlacrittyTerminal,
-    LibghosttyVt,
-}
+use srx_proto::{
+    Bucket, ByteOffset, ChildExitStatus, EvidenceTier, IdempotencyKey, ProtoVersion,
+    SessionId, SessionManifest, Sha384Digest, UnknownReason, Verdict, VerificationEnvelope,
+    VerificationStatus, VtBackendKind, WorkspaceGroupId, SeqId,
+};
 
 /// Terminal dimensions in cells and optional pixels.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -130,25 +111,9 @@ pub struct GridSize {
     pub cell_width_px: u16,
     pub cell_height_px: u16,
 }
-
-/// Authoritative exit status of the session child process.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum ChildExitStatus {
-    Running,
-    Exited { code: i32 },
-    Signaled { signal: i32 },
-    ReapedOrphan { reason_code: u16 },
-}
-
-/// Wire protocol version pair for N-1 compatibility checks.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProtoVersion {
-    pub major: u16,
-    pub minor: u16,
-}
 ```
+
+`VtBackendKind` (`#[repr(u8)]`: `AlacrittyTerminal = 1`, `LibGhosttyVt = 2`), `ChildExitStatus` (`#[repr(u8)]`: `Running = 0`, `Exited(i32) = 1`, `Signaled(i32) = 2`, `Reaped = 3`), `SessionManifest`, `WorkspaceGroupId([u8; 16])`, `SessionId([u8; 16])`, `SeqId(u64)`, `ByteOffset(u64)`, `IdempotencyKey([u8; 16])`, and `ProtoVersion` come straight from `srx-proto`.
 
 ### 2.2 `VtBackend` Trait and Actor-Safe Snapshot Model
 
@@ -189,7 +154,7 @@ pub trait VtBackend: Send + 'static {
     /// Parses at most `max_bytes` from `input` within one parse slice.
     fn advance(&mut self, input: &[u8], max_bytes: usize) -> Result<ParseOutcome, PtyError>;
 
-    /// Resizes the grid atomically with any OS PTY resize event.
+    /// Resizes the grid together with any OS PTY resize event.
     fn resize(&mut self, size: GridSize) -> Result<VtSnapshot, PtyError>;
 
     /// Emits an owned snapshot for client attach, handover, or AccessKit.
@@ -256,31 +221,19 @@ pub enum OscEvent {
 }
 ```
 
-`OSC 7577` resume hints take effect only when an HMAC token bound to the active session matches (`token_verified == true`). Unauthenticated `OSC 7577` sequences are dropped and counted inside diagnostic metrics.
+`OSC 7577` resume hints take effect only when an HMAC token bound to the active session matches (`token_verified == true`). The actor drops unauthenticated `OSC 7577` sequences and counts them in diagnostic metrics.
 
 ### 2.4 `SessionManifest`, `HandoverFrame`, and `FencedWrite`
 
-`SessionManifest` serves daemon-restart reconnect when `srx-pty` stays alive. `HandoverFrame` serves live `srx-pty` binary upgrade when a new shim replaces an old shim.
+`SessionManifest` (re-exported from `srx-proto`) serves `srxd` daemon-restart reconnect only when `srx-pty` stays alive. `HandoverFrame` serves live `srx-pty` binary upgrade when a new shim replaces an old shim.
 
 ```rust
-/// Hard cap for each PTY handover snapshot blob.
+/// Hard cap for each HandoverFrame metadata and VT grid blob (4 MiB).
+/// Pending queued writes (up to 16 MiB) stream or drain separately over SCM_RIGHTS.
 pub const MAX_HANDOVER_BLOB_BYTES: usize = 4 * 1024 * 1024;
 
-/// Metadata record returned by srx-pty during srxd restart reconnect.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SessionManifest {
-    pub session_id: SessionId,
-    pub workspace_group_id: WorkspaceGroupId,
-    pub shim_pid: u32,
-    pub ctl_sock: String,
-    pub vt_backend: VtBackendKind,
-    pub last_seq_id: SeqId,
-    pub child_exit_status: ChildExitStatus,
-    pub proto_version: ProtoVersion,
-}
-
 /// Live shim binary upgrade payload sent during prepareHandover.
+/// vt_state_sha256 checksums only the serialized VT grid blob; tree custody uses SHA-384.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HandoverFrame {
@@ -290,6 +243,7 @@ pub struct HandoverFrame {
     pub grid_size: GridSize,
     pub vt_state_len: u32,
     pub vt_state_sha256: [u8; 32],
+    /// Non-ring tail fragment when drained writes fit inline; bulk queues use SCM_RIGHTS.
     pub pending_output_tail: Vec<u8>,
 }
 
@@ -300,7 +254,7 @@ pub struct FencedWriteRequest {
     pub session_id: SessionId,
     pub expected_fg_pgid: u32,
     pub expected_seq_id: SeqId,
-    pub idempotency_key: [u8; 16],
+    pub idempotency_key: IdempotencyKey,
     pub payload: Vec<u8>,
 }
 
@@ -364,32 +318,21 @@ pub enum PtyError {
 
 `AuthorView` and `AuditorView` are separate structs. Both carry `#[serde(deny_unknown_fields)]`. Neither struct can deserialize fields from the other view. `AuditorView` omits holdout paths, assertion bodies, expected values, and research notes at compile time.
 
+`srx-oracle` uses `Bucket`, `EvidenceTier`, `UnknownReason`, `VerificationStatus`, `Verdict`, `VerificationEnvelope`, and `Sha384Digest` from `srx-proto` directly.
+
 ```rust
 /// Explicit UTC timestamp passed into deterministic verifiers (RFC 3339).
+/// Used only for CLI display and verifier input; SQLite stores *_ns: i64 UTC.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct EvalUtc(pub String);
 
-/// SHA-256 digest of canonical bundle or tree content.
+/// SHA-256 digest of canonical bundle content.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct Sha256Digest(pub [u8; 32]);
 
-/// SHA-384 digest for descriptor-pinned file custody records.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-pub struct Sha384Digest(pub [u8; 48]);
-
-/// Epistemic check class separating deterministic and probabilistic lanes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CheckBucket {
-    /// Deterministic byte, AST, crypto, or replay oracle.
-    BucketD,
-    /// Probabilistic model or heuristic check (cannot override BucketD).
-    BucketN,
-}
-
 /// Author-submitted view sent across the barrier into srx-oracle.
 ///
-/// Rejects unknown fields so injected holdout overrides fail immediately.
+/// Rejects unknown fields so injected holdout overrides fail at decode time.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthorView {
@@ -403,35 +346,19 @@ pub struct AuthorView {
 
 /// Public verdict view returned from srx-oracle to srx-agent.
 ///
-/// Physically omits holdout paths, raw stdout/stderr, and assertion source.
+/// Omits holdout paths, raw stdout/stderr, and assertion source.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuditorView {
     pub run_id: [u8; 16],
     pub receipt_id: [u8; 16],
     pub suite_id: String,
-    pub bucket: CheckBucket,
+    pub bucket: Bucket,
     pub envelope: VerificationEnvelope,
     pub read_only_verified: bool,
     pub probes_remaining: u32,
     pub pre_tree_sha384: Sha384Digest,
     pub post_tree_sha384: Sha384Digest,
-}
-
-/// Normative 8-variant verification result envelope.
-///
-/// Unknown, TimedOut, Unsupported, and Error never convert to Verified.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum VerificationEnvelope {
-    Verified,
-    BoundedVerified { bound: u64 },
-    CounterexampleFound,
-    Violated,
-    Unknown { reason: String },
-    TimedOut,
-    Unsupported,
-    Error { code: String },
 }
 
 /// Descriptor-pinned file custody record built with O_RDONLY | O_NOFOLLOW.
@@ -456,10 +383,11 @@ pub struct OracleReceipt {
     pub pre_tree_sha384: Sha384Digest,
     pub post_tree_sha384: Sha384Digest,
     pub read_only_verified: bool,
-    pub bucket: CheckBucket,
+    pub bucket: Bucket,
     pub envelope: VerificationEnvelope,
     pub probes_consumed_total: u32,
     pub probes_remaining: u32,
+    pub recorded_ns: i64,
     pub eval_utc: EvalUtc,
 }
 
@@ -500,16 +428,20 @@ pub enum OracleError {
 
 ### 3.1 `srx-pty` Protocol Version Skew and Reconnect Contract
 
-Every connection between `srxd` and `srx-pty` begins with a length-prefixed handshake frame. That frame holds `ProtoVersion`, `WorkspaceGroupId`, and an HMAC-SHA256 reconnect proof.
+Every connection between `srxd` and `srx-pty` executes the two-step `srx-proto` HMAC-SHA256 nonce challenge-response handshake (`ClientHello`, `ServerHello`, `Ready`). Raw `ReconnectSecret` bytes never cross the wire.
+
+1. `srxd` sends `ClientHello` with `min_ver`, `max_ver`, `client_nonce`, and `HandshakeAuth::ReconnectChallenge`.
+2. `srx-pty` checks OS peer credentials and responds with `ServerHello` carrying `negotiated`, `daemon_nonce`, and `requires_reconnect_mac = true`.
+3. `srxd` returns `Ready` carrying `HMAC-SHA256(reconnect_secret, concat(client_nonce, daemon_nonce))` computed via `ReconnectSecret::compute_challenge_mac`.
 
 | Condition | Required Behavior |
 | :--- | :--- |
-| `daemon.major == shim.major` and `daemon.minor == shim.minor` | Accept connection immediately. |
-| `daemon.major == shim.major` and `abs(daemon.minor - shim.minor) == 1` | Accept in `N-1` compatibility mode. Ignore unknown optional trailing fields in non-barrier frames only. |
+| `daemon.major == shim.major` and `daemon.minor == shim.minor` | Accept connection. |
+| `daemon.major == shim.major` and `abs(daemon.minor - shim.minor) == 1` | Accept in `N-1` compatibility mode. Ignore unknown optional trailing fields in `RpcEnvelope::ext_bytes` on non-barrier frames only. |
 | `daemon.major == shim.major` and `abs(daemon.minor - shim.minor) >= 2` | Reject with `ProtocolSkewRejected`. Never apply silent `N-2` fallback. |
 | `daemon.major != shim.major` | Reject with `ProtocolMajorMismatch`. Prompt the user to drain or restart the workspace group. |
 
-The daemon-to-shim reconnect secret lives in the OS keyring (`Keychain` on macOS, `Secret Service` / kernel keyring on Linux, `DPAPI` / Credential Manager on Windows). It stays separate from ephemeral client and worker capability tokens. On `srxd` restart, the new `srxd` loads the secret and opens the shim socket. It signs a fresh nonce challenge and verifies peer credentials before it reads `SessionManifest`.
+The daemon-to-shim reconnect secret lives in the OS keyring (`Keychain` on macOS, `Secret Service` / kernel keyring on Linux, `DPAPI` / Credential Manager on Windows). It stays separate from ephemeral client and worker capability tokens. On `srxd` restart, the new `srxd` loads the secret, opens the shim socket, completes the nonce challenge, and verifies peer credentials before it reads `SessionManifest`.
 
 ### 3.2 `SessionManifest` Reconnect vs `prepareHandover` Binary Upgrade
 
@@ -525,24 +457,24 @@ flowchart TD
 
     Branch -->|"srx-pty Binary Upgrade"| Spawn["Spawn New srx-pty Binary in Group"]
     Spawn --> Freeze["CMD_FENCED_WRITE Freeze on Old Shim"]
-    Freeze --> Swap["prepareHandover (Max 4 MiB Blob per PTY)"]
+    Freeze --> Swap["prepareHandover (4 MiB Grid Cap; Drain Writes via Ring)"]
     Swap --> Verify["Verify vt_state_sha256 and ProtoVersion"]
     Verify -->|"Pass"| Cutover["Atomic Socket Rename and Adopt PTY FDs"]
     Verify -->|"Fail"| Rollback["Unfreeze Old Shim and Kill New Shim"]
 ```
 
-Wire command opcodes on the `srx-pty` control channel:
+All `CMD_*` commands travel as `RpcEnvelope::kind` (`u16`) message kinds framed inside `srx-proto` `postcard` packets.
 
-| Opcode | Name | Direction | Max Payload | Guarantee |
+| `RpcEnvelope::kind` | Name | Direction | Max Payload | Guarantee |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x01` | `CMD_HELLO` | `srxd -> srx-pty` | `4 KiB` | Verifies `ProtoVersion`, peer credentials, and keyring HMAC proof. |
+| `0x01` | `CMD_HELLO` | `srxd -> srx-pty` | `4 KiB` | Carries `ClientHello`/`Ready` with `ProtoVersion`, peer check, and HMAC nonce proof. |
 | `0x02` | `CMD_LIST_MANIFESTS` | `srxd -> srx-pty` | `1 MiB` resp | Returns one `SessionManifest` per active or exited-unreaped session. |
 | `0x03` | `CMD_ATTACH` | `srxd -> srx-pty` | `8 MiB` frame | Promotes at most one controller; replays output after `last_seq_id`. |
 | `0x04` | `CMD_FENCED_WRITE` | `srxd -> srx-pty` | `1 MiB` | Writes bytes only if `actual_fg_pgid` and `actual_seq_id` match expected values. |
-| `0x05` | `CMD_PREPARE_HANDOVER` | `srxd -> srx-pty` | `4 MiB` / PTY | Freezes writes, flushes tail, emits `HandoverFrame` and `SCM_RIGHTS` PTY FD. |
+| `0x05` | `CMD_PREPARE_HANDOVER` | `srxd -> srx-pty` | `4 MiB` grid / PTY | Freezes writes, drains or streams pending writes via `SCM_RIGHTS` ring, emits `HandoverFrame` and PTY FD. |
 | `0x06` | `CMD_COMMIT_HANDOVER` | `srxd -> srx-pty` | `4 KiB` | Transfers ownership after new shim validates `vt_state_sha256`. |
 | `0x07` | `CMD_ABORT_HANDOVER` | `srxd -> srx-pty` | `4 KiB` | Unfreezes old shim and preserves active sessions on upgrade failure. |
-| `0x08` | `CMD_RESIZE` | `srxd -> srx-pty` | `1 KiB` | Runs OS PTY resize and `VtBackend::resize` as one atomic actor command. |
+| `0x08` | `CMD_RESIZE` | `srxd -> srx-pty` | `1 KiB` | Runs OS PTY resize and `VtBackend::resize` as one actor command. |
 | `0x09` | `CMD_KILL_GROUP` | `srxd -> srx-pty` | `1 KiB` | Terminates the full supervised child process group with grace timeout. |
 
 Payloads larger than `64 KiB` use `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) on Linux or `shm_open` with immediate `shm_unlink` on macOS, passed via `SCM_RIGHTS`. On Windows, large payloads use anonymous shared memory sections inside a restricted Named Pipe session.
@@ -562,10 +494,10 @@ If the filesystem returns `ENOTSUP`, `EOPNOTSUPP`, `EINVAL`, or an inode mismatc
 
 | Parameter | Normative Default | Enforcement Rule |
 | :--- | :--- | :--- |
-| Reader batch window | `8 KiB` or `1 ms` | Flush immediately before any non-output event (`OSC`, resize, exit). |
+| Reader batch window | `8 KiB` or `1 ms` | Flush before any non-output event (`OSC`, resize, exit). |
 | Foreground VT parse slice | `2 ms` | Yield back to control queue after `2 ms` or `64 KiB`, whichever occurs first. |
 | `FlowControl` high / low water | `100 KB` / `5 KB` | Pause PTY reads above `100 KB` unread; resume below `5 KB`. |
-| Write queue cap per PTY | `16 MiB` | Return `BackpressureLimit` to controllers when full. |
+| Write queue cap per PTY | `16 MiB` | Return `BackpressureLimit` to controllers when full; drain or stream over `SCM_RIGHTS` ring separately from the `4 MiB` `HandoverFrame` cap. |
 | Slow observer disconnect | `4 MiB` buffered | Disconnect stalled read-only observers; never block the controller or child. |
 | `OSC` payload hard cap | `4,096` bytes | Abort capture on overflow; discard to `BEL` or `ST`; count truncation. |
 | `AccessKit` snapshot rate | `10-15 Hz` | Double-buffer snapshots on `OSC 133` or `OSC 7501` boundaries; suppress spinners. |
@@ -573,22 +505,22 @@ If the filesystem returns `ENOTSUP`, `EOPNOTSUPP`, `EINVAL`, or an inode mismatc
 | Child group grace timeout | `3,000 ms` | Send `SIGTERM` (or console break), wait `3,000 ms`, then force-kill group. |
 | Restart backoff ladder | `200 ms -> 2 s -> 10 s -> 30 s` | Quarantine unstable shim helper after `5` crashes in `60 s`. |
 
-Platform child supervision guarantees zero orphaned descendants:
+Platform child supervision stops orphaned descendants without breaking live shim handover:
 
-* **Linux:** Place each session inside a dedicated cgroup v2 leaf, set `PR_SET_PDEATHSIG(SIGKILL)` on direct children, and write `1` to `cgroup.kill` on group teardown.
-* **macOS:** Track PIDs with `kqueue` (`EVFILT_PROC`, `NOTE_EXIT`, `NOTE_TRACK`), isolate process groups with `setpgid(0, 0)`, and send negative-PGID signals on teardown.
-* **Windows:** Attach each ConPTY child to a Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+* **Linux:** Place each session inside a dedicated cgroup v2 leaf. Omit or clear `PR_SET_PDEATHSIG` on handover-eligible PTY children so exiting the old `srx-pty` shim during `prepareHandover` keeps live shells running. Write `1` to `cgroup.kill` only on explicit `CMD_KILL_GROUP` teardown.
+* **macOS:** Track PIDs with `kqueue` (`EVFILT_PROC`, `NOTE_EXIT`, `NOTE_TRACK`), isolate process groups with `setpgid(0, 0)`, and send negative-PGID signals only on explicit `CMD_KILL_GROUP` teardown.
+* **Windows:** Attach non-handover pipe children to a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. Clear kill-on-close before transferring handover-eligible ConPTY handles, and terminate the Job Object only on explicit `CMD_KILL_GROUP`.
 
 ### 3.5 `srx-oracle.db` Storage Schema and Pre-Execution Decrement
 
-`srx-oracle` opens `srx-oracle.db` with `PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = FULL;`, `PRAGMA foreign_keys = ON;`, and an exclusive startup lock. File permissions are `0600` owned by the oracle UID inside its isolated mount namespace.
+`srx-oracle` is the sole DDL owner of `srx-oracle.db`. It opens `srx-oracle.db` with `PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = FULL;`, `PRAGMA foreign_keys = ON;`, and an exclusive startup lock. File permissions are `0600` owned by the oracle UID inside its isolated mount namespace. All SQLite timestamps use `*_ns INTEGER NOT NULL` UTC nanoseconds.
 
 ```sql
 CREATE TABLE probe_budgets (
     suite_id            TEXT PRIMARY KEY,
     max_probes          INTEGER NOT NULL CHECK (max_probes >= 0),
     probes_consumed     INTEGER NOT NULL CHECK (probes_consumed >= 0 AND probes_consumed <= max_probes),
-    updated_utc         TEXT NOT NULL
+    updated_ns          INTEGER NOT NULL
 ) STRICT;
 
 CREATE TABLE probe_executions (
@@ -597,12 +529,12 @@ CREATE TABLE probe_executions (
     suite_id                TEXT NOT NULL REFERENCES probe_budgets(suite_id),
     candidate_bundle_sha256 BLOB NOT NULL CHECK (length(candidate_bundle_sha256) = 32),
     pre_tree_sha384         BLOB NOT NULL CHECK (length(pre_tree_sha384) = 48),
-    post_tree_sha384        BLOB,
+    post_tree_sha384        BLOB CHECK (post_tree_sha384 IS NULL OR length(post_tree_sha384) = 48),
     read_only_verified      INTEGER NOT NULL DEFAULT 0 CHECK (read_only_verified IN (0, 1)),
-    bucket                  TEXT NOT NULL CHECK (bucket IN ('bucket_d', 'bucket_n')),
+    bucket                  TEXT NOT NULL CHECK (bucket IN ('deterministic', 'non_deterministic')),
     envelope_json           TEXT,
     status                  TEXT NOT NULL CHECK (status IN ('reserved', 'completed', 'crashed')),
-    eval_utc                TEXT NOT NULL,
+    eval_ns                 INTEGER NOT NULL,
     mirrored_to_audit       INTEGER NOT NULL DEFAULT 0 CHECK (mirrored_to_audit IN (0, 1))
 ) STRICT;
 
@@ -611,9 +543,11 @@ CREATE TABLE detector_liveness (
     detector_version    TEXT NOT NULL,
     clean_control_ok    INTEGER NOT NULL CHECK (clean_control_ok IN (0, 1)),
     planted_positive_ok INTEGER NOT NULL CHECK (planted_positive_ok IN (0, 1)),
-    checked_utc         TEXT NOT NULL
+    checked_ns          INTEGER NOT NULL
 ) STRICT;
 ```
+
+When `srxd` mirrors receipts into `srx-audit.db`, each row hash uses the canonical formula `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`.
 
 ```mermaid
 flowchart LR
@@ -628,7 +562,7 @@ flowchart LR
     Fin --> Mirror["Idempotent Mirror to srx-audit.db"]
 ```
 
-If `srx-oracle` crashes after `COMMIT` and before probe completion, the `reserved` row stays committed. Startup recovery marks stale `reserved` rows as `crashed` with `envelope = Error { code: "OracleCrash" }`. It never refunds the consumed probe.
+If `srx-oracle` crashes after `COMMIT` and before probe completion, the `reserved` row stays committed. Startup recovery marks stale `reserved` rows as `crashed` with `VerificationStatus::Error { code: "OracleCrash", detail: "probe interrupted before completion" }` and `Verdict::Unknown { reason: UnknownReason::InternalError }`. It mirrors the crashed receipt to `srx-audit.db` (`mirrored_to_audit = 1`) and never refunds the consumed probe.
 
 ### 3.6 `O_RDONLY | O_NOFOLLOW` Custody and `read_only_verified`
 
@@ -643,7 +577,7 @@ Before probe execution, `srx-oracle` hashes the staged candidate tree into `pre_
 
 ### 3.7 Configuration Surface (`.srx/pty.toml` and `.srx/oracle.toml`)
 
-Untrusted repository files may tighten caps only. They may never raise probe budgets, weaken `O_NOFOLLOW` custody, bypass the keyring secret, or enable `libghostty-vt` FFI unexpectedly.
+Untrusted repository files may tighten caps only. They may never raise probe budgets, weaken `O_NOFOLLOW` custody, bypass the keyring secret, or enable `libghostty-vt` FFI without user-global opt-in.
 
 ```toml
 # .srx/pty.toml (tighten-only repo overrides)
@@ -684,13 +618,13 @@ mirror_batch_size = 32
 5. **Token-guarded `OSC 7577`:** Ignore `OSC 7577` resume hints that lack a valid session-scoped HMAC proof. Log counts and drop untrusted payload text.
 6. **Zero silent protocol downgrade:** Reject `N-2` or older minor skew and any major mismatch. Never auto-restart a workspace group without user notice.
 7. **Symlink and reparse rejection:** Reject symlinks, hard-link races, FIFOs, and Windows reparse points on `pipe` output paths, handover blobs, and `srx-oracle` custody walks.
-8. **Zero orphan descendants:** Reap every descendant process via cgroup v2 (`cgroup.kill`), macOS `kqueue`, or Windows Job Objects. Record unconfirmed exits as `ChildExitStatus::ReapedOrphan` inside audit logs.
-9. **Physical barrier enforcement:** `srx-oracle` rejects unknown JSON keys via `#[serde(deny_unknown_fields)]`. `AuditorView` cannot carry holdout paths, raw stdout, or assertion internals.
+8. **Zero orphan descendants:** On explicit `CMD_KILL_GROUP` teardown, reap every descendant process via cgroup v2 (`cgroup.kill`), macOS `kqueue`, or Windows Job Objects. Record unconfirmed exits as `ChildExitStatus::Reaped` inside audit logs. Omit `PR_SET_PDEATHSIG` on handover-eligible children so live shim upgrades preserve shells.
+9. **Compile-time barrier enforcement:** `srx-oracle` rejects unknown JSON keys via `#[serde(deny_unknown_fields)]`. `AuditorView` cannot carry holdout paths, raw stdout, or assertion internals.
 10. **Crash-safe probe budgets:** Commit `probes_consumed + 1` in `srx-oracle.db` (`WAL`, `synchronous=FULL`) before probe launch. Crashes, timeouts, and kills never refund probe budget.
-11. **Fail-closed `VerificationEnvelope`:** Map `Unknown`, `TimedOut`, `Unsupported`, and `Error` to non-verified states. Never convert them to `Verified` or retry with unchanged hashes.
-12. **Read-only double defense:** Pair OS read-only mounts and zero-egress network namespaces with `pre_tree_sha384 == post_tree_sha384` checks. Flag any mismatch as `ReadOnlyViolation` and emit an alert to `srx-audit.db`.
+11. **Fail-closed `VerificationEnvelope`:** Map `Unknown`, `TimedOut`, `Unsupported`, `Error`, and `BoundedVerified { unwind_asserted: false }` to non-passing `Verdict` values. Never convert them to `Verdict::Pass` or retry with unchanged hashes.
+12. **Read-only double defense:** Pair OS read-only mounts and zero-egress network namespaces with `pre_tree_sha384 == post_tree_sha384` checks. Flag any mismatch as `ReadOnlyViolation` and emit an alert to `srx-audit.db` using `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`.
 13. **Zero ambient secrets in `srx-oracle`:** Scrub environment variables and mount zero host credential files inside probe runners.
-14. **Deterministic `Bucket D` precedence:** Reject any merge or release gate if a `Bucket D` check fails, even if all `Bucket N` checks return `Verified`.
+14. **Deterministic `Bucket D` precedence:** Reject any merge or release gate if a `Bucket::Deterministic` check fails, even if all `Bucket::NonDeterministic` checks return `Verdict::Pass`.
 
 ---
 
@@ -698,24 +632,24 @@ mirror_batch_size = 32
 
 | ID | Target | Test / Fault-Injection Scenario | Expected Pass Criterion | Lane |
 | :--- | :--- | :--- | :--- | :--- |
-| `PTY-01` | `srx-pty` | Kill (`SIGKILL`) and restart `srxd` while `10` interactive shells emit output. | Zero dropped bytes; exact `last_seq_id` resume; RSS stays `< 15 MB` base. | `Tier 1` |
-| `PTY-02` | `srx-pty` | Rogue same-UID process connects to `srx-pty` socket without keyring secret. | Connection rejected with `ReconnectAuthFailed`; zero manifest data leaked. | `Tier 1` |
-| `PTY-03` | `srx-pty` | Connect daemons at `N`, `N-1`, `N-2` minor versions and `M+1` major version. | `N` and `N-1` succeed; `N-2` emits `ProtocolSkewRejected`; `M+1` emits `ProtocolMajorMismatch`. | `Tier 0` |
-| `PTY-04` | `srx-pty` | Live binary upgrade via `prepareHandover` with fault injection during `vt_state_sha256` check. | Corrupt blob triggers `CMD_ABORT_HANDOVER`; old shim stays alive with zero session loss. | `Tier 1` |
-| `PTY-05` | `srx-pty` | Race `CMD_FENCED_WRITE` against a foreground editor launch that changes `fg_pgid`. | Returns `FenceMismatch`; zero keystrokes leak into the wrong process. | `Tier 1` |
-| `PTY-06` | `srx-pty` | Run APFS `link()` probe on APFS, ext4, tmpfs, and mock `ENOTSUP` filesystem. | Valid FS uses lockless claim; `ENOTSUP` falls back cleanly to `flock`. | `Tier 1` |
-| `PTY-07` | `srx-pty` | Replay `100 MB` flood stdout with `10-15 Hz` `AccessKit` reader attached. | `FlowControl` throttles cleanly; UI frame lag stays bounded; zero deadlock or `FairMutex` stall. | `Tier 1` |
-| `PTY-08` | `srx-pty` | Fuzz `OSC 133`, `OSC 7501`, `OSC 7577`, and `HandoverFrame` with `100 KB` invalid inputs. | Zero panics; all `OSC` payloads cap at `4,096` bytes; bad `OSC 7577` tokens drop. | `Tier 2` |
-| `PTY-09` | `srx-pty` | Spawn double-forked grandchildren on Linux, macOS, and Windows ConPTY, then kill session. | Zero active descendants after `3,000 ms` grace (cgroup v2, `kqueue`, Job Object). | `Tier 1` |
-| `PTY-10` | `srx-pty` | Check both `alacritty_terminal` default and `--features ghostty-vt` builds via `VtBackend` suite. | Identical `VtSnapshot` and handover round-trip invariants; zero Zig in default build. | `Tier 2` |
-| `PTY-11` | `srx-pty` | Run `proptest` on `resize` interleaved with output and client attach. | Atomic post-resize checkpoint always precedes subsequent bytes; zero grid desync. | `Tier 1` |
-| `ORC-01` | `srx-oracle` | Attempt to open `srx-oracle.db` and holdout fixtures from `srx-agent` namespace. | Kernel returns `EACCES` or `ENOENT`; zero bytes read. | `Tier 1` |
-| `ORC-02` | `srx-oracle` | Send `AuthorView` JSON with extra field `max_probes: 999`. | Rejected with `BarrierSchemaViolation` by `#[serde(deny_unknown_fields)]`. | `Tier 0` |
-| `ORC-03` | `srx-oracle` | Inspect serialized `AuditorView` output for holdout paths, expected strings, or logs. | Zero holdout fields exist in schema or wire payload. | `Tier 0` |
-| `ORC-04` | `srx-oracle` | Inject `SIGKILL` into probe runner immediately after `BEGIN IMMEDIATE` / `COMMIT`. | Restart marks row `crashed`; `probes_consumed` stays incremented; zero free retries. | `Tier 1` |
-| `ORC-05` | `srx-oracle` | Place symlink, FIFO, and Windows reparse point inside candidate tree. | Custody walker rejects with `CustodySymlinkRejected` before probe execution. | `Tier 1` |
-| `ORC-06` | `srx-oracle` | Attempt write inside staged tree during probe run (with RO mount fault-disabled in test harness). | Post-run `post_tree_sha384` mismatch triggers `ReadOnlyViolation` and `read_only_verified == false`. | `Tier 1` |
-| `ORC-07` | `srx-oracle` | Verify all 8 `VerificationEnvelope` variants against merge gate logic. | Only `Verified` (and explicitly approved `BoundedVerified`) pass; `Unknown`/`TimedOut`/`Unsupported`/`Error` fail closed. | `Tier 0` |
-| `ORC-08` | `srx-oracle` | Run `two-halves` detector check with one intentionally inert detector. | Returns `DetectorInert`; blocks target checks. | `Tier 0` |
-| `ORC-09` | `srx-oracle` | Replay receipt mirror delivery twice across simulated `srx-audit.db` restart. | Exactly one receipt row persists per `receipt_id`; hash chain stays valid. | `Tier 1` |
-| `ORC-10` | `srx-oracle` | Measure idle RSS of `srx-oracle` process and cold start of `srx-pty`. | `srx-oracle` stays `< 30 MB` idle; `srx-pty` starts `< 50 ms` at `< 15 MB` base RSS. | `Tier 1` |
+| `PTY-01` | `srx-pty` | Kill (`SIGKILL`) and restart `srxd` while `10` interactive shells emit output. | Zero dropped bytes; exact `last_seq_id` resume; RSS stays `< 15 MB` base. | `VerifyLane::Lane1` |
+| `PTY-02` | `srx-pty` | Rogue same-UID process connects to `srx-pty` socket without keyring secret. | Connection rejected with `ReconnectAuthFailed`; zero manifest data leaked. | `VerifyLane::Lane1` |
+| `PTY-03` | `srx-pty` | Connect daemons at `N`, `N-1`, `N-2` minor versions and `M+1` major version. | `N` and `N-1` succeed; `N-2` emits `ProtocolSkewRejected`; `M+1` emits `ProtocolMajorMismatch`. | `VerifyLane::Lane0` |
+| `PTY-04` | `srx-pty` | Live binary upgrade via `prepareHandover` with fault injection during `vt_state_sha256` check and active child shell. | Corrupt blob triggers `CMD_ABORT_HANDOVER`; old shim stays alive; omitting `PR_SET_PDEATHSIG` keeps child shells alive on cutover. | `VerifyLane::Lane1` |
+| `PTY-05` | `srx-pty` | Race `CMD_FENCED_WRITE` against a foreground editor launch that changes `fg_pgid`. | Returns `FenceMismatch`; zero keystrokes leak into the wrong process. | `VerifyLane::Lane1` |
+| `PTY-06` | `srx-pty` | Run APFS `link()` probe on APFS, ext4, tmpfs, and mock `ENOTSUP` filesystem. | Valid FS uses lockless claim; `ENOTSUP` falls back to `flock`. | `VerifyLane::Lane1` |
+| `PTY-07` | `srx-pty` | Replay `100 MB` flood stdout with `10-15 Hz` `AccessKit` reader attached. | `FlowControl` throttles output; UI frame lag stays bounded; zero deadlock or `FairMutex` stall. | `VerifyLane::Lane1` |
+| `PTY-08` | `srx-pty` | Fuzz `OSC 133`, `OSC 7501`, `OSC 7577`, and `HandoverFrame` with `100 KB` invalid inputs. | Zero panics; all `OSC` payloads cap at `4,096` bytes; bad `OSC 7577` tokens drop. | `VerifyLane::Lane2` |
+| `PTY-09` | `srx-pty` | Spawn double-forked grandchildren on Linux, macOS, and Windows ConPTY, then send `CMD_KILL_GROUP`. | Zero active descendants after `3,000 ms` grace (cgroup v2, `kqueue`, Job Object). | `VerifyLane::Lane1` |
+| `PTY-10` | `srx-pty` | Check both `alacritty_terminal` default and `--features ghostty-vt` builds via `VtBackend` suite. | Identical `VtSnapshot` and handover round-trip invariants; zero Zig in default build. | `VerifyLane::Lane2` |
+| `PTY-11` | `srx-pty` | Run `proptest` on `resize` interleaved with output and client attach. | Atomic post-resize checkpoint always precedes subsequent bytes; zero grid desync. | `VerifyLane::Lane1` |
+| `ORC-01` | `srx-oracle` | Attempt to open `srx-oracle.db` and holdout fixtures from `srx-agent` namespace. | Kernel returns `EACCES` or `ENOENT`; zero bytes read. | `VerifyLane::Lane1` |
+| `ORC-02` | `srx-oracle` | Send `AuthorView` JSON with extra field `max_probes: 999`. | Rejected with `BarrierSchemaViolation` by `#[serde(deny_unknown_fields)]`. | `VerifyLane::Lane0` |
+| `ORC-03` | `srx-oracle` | Inspect serialized `AuditorView` output for holdout paths, expected strings, or logs. | Zero holdout fields exist in schema or wire payload. | `VerifyLane::Lane0` |
+| `ORC-04` | `srx-oracle` | Inject `SIGKILL` into probe runner after `BEGIN IMMEDIATE` / `COMMIT`. | Restart marks row `crashed` with `OracleCrash`, sets `mirrored_to_audit == 1` after replay, keeps `probes_consumed` incremented, and grants zero free retries. | `VerifyLane::Lane1` |
+| `ORC-05` | `srx-oracle` | Place symlink, FIFO, and Windows reparse point inside candidate tree. | Custody walker rejects with `CustodySymlinkRejected` before probe execution. | `VerifyLane::Lane1` |
+| `ORC-06` | `srx-oracle` | Attempt write inside staged tree during probe run (with RO mount fault-disabled in test harness). | Post-run `post_tree_sha384` mismatch triggers `ReadOnlyViolation` and `read_only_verified == false`. | `VerifyLane::Lane1` |
+| `ORC-07` | `srx-oracle` | Verify all 8 `VerificationStatus` variants against `to_verdict()` and merge gate logic. | Only `Verified` and `BoundedVerified { unwind_asserted: true }` map to `Verdict::Pass`; `BoundedVerified { unwind_asserted: false }` maps to `Verdict::Unknown { reason: UnknownReason::SolverInconclusive }`; `Unknown`/`TimedOut`/`Unsupported`/`Error` fail closed. | `VerifyLane::Lane0` |
+| `ORC-08` | `srx-oracle` | Run `two-halves` detector check with one inert detector. | Returns `UnknownReason::DetectorInert`; blocks target checks. | `VerifyLane::Lane0` |
+| `ORC-09` | `srx-oracle` | Replay receipt mirror delivery twice across simulated `srx-audit.db` restart. | Exactly one receipt row persists per `receipt_id`; hash chain verifies under `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`. | `VerifyLane::Lane1` |
+| `ORC-10` | `srx-oracle` | Measure idle RSS of `srx-oracle` process and cold start of `srx-pty`. | `srx-oracle` stays `< 30 MB` idle; `srx-pty` starts `< 50 ms` at `< 15 MB` base RSS. | `VerifyLane::Lane1` |

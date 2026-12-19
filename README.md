@@ -23,6 +23,7 @@
 <p>
   <a href="#why-sharbh">Why Sharbh</a> ·
   <a href="./features/matrix.md">Features</a> ·
+  <a href="./specs/README.md">Specs</a> ·
   <a href="#system-architecture">Architecture</a> ·
   <a href="#resource-exit-budgets">Budgets</a> ·
   <a href="#control-plane-and-security">Security</a> ·
@@ -36,7 +37,7 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction:** This repository holds architecture specs, 350 tool dossiers, 14 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
+> **Full Vision Induction and `/egm-draft`:** This repository holds 350 tool dossiers, 14 feature specs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
 
 Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
 
@@ -190,6 +191,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** catalog
 
 | Artifact | Contents |
 | :--- | :--- |
+| [specs/README.md](./specs/README.md) | Nine reconciled normative Rust crate specifications (`/egm-draft`), workspace DAG, glossary, and 7-Goldfish audit ledger. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, `defaults`, and core planes). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 350 dossiers, 6 workspace audits, and 23 `anomalyco` projects. |

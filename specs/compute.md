@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-remote`, `srx-cluster`, `srx-telemetry`
 * **Frozen ADRs:** [ADR-0006 (`transport.md`)](../adr/transport.md), [ADR-0007 (`sandbox.md`)](../adr/sandbox.md)
-* **Cross-References:** [Compute Feature Spec](../features/compute.md) | [Defaults](../features/defaults.md) | [Security](../features/security.md) | [Workloads](../features/workloads.md) | [Feature Matrix](../features/matrix.md) | [Sharbh Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [Trinity Dossier](../design/trinity/README.md) | [`kagent`](../design/kagent/README.md) | [`kube-rs`](../design/kube-rs/README.md) | [`async-nats`](../design/async-nats/README.md) | [`spiffe-spire`](../design/spiffe-spire/README.md) | [`opentelemetry-genai`](../design/opentelemetry-genai/README.md) | [`duckdb`](../design/duckdb/README.md) | [`cedar-policy`](../design/cedar-policy/README.md) | [`opa`](../design/opa/README.md) | [`sigstore`](../design/sigstore/README.md) | [`dolt-doltgresql`](../design/dolt-doltgresql/README.md) | [`neon`](../design/neon/README.md) | [`argo-workflows-tekton`](../design/argo-workflows-tekton/README.md) | [`wasmcloud`](../design/wasmcloud/README.md) | [Workspace Rules](../AGENTS.md)
+* **Cross-References:** [Proto Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Sandbox Spec](./sandbox.md) | [Verify Spec](./verify.md) | [Compute Feature Spec](../features/compute.md) | [Defaults](../features/defaults.md) | [Security](../features/security.md) | [Workloads](../features/workloads.md) | [Feature Matrix](../features/matrix.md) | [Sharbh Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [Trinity Dossier](../design/trinity/README.md) | [`kagent`](../design/kagent/README.md) | [`kube-rs`](../design/kube-rs/README.md) | [`async-nats`](../design/async-nats/README.md) | [`spiffe-spire`](../design/spiffe-spire/README.md) | [`opentelemetry-genai`](../design/opentelemetry-genai/README.md) | [`duckdb`](../design/duckdb/README.md) | [`cedar-policy`](../design/cedar-policy/README.md) | [`opa`](../design/opa/README.md) | [`sigstore`](../design/sigstore/README.md) | [`dolt-doltgresql`](../design/dolt-doltgresql/README.md) | [`neon`](../design/neon/README.md) | [`argo-workflows-tekton`](../design/argo-workflows-tekton/README.md) | [`wasmcloud`](../design/wasmcloud/README.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines the normative contracts for `srx-remote`, `srx-cluster`, and `srx-telemetry`. All three crates follow Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`. Sharbh keeps core code under `MIT` and allows only allowlisted Cargo licenses per [AGENTS.md](../AGENTS.md). No code, prompts, or schemas come from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
 
@@ -36,7 +36,7 @@ flowchart TD
     Opener --> Worker["Data Worker (Zero Agent Socket, Zero API Keys)"]
     Cluster --> Traits["9 Local-Default Traits (Opaque IDs)"]
     Traits --> Cncf["Optional kube-rs, async-nats, SPIFFE, Argo, Tekton"]
-    Local --> Ledger["srx-audit.db Compute Receipts and Cache Ledger"]
+    Local --> Ledger["srx-audit.db Receipts and srx-kernel.db Mutable State"]
     Worker --> Ledger
     Cluster --> Ledger
     Ledger --> Telemetry["srx-telemetry (JSONL, duckdb, Opt-In OTLP)"]
@@ -44,14 +44,14 @@ flowchart TD
 
 ### 1.3 Compile-Time Crate Wall
 
-Core crates never depend on Kubernetes, message-bus, or cluster-identity stacks. CI runs `cargo tree --no-default-features` and `cargo tree --all-features` on `srxd`, `srx-kernel`, `srx-proto`, and `srx-vcs`.
+Core crates (`srxd`, `srx-kernel`, `srx-store`, `srx-proto`, and `srx-vcs`) never depend on Kubernetes, message-bus, or cluster-identity stacks. CI runs `cargo tree --no-default-features` and `cargo tree --all-features` on each crate.
 
 ```mermaid
 flowchart LR
-    Core["Core Crates (srxd, srx-kernel, srx-proto, srx-vcs)"] --> Wall["CI cargo tree Crate Wall"]
+    Core["Core Crates (srxd, srx-kernel, srx-store, srx-proto, srx-vcs)"] --> Wall["CI cargo tree Crate Wall"]
     Wall -->|"Forbidden"| Blocked["kube, k8s-openapi, async-nats, spiffe, openssl-sys"]
     ClusterBin["srx-cluster Binary (Optional Feature Gate)"] --> Allowed["kube-rs, async-nats, spiffe, rustls"]
-    Core -->|"UDS RPC + Opaque IDs"| ClusterBin
+    Core -->|"srx-proto framed postcard + Opaque IDs"| ClusterBin
 ```
 
 ### 1.4 Scope Exclusions
@@ -70,8 +70,18 @@ All public crate types use `#[deny(unsafe_code)]`, `#[serde(deny_unknown_fields)
 
 ### 2.1 `srx-remote` Core Types
 
+`srx-remote` imports canonical identifiers, receipts, telemetry types, and `ConfigLayer` instead of redefining them.
+
+* From `srx-proto` ([proto.md](./proto.md)): `ChangeId`, `SessionId`, `IdempotencyKey`, `ContentDigest`, `Oid`, `SpanBucket`, `ActiveSpanBuckets`, `AdeSpanEvent`, `ComputeReceipt`, `ComputeClass`, `TargetKind`, `PlatformTag`, `AutonomyMode`, `SandboxTier`, `EgressTier`, `TrustRank`, `ActionRisk`, and `DeclassificationReceipt`.
+* From `srx-kernel` ([kernel.md](./kernel.md)): `ConfigLayer` (`BuiltIn = 0`, `UserGlobal = 1`, `TrustedRepoHead = 2`, `Cli = 3`).
+
 ```rust
 use std::time::Duration;
+use srx_kernel::ConfigLayer;
+use srx_proto::{
+    ActiveSpanBuckets, ChangeId, ComputeClass, ComputeReceipt, ContentDigest,
+    IdempotencyKey, PlatformTag, SessionId, TargetKind,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct TargetId(pub String);
@@ -83,17 +93,7 @@ pub struct PoolId(pub String);
 pub struct LegId(pub String);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct LeaseId(pub String);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum WorkloadClass {
-    Build,
-    Container,
-    Test,
-    Eval,
-    Gpu,
-    Dev,
-}
+pub struct LeaseId(pub [u8; 16]);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Platform {
@@ -104,44 +104,26 @@ pub enum Platform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TargetKind {
-    Local,
-    Ssh,
-    CloudVm,
-    K8s,
-    EvalRunner,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CloudProvider {
     Ec2,
     Gce,
     Azure,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ConfigLayer {
-    LocalDefault,
-    CommittedHead,
-    UserGlobal,
-    UserProject,
-    SessionBind,
-    Environment,
-    CliFlag,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComputeRequest {
     pub request_id: String,
-    pub idempotency_key: String,
-    pub class: WorkloadClass,
+    pub idempotency_key: IdempotencyKey,
+    pub change_id: ChangeId,
+    pub session_id: SessionId,
+    pub class: ComputeClass,
     pub platforms: Vec<Platform>,
     pub selector: Option<String>,
     pub command: Vec<String>,
-    pub workdir_digest: [u8; 32],
+    pub workdir_digest: ContentDigest,
     pub transfer_caps: TransferCaps,
     pub wall_timeout: Duration,
-    pub max_cost_usd_micros: Option<u64>,
+    pub max_cost_micro_usd: Option<u64>,
     pub cache_namespace: String,
 }
 
@@ -162,6 +144,7 @@ pub struct MatrixLeg {
     pub resolved_target: TargetId,
     pub pool_id: Option<PoolId>,
     pub slot_index: Option<u16>,
+    pub reserved_micro_usd: u64,
     pub resolved_from: ConfigLayer,
 }
 
@@ -169,8 +152,8 @@ pub struct MatrixLeg {
 pub struct SpendCap {
     pub provider: CloudProvider,
     pub price_catalog_date: String,
-    pub hourly_rate_usd_micros: u64,
-    pub worst_case_total_usd_micros: u64,
+    pub hourly_rate_micro_usd: u64,
+    pub worst_case_total_micro_usd: u64,
     pub max_ttl: Duration,
 }
 
@@ -200,223 +183,128 @@ impl ExitDisposition {
     pub const HOLD_EXIT_CODE: i32 = 75;
 }
 
+/// Remote-leg extension metadata paired with canonical srx_proto::ComputeReceipt.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ComputeReceipt {
-    pub request_id: String,
+pub struct RemoteLegReceiptExt {
+    pub receipt: ComputeReceipt,
     pub leg_id: LegId,
-    pub target_id: TargetId,
     pub target_kind: TargetKind,
-    pub platform: Platform,
-    pub input_digest: [u8; 32],
-    pub output_digest: Option<[u8; 32]>,
+    pub platform_tag: PlatformTag,
     pub disposition: ExitDisposition,
-    pub cost_usd_micros: u64,
-    pub duration_ms: u64,
-    pub spans: SpanBucketTotals,
+    pub hold_reason: Option<HoldReason>,
+    pub span_buckets: ActiveSpanBuckets,
     pub cache_entries_touched: Vec<String>,
     pub stdout_bytes: u64,
     pub stderr_bytes: u64,
-    pub prev_row_hash: [u8; 32],
+    pub created_ns: i64,
+    pub prev_row_hash: ContentDigest,
 }
 ```
 
 ### 2.2 `srx-remote` Route, Opener, and Cache Traits
 
+All `dyn`-dispatched async traits use `#[async_trait]`.
+
 ```rust
-use std::future::Future;
+use async_trait::async_trait;
 
 pub trait RouteResolver: Send + Sync {
     /// Splits multi-arch requests into independent native legs.
-    /// Returns AvailabilityHold(PlatformUnavailable) when no native target exists.
+    /// Returns HoldReason::PlatformUnavailable when no native target exists.
     fn resolve(&self, req: &ComputeRequest) -> Result<Vec<MatrixLeg>, HoldReason>;
 }
 
+#[async_trait]
 pub trait ConnectionOpener: Send + Sync {
     /// Opens a pinned private socket inside the isolated opener process.
+    /// Rejects all-zero host key fingerprints with HoldReason::HostKeyMismatch.
     /// Implementations drop SSH_AUTH_SOCK handles before worker launch.
-    fn open_session(
+    async fn open_session(
         &self,
         target: &TargetId,
         expected_fingerprint_sha256: &[u8; 32],
-    ) -> impl Future<Output = Result<OpaqueSocketHandle, HoldReason>> + Send;
+    ) -> Result<OpaqueSocketHandle, HoldReason>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpaqueSocketHandle {
     pub handle_id: String,
     pub target_id: TargetId,
-    pub expires_at_unix_ms: u64,
+    pub expires_at_ns: i64,
 }
 
 pub trait CacheLedger: Send + Sync {
-    /// Records Sharbh-owned cache items for one target.
-    fn record_entry(&self, target: &TargetId, key: &str, bytes: u64) -> Result<(), String>;
+    /// Records Sharbh-owned cache items for one target in srx-kernel.db.
+    fn record_entry(&self, target: &TargetId, key: &str, bytes: u64, now_ns: i64) -> Result<(), String>;
 
     /// Deletes only entries listed under Sharbh ownership on that target.
     fn prune_target(&self, target: &TargetId, max_bytes: u64) -> Result<u64, HoldReason>;
 }
 
+#[async_trait]
 pub trait CloudReaper: Send + Sync {
     /// Reconciles expired or orphaned TTL cloud VMs for one provider.
-    fn reap_expired(&self, provider: CloudProvider) -> impl Future<Output = Result<u32, HoldReason>> + Send;
+    async fn reap_expired(&self, provider: CloudProvider, now_ns: i64) -> Result<u32, HoldReason>;
 }
 ```
 
-### 2.3 `srx-cluster` Nine Local-Default Traits
+### 2.3 `srx-cluster` Trait Boundary and Canonical Re-Exports
 
-Every trait below lives in a zero-K8s interface module. Opaque string IDs replace filesystem paths and Kubernetes objects.
+`srx-cluster` keeps a zero-K8s interface module with opaque IDs. It imports six shared traits from their owning specifications instead of redefining them.
+
+| Trait | Owning Spec and Crate | `srx-cluster` Role |
+| :--- | :--- | :--- |
+| `LocalIpcTransport` | [proto.md](./proto.md) (`srx-proto`) | Ordered `postcard` framing with `SCM_RIGHTS` FD passing. |
+| `SandboxProvider` | [sandbox.md](./sandbox.md) (`srx-sandbox`) | Checks OS, arch, GPU, and `SandboxTier 1`/`2`/`3` support. |
+| `WorkflowRunner` | [kernel.md](./kernel.md) (`srx-kernel`) | Local SQLite WAL DAG; remote `Argo` or `Tekton`. |
+| `PolicyEngine` | [kernel.md](./kernel.md) and [sandbox.md](./sandbox.md) (`srx-policy`) | Preserves 3-state `PolicyVerdict::{Permit, RequireApproval, Forbid}`. |
+| `DbBranchProvider` | [kernel.md](./kernel.md) (`srx-kernel`) | Local SQLite snapshot; remote `Dolt`, `DoltgreSQL`, or `Neon`. |
+| `ArtifactSigner` | [verify.md](./verify.md) (`srx-verify`) | Offline Ed25519 / `sigstore`; opt-in keyless Fulcio/Rekor/TUF. |
+
+`PolicyEngine` returns the canonical 3-state `srx_policy::PolicyVerdict` (`Permit`, `RequireApproval { advice_reason }`, `Forbid { rule_id }`). Callers never collapse `RequireApproval` to a `bool`. Under the optional deny-wins `OPA` overlay, `Forbid` overrides `RequireApproval`, and `RequireApproval` overrides `Permit`.
 
 ```rust
-use std::collections::BTreeMap;
+use srx_policy::{PolicyEngine, PolicyVerdict};
+use srx_proto::{AdeSpanEvent, ContentDigest, IdempotencyKey};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PrincipalId(pub String);
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct SandboxId(pub String);
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ChannelId(pub String);
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct RunId(pub String);
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct PolicyDecisionId(pub String);
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct DigestId(pub String);
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct BranchId(pub String);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SandboxDescriptor {
-    pub os: String,
-    pub arch: String,
-    pub requires_gpu: bool,
-    pub requires_metal_or_xcode: bool,
-    pub max_memory_mib: u32,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PolicyVerdict {
-    pub decision_id: PolicyDecisionId,
-    pub cedar_allow: bool,
-    pub cedar_forbid: bool,
-    pub opa_allow: bool,
-    pub require_approval: bool,
-}
-
-impl PolicyVerdict {
-    /// Deny-wins composition preserves Cedar forbid invariants.
-    pub fn effective_allow(&self) -> bool {
-        self.cedar_allow && !self.cedar_forbid && self.opa_allow && !self.require_approval
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BusEnvelope {
-    pub idempotency_key: String,
+    pub idempotency_key: IdempotencyKey,
     pub fence_token: u64,
     pub topic: String,
-    pub payload_digest: [u8; 32],
+    pub payload_digest: ContentDigest,
     pub payload_bytes: Vec<u8>,
 }
 
 /// 1. Local peer credentials and tokens; SPIFFE SVID in cluster.
 pub trait Principal: Send + Sync {
     fn identity(&self) -> &PrincipalId;
-    fn verify_peer(&self, peer: &PrincipalId, token_digest: &[u8; 32]) -> Result<(), HoldReason>;
+    fn verify_peer(&self, peer: &PrincipalId, token_digest: &ContentDigest) -> Result<(), HoldReason>;
 }
 
-/// 2. Capability-checked sandbox; fails closed on platform mismatch.
-pub trait SandboxProvider: Send + Sync {
-    fn supports(&self, desc: &SandboxDescriptor) -> bool;
-    fn allocate(&self, desc: &SandboxDescriptor) -> Result<SandboxId, HoldReason>;
-    fn release(&self, id: &SandboxId) -> Result<(), HoldReason>;
-}
-
-/// 3. Ordered FD-passing local UDS IPC.
-pub trait LocalIpcTransport: Send + Sync {
-    fn send_frame(&self, ch: &ChannelId, frame: &[u8], fd_slot: Option<u32>) -> Result<(), HoldReason>;
-    fn recv_frame(&self, ch: &ChannelId) -> Result<(Vec<u8>, Option<u32>), HoldReason>;
-}
-
-/// 4. Local in-process queue or async-nats JetStream with fencing.
+/// 2. Local in-process queue or async-nats JetStream with fencing.
 pub trait ClusterEventBus: Send + Sync {
     fn publish(&self, env: &BusEnvelope) -> Result<u64, HoldReason>;
     fn ack(&self, topic: &str, seq: u64, fence_token: u64) -> Result<(), HoldReason>;
 }
 
-/// 5. SQLite WAL DAG locally; Argo or Tekton remotely.
-pub trait WorkflowRunner: Send + Sync {
-    fn submit(&self, dag_digest: &DigestId, params: &BTreeMap<String, String>) -> Result<RunId, HoldReason>;
-    fn cancel(&self, run: &RunId) -> Result<(), HoldReason>;
-    fn state(&self, run: &RunId) -> Result<String, HoldReason>;
-}
-
-/// 6. In-process cedar-policy locally; optional deny-wins OPA overlay.
-pub trait PolicyEngine: Send + Sync {
-    fn evaluate(&self, principal: &PrincipalId, action: &str, resource: &str) -> Result<PolicyVerdict, HoldReason>;
-}
-
-/// 7. Offline Ed25519 and sigstore bundles; opt-in keyless Fulcio/Rekor/TUF.
-pub trait ArtifactSigner: Send + Sync {
-    fn sign_digest(&self, digest: &DigestId) -> Result<Vec<u8>, HoldReason>;
-    fn verify_bundle(&self, digest: &DigestId, bundle: &[u8]) -> Result<bool, HoldReason>;
-}
-
-/// 8. SQLite snapshot, Dolt/DoltgreSQL, or Neon.
-pub trait DbBranchProvider: Send + Sync {
-    fn create_branch(&self, base: &BranchId, name: &str) -> Result<BranchId, HoldReason>;
-    fn delete_branch(&self, branch: &BranchId) -> Result<(), HoldReason>;
-}
-
-/// 9. Rotating local JSONL plus duckdb; opt-in OTLP.
+/// 3. Rotating local JSONL plus duckdb; opt-in OTLP.
 pub trait TelemetrySink: Send + Sync {
     fn emit(&self, event: &AdeSpanEvent) -> Result<(), String>;
     fn dropped_spans_total(&self) -> u64;
 }
 ```
 
-### 2.4 `srx-telemetry` Event and Span Bucket Types
+### 2.4 `srx-telemetry` Canonical Span Types
 
-```rust
-use std::collections::BTreeMap;
+`srx-telemetry` imports `SpanBucket`, `ActiveSpanBuckets`, and `AdeSpanEvent` directly from `srx-proto` ([proto.md](./proto.md)). It declares no duplicate copies.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SpanBucket {
-    Llm,
-    RemoteCompute,
-    Queue,
-    HumanWait,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SpanBucketTotals {
-    pub llm_ms: u64,
-    pub remote_compute_ms: u64,
-    pub queue_ms: u64,
-    pub human_wait_ms: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AdeSpanEvent {
-    pub schema_version: u16,
-    pub trace_id: [u8; 16],
-    pub span_id: [u8; 8],
-    pub parent_span_id: Option<[u8; 8]>,
-    pub bucket: SpanBucket,
-    pub operation_name: String,
-    pub provider_name: Option<String>,
-    pub request_model: Option<String>,
-    pub response_model: Option<String>,
-    pub input_tokens: Option<u64>,
-    pub output_tokens: Option<u64>,
-    pub start_unix_ns: u64,
-    pub end_unix_ns: u64,
-    pub target_id: Option<String>,
-    pub platform: Option<String>,
-    pub policy_applied: bool,
-    pub error_type: Option<String>,
-    pub attrs: BTreeMap<String, String>,
-}
-```
+* `SpanBucket` defines five variants: `Llm`, `RemoteCompute`, `Queue`, `HumanWait`, and `LocalTool`.
+* `ActiveSpanBuckets` tracks `llm_ms`, `remote_compute_ms`, `queue_ms`, `human_wait_ms`, and `local_tool_ms`.
+* `AdeSpanEvent` uses `start_unix_ns: i64` and `end_unix_ns: i64` UTC timestamps, `ChangeId`, `SessionId`, and `Vec<(String, String)>` attributes.
 
 ### 2.5 `srx-cluster` Offline State Machine
 
@@ -444,26 +332,25 @@ flowchart LR
 
 ### 3.1 Precedence Order and Tighten-Only Rules
 
-`RouteResolver` evaluates seven layers from lowest to highest priority. Higher layers may only tighten limits from lower layers.
+`RouteResolver` evaluates the four canonical `ConfigLayer` values defined in [kernel.md](./kernel.md). Higher layers only tighten limits against `UserGlobal`.
 
 ```mermaid
 flowchart LR
-    L1["1. local (Built-In Default)"] --> L2["2. Committed Git HEAD (.srx/compute.toml)"]
-    L2 --> L3["3. User Global (0600 ~/.config/srx/compute.toml)"]
-    L3 --> L4["4. User Project (0600 Override)"]
-    L4 --> L5["5. Session Bind"]
-    L5 --> L6["6. Environment"]
-    L6 --> L7["7. CLI Flag"]
+    L0["0. BuiltIn (local, AirgapLocal Default)"] --> L1["1. UserGlobal (0600 ~/.config/srx/compute.toml)"]
+    L1 --> L2["2. TrustedRepoHead (Git HEAD .srx/compute.toml)"]
+    L2 --> L3["3. Cli (Session or Flag Override)"]
 ```
 
-| Rule | Committed `HEAD` (`.srx/compute.toml`) | User Config (`0600`) | CLI / Env / Session |
+| Rule | `TrustedRepoHead` (`.srx/compute.toml`) | `UserGlobal` (`0600`) | `Cli` / Session |
 | :--- | :--- | :--- | :--- |
 | Shared targets | Allowed when committed at `HEAD` | Allowed | Select existing target ID only |
 | Personal `@targets` | Rejected | Allowed (`0600` required) | Select existing `@target` only |
-| Spend cap / TTL | May lower cap or TTL | Sets personal ceiling | May lower only |
-| Host-key pin | Required for `ssh` | Required for `ssh` | Cannot disable pin check |
+| Spend cap / TTL | May lower cap or TTL only | Sets personal ceiling | May lower only |
+| Host-key pin | Required non-zero SHA-256 for `ssh` | Required non-zero SHA-256 for `ssh` | Cannot disable pin check |
 | Agent forwarding | Forbidden | Forbidden | Forbidden |
 | Dirty working tree | Ignored and rejected with warning | Not applicable | Not applicable |
+
+Egress defaults to `EgressTier::AirgapLocal`. Remote SSH, cloud VM, and cluster targets require explicit `EgressTier::LanVpnMesh` or `EgressTier::InternetRelay` policy approval.
 
 ### 3.2 Committed-HEAD and Personal `@targets` TOML Schema
 
@@ -503,7 +390,7 @@ port = 22
 user = "builder"
 platform = "linux/arm64"
 classes = ["build", "container", "test"]
-host_key_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+host_key_sha256 = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90" # Required non-zero SHA-256 pin; all-zero fails closed
 slots = 4
 cache_root = "/var/cache/srx-compute"
 auth_source = "os-keyring" # "os-keyring" or "ssh-auth-sock-opener"
@@ -517,9 +404,9 @@ platform = "linux/amd64"
 classes = ["build", "container", "test", "eval"]
 slots = 2
 price_catalog_date = "2026-12-01"
-hourly_rate_usd_micros = 680000
+hourly_rate_micro_usd = 680000
 max_ttl_secs = 3600
-max_run_usd_micros = 1000000
+max_run_micro_usd = 1000000
 
 [pools."@dual"]
 members = ["@arm-box", "@amd-ec2"]
@@ -533,23 +420,26 @@ jitter = "full"
 ### 3.3 Pool Spillover and Matrix Leg Algorithm
 
 1. Split `req.platforms` into one `MatrixLeg` per requested platform.
-2. Filter pool members to exact native `Platform` and `WorkloadClass` match.
+2. Filter pool members to exact native `Platform` and `ComputeClass` match.
 3. Refuse silent emulation; emit `HoldReason::PlatformUnavailable` if no member matches.
-4. Compute deterministic affinity slot from `(workdir_digest, cache_namespace, platform)`.
-5. Assign the preferred healthy slot if free capacity exists.
-6. Spill over to the next healthy native member when the preferred slot is full.
-7. Apply full-jitter exponential backoff between `backoff_base_ms` and `backoff_max_ms` during transient saturation.
-8. Return `HoldReason::PoolSaturated` (`exit 75`) after retry deadline expiry.
+4. Reserve `reserved_micro_usd` atomically per `MatrixLeg` inside `srx-kernel.db` before dispatch. Abort with `HoldReason::SpendCapHeld` when remaining budget cannot cover the leg.
+5. Compute deterministic affinity slot from `(workdir_digest, cache_namespace, platform)`.
+6. Assign the preferred healthy slot if free capacity exists.
+7. Spill over to the next healthy native member when the preferred slot is full.
+8. Apply full-jitter exponential backoff between `backoff_base_ms` and `backoff_max_ms` during transient saturation.
+9. Return `HoldReason::PoolSaturated` (`exit 75`) after retry deadline expiry and release the spend reservation.
+10. Reconcile actual `cost_micro_usd` against `reserved_micro_usd` when the receipt commits.
 
 ### 3.4 Isolated SSH Opener and Worker Protocol
 
 1. `srx-remote` spawns a short-lived opener with `SSH_AUTH_SOCK` or OS-keyring access.
-2. The opener checks `host_key_sha256` against the server public key in constant time.
-3. On mismatch, the opener aborts with `HoldReason::HostKeyMismatch` and logs an audit event.
-4. On match, the opener creates a private `0600` control socket inside a `0700` runtime directory.
-5. The opener closes its agent connection and exits before the data worker launches.
-6. The data worker receives only the private control socket descriptor and an empty secret environment.
-7. Verify zero `SSH_AUTH_SOCK`, zero agent forwarding flags, and zero host API keys exist inside worker env.
+2. Reject an all-zero `host_key_sha256` before connection with `HoldReason::HostKeyMismatch`.
+3. Check the non-zero `host_key_sha256` against the server public key in constant time.
+4. On mismatch, abort with `HoldReason::HostKeyMismatch` and log an audit event.
+5. On match, create a private `0600` control socket inside a `0700` runtime directory.
+6. Close the agent connection and exit the opener before data worker launch.
+7. Pass only the private control socket descriptor and an empty secret environment to the data worker.
+8. Confirm zero `SSH_AUTH_SOCK`, zero agent forwarding flags, and zero host API keys inside worker env.
 
 ### 3.5 CLI Surface Contract (`srx compute`)
 
@@ -565,57 +455,87 @@ jitter = "full"
 | `srx compute reap` | No | Invoke `CloudReaper` to terminate orphaned expired VMs. |
 | `srx compute cache prune --target <t> --max-bytes <n>` | No | Delete only Sharbh-owned ledger entries on target `t`. |
 
-### 3.6 `srx-audit.db` Compute Receipts and Cache Ledger Tables
+### 3.6 Storage Split: `srx-audit.db` Receipts and `srx-kernel.db` Mutable State
 
-The single audit-writer task in `srxd` writes these append-only tables. It attaches `BEFORE UPDATE` and `BEFORE DELETE` abort triggers to `compute_receipts`.
+The canonical `compute_receipts` DDL lives in `srx-audit.db`, owned by [kernel.md](./kernel.md). The single audit-writer task in `srxd` appends rows with `BEFORE UPDATE` and `BEFORE DELETE` abort triggers and hash chain formula `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`.
 
 ```sql
+-- Reference view of canonical srx-audit.db table owned by specs/kernel.md (STRICT, append-only)
 CREATE TABLE compute_receipts (
     seq               INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id        BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
     request_id        TEXT NOT NULL,
     leg_id            TEXT NOT NULL UNIQUE,
-    idempotency_key   TEXT NOT NULL,
+    idempotency_key   BLOB NOT NULL CHECK (length(idempotency_key) = 16),
+    change_id         BLOB NOT NULL CHECK (length(change_id) = 16),
     target_id         TEXT NOT NULL,
     target_kind       TEXT NOT NULL,
     platform          TEXT NOT NULL,
-    workload_class    TEXT NOT NULL,
-    input_digest      BLOB NOT NULL,
-    output_digest     BLOB,
+    compute_class     TEXT NOT NULL,
+    input_digest      BLOB NOT NULL CHECK (length(input_digest) = 32),
+    output_digest     BLOB CHECK (output_digest IS NULL OR length(output_digest) = 32),
     disposition       TEXT NOT NULL,
-    exit_code         INTEGER NOT NULL,
+    exit_code         INTEGER, -- NULL on AvailabilityHold
     hold_reason       TEXT,
-    cost_usd_micros   INTEGER NOT NULL,
-    duration_ms       INTEGER NOT NULL,
-    llm_ms            INTEGER NOT NULL,
-    remote_compute_ms INTEGER NOT NULL,
-    queue_ms          INTEGER NOT NULL,
-    human_wait_ms     INTEGER NOT NULL,
-    stdout_bytes      INTEGER NOT NULL,
-    stderr_bytes      INTEGER NOT NULL,
-    created_unix_ms   INTEGER NOT NULL,
-    prev_row_hash     BLOB NOT NULL,
-    row_hash          BLOB NOT NULL
-);
+    cost_micro_usd    INTEGER NOT NULL CHECK (cost_micro_usd >= 0),
+    duration_ms       INTEGER NOT NULL CHECK (duration_ms >= 0),
+    llm_ms            INTEGER NOT NULL CHECK (llm_ms >= 0),
+    remote_compute_ms INTEGER NOT NULL CHECK (remote_compute_ms >= 0),
+    queue_ms          INTEGER NOT NULL CHECK (queue_ms >= 0),
+    human_wait_ms     INTEGER NOT NULL CHECK (human_wait_ms >= 0),
+    local_tool_ms     INTEGER NOT NULL CHECK (local_tool_ms >= 0),
+    stdout_bytes      INTEGER NOT NULL CHECK (stdout_bytes >= 0),
+    stderr_bytes      INTEGER NOT NULL CHECK (stderr_bytes >= 0),
+    created_ns        INTEGER NOT NULL,
+    prev_row_hash     BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash          BLOB NOT NULL CHECK (length(row_hash) = 32)
+) STRICT;
 
+CREATE TRIGGER trg_compute_receipts_no_update BEFORE UPDATE ON compute_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
+END;
+
+CREATE TRIGGER trg_compute_receipts_no_delete BEFORE DELETE ON compute_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
+END;
+```
+
+Mutable tables live inside `srx-kernel.db` instead of `srx-audit.db` because caches, leases, and reservations update in place:
+
+```sql
+-- Mutable operational state stored in srx-kernel.db
 CREATE TABLE cache_ledger (
     target_id         TEXT NOT NULL,
     cache_key         TEXT NOT NULL,
     owner_marker      TEXT NOT NULL CHECK (owner_marker = 'srx-compute-v1'),
-    bytes             INTEGER NOT NULL,
-    last_used_unix_ms INTEGER NOT NULL,
+    bytes             INTEGER NOT NULL CHECK (bytes >= 0),
+    last_used_ns      INTEGER NOT NULL,
     PRIMARY KEY (target_id, cache_key)
-);
+) STRICT;
 
 CREATE TABLE cloud_leases (
-    lease_id          TEXT PRIMARY KEY,
+    lease_id          BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
     provider          TEXT NOT NULL,
     instance_id       TEXT NOT NULL,
     region            TEXT NOT NULL,
-    started_unix_ms   INTEGER NOT NULL,
-    expires_unix_ms   INTEGER NOT NULL,
-    spend_cap_micros  INTEGER NOT NULL,
+    started_ns        INTEGER NOT NULL,
+    expires_ns        INTEGER NOT NULL,
+    spend_cap_micro_usd INTEGER NOT NULL CHECK (spend_cap_micro_usd >= 0),
     state             TEXT NOT NULL CHECK (state IN ('active', 'reaping', 'terminated'))
-);
+) STRICT;
+
+CREATE TABLE spend_reservations (
+    leg_id            TEXT PRIMARY KEY,
+    request_id        TEXT NOT NULL,
+    target_id         TEXT NOT NULL,
+    reserved_micro_usd INTEGER NOT NULL CHECK (reserved_micro_usd >= 0),
+    settled_micro_usd INTEGER,
+    state             TEXT NOT NULL CHECK (state IN ('reserved', 'settled', 'released')),
+    created_ns        INTEGER NOT NULL,
+    updated_ns        INTEGER NOT NULL
+) STRICT;
 ```
 
 ### 3.7 One-Way `.srx/` to `kagent` CRD Export
@@ -640,24 +560,24 @@ CREATE TABLE cloud_leases (
 
 * Query rotated JSONL or Parquet files read-only inside an isolated query worker (`srx-telemetry`).
 * Do not link `bundled` `duckdb` inside `srxd`. Prefer verified system or prebuilt `libduckdb`; gate `bundled` behind an opt-in Cargo feature.
-* Disable `httpfs` unconditionally so C++ OpenSSL linkage does not collide with `rustls`.
+* Disable `httpfs` in every build profile so C++ OpenSSL linkage does not collide with `rustls`.
 
 #### Opt-In `OTLP` Mapping (`semconv-genai-dev`)
 
 `opentelemetry-semantic-conventions 0.33.x` stripped inline `gen_ai.*` constants. Only `srx-telemetry` maps `AdeSpanEvent` fields to explicit string `KeyValue` pairs pinned to `semconv-genai-dev` (`v1.42.0`, June 2026).
 
-| `AdeSpanEvent` Field | `semconv-genai-dev` Attribute Key | Default Export |
+| `AdeSpanEvent` / Attr Field | `semconv-genai-dev` Attribute Key | Default Export |
 | :--- | :--- | :--- |
-| `operation_name` | `gen_ai.operation.name` | Exported when OTLP opted in |
+| `operation` | `gen_ai.operation.name` | Exported when OTLP opted in |
 | `provider_name` | `gen_ai.provider.name` | Exported when OTLP opted in |
 | `request_model` | `gen_ai.request.model` | Exported when OTLP opted in |
 | `response_model` | `gen_ai.response.model` | Exported when OTLP opted in |
 | `input_tokens` | `gen_ai.usage.input_tokens` | Exported when OTLP opted in |
 | `output_tokens` | `gen_ai.usage.output_tokens` | Exported when OTLP opted in |
-| `bucket` | `srx.span.bucket` (`llm`, `remote_compute`, `queue`, `human_wait`) | Exported when OTLP opted in |
+| `bucket` | `srx.span.bucket` (`llm`, `remote_compute`, `queue`, `human_wait`, `local_tool`) | Exported when OTLP opted in |
 | `target_id` | `srx.compute.target_id` | Exported (opaque ID only) |
 | `platform` | `srx.compute.platform` | Exported when OTLP opted in |
-| `policy_applied` | `ade.policy_applied` (`true` at authenticated hop only) | Stripped and set at trust edge |
+| `policy_applied` | `srx.policy_applied` (`true` at authenticated hop only) | Stripped and set at trust edge |
 | `error_type` | `error.type` | Exported when OTLP opted in |
 | Prompt / completion text | Omitted by default | OFF (requires explicit consent) |
 
@@ -669,36 +589,37 @@ CREATE TABLE cloud_leases (
 
 | ID | Invariant | Enforcement Mechanism | Failure Response |
 | :--- | :--- | :--- | :--- |
-| `CMP-01` | Zero silent cloud spend | Built-in default routes every class to `local`; cloud VMs need explicit `hourly_rate_usd_micros`, `max_ttl`, and `max_run_usd_micros`. | Fail closed with `HoldReason::SpendCapHeld` (`exit 75`). |
+| `CMP-01` | Zero silent cloud spend | Built-in default routes every class to `local`; cloud VMs need explicit `hourly_rate_micro_usd`, `max_ttl`, `max_run_micro_usd`, and atomic per-`MatrixLeg` `spend_reservations`. | Fail closed with `HoldReason::SpendCapHeld` (`exit 75`). |
 | `CMP-02` | Zero silent emulation | `RouteResolver` matches exact `Platform` values (`linux/arm64`, `linux/amd64`, `darwin/arm64`, `windows/amd64`). | Fail closed with `HoldReason::PlatformUnavailable` (`exit 75`). |
 | `CMP-03` | Committed-HEAD repo policy | Load `.srx/compute.toml` strictly from Git `HEAD` object database; ignore index and working tree edits. | Reject dirty policy overrides and log warning in `srx-audit.db`. |
 | `CMP-04` | Owner-only personal config | Check Unix mode equals `0600`, owner UID matches caller, and path contains no symlinks. | Refuse load and print exact mode violation. |
-| `CMP-05` | Tighten-only precedence | Project and lower-trust layers can only lower caps, TTLs, and target allowlists. | Reject any widening field with `HoldReason::PolicyDenied`. |
+| `CMP-05` | Tighten-only precedence | `TrustedRepoHead` and `Cli` layers only lower caps, TTLs, and target allowlists against `UserGlobal`. | Reject any widening field with `HoldReason::PolicyDenied`. |
 | `CMP-06` | Zero agent forwarding to workers | Isolated opener consumes `SSH_AUTH_SOCK` or OS keyring and exits before worker launch. | Abort launch if `SSH_AUTH_SOCK` appears in worker env. |
-| `CMP-07` | Pinned SSH host keys | Constant-time SHA-256 fingerprint match against configured `host_key_sha256`; no TOFU fallback. | Abort with `HoldReason::HostKeyMismatch` (`exit 75`). |
+| `CMP-07` | Pinned non-zero SSH host keys | Reject all-zero `host_key_sha256`; run constant-time SHA-256 fingerprint match with no TOFU fallback. | Abort with `HoldReason::HostKeyMismatch` (`exit 75`). |
 | `CMP-08` | Bounded transfers and anti-bomb | Enforce `max_upload_mib`, `max_download_mib`, `max_single_file_mib`, `max_archive_entries`, and `max_path_depth`; reject symlinks, hardlinks, devices, and `..` paths. | Abort transfer with `HoldReason::TransferCapExceeded` (`exit 75`). |
 | `CMP-09` | Bounded daemon memory | Stream logs and artifact bundles directly to disk with fixed `64 KiB` buffers; never buffer whole archives in `srxd` RAM. | Keep `srxd` under `50 MB` idle RSS. |
-| `CMP-10` | Safe cache pruning | Delete remote files only when listed in `cache_ledger` with `owner_marker = 'srx-compute-v1'`. | Leave unmarked host directories untouched. |
-| `CMP-11` | Typed hold vs failure split | Return `exit 75` and `HoldReason` for infrastructure loss, expiry, saturation, or policy denial. | Never report transport loss as a build or test failure. |
-| `CMP-12` | Orphan VM reclamation | Every cloud VM carries a `lease_id` and `expires_unix_ms` tag; `CloudReaper` runs on startup and `srx compute reap`. | Reap expired VMs idempotently and record `terminated` state. |
-| `CMP-13` | Zero K8s crate leak | CI checks `cargo tree --no-default-features` and `--all-features` on core crates. | Fail CI if `kube`, `k8s-openapi`, `async-nats`, `spiffe`, or `openssl-sys` appears. |
-| `CMP-14` | Platform-safe cluster burst | `SandboxProvider::supports` checks OS, arch, GPU, and Metal/Xcode flags before burst. | Refuse macOS Xcode/Metal bursts to Linux pods (`exit 75`). |
-| `CMP-15` | Deny-wins policy parity | `PolicyVerdict::effective_allow` enforces `cedar_allow && !cedar_forbid && opa_allow && !require_approval`. | Fail closed on unreachable `OPA` beyond signed cached TTL. |
+| `CMP-10` | Safe cache pruning | Delete remote files only when listed in `srx-kernel.db` `cache_ledger` with `owner_marker = 'srx-compute-v1'`. | Leave unmarked host directories untouched. |
+| `CMP-11` | Typed hold vs failure split | Return `exit 75` and `HoldReason` for infrastructure loss, expiry, saturation, or policy denial; set `exit_code = NULL`. | Never report transport loss as a build or test failure. |
+| `CMP-12` | Orphan VM reclamation | Every cloud VM carries a `lease_id` and `expires_ns` tag; `CloudReaper` runs on startup and `srx compute reap`. | Reap expired VMs idempotently and record `terminated` state. |
+| `CMP-13` | Zero K8s crate leak | CI checks `cargo tree --no-default-features` and `--all-features` on `srxd`, `srx-kernel`, `srx-store`, `srx-proto`, and `srx-vcs`. | Fail CI if `kube`, `k8s-openapi`, `async-nats`, `spiffe`, or `openssl-sys` appears. |
+| `CMP-14` | Platform-safe cluster burst | `SandboxProvider::supports` checks OS, arch, GPU, `SandboxTier 1`/`2`/`3`, and Metal/Xcode flags before burst. | Refuse macOS Xcode/Metal bursts to Linux pods (`exit 75`). |
+| `CMP-15` | Deny-wins 3-state policy parity | `PolicyEngine` returns `PolicyVerdict::{Permit, RequireApproval, Forbid}`; deny-wins `OPA` orders `Forbid` above `RequireApproval` above `Permit`. | Fail closed on unreachable `OPA` beyond signed cached TTL. |
 | `CMP-16` | One-way GitOps export | `kagent` export reads `.srx/` and Git `HEAD` only; emits read-only CRD annotations. | Refuse reverse sync from cluster CRDs to local Git. |
 | `CMP-17` | Scrubbed opt-in telemetry | Run deterministic secret and PII scrubbing before JSONL write or OTLP export; ignore ambient `OTEL_EXPORTER_OTLP_*`. | Drop tainted text fields and increment redaction counters. |
-| `CMP-18` | Anti-spoof span markers | Strip untrusted `ade.policy_applied` and `ade.telemetry_role` headers at ingress; set only at authenticated boundaries. | Reject spoofed policy flags inside collector and proxy. |
+| `CMP-18` | Anti-spoof span markers | Strip untrusted `srx.policy_applied` and `srx.telemetry_role` headers at ingress; set only at authenticated boundaries. | Reject spoofed policy flags inside collector and proxy. |
 | `CMP-19` | Non-blocking telemetry loss | Drop spans on full `4096`-item channel instead of blocking DAG execution. | Increment `dropped_spans_total` and surface in `srx diag top`. |
 
 ### 4.1 Active-Span Accounting Rules
 
-Every DAG step partitions wall time across four mutually exclusive `SpanBucket` counters:
+Every DAG step partitions wall time across five mutually exclusive `SpanBucket` counters:
 
 * `llm`: duration from outbound model request dispatch until final token byte arrival.
 * `remote_compute`: duration of command execution or artifact transfer on a remote target.
 * `queue`: wait duration for pool slots, backoff jitter, or rate-limit lease release.
-* `human_wait`: duration blocked on `@advice("require_approval")` or operator prompts.
+* `human_wait`: duration blocked on `PolicyVerdict::RequireApproval` or operator prompts.
+* `local_tool`: duration of local tool execution outside remote compute targets.
 
-The sum `llm_ms + remote_compute_ms + queue_ms + human_wait_ms` cannot exceed step `duration_ms` plus `1 ms` clock tolerance.
+The sum `llm_ms + remote_compute_ms + queue_ms + human_wait_ms + local_tool_ms` cannot exceed step `duration_ms` plus `1 ms` clock tolerance.
 
 ### 4.2 Allowed Dependency and License Wall
 
@@ -728,25 +649,25 @@ All tests run automatically in CI with zero live cloud credentials required. Rem
 | `TC-05` | `CMP-04` | Set `~/.config/srx/compute.toml` mode to `0644` or symlink. | Refuses config load with explicit mode error before parsing. |
 | `TC-06` | `CMP-05` | Project file raises `max_ttl` or disables `require_pinned_host_keys`. | Fails with `HoldReason::PolicyDenied`; stricter lower value stays active. |
 | `TC-07` | `CMP-06` | Populate `SSH_AUTH_SOCK` and dummy API key in parent; launch SSH worker. | Opener closes agent handle; worker env contains zero agent socket or key. |
-| `TC-08` | `CMP-07` | Present mismatched Ed25519 host key from SSH test server. | Aborts before transfer with `exit 75` and `HoldReason::HostKeyMismatch`. |
+| `TC-08` | `CMP-07` | Present mismatched Ed25519 host key or all-zero `host_key_sha256`. | Aborts before transfer with `exit 75` and `HoldReason::HostKeyMismatch`. |
 | `TC-09` | `CMP-08` | Feed archive containing `../escape`, symlink, or `max_archive_entries + 1`. | Rejects stream with `exit 75` and `HoldReason::TransferCapExceeded`. |
 | `TC-10` | `CMP-09` | Stream a `512 MiB` stdout log from fake remote worker. | File lands on disk intact; `srxd` RSS stays under `50 MB`. |
 | `TC-11` | `CMP-10` | Plant unmarked directory inside `cache_root`; run `srx compute cache prune`. | Deletes ledger-owned keys only; unmarked host directory remains untouched. |
-| `TC-12` | `CMP-11` | Drop TCP socket mid-command and compare against remote `exit 1`. | Dropped socket returns `exit 75` (`TransportLost`); remote `exit 1` returns `WorkloadFailed { exit_code: 1 }`. |
-| `TC-13` | `CMP-12` | Crash process with active `cloud_leases` row past `expires_unix_ms`. | Restart triggers `CloudReaper`; fake VM terminates and lease moves to `terminated`. |
-| `TC-14` | `CMP-01` | Run pool `@dual` with `@arm-box` saturated at `slots = 4`. | Spills over to `@amd-ec2` with jittered backoff; returns `PoolSaturated` (`exit 75`) after deadline. |
-| `TC-15` | `CMP-13` | Run `cargo tree --no-default-features` and `--all-features` on core crates. | Zero `kube`, `k8s-openapi`, `async-nats`, `spiffe`, or `openssl-sys` nodes. |
+| `TC-12` | `CMP-11` | Drop TCP socket mid-command and compare against remote `exit 1`. | Dropped socket returns `exit 75` (`TransportLost`, `exit_code = NULL`); remote `exit 1` returns `WorkloadFailed { exit_code: 1 }`. |
+| `TC-13` | `CMP-12` | Crash process with active `cloud_leases` row past `expires_ns`. | Restart triggers `CloudReaper`; fake VM terminates and lease moves to `terminated`. |
+| `TC-14` | `CMP-01` | Run pool `@dual` with `@arm-box` saturated at `slots = 4`. | Reserves spend per `MatrixLeg`, spills over to `@amd-ec2`, and releases unused reservation on `PoolSaturated` (`exit 75`). |
+| `TC-15` | `CMP-13` | Run `cargo tree --no-default-features` and `--all-features` on `srxd`, `srx-kernel`, `srx-store`, `srx-proto`, and `srx-vcs`. | Zero `kube`, `k8s-openapi`, `async-nats`, `spiffe`, or `openssl-sys` nodes. |
 | `TC-16` | `CMP-14` | Submit `requires_metal_or_xcode = true` descriptor to Linux K8s `SandboxProvider`. | Fails closed with `HoldReason::PlatformUnavailable` (`exit 75`). |
-| `TC-17` | `CMP-15` | Set `cedar_allow = true`, `opa_allow = false` (and unreachable `OPA` past TTL). | `effective_allow()` returns `false` in both cases. |
+| `TC-17` | `CMP-15` | Return `Permit` from `Cedar` and `Forbid` from `OPA` (plus `RequireApproval` case). | Deny-wins overlay returns `Forbid`; `RequireApproval` never collapses to `bool`. |
 | `TC-18` | `CMP-16` | Export `.srx/` to `kagent` YAML; attempt reverse import from mutated CRD. | Export carries `read-only` annotation and zero secrets; reverse import refused. |
 | `TC-19` | `CMP-17` | Set ambient `OTEL_EXPORTER_OTLP_ENDPOINT` without opt-in; emit span with fake secret. | Zero OTLP egress; local JSONL omits prompt text and scrubs secret. |
 | `TC-20` | `CMP-19` | Flood `srx-telemetry` channel with `10000` spans and paused disk sink. | Caller never blocks; `dropped_spans_total` matches dropped count. |
-| `TC-21` | `CMP-19` | Query `8` rotated `32 MiB` JSONL files with embedded `duckdb` worker. | Aggregated `SpanBucketTotals` match `srx-audit.db` sums within `1 ms`; zero OpenSSL symbols linked. |
+| `TC-21` | `CMP-19` | Query `8` rotated `32 MiB` JSONL files with embedded `duckdb` worker. | Aggregated `ActiveSpanBuckets` match `srx-audit.db` sums within `1 ms`; zero OpenSSL symbols linked. |
 | `TC-22` | Offline FSM | Run `srx-cluster` trait suite with network disabled. | `Local-Full` stays `0 MB` spawned; remote burst transitions to `Blocked-Requires-Network` (`exit 75`). |
 
 ### 5.1 Property-Based and Determinism Targets
 
 * Run `proptest` on `RouteResolver` precedence merge logic to prove no lower-trust input widens caps or disables host-key pin checks.
-* Run `proptest` on `SpanBucketTotals` calculation to prove bucket sums remain monotonic and bounded by `duration_ms + 1`.
-* Run deterministic simulation tests on pool spillover, jitter bounds, and `CloudReaper` idempotency across repeated crash restarts.
-* Verify `compute_receipts` `prev_row_hash` chain integrity and abort-trigger enforcement against simulated `UPDATE` and `DELETE` calls.
+* Run `proptest` on `ActiveSpanBuckets` calculation to prove bucket sums remain monotonic and bounded by `duration_ms + 1`.
+* Run deterministic simulation tests on pool spillover, atomic `spend_reservations`, jitter bounds, and `CloudReaper` idempotency across repeated crash restarts.
+* Verify `compute_receipts` `prev_row_hash` chain (`SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`) and abort-trigger enforcement against simulated `UPDATE` and `DELETE` calls.

@@ -1,4 +1,4 @@
-# Sharbh Architecture Decision Records (`design/adr/`)
+# Sharbh Architecture Decision Records (`adr/`)
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
@@ -12,7 +12,7 @@ These seven records lock Sharbh's foundation crates and runtime boundaries befor
 Sharbh treats every `Foundation` crate as a replaceable dependency behind an internal trait.
 
 * If an upstream crate meets Sharbh's needs, link it behind the trait and pin its version.
-* If an upstream crate lacks required capabilities, fork permissive allowlisted code with attribution or build a new clean-room pure-Rust `ade-*` crate.
+* If an upstream crate lacks required capabilities, fork permissive allowlisted code with attribution or build a new clean-room pure-Rust `srx-*` crate.
 * Never copy source code, prompts, templates, or verbatim schemas from copyleft, source-available, proprietary, or all-rights-reserved repositories.
 
 ## Decision Summary
@@ -54,6 +54,7 @@ flowchart LR
 
 ## Cross-References
 
+* [Normative Specifications Index](../specs/README.md)
 * [Sharbh Concept Brief](../design/sharbh.md)
 * [ADE Landscape Matrix](../design/landscape.md)
 * [Design Directory Index](../design/INDEX.md)
