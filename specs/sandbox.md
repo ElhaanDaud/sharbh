@@ -341,6 +341,25 @@ pub struct ProxySession {
     pub ca_cert_path: String,
 }
 
+/// Ephemeral loopback preview route bound to one leased worktree port (`W-03`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewRoute {
+    pub branch_slug: String,
+    pub worktree_id: String,
+    pub leased_port: u16,
+    pub loopback_host: String, // "<branch>.srx.localhost"
+    pub expires_ns: i64,
+}
+
+/// Loopback-only preview proxy backed by active `worktree_ports` leases.
+pub trait PreviewProxy: Send + Sync {
+    fn register_route(&self, route: &PreviewRoute, now_ns: i64) -> Result<(), SandboxError>;
+    fn remove_route(&self, branch_slug: &str) -> Result<(), SandboxError>;
+    fn remove_worktree_routes(&self, worktree_id: &str) -> Result<u64, SandboxError>;
+    fn list_routes(&self, now_ns: i64) -> Result<Vec<PreviewRoute>, SandboxError>;
+}
+
 /// Short-lived zeroized Argon2id helper invoked outside srxd.
 pub trait KdfHelper: Send + Sync {
     fn derive_key(
@@ -816,6 +835,18 @@ Security, sandbox, egress, and budget keys obey tighten-only monotonicity agains
 
 `srx-kernel.db` stores `PtcOutcome::Suspended` `toBytes` checkpoints inside transactional step rows so paused PTC scripts survive `srxd` restarts.
 
+### 3.9 Ephemeral Per-Branch Local Preview Proxy (`W-03`)
+
+`srx-sandbox` runs an ephemeral loopback preview proxy per active worktree.
+
+* Bind listener sockets strictly to `127.0.0.1` or `::1`. Never bind wildcard or LAN interfaces.
+* Format `loopback_host` as `<branch>.srx.localhost` and validate lowercase RFC 1123 `branch_slug` values.
+* Route requests strictly to active `leased_port` rows in `worktree_ports` inside `srx-kernel.db`.
+* Reject unleased ports, expired `expires_ns` routes, and non-loopback upstream targets with `SandboxError::SsrfBlocked`.
+* Enforce the Section 3.6 SSRF guard on all forwarded traffic and allow loopback only for the matched `leased_port`.
+* Keep zero LAN exposure under `EgressTier::AirgapLocal`.
+* Remove matching routes when `srx-kernel` releases a `worktree_ports` lease or deletes a worktree.
+
 ---
 
 ## 4. Security, Privacy, and Failure Invariants
@@ -897,3 +928,4 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | `V-17` | `psychoscript` PTC | Security + durability test | Attempt OS access; hit step cap; suspend `toBytes`, restart `srxd`, resume. | Zero ambient access; step trap works; checkpoint resumes through `AgentPolicyGate`. |
 | `V-18` | `srx doctor` | Cross-OS CI matrix | Run `srx doctor --json` on Linux, macOS, and Windows runners. | Accurate capability flags, ABI versions, and airgap badges emitted. |
 | `V-19` | Supply chain | `cargo-deny` + `cargo tree` | Check licenses for `srx-policy`, `srx-sandbox`, `srx-wasm` and verify no K8s crates. | Only allowlisted licenses; zero `kube`/`k8s-openapi`/`spiffe` crates. |
+| `V-20` | Preview proxy (`W-03`) | Integration + SSRF test | Bind preview proxy under `AirgapLocal`; test unleased port, expired route, LAN interface, and released lease. | Binds `127.0.0.1`/`::1` only; rejects unleased, expired, and non-loopback targets; removes route on lease release. |

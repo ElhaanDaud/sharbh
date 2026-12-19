@@ -224,6 +224,36 @@ pub trait ConnectionOpener: Send + Sync {
         target: &TargetId,
         expected_fingerprint_sha256: &[u8; 32],
     ) -> Result<OpaqueSocketHandle, HoldReason>;
+
+    /// Detects a stale SSH_AUTH_SOCK after host sleep/resume and rebinds (U-12).
+    /// Returns Ok(true) when a rebind occurred, Ok(false) when the socket stayed valid.
+    async fn rebind_stale_agent_sock(&self, target: &TargetId) -> Result<bool, HoldReason>;
+}
+
+/// Host path origin normalized before remote or container execution (U-12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathHostKind {
+    Posix,
+    Wsl2,
+    Windows,
+    DockerContainer,
+}
+
+/// Default sync filter for standard-container GPU bursts (U-12).
+/// Ships zero vendor decorators or proprietary runtime flags.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BurstSyncPolicy {
+    pub exclude_globs: Vec<String>,
+    pub preserve_external_devcontainer_symlinks: bool,
+}
+
+impl BurstSyncPolicy {
+    pub const DEFAULT_EXCLUDES: &'static [&'static str] = &[
+        ".git/",
+        "datasets/",
+        "target/",
+        "node_modules/",
+    ];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -325,6 +355,63 @@ flowchart LR
 | `Local-Full` | All 9 local traits, local `srx compute`, JSONL, `duckdb`, offline Ed25519 | Live `k8s`, cloud VM launch, keyless `sigstore`, remote `OTLP` | `75` (`HoldReason::PlatformUnavailable`) |
 | `Degraded-Queued` | Local traits plus bounded OTLP ring buffer and queued burst intents | Unconfirmed paid launches, stale `OPA` beyond cached TTL | `75` (`HoldReason::TransportLost`) |
 | `Blocked-Requires-Network` | Status reads, queue cancel, local reroute, diagnostic export | Remote execution until probe passes or operator cancels | `75` (`HoldReason::TransportLost`) |
+
+### 2.6 `srx-mcp` Read-Only DB Introspection Contract (`W-09`)
+
+`srx-mcp` exposes `DbIntrospect` as a read-only `information_schema` MCP tool. Every query runs inside a read-only (`RO`) transaction. The tool rejects all DDL and DML writes. Host proxy bindings block raw secret connection URLs from entering tool arguments or agent context.
+
+```rust
+use srx_proto::{ContentDigest, SessionId, TrustRank};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DbObjectKind {
+    Table,
+    Column,
+    ForeignKey,
+    EnumType,
+    Index,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DbObjectSummary {
+    pub schema_name: String,
+    pub object_name: String,
+    pub kind: DbObjectKind,
+    pub definition_digest: ContentDigest,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DbSchemaSnapshot {
+    pub session_id: SessionId,
+    pub handle_alias: String,
+    pub objects: Vec<DbObjectSummary>,
+    pub trust_rank: TrustRank,
+    pub read_only_verified: bool,
+    pub captured_ns: i64,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum DbIntrospectError {
+    #[error("read-only transaction rejected write statement")]
+    ReadOnlyViolation,
+    #[error("raw secret connection URL blocked; use host proxy alias")]
+    RawSecretUrlBlocked,
+    #[error("schema introspection failed: {detail}")]
+    QueryFailed { detail: String },
+}
+
+/// Read-only information_schema MCP tool inside srx-mcp (W-09).
+#[async_trait]
+pub trait DbIntrospect: Send + Sync {
+    async fn inspect_schema(
+        &self,
+        session_id: SessionId,
+        proxy_alias: &str,
+        kinds: &[DbObjectKind],
+    ) -> Result<DbSchemaSnapshot, DbIntrospectError>;
+}
+```
 
 ---
 
@@ -440,6 +527,9 @@ jitter = "full"
 6. Close the agent connection and exit the opener before data worker launch.
 7. Pass only the private control socket descriptor and an empty secret environment to the data worker.
 8. Confirm zero `SSH_AUTH_SOCK`, zero agent forwarding flags, and zero host API keys inside worker env.
+9. Probe `SSH_AUTH_SOCK` before each reconnect and rebind stale sockets after host sleep or resume (`U-12`).
+10. Normalize WSL2, Windows, and Docker container paths and keep external `devcontainer` CLI symlinks intact (`U-12`).
+11. Apply `BurstSyncPolicy::DEFAULT_EXCLUDES` (`.git/`, `datasets/`, `target/`, `node_modules/`) on standard-container GPU bursts (`U-12`).
 
 ### 3.5 CLI Surface Contract (`srx compute`)
 
@@ -608,6 +698,8 @@ CREATE TABLE spend_reservations (
 | `CMP-17` | Scrubbed opt-in telemetry | Run deterministic secret and PII scrubbing before JSONL write or OTLP export; ignore ambient `OTEL_EXPORTER_OTLP_*`. | Drop tainted text fields and increment redaction counters. |
 | `CMP-18` | Anti-spoof span markers | Strip untrusted `srx.policy_applied` and `srx.telemetry_role` headers at ingress; set only at authenticated boundaries. | Reject spoofed policy flags inside collector and proxy. |
 | `CMP-19` | Non-blocking telemetry loss | Drop spans on full `4096`-item channel instead of blocking DAG execution. | Increment `dropped_spans_total` and surface in `srx diag top`. |
+| `CMP-20` | Read-only DB introspection (`W-09`) | Execute `DbIntrospect` inside an `RO` transaction; route credentials through a host proxy alias. | Return `ReadOnlyViolation` on DDL/DML; return `RawSecretUrlBlocked` on raw URLs. |
+| `CMP-21` | Sleep-safe SSH, path safety, GPU burst sync (`U-12`) | Rebind stale `SSH_AUTH_SOCK` post-sleep; normalize WSL2/Windows/Docker paths; apply `BurstSyncPolicy::DEFAULT_EXCLUDES`. | Keep external `devcontainer` symlinks intact; omit `.git/`, datasets, and build caches. |
 
 ### 4.1 Active-Span Accounting Rules
 
@@ -664,6 +756,9 @@ All tests run automatically in CI with zero live cloud credentials required. Rem
 | `TC-20` | `CMP-19` | Flood `srx-telemetry` channel with `10000` spans and paused disk sink. | Caller never blocks; `dropped_spans_total` matches dropped count. |
 | `TC-21` | `CMP-19` | Query `8` rotated `32 MiB` JSONL files with embedded `duckdb` worker. | Aggregated `ActiveSpanBuckets` match `srx-audit.db` sums within `1 ms`; zero OpenSSL symbols linked. |
 | `TC-22` | Offline FSM | Run `srx-cluster` trait suite with network disabled. | `Local-Full` stays `0 MB` spawned; remote burst transitions to `Blocked-Requires-Network` (`exit 75`). |
+| `TC-23` | `CMP-20` (`W-09`) | Call `DbIntrospect` with a `DROP TABLE` probe and a raw `postgres://` secret URL. | Returns live tables, columns, foreign keys, enums, and indexes on `RO` query; blocks DDL/DML and raw URLs. |
+| `TC-24` | `CMP-21` (`U-12`) | Simulate stale `SSH_AUTH_SOCK` after host sleep and normalize WSL2/Windows/Docker paths beside a `devcontainer` symlink. | Opener rebinds stale socket; normalized paths match target OS; external symlink stays unchanged. |
+| `TC-25` | `CMP-21` (`U-12`) | Launch standard-container GPU burst with `.git/`, `datasets/`, `target/`, and `node_modules/` present. | Sync omits all four excluded trees and emits zero vendor decorators. |
 
 ### 5.1 Property-Based and Determinism Targets
 

@@ -122,11 +122,17 @@ Six-stage lossless compression operates as follows:
 
 Background compaction runs with `cacheRetention: "none"` at a `60k`-token lead before context saturation. Transient compaction calls never create, overwrite, or evict provider KV-cache entries.
 
+Before compaction executes, `srx-agent` invokes the deterministic `PreCompress` hook (`U-06`). That hook snapshots invariants and open task state into `srx-kernel.db`. A provider-ceiling guard clamps the compaction trigger below `HTTP 400` context limits. An anti-spiral breaker caps repeated compactions per turn.
+
+Browser tools persist full DOM and accessibility trees inside `CAS` (`W-07`). The tool returns a compact `BrowserSnapshotRef` and element-reference diff below `1,500` tokens instead of an inline `14K`-token dump.
+
+`srx-agent` loads repository rules from `AGENTS.md` and `.srx/rules/*.md` at committed Git `HEAD` (`TrustedRepoHead`, `U-02`). Every rule enters with `TrustRank::RepoUnverified` and one of four `RuleApplyMode` values. Path-glob rules isolate frontend rules from backend edits and prevent privilege escalation.
+
 File mutations default to `HashAnchoredEdit`. Each target line includes a short content hash computed over trimmed normalized bytes. `srx-agent` rejects stale edits before disk write and returns fresh line anchors. Fallback parsers support `diff`, `diff-fenced`, `udiff`, `whole`, and `apply_patch`.
 
 Cross-agent discovery scans `.srx/agents`, `.claude/agents`, `.codex/agents`, and `.cursor/agents`. Every discovered profile enters with explicit `TrustRank` metadata and read-only default capabilities. External definitions cannot widen sandbox tiers, egress tiers, or tool allowlists.
 
-`srx-agent` isolates `rmcp 3.15.x` (`Apache-2.0`) behind an internal `srx-mcp` crate boundary. It exposes outbound UI events through `ACP v2` (`Apache-2.0`), with stable `v1` session calls separated from `v2` background-subagent draft types. External CLI agents invoked over `ACP` act strictly as optional `Interop` BYO-subscription escape hatches.
+`srx-agent` isolates `rmcp 3.15.x` (`Apache-2.0`) behind an internal `srx-mcp` crate boundary. It enforces per-mode and per-session `McpScopePolicy` allowlists, lazy `mcp_search` lookup, and `prompts/list` plus `resources/read` alongside `tools/call` (`U-05`). Every MCP call crosses `AgentPolicyGate`. It exposes outbound UI events through `ACP v2` (`Apache-2.0`), with stable `v1` session calls separated from `v2` background-subagent draft types. External CLI agents invoked over `ACP` act strictly as optional `Interop` BYO-subscription escape hatches.
 
 `PtcRuntime` (`psychoscript`, `MIT`) runs inside a disposable `srx-wasm` worker process, never in-process inside `srx-agent`. `srx-agent` invokes `PtcRuntime` over `srx-proto` framed `postcard` IPC and saves `toBytes` checkpoints in `srx-kernel.db`. See [sandbox.md](./sandbox.md) for fuel, heap, and step caps.
 
@@ -182,6 +188,8 @@ Merkle SHA-256 directory hashes skip unchanged subtrees on branch switches and w
 
 `srx-index` tracks active language servers inside an LRU eviction table. When combined LSP RSS exceeds the configured ceiling (`400 MB` default minimum to `2 GB` maximum), it stops the least-recently-used idle server.
 
+`srx-index` also supports opt-in, read-only import of local session histories from `claude-code`, `codex`, `opencode`, and `gemini-cli` (`W-14`). The importer scrubs secrets before FTS5 write, assigns `TrustRank::ToolOutput`, and records `imported_ns`.
+
 ### 1.7 `srx-dream` Execution Model
 
 `srx-dream` executes at `Batch` scheduler priority only when the host is idle and AC power rules pass. Any `Interactive` or `Foreground` memory-pressure event pauses `srx-dream` within `250 ms`.
@@ -210,6 +218,8 @@ flowchart TD
 ```
 
 Every probe uses a deterministic marker ID persisted in `srx-kernel.db`. If a target runtime lacks `DAP` logpoints, `srx-debug` writes reversible source markers tracked in the same journal. On normal exit, error, panic, or daemon restart, the orphan probe reaper removes every temporary probe before final diff promotion.
+
+`srx-debug` also records continuous profiler snapshots (`W-12`) in `CAS` as `collapsed-stacks` artifacts. Operators and agents inspect those captures to diagnose latency spikes, CPU throttling, memory leaks, and blocking database calls.
 
 ---
 
@@ -312,6 +322,71 @@ pub struct ToolResult {
     pub metadata_json: String,
 }
 
+/// Delta-only disk-backed browser snapshot handle (W-07).
+/// Full DOM and accessibility trees reside in CAS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BrowserSnapshotRef {
+    pub snapshot_id: ContentDigest,
+    pub delta_from: Option<ContentDigest>,
+    pub element_refs_digest: ContentDigest,
+    /// Defaults to 1500 tokens to avoid inline ~14K dumps.
+    pub inline_token_cap: u32,
+}
+
+impl BrowserSnapshotRef {
+    pub const DEFAULT_INLINE_TOKEN_CAP: u32 = 1500;
+}
+
+/// Four-mode scoping rule for AGENTS.md and .srx/rules/*.md (U-02).
+/// Loaded from committed HEAD (ConfigLayer::TrustedRepoHead) as TrustRank::RepoUnverified.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RuleApplyMode {
+    AlwaysApply,
+    GlobMatch { globs: Vec<String> },
+    Relevance,
+    Manual,
+}
+
+/// Per-mode and per-session MCP server allowlist (U-05).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpScopePolicy {
+    pub session_id: SessionId,
+    pub mode: String,
+    pub allowed_servers: Vec<String>,
+    pub config_layer: ConfigLayer,
+}
+
+/// Deterministic invariant snapshot captured before compaction (U-06).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreCompressSnapshot {
+    pub session_id: SessionId,
+    pub snapshot_digest: ContentDigest,
+    pub invariants: Vec<String>,
+    pub open_task_ids: Vec<String>,
+    pub captured_ns: i64,
+}
+
+/// Provider-ceiling guard and anti-spiral breaker for compaction (U-06).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompactionGuard {
+    pub provider_context_limit: u32,
+    pub safety_margin_tokens: u32,
+    pub trigger_tokens: u32,
+    pub max_compactions_per_turn: u8,
+    pub turn_compaction_count: u8,
+}
+
+/// Deterministic pre-compaction lifecycle hook (U-06).
+#[async_trait]
+pub trait PreCompressHook: Send + Sync + 'static {
+    async fn snapshot_before_compress(
+        &self,
+        session_id: SessionId,
+        guard: CompactionGuard,
+    ) -> Result<PreCompressSnapshot, AgentError>;
+}
+
 /// Lossless byte-span reader exposed natively to the agent loop.
 #[async_trait]
 pub trait CasStore: Send + Sync + 'static {
@@ -324,10 +399,30 @@ pub trait CasStore: Send + Sync + 'static {
     ) -> Result<Vec<u8>, AgentError>;
 }
 
-/// Isolation trait wrapping rmcp 3.15.x behind AgentPolicyGate.
+/// Isolation trait wrapping rmcp 3.15.x behind AgentPolicyGate (U-05).
 #[async_trait]
 pub trait McpBridge: Send + Sync + 'static {
     async fn list_tool_stubs(&self, server_id: &str) -> Result<Vec<ToolStub>, AgentError>;
+    async fn mcp_search(
+        &self,
+        scope: &McpScopePolicy,
+        query: &str,
+        limit: usize,
+        policy_applied: bool,
+    ) -> Result<Vec<ToolStub>, AgentError>;
+    async fn list_prompts(
+        &self,
+        scope: &McpScopePolicy,
+        server_id: &str,
+        policy_applied: bool,
+    ) -> Result<Vec<ToolStub>, AgentError>;
+    async fn read_resource(
+        &self,
+        scope: &McpScopePolicy,
+        server_id: &str,
+        uri: &str,
+        policy_applied: bool,
+    ) -> Result<ToolResult, AgentError>;
     async fn call_tool(
         &self,
         server_id: &str,
@@ -609,6 +704,23 @@ pub struct ProbeRecord {
     pub removed: bool,
 }
 
+/// Continuous profiler and flamegraph artifact stored in CAS (W-12).
+/// Supports latency spike, CPU throttle, memory leak, and blocking DB analysis.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfilerCapture {
+    pub capture_id: ContentDigest,
+    /// Fixed default format: "collapsed-stacks".
+    pub format: String,
+    pub duration_ms: u64,
+    pub top_frames: Vec<String>,
+    pub alloc_delta_bytes: i64,
+    pub captured_ns: i64,
+}
+
+impl ProfilerCapture {
+    pub const COLLAPSED_STACKS: &'static str = "collapsed-stacks";
+}
+
 /// DAP temporary log-probe controller with guaranteed cleanup.
 #[async_trait]
 pub trait DebugController: Send + Sync + 'static {
@@ -695,6 +807,30 @@ CREATE TABLE IF NOT EXISTS scip_edges (
     weight      REAL NOT NULL,
     PRIMARY KEY (from_symbol, to_symbol, edge_kind)
 ) STRICT;
+
+-- Opt-in read-only local transcript imports (W-14).
+-- Secrets scrub before insert; trust_rank equals TrustRank::ToolOutput (2).
+CREATE TABLE IF NOT EXISTS transcript_imports (
+    import_id     INTEGER PRIMARY KEY,
+    source_tool   TEXT NOT NULL CHECK (source_tool IN ('claude-code', 'codex', 'opencode', 'gemini-cli')),
+    session_key   TEXT NOT NULL,
+    turn_index    INTEGER NOT NULL CHECK (turn_index >= 0),
+    source_digest BLOB NOT NULL CHECK (length(source_digest) = 32),
+    trust_rank    INTEGER NOT NULL DEFAULT 2 CHECK (trust_rank = 2),
+    scrubbed      INTEGER NOT NULL DEFAULT 1 CHECK (scrubbed = 1),
+    body          TEXT NOT NULL,
+    imported_ns   INTEGER NOT NULL,
+    UNIQUE (source_tool, session_key, turn_index)
+) STRICT;
+
+CREATE VIRTUAL TABLE IF NOT EXISTS transcript_fts USING fts5(
+    source_tool,
+    session_key,
+    body,
+    content='transcript_imports',
+    content_rowid='import_id',
+    tokenize='porter unicode61'
+);
 ```
 
 Reciprocal Rank Fusion combines lexical rank `r_fts` and vector rank `r_vec` using constant `k = 60`:
@@ -755,7 +891,7 @@ CREATE TABLE IF NOT EXISTS debug_probes (
 | Channel | Protocol / Framing | Key Fields / Methods | Policy Rule |
 | :--- | :--- | :--- | :--- |
 | UI to `srx-agent` | `ACP v2` (JSON-RPC 2.0 over UDS or stdio) | `initialize`, `session/new`, `session/prompt`, `session/update`, `session/tree`, `session/fork`, `session/btw` | Approval prompts pass through `srxd` kernel check |
-| `srx-agent` to tools | `MCP` via `rmcp 3.15.x` (`stdio` or Streamable HTTP) | `tools/list` (stub mode), `tools/call` | Exactly one `AgentPolicyGate` hop; tag `srx.policy_applied=true` |
+| `srx-agent` to tools | `MCP` via `rmcp 3.15.x` (`stdio` or Streamable HTTP) | `tools/list` (stub mode), `mcp_search`, `prompts/list`, `resources/read`, `tools/call` | `McpScopePolicy` allowlist + one `AgentPolicyGate` hop; tag `srx.policy_applied=true` |
 | `srx-agent` to `srx-llm` | `srx-proto` framed `postcard` over UDS | `session`, `prefix_hash`, `intent`, `cacheRetention: "none" \| "default"` | Transient compaction and `/btw` send `cacheRetention: "none"` |
 | `srx-agent` to `srx-wasm` | `srx-proto` framed `postcard` over UDS | `PtcInvoke`, `PtcCheckpoint` (`toBytes`) | Disposable `psychoscript` worker; checkpoints stored in `srx-kernel.db` |
 | `srx-llm` to proxy | HTTP/2 or WebSocket via `rustls` (`.no_auth()`) | `x-srx-account-handle`, `x-srx-prefix-hash`, `Retry-After`, `x-ratelimit-reset-*` | Host proxy injects bearer token only for pinned `(scheme, host, path_prefix)` |
@@ -786,6 +922,8 @@ base_change_id = "00000000000000000000000000000000"
 prompt_mode = "minimal"          # minimal (<1k tokens) | full
 skill_stub_tokens = 100          # cap per startup SKILL.md stub
 compaction_lead_tokens = 60000   # background cacheRetention = "none" trigger
+compaction_max_per_turn = 2      # anti-spiral breaker cap (U-06)
+snapshot_inline_token_cap = 1500 # browser delta cap (W-07)
 cross_agent_discovery = true     # scans .srx, .claude, .codex, .cursor
 
 [llm]
@@ -843,6 +981,10 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 | `V-AGT-06` | `srx-agent` | Unit | Two calls with identical `instruction_blob` SHA-256 | Second turn sends digest reference only |
 | `V-AGT-07` | `srx-agent` | Integration | Live `steer` input during tool step | Turn halts at safe boundary and ingests steer message |
 | `V-AGT-08` | `srx-agent` | Policy test | `MCP` call via `srx-mcp` with `npx -y` | Blocked before process spawn |
+| `V-AGT-09` | `srx-agent` | Integration (`W-07`) | Two sequential `14K`-token browser snapshots | Full DOM stored in `CAS`; returned `BrowserSnapshotRef` diff stays under `1,500` tokens |
+| `V-AGT-10` | `srx-agent` | Security unit (`U-02`) | Frontend `GlobMatch` rule plus dirty working-tree rule edit | Backend edit skips frontend glob; dirty edit ignored; `HEAD` rule tagged `RepoUnverified` |
+| `V-AGT-11` | `srx-agent` | Policy test (`U-05`) | Out-of-scope server on `mcp_search`, `prompts/list`, `resources/read`, and `tools/call` | Allowlist blocks out-of-scope server; allowed calls cross `AgentPolicyGate` once |
+| `V-AGT-12` | `srx-agent` | Fault injection (`U-06`) | Context nears provider `HTTP 400` ceiling with repeated trigger | `PreCompress` snapshots invariants; guard clamps trigger; breaker stops compaction spiral |
 | `V-LLM-01` | `srx-llm` | `turmoil` simulation | 16 parallel workers hit HTTP `401` | Exactly 1 single-flight OAuth refresh executes |
 | `V-LLM-02` | `srx-llm` | `opencode-ai-replay` + `tear-pbt` | HTTP `429` with `Retry-After` and HTTP `529` | Account enters `Cooldown`; rotates with jitter |
 | `V-LLM-03` | `srx-llm` | Integration | HTTP `402` billing cap | Account enters `Quarantined` immediately; zero `429` retry loop |
@@ -855,7 +997,9 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 | `V-IDX-02` | `srx-index` | Fault injection | Bump `sqlite_vec_version` stamp and truncate file | Drops and rebuilds `srx-index.db` with zero `SIGBUS` |
 | `V-IDX-03` | `srx-index` | Stress test | Spawn LSPs above `lsp_max_rss_mb` | LRU idle server stops until total RSS falls below ceiling |
 | `V-IDX-04` | `srx-index` | Integration | Generate `Auto-Wiki` and `Codemap` | Writes to `refs/sharbh/docs/*` only; working tree stays clean |
+| `V-IDX-05` | `srx-index` | Security integration (`W-14`) | Opt-in import of 4 tool histories containing fake API token | Read-only source open; token scrubbed pre-index; rows tagged `TrustRank::ToolOutput` (`2`) |
 | `V-DRM-01` | `srx-dream` | Resource contention test | Trigger `Interactive` pressure mid-cycle | Pauses within `250 ms` without dropped UI frames |
 | `V-DRM-02` | `srx-dream` | Security negative test | Repo diff contains prompt-injection comment | Extracted `.srx/taste.md` rule tagged `RepoUnverified`; blocks escalation |
 | `V-DBG-01` | `srx-debug` | Crash recovery test | Kill `srx-debug` while 3 probes stay active | Restart reaper removes all 3 probes; promotion unblocks after clean check |
 | `V-DBG-02` | `srx-debug` | Promotion gate test | Attempt diff promotion with 1 active probe | Fails closed with `ActiveProbesRemain { count: 1 }` |
+| `V-DBG-03` | `srx-debug` | Integration (`W-12`) | Capture `collapsed-stacks` profile during injected latency spike | `ProfilerCapture` stored in `CAS` with non-empty `top_frames`, `alloc_delta_bytes`, and `captured_ns` |

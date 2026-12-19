@@ -121,8 +121,8 @@ flowchart LR
 
 Declared Technical Names exempt from the 3-word noun-cluster cap (`SessionManifest` stays reserved exclusively for `srx-pty` reconnect in `specs/proto.md` and `specs/pty.md`):
 
-* **VCS and collaboration TNs:** `ChangeId`, `Oid`, `RepoHashAlgo`, `SessionId`, `IdempotencyKey`, `ContentDigest`, `VerificationEnvelope`, `RepoFormat`, `HolisticCheckpoint`, `TasteDiffFeed`, `CrdtStore`, `CobStore`, `BlobSwarm`, `TransferManifest`, `MailboxEntry`, `RelayRoute`, `PeerIdentity`.
-* **Voice and protocol TNs:** `VoiceLease`, `VadFrame`, `TranscriptDraft`, `VoiceActionClass`, `Non-Reversible`, `Silero VAD`, `Parakeet INT8`, `Kokoro-82M`, `Eg-walker`, `ESBT`, `BEP 52`, `BEP 27`, `BEP 14`, `BEP 5`, `SSHSIG`, `Resource Lease Broker`, `Egress Tier`.
+* **VCS and collaboration TNs:** `ChangeId`, `Oid`, `RepoHashAlgo`, `SessionId`, `IdempotencyKey`, `ContentDigest`, `VerificationEnvelope`, `RepoFormat`, `HolisticCheckpoint`, `TasteDiffFeed`, `WorktreeBootstrapSpec`, `CrdtStore`, `CobStore`, `BlobSwarm`, `TransferManifest`, `MailboxEntry`, `RelayRoute`, `PeerIdentity`, `ConflictPolicy`.
+* **Voice and protocol TNs:** `VoiceLease`, `VadFrame`, `TranscriptDraft`, `VoiceActionClass`, `VoiceVocab`, `Non-Reversible`, `Silero VAD`, `Parakeet INT8`, `Kokoro-82M`, `Eg-walker`, `ESBT`, `BEP 52`, `BEP 27`, `BEP 14`, `BEP 5`, `SSHSIG`, `Resource Lease Broker`, `Egress Tier`.
 
 ---
 
@@ -153,6 +153,31 @@ pub enum WorktreeStrategy {
     Ficlone,
     SparseCheckout,
     StandardWorktree,
+}
+
+/// Link mode for one `.worktreeinclude` entry (W-01).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BootstrapLinkKind {
+    Copy,
+    Symlink,
+}
+
+/// Single cache, template, or build-artifact entry in `.worktreeinclude` (W-01).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BootstrapEntry {
+    pub relative_path: String,
+    pub link_kind: BootstrapLinkKind,
+    pub sandbox_template: bool,
+}
+
+/// Declarative worktree bootstrap manifest read from committed Git HEAD (W-01).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeBootstrapSpec {
+    pub head_oid: Oid,
+    pub manifest_path: String, // Always ".worktreeinclude"
+    pub entries: Vec<BootstrapEntry>,
 }
 
 /// Line-level AI provenance record for a source range.
@@ -270,6 +295,13 @@ pub trait TasteDiffFeed: Send + Sync {
     fn read_since(&self, cursor: u64, limit: usize) -> Result<Vec<TasteDiffEvent>, VcsError>;
 }
 
+/// Atomic `.worktreeinclude` runner executed inside `worktree add` (W-01).
+pub trait WorktreeBootstrapRunner: Send + Sync {
+    fn read_from_head(&self, head_oid: &Oid) -> Result<Option<WorktreeBootstrapSpec>, VcsError>;
+    fn validate_spec(&self, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError>;
+    fn apply_atomic(&self, worktree: &Path, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VcsError {
     HashAlgoMismatch { expected: RepoHashAlgo, found: RepoHashAlgo },
@@ -278,6 +310,8 @@ pub enum VcsError {
     BinaryMissing { name: String },
     RefCasConflict { ref_name: String },
     CowFallbackExhausted { reason: String },
+    BootstrapPathRejected { path: String, reason: String },
+    BootstrapSecretRejected { path: String },
     SubprocessFailed { exit_code: i32, stderr_tail: String },
     Io(String),
 }
@@ -287,7 +321,8 @@ pub enum VcsError {
 
 ```rust
 use serde::{Deserialize, Serialize};
-use srx_proto::{ChangeId, ContentDigest, SessionId, VerificationEnvelope};
+use srx_proto::Oid;
+use srx_proto::{ChangeId, ContentDigest, IdempotencyKey, SessionId, VerificationEnvelope};
 use std::path::Path;
 
 /// Opaque Ed25519 peer identity mapped to Cedar Srx::Peer entities.
@@ -445,6 +480,36 @@ pub trait AvRoomTransport: Send + Sync {
     fn leave_room(&self, room_id: &str) -> Result<(), CollabError>;
 }
 
+/// Deterministic conflict rule applied before any LLM escalation (W-13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConflictPolicy {
+    Ours,
+    Theirs,
+    BranchIsolate,
+    PromptHuman,
+}
+
+/// Outbound mutation kind queued in `sync_queue` inside `srx-kernel.db` (W-13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OfflineMutationKind {
+    Issue,
+    Doc,
+    PullRequest,
+}
+
+/// Airplane-mode replay contract over `sync_queue` in `srx-kernel.db` (W-13).
+pub trait OfflineSyncReplay: Send + Sync {
+    fn enqueue_mutation(
+        &self,
+        kind: OfflineMutationKind,
+        idempotency_key: &IdempotencyKey,
+        payload_digest: &ContentDigest,
+        policy: ConflictPolicy,
+    ) -> Result<(), CollabError>;
+    fn replay_pending(&self, tier: EgressTier) -> Result<u64, CollabError>;
+    fn resolve_conflict(&self, op_id: &[u8; 32], policy: ConflictPolicy) -> Result<(), CollabError>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CollabError {
     PointerTooLarge { bytes: usize, max_bytes: usize },
@@ -465,6 +530,7 @@ pub enum CollabError {
 
 ```rust
 use serde::{Deserialize, Serialize};
+use srx_proto::Oid;
 
 /// Sample rate and exact 32 ms frame geometry required by Silero VAD.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -555,8 +621,19 @@ pub trait VadEngine: Send {
 /// On-demand local speech-to-text engine backed by Parakeet INT8.
 pub trait SttEngine: Send {
     fn load_with_lease(&mut self, lease: &VoiceLease) -> Result<(), VoiceError>;
+    fn apply_vocab(&mut self, vocab: &VoiceVocab) -> Result<(), VoiceError>;
     fn transcribe_pcm(&mut self, pcm_16khz: &[f32], trigger: VoiceTriggerMode) -> Result<TranscriptDraft, VoiceError>;
     fn unload_within_ack(&mut self) -> Result<(), VoiceError>;
+}
+
+/// Repo-scoped jargon dictionary built locally from `srx-index` symbols (W-14).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceVocab {
+    pub repo_oid: Oid,
+    pub symbols: Vec<String>,
+    pub file_tags: Vec<String>,
+    pub updated_ns: i64, // UTC Unix nanoseconds
 }
 
 /// Local text-to-speech engine backed by Kokoro-82M without GPL espeak-ng.
@@ -612,6 +689,8 @@ AI Blame and taste-feed SQLite tables live inside `srx-kernel.db` (exclusive wri
 
 Shadow refs use `refs/sharbh/ghost/<change_id_hex>/<checkpoint_id>`.
 
+* **Worktree bootstrap (`W-01`):** `srx-vcs` reads `.worktreeinclude` (TOML or line list) from committed Git `HEAD` only. Untrusted worktree edits to `.worktreeinclude` do not execute. Entries list relative copy or symlink paths for caches, templates, and build artifacts. `validate_spec` rejects `..` path traversal, absolute paths, and raw secret files unless `sandbox_template` uses `srx-sandbox`. `apply_atomic` executes all entries inside one atomic `worktree add` transaction.
+
 ### 3.2 `srx-collab` Git Ref Namespace and `BEP 52` Pointer Rules
 
 | Namespace | Content Type | Serialization | Signature |
@@ -638,6 +717,7 @@ Rules for `BlobSwarm` discovery and `Egress Tier`:
 * **Zero public CT-log leaks:** Peer authentication uses raw Ed25519 NodeIDs and ephemeral self-signed TLS sessions. Devices never request public ACME certificates for base device hostnames.
 * **Outbound proxy support:** `srx-relay` client transport accepts `http://`, `https://`, and `socks5://` proxy schemes via `rustls` and Tokio streams.
 * **Offline mailbox retention:** Encrypted `MailboxEntry` blobs carry `mls_ciphertext`, `epoch`, `seq`, and `expires_ns` (UTC nanoseconds). Default TTL equals `14` days.
+* **Offline replay queue (`W-13`):** While offline, `srx-collab` writes outbound issue, doc, and PR mutations to `sync_queue` in `srx-kernel.db` (see [kernel.md](kernel.md)). On reconnect, `OfflineSyncReplay::replay_pending` resolves conflicts with `ConflictPolicy::{Ours, Theirs, BranchIsolate, PromptHuman}` before any LLM call.
 
 ### 3.4 `srx-voice` Audio, Model Pack, and Iconography Contracts
 
@@ -652,6 +732,7 @@ Rules for `BlobSwarm` discovery and `Egress Tier`:
 * **Live indicator tokens:** Per [ICONOGRAPHY.md](../design/ICONOGRAPHY.md), clients show `Voice Mic Live` (`mic`, `forged-rust`, `Microphone live`) and `Voice VAD Standby` (`mic-off`, `muted-ash`, `Voice standby`). Destructive voice confirmations show `Non-Reversible` (`flame`, `crimson-fury`, `Action irreversible`).
 * **G2P pre-phonemizer:** `normalize_code_text` splits `snake_case`, `camelCase`, and `PascalCase` identifiers, expands common flags and file extensions, and summarizes diff counts before permissive rule/dictionary G2P lookup.
 * **Metric convention:** Every voice benchmark logs both `RT = audio_ms / wall_ms` (higher is faster) and `RTF = wall_ms / audio_ms` (lower is faster).
+* **Repo-scoped voice dictionary (`W-14`):** `srx-voice` reads crate, package, and symbol names from local `srx-index` into `VoiceVocab`. It loads those terms into `Parakeet INT8` STT to raise identifier accuracy with zero cloud audio upload.
 
 ### 3.5 User Configuration Keys (`.srx/config.toml` and User Config)
 
@@ -705,6 +786,9 @@ ptt_key = "Space"
 16. **Memory ceiling and eviction:** If `srx-collab` exceeds `40 MB` idle RSS, it triggers `CrdtStore::compact` and emits a diagnostic counter. If `srx-voice` misses the `5 s` soft unload ack, the Resource Lease Broker terminates the worker and reloads `Silero VAD` only on next request.
 17. **TLS hygiene:** Workspace CI enforces `rustls 0.23.x` and blocks `openssl-sys` across `srx-vcs`, `srx-collab`, `srx-relay`, and `srx-voice`.
 18. **`/teleport` and `/handoff` expiry:** `TransferManifest` tokens expire in `60 s` by default and require valid `SSHSIG` verification before surface transfer starts. `SessionManifest` stays reserved exclusively for `srx-pty` reconnect.
+19. **Committed `.worktreeinclude` boundary (`W-01`):** `srx-vcs` reads `.worktreeinclude` from committed Git `HEAD` only. It rejects `..` traversal, absolute paths, and raw secret files without an `srx-sandbox` template.
+20. **Deterministic offline replay (`W-13`):** `srx-collab` queues outbound issue, doc, and PR mutations in `sync_queue` inside `srx-kernel.db`. On reconnect, it applies `ConflictPolicy` before any LLM call.
+21. **Zero cloud audio for voice jargon (`W-14`):** `srx-voice` builds `VoiceVocab` from local `srx-index` data only. Audio and vocabulary terms stay on the local host.
 
 ---
 
@@ -734,3 +818,6 @@ ptt_key = "Space"
 | `VOI-06` | `srx-voice` | `two-halves` fixture | Clean silence clip vs planted speech clip during TTS playback | Clean clip keeps playback running; planted speech emits cancel frame on onset |
 | `ALL-01` | All 3 crates | `bolero` / `Miri` | Fuzz frame decoder, bencode pointer parser, and PCM ring buffer | Zero panics, zero UB under `Miri` on `unsafe` leaves |
 | `ALL-02` | All 3 crates | License + STE-100 | Run `cargo-deny`, `cargo-about`, and `srx-lint` on spec and crates | Allowlisted licenses only; zero banned words or rule breaks |
+| `VCS-07` | `srx-vcs` | Security + atomic (`W-01`) | Parse `.worktreeinclude` from `HEAD` with `..`, absolute path, raw `.env`, and valid cache entries | Unsafe entries return `BootstrapPathRejected` or `BootstrapSecretRejected`; valid entries run in one atomic `worktree add` |
+| `COL-09` | `srx-collab` | Partition replay (`W-13`) | Queue issue, doc, and PR edits offline in `sync_queue`; reconnect with remote conflicts | Replay applies `Ours`, `Theirs`, `BranchIsolate`, or `PromptHuman` before any LLM call |
+| `VOI-07` | `srx-voice` | Accuracy + egress (`W-14`) | Build `VoiceVocab` from `srx-index` names and decode domain terms with `Parakeet INT8` | Local `repo_oid` and `updated_ns` populate; term accuracy improves; zero cloud audio upload |

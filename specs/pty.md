@@ -422,6 +422,98 @@ pub enum OracleError {
 }
 ```
 
+### 2.7 PTY UX, Instant Cancel, and Inline Image Contracts
+
+These additive contracts cover SSH pane splits (`W-14`), scrollback handoff (`W-14`), instant cancel and stdin prompt detection (`U-04`), and bounded inline images (`U-09`).
+
+```rust
+use srx_proto::{ByteOffset, ContentDigest, SeqId, SessionId, Sha384Digest};
+
+/// Hard deadline for instant cancel escalation in milliseconds (`U-04`).
+pub const CANCEL_BUDGET_MS: u64 = 200;
+
+/// Default inline image cache cap per workspace group (64 MiB, `U-09`).
+pub const DEFAULT_IMAGE_STORAGE_LIMIT_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Remote SSH context passed when a user splits a pane or opens a tab (`W-14`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SshSplitContext {
+    pub remote_host: String,
+    pub remote_port: u16,
+    pub remote_cwd: String,
+    pub ssh_domain_id: String,
+}
+
+/// Backing store for a read-only scrollback-to-editor handoff (`W-14`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ScrollbackBacking {
+    SealedCas { digest: Sha384Digest },
+    TempFd { mode_octal: u16 },
+}
+
+/// Read-only scrollback snapshot opened inside srx-editor (`W-14`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScrollbackEditorHandoff {
+    pub session_id: SessionId,
+    pub snapshot_seq_id: SeqId,
+    pub start_offset: ByteOffset,
+    pub end_offset: ByteOffset,
+    pub content_digest: ContentDigest,
+    pub backing: ScrollbackBacking,
+    pub read_only: bool,
+    pub pin_live_viewport: bool,
+}
+
+/// Source signal for interactive stdin prompt detection (`U-04`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StdinWaitSource {
+    Osc7501WaitingInput,
+    PtyWaitChannel,
+}
+
+/// Structured card payload for a stalled interactive stdin prompt (`U-04`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StdinWaitPrompt {
+    pub session_id: SessionId,
+    pub seq_id: SeqId,
+    pub detected_ns: i64,
+    pub source: StdinWaitSource,
+    pub prompt_excerpt: String,
+    pub suggested_choices: Vec<String>,
+}
+
+/// Inline terminal image protocol negotiated by VtBackend (`U-09`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InlineImageProtocol {
+    KittyGraphics,
+    Iterm2Osc1337,
+}
+
+/// Per-workspace-group LRU image cache policy (`U-09`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageStorageConfig {
+    pub image_storage_limit_bytes: u64,
+    pub allow_osc1337_fallback: bool,
+    pub evict_lru: bool,
+}
+```
+
+Normative rules for Section 2.7:
+
+* **SSH split reuse (`W-14`):** When a pane split or tab open runs inside an active SSH session, `srx-pty` reads `SshSplitContext`. It opens a multiplexed channel to `remote_host:remote_port` at `remote_cwd` inside `ssh_domain_id`. It does not spawn a local shell.
+* **Scrollback-to-editor pipe (`W-14`):** A one-key handoff writes the bounded scrollback snapshot to a sealed `CAS` object or a `0600` temp file descriptor. It opens the snapshot read-only in `srx-editor`. Non-blocking threaded search keeps the live terminal viewport pinned during output.
+* **Instant cancel (`U-04`):** On cancel, `srx-pty` enforces `CANCEL_BUDGET_MS` (`200 ms`). It sends `SIGINT` at `0 ms`, `SIGTERM` at `80 ms`, and `cgroup.kill` (or platform group kill) by `160 ms`. Zero orphan descendants remain after `200 ms`.
+* **Stdin wait prompt (`U-04`):** When `OSC 7501` reports `AgentState::WaitingInput` or the PTY wait-channel blocks on stdin, `srx-pty` emits `StdinWaitPrompt`. The UI displays a structured interactive card for `y/n` prompts so processes do not stall without notice.
+* **Inline image fallback (`U-09`):** `VtBackend` uses Kitty graphics as the primary inline image protocol and falls back to `OSC 1337` (iTerm2 inline images). `OSC 1337` image bytes route into the bounded image store, outside the `4,096`-byte `OSC` control parser cap.
+* **Bounded image storage (`U-09`):** Each workspace group enforces `image_storage_limit_bytes` (default `64 MiB`). The image store evicts least-recently-used entries when total bytes exceed the limit.
+
 ---
 
 ## 3. Wire, Storage, and Configuration Contracts
@@ -502,7 +594,9 @@ If the filesystem returns `ENOTSUP`, `EOPNOTSUPP`, `EINVAL`, or an inode mismatc
 | `OSC` payload hard cap | `4,096` bytes | Abort capture on overflow; discard to `BEL` or `ST`; count truncation. |
 | `AccessKit` snapshot rate | `10-15 Hz` | Double-buffer snapshots on `OSC 133` or `OSC 7501` boundaries; suppress spinners. |
 | `read_rows` response cap | `1 MiB` JSON | Bound payload inside the `8 MiB` transport frame limit. |
-| Child group grace timeout | `3,000 ms` | Send `SIGTERM` (or console break), wait `3,000 ms`, then force-kill group. |
+| Instant cancel budget (`U-04`) | `200 ms` | Escalate `SIGINT` -> `SIGTERM` -> `cgroup.kill` within `CANCEL_BUDGET_MS`; leave zero orphans. |
+| Child group grace timeout | `3,000 ms` | On normal `CMD_KILL_GROUP` teardown, send `SIGTERM`, wait `3,000 ms`, then force-kill group. |
+| Inline image limit (`U-09`) | `64 MiB` | Cap stored inline image bytes per workspace group via LRU eviction. |
 | Restart backoff ladder | `200 ms -> 2 s -> 10 s -> 30 s` | Quarantine unstable shim helper after `5` crashes in `60 s`. |
 
 Platform child supervision stops orphaned descendants without breaking live shim handover:
@@ -593,6 +687,11 @@ write_queue_bytes = 16777216   # 16 MiB max
 
 [supervision]
 group_grace_ms = 3000          # repo may lower; max 10000
+cancel_budget_ms = 200         # instant cancel hard cap (U-04); repo may lower
+
+[images]
+image_storage_limit_bytes = 67108864 # 64 MiB per workspace group; LRU eviction (U-09)
+allow_osc1337_fallback = true        # iTerm2 inline image fallback beside Kitty graphics
 ```
 
 ```toml
@@ -606,6 +705,18 @@ verify_read_only_tree = true
 default_suite_max_probes = 8
 mirror_batch_size = 32
 ```
+
+### 3.8 Cross-Shell Integration Compatibility Matrix (`W-14`)
+
+`srx-pty` applies bounded shell integration per interactive shell type. It checks for native `OSC 133`, nested multiplexers, and active prompt managers before it injects hooks.
+
+| Shell | `OSC 133` Strategy | Exit-Code Fidelity | Nested Mux Guard (`tmux` / `zellij`) | Prompt-Manager Guard (`Starship` / `Atuin`) |
+| :--- | :--- | :--- | :--- | :--- |
+| `zsh` | Inject `precmd` and `preexec` hooks once when absent. | Capture `$?` first in `precmd` before other hooks run. | Detect `TMUX` or `ZELLIJ`; suppress outer wrapper rewrite. | Append after `Starship` and `Atuin` init; preserve hook order. |
+| `bash` | Chain `DEBUG` trap and array-safe `PROMPT_COMMAND`. | Save `$?` as the first statement of `PROMPT_COMMAND` for exact fidelity. | Detect `TMUX` or `ZELLIJ`; skip duplicate trap wrapping. | Preserve `Starship` and `Atuin` `DEBUG` trap chains. |
+| `fish 4.0+` | Detect native `OSC 133` emission; skip duplicate injection. | Read `$status` directly from native `OSC 133` marks. | Detect `TMUX` or `ZELLIJ`; disable nested mark rewrite. | Leave `Starship` and `Atuin` event handlers intact. |
+| `nushell` | Detect native `shell_integration.osc133`; skip duplicate injection. | Emit `$env.LAST_EXIT_CODE` on `CommandFinished`. | Detect `TMUX` or `ZELLIJ`; pass marks through without double emission. | Respect `Starship` and `Atuin` prompt closures. |
+| `POSIX sh` | Apply minimal `PS1` mark guard only when interactive. | Preserve `$?` without subshell loss; omit exit code when unsafe. | Detect `TMUX` or `ZELLIJ`; skip injection inside nested mux. | Skip hook injection when `Starship` or `Atuin` owns `PS1`. |
 
 ---
 
@@ -643,6 +754,11 @@ mirror_batch_size = 32
 | `PTY-09` | `srx-pty` | Spawn double-forked grandchildren on Linux, macOS, and Windows ConPTY, then send `CMD_KILL_GROUP`. | Zero active descendants after `3,000 ms` grace (cgroup v2, `kqueue`, Job Object). | `VerifyLane::Lane1` |
 | `PTY-10` | `srx-pty` | Check both `alacritty_terminal` default and `--features ghostty-vt` builds via `VtBackend` suite. | Identical `VtSnapshot` and handover round-trip invariants; zero Zig in default build. | `VerifyLane::Lane2` |
 | `PTY-11` | `srx-pty` | Run `proptest` on `resize` interleaved with output and client attach. | Atomic post-resize checkpoint always precedes subsequent bytes; zero grid desync. | `VerifyLane::Lane1` |
+| `PTY-12` | `srx-pty` | Split pane and open tab inside active SSH session with `SshSplitContext` (`W-14`). | Multiplexed channel connects to same `remote_host`, `remote_port`, `remote_cwd`, and `ssh_domain_id`; zero local shell spawns. | `VerifyLane::Lane1` |
+| `PTY-13` | `srx-pty` | Trigger one-key scrollback-to-editor handoff during high-rate live output (`W-14`). | Writes sealed `CAS` object or `0600` temp FD; opens read-only in `srx-editor`; threaded search keeps viewport pinned. | `VerifyLane::Lane1` |
+| `PTY-14` | `srx-pty` | Test shell integration matrix for `zsh`, `bash`, `fish 4.0+`, `nushell`, and `POSIX sh` with `tmux`, `zellij`, `Starship`, and `Atuin` (`W-14`). | `fish 4.0+` skips duplicate `OSC 133`; Bash preserves exact exit code; nested mux and prompt-manager guards prevent conflicts. | `VerifyLane::Lane1` |
+| `PTY-15` | `srx-pty` | Trigger instant cancel on nested process tree and stall a `y/n` stdin prompt (`U-04`). | Escalates `SIGINT` -> `SIGTERM` -> `cgroup.kill` within `200 ms` with zero orphans; emits `StdinWaitPrompt` structured card. | `VerifyLane::Lane1` |
+| `PTY-16` | `srx-pty` | Stream Kitty graphics and `OSC 1337` images past `64 MiB` cap (`U-09`). | `OSC 1337` fallback renders outside `4,096`-byte control cap; LRU evicts oldest images at `image_storage_limit_bytes`. | `VerifyLane::Lane1` |
 | `ORC-01` | `srx-oracle` | Attempt to open `srx-oracle.db` and holdout fixtures from `srx-agent` namespace. | Kernel returns `EACCES` or `ENOENT`; zero bytes read. | `VerifyLane::Lane1` |
 | `ORC-02` | `srx-oracle` | Send `AuthorView` JSON with extra field `max_probes: 999`. | Rejected with `BarrierSchemaViolation` by `#[serde(deny_unknown_fields)]`. | `VerifyLane::Lane0` |
 | `ORC-03` | `srx-oracle` | Inspect serialized `AuditorView` output for holdout paths, expected strings, or logs. | Zero holdout fields exist in schema or wire payload. | `VerifyLane::Lane0` |

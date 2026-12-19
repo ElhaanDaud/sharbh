@@ -17,6 +17,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Added clean-room pure-Rust routed remote compute (`srx compute` and `srx-remote`) to `features/compute.md`, `features/defaults.md`, `features/workloads.md`, and `features/matrix.md` (`106` rows total).
 * Added nine normative Rust crate specifications and index in `specs/README.md` (`/egm-draft`), covering `proto`, `kernel`, `sandbox`, `pty`, `compute`, `agent`, `collab`, `surfaces`, and `verify`.
 * Added `features/wishlist.md` with `84` sourced 2025–2026 internet ADE feature demands (`18` net-new, `16` partial) and `12` rejected anti-features.
+* Folded all `14` wishlist gaps (`W-01`–`W-14`) and `12` upgrades (`U-01`–`U-12`) into `features/matrix.md` Section `1.19` and eight normative `specs/*.md` files.
 
 ### Changed
 

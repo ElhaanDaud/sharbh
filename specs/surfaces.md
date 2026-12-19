@@ -282,6 +282,15 @@ pub trait ModalEngine: Send + Sync {
     fn jump_labels(&self, count: usize) -> Vec<String>;
 }
 
+/// Arbitrates `Tab` when LSP completions and `Zeta2` predictions appear together (U-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabArbitrationPolicy {
+    #[default]
+    LspMenuFirst,
+    PredictionFirst,
+    DedicatedKey,
+}
+
 /// Optional MIT syntect fallback for files without Tree-sitter grammars.
 pub trait SyntaxFallback: Send + Sync {
     fn supports_extension(&self, ext: &str) -> bool;
@@ -294,6 +303,8 @@ pub trait SyntaxFallback: Send + Sync {
 Per [ADR-0001](../adr/ui.md), `srx-ui` caches unchanged regions and enforces automated render-count assertions on every major pane.
 
 ```rust
+use srx_icons::ColorToken;
+use srx_proto::ContentDigest;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -316,6 +327,8 @@ pub enum SurfaceError {
     BiometricDenied,
     #[error("TV kiosk role denies mutation")]
     TvKioskReadOnly,
+    #[error("mobile approval card lacks blast-radius context")]
+    BlastRadiusMissing,
     #[error("transport or platform error: {0}")]
     Platform(String),
 }
@@ -374,6 +387,79 @@ pub trait A11yAdapter: Send + Sync {
     fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock);
     fn flush_if_due(&mut self) -> bool;
     fn flush_focus_change(&mut self, node_id: u64);
+}
+
+/// Default undo toast lifetime after batch `Reject All` (U-01).
+pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
+
+/// Diff scope filter for review panes (U-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiffScopeMode {
+    #[default]
+    LastTurnOnly,
+    CumulativeUnreviewed,
+}
+
+/// Non-destructive undo toast emitted after batch `Reject All` (U-01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndoToast {
+    pub toast_id: [u8; 16],
+    pub ttl_ms: u64, // Default: DEFAULT_UNDO_TOAST_TTL_MS (10_000)
+    pub checkpoint_ref: ContentDigest,
+}
+
+/// Review pane controller managing turn scope and undo recovery (U-01).
+pub trait DiffReviewController: Send + Sync {
+    fn set_scope(&mut self, mode: DiffScopeMode);
+    fn reject_all(&mut self) -> Result<UndoToast, SurfaceError>;
+    fn restore_toast(&mut self, toast_id: [u8; 16]) -> Result<(), SurfaceError>;
+}
+
+/// Segment classes audited by `/context` (U-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContextSegmentKind {
+    SystemPrompt,
+    SkillStub,
+    Memory,
+    Rules,
+    DeferredMcpBlock,
+}
+
+/// Exact byte and token total for one `/context` segment (U-07).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextSegment {
+    pub kind: ContextSegmentKind,
+    pub label: String,
+    pub bytes: u64,
+    pub tokens: u64,
+}
+
+/// Live `/context` audit snapshot and throughput meter (U-07).
+/// Omits `Eq` because `tokens_per_sec` uses `f32`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextAuditSnapshot {
+    pub segments: Vec<ContextSegment>,
+    pub total_bytes: u64,
+    pub total_tokens: u64,
+    pub tokens_per_sec: f32,
+}
+
+/// High-contrast theme tokens for streaming inline Mermaid blocks (U-09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MermaidThemeTokens {
+    pub background: ColorToken,
+    pub foreground: ColorToken,
+    pub edge: ColorToken,
+    pub accent: ColorToken,
+    pub min_contrast_ratio_pct: u16, // Minimum 450 (4.5:1)
+}
+
+/// Bounded incremental layout cap for streaming Markdown and Mermaid (U-09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamLayoutBudget {
+    pub max_nodes_per_frame: u32,
+    pub max_frame_us: u32,
+    pub theme: MermaidThemeTokens,
 }
 ```
 
@@ -449,11 +535,57 @@ pub struct CssTokenUpdate {
     pub new_value: String,
 }
 
+/// Source-mapped console error returned by `DevToolsCapture` (W-08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsoleErrorRecord {
+    pub message: String,
+    pub source_file: Option<String>,
+    pub source_line: Option<u32>,
+    pub source_col: Option<u32>,
+    pub timestamp_ns: i64, // UTC Unix nanoseconds
+}
+
+/// Failed HTTP header metadata without raw response bodies (W-08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailedHeaderRecord {
+    pub url: String,
+    pub status_code: u16,
+    pub method: String,
+    pub headers: Vec<(String, String)>,
+}
+
+/// Targeted performance trace span captured on demand (W-08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PerfTraceSpan {
+    pub name: String,
+    pub duration_us: u64,
+    pub start_ns: i64, // UTC Unix nanoseconds
+}
+
+/// On-demand filtered DevTools capture payload for `srx-design` and `srx-debug` (W-08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevToolsCapture {
+    pub console_errors: Vec<ConsoleErrorRecord>,
+    pub failed_headers: Vec<FailedHeaderRecord>,
+    pub perf_spans: Vec<PerfTraceSpan>,
+    pub truncated: bool,
+}
+
+/// Request filter limiting `DevToolsCapture` size and categories (W-08).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DevToolsCaptureRequest {
+    pub include_console: bool,
+    pub include_failed_headers: bool,
+    pub include_perf_trace: bool,
+    pub max_items: u16,
+}
+
 pub trait DesignPreview: Send + Sync {
     fn navigate(&mut self, url: &str) -> Result<(), SurfaceError>;
     fn set_device(&mut self, preset: DevicePreset);
     fn pick_element_at(&self, x_px: u32, y_px: u32) -> Result<Option<DomNodeRef>, SurfaceError>;
     fn preview_token(&mut self, update: &CssTokenUpdate) -> Result<(), SurfaceError>;
+    fn capture_devtools(&self, req: DevToolsCaptureRequest) -> Result<DevToolsCapture, SurfaceError>;
     fn close(&mut self);
 }
 ```
@@ -508,6 +640,31 @@ impl SurfaceSelector {
         }
         SurfaceChoice::Gui
     }
+}
+
+/// Host metric series rendered by compact terminal and GUI sparklines (U-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceMetricKind {
+    CpuPct,
+    RamBytes,
+    GpuLoadPct,
+    VramBytes,
+    PowerMilliwatts, // Power draw in mW
+    DiskFreeBytes,
+}
+
+/// Bounded sparkline history pulled from `srx diag top` (U-10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceSparkline {
+    pub kind: ResourceMetricKind,
+    pub samples: Vec<u64>,
+    pub max_samples: usize,
+    pub source: &'static str, // Always "srx diag top"
+}
+
+/// Provider feeding `ResourceSparkline` widgets in `srx-ui` and `srx-tui` (U-10).
+pub trait SparklineProvider: Send + Sync {
+    fn snapshot(&self, kind: ResourceMetricKind, max_samples: usize) -> Result<ResourceSparkline, SurfaceError>;
 }
 ```
 
@@ -581,9 +738,21 @@ pub enum DpadDirection {
     Back,
 }
 
+/// Interactive prompt and blast-radius card required before mobile approval (U-11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MobileApprovalCard {
+    pub request_id: [u8; 16],
+    pub scope_summary: String,
+    pub impacted_files: u32,
+    pub impacted_symbols: u32,
+    pub prompt_options: Vec<String>,
+    pub risk_badge: String,
+}
+
 /// Shared Rust FFI facade exported as libsrx_mobile.a via pure extern "C" shims.
 pub trait MobileBridge: Send + Sync {
     fn pair_with_qr(&self, ticket: PairingTicket) -> Result<String, SurfaceError>;
+    fn present_approval_card(&self, card: &MobileApprovalCard) -> Result<(), SurfaceError>;
     fn submit_approval(&self, assertion: BiometricAssertion) -> Result<(), SurfaceError>;
     fn revoke_self(&self) -> Result<(), SurfaceError>;
     fn push_stylus_stroke(&self, stroke: StylusStroke) -> Result<(), SurfaceError>;
@@ -667,6 +836,7 @@ leader_hud_delay_ms = 250
 multi_cursor_limit = 1024
 syntect_fallback = false        # Opt-in MIT syntect DFA grammar fallback
 syntect_max_line_bytes = 4096
+tab_arbitration = "lsp-menu-first" # "lsp-menu-first" | "prediction-first" | "dedicated-key"
 
 [icons]
 mode = "auto"                   # values: auto, unicode, ascii, nerd-font
@@ -736,6 +906,16 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `SPC u` | UI / Mode | `SPC u m` cycle CUA/Vim/Helix, `SPC u t` dark/light |
 | `SPC a` | Agent | `SPC a a` approval queue, `SPC a c` live steering |
 
+### 3.8 Surface Diagnostics, Rendering, and Capture Contracts
+
+* **Turn-scoped diff and undo (`U-01`):** `DiffScopeMode` switches the review pane between `LastTurnOnly` and `CumulativeUnreviewed`. Batch `Reject All` records a checkpoint and shows an `UndoToast` for `10_000 ms`. Expired toasts clear stale review banners.
+* **`Tab` arbitration (`U-03`):** `TabArbitrationPolicy` resolves `Tab` collisions between LSP completion menus and `Zeta2` next-edit predictions.
+* **`/context` token audit (`U-07`):** The `/context` panel lists exact bytes and tokens for system prompt, `SKILL.md` stubs, memory, rules, and deferred MCP blocks. A live `tokens_per_sec` meter updates per streamed chunk.
+* **Streaming Mermaid layout (`U-09`):** Inline Markdown and Mermaid renderers apply bounded incremental layout per frame. High-contrast `MermaidThemeTokens` (`min_contrast_ratio_pct >= 450`) keep dark and light text readable without block overlap.
+* **Resource sparklines (`U-10`):** `ResourceSparkline` widgets in `srx-ui` and `srx-tui` pull bounded history from `srx diag top`. They plot CPU, RAM, GPU load, VRAM, power draw, and disk free space.
+* **Mobile approval parity (`U-11`):** `srx-mobile` and `srx-tablet` render `MobileApprovalCard` with `AskUserQuestion` options and blast-radius counts before any biometric approval.
+* **Filtered DevTools capture (`W-08`):** `DesignPreview::capture_devtools` returns source-mapped console errors, failed HTTP headers, and targeted perf spans for `srx-design` and `srx-debug`. It excludes raw response bodies and full-CDP dumps.
+
 ---
 
 ## 4. Security, Privacy, and Failure Invariants
@@ -758,6 +938,13 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `INV-SURF-14` | `srx-ui` enforces `<250 MB` base RSS and `srx-tui` enforces `<30 MB` RSS; `srx-ui` asserts render-count budgets per keystroke. | Memory leak or full-window repaint loop. | Fail `ADEMark` regression gate and emit pane damage trace. |
 | `INV-SURF-15` | Optional `syntect` fallback bounds line length (`syntect_max_line_bytes`, default `4096`) to prevent CPU stalls on minified files. | Single-line `10 MB` bundle hits syntax highlighter. | Skip DFA highlight for oversized line; render plain text. |
 | `INV-SURF-16` | `srx` CLI semantic bridge degrades when no `srx-ui` or `srx-index` process runs; blind-TLS relay carries ciphertext only. | Desktop client closed during CI script or relay compromised. | Fall back to local read-only disk inspection; relay never sees plaintext. |
+| `INV-SURF-17` | Batch `Reject All` creates a checkpoint and `10_000 ms` `UndoToast` (`U-01`); expiry clears stale review banners. | Missing checkpoint or stale review banner after undo TTL. | Block destructive batch reject without checkpoint; prune banner on expiry. |
+| `INV-SURF-18` | LSP completion menus and `Zeta2` next-edit predictions obey `TabArbitrationPolicy` (`U-03`). | Both completion engines consume one `Tab` keystroke. | Route `Tab` to one active owner per policy; reject double accept. |
+| `INV-SURF-19` | `/context` reports exact bytes, tokens, and `tokens_per_sec` for all five segment classes (`U-07`). | Missing deferred MCP block or stale byte/token total. | Flag incomplete segment rows before display. |
+| `INV-SURF-20` | Streaming Markdown and Mermaid enforce bounded layout and `min_contrast_ratio_pct >= 450` (`U-09`). | Overlapping streaming blocks or unreadable dark-mode text. | Cap nodes per frame; fall back to high-contrast theme tokens. |
+| `INV-SURF-21` | `ResourceSparkline` pulls bounded history from `srx diag top` with fixed `max_samples` (`U-10`). | Unbounded telemetry buffer inflates `srx-tui` or `srx-ui` RSS. | Drop oldest samples past `max_samples`. |
+| `INV-SURF-22` | Phone and tablet approvals require a valid `MobileApprovalCard` with scope, options, and blast-radius counts (`U-11`). | Empty `scope_summary` or empty `prompt_options`. | Reject approval with `SurfaceError::BlastRadiusMissing`. |
+| `INV-SURF-23` | `DevToolsCapture` returns console errors, failed headers, and targeted perf spans only (`W-08`). | Raw HTTP response body or full-CDP dump enters capture payload. | Strip forbidden body and CDP fields; mark `truncated = true`. |
 
 ### 4.1 Degraded-Mode State Transitions
 
@@ -793,3 +980,10 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-16` | `srx-icons` | Unit + CI | Enumerate every `GlyphSpec` in `IconRegistry`. | Every entry has valid `license_tag` (`ISC`/`MIT`), dark/light token, BMP Unicode, ASCII, and ASD-STE100 label. |
 | `VER-SURF-17` | All 10 crates | `cargo-deny` + schema | Verify `srx-proto` wire compatibility across native, `wasm32`, and pure `extern "C"` `libsrx_mobile.a`, plus license allowlist check. | Zero wire decode mismatches; `cargo-deny` passes with zero `MPL-2.0` crates (no `UniFFI` or `cbindgen`). |
 | `VER-SURF-18` | `srx`, `srx-ui` | Security fault | Supply repo `.srx/config.toml` that attempts `kiosk_read_only = false`, custom `allowed_hosts`, or `render_budget_rss_mb = 2048`. | Parser rejects all unsafe overrides; `srx doctor` reports exact policy violations. |
+| `VER-SURF-19` | `srx-ui` | Integration (`U-01`) | Run batch `Reject All` in `LastTurnOnly` and `CumulativeUnreviewed`; test undo inside `10_000 ms` and after TTL expiry. | Undo restores `checkpoint_ref` within TTL; expired toast leaves zero stale banners. |
+| `VER-SURF-20` | `srx-editor` | Unit (`U-03`) | Show LSP completion menu and `Zeta2` prediction together; press `Tab` under each `TabArbitrationPolicy`. | Exactly one target accepts per policy; zero dual-apply collisions. |
+| `VER-SURF-21` | `srx-ui`, `srx-tui` | Integration (`U-07`) | Open `/context` during live token stream with rules, memory, `SKILL.md` stubs, and deferred MCP blocks. | Exact bytes and tokens match fixture totals; `tokens_per_sec` updates live. |
+| `VER-SURF-22` | `srx-ui`, `srx-web` | Snapshot (`U-09`) | Stream partial Markdown and Mermaid diagrams in dark and light themes at 60 fps cap. | Zero overlapping blocks; contrast ratio stays `>= 4.5:1`; frame budget holds. |
+| `VER-SURF-23` | `srx-ui`, `srx-tui` | Unit + bench (`U-10`) | Feed CPU, RAM, GPU load, VRAM, power, and disk free history from `srx diag top` past `max_samples`. | Ring caps at `max_samples`; sparklines render within RSS budgets. |
+| `VER-SURF-24` | `srx-mobile`, `srx-tablet` | Security fault (`U-11`) | Submit approval without `MobileApprovalCard` scope or options, then submit complete card with biometric proof. | Incomplete card returns `BlastRadiusMissing`; valid card displays options and executes. |
+| `VER-SURF-25` | `srx-design` | Security + unit (`W-08`) | Trigger JS error, HTTP 500 with `1 MB` body, and perf trace; call `capture_devtools`. | Source-mapped error, failed headers, and spans return; zero raw body or full-CDP dump. |

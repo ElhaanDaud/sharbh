@@ -133,7 +133,7 @@ use uuid::Uuid;
 pub use srx_proto::{
     AutonomyMode, ByteOffset, ChangeId, CharOffset, ContentDigest, EgressTier,
     IdempotencyKey, Oid, RepoHashAlgo, SandboxTier, SessionId, SessionTierOverride,
-    Sha384Digest, Utf16UnitOffset,
+    Sha384Digest, TrustRank, Utf16UnitOffset,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -658,6 +658,31 @@ pub enum InboxDisposition {
     Expired,
 }
 
+/// Incident payload fields mapped from external OTLP or Sentry webhooks (`W-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IncidentAlert {
+    pub alert_source: String, // "otlp" | "sentry" | webhook source ID
+    pub trace_id: String,
+    pub span_id: String,
+    pub error_digest: ContentDigest,
+    pub release_sha: Oid,
+    pub trust_rank: TrustRank, // always TrustRank::UntrustedExternal
+}
+
+/// Authoritative signed operator approval receipt (`U-08`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalReceipt {
+    pub request_id: [u8; 16],
+    pub action_digest: ContentDigest,
+    pub operator_actor: String,
+    pub surface: String,
+    pub expires_ns: i64,
+    /// Raw 64-byte Ed25519 signature encoded via fixed-array serde codec.
+    pub signature: [u8; 64],
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InboxEvent {
@@ -668,6 +693,7 @@ pub struct InboxEvent {
     pub tainted_external: bool,
     pub payload_sha256: Sha256Digest,
     pub payload_ref: String, // content-addressed digest, never raw secret
+    pub incident_alert: Option<IncidentAlert>,
     pub expires_ns: i64,
     pub received_ns: i64,
 }
@@ -723,6 +749,33 @@ pub trait ConfigResolver: Send + Sync {
         repo_trusted: bool,
     ) -> Result<SecurityAxes, KernelError>;
     fn explain_defaults(&self) -> Vec<(String, String, ConfigLayer)>;
+}
+```
+
+### 2.10 Dynamic Per-Worktree Port Registry (`W-02`)
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortLease {
+    pub lease_id: LeaseId,
+    pub worktree_id: String,
+    pub port: u16,
+    pub env_var: String, // prefix "SRX_PORT_"
+    pub allocated_ns: i64,
+    pub released_ns: Option<i64>,
+}
+
+pub trait PortLeaseRegistry: Send + Sync {
+    fn allocate_port(
+        &self,
+        worktree_id: &str,
+        env_var: &str,
+        now_ns: i64,
+    ) -> Result<PortLease, KernelError>;
+    fn release_port(&self, lease_id: LeaseId, now_ns: i64) -> Result<(), KernelError>;
+    fn release_worktree(&self, worktree_id: &str, now_ns: i64) -> Result<u64, KernelError>;
+    fn list_active(&self, worktree_id: &str) -> Result<Vec<PortLease>, KernelError>;
 }
 ```
 
@@ -1006,6 +1059,38 @@ CREATE TABLE taste_diff_events (
     unified_hunk TEXT NOT NULL,
     decided_ns INTEGER NOT NULL
 ) STRICT;
+
+-- Dynamic per-worktree port registry (W-02).
+CREATE TABLE worktree_ports (
+    lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
+    worktree_id TEXT NOT NULL,
+    port INTEGER NOT NULL CHECK (port BETWEEN 1024 AND 65535),
+    env_var TEXT NOT NULL,
+    allocated_ns INTEGER NOT NULL,
+    released_ns INTEGER NULL
+) STRICT;
+
+CREATE UNIQUE INDEX uq_worktree_ports_active
+    ON worktree_ports (port)
+    WHERE released_ns IS NULL;
+
+CREATE UNIQUE INDEX uq_worktree_ports_worktree_env_active
+    ON worktree_ports (worktree_id, env_var)
+    WHERE released_ns IS NULL;
+
+-- Offline SQLite sync-later queue (W-13).
+CREATE TABLE sync_queue (
+    queue_id BLOB PRIMARY KEY CHECK (length(queue_id) = 16),
+    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    target_kind TEXT NOT NULL,
+    payload_digest BLOB NOT NULL CHECK (length(payload_digest) = 32),
+    conflict_policy TEXT NOT NULL CHECK (conflict_policy IN ('Ours','Theirs','BranchIsolate','PromptHuman')),
+    state TEXT NOT NULL CHECK (state IN ('Pending','Synced','Conflict','Quarantined')),
+    created_ns INTEGER NOT NULL,
+    synced_ns INTEGER NULL
+) STRICT;
+
+CREATE INDEX idx_sync_queue_state ON sync_queue (state, created_ns);
 ```
 
 #### 3.2.2 `srx-audit.db` (Append-Only Hash Chain)
@@ -1331,6 +1416,9 @@ flowchart TD
 * Mark every external payload with `tainted_external = 1`. Tainted inbox events cannot promote tasks that widen egress without explicit human approval.
 * Bound the queue to `1024` queued events and `24 h` default TTL. Drop expired events with an `AuditCategory::InboxEvent` row.
 * Deduplicate retries by `idempotency_key` before policy evaluation.
+* Map webhook `IncidentAlert` payloads (`W-11`) to `TrustRank::UntrustedExternal` and set `tainted_external = 1`.
+* Store `alert_source`, `trace_id`, `span_id`, `error_digest`, and `release_sha` on each `IncidentAlert`.
+* Allow `IncidentAlert` events to create `Cedar`-gated draft fix tasks only; never auto-merge changes.
 
 ### 3.8 Fail-Closed Sensible-Defaults Configuration Resolver
 
@@ -1373,9 +1461,15 @@ On startup, `srxd` executes these steps in order:
 4. Check `PRAGMA user_version`. Apply monotonic migrations inside one transaction per version bump. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
-7. Reclaim expired `task_leases` and donated `resource_grants`.
+7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
 8. Drain unmirrored `audit_outbox` rows into `srx-audit.db`.
 9. Bind `client.sock`, `worker.sock`, and `admin.sock` and begin event loop.
+
+### 3.11 Port Lease Registry (`W-02`) and Offline Sync Queue (`W-13`)
+
+`PortLeaseRegistry` allocates deterministic non-colliding ports in `1024..=65535` for `SRX_PORT_*` environment variables. Partial unique index `uq_worktree_ports_active` allows at most one active lease per port. `srxd` releases active port leases on worktree removal, worker crash, or startup reclaim.
+
+`sync_queue` persists deferred remote mutations inside `srx-kernel.db` while offline. On reconnect, `srxd` replays `Pending` rows in `(created_ns, queue_id)` order. Replay deduplicates each row by `idempotency_key` and verifies `payload_digest`. Each row moves to `Synced`, `Conflict`, or `Quarantined` per `conflict_policy`. `srxd` never drops conflicted or quarantined rows without operator action.
 
 ---
 
@@ -1399,6 +1493,7 @@ On startup, `srxd` executes these steps in order:
 * **`K-INV-14` (Taint non-amplification):** Tainted external `InboxEvent` payloads cannot escalate `EgressTier` or bypass `Cedar` `@advice("require_approval")` gates.
 * **`K-INV-15` (Compile-time isolation):** Zero Kubernetes, LLM, UI, or `openssl-sys` crates exist in the `cargo tree` graphs of `srxd`, `srx-kernel`, or `srx-store`.
 * **`K-INV-16` (Lossy telemetry backpressure):** Telemetry emission never blocks kernel transactions or fills heap memory. Dropped spans increment `dropped_spans_total` and keep `srxd` under `50 MB` RSS.
+* **`K-INV-17` (Authoritative approval receipt, `U-08`):** Once `srxd` verifies an operator Ed25519 `ApprovalReceipt`, backend classifiers MUST NOT override or re-block that exact `(request_id, action_digest)` before `expires_ns`. Expired, tampered, or mismatched receipts fail closed.
 
 ### 4.2 Failure Mode Matrix
 
@@ -1440,6 +1535,10 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 | `K-INV-13` (fail-closed) | `Lane0` | Config test suite | Supply untrusted `.srx/config.toml` setting `Tier3WorktreeOnly`, custom URL, higher cap | All unsafe keys fail with `ConfigWeakenDenied` and log `ConfigDrift` |
 | `K-INV-14` (inbox gate) | `Lane1` | `Cedar` + `Z3` | Send tainted webhook against bare `permit` plus `@advice("require_approval")` | Disposition equals `AwaitingApproval`; egress escalation blocked |
 | `K-INV-16` (telemetry) | `Lane1` | Load test | Flood 1M span events while disk sink stalls | `dropped_spans_total` increments; `srxd` RSS stays `<50 MB` |
+| `K-INV-17` (`U-08` receipt) | `Lane0` | Ed25519 + policy test | Verify signed `ApprovalReceipt`; re-run classifier before and after `expires_ns` | Unchanged before `expires_ns`; tampered or expired receipt fails closed |
+| `W-02` (port leases) | `Lane0` | Unit + restart test | Race 16 allocations; remove worktree and simulate crash | Zero port collisions; `SRX_PORT_*` set; leases release on crash or removal |
+| `W-11` (incident alert) | `Lane1` | `Cedar` + inbox test | Send OTLP/Sentry webhook `IncidentAlert` against auto-merge request | Maps to `TrustRank::UntrustedExternal`; creates gated draft task; never auto-merges |
+| `W-13` (sync queue) | `Lane1` | Reconnect replay test | Queue offline mutations; duplicate `idempotency_key`; inject digest conflict | Deterministic replay order; deduplicates retries; applies `conflict_policy` without silent loss |
 | `adebench` memory recall | `Lane2` | External `adebench` | Run 55-point recall, update, temporal order, and abstention suite | Deterministic score regression gate passes in CI |
 
 ### 5.1 `/egm-draft` Exit Gate
@@ -1447,6 +1546,6 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 `specs/kernel.md` passes `/egm-draft` when cold Goldfish reviewers verify these four conditions:
 
 1. Every crate boundary, SQL column, partial index, trigger, and trait signature matches `design/sharbh.md` and `adr/`.
-2. All 16 invariants (`K-INV-01` through `K-INV-16`) have deterministic pass criteria and `two-halves` liveness fixtures.
+2. All 17 invariants (`K-INV-01` through `K-INV-17`) have deterministic pass criteria and `two-halves` liveness fixtures.
 3. Zero forbidden licenses, forbidden dependencies, or copied third-party code patterns appear.
 4. All prose passes ASD-STE100 Issue 9 checks (`srx-lint` once built) with zero broken links.

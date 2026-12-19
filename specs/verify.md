@@ -499,6 +499,117 @@ pub enum SupplyChainError {
 }
 ```
 
+### 2.4 Diff Scope, Assertion Balance, Mutation, and Migration Contracts
+
+These additive contracts cover task diff ceilings (`W-04`), assertion-balance checks (`W-05`), optional mutation tests (`W-06`), and migration safety (`W-10`).
+
+```rust
+use srx_proto::{
+    AssuranceRank, ChangeId, ContentDigest, Disposition, IdempotencyKey, Oid,
+    VerificationEnvelope, VerificationStatus, VerifyLane,
+};
+
+/// Hard diff-scope ceiling evaluated before PR draft (`W-04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffScopeCeiling {
+    pub max_files: u32,
+    pub max_changed_lines: u32,
+    pub forbidden_globs: Vec<String>,
+    pub protected_paths: Vec<String>,
+}
+
+/// Outcome of DiffScopeCeiling evaluation on one task diff (`W-04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffScopeVerdict {
+    pub status: VerificationStatus,
+    pub disposition: Disposition,
+    pub changed_files: u32,
+    pub changed_lines: u32,
+    pub matched_forbidden: Vec<String>,
+    pub matched_protected: Vec<String>,
+    pub evaluated_ns: i64,
+}
+
+/// AST assertion-balance gate backed by an ast-grep-core rule pack (`W-05`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssertionBalanceGate {
+    pub rule_pack_sha256: [u8; 32],
+    pub blocked_patterns: Vec<String>,
+    pub enforce_per_file_floor: bool,
+}
+
+/// Per-file assertion delta across base and candidate AST trees (`W-05`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileAssertionDelta {
+    pub rel_path: String,
+    pub before_assertions: u32,
+    pub after_assertions: u32,
+    pub blocked_hits: Vec<String>,
+}
+
+/// Summary of an optional mutation-testing pass in VerifyLane::Lane2 (`W-06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MutationReport {
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub total_mutants: u32,
+    pub killed_mutants: u32,
+    pub survived_mutants: u32,
+    pub survived_ids: Vec<String>,
+    pub assurance_rank: AssuranceRank,
+    pub recorded_ns: i64,
+}
+
+/// Optional mutation-testing hook executed in VerifyLane::Lane2 (`W-06`).
+pub trait MutationRunner: Send + Sync {
+    fn lane(&self) -> VerifyLane {
+        VerifyLane::Lane2
+    }
+
+    fn run_mutations(
+        &self,
+        req: &VerifyRequest,
+        target_paths: &[String],
+    ) -> Result<MutationReport, VerifyError>;
+}
+
+/// Expand-contract database migration check run before approval (`W-10`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationCheck {
+    pub idempotency_key: IdempotencyKey,
+    pub change_id: ChangeId,
+    pub base_digest: ContentDigest,
+    pub candidate_digest: ContentDigest,
+    pub migration_paths: Vec<String>,
+    pub allow_destructive_drop: bool,
+}
+
+/// Replay verdict from ephemeral DbBranchProvider clones (`W-10`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationCheckResult {
+    pub forward_ok: bool,
+    pub backward_compat_ok: bool,
+    pub destructive_drops_found: Vec<String>,
+    pub envelope: VerificationEnvelope,
+    pub disposition: Disposition,
+    pub checked_ns: i64,
+}
+```
+
+Normative rules for Section 2.4:
+
+* **Diff-scope ceiling (`W-04`):** `srx-verify` checks `DiffScopeCeiling` before PR draft creation. If `changed_files > max_files`, `changed_lines > max_changed_lines`, or a path matches `forbidden_globs` or `protected_paths`, return `VerificationStatus::Violated` and `Disposition::Block`.
+* **Assertion-balance gate (`W-05`):** `AssertionBalanceGate` runs an `ast-grep-core` rule pack inside `VerifyLane::Lane0`. It blocks `.skip`, `#[ignore]`, `xfail`, bare `except: pass`, widened timeouts, and `sys.exit(0)`. It also blocks any per-file net assertion drop so trivial tests in other files cannot hide deleted assertions. Violations emit `VerificationStatus::Violated` and `Disposition::Block`.
+* **Mutation-testing hook (`W-06`):** `MutationRunner` runs optional mutation tests in `VerifyLane::Lane2` against changed product code. It checks whether agent-written tests fail on planted faults. When one or more mutants survive, record `AssuranceRank::UnverifiedCandidate` and cap disposition at `Disposition::Hold`.
+* **Expand-contract migration check (`W-10`):** `MigrationCheck` executes forward and backward-compatible migration checks on ephemeral `DbBranchProvider` clones before approval. It blocks destructive unguarded schema drops with `VerificationStatus::Violated` and `Disposition::Block`.
+
 ---
 
 ## 3. Wire, Storage, and Configuration Contracts
@@ -703,6 +814,10 @@ Every invariant below is mandatory and fail-closed.
 * **`V-INV-14` (Offline Sigstore and Anti-TOCTOU):** In `Airgap-Local`, `sigstore` performs zero outbound HTTPS calls. Verified `.wasm` and `SKILL.md` artifacts execute from immutable CAS file descriptors only.
 * **`V-INV-15` (Byte-Exact DSSE and TrustRoot):** `DSSE` checks hash exact received bytes via pinned `/usr/bin/ssh-keygen -Y` with `shell=False` and scrubbed env. `TrustRoot` rejects version rollbacks, expired `eval_utc` windows, revoked keys, and Unicode-duplicate SoD signers.
 * **`V-INV-16` (Attribution Integrity):** `VerifyReport` records `FailureAttribution` separately from task difficulty. `srx-audit.db` triggers reject every `UPDATE` and `DELETE` on `verify_receipts`.
+* **`V-INV-17` (Diff-Scope Ceiling):** `DiffScopeCeiling` runs before PR draft creation. Breaches of `max_files`, `max_changed_lines`, `forbidden_globs`, or `protected_paths` emit `VerificationStatus::Violated` and `Disposition::Block`.
+* **`V-INV-18` (Assertion-Balance Anti-Cheat):** `AssertionBalanceGate` rejects `.skip`, `#[ignore]`, `xfail`, bare `except: pass`, widened timeouts, `sys.exit(0)`, and per-file net assertion drops inside `VerifyLane::Lane0`.
+* **`V-INV-19` (Mutation Survival Cap):** `MutationRunner` executes in `VerifyLane::Lane2` and records every mutant that survives as `AssuranceRank::UnverifiedCandidate`.
+* **`V-INV-20` (Expand-Contract Migration Safety):** `MigrationCheck` runs forward and backward-compatible checks on ephemeral `DbBranchProvider` clones and blocks destructive unguarded schema drops.
 
 ---
 
@@ -736,6 +851,10 @@ Every invariant below is mandatory and fail-closed.
 | `V-TEST-24` | `srx-audit.db` | Attempt `UPDATE` and `DELETE` on `verify_receipts` | SQLite triggers abort both statements; chain hash verifies under `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))` | `DeterministicProof` | `Lane1` |
 | `V-TEST-25` | `srx-verify` | Attempt to open `srx-oracle.db` from `srx-verify` sandbox | Fails with `EACCES` or `ENOENT` | `VerifiedExploit` | `Lane1` |
 | `V-TEST-26` | Benchmarks | Execute `ADEMark`, `ADE-bench`, and `adebench` CI hooks | All three emit deterministic `Bucket D` `VerificationEnvelope` records | `ScopedExecutedClean` | `CI` |
+| `V-TEST-27` | `DiffScopeCeiling` | Exceed `max_files`, `max_changed_lines`, or touch `forbidden_globs` / `protected_paths` before PR draft (`W-04`) | Returns `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane0` |
+| `V-TEST-28` | `AssertionBalanceGate` | Inject `.skip`, `#[ignore]`, `xfail`, bare `except: pass`, widened timeout, `sys.exit(0)`, or delete 1 assertion in file A while adding 2 in file B (`W-05`) | `ast-grep-core` rule pack and per-file delta reject all cheats with `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane0` |
+| `V-TEST-29` | `MutationRunner` | Plant 1 fault in changed product code that agent tests miss (`W-06`) | Reports `survived_mutants >= 1` and records `AssuranceRank::UnverifiedCandidate` | `UnverifiedCandidate` | `Lane2` |
+| `V-TEST-30` | `MigrationCheck` | Submit destructive unguarded `DROP TABLE` and backward-incompatible column rename (`W-10`) | Ephemeral `DbBranchProvider` clone replay fails with `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane1` |
 
 ### 5.1 Exit Criteria
 
@@ -743,4 +862,4 @@ Every invariant below is mandatory and fail-closed.
 * `srx-lint` passes paired planted-positive and clean-twin fixtures for every ASD-STE100 rule with zero bundled ASD dictionary files.
 * All three supply-chain gates (`cargo-deny`, `cargo-about` + non-Cargo SBOM, external binary/weight manifest) pass on `main`.
 * `verify_receipts` hash chain passes integrity checks after fault-injection runs.
-* `V-TEST-01` through `V-TEST-26` pass with zero unattributed failures.
+* `V-TEST-01` through `V-TEST-30` pass with zero unattributed failures.

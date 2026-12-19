@@ -228,6 +228,8 @@ Developers explicitly ask ADE builders to stop shipping these patterns:
 
 ## 6. Discovered Gaps and Recommended Sharbh Upgrades
 
+All `14` gap items (`W-01`–`W-14`) and `12` upgrade items (`U-01`–`U-12`) are now folded into [matrix.md](./matrix.md) Section `1.19` and their target `specs/*.md` contracts.
+
 ### 6.1 `Net-New Gap` Items (18 Matrix Rows, 14 Design Items)
 
 | ID | Gap | Target Spec | Owner Crate | Clean-Room Pure-Rust Design |

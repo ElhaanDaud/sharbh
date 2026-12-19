@@ -208,6 +208,39 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | Cross-agent discovery + live CLI semantic bridge | `Native` (`TrustRank`) | `Partial` (`ACP`) | `Native` (`.cursor/`) | `Partial` | `None` | `Native` | `None` | `srx-agent`, `srx` ([spec](./frontier.md)) |
 | Sensible zero-config defaults and fail-closed precedence | `Native` (zero-config + `srx doctor`) | `Partial` | `Partial` | `Partial` | `None` (Full Access) | `Partial` | `Partial` | `srxd`, `srx` ([spec](./defaults.md)) |
 
+### 1.19 Internet Wishlist Additions (`W-01`–`W-14` and `U-01`–`U-12`)
+
+| Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `.worktreeinclude` + `.env` bootstrap (`W-01`) | `Native` (committed `HEAD`) | `None` | `Partial` | `None` | `Partial` | `Partial` | `None` | `srx-vcs` ([collab.md](../specs/collab.md)) |
+| Dynamic per-worktree port registry (`W-02`) | `Native` (`SRX_PORT_*`) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srx-kernel` ([kernel.md](../specs/kernel.md)) |
+| Ephemeral `<branch>.srx.localhost` proxy (`W-03`) | `Native` (loopback only) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([sandbox.md](../specs/sandbox.md)) |
+| Hard diff-scope ceiling per task (`W-04`) | `Native` (`Disposition::Block`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| AST assertion-balance anti-cheat (`W-05`) | `Native` (`ast-grep-core`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| Mutation-testing hook (`W-06`, `Lane2`) | `Native` (optional) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| Delta-only `CAS` browser snapshots (`W-07`) | `Native` (`<1.5K` tokens) | `None` | `Partial` | `None` | `None` | `Plugin` | `None` | `srx-agent` ([agent.md](../specs/agent.md)) |
+| Filtered console/network/perf capture (`W-08`) | `Native` (source-mapped) | `None` | `Partial` | `None` | `None` | `Plugin` | `None` | `srx-debug` ([surfaces.md](../specs/surfaces.md)) |
+| Read-only DB `information_schema` MCP (`W-09`) | `Native` (`RO` tx only) | `None` | `None` | `None` | `None` | `Plugin` | `None` | `srx-mcp` ([compute.md](../specs/compute.md)) |
+| Expand-contract DB migration checks (`W-10`) | `Native` (clone verified) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| OTLP/Sentry incident-to-PR inbox (`W-11`) | `Native` (`Cedar` gated) | `None` | `None` | `None` | `None` | `Plugin` | `None` | `srxd` ([kernel.md](../specs/kernel.md)) |
+| Continuous profiler / flamegraph tool (`W-12`) | `Native` (`CAS` stacks) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-debug` ([agent.md](../specs/agent.md)) |
+| Offline SQLite `sync_queue` replay (`W-13`) | `Native` (deterministic) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-kernel`, `srx-collab` ([collab.md](../specs/collab.md)) |
+| Cross-tool FTS5 transcript search (`W-14`) | `Native` (`RO`, scrubbed) | `None` | `None` | `None` | `None` | `Plugin` | `None` | `srx-index` ([agent.md](../specs/agent.md)) |
+| SSH `cwd` split, `$EDITOR` pipe, shell matrix (`W-14`) | `Native` (Nushell/Fish 4) | `None` | `None` | `None` | `None` | `None` | `Partial` | `srx-pty` ([pty.md](../specs/pty.md)) |
+| Repo-scoped voice jargon dictionary (`W-14`) | `Native` (`Parakeet` local) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-voice` ([collab.md](../specs/collab.md)) |
+| Turn-scoped diff + 10 s undo toast (`U-01`) | `Native` (`LastTurnOnly`) | `Partial` | `Partial` | `None` | `None` | `None` | `None` | `srx-ui` ([surfaces.md](../specs/surfaces.md)) |
+| Four-mode path-glob rules loader (`U-02`) | `Native` (`HEAD` trusted) | `Partial` | `Native` (`.mdc`) | `Partial` | `None` | `Partial` | `None` | `srx-agent` ([agent.md](../specs/agent.md)) |
+| LSP vs `Zeta2` `Tab` arbitration (`U-03`) | `Native` (configurable) | `Partial` | `Partial` | `None` | `None` | `None` | `None` | `srx-editor` ([surfaces.md](../specs/surfaces.md)) |
+| `<200 ms` cancel + stdin `y/n` detect (`U-04`) | `Native` (`OSC 7501`) | `None` | `None` | `Partial` | `None` | `Partial` | `None` | `srx-pty` ([pty.md](../specs/pty.md)) |
+| Lazy `mcp_search` + prompts/resources (`U-05`) | `Native` (per-mode filter) | `None` | `Partial` | `Partial` | `None` | `Partial` | `None` | `srx-agent` ([agent.md](../specs/agent.md)) |
+| `PreCompress` hook + `1M+` ceiling (`U-06`) | `Native` (anti-spiral) | `None` | `None` | `Partial` | `None` | `Partial` | `None` | `srx-agent` ([agent.md](../specs/agent.md)) |
+| Full `/context` audit + tok/s meter (`U-07`) | `Native` (per-layer bytes) | `None` | `Partial` | `Partial` | `None` | `Partial` | `None` | `srx-ui`, `srx-tui` ([surfaces.md](../specs/surfaces.md)) |
+| Signed remote approval sync (`U-08`) | `Native` (`ApprovalReceipt`) | `None` | `None` | `None` | `None` | `None` | `None` | `srxd` ([kernel.md](../specs/kernel.md)) |
+| `OSC 1337` cap + contrast Mermaid (`U-09`) | `Native` (`64 MiB` LRU) | `None` | `None` | `None` | `None` | `None` | `Partial` | `srx-pty`, `srx-ui` ([pty.md](../specs/pty.md)) |
+| GPU/VRAM/power/disk sparklines (`U-10`) | `Native` (`srx diag top`) | `None` | `None` | `None` | `None` | `None` | `Partial` | `srx-ui`, `srx-tui` ([surfaces.md](../specs/surfaces.md)) |
+| Mobile `AskUserQuestion` + blast radius (`U-11`) | `Native` (`MobileApprovalCard`) | `None` | `None` | `None` | `None` | `Partial` | `None` | `srx-mobile` ([surfaces.md](../specs/surfaces.md)) |
+| Sleep-safe `ssh-agent` + clean burst (`U-12`) | `Native` (WSL2 normalized) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-remote` ([compute.md](../specs/compute.md)) |
+
 ---
 
 ## 2. Token-Saving and Context-Optimization Comparison Matrix
