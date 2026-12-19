@@ -240,6 +240,12 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | GPU/VRAM/power/disk sparklines (`U-10`) | `Native` (`srx diag top`) | `None` | `None` | `None` | `None` | `None` | `Partial` | `srx-ui`, `srx-tui` ([surfaces.md](../specs/surfaces.md)) |
 | Mobile `AskUserQuestion` + blast radius (`U-11`) | `Native` (`MobileApprovalCard`) | `None` | `None` | `None` | `None` | `Partial` | `None` | `srx-mobile` ([surfaces.md](../specs/surfaces.md)) |
 | Sleep-safe `ssh-agent` + clean burst (`U-12`) | `Native` (WSL2 normalized) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-remote` ([compute.md](../specs/compute.md)) |
+| New-code quality gates + AI Code Assurance | `Native` (`ai_blame_spans` + `DSSE`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| Local `CodeGraph` MCP over `scip_edges` | `Native` (`<=1.5K` cap + `CAS`) | `None` | `Partial` | `None` | `None` | `None` | `None` | `srx-index` ([agent.md](../specs/agent.md)) |
+| 3-state `OSV`/`RustSec` reachability SCA | `Native` (`srx-advisory.db`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| Capability-starved package/build confinement | `Native` (`AgentPolicyGate`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([sandbox.md](../specs/sandbox.md)) |
+| Shared linear-time secret matcher + IaC rules | `Native` (zero raw leak) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([verify.md](../specs/verify.md)) |
+| Minimal `SARIF 2.1.0` + `IncidentAlert` links | `Native` (`UntrustedExternal`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify`, `srxd` ([verify.md](../specs/verify.md)) |
 
 ---
 

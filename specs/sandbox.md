@@ -731,6 +731,22 @@ forbid (
     !context.declassified
 };
 
+// Invariant 3b (AppSec / W-11): Block tainted ExecCommand, InstallPlugin, and protected WriteFile in all egress tiers.
+// Package install hooks, build.rs, and proc-macros run in OUT_DIR-only, zero-net, zero-secret sandboxes (--ignore-scripts / wheel-only).
+// Emit a 3-line PackageBlockReport footer on block; allow pinned build downloads solely via DeclassificationReceipt.
+forbid (
+    principal,
+    action in [
+        Srx::Action::"ExecCommand",
+        Srx::Action::"InstallPlugin"
+    ],
+    resource
+) when {
+    context.taintedByUntrustedRead &&
+    !context.humanApproved &&
+    !context.declassified
+};
+
 // Invariant 4: Forbid voice-only confirmation on destructive or tier-promoting actions.
 forbid (
     principal,

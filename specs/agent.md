@@ -625,6 +625,10 @@ pub trait SearchIndex: Send + Sync + 'static {
         min_score: f32,
     ) -> Result<Vec<SearchHit>, IndexError>;
     async fn build_codemap(&self, root_symbol: &str, depth: u8) -> Result<Vec<CodemapNode>, IndexError>;
+    /// Read-only `CodeGraph` query surface (`graph_status`, `graph_symbol`, `graph_neighbors`, `graph_path`, `graph_reachability`).
+    /// Registered lazily via `mcp_search` (`50–100`-token stub), capped at `<=1,500` inline tokens with `CAS` overflow.
+    /// Every response stamps `indexed_tree_oid` and `completeness` (`Complete | Partial | Stale`); never report unindexed symbols as unreachable (`V-IDX-06`).
+    async fn query_code_graph(&self, req: &CodeGraphRequest) -> Result<CodeGraphResponse, IndexError>;
     async fn verify_schema_stamp(&self) -> Result<bool, IndexError>;
     async fn rebuild_all(&self) -> Result<(), IndexError>;
 }

@@ -33,6 +33,9 @@ flowchart LR
 * **`Bucket D` / `Bucket N` split:** Keep deterministic spec checks (`Bucket D`) separate from noisy heuristic or LLM checks (`Bucket N`).
 * **Eight `VerificationEnvelope` statuses:** Return `Pass`, `Fail`, `Unknown`, `Timeout`, `ResourceExhausted`, `Cancelled`, `Skipped`, or `NotApplicable`. Never map `Unknown` or `Timeout` to `Pass`.
 * **Pure-Rust `srx-lint`:** Link `Apache-2.0` `harper-core` with user-supplied `.srx/ste-glossary.toml` to check ASD-STE100 Issue 9 rules across docs, CLI help, UI labels, and errors. Ship zero copyrighted ASD dictionary files.
+* **New-code quality gates and `AI Code Assurance`:** Scope blocking checks to active `ChangeId` hunks and `ai_blame_spans`. Keep legacy debt in an opt-in backlog.
+* **Three-state `OSV`/`RustSec` reachability:** Use signed offline `srx-advisory.db` packs. Return `Reachable`, `ProvenUnreachable`, or `DynamicUnknown` (`Hold`); never hide incomplete `SCIP` paths.
+* **Shared secret matcher and `SARIF 2.1.0`:** Reuse one linear-time regex/Aho-Corasick matcher with redaction across `srx-sandbox`, `srx-index`, and `srx-verify`. Keep `ast-grep-core` for `10–20` IaC rules and normalize external `SARIF 2.1.0` (`Wiz`, `SonarQube`, `Trivy`, `Opengrep`, `Gitleaks`, `Checkov`) as `UnverifiedCandidate`.
 * **Hash-chained `srx-audit.db`:** Protect audit rows, breaker states, mirrored oracle receipts, and `sigstore` attestations with `BEFORE UPDATE`/`BEFORE DELETE` triggers and `prev_row_hash` chains.
 
 ---

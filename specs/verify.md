@@ -730,7 +730,7 @@ Allow only these SPDX identifiers in `Cargo.lock`:
 * `CC0-1.0`
 * `Apache-2.0 WITH LLVM-exception`
 
-Explicitly ban: `GPL-*`, `LGPL-*`, `AGPL-*`, `MPL-*`, `EPL-*`, `BSD-4-Clause`, `SUL-1.0`, `FSL-*`, `BSL-*`, `ELv2`, `Commons Clause`, `BlueOak-1.0.0`, and `openssl-sys`. Forbid `bolero-kani` in workspace feature checks. Forbid `z3-sys/gh-release` in offline build profiles.
+Explicitly ban: `GPL-*`, `LGPL-*`, `AGPL-*`, `MPL-*`, `EPL-*`, `BSD-4-Clause`, `SUL-1.0`, `FSL-*`, `BSL-*`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`, `BlueOak-1.0.0`, and `openssl-sys`. Forbid `bolero-kani` in workspace feature checks. Forbid `z3-sys/gh-release` in offline build profiles.
 
 Audit mixed-license crates per sub-crate: `sigstore-rs` carries `Apache-2.0`, `BSD-3-Clause` (`sigstore-sign`), and `MIT`.
 
@@ -855,6 +855,21 @@ Every invariant below is mandatory and fail-closed.
 | `V-TEST-28` | `AssertionBalanceGate` | Inject `.skip`, `#[ignore]`, `xfail`, bare `except: pass`, widened timeout, `sys.exit(0)`, or delete 1 assertion in file A while adding 2 in file B (`W-05`) | `ast-grep-core` rule pack and per-file delta reject all cheats with `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane0` |
 | `V-TEST-29` | `MutationRunner` | Plant 1 fault in changed product code that agent tests miss (`W-06`) | Reports `survived_mutants >= 1` and records `AssuranceRank::UnverifiedCandidate` | `UnverifiedCandidate` | `Lane2` |
 | `V-TEST-30` | `MigrationCheck` | Submit destructive unguarded `DROP TABLE` and backward-incompatible column rename (`W-10`) | Ephemeral `DbBranchProvider` clone replay fails with `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane1` |
+| `V-TEST-31` | Package confinement | Install typosquatted/unpinned package with `build.rs` egress and CDN `302` redirect | `AgentPolicyGate` blocks pre-install and build hop; `srx.policy_applied = true` logged; 3-line `PackageBlockReport` emitted | `DeterministicProof` | `Lane1` |
+| `V-TEST-32` | Package canary | Disable egress (`AirgapLocal`) and run offline loopback package canary | Detects bad twin and passes clean twin (`two-halves`) with zero network calls | `DeterministicProof` | `Lane1` |
+| `V-TEST-33` | `ScaReachabilityCheck` | Query missing `scip_edges`, evicted LSP, and macro/FFI call sites | Emits `DynamicUnknown` (`IncompleteCallGraph`), never `ProvenUnreachable` or `Verified` | `DeterministicProof` | `Lane1` |
+| `V-TEST-34` | `srx-advisory.db` | Bump `advisory_db_sha256` on same `tree_sha384`; exceed `max_staleness_ns` | Advisory cache misses and re-scans; stale DB emits `Unknown { StaleAdvisoryDb }` (`Hold`) | `DeterministicProof` | `Lane1` |
+| `V-TEST-35` | `NewCodeQualityGate` | Run `rustfmt` and rebase across `ai_blame_spans`; corrupt `base_oid` | AI-authored hunks keep assurance tags; missing `base_oid` fails closed with `Unknown` | `DeterministicProof` | `Lane1` |
+| `V-TEST-36` | `SuppressionEvent` | Seed expired waiver and agent-authored suppression | Expired waiver stops suppressing; `Cedar` denies agent self-suppression | `DeterministicProof` | `Lane1` |
+| `V-TEST-37` | `SARIF` + `W-11` | Feed oversized/malformed `SARIF`; send duplicate valid `SARIF` and `IncidentAlert` | Malformed rejected; `partialFingerprints` deduplicate; webhook stays `UntrustedExternal` | `DeterministicProof` | `Lane1` |
+| `V-TEST-38` | Shared secret matcher | Scan planted secret and ReDoS input in `srx-sandbox`, `srx-index`, and `srx-verify` | Match parity equals `100%`; raw secret text redacted (`K-INV-12`); ReDoS aborts in `Lane0` | `DeterministicProof` | `Lane0` |
+
+### 5.2 AppSec, Quality, and `SARIF 2.1.0` Contracts (`/egm-brainstorm`)
+
+* **Scope and compatibility:** Freeze `VerifyLane::{Lane0, Lane1, Lane2}` discriminants (`0, 1, 2`). Express `0-Sync` vs `0-Async` inside `RpcEnvelope.ext_bytes` TLV entries with a `CRITICAL` bit (`0x01`). Zero breaking DDL edits hit the `7` `srx-audit.db` tables; new receipts append to `audit_events.payload_jcs`.
+* **Advisory store:** Store `rustsec` (`default-features = false`, zero `git2`/`openssl-sys`) and minimal OSV 1.x `serde` records in separate read-only `srx-advisory.db` (mixed `CC0-1.0` + `CC-BY-4.0` attribution in `NOTICE`). Split static AST cache keys from advisory cache keys.
+* **`SARIF 2.1.0` subset:** Parse ~6 core fields (`ruleId`, `level`, `message.text`, `artifactLocation.uri`, `region`, `partialFingerprints`) with `O_NOFOLLOW` worktree checks and `FindingLocation::{ByteSpan, LineRange, FileOnly, ArtifactComponent}`. Cap unsigned external reports at `AssuranceRank::UnverifiedCandidate`.
+* **Suppressed debt and waivers:** Exempt `tests/fixtures/*/meta.toml` `positive.*` scopes from secret/IaC blocks. Treat repo `inSource` ignores (`// NOSONAR`, `# checkov:skip`, `.gitleaks.toml` `[allowlist]`) as `TrustRank::RepoUnverified`. Require human-signed, expiring `SuppressionEvent` rows. Warn on `SHA-1`-only commit allowlists inside `SHA-256` repos.
 
 ### 5.1 Exit Criteria
 
