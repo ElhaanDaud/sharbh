@@ -48,6 +48,6 @@ Agent Substrate is a CNCF Sandbox (`Apache-2.0`, Google / gVisor lineage) high-d
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16B, Section 18.1, Section 19)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16B, Section 18.1, Section 19)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

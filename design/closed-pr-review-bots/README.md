@@ -56,6 +56,6 @@ This group covers six proprietary PR review bots whose strongest technical ideas
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 6)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

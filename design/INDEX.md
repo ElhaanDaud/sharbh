@@ -4,8 +4,8 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 332 (10 manual source-level audits + 322 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 98 | `Foundation`: 55 | `Interop`: 136 | `Disqualified`: 43
+* **Total Tool Dossiers:** 345 (10 manual source-level audits + 335 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 107 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
 
 ---
 
@@ -13,10 +13,12 @@
 
 | Document | Role |
 | :--- | :--- |
-| [sharbh_modular_rust_ade.md](./sharbh_modular_rust_ade.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
-| [ade_landscape_matrix.md](./ade_landscape_matrix.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
+| [sharbh.md](./sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
+| [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
 | [adr/README.md](./adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
 | [ICONOGRAPHY.md](./ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
+| [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (11 subsystem feature specs + architecture map) |
+| [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (85 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
 | [../research/README.md](../research/README.md) | Curated arXiv Literature Index, BibTeX, Metadata, Mermaid Map, and 8 ASD-STE100 Topic Briefs |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |
 
@@ -238,6 +240,12 @@
 | TabbyML | [tabbyml](./tabbyml/README.md) | Core **Apache-2.0**; `ee/` **Proprietary** | **Supersede** |
 | Atuin Desktop | [atuin-desktop](./atuin-desktop/README.md) | **Apache-2.0** *(archived Sep 30, 2026)* | **Supersede** |
 | Caveman | [caveman](./caveman/README.md) | **`Apache-2.0`** *(from `v3.0.0`; prior `MIT`/`BSL` split)* | **Supersede** |
+| Headroom | [headroom](./headroom/README.md) | **`Apache-2.0`** | **Supersede** |
+| RTK (Rust Token Killer) | [rtk](./rtk/README.md) | **`Apache-2.0`** core (+ `RTK Pro`) | **Supersede** |
+| Context Mode | [context-mode](./context-mode/README.md) | **`ELv2`** *(clean-room only)* | **Supersede** |
+| LLMLingua / LLMLingua-2 | [llmlingua](./llmlingua/README.md) | **`MIT`** | **Supersede** |
+| Repomix | [repomix](./repomix/README.md) | **`MIT`** | **Supersede** |
+| Code2Prompt | [code2prompt](./code2prompt/README.md) | **`MIT`** | **Supersede** |
 | Taskmaster | [taskmaster](./taskmaster/README.md) | **Commons Clause** | **Disqualified** |
 | Claude Flow | [claude-flow](./claude-flow/README.md) | **MIT** | **Disqualified** |
 | MetaGPT / ChatDev | [metagpt-chatdev](./metagpt-chatdev/README.md) | **Apache-2.0** | **Disqualified** |
@@ -327,6 +335,9 @@
 | Promptfoo | [promptfoo](./promptfoo/README.md) | **MIT** *(OpenAI acq. Mar 2026)* | **Interop** |
 | OpenRouter | [openrouter](./openrouter/README.md) | **Proprietary** SaaS | **Interop** |
 | Portkey Gateway | [portkey-gateway](./portkey-gateway/README.md) | **MIT** core (+ commercial cloud plane) | **Interop** |
+| OpenCode Auth Rotation Plugins | [opencode-auth-plugins](./opencode-auth-plugins/README.md) | **`MIT`** *(core `v2.6.4` + plugins)* | **Supersede** |
+| Bifrost | [bifrost](./bifrost/README.md) | **`Apache-2.0`** | **Interop** |
+| CLIProxyAPI | [cliproxyapi](./cliproxyapi/README.md) | **`MIT`** *(provider ToS risk)* | **Disqualified** |
 | LiteLLM | [litellm](./litellm/README.md) | MIT core + proprietary `enterprise/` | **Disqualified** |
 | Braintrust | [braintrust](./braintrust/README.md) | **Proprietary** SaaS | **Disqualified** |
 | Smithery | [smithery](./smithery/README.md) | CLI **AGPL-3.0**; proxy shut down *(Arcade.dev acq. Aug 2026)* | **Disqualified** |
@@ -458,6 +469,10 @@
 | livekit-webrtc | [livekit-webrtc](./livekit-webrtc/README.md) | **Apache-2.0** | **Foundation** |
 | LiveKit SFU Server | [livekit-sfu-server](./livekit-sfu-server/README.md) | **Apache-2.0** | **Interop** |
 | loro / automerge / yrs | [loro-automerge-yrs](./loro-automerge-yrs/README.md) | `loro` **MIT OR Apache-2.0**; `automerge`/`yrs` **MIT** | **Foundation** |
+| Radicle (`radicle-cob`) | [radicle](./radicle/README.md) | **`MIT OR Apache-2.0`** | **Foundation** |
+| rqbit (`librqbit`) / mtorrent | [rqbit-mtorrent](./rqbit-mtorrent/README.md) | **`Apache-2.0`** | **Foundation** |
+| git-bug | [git-bug](./git-bug/README.md) | **`GPL-3.0`** *(clean-room only)* | **Supersede** |
+| git-appraise | [git-appraise](./git-appraise/README.md) | **`Apache-2.0`** | **Supersede** |
 | Git 3.0 CLI & Spec | [git-3-0](./git-3-0/README.md) | Spec public; `git` CLI **`GPL-2.0`** | **Interop** |
 | Jujutsu | [jujutsu](./jujutsu/README.md) | **Apache-2.0** (`jj-lib` `=0.48.x`, unstable API) | **Interop** |
 | Tree-sitter | [tree-sitter](./tree-sitter/README.md) | **MIT** (`0.25–0.27.x`; audit each C grammar license) | **Foundation** |

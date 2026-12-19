@@ -47,6 +47,6 @@ Sharbh links `harper-core` inside `ade-sf-worker` (Tier 0 check) and `ade-editor
 
 ## References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md)
+* [ADE Landscape Matrix](../landscape.md)
 * [ASD-STE100 Linters Dossier](../asd-ste100-linters/README.md)
 * [Design Directory Index](../INDEX.md)

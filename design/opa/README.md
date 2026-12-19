@@ -51,6 +51,6 @@ Open Policy Agent (**OPA**) is a CNCF Graduated (`Apache-2.0`) general-purpose p
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16B, Section 18.2)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16B, Section 18.2)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

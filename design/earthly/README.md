@@ -40,6 +40,6 @@ Earthly combined Dockerfile-style syntax with Makefile-style DAG targets (`Earth
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 12)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 12)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

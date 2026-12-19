@@ -55,5 +55,5 @@ Upgrade to `ropey 2.0.x` (or author `ade-rope`) after `2.0.0` exits beta, passes
 
 * [ADR Index](./README.md)
 * [RSCode Dossier](../rscode/README.md)
-* [ADE Landscape Matrix](../ade_landscape_matrix.md)
-* [Sharbh Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md)
+* [Sharbh Concept Brief](../sharbh.md)

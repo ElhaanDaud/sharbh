@@ -54,6 +54,6 @@
 
 * [OpenCode Core](../opencode/README.md)
 * [OpenCode Desktop](../opencode-desktop/README.md)
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 11, 16A, 18.2)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Sections 11, 16A, 18.2)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

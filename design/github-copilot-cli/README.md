@@ -37,7 +37,7 @@
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 4, 19)
+* [ADE Landscape Matrix](../landscape.md) (Sections 2, 4, 19)
 * [GitHub Agent HQ Dossier](../github-agent-hq/README.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

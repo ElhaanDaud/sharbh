@@ -53,7 +53,7 @@ Caveman cuts token use and response latency for coding agents such as Claude Cod
 
 ## References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md)
+* [ADE Landscape Matrix](../landscape.md)
 * [ADEMark Dossier](../ademark/README.md)
 * [ASD-STE100 Linters Dossier](../asd-ste100-linters/README.md)
 * [Design Directory Index](../INDEX.md)

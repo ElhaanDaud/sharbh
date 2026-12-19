@@ -51,7 +51,7 @@
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 18.1, 18.2, 19)
+* [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1, 18.2, 19)
 * [Claude Desktop / Cowork Dossier](../claude-desktop-cowork/README.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

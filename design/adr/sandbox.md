@@ -59,5 +59,5 @@ Remove `psychoscript` (or replace it with `ade-ptc-vm`) if it incurs an unpatche
 
 * [ADR Index](./README.md)
 * [`psychoscript` Dossier](../psychoscript/README.md)
-* [Security Research Brief](../../research/03-agent-security-sandboxing-and-prompt-injection.md)
-* [Sharbh Concept Brief](../sharbh_modular_rust_ade.md)
+* [Security Research Brief](../../research/security.md)
+* [Sharbh Concept Brief](../sharbh.md)

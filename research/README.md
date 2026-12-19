@@ -41,14 +41,14 @@ flowchart LR
 
 | File | Topic | Sharbh Components |
 | :--- | :--- | :--- |
-| [01-coding-agents-and-ades.md](./01-coding-agents-and-ades.md) | Coding Agents and ADE Benchmarks | `ade-agent-worker, ade-oracle, ADEMark` |
-| [02-multi-agent-orchestration-and-review.md](./02-multi-agent-orchestration-and-review.md) | Multi-Agent Orchestration and Review | `ade-kernel, Refinery, EGM` |
-| [03-agent-security-sandboxing-and-prompt-injection.md](./03-agent-security-sandboxing-and-prompt-injection.md) | Agent Security, Sandboxing, and Prompt Injection | `ade-sandbox, AgentPolicyGate, TrustRank` |
-| [04-formal-verification-rust-and-proof-assistants.md](./04-formal-verification-rust-and-proof-assistants.md) | Formal Verification, Rust, and Proof Assistants | `ade-sf-worker, Z3, Verus, Lean 4` |
-| [05-agent-memory-and-code-indexing.md](./05-agent-memory-and-code-indexing.md) | Agent Memory and Code Indexing | `ade-index-worker, ade-kernel.db, adebench` |
-| [06-constrained-decoding-and-local-llm-distillation.md](./06-constrained-decoding-and-local-llm-distillation.md) | Constrained Decoding and Local LLM Distillation | `ade-llm-worker, llguidance` |
-| [07-crdts-and-local-first-collaboration.md](./07-crdts-and-local-first-collaboration.md) | CRDTs and Local-First Collaboration | `ade-collab-worker, iroh, DeltaDB` |
-| [08-vulnerability-discovery-and-fuzzing.md](./08-vulnerability-discovery-and-fuzzing.md) | Vulnerability Discovery and Fuzzing | `ade-sf-worker, VVAH, Strix, cargo-fuzz` |
+| [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | `ade-agent-worker, ade-oracle, ADEMark` |
+| [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | `ade-kernel, Refinery, EGM` |
+| [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | `ade-sandbox, AgentPolicyGate, TrustRank` |
+| [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | `ade-sf-worker, Z3, Verus, Lean 4` |
+| [memory.md](./memory.md) | Agent Memory and Code Indexing | `ade-index-worker, ade-kernel.db, adebench` |
+| [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Distillation | `ade-llm-worker, llguidance` |
+| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | `ade-collab-worker, iroh, DeltaDB` |
+| [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | `ade-sf-worker, VVAH, Strix, cargo-fuzz` |
 | [papers.json](./papers.json) | Deduplicated verified JSON records (63 papers) | Machine-readable index |
 | [references.bib](./references.bib) | Valid BibTeX bibliography (63 entries) | Citation export |
 
@@ -123,6 +123,6 @@ flowchart LR
 ## Cross-References
 
 * [Root README](../README.md)
-* [Sharbh Concept Brief](../design/sharbh_modular_rust_ade.md)
-* [ADE Landscape Matrix](../design/ade_landscape_matrix.md)
+* [Sharbh Concept Brief](../design/sharbh.md)
+* [ADE Landscape Matrix](../design/landscape.md)
 * [Design Directory Index](../design/INDEX.md)

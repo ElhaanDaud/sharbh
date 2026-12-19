@@ -58,6 +58,8 @@
 ## Cross-References
 
 * [OpenCode Core](../opencode/README.md)
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 7, 18.1, 19)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [OpenCode Auth Rotation Plugins](../opencode-auth-plugins/README.md)
+* [Auth Rotation and Routing Feature Spec](../../features/auth.md)
+* [ADE Landscape Matrix](../landscape.md) (Sections 4, 7, 18.1, 19)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

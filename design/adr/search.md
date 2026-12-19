@@ -54,5 +54,5 @@ Re-open this decision for `ade-search-index` or an isolated `tantivy` worker if 
 
 * [ADR Index](./README.md)
 * [`adebench` Memory Dossier](../adebench-memory/README.md)
-* [Memory and Indexing Brief](../../research/05-agent-memory-and-code-indexing.md)
-* [ADE Landscape Matrix](../ade_landscape_matrix.md)
+* [Memory and Indexing Brief](../../research/memory.md)
+* [ADE Landscape Matrix](../landscape.md)

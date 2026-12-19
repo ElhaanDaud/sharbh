@@ -43,7 +43,7 @@
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 7, 18.1, 19)
+* [ADE Landscape Matrix](../landscape.md) (Sections 4, 7, 18.1, 19)
 * [Pi Dossier](../pi/README.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

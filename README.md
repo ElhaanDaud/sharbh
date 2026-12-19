@@ -1,9 +1,9 @@
 <div align="center">
 
-<img src="./design/assets/sharbh-hero.jpg" alt="Sharbh — Winged lion-headed Sharabheshwara wielding a Trishula with crescent moon and cobra under a cosmic mandala" width="100%" />
+<img src="./design/assets/hero.jpg" alt="Sharbh — Winged lion-headed Sharabheshwara wielding a Trishula with crescent moon and cobra under a cosmic mandala" width="100%" />
 
 <p>
-  <img src="./design/assets/sharbh-emblem.jpg" alt="Sharbh Sovereign Sharabheshwara Crest" width="120" />
+  <img src="./design/assets/icon.jpg" alt="Sharbh sculpted obsidian-titanium Trishula, crescent moon, and golden wing-blade app icon" width="112" />
 </p>
 
 <h1>SHARBH</h1>
@@ -15,12 +15,13 @@
   <img alt="License MIT OR Apache-2.0" src="https://img.shields.io/badge/License-MIT_OR_Apache--2.0-16A34A?style=flat-square" />
   <img alt="Phase Full Vision Induction" src="https://img.shields.io/badge/Phase-Full_Vision_Induction-2563EB?style=flat-square" />
   <img alt="Standard ASD-STE100 Issue 9" src="https://img.shields.io/badge/Docs-ASD--STE100_Issue_9-475569?style=flat-square" />
-  <img alt="332 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-332-D97706?style=flat-square" />
+  <img alt="345 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-345-D97706?style=flat-square" />
   <img alt="63 Verified arXiv Papers" src="https://img.shields.io/badge/arXiv-63_Verified_Papers-B91C1C?style=flat-square&logo=arxiv&logoColor=white" />
 </p>
 
 <p>
   <a href="#why-sharbh">Why Sharbh</a> ·
+  <a href="./features/matrix.md">Features</a> ·
   <a href="#system-architecture">Architecture</a> ·
   <a href="#resource-exit-budgets">Budgets</a> ·
   <a href="#control-plane-and-security">Security</a> ·
@@ -34,11 +35,11 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction:** This repository holds architecture specs, 332 tool dossiers, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
+> **Full Vision Induction:** This repository holds architecture specs, 345 tool dossiers, 11 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
 
-Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for macOS and Linux. Core crates use the `MIT OR Apache-2.0` license.
+Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI, Web, Mobile, and Tablet. Core crates use the `MIT OR Apache-2.0` license.
 
-Sharbh replaces competing ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools with clean-room pure-Rust code. Sharbh reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
+Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with Git refs, `loro` CRDTs, `iroh` QUIC, and `BEP 52` BitTorrent v2. It reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
 
 ---
 
@@ -132,7 +133,7 @@ A host-wide **Resource Lease Broker** tracks CPU RSS, GPU VRAM or unified memory
 ## Control Plane and Security
 
 <p align="center">
-  <img src="./design/assets/sharbh-containment.jpg" alt="Winged lion-headed Sharabheshwara restraining Narasimha under a cosmic mandala" width="100%" />
+  <img src="./design/assets/containment.jpg" alt="Winged lion-headed Sharabheshwara restraining Narasimha under a cosmic mandala" width="100%" />
 </p>
 
 Sharabha contained Narasimha through higher sovereign order. Sharbh contains autonomous agents through `Cedar`, OS isolation, `ade-oracle`, and five SQLite breakers.
@@ -157,14 +158,14 @@ Key storage and security invariants:
 
 ## 16-Track Verdict Ledger
 
-Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **332** cataloged dossiers:
+Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **345** cataloged dossiers:
 
 | Verdict | Count | Share | Role in Sharbh |
 | :--- | ---: | ---: | :--- |
-| **`Supersede`** | 98 | 29.5% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
-| **`Foundation`** | 55 | 16.6% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
-| **`Interop`** | 136 | 41.0% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
-| **`Disqualified`** | 43 | 13.0% | Do not bundle or link due to license, security, or archive status. |
+| **`Supersede`** | 107 | 31.0% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
+| **`Foundation`** | 57 | 16.5% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
+| **`Interop`** | 137 | 39.7% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
+| **`Disqualified`** | 44 | 12.8% | Do not bundle or link due to license, security, or archive status. |
 
 <details>
 <summary><b>Inspect the 6 Checked-Out Workspace Audits and Key Additions</b></summary>
@@ -176,7 +177,8 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **332** catalog
 * **`trinity` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`ForgeView`/`CrucibleView` barrier, EGM cold review, DSSE, `DEFERRED.md`, 5 SQLite circuit breakers).
 * **`yantra` (deleted `LICENSE`, `Supersede`):** Clean-room patterns only (transactional idempotency, `UNIQUE WHERE released_at IS NULL` leases, canonical completion, `PIPELINE_STAGE`).
 * **`anomalyco` (22 projects):** 5 `Foundation` (`rune`, `opencode-ai` with 38 providers, `psychoscript`, `models.dev`, `tear`), 7 `Supersede`, 9 `Interop`, 1 `Disqualified`.
-* **Orchestration and compression:** `omo` (`SUL-1.0`, `Supersede`), `senpi` (`MIT`, `Interop`), and `caveman` (`Apache-2.0` v3.0.0+, `Supersede` via native CAS compaction).
+* **Orchestration and compression:** `omo` (`SUL-1.0`, `Supersede`), `senpi` (`MIT`, `Interop`), `caveman`, `headroom`, `rtk`, `context-mode` (`ELv2`), `llmlingua`, `repomix`, and `code2prompt` (`Supersede`).
+* **Auth rotation and gateways:** OpenCode `v2.6.4` `sql.ts` plaintext-token audit and community plugins (`Supersede`), `bifrost` (`Apache-2.0`, `Interop`), and `cliproxyapi` (`Disqualified`, ToS risk).
 * **Benchmarks and STE-100:** `ADEMark`, `ADE-bench`, and `adebench` (`Interop` CI targets), plus `harper-core` (`Foundation`) and `asd-ste100-linters` (`Supersede`).
 
 </details>
@@ -187,9 +189,11 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **332** catalog
 
 | Artifact | Contents |
 | :--- | :--- |
-| [design/INDEX.md](./design/INDEX.md) | Master index of all 332 dossiers, 6 workspace audits, and 22 `anomalyco` projects. |
-| [design/sharbh_modular_rust_ade.md](./design/sharbh_modular_rust_ade.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
-| [design/ade_landscape_matrix.md](./design/ade_landscape_matrix.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
+| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (85 features), token-saving matrix, and auth-rotation matrix. |
+| [features/README.md](./features/README.md) | Eleven subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, and core planes). |
+| [design/INDEX.md](./design/INDEX.md) | Master index of all 345 dossiers, 6 workspace audits, and 22 `anomalyco` projects. |
+| [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
+| [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
 | [design/adr/README.md](./design/adr/README.md) | Seven accepted Architecture Decision Records locking foundation crates and exit triggers. |
 | [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs. |
 | [research/README.md](./research/README.md) | 63 verified arXiv papers (`papers.json`, `references.bib`, Mermaid map, and 8 topic briefs). |
@@ -208,7 +212,7 @@ Representative verified arXiv foundations (full list in [research/README.md](./r
 ## Standards and License Boundary
 
 * **ASD-STE100 Issue 9:** All Sharbh docs, ADRs, specs, `SKILL.md` files, CLI help text, UI labels, and errors follow Simplified Technical English. `ade-ste-lint` links `Apache-2.0` `harper-core` and reads `.ade/ste-glossary.toml`. Sharbh ships zero copyrighted ASD dictionary files.
-* **Standardized iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) defines Sharabheshwara brand art, [sharbh-mark.svg](./design/assets/sharbh-mark.svg), `Lucide` (`ISC`) UI icons, TUI fallbacks, and `AccessKit` labels.
+* **Standardized iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) defines Sharabheshwara brand art, [icon.jpg](./design/assets/icon.jpg), [mark.svg](./design/assets/mark.svg), [mono.svg](./design/assets/mono.svg), `Lucide` (`ISC`) UI icons, TUI fallbacks, and `AccessKit` labels.
 * **Mermaid diagrams only:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
 * **Clickable arXiv links:** Format every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/...`. Do not write plain IDs. Do not commit third-party PDFs.
 * **Cargo license allowlist:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception` (plus `CC-BY-4.0` for docs and external weights with attribution).
@@ -224,13 +228,13 @@ Every ADR wraps its crate behind a Sharbh trait. Each ADR records trade-offs, fi
 
 | # | ADR | Chosen Stack | Blocked Spec |
 | :--- | :--- | :--- | :--- |
-| 1 | [ADR-0001: GPU UI Framework](./design/adr/0001-gpu-ui-framework.md) | `gpui` (`Apache-2.0`) behind UDS RPC | Desktop client and `AccessKit` |
-| 2 | [ADR-0002: CRDT Engine](./design/adr/0002-crdt-engine.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `ade-collab-worker` |
-| 3 | [ADR-0003: Local Search Backend](./design/adr/0003-local-search-backend.md) | Bundled SQLite FTS5 (`ade-index.db`) | `ade-index-worker` |
-| 4 | [ADR-0004: Text Buffer Line](./design/adr/0004-text-buffer-line.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `ade-editor-core` |
-| 5 | [ADR-0005: VT Parser Backend](./design/adr/0005-vt-parser-backend.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `ade-pty-shim` `VtBackend` |
-| 6 | [ADR-0006: Agent Runtime and Transport](./design/adr/0006-agent-runtime-and-llm-transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `ade-llm-worker` and `ade-agent-worker` |
-| 7 | [ADR-0007: PTC and Extension Boundary](./design/adr/0007-ptc-and-extension-boundary.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `ade-wasm-worker` and PTC |
+| 1 | [ADR-0001: GPU UI Framework](./design/adr/ui.md) | `gpui` (`Apache-2.0`) behind UDS RPC | Desktop client and `AccessKit` |
+| 2 | [ADR-0002: CRDT Engine](./design/adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `ade-collab-worker` |
+| 3 | [ADR-0003: Local Search Backend](./design/adr/search.md) | Bundled SQLite FTS5 (`ade-index.db`) | `ade-index-worker` |
+| 4 | [ADR-0004: Text Buffer Line](./design/adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `ade-editor-core` |
+| 5 | [ADR-0005: VT Parser Backend](./design/adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `ade-pty-shim` `VtBackend` |
+| 6 | [ADR-0006: Agent Runtime and Transport](./design/adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `ade-llm-worker` and `ade-agent-worker` |
+| 7 | [ADR-0007: PTC and Extension Boundary](./design/adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `ade-wasm-worker` and PTC |
 
 ---
 

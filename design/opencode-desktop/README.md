@@ -58,6 +58,6 @@
 * [OpenCode Core](../opencode/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 3, 17.1)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Sections 3, 17.1)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

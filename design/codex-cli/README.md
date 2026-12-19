@@ -51,7 +51,7 @@
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 5, 18.1, 18.2, 19)
+* [ADE Landscape Matrix](../landscape.md) (Sections 4, 5, 18.1, 18.2, 19)
 * [OpenAI Codex App Dossier](../openai-codex-app/README.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -38,5 +38,5 @@ Sharbh pairs cached 3-tier verification lanes with `Z3`, `Miri`, `Verus`, `Lean 
 
 * [Research Index](./README.md)
 * [BibTeX Bibliography](./references.bib)
-* [Sharbh Concept Brief](../design/sharbh_modular_rust_ade.md)
-* [ADE Landscape Matrix](../design/ade_landscape_matrix.md)
+* [Sharbh Concept Brief](../design/sharbh.md)
+* [ADE Landscape Matrix](../design/landscape.md)

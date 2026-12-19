@@ -53,6 +53,6 @@ ADE-bench is an open-source analytics and data-engineering benchmark by dbt Labs
 
 ## References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md)
+* [ADE Landscape Matrix](../landscape.md)
 * [dbt OSS Dossier](../dbt-oss/README.md)
 * [Design Directory Index](../INDEX.md)

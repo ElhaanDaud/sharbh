@@ -62,6 +62,6 @@ ADEMark measures the runtime cost, responsiveness, and fault tolerance of Agenti
 
 ## References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md)
-* [Sharbh Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md)
+* [Sharbh Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

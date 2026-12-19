@@ -81,10 +81,10 @@
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 8B, 17.1)
+* [ADE Landscape Matrix](../landscape.md) (Sections 4, 8B, 17.1)
 * [OpenCode Desktop](../opencode-desktop/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
 * [OmO / Oh My OpenAgent](../omo/README.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

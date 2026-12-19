@@ -38,8 +38,8 @@
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 19)
+* [ADE Landscape Matrix](../landscape.md) (Sections 2, 19)
 * [Kodo Dossier](../kodo/README.md)
 * [OpenKodo Dossier](../openkodo/README.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

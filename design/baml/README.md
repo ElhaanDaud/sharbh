@@ -57,6 +57,6 @@ BAML (Boundary AI Markup Language) treats LLM calls as **statically-typed functi
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8D, Section 17.1, Section 17.2)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 8D, Section 17.1, Section 17.2)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
