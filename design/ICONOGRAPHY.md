@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh_modular_rust_ade.md) | [ADR Index](./adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh.md) | [ADR Index](./adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 
@@ -62,15 +62,17 @@ Store all official brand assets in `design/assets/`. Do not link external image 
 
 | Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
 | :--- | :--- | :--- | :--- |
-| `./assets/sharbh-hero.jpg` | JPEG, `16:9` | `README.md` hero banner and release headers. | Full container width (`100%`). Dark frame only. |
-| `./assets/sharbh-containment.jpg` | JPEG, `16:9` | Control-plane and security documentation banner. | Full container width (`100%`). Depicts Sharabheshwara and Narasimha. |
-| `./assets/sharbh-emblem.jpg` | JPEG, `1:1` | README crest avatar and social preview badge. | Render at `96–128 px` with `20%` obsidian margin. |
-| `./assets/sharbh-mark.svg` | SVG, `256×256` | App icon, favicon, window badge, and tray mark. | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
+| `./assets/hero.jpg` | JPEG, `16:9` | `README.md` hero banner and release headers. | Full container width (`100%`). Dark frame only. |
+| `./assets/containment.jpg` | JPEG, `16:9` | Control-plane and security documentation banner. | Full container width (`100%`). Depicts Sharabheshwara and Narasimha. |
+| `./assets/emblem.jpg` | JPEG, `1:1` | Detailed Sharabheshwara crest artwork and social cards. | Render at `96–160 px` with `20%` obsidian margin. |
+| `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
+| `./assets/mark.svg` | SVG, `256×256` | Minimalist geometric vector mark (Trishula, crescent, swept wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
+| `./assets/mono.svg` | SVG, `256×256` | Monochrome `currentColor` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
 
 ### Monochrome Tray Variant
 
-* Render `sharbh-mark.svg` in `currentColor` for the macOS menu bar and Linux system tray.
-* Keep at least `20%` empty clear space around the outer shield border.
+* Render `mono.svg` in `currentColor` for the macOS menu bar and Linux system tray.
+* Keep at least `20%` empty clear space around the outer silhouette.
 * Do not apply drop shadows, glow filters, or gradients below `24 px`.
 
 ---
@@ -116,7 +118,7 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 
 * Bind an ASD-STE100 `AccessKit` name and tooltip to every interactive or status icon.
 * Never encode status by color alone. Pair a unique silhouette, a color token, and a short text label.
-* Throttle `AccessKit` badge announcements to `10–15 Hz` per [ADR-0001](./adr/0001-gpu-ui-framework.md).
+* Throttle `AccessKit` badge announcements to `10–15 Hz` per [ADR-0001](./adr/ui.md).
 
 ---
 
