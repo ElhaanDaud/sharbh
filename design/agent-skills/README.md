@@ -41,7 +41,7 @@ This keeps idle prompt bloat bounded even when dozens of specialized skills are 
 * **Default procedural playbook format (`Foundation`) inside `srx-agent`:**
   * Loads YAML discovery stubs once at session boot into a bounded index; fetches `SKILL.md` body and `references/` lazily.
   * **CAS-pinned immutable execution (no TOCTOU):** On install/trust, Sharbh hashes the full skill directory into content-addressed storage (CAS), verifies optional **Sigstore** bundles pinning `(OIDC issuer, subject, repo)`, and opens verified scripts via pinned file descriptors rather than re-reading mutable filesystem paths.
-  * **Capability-attenuated script execution:** `scripts/` never inherit host credentials or `srxd` sockets; they run inside `srx-sandbox` under `Cedar` `AgentPolicyGate` rules and explicit `TrustRank × ActionRisk` bounds (Mycelium clean-room design).
+  * **Capability-attenuated script execution:** `scripts/` never inherit host credentials or `srxd` sockets; they run inside `srx-sandbox` under `Cedar` `AgentPolicyGate` rules and explicit `TrustRank × ActionRisk` bounds.
   * **Deterministic hook binding:** Skills can declare typed preconditions/postconditions compiled into Sharbh's Rust Task DAG IR so critical checks run mechanically rather than relying on LLM obedience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -10,7 +10,7 @@
 
 This document defines normative architecture, Rust contracts, wire schemas, security invariants, and verification gates for `srx-vcs`, `srx-collab`, and `srx-voice`. All code targets stable Rust Edition `2024`, Cargo resolver `3`, compiler `1.100.x`, and rolling MSRV `1.92.0+`.
 
-Core Sharbh code stays under `MIT` (`LICENSE`). Cargo dependencies follow the allowlist in [AGENTS.md](../AGENTS.md). Zero code, prompts, templates, or schemas come from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
+Core Sharbh code stays under `MIT` (`LICENSE`). Cargo dependencies follow the allowlist in [AGENTS.md](../AGENTS.md). Zero code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 

@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srxd` (`srx-kernel`), `srx-agent`, `srx-ui`
 * **ADRs:** [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
-* **References:** [Feature Matrix](./matrix.md) | [OmO](../design/omo/README.md) | [Orca](../design/orca/README.md) | [Yantra](../design/yantra/README.md) | [Trinity](../design/trinity/README.md) | [Mycelium](../design/mycelium/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [OmO](../design/omo/README.md) | [Orca](../design/orca/README.md)
 
 `srx-kernel` turns single prompts and multi-agent plans into durable, lease-fenced Task DAGs inside SQLite WAL.
 

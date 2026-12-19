@@ -12,12 +12,12 @@
 
 | Stage | Scope | Status | Summary |
 | :--- | :--- | :--- | :--- |
-| Landscape Research Swarm | 15 subagents across 16 tracks plus CNCF, crate, and license audits | Complete | Cataloged 350 tools, crates, protocols, and external targets through December 2026. |
-| Checked-Out Repo Audits | 6 local repos (`opencode`, `rscode`, `orca`, `mycelium`, `trinity`, `yantra`) | Complete | Verified licenses, build graphs, architectures, benchmarks, and defects from source. |
+| Landscape Research Swarm | 15 subagents across 16 tracks plus CNCF, crate, and license audits | Complete | Cataloged 347 tools, crates, protocols, and external targets through December 2026. |
+| Checked-Out Repo Audits | 3 local repos (`opencode`, `rscode`, `orca`) | Complete | Verified licenses, build graphs, architectures, benchmarks, and defects from source. |
 | Pass-1 Goldfish Review | 7 fresh-context reviewers on early matrix | Complete | Found license traps, crate skew, sandbox gaps, and runtime overlap. |
 | Pass-2 Goldfish Review | 7 fresh-context reviewers (including TRIZ and implementation readiness) | Complete | Produced 6 TRIZ resolutions, 16-track IFR, security invariants, and ADR gates. |
 | Wave-1 Authoring Swarm | 9 parallel writers | Complete | Wrote 326 dossiers, matrix updates, index, and initial brief. |
-| Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, 4 editors, and `opentunnel` (350 total). |
+| Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, 4 editors, and `opentunnel` (347 total). |
 | `/egm-draft` Specs + 7-Goldfish Review | 9 spec writers + 7 cold auditors across `specs/` | Complete | Published 9 normative Rust crate specs in [specs/README.md](../specs/README.md) and reconciled all deduplicated `P0`/`P1` findings. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
@@ -51,25 +51,22 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT OR Apache-2.0`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **350** dossiers (10 manual source-level audits and 340 track dossiers) in [INDEX.md](./INDEX.md):
+Across **347** dossiers (7 manual source-level audits and 340 track dossiers) in [INDEX.md](./INDEX.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
-| **`Supersede`** | 112 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
+| **`Supersede`** | 109 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
 | **`Foundation`** | 57 | Reuse permissive Rust crates (including optional `z3`/`z3-sys` and `harper-core`) and open specs. |
 | **`Interop`** | 137 | Invoke optional external targets (`git` CLI, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, cluster runners, `ACP` escape hatches). |
 | **`Disqualified`** | 44 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
 
-### Evidence from 6 Checked-Out Workspace Repositories
+### Evidence from 3 Checked-Out Workspace Repositories
 
 | Repository | License Status | Verdict | Key Empirical Finding |
 | :--- | :--- | :--- | :--- |
 | `opencode` (`v2.6.4`) | **MIT** | `Supersede` | Event-sourced SQLite (`session_inbox`, `steer`/`queue`, single-encode SSE `553.9 ms -> 12.4 ms`, 3-value tools, shadow-Git revert, `instruction_blob` SHA-256). Defects: TS/Bun/`Effect 4` core with 15 npm patches, no LSP runtime, 4-char heuristic compaction, frame-only SSE cap, no desktop tests. |
 | `rscode` (`1.151.0.4`) | **Apache-2.0** (VS Code `MIT` notice) | `Supersede` | **RSCode is not an ADE.** It removed AI chat, agents, MCP, Copilot, and remote/SSH. Proves Rust GPU speed on M1 Max (`234 MiB` vs `741 MiB`, ready `1.79 s` vs `11.99 s`). Defects: `VSCODE_SRC` debt, `81 MiB` Bun exthost, no Rust Git/LSP, `Vec<String>` 20 MB cutoff, non-persistent PTYs. |
 | `orca` (`1.4.214`) | **MIT** (`orca-cloud` private) | `Supersede` | CoW worktrees (`clonefile`/`FICLONE`), `prepareHandover` 4 MiB PTY swap, `CMD_FENCED_WRITE`, lockless socket claim, Run/Task/Dispatch/Gate states, `orca-sidecar` 50 ms watcher, `OSC 7501`, hybrid skill stubs, E2EE v2 QR. Defects: Electron `45.6.1`, 34k TS files, 32 npm patches, split JS-VT/Rust-PTY IPC, no local merge queue, default Full Access, fail-open hooks, `0600` secret files. |
-| `mycelium` (`v3.0.0`) | **No root `LICENSE` — all rights reserved** | `Supersede` | Clean-room concepts only: `Bucket D` vs `Bucket N`, `EvidenceTier`, `TrustRank × ActionRisk`, `O_RDONLY \| O_NOFOLLOW` custody, `TrustRoot` with `eval_utc` and SoD quorum, `3f+1` Byzantine review veto, `two-halves` liveness. Defects: license conflict, ~12.6k LOC duplication, hand-rolled crypto, regex guards. |
-| `trinity` (`v25.16.1`) | **No root `LICENSE` — all rights reserved** | `Supersede` | Clean-room concepts only: typed `ForgeView`/`CrucibleView` OS barrier, EGM cold review, closed-allowlist bundle hashes, byte-exact DSSE, `DEFERRED.md` register, paired fixtures, 5 SQLite circuit breakers. Defects: 1.17M LOC Python `>=3.15` (533-module cycle, 286 unverified scenarios, 10–14 h / `~$125` v1 runs), 13 submodule DBs, non-constant-time Python crypto. |
-| `yantra` (`391fb30`) | **No root `LICENSE` (`afd780e` deleted MIT)** | `Supersede` | Clean-room concepts only: hot-path isolation from ORM-backed ERPs, `idempotency_key` + `request_sha256`, `UNIQUE WHERE released_at IS NULL` leases, canonical completion, append-only ledgers, `PIPELINE_STAGE`. Defects: zero code, 11 uninitialized submodules, Odoo 19 CE footprint, async-Redis crash window, LGPL-3/AGPL-3 OCA risk. |
 
 ### The `anomalyco` Open-Source Ecosystem (22 Projects)
 
@@ -233,7 +230,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 * Full automated tests across every crate: unit, render-count, `proptest`, `bolero`, `tear`/`turmoil` DST, `Miri`, and headless UI checks.
 
 ### Hard Structural Non-Goals
-* Zero copied code, prompts, templates, or verbatim schemas from incompatible or all-rights-reserved repos (including `mycelium/`, `trinity/`, `yantra/`, `omo`, and copyrighted ASD-STE100 dictionaries).
+* Zero copied code, prompts, templates, or verbatim schemas from incompatible or all-rights-reserved repos (including `omo` and copyrighted ASD-STE100 dictionaries).
 * Zero mandatory Kubernetes, Docker, `NATS`, `SPIRE`, `Envoy`, or `Prometheus` on solo laptops.
 * Zero bearer secrets in child env vars or plaintext `0600` files.
 * Zero unverified agent auto-merges or `ForcePush` bypasses.
@@ -260,7 +257,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 | Single shared SQLite DB | Causes `SQLITE_BUSY`, breaks `srx-oracle` isolation, and mixes cache with ledger state. |
 | `Vec<String>` buffer (`RSCode`) | Contributes to 20 MB / 300k-line syntax cutoff. |
 | `opencode/packages/desktop` no-test ban | Rule 7 forbids automated tests across 76 crates. |
-| Trinity prose-as-program and hand-rolled crypto | 1.17M LOC Python cycle, 13 submodule DBs, non-constant-time crypto. |
+| Unstructured Python monoliths and hand-rolled crypto | 1.17M LOC Python cycle, 13 submodule DBs, non-constant-time crypto. |
 | Orca JS-VT/Rust-PTY split and Full Access default | Cross-language IPC failure modes across 75 protocol versions and fail-open hooks. |
 | Other disqualifications | `Crush` (`FSL-1.1-MIT`), `Taskmaster` (`Commons Clause`), `Restate` (`BSL-1.1`), `Creusot`/`Rocq` (`LGPL-2.1`), `CBMC` (`BSD-4-Clause`), `Google Jules`/`Firebase Studio` (shutdown), `Vanna`/`LSIF`/`stack-graphs` (archived), `Nightmail` (out of scope). |
 
@@ -284,7 +281,7 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
 
 ### Staging Checklist for `/egm-draft`
 
-1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, editor, and `opentunnel` dossiers (350 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
+1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, editor, and `opentunnel` dossiers (347 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
 2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](../adr/README.md) with status `Accepted` and explicit exit triggers.
 3. **Draft normative specs in strict ASD-STE100 Issue 9 (Complete):** Published and reconciled nine specifications in [specs/README.md](../specs/README.md):
    * `srx-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.

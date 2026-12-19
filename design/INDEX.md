@@ -4,8 +4,8 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 350 (10 manual source-level audits + 340 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 112 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
+* **Total Tool Dossiers:** 347 (7 manual source-level audits + 340 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 109 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
 
 ---
 
@@ -25,16 +25,13 @@
 
 ---
 
-## Checked-Out Workspace Repositories (6 Source-Inspected Audits)
+## Checked-Out Workspace Repositories (3 Source-Inspected Audits)
 
 | Repository | Dossier | License Status | Verdict | Key Note |
 | :--- | :--- | :--- | :--- | :--- |
 | `opencode/` | [opencode](./opencode/README.md) | **MIT** | **Supersede** | v2.6.4 TS/Bun + 4 Rust workspaces (`opencode-ai`, `opencode-pty`, `desktop`, `cli-rs`); no LSP runtime in v2.6.4 |
 | `rscode/` | [rscode](./rscode/README.md) | **Apache-2.0** (VS Code MIT `NOTICE.txt`) | **Supersede** | **NOT an ADE** — removed all AI/agents/MCP/remote; proves Electron-free Rust GPU editor speed (`234 MiB`) |
 | `orca/` | [orca](./orca/README.md) | **MIT** (`cloud/` private connectors) | **Supersede** | v1.4.214 Electron/34k TS + Rust `orca-terminal-host`/CoW clone; zero local merge queue, default Full Access |
-| `mycelium/` | [mycelium](./mycelium/README.md) | **No root `LICENSE` (conflict / All rights reserved)** | **Supersede** | Clean-room `Bucket D`/`N`, `EvidenceTier`, `TrustRank × ActionRisk`, `O_NOFOLLOW` custody, `TrustRoot`, `two-halves` |
-| `trinity/` | [trinity](./trinity/README.md) | **No root `LICENSE` (All rights reserved)** | **Supersede** | Clean-room typed OS information barrier, EGM cold review, `DEFERRED.md` register, DSSE, 5 SQLite circuit breakers |
-| `yantra/` | [yantra](./yantra/README.md) | **No root `LICENSE` (deleted `afd780e` / All rights reserved)** | **Supersede** | Clean-room hot-path isolation, transactional idempotency, single-lease claiming, multi-stage pipelines |
 
 ---
 
@@ -101,7 +98,6 @@
 | :--- | :--- | :--- | :--- |
 | agtx | [agtx](./agtx/README.md) | Open-source, **Apache-2.0** | **Foundation** |
 | Vibe Kanban | [vibe-kanban](./vibe-kanban/README.md) | Open-source, **Apache-2.0** | **Supersede** |
-| Yantra | [yantra](./yantra/README.md) | **No root `LICENSE` — all rights reserved** *(MIT `LICENSE` deleted in `afd780e`; Odoo/OCA deps LGPL-3/AGPL-3)* | **Supersede** |
 | OpenKodo | [openkodo](./openkodo/README.md) | Desktop **MIT**; gateway **Commercial** (`api.openkodo.dev`) | **Supersede** |
 | Kodo | [kodo](./kodo/README.md) | Open-source, **MIT** | **Supersede** |
 | Orca | [orca](./orca/README.md) | Open-source, **MIT** *(distinct from `VirtusLab/orca` & GNOME Orca; `stablyai/orca-cloud` private)* | **Supersede** |
@@ -208,7 +204,6 @@
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | ast-grep-core | [ast-grep-core](./ast-grep-core/README.md) | Open-source, **MIT** (`0.51.x` workspace) | **Foundation** |
-| Mycelium | [mycelium](./mycelium/README.md) | **No root `LICENSE` — conflict** *(`Cargo.toml`/`CITATION.cff` `Apache-2.0`; `README.md:242` `All rights reserved.`)* | **Supersede** |
 | CodeRabbit | [coderabbit](./coderabbit/README.md) | **Proprietary** SaaS/CLI/ext. *(config templates MIT)* | **Supersede** |
 | PR-Agent / Qodo | [pr-agent-qodo](./pr-agent-qodo/README.md) | Community **MIT** *(history: Apache->AGPL->MIT)*; Qodo **Proprietary** | **Supersede** |
 | Shellphish Artiphishell | [artiphishell](./artiphishell/README.md) | Open-source, **MIT** | **Supersede** |
@@ -232,7 +227,6 @@
 | Agent Skills (AAIF) | [agent-skills](./agent-skills/README.md) | Open standard, **Apache-2.0 / Open Spec** | **Foundation** |
 | AGENTS.md | [agents-md](./agents-md/README.md) | Open convention (AAIF) | **Foundation** |
 | EGM (Elephant-Goldfish Model) | [egm](./egm/README.md) | Open-source, **Apache-2.0** | **Foundation** |
-| Trinity | [trinity](./trinity/README.md) | **No root `LICENSE` — all rights reserved** (`README.md:1154`) | **Supersede** |
 | OmO / Oh My OpenAgent | [omo](./omo/README.md) | Source-available **`SUL-1.0`** *(non-OSI commercial redistribution ban; `senpi` runtime is **MIT**)* | **Supersede** |
 | Get Shit Done | [get-shit-done](./get-shit-done/README.md) | Open-source, **MIT** | **Supersede** |
 | Superpowers | [superpowers](./superpowers/README.md) | Open-source, **MIT** | **Supersede** |

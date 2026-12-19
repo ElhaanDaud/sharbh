@@ -64,7 +64,7 @@ Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `this
 
 ### 1.3 Clean-Room Provenance
 
-Sharbh defines every type, enum variant, and wire field in `srx-proto` and `srx-wit` from public specifications and first-principles analysis. Zero code, prompts, templates, or schemas come from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
+Sharbh defines every type, enum variant, and wire field in `srx-proto` and `srx-wit` from public specifications and first-principles analysis. Zero code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ### 1.4 Cross-Document Name Alignment
 

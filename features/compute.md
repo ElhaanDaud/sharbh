@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-llm`, `srx-remote`, `srx-cluster`, `srx-telemetry`
 * **ADRs:** [ADR-0006](../adr/transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Defaults](./defaults.md) | [Trinity](../design/trinity/README.md) | [ADR-0006](../adr/transport.md)
+* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Defaults](./defaults.md) | [ADR-0006](../adr/transport.md)
 
 Sharbh runs local-first on a 16 GB laptop. It routes heavy multi-arch work over SSH or TTL-capped cloud VMs, and bursts to CNCF clusters on demand.
 
@@ -40,7 +40,7 @@ flowchart TD
 
 ## 3. Routed Remote Compute (`srx compute` and `srx-remote`)
 
-Sharbh builds a clean-room, pure-Rust remote compute router inspired by Trinity concepts. It copies zero code, prompts, or schemas from `trinity/`.
+Sharbh builds a clean-room, pure-Rust remote compute router from first principles. It copies zero code, prompts, or schemas from incompatible or unlicensed repositories.
 
 * **Zero-config local default:** Route every class (`build`, `container`, `test`, `eval`, `gpu`, `dev`) to `local` when no route exists. Never launch paid cloud instances automatically without explicit operator caps.
 * **Native-platform routing and matrix splits:** Match each platform (`linux/arm64`, `linux/amd64`, `darwin/arm64`, `windows/amd64`) to a native target. Refuse silent emulation and split multi-arch jobs across native legs.

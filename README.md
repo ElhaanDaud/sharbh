@@ -16,7 +16,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" />
   <img alt="Phase Full Vision Induction" src="https://img.shields.io/badge/Phase-Full_Vision_Induction-2563EB?style=flat-square" />
   <img alt="Standard ASD-STE100 Issue 9" src="https://img.shields.io/badge/Docs-ASD--STE100_Issue_9-475569?style=flat-square" />
-  <img alt="350 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-350-D97706?style=flat-square" />
+  <img alt="347 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-347-D97706?style=flat-square" />
   <img alt="63 Verified arXiv Papers" src="https://img.shields.io/badge/arXiv-63_Verified_Papers-B91C1C?style=flat-square&logo=arxiv&logoColor=white" />
 </p>
 
@@ -37,9 +37,9 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction and `/egm-draft`:** This repository holds 350 tool dossiers, 14 feature specs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
+> **Full Vision Induction and `/egm-draft`:** This repository holds 347 tool dossiers, 14 feature specs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
 
-Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
+Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex, multi-agent software factories inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
 
 Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with Git refs, `loro` CRDTs, `iroh` QUIC, and `BEP 52` BitTorrent v2. It reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
 
@@ -160,24 +160,21 @@ Key storage and security invariants:
 
 ## 16-Track Verdict Ledger
 
-Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** cataloged dossiers:
+Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **347** cataloged dossiers:
 
 | Verdict | Count | Share | Role in Sharbh |
 | :--- | ---: | ---: | :--- |
-| **`Supersede`** | 112 | 32.0% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
-| **`Foundation`** | 57 | 16.3% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
-| **`Interop`** | 137 | 39.1% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
-| **`Disqualified`** | 44 | 12.6% | Do not bundle or link due to license, security, or archive status. |
+| **`Supersede`** | 109 | 31.4% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
+| **`Foundation`** | 57 | 16.4% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
+| **`Interop`** | 137 | 39.5% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
+| **`Disqualified`** | 44 | 12.7% | Do not bundle or link due to license, security, or archive status. |
 
 <details>
-<summary><b>Inspect the 6 Checked-Out Workspace Audits and Key Additions</b></summary>
+<summary><b>Inspect the 3 Checked-Out Workspace Audits and Key Additions</b></summary>
 
 * **`opencode` (`MIT`, `Supersede`):** Event-sourced SQLite inbox, single-encode SSE (`553.9 ms -> 12.4 ms`), 3-value tools, shadow-Git revert; rejects TS/Bun core and no-tests desktop ban.
 * **`rscode` (`Apache-2.0`, `Supersede`):** **Not an ADE.** Removed AI chat, agents, MCP, and remote/SSH; proves Rust GPU editor speed (`234 MiB` vs `741 MiB` on M1 Max).
 * **`orca` (`MIT`, `Supersede`):** CoW worktrees (`clonefile`/`FICLONE`), `prepareHandover`, `CMD_FENCED_WRITE`, `OSC 7501`; rejects Electron `45.6.1`, 32 npm patches, and Full Access default.
-* **`mycelium` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`Bucket D`/`N`, `EvidenceTier`, `TrustRank × ActionRisk`, `O_RDONLY | O_NOFOLLOW`, `two-halves` liveness).
-* **`trinity` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`ForgeView`/`CrucibleView` barrier, EGM cold review, DSSE, `DEFERRED.md`, 5 SQLite circuit breakers).
-* **`yantra` (deleted `LICENSE`, `Supersede`):** Clean-room patterns only (transactional idempotency, `UNIQUE WHERE released_at IS NULL` leases, canonical completion, `PIPELINE_STAGE`).
 * **`anomalyco` (23 projects):** 5 `Foundation` (`rune`, `opencode-ai` with 38 providers, `psychoscript`, `models.dev`, `tear`), 8 `Supersede`, 9 `Interop`, 1 `Disqualified`.
 * **Orchestration and compression:** `omo` (`SUL-1.0`, `Supersede`), `senpi` (`MIT`, `Interop`), `caveman`, `headroom`, `rtk`, `context-mode` (`ELv2`), `llmlingua`, `repomix`, and `code2prompt` (`Supersede`).
 * **Auth rotation and gateways:** OpenCode `v2.6.4` `sql.ts` plaintext-token audit and community plugins (`Supersede`), `bifrost` (`Apache-2.0`, `Interop`), and `cliproxyapi` (`Disqualified`, ToS risk).
@@ -194,7 +191,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** catalog
 | [specs/README.md](./specs/README.md) | Nine reconciled normative Rust crate specifications (`/egm-draft`), workspace DAG, glossary, and 7-Goldfish audit ledger. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, `defaults`, and core planes). |
-| [design/INDEX.md](./design/INDEX.md) | Master index of all 350 dossiers, 6 workspace audits, and 23 `anomalyco` projects. |
+| [design/INDEX.md](./design/INDEX.md) | Master index of all 347 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
 | [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
 | [adr/README.md](./adr/README.md) | Seven accepted Architecture Decision Records locking foundation crates and exit triggers. |
@@ -220,7 +217,7 @@ Representative verified arXiv foundations (full list in [research/README.md](./r
 * **Mermaid diagrams only:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
 * **Clickable arXiv links:** Format every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/...`. Do not write plain IDs. Do not commit third-party PDFs.
 * **Cargo license allowlist:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception` (plus `CC-BY-4.0` for docs and external weights with attribution).
-* **Clean-room rule:** Zero code, prompts, templates, or verbatim schemas copied from restricted or all-rights-reserved repos (including `mycelium/`, `trinity/`, and `yantra/`).
+* **Clean-room rule:** Zero code, prompts, templates, or verbatim schemas copied from restricted or all-rights-reserved repos.
 
 ---
 

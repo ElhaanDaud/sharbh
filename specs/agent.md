@@ -36,7 +36,7 @@ This specification declares these Technical Names:
 
 All five crates use the `MIT` license and obey the workspace allowlist in [Workspace Rules](../AGENTS.md). Allowed licenses are `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`.
 
-Implementers copy zero code, zero prompts, and zero verbatim schemas from `trinity/`, `mycelium/`, `yantra/`, or `omo`. Every crate sets `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `dbg_macro = "deny"`.
+Implementers copy zero code, zero prompts, and zero verbatim schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo). Every crate sets `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `dbg_macro = "deny"`.
 
 No crate links `openssl-sys` or `native-tls`. Network clients use `rustls` with `ring` and platform verifier roots.
 

@@ -36,7 +36,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Unified `WorkflowRunner` trait with zero local K8s tax:** Sharbh runs `Tier 0 (<200 ms)` and `Tier 1 (sec)` checks locally inside `srx-verify` with content-addressed caching keyed by `(ast_hash, spec_hash, solver_version, flags)`. Only heavy `Tier 2` bursts compile out to Argo Workflows or Tekton through `srx-cluster`.
-* **Enforced `srx-oracle` namespace & bucket separation:** Bursting blind holdout suites places `srx-oracle` jobs in a dedicated namespace, ServiceAccount, and encrypted bucket returning only `VerificationEnvelope` requirement-ID summaries and fault classes — preserving Trinity-style `AuthorView` / `AuditorView` isolation at cluster scale.
+* **Enforced `srx-oracle` namespace & bucket separation:** Bursting blind holdout suites places `srx-oracle` jobs in a dedicated namespace, ServiceAccount, and encrypted bucket returning only `VerificationEnvelope` requirement-ID summaries and fault classes — preserving `AuthorView` / `AuditorView` isolation at cluster scale.
 * **Cost & breaker parity:** Applies `idempotency_key` deduplication and the same circuit-breaker budgets so overnight cluster fan-outs cannot spin up unbounded cloud spend.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

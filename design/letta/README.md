@@ -38,7 +38,7 @@ Letta applies an **OS-inspired virtual memory hierarchy** to stateful LLM agents
 ### How Sharbh Outperforms or Uses It
 * **Native pure-Rust tiered memory inside `srx-agent` + `srx-index`:**
   * Stores **Core** blocks, **Recall** transcripts (FTS5), and **Archival** vectors (`sqlite-vec` / rebuildable index) over local SQLite—zero Python daemon, zero Postgres required.
-  * **`TrustRank × ActionRisk` non-amplification lattice (Mycelium clean-room design):** Every memory record carries `rank = min(source_ranks)`. Content originating from external PRs, web fetches, or untrusted MCP outputs cannot escalate into high-trust Core instructions or authorize privileged actions without a signed, scoped human declassification receipt.
+  * **`TrustRank × ActionRisk` non-amplification lattice:** Every memory record carries `rank = min(source_ranks)`. Content originating from external PRs, web fetches, or untrusted MCP outputs cannot escalate into high-trust Core instructions or authorize privileged actions without a signed, scoped human declassification receipt.
   * **Separate taint-clean compaction & distillation:** Prompt/tool secrets are scrubbed before archival writes; `holdout_derived` entries never enter reusable memory stores or LoRA distillation exports.
   * **Read-only sidecar nudging (`Kibitzer`-style):** Pairs explicit memory tools with a lightweight read-only sidecar that injects concise conflict/staleness reminders without mutating agent prompts silently.
   * **Optional external interop:** Users running an external Letta server can still attach it as an opt-in MCP memory backend.

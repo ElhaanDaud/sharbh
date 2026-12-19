@@ -9,12 +9,12 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
-* Added `design/opentunnel/README.md` (`anomalyco/opentunnel`, `MIT`, `Supersede`), bringing the catalog to `350` dossiers (`112 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
+* Added `design/opentunnel/README.md` (`anomalyco/opentunnel`, `MIT`, `Supersede`). The catalog now holds `347` dossiers (`109 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
 * Added blind-TLS port-443 SNI fallback specifications to `features/surfaces.md`, `features/collaboration.md`, and `features/matrix.md`.
 * Added TV 10-foot interface (`srx-tv` and `scripts/tv.sh` for tvOS, Android TV, and Linux/Web kiosk), completing all six first-party surfaces.
 * Added `features/frontier.md` and Section `1.18` in `features/matrix.md` (`101` rows total) covering 30 multi-surface tool families and 10 frontier capabilities.
 * Added `features/defaults.md` codifying the principle of sensible defaults (zero-config startup, fail-closed precedence, progressive disclosure) and expanded `features/matrix.md` to `102` rows across `14` subsystem specs.
-* Added clean-room pure-Rust routed remote compute (`srx compute` and `srx-remote`, inspired by Trinity concepts) to `features/compute.md`, `design/trinity/README.md`, `features/defaults.md`, `features/workloads.md`, and `features/matrix.md` (`106` rows total).
+* Added clean-room pure-Rust routed remote compute (`srx compute` and `srx-remote`) to `features/compute.md`, `features/defaults.md`, `features/workloads.md`, and `features/matrix.md` (`106` rows total).
 * Added nine normative Rust crate specifications and index in `specs/README.md` (`/egm-draft`), covering `proto`, `kernel`, `sandbox`, `pty`, `compute`, `agent`, `collab`, `surfaces`, and `verify`.
 
 ### Changed
@@ -29,10 +29,10 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
-* Completed Full Vision Induction across 16 tracks with 349 dossiers (`111 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
+* Completed Full Vision Induction across 16 tracks with 346 dossiers (`108 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
 * Froze 7 Architecture Decision Records in top-level `adr/` with trait boundaries, fork paths, trade-offs, and future enhancements.
 * Indexed 63 verified arXiv papers in `research/` with BibTeX, metadata, Mermaid map, and 8 topic briefs.
-* Added `features/` with an 89-row cross-ADE feature matrix, token-saving matrix, auth-rotation matrix, and 12 single-word subsystem specs (including `features/workloads.md` for hosting `trinity`, `mycelium`, and `yantra`).
+* Added `features/` with an 89-row cross-ADE feature matrix, token-saving matrix, auth-rotation matrix, and 12 single-word subsystem specs (including `features/workloads.md` to host large polyglot software factories).
 * Added analysis of `Headroom`, `RTK`, `Context Mode`, `LLMLingua-2`, `Repomix`, `Code2Prompt`, `OpenCode` auth rotation, `Bifrost`, and `CLIProxyAPI`.
 * Added editor dossiers for `Sublime Text`, `Neovim`, `LazyVim`, and `Doom Emacs`.
 * Added zero-subscription Git and BitTorrent v2 (`BEP 52` / `BEP 27`) collaboration specs for `Radicle`, `librqbit`/`mtorrent`, `git-bug`, and `git-appraise`.

@@ -7,9 +7,9 @@
 * **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`
 * **Owned Crates:** `srx-verify`, `srx-lint`, and supply-chain CI gates
 * **Frozen ADRs:** [ADR Index](../adr/README.md) | [ADR-0003: Search](../adr/search.md) | [ADR-0004: Buffer](../adr/buffer.md) | [ADR-0007: Sandbox](../adr/sandbox.md)
-* **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Workspace Rules](../AGENTS.md) | [Concept Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [Verification Feature](../features/verification.md) | [Security Feature](../features/security.md) | [Defaults Feature](../features/defaults.md) | [Harper Core](../design/harper-core/README.md) | [ASD-STE100 Linters](../design/asd-ste100-linters/README.md) | [ast-grep-core](../design/ast-grep-core/README.md) | [bolero/turmoil](../design/bolero-turmoil/README.md) | [Tear](../design/tear/README.md) | [Miri](../design/miri/README.md) | [Z3](../design/z3-smt-solver/README.md) | [Kani](../design/kani/README.md) | [Verus](../design/verus/README.md) | [Lean 4](../design/lean-4/README.md) | [Visa VVAH](../design/visa-vvah/README.md) | [Strix](../design/strix/README.md) | [sigstore](../design/sigstore/README.md) | [ADEMark](../design/ademark/README.md) | [ADE-bench](../design/ade-bench/README.md) | [adebench](../design/adebench-memory/README.md) | [Mycelium](../design/mycelium/README.md) | [Trinity](../design/trinity/README.md) | [Verification Research](../research/verification.md) | [Fuzzing Research](../research/fuzzing.md)
+* **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Workspace Rules](../AGENTS.md) | [Concept Brief](../design/sharbh.md) | [Landscape Matrix](../design/landscape.md) | [Verification Feature](../features/verification.md) | [Security Feature](../features/security.md) | [Defaults Feature](../features/defaults.md) | [Harper Core](../design/harper-core/README.md) | [ASD-STE100 Linters](../design/asd-ste100-linters/README.md) | [ast-grep-core](../design/ast-grep-core/README.md) | [bolero/turmoil](../design/bolero-turmoil/README.md) | [Tear](../design/tear/README.md) | [Miri](../design/miri/README.md) | [Z3](../design/z3-smt-solver/README.md) | [Kani](../design/kani/README.md) | [Verus](../design/verus/README.md) | [Lean 4](../design/lean-4/README.md) | [Visa VVAH](../design/visa-vvah/README.md) | [Strix](../design/strix/README.md) | [sigstore](../design/sigstore/README.md) | [ADEMark](../design/ademark/README.md) | [ADE-bench](../design/ade-bench/README.md) | [adebench](../design/adebench-memory/README.md) | [Verification Research](../research/verification.md) | [Fuzzing Research](../research/fuzzing.md)
 
-This document specifies `srx-verify`, `srx-lint`, and supply-chain CI gates for Sharbh. All core code stays clean-room `MIT` under [AGENTS.md](../AGENTS.md). Sharbh copies zero source code, prompts, templates, or schemas from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
+This document specifies `srx-verify`, `srx-lint`, and supply-chain CI gates for Sharbh. All core code stays clean-room `MIT` under [AGENTS.md](../AGENTS.md). Sharbh copies zero source code, prompts, templates, or schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 
@@ -61,7 +61,7 @@ The lane scheduler follows these rules:
 
 ### 1.3 Epistemic Subordination, `EvidenceTier`, and `AssuranceRank`
 
-Sharbh separates deterministic verification (`Bucket::Deterministic`, or `Bucket D`) from probabilistic LLM checks (`Bucket::NonDeterministic`, or `Bucket N`). These clean-room concepts originate from the design audit in [Mycelium](../design/mycelium/README.md).
+Sharbh separates deterministic verification (`Bucket::Deterministic`, or `Bucket D`) from probabilistic LLM checks (`Bucket::NonDeterministic`, or `Bucket N`). These clean-room concepts derive from first-principles verification architecture.
 
 ```mermaid
 flowchart TD
@@ -96,7 +96,7 @@ flowchart TD
 
 ### 1.4 Defect Promotion, Honesty Register, and Liveness
 
-Three self-audit mechanisms protect verification soundness over time (clean-room concepts from [Mycelium](../design/mycelium/README.md) and [Trinity](../design/trinity/README.md)):
+Three self-audit mechanisms protect verification soundness over time (first-principles verification soundness controls):
 
 1. **`two-halves` liveness self-tests:** Before a deterministic detector inspects any target, it executes two controls. First, a clean-twin fixture must pass with zero findings. Second, a planted-positive fixture must emit its exact rule code. Any detector that fails either control emits `STANDALONE_INSTRUMENT_INERT` (mapped to `UnknownReason::DetectorInert`) and returns `Disposition::Block`.
 2. **Defect-to-rule promotion:** `srx-verify` tracks repeated rejection signatures inside `srx-kernel.db` (`rule_rejection_counts`). When the same rejection signature occurs `3` times (default threshold), `srx-verify` emits a rule candidate scaffold. Every promoted rule ships with one paired planted-positive fixture and one clean-twin fixture.

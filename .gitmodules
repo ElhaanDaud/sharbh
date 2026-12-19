@@ -2,22 +2,10 @@
 	path = rscode
 	url = git@github.com:rokartur/rscode.git
 	branch = main
-[submodule "yantra"]
-	path = yantra
-	url = org-302118749@github.com:EtharaLabs/yantra.git
-	branch = main
 [submodule "opencode"]
 	path = opencode
 	url = git@github.com:anomalyco/opencode.git
 	branch = dev
-[submodule "trinity"]
-	path = trinity
-	url = org-302118749@github.com:EtharaLabs/trinity.git
-	branch = main
-[submodule "mycelium"]
-	path = mycelium
-	url = org-302118749@github.com:EtharaLabs/mycelium.git
-	branch = main
 [submodule "orca"]
 	path = orca
 	url = git@github.com:stablyai/orca.git

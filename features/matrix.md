@@ -189,7 +189,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `1M+ LOC` polyglot monorepos and submodules | `Native` (CoW + LRU LSP) | `Partial` | `Partial` | `None` | `Partial` | `None` | `None` | `srx-index`, `srx-vcs` ([spec](./workloads.md)) |
 | `10–14 h` resumable factory supervision | `Native` (`HolisticCheckpoint`) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srxd`, `srx-pty` ([spec](./workloads.md)) |
-| Governed `trinity` / `mycelium` / `yantra` host | `Native` (`Cedar` + oracle) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox`, `srx-oracle` ([spec](./workloads.md)) |
+| Governed software-factory host | `Native` (`Cedar` + oracle) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox`, `srx-oracle` ([spec](./workloads.md)) |
 | Supervised cgroup v2 / `kqueue` / job-object trees | `Native` (zero orphans) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srxd` ([spec](./workloads.md)) |
 
 ### 1.18 Frontier 2026–2027 Official and Unofficial Capabilities
