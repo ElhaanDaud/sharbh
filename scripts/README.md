@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Surfaces Spec](../features/surfaces.md) | [README](../README.md) | [ADRs](../adr/README.md)
 
-These scripts package Sharbh across all five interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`) and all desktop operating systems (`macOS`, `Windows`, `Linux`).
+These scripts package Sharbh across all six interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`) and all desktop operating systems (`macOS`, `Windows`, `Linux`).
 
 > **Phase Note:** Sharbh is in Full Vision Induction. Run `--dry-run` (or `-DryRun` on PowerShell) to preview build steps until workspace `Cargo.toml` crates land.
 
@@ -24,6 +24,7 @@ flowchart LR
     Orch --> Web["web.sh (wasm32 + Containerfile)"]
     Orch --> Mob["mobile.sh (iOS .ipa, Android .apk/.aab)"]
     Orch --> Tab["tablet.sh (iPadOS .ipa, Android Tablet .aab)"]
+    Orch --> Tv["tv.sh (tvOS .ipa, Android TV .aab, Kiosk)"]
     Cli --> Out["dist/v0.0.1/ + SHA256SUMS + Optional SSHSIG"]
     Mac --> Out
     Lin --> Out
@@ -31,6 +32,7 @@ flowchart LR
     Web --> Out
     Mob --> Out
     Tab --> Out
+    Tv --> Out
 ```
 
 ---
@@ -48,6 +50,7 @@ flowchart LR
 | [web.sh](./web.sh) | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, optional `wasm-opt` |
 | [mobile.sh](./mobile.sh) | Mobile (`iOS`, `Android` phone) | XCFramework, `.ipa`, `.apk`, `.aab` | `cargo-ndk`, `xcodebuild` (macOS), Android SDK |
 | [tablet.sh](./tablet.sh) | Tablet (`iPadOS`, `Android` tablet) | Adaptive `768 px+` `.ipa`, `.aab`, `.apk` | `cargo-ndk`, `xcodebuild` (macOS), Android SDK |
+| [tv.sh](./tv.sh) | TV (`tvOS`, `Android TV`, Linux/Web kiosk) | 10-foot `.ipa`, Leanback `.aab`/`.apk`, kiosk `.tar.gz` | `cargo-ndk`, `xcodebuild` (macOS), Android SDK, `tar` |
 
 ---
 

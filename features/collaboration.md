@@ -16,7 +16,7 @@ Sharbh replaces paid tools such as Notion, Linear, Jira, Confluence, Slack, Disc
 
 ```mermaid
 flowchart TD
-    UI["All 5 Interfaces (CLI, GUI, Web, Mobile, Tablet)"] --> CRDT["loro CRDT Store (Eg-walker algorithm)"]
+    UI["All 6 Interfaces (CLI, GUI, Web, Mobile, Tablet, TV)"] --> CRDT["loro CRDT Store (Eg-walker algorithm)"]
     CRDT --> GitRefs["Git 3.0 Refs (docs, issues, boards, reviews)"]
     CRDT --> Iroh["iroh QUIC E2EE P2P Mesh + Offline Mailboxes"]
     GitRefs --> Index["srx-index.db (FTS5 Tables, Views, Backlinks)"]

@@ -18,7 +18,7 @@ Sharbh serves as the de-facto ADE host for running complex, multi-agent software
 
 ```mermaid
 flowchart TD
-    UI["All 5 Surfaces (CLI, GUI, Web, Mobile, Tablet)"] --> Kernel["srxd (Task DAG, 5 Breakers, HolisticCheckpoint)"]
+    UI["All 6 Surfaces (CLI, GUI, Web, Mobile, Tablet, TV)"] --> Kernel["srxd (Task DAG, 5 Breakers, HolisticCheckpoint)"]
     Kernel --> Gate["AgentPolicyGate (Cedar + Z3 + Deny-Wins OPA)"]
     Gate --> Tri["trinity-class (1.17M LOC Python, 13 DBs, 10-14 h Runs)"]
     Gate --> Myc["mycelium-class (Security Pipelines, Evidence Custody)"]
@@ -47,7 +47,7 @@ flowchart TD
 * **Bounded daemon memory:** Keep `srxd` under `50 MB` idle RSS while hosting million-line polyglot workspaces. Evict idle `LSP` servers automatically under pressure.
 * **Cost and rate-limit resilience:** Pair Stage 1–6 token savings with `sticky-cache` rotation and 5 SQLite breakers. This protects `10–14 h` runs from HTTP `429` storms and runaway bills.
 * **Zero host secret exposure:** Run hosted factories through the local-CA credential-injecting proxy. Pass zero long-lived API keys into child environments.
-* **Multi-surface supervision:** Watch long-running factory DAGs, inspect oracle verdicts, and approve `Cedar` `@advice("require_approval")` gates from CLI, GUI (macOS, Windows, Linux), Web, Mobile, or Tablet.
+* **Multi-surface supervision:** Watch long-running factory DAGs, inspect oracle verdicts, and approve `Cedar` `@advice("require_approval")` gates from CLI, GUI (macOS, Windows, Linux), Web, Mobile, Tablet, or TV wallboards.
 
 ---
 

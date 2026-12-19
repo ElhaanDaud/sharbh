@@ -20,7 +20,7 @@ DRY_RUN=0
 
 usage() {
   cat <<EOF
-Usage: package.sh [--target all|cli|macos|linux|windows|web|mobile|tablet] [--out <dir>] [--dry-run]
+Usage: package.sh [--target all|cli|macos|linux|windows|web|mobile|tablet|tv] [--out <dir>] [--dry-run]
 EOF
 }
 
@@ -80,8 +80,9 @@ case "$TARGET" in
     run_target web
     run_target mobile
     run_target tablet
+    run_target tv
     ;;
-  cli|macos|linux|windows|web|mobile|tablet)
+  cli|macos|linux|windows|web|mobile|tablet|tv)
     run_target "$TARGET"
     ;;
   *)
