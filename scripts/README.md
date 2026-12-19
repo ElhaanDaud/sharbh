@@ -81,3 +81,13 @@ Sign generated checksums with an SSH key during release builds:
 ```bash
 SHARBH_SIGNING_KEY="$HOME/.ssh/id_ed25519" ./scripts/package.sh --target all --out dist
 ```
+
+---
+
+## Packaging Invariants
+
+* **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,kdf`, and GUI/worker binaries in separate commands to block feature unification.
+* **`v0.2.0` binary set:** Bundle all `14` runtime binaries on desktop targets. Exclude `srx-drive` from every release bundle.
+* **macOS signing:** Use inside-out codesign with `--timestamp` and transparent RGBA `.icns`. Never pass `--deep`.
+* **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*` in `srx-ui`.
+* **Windows packaging:** Ship WiX v4 per-user `.msi` and schema-valid `winget` v1.6 manifests in `v0.2.0`. Add thin-launcher DLL split in `v0.4.0`.

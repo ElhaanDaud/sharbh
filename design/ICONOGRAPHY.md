@@ -48,7 +48,7 @@ Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet 
 | `forged-rust` | `#EA580C` | `#C2410C` | Primary brand accent, lion mane, and active selection. |
 | `molten-amber` | `#F59E0B` | `#B45309` | Golden wings, warning state, and approval wait. |
 | `luminous-gold` | `#FDE68A` | `#92400E` | Wing highlights, active focus ring, and `Tier 1` accent. |
-| `crimson-fury` | `#DC2626` | `#B91C1C` | `Fail`, `Blocked`, `Non-Reversible`, and circuit breaker open. |
+| `crimson-fury` | `#F87171` | `#B91C1C` | `Fail`, `Blocked`, `Non-Reversible`, and breaker open (`#DC2626` for `>= 3:1` fills only). |
 | `storm-cobalt` | `#38BDF8` | `#0369A1` | `Thinking`, `Running Tool`, network activity, and cluster burst. |
 | `emerald-seal` | `#16A34A` | `#15803D` | `Pass`, `Completed`, `Local-Full`, and airgap seal. |
 | `silver-crescent` | `#F8FAFC` | `#0F172A` | Primary ink, crescent moon, and Trishula steel. |
@@ -118,7 +118,9 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 
 * Bind an ASD-STE100 `AccessKit` name and tooltip to every interactive or status icon.
 * Never encode status by color alone. Pair a unique silhouette, a color token, and a short text label.
-* Throttle `AccessKit` badge announcements to `10–15 Hz` per [ADR-0001](../adr/ui.md).
+* Dark-mode text tokens meet `>= 4.5:1` contrast on `#0D1117`. `srx-icons` ships `high-contrast-dark` and `high-contrast-light` palettes (`>= 7:1` focus rings).
+* Under `reduced_motion`, replace spinning `loader-circle` with a static hourglass glyph and elapsed counter. Disable shimmer and morph transitions.
+* Flush `AccessKit` updates at `0 ms` for focus, typing, caret moves, and alerts. Throttle streaming badges to `10–15 Hz` per [ADR-0001](../adr/ui.md).
 
 ---
 
@@ -132,8 +134,8 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Idle` | `circle` | `○` | `o` | `muted-ash` | `Agent idle` |
 | `Thinking` | `sparkles` | `◐` | `~` | `storm-cobalt` | `Agent thinks` |
-| `Running Tool` | `loader-circle` | `◉` | `*` | `storm-cobalt` | `Tool active` |
-| `Awaiting Approval` | `hand` | `▲` | `?` | `molten-amber` | `Approval needed` |
+| `Running Tool` | `loader-circle` | `⟳` | `*` | `storm-cobalt` | `Tool active` |
+| `Awaiting Approval` | `hand` | `◈` | `?` | `molten-amber` | `Approval needed` |
 | `Blocked` | `octagon-x` | `✖` | `!` | `crimson-fury` | `Agent blocked` |
 | `Completed` | `check-circle-2` | `●` | `+` | `emerald-seal` | `Task complete` |
 | `Crashed` | `skull` | `◆` | `X` | `crimson-fury` | `Worker crash` |
@@ -163,7 +165,7 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 | `Unknown` | `help-circle` | `?` | `UN` | `molten-amber` | `Check unknown` |
 | `Timeout` | `clock-alert` | `◷` | `TO` | `molten-amber` | `Check timeout` |
 | `ResourceExhausted` | `gauge` | `⊞` | `RE` | `crimson-fury` | `Resource limit hit` |
-| `Cancelled` | `ban` | `⊘` | `CN` | `muted-ash` | `Check cancel` |
+| `Cancelled` | `ban` | `⊗` | `CN` | `muted-ash` | `Check cancel` |
 | `Skipped` | `minus-circle` | `–` | `SK` | `muted-ash` | `Check skip` |
 | `NotApplicable` | `slash` | `·` | `NA` | `muted-ash` | `Not applicable` |
 

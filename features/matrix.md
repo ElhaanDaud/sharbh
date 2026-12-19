@@ -334,5 +334,5 @@ Dossiers: [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/
 | `srx-collab` | `<40 MB` idle | `iroh` QUIC, `loro` docs/issues/boards, `BlobSwarm` (`librqbit`/`mtorrent`), `webrtc-rs` | `Tier 1` (`turmoil`) |
 | `srx-wasm` | `<25 MB` idle | `WASI 0.3` (`wasmtime 48.0.x`), confined `psychoscript` PTC | `Tier 1` + sandbox test |
 | `srx-cluster` | `<50 MB` idle (not spawned offline) | 9 local-default traits, `kube-rs`, `async-nats`, `SPIFFE`, `kagent` CRDs | CI `cargo tree` wall |
-| `srx-ui` / `srx-tui` | `<250 MB` GPU / `<30 MB` TUI | Morphing desktop UI (macOS, Windows, Linux), CLI/SSH TUI, `srx-editor`, `AccessKit`, `ICONOGRAPHY` | `Tier 0` + render tests |
+| `srx-ui` / `srx-tui` | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`) / `<30 MB` TUI | `ThreadFirst <-> IdeFull`, `srx-kit`, `srx-drive` UDS, `PackedViewportFrameV1`, `srx-editor`, built-in `AccessKit`, `ICONOGRAPHY` | `VER-SURF-01..36` |
 | `srx-web` / `srx-mobile` | Browser `wasm32` / FFI app | WebGPU thin client, iOS/Android phone and tablet split-pane + stylus | `390`/`768`/`1440 px` tests |

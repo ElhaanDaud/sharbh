@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `srx`, `srx-tui`, `srx-ui`, `srx-web`, `srx-mobile`, `srx-tv`, `srx-icons`
+* **Owners:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-icons`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0004](../adr/buffer.md)
 * **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Iconography](../design/ICONOGRAPHY.md)
 
@@ -35,7 +35,7 @@ flowchart TD
 | Surface | Binary / Target | Primary Runtime | Key Workflows | Budget and Constraint |
 | :--- | :--- | :--- | :--- | :--- |
 | **CLI and TUI** | `srx`, `srx-tui` | Pure Rust + `Ratatui` (`MIT`) | Scriptable CI JSON/SARIF, SSH sessions, Unix PTY/ConPTY attach, DAG view, issue triage. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
-| **GUI Desktop** | `srx-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/ui.md)) | Morphing multi-pane IDE, editor, Unix PTY/ConPTY, Task DAG, diff review, docs/boards, A/V rooms. | Under `250 MB` base RSS; Metal, DirectX, Vulkan; `AccessKit` at `10–15 Hz`. |
+| **GUI Desktop** | `srx-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/ui.md)) + `srx-kit` | Morphing `ThreadFirst <-> IdeFull`, editor, SHM GPU PTY, stacked diff review, `ChangeId` provenance, native `tui_fallback` `MCP Apps`. | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`); Metal, DirectX, Vulkan; built-in `AccessKit` (`0 ms` typing / `10–15 Hz` streams). |
 | **Web Thin Client** | `srx-web` | Rust `wasm32` (WebGPU / Canvas2D) | Browser access to self-hosted or local `srxd`, docs, boards, diffs, and terminal attach. | Zero SaaS lock-in; ephemeral tokens only (no `localStorage` secrets). |
 | **Mobile (Phone)** | `srx-mobile` | `srx-mobile` Rust FFI (iOS/Android) | One-hand `Cedar` approvals, `OSC 7501` DAG status, diff glance, voice coding, issue triage, A/V calls. | Under `600 px` portrait; `iroh` QUIC E2EE + QR pairing. |
 | **Tablet** | `srx-tablet` | `srx-mobile` + `srx-editor` FFI | Adaptive split panes, stylus ink on docs/canvas, PTY attach, hardware keyboard parity, live review. | `768 px` and wider; live session handoff to desktop. |
@@ -46,10 +46,11 @@ flowchart TD
 ## 3. Adaptive Breakpoints and Handoff Contract
 
 * **Compact (`<600 px` phone):** Single-column navigation bar, bottom approval sheet, push-to-talk voice button, and swipe diff cards.
-* **Medium (`600–1023 px` foldable / portrait tablet):** Two-pane split pairing file/issue list with active editor, doc, or PTY.
+* **Narrow Desktop (`600–767 px`):** Collapsible slide-over rail drawer and single active pane inside `srx-ui`.
+* **Medium (`768–1023 px` foldable / portrait tablet):** Two-pane split pairing file/issue list with active editor, doc, or PTY.
 * **Expanded (`>= 1024 px` landscape tablet / desktop / web):** Full morphing multi-pane workspace matching desktop keybindings and palette commands.
 * **TV / 10-Foot (`>= 1920 px`, 3 m viewing):** High-contrast D-pad focus rings, `>= 24 sp` body text, `>= 40 sp` headers, voice remote briefings, and companion phone handoff.
-* **Live session handoff:** Switch an active terminal, review, doc, or call cleanly between desktop, web, tablet, phone, and TV via `SessionManifest` and `loro` sync.
+* **Live session handoff:** Switch an active terminal, review, doc, or call across desktop, web, tablet, phone, and TV via `TransferManifest` and `loro` sync. `v0.2.0` ships zero in-process OS WebViews; optional out-of-process `srx-webview` arrives in `v0.3.0`.
 
 ---
 

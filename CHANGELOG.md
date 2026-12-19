@@ -22,6 +22,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Added `16` Track 6 AppSec, code-quality, and CNAPP dossiers (`sonarqube`, `wiz`, and `14` peers). Refreshed `coderabbit` (`363` total: `114 Supersede`, `59 Foundation`, `145 Interop`, `45 Disqualified`).
 * Folded 7-lens `/egm-brainstorm` AppSec contracts into `features/{matrix,security,verification}.md`, `specs/{verify,sandbox,agent}.md`, and `design/architecture.md` (`V-TEST-31..38`, `V-IDX-06`, shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, package/build confinement).
 * Added `design/roadmap.md` (`v0.1.0`–`v1.0.0`, `15 + 11 + 8 + 5 = 39` crates) and closed `Q5` (`Unicode-3.0` transitive data-table crates only, with `NOTICE` attribution). Fixed `WriteFile` Invariant 3c, `V-TEST-38`, and `V-IDX-06`. `VERSION` remains `0.0.1`.
+* Folded 7-lens `/egm-brainstorm` Desktop GUI stack across specs, ADRs, design, iconography, features, and packaging (`41` crates: `15 + 13 + 8 + 5`). Added `wasm32`-clean `srx-kit`, dev/CI UDS `srx-drive`, `gpui_platform_apple` `cbindgen` patch, and throttled built-in `AccessKit`. Removed `v0.2.0` in-process OS WebViews (`srx-webview` in `v0.3.0`). Added `PackedViewportFrameV1` (`PTY-17`), 3-tier `ChangeId` provenance (`ReadProvenance`), `INV-GUI-01..12`, `VER-SURF-26..36`, and WCAG/IME/keybinding fixes. `VERSION` remains `0.0.1`.
 
 ### Changed
 

@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `srx-ui`, `srx-tui`, `srx-editor`, `srx-icons`, `srx-index`
+* **Owners:** `srx-ui`, `srx-kit`, `srx-tui`, `srx-editor`, `srx-icons`, `srx-index`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0004](../adr/buffer.md)
 * **References:** [Feature Matrix](./matrix.md) | [Iconography](../design/ICONOGRAPHY.md) | [RSCode](../design/rscode/README.md) | [Rune](../design/opencode-rune/README.md) | [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/neovim/README.md) | [LazyVim](../design/lazyvim/README.md) | [Doom Emacs](../design/doom-emacs/README.md)
 
@@ -16,11 +16,11 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 
 * **Dual client parity:** Run `gpui` (`Apache-2.0`) on macOS (Metal), Windows (DirectX), and Linux (Vulkan) at under `250 MB` base RSS. Keep `Ratatui` (`MIT`) as the SSH and CLI baseline on all three platforms at under `30 MB` RSS.
 * **Software fallback:** Support Vulkan `lavapipe` on GPU-less Linux hosts. Direct headless SSH users to `Ratatui`.
-* **Morphing interface:** Rearrange workspace panes dynamically across code, terminal, live DAG, diff review, voice, and collaboration layouts without restarting sessions.
-* **Typed rope editor core:** Wrap `ropey 1.6.x` (`MIT`) inside `srx-editor` behind `TextBuffer` (per [ADR-0004](../adr/buffer.md)). Enforce newtypes for `ByteOffset`, `CharOffset`, and `Utf16UnitOffset` so UTF-8/UTF-16 LSP conversions never silently corrupt ranges.
+* **Morphing interface:** Switch between `ThreadFirst` and `IdeFull` with `Cmd+Alt+M` / `Ctrl+Alt+M` (`SPC w m` Vim/Helix alias) without restarting sessions.
+* **Typed rope editor core:** Wrap `ropey 1.6.x` (`MIT`) inside `srx-editor` behind `TextBuffer` (per [ADR-0004](../adr/buffer.md)). Enforce newtypes for `ByteOffset`, `CharOffset`, and `Utf16UnitOffset`, UAX #29 grapheme stepping, and ephemeral IME pre-edit overlays.
 * **Incremental language intelligence:** Maintain `Tree-sitter` ASTs, `SCIP` symbol indexes, and LRU-evicted `LSP` children (`400 MB–2 GB`) inside `srx-index`.
 * **Standardized iconography:** Embed `Lucide` (`ISC`), first-party Sharbh SVGs, and monochrome tray marks via `srx-icons` per [ICONOGRAPHY.md](../design/ICONOGRAPHY.md). Support BMP Unicode and strict ASCII fallbacks in `Ratatui`.
-* **Accessibility:** Bind `AccessKit 0.25.x` labels on every icon and control. Throttle live badge updates to `10–15 Hz`. Never encode status by color alone.
+* **Accessibility:** Use built-in `gpui` `AccessKit` (`macos`, `unix`, `windows` UIA) with `0 ms` flush for focus and typing, and `10–15 Hz` coalescing for streams. Never encode status by color alone.
 
 ---
 
@@ -28,7 +28,7 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 
 * **Modal grammar presets:** Ship native Vim (operators, motions, marks, macros) and Helix presets in `srx-editor`. Omit legacy C and Elisp code.
 * **Multi-cursor and `Goto Anything`:** Support simultaneous column, regex, and incremental-match edits. Pair fuzzy file, symbol (`@`), line (`:`), and command overlays across surfaces.
-* **Leader HUD and screen jumps:** Show a live mnemonic `which-key` overlay after `SPC`. Offer two-keystroke screen-jump labels in `srx-ui` and `srx-tui`.
+* **Leader HUD and screen jumps:** Keep `Ctrl+Space` for LSP completion. Use `Ctrl+K` / `Cmd+K` in `CUA` mode and `SPC` in `Vim`/`Helix` normal mode for the live `which-key` overlay.
 * **Magit-class Git UI:** Stage single hunks or lines, run interactive rebase, and undo via reflog in `srx-vcs`. Require zero companion Git apps.
 * **Org-style Git outliner and runbooks:** Store plain-text Markdown, backlinks, tables, and executable blocks in `refs/sharbh/docs/*`. Sync via `loro` with zero `GPL-3.0` Elisp.
 * **Declarative config and health checks:** Validate `.srx/` module flags, local tools, and sandbox health with `srx sync` and `srx doctor`.
@@ -38,7 +38,7 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 
 ## 3. Trade-offs and Mitigations
 
-* **Missing `gpui` widgets:** Sharbh builds `srx-editor`, data tables, and `AccessKit` adapters explicitly behind traits so a future fork or `sharbh-gpu` swap stays local.
+* **Missing `gpui` widgets:** Sharbh builds `srx-editor`, `srx-kit` headless models (`wasm32`-clean), and `A11ySubtreeBuilder` extensions explicitly so a future fork or `sharbh-gpu` swap stays local.
 * **LSP child memory spikes:** The Resource Lease Broker evicts idle `LSP` children first under Linux PSI or macOS `memorystatus` pressure.
 * **Typing lag regressions:** Enforce retained-mode region caching and automated render-count assertions on every major pane.
 

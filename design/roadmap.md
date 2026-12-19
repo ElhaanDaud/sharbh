@@ -14,7 +14,7 @@
 * **Self-hosting first:** `v0.1.0` ships a usable macOS and Linux TUI loop (`15` crates). Sharbh builds `v0.2.0` inside Sharbh.
 * **Windows stub discipline:** `v0.1.0` compiles Windows stub modules in CI. Hardened ConPTY and Job Object isolation ships in `v0.2.0`.
 * **No premature scaffolding:** `VERSION` stays `0.0.1`. Do not add `Cargo.toml`, `deny.toml`, `ci.yml`, or `crates/` before kickoff.
-* **Exact crate conservation:** All `39` crates and binaries from [architecture.md](./architecture.md) map cleanly across four minor releases (`15 + 11 + 8 + 5 = 39`).
+* **Exact crate conservation:** All `41` crates and binaries from [architecture.md](./architecture.md) map cleanly across four minor releases (`15 + 13 + 8 + 5 = 41`).
 * **Fail-closed safety floor:** `v0.1.0` ships zero silent downgrades, zero plaintext secrets, and zero auto-trusted repository configs.
 
 ---
@@ -26,25 +26,25 @@ flowchart LR
     V00["v0.0.1 (Design Hold)"] --> C0A["v0.1.0-alpha.1 (0A: Kernel, 6 Crates)"]
     C0A --> C0B["v0.1.0-alpha.2 (0B: Sandbox and PTY, 5 Crates)"]
     C0B --> V01["v0.1.0 (0C: TUI MVP, +4 = 15 Crates)"]
-    V01 --> V02["v0.2.0 (Desktop, VCS, Verify, +11 = 26 Crates)"]
-    V02 --> V03["v0.3.0 (Collab, Voice, Surfaces, +8 = 34 Crates)"]
-    V03 --> V04["v0.4.0 (Remote, Cluster, Debug, +5 = 39 Crates)"]
+    V01 --> V02["v0.2.0 (Desktop, VCS, Verify, +13 = 28 Crates)"]
+    V02 --> V03["v0.3.0 (Collab, Voice, Surfaces, +8 = 36 Crates)"]
+    V03 --> V04["v0.4.0 (Remote, Cluster, Debug, +5 = 41 Crates)"]
     V04 --> V10["v1.0.0 (GA Soak, Fuzz, Benchmarks)"]
 ```
 
 ---
 
-## 3. Exact 39-Crate Partition (`15 + 11 + 8 + 5 = 39`)
+## 3. Exact 41-Crate Partition (`15 + 13 + 8 + 5 = 41`)
 
 | Release | Checkpoint | Count | Crates / Binaries | Platform Scope |
 | :--- | :--- | ---: | :--- | :--- |
 | **`v0.1.0`** | `0A` (`0.1.0-alpha.1`) | 6 | `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, `srx-store` | macOS + Linux (`Windows` stubs) |
 | **`v0.1.0`** | `0B` (`0.1.0-alpha.2`) | 5 | `srx-sandbox-sys`, `srx-sandbox`, `srxd`, `srx-pty`, `srx` | macOS + Linux (`Windows` stubs) |
 | **`v0.1.0`** | `0C` (`0.1.0` MVP) | 4 | `srx-tui`, `srx-llm`, `srx-agent`, `srx-lint` | macOS + Linux (`Windows` stubs) |
-| **`v0.2.0`** | Desktop + Verify | 11 | `srx-ui`, `srx-editor`, `srx-icons`, `srx-vcs`, `srx-index`, `srx-onnx`, `srx-verify`, `srx-oracle`, `srx-wasm`, `srx-wit`, `srx-mcp` | macOS + Linux + hardened Windows |
-| **`v0.3.0`** | Collab + Surfaces | 8 | `srx-collab`, `srx-relay`, `srx-voice`, `srx-design`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv` | Six surfaces + P2P + voice |
+| **`v0.2.0`** | Desktop + Verify | 13 | `srx-ui`, `srx-kit`, `srx-drive` (dev/CI only), `srx-editor`, `srx-icons`, `srx-vcs`, `srx-index`, `srx-onnx`, `srx-verify`, `srx-oracle`, `srx-wasm`, `srx-wit`, `srx-mcp` | macOS + Linux + hardened Windows |
+| **`v0.3.0`** | Collab + Surfaces | 8 | `srx-collab`, `srx-relay`, `srx-voice`, `srx-design`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv` | Six surfaces + P2P + voice + lazy `srx-webview` |
 | **`v0.4.0`** | Scale-Out + Debug | 5 | `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-dream` | Multi-arch SSH + optional CNCF |
-| **`v1.0.0`** | GA Graduation | 0 | All `39` crates frozen under `1.0` wire and DDL compatibility | All supported targets |
+| **`v1.0.0`** | GA Graduation | 0 | All `41` crates frozen under `1.0` wire and DDL compatibility | All supported targets |
 
 ### 3.1 `v0.1.0` Cargo Decoupling Rules
 
@@ -100,19 +100,22 @@ Without `srx-vcs`, `srx-verify`, or `srx-telemetry`, `v0.1.0` enforces this mini
 
 ### `v0.2.0` Desktop, Worktrees, Search, Verification, and Extensions
 
-* `srx-ui` (`gpui`, pinned per `Q2`), `srx-editor`, `srx-icons`, `srx-vcs`, `srx-index`, `srx-onnx`, `srx-verify`, `srx-oracle`, `srx-wasm`, `srx-wit`, and `srx-mcp` ship green.
-* `srx-kernel.db` migrates forward cleanly from `user_version = 1` to `2` with rollback backup.
-* All `V-TEST-01..38`, `V-IDX-01..06`, `ORC-*`, and `V-AGT-08..11` checks pass on macOS, Linux, and Windows.
+* `v0.2.0` ships `srx-ui`, `srx-kit` (`wasm32`), `srx-drive` (dev/CI UDS), `srx-editor`, `srx-icons`, and `srx-vcs`. It also ships `srx-index`, `srx-onnx`, `srx-verify`, `srx-oracle`, `srx-wasm`, `srx-wit`, and `srx-mcp`. `srx-ui` patches `cbindgen` and throttles built-in `AccessKit`.
+* `v0.2.0` ships zero embedded OS WebViews (`MCP Apps` use native `tui_fallback`; previews use session-scoped `PreviewProxy`). Linux `ldd` shows zero `libwebkit*`, `libgtk*`, or `libssl*`.
+* `srx-kernel.db` migrates forward from `user_version = 1` to `2`. Keep the `VACUUM INTO` `v1` backup until a `10 s` boot health gate passes.
+* `PTY-17` (`PackedViewportFrameV1` SHM) and all `V-TEST-01..38`, `V-IDX-01..06`, `ORC-*`, `V-AGT-08..11`, and `VER-SURF-26..36` checks pass.
+* `srx-drive` CI GPU matrix passes on Linux X11/Wayland `lavapipe` (`<= 5 MiB` leak slope / `1,000` frames), macOS Metal (`<= 250 MiB` `VmRSS`), and Windows WARP.
 * `srx-verify` stays under `40 MB` idle RSS and runs warm `VerifyLane::Lane0` in `<200 ms`.
 * `srx-index` scores `55/55` target on `adebench` (`V-IDX-01`) with `srx-advisory.db` freshness checks.
-* `scripts/macos.sh`, `scripts/linux.sh`, `scripts/windows.sh`, and `scripts/windows.ps1` pass dry-run and smoke checks.
+* Desktop scripts (`macos.sh`, `linux.sh`, `windows.sh`, `windows.ps1`) pass dry-run and smoke checks. They bundle all `14` binaries across `3` isolated builds (excluding `srx-drive`) in `<= 18 min` (`lto = "thin"`). macOS signs inside-out (no `--deep`); Windows ships WiX v4 `.msi` and valid `winget` v1.6.
 * `cargo llvm-cov --branch` reaches `>= 85%` on `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, and `srx-oracle`.
 
 ### `v0.3.0` Collaboration, Voice, and All Six Client Surfaces
 
 * `srx-collab`, `srx-relay`, `srx-voice`, `srx-design`, `srx-web`, `srx-mobile`, `srx-tablet`, and `srx-tv` ship green.
+* Add optional lazy out-of-process `srx-webview` helper (`WEBKIT_FORCE_SANDBOX=1` on Linux, `0 MB` idle), `srx:pins:v1` desktop-mobile sync, `ksni` tray, `sharbh://` deep links, and multi-window support.
 * `srx-kernel.db` migrates forward cleanly from `user_version = 2` to `3`.
-* `cargo check --target wasm32-unknown-unknown -p srx-web -p srx-editor` passes.
+* `cargo check --target wasm32-unknown-unknown -p srx-web -p srx-editor -p srx-kit` passes.
 * `libsrx_mobile.a` passes `srx_abi_version()` and `postcard` C-ABI golden tests (`Q6`).
 * `sherpa-onnx` symbol scan verifies zero `GPL-3.0` `espeak-ng` linkage.
 * `BEP 14` stays disabled in `AirgapLocal`. `VER-SURF-01..25` passes at `390`, `768`, and `1440 px` plus TV focus checks.
@@ -121,7 +124,8 @@ Without `srx-vcs`, `srx-verify`, or `srx-telemetry`, `v0.1.0` enforces this mini
 ### `v0.4.0` Routed Compute, Optional Cluster Burst, Telemetry, and Debug
 
 * `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, and `srx-dream` ship green.
-* `srx-kernel.db` migrates forward cleanly from `user_version = 3` to `4` (all `26` tables active).
+* `srx-kernel.db` migrates forward cleanly from `user_version = 3` to `4` (all `28` tables active).
+* Add opt-in signed delta updater (`qbsdiff`/`zstd`, `off` in `AirgapLocal`), Windows thin-launcher (`SetDefaultDllDirectories` plus compile-time SHA-256), and Linux `MADV_NOHUGEPAGE` tuning (only if measured).
 * `cargo tree` verifies zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` outside `srx-cluster`.
 * `TC-01..25`, `V-DRM-01..02`, and `V-DBG-01..03` pass. `duckdb` stays default-off with `httpfs` disabled.
 * `ADE-bench` (`dbt-labs/ade-bench`) and `ADEMark` (`zqkra/ademark`) run in non-blocking scheduled CI.
@@ -147,13 +151,14 @@ Complete these items in the kickoff PR (`v0.1.0-alpha.1`):
 * **Partitioned `kind: u16` ranges:** Reserve numeric ranges per crate family to prevent ID collisions across releases.
 * **Numeric `Reject` error:** Encode `Reject { code: u16, detail: String }` instead of free-text error matching.
 * **Frozen `VerifyLane` and receipts:** Freeze `VerifyLane::{Lane0, Lane1, Lane2}` (`0, 1, 2`) and export `ApprovalReceipt` and `IncidentAlert` from `srx-proto`.
-* **Frozen `7`-table `srx-audit.db`:** Align `availability_hold` as `bool`, add `schema_ver` and `ext_jcs`, and lock RFC 8785 `JCS` golden vectors. Do not run `ALTER TABLE` on `srx-audit.db`.
+* **Handshake and `SHM` freeze:** Freeze `ClientHello::client_caps: u64`, `ShmRingDesc::ring_kind: u8`, and capability bit negotiation in [proto.md](../specs/proto.md).
+* **Frozen `7`-table `srx-audit.db`:** Align `availability_hold` as `bool`, add `schema_ver`, `ext_jcs`, `idx_verify_receipts_change_id`, and `idx_compute_receipts_change_id`. Lock RFC 8785 `JCS` golden vectors. Do not run `ALTER TABLE` on `srx-audit.db`.
 * **Versioned `srx-kernel.db`:** Ship `15` active tables at `PRAGMA user_version = 1`. Add forward-only migrations (`2`, `3`, `4`) and refuse `user_version > BINARY_MAX`.
 * **Config and handover fields:** Set `config_version = 1` with fail-closed security keys (future tables warn and stay inactive). Add `vt_backend` and `vt_blob_format_ver` to `HandoverFrame` and freeze OS-keyring coordinates for `ReconnectSecret`.
 
 ### 5.2 License and `cargo-deny` Freeze
 
-* **`Q5` (`Unicode-3.0`) closed:** Add crate-scoped `[[licenses.exceptions]]` in `deny.toml` for transitive data-table crates (`cedar-policy`, `idna`, `ratatui`, `harper-core`, `unicode-ident`). Reproduce notice text in `NOTICE`. Never add `Unicode-3.0` to global `allow`. Watch for legacy `Unicode-DFS-2016`.
+* **`Q5` (`Unicode-3.0`) closed:** Add crate-scoped `[[licenses.exceptions]]` in `deny.toml` for transitive data-table crates (`cedar-policy`, `idna`, `ratatui`, `harper-core`, `unicode-ident`, `icu_properties`, `icu_segmenter`). Reproduce notice text in `NOTICE`. Never add `Unicode-3.0` to global `allow`. Watch for legacy `Unicode-DFS-2016`.
 * **`ring` clarification:** Add `[[licenses.clarify]]` plus a scoped exception for `ring` (`ISC AND MIT AND OpenSSL`). Keep `openssl-sys` banned.
 * **`webpki-roots` floor:** Ban `webpki-roots < 0.26` (`MPL-2.0`). Prefer `rustls-platform-verifier` and set `default-features = false` on `opencode-ai`, `reqwest`, and `tokio-tungstenite`.
 

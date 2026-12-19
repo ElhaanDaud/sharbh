@@ -23,6 +23,7 @@
 | Master Architecture `/egm-review` | 8 Wave-1 + 2 Wave-2 cold auditors + cross-spec reconciliation | Complete | Approved [architecture.md](./architecture.md); zero remaining Blockers/Majors across DAG, `srx-onnx`, `CheckpointPhase`, Edition 2024 `unsafe` wall, risks, and wishlist tags. |
 | AppSec & CNAPP `/egm-brainstorm` | 7 Goldfish lenses + 16 new dossiers + `CodeRabbit` refresh | Complete | Cataloged `SonarQube`, `Wiz`, and 14 peers (`363` total); folded shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, and `SARIF` rules. |
 | Release Roadmap `/egm-brainstorm` | 7 Goldfish lenses + `design/roadmap.md` + `Q5` closure | Complete | Partitioned all `39` crates (`15 + 11 + 8 + 5`); closed `Q1` and `Q5` (`Unicode-3.0` transitive data-table crates only); synced `WriteFile`, `V-TEST-38`, and `V-IDX-06`. |
+| Desktop GUI Stack `/egm-brainstorm` | 7 Goldfish lenses + `srx-kit`/`srx-drive` + WCAG/IME/SHM | Complete | Updated to `41` crates (`15 + 13 + 8 + 5`); removed `v0.2.0` in-process WebViews; added `cbindgen` patch, `PackedViewportFrameV1`, `INV-GUI-01..12`, and `VER-SURF-26..36`. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -226,7 +227,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 ## Goals vs. Non-Goals
 
 ### Full-Vision Goals
-* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `39` crates and binaries).
+* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `41` crates and binaries).
 * Six client surfaces use one framed `srx-proto` contract: `CLI`/`TUI` (`srx`/`srx-tui`) and desktop `GUI` (`srx-ui` on `gpui`, `ADR-0001`). It also covers `Web` (`srx-web`), `Mobile` (`srx-mobile`), `Tablet` (`srx-tablet`), and `TV` (`srx-tv`) with `AccessKit`.
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * Z3-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
@@ -294,4 +295,4 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
    * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
-4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`15 + 11 + 8 + 5 = 39` crates, `0A`/`0B`/`0C` checkpoints). `VERSION` remains `0.0.1` until development starts.
+4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`15 + 13 + 8 + 5 = 41` crates, `0A`/`0B`/`0C` checkpoints). `VERSION` remains `0.0.1` until development starts.
