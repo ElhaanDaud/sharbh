@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [ADR Index](./adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -12,12 +12,12 @@
 
 | Stage | Scope | Status | Summary |
 | :--- | :--- | :--- | :--- |
-| Landscape Research Swarm | 15 subagents across 16 tracks plus CNCF, crate, and license audits | Complete | Cataloged 345 tools, crates, protocols, and external targets through December 2026. |
+| Landscape Research Swarm | 15 subagents across 16 tracks plus CNCF, crate, and license audits | Complete | Cataloged 349 tools, crates, protocols, and external targets through December 2026. |
 | Checked-Out Repo Audits | 6 local repos (`opencode`, `rscode`, `orca`, `mycelium`, `trinity`, `yantra`) | Complete | Verified licenses, build graphs, architectures, benchmarks, and defects from source. |
 | Pass-1 Goldfish Review | 7 fresh-context reviewers on early matrix | Complete | Found license traps, crate skew, sandbox gaps, and runtime overlap. |
 | Pass-2 Goldfish Review | 7 fresh-context reviewers (including TRIZ and implementation readiness) | Complete | Produced 6 TRIZ resolutions, 16-track IFR, security invariants, and ADR gates. |
 | Wave-1 Authoring Swarm | 9 parallel writers | Complete | Wrote 326 dossiers, matrix updates, index, and initial brief. |
-| Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled all blockers, majors, provider counts, Mermaid fixes, STE-100, benchmarks, token savers, auth rotation, Git/torrent collab, and arXiv index (345 total). |
+| Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, and 4 editors (Sublime Text, Neovim, LazyVim, Doom Emacs; 349 total). |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -50,11 +50,11 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT OR Apache-2.0`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **345** dossiers (10 manual source-level audits and 335 track dossiers) in [INDEX.md](./INDEX.md):
+Across **349** dossiers (10 manual source-level audits and 339 track dossiers) in [INDEX.md](./INDEX.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
-| **`Supersede`** | 107 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
+| **`Supersede`** | 111 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
 | **`Foundation`** | 57 | Reuse permissive Rust crates (including optional `z3`/`z3-sys` and `harper-core`) and open specs. |
 | **`Interop`** | 137 | Invoke optional external targets (`git` CLI, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, cluster runners, `ACP` escape hatches). |
 | **`Disqualified`** | 44 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
@@ -269,22 +269,22 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 
 ### Seven Frozen ADR Decisions (Ready for `/egm-draft`)
 
-All 7 gates are **Accepted** in [design/adr/README.md](./adr/README.md). Each ADR hides its crate behind an internal trait and records trade-offs, first-party fork paths, and future enhancements:
+All 7 gates are **Accepted** in [design/adr/README.md](../adr/README.md). Each ADR hides its crate behind an internal trait and records trade-offs, first-party fork paths, and future enhancements:
 
 | # | ADR Decision | Chosen Stack | Blocked Spec | Exit Trigger |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | [ADR-0001: GPU UI Framework](./adr/ui.md) | `gpui` (`Apache-2.0`, `0.2.x–0.3.x`) behind UDS RPC | Desktop client and `AccessKit` | `rune` publishes semver and `<10 min` fat-LTO builds. |
-| 2 | [ADR-0002: CRDT Engine](./adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `ade-collab-worker` | Exceeds `<40 MB` idle RSS or mandates Yjs wire bytes. |
-| 3 | [ADR-0003: Local Search Backend](./adr/search.md) | Bundled SQLite FTS5 (`ade-index.db`) | `ade-index-worker` | FTS5 p95 `>50 ms` on 1M-file monorepo benchmark. |
-| 4 | [ADR-0004: Text Buffer Line](./adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `ade-editor-core` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
-| 5 | [ADR-0005: VT Parser Backend](./adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `ade-pty-shim` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
-| 6 | [ADR-0006: Agent Runtime and Transport](./adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `ade-llm-worker` and `ade-agent-worker` | 90-day stall, relaxed `unsafe`, or bad dep license. |
-| 7 | [ADR-0007: PTC and Extension Boundary](./adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `ade-wasm-worker` and PTC | Sandbox CVE or WASI guest-JS within `5 ms` parity. |
+| 1 | [ADR-0001: GPU UI Framework](../adr/ui.md) | `gpui` (`Apache-2.0`, `0.2.x–0.3.x`) behind UDS RPC | Desktop client and `AccessKit` | `rune` publishes semver and `<10 min` fat-LTO builds. |
+| 2 | [ADR-0002: CRDT Engine](../adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `ade-collab-worker` | Exceeds `<40 MB` idle RSS or mandates Yjs wire bytes. |
+| 3 | [ADR-0003: Local Search Backend](../adr/search.md) | Bundled SQLite FTS5 (`ade-index.db`) | `ade-index-worker` | FTS5 p95 `>50 ms` on 1M-file monorepo benchmark. |
+| 4 | [ADR-0004: Text Buffer Line](../adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `ade-editor-core` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
+| 5 | [ADR-0005: VT Parser Backend](../adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `ade-pty-shim` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
+| 6 | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `ade-llm-worker` and `ade-agent-worker` | 90-day stall, relaxed `unsafe`, or bad dep license. |
+| 7 | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `ade-wasm-worker` and PTC | Sandbox CVE or WASI guest-JS within `5 ms` parity. |
 
 ### Staging Checklist for `/egm-draft`
 
-1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, and Git/torrent collab dossiers (345 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
-2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](./adr/README.md) with status `Accepted` and explicit exit triggers.
+1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, Sublime Text, Neovim, LazyVim, and Doom Emacs dossiers (349 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
+2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](../adr/README.md) with status `Accepted` and explicit exit triggers.
 3. **Draft normative specs in strict ASD-STE100 Issue 9 (Full Vision):**
    * `ade-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.
    * `ade-kernel`: Task DAG IR, 4-DB split, audit-writer task + outbox + hash chain, transactional idempotency, single-lease claiming, `HolisticCheckpoint` + orphan GC, 5 breaker thresholds, Resource Lease Broker.

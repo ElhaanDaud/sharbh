@@ -4,8 +4,8 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 345 (10 manual source-level audits + 335 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 107 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
+* **Total Tool Dossiers:** 349 (10 manual source-level audits + 339 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 111 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
 
 ---
 
@@ -15,7 +15,7 @@
 | :--- | :--- |
 | [sharbh.md](./sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
 | [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
-| [adr/README.md](./adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
+| [adr/README.md](../adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
 | [ICONOGRAPHY.md](./ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
 | [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (11 subsystem feature specs + architecture map) |
 | [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (85 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
@@ -143,6 +143,10 @@
 | Google Antigravity | [google-antigravity](./google-antigravity/README.md) | **Proprietary** | **Supersede** |
 | Kiro | [kiro](./kiro/README.md) | **Proprietary** (AWS) | **Supersede** |
 | Trae | [trae](./trae/README.md) | **Proprietary** | **Supersede** |
+| Sublime Text | [sublime-text](./sublime-text/README.md) | **Proprietary** *(Sublime HQ; Sublime Merge companion)* | **Supersede** |
+| Neovim | [neovim](./neovim/README.md) | Open-source, **Apache-2.0** *(plus legacy Vim charityware)* | **Supersede** |
+| LazyVim | [lazyvim](./lazyvim/README.md) | Open-source, **Apache-2.0** *(Lua distro on `lazy.nvim`)* | **Supersede** |
+| Doom Emacs | [doom-emacs](./doom-emacs/README.md) | **MIT** framework atop GNU Emacs (**GPL-3.0-or-later**, clean-room only) | **Supersede** |
 
 ### 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 
