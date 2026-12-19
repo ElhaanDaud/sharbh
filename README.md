@@ -37,7 +37,7 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction and `/egm-draft`:** This repository holds 347 tool dossiers, 14 feature specs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
+> **Full Vision Induction and `/egm-draft`:** This repository holds 347 tool dossiers, 15 feature docs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
 
 Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex, multi-agent software factories inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
 
@@ -190,7 +190,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **347** catalog
 | :--- | :--- |
 | [specs/README.md](./specs/README.md) | Nine reconciled normative Rust crate specifications (`/egm-draft`), workspace DAG, glossary, and 7-Goldfish audit ledger. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
-| [features/README.md](./features/README.md) | Fourteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, `defaults`, and core planes). |
+| [features/README.md](./features/README.md) | Fourteen subsystem feature specs plus [wishlist.md](./features/wishlist.md) (internet ADE demands and gap analysis). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 347 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
 | [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |

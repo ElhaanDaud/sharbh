@@ -16,6 +16,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Added `features/defaults.md` codifying the principle of sensible defaults (zero-config startup, fail-closed precedence, progressive disclosure) and expanded `features/matrix.md` to `102` rows across `14` subsystem specs.
 * Added clean-room pure-Rust routed remote compute (`srx compute` and `srx-remote`) to `features/compute.md`, `features/defaults.md`, `features/workloads.md`, and `features/matrix.md` (`106` rows total).
 * Added nine normative Rust crate specifications and index in `specs/README.md` (`/egm-draft`), covering `proto`, `kernel`, `sandbox`, `pty`, `compute`, `agent`, `collab`, `surfaces`, and `verify`.
+* Added `features/wishlist.md` with `84` sourced 2025–2026 internet ADE feature demands (`18` net-new, `16` partial) and `12` rejected anti-features.
 
 ### Changed
 

@@ -29,6 +29,7 @@ This folder defines every Sharbh product capability. Each specification maps use
 | [workloads.md](./workloads.md) | `srxd`, `srx-vcs`, `srx-sandbox`, `srx-oracle` | `ADR-0001`–`0007` | De-facto ADE host for complex, multi-agent software factories. |
 | [frontier.md](./frontier.md) | `srxd`, `srx-ui`, `srx-agent`, `srx-index`, `srx-llm`, `srx-tv` | `ADR-0001`–`0007` | Multi-surface variations, 10 frontier capabilities, and December 2026 tech baseline. |
 | [defaults.md](./defaults.md) | `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-tv` | `ADR-0001`–`0007` | Zero-config startup, fail-closed precedence, progressive disclosure, and 10 defaults. |
+| [wishlist.md](./wishlist.md) | All crates | `ADR-0001`–`0007` | Sourced 2025–2026 internet ADE feature demands, rejected anti-features, and gap analysis. |
 
 ---
 
