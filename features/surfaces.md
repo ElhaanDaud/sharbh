@@ -17,11 +17,11 @@ Sharbh ships five first-party interfaces over one immutable `srbd`, one framed `
 ```mermaid
 flowchart TD
     Daemon["Immutable srbd (srb-proto RPC + loro CRDT + Git Refs)"]
-    Daemon -->|"UDS / Named Pipe RPC + Unix PTY / ConPTY"| Cli["CLI (ade scriptable JSON / SARIF) and Ratatui TUI (macOS, Windows, Linux)"]
+    Daemon -->|"UDS / Named Pipe RPC + Unix PTY / ConPTY"| Cli["CLI (srb scriptable JSON / SARIF) and Ratatui TUI (macOS, Windows, Linux)"]
     Daemon -->|"UDS / Named Pipe RPC + Unix PTY / ConPTY"| Gui["GUI Desktop (gpui: Metal, DirectX, Vulkan on macOS, Windows, Linux)"]
     Daemon -->|"TLS WebTransport / WebSocket"| Web["Web Thin Client (Rust wasm32 + WebGPU)"]
-    Daemon -->|"iroh QUIC E2EE + QR Pair"| Mob["Mobile App (iOS / Android Phone, under 600 px)"]
-    Daemon -->|"iroh QUIC E2EE + QR Pair"| Tab["Tablet App (iPadOS / Android Tablet, 768 px plus)"]
+    Daemon -->|"iroh QUIC E2EE + Blind-TLS 443 Fallback"| Mob["Mobile App (iOS / Android Phone, under 600 px)"]
+    Daemon -->|"iroh QUIC E2EE + Blind-TLS 443 Fallback"| Tab["Tablet App (iPadOS / Android Tablet, 768 px plus)"]
     Mob --- Core["Shared srb-mobile Rust FFI"]
     Tab --- Core
 ```
@@ -52,6 +52,7 @@ flowchart TD
 ## 4. Security and Offline Rules Across Surfaces
 
 * **Zero SaaS relays required:** Desktop, web, mobile, and tablet connect directly over UDS, Windows named pipe, LAN TLS, or `iroh` QUIC E2EE.
+* **Blind-TLS port-443 SNI fallback:** When firewalls block UDP/QUIC, `srb-collab` opens an encrypted WebSocket or TCP/443 stream through a self-hosted blind-SNI relay. `srbd` terminates TLS locally with OS-keyring keys and never exposes plaintext payloads or public CT-log hostnames.
 * **QR pairing and device revocation:** Pair phones and tablets via short-lived QR keys stored in OS keychains. Revoke lost devices from `srbd` immediately.
 * **Biometric `Non-Reversible` gate:** Voice commands and mobile taps require explicit confirmation before destructive edits, pushes, or policy overrides.
 * **Offline resilience:** Cache docs, issues, and pending approvals locally inside `loro` and `iroh` mailboxes (`Degraded-Queued` state).
@@ -64,6 +65,7 @@ flowchart TD
 * Confirm `srb-web` stores zero bearer tokens or API keys inside browser `localStorage` or cookies.
 * Verify responsive layout snapshots at `390 px`, `768 px`, and `1440 px` with `AccessKit` labels active.
 * Verify Windows ConPTY attach and DirectX startup on `srb-tui` and `srb-ui`.
+* Verify blind-TLS port-443 relay fallback forwards only ciphertext while OS-keyring keys never touch disk as plaintext PEM files.
 
 ---
 

@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srb-collab`, `srb-voice`, `srb-vcs`, `srb-index`
 * **ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)
-* **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Radicle](../design/radicle/README.md) | [rqbit / mtorrent](../design/rqbit-mtorrent/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [Iconography](../design/ICONOGRAPHY.md)
+* **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Radicle](../design/radicle/README.md) | [rqbit / mtorrent](../design/rqbit-mtorrent/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [OpenTunnel](../design/opentunnel/README.md) | [Iconography](../design/ICONOGRAPHY.md)
 
 Sharbh replaces paid tools such as Notion, Linear, Jira, Confluence, Slack, Discord, Zoom, Git LFS, and Drive. It uses Git, `loro` CRDTs, `iroh` QUIC, and BitTorrent v2 (`BEP 52`).
 
@@ -62,7 +62,7 @@ flowchart TD
 
 * **Zero online seeders for rare blobs:** Designate an optional team NAS, CI runner, or self-hosted `iroh` seed peer to pin critical artifacts persistently.
 * **Large CRDT history growth:** Compact old `loro` snapshots periodically into signed Git tree checkpoints while retaining verifiable history.
-* **NAT traversal:** Fall back to self-hosted `iroh-relay` only when `Egress Tier` permits `Internet-Relay` or `LAN/VPN-Mesh` traffic.
+* **NAT traversal:** Fall back from `iroh` QUIC P2P to self-hosted `iroh-relay` or a blind-TLS port-443 SNI relay when firewalls block UDP. Permit relay fallback only under `LAN/VPN-Mesh` or `Internet-Relay`.
 * **Noisy dictation transcripts:** Stage voice transcripts inside diff or prompt previews rather than direct silent shell execution.
 
 ---

@@ -12,12 +12,12 @@
 
 | Stage | Scope | Status | Summary |
 | :--- | :--- | :--- | :--- |
-| Landscape Research Swarm | 15 subagents across 16 tracks plus CNCF, crate, and license audits | Complete | Cataloged 349 tools, crates, protocols, and external targets through December 2026. |
+| Landscape Research Swarm | 15 subagents across 16 tracks plus CNCF, crate, and license audits | Complete | Cataloged 350 tools, crates, protocols, and external targets through December 2026. |
 | Checked-Out Repo Audits | 6 local repos (`opencode`, `rscode`, `orca`, `mycelium`, `trinity`, `yantra`) | Complete | Verified licenses, build graphs, architectures, benchmarks, and defects from source. |
 | Pass-1 Goldfish Review | 7 fresh-context reviewers on early matrix | Complete | Found license traps, crate skew, sandbox gaps, and runtime overlap. |
 | Pass-2 Goldfish Review | 7 fresh-context reviewers (including TRIZ and implementation readiness) | Complete | Produced 6 TRIZ resolutions, 16-track IFR, security invariants, and ADR gates. |
 | Wave-1 Authoring Swarm | 9 parallel writers | Complete | Wrote 326 dossiers, matrix updates, index, and initial brief. |
-| Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, and 4 editors (Sublime Text, Neovim, LazyVim, Doom Emacs; 349 total). |
+| Wave-2 Goldfish Audit | 4 cold auditors (`design`, `style`, `structural`, `codebase-details`) | Complete | Reconciled reviews, STE-100, benchmarks, token savers, auth rotation, collab, arXiv index, 4 editors, and `opentunnel` (350 total). |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -50,11 +50,11 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT OR Apache-2.0`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **349** dossiers (10 manual source-level audits and 339 track dossiers) in [INDEX.md](./INDEX.md):
+Across **350** dossiers (10 manual source-level audits and 340 track dossiers) in [INDEX.md](./INDEX.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
-| **`Supersede`** | 111 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
+| **`Supersede`** | 112 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
 | **`Foundation`** | 57 | Reuse permissive Rust crates (including optional `z3`/`z3-sys` and `harper-core`) and open specs. |
 | **`Interop`** | 137 | Invoke optional external targets (`git` CLI, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, cluster runners, `ACP` escape hatches). |
 | **`Disqualified`** | 44 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
@@ -283,7 +283,7 @@ All 7 gates are **Accepted** in [design/adr/README.md](../adr/README.md). Each A
 
 ### Staging Checklist for `/egm-draft`
 
-1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, Sublime Text, Neovim, LazyVim, and Doom Emacs dossiers (349 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
+1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, editor, and `opentunnel` dossiers (350 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
 2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](../adr/README.md) with status `Accepted` and explicit exit triggers.
 3. **Draft normative specs in strict ASD-STE100 Issue 9 (Full Vision):**
    * `srb-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.

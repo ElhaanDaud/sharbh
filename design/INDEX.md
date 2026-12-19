@@ -4,8 +4,8 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 349 (10 manual source-level audits + 339 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 111 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
+* **Total Tool Dossiers:** 350 (10 manual source-level audits + 340 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 112 | `Foundation`: 57 | `Interop`: 137 | `Disqualified`: 44
 
 ---
 
@@ -18,7 +18,7 @@
 | [adr/README.md](../adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
 | [ICONOGRAPHY.md](./ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
 | [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (12 subsystem feature specs + architecture map) |
-| [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (89 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
+| [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (90 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
 | [../research/README.md](../research/README.md) | Curated arXiv Literature Index, BibTeX, Metadata, Mermaid Map, and 8 ASD-STE100 Topic Briefs |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |
 
@@ -44,7 +44,7 @@
 | OpenCode (`anomalyco/opencode`) | [opencode](./opencode/README.md) | Track 4 | MIT | **Supersede** |
 | OpenCode Desktop | [opencode-desktop](./opencode-desktop/README.md) | Track 3 | MIT | **Supersede** |
 | Rune (`anomalyco/rune`) | [opencode-rune](./opencode-rune/README.md) | Track 3 | MIT | **Foundation** |
-| OpenCode Mobile (`anomalyco/opencode-mobile`) | [opencode-mobile](./opencode-mobile/README.md) | Track 11 | Open-source (verify SPDX) | **Supersede** |
+| OpenCode Mobile (`anomalyco/opencode-mobile`) | [opencode-mobile](./opencode-mobile/README.md) | Track 11 | MIT | **Supersede** |
 | `opencode-pty` (`packages/process-daemon/`) | [opencode-pty](./opencode-pty/README.md) | Track 1 | MIT | **Supersede** |
 | OpenTUI (`anomalyco/opentui`) | [opentui](./opentui/README.md) | Track 1 | MIT | **Supersede** |
 | `opencode-ai` (`packages/ai-rs/`) | [opencode-ai](./opencode-ai/README.md) | Track 8B | MIT | **Foundation** |
@@ -63,6 +63,7 @@
 | Nightmail (`anomalyco/nightmail`) | [nightmail](./nightmail/README.md) | Track 16A | MIT | **Disqualified** |
 | OpenAuth (`anomalyco/openauth`) | [openauth](./openauth/README.md) | Track 16B | MIT | **Interop** |
 | Wrath (`anomalyco/wrath`) | [wrath](./wrath/README.md) | Track 16B | Apache-2.0 | **Supersede** |
+| OpenTunnel (`anomalyco/opentunnel`) | [opentunnel](./opentunnel/README.md) | Track 16A | MIT | **Supersede** |
 
 ---
 
@@ -371,7 +372,7 @@
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | OpenPencil | [openpencil](./openpencil/README.md) | Core/MCP **MIT**; Cloud **Apache-2.0** | **Supersede** |
-| OpenCode Mobile | [opencode-mobile](./opencode-mobile/README.md) | Open-source (verify SPDX) | **Supersede** |
+| OpenCode Mobile | [opencode-mobile](./opencode-mobile/README.md) | Open-source, **MIT** | **Supersede** |
 | Pencil.dev | [pencil-dev](./pencil-dev/README.md) | **Proprietary** (open `.pen` JSON format) | **Supersede** |
 | Builder.io Fusion / Visual Copilot | [builder-io](./builder-io/README.md) | **Proprietary** *(Mitosis compiler **MIT**)* | **Supersede** |
 | Android Studio Gemini | [android-studio-gemini](./android-studio-gemini/README.md) | **Proprietary** | **Supersede** |
@@ -469,6 +470,7 @@
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | iroh | [iroh](./iroh/README.md) | **MIT OR Apache-2.0** | **Foundation** |
+| OpenTunnel | [opentunnel](./opentunnel/README.md) | Open-source, **MIT** | **Supersede** |
 | webrtc-rs | [webrtc-rs](./webrtc-rs/README.md) | **MIT OR Apache-2.0** | **Foundation** |
 | livekit-webrtc | [livekit-webrtc](./livekit-webrtc/README.md) | **Apache-2.0** | **Foundation** |
 | LiveKit SFU Server | [livekit-sfu-server](./livekit-sfu-server/README.md) | **Apache-2.0** | **Interop** |

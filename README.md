@@ -16,7 +16,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" />
   <img alt="Phase Full Vision Induction" src="https://img.shields.io/badge/Phase-Full_Vision_Induction-2563EB?style=flat-square" />
   <img alt="Standard ASD-STE100 Issue 9" src="https://img.shields.io/badge/Docs-ASD--STE100_Issue_9-475569?style=flat-square" />
-  <img alt="349 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-349-D97706?style=flat-square" />
+  <img alt="350 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-350-D97706?style=flat-square" />
   <img alt="63 Verified arXiv Papers" src="https://img.shields.io/badge/arXiv-63_Verified_Papers-B91C1C?style=flat-square&logo=arxiv&logoColor=white" />
 </p>
 
@@ -36,7 +36,7 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction:** This repository holds architecture specs, 349 tool dossiers, 12 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
+> **Full Vision Induction:** This repository holds architecture specs, 350 tool dossiers, 12 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
 
 Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, and Tablet. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces.
 
@@ -159,13 +159,13 @@ Key storage and security invariants:
 
 ## 16-Track Verdict Ledger
 
-Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **349** cataloged dossiers:
+Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** cataloged dossiers:
 
 | Verdict | Count | Share | Role in Sharbh |
 | :--- | ---: | ---: | :--- |
-| **`Supersede`** | 111 | 31.8% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
+| **`Supersede`** | 112 | 32.0% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
 | **`Foundation`** | 57 | 16.3% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
-| **`Interop`** | 137 | 39.3% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
+| **`Interop`** | 137 | 39.1% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
 | **`Disqualified`** | 44 | 12.6% | Do not bundle or link due to license, security, or archive status. |
 
 <details>
@@ -177,7 +177,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **349** catalog
 * **`mycelium` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`Bucket D`/`N`, `EvidenceTier`, `TrustRank × ActionRisk`, `O_RDONLY | O_NOFOLLOW`, `two-halves` liveness).
 * **`trinity` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`ForgeView`/`CrucibleView` barrier, EGM cold review, DSSE, `DEFERRED.md`, 5 SQLite circuit breakers).
 * **`yantra` (deleted `LICENSE`, `Supersede`):** Clean-room patterns only (transactional idempotency, `UNIQUE WHERE released_at IS NULL` leases, canonical completion, `PIPELINE_STAGE`).
-* **`anomalyco` (22 projects):** 5 `Foundation` (`rune`, `opencode-ai` with 38 providers, `psychoscript`, `models.dev`, `tear`), 7 `Supersede`, 9 `Interop`, 1 `Disqualified`.
+* **`anomalyco` (23 projects):** 5 `Foundation` (`rune`, `opencode-ai` with 38 providers, `psychoscript`, `models.dev`, `tear`), 8 `Supersede`, 9 `Interop`, 1 `Disqualified`.
 * **Orchestration and compression:** `omo` (`SUL-1.0`, `Supersede`), `senpi` (`MIT`, `Interop`), `caveman`, `headroom`, `rtk`, `context-mode` (`ELv2`), `llmlingua`, `repomix`, and `code2prompt` (`Supersede`).
 * **Auth rotation and gateways:** OpenCode `v2.6.4` `sql.ts` plaintext-token audit and community plugins (`Supersede`), `bifrost` (`Apache-2.0`, `Interop`), and `cliproxyapi` (`Disqualified`, ToS risk).
 * **Benchmarks and STE-100:** `ADEMark`, `ADE-bench`, and `adebench` (`Interop` CI targets), plus `harper-core` (`Foundation`) and `asd-ste100-linters` (`Supersede`).
@@ -190,9 +190,9 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **349** catalog
 
 | Artifact | Contents |
 | :--- | :--- |
-| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (89 features), token-saving matrix, and auth-rotation matrix. |
+| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (90 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Twelve subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, and core planes). |
-| [design/INDEX.md](./design/INDEX.md) | Master index of all 349 dossiers, 6 workspace audits, and 22 `anomalyco` projects. |
+| [design/INDEX.md](./design/INDEX.md) | Master index of all 350 dossiers, 6 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
 | [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
 | [adr/README.md](./adr/README.md) | Seven accepted Architecture Decision Records locking foundation crates and exit triggers. |

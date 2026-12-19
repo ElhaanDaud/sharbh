@@ -16,6 +16,7 @@
 * **Tier 3 (`crates/`, Lane C):** **33 shared crates** including `opencode-kernel` (`StateSlots`/`Slot<T>` O(1) indexed tracked state, `OverlayDispatcher`, Kahn-sorted 4-phase `LifecycleScheduler`: `Ingest -> Derive -> React -> Persist`), `opencode-ui`, `session-view`, `opencode-code-view`, `opencode-pickers`, `opencode-search` (headless), `opencode-storage` (SQLite native / IndexedDB `wasm32`), `browser-extensions` (CRX3 verifier + bounded zip unpacker), `leveldb-ro`, `tar-zst` (8 MiB zstd window), `update-delta` (`ocpatch-v1` binary deltas), `otlp-lite`, `rune-drive` (headless WS UI automation + MP4 recording), and `rune-parts` (generative UI).
 * **Tier 4 (`apps/`):** `desktop`, `web` (`wasm32`/WebGPU sharing `opencode-desktop` lib with zero duplicated feature deps), `installer`, `desktop-thin` + `desktop-library` (bypasses Windows Defender's 30–36 ms/MiB exe-scan latency), and excluded sidecars `browser-engine` (CEF) and `office-engine`.
 * **`App` state ratchet:** `apps/desktop/src/app.rs` caps effective struct fields at `<= 94`.
+* **Mobile pairing and shared pin order:** `plugins/pairing/init.js` integrates `opentunnel` remote pairing. `apps/desktop/src/shell/navigation/pin_drag.rs` mirrors `opencode-mobile/ios` (`DrawerPinDrag.swift`) so pins keep one order across desktop and mobile.
 
 ### Rendering & Memory Optimization (`Cargo.toml`)
 * Explicit cross-target Rune features: `cpu-boot` (GPU-less/VM software fallback), `partial-damage` (`VK_KHR_incremental_present`), `retained-paint` (`PaintKeep` subtree reuse), `layer-effects`, `uber-shaders`, `virtual-list`, `text-edit`, `text-full`.
@@ -58,6 +59,7 @@
 * [OpenCode Core](../opencode/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
+* [OpenTunnel](../opentunnel/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Sections 3, 17.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

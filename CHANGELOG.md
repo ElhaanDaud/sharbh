@@ -7,6 +7,16 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ## [Unreleased]
 
+### Added
+
+* Added `design/opentunnel/README.md` (`anomalyco/opentunnel`, `MIT`, `Supersede`), bringing the catalog to `350` dossiers (`112 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
+* Added blind-TLS port-443 SNI fallback specifications to `features/surfaces.md`, `features/collaboration.md`, and `features/matrix.md` (`90` rows).
+
+### Changed
+
+* Refreshed `design/opencode-mobile/README.md` (`MIT`, `opentunnel` remote pairing, `relay/`, and voice call mode) and `design/opencode-desktop/README.md` (`plugins/pairing/init.js` and `pin_drag.rs`).
+* Fixed one residual `ade` label inside the `features/surfaces.md` Mermaid diagram.
+
 ## [0.0.1] - 2026-12-19
 
 ### Added

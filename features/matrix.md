@@ -176,6 +176,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | Git-backed Linear issues and boards | `Native` (`refs/sharbh/issues`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
 | BitTorrent v2 (`BEP 52`) blob swarm | `Native` (`BlobSwarm`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
 | `BEP 27` `private=1` swarm isolation | `Native` (no public DHT) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-sandbox` ([spec](./collaboration.md)) |
+| Blind-TLS port-443 SNI fallback relay | `Native` (`srb-collab` + OS keyring) | `None` | `Cloud` | `Native` (`opentunnel`) | `None` | `Cloud` | `Cloud` | `srb-collab` ([spec](./surfaces.md)) |
 
 ### 1.17 Hosting Mega-Workspaces and Software Factories
 

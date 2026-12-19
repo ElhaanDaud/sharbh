@@ -2,8 +2,8 @@
 
 * **Category:** Track 11 — Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (also cross-cuts Track 16A Collaboration & Remote Control)
 * **Source Repository:** External GitHub repo `https://github.com/anomalyco/opencode-mobile` (consolidates legacy `anomalyco/opencode-android`)
-* **Access & License:** Open-source (verify exact SPDX license file and per-sub-package manifests before reuse)
-* **Language / Stack:** Native iOS (`ios/`: SwiftUI + Composable Architecture / TCA + modular Tuist-style layout); Native Android (`android/`: Kotlin + Jetpack Compose + Material 3); shared contracts/packages + notification relay service; connects as a thin client via **HTTP + SSE**
+* **Access & License:** Open-source, **`MIT`**
+* **Language / Stack:** Native iOS (`ios/`: Swift, SwiftUI, TCA, Tuist `Project.swift`); Native Android (`android/`: Kotlin, Jetpack Compose, Material 3 Expressive); `relay/` (Cloudflare Workers / Bun `APNs` and `FCM` notification relay); `packages/voice-logs/` (TypeScript developer voice log sink)
 * **Sharbh Verdict:** **Supersede** (first-party mobile companion built atop Sharbh's `iroh` P2P transport, signed capability delegation, and `srbd` RPC)
 
 ---
@@ -15,17 +15,18 @@
   * Monitor live parallel agent sessions and tool output.
   * Inspect file diffs and review changes.
   * Approve or reject blocked permission prompts (shell commands, file edits) away from the desk.
+  * Start interactive voice calls so users speak aloud to active coding sessions.
 
 ### QR Pairing & Remote Connectivity
 * **`opencode pair` / `opencode pair --remote`:** Host CLI generates a one-time payload containing endpoint and auth token rendered as a terminal QR code expiring within ~5 minutes.
-* **Direct LAN vs. tunnels:** Uses direct Wi-Fi when co-located, or bridges via user-managed **Tailscale**, **Cloudflare Tunnels**, or custom reverse proxies when remote.
-* **Notification relay:** Separate relay package routes push alerts without exposing unencrypted source code to third-party proprietary clouds.
+* **Direct LAN vs. OpenTunnel:** Direct Wi-Fi handles co-located devices. Remote pairing (`opencode service set remote true`) uses **`anomalyco/opentunnel`** blind-TLS SNI tunneling (`<route>.<id>.opentunnel.xyz`), or custom reverse proxies and Tailscale.
+* **Notification relay:** Separate Cloudflare Workers and Bun `relay/` package routes completion alerts to `APNs` and `FCM` without unencrypted source code in third-party clouds.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-1. **HTTP + SSE & external tunnel burden:** Requires separate Tailscale/Cloudflare/reverse-proxy configuration for NAT traversal outside local Wi-Fi, with no native end-to-end encrypted P2P hole-punching.
+1. **Plaintext OpenTunnel keys and relay dependency:** OpenTunnel stores `token` and `private-key.pem` in XDG plaintext files and exposes base hostnames in public CT logs. Push alerts depend on Cloudflare Workers and Bun `relay/`.
 2. **Coarse bearer-token pairing:** Short-lived QR codes bootstrap access, but HTTP token auth lacks fine-grained, monotonically attenuated capability tokens (e.g., view-only vs approve-edit vs deny-force-push/destructive actions).
 3. **No native audio/video/CRDT collaboration room:** Focused on single-user session supervision rather than multiplayer text/audio/video/screen-share collaboration.
 4. **Dual native mobile codebases (SwiftUI + Kotlin):** High maintenance surface if duplicated from desktop Rust schemas without strict generated wire contracts.
@@ -38,13 +39,14 @@
 * Native mobile UIs (SwiftUI/TCA + Jetpack Compose) with zero local agent runtime, 5-minute expiring QR pairing, diff inspection, and remote permission approvals when agents block.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **Built-in `iroh` QUIC P2P + encrypted mailbox relay:** Eliminates mandatory Tailscale/Cloudflare setup via native NAT hole-punching and blind end-to-end encrypted store-and-forward mailboxes on self-hosted `iroh-relay` nodes (for offline devices).
+* **Built-in `iroh` QUIC P2P + blind-TLS port-443 fallback:** Sharbh uses direct `iroh` NAT hole-punching and encrypted offline mailboxes first. When firewalls block UDP, `srb-collab` falls back to a native pure-Rust blind-TLS port-443 SNI relay.
+* **OS-keyring keys and zero CT-log leaks:** Tunnel credentials stay inside the OS keyring with zero plaintext PEM files. Raw Ed25519 NodeIDs avoid public CT-log exposure and external Cloudflare/Bun relay dependencies.
 * **Scope-attenuated signed delegation tokens & `Cedar` policy:** Paired mobile devices receive distinct `Ade::Peer { device_id, revoked }` identities with explicit `Cedar` permissions (e.g., read diffs + approve safe edits, while requiring hardware biometric/step-up confirmation for `Tier 3`, `egress` expansion, or merge overrides).
 * **Single Rust core library via UniFFI (`srb-proto` + `srb-collab`):** Shares protocol types, diff models, CRDT state, and cryptographic verification across SwiftUI and Jetpack Compose without hand-maintaining duplicate API parsers.
 * **Unified remote supervision + multiplayer room:** Combines blocked-agent approvals, `ChangeId` provenance review, voice dictation notes, and `livekit` audio/video calls inside one companion experience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External tunnel setup friction for basic off-LAN access.
+* Plaintext XDG tunnel keys, public CT-log hostname leaks, and Cloudflare/Bun relay coupling for remote access.
 * Flat bearer-token trust without per-action `Cedar` attenuation or easy device revocation.
 * Separate non-Rust client protocol stacks drifting from the host daemon schema.
 
@@ -54,6 +56,7 @@
 
 * [OpenCode Core](../opencode/README.md)
 * [OpenCode Desktop](../opencode-desktop/README.md)
+* [OpenTunnel](../opentunnel/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Sections 11, 16A, 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
