@@ -47,7 +47,7 @@ flowchart TD
 * **Bounded daemon memory:** Keep `srxd` under `50 MB` idle RSS while hosting million-line polyglot workspaces. Evict idle `LSP` servers automatically under pressure.
 * **Cost and rate-limit resilience:** Pair Stage 1–6 token savings with `sticky-cache` rotation and 5 SQLite breakers. This protects `10–14 h` runs from HTTP `429` storms and runaway bills.
 * **Zero host secret exposure:** Run hosted factories through the local-CA credential-injecting proxy. Pass zero long-lived API keys into child environments.
-* **Multi-surface supervision:** Watch long-running factory DAGs, inspect oracle verdicts, and approve `Cedar` `@advice("require_approval")` gates from CLI, GUI (macOS, Windows, Linux), Web, Mobile, Tablet, or TV wallboards.
+* **Multi-surface supervision:** Watch factory DAGs, inspect oracle verdicts, and approve `Cedar` gates. Use CLI, GUI (macOS, Windows, Linux), Web, Mobile, Tablet, or TV.
 
 ---
 

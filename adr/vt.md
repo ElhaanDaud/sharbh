@@ -21,7 +21,7 @@ Sharbh also defines an optional, default-off Cargo feature for **`libghostty-vt 
 ### Positive
 
 * Default builds stay 100% pure Rust with zero Zig `0.17+` toolchain requirement.
-* MSRV `1.85.0` sits safely below Sharbh's `1.88.0` workspace floor.
+* MSRV `1.85.0` sits safely below Sharbh's rolling `1.92.0+` workspace floor (latest stable `1.100.x`).
 * Single-process Rust ownership removes Orca's split JS `@xterm/headless` / Rust PTY IPC hop.
 * The `VtBackend` trait lets users opt into `libghostty-vt` without changes to `srxd` or clients.
 

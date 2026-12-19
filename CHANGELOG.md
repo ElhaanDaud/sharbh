@@ -10,11 +10,15 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 ### Added
 
 * Added `design/opentunnel/README.md` (`anomalyco/opentunnel`, `MIT`, `Supersede`), bringing the catalog to `350` dossiers (`112 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
-* Added blind-TLS port-443 SNI fallback specifications to `features/surfaces.md`, `features/collaboration.md`, and `features/matrix.md` (`90` rows).
+* Added blind-TLS port-443 SNI fallback specifications to `features/surfaces.md`, `features/collaboration.md`, and `features/matrix.md`.
+* Added TV 10-foot interface (`srx-tv` and `scripts/tv.sh` for tvOS, Android TV, and Linux/Web kiosk), completing all six first-party surfaces.
+* Added `features/frontier.md` and Section `1.18` in `features/matrix.md` (`101` rows total) covering 30 multi-surface tool families and 10 frontier capabilities.
 
 ### Changed
 
-* Refreshed `design/opencode-mobile/README.md` (`MIT`, `opentunnel` remote pairing, `relay/`, and voice call mode) and `design/opencode-desktop/README.md` (`plugins/pairing/init.js` and `pin_drag.rs`).
+* Switched the three-letter binary, crate, and config prefix from `srb`/`srbd`/`srb-*`/`.srb/` to `srx`/`srxd`/`srx-*`/`.srx/`.
+* Refreshed 32 dossiers across all official and unofficial CLI, TUI, Desktop GUI, IDE, Web, Mobile, and hidden-flag variations (plus `opencode-mobile` and `opencode-desktop`).
+* Updated technology baseline to Rust Edition `2024`, Cargo resolver `3`, latest stable `1.100.x`, rolling MSRV `1.92.0+`, `WASI 0.3`, `MCP Apps`, `ACP v2`, and `Git 3.0`.
 * Fixed one residual `ade` label inside the `features/surfaces.md` Mermaid diagram.
 
 ## [0.0.1] - 2026-12-19

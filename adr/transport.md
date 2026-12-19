@@ -6,7 +6,7 @@
 
 ## Context
 
-Linking multiple LLM SDKs or agent frameworks creates duplicate HTTP stacks, mismatched retry logic, and inflated binaries. Sharbh must keep `<50 MB` idle RSS, MSRV `1.88.0`, `rustls`-only TLS, and zero API keys in child environments.
+Linking multiple LLM SDKs or agent frameworks creates duplicate HTTP stacks, mismatched retry logic, and inflated binaries. Sharbh keeps `<50 MB` idle RSS, rolling MSRV `1.92.0+` (latest stable `1.100.x`), `rustls`-only TLS, and zero API keys in child environments.
 
 Candidates include `opencode-ai` (`MIT`), `genai` (`MIT OR Apache-2.0`), `Goose` `oi-kit` (`Apache-2.0`), and a custom `reqwest` client.
 
@@ -21,7 +21,7 @@ Sharbh builds a **first-party pure-Rust agent loop** inside `srx-agent`. Sharbh 
 ### Positive
 
 * Ships 38 feature-gated providers (`all-providers`), bundled `models.dev` metadata, SSE/WebSocket/Bedrock framing, and prompt-cache deltas.
-* Enforces Rust Edition 2024, MSRV `1.88.0`, `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `rustls` defaults.
+* Enforces Rust Edition 2024, Cargo resolver 3, rolling MSRV `1.92.0+` (above `opencode-ai` `1.88.0`), `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `rustls` defaults.
 * Includes deterministic `tear-pbt` property tests and `opencode-ai-replay` cassette fixtures for offline CI.
 * Keeps Sharbh's Task DAG IR, `Cedar` policy, `CAS` compaction, and `srx-oracle` holdouts decoupled from external agent loops.
 

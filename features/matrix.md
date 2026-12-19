@@ -165,7 +165,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | Never color-only status glyphs | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `Partial` | `srx-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
 | Under `50 MB` daemon / `<250 MB` UI | `Native` | `Native` (`234 MiB`) | `None` (`741–2,397 MiB`) | `Partial` | `None` (Electron) | `Partial` | `Partial` | Resource Lease Broker ([spec](./orchestration.md)) |
 
-### 1.16 Five Interfaces and Zero-Subscription Git + BitTorrent v2 Suite
+### 1.16 Six Interfaces and Zero-Subscription Git + BitTorrent v2 Suite
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -177,6 +177,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | BitTorrent v2 (`BEP 52`) blob swarm | `Native` (`BlobSwarm`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
 | `BEP 27` `private=1` swarm isolation | `Native` (no public DHT) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./collaboration.md)) |
 | Blind-TLS port-443 SNI fallback relay | `Native` (`srx-collab` + OS keyring) | `None` | `Cloud` | `Native` (`opentunnel`) | `None` | `Cloud` | `Cloud` | `srx-collab` ([spec](./surfaces.md)) |
+| TV 10-foot wallboard and A/V room (tvOS / Android TV / Kiosk) | `Native` (`srx-tv`, D-pad + kiosk) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-tv` ([spec](./surfaces.md)) |
 
 ### 1.17 Hosting Mega-Workspaces and Software Factories
 
@@ -186,6 +187,21 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | `10–14 h` resumable factory supervision | `Native` (`HolisticCheckpoint`) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srxd`, `srx-pty` ([spec](./workloads.md)) |
 | Governed `trinity` / `mycelium` / `yantra` host | `Native` (`Cedar` + oracle) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox`, `srx-oracle` ([spec](./workloads.md)) |
 | Supervised cgroup v2 / `kqueue` / job-object trees | `Native` (zero orphans) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srxd` ([spec](./workloads.md)) |
+
+### 1.18 Frontier 2026–2027 Official and Unofficial Capabilities
+
+| Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Proactive inbox and webhook triggers (`KAIROS`-class) | `Native` (`Cedar` gated) | `None` | `Partial` | `None` | `None` | `Hidden` (`KAIROS`) | `None` | `srxd` ([spec](./frontier.md)) |
+| Sleep-time memory and `.srx/taste.md` (`AUTO_DREAM`) | `Native` (`srx-dream`) | `None` | `None` | `None` | `None` | `Hidden` (`AUTO_DREAM`) | `None` | `srx-dream` ([spec](./frontier.md)) |
+| Runtime-instrumented Debug Mode (`DAP` hypotheses) | `Native` (`srx-debug`) | `None` | `Native` (Cursor) | `None` | `None` | `None` | `None` | `srx-debug` ([spec](./frontier.md)) |
+| Visual Design Mode (DOM picker + token controls) | `Native` (`srx-design`) | `None` | `Native` (Cursor) | `None` | `None` | `None` | `None` | `srx-design` ([spec](./frontier.md)) |
+| `MCP Apps` (`io.modelcontextprotocol/ui`) widgets | `Native` (+ TUI fallback) | `None` | `Partial` | `Native` | `None` | `Native` (Claude) | `None` | `srx-ui`, `srx-tui` ([spec](./frontier.md)) |
+| Interactive `SCIP` Codemaps and Auto-Wiki | `Native` (`refs/sharbh/docs`) | `None` | `Native` (Devin) | `None` | `None` | `None` | `None` | `srx-index` ([spec](./frontier.md)) |
+| Bidirectional `/teleport`, `/handoff`, `ghost_commit` | `Native` (all 6 surfaces) | `None` | `Native` (Devin) | `Partial` | `None` | `Native` | `None` | `srx-vcs`, `srx-collab` ([spec](./frontier.md)) |
+| Live steer, `/tree`, `/fork`, `/btw`, AI Blame | `Native` (`ChangeId`) | `None` | `Native` (Blame) | `Partial` | `None` | `Native` (`steer`) | `None` | `srx-agent` ([spec](./frontier.md)) |
+| Lead-Worker routing + `Zeta2` next-edit prediction | `Native` (local `srx-llm`) | `Native` (`Zeta2`) | `Native` (Fusion) | `Partial` | `None` | `None` | `None` | `srx-llm` ([spec](./frontier.md)) |
+| Cross-agent discovery + live CLI semantic bridge | `Native` (`TrustRank`) | `Partial` (`ACP`) | `Native` (`.cursor/`) | `Partial` | `None` | `Native` | `None` | `srx-agent`, `srx` ([spec](./frontier.md)) |
 
 ---
 

@@ -12,7 +12,7 @@
 
 <p>
   <img alt="Version 0.0.1" src="https://img.shields.io/badge/Version-0.0.1-0EA5E9?style=flat-square" />
-  <img alt="Rust MSRV 1.88.0" src="https://img.shields.io/badge/Rust_MSRV-1.88.0-EA580C?style=flat-square&logo=rust&logoColor=white" />
+  <img alt="Rust Edition 2024 · 1.100.x" src="https://img.shields.io/badge/Rust-2024_%C2%B7_1.100.x-EA580C?style=flat-square&logo=rust&logoColor=white" />
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" />
   <img alt="Phase Full Vision Induction" src="https://img.shields.io/badge/Phase-Full_Vision_Induction-2563EB?style=flat-square" />
   <img alt="Standard ASD-STE100 Issue 9" src="https://img.shields.io/badge/Docs-ASD--STE100_Issue_9-475569?style=flat-square" />
@@ -36,9 +36,9 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction:** This repository holds architecture specs, 350 tool dossiers, 12 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
+> **Full Vision Induction:** This repository holds architecture specs, 350 tool dossiers, 13 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
 
-Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, and Tablet. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces.
+Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces.
 
 Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with Git refs, `loro` CRDTs, `iroh` QUIC, and `BEP 52` BitTorrent v2. It reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
 
@@ -190,15 +190,15 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** catalog
 
 | Artifact | Contents |
 | :--- | :--- |
-| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (90 features), token-saving matrix, and auth-rotation matrix. |
-| [features/README.md](./features/README.md) | Twelve subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, and core planes). |
+| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (101 features), token-saving matrix, and auth-rotation matrix. |
+| [features/README.md](./features/README.md) | Thirteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, and core planes). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 350 dossiers, 6 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
 | [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
 | [adr/README.md](./adr/README.md) | Seven accepted Architecture Decision Records locking foundation crates and exit triggers. |
 | [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs. |
 | [research/README.md](./research/README.md) | 63 verified arXiv papers (`papers.json`, `references.bib`, Mermaid map, and 8 topic briefs). |
-| [scripts/README.md](./scripts/README.md) | Cross-platform packaging scripts for CLI, macOS, Windows, Linux, Web, Mobile, and Tablet. |
+| [scripts/README.md](./scripts/README.md) | Cross-platform packaging scripts for CLI, macOS, Windows, Linux, Web, Mobile, Tablet, and TV. |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, verdict tiers, Mermaid standard, arXiv link rule, and ASD-STE100 Issue 9. |
 
 Representative verified arXiv foundations (full list in [research/README.md](./research/README.md)):

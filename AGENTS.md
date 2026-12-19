@@ -24,7 +24,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 
 * **Single-word naming:** Prefer single-word names for files, directories, modules, and identifiers when one word stays clear. Keep standard ecosystem and OSS names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`).
 * **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`.
-* **Full surface and feature audits:** Research each tool across official and unofficial surfaces (`CLI`, `TUI`, `Desktop GUI`, `IDE extension`, `Web`, `Mobile`, `Tablet`, `TV`), hidden flags, and community wrappers.
+* **Full surface and feature audits:** Audit each tool across `CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, and `TV`. Include hidden flags and community wrappers.
 * Store generated design Markdown files inside `design/`:
   * Landscape matrix: `design/landscape.md`
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`

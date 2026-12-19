@@ -179,8 +179,8 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 * **Four voice control classes:** `Mute/Pause TTS`, `Cancel Queued Turn`, `Abort In-Flight Command`, and `Confirm Destructive Action`. Forbid voice-only confirmation of destructive, `Tier 3`, or egress-expanding actions. Show transcript previews with confidence flags. Guard prompts against accidental PTY `Enter` focus-stealing. Keep only CPU `Silero VAD` (`10–15 MB`) resident; lazy-wake `Parakeet`/`Kokoro` through the Resource Lease Broker.
 * **Throttled `AccessKit`:** Decouple PTY byte streams from `AccessKit 0.25.x` (`macos 0.27`, `unix 0.24`). Double-buffer snapshots on `OSC 133`/`7501` boundaries at `10–15 Hz`. Suppress spinners, offer scrollback freeze, and never hold `FairMutex<Term>` across `.await`.
 
-#### 10. Workspace MSRV `1.88.0`, Crate Traps, and STE-100 Boundary
-* **MSRV floor:** **`1.88.0`** (required by `rmcp 3.15.x` and `opencode-ai`). Reference-only `opencode-pty` `0.6.1` uses `1.90` and does not raise Sharbh's floor.
+#### 10. Rust `1.100.x` Target, Rolling MSRV `1.92.0+`, Crate Traps, and STE-100 Boundary
+* **Toolchain target:** Edition `2024`, Cargo resolver `3`, latest stable **`1.100.x`**, rolling MSRV **`1.92.0+`**. That floor stays above `rmcp 3.15.x` (`1.88.0`), `opencode-ai` (`1.88.0`), `opencode-pty` (`1.90.0`), and `alacritty_terminal` (`1.85.0`).
 * **Crate isolation rules:**
   * `duckdb` (not `duckdb-rs`): isolate `bundled` feature (C++ build, `httpfs`/OpenSSL collision).
   * `rustls 0.23.x` workspace-wide; CI `cargo tree` blocks `openssl-sys`. `livekit-webrtc` stays default-off (`collab-livekit`) and needs `LK_CUSTOM_WEBRTC` offline.
