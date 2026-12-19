@@ -1,0 +1,30 @@
+name: Feature Proposal
+description: Propose a pure-Rust capability or specification change for Sharbh.
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: Describe the developer problem clearly in plain technical English.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Pure-Rust Proposal
+    validations:
+      required: true
+  - type: input
+    id: track
+    attributes:
+      label: Related Track or Feature Spec
+      placeholder: Track 7 / features/tokens.md
+  - type: textarea
+    id: impact
+    attributes:
+      label: License and Security Impact
+      description: List any new crates (SPDX license) and any policy or egress changes.
+    validations:
+      required: true
