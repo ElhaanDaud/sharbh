@@ -35,7 +35,7 @@ flowchart TD
 
 | Workload Class | Observed Scale Challenge | Sharbh Native Host Capability |
 | :--- | :--- | :--- |
-| **`trinity`-class** | `1.17M LOC` Python `>=3.15`, 13 submodule DBs, 533-module cycles, `10–14 h` / `~$125` runs, 286 unverified scenarios. | Resumable `srx-pty`, `HolisticCheckpoint`, 6-stage token compaction, `sticky-cache` auth rotation, `srx-oracle` barriers, 5 SQLite breakers, and optional `srx-cluster` burst. |
+| **`trinity`-class** | `1.17M LOC` Python `>=3.15`, 13 submodule DBs, 533-module cycles, `10–14 h` / `~$125` runs, 286 unverified scenarios. | Resumable `srx-pty`, `HolisticCheckpoint`, 6-stage compaction, `sticky-cache` rotation, `srx-oracle` barriers, 5 breakers, dual-arch `srx compute` (`@arm + @amd`), and optional `srx-cluster` burst. |
 | **`mycelium`-class** | Security and evidence pipelines, `Bucket D` / `Bucket N`, `TrustRank × ActionRisk`, `O_NOFOLLOW` custody. | `Tier 1`/`Tier 2` Landlock, seccomp, Seatbelt, or microVM confinement, `Cedar` + Z3 checks, hash-chained `srx-audit.db`, and cold EGM review. |
 | **`yantra`-class** | 11 submodules, Odoo/ERP hot-path isolation, single-lease claiming, multi-stage `PIPELINE_STAGE`. | CoW submodule worktrees (`clonefile`/`FICLONE`), LRU `LSP` eviction (`400 MB–2 GB` cap), supervised cgroup v2 / kqueue service trees, and single-active SQLite leases. |
 
@@ -47,6 +47,7 @@ flowchart TD
 * **Bounded daemon memory:** Keep `srxd` under `50 MB` idle RSS while hosting million-line polyglot workspaces. Evict idle `LSP` servers automatically under pressure.
 * **Cost and rate-limit resilience:** Pair Stage 1–6 token savings with `sticky-cache` rotation and 5 SQLite breakers. This protects `10–14 h` runs from HTTP `429` storms and runaway bills.
 * **Zero host secret exposure:** Run hosted factories through the local-CA credential-injecting proxy. Pass zero long-lived API keys into child environments.
+* **Native dual-arch remote compute:** Offload heavy `trinity`-class builds and evals with `srx compute`. Use `@arm` and `@amd` SSH or TTL-capped cloud pools without emulation.
 * **Multi-surface supervision:** Watch factory DAGs, inspect oracle verdicts, and approve `Cedar` gates. Use CLI, GUI (macOS, Windows, Linux), Web, Mobile, Tablet, or TV.
 
 ---

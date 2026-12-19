@@ -14,6 +14,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Added TV 10-foot interface (`srx-tv` and `scripts/tv.sh` for tvOS, Android TV, and Linux/Web kiosk), completing all six first-party surfaces.
 * Added `features/frontier.md` and Section `1.18` in `features/matrix.md` (`101` rows total) covering 30 multi-surface tool families and 10 frontier capabilities.
 * Added `features/defaults.md` codifying the principle of sensible defaults (zero-config startup, fail-closed precedence, progressive disclosure) and expanded `features/matrix.md` to `102` rows across `14` subsystem specs.
+* Added clean-room pure-Rust routed remote compute (`srx compute` and `srx-remote`, inspired by Trinity concepts) to `features/compute.md`, `design/trinity/README.md`, `features/defaults.md`, `features/workloads.md`, and `features/matrix.md` (`106` rows total).
 
 ### Changed
 

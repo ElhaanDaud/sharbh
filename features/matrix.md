@@ -147,11 +147,15 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | `DbBranchProvider` (`Dolt` / `Neon`) | `External` (`Interop`) | `None` | `None` | `None` | `None` | `External` (MCP) | `None` | `srx-vcs` ([spec](./vcs.md)) |
 | Embedded `duckdb` local telemetry | `Native` (`Foundation`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-telemetry` ([spec](./compute.md)) |
 
-### 1.14 Cluster Burst, CNCF, and Zero-K8s-Tax Continuum
+### 1.14 Routed Remote Compute, Cluster Burst, and Zero-K8s-Tax Continuum
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Zero K8s/Docker local requirement | `Native` | `Native` | `Native` | `Native` | `Native` | `Native` | `Native` | `srxd` ([spec](./compute.md)) |
+| Workload-class and native-arch routing (no emulation) | `Native` (`srx compute`) | `None` | `Cloud` | `None` | `None` | `Cloud` | `None` | `srx-remote` ([spec](./compute.md)) |
+| Multi-target SSH, TTL cloud VMs, and pool spillover | `Native` (`@arm + @amd`) | `Partial` (SSH) | `Cloud` | `None` | `None` | `Cloud` | `Cloud` | `srx-remote` ([spec](./compute.md)) |
+| Committed-HEAD policy, `0600` `@targets`, zero agent forward | `Native` (tighten-only) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-remote`, `srx-sandbox` ([spec](./compute.md)) |
+| Per-step compute receipts, active spans, cache ledger | `Native` (`srx-audit.db`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-remote`, `srx-telemetry` ([spec](./compute.md)) |
 | Nine local-default burst traits | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-cluster` ([spec](./compute.md)) |
 | `cargo tree` compile-time K8s wall | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | CI gate ([spec](./compute.md)) |
 | One-way `.srx/` to `kagent` CRD export | `External` (`Interop`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-cluster` ([spec](./compute.md)) |

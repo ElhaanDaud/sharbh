@@ -30,6 +30,11 @@
 * **DSSE + SSHSIG (`tools/attest/dsse.py`, `tools/attest/backend_ssh.py`):** Retains exact decoded transmitted bytes (never re-serializing parsed JSON to prevent parser differentials), invokes pinned `/usr/bin/ssh-keygen -Y` with `shell=False` and scrubbed env, derives required role from the statement's own `predicateType`, and keeps the single-use replay store outside the target workspace.
 * **Sealed feedback ledger (`adr/0495`, `tools/feedback_seal.py`):** Seals operator feedback in age v1 X25519 containers to keyring recipients without needing private keys at capture time.
 
+### Routed Multi-Architecture Remote Compute
+* Trinity routes heavy workload classes (`docker`, `harbor`, `smoldata`, `dev`) across `ssh`, `ec2`, `gce`, `azure`, `k8s`, and `harbor` targets (`ADR 0158`, `ADR 0519`, `ADR 0562`, `ADR 0617`).
+* Shared `compute.yaml` loads only from committed Git `HEAD`. Personal `@targets` live in owner-only user config with tighten-only precedence.
+* An isolated connection opener holds `SSH_AUTH_SOCK` before launch. Cloud VMs enforce dated prices, worst-case spend caps, and fixed TTL expiry, and logs stream directly to disk.
+
 ### Pre-Runtime Static Checks, Rule Promotion & Circuit Breakers
 * **`trinity-qc` (`packages/trinity-qc/src/trinity_qc/static/runner.py`):** Runs 9 Docker-free static checks (`coupling`, `compat`, `rubric`, `canary`, `truth`, `factory`, `harbor_purity`, `inline_python`, `smuggling`) before bounded `--network=none` container runtime verification.
 * **Planted-positive / clean-twin fixtures & defect-to-rule promotion (`SECURITY.md`, `packages/trinity-v2/src/trinity_v2/engine/rule_promoter.py`):** Every gate check pairs a planted defect (must fail) with its nearest honest twin (must pass). Recurring audit rejections (default 3) promote into new static check scaffolds with paired fixtures.
@@ -64,6 +69,7 @@
 * **Compiled Rust control flow instead of prose-as-program:** Replaces 1.17M LOC of Python `>=3.15` orchestration (10–14 hours / `~$125` per task in v1) with deterministic Rust `srx-kernel` Wave DAGs and sub-200 ms Tier 0 checks.
 * **Typed `#[serde(deny_unknown_fields)]` barrier + constant-time Rust crypto:** Enforces `AuthorView` vs `AuditorView` at compile time and inside `srx-oracle` mount namespaces, using audited `ed25519-dalek`, `age`, `sha2`, and `sigstore` crates rather than hand-rolled non-constant-time Python math.
 * **SQLite WAL state instead of git-submodule databases:** Stores hot-path run state, leases, and the 5 append-only circuit breakers in `srx-kernel.db` / `srx-audit.db`, exporting only finished artifacts to Git.
+* **Pure-Rust routed remote compute:** Clean-room reimplements routed multi-arch compute (`srx compute` / `srx-remote`, [compute.md](../../features/compute.md)) with zero Python, native OS-keyring auth, and zero `kube` crate tax unless K8s burst runs.
 * **Failure-attributed eval scoring:** Attributes oracle, spec, and sandbox defects separately inside `VerificationEnvelope` rather than conflating broken checks with task difficulty.
 * **No multi-tier rank hierarchy on developer hot paths:** Keeps Sharbh usable offline by a solo engineer without 6-tier rank hierarchies or tip-only freshness lockouts.
 

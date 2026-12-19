@@ -25,7 +25,7 @@ This folder defines every Sharbh product capability. Each specification maps use
 | [vcs.md](./vcs.md) | `srx-vcs` | `ADR-0002` | Git 3.0 (`SHA-1`/`SHA-256`), `gix` reads, CoW worktrees, `HolisticCheckpoint`, and Refinery. |
 | [collaboration.md](./collaboration.md) | `srx-collab`, `srx-voice`, `srx-vcs` | `ADR-0002`, `ADR-0003` | Zero-SaaS Git docs/issues/boards, `BEP 52` BitTorrent v2 swarming, `iroh` A/V, and voice. |
 | [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-web`, `srx-mobile`, `srx-tv` | `ADR-0001`, `ADR-0002`, `ADR-0004` | All six first-party interfaces: CLI, GUI, Web (`wasm32`), Mobile, Tablet, and TV. |
-| [compute.md](./compute.md) | `srx-llm`, `srx-cluster` | `ADR-0006` | Local inference engines, `llguidance`, distillation, and 9 local-default traits for K8s burst. |
+| [compute.md](./compute.md) | `srx-llm`, `srx-remote`, `srx-cluster` | `ADR-0006` | Local inference, routed multi-arch remote compute (SSH/cloud/pools), and K8s burst. |
 | [workloads.md](./workloads.md) | `srxd`, `srx-vcs`, `srx-sandbox`, `srx-oracle` | `ADR-0001`–`0007` | De-facto ADE host for `trinity`, `mycelium`, and `yantra` software factories. |
 | [frontier.md](./frontier.md) | `srxd`, `srx-ui`, `srx-agent`, `srx-index`, `srx-llm`, `srx-tv` | `ADR-0001`–`0007` | Multi-surface variations, 10 frontier capabilities, and December 2026 tech baseline. |
 | [defaults.md](./defaults.md) | `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-tv` | `ADR-0001`–`0007` | Zero-config startup, fail-closed precedence, progressive disclosure, and 10 defaults. |

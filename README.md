@@ -53,7 +53,7 @@ Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with 
 | **Runtime stack** | Split TypeScript, Bun, Electron, Python, and Go daemons with patched npm trees. | One pure-Rust control kernel (`srxd`) plus 8 lazy disposable Rust worker binaries. |
 | **Policy and secrets** | Default Full Access modes, fail-open hooks, and API keys in child environments. | Single-hop `AgentPolicyGate`, Z3-checked `Cedar` policies, OS confinement, and local-CA credential proxy. |
 | **Holdouts and proofs** | Agents read test files or retry blindly on `Unknown` results. | Separate-namespace `srx-oracle`, `Bucket D`/`Bucket N` separation, and 3 cached verification lanes. |
-| **Scale model** | Mandatory Docker or cloud accounts for local development. | Zero Kubernetes or Docker locally; 9 local-default traits burst through lazy `srx-cluster`. |
+| **Scale model** | Mandatory Docker or cloud accounts for local development. | Zero Docker or K8s locally; routed multi-arch `srx compute` (SSH/TTL VMs) and lazy `srx-cluster` burst. |
 
 ---
 
@@ -190,7 +190,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** catalog
 
 | Artifact | Contents |
 | :--- | :--- |
-| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (102 features), token-saving matrix, and auth-rotation matrix. |
+| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, `defaults`, and core planes). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 350 dossiers, 6 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |

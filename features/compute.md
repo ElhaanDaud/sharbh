@@ -1,18 +1,32 @@
-# Feature Spec: Local LLM Inference and Cluster Burst
+# Feature Spec: Local LLMs, Routed Remote Compute, and Cluster Burst
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `srx-llm`, `srx-cluster`, `srx-telemetry`
+* **Owners:** `srx-llm`, `srx-remote`, `srx-cluster`, `srx-telemetry`
 * **ADRs:** [ADR-0006](../adr/transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [ADR-0006](../adr/transport.md)
+* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Defaults](./defaults.md) | [Trinity](../design/trinity/README.md) | [ADR-0006](../adr/transport.md)
 
-Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts heavy verification and DAG workloads onto CNCF clusters on demand.
+Sharbh runs local-first on a 16 GB laptop. It routes heavy multi-arch work over SSH or TTL-capped cloud VMs, and bursts to CNCF clusters on demand.
 
 ---
 
-## 1. Local LLM Inference and Constrained Decoding (`srx-llm`)
+## 1. Three-Tier Compute Fabric
+
+```mermaid
+flowchart TD
+    Cmd["Heavy Command or DAG Step (build, container, test, eval, gpu, dev)"] --> Resolve["Route Resolver (CLI, Env, Session, User, Committed HEAD, Local)"]
+    Resolve --> Local["Local Host (Zero Config Default, srx-llm + srx-sandbox)"]
+    Resolve --> Remote["srx-remote (SSH Boxes, TTL Cloud VMs, Multi-Arch Pools)"]
+    Resolve --> K8s["Lazy srx-cluster (K8s Pods, Argo/Tekton, Zero Default Dep Tax)"]
+    Remote --> Audit["srx-audit.db Receipts + Per-Target Cache Ledger"]
+    K8s --> Audit
+```
+
+---
+
+## 2. Local LLM Inference and Constrained Decoding (`srx-llm`)
 
 * **Unified transport:** Wrap `opencode-ai` (`MIT`, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`) behind `LlmTransport` with `.no_auth()` pointing at the host credential proxy (per [ADR-0006](../adr/transport.md)).
 * **Local engines:** Support `mistral.rs` natively and optional external `llama-server`, `mlx-lm`, or `Exo` pools for airgapped and privacy-sensitive tasks.
@@ -24,7 +38,22 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
 
 ---
 
-## 2. Zero-K8s-Tax Cluster Burst (`srx-cluster`)
+## 3. Routed Remote Compute (`srx compute` and `srx-remote`)
+
+Sharbh builds a clean-room, pure-Rust remote compute router inspired by Trinity concepts. It copies zero code, prompts, or schemas from `trinity/`.
+
+* **Zero-config local default:** Route every class (`build`, `container`, `test`, `eval`, `gpu`, `dev`) to `local` when no route exists. Never launch paid cloud instances automatically without explicit operator caps.
+* **Native-platform routing and matrix splits:** Match each platform (`linux/arm64`, `linux/amd64`, `darwin/arm64`, `windows/amd64`) to a native target. Refuse silent emulation and split multi-arch jobs across native legs.
+* **Five target kinds and pools:** Support `local`, `ssh` (pinned keys), `k8s` (`srx-cluster`), eval runners, and TTL cloud VMs (`ec2`, `gce`, `azure`). Cloud VMs enforce spend caps and an orphan reaper. Combine targets into pools (`@arm + @amd`) with per-slot affinity, spillover, and jittered backoff.
+* **Fail-closed precedence and committed-HEAD policy:** Resolve routes in order: CLI flag, env, session bind, user project, user global, committed `HEAD`, `local`. Read shared repo targets strictly from Git `HEAD`. Keep personal `@targets` in `0600` `~/.config/srx/compute.toml` with tighten-only overrides.
+* **Isolated connection opener:** Open pinned private SSH control sockets inside a credential opener (`SSH_AUTH_SOCK` or OS keyring) before worker launch. Pass zero SSH agent sockets or host API keys to data workers.
+* **Bounded transfers and disk streaming:** Enforce upload and download MiB and entry caps to stop archive bombs. Stream large logs and artifacts straight to disk so `srxd` stays under `50 MB`.
+* **Provenance receipts, cache ledger, and fault split:** Record target, platform, digests, duration, and active-span buckets (`llm`, `remote_compute`, `queue`, `human_wait`) in `srx-audit.db`. Track remote caches per target so prunes delete only Sharbh artifacts. Classify transport loss or fetch expiry as typed availability holds, not fake test failures.
+* **Operator CLI and six-surface visibility:** Ship `srx compute status` (offline), `probe`, `up`/`down`, `connect`/`disconnect`, and `run --class <c> --platform <p> -- <cmd>`. Show live slots and cost telemetry across CLI, GUI, Web, Mobile, Tablet, and TV.
+
+---
+
+## 4. Zero-K8s-Tax Cluster Burst (`srx-cluster`)
 
 * **Offline footprint:** Do not spawn `srx-cluster` (`<50 MB` idle budget) in local-only mode.
 * **Compile-time isolation wall:** CI checks `cargo tree --no-default-features` and `--all-features` on `srxd`, `srx-kernel`, `srx-proto`, and `srx-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` crates may appear.
@@ -43,14 +72,16 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
 
 ---
 
-## 3. Trade-offs and Mitigations
+## 5. Trade-offs and Mitigations
 
 * **Platform burst mismatches:** Descriptor checks in `SandboxProvider` refuse cross-OS bursts (for example macOS Metal suites targeting Linux nodes).
 * **Telemetry schema drift:** Map typed internal `AdeSpanEvent` values onto explicit `KeyValue` strings pinned to `semconv-genai-dev`.
 
 ---
 
-## 4. Verification Targets
+## 6. Verification Targets
 
 * Enforce the `cargo tree` K8s-crate wall on every pull request in CI.
 * Verify `srx-llm` honors the 5 s soft unload ack before reclamation under memory pressure.
+* Supply a dirty shared compute file and verify committed-HEAD refusal plus zero `SSH_AUTH_SOCK` inside data-worker environments.
+* Run a dual-arch matrix step across `@arm` and `@amd` targets and verify native execution, TTL limits, and spend caps.
