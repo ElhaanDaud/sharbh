@@ -28,7 +28,7 @@ Context7 injects version-specific library documentation and code snippets direct
 
 ### How Sharbh Outperforms or Uses It
 * **Opt-in remote MCP server only (`Interop`):** Blocked under `Airgap-Local` egress mode; when enabled explicitly under `Internet-Relay`, requests traverse Sharbh's host egress proxy and returned snippets carry low `TrustRank` so docs cannot trigger privileged tool calls.
-* **Offline-first complement:** Local doc indexing (`rustdoc`, local crate sources in `CARGO_HOME`, vendored docs inside `ade-index.db`) handles offline Rust/repo documentation with zero network egress.
+* **Offline-first complement:** Local doc indexing (`rustdoc`, local crate sources in `CARGO_HOME`, vendored docs inside `srb-index.db`) handles offline Rust/repo documentation with zero network egress.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never assumes an MIT MCP client wrapper means the underlying service is open-source or offline-capable.

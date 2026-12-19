@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `ade-agent-worker`, `ade-pty-shim`, `ade-index-worker`, `ade-llm-worker`
+* **Owners:** `srb-agent`, `srb-pty`, `srb-index`, `srb-llm`
 * **ADRs:** [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md)
 * **References:** [Feature Matrix](./matrix.md) | [Headroom](../design/headroom/README.md) | [RTK](../design/rtk/README.md) | [Context Mode](../design/context-mode/README.md) | [Caveman](../design/caveman/README.md) | [LLMLingua](../design/llmlingua/README.md) | [Repomix](../design/repomix/README.md) | [Code2Prompt](../design/code2prompt/README.md)
 
@@ -22,16 +22,16 @@ flowchart LR
     S3 --> S4["Stage 4: SQLite FTS5 Virtualizer"]
     S4 --> S5["Stage 5: Lossless CAS and read_cas_span"]
     S5 --> S6["Stage 6: Minimal Prompt and STE-100 Gate"]
-    S6 --> Llm["ade-llm-worker Transport"]
+    S6 --> Llm["srb-llm Transport"]
 ```
 
 ### Stage 1: Prefix Cache Stabilizer (`CacheAligner` Equivalent)
 * Move volatile timestamps, request IDs, and ephemeral environment headers out of the prompt prefix into the live tail.
 * Keep system instructions, repository trees, and `SKILL.md` stub lists byte-stable across turns.
-* Track `cached_input_tokens` and `cache_miss_reason` per provider in `ade-audit.db`.
+* Track `cached_input_tokens` and `cache_miss_reason` per provider in `srb-audit.db`.
 
 ### Stage 2: PTY Shell Filter (`RTK` Equivalent)
-* Filter verbose `OSC 133` command blocks (`cargo test`, `pytest`, `git status`, `npm test`, `docker logs`) inside `ade-pty-shim`.
+* Filter verbose `OSC 133` command blocks (`cargo test`, `pytest`, `git status`, `npm test`, `docker logs`) inside `srb-pty`.
 * Strip ANSI progress bars, passing-test chatter, and repeated headers while counts, paths, and failure traces stay intact.
 * Target `60–90%` raw stdout reduction under `10 ms` per block without shell-alias hacks.
 
@@ -41,13 +41,13 @@ flowchart LR
 * Always preserve `SAFETY:` comments, public contracts, and compiler directives.
 
 ### Stage 4: SQLite FTS5/BM25 Virtualizer (`Context Mode` Equivalent)
-* Index tool outputs above a configured byte threshold inside `ade-index.db` (per [ADR-0003](../adr/search.md)).
+* Index tool outputs above a configured byte threshold inside `srb-index.db` (per [ADR-0003](../adr/search.md)).
 * Return compact BM25-ranked snippets matched to the active task query instead of dumping raw multi-kilobyte payloads.
 * Keep zero `ELv2` code and zero external `~/.context-mode` databases.
 
 ### Stage 5: Lossless `CAS` Recovery (`CCR` Equivalent)
 * Write full uncompressed raw bytes of every filtered or compacted payload to local Content-Addressable Storage (`CAS`).
-* Expose one native tool, `read_cas_span(hash, offset, len)`, inside `ade-agent-worker`.
+* Expose one native tool, `read_cas_span(hash, offset, len)`, inside `srb-agent`.
 * Agents fetch exact original lines on demand instead of rerunning expensive builds or tests.
 
 ### Stage 6: Minimal Prompt, Stubs, `llguidance`, and STE-100 Boundary
@@ -55,7 +55,7 @@ flowchart LR
 * Load `50–100`-token `SKILL.md` stubs at startup and expand full skill bodies only on trigger.
 * Sync unchanged instruction files via SHA-256 `instruction_blob` deltas.
 * Enforce structured tool payloads with `llguidance` constrained decoding on local models.
-* Run optional neural prose compression (inspired by `LLMLingua-2` and `Kompress`) only on non-code prose inside `ade-llm-worker` under VRAM leases.
+* Run optional neural prose compression (inspired by `LLMLingua-2` and `Kompress`) only on non-code prose inside `srb-llm` under VRAM leases.
 * Keep terse compaction strictly inside agent-to-tool traffic. Keep all human-facing docs, PR summaries, CLI help, UI labels, and errors in ASD-STE100 Issue 9.
 
 ---

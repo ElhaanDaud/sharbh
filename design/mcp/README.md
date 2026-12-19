@@ -14,13 +14,13 @@ The Model Context Protocol (MCP) is the open tool, resource, and prompt bus conn
 
 * **Standardized capability primitives:** Exposes `tools` (callable functions with JSON Schemas), `resources` (read-only context URIs), and `prompts` (parameterized templates) over JSON-RPC 2.0.
 * **Transport evolution (2025–2026):** Expanded from local `stdio`-only subprocess pipes to **Streamable HTTP** remote transports with OAuth/authorization hardening.
-* **Rust SDK boundary (`rmcp`):** Sharbh uses **`rmcp` `3.15.x`** (`Apache-2.0`, **MSRV `1.88.0`** — driving the workspace MSRV floor) wrapped behind an internal `ade-mcp-port` trait inside `ade-agent-worker`.
+* **Rust SDK boundary (`rmcp`):** Sharbh uses **`rmcp` `3.15.x`** (`Apache-2.0`, **MSRV `1.88.0`** — driving the workspace MSRV floor) wrapped behind an internal `srb-mcp` trait inside `srb-agent`.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Framed JSON-RPC over stdio or Streamable HTTP managed by `ade-agent-worker` (`<40 MB` idle RSS).
+* **Stack & runtime profile:** Framed JSON-RPC over stdio or Streamable HTTP managed by `srb-agent` (`<40 MB` idle RSS).
 * **Licensing & supply-chain posture:** **Apache-2.0** under neutral AAIF governance. Third-party MCP servers vary widely in security hygiene and licensing.
 * **Context-window bloat:** Eagerly injecting full JSON schemas for dozens of connected MCP servers burns thousands of tokens before the user types a task — degrading small local LLM accuracy below the ~30% context-fill ceiling.
 * **Security & double-proxy hazard:** Uncurated third-party servers risk prompt injection, overly broad shell/FS permissions, or unpinned `npx`/`uvx` supply-chain execution. Remote HTTP MCP egress must pass **exactly one** `AgentPolicyGate` hop (never double-proxy `rmcp` and `agentgateway` policy layers).
@@ -36,7 +36,7 @@ The Model Context Protocol (MCP) is the open tool, resource, and prompt bus conn
 
 ### How Sharbh Outperforms or Uses It
 * **Progressive schema disclosure (`~50–100` token stubs):** Advertises lightweight tool stubs initially and expands full JSON Schemas on demand (paired with `llguidance`/`baml-bridge` decoding), preserving scarce context windows on local laptop models.
-* **Single `AgentPolicyGate` hop:** Routes tool calls through `ade-mcp-port` wrapped around `rmcp` `3.15.x` with in-process `cedar-policy` evaluation (`forbid`-overrides-`permit`). Remote HTTP egress can hand off to an optional `agentgateway` sidecar stamped with `ade.policy_applied=true` so PII masking, RBAC, and telemetry never double-run.
+* **Single `AgentPolicyGate` hop:** Routes tool calls through `srb-mcp` wrapped around `rmcp` `3.15.x` with in-process `cedar-policy` evaluation (`forbid`-overrides-`permit`). Remote HTTP egress can hand off to an optional `agentgateway` sidecar stamped with `ade.policy_applied=true` so PII masking, RBAC, and telemetry never double-run.
 * **Isolated `3.x` crate boundary:** Wrapping `rmcp` behind internal Sharbh traits prevents upstream breaking releases from leaking across workers.
 * **Hardened supply-chain execution:** Forbids unpinned `npx`/`uvx` MCP launchers; verifies local plugin/skill artifacts via `sigstore` offline bundles and CAS file-descriptor execution.
 

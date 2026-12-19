@@ -29,7 +29,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Connects solely via native **ACP** or attaches Augment's Context Engine as an optional **MCP** tool server behind `AgentPolicyGate` and pinned egress allowlists.
-* **Local-first open code index in `ade-index-worker`:** Replaces metered proprietary indexing with pure-Rust **Tree-sitter + SCIP + PageRank + SQLite FTS5 + vector RRF (`k=60`)** (`<30 MB` idle RSS, `Local-Full` offline) and verified `ade-sandbox` confinement.
+* **Local-first open code index in `srb-index`:** Replaces metered proprietary indexing with pure-Rust **Tree-sitter + SCIP + PageRank + SQLite FTS5 + vector RRF (`k=60`)** (`<30 MB` idle RSS, `Local-Full` offline) and verified `srb-sandbox` confinement.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary, metered cloud context indexing required for basic code navigation.

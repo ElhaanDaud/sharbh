@@ -34,7 +34,7 @@ OpenRouter operates a hosted single-endpoint API aggregator spanning proprietary
 
 ### How Sharbh Outperforms or Uses It
 * **Optional user-configured `Interop` only:** Users who explicitly want cloud aggregation can configure OpenRouter as an external OpenAI-compatible URL exclusively inside user-global trust-root config (never from untrusted repository configs).
-* **Native Rust routing and local inference:** Inside `ade-llm-worker`, Sharbh performs provider routing, retries, fallbacks, and local model serving (`mistral.rs`) directly in Rust with transparent cost circuit breakers driven by `models.dev` — no SaaS intermediary fee required.
+* **Native Rust routing and local inference:** Inside `srb-llm`, Sharbh performs provider routing, retries, fallbacks, and local model serving (`mistral.rs`) directly in Rust with transparent cost circuit breakers driven by `models.dev` — no SaaS intermediary fee required.
 * **Credential isolation:** OpenRouter keys are injected solely by Sharbh's host credential-injecting egress proxy and never placed into child worker environments.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

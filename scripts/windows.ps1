@@ -25,13 +25,13 @@ $Targets = if ($Arch -eq "all") {
 if ($DryRun) {
   Write-Host "[windows v$Version] Dry-run plan:"
   foreach ($t in $Targets) {
-    Write-Host "  - cargo build --release --target $t -p ade-ui -p ade-daemon -p ade-pty-shim -p ade -p ade-tui"
+    Write-Host "  - cargo build --release --target $t -p srb-ui -p srbd -p srb-pty -p srb -p srb-tui"
     Write-Host "  - Package portable zip -> $OutDir\sharbh-v$Version-$t.zip"
     Write-Host "  - Package MSI (WiX v4) -> $OutDir\sharbh-v$Version-$t.msi"
     Write-Host "  - Package MSIX (makeappx) -> $OutDir\sharbh-v$Version-$t.msix"
     Write-Host "  - Optional Authenticode signing via signtool (SHARBH_PFX_PATH)"
   }
-  Write-Host "  - Emit winget manifest template -> $OutDir\dev.sharbh.ade.yaml"
+  Write-Host "  - Emit winget manifest template -> $OutDir\dev.sharbh.srb.yaml"
   exit 0
 }
 
@@ -42,12 +42,12 @@ if (-not (Test-Path (Join-Path $RepoRoot "Cargo.toml"))) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 foreach ($t in $Targets) {
-  cargo build --release --target $t -p ade-ui -p ade-daemon -p ade-pty-shim -p ade -p ade-tui
+  cargo build --release --target $t -p srb-ui -p srbd -p srb-pty -p srb -p srb-tui
   $Stage = Join-Path $OutDir "stage-$t"
   if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
   New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
-  foreach ($b in @("ade-ui.exe", "ade-daemon.exe", "ade-pty-shim.exe", "ade.exe", "ade-tui.exe")) {
+  foreach ($b in @("srb-ui.exe", "srbd.exe", "srb-pty.exe", "srb.exe", "srb-tui.exe")) {
     Copy-Item (Join-Path $RepoRoot "target\$t\release\$b") $Stage
   }
   Copy-Item (Join-Path $RepoRoot "LICENSE"), (Join-Path $RepoRoot "NOTICE"), (Join-Path $RepoRoot "README.md") $Stage
@@ -69,10 +69,10 @@ foreach ($t in $Targets) {
 }
 
 @"
-PackageIdentifier: dev.sharbh.ade
+PackageIdentifier: dev.sharbh.srb
 PackageVersion: $Version
 PackageName: Sharbh
 Publisher: Sarvex Jatasra
 License: MIT
 PackageUrl: https://github.com/sarvex/sharbh
-"@ | Set-Content -Path (Join-Path $OutDir "dev.sharbh.ade.yaml") -Encoding UTF8
+"@ | Set-Content -Path (Join-Path $OutDir "dev.sharbh.srb.yaml") -Encoding UTF8

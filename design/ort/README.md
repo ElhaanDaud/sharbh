@@ -40,14 +40,14 @@ Starting in the `2.0.0-rc.12+` series, `ort` adopted **multiversioning** and exp
 * Single runtime foundation serving embeddings (`fastembed-rs`), `Silero VAD`, `Kokoro-82M` ONNX, and lightweight routing classifiers.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation` (single pin):** Pinned **exactly once** inside **`ade-onnx-adapter`**, shared by `ade-index-worker`, `ade-llm-worker`, and `ade-voice-worker`. Upstream `2.0.0-rc.*` API churn never spreads across workspace crates.
+* **Reused directly as a `Foundation` (single pin):** Pinned **exactly once** inside **`srb-onnx`**, shared by `srb-index`, `srb-llm`, and `srb-voice`. Upstream `2.0.0-rc.*` API churn never spreads across workspace crates.
 * **Offline-safe Cargo configuration:** Disables `download-binaries` in reproducible/offline CI profiles, pins the exact `api-*` feature flag matched to Sharbh's audited `libonnxruntime` version, and uses **`load-dynamic` + `ORT_DYLIB_PATH`** so hardware execution providers (CPU/CoreML/CUDA) load cleanly per worker without static linker hell.
 * **Process boundary against `sherpa-onnx`:** Any backend bringing its own embedded `libonnxruntime` (such as `sherpa-onnx` static archives) runs in a separate worker process or links against the same dynamic `ORT_DYLIB_PATH` library to eliminate ABI collisions.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Allowing multiple workspace crates to pin conflicting `ort` release candidates or trigger silent `download-binaries` fetches during offline Cargo builds.
 * Using `default-features = false` without explicitly declaring and CI-checking the target `api-*` feature against the shipped `libonnxruntime` version.
-* Linking competing static `libonnxruntime` copies into `ade-daemon`.
+* Linking competing static `libonnxruntime` copies into `srbd`.
 
 ---
 

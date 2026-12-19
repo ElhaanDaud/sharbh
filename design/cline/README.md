@@ -37,9 +37,9 @@ Cline began as an in-IDE coding agent extension and evolved into a decoupled Typ
 * First-class MCP host support (`stdio` + Streamable HTTP/SSE) lowers tool integration friction.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust `ade-agent-worker`:** Replaces `@cline/sdk` with a lazy disposable Rust worker (target `<40 MB` idle RSS) speaking framed UDS RPC to `ade-daemon`, paired with `rmcp` MCP hosting and zero Node.js runtime tax.
+* **Native Rust `srb-agent`:** Replaces `@cline/sdk` with a lazy disposable Rust worker (target `<40 MB` idle RSS) speaking framed UDS RPC to `srbd`, paired with `rmcp` MCP hosting and zero Node.js runtime tax.
 * **Three orthogonal control axes compiled to `Cedar`:** Replaces binary Plan/Act with independent **Autonomy Mode** (`Manual` -> `Pair/XP` -> `Supervised Wave` -> `Dark Factory`), **Sandbox Tier** (`Tier 1 microVM` | `Tier 2 OS NS/LSM` | `Tier 3 worktree-only`), and **Egress Tier** (`Airgap-Local` | `LAN/VPN-Mesh` | `Internet-Relay`), blocking unsafe cells such as `Dark Factory × Tier 3` and taint-to-egress paths.
-* **Two-phase `HolisticCheckpoint` and circuit breakers:** Replaces ad-hoc workspace snapshots with a WAL manifest binding worktree tree OIDs, session offsets, and DB branches—while keeping `ade-audit.db`, 5 SQLite circuit breakers, and `ade-oracle` probe counts strictly non-rewindable.
+* **Two-phase `HolisticCheckpoint` and circuit breakers:** Replaces ad-hoc workspace snapshots with a WAL manifest binding worktree tree OIDs, session offsets, and DB branches—while keeping `srb-audit.db`, 5 SQLite circuit breakers, and `srb-oracle` probe counts strictly non-rewindable.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Embedding Node.js/TypeScript runtimes per client or agent session.

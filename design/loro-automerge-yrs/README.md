@@ -20,7 +20,7 @@ These three Rust CRDT libraries provide conflict-free replicated data types for 
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Pure **Rust** crates hosted inside `ade-collab-worker` and (for operation-level provenance metadata) `ade-vcs`.
+* **Stack & runtime profile:** Pure **Rust** crates hosted inside `srb-collab` and (for operation-level provenance metadata) `srb-vcs`.
 * **Licensing & supply-chain posture:** All three are permissive (`loro` **MIT OR Apache-2.0**; `automerge` and `yrs` **MIT**), compatible with Sharbh's core.
 * **Schema & memory bloat risk:** Keeping full CRDT operation logs forever in hot editor buffers causes memory growth on large codebases and stalls sub-16 ms keystrokes if coupled directly to remote RPCs (the classic `xi-editor` async bottleneck).
 * **No triple-CRDT dependency:** Shipping two or three CRDT engines simultaneously fragments sync wire formats, doubles binary size, and splits `DeltaDB`-style provenance schemas.
@@ -37,7 +37,7 @@ These three Rust CRDT libraries provide conflict-free replicated data types for 
 ### How Sharbh Outperforms or Uses It
 * **Single-engine ADR discipline:** Sharbh explicitly mandates selecting **one** CRDT engine (`loro` vs `automerge` vs `yrs`) via Architecture Decision Record before freezing collaboration wire schemas or operation-level edit-to-thread provenance (`DeltaDB` clean-room concept).
 * **Sub-16 ms editor decoupling:** Local keystrokes mutate in-process `ropey` buffers synchronously inside the UI client. Disk stays canonical for worktree files, agents mutate isolated worktrees, and CRDT deltas flush asynchronously as `(client_id, lamport_ts)` batches with `BufferRev` compare-and-swap (CAS) and explicit file leases.
-* **Clean-room `DeltaDB` provenance:** Anchors code lines bidirectionally to agent threads and human review comments using immutable `jj`/`ade-vcs` `ChangeId` plus patch/AST hashes — achieving operation-level provenance without proprietary Zed Delta binaries or `AGPL-3.0` `delta-claude` plugins.
+* **Clean-room `DeltaDB` provenance:** Anchors code lines bidirectionally to agent threads and human review comments using immutable `jj`/`srb-vcs` `ChangeId` plus patch/AST hashes — achieving operation-level provenance without proprietary Zed Delta binaries or `AGPL-3.0` `delta-claude` plugins.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No `iroh-automerge` phantom dependency:** Treats `iroh-automerge` strictly as a reference example pattern, not a production crate.

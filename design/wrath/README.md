@@ -22,7 +22,7 @@ Wrath (`anomalyco/wrath`, **`Apache-2.0`**) is a Rust-based local plugin automat
 * **Stack & runtime profile:** Pure **Rust** multi-binary layout (`wrathd` + CLI + `wrath-mcp`).
 * **Licensing & supply-chain posture:** Permissive **`Apache-2.0`**, allowing clean architectural study under Sharbh's rules (no need to pull home-automation crates into the ADE).
 * **Domain mismatch:** Its built-in home-automation domain plugins fall completely outside software-engineering ADE workflows.
-* **Missing ADE security & isolation primitives:** A general local hub layout alone lacks Sharbh's required Immutable Trusted Kernel guarantees — Z3-analyzable `Cedar` authorization, OS-level `Landlock`/microVM sandboxing, capability-capped `wasmtime 48.0.x` LTS plugins, `sigstore` offline bundle verification + CAS FD execution, blind `ade-oracle` separation, and Resource Lease Broker budgeting.
+* **Missing ADE security & isolation primitives:** A general local hub layout alone lacks Sharbh's required Immutable Trusted Kernel guarantees — Z3-analyzable `Cedar` authorization, OS-level `Landlock`/microVM sandboxing, capability-capped `wasmtime 48.0.x` LTS plugins, `sigstore` offline bundle verification + CAS FD execution, blind `srb-oracle` separation, and Resource Lease Broker budgeting.
 * **Verdict rationale:** Study local Rust plugin-hub + MCP daemon layout (home-automation domain excluded).
 
 ---
@@ -34,14 +34,14 @@ Wrath (`anomalyco/wrath`, **`Apache-2.0`**) is a Rust-based local plugin automat
 
 ### How Sharbh Outperforms or Uses It
 * **First-party pure-Rust architecture inside Sharbh:** Adapts the daemon + CLI + MCP hub lesson into Sharbh's hardened **Immutable Trusted Kernel + Open Swappable Extension Planes** topology:
-  * Resident `<50 MB` idle `ade-daemon` with separate authenticated `client` / `worker` / `admin` Unix sockets (`SO_PEERCRED` / `LOCAL_PEERCRED` + capability tokens).
-  * Separate crash-isolated `ade-pty-shim` surviving daemon restarts (`N-1 proto_minor` skew, `prepareHandover`).
-  * Dedicated lazy `ade-agent-worker` exposing `ade-mcp-port` (`rmcp` `3.15.x`) with progressive schema disclosure (`~50–100` token stubs) and single-hop `AgentPolicyGate` (`Cedar`).
-  * Sandboxed plugins inside `ade-wasm-worker` (`wasmtime 48.0.x` LTS, `ade-wit`, `fuel`/memory caps, signed CAS FD execution) instead of unsandboxed native plugins.
+  * Resident `<50 MB` idle `srbd` with separate authenticated `client` / `worker` / `admin` Unix sockets (`SO_PEERCRED` / `LOCAL_PEERCRED` + capability tokens).
+  * Separate crash-isolated `srb-pty` surviving daemon restarts (`N-1 proto_minor` skew, `prepareHandover`).
+  * Dedicated lazy `srb-agent` exposing `srb-mcp` (`rmcp` `3.15.x`) with progressive schema disclosure (`~50–100` token stubs) and single-hop `AgentPolicyGate` (`Cedar`).
+  * Sandboxed plugins inside `srb-wasm` (`wasmtime 48.0.x` LTS, `srb-wit`, `fuel`/memory caps, signed CAS FD execution) instead of unsandboxed native plugins.
 * **Home-automation domain excluded:** Omits unrelated device/home-automation integrations to keep Sharbh focused strictly on the 16 developer ADE tracks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No unsandboxed arbitrary plugins inside the control daemon:** All third-party plugin code runs out-of-process inside capability-limited `ade-wasm-worker` or `ade-sandbox` boundaries.
+* **No unsandboxed arbitrary plugins inside the control daemon:** All third-party plugin code runs out-of-process inside capability-limited `srb-wasm` or `srb-sandbox` boundaries.
 * **No domain sprawl into home-automation:** Excludes unrelated consumer IoT surfaces.
 * **No single-socket ambient trust:** Separates `client`, `worker`, and `admin` sockets so unprivileged children cannot invoke daemon admin controls.
 

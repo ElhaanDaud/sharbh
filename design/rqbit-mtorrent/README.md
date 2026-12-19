@@ -36,7 +36,7 @@
 
 ### How Sharbh Outperforms or Uses It
 
-* **`BlobSwarm` trait wrapper:** Sharbh wraps `librqbit` or `mtorrent` inside `ade-collab-worker` behind one `BlobSwarm` trait. Git commits store only `<2 KB` `.torrent` pointer files inside `.ade/blobs/`.
+* **`BlobSwarm` trait wrapper:** Sharbh wraps `librqbit` or `mtorrent` inside `srb-collab` behind one `BlobSwarm` trait. Git commits store only `<2 KB` `.torrent` pointer files inside `.srb/blobs/`.
 * **Strict `BEP 27` privacy gate:** Private team manifests always set `private=1`, hard-disabling public DHT (`BEP 5`) and public PEX.
 * **`Egress Tier` alignment:** Under `Airgap-Local`, `BlobSwarm` restricts discovery strictly to loopback and LAN (`BEP 14`). Under `LAN/VPN-Mesh`, peers discover through authenticated `iroh` or WireGuard meshes.
 

@@ -34,15 +34,15 @@ BMAD-Method packages agile software delivery roles into versioned Markdown and Y
 * Sharding large architecture docs into per-story files reduces context overload during implementation.
 
 ### How Sharbh Outperforms or Uses It
-* **Opt-in template importer behind `.ade/`:** Sharbh imports BMAD-style Markdown/YAML workflow templates as optional user-selected presets mapped into `.ade/` and the Rust Task DAG IR—never forcing heavyweight multi-persona ceremonies on bugfixes or single-file edits.
-* **Zero persona theater overhead:** Replaces verbose role-play prompts with concise, typed DAG stage schemas (`Discover -> Spec -> Shard -> Implement -> Verify`), using fresh-context EGM Goldfish passes for adversarial QA and `ade-oracle` for objective verification.
-* **Live doc-to-code drift detection:** Replaces static QA checklists with `ade-sf-worker`'s continuous `egm-drift-report` check linked to `ade-index-worker` symbols.
+* **Opt-in template importer behind `.srb/`:** Sharbh imports BMAD-style Markdown/YAML workflow templates as optional user-selected presets mapped into `.srb/` and the Rust Task DAG IR—never forcing heavyweight multi-persona ceremonies on bugfixes or single-file edits.
+* **Zero persona theater overhead:** Replaces verbose role-play prompts with concise, typed DAG stage schemas (`Discover -> Spec -> Shard -> Implement -> Verify`), using fresh-context EGM Goldfish passes for adversarial QA and `srb-oracle` for objective verification.
+* **Live doc-to-code drift detection:** Replaces static QA checklists with `srb-verify`'s continuous `egm-drift-report` check linked to `srb-index` symbols.
 * **No Node.js installer:** Imports templates directly via pure-Rust file ingestion under CAS hash tracking.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bakes rigid multi-persona role-play chains or mandatory PRD ceremony into Sharbh's core execution loop.
 * Never invokes external Node.js installers (`npx`) to scaffold unpinned templates into user repositories.
-* Never relies on Markdown checklists as a substitute for compiled DAG dependencies and automated `ade-oracle` checks.
+* Never relies on Markdown checklists as a substitute for compiled DAG dependencies and automated `srb-oracle` checks.
 
 ---
 

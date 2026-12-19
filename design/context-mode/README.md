@@ -23,7 +23,7 @@ Context Mode virtualizes large MCP tool payloads and shell outputs so raw multi-
 
 * **Non-OSI `ELv2` license:** `ELv2` bars hosted-service competition and violates Sharbh's Cargo and bundle allowlist in [AGENTS.md](../../AGENTS.md).
 * **Subprocess sandbox gap:** Running arbitrary Node.js or Python scripts via `ctx_execute` lacks Landlock, seccomp, or Seatbelt kernel isolation.
-* **Duplicate SQLite store:** Storing a separate `~/.context-mode` database fragments indexing state outside Sharbh's unified `ade-index.db`.
+* **Duplicate SQLite store:** Storing a separate `~/.context-mode` database fragments indexing state outside Sharbh's unified `srb-index.db`.
 * **Extra MCP server hop:** Adds Node.js startup cost and tool-schema tokens on every agent session.
 
 ---
@@ -37,15 +37,15 @@ Context Mode virtualizes large MCP tool payloads and shell outputs so raw multi-
 
 ### How Sharbh Outperforms or Uses It
 
-* **Clean-room pure-Rust FTS5 virtualization:** Sharbh indexes large tool outputs inside `ade-index.db` (per [ADR-0003](../../adr/search.md)) with zero `ELv2` code copied.
+* **Clean-room pure-Rust FTS5 virtualization:** Sharbh indexes large tool outputs inside `srb-index.db` (per [ADR-0003](../../adr/search.md)) with zero `ELv2` code copied.
 * **Confined execution:** Sharbh executes ephemeral scripts inside `WASI 0.3` or confined `psychoscript` sandboxes (per [ADR-0007](../../adr/sandbox.md)) under `Tier 1`/`Tier 2` isolation.
-* **Unified `HolisticCheckpoint`:** Session state lives inside `ade-kernel.db`, never in a fragmented plugin directory.
+* **Unified `HolisticCheckpoint`:** Session state lives inside `srb-kernel.db`, never in a fragmented plugin directory.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * `ELv2` source-available licensing inside core ADE components.
 * Unconfined Node.js and Python subprocesses running arbitrary agent code.
-* Separate SQLite index files outside `ade-index-worker`.
+* Separate SQLite index files outside `srb-index`.
 
 ---
 

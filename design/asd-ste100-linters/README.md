@@ -31,11 +31,11 @@ ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and
 
 ### How Sharbh Outperforms or Uses It
 
-* **First-party `ade-ste-lint` in pure Rust:** Sharbh builds `ade-ste-lint` clean-room on top of `Apache-2.0` [`harper-core`](../harper-core/README.md). This removes external Go binaries (`Vale`), non-allowlisted crates (`BlueOak-1.0.0` `ste_checker`), and commercial software (`HyperSTE`).
-* **Tier 0 `<200 ms` integration:** `ade-sf-worker` executes `ade-ste-lint` in the synchronous inner loop alongside `cargo check` and `ast-grep-core`.
-* **Single glossary source:** `ade-ste-lint` reads project Technical Names (`TN`) and Technical Verbs (`TV`) from `.ade/ste-glossary.toml`.
-* **Optional runtime dictionary import:** Users who obtain the official dictionary from `asd-ste100.org` can configure a local path outside Git. `ade-ste-lint` reads it at runtime with zero redistribution.
-* **Agent-facing feedback:** `ade-ste-lint` emits structured `VerificationEnvelope` diagnostics with exact `ByteOffset` spans. Agents can repair prose violations inside the same turn loop.
+* **First-party `srb-lint` in pure Rust:** Sharbh builds `srb-lint` clean-room on top of `Apache-2.0` [`harper-core`](../harper-core/README.md). This removes external Go binaries (`Vale`), non-allowlisted crates (`BlueOak-1.0.0` `ste_checker`), and commercial software (`HyperSTE`).
+* **Tier 0 `<200 ms` integration:** `srb-verify` executes `srb-lint` in the synchronous inner loop alongside `cargo check` and `ast-grep-core`.
+* **Single glossary source:** `srb-lint` reads project Technical Names (`TN`) and Technical Verbs (`TV`) from `.srb/ste-glossary.toml`.
+* **Optional runtime dictionary import:** Users who obtain the official dictionary from `asd-ste100.org` can configure a local path outside Git. `srb-lint` reads it at runtime with zero redistribution.
+* **Agent-facing feedback:** `srb-lint` emits structured `VerificationEnvelope` diagnostics with exact `ByteOffset` spans. Agents can repair prose violations inside the same turn loop.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

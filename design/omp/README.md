@@ -29,7 +29,7 @@
 * **Hybrid TS/Bun + Rust split:** Keeping the outer agent loop and tool host in TypeScript on Bun retains JS runtime memory overhead, cross-FFI serialization, and Bun toolchain coupling alongside the ~80k LOC Rust core.
 * **LSP/DAP RAM pressure under parallel worktrees:** Launching full language servers (400 MB–2 GB each) and debug adapters per subagent worktree quickly saturates 16 GB laptops without a centralized LRU/Resource Lease Broker.
 * **Unconfined persistent kernels:** Persistent stateful kernels with direct callback access expand the blast radius of prompt injection unless tightly boxed inside OS namespaces/microVMs and `Cedar` capability policies.
-* **Single-agent harness scope:** Lacks a unified desktop/TUI IDE shell, Task DAG IR, sequential Refinery merge queue, Git 3.0 `ChangeId` provenance, and blind holdout `ade-oracle`.
+* **Single-agent harness scope:** Lacks a unified desktop/TUI IDE shell, Task DAG IR, sequential Refinery merge queue, Git 3.0 `ChangeId` provenance, and blind holdout `srb-oracle`.
 
 ---
 
@@ -40,10 +40,10 @@
 * First-class **LSP** semantic editing and **DAP** live debugging move coding agents from blind text manipulation to compiler- and runtime-grounded engineering.
 
 ### How Sharbh Outperforms or Uses It
-* **100% pure-Rust implementation with zero TS/Bun runtime:** Reimplements hash-anchored edits (`BufferRev` / content-hash CAS), LSP semantic edit tools, and DAP debugging hooks natively inside `ade-agent-worker` and `ade-index-worker` — eliminating the hybrid Bun/TS split and keeping idle `ade-agent-worker` RSS under `<40 MB`.
-* **LRU-bounded LSP/DAP + Resource Lease Broker:** Manages heavy per-worktree language servers and debuggers centrally inside `ade-index-worker` (`<30 MB` idle, explicit LRU eviction and memory accounting in `ade diag top`) instead of duplicating unbounded LSP/DAP trees across subagents.
-* **Sandboxed PTC replacing ambient persistent kernels:** Offers multi-step tool chaining inside confined `psychoscript` / `WASI 0.3` (`wasmtime 48.0` LTS, `fuel`/memory caps, default-deny WIT) and OS-isolated `ade-sandbox` processes behind `Cedar` policies and `TrustRank × ActionRisk` memory non-amplification.
-* **Full ADE integration:** Shares the same `ropey` + Tree-sitter + SCIP index, `ade-pty-shim` terminal daemon, Task DAG IR, **Refinery** merge queue, and `ade-oracle` blind holdouts across both interactive editing and autonomous waves.
+* **100% pure-Rust implementation with zero TS/Bun runtime:** Reimplements hash-anchored edits (`BufferRev` / content-hash CAS), LSP semantic edit tools, and DAP debugging hooks natively inside `srb-agent` and `srb-index` — eliminating the hybrid Bun/TS split and keeping idle `srb-agent` RSS under `<40 MB`.
+* **LRU-bounded LSP/DAP + Resource Lease Broker:** Manages heavy per-worktree language servers and debuggers centrally inside `srb-index` (`<30 MB` idle, explicit LRU eviction and memory accounting in `srb diag top`) instead of duplicating unbounded LSP/DAP trees across subagents.
+* **Sandboxed PTC replacing ambient persistent kernels:** Offers multi-step tool chaining inside confined `psychoscript` / `WASI 0.3` (`wasmtime 48.0` LTS, `fuel`/memory caps, default-deny WIT) and OS-isolated `srb-sandbox` processes behind `Cedar` policies and `TrustRank × ActionRisk` memory non-amplification.
+* **Full ADE integration:** Shares the same `ropey` + Tree-sitter + SCIP index, `srb-pty` terminal daemon, Task DAG IR, **Refinery** merge queue, and `srb-oracle` blind holdouts across both interactive editing and autonomous waves.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Carrying a Bun/TypeScript orchestration runtime in front of an 80k LOC Rust core.

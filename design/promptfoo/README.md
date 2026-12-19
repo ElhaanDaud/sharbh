@@ -34,7 +34,7 @@ Promptfoo is a local-first YAML-driven CLI for prompt evaluation matrices, regre
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Users who maintain existing Promptfoo YAML suites can run a pinned local Promptfoo CLI behind explicit CLI boundaries, `AgentPolicyGate`, and the host egress proxy (for example targeting local `mistral.rs` endpoints).
-* **Vendor-independent core verification:** Sharbh keeps all runtime prompt-injection defenses, tool authorization (`Cedar` policies), and task verification (`ade-oracle` + `VerificationEnvelope`) natively in pure Rust with zero dependency on OpenAI-owned tooling.
+* **Vendor-independent core verification:** Sharbh keeps all runtime prompt-injection defenses, tool authorization (`Cedar` policies), and task verification (`srb-oracle` + `VerificationEnvelope`) natively in pure Rust with zero dependency on OpenAI-owned tooling.
 * **No unpinned `npx` installs:** Sharbh forbids auto-installing or invoking floating `npx` packages; Promptfoo remains strictly optional and user-installed.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

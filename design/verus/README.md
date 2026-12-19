@@ -39,7 +39,7 @@ Verus compiles Rust through a customized `rustc` driver into its **Verification 
 * Runs natively on both Linux and macOS (Intel and Apple Silicon) with no OCaml/OPAM or .NET runtime.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Invoked as an external Tier 2 CLI verifier inside `ade-sf-worker` against isolated synchronous Rust leaf crates—never linking Verus's pinned `rustc` fork driver inside Sharbh's core binary.
+* **Optional out-of-process `Interop` only:** Invoked as an external Tier 2 CLI verifier inside `srb-verify` against isolated synchronous Rust leaf crates—never linking Verus's pinned `rustc` fork driver inside Sharbh's core binary.
 * **Isolated `rust-toolchain.toml` boundary:** Sharbh runs Verus inside dedicated leaf verification directories with their own pinned `rust-toolchain.toml` so main workspace builds remain on stable Rust without toolchain drift or broken IDE `rust-analyzer` sessions.
 * **Bounded Z3 resource limits:** Applies per-function `--rlimit` / timeout budgets and surfaces counterexample/trigger diagnostics cleanly inside `VerificationEnvelope` artifacts, distinguishing `timeout` from `verified`.
 * **Complements async/FFI tools:** Leaves async orchestration to `turmoil`/`tear` DST and `unsafe` FFI/dynamic checks to `Miri` and `cargo-fuzz`, keeping Verus focused where synchronous pure-Rust invariants pay off.
@@ -47,7 +47,7 @@ Verus compiles Rust through a customized `rustc` driver into its **Verification 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Forcing Sharbh's whole async Tokio workspace onto Verus's pinned `rustc` toolchain or rewriting async traits around unsupported `async`/`Pin` limits.
 * Treating Z3 quantifier-instantiation timeouts as pass/skip states rather than explicit unverified results.
-* Embedding `rustc` fork internals inside `ade-daemon`.
+* Embedding `rustc` fork internals inside `srbd`.
 
 ---
 

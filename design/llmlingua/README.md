@@ -37,7 +37,7 @@ LLMLingua compresses long natural-language prompts and RAG documents by scoring 
 ### How Sharbh Outperforms or Uses It
 
 * **Structure-first pipeline:** Sharbh runs deterministic Rust compressors (shell, JSON, AST, FTS5, and `CAS`) before any neural pass.
-* **Strict prose-only boundary:** Any optional neural prose compressor runs strictly inside `ade-llm-worker` under explicit VRAM leases. It never touches code blocks, diffs, paths, or error traces.
+* **Strict prose-only boundary:** Any optional neural prose compressor runs strictly inside `srb-llm` under explicit VRAM leases. It never touches code blocks, diffs, paths, or error traces.
 * **Lossless fallback:** Raw uncompressed inputs stay in `CAS` so agents fetch exact bytes via `read_cas_span`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

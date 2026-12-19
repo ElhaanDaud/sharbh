@@ -35,8 +35,8 @@ Apple's `apple/containerization` framework executes standard OCI Linux container
 * Speaks standard OCI images with `virtiofs` worktree mounts and `vsock` guest control.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional Tier 1 macOS Linux-guest `Interop`:** Wrapped out-of-process behind Sharbh's `SandboxProvider` trait via CLI/helper IPC (never linking Swift into `ade-daemon`). Used for untrusted Linux/containerized agent tasks and `Dark Factory` runs on Apple Silicon macOS 26+.
-* **Host-version probing in `ade doctor`:** Verifies both CPU architecture (`arm64`) and macOS version (`>=26`) before advertising strict Tier 1 `Airgap-Local` support. On Intel Macs, `<=macOS 15`, or native macOS toolchain builds (Xcode/Metal/`codesign`), Sharbh explicitly switches to labeled best-effort Tier 2 Seatbelt or remote Linux execution rather than failing silently.
+* **Optional Tier 1 macOS Linux-guest `Interop`:** Wrapped out-of-process behind Sharbh's `SandboxProvider` trait via CLI/helper IPC (never linking Swift into `srbd`). Used for untrusted Linux/containerized agent tasks and `Dark Factory` runs on Apple Silicon macOS 26+.
+* **Host-version probing in `srb doctor`:** Verifies both CPU architecture (`arm64`) and macOS version (`>=26`) before advertising strict Tier 1 `Airgap-Local` support. On Intel Macs, `<=macOS 15`, or native macOS toolchain builds (Xcode/Metal/`codesign`), Sharbh explicitly switches to labeled best-effort Tier 2 Seatbelt or remote Linux execution rather than failing silently.
 * **Mitigating `virtiofs` churn:** Keeps large ephemeral build caches inside `virtio-blk` EXT4 scratch volumes and coordinates agent worktrees via APFS `clonefile` on the host, while keeping long-lived secrets in Sharbh's host-side credential-injecting egress proxy.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

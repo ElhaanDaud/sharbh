@@ -34,12 +34,12 @@ Fire (`firelang`) explores languages built explicitly for **multi-agent code evo
 
 ### How Sharbh Outperforms or Uses It
 * **Optional target & WASM guest language via CLI/LSP (`Interop`):**
-  * Discovered via `ade doctor`; never bundled inside Sharbh's `MIT OR Apache-2.0` release archive.
-  * Executes compiled Fire WASM outputs inside `ade-wasm-worker` (`wasmtime 48.0.x` LTS with `fuel` + memory caps) and invokes Z3/Lean verification jobs inside isolated `ade-sf-worker` **Tier 2** lanes cached by `(ast_hash, spec_hash, solver_version, flags)`.
-  * **Generalized contract-preserving optimization in Sharbh:** Brings Fire's core workflow ("propose optimization -> verify contract equivalence -> benchmark -> promote") to **mainstream languages (Rust, C, Python, TS)** via `ade-oracle` blind holdouts, `bolero`/`proptest` differential checks, and `cargo-bench` / `hyperfine` gates—without requiring developers to rewrite repositories in Fire.
+  * Discovered via `srb doctor`; never bundled inside Sharbh's `MIT OR Apache-2.0` release archive.
+  * Executes compiled Fire WASM outputs inside `srb-wasm` (`wasmtime 48.0.x` LTS with `fuel` + memory caps) and invokes Z3/Lean verification jobs inside isolated `srb-verify` **Tier 2** lanes cached by `(ast_hash, spec_hash, solver_version, flags)`.
+  * **Generalized contract-preserving optimization in Sharbh:** Brings Fire's core workflow ("propose optimization -> verify contract equivalence -> benchmark -> promote") to **mainstream languages (Rust, C, Python, TS)** via `srb-oracle` blind holdouts, `bolero`/`proptest` differential checks, and `cargo-bench` / `hyperfine` gates—without requiring developers to rewrite repositories in Fire.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never links experimental language compilers or heavy `Lean 4` toolchains into `ade-daemon`.
+* Never links experimental language compilers or heavy `Lean 4` toolchains into `srbd`.
 * Never forces developer repositories off Rust/Python/TypeScript/Go to gain contract-checked agent optimization loops.
 * Never skips `fuel`/memory sandboxing when running agent-generated WASM guests.
 

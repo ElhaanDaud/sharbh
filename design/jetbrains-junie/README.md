@@ -32,9 +32,9 @@ JetBrains combines proprietary JVM/Kotlin agent tooling with an open agent wire 
 * Releases permissive `Apache-2.0` Mellum 12B MoE weights suitable for local-first low-latency completion and sub-agent routing.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional ACP `Interop` escape hatch:** For developers with JetBrains licenses, Sharbh invokes `junie --acp true` out-of-process behind `ade-sandbox`, `Cedar` policy authorization, and the host credential-injecting egress proxy—never bundling or requiring JVM/IntelliJ components.
-* **Permissive local weights via `ade-llm-worker`:** Sharbh can download and serve `Apache-2.0` Mellum weights locally inside `ade-llm-worker` (under non-Cargo SBOM checks and Resource Lease Broker VRAM leasing) for sub-300 ms FIM and fast triage without JetBrains AI credits.
-* **Pure-Rust primary engine:** Sharbh runs its own `ade-agent-worker`, `ade-editor-core`, and `ade-oracle` verification loop natively without JVM startup or memory cost.
+* **Optional ACP `Interop` escape hatch:** For developers with JetBrains licenses, Sharbh invokes `junie --acp true` out-of-process behind `srb-sandbox`, `Cedar` policy authorization, and the host credential-injecting egress proxy—never bundling or requiring JVM/IntelliJ components.
+* **Permissive local weights via `srb-llm`:** Sharbh can download and serve `Apache-2.0` Mellum weights locally inside `srb-llm` (under non-Cargo SBOM checks and Resource Lease Broker VRAM leasing) for sub-300 ms FIM and fast triage without JetBrains AI credits.
+* **Pure-Rust primary engine:** Sharbh runs its own `srb-agent`, `srb-editor`, and `srb-oracle` verification loop natively without JVM startup or memory cost.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Heavy JVM/IntelliJ Platform runtime requirements inside core developer loops.

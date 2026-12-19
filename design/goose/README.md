@@ -35,9 +35,9 @@
 * Reusable subagent recipes and template-driven context compaction preserving diffs and handoff state.
 
 ### How Sharbh Outperforms or Uses It
-* **ADR-gated `Foundation` candidate for `AgentRuntime`:** Sharbh evaluates `oi-kit` against `genai` + `opencode-ai` via ADR so **`ade-agent-worker`** ships exactly one HTTP, streaming, and prompt-serialization stack — isolating upstream API churn behind Sharbh's internal `AgentRuntime` trait so `ade-daemon` (`<50 MB` idle RSS) never carries LLM client dependencies.
-* **Hardened sandbox & policy wrapper:** Wraps every Goose tool invocation and subagent turn behind Sharbh's single **`AgentPolicyGate`** hop (`cedar-policy` monotonic deny-wins), `ade-sandbox` (`Landlock` + `seccompiler` / Seatbelt / microVM), and host credential-injecting egress proxy.
-* **Upgraded coding primitives:** Pairs Goose's loop with Sharbh's Task DAG IR, single-lease claiming, **hash-anchored edits**, LSP/DAP tool bindings, **PTC** (`psychoscript` / `WASI 0.3`), and `ade-oracle` blind holdout verification.
+* **ADR-gated `Foundation` candidate for `AgentRuntime`:** Sharbh evaluates `oi-kit` against `genai` + `opencode-ai` via ADR so **`srb-agent`** ships exactly one HTTP, streaming, and prompt-serialization stack — isolating upstream API churn behind Sharbh's internal `AgentRuntime` trait so `srbd` (`<50 MB` idle RSS) never carries LLM client dependencies.
+* **Hardened sandbox & policy wrapper:** Wraps every Goose tool invocation and subagent turn behind Sharbh's single **`AgentPolicyGate`** hop (`cedar-policy` monotonic deny-wins), `srb-sandbox` (`Landlock` + `seccompiler` / Seatbelt / microVM), and host credential-injecting egress proxy.
+* **Upgraded coding primitives:** Pairs Goose's loop with Sharbh's Task DAG IR, single-lease claiming, **hash-anchored edits**, LSP/DAP tool bindings, **PTC** (`psychoscript` / `WASI 0.3`), and `srb-oracle` blind holdout verification.
 * **Cache-safe compaction & provenance:** Adds `cacheRetention: "none"` transient compaction discipline, `TrustRank × ActionRisk` memory non-amplification, and `ChangeId`-keyed edit provenance.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

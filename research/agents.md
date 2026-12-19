@@ -1,6 +1,6 @@
 # Coding Agents and ADE Benchmarks
 
-* **Sharbh Components:** `ade-agent-worker, ade-oracle, ADEMark`
+* **Sharbh Components:** `srb-agent, srb-oracle, ADEMark`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 
@@ -8,7 +8,7 @@
 
 SWE-bench variants reveal test overfitting, weak validation, and continual-learning gaps in coding agents.
 
-Sharbh isolates blind holdout tests inside `ade-oracle`, runs `two-halves` liveness checks, and tracks wrapper overhead with `ADEMark`.
+Sharbh isolates blind holdout tests inside `srb-oracle`, runs `two-halves` liveness checks, and tracks wrapper overhead with `ADEMark`.
 
 ## Verified arXiv Papers
 

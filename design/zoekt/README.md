@@ -19,7 +19,7 @@ Zoekt (`sourcegraph/zoekt`) is a trigram-based inverted-index code search engine
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** External **Go** daemon/sidecar binary; cannot be embedded in-process inside Rust `ade-index-worker`.
+* **Stack & runtime profile:** External **Go** daemon/sidecar binary; cannot be embedded in-process inside Rust `srb-index`.
 * **Licensing & supply-chain posture:** **Apache-2.0**; kept strictly out-of-process and never bundled into solo desktop archives.
 * **Worktree churn mismatch:** Operational overhead to synchronize trigram shards against rapid local agent edits across dozens of ephemeral CoW worktrees exceeds the cost of in-process `ripgrep`/`ignore` scans or SQLite FTS5 for single-repo workspaces.
 * **Verdict rationale:** Optional external daemon for very large multi-repo enterprise mirrors.
@@ -33,7 +33,7 @@ Zoekt (`sourcegraph/zoekt`) is a trigram-based inverted-index code search engine
 * Filters cleanly by repo, branch, file glob, and language under `Apache-2.0`.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional remote/external `Interop`:** Connects over HTTP/CLI inside `ade-index-worker` only when an organization already runs a Zoekt mirror for massive multi-repo search.
+* **Optional remote/external `Interop`:** Connects over HTTP/CLI inside `srb-index` only when an organization already runs a Zoekt mirror for massive multi-repo search.
 * **Faster zero-ops local default:** Solo laptops and single/medium repositories use Sharbh's in-process local scan + AST-chunked SQLite FTS5 + `sqlite-vec` hybrid RRF pipeline — zero Go daemon to install, sync, or keep consistent across ephemeral agent worktrees.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -47,7 +47,7 @@ LiteLLM provides a Python translation and proxy gateway unifying requests, fallb
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Sharbh strictly excludes LiteLLM from bundling, auto-install, recommended setup guides, and dependency graphs due to the March 2026 (`v1.82.7`/`v1.82.8`) and October 2026 (`v1.107.0`) supply-chain compromises, `CVE-2026-42208`, `CVE-2026-42271`, Python runtime overhead, and the `litellm/enterprise/` boundary.
-* **Native pure-Rust replacement inside `ade-llm-worker`:** Sharbh implements provider translation, retries, fallbacks, and local serving natively in Rust inside disposable `ade-llm-worker` (candidate `LlmTransport` backends: `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`), paired with `models.dev` metadata and 5 SQLite cost circuit breakers.
+* **Native pure-Rust replacement inside `srb-llm`:** Sharbh implements provider translation, retries, fallbacks, and local serving natively in Rust inside disposable `srb-llm` (candidate `LlmTransport` backends: `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`), paired with `models.dev` metadata and 5 SQLite cost circuit breakers.
 * **Supply-chain defense by design:** Sharbh enforces pinned Cargo dependencies, non-Cargo SBOM checks, `sigstore` verification pinning `(OIDC issuer, subject, repo)`, immutable CAS FD execution, and zero unpinned `npx`/`uvx` execution.
 * **Zero parameterized-SQL or secret-in-proxy mistakes:** Local metadata queries use strictly parameterized Rust SQL bindings (`sqlx` / `rusqlite`), and provider secrets live behind the OS keyring + host credential-injecting egress proxy rather than a Python FastAPI process exposing unauthenticated routes.
 

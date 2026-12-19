@@ -34,10 +34,10 @@ Android Studio Gemini embeds Google's cloud coding agent directly inside the Int
 * Adopts `AGENTS.md` workspace guidance and pairs Linux shell sandboxing with parallel agent threads.
 
 ### How Sharbh Outperforms or Uses It
-* **Direct pure-Rust Android CLI orchestration:** Instead of routing through IntelliJ or a proprietary Gemini plugin, Sharbh invokes `gradle`/`gradlew`, `adb`, `emulator`, and `logcat` directly as explicit, sandboxed subprocesses inside `ade-sf-worker` and disposable worker panes — zero JVM IDE overhead required in the control plane.
+* **Direct pure-Rust Android CLI orchestration:** Instead of routing through IntelliJ or a proprietary Gemini plugin, Sharbh invokes `gradle`/`gradlew`, `adb`, `emulator`, and `logcat` directly as explicit, sandboxed subprocesses inside `srb-verify` and disposable worker panes — zero JVM IDE overhead required in the control plane.
 * **Zero-egress & provider independence:** Prompts and Android source/log context never enter a free-tier cloud training pool. Sharbh enforces host egress proxy controls, local model routing (or explicit BYO providers), and Z3-analyzable `Cedar` policies over device commands and APK installs.
 * **Unified verification & visual inspection:** Captures emulator screenshots (`adb exec-out screencap`), structured Logcat crash filters, and JUnit XML Gradle test reports into Sharbh's standard `VerificationEnvelope` alongside every other language track.
-* **Clean `AGENTS.md` & MCP compatibility:** Preserves repository `AGENTS.md` rules and cross-platform `stdio`/HTTP MCP support inside the `<50 MB` idle `ade-daemon` with consistent transport behavior on macOS and Linux.
+* **Clean `AGENTS.md` & MCP compatibility:** Preserves repository `AGENTS.md` rules and cross-platform `stdio`/HTTP MCP support inside the `<50 MB` idle `srbd` with consistent transport behavior on macOS and Linux.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary agent plugins tied to a single cloud vendor with free-tier context training clauses.

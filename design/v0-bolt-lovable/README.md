@@ -37,8 +37,8 @@ These three commercial web-app builders pioneered tight visual feedback loops li
 * Automatic console/build-error feedback inside a live preview eliminates manual DevTools copy-pasting.
 
 ### How Sharbh Outperforms or Uses It
-* **Framework-agnostic local preview inspector:** Sharbh clean-room delivers visual DOM selection, live preview, and console-error capture inside the unlockable *Design/Game* preset of `ade-ui` over open `MCP`/Playwright/CDP adapters, mapping selected elements to local source spans via `tree-sitter` and `ast-grep-core`—supporting React, Vue, Svelte, Leptos/Dioxus, and native stacks alike.
-* **Batched AST edits in `ade-editor-core` + `ade-agent-worker`:** Collects multiple point-and-click inspector changes into a single typed batch patch applied atomically in-process or forwarded in one LLM turn rather than N sequential prompts.
+* **Framework-agnostic local preview inspector:** Sharbh clean-room delivers visual DOM selection, live preview, and console-error capture inside the unlockable *Design/Game* preset of `srb-ui` over open `MCP`/Playwright/CDP adapters, mapping selected elements to local source spans via `tree-sitter` and `ast-grep-core`—supporting React, Vue, Svelte, Leptos/Dioxus, and native stacks alike.
+* **Batched AST edits in `srb-editor` + `srb-agent`:** Collects multiple point-and-click inspector changes into a single typed batch patch applied atomically in-process or forwarded in one LLM turn rather than N sequential prompts.
 * **Local-first DB & backend parity:** Uses optional `DbBranchProvider` interop (`Dolt`/`DoltgreSQL`, `Supabase`, `Neon`) and local Tier 1/2 sandboxes instead of locking projects to proprietary hosted BaaS platforms.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -37,8 +37,8 @@ Cursor demonstrates how separating AI interactions into latency tiers improves p
 * Merkle-tree SHA-256 incremental hashing avoids full-repo re-indexing after small edits.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust tiered-latency pipeline:** Sharbh delivers all three tiers natively inside `ade-editor-core` + `ade-llm-worker`—sub-300 ms local FIM/next-edit routing (e.g., `Apache-2.0` Mellum/small local models with VRAM leasing), fast AST-aware inline edits (`ade-editor-core` + `ast-grep-core`), and async worktree agents (`ade-agent-worker`)—with zero Electron/Chromium memory tax (`<50 MB` idle `ade-daemon`).
-* **Local-only Merkle SHA-256 indexer:** `ade-index-worker` implements clean-room SHA-256 Merkle subtree hashing over local worktrees into SQLite (`ade-index.db` FTS5/vec + SCIP + Tree-sitter PageRank repo-map), never transmitting repository chunks to a third-party cloud unless explicitly routed by policy.
+* **Pure-Rust tiered-latency pipeline:** Sharbh delivers all three tiers natively inside `srb-editor` + `srb-llm`—sub-300 ms local FIM/next-edit routing (e.g., `Apache-2.0` Mellum/small local models with VRAM leasing), fast AST-aware inline edits (`srb-editor` + `ast-grep-core`), and async worktree agents (`srb-agent`)—with zero Electron/Chromium memory tax (`<50 MB` idle `srbd`).
+* **Local-only Merkle SHA-256 indexer:** `srb-index` implements clean-room SHA-256 Merkle subtree hashing over local worktrees into SQLite (`srb-index.db` FTS5/vec + SCIP + Tree-sitter PageRank repo-map), never transmitting repository chunks to a third-party cloud unless explicitly routed by policy.
 * **Deterministic priority packer + prompt-cache ordering:** Sharbh builds a clean-room token-budget packer placing immutable cacheable prefixes first, pinning LSP diagnostics and `Kibitzer` sidecar memory warnings, and dropping low-priority context deterministically.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

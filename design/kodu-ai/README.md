@@ -17,7 +17,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Locked to the VS Code extension host:** Depends on Electron-based VS Code APIs for editor buffers, diffs, panels, and terminal integration, leaving no standalone headless daemon or terminal UI.
-* **No worktree DAG, OS sandbox lattice, or reusable Rust core:** Cannot run independently inside Sharbh's pure-Rust workspace or replace `ade-pty-shim` / `ade-agent-worker`.
+* **No worktree DAG, OS sandbox lattice, or reusable Rust core:** Cannot run independently inside Sharbh's pure-Rust workspace or replace `srb-pty` / `srb-agent`.
 
 ---
 
@@ -28,7 +28,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded because coupling to the TypeScript VS Code extension runtime prevents direct reuse, standalone CLI/SSH operation, or kernel-isolated orchestration.
-* **Clean-room pure-Rust replacement:** Sharbh runs autonomous editing loops natively in `ade-agent-worker` connected directly to in-process `ropey` + Tree-sitter buffers, `ade-pty-shim`, CoW worktrees, and `ade-sandbox` confinement with zero VS Code/Electron host requirement.
+* **Clean-room pure-Rust replacement:** Sharbh runs autonomous editing loops natively in `srb-agent` connected directly to in-process `ropey` + Tree-sitter buffers, `srb-pty`, CoW worktrees, and `srb-sandbox` confinement with zero VS Code/Electron host requirement.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Tying core agent orchestration to VS Code's Electron extension-host process and API lifecycle.

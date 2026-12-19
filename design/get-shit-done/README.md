@@ -46,11 +46,11 @@ GSD tackles **context rot**—the measurable quality drop observed when coding a
 * `STATE.md` + `PLAN.md` makes work resumable across restarts and human handoffs.
 
 ### How Sharbh Outperforms or Uses It
-* **Compiled Rust Task DAG IR inside `ade-kernel`:**
-  * Replaces regex/LLM-parsed Markdown state with typed, transactional SQLite tables in `ade-kernel.db` (`idempotency_key`, `request_sha256`, `UNIQUE WHERE released_at IS NULL` leases—preventing concurrent `STATE.md` overwrite races).
+* **Compiled Rust Task DAG IR inside `srb-kernel`:**
+  * Replaces regex/LLM-parsed Markdown state with typed, transactional SQLite tables in `srb-kernel.db` (`idempotency_key`, `request_sha256`, `UNIQUE WHERE released_at IS NULL` leases—preventing concurrent `STATE.md` overwrite races).
   * Compiles `wave` / `depends_on` / `target_files` into a cycle-checked DAG scheduled natively by Sharbh's orchestrator; independent wave nodes run in parallel CoW git worktrees (`APFS clonefile` / Linux `FICLONE`) with explicit file leases.
-  * Runs each task inside a **fresh-context micro-worker** receiving only `<read_first>` symbol slices from `ade-index-worker`, enforcing the <30% context-fill budget mechanically.
-  * Runs goal-backward checks inside `ade-oracle` (`AuthorView`/`AuditorView` separation) so executors cannot rewrite tests to satisfy `<verify>`.
+  * Runs each task inside a **fresh-context micro-worker** receiving only `<read_first>` symbol slices from `srb-index`, enforcing the <30% context-fill budget mechanically.
+  * Runs goal-backward checks inside `srb-oracle` (`AuthorView`/`AuditorView` separation) so executors cannot rewrite tests to satisfy `<verify>`.
 * **GSD importer / exporter:** Supports reading legacy `.planning/` directories into Sharbh's Task DAG IR and optionally exporting readable Markdown projections for Git history.
 * **Adaptive sizing:** Auto-bypasses multi-file phase ceremony for single-hunk edits while preserving strict wave orchestration for multi-file features.
 

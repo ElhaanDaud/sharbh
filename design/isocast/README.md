@@ -40,7 +40,7 @@ Isocast is an open-source macOS Apple Silicon OBS alternative from Anomaly (`ano
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Platform lock-in to macOS Apple Silicon inside Sharbh's cross-platform Rust core.
-* Heavy multimedia/video encoding pipelines linked directly into `ade-daemon`.
+* Heavy multimedia/video encoding pipelines linked directly into `srbd`.
 * Unrestricted agent access to screen or microphone capture without explicit authorization policies and audit records.
 
 ---

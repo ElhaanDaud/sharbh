@@ -16,7 +16,7 @@ Kalosm bundles grammar-constrained local generation, local LLM/audio/vision exec
 
 ## Architectural Trade-offs & Limitations
 
-* **Heavy monostack coupling:** Pulls Candle, `llama.cpp` bindings, and SurrealDB together, creating heavy compile times and conflicting with Sharbh's SQLite-partitioned stores (`ade-kernel.db`, `ade-index.db`) and C++ FFI exclusion policy.
+* **Heavy monostack coupling:** Pulls Candle, `llama.cpp` bindings, and SurrealDB together, creating heavy compile times and conflicting with Sharbh's SQLite-partitioned stores (`srb-kernel.db`, `srb-index.db`) and C++ FFI exclusion policy.
 
 ---
 
@@ -26,7 +26,7 @@ Kalosm bundles grammar-constrained local generation, local LLM/audio/vision exec
 * Strong demonstration of grammar-constrained structured local generation inside pure Rust.
 
 ### How Sharbh Outperforms or Uses It
-* **Built directly over MIT `llguidance` (~50 µs token masking) inside `ade-llm-worker` (`Supersede`):** Delivers dynamic schema-constrained decoding cleanly alongside `mistral.rs` / `candle` / `baml-bridge` without pulling SurrealDB or C++ `llama.cpp` FFI bindings.
+* **Built directly over MIT `llguidance` (~50 µs token masking) inside `srb-llm` (`Supersede`):** Delivers dynamic schema-constrained decoding cleanly alongside `mistral.rs` / `candle` / `baml-bridge` without pulling SurrealDB or C++ `llama.cpp` FFI bindings.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never introduces SurrealDB or monolithic local AI bundle crates alongside Sharbh's disposable workers.

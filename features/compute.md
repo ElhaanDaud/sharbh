@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `ade-llm-worker`, `ade-cluster-bridge`, `ade-telemetry`
+* **Owners:** `srb-llm`, `srb-cluster`, `srb-telemetry`
 * **ADRs:** [ADR-0006](../adr/transport.md)
 * **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [ADR-0006](../adr/transport.md)
 
@@ -12,7 +12,7 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
 
 ---
 
-## 1. Local LLM Inference and Constrained Decoding (`ade-llm-worker`)
+## 1. Local LLM Inference and Constrained Decoding (`srb-llm`)
 
 * **Unified transport:** Wrap `opencode-ai` (`MIT`, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`) behind `LlmTransport` with `.no_auth()` pointing at the host credential proxy (per [ADR-0006](../adr/transport.md)).
 * **Local engines:** Support `mistral.rs` natively and optional external `llama-server`, `mlx-lm`, or `Exo` pools for airgapped and privacy-sensitive tasks.
@@ -24,10 +24,10 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
 
 ---
 
-## 2. Zero-K8s-Tax Cluster Burst (`ade-cluster-bridge`)
+## 2. Zero-K8s-Tax Cluster Burst (`srb-cluster`)
 
-* **Offline footprint:** Do not spawn `ade-cluster-bridge` (`<50 MB` idle budget) in local-only mode.
-* **Compile-time isolation wall:** CI checks `cargo tree --no-default-features` and `--all-features` on `ade-daemon`, `ade-kernel`, `ade-proto`, and `ade-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` crates may appear.
+* **Offline footprint:** Do not spawn `srb-cluster` (`<50 MB` idle budget) in local-only mode.
+* **Compile-time isolation wall:** CI checks `cargo tree --no-default-features` and `--all-features` on `srbd`, `srb-kernel`, `srb-proto`, and `srb-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` crates may appear.
 * **Nine local-default traits (opaque IDs, zero `PathBuf` or K8s types):**
   1. `Principal` (local peer creds and tokens; `SPIFFE` SVID in cluster).
   2. `SandboxProvider` (fail closed on platform mismatch; never burst Xcode/Metal builds to Linux pods).
@@ -38,7 +38,7 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
   7. `ArtifactSigner` (offline Ed25519 and `sigstore` bundles; opt-in keyless Fulcio/Rekor/TUF).
   8. `DbBranchProvider` (SQLite snapshot, `Dolt`, or `Neon`).
   9. `TelemetrySink` (local JSONL + `duckdb`; opt-in `OTLP`).
-* **One-way GitOps export:** Compile `.ade/` plus Git one-way into read-only `kagent` CRDs.
+* **One-way GitOps export:** Compile `.srb/` plus Git one-way into read-only `kagent` CRDs.
 * **Offline state machine:** Operate cleanly in `Local-Full`, `Degraded-Queued`, or `Blocked-Requires-Network`.
 
 ---
@@ -53,4 +53,4 @@ Sharbh runs local-first on a 16 GB laptop with zero Kubernetes tax, yet bursts h
 ## 4. Verification Targets
 
 * Enforce the `cargo tree` K8s-crate wall on every pull request in CI.
-* Verify `ade-llm-worker` honors the 5 s soft unload ack before reclamation under memory pressure.
+* Verify `srb-llm` honors the 5 s soft unload ack before reclamation under memory pressure.

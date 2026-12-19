@@ -37,14 +37,14 @@ DuckDB is an in-process, zero-daemon columnar OLAP SQL engine capable of queryin
 * Permissive `MIT` licensing under the DuckDB Foundation with no proprietary enterprise tier or `ee/` split.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation` (process-isolated):** Linked strictly inside disposable `ade-index-worker` — never inside the `<50 MB` idle `ade-daemon` — for read-only analytical queries over `ade-telemetry` JSONL/Parquet archives, repo-index stats, and local datasets.
+* **Reused directly as a `Foundation` (process-isolated):** Linked strictly inside disposable `srb-index` — never inside the `<50 MB` idle `srbd` — for read-only analytical queries over `srb-telemetry` JSONL/Parquet archives, repo-index stats, and local datasets.
 * **Strict Cargo feature gating:** Sharbh prefers system or prebuilt verified `libduckdb` binaries by default, feature-gates `bundled` for explicit self-contained builds, and **disables `httpfs` by default** so C++ OpenSSL/libcurl never collide with Sharbh's `rustls` network stack. Remote object fetches happen in Rust via `rustls` (through the host egress proxy) before DuckDB queries local files.
 * **Non-Cargo SBOM discipline:** Bundled C++ sources and prebuilt dynamic libraries stay gated under Section 17.2 non-Cargo SBOM verification checks.
 * **No Python MCP overhead:** Native `duckdb` Rust bindings eliminate needing Python/`uvx` `mcp-server-motherduck` for internal ADE queries; `mcp-server-motherduck` remains unnecessary unless a user exposes DuckDB to external MCP clients.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never compiles bundled DuckDB C++ sources unconditionally in core daemon crates or bloats `ade-daemon` idle RSS.
-* Never links DuckDB's OpenSSL-backed `httpfs` extension into `ade-daemon` or bypasses Sharbh's `rustls` host egress proxy.
+* Never compiles bundled DuckDB C++ sources unconditionally in core daemon crates or bloats `srbd` idle RSS.
+* Never links DuckDB's OpenSSL-backed `httpfs` extension into `srbd` or bypasses Sharbh's `rustls` host egress proxy.
 * Never depends on MotherDuck cloud SaaS for local analytical queries or trace inspection.
 
 ---

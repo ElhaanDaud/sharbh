@@ -6,7 +6,7 @@
   * **`oh-my-openagent` / `OmO` (incl. `Kibitzer`/memory-core):** Source-available **Sustainable Use License 1.0 (`SUL-1.0`)** — permits internal business/personal/non-commercial use, **bars commercial redistribution**. **Clean-room boundary: zero code, prompt, or persona-text copying into MIT/Apache-2.0 Sharbh.**
   * **`senpi` (runtime fork of `pi-mono`):** Open-source, **MIT** (tracked separately as `Interop`).
 * **Language / Stack:** TypeScript / Bun (`omo-ai` / `oh-my-openagent` npm packages); standalone `omo` CLI on `senpi`, plus legacy/companion plugin editions for OpenCode and Codex
-* **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation of the core orchestration mechanisms inside `ade-agent-worker`, `ade-kernel`, and Apache-2.0 `EGM`; zero `SUL-1.0` code bundled)
+* **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation of the core orchestration mechanisms inside `srb-agent`, `srb-kernel`, and Apache-2.0 `EGM`; zero `SUL-1.0` code bundled)
 
 ---
 
@@ -41,10 +41,10 @@
 * Workflow patterns for single-prompt multi-model coordination: `ultrawork`/`mass ulw` DAG fan-out, provider rate-limit fallback chains, `/hyperplan` adversarial critique, `Kibitzer` read-only mistake-prevention sidecar, and `Herdr` live DAG visualization.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **Deterministic Rust Task DAG IR (`ade-kernel`):** Supersedes `mass ulw` and `Herdr DAG` with a single SQLite-WAL-backed Task DAG IR enforcing single-active-lease claiming (`UNIQUE WHERE released_at IS NULL`), `ChangeId`-keyed checkpoints, and live GPU/TUI DAG telemetry fed by `OSC 7501` and `AdeSpanEvent` streams.
-* **Multi-model fallback chains inside `ade-llm-worker`:** Routes intents across local (`mistral.rs`, `llama-server`, `mlx-lm`, `Exo`) and remote providers with automatic rate-limit fallback, circuit breakers, and cost-per-clean-task caps — without TypeScript/Bun overhead.
+* **Deterministic Rust Task DAG IR (`srb-kernel`):** Supersedes `mass ulw` and `Herdr DAG` with a single SQLite-WAL-backed Task DAG IR enforcing single-active-lease claiming (`UNIQUE WHERE released_at IS NULL`), `ChangeId`-keyed checkpoints, and live GPU/TUI DAG telemetry fed by `OSC 7501` and `AdeSpanEvent` streams.
+* **Multi-model fallback chains inside `srb-llm`:** Routes intents across local (`mistral.rs`, `llama-server`, `mlx-lm`, `Exo`) and remote providers with automatic rate-limit fallback, circuit breakers, and cost-per-clean-task caps — without TypeScript/Bun overhead.
 * **Clean-room adversarial planning via Apache-2.0 `EGM`:** Replaces `/hyperplan` with Sharbh's native 7-skill Elephant-Goldfish Model (fresh context-free Goldfish reviewers with zero conversation summary) plus `egm-drift-report`.
-* **Native `Kibitzer`-style read-only advisory sidecar:** Runs a strictly read-only, zero-tool-write watcher inside `ade-agent-worker` querying `ade-index-worker` + `ade-audit.db` + `.ade/taste.md` to inject bounded warnings before repeated failure patterns — governed by `TrustRank` non-amplification so memories can never escalate privileges.
+* **Native `Kibitzer`-style read-only advisory sidecar:** Runs a strictly read-only, zero-tool-write watcher inside `srb-agent` querying `srb-index` + `srb-audit.db` + `.srb/taste.md` to inject bounded warnings before repeated failure patterns — governed by `TrustRank` non-amplification so memories can never escalate privileges.
 * **Strict `MIT OR Apache-2.0` distribution:** Zero `SUL-1.0` code, prompts, or personas copied.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

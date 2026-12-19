@@ -32,7 +32,7 @@ Void was an open-source VS Code fork designed to send LLM requests directly from
 
 ### How Sharbh Outperforms or Uses It
 * **Strictly `Disqualified` as a dependency:** Sharbh excludes the archived Electron fork entirely—never embedding or depending on `voideditor/void` or community forks.
-* **Native Rust replacement:** Sharbh implements direct-to-provider cloud/local routing inside `ade-llm-worker` and token-streaming diffs directly in `ade-editor-core` + `ade-ui`, with no Chromium CSP/CORS workarounds required.
+* **Native Rust replacement:** Sharbh implements direct-to-provider cloud/local routing inside `srb-llm` and token-streaming diffs directly in `srb-editor` + `srb-ui`, with no Chromium CSP/CORS workarounds required.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Unmaintained, archived codebases lacking upstream security patching.

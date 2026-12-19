@@ -37,7 +37,7 @@ TRL (Transformer Reinforcement Learning, `huggingface/trl`) is Hugging Face's ca
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Canonical Python post-training backend targeted by Sharbh's exported, secret-scrubbed JSONL datasets—never linked into or bundled with Sharbh's Rust binaries.
-* **Sandboxed verifiable reward bridge:** When driving `GRPOTrainer` / `AsyncGRPOTrainer`, candidate rollouts are evaluated strictly through Sharbh's OS-sandboxed `ade-sf-worker` / `VerificationEnvelope` gates (read-only locked test harnesses), preventing reward hacking via test tampering or unauthorized network calls.
+* **Sandboxed verifiable reward bridge:** When driving `GRPOTrainer` / `AsyncGRPOTrainer`, candidate rollouts are evaluated strictly through Sharbh's OS-sandboxed `srb-verify` / `VerificationEnvelope` gates (read-only locked test harnesses), preventing reward hacking via test tampering or unauthorized network calls.
 * **Unified dataset contract:** Sharbh exports identical JSONL trace/preference schemas usable interchangeably by `TRL`, `Axolotl`, or Apache-2.0 `Unsloth` core (`unsloth/*`) depending on hardware and operator preference.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

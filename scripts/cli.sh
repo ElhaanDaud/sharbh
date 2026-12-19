@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Package Sharbh CLI (ade) and Ratatui TUI (ade-tui) for macOS, Linux, and Windows.
+# Package Sharbh CLI (srb) and Ratatui TUI (srb-tui) for macOS, Linux, and Windows.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -23,8 +23,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "[cli v$VERSION] Dry-run plan:"
   for t in $TRIPLES; do
     case "$t" in
-      *windows*) echo "  - cargo build --release --target $t -p ade -p ade-tui -> $OUT_DIR/sharbh-cli-v$VERSION-$t.zip" ;;
-      *) echo "  - cargo build --release --target $t -p ade -p ade-tui -> $OUT_DIR/sharbh-cli-v$VERSION-$t.tar.gz" ;;
+      *windows*) echo "  - cargo build --release --target $t -p srb -p srb-tui -> $OUT_DIR/sharbh-cli-v$VERSION-$t.zip" ;;
+      *) echo "  - cargo build --release --target $t -p srb -p srb-tui -> $OUT_DIR/sharbh-cli-v$VERSION-$t.tar.gz" ;;
     esac
   done
   echo "  - Emit Homebrew formula template -> $OUT_DIR/sharbh.rb"
@@ -41,18 +41,18 @@ command -v cargo >/dev/null 2>&1 || { echo "ERROR: cargo not found." >&2; exit 1
 mkdir -p "$OUT_DIR"
 
 for t in $TRIPLES; do
-  cargo build --release --target "$t" -p ade -p ade-tui
+  cargo build --release --target "$t" -p srb -p srb-tui
   stage="$OUT_DIR/stage-cli-$t"
   rm -rf "$stage"
   mkdir -p "$stage"
   cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/NOTICE" "$REPO_ROOT/README.md" "$stage/"
   case "$t" in
     *windows*)
-      cp "$REPO_ROOT/target/$t/release/ade.exe" "$REPO_ROOT/target/$t/release/ade-tui.exe" "$stage/"
+      cp "$REPO_ROOT/target/$t/release/srb.exe" "$REPO_ROOT/target/$t/release/srb-tui.exe" "$stage/"
       (cd "$stage" && zip -r "$OUT_DIR/sharbh-cli-v$VERSION-$t.zip" .)
       ;;
     *)
-      cp "$REPO_ROOT/target/$t/release/ade" "$REPO_ROOT/target/$t/release/ade-tui" "$stage/"
+      cp "$REPO_ROOT/target/$t/release/srb" "$REPO_ROOT/target/$t/release/srb-tui" "$stage/"
       tar -czf "$OUT_DIR/sharbh-cli-v$VERSION-$t.tar.gz" -C "$stage" .
       ;;
   esac
@@ -67,7 +67,7 @@ class Sharbh < Formula
   license "MIT"
   url "https://github.com/sarvex/sharbh/releases/download/v$VERSION/sharbh-cli-v$VERSION-aarch64-apple-darwin.tar.gz"
   def install
-    bin.install "ade", "ade-tui"
+    bin.install "srb", "srb-tui"
   end
 end
 EOF
@@ -81,7 +81,7 @@ cat > "$OUT_DIR/sharbh.json" <<EOF
   "architecture": {
     "64bit": {
       "url": "https://github.com/sarvex/sharbh/releases/download/v$VERSION/sharbh-cli-v$VERSION-x86_64-pc-windows-msvc.zip",
-      "bin": ["ade.exe", "ade-tui.exe"]
+      "bin": ["srb.exe", "srb-tui.exe"]
     }
   }
 }

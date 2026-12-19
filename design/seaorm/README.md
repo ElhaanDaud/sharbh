@@ -36,7 +36,7 @@ SeaORM is an async, dynamic Rust ORM layered over `sqlx` and `sea-query` for bui
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never uses opaque Rust-authored DDL inside Sharbh's own internal metadata schema where plain SQL migrations provide clearer diff auditing.
-* Keeps ORM dependencies scoped to target crates so `ade-daemon` stays minimal and fast to compile.
+* Keeps ORM dependencies scoped to target crates so `srbd` stays minimal and fast to compile.
 
 ---
 

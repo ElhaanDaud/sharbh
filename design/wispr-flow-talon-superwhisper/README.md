@@ -35,7 +35,7 @@ These three commercial products represent the leading observable UX patterns for
 * Cross-app usability across modern developer workflows (though Talon excludes Linux Wayland).
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineers both observable workflows—context-aware dictation and declarative context-scoped voice grammars—inside `ade-voice-worker` under `MIT OR Apache-2.0`, using `sherpa-onnx` (Aho-Corasick hotwords), `Parakeet TDT 0.6B INT8`, `Silero VAD`, and optional `whisper-rs`.
+* **First-party pure-Rust replacement:** Clean-room reverse-engineers both observable workflows—context-aware dictation and declarative context-scoped voice grammars—inside `srb-voice` under `MIT OR Apache-2.0`, using `sherpa-onnx` (Aho-Corasick hotwords), `Parakeet TDT 0.6B INT8`, `Silero VAD`, and optional `whisper-rs`.
 * **True workspace AST awareness (beyond textbox scraping):** Instead of uploading visible window text to a cloud LLM or limiting hints to a manual dictionary, Sharbh pulls symbol names, types, file paths, and active diagnostics directly from local `SCIP` and Tree-sitter indexes on-device.
 * **macOS + Linux Wayland native:** Operates inside Sharbh's own GPU/TUI panes and `AccessKit` (`NSAccessibility` / `AT-SPI`) surfaces without requiring Talon's unsupported X11 global input hacks.
 * **Deterministic grammar + preview gates:** Declarative context-scoped voice grammars compile locally in Rust (zero embedded CPython 3), route prose dictation through transcript preview buffers, and gate destructive commands behind `Cedar` authorization and confirmation dialogs.

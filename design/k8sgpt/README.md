@@ -26,10 +26,10 @@
 * **Deterministic-analyzer-before-LLM** pattern keeps token spend minimal, latency low, and findings grounded in real resource checks rather than raw log dumps.
 
 ### How Sharbh Outperforms or Uses It
-* **External CLI/MCP SRE tool (`Interop`)** for Kubernetes diagnostics, **plus pattern adoption across Sharbh**: Sharbh applies the exact deterministic-first rule in `ade-sf-worker` (Tier 0 `ast-grep-core` + compiler/linter diagnostics before invoking Goldfish LLM reviewers) and redacts secrets before any diagnostic leaves `ade-daemon`.
+* **External CLI/MCP SRE tool (`Interop`)** for Kubernetes diagnostics, **plus pattern adoption across Sharbh**: Sharbh applies the exact deterministic-first rule in `srb-verify` (Tier 0 `ast-grep-core` + compiler/linter diagnostics before invoking Goldfish LLM reviewers) and redacts secrets before any diagnostic leaves `srbd`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never embeds Go cluster binaries into `ade-daemon` or sends raw unredacted cluster manifests straight to LLMs.
+* Never embeds Go cluster binaries into `srbd` or sends raw unredacted cluster manifests straight to LLMs.
 
 ---
 

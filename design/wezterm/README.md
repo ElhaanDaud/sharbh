@@ -31,10 +31,10 @@
 * Eliminates hand-rolled platform-specific `unsafe` PTY setup boilerplate across macOS and Linux.
 
 ### How Sharbh Outperforms or Uses It
-* **Direct `Foundation` reuse of `portable-pty`:** Sharbh links MIT-licensed `portable-pty` (`0.9.0`) strictly inside its crash-isolated `ade-pty-shim` binary behind an internal PTY abstraction trait — keeping vendor fallback ready if custom `termios`, `PR_SET_PDEATHSIG`, or close-on-exec FD sealing flags are needed beyond upstream release cadence.
-* **Excludes `wezterm-mux-server` and Lua GUI:** Sharbh does not adopt WezTerm's monolithic GUI, Lua scripting engine, or `wezterm-mux-server` transport. Instead, `ade-pty-shim` pairs `portable-pty` with `alacritty_terminal` (default) in an actor-per-PTY loop supporting bounded absolute-offset replay, atomic post-resize checkpoints, 8 KiB / 1 ms output coalescing, N-1 `proto_minor` skew, and `prepareHandover`.
-* **Hardened IPC & sandboxing:** Rather than WezTerm's SSH/TLS mux domains, local control uses framed Unix domain sockets authenticated with OS peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED`) and capability tokens, while child processes execute under `ade-sandbox` (`Landlock`/seccomp, microVM, or macOS Seatbelt Tier 2) and `Cedar` policies.
-* **Single-source configuration:** Avoids a parallel Lua configuration runtime; Sharbh keeps config declarative and verifiable alongside `.ade/` and `AGENTS.md`.
+* **Direct `Foundation` reuse of `portable-pty`:** Sharbh links MIT-licensed `portable-pty` (`0.9.0`) strictly inside its crash-isolated `srb-pty` binary behind an internal PTY abstraction trait — keeping vendor fallback ready if custom `termios`, `PR_SET_PDEATHSIG`, or close-on-exec FD sealing flags are needed beyond upstream release cadence.
+* **Excludes `wezterm-mux-server` and Lua GUI:** Sharbh does not adopt WezTerm's monolithic GUI, Lua scripting engine, or `wezterm-mux-server` transport. Instead, `srb-pty` pairs `portable-pty` with `alacritty_terminal` (default) in an actor-per-PTY loop supporting bounded absolute-offset replay, atomic post-resize checkpoints, 8 KiB / 1 ms output coalescing, N-1 `proto_minor` skew, and `prepareHandover`.
+* **Hardened IPC & sandboxing:** Rather than WezTerm's SSH/TLS mux domains, local control uses framed Unix domain sockets authenticated with OS peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED`) and capability tokens, while child processes execute under `srb-sandbox` (`Landlock`/seccomp, microVM, or macOS Seatbelt Tier 2) and `Cedar` policies.
+* **Single-source configuration:** Avoids a parallel Lua configuration runtime; Sharbh keeps config declarative and verifiable alongside `.srb/` and `AGENTS.md`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * `wezterm-mux-server` full-viewport serialization CPU spikes under rapid remote/Wayland resize storms.

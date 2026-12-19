@@ -45,14 +45,14 @@ Visa Vulnerability Agentic Harness (`vvaharness`) structures automated security 
 * Demonstrates the value of forcing an independent verifier pass (`S6`) and validation panel (`S11`) rather than trusting single-pass scanner output.
 
 ### How Sharbh Outperforms or Uses It
-* **Strict out-of-process `Interop` wrapper:** Sharbh never bundles Python or `vvaharness` in its `MIT OR Apache-2.0` release archive (Section 17.2). `ade doctor` discovers user-installed `vvaharness` binaries and runs them inside a **Tier 1/2 `ade-sandbox`** container/namespace.
+* **Strict out-of-process `Interop` wrapper:** Sharbh never bundles Python or `vvaharness` in its `MIT OR Apache-2.0` release archive (Section 17.2). `srb doctor` discovers user-installed `vvaharness` binaries and runs them inside a **Tier 1/2 `srb-sandbox`** container/namespace.
 * **Forced read-only invocation + hash attestation:** Sharbh's adapter unconditionally injects **`--stop-after s9` / `--mode report-only`**, disables live HTTP exploit confirmation unless explicitly approved under `Cedar` policy, and computes **pre/post worktree content hashes**. Any unexpected file mutation sets `read_only_verified = false` and quarantines the run.
-* **Clean-room pure-Rust replacement design inside `ade-sf-worker`:** Adapts the staged graph + adversarial verifier + patch validation pattern natively using `ast-grep-core` (`Tier 0`), `ade-index-worker` SCIP/LSP symbol graphs, fresh-context EGM Goldfish verifiers, and `ade-oracle` blind holdouts—preserving read-only-by-default semantics and keeping solo local scans usable offline with local models.
+* **Clean-room pure-Rust replacement design inside `srb-verify`:** Adapts the staged graph + adversarial verifier + patch validation pattern natively using `ast-grep-core` (`Tier 0`), `srb-index` SCIP/LSP symbol graphs, fresh-context EGM Goldfish verifiers, and `srb-oracle` blind holdouts—preserving read-only-by-default semantics and keeping solo local scans usable offline with local models.
 * **Single egress boundary:** All remote model calls route through Sharbh's host credential-injecting egress proxy; `vvaharness` receives no long-lived API keys in its process environment.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never allows a security scanner to mutate the user's primary worktree by default.
-* Never links Python runtimes or external active-exploit HTTP probes into `ade-daemon`.
+* Never links Python runtimes or external active-exploit HTTP probes into `srbd`.
 * Never accepts unverified LLM exploit narratives as confirmed vulnerabilities without sandboxed reproduction or `EvidenceTier` qualification.
 
 ---

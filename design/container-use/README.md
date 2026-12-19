@@ -29,12 +29,12 @@
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Archived upstream on December 3, 2026, making it unsuitable as a maintained dependency or recommended default runtime.
 * **No direct integration or bundling:** Sharbh excludes `dagger/container-use` from its Cargo graph, release archives, and default workflows. Workspaces needing container-based DAG execution should use active `dagger/dagger` (`Interop`) instead.
-* **Native pure-Rust replacement:** Sharbh implements the underlying per-agent worktree + sandboxed environment concept directly inside `ade-vcs` (APFS `clonefile`/Linux `FICLONE` CoW worktrees) and `ade-kernel` (`Landlock`/microVM disposable workers) without requiring Docker, Go, or an archived MCP wrapper.
+* **Native pure-Rust replacement:** Sharbh implements the underlying per-agent worktree + sandboxed environment concept directly inside `srb-vcs` (APFS `clonefile`/Linux `FICLONE` CoW worktrees) and `srb-kernel` (`Landlock`/microVM disposable workers) without requiring Docker, Go, or an archived MCP wrapper.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Unmaintained, archived upstream dependencies carrying silent CVE and compatibility rot.
 * Mandatory Docker/BuildKit VM overhead for every routine agent worktree edit.
-* Separate Go wrapper processes duplicating worktree management that belongs natively in `ade-vcs`.
+* Separate Go wrapper processes duplicating worktree management that belongs natively in `srb-vcs`.
 
 ---
 

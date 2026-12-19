@@ -28,7 +28,7 @@
 * Validated three foundational ideas: **cyclic checkpoint graphs**, **filesystem context offloading + isolated subagents**, and **daemonless transactional step durability**.
 
 ### How Sharbh Outperforms or Uses It
-* **Native transactional SQLite checkpoints in `ade-kernel` (`Supersede`):** Applies DBOS-style daemonless step checkpointing directly over `ade-kernel.db` (`rusqlite`), pairing `idempotency_key` + `request_sha256`, resumable `psychoscript` `toBytes` snapshots, and virtual-filesystem context offloading in pure Rust—zero Python/TS runtime, zero Postgres daemon, zero proprietary platform tier.
+* **Native transactional SQLite checkpoints in `srb-kernel` (`Supersede`):** Applies DBOS-style daemonless step checkpointing directly over `srb-kernel.db` (`rusqlite`), pairing `idempotency_key` + `request_sha256`, resumable `psychoscript` `toBytes` snapshots, and virtual-filesystem context offloading in pure Rust—zero Python/TS runtime, zero Postgres daemon, zero proprietary platform tier.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires Postgres or a proprietary cloud orchestrator to resume paused local agent workflows.

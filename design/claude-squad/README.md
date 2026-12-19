@@ -32,10 +32,10 @@
 * Surfaces diffs and branch actions inline so operators can approve or discard parallel agent work without juggling dozens of raw terminal tabs.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust fleet dashboard:** Sharbh clean-room implements multi-agent worktree supervision directly atop `ade-kernel` (`<50 MB` idle `ade-daemon`), `ade-pty-shim` (`<15 MB` base RSS, replacing external `tmux`), and `ade-vcs` (APFS `clonefile` / Linux `FICLONE` CoW worktrees + `gix` read path). Zero Go, zero `tmux`, and zero AGPL-3.0 code.
+* **Native pure-Rust fleet dashboard:** Sharbh clean-room implements multi-agent worktree supervision directly atop `srb-kernel` (`<50 MB` idle `srbd`), `srb-pty` (`<15 MB` base RSS, replacing external `tmux`), and `srb-vcs` (APFS `clonefile` / Linux `FICLONE` CoW worktrees + `gix` read path). Zero Go, zero `tmux`, and zero AGPL-3.0 code.
 * **Safe autonomy replacing "yolo" mode:** Instead of an all-or-nothing auto-accept toggle with host permissions, Sharbh separates **Autonomy Mode** (`Manual` -> `Pair/XP` -> `Supervised Wave` -> `Dark Factory`), **Sandbox Tier** (`Tier 1 microVM` | `Tier 2 OS NS/LSM or Seatbelt` | `Tier 3 worktree-only`), and **Egress Tier** (`Airgap-Local` | `LAN/VPN-Mesh` | `Internet-Relay`) compiled to Z3-analyzable `Cedar`. Unsafe combinations (such as `Dark Factory × Tier 3`) are hard-blocked by default.
-* **Automated Refinery merge queue & holdouts:** Completed worktree branches feed a sequential **Refinery** verify-before-merge queue gated by `ade-oracle` blind holdouts (`VerificationEnvelope`) and 5 persistent SQLite circuit breakers — eliminating manual merge thrash and unverified landings.
-* **First-party + BYOA flexibility:** Drives Sharbh's native pure-Rust `ade-agent-worker` by default while still supporting optional BYO-subscription `ACP` CLI escape hatches (Claude Code, Codex, Gemini CLI) strictly as out-of-process `Interop`.
+* **Automated Refinery merge queue & holdouts:** Completed worktree branches feed a sequential **Refinery** verify-before-merge queue gated by `srb-oracle` blind holdouts (`VerificationEnvelope`) and 5 persistent SQLite circuit breakers — eliminating manual merge thrash and unverified landings.
+* **First-party + BYOA flexibility:** Drives Sharbh's native pure-Rust `srb-agent` by default while still supporting optional BYO-subscription `ACP` CLI escape hatches (Claude Code, Codex, Gemini CLI) strictly as out-of-process `Interop`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **AGPL-3.0** copyleft licensing incompatible with Sharbh's `MIT OR Apache-2.0` core.

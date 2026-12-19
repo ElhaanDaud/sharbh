@@ -33,7 +33,7 @@ Code Connect links Figma component node URLs to actual production component code
 * Permissive `MIT` CLI license and clean framework-agnostic `.figma.ts` / `.figma.js` template model targeting web and mobile stacks alike.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh invokes `@figma/code-connect` as an external CLI tool when a workspace already maintains Figma design-system bindings, keeping Node.js/TypeScript strictly outside `ade-daemon`.
+* **Optional out-of-process `Interop` only:** Sharbh invokes `@figma/code-connect` as an external CLI tool when a workspace already maintains Figma design-system bindings, keeping Node.js/TypeScript strictly outside `srbd`.
 * **Policy-gated publishing & sync:** Read-only local parsing or dry-run validation works inside sandboxed workers, while remote publication commands require explicit `Cedar` authorization and host egress proxy credentials.
 * **Clean-room inspiration for native bindings:** For local `.fig` and `.pen` repositories without Figma Enterprise seats, Sharbh's native design-token and component-mapping layer can adopt the same declarative node-to-code mapping concept without requiring paid cloud publication.
 

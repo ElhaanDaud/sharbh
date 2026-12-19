@@ -35,8 +35,8 @@ Langfuse is an open-core LLM observability, prompt management, and evaluation pl
 * Standard `/api/public/otel` endpoint allows clean decoupling via OpenTelemetry rather than proprietary client libraries.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Teams with an existing self-hosted Langfuse stack can configure `ade-telemetry` to export redacted `gen_ai.*` OTLP spans to `/api/public/otel` across Sharbh's host egress proxy and `Cedar` policy gate.
-* **Local-first telemetry without 5 external daemons:** Solo developers get zero-daemon local tracing, token/cost tracking, and analytical querying inside Sharbh using local JSONL/SQLite plus `duckdb` inside `ade-index-worker` — fitting inside a fraction of Langfuse's memory footprint.
+* **Optional out-of-process `Interop` only:** Teams with an existing self-hosted Langfuse stack can configure `srb-telemetry` to export redacted `gen_ai.*` OTLP spans to `/api/public/otel` across Sharbh's host egress proxy and `Cedar` policy gate.
+* **Local-first telemetry without 5 external daemons:** Solo developers get zero-daemon local tracing, token/cost tracking, and analytical querying inside Sharbh using local JSONL/SQLite plus `duckdb` inside `srb-index` — fitting inside a fraction of Langfuse's memory footprint.
 * **Prompt-capture privacy by default:** Sharbh emits metadata-only spans unless content capture is explicitly enabled, applying regex and exact-secret scrubbing before any bytes leave the host.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

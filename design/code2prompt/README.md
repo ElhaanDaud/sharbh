@@ -37,7 +37,7 @@ Code2Prompt converts a filtered codebase into a clean, templated prompt with a s
 
 ### How Sharbh Outperforms or Uses It
 
-* **Live context assembly:** Sharbh builds prompts dynamically from `ade-index-worker`, `ade-vcs` (`gix` diffs), and `CAS` spans inside `ade-agent-worker`.
+* **Live context assembly:** Sharbh builds prompts dynamically from `srb-index`, `srb-vcs` (`gix` diffs), and `CAS` spans inside `srb-agent`.
 * **AST + budget-aware packing:** Sharbh degrades low-priority files smoothly from full source to Tree-sitter signatures before omission.
 * **Prefix-cache-safe layout:** Static repository trees and instructions stay pinned in the cached prefix zone; live diffs move to the tail.
 

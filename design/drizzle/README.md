@@ -32,7 +32,7 @@ Drizzle defines relational schemas in TypeScript code and generates deterministi
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process CLI `Interop` only:** For TypeScript repos using Drizzle, Sharbh invokes pinned `drizzle-kit` out-of-process behind explicit CLI boundaries and `AgentPolicyGate`, treating closed-source Drizzle Studio/Gateway as excluded/disqualified.
-* **Native local inspection UI:** Sharbh covers local schema browsing, analytical queries, and read-only SQL `EXPLAIN` inspection natively inside Rust (`ade-index-worker` + `duckdb` + AST-guarded read-only SQL), eliminating any need to embed proprietary Drizzle Studio.
+* **Native local inspection UI:** Sharbh covers local schema browsing, analytical queries, and read-only SQL `EXPLAIN` inspection natively inside Rust (`srb-index` + `duckdb` + AST-guarded read-only SQL), eliminating any need to embed proprietary Drizzle Studio.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds or redistributes closed-source Drizzle Studio or Drizzle Gateway assets.

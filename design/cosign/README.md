@@ -33,7 +33,7 @@
 * Maintained directly under OpenSSF governance.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust offline default (`sigstore-rs`), optional `cosign` `Interop`:** Uses in-process `sigstore-rs` behind `ArtifactSigner` for local offline bundle checks on `SKILL.md`, WASI plugins, and Factory artifacts. Shells out to user-installed `cosign` (discovered via `ade doctor`) strictly for optional cluster CI OCI-image signing workflows.
+* **Pure-Rust offline default (`sigstore-rs`), optional `cosign` `Interop`:** Uses in-process `sigstore-rs` behind `ArtifactSigner` for local offline bundle checks on `SKILL.md`, WASI plugins, and Factory artifacts. Shells out to user-installed `cosign` (discovered via `srb doctor`) strictly for optional cluster CI OCI-image signing workflows.
 * **Airgap guard:** Passes offline/bundle flags explicitly and blocks unexpected Fulcio/Rekor egress when `Airgap-Local` is active.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

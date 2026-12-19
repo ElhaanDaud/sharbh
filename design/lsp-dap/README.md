@@ -20,11 +20,11 @@ LSP (Language Server Protocol) and DAP (Debug Adapter Protocol) are Microsoft-or
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** External language/debug adapter child processes speaking JSON-RPC over stdio/pipes, orchestrated by `ade-index-worker`.
+* **Stack & runtime profile:** External language/debug adapter child processes speaking JSON-RPC over stdio/pipes, orchestrated by `srb-index`.
 * **Licensing & supply-chain posture:** Specifications and official SDK types are permissive (`MIT` / `CC-BY`). Note `lsp-types` (`0.97.x`, `MIT`) upstream maintenance occasionally lags newer LSP 3.17+ additions; isolate wire structs behind an internal Sharbh trait/fork if newer fields are needed.
 * **Memory multiplication across parallel worktrees:** Spawning one LSP per agent worktree quickly exhausts a 16 GB laptop when 5–10 parallel worktrees are active (`5 × 1 GB = 5 GB`).
 * **Adapter variance:** DAP feature parity varies widely across languages and runtimes.
-* **Verdict rationale:** Primary code-intelligence and debugger protocols managed by `ade-index-worker`.
+* **Verdict rationale:** Primary code-intelligence and debugger protocols managed by `srb-index`.
 
 ---
 
@@ -35,14 +35,14 @@ LSP (Language Server Protocol) and DAP (Debug Adapter Protocol) are Microsoft-or
 * Standardizes both human editor tooling and agent verification/diagnostics queries over one open protocol pair.
 
 ### How Sharbh Outperforms or Uses It
-* **Worktree-bound LRU eviction inside `ade-index-worker`:** Binds LSP instances per worktree with strict LRU eviction governed by the `ade-daemon` Resource Lease Broker (`Interactive > Foreground > Batch`). Idle worktree servers shut down automatically before hitting laptop memory ceilings.
+* **Worktree-bound LRU eviction inside `srb-index`:** Binds LSP instances per worktree with strict LRU eviction governed by the `srbd` Resource Lease Broker (`Interactive > Foreground > Batch`). Idle worktree servers shut down automatically before hitting laptop memory ceilings.
 * **Zero-RAM SCIP fast path:** Uses SCIP Protobuf graphs for cold cross-file navigation and read-only scans, spawning heavy LSP children only for live editing, unsaved-buffer diagnostics, and verification steps.
 * **Unified buffer/disk sync & typed UTF-16 conversion:** Converts `ropey` (`ByteOffset`/`CharOffset`) cleanly into LSP `Utf16UnitOffset` and notifies active LSPs on disk updates from isolated agent worktrees so diagnostics never drift.
-* **Phased DAP adoption:** Reuses existing stdio/TCP debug adapters behind `ade-index-worker` after core editor/terminal/agent loops settle, exposing structured stack/variable snapshots to both humans and agents under `Cedar` gates.
+* **Phased DAP adoption:** Reuses existing stdio/TCP debug adapters behind `srb-index` after core editor/terminal/agent loops settle, exposing structured stack/variable snapshots to both humans and agents under `Cedar` gates.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No unbounded per-worktree LSP sprawl:** Enforces hard LRU caps and Resource Lease Broker eviction rather than letting idle `rust-analyzer`/`tsserver`/`clangd` processes consume all RAM.
-* **No unisolated LSP crashes taking down the UI:** Child server crashes or OOM kills stay contained inside `ade-index-worker` without dropping editor buffers or live PTY sessions.
+* **No unisolated LSP crashes taking down the UI:** Child server crashes or OOM kills stay contained inside `srb-index` without dropping editor buffers or live PTY sessions.
 
 ---
 

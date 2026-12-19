@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Package Sharbh Mobile phone apps (iOS and Android) sharing ade-mobile-core Rust FFI.
+# Package Sharbh Mobile phone apps (iOS and Android) sharing srb-mobile Rust FFI.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -19,8 +19,8 @@ done
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[mobile v$VERSION] Dry-run plan:"
-  echo "  - iOS: cargo build --release --target aarch64-apple-ios -p ade-mobile-core -> XCFramework -> sharbh-ios-v$VERSION.ipa"
-  echo "  - Android: cargo ndk (-t arm64-v8a -t armeabi-v7a -t x86_64) build --release -p ade-mobile-core"
+  echo "  - iOS: cargo build --release --target aarch64-apple-ios -p srb-mobile -> XCFramework -> sharbh-ios-v$VERSION.ipa"
+  echo "  - Android: cargo ndk (-t arm64-v8a -t armeabi-v7a -t x86_64) build --release -p srb-mobile"
   echo "  - Android Gradle: assembleRelease -> sharbh-android-v$VERSION.apk and bundleRelease -> .aab"
   exit 0
 fi
@@ -33,12 +33,12 @@ fi
 mkdir -p "$OUT_DIR"
 
 if [ "$(uname -s)" = "Darwin" ] && command -v xcodebuild >/dev/null 2>&1; then
-  cargo build --release --target aarch64-apple-ios -p ade-mobile-core
+  cargo build --release --target aarch64-apple-ios -p srb-mobile
   xcodebuild -create-xcframework \
-    -library "$REPO_ROOT/target/aarch64-apple-ios/release/libade_mobile_core.a" \
-    -output "$OUT_DIR/AdeMobileCore.xcframework"
+    -library "$REPO_ROOT/target/aarch64-apple-ios/release/libsrb_mobile.a" \
+    -output "$OUT_DIR/SrbMobile.xcframework"
 fi
 
 if command -v cargo-ndk >/dev/null 2>&1; then
-  cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "$OUT_DIR/android-jniLibs" build --release -p ade-mobile-core
+  cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "$OUT_DIR/android-jniLibs" build --release -p srb-mobile
 fi

@@ -21,7 +21,7 @@ Eclipse Theia is a vendor-neutral modular IDE platform supporting both desktop E
 
 * **`EPL-2.0` licensing boundary:** Weak copyleft requires care when modifying source files and prevents direct crate amalgamation into Sharbh's strictly `MIT OR Apache-2.0` core.
 * **Web/Electron footprint:** Relies on Monaco, Chromium/Electron, and Node.js backend services with higher idle RAM than native Rust editors.
-* **No native Rust ADE kernel:** Lacks single-process `ropey`/GPU editing, OS `Landlock`/microVM sandboxing, `Cedar` policy graphs, and isolated `ade-oracle` holdouts.
+* **No native Rust ADE kernel:** Lacks single-process `ropey`/GPU editing, OS `Landlock`/microVM sandboxing, `Cedar` policy graphs, and isolated `srb-oracle` holdouts.
 
 ---
 
@@ -33,7 +33,7 @@ Eclipse Theia is a vendor-neutral modular IDE platform supporting both desktop E
 
 ### How Sharbh Outperforms or Uses It
 * **Strict protocol-only `Interop`:** Because `EPL-2.0` and TypeScript/Electron preclude embedding, Sharbh interacts with Theia deployments exclusively across open `MCP` or Open VSX protocol boundaries when teams already operate browser-hosted Theia environments.
-* **First-party native Rust core:** Sharbh delivers local editing (`ade-editor-core` + `ade-ui`), PTY persistence (`ade-pty-shim`), and `ade-agent-worker` natively in `MIT OR Apache-2.0` Rust at a fraction of Electron/Monaco memory usage.
+* **First-party native Rust core:** Sharbh delivers local editing (`srb-editor` + `srb-ui`), PTY persistence (`srb-pty`), and `srb-agent` natively in `MIT OR Apache-2.0` Rust at a fraction of Electron/Monaco memory usage.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * `EPL-2.0` source-file copyleft inside Sharbh's permissive Rust workspace.

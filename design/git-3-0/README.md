@@ -22,7 +22,7 @@ Git 3.0 (`BreakingChanges.adoc`) formalizes major format and security transition
 ## Architectural Trade-offs & Limitations
 
 * **Stack & runtime profile:** External `git` C + Rust binary invoked out-of-process, paired with in-process `gix` `0.80.x` strictly for read-only object/status inspection.
-* **Licensing & supply-chain posture:** Specification is public; `git` CLI is **`GPL-2.0`** (never bundled inside Sharbh's `MIT OR Apache-2.0` release archives — discovered via `ade doctor`).
+* **Licensing & supply-chain posture:** Specification is public; `git` CLI is **`GPL-2.0`** (never bundled inside Sharbh's `MIT OR Apache-2.0` release archives — discovered via `srb doctor`).
 * **Hook & config execution risk:** Untrusted repositories can embed malicious `.git/config` aliases, `fsmonitor` commands, pager/diff filters, or hooks. All subprocess calls must pass hardened flags (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path, disabled external filters/fsmonitor).
 * **Ecosystem split:** Initializing local repositories as SHA-256 by default breaks pushing to SHA-1-only remotes and CI services.
 * **Verdict rationale:** Out-of-process `git` CLI is write authority (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path); initialize new repos as SHA-1 unless opted in.
@@ -36,14 +36,14 @@ Git 3.0 (`BreakingChanges.adoc`) formalizes major format and security transition
 * Git 3.0 eliminates SHA-1 collision exposure, scales ref updates under `reftable`, and tightens bare-repo security defaults.
 
 ### How Sharbh Outperforms or Uses It
-* **Format-safe Rust type system in `ade-vcs`:** Models repositories generically as `Repo<Sha1>` and `Repo<Sha256>` with tagged persistent OIDs `(oid_algo: u8, oid_bytes: BLOB)` rather than assuming 20-byte arrays or 40-char strings. Provenance anchors on immutable `ChangeId` plus patch/AST hashes so rebases and object-format differences never orphan records.
+* **Format-safe Rust type system in `srb-vcs`:** Models repositories generically as `Repo<Sha1>` and `Repo<Sha256>` with tagged persistent OIDs `(oid_algo: u8, oid_bytes: BLOB)` rather than assuming 20-byte arrays or 40-char strings. Provenance anchors on immutable `ChangeId` plus patch/AST hashes so rebases and object-format differences never orphan records.
 * **Read/write split (`gix 0.80.x` + hardened `git` CLI):** Uses `gix` `0.80.x` for fast read-only graph, object, and diff queries while routing every mutation, merge, submodule, LFS, sparse-checkout, and `reftable` write through the out-of-process `git` CLI with `GIT_CONFIG_NOSYSTEM=1` and an empty `core.hooksPath`.
 * **CoW worktree acceleration:** Provisions isolated parallel-agent worktrees using APFS `clonefile` (macOS) and Linux `FICLONE` copy-on-write cloning (clean-room pattern) so multi-agent fan-out stays fast without duplicating multi-gigabyte working trees.
 * **Remote format probing:** Probes remote object format before push/init and initializes new repos as SHA-1 unless the user explicitly opts into SHA-256, preventing dead-end pushes.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No `.git/refs` filesystem scraping:** Reads refs strictly through `gix-reftable` / `git for-each-ref`, remaining compatible with `reftable` repos.
-* **No `GPL-2.0` bundling:** Discovers host `git` via `ade doctor` and invokes it across an explicit CLI boundary.
+* **No `GPL-2.0` bundling:** Discovers host `git` via `srb doctor` and invokes it across an explicit CLI boundary.
 * **No blind hook/config execution on untrusted repos:** Sandboxes untrusted repository inspections against arbitrary `.git/config` command hooks and disables `fsmonitor` outside trusted workspaces.
 
 ---

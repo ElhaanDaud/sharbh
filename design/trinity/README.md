@@ -61,9 +61,9 @@
 * Pairs Google's open-source EGM cold-review loop with closed-allowlist canonical bundle hashing, byte-exact DSSE verification, `DEFERRED.md` honesty register, shrink-only ratchets, defect-to-rule promotion with paired planted-positive/clean-twin fixtures, and 5 SQLite circuit breakers.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **Compiled Rust control flow instead of prose-as-program:** Replaces 1.17M LOC of Python `>=3.15` orchestration (10–14 hours / `~$125` per task in v1) with deterministic Rust `ade-kernel` Wave DAGs and sub-200 ms Tier 0 checks.
-* **Typed `#[serde(deny_unknown_fields)]` barrier + constant-time Rust crypto:** Enforces `AuthorView` vs `AuditorView` at compile time and inside `ade-oracle` mount namespaces, using audited `ed25519-dalek`, `age`, `sha2`, and `sigstore` crates rather than hand-rolled non-constant-time Python math.
-* **SQLite WAL state instead of git-submodule databases:** Stores hot-path run state, leases, and the 5 append-only circuit breakers in `ade-kernel.db` / `ade-audit.db`, exporting only finished artifacts to Git.
+* **Compiled Rust control flow instead of prose-as-program:** Replaces 1.17M LOC of Python `>=3.15` orchestration (10–14 hours / `~$125` per task in v1) with deterministic Rust `srb-kernel` Wave DAGs and sub-200 ms Tier 0 checks.
+* **Typed `#[serde(deny_unknown_fields)]` barrier + constant-time Rust crypto:** Enforces `AuthorView` vs `AuditorView` at compile time and inside `srb-oracle` mount namespaces, using audited `ed25519-dalek`, `age`, `sha2`, and `sigstore` crates rather than hand-rolled non-constant-time Python math.
+* **SQLite WAL state instead of git-submodule databases:** Stores hot-path run state, leases, and the 5 append-only circuit breakers in `srb-kernel.db` / `srb-audit.db`, exporting only finished artifacts to Git.
 * **Failure-attributed eval scoring:** Attributes oracle, spec, and sandbox defects separately inside `VerificationEnvelope` rather than conflating broken checks with task difficulty.
 * **No multi-tier rank hierarchy on developer hot paths:** Keeps Sharbh usable offline by a solo engineer without 6-tier rank hierarchies or tip-only freshness lockouts.
 

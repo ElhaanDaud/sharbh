@@ -33,7 +33,7 @@ Mergify automates high-throughput pull-request landing by managing speculative, 
 * Scopes queue checks to affected monorepo targets rather than blocking on unrelated packages.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust Refinery merge queue:** Sharbh clean-room implements sequential and speculative merge queues, batching, and automatic bisection directly inside **Refinery** (`ade-vcs` + `ade-kernel`) operating locally over Git/Jujutsu worktrees — eliminating GitHub SaaS lock-in and closed-source dependencies.
+* **First-party pure-Rust Refinery merge queue:** Sharbh clean-room implements sequential and speculative merge queues, batching, and automatic bisection directly inside **Refinery** (`srb-vcs` + `srb-kernel`) operating locally over Git/Jujutsu worktrees — eliminating GitHub SaaS lock-in and closed-source dependencies.
 * **Shared local compilation & test caches:** Refinery invokes `sccache` (with `CARGO_INCREMENTAL=0` and `SCCACHE_BASEDIRS`), `cargo-nextest` (plus `cargo test --doc`), and affected-target DAG queries natively on local CoW worktrees before anything is ever pushed to a remote forge.
 * **Unified `VerificationEnvelope` & policy gate:** Every queued agent change carries cryptographic/structured evidence (unit tests, doctests, static checks, optional Strobe benchmarks, and `Cedar` policy passes) so Refinery refuses unverified merges automatically.
 * **Offline-first operation:** Works identically on air-gapped laptops, solo multi-agent swarms, or enterprise clusters without waiting on a third-party GitHub App webhook queue.

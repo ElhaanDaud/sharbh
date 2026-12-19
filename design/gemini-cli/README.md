@@ -30,8 +30,8 @@
 * Reference Apache-2.0 implementation of native `gemini --acp` stdio framing, Markdown/YAML subagents, and dual Seatbelt/Docker sandbox modes.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process exclusively via `gemini --acp` behind `ade-sandbox` and `AgentPolicyGate` — zero Node.js inside Sharbh's core.
-* **Pure-Rust primary loop:** `ade-agent-worker` executes Gemini and non-Gemini APIs (plus local weights) natively without enterprise credential lock-in or Node.js runtime weight.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process exclusively via `gemini --acp` behind `srb-sandbox` and `AgentPolicyGate` — zero Node.js inside Sharbh's core.
+* **Pure-Rust primary loop:** `srb-agent` executes Gemini and non-Gemini APIs (plus local weights) natively without enterprise credential lock-in or Node.js runtime weight.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Node.js 20+ mandatory dependency inside the core agent path.

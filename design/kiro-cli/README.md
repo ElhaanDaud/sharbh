@@ -27,7 +27,7 @@
 * Combines **ACP** interoperability with maintained AWS MCP integrations for teams operating heavily on AWS infrastructure.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process over stdio **ACP** behind `ade-sandbox`, `AgentPolicyGate`, and pinned host egress allowlists — zero proprietary binaries bundled.
+* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process over stdio **ACP** behind `srb-sandbox`, `AgentPolicyGate`, and pinned host egress allowlists — zero proprietary binaries bundled.
 * **Native open spec DAGs:** Sharbh clean-room supports `.kiro/specs/` import into its unified pure-Rust **Task DAG IR** (Section 19), giving teams EARS-style spec workflows locally without proprietary AWS lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

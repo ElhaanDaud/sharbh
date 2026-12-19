@@ -31,7 +31,7 @@ Claude Code Security applies frontier-model semantic reasoning across files to u
 
 ### How Sharbh Outperforms or Uses It
 * **Optional user-invoked external `Interop` hook only:** Users with paid Anthropic seats can run the external CLI/plugin explicitly through `MCP`/CLI bridges without Sharbh bundling proprietary binaries or becoming dependent on Anthropic cloud.
-* **Local-first default inside `ade-sf-worker`:** Provides cross-file symbol graph extraction (`ade-index-worker`), `ast-grep-core` Tier 0 rules, fresh-context EGM Goldfish adversarial triage, and `ade-oracle` verification entirely vendor-neutral and offline-capable.
+* **Local-first default inside `srb-verify`:** Provides cross-file symbol graph extraction (`srb-index`), `ast-grep-core` Tier 0 rules, fresh-context EGM Goldfish adversarial triage, and `srb-oracle` verification entirely vendor-neutral and offline-capable.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never makes proprietary vendor cloud security scans mandatory for solo local development.

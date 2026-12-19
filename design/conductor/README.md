@@ -36,8 +36,8 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Cross-platform pure-Rust `SandboxProvider`:** Clean-room implements VM-per-workspace isolation and egress allowlists cross-platform across Linux (**Firecracker** microVMs over `/dev/kvm`, or Tier 2 **Landlock** + `seccompiler` + netns) and macOS (**`apple/containerization`** Linux-guest microVMs on Apple Silicon macOS 26+, or best-effort Seatbelt Tier 2 badged visibly for older macOS / native Xcode builds) — eliminating macOS-only lock-in.
-* **Host credential-injecting egress proxy & 3-tier egress lattice:** Enforces `Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay` in `ade-sandbox` + `cedar-policy` with pinned `(scheme, host, path_prefix)` allowlists, keeping bearer tokens out of guest environments entirely.
-* **Durable open-source ownership (`MIT OR Apache-2.0`):** Eliminates vendor-acquisition sunset risk (unlike Conductor Cloud's shutdown). Runs natively on `ade-daemon <50 MB` idle RSS, `ade-vcs` APFS `clonefile` / Linux `FICLONE` CoW worktrees, Task DAG IR scheduling, and a sequential **Refinery** verify-before-merge queue.
+* **Host credential-injecting egress proxy & 3-tier egress lattice:** Enforces `Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay` in `srb-sandbox` + `cedar-policy` with pinned `(scheme, host, path_prefix)` allowlists, keeping bearer tokens out of guest environments entirely.
+* **Durable open-source ownership (`MIT OR Apache-2.0`):** Eliminates vendor-acquisition sunset risk (unlike Conductor Cloud's shutdown). Runs natively on `srbd <50 MB` idle RSS, `srb-vcs` APFS `clonefile` / Linux `FICLONE` CoW worktrees, Task DAG IR scheduling, and a sequential **Refinery** verify-before-merge queue.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary, closed-source SaaS/desktop lifecycle vulnerable to acquisition shutdowns.

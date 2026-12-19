@@ -21,7 +21,7 @@
 
 * **`bolero` backend portability:** The `AFL++` engine is primarily Linux-oriented and weak on macOS; `libFuzzer` inherits nightly Rust and macOS LLVM setup friction. Enabling **`bolero-kani`** brings in **Kani/CBMC**, whose `CBMC` backend is **`BSD-4-Clause`** (advertising clause)—incompatible with Sharbh's strict `MIT OR Apache-2.0` distributed artifacts.
 * **`turmoil` single-thread & Tokio coupling:** Runs strictly on a single thread, so it cannot catch true multi-core CPU contention, lock-free memory ordering bugs (`Ordering::Relaxed` vs `Acquire`/`Release`), or blocking synchronous syscalls. It is Tokio-specific.
-* **Unix Domain Socket (UDS) gap & determinism leaks:** `turmoil` skips **Unix Domain Sockets (UDS)** by default, which matters directly for Sharbh's local `ade-daemon` / `ade-pty-shim` IPC. Determinism silently breaks whenever any transitive dependency reads `std::time::Instant::now()`, host OS entropy, or un-shimmed OS sockets/files directly.
+* **Unix Domain Socket (UDS) gap & determinism leaks:** `turmoil` skips **Unix Domain Sockets (UDS)** by default, which matters directly for Sharbh's local `srbd` / `srb-pty` IPC. Determinism silently breaks whenever any transitive dependency reads `std::time::Instant::now()`, host OS entropy, or un-shimmed OS sockets/files directly.
 * **Exact version check:** Latest `tokio-rs/turmoil` crate patch tag as of Dec 2026 is unverified.
 * **Licensing & supply-chain posture:** Core `bolero` and `turmoil` crates are **MIT**; optional `bolero-kani` remains excluded from bundled Cargo features.
 
@@ -35,7 +35,7 @@
 * Zero external Python/Docker/cluster services required to simulate multi-node failure modes locally.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Standard DST and fuzzing harness inside `ade-sf-worker` (dev-dependencies only), verifying `ade-kernel` leases, `ade-collab-worker` P2P/mailbox retry state machines, Refinery merge-queue crash recovery, and `LlmTransport` failover logic.
+* **Reused directly as a `Foundation`:** Standard DST and fuzzing harness inside `srb-verify` (dev-dependencies only), verifying `srb-kernel` leases, `srb-collab` P2P/mailbox retry state machines, Refinery merge-queue crash recovery, and `LlmTransport` failover logic.
 * **Trait-abstracted transport & clock:** Sharbh wraps IPC streams (bridging UDS behavior explicitly because `turmoil` skips UDS by default), clocks, and entropy behind internal traits so simulation tests inject virtual sockets/clocks without leaking determinism breaks to `std::time::Instant`.
 * **Hard `bolero-kani` isolation:** Core workspace builds never depend on `bolero-kani`; users who independently install `Kani` (`CBMC` `BSD-4-Clause`) run bounded model checks strictly out-of-process.
 * **Seed-pinned CI artifacts:** Failing DST seeds emit exact reproducible commands and are checked alongside `loom` / multi-threaded stress tests to compensate for `turmoil`'s single-threaded model.

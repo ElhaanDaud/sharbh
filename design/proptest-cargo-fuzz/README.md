@@ -35,10 +35,10 @@ These two permissive Rust verification tools cover complementary input-space exp
 
 ### How Sharbh Outperforms or Uses It
 * **Reused directly as a `Foundation`:** Mandatory verification dev-dependencies for Sharbh's critical pure-Rust components:
-  * **`ade-pty-shim`:** `OSC 133`/`7501`/`7577` and VT escape-sequence parsers fuzzed with `cargo-fuzz` against malformed UTF-8, truncated CSI sequences, and memory-bomb repeat counts.
-  * **`ade-kernel`:** `EventBus`, worktree DAG transitions, lease broker state machines, and `idempotency_key` deduplication verified with `proptest` invariant properties.
+  * **`srb-pty`:** `OSC 133`/`7501`/`7577` and VT escape-sequence parsers fuzzed with `cargo-fuzz` against malformed UTF-8, truncated CSI sequences, and memory-bomb repeat counts.
+  * **`srb-kernel`:** `EventBus`, worktree DAG transitions, lease broker state machines, and `idempotency_key` deduplication verified with `proptest` invariant properties.
   * **Policy & MCP/IPC parsers:** Fuzzing `Cedar` input framing, JSON-RPC/Unix-socket envelopes, and diff hunk appliers.
-* **Dual-lane execution:** Fast `proptest` regression suites run inside Tier 0/1 `cargo nextest` on macOS and Linux; `cargo-fuzz` nightly sanitizer targets execute in dedicated Linux verification lanes inside `ade-sf-worker`.
+* **Dual-lane execution:** Fast `proptest` regression suites run inside Tier 0/1 `cargo nextest` on macOS and Linux; `cargo-fuzz` nightly sanitizer targets execute in dedicated Linux verification lanes inside `srb-verify`.
 * **Shared corpus integration:** Interesting fuzzing inputs are retained as deterministic replay tests so regressions never reappear without needing nightly toolchains locally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

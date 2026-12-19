@@ -34,15 +34,15 @@ Superpowers codifies senior engineering discipline into composable session-level
 * Prevents premature code generation and sloppy big-bang commits across arbitrary coding agents.
 
 ### How Sharbh Outperforms or Uses It
-* **Deterministic kernel-enforced TDD & worktree gates inside `ade-kernel` + Refinery:**
-  1. **Worktree isolation by invariant:** `ade-kernel` forbids agents from mutating the primary checkout directly; every mutating task receives an isolated CoW worktree (`APFS clonefile` / Linux `FICLONE`) registered with a lease in `ade-kernel.db`.
-  2. **Cryptographically attested `Red -> Green` state machine:** Task transitions require an `ade-oracle` receipt proving the new test executed and failed with an expected fault class *prior* to implementation patch application, followed by a `Green` receipt with the locked test hash unchanged.
-  3. **Two-stage automated review in Refinery merge queue:** Runs `spec-compliance` (fresh-context Goldfish / `ade-oracle` holdouts) and `code-quality` (`ast-grep-core` Tier 0 + adversarial `ade-sf-worker` review) sequentially before allowing fast-forward merge.
+* **Deterministic kernel-enforced TDD & worktree gates inside `srb-kernel` + Refinery:**
+  1. **Worktree isolation by invariant:** `srb-kernel` forbids agents from mutating the primary checkout directly; every mutating task receives an isolated CoW worktree (`APFS clonefile` / Linux `FICLONE`) registered with a lease in `srb-kernel.db`.
+  2. **Cryptographically attested `Red -> Green` state machine:** Task transitions require an `srb-oracle` receipt proving the new test executed and failed with an expected fault class *prior* to implementation patch application, followed by a `Green` receipt with the locked test hash unchanged.
+  3. **Two-stage automated review in Refinery merge queue:** Runs `spec-compliance` (fresh-context Goldfish / `srb-oracle` holdouts) and `code-quality` (`ast-grep-core` Tier 0 + adversarial `srb-verify` review) sequentially before allowing fast-forward merge.
   4. **Native skill compatibility:** Loads MIT `obra/superpowers` Markdown definitions as optional workflow presets via Sharbh's CAS-pinned `SKILL.md` loader, upgrading advisory prose into hard Rust state transitions.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never treats "please do TDD" Markdown text as an enforceable verification gate.
-* Never runs unverified shell hook scripts outside `ade-sandbox`.
+* Never runs unverified shell hook scripts outside `srb-sandbox`.
 * Never lets an implementation agent mutate the same test assertions that grade its `Green` transition.
 
 ---

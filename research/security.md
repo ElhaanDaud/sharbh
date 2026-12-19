@@ -1,6 +1,6 @@
 # Agent Security, Sandboxing, and Prompt Injection
 
-* **Sharbh Components:** `ade-sandbox, AgentPolicyGate, TrustRank`
+* **Sharbh Components:** `srb-sandbox, AgentPolicyGate, TrustRank`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 

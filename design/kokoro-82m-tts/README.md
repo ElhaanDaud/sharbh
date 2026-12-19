@@ -33,16 +33,16 @@ The neural acoustic model itself is **Apache-2.0**, turning phoneme sequences in
 ### What Makes It Effective Today
 * **Apache-2.0** 82M-parameter neural TTS weights delivering strong perceptual quality per parameter with **`<2 GB` VRAM** footprint and local ONNX execution.
 * Clean replacement for archived `rhasspy/piper` and **`GPL-3.0-or-later`** `piper1-gpl` for in-process ADE speech output.
-* Compatible with ONNX Runtime execution inside Sharbh's shared `ade-onnx-adapter`.
+* Compatible with ONNX Runtime execution inside Sharbh's shared `srb-onnx`.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation` (weights + ONNX graph only):** Runs inside `ade-voice-worker` through `ade-onnx-adapter`, paired exclusively with a **permissive dictionary/rule-based G2P** implemented or audited under `MIT`/`Apache-2.0`.
+* **Reused directly as a `Foundation` (weights + ONNX graph only):** Runs inside `srb-voice` through `srb-onnx`, paired exclusively with a **permissive dictionary/rule-based G2P** implemented or audited under `MIT`/`Apache-2.0`.
 * **Developer-aware pre-phonemization:** Before G2P lookup, Sharbh normalizes code-oriented text—splitting `snake_case`/`camelCase` tokens, expanding file extensions and CLI flags, and verbalizing diffs or test counts concisely—mitigating OOD weaknesses without calling `espeak-ng`.
 * **Hard GPL boundary:** If a user explicitly opts into `espeak-ng` for rare non-English G2P coverage, it may only be invoked as an optional, user-installed external subprocess—never linked, bundled, or auto-downloaded inside Sharbh artifacts.
 * **Interruptible playback:** Synthesis streams chunk-by-chunk through a cancellable `tokio` audio pipeline so Silero VAD barge-in frames halt queued audio buffers immediately without waiting for an entire response to synthesize.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Linking **`GPL-3.0`** `espeak-ng` or `piper-phonemize` directly into `ade-voice-worker` or shipping unaudited prebuilt TTS libraries.
+* Linking **`GPL-3.0`** `espeak-ng` or `piper-phonemize` directly into `srb-voice` or shipping unaudited prebuilt TTS libraries.
 * Reading raw punctuation, stack traces, or unsplit `PascalCase` symbol identifiers verbatim through generic prose G2P rules.
 * Adopting un-audited community wrapper crates without verifying both their Cargo license and transitive native library dependencies under Section 17.2.
 

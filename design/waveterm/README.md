@@ -36,10 +36,10 @@
 * Supports both cloud APIs and local inference servers (Ollama, LM Studio) with terminal-scrollback context injection.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust typed block workspace:** Sharbh replaces Electron/React and Go with a single native Rust GPU surface (plus `Ratatui` over SSH) rendering typed blocks (PTY, `ropey` + Tree-sitter editor, structured diffs, Markdown/media/tabular previews via `duckdb` where enabled) directly from `ade-kernel.db` SQLite WAL — eliminating WebSocket/DOM serialization and dual state trees.
+* **Native Rust typed block workspace:** Sharbh replaces Electron/React and Go with a single native Rust GPU surface (plus `Ratatui` over SSH) rendering typed blocks (PTY, `ropey` + Tree-sitter editor, structured diffs, Markdown/media/tabular previews via `duckdb` where enabled) directly from `srb-kernel.db` SQLite WAL — eliminating WebSocket/DOM serialization and dual state trees.
 * **Unix-socket IPC instead of `127.0.0.1`:** All local frontend, worker, and CLI control traffic uses framed Unix domain sockets partitioned into `client`, `worker`, and `admin` endpoints validated by kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`) and per-launch capability tokens — closing the loopback authkey exposure.
 * **Lean remote SSH helper:** Sharbh builds a small static pure-Rust remote shim speaking the same framed RPC and `OSC 133`/`7501`/`7577` semantics over SSH stdin/stdout (falling back cleanly to standard `Ratatui` / plain PTY when remote binary upload is blocked by host policy).
-* **Unified memory budget & local LLM broker:** `ade-daemon` (`<50 MB` idle RSS) and `ade-pty-shim` (`<15 MB` base RSS) replace the Electron + Go multi-process tree, while `ade-llm-worker` manages local weights (`mistral.rs`, `llama-server`, `mlx-lm`) under a host-wide VRAM Resource Lease Broker.
+* **Unified memory budget & local LLM broker:** `srbd` (`<50 MB` idle RSS) and `srb-pty` (`<15 MB` base RSS) replace the Electron + Go multi-process tree, while `srb-llm` manages local weights (`mistral.rs`, `llama-server`, `mlx-lm`) under a host-wide VRAM Resource Lease Broker.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Electron/Chromium baseline RAM overhead and WebSocket PTY rendering lag under bursty output.

@@ -28,7 +28,7 @@ Google Jules operated as an asynchronous background coding agent cloning GitHub 
 
 ### How Sharbh Outperforms or Uses It
 * **Strictly `Disqualified`:** Rejected outright due to imminent permanent shutdown (December 31, 2026) and proprietary cloud-only architecture.
-* **Local-first replacement:** Sharbh executes asynchronous background PR tasks natively inside `ade-kernel` worktree DAG waves with local Tier 1/2 sandboxes and optional `ade-cluster-bridge` K8s bursts—never vulnerable to single-vendor Labs service sunsetting.
+* **Local-first replacement:** Sharbh executes asynchronous background PR tasks natively inside `srb-kernel` worktree DAG waves with local Tier 1/2 sandboxes and optional `srb-cluster` K8s bursts—never vulnerable to single-vendor Labs service sunsetting.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Building developer workflows on experimental proprietary SaaS products subject to abrupt shutdown.

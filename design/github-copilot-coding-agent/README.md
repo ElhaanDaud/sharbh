@@ -32,7 +32,7 @@ GitHub Copilot Coding Agent executes issue- and PR-triggered background tasks in
 
 ### How Sharbh Outperforms or Uses It
 * **Git-standard `Interop` bridge only:** Sharbh interacts purely via standard GitHub issue/PR workflows when teams already use Copilot Coding Agent—zero coupling between ADE internals and Actions runners.
-* **Local-first ephemeral worktree waves:** Sharbh executes equivalent disposable-worker PR tasks locally (CoW worktrees + `ade-sandbox` + Refinery queue + `VerificationEnvelope` gates) and bursts optionally to self-hosted K8s/Argo/Tekton via `ade-cluster-bridge`.
+* **Local-first ephemeral worktree waves:** Sharbh executes equivalent disposable-worker PR tasks locally (CoW worktrees + `srb-sandbox` + Refinery queue + `VerificationEnvelope` gates) and bursts optionally to self-hosted K8s/Argo/Tekton via `srb-cluster`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Vendor lock-in to GitHub Actions runners and proprietary Copilot orchestration.

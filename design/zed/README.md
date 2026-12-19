@@ -46,9 +46,9 @@ Raph Levien's 2020 `xi-editor` retrospective documented why routing keystrokes a
 * Validates ACP as a clean editor-to-agent process boundary while keeping typing and layout synchronous in-process.
 
 ### How Sharbh Outperforms or Uses It
-* **ADR-gated `Foundation` UI candidate:** Sharbh evaluates standalone `Apache-2.0` `gpui` inside `ade-ui` behind an Architecture Decision Record alongside `MIT` `rune`, `iced`, and `floem`, while shipping a Ratatui TUI baseline for headless/SSH workflows.
-* **Clean-room pure-Rust core (zero GPL/AGPL crates):** Sharbh builds `ade-editor-core` strictly from permissive crates (`MIT` `ropey`, `tree-sitter`) with in-process synchronous edits, disk-canonical worktree files, and `(client_id, lamport_ts)` batch sync guarded by `BufferRev` CAS and explicit file leases—keeping `ade-daemon` below `<50 MB` idle RSS.
-* **Unified 16-track ADE boundary:** Rather than embedding collaboration servers or agent runtimes inside the editor binary, Sharbh isolates multiplayer (`ade-collab-worker` on `iroh` + MLS), language servers (`ade-index-worker`), PTYs (`ade-pty-shim`), and untrusted execution (`ade-sandbox`) behind explicit framed UDS RPC and monotonic revision IDs.
+* **ADR-gated `Foundation` UI candidate:** Sharbh evaluates standalone `Apache-2.0` `gpui` inside `srb-ui` behind an Architecture Decision Record alongside `MIT` `rune`, `iced`, and `floem`, while shipping a Ratatui TUI baseline for headless/SSH workflows.
+* **Clean-room pure-Rust core (zero GPL/AGPL crates):** Sharbh builds `srb-editor` strictly from permissive crates (`MIT` `ropey`, `tree-sitter`) with in-process synchronous edits, disk-canonical worktree files, and `(client_id, lamport_ts)` batch sync guarded by `BufferRev` CAS and explicit file leases—keeping `srbd` below `<50 MB` idle RSS.
+* **Unified 16-track ADE boundary:** Rather than embedding collaboration servers or agent runtimes inside the editor binary, Sharbh isolates multiplayer (`srb-collab` on `iroh` + MLS), language servers (`srb-index`), PTYs (`srb-pty`), and untrusted execution (`srb-sandbox`) behind explicit framed UDS RPC and monotonic revision IDs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Strong copyleft (`GPL-3.0-or-later` / `AGPL-3.0-or-later`) contamination inside core editor buffers, rope/tree structures, or collaboration servers.

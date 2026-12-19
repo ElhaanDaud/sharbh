@@ -38,10 +38,10 @@ Doom Emacs showcases one of the deepest keyboard-driven developer workflows in s
 
 ### How Sharbh Outperforms or Uses It
 
-* **Pure-Rust `MIT` clean-room rebuild:** Copies zero `GPL-3.0` Emacs or Elisp code. Captures observable UX inside `ade-ui`, `ade-tui`, and `ade-vcs`.
-* **Magit-class Git view in `ade-vcs`:** Provides keyboard-first hunk/line staging, interactive rebase, and `ChangeId` history across CLI, GUI, web, and tablet.
+* **Pure-Rust `MIT` clean-room rebuild:** Copies zero `GPL-3.0` Emacs or Elisp code. Captures observable UX inside `srb-ui`, `srb-tui`, and `srb-vcs`.
+* **Magit-class Git view in `srb-vcs`:** Provides keyboard-first hunk/line staging, interactive rebase, and `ChangeId` history across CLI, GUI, web, and tablet.
 * **Org-style Git docs and executable runbooks:** Powers `refs/sharbh/docs/*` with plain-text Markdown, `loro` CRDT co-editing, backlinks, relational tables, and typed executable blocks (zero Notion subscription).
-* **Declarative `ade sync` and `ade doctor`:** Checks `.ade/` module flags, local tools, sandbox health, and SBOM compliance cleanly in Rust.
+* **Declarative `srb sync` and `srb doctor`:** Checks `.srb/` module flags, local tools, sandbox health, and SBOM compliance cleanly in Rust.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

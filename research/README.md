@@ -18,14 +18,14 @@ flowchart LR
     T7["07 CRDTs and Local-First"]
     T8["08 Vulnerability and Fuzzing"]
 
-    C1["ade-oracle and ADEMark"]
-    C2["ade-kernel Task DAG and Refinery"]
-    C3["ade-sandbox and Cedar Policy"]
-    C4["ade-sf-worker, Z3, Verus, Lean 4"]
-    C5["ade-index-worker and adebench"]
-    C6["ade-llm-worker and llguidance"]
-    C7["ade-collab-worker and iroh"]
-    C8["ade-sf-worker Scanners and Fuzzing"]
+    C1["srb-oracle and ADEMark"]
+    C2["srb-kernel Task DAG and Refinery"]
+    C3["srb-sandbox and Cedar Policy"]
+    C4["srb-verify, Z3, Verus, Lean 4"]
+    C5["srb-index and adebench"]
+    C6["srb-llm and llguidance"]
+    C7["srb-collab and iroh"]
+    C8["srb-verify Scanners and Fuzzing"]
 
     T1 --> C1
     T2 --> C2
@@ -41,14 +41,14 @@ flowchart LR
 
 | File | Topic | Sharbh Components |
 | :--- | :--- | :--- |
-| [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | `ade-agent-worker, ade-oracle, ADEMark` |
-| [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | `ade-kernel, Refinery, EGM` |
-| [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | `ade-sandbox, AgentPolicyGate, TrustRank` |
-| [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | `ade-sf-worker, Z3, Verus, Lean 4` |
-| [memory.md](./memory.md) | Agent Memory and Code Indexing | `ade-index-worker, ade-kernel.db, adebench` |
-| [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Distillation | `ade-llm-worker, llguidance` |
-| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | `ade-collab-worker, iroh, DeltaDB` |
-| [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | `ade-sf-worker, VVAH, Strix, cargo-fuzz` |
+| [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | `srb-agent, srb-oracle, ADEMark` |
+| [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | `srb-kernel, Refinery, EGM` |
+| [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | `srb-sandbox, AgentPolicyGate, TrustRank` |
+| [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | `srb-verify, Z3, Verus, Lean 4` |
+| [memory.md](./memory.md) | Agent Memory and Code Indexing | `srb-index, srb-kernel.db, adebench` |
+| [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Distillation | `srb-llm, llguidance` |
+| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | `srb-collab, iroh, DeltaDB` |
+| [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | `srb-verify, VVAH, Strix, cargo-fuzz` |
 | [papers.json](./papers.json) | Deduplicated verified JSON records (63 papers) | Machine-readable index |
 | [references.bib](./references.bib) | Valid BibTeX bibliography (63 entries) | Citation export |
 

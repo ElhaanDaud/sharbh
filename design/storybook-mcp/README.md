@@ -36,14 +36,14 @@ Storybook's official MCP addon turns a running local component workbench into a 
 * Serves compact component manifests (`docs-show`) that lower prompt token usage compared to dumping entire frontend source trees.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh connects to `http://localhost:6006/mcp` over standard HTTP MCP when working in a Storybook-enabled frontend workspace — keeping Node.js, Vite, and browser test binaries strictly outside `ade-daemon`.
+* **Optional out-of-process `Interop` only:** Sharbh connects to `http://localhost:6006/mcp` over standard HTTP MCP when working in a Storybook-enabled frontend workspace — keeping Node.js, Vite, and browser test binaries strictly outside `srbd`.
 * **Policy-scoped verification calls:** Tool calls route behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy (restricting traffic to loopback unless explicitly configured otherwise).
 * **Unified diff & `VerificationEnvelope` integration:** Story preview URLs and Vitest/a11y `test-run` pass/fail results attach directly to Sharbh's diff review and `VerificationEnvelope` alongside Rust `cargo-nextest` checks.
 * **Zero idle cost for non-web repos:** Pure-Rust, backend, or embedded repositories pay zero memory, startup, or dependency penalty.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Embedding Node.js/Vite runtimes or managing heavy headless browser binaries inside Sharbh's core `MIT OR Apache-2.0` binary.
-* Treating a dev server's in-memory module graph as the sole system of record when `ade-vcs` and `VerificationEnvelope` govern repository state.
+* Treating a dev server's in-memory module graph as the sole system of record when `srb-vcs` and `VerificationEnvelope` govern repository state.
 * Allowing unmonitored agent calls to spawn arbitrary background dev servers without Resource Lease Broker supervision.
 
 ---

@@ -37,7 +37,7 @@ ToolHive runs each MCP server inside an isolated container and wraps lifecycle, 
 * **Optional out-of-process `Interop` only:** Users who already operate `thv` or Kubernetes `MCPServer` fleets can attach ToolHive over explicit MCP/HTTP endpoints behind Sharbh's single `AgentPolicyGate` hop, `Cedar` authorization, and host egress proxy.
 * **Native local isolation without a container daemon:** For solo macOS/Linux workflows, Sharbh replaces mandatory Docker daemons with lightweight OS-native sandboxing (`Landlock`/microVM) and disposable Rust workers, keeping cold starts fast and offline operation intact.
 * **No plaintext secrets in child environments:** Sharbh adapts the OS-keyring + Argon2id pattern using a short-lived Rust Argon2id helper and injects credentials strictly at the host credential-injecting egress proxy — never placing plaintext API keys inside child `/proc/<pid>/environ`.
-* **Cluster isolation:** Any Kubernetes CRD bridge stays outside `ade-daemon` inside lazily spawned `ade-cluster-bridge` (no Go or Kubernetes dependencies in core).
+* **Cluster isolation:** Any Kubernetes CRD bridge stays outside `srbd` inside lazily spawned `srb-cluster` (no Go or Kubernetes dependencies in core).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires Docker, Podman, or Colima as a prerequisite to run local MCP tools.

@@ -33,9 +33,9 @@
 * Demonstrates practical local Unix-socket automation (`kitty @`) for scripting terminal windows and inspecting output.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room protocol interoperability (`Interop`):** Sharbh implements wire-level compatibility with the public Kitty graphics (`APC _ G ... ST` chunked RGB/RGBA/PNG placement and z-ordering) and Kitty keyboard (`CSI > flags u` enhancement stack and press/repeat/release event encoding) specifications cleanly inside `ade-pty-shim` and `ade-ui` — plus clean compatibility when Sharbh's `Ratatui` SSH/CLI client runs *inside* an outer Kitty terminal. Zero GPL-3.0 code is ever linked or copied.
-* **Superior socket control model:** Rather than mirroring `kitty @`'s unconstrained terminal-injection socket, Sharbh routes programmatic pane/session control through `ade-daemon`'s partitioned Unix domain sockets (`client`, `worker`, `admin`) guarded by OS peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`), per-launch capability tokens, and Z3-analyzable `Cedar` policies.
-* **Pure-Rust runtime & persistence:** Eliminates the C + Python + Go stack and adds crash-isolated `ade-pty-shim` persistence (`<15 MB` base RSS) surviving UI restarts, plus full 16-track ADE workflows offline.
+* **Clean-room protocol interoperability (`Interop`):** Sharbh implements wire-level compatibility with the public Kitty graphics (`APC _ G ... ST` chunked RGB/RGBA/PNG placement and z-ordering) and Kitty keyboard (`CSI > flags u` enhancement stack and press/repeat/release event encoding) specifications cleanly inside `srb-pty` and `srb-ui` — plus clean compatibility when Sharbh's `Ratatui` SSH/CLI client runs *inside* an outer Kitty terminal. Zero GPL-3.0 code is ever linked or copied.
+* **Superior socket control model:** Rather than mirroring `kitty @`'s unconstrained terminal-injection socket, Sharbh routes programmatic pane/session control through `srbd`'s partitioned Unix domain sockets (`client`, `worker`, `admin`) guarded by OS peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`), per-launch capability tokens, and Z3-analyzable `Cedar` policies.
+* **Pure-Rust runtime & persistence:** Eliminates the C + Python + Go stack and adds crash-isolated `srb-pty` persistence (`<15 MB` base RSS) surviving UI restarts, plus full 16-track ADE workflows offline.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * GPL-3.0 copyleft licensing contaminating permissive `MIT OR Apache-2.0` distribution.

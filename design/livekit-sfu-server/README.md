@@ -34,7 +34,7 @@ LiveKit SFU Server is an open-source Go Selective Forwarding Unit (SFU) that rel
 * Self-hostable on team infrastructure without mandatory SaaS lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop`:** Only contacted when a team opens a multi-party audio/video or high-frame-rate screen-sharing room using the default-off `collab-livekit` feature in `ade-collab-worker`.
+* **Optional out-of-process `Interop`:** Only contacted when a team opens a multi-party audio/video or high-frame-rate screen-sharing room using the default-off `collab-livekit` feature in `srb-collab`.
 * **Graceful offline & solo fallback:** Text, diff annotations, agent-session sharing, and mobile pairing continue to work offline or via direct `iroh` / `webrtc-rs` paths when no LiveKit SFU server is configured.
 * **Bounded identity & policy:** Room join tokens are minted with short TTLs and restricted scopes mapped to `Ade::Peer` `Cedar` principals; media rooms never carry filesystem or tool-execution authority.
 

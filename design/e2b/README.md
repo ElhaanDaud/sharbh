@@ -33,8 +33,8 @@ E2B provides fast cloud microVM sandboxes built specifically for autonomous AI c
 * Demonstrates practical `nftables` + SNI/Host inspection egress filtering for microVMs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional remote `Interop` backend:** Sharbh bridges E2B via its `Apache-2.0` API/SDK behind `SandboxProvider` for users who explicitly opt into cloud or self-hosted Linux microVM offloading—never bundling its Go control plane into `ade-daemon`.
-* **Local-first egress & CoW parity:** Sharbh implements the SNI/Host egress allowlist and credential-injecting proxy concept natively inside `ade-sandbox` for both local Tier 1 (`Firecracker` / `apple/containerization`) and Tier 2 (`Landlock` + `bwrap`) backends, and achieves fast local branching via APFS `clonefile` / Linux `FICLONE` CoW worktrees (`ade-vcs`) without object storage.
+* **Optional remote `Interop` backend:** Sharbh bridges E2B via its `Apache-2.0` API/SDK behind `SandboxProvider` for users who explicitly opt into cloud or self-hosted Linux microVM offloading—never bundling its Go control plane into `srbd`.
+* **Local-first egress & CoW parity:** Sharbh implements the SNI/Host egress allowlist and credential-injecting proxy concept natively inside `srb-sandbox` for both local Tier 1 (`Firecracker` / `apple/containerization`) and Tier 2 (`Landlock` + `bwrap`) backends, and achieves fast local branching via APFS `clonefile` / Linux `FICLONE` CoW worktrees (`srb-vcs`) without object storage.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Deploying Go orchestrators, object storage, and `userfaultfd` snapshot servers just to isolate a solo developer laptop.

@@ -27,7 +27,7 @@ Restate combines log-centric durable execution with Virtual Objects for low-late
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Zero bundling, linking, or code copying from the `BSL-1.1` server.
-* Sharbh implements equivalent local step durability directly over MIT `rusqlite` transactional checkpoints in `ade-kernel.db` (plus optional MIT `Temporal` for distributed team clusters).
+* Sharbh implements equivalent local step durability directly over MIT `rusqlite` transactional checkpoints in `srb-kernel.db` (plus optional MIT `Temporal` for distributed team clusters).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero `BSL-1.1` source-available licensing encumbrance inside Sharbh.

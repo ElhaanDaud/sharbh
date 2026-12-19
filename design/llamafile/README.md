@@ -34,12 +34,12 @@ The `v0.10.x` line restructured builds to follow upstream `llama.cpp` more close
 
 ### How Sharbh Outperforms or Uses It
 * **Optional export/packaging `Interop` only:** Offered as an optional export target after `Unsloth`/`Axolotl`/`TRL` distillation produces a fine-tuned GGUF artifact—never used as Sharbh's primary daily inference engine.
-* **Direct `llama.cpp` / `mistral.rs` runtime:** Primary inference inside `ade-llm-worker` loads standalone GGUF files directly into one lease-managed engine binary, avoiding per-model duplicated binaries, first-run Xcode DSO compilation, and macOS Gatekeeper APE friction.
+* **Direct `llama.cpp` / `mistral.rs` runtime:** Primary inference inside `srb-llm` loads standalone GGUF files directly into one lease-managed engine binary, avoiding per-model duplicated binaries, first-run Xcode DSO compilation, and macOS Gatekeeper APE friction.
 * **Separate weight provenance:** Export manifests record base-model license, LoRA training trace metadata, and SHA-256 checksums alongside the packaged Llamafile.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Requiring Xcode Command Line Tools on first run just to turn on macOS Metal acceleration for a local model.
-* Duplicating inference engine binaries inside every downloaded model file instead of sharing one verified `ade-llm-worker` runtime.
+* Duplicating inference engine binaries inside every downloaded model file instead of sharing one verified `srb-llm` runtime.
 
 ---
 

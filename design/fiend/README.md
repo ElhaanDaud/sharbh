@@ -22,7 +22,7 @@ Fiend is a live collaborative 3D asset workshop from Anomaly (`anomalyco`) enabl
 
 * **Unverified Root SPDX License:** While most `anomalyco` repositories use permissive licenses (`MIT` or `Apache-2.0`), the exact SPDX identifier in `anomalyco/fiend`'s root `LICENSE` file was not independently confirmed in the December 2026 research record and must be verified before any deeper reuse.
 * **Cloudflare Hosting Coupling:** The default collaborative backend relies on Cloudflare Workers, Durable Objects, and Cloudflare Browser Run — incompatible with strictly offline, zero-egress, local-first ADE core operation.
-* **TypeScript / Three.js Stack:** WebGL/Three.js and Cloudflare runtime dependencies belong outside a pure-Rust `<50 MB` idle `ade-daemon`.
+* **TypeScript / Three.js Stack:** WebGL/Three.js and Cloudflare runtime dependencies belong outside a pure-Rust `<50 MB` idle `srbd`.
 
 ---
 
@@ -36,7 +36,7 @@ Fiend is a live collaborative 3D asset workshop from Anomaly (`anomalyco`) enabl
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Sharbh connects to Fiend strictly as an optional external MCP endpoint when users author 3D GLB assets — keeping TypeScript, Three.js, and Cloudflare services completely outside Sharbh's core `MIT OR Apache-2.0` Cargo graph.
 * **Credential & egress boundary:** Any remote Cloudflare Workers or Browser Run access traverses Sharbh's host credential-injecting egress proxy and `Cedar` policy checks, preventing autonomous uploads of proprietary scene assets.
-* **Local-first asset pipeline:** Exported `.glb` outputs land inside project worktrees under `ade-vcs` tracking and `VerificationEnvelope` validation, feeding downstream local engines (such as Bevy BRP or Godot MCP) cleanly without coupling Sharbh's core to Cloudflare.
+* **Local-first asset pipeline:** Exported `.glb` outputs land inside project worktrees under `srb-vcs` tracking and `VerificationEnvelope` validation, feeding downstream local engines (such as Bevy BRP or Godot MCP) cleanly without coupling Sharbh's core to Cloudflare.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Unverified repository licenses treated as permissive by assumption.

@@ -38,15 +38,15 @@ This keeps idle prompt bloat bounded even when dozens of specialized skills are 
 * Three-tier progressive disclosure prevents prompt-window exhaustion and matches small local LLM context budgets.
 
 ### How Sharbh Outperforms or Uses It
-* **Default procedural playbook format (`Foundation`) inside `ade-agent-worker`:**
+* **Default procedural playbook format (`Foundation`) inside `srb-agent`:**
   * Loads YAML discovery stubs once at session boot into a bounded index; fetches `SKILL.md` body and `references/` lazily.
   * **CAS-pinned immutable execution (no TOCTOU):** On install/trust, Sharbh hashes the full skill directory into content-addressed storage (CAS), verifies optional **Sigstore** bundles pinning `(OIDC issuer, subject, repo)`, and opens verified scripts via pinned file descriptors rather than re-reading mutable filesystem paths.
-  * **Capability-attenuated script execution:** `scripts/` never inherit host credentials or `ade-daemon` sockets; they run inside `ade-sandbox` under `Cedar` `AgentPolicyGate` rules and explicit `TrustRank × ActionRisk` bounds (Mycelium clean-room design).
+  * **Capability-attenuated script execution:** `scripts/` never inherit host credentials or `srbd` sockets; they run inside `srb-sandbox` under `Cedar` `AgentPolicyGate` rules and explicit `TrustRank × ActionRisk` bounds (Mycelium clean-room design).
   * **Deterministic hook binding:** Skills can declare typed preconditions/postconditions compiled into Sharbh's Rust Task DAG IR so critical checks run mechanically rather than relying on LLM obedience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never executes `scripts/` from unverified, mutable paths or unpinned `npx`/`uvx` launchers.
-* Never grants third-party skills ambient network egress or permission to bypass `ade-oracle` holdout isolation.
+* Never grants third-party skills ambient network egress or permission to bypass `srb-oracle` holdout isolation.
 * Never injects full bodies of unused skills into every turn's prompt context.
 
 ---

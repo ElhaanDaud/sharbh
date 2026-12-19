@@ -27,7 +27,7 @@
 * **Closed source & single-vendor lock-in:** Proprietary binary tied strictly to Anthropic Claude models, subscriptions, and commercial terms; zero reusable crates or source auditing.
 * **Shell-only sandbox gap:** Leaving native file tools, local MCP servers, and command hooks outside the `bwrap`/Seatbelt boundary exposes host user privileges to confused-deputy or malicious-hook escalation.
 * **External ACP shim & Bun binary weight:** Requires an external Node/TS ACP wrapper process (`claude-agent-acp`) driving a bundled Bun executable.
-* **No local multi-worktree control plane or blind holdouts:** Focuses on single-session CLI execution (or agent-team prompts) rather than a persistent Rust Task DAG IR, single-lease claiming, sequential Refinery merge queue, or isolated `ade-oracle`.
+* **No local multi-worktree control plane or blind holdouts:** Focuses on single-session CLI execution (or agent-team prompts) rather than a persistent Rust Task DAG IR, single-lease claiming, sequential Refinery merge queue, or isolated `srb-oracle`.
 
 ---
 
@@ -38,9 +38,9 @@
 * Stripping raw `hooks`/`mcpServers` from plugin-scoped subagents blocks a real privilege-escalation vector; multi-tier compaction preserves hot prompt caches.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via the Apache-2.0 **`@agentclientprotocol/claude-agent-acp`** stdio adapter behind `ade-sandbox` and Sharbh's single **`AgentPolicyGate`** hop — allowing users with existing Claude subscriptions to run tasks inside Sharbh worktrees without tying Sharbh's core to proprietary binaries.
-* **Uniform confinement covering *every* tool, hook, and MCP server:** Eliminates Claude Code's shell-only sandbox asymmetry by confining file tools, local MCP servers, hooks, *and* shell commands inside `ade-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) with Z3-analyzable `Cedar` policies and a host credential-injecting egress proxy — keeping bearer tokens out of child environments entirely.
-* **Vendor-neutral pure-Rust primary engine:** Runs `ade-agent-worker` (`<40 MB` idle RSS) over local models (`ade-llm-worker`) or any BYOK API with multi-tier cache-safe compaction, `SKILL.md` / `AGENTS.md` compatibility, `TrustRank × ActionRisk` memory non-amplification, Task DAG IR, **Refinery** merge queues, and `ade-oracle` blind holdouts.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via the Apache-2.0 **`@agentclientprotocol/claude-agent-acp`** stdio adapter behind `srb-sandbox` and Sharbh's single **`AgentPolicyGate`** hop — allowing users with existing Claude subscriptions to run tasks inside Sharbh worktrees without tying Sharbh's core to proprietary binaries.
+* **Uniform confinement covering *every* tool, hook, and MCP server:** Eliminates Claude Code's shell-only sandbox asymmetry by confining file tools, local MCP servers, hooks, *and* shell commands inside `srb-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) with Z3-analyzable `Cedar` policies and a host credential-injecting egress proxy — keeping bearer tokens out of child environments entirely.
+* **Vendor-neutral pure-Rust primary engine:** Runs `srb-agent` (`<40 MB` idle RSS) over local models (`srb-llm`) or any BYOK API with multi-tier cache-safe compaction, `SKILL.md` / `AGENTS.md` compatibility, `TrustRank × ActionRisk` memory non-amplification, Task DAG IR, **Refinery** merge queues, and `srb-oracle` blind holdouts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary, closed-source, Anthropic-only primary runtime inside an open `MIT OR Apache-2.0` ADE.

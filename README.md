@@ -48,12 +48,12 @@ Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with 
 
 | Dimension | Common Desktop ADEs | Sharbh Design Target |
 | :--- | :--- | :--- |
-| **Idle memory** | Electron shells use `741–2,397 MiB` RAM (RSCode M1 Max and `ADEMark` v2). | `<50 MB` `ade-daemon`, `<15 MB` `ade-pty-shim`, and `<250 MB` GPU desktop base. |
+| **Idle memory** | Electron shells use `741–2,397 MiB` RAM (RSCode M1 Max and `ADEMark` v2). | `<50 MB` `srbd`, `<15 MB` `srb-pty`, and `<250 MB` GPU desktop base. |
 | **Token overhead** | `ADEMark` reports `19.5K–120K+` background "hello tax" tokens. | `<1k`-token minimal prompt mode, `50–100`-token `SKILL.md` stubs, and native `CAS` output compaction (`read_cas_span`). |
-| **Runtime stack** | Split TypeScript, Bun, Electron, Python, and Go daemons with patched npm trees. | One pure-Rust control kernel (`ade-daemon`) plus 8 lazy disposable Rust worker binaries. |
+| **Runtime stack** | Split TypeScript, Bun, Electron, Python, and Go daemons with patched npm trees. | One pure-Rust control kernel (`srbd`) plus 8 lazy disposable Rust worker binaries. |
 | **Policy and secrets** | Default Full Access modes, fail-open hooks, and API keys in child environments. | Single-hop `AgentPolicyGate`, Z3-checked `Cedar` policies, OS confinement, and local-CA credential proxy. |
-| **Holdouts and proofs** | Agents read test files or retry blindly on `Unknown` results. | Separate-namespace `ade-oracle`, `Bucket D`/`Bucket N` separation, and 3 cached verification lanes. |
-| **Scale model** | Mandatory Docker or cloud accounts for local development. | Zero Kubernetes or Docker locally; 9 local-default traits burst through lazy `ade-cluster-bridge`. |
+| **Holdouts and proofs** | Agents read test files or retry blindly on `Unknown` results. | Separate-namespace `srb-oracle`, `Bucket D`/`Bucket N` separation, and 3 cached verification lanes. |
+| **Scale model** | Mandatory Docker or cloud accounts for local development. | Zero Kubernetes or Docker locally; 9 local-default traits burst through lazy `srb-cluster`. |
 
 ---
 
@@ -68,20 +68,20 @@ flowchart TD
         GpuClient["GPU Desktop (gpui, rune, iced, or floem + AccessKit 10-15 Hz)"]
     end
 
-    subgraph Kernel["Immutable Trusted Kernel (ade-daemon, under 50 MB idle RSS)"]
-        AdeKernel["ade-kernel (Task DAG IR, Resource Lease Broker, 5 breakers, HolisticCheckpoint)"]
-        AdeVcs["ade-vcs (Git 3.0 SHA-1/SHA-256, gix reads, git/jj writes, CoW worktrees, Refinery)"]
-        AdeSandbox["ade-sandbox (Landlock/seccomp, cedar-policy, local-CA proxy, 3-tier egress lattice)"]
+    subgraph Kernel["Immutable Trusted Kernel (srbd, under 50 MB idle RSS)"]
+        AdeKernel["srb-kernel (Task DAG IR, Resource Lease Broker, 5 breakers, HolisticCheckpoint)"]
+        AdeVcs["srb-vcs (Git 3.0 SHA-1/SHA-256, gix reads, git/jj writes, CoW worktrees, Refinery)"]
+        AdeSandbox["srb-sandbox (Landlock/seccomp, cedar-policy, local-CA proxy, 3-tier egress lattice)"]
     end
 
     subgraph Peers["Crash-Isolated OS Peers"]
-        PtyShim["ade-pty-shim (1-per-workspace-group, under 15 MB base, N-1 skew, OSC 133/7501/7577)"]
-        Oracle["ade-oracle (Separate mount/K8s NS, ade-oracle.db, AuthorView/AuditorView)"]
+        PtyShim["srb-pty (1-per-workspace-group, under 15 MB base, N-1 skew, OSC 133/7501/7577)"]
+        Oracle["srb-oracle (Separate mount/K8s NS, srb-oracle.db, AuthorView/AuditorView)"]
     end
 
     subgraph Workers["8 Lazy Disposable Workers (cgroup v2 / kqueue reaper)"]
-        WCore["ade-index-worker · ade-agent-worker · ade-llm-worker · ade-sf-worker"]
-        WEdge["ade-voice-worker · ade-collab-worker · ade-wasm-worker · ade-cluster-bridge"]
+        WCore["srb-index · srb-agent · srb-llm · srb-verify"]
+        WEdge["srb-voice · srb-collab · srb-wasm · srb-cluster"]
     end
 
     subgraph Interop["External Interop Bridges (Out-of-Process)"]
@@ -101,10 +101,10 @@ flowchart TD
 ```mermaid
 flowchart LR
     Turn["Agent Turn"] --> Gate["AgentPolicyGate (Cedar + OPA)"]
-    Gate --> T0["Tier 0 (under 200 ms): cargo check, ast-grep-core, ade-ste-lint"]
+    Gate --> T0["Tier 0 (under 200 ms): cargo check, ast-grep-core, srb-lint"]
     T0 --> T1["Tier 1 (Seconds): proptest, turmoil, Miri, Z3, Kani"]
     T1 --> T2["Tier 2 (Async): Verus, Lean 4, VVAH, Strix, cargo-fuzz"]
-    T2 --> Holdout["ade-oracle Holdout Barrier"]
+    T2 --> Holdout["srb-oracle Holdout Barrier"]
     Holdout --> Queue["Refinery Merge Queue + HolisticCheckpoint"]
 ```
 
@@ -116,17 +116,17 @@ A host-wide **Resource Lease Broker** tracks CPU RSS, GPU VRAM or unified memory
 
 | Component | Budget (16 GB Host) | Lifecycle and Notes |
 | :--- | :--- | :--- |
-| `ade-daemon` | `<50 MB` idle RSS (`<150 ms` start) | Never evicted; owns `ade-kernel.db` and `ade-audit.db`. |
-| `ade-pty-shim` | `<15 MB` base RSS (`<50 ms` start) | 1-per-workspace-group mux; survives daemon restarts (`N-1` skew). |
-| `ade-oracle` | `<30 MB` idle RSS | Separate mount/K8s NS; decrements probe caps before execution. |
-| `ade-agent-worker` | `<40 MB` idle RSS | Native `CAS` compaction (`read_cas_span`), `rmcp`, `SKILL.md`. |
-| `ade-index-worker` | `<30 MB` idle RSS | Owns `ade-index.db`; LRU LSP children (`400 MB–2 GB`). |
-| `ade-sf-worker` | `<40 MB` idle RSS | `ast-grep-core`, `ade-ste-lint` (`harper-core`), `Z3`, DST, `sigstore`. |
-| `ade-voice-worker` | `10–15 MB` VAD (`1.5–2 GB` active) | CPU `Silero VAD` stays resident; `Parakeet INT8` wakes on demand. |
-| `ade-collab-worker` | `<40 MB` idle RSS | `iroh` QUIC P2P, 1 CRDT, `webrtc-rs`, optional `livekit-webrtc`. |
-| `ade-wasm-worker` | `<25 MB` idle RSS | `wasmtime 48.0.x` LTS; immutable CAS FD execution. |
-| `ade-llm-worker` | `<50 MB` manager + VRAM lease | 5 s soft unload ack before force-kill. |
-| `ade-cluster-bridge` | `<50 MB` idle (not spawned offline) | Isolates `kube-rs`, `async-nats`, and `SPIFFE` (`cargo tree` wall). |
+| `srbd` | `<50 MB` idle RSS (`<150 ms` start) | Never evicted; owns `srb-kernel.db` and `srb-audit.db`. |
+| `srb-pty` | `<15 MB` base RSS (`<50 ms` start) | 1-per-workspace-group mux; survives daemon restarts (`N-1` skew). |
+| `srb-oracle` | `<30 MB` idle RSS | Separate mount/K8s NS; decrements probe caps before execution. |
+| `srb-agent` | `<40 MB` idle RSS | Native `CAS` compaction (`read_cas_span`), `rmcp`, `SKILL.md`. |
+| `srb-index` | `<30 MB` idle RSS | Owns `srb-index.db`; LRU LSP children (`400 MB–2 GB`). |
+| `srb-verify` | `<40 MB` idle RSS | `ast-grep-core`, `srb-lint` (`harper-core`), `Z3`, DST, `sigstore`. |
+| `srb-voice` | `10–15 MB` VAD (`1.5–2 GB` active) | CPU `Silero VAD` stays resident; `Parakeet INT8` wakes on demand. |
+| `srb-collab` | `<40 MB` idle RSS | `iroh` QUIC P2P, 1 CRDT, `webrtc-rs`, optional `livekit-webrtc`. |
+| `srb-wasm` | `<25 MB` idle RSS | `wasmtime 48.0.x` LTS; immutable CAS FD execution. |
+| `srb-llm` | `<50 MB` manager + VRAM lease | 5 s soft unload ack before force-kill. |
+| `srb-cluster` | `<50 MB` idle (not spawned offline) | Isolates `kube-rs`, `async-nats`, and `SPIFFE` (`cargo tree` wall). |
 | Clients | `<30 MB` TUI / `<250 MB` GPU base | Shared Unix-socket RPC; `AccessKit` throttled at `10–15 Hz`. |
 
 ---
@@ -137,7 +137,7 @@ A host-wide **Resource Lease Broker** tracks CPU RSS, GPU VRAM or unified memory
   <img src="./design/assets/containment.jpg" alt="Winged lion-headed Sharabheshwara restraining Narasimha under a cosmic mandala" width="100%" />
 </p>
 
-Sharabha contained Narasimha through higher sovereign order. Sharbh contains autonomous agents through `Cedar`, OS isolation, `ade-oracle`, and five SQLite breakers.
+Sharabha contained Narasimha through higher sovereign order. Sharbh contains autonomous agents through `Cedar`, OS isolation, `srb-oracle`, and five SQLite breakers.
 
 Three orthogonal control axes compile into `Cedar` as the single policy source:
 
@@ -149,8 +149,8 @@ Three orthogonal control axes compile into `Cedar` as the single policy source:
 
 Key storage and security invariants:
 
-* **Four single-writer SQLite databases:** `ade-kernel.db`, `ade-audit.db` (hash-chained append-only), `ade-index.db` (rebuildable), and `ade-oracle.db` (isolated).
-* **Cross-DB atomicity:** Transactional outbox in `ade-kernel.db` mirrors idempotently to `ade-audit.db`.
+* **Four single-writer SQLite databases:** `srb-kernel.db`, `srb-audit.db` (hash-chained append-only), `srb-index.db` (rebuildable), and `srb-oracle.db` (isolated).
+* **Cross-DB atomicity:** Transactional outbox in `srb-kernel.db` mirrors idempotently to `srb-audit.db`.
 * **Two-phase `HolisticCheckpoint`:** Commits DB branch, VCS snapshot, flat-log offset, and memory snapshot. Append-only audit, breaker, and oracle ledgers never rewind.
 * **Host credential proxy:** Generates an ephemeral per-session local CA (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots) and enforces IPv4/IPv6 SSRF blocks.
 * **Hop order:** Remote HTTP MCP traffic moves strictly from `AgentPolicyGate` (`agentgateway` or `kgateway`) to `Credential Injector` to upstream.
@@ -213,7 +213,7 @@ Representative verified arXiv foundations (full list in [research/README.md](./r
 
 ## Standards and License Boundary
 
-* **ASD-STE100 Issue 9:** All Sharbh docs, ADRs, specs, `SKILL.md` files, CLI help text, UI labels, and errors follow Simplified Technical English. `ade-ste-lint` links `Apache-2.0` `harper-core` and reads `.ade/ste-glossary.toml`. Sharbh ships zero copyrighted ASD dictionary files.
+* **ASD-STE100 Issue 9:** All Sharbh docs, ADRs, specs, `SKILL.md` files, CLI help text, UI labels, and errors follow Simplified Technical English. `srb-lint` links `Apache-2.0` `harper-core` and reads `.srb/ste-glossary.toml`. Sharbh ships zero copyrighted ASD dictionary files.
 * **Standardized iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) defines Sharabheshwara brand art, [icon.jpg](./design/assets/icon.jpg), [mark.svg](./design/assets/mark.svg), [mono.svg](./design/assets/mono.svg), `Lucide` (`ISC`) UI icons, TUI fallbacks, and `AccessKit` labels.
 * **Mermaid diagrams only:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
 * **Clickable arXiv links:** Format every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/...`. Do not write plain IDs. Do not commit third-party PDFs.
@@ -231,12 +231,12 @@ Every ADR wraps its crate behind a Sharbh trait. Each ADR records trade-offs, fi
 | # | ADR | Chosen Stack | Blocked Spec |
 | :--- | :--- | :--- | :--- |
 | 1 | [ADR-0001: GPU UI Framework](./adr/ui.md) | `gpui` (`Apache-2.0`) behind UDS RPC | Desktop client and `AccessKit` |
-| 2 | [ADR-0002: CRDT Engine](./adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `ade-collab-worker` |
-| 3 | [ADR-0003: Local Search Backend](./adr/search.md) | Bundled SQLite FTS5 (`ade-index.db`) | `ade-index-worker` |
-| 4 | [ADR-0004: Text Buffer Line](./adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `ade-editor-core` |
-| 5 | [ADR-0005: VT Parser Backend](./adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `ade-pty-shim` `VtBackend` |
-| 6 | [ADR-0006: Agent Runtime and Transport](./adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `ade-llm-worker` and `ade-agent-worker` |
-| 7 | [ADR-0007: PTC and Extension Boundary](./adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `ade-wasm-worker` and PTC |
+| 2 | [ADR-0002: CRDT Engine](./adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `srb-collab` |
+| 3 | [ADR-0003: Local Search Backend](./adr/search.md) | Bundled SQLite FTS5 (`srb-index.db`) | `srb-index` |
+| 4 | [ADR-0004: Text Buffer Line](./adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srb-editor` |
+| 5 | [ADR-0005: VT Parser Backend](./adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srb-pty` `VtBackend` |
+| 6 | [ADR-0006: Agent Runtime and Transport](./adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srb-llm` and `srb-agent` |
+| 7 | [ADR-0007: PTC and Extension Boundary](./adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `srb-wasm` and PTC |
 
 ---
 

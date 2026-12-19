@@ -24,7 +24,7 @@
 * **Licensing & supply-chain posture:** **Apache-2.0** for the Rust crate and LiveKit wrapper, while the downloaded static `libwebrtc` archive bundles third-party C/C++ libraries (including BoringSSL, codecs, and DSP code) that require tracking under Section 17.2 non-Cargo SBOM gates. Restricted LiveKit turn-detection weights are explicitly excluded from standalone Rust builds.
 * **Offline build breakage:** Unpinned or network-dependent `webrtc-sys-build` downloads violate hermetic build guarantees unless `LK_CUSTOM_WEBRTC` is provisioned and hash-verified in CI caches.
 * **Symbol collision risk:** Co-linking `livekit-webrtc` (BoringSSL) with any transitive `openssl-sys` crate fails at link time or causes subtle ABI crashes.
-* **Verdict rationale:** Default-off Cargo feature (`collab-livekit`) in `ade-collab-worker` only; force `rustls` workspace-wide via CI `cargo tree` gate.
+* **Verdict rationale:** Default-off Cargo feature (`collab-livekit`) in `srb-collab` only; force `rustls` workspace-wide via CI `cargo tree` gate.
 
 ---
 
@@ -35,15 +35,15 @@
 * Exposes an idiomatic Rust client surface matching the open-source `Apache-2.0` LiveKit SFU server.
 
 ### How Sharbh Outperforms or Uses It
-* **Default-off Cargo feature isolation (`collab-livekit`):** Compiled exclusively inside `ade-collab-worker` when explicitly enabled. Standard Sharbh builds, `ade-daemon`, `ade-pty-shim`, and `ade-editor-core` carry zero `libwebrtc` bytes, zero C++ build downloads, and zero BoringSSL symbols.
+* **Default-off Cargo feature isolation (`collab-livekit`):** Compiled exclusively inside `srb-collab` when explicitly enabled. Standard Sharbh builds, `srbd`, `srb-pty`, and `srb-editor` carry zero `libwebrtc` bytes, zero C++ build downloads, and zero BoringSSL symbols.
 * **Hermetic offline builds via `LK_CUSTOM_WEBRTC`:** CI and release pipelines stage checksum-verified static `libwebrtc` archives and pass `LK_CUSTOM_WEBRTC`, preventing `webrtc-sys-build` from fetching unverified tarballs from the internet during `cargo build`.
 * **Workspace-wide `rustls` enforcement:** A CI `cargo tree` gate blocks `openssl-sys` across the workspace so BoringSSL inside `libwebrtc` cannot collide with TLS dependencies.
-* **Hardware codec slot arbitration:** Coordinates active video encode/decode sessions through the `ade-daemon` Resource Lease Broker so screen sharing and video calls do not starve local LLM VRAM or unified memory on 16 GB laptops.
+* **Hardware codec slot arbitration:** Coordinates active video encode/decode sessions through the `srbd` Resource Lease Broker so screen sharing and video calls do not starve local LLM VRAM or unified memory on 16 GB laptops.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No silent network fetches in `build.rs`:** Hermetic builds fail explicitly rather than pulling opaque 40–100+ MB binaries dynamically.
-* **No C++ `libwebrtc` crash blast radius in the core daemon:** Media-plane faults or decoder panics terminate only `ade-collab-worker`, never `ade-daemon` or live terminals in `ade-pty-shim`.
-* **No proprietary turn-detection weight bundling:** Restricted external turn-detection model weights remain excluded from Sharbh's `MIT OR Apache-2.0` release archives; Sharbh's local voice loop uses Silero VAD inside `ade-voice-worker`.
+* **No C++ `libwebrtc` crash blast radius in the core daemon:** Media-plane faults or decoder panics terminate only `srb-collab`, never `srbd` or live terminals in `srb-pty`.
+* **No proprietary turn-detection weight bundling:** Restricted external turn-detection model weights remain excluded from Sharbh's `MIT OR Apache-2.0` release archives; Sharbh's local voice loop uses Silero VAD inside `srb-voice`.
 
 ---
 

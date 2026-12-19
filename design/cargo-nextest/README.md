@@ -35,7 +35,7 @@
 * True process-per-test isolation, deterministic retries/timeouts, structured JUnit XML output, and `cargo nextest archive` reuse make it well suited for parallel agent verification loops.
 
 ### How Sharbh Outperforms or Uses It
-* **Default external `Interop` runner in Tier 0/1 lanes & Refinery:** Sharbh invokes `cargo-nextest` out-of-process across `ade-sf-worker` and Refinery lanes without linking its crate internals into `ade-daemon`.
+* **Default external `Interop` runner in Tier 0/1 lanes & Refinery:** Sharbh invokes `cargo-nextest` out-of-process across `srb-verify` and Refinery lanes without linking its crate internals into `srbd`.
 * **Mandatory doctest pairing:** Sharbh's default Rust verification pipeline automatically executes **`cargo nextest run`** followed by **`cargo test --doc`** (and reports both inside `VerificationEnvelope`), closing the doctest blind spot so agents never claim green verification while doctests fail.
 * **Structured JUnit XML ingestion:** Instead of stuffing raw compiler/test terminal logs into LLM context windows, Sharbh parses `nextest` JUnit XML into compact failure records, duration regressions, and retry flags attached directly to the task diff.
 * **Archive handoff between build & test lanes:** Tier 1 workers can produce a `cargo nextest archive` once and replay filtered suites across sandboxed verification lanes or cluster runners without redundant rebuilds.

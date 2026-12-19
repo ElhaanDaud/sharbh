@@ -31,7 +31,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Connects exclusively to the MIT `openhands.agent_server` over REST/WebSocket or **MCP** behind `AgentPolicyGate` and the host egress proxy for optional remote containerized tasks.
-* **Zero Python/PolyForm/LiteLLM inside core:** Primary orchestration runs natively inside pure-Rust `ade-daemon` (`<50 MB` idle RSS), `ade-agent-worker`, `ade-vcs` CoW worktrees, and optional `ade-cluster-bridge` (`kagent`/`Argo`/`Tekton`), keeping solo local workflows `Local-Full` offline.
+* **Zero Python/PolyForm/LiteLLM inside core:** Primary orchestration runs natively inside pure-Rust `srbd` (`<50 MB` idle RSS), `srb-agent`, `srb-vcs` CoW worktrees, and optional `srb-cluster` (`kagent`/`Argo`/`Tekton`), keeping solo local workflows `Local-Full` offline.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Python + Postgres/Redis/S3/LiteLLM runtime weight on a developer laptop (including `LiteLLM` supply-chain exposure).

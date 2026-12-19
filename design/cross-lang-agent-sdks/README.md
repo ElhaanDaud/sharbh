@@ -32,11 +32,11 @@
 * Converged on clean, minimal primitives: typed DI/schemas, explicit guardrails, deterministic vs LLM nodes, OTel spans, and CodeAgent/PTC execution.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust synthesis inside `ade-agent-worker` + `ade-telemetry` (`Supersede`):**
+* **Native pure-Rust synthesis inside `srb-agent` + `srb-telemetry` (`Supersede`):**
   * Typed DI and validated tool schemas via Rust traits + `serde`/`schemars` (PydanticAI pattern).
   * Single `Cedar` `AgentPolicyGate` guardrails + typed handoffs (OpenAI Agents / Strands pattern).
   * OTel `AdeSpanEvent` taxonomy mapped to `gen_ai.*` string keys (Strands pattern).
-  * Deterministic DAG nodes + HITL gates in `ade-kernel` (Google ADK pattern).
+  * Deterministic DAG nodes + HITL gates in `srb-kernel` (Google ADK pattern).
   * Sandboxed PTC / Code Mode via `psychoscript` + `WASI 0.3` (Smolagents pattern—without arbitrary host Python).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

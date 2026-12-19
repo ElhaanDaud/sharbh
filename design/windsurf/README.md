@@ -34,9 +34,9 @@ Windsurf pairs a `Code - OSS` desktop editor with a stateful multi-step agent en
 * Combining small low-latency edit models with larger planning models keeps interactive typing responsive while reserving frontier budgets for multi-file reasoning.
 
 ### How Sharbh Outperforms or Uses It
-* **Event-driven continuous context inside `ade-daemon`:** Sharbh replaces proprietary `Cascade` state with structured events flowing between `ade-editor-core`, `ade-pty-shim` (`OSC 133`/`7501` shell command boundaries and exit codes), and LRU LSP diagnostics in `ade-index-worker`. Agents consume live structured context without screen scraping or cloud indexing.
-* **Native Rust hybrid model router:** `ade-llm-worker` routes fast completions/FIM to local small models (`mistral.rs`, `mlx-lm`, `llama-server`, or `Apache-2.0` Mellum weights) and reserves multi-step planning for larger local or BYOK frontier endpoints—all under explicit VRAM leases.
-* **One runtime for interactive and async work:** Instead of stitching a desktop IDE fork to a separate SaaS microVM vendor, Sharbh runs interactive `Pair/XP` turns and asynchronous `Supervised Wave` / `Dark Factory` worktree DAGs over the same `ade-kernel` Task DAG IR and local/cluster `SandboxProvider`.
+* **Event-driven continuous context inside `srbd`:** Sharbh replaces proprietary `Cascade` state with structured events flowing between `srb-editor`, `srb-pty` (`OSC 133`/`7501` shell command boundaries and exit codes), and LRU LSP diagnostics in `srb-index`. Agents consume live structured context without screen scraping or cloud indexing.
+* **Native Rust hybrid model router:** `srb-llm` routes fast completions/FIM to local small models (`mistral.rs`, `mlx-lm`, `llama-server`, or `Apache-2.0` Mellum weights) and reserves multi-step planning for larger local or BYOK frontier endpoints—all under explicit VRAM leases.
+* **One runtime for interactive and async work:** Instead of stitching a desktop IDE fork to a separate SaaS microVM vendor, Sharbh runs interactive `Pair/XP` turns and asynchronous `Supervised Wave` / `Dark Factory` worktree DAGs over the same `srb-kernel` Task DAG IR and local/cluster `SandboxProvider`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Electron/Chromium desktop overhead and closed-source cloud retrieval dependencies.

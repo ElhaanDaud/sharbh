@@ -28,7 +28,7 @@ Semgrep pairs fast syntactic/semantic pattern rules with optional commercial int
 * Mature multi-language rule ecosystem and proven interprocedural taint capabilities (in Pro) outputting standard SARIF 2.1.0.
 
 ### How Sharbh Outperforms or Uses It
-* **User-installed external CLI `Interop` only:** `ade doctor` detects an already-installed `semgrep` binary; `ade-sf-worker` invokes it strictly out-of-process inside `ade-sandbox` and ingests its **SARIF 2.1.0** output. **Zero binaries and zero Rules License v1.0 packs are ever bundled.**
+* **User-installed external CLI `Interop` only:** `srb doctor` detects an already-installed `semgrep` binary; `srb-verify` invokes it strictly out-of-process inside `srb-sandbox` and ingests its **SARIF 2.1.0** output. **Zero binaries and zero Rules License v1.0 packs are ever bundled.**
 * **Permissive native Tier 0 engine:** Built-in structural rules ship cleanly in Rust using **MIT `ast-grep-core`**, owned and authored in-house under `MIT OR Apache-2.0` with zero OCaml/Python runtime dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

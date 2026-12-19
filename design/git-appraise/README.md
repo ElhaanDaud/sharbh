@@ -22,7 +22,7 @@
 
 * **SHA-1 commit churn:** Binding notes to raw commit hashes loses comment links cleanly across rebases and amends unless tracked by stable IDs.
 * **CLI-only UX:** Lacks visual split diffs, AST-aware review threads, mobile approvals, or P2P live call reviews.
-* **No agent-review separation:** Lacks `ade-oracle` barriers or cold-context EGM review attribution.
+* **No agent-review separation:** Lacks `srb-oracle` barriers or cold-context EGM review attribution.
 
 ---
 

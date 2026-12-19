@@ -19,7 +19,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2612.28153v1",
@@ -61,7 +61,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.27877v1",
@@ -82,7 +82,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.27096v1",
@@ -106,7 +106,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.26821v1",
@@ -129,7 +129,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.26703v1",
@@ -150,7 +150,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.26660v1",
@@ -172,7 +172,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.26154v1",
@@ -191,7 +191,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.25996v1",
@@ -212,7 +212,7 @@
       "02-multi-agent-orchestration-and-review",
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2612.25038v1",
@@ -233,7 +233,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.24445v2",
@@ -263,7 +263,7 @@
     "topics": [
       "08-vulnerability-discovery-and-fuzzing"
     ],
-    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+    "sharbh_components": "srb-verify, VVAH, Strix, cargo-fuzz"
   },
   {
     "id": "2612.24169v1",
@@ -289,7 +289,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2612.21797v1",
@@ -310,7 +310,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.21492v1",
@@ -330,7 +330,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.18321v1",
@@ -350,7 +350,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2612.18102v1",
@@ -377,7 +377,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.11982v1",
@@ -405,7 +405,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.06013v1",
@@ -424,7 +424,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2612.05645v1",
@@ -448,7 +448,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.05192v1",
@@ -475,7 +475,7 @@
     "topics": [
       "05-agent-memory-and-code-indexing"
     ],
-    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+    "sharbh_components": "srb-index, srb-kernel.db, adebench"
   },
   {
     "id": "2612.03700v1",
@@ -495,7 +495,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2611.39246v1",
@@ -517,7 +517,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2611.36857v3",
@@ -551,7 +551,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2611.35783v2",
@@ -570,7 +570,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2611.35056v1",
@@ -591,7 +591,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2611.29942v1",
@@ -616,7 +616,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2611.26221v1",
@@ -638,7 +638,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2611.19140v1",
@@ -659,7 +659,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2611.12856v1",
@@ -690,7 +690,7 @@
     "topics": [
       "02-multi-agent-orchestration-and-review"
     ],
-    "sharbh_components": "ade-kernel, Refinery, EGM"
+    "sharbh_components": "srb-kernel, Refinery, EGM"
   },
   {
     "id": "2610.41536v3",
@@ -713,7 +713,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2610.29755v1",
@@ -741,7 +741,7 @@
     "topics": [
       "04-formal-verification-rust-and-proof-assistants"
     ],
-    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+    "sharbh_components": "srb-verify, Z3, Verus, Lean 4"
   },
   {
     "id": "2612.25200v1",
@@ -760,7 +760,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "2609.39869v1",
@@ -782,7 +782,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2609.08371v1",
@@ -803,7 +803,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2609.08149v3",
@@ -829,7 +829,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2608.19799v2",
@@ -852,7 +852,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2608.10137v2",
@@ -874,7 +874,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2608.05493v1",
@@ -900,7 +900,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2607.28101v1",
@@ -920,7 +920,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "2606.11817v3",
@@ -941,7 +941,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2606.04425v2",
@@ -967,7 +967,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2604.28028v1",
@@ -988,7 +988,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2603.12277v6",
@@ -1009,7 +1009,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2603.03305v2",
@@ -1031,7 +1031,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2511.16858v3",
@@ -1053,7 +1053,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2510.19207v2",
@@ -1076,7 +1076,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2510.12252v2",
@@ -1099,7 +1099,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2509.25448v3",
@@ -1124,7 +1124,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2507.13169v1",
@@ -1145,7 +1145,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2507.00014v1",
@@ -1166,7 +1166,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2506.09289v1",
@@ -1188,7 +1188,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2505.23419v2",
@@ -1221,7 +1221,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2503.18455v1",
@@ -1246,7 +1246,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2502.05111v2",
@@ -1267,7 +1267,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2410.06992v2",
@@ -1291,7 +1291,7 @@
     "topics": [
       "01-coding-agents-and-ades"
     ],
-    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+    "sharbh_components": "srb-agent, srb-oracle, ADEMark"
   },
   {
     "id": "2409.14252v1",
@@ -1311,7 +1311,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "2306.05499v3",
@@ -1341,7 +1341,7 @@
     "topics": [
       "03-agent-security-sandboxing-and-prompt-injection"
     ],
-    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+    "sharbh_components": "srb-sandbox, AgentPolicyGate, TrustRank"
   },
   {
     "id": "2305.13971v6",
@@ -1363,7 +1363,7 @@
     "topics": [
       "06-constrained-decoding-and-local-llm-distillation"
     ],
-    "sharbh_components": "ade-llm-worker, llguidance"
+    "sharbh_components": "srb-llm, llguidance"
   },
   {
     "id": "2006.10494v1",
@@ -1382,7 +1382,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "1810.02137v1",
@@ -1404,7 +1404,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "1708.04754v4",
@@ -1425,7 +1425,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "1207.5990v1",
@@ -1446,7 +1446,7 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   },
   {
     "id": "0907.0929v1",
@@ -1467,6 +1467,6 @@
     "topics": [
       "07-crdts-and-local-first-collaboration"
     ],
-    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+    "sharbh_components": "srb-collab, iroh, DeltaDB"
   }
 ]

@@ -28,8 +28,8 @@
 * Clean role separation via read-only **Oracle** (deep debugging/review) and **Librarian** (research) subagents prevents noisy lookups from polluting the coding agent's context window.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via external CLI/ACP adapter behind `ade-sandbox` and `AgentPolicyGate` — never bundled into Sharbh's core.
-* **Pure-Rust read-only subagents & `ade-oracle`:** Mirrors read-only research/review separation natively inside `ade-agent-worker` (zero embedded Bun JS), pairing it with `ade-index-worker` SCIP/FTS5 retrieval, `Kibitzer`-style sidecar warnings, and a cryptographically isolated **`ade-oracle`** holdout verifier.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via external CLI/ACP adapter behind `srb-sandbox` and `AgentPolicyGate` — never bundled into Sharbh's core.
+* **Pure-Rust read-only subagents & `srb-oracle`:** Mirrors read-only research/review separation natively inside `srb-agent` (zero embedded Bun JS), pairing it with `srb-index` SCIP/FTS5 retrieval, `Kibitzer`-style sidecar warnings, and a cryptographically isolated **`srb-oracle`** holdout verifier.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary cloud-coupled thread and VM-runner infrastructure.

@@ -38,13 +38,13 @@ Key agent-facing companion projects:
 * Permissive license avoids **`LGPL-2.1`** obligations carried by Rocq (formerly Coq) and Creusot/Why3.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Runs as a Tier 2 LSP/REPL oracle supervised by `ade-sf-worker` when a workspace declares Lean 4 specifications or protocol proofs.
+* **Optional out-of-process `Interop` only:** Runs as a Tier 2 LSP/REPL oracle supervised by `srb-verify` when a workspace declares Lean 4 specifications or protocol proofs.
 * **Structured agent proof loop:** Connects Sharbh agents to Lean 4's LSP and Pantograph REPL over explicit stdio/IPC pipes, surfacing kernel-rejected goals, tactic traces, and `sorry` checks inside `VerificationEnvelope` gates—**forbidding `sorry`/`axiom` shortcuts** from marking proofs as verified.
-* **Resource isolation:** Caps elaboration memory and wall-clock timeouts under `SandboxProvider` / `ade-sf-worker` so runaway Mathlib builds cannot starve `ade-daemon`, editor panes, or local LLM leases.
+* **Resource isolation:** Caps elaboration memory and wall-clock timeouts under `SandboxProvider` / `srb-verify` so runaway Mathlib builds cannot starve `srbd`, editor panes, or local LLM leases.
 * **Zero Python requirement:** Core Sharbh interacts directly with `lean` and `pantograph` binaries; Python-based LeanDojo-v2 stays strictly optional for external ML dataset/retrieval pipelines.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding Lean 4's C++ runtime, Lake build engine, or LeanDojo-v2's Python ML stack inside `ade-daemon`.
+* Embedding Lean 4's C++ runtime, Lake build engine, or LeanDojo-v2's Python ML stack inside `srbd`.
 * Accepting un-checked LLM tactic claims or proofs containing unresolved `sorry` axioms as verified results.
 * Adopting `LGPL-2.1` Rocq (formerly Coq) when Apache-2.0 Lean 4 + Pantograph supply stronger agent-harness ergonomics.
 

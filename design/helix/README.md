@@ -36,9 +36,9 @@ Helix is a terminal-first modal editor written in Rust that pairs Kakoune-style 
 * Clean workspace separation between pure text/transaction logic and terminal UI rendering.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure `MIT` `ropey` core with zero MPL-2.0 code:** Sharbh implements atomic multi-selection `Transaction` and `ChangeSet` primitives natively inside `ade-editor-core` atop `MIT` `ropey` and `tree-sitter`, keeping every crate `MIT OR Apache-2.0` and avoiding `MPL-2.0` file-level tracking.
-* **Shared core across TUI and GPU desktop:** Both the Ratatui TUI client (for SSH/CLI baseline) and the GPU desktop client (`ade-ui`) embed `ade-editor-core` in-process, avoiding the `xi-editor` async RPC trap while delivering unified keystroke undo, structural AST selection, and split diffs.
-* **Multi-language safe extension planes:** Instead of embedding a Scheme interpreter inside the editor process, Sharbh exposes `WASI 0.3` (`ade-wasm-worker` on `wasmtime 48.0` LTS with `fuel`/memory caps), `MCP`, `ACP`, `SKILL.md`, and sandboxed `psychoscript` PTC.
+* **Pure `MIT` `ropey` core with zero MPL-2.0 code:** Sharbh implements atomic multi-selection `Transaction` and `ChangeSet` primitives natively inside `srb-editor` atop `MIT` `ropey` and `tree-sitter`, keeping every crate `MIT OR Apache-2.0` and avoiding `MPL-2.0` file-level tracking.
+* **Shared core across TUI and GPU desktop:** Both the Ratatui TUI client (for SSH/CLI baseline) and the GPU desktop client (`srb-ui`) embed `srb-editor` in-process, avoiding the `xi-editor` async RPC trap while delivering unified keystroke undo, structural AST selection, and split diffs.
+* **Multi-language safe extension planes:** Instead of embedding a Scheme interpreter inside the editor process, Sharbh exposes `WASI 0.3` (`srb-wasm` on `wasmtime 48.0` LTS with `fuel`/memory caps), `MCP`, `ACP`, `SKILL.md`, and sandboxed `psychoscript` PTC.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * `MPL-2.0` file-level copyleft obligations inside core editing crates.

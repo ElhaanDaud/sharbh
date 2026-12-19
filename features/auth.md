@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `ade-sandbox` host credential proxy, `ade-llm-worker`, `ade-daemon`
+* **Owners:** `srb-sandbox` host credential proxy, `srb-llm`, `srbd`
 * **ADRs:** [ADR-0006](../adr/transport.md)
 * **References:** [Feature Matrix](./matrix.md) | [OpenCode Auth Plugins](../design/opencode-auth-plugins/README.md) | [OmO](../design/omo/README.md) | [Bifrost](../design/bifrost/README.md) | [CLIProxyAPI](../design/cliproxyapi/README.md) | [Portkey](../design/portkey-gateway/README.md)
 
@@ -68,11 +68,11 @@ flowchart TD
 
 ## 4. Security and Terms of Service Boundary
 
-* **OS-keyring vault:** Seal every API key, refresh token, and client secret in the macOS Keychain or Linux Secret Service. Store only opaque key handles inside `ade-kernel.db`.
-* **Zero child-env secrets:** Workers pass requests through `ade-llm-worker` using `opencode-ai`'s `.no_auth()` mode (per [ADR-0006](../adr/transport.md)). Only the host egress proxy attaches auth headers.
+* **OS-keyring vault:** Seal every API key, refresh token, and client secret in the macOS Keychain or Linux Secret Service. Store only opaque key handles inside `srb-kernel.db`.
+* **Zero child-env secrets:** Workers pass requests through `srb-llm` using `opencode-ai`'s `.no_auth()` mode (per [ADR-0006](../adr/transport.md)). Only the host egress proxy attaches auth headers.
 * **Official ToS boundary:** Accept official API keys, enterprise OIDC/STS/`SPIRE` JWT-SVIDs, and sanctioned OAuth flows only. Reject unofficial IDE scraping proxies such as `CLIProxyAPI`.
 * **Optional BYO `ACP` escape hatch:** Run user-owned vendor CLIs out-of-process through official `ACP` bridges without extracting OAuth tokens.
-* **Five SQLite breakers:** Persist per-provider spend caps, failure rates, and latency limits inside `ade-audit.db` so daemon restarts never clear tripped breakers.
+* **Five SQLite breakers:** Persist per-provider spend caps, failure rates, and latency limits inside `srb-audit.db` so daemon restarts never clear tripped breakers.
 
 ---
 

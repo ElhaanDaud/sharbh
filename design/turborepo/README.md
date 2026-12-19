@@ -33,7 +33,7 @@ Turborepo is Vercel's `MIT`-licensed monorepo task runner written in Rust, desig
 * Practical agent ergonomics via `turbo.json` task descriptions, version-matched `AGENTS.md` guidance, and a self-hostable HTTP remote cache protocol.
 
 ### How Sharbh Outperforms or Uses It
-* **Opaque external CLI `Interop`:** For JS/TS or hybrid workspaces adopting Turborepo, Sharbh invokes `turbo` out-of-process from `ade-sf-worker` and Refinery — zero Turborepo crate internals enter `ade-daemon`.
+* **Opaque external CLI `Interop`:** For JS/TS or hybrid workspaces adopting Turborepo, Sharbh invokes `turbo` out-of-process from `srb-verify` and Refinery — zero Turborepo crate internals enter `srbd`.
 * **Self-hosted / policy-gated remote cache:** Outbound remote cache traffic traverses Sharbh's host credential-injecting egress proxy and `Cedar` policies, defaulting to local-only disk caching when offline or targeting a self-hosted HTTP cache rather than Vercel Cloud.
 * **Paired with Rust-native tools:** Hybrid repos still delegate Rust compilation/testing to `sccache` (`CARGO_INCREMENTAL=0` + `SCCACHE_BASEDIRS`) and `cargo-nextest` (+ `cargo test --doc`) for compiler-level fidelity.
 

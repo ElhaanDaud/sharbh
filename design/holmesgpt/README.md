@@ -26,7 +26,7 @@ HolmesGPT is a read-only investigative SRE agent correlating Kubernetes cluster 
 * Read-only-by-default SRE root-cause correlation across metrics, logs, traces, and Kubernetes APIs.
 
 ### How Sharbh Outperforms or Uses It
-* **External CLI/MCP SRE tool (`Interop`):** Discovered externally via `ade doctor` and invoked out-of-process behind `ade-mcp-port` + `Cedar` read-only policy—never linking Python or LiteLLM inside Sharbh. Feeds structured incident root-cause context back into Sharbh worktree debugging tasks.
+* **External CLI/MCP SRE tool (`Interop`):** Discovered externally via `srb doctor` and invoked out-of-process behind `srb-mcp` + `Cedar` read-only policy—never linking Python or LiteLLM inside Sharbh. Feeds structured incident root-cause context back into Sharbh worktree debugging tasks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bundles Python/LiteLLM dependencies inside Sharbh's `MIT OR Apache-2.0` Rust core.

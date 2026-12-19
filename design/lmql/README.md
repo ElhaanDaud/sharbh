@@ -16,7 +16,7 @@ LMQL embeds LLM prompting inside a SQL-like query DSL combining control flow wit
 
 ## Architectural Trade-offs & Limitations
 
-* **Python runtime & custom query DSL:** Forces developers out of Rust into a Python DSL runtime that duplicates control flow, templating, and provider transport already owned by `ade-agent-worker` and `ade-llm-worker`.
+* **Python runtime & custom query DSL:** Forces developers out of Rust into a Python DSL runtime that duplicates control flow, templating, and provider transport already owned by `srb-agent` and `srb-llm`.
 * **Limited API compatibility:** Token-level logit masking requires direct sampler access unavailable on many closed remote endpoints.
 
 ---
@@ -28,8 +28,8 @@ LMQL embeds LLM prompting inside a SQL-like query DSL combining control flow wit
 
 ### How Sharbh Outperforms or Uses It
 * **Native pure-Rust replacement (`Supersede`) via MIT `llguidance`:**
-  * Inside `ade-llm-worker`, Sharbh links **`llguidance` (MIT)** directly for **~50 µs per-step dynamic-schema token masking** over local inference (`mistral.rs` / `llama-server`)—zero Python, zero custom SQL-superset DSL.
-  * For remote cloud endpoints lacking grammar APIs, pairs `baml-bridge` Schema-Aligned Parsing (`ade-agent-worker`, offline-locked with `BAML_BRIDGE_DISABLE_DOWNLOAD=1`) with Rust `serde`/`schemars` contracts.
+  * Inside `srb-llm`, Sharbh links **`llguidance` (MIT)** directly for **~50 µs per-step dynamic-schema token masking** over local inference (`mistral.rs` / `llama-server`)—zero Python, zero custom SQL-superset DSL.
+  * For remote cloud endpoints lacking grammar APIs, pairs `baml-bridge` Schema-Aligned Parsing (`srb-agent`, offline-locked with `BAML_BRIDGE_DISABLE_DOWNLOAD=1`) with Rust `serde`/`schemars` contracts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds a Python query-language runtime to express prompt constraints achievable directly in Rust + `llguidance`.

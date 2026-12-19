@@ -34,9 +34,9 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Unified ADE GPU surface:** Sharbh evaluates MIT `sugarloaf` glyph-atlas and shaping patterns alongside its ADR-gated GPU UI candidates (`gpui` Apache-2.0, `rune` MIT, `iced` MIT). Unlike Rio, Sharbh renders terminals, the `ropey` + Tree-sitter editor, structural diffs, command blocks, and agent controls inside one unified GPU surface without duplicating rendering engines.
-* **Crash-isolated daemon persistence:** Every terminal pane attaches to `ade-pty-shim` (`<15 MB` base RSS, surviving window/daemon restarts) rather than tying child shell lifetime to the GUI window.
+* **Crash-isolated daemon persistence:** Every terminal pane attaches to `srb-pty` (`<15 MB` base RSS, surviving window/daemon restarts) rather than tying child shell lifetime to the GUI window.
 * **Standard `terminfo` compatibility:** Sharbh advertises well-supported `TERM` values over SSH (`xterm-256color` / negotiated feature queries for Kitty keyboard/graphics and `OSC 133`/`7501`/`7577`) so remote hosts work without custom terminfo installation.
-* **Full-stack security & orchestration:** Integrates CoW worktrees, `Cedar` authorization, `ade-sandbox` isolation, and `VerificationEnvelope` gates inside `ade-daemon`.
+* **Full-stack security & orchestration:** Integrates CoW worktrees, `Cedar` authorization, `srb-sandbox` isolation, and `VerificationEnvelope` gates inside `srbd`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Window-bound PTY lifetime where closing or crashing the GUI kills running shells and agents.

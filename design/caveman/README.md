@@ -39,9 +39,9 @@ Caveman cuts token use and response latency for coding agents such as Claude Cod
 
 ### How Sharbh Outperforms or Uses It
 
-* **In-process CAS compaction in `ade-agent-worker`:** Sharbh compacts large tool logs and test outputs natively in Rust and stores raw bytes inside Content-Addressable Storage (`CAS`). Agents call `read_cas_span` to inspect exact raw slices with zero Node.js proxy hop.
+* **In-process CAS compaction in `srb-agent`:** Sharbh compacts large tool logs and test outputs natively in Rust and stores raw bytes inside Content-Addressable Storage (`CAS`). Agents call `read_cas_span` to inspect exact raw slices with zero Node.js proxy hop.
 * **Deterministic token savings:** Sharbh pairs `<1k`-token minimal prompt mode, `50–100`-token `SKILL.md` stubs, SHA-256 `instruction_blob` deltas, and `llguidance` structured outputs. That cuts the `ADEMark` "hello tax" deterministically instead of relying on prompt discipline alone.
-* **Strict ASD-STE100 boundary:** Sharbh applies terse CAS compression only to internal agent-to-tool traffic. All human-facing docs, specs, PR summaries, CLI help text, UI labels, and errors follow strict ASD-STE100 Issue 9 rules via `ade-ste-lint`.
+* **Strict ASD-STE100 boundary:** Sharbh applies terse CAS compression only to internal agent-to-tool traffic. All human-facing docs, specs, PR summaries, CLI help text, UI labels, and errors follow strict ASD-STE100 Issue 9 rules via `srb-lint`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

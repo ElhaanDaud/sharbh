@@ -30,7 +30,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, runtime, and interop list due to non-OSI **FSL-1.1-MIT** restrictions and lack of native ACP support.
-* **Clean-room pure-Rust replacement:** Sharbh delivers `Ratatui` TUI + GPU desktop surfaces, native **MCP** (`rmcp`), **ACP**, `SKILL.md` discovery stubs, LRU-bounded LSP tooling (`ade-index-worker`), and `ade-kernel` push `EventBus` channels natively under `MIT OR Apache-2.0` with OS-level `ade-sandbox` confinement.
+* **Clean-room pure-Rust replacement:** Sharbh delivers `Ratatui` TUI + GPU desktop surfaces, native **MCP** (`rmcp`), **ACP**, `SKILL.md` discovery stubs, LRU-bounded LSP tooling (`srb-index`), and `srb-kernel` push `EventBus` channels natively under `MIT OR Apache-2.0` with OS-level `srb-sandbox` confinement.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Source-available non-compete licensing (**FSL-1.1-MIT**) blocking permissive open redistribution.

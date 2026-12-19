@@ -3,7 +3,7 @@
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Rust** (`codex-rs`), compiled as a standalone native binary across macOS, Linux, and Windows
-* **Sharbh Verdict:** **Supersede** *(clean-room implement sandbox/approval separation and `apply_patch` natively inside `ade-sandbox` and `ade-agent-worker`; optional BYO-subscription `codex-acp` interop)*
+* **Sharbh Verdict:** **Supersede** *(clean-room implement sandbox/approval separation and `apply_patch` natively inside `srb-sandbox` and `srb-agent`; optional BYO-subscription `codex-acp` interop)*
 * **Source Entry:** **Codex CLI** (`openai/codex`)
 
 ---
@@ -38,14 +38,14 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Three orthogonal `Cedar`-compiled axes:** Expands Codex's two-axis split into **`Autonomy Mode`** (`Manual | Pair/XP | Supervised Wave | Dark Factory`) × **`Sandbox Tier`** (`Tier 1 microVM | Tier 2 NS/LSM or Seatbelt | Tier 3 worktree-only`) × **`Egress Tier`** (`Airgap-Local | LAN/VPN-Mesh | Internet-Relay`), compiled to Z3-analyzable `Cedar` policies with hard guards against unsafe cells (`Dark Factory × Tier 3`, tainted egress).
-* **Kernel-level `ade-sandbox-sys` + preflight `ade doctor`:** Uses audited `landlock` (probing Linux `5.13+` FS / `6.7+` TCP ABI) + `seccompiler`, out-of-process `bwrap` (probing Ubuntu `userns` restrictions and failing closed), optional Tier 1 `Firecracker`/`apple/containerization` microVMs, and visible capability badging for Seatbelt — avoiding unmediated control sockets by separating `client`/`worker`/`admin` Unix sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + per-launch capability tokens.
-* **Multi-format patch layer + native ACP:** Implements structured `apply_patch` alongside **hash-anchored edits** and `udiff`/`diff-fenced` parsers inside `ade-agent-worker`, backed by a vendor-neutral `AgentRuntime` (supporting local `ade-llm-worker` models and any BYOK endpoint) plus native `ade-daemon` IPC instead of single-vendor `app-server` assumptions.
-* **Optional BYO-subscription escape hatch:** Users can invoke external `codex` CLI through `codex-acp` behind `ade-sandbox` and `AgentPolicyGate` without embedding Codex's OpenAI-coupled runtime.
+* **Kernel-level `srb-sandbox-sys` + preflight `srb doctor`:** Uses audited `landlock` (probing Linux `5.13+` FS / `6.7+` TCP ABI) + `seccompiler`, out-of-process `bwrap` (probing Ubuntu `userns` restrictions and failing closed), optional Tier 1 `Firecracker`/`apple/containerization` microVMs, and visible capability badging for Seatbelt — avoiding unmediated control sockets by separating `client`/`worker`/`admin` Unix sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + per-launch capability tokens.
+* **Multi-format patch layer + native ACP:** Implements structured `apply_patch` alongside **hash-anchored edits** and `udiff`/`diff-fenced` parsers inside `srb-agent`, backed by a vendor-neutral `AgentRuntime` (supporting local `srb-llm` models and any BYOK endpoint) plus native `srbd` IPC instead of single-vendor `app-server` assumptions.
+* **Optional BYO-subscription escape hatch:** Users can invoke external `codex` CLI through `codex-acp` behind `srb-sandbox` and `AgentPolicyGate` without embedding Codex's OpenAI-coupled runtime.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * OpenAI-coupled prompting/wire assumptions inside the primary execution core.
 * Silent sandbox failures on Ubuntu 24.04 AppArmor `userns` defaults or unbadged macOS Seatbelt limitations.
-* Single-agent CLI scope missing Task DAG IR orchestration, Refinery merge queues, `ChangeId` provenance, and `ade-oracle` blind holdouts.
+* Single-agent CLI scope missing Task DAG IR orchestration, Refinery merge queues, `ChangeId` provenance, and `srb-oracle` blind holdouts.
 
 ---
 

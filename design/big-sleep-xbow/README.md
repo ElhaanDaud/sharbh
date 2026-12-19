@@ -29,7 +29,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Closed internal/SaaS systems with no runtime integration.
-* Sharbh applies the public insight—equipping agents with structured debugger (`DAP`), symbol-graph (`SCIP`/`LSP`), and sandboxed crash-repro tools—natively inside `MIT OR Apache-2.0` `ade-sf-worker` + `ade-oracle`.
+* Sharbh applies the public insight—equipping agents with structured debugger (`DAP`), symbol-graph (`SCIP`/`LSP`), and sandboxed crash-repro tools—natively inside `MIT OR Apache-2.0` `srb-verify` + `srb-oracle`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero dependency on closed cloud offensive SaaS platforms or unavailable internal research systems.

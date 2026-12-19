@@ -21,11 +21,11 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Pure **Rust** async stack built on Tokio and QUIC (`quinn`). Isolated inside the lazy `ade-collab-worker` binary so relay sockets, blob caches, and P2P keepalives do not inflate `ade-daemon` (`<50 MB` idle RSS).
+* **Stack & runtime profile:** Pure **Rust** async stack built on Tokio and QUIC (`quinn`). Isolated inside the lazy `srb-collab` binary so relay sockets, blob caches, and P2P keepalives do not inflate `srbd` (`<50 MB` idle RSS).
 * **Licensing & supply-chain posture:** **MIT OR Apache-2.0** (`cargo-deny` allowlisted). Workspace TLS rules require `rustls` (no `openssl-sys`).
 * **Symmetric NAT dependency:** Direct hole-punching fails behind carrier-grade or symmetric corporate NATs. Teams need a self-hosted `iroh-relay` deployment; public default relays introduce metadata leakage (IP addresses, connection timing, traffic volume) and external availability risk.
-* **Security & airlock constraint:** Collaboration sockets must never sit inside the same OS network namespace or mount space as `ade-sandbox` untrusted agent execution.
-* **Verdict rationale:** Primary P2P transport for `ade-collab-worker`, blind offline mailboxes, and desktop-mobile pairing.
+* **Security & airlock constraint:** Collaboration sockets must never sit inside the same OS network namespace or mount space as `srb-sandbox` untrusted agent execution.
+* **Verdict rationale:** Primary P2P transport for `srb-collab`, blind offline mailboxes, and desktop-mobile pairing.
 
 ---
 
@@ -37,15 +37,15 @@
 * Supports optional self-hosted `iroh-relay` fallback and `iroh-webrtc-transport` without pulling C++ `libwebrtc` into the core transport path.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation` inside `ade-collab-worker`:** Handles desktop-to-desktop multiplayer sync, desktop-mobile pairing, and encrypted store-and-forward offline mailboxes behind a dedicated internal transport trait so upstream `iroh` pre-1.0 churn stays isolated.
-* **Airlocked from execution sandboxes:** `ade-collab-worker` operates outside `ade-sandbox`, enforcing the 3-tier OS egress lattice (`Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay`). Solo local sessions disable relay sockets entirely when `Airgap-Local` is active.
+* **Reused directly as a `Foundation` inside `srb-collab`:** Handles desktop-to-desktop multiplayer sync, desktop-mobile pairing, and encrypted store-and-forward offline mailboxes behind a dedicated internal transport trait so upstream `iroh` pre-1.0 churn stays isolated.
+* **Airlocked from execution sandboxes:** `srb-collab` operates outside `srb-sandbox`, enforcing the 3-tier OS egress lattice (`Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay`). Solo local sessions disable relay sockets entirely when `Airgap-Local` is active.
 * **Cryptographic peer authorization:** Pairs `iroh` node keypairs with MLS group state, device linking, key rotation, revocation, and `Ade::Peer` `Cedar` policy attenuation so remote peers or paired phones cannot raise agent autonomy or approve `Tier 3` destructive commands without local confirmation rules.
 * **One-channel transport reuse:** Shares the same authenticated transport layer for CRDT deltas, content-addressed diff artifacts, and signed session handoffs instead of stacking separate WebSocket servers, REST relays, and proprietary sync SaaS clients.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No silent fallback to third-party public relays:** Enterprise and privacy-conscious deployments can pin self-hosted `iroh-relay` URLs or lock down `Airgap-Local`; metadata exposure to unconfigured external relays is rejected by default.
 * **No unauthenticated peer trust:** Transport reachability never implies authorization; every inbound stream passes peer-identity lookup and `Cedar` capability checks, and inbound peer chat requires an explicit human gate before entering agent prompts.
-* **No `ade-daemon` coupling:** Relay reconnect loops, blob verification I/O, and TLS handshakes live in `ade-collab-worker` (disposable worker topology), protecting live PTY sessions in `ade-pty-shim`.
+* **No `srbd` coupling:** Relay reconnect loops, blob verification I/O, and TLS handshakes live in `srb-collab` (disposable worker topology), protecting live PTY sessions in `srb-pty`.
 
 ---
 

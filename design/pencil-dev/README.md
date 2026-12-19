@@ -36,8 +36,8 @@ Pencil.dev (rebranded to `pen.dev`) places a local vector design canvas directly
 
 ### How Sharbh Outperforms or Uses It
 * **Native pure-Rust `.pen` engine:** Sharbh clean-room implements `.pen` JSON parsing, validation, semantic structural diffing, visual GPU preview, and bidirectional layout editing natively in Rust inside the unified workspace pane — eliminating the proprietary desktop app.
-* **Worktree-safe semantic diffs:** Integrated directly with `ade-vcs`, Sharbh diffs `.pen` nodes by identifier, layout constraint, and design token rather than raw serialized JSON line numbers, reducing merge conflicts across parallel agent worktrees.
-* **Unified security & policy plane:** Local mutations execute behind `Cedar` policies, `AgentPolicyGate`, and `VerificationEnvelope` gates inside the `<50 MB` idle `ade-daemon`, rather than granting an opaque closed-source binary unrestricted filesystem access.
+* **Worktree-safe semantic diffs:** Integrated directly with `srb-vcs`, Sharbh diffs `.pen` nodes by identifier, layout constraint, and design token rather than raw serialized JSON line numbers, reducing merge conflicts across parallel agent worktrees.
+* **Unified security & policy plane:** Local mutations execute behind `Cedar` policies, `AgentPolicyGate`, and `VerificationEnvelope` gates inside the `<50 MB` idle `srbd`, rather than granting an opaque closed-source binary unrestricted filesystem access.
 * **Optional interop escape hatch:** Users who retain the `pen.dev` desktop app can connect to its local MCP server out-of-process during migration without creating any core dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

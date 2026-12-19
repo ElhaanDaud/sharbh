@@ -36,9 +36,9 @@
 * Solves a real multi-worktree developer friction point with built-in port forwarding and unified per-worktree diff inspection.
 
 ### How Sharbh Outperforms or Uses It
-* **Single pure-Rust `ade-pty-shim` daemon:** Replaces the Electron + Bun + `node-pty` + tRPC stack with a standalone pure-Rust `ade-pty-shim` (`<15 MB` base RSS, `<50 ms` start, `portable-pty` + `alacritty_terminal`, `prepareHandover` causal-freeze handovers, N-1 `proto_minor` skew tolerance) communicating over compact framed Unix-socket RPC with `SO_PEERCRED`/`LOCAL_PEERCRED` and capability-token auth.
-* **Embedded SQLite WAL instead of Postgres/Neon + Redis:** Eliminates Docker Postgres and Redis dependencies entirely — all Task DAG IR state, single-lease claiming, worktree port-allocation leases, and `EventBus` messages live locally in `ade-kernel.db` with zero network or container prerequisites offline.
-* **Native macOS/Linux parity + host egress proxy:** Delivers uniform Linux and macOS support (plus `Ratatui` TUI over SSH), per-worktree port allocation integrated with the Resource Lease Broker, and `ade-sandbox` (`Landlock`/`seccomp`/microVM) confinement.
+* **Single pure-Rust `srb-pty` daemon:** Replaces the Electron + Bun + `node-pty` + tRPC stack with a standalone pure-Rust `srb-pty` (`<15 MB` base RSS, `<50 ms` start, `portable-pty` + `alacritty_terminal`, `prepareHandover` causal-freeze handovers, N-1 `proto_minor` skew tolerance) communicating over compact framed Unix-socket RPC with `SO_PEERCRED`/`LOCAL_PEERCRED` and capability-token auth.
+* **Embedded SQLite WAL instead of Postgres/Neon + Redis:** Eliminates Docker Postgres and Redis dependencies entirely — all Task DAG IR state, single-lease claiming, worktree port-allocation leases, and `EventBus` messages live locally in `srb-kernel.db` with zero network or container prerequisites offline.
+* **Native macOS/Linux parity + host egress proxy:** Delivers uniform Linux and macOS support (plus `Ratatui` TUI over SSH), per-worktree port allocation integrated with the Resource Lease Broker, and `srb-sandbox` (`Landlock`/`seccomp`/microVM) confinement.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Electron + Bun + tRPC serialization overhead and native-addon ABI rebuild issues.

@@ -26,7 +26,7 @@ Stagehand provides three focused hybrid automation primitives—**`act`**, **`ex
 * Action caching turns successful one-off LLM browser interactions into repeatable, low-token deterministic runs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external MCP/CLI QA runner (`Interop`):** Connects out-of-process with ephemeral profiles behind `ade-mcp-port`; zero Browserbase cloud dependency for local runs.
+* **Optional external MCP/CLI QA runner (`Interop`):** Connects out-of-process with ephemeral profiles behind `srb-mcp`; zero Browserbase cloud dependency for local runs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never couples local web E2E verification to a proprietary cloud browser grid.

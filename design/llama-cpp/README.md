@@ -35,13 +35,13 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Auto-discovered / supervised out-of-process `Interop` server:**
-  * `ade doctor` discovers user-installed `llama-server` binaries and running localhost endpoints; when supervised by Sharbh, `ade-llm-worker` launches `llama-server` in its own crash-isolated OS process (zero C++ FFI linked into Sharbh).
+  * `srb doctor` discovers user-installed `llama-server` binaries and running localhost endpoints; when supervised by Sharbh, `srb-llm` launches `llama-server` in its own crash-isolated OS process (zero C++ FFI linked into Sharbh).
   * **Resource Lease Broker integration:** Tracks `llama-server` VRAM / unified memory budgets explicitly, pausing or unloading idle slots under memory pressure so local `cargo check` or browser verification never triggers OS OOM kills.
   * **Single `LlmTransport` facade:** Calls `llama-server` over localhost `127.0.0.1` HTTP using the exact same `LlmTransport` trait used for `mistral.rs`, `Ollama`, `mlx-lm`, `vLLM`, and cloud providers—enabling automatic fallback without duplicating SDK code.
   * **Strict `Airgap-Local` compatibility:** Bound to loopback with no outbound network access needed once GGUF weights reside locally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never links C/C++ `ggml` / `llama.cpp` FFI directly into `ade-daemon`, `ade-pty-shim`, or `ade-ui`.
+* Never links C/C++ `ggml` / `llama.cpp` FFI directly into `srbd`, `srb-pty`, or `srb-ui`.
 * Never bundles heavy CUDA/Metal/Vulkan `llama-server` binaries inside Sharbh's core release archives (Section 17.2).
 * Never leaves unmanaged background model processes squatting on unified memory during builds or test runs.
 

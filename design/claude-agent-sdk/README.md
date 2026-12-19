@@ -28,7 +28,7 @@ Exposes programmatic bindings over the Claude Code harness (file editing, bash t
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Never embedded or bundled as an SDK dependency.
-* Sharbh builds its own `MIT OR Apache-2.0` pure-Rust harness (`ade-agent-worker`). Users wanting to spend an existing Claude subscription may optionally connect their user-installed CLI via an out-of-process **`ACP` escape hatch** (Section 4).
+* Sharbh builds its own `MIT OR Apache-2.0` pure-Rust harness (`srb-agent`). Users wanting to spend an existing Claude subscription may optionally connect their user-installed CLI via an out-of-process **`ACP` escape hatch** (Section 4).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never hides a proprietary closed-source binary behind an MIT SDK wrapper inside Sharbh's core.

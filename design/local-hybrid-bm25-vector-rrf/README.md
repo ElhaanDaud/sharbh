@@ -21,12 +21,12 @@ This retrieval pipeline combines lexical exact-match search and dense semantic s
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Runs inside the lazy `ade-index-worker` owning `ade-index.db` (single-writer SQLite partition, keeping `ade-daemon` `<50 MB` idle RSS).
+* **Stack & runtime profile:** Runs inside the lazy `srb-index` owning `srb-index.db` (single-writer SQLite partition, keeping `srbd` `<50 MB` idle RSS).
 * **Licensing & supply-chain posture:** Permissive components (`MIT`, `Apache-2.0`, public-domain FTS5). Track `sqlite-vec` C source and `onnxruntime` / downloaded embedding weights under Section 17.2 non-Cargo SBOM gates.
 * **`tantivy` `SIGBUS` hazard:** `tantivy` relies on `unsafe mmap` segments; deleting or truncating active index files from another process triggers `SIGBUS` crashes. Using SQLite FTS5 by default avoids `mmap` crash exposure and extra disk segment overhead.
 * **`sqlite-vec` alpha churn:** `0.1.10-alpha` warns of breaking storage-layout changes, so vector tables must remain rebuildable derived caches rather than authoritative storage.
 * **Local embedding latency:** Model downloads and CPU/GPU inference add initial indexing overhead on laptops, arbitrated via the Resource Lease Broker.
-* **Verdict rationale:** Default FTS5 inside `ade-index-worker` (ADR vs `tantivy` `mmap` `SIGBUS` isolation); re-evaluate `sqlite-vec` past `0.1.10-alpha`.
+* **Verdict rationale:** Default FTS5 inside `srb-index` (ADR vs `tantivy` `mmap` `SIGBUS` isolation); re-evaluate `sqlite-vec` past `0.1.10-alpha`.
 
 ---
 
@@ -34,11 +34,11 @@ This retrieval pipeline combines lexical exact-match search and dense semantic s
 
 ### What Makes It Effective Today
 * Pure semantic search misses exact symbol names, stack-trace strings, and flags; pure BM25 misses conceptual queries. Combining both with `k=60` RRF improves recall across both failure modes without tuning cross-metric weights.
-* Runs 100% locally and offline inside `ade-index.db` with zero Python sidecars or hosted vector SaaS subscriptions.
+* Runs 100% locally and offline inside `srb-index.db` with zero Python sidecars or hosted vector SaaS subscriptions.
 
 ### How Sharbh Outperforms or Uses It
-* **Default SQLite FTS5 + rebuildable `sqlite-vec`:** Isolates indexing inside `ade-index-worker` (`<30 MB` idle RSS) using `ade-index.db` separately from `ade-kernel.db`, `ade-audit.db`, and `ade-oracle.db`. Keeps `tantivy` behind an ADR gate until benchmarks outweigh `unsafe mmap` `SIGBUS` isolation costs.
-* **Shared ONNX adapter (`ort`):** Reuses a single pinned `ade-onnx-adapter` version across `fastembed-rs` and voice models so workers do not duplicate conflicting `onnxruntime` binaries.
+* **Default SQLite FTS5 + rebuildable `sqlite-vec`:** Isolates indexing inside `srb-index` (`<30 MB` idle RSS) using `srb-index.db` separately from `srb-kernel.db`, `srb-audit.db`, and `srb-oracle.db`. Keeps `tantivy` behind an ADR gate until benchmarks outweigh `unsafe mmap` `SIGBUS` isolation costs.
+* **Shared ONNX adapter (`ort`):** Reuses a single pinned `srb-onnx` version across `fastembed-rs` and voice models so workers do not duplicate conflicting `onnxruntime` binaries.
 * **Code-aware tokenization & provenance:** Splits camelCase/snake_case/punctuation identifiers for BM25 precision, tags every indexed chunk with worktree/commit/hash metadata, and enforces `TrustRank × ActionRisk` non-amplification when retrieved snippets enter agent context.
 * **Clean-room persistent memory fusion:** Complements code chunks with structured session/knowledge-graph records (inspired by `vkb`/Beads) that carry file/commit invalidation rules so stale memories drop automatically as code evolves.
 

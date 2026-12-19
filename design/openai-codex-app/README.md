@@ -36,15 +36,15 @@
 * Diff/test-log/PR-first supervision layout plus optional background cloud offloading for long-running tasks.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust UI + kernel replacing Electron:** Clean-room implements parallel worktree threads, centralized diff/test review, and PR workflows natively inside `ade-ui` (in-process `ropey` + Tree-sitter editor with sub-16 ms typing alongside agent panes) and `ade-daemon` (`<50 MB` idle RSS) — zero Chromium/Electron wrapper and zero vendor subscription lock-in.
-* **Provider-neutral local + remote execution:** Runs local models (`ade-llm-worker`) or any BYOK/remote API behind `ade-sandbox` egress proxies; replaces proprietary Codex Cloud with pluggable open `ade-cluster-bridge` bursts (`kagent`/`Argo`/`Tekton` or optional `E2B`/SSH targets) while keeping solo local workflows `Local-Full` offline.
-* **Resource Lease Broker & Refinery merge queue:** Coordinates parallel worktree builds, VRAM, and CPU priority (`Interactive > Foreground > Batch`) through the host-wide Resource Lease Broker, enforces single-lease claiming in `ade-kernel` Task DAG IR, and integrates parallel branches sequentially via **Refinery** + `ade-oracle` blind holdouts.
+* **Pure-Rust UI + kernel replacing Electron:** Clean-room implements parallel worktree threads, centralized diff/test review, and PR workflows natively inside `srb-ui` (in-process `ropey` + Tree-sitter editor with sub-16 ms typing alongside agent panes) and `srbd` (`<50 MB` idle RSS) — zero Chromium/Electron wrapper and zero vendor subscription lock-in.
+* **Provider-neutral local + remote execution:** Runs local models (`srb-llm`) or any BYOK/remote API behind `srb-sandbox` egress proxies; replaces proprietary Codex Cloud with pluggable open `srb-cluster` bursts (`kagent`/`Argo`/`Tekton` or optional `E2B`/SSH targets) while keeping solo local workflows `Local-Full` offline.
+* **Resource Lease Broker & Refinery merge queue:** Coordinates parallel worktree builds, VRAM, and CPU priority (`Interactive > Foreground > Batch`) through the host-wide Resource Lease Broker, enforces single-lease claiming in `srb-kernel` Task DAG IR, and integrates parallel branches sequentially via **Refinery** + `srb-oracle` blind holdouts.
 * **Optional BYO-subscription interop:** Users with existing OpenAI subscriptions can still attach `codex` CLI (`codex-acp`) as an external `Interop` ACP worker without adopting the proprietary desktop shell.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Closed-source Electron shell tied to a single vendor's subscriptions, rate limits, and proprietary cloud offload.
 * Heavy desktop RAM footprint competing with concurrent local compilers, LSP servers, and LLM inference.
-* Asymmetric OS sandboxing without explicit `ade doctor` capability badging or fail-closed `Cedar` policy enforcement.
+* Asymmetric OS sandboxing without explicit `srb doctor` capability badging or fail-closed `Cedar` policy enforcement.
 
 ---
 

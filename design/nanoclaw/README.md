@@ -39,9 +39,9 @@
 * Single-writer-per-queue discipline guarantees a misbehaving worker cannot corrupt host scheduling state.
 
 ### How Sharbh Outperforms or Uses It
-* **Consolidated `EventBus` inside `ade-kernel.db` (WAL):** Replaces pairs of `DELETE`-mode SQLite files per container with one single-writer SQLite WAL table inside `ade-kernel.db` supporting push wakeups over authenticated Unix-socket RPC (`client`/`worker`/`admin` sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + capability tokens), transactional `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming.
-* **Native Rust isolation replacing mandatory Docker:** Preserves NanoClaw's credential airlock using `ade-sandbox` Tier 2 OS confinement (`Landlock` + `seccompiler` on Linux; best-effort Seatbelt on macOS) and optional Tier 1 microVMs (`Firecracker` / `apple/containerization`), keeping all bearer credentials inside the host egress proxy rather than child environments.
-* **Zero polling tax and cohesive audit trail:** Records immutable security/event entries in a separate append-only `ade-audit.db` unaffected by `HolisticCheckpoint` rollbacks, keeping idle `ade-daemon` RSS under `<50 MB` with zero Docker daemon requirement for local coding.
+* **Consolidated `EventBus` inside `srb-kernel.db` (WAL):** Replaces pairs of `DELETE`-mode SQLite files per container with one single-writer SQLite WAL table inside `srb-kernel.db` supporting push wakeups over authenticated Unix-socket RPC (`client`/`worker`/`admin` sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + capability tokens), transactional `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming.
+* **Native Rust isolation replacing mandatory Docker:** Preserves NanoClaw's credential airlock using `srb-sandbox` Tier 2 OS confinement (`Landlock` + `seccompiler` on Linux; best-effort Seatbelt on macOS) and optional Tier 1 microVMs (`Firecracker` / `apple/containerization`), keeping all bearer credentials inside the host egress proxy rather than child environments.
+* **Zero polling tax and cohesive audit trail:** Records immutable security/event entries in a separate append-only `srb-audit.db` unaffected by `HolisticCheckpoint` rollbacks, keeping idle `srbd` RSS under `<50 MB` with zero Docker daemon requirement for local coding.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Mandatory Docker daemon requirement and Node.js host dependency for local agent turns.

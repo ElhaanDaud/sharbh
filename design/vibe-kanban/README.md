@@ -37,10 +37,10 @@
 * Practical operational lesson in separating append-only agent logs onto disk from transactional SQLite task metadata, plus inline diff-comment review UX.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust UI + single `ade-daemon`:** Replaces the Node.js/React/Axum HTTP stack with in-process `ade-ui` (GPU desktop candidate or `Ratatui` TUI baseline) speaking authenticated Unix-socket RPC (`SO_PEERCRED` / `LOCAL_PEERCRED` + per-launch capability tokens) to `ade-daemon` (`<50 MB` idle RSS).
-* **Open executor plane instead of hardcoded `crates/executors`:** Primary execution runs natively in pure-Rust `ade-agent-worker`; optional third-party CLIs attach dynamically over stdio **ACP** without recompiling the daemon.
-* **Checksums, single-lease claiming, and `ade-vcs`:** Preserves the metadata-vs-log split using checksummed flat-disk log spilling alongside single-writer WAL `ade-kernel.db` (`idempotency_key` + `request_sha256`, `UNIQUE WHERE released_at IS NULL` single-lease claiming, Task DAG IR) and a separate append-only `ade-audit.db`. Replaces `git2` write paths with `git`/`jj` CLI (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path) and `gix 0.80` read paths supporting Git 3.0 (`Repo<Sha1>`/`Repo<Sha256>`) and APFS `clonefile` / Linux `FICLONE` CoW worktrees.
-* **Refinery merge queue & `Cedar` policy:** Adds sequential verify-before-merge gating, `ade-oracle` blind holdouts, OS sandboxing (`Landlock`/`seccomp`/microVM), and host credential-injecting egress proxies.
+* **Native Rust UI + single `srbd`:** Replaces the Node.js/React/Axum HTTP stack with in-process `srb-ui` (GPU desktop candidate or `Ratatui` TUI baseline) speaking authenticated Unix-socket RPC (`SO_PEERCRED` / `LOCAL_PEERCRED` + per-launch capability tokens) to `srbd` (`<50 MB` idle RSS).
+* **Open executor plane instead of hardcoded `crates/executors`:** Primary execution runs natively in pure-Rust `srb-agent`; optional third-party CLIs attach dynamically over stdio **ACP** without recompiling the daemon.
+* **Checksums, single-lease claiming, and `srb-vcs`:** Preserves the metadata-vs-log split using checksummed flat-disk log spilling alongside single-writer WAL `srb-kernel.db` (`idempotency_key` + `request_sha256`, `UNIQUE WHERE released_at IS NULL` single-lease claiming, Task DAG IR) and a separate append-only `srb-audit.db`. Replaces `git2` write paths with `git`/`jj` CLI (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path) and `gix 0.80` read paths supporting Git 3.0 (`Repo<Sha1>`/`Repo<Sha256>`) and APFS `clonefile` / Linux `FICLONE` CoW worktrees.
+* **Refinery merge queue & `Cedar` policy:** Adds sequential verify-before-merge gating, `srb-oracle` blind holdouts, OS sandboxing (`Landlock`/`seccomp`/microVM), and host credential-injecting egress proxies.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Hardcoded Rust executor tables that require forking to integrate new external agents.

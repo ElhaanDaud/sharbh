@@ -33,8 +33,8 @@ Opik provides an end-to-end `Apache-2.0` LLM tracing, prompt management, and onl
 * ClickHouse `ReplacingMergeTree` async ingestion handles large shared evaluation and trace volumes in self-hosted enterprise clusters.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Organizations already running self-hosted Opik can point `ade-telemetry`'s optional OTLP exporter at their Opik collector behind `AgentPolicyGate`, `Cedar` policy checks, and the host egress proxy.
-* **Zero-daemon local alternative:** Sharbh covers individual developer tracing, span search, and token/cost accounting locally via `ade-telemetry` JSONL/SQLite plus `duckdb` inside `ade-index-worker`, requiring zero JVM, MySQL, Redis, ClickHouse, or MinIO processes.
+* **Optional out-of-process `Interop` only:** Organizations already running self-hosted Opik can point `srb-telemetry`'s optional OTLP exporter at their Opik collector behind `AgentPolicyGate`, `Cedar` policy checks, and the host egress proxy.
+* **Zero-daemon local alternative:** Sharbh covers individual developer tracing, span search, and token/cost accounting locally via `srb-telemetry` JSONL/SQLite plus `duckdb` inside `srb-index`, requiring zero JVM, MySQL, Redis, ClickHouse, or MinIO processes.
 * **Redaction enforced before egress:** Raw prompts and completions remain off by default and scrubbed prior to optional OTLP transmission.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

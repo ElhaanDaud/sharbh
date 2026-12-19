@@ -4,11 +4,11 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `ade`, `ade-tui`, `ade-ui`, `ade-web`, `ade-mobile-core`, `ade-icons`
+* **Owners:** `srb`, `srb-tui`, `srb-ui`, `srb-web`, `srb-mobile`, `srb-icons`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0004](../adr/buffer.md)
 * **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Iconography](../design/ICONOGRAPHY.md)
 
-Sharbh ships five first-party interfaces over one immutable `ade-daemon`, one framed `ade-proto` RPC schema, and one `ICONOGRAPHY` token system. It supports macOS (Metal), Windows (DirectX), and Linux (Vulkan) desktops. It uses ConPTY on Windows and Unix PTY on macOS and Linux.
+Sharbh ships five first-party interfaces over one immutable `srbd`, one framed `srb-proto` RPC schema, and one `ICONOGRAPHY` token system. It supports macOS (Metal), Windows (DirectX), and Linux (Vulkan) desktops. It uses ConPTY on Windows and Unix PTY on macOS and Linux.
 
 ---
 
@@ -16,13 +16,13 @@ Sharbh ships five first-party interfaces over one immutable `ade-daemon`, one fr
 
 ```mermaid
 flowchart TD
-    Daemon["Immutable ade-daemon (ade-proto RPC + loro CRDT + Git Refs)"]
+    Daemon["Immutable srbd (srb-proto RPC + loro CRDT + Git Refs)"]
     Daemon -->|"UDS / Named Pipe RPC + Unix PTY / ConPTY"| Cli["CLI (ade scriptable JSON / SARIF) and Ratatui TUI (macOS, Windows, Linux)"]
     Daemon -->|"UDS / Named Pipe RPC + Unix PTY / ConPTY"| Gui["GUI Desktop (gpui: Metal, DirectX, Vulkan on macOS, Windows, Linux)"]
     Daemon -->|"TLS WebTransport / WebSocket"| Web["Web Thin Client (Rust wasm32 + WebGPU)"]
     Daemon -->|"iroh QUIC E2EE + QR Pair"| Mob["Mobile App (iOS / Android Phone, under 600 px)"]
     Daemon -->|"iroh QUIC E2EE + QR Pair"| Tab["Tablet App (iPadOS / Android Tablet, 768 px plus)"]
-    Mob --- Core["Shared ade-mobile-core Rust FFI"]
+    Mob --- Core["Shared srb-mobile Rust FFI"]
     Tab --- Core
 ```
 
@@ -32,11 +32,11 @@ flowchart TD
 
 | Surface | Binary / Target | Primary Runtime | Key Workflows | Budget and Constraint |
 | :--- | :--- | :--- | :--- | :--- |
-| **CLI and TUI** | `ade`, `ade-tui` | Pure Rust + `Ratatui` (`MIT`) | Scriptable CI JSON/SARIF, SSH sessions, Unix PTY/ConPTY attach, DAG view, issue triage. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
-| **GUI Desktop** | `ade-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/ui.md)) | Morphing multi-pane IDE, editor, Unix PTY/ConPTY, Task DAG, diff review, docs/boards, A/V rooms. | Under `250 MB` base RSS; Metal, DirectX, Vulkan; `AccessKit` at `10–15 Hz`. |
-| **Web Thin Client** | `ade-web` | Rust `wasm32` (WebGPU / Canvas2D) | Browser access to self-hosted or local `ade-daemon`, docs, boards, diffs, and terminal attach. | Zero SaaS lock-in; ephemeral tokens only (no `localStorage` secrets). |
-| **Mobile (Phone)** | `ade-mobile` | `ade-mobile-core` Rust FFI (iOS/Android) | One-hand `Cedar` approvals, `OSC 7501` DAG status, diff glance, voice coding, issue triage, A/V calls. | Under `600 px` portrait; `iroh` QUIC E2EE + QR pairing. |
-| **Tablet** | `ade-tablet` | `ade-mobile-core` + `ade-editor-core` FFI | Adaptive split panes, stylus ink on docs/canvas, PTY attach, hardware keyboard parity, live review. | `768 px` and wider; live session handoff to desktop. |
+| **CLI and TUI** | `srb`, `srb-tui` | Pure Rust + `Ratatui` (`MIT`) | Scriptable CI JSON/SARIF, SSH sessions, Unix PTY/ConPTY attach, DAG view, issue triage. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
+| **GUI Desktop** | `srb-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/ui.md)) | Morphing multi-pane IDE, editor, Unix PTY/ConPTY, Task DAG, diff review, docs/boards, A/V rooms. | Under `250 MB` base RSS; Metal, DirectX, Vulkan; `AccessKit` at `10–15 Hz`. |
+| **Web Thin Client** | `srb-web` | Rust `wasm32` (WebGPU / Canvas2D) | Browser access to self-hosted or local `srbd`, docs, boards, diffs, and terminal attach. | Zero SaaS lock-in; ephemeral tokens only (no `localStorage` secrets). |
+| **Mobile (Phone)** | `srb-mobile` | `srb-mobile` Rust FFI (iOS/Android) | One-hand `Cedar` approvals, `OSC 7501` DAG status, diff glance, voice coding, issue triage, A/V calls. | Under `600 px` portrait; `iroh` QUIC E2EE + QR pairing. |
+| **Tablet** | `srb-tablet` | `srb-mobile` + `srb-editor` FFI | Adaptive split panes, stylus ink on docs/canvas, PTY attach, hardware keyboard parity, live review. | `768 px` and wider; live session handoff to desktop. |
 
 ---
 
@@ -52,7 +52,7 @@ flowchart TD
 ## 4. Security and Offline Rules Across Surfaces
 
 * **Zero SaaS relays required:** Desktop, web, mobile, and tablet connect directly over UDS, Windows named pipe, LAN TLS, or `iroh` QUIC E2EE.
-* **QR pairing and device revocation:** Pair phones and tablets via short-lived QR keys stored in OS keychains. Revoke lost devices from `ade-daemon` immediately.
+* **QR pairing and device revocation:** Pair phones and tablets via short-lived QR keys stored in OS keychains. Revoke lost devices from `srbd` immediately.
 * **Biometric `Non-Reversible` gate:** Voice commands and mobile taps require explicit confirmation before destructive edits, pushes, or policy overrides.
 * **Offline resilience:** Cache docs, issues, and pending approvals locally inside `loro` and `iroh` mailboxes (`Degraded-Queued` state).
 
@@ -60,10 +60,10 @@ flowchart TD
 
 ## 5. Verification Targets
 
-* Test `ade-proto` schema compatibility across `ade-tui`, `ade-ui`, `ade-web` (`wasm32`), and `ade-mobile-core`.
-* Confirm `ade-web` stores zero bearer tokens or API keys inside browser `localStorage` or cookies.
+* Test `srb-proto` schema compatibility across `srb-tui`, `srb-ui`, `srb-web` (`wasm32`), and `srb-mobile`.
+* Confirm `srb-web` stores zero bearer tokens or API keys inside browser `localStorage` or cookies.
 * Verify responsive layout snapshots at `390 px`, `768 px`, and `1440 px` with `AccessKit` labels active.
-* Verify Windows ConPTY attach and DirectX startup on `ade-tui` and `ade-ui`.
+* Verify Windows ConPTY attach and DirectX startup on `srb-tui` and `srb-ui`.
 
 ---
 

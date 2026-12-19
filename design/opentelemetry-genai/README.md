@@ -39,9 +39,9 @@ OpenTelemetry GenAI defines a vendor-neutral telemetry schema for model invocati
 * Separates opt-in content events from structural token, model, and latency metadata, matching privacy-first local telemetry requirements.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Sharbh emits `gen_ai.*` spans from `ade-telemetry` behind a pinned schema adapter targeting `semconv-genai-dev`.
-* **Typed internal model decoupled from `0.33.x` churn:** Internal workers emit typed `AdeSpanEvent` records; only the exporter layer in `ade-telemetry` maps those fields to explicit `KeyValue` string keys, isolating the workspace from stripped `opentelemetry-semantic-conventions 0.33.x` constants and minor-version schema shifts.
-* **Zero-egress and redaction by default:** Prompt and response capture stays off by default. Before serialization to local JSONL or optional OTLP sinks, `ade-telemetry` runs deterministic regex and exact-secret-match scrubbing and tracks dropped-telemetry counters surfaced in `ade diag top`.
+* **Reused directly as a `Foundation`:** Sharbh emits `gen_ai.*` spans from `srb-telemetry` behind a pinned schema adapter targeting `semconv-genai-dev`.
+* **Typed internal model decoupled from `0.33.x` churn:** Internal workers emit typed `AdeSpanEvent` records; only the exporter layer in `srb-telemetry` maps those fields to explicit `KeyValue` string keys, isolating the workspace from stripped `opentelemetry-semantic-conventions 0.33.x` constants and minor-version schema shifts.
+* **Zero-egress and redaction by default:** Prompt and response capture stays off by default. Before serialization to local JSONL or optional OTLP sinks, `srb-telemetry` runs deterministic regex and exact-secret-match scrubbing and tracks dropped-telemetry counters surfaced in `srb diag top`.
 * **Single emission path:** Workers do not embed per-vendor telemetry SDKs; the `ade.policy_applied=true` marker prevents duplicate counting across `AgentPolicyGate` hops.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

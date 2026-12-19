@@ -36,7 +36,7 @@ SQLx provides async, non-ORM Rust database access, parameterized query execution
 * **Reused directly as a `Foundation`:** Supported workspace crate for Sharbh's own async database access, storage migrations, and managed Rust target repositories that use SQLx.
 * **Offline-first CI contract:** Checking `.sqlx/` into Git with `SQLX_OFFLINE=true` and `cargo sqlx prepare --check` guarantees deterministic builds inside Sharbh's air-gapped worker sandboxes and CI pipelines.
 * **Agent-readable SQL migrations:** Plain SQL files inside `migrations/` let Sharbh's coding agents, AST read-only checkers, and diff reviewers inspect schema changes statically without compiling a separate migration binary.
-* **Isolated workspace boundaries:** Database drivers stay scoped to storage crates (`ade-store` / worker targets) rather than spreading database connections across UI or policy crates.
+* **Isolated workspace boundaries:** Database drivers stay scoped to storage crates (`srb-store` / worker targets) rather than spreading database connections across UI or policy crates.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never permits raw unparameterized SQL string interpolation anywhere in metadata or credential-lookup queries.

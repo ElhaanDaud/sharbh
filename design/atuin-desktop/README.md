@@ -17,7 +17,7 @@ Atuin Desktop turned Markdown documents into local-first **executable runbooks**
 ## Architectural Trade-offs & Limitations
 
 * **Archived upstream (Sep 30, 2026):** Read-only repository with no ongoing maintenance, security patches, or feature roadmap.
-* **Tauri/web UI coupling:** Wraps a Rust execution engine in web-view frontend chrome incompatible with Sharbh's native GPU UI (`ade-ui`) and terminal block architecture.
+* **Tauri/web UI coupling:** Wraps a Rust execution engine in web-view frontend chrome incompatible with Sharbh's native GPU UI (`srb-ui`) and terminal block architecture.
 
 ---
 
@@ -27,11 +27,11 @@ Atuin Desktop turned Markdown documents into local-first **executable runbooks**
 * Proved the developer ergonomics of mixing Markdown narrative with typed, stateful, runnable shell/SQL/HTTP/metrics blocks inside one local-first artifact.
 
 ### How Sharbh Outperforms or Uses It
-* **Native typed executable runbook blocks inside Sharbh (`Supersede`):** Builds executable runbooks natively into Sharbh's block/pane engine over `ade-pty-shim`, `ade-sandbox`, and `ade-telemetry`—attaching `Cedar` policy approvals, `TrustRank` tagging, and reproducible `ade-audit.db` logs to every executed block without Tauri/webviews or depending on an archived upstream repo.
+* **Native typed executable runbook blocks inside Sharbh (`Supersede`):** Builds executable runbooks natively into Sharbh's block/pane engine over `srb-pty`, `srb-sandbox`, and `srb-telemetry`—attaching `Cedar` policy approvals, `TrustRank` tagging, and reproducible `srb-audit.db` logs to every executed block without Tauri/webviews or depending on an archived upstream repo.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never takes a runtime dependency on an archived upstream repository (Sep 30, 2026).
-* Never embeds Tauri webviews into Sharbh's native workspace or runs shell/SQL blocks outside `ade-sandbox`.
+* Never embeds Tauri webviews into Sharbh's native workspace or runs shell/SQL blocks outside `srb-sandbox`.
 
 ---
 

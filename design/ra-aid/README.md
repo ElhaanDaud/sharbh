@@ -29,7 +29,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded because its stagnant Python/LangChain/LangGraph/LiteLLM stack lacks native ACP, OS sandboxing, and compaction, offering zero runtime advantage over active Rust/ACP designs.
-* **Clean-room pure-Rust replacement:** Sharbh encodes multi-phase workflows (*Research -> Plan -> Implement -> Verify -> Refinery*) directly inside `ade-kernel`'s **Task DAG IR** with `ade-agent-worker` (`<40 MB` idle RSS), cache-safe compaction, `ade-sandbox` confinement, and `ade-oracle` blind holdout verification.
+* **Clean-room pure-Rust replacement:** Sharbh encodes multi-phase workflows (*Research -> Plan -> Implement -> Verify -> Refinery*) directly inside `srb-kernel`'s **Task DAG IR** with `srb-agent` (`<40 MB` idle RSS), cache-safe compaction, `srb-sandbox` confinement, and `srb-oracle` blind holdout verification.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Stagnant Python/LangChain/LangGraph dependency chains and `LiteLLM` supply-chain exposure.

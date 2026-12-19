@@ -28,8 +28,8 @@
 * Aggregates heterogeneous agents (`AGENTS.md`, Copilot, Claude Code, Codex) into a single PR/check-run feed with mid-run pause/refine controls and GitHub enterprise CodeQL/RBAC governance.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional remote sync `Interop` only:** Integrates solely through standard GitHub issue/PR/check-run APIs behind `ade-sandbox` egress allowlists — never as Sharbh's primary orchestrator.
-* **Local-first Task DAG IR & Refinery merge queue:** Provides pause/refine/restart supervision, `AGENTS.md` compliance, CodeQL-equivalent local Tier 0/1 checks (`ast-grep-core`, `Z3`, `ade-sf-worker`), and sequential **Refinery** merges offline on local CoW worktrees with zero Actions-minute or credit lock-in.
+* **Optional remote sync `Interop` only:** Integrates solely through standard GitHub issue/PR/check-run APIs behind `srb-sandbox` egress allowlists — never as Sharbh's primary orchestrator.
+* **Local-first Task DAG IR & Refinery merge queue:** Provides pause/refine/restart supervision, `AGENTS.md` compliance, CodeQL-equivalent local Tier 0/1 checks (`ast-grep-core`, `Z3`, `srb-verify`), and sequential **Refinery** merges offline on local CoW worktrees with zero Actions-minute or credit lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Mandatory cloud SaaS control plane locking orchestration to one Git host and metered compute pool.

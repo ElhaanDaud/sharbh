@@ -39,10 +39,10 @@
 * Widely tested fallback when English-focused or transducer models struggle with non-English dictation, accents, or noisy audio.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Optional fallback local ASR backend inside `ade-voice-worker`, compiled behind an opt-in Cargo feature and isolated in its own worker process so `whisper.cpp` GGML symbols never collide with `llama.cpp` symbols inside `ade-llm-worker`.
+* **Reused directly as a `Foundation`:** Optional fallback local ASR backend inside `srb-voice`, compiled behind an opt-in Cargo feature and isolated in its own worker process so `whisper.cpp` GGML symbols never collide with `llama.cpp` symbols inside `srb-llm`.
 * **Default-off in favor of streaming hotword stack:** Sharbh defaults to `sherpa-onnx` + `Parakeet TDT 0.6B INT8` for lower memory and hard Aho-Corasick code-identifier boosting, activating `whisper-rs` on demand for multilingual dictation or explicit user selection.
 * **Guarded `initial_prompt` + VAD framing:** Silero VAD trims leading/trailing silence before dispatch, and short utterances suppress raw comma-list `initial_prompt` injection to prevent Whisper start-of-clip hallucinations.
-* **Lease-managed GPU offload:** Acquires VRAM leases from `ade-kernel`'s Resource Lease Broker and unloads idle `whisper.cpp` contexts via TTL so `~6 GB` Whisper offload does not silently OOM concurrent local coding LLMs.
+* **Lease-managed GPU offload:** Acquires VRAM leases from `srb-kernel`'s Resource Lease Broker and unloads idle `whisper.cpp` contexts via TTL so `~6 GB` Whisper offload does not silently OOM concurrent local coding LLMs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Linking `whisper.cpp` and `llama.cpp` GGML C++ runtimes into the same host daemon address space where symbol collisions and crashes bring down active terminals.

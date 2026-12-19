@@ -22,6 +22,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 ## 3. Design and Dossier Conventions (`design/`)
 
 * **Single-word naming:** Prefer single-word names for files, directories, modules, and identifiers when one word stays clear. Keep standard ecosystem and OSS names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`).
+* **Three-letter binary prefix:** Name Sharbh binaries and crates with `srb` (`srb` CLI, `srbd` daemon, `srb-*` workers and crates) and config `.srb/`.
 * Store generated design Markdown files inside `design/`:
   * Landscape matrix: `design/landscape.md`
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
@@ -46,7 +47,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * **Procedural sentences:** Limit each sentence to 20 words. Use active voice and imperative mood. Give one instruction per sentence, unless two actions occur at the same time.
 * **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
 * **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
-* **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.ade/ste-glossary.toml`. During Full Vision Induction, declare them in Section 20 of `design/landscape.md`.
+* **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srb/ste-glossary.toml`. During Full Vision Induction, declare them in Section 20 of `design/landscape.md`.
 * **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
 * **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
 

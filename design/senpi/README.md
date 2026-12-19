@@ -31,13 +31,13 @@
 * Preserves lightweight session-loop ergonomics and provider abstraction inherited from `pi-mono`.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Users invested in `OmO` v5.x workflows can attach `senpi` / `omo` externally across stdio **ACP**/CLI boundaries behind `ade-sandbox`, `AgentPolicyGate`, and the host credential-injecting egress proxy — never embedded inside Sharbh's `MIT OR Apache-2.0` Rust core.
-* **Native pure-Rust replacement for `OmO` workflows:** Sharbh executes its own `ade-agent-worker` (`<40 MB` idle RSS, zero Bun/TS) combining `Kibitzer`-style read-only sidecar memory warnings (OmO clean-room), Task DAG IR waves, `<1k`-token minimal mode, branchable session trees, and `ade-oracle` blind holdout verification.
-* **Unified `Cedar` and sandbox enforcement:** Even when `senpi` runs as an external `Interop` child, `ade-sandbox` enforces Tier 1/2 OS confinement and `egress_tier` boundaries so external Bun extensions cannot read host credentials or escape the assigned worktree.
+* **Optional out-of-process `Interop` only:** Users invested in `OmO` v5.x workflows can attach `senpi` / `omo` externally across stdio **ACP**/CLI boundaries behind `srb-sandbox`, `AgentPolicyGate`, and the host credential-injecting egress proxy — never embedded inside Sharbh's `MIT OR Apache-2.0` Rust core.
+* **Native pure-Rust replacement for `OmO` workflows:** Sharbh executes its own `srb-agent` (`<40 MB` idle RSS, zero Bun/TS) combining `Kibitzer`-style read-only sidecar memory warnings (OmO clean-room), Task DAG IR waves, `<1k`-token minimal mode, branchable session trees, and `srb-oracle` blind holdout verification.
+* **Unified `Cedar` and sandbox enforcement:** Even when `senpi` runs as an external `Interop` child, `srb-sandbox` enforces Tier 1/2 OS confinement and `egress_tier` boundaries so external Bun extensions cannot read host credentials or escape the assigned worktree.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Embedding a forked TypeScript/Bun runtime inside Sharbh's pure-Rust daemon or worker graph.
-* Allowing external JS/TS extension hooks to bypass immutable `Cedar` policies, egress proxies, or `ade-oracle` isolation.
+* Allowing external JS/TS extension hooks to bypass immutable `Cedar` policies, egress proxies, or `srb-oracle` isolation.
 
 ---
 

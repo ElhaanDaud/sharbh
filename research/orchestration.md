@@ -1,6 +1,6 @@
 # Multi-Agent Orchestration and Review
 
-* **Sharbh Components:** `ade-kernel, Refinery, EGM`
+* **Sharbh Components:** `srb-kernel, Refinery, EGM`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 

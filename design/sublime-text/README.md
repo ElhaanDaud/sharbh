@@ -25,7 +25,7 @@ Sublime Text sets the latency benchmark for lightweight desktop code editing acr
 
 * **Closed proprietary license:** Prevents auditing, forking, or redistributing the editor core inside Sharbh.
 * **Unsandboxed Python 3.8 plugins:** Runs third-party extensions under the Python GIL without `WASI 0.3` memory isolation or capability controls.
-* **No native agentic plane:** Lacks built-in multi-agent Task DAGs, `Cedar` policy gates, blind-holdout `ade-oracle`, persistent PTY mux, Git 3.0 Refinery, or P2P collaboration.
+* **No native agentic plane:** Lacks built-in multi-agent Task DAGs, `Cedar` policy gates, blind-holdout `srb-oracle`, persistent PTY mux, Git 3.0 Refinery, or P2P collaboration.
 * **Split companion tools:** Separates Git staging and merge workflows into paid companion Sublime Merge.
 
 ---
@@ -39,7 +39,7 @@ Sublime Text sets the latency benchmark for lightweight desktop code editing acr
 
 ### How Sharbh Outperforms or Uses It
 
-* **Pure-Rust `ade-editor-core` + `gpui`:** Matches native GPU speed on macOS, Windows, and Linux atop `ropey` (`MIT`, per [ADR-0004](../../adr/buffer.md)) with zero proprietary code.
+* **Pure-Rust `srb-editor` + `gpui`:** Matches native GPU speed on macOS, Windows, and Linux atop `ropey` (`MIT`, per [ADR-0004](../../adr/buffer.md)) with zero proprietary code.
 * **First-class multi-cursor and `Goto Anything`:** Implements multi-selection transactions and fuzzy file/symbol/line overlays natively across GUI, TUI, and tablet clients.
 * **Optional `syntect` fallback:** Uses `Tree-sitter` first and can evaluate permissive `MIT` Rust `syntect` for `.sublime-syntax` fallback grammars.
 * **Built-in agentic and Git plane:** Unifies editor, persistent PTY mux, Magit-class Git staging, `Cedar` policy, and P2P collaboration in one `MIT` ADE.

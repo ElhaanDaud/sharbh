@@ -29,7 +29,7 @@ Earthly combined Dockerfile-style syntax with Makefile-style DAG targets (`Earth
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Sunset upstream on July 16, 2025, combined with `MPL-2.0` copyleft incompatible with Sharbh's `MIT OR Apache-2.0` core boundary.
-* **No direct integration or bundling:** Sharbh excludes Earthly, `EarthBuild`, and `lunar-lib` from its Cargo graph, release archives, and default workflows. Projects requiring programmable containerized CI can opt into active `Apache-2.0` Dagger (`Interop`) or local `ade-sf-worker` + `VerificationEnvelope` gates instead.
+* **No direct integration or bundling:** Sharbh excludes Earthly, `EarthBuild`, and `lunar-lib` from its Cargo graph, release archives, and default workflows. Projects requiring programmable containerized CI can opt into active `Apache-2.0` Dagger (`Interop`) or local `srb-verify` + `VerificationEnvelope` gates instead.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Discontinued upstream build tools and shut-down cloud runner dependencies.

@@ -39,11 +39,11 @@ command -v zip >/dev/null 2>&1 || { echo "ERROR: zip not found." >&2; exit 1; }
 mkdir -p "$OUT_DIR"
 
 for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
-  cargo xwin build --release --target "$t" -p ade-ui -p ade-daemon -p ade-pty-shim -p ade -p ade-tui
+  cargo xwin build --release --target "$t" -p srb-ui -p srbd -p srb-pty -p srb -p srb-tui
   stage="$OUT_DIR/stage-win-$t"
   rm -rf "$stage"
   mkdir -p "$stage"
-  for b in ade-ui.exe ade-daemon.exe ade-pty-shim.exe ade.exe ade-tui.exe; do
+  for b in srb-ui.exe srbd.exe srb-pty.exe srb.exe srb-tui.exe; do
     cp "$REPO_ROOT/target/$t/release/$b" "$stage/"
   done
   cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/NOTICE" "$REPO_ROOT/README.md" "$stage/"

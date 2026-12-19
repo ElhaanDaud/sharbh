@@ -29,7 +29,7 @@ Outlines (`dottxt-ai/outlines`) and its Rust engine (`outlines-core`) implement 
 * Early **Apache-2.0** reference implementation establishing FSM-vocabulary intersection for reliable structured LLM outputs and niche Lark/regex grammar edge cases.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph and release archives; superseded directly by lazy-compiling pure-Rust **`llguidance`** (`MIT`) inside `ade-llm-worker` (see [llguidance dossier](../llguidance/README.md)).
+* **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph and release archives; superseded directly by lazy-compiling pure-Rust **`llguidance`** (`MIT`) inside `srb-llm` (see [llguidance dossier](../llguidance/README.md)).
 * **Reference-only edge cases:** Retained solely as an optional conceptual test reference if unusual Lark or regex grammar edge cases ever need comparative verification against `llguidance`.
 * **Zero duplicate masking engines:** Standardizing on `llguidance` avoids maintaining two competing Rust grammar crates and keeps `pyo3`/Python bindings out of Sharbh's dependency tree.
 

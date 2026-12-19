@@ -1,6 +1,6 @@
 # Agent Memory and Code Indexing
 
-* **Sharbh Components:** `ade-index-worker, ade-kernel.db, adebench`
+* **Sharbh Components:** `srb-index, srb-kernel.db, adebench`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 
@@ -8,7 +8,7 @@
 
 Studies diagnose single-pass context loss, semantic memory evolution, inference-friendly memory caches, and fact-forgetting re-derivation routes.
 
-Sharbh stores event-timestamped memory in `ade-kernel.db`, builds SCIP/FTS5/`sqlite-vec` subgraphs, compacts logs via CAS, and tests recall with `adebench`.
+Sharbh stores event-timestamped memory in `srb-kernel.db`, builds SCIP/FTS5/`sqlite-vec` subgraphs, compacts logs via CAS, and tests recall with `adebench`.
 
 ## Verified arXiv Papers
 

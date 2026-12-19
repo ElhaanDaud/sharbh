@@ -24,7 +24,7 @@ LazyVim turns raw Neovim into a batteries-included IDE with fast startup and dis
 * **Plugin version skew:** Coordinating 40–60 independent Git plugins causes breaking updates, config drift, and fragile lockfiles.
 * **Unpinned binary downloads:** Common Mason tool installers pull external binaries outside Sharbh's SBOM, Sigstore, and license allowlist gates.
 * **Lua runtime overhead:** Still inherits Neovim's single-threaded LuaJIT loop and unsandboxed plugin permissions.
-* **No agentic control plane:** Ships zero `Cedar` policy, Task DAGs, token compaction, or `ade-oracle` holdout isolation.
+* **No agentic control plane:** Ships zero `Cedar` policy, Task DAGs, token compaction, or `srb-oracle` holdout isolation.
 
 ---
 
@@ -37,8 +37,8 @@ LazyVim turns raw Neovim into a batteries-included IDE with fast startup and dis
 ### How Sharbh Outperforms or Uses It
 
 * **Compiled lazy workers instead of 50 Git plugins:** Sharbh activates 8 disposable Rust workers on demand with exact version locks and zero plugin drift.
-* **Native `which-key` HUD and 2-keystroke jumps:** Ships discoverable leader-key overlays and jump labels directly inside `ade-ui` and `ade-tui`.
-* **Declarative Extras with SBOM checks:** Replaces ad-hoc Mason pulls with verified module flags checked by `ade sync` and `ade doctor` under the license allowlist.
+* **Native `which-key` HUD and 2-keystroke jumps:** Ships discoverable leader-key overlays and jump labels directly inside `srb-ui` and `srb-tui`.
+* **Declarative Extras with SBOM checks:** Replaces ad-hoc Mason pulls with verified module flags checked by `srb sync` and `srb doctor` under the license allowlist.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

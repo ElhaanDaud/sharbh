@@ -33,7 +33,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Optional external `Interop` only:** Users operating inside pre-existing `tmux` + Node.js environments can still invoke `dmux` out-of-process alongside Sharbh (never required, never bundled, and never Sharbh's primary runtime). Any `dmux`-triggered external agent stays behind explicit CLI/ACP boundaries, `Cedar` authorization, and the host egress proxy.
-* **Native pure-Rust replacement inside Sharbh:** `ade-vcs` + `ade-kernel` replace the Node.js/`tmux` stack natively using APFS `clonefile` / Linux `FICLONE` CoW worktrees, single-lease SQLite claiming (`UNIQUE WHERE released_at IS NULL`), `ade-pty-shim` persistent panes (`<15 MB` base RSS), and a sequential **Refinery** verify-before-merge queue that catches conflicts and test regressions automatically before landing on the trunk branch.
+* **Native pure-Rust replacement inside Sharbh:** `srb-vcs` + `srb-kernel` replace the Node.js/`tmux` stack natively using APFS `clonefile` / Linux `FICLONE` CoW worktrees, single-lease SQLite claiming (`UNIQUE WHERE released_at IS NULL`), `srb-pty` persistent panes (`<15 MB` base RSS), and a sequential **Refinery** verify-before-merge queue that catches conflicts and test regressions automatically before landing on the trunk branch.
 * **Hardened isolation:** Each worktree agent executes under explicit `Autonomy × Sandbox × Egress` axes compiled to `Cedar` (`Landlock`/seccomp, Tier 1 microVM, or macOS Seatbelt Tier 2 best-effort) with host credential-injecting egress proxies rather than raw host-user permissions.
 * **Offline solo operation:** Sharbh keeps full parallel worktree orchestration operational offline with zero Node.js or `tmux` dependency installed.
 

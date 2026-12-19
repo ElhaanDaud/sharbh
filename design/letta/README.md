@@ -36,7 +36,7 @@ Letta applies an **OS-inspired virtual memory hierarchy** to stateful LLM agents
 * Explicit tool-driven memory reads/writes are more auditable than opaque black-box RAG pipelines.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust tiered memory inside `ade-agent-worker` + `ade-index-worker`:**
+* **Native pure-Rust tiered memory inside `srb-agent` + `srb-index`:**
   * Stores **Core** blocks, **Recall** transcripts (FTS5), and **Archival** vectors (`sqlite-vec` / rebuildable index) over local SQLite—zero Python daemon, zero Postgres required.
   * **`TrustRank × ActionRisk` non-amplification lattice (Mycelium clean-room design):** Every memory record carries `rank = min(source_ranks)`. Content originating from external PRs, web fetches, or untrusted MCP outputs cannot escalate into high-trust Core instructions or authorize privileged actions without a signed, scoped human declassification receipt.
   * **Separate taint-clean compaction & distillation:** Prompt/tool secrets are scrubbed before archival writes; `holdout_derived` entries never enter reusable memory stores or LoRA distillation exports.

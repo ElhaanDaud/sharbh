@@ -24,7 +24,7 @@ GitButler popularized the **virtual branch lanes** UX on top of standard Git rep
 * **Licensing & supply-chain posture:** Source-available **"Fair Source" (`FSL-1.1-MIT`)** — NOT OSI-approved open source. Contains a **non-compete restriction** barring building a competing commercial product or service; each release converts to MIT only **two years** after publication.
 * **Legal & staleness trap:** Embedding GitButler crates or copying its code/schemas breaks Sharbh's strict `MIT OR Apache-2.0` clean-room boundary; consuming two-year-old MIT-converted releases means shipping stale code lacking Git 3.0/`reftable` and agentic fixes.
 * **Single-checkout contention for parallel agents:** While virtual lanes help one human triage hunks, parallel coding agents running compilers, test suites, and formatters simultaneously still collide on build caches and disk state inside one working directory.
-* **Verdict rationale:** Clean-room reverse-engineer virtual branch lane UX natively atop `git`/`jj` CLI in `ade-vcs` (zero FSL-1.1-MIT source copied).
+* **Verdict rationale:** Clean-room reverse-engineer virtual branch lane UX natively atop `git`/`jj` CLI in `srb-vcs` (zero FSL-1.1-MIT source copied).
 
 ---
 
@@ -35,9 +35,9 @@ GitButler popularized the **virtual branch lanes** UX on top of standard Git rep
 * Avoids forcing developers to run manual `git stash` / `git add -p` / `git checkout` cycles for small concurrent changes.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room pure-Rust replacement inside `ade-vcs`:** Rebuilds virtual branch lane UX natively from observable behavior atop `git`/`jj` CLI and `gix 0.80.x` read paths — **zero `FSL-1.1-MIT` source code, prompts, or verbatim schemas copied**.
+* **Clean-room pure-Rust replacement inside `srb-vcs`:** Rebuilds virtual branch lane UX natively from observable behavior atop `git`/`jj` CLI and `gix 0.80.x` read paths — **zero `FSL-1.1-MIT` source code, prompts, or verbatim schemas copied**.
 * **True multi-agent isolation + hunk lanes:** Pairs virtual branch lanes (for human hunk triage inside one checkout) with **CoW Git worktrees** (APFS `clonefile` / Linux `FICLONE`) and `jj` `ChangeId` commits so concurrent agents compile, test, and verify without corrupting each other's build trees or lockfiles.
-* **Single-kernel ADE integration:** Connects lanes directly to `ade-daemon`, `VerificationEnvelope` checks, `Cedar` policy gates, and `DeltaDB`-style provenance links inside one `<50 MB` idle daemon instead of running a separate Tauri/WebView app.
+* **Single-kernel ADE integration:** Connects lanes directly to `srbd`, `VerificationEnvelope` checks, `Cedar` policy gates, and `DeltaDB`-style provenance links inside one `<50 MB` idle daemon instead of running a separate Tauri/WebView app.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No `FSL-1.1-MIT` non-compete license taint:** Keeps Sharbh's entire VCS layer strictly `MIT OR Apache-2.0`.

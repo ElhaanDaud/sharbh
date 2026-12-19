@@ -20,11 +20,11 @@ SCIP (SCIP Code Intelligence Protocol, `scip-code.org`) is a compact, Protobuf-b
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Protobuf schema ingested in pure Rust inside `ade-index-worker` into `ade-index.db`. External language indexers run out-of-process.
+* **Stack & runtime profile:** Protobuf schema ingested in pure Rust inside `srb-index` into `srb-index.db`. External language indexers run out-of-process.
 * **Licensing & supply-chain posture:** **Apache-2.0** (independent governance). Note that individual language indexers may carry distinct licenses and toolchain requirements.
 * **Batch / offline staleness:** SCIP indexes reflect a specific commit/build snapshot; unsaved edits or freshly written agent files are stale until re-indexed or overlaid by live LSP queries.
 * **Uneven language coverage:** Not every language has an equally mature SCIP indexer compared to LSP.
-* **Verdict rationale:** Default cross-file symbol graph format inside `ade-index-worker`.
+* **Verdict rationale:** Default cross-file symbol graph format inside `srb-index`.
 
 ---
 
@@ -35,7 +35,7 @@ SCIP (SCIP Code Intelligence Protocol, `scip-code.org`) is a compact, Protobuf-b
 * Requires zero live language-server RAM (`400 MB–2 GB` per LSP) to answer cold navigation and agent dependency-graph queries across large repositories.
 
 ### How Sharbh Outperforms or Uses It
-* **Default symbol-graph `Foundation` in `ade-index-worker`:** Ingests `.scip` Protobuf artifacts into `ade-index.db` to build minimal caller/callee/PageRank subgraphs for agents — reducing prompt token bloat so small local LLMs stay coherent below ~30% context fill.
+* **Default symbol-graph `Foundation` in `srb-index`:** Ingests `.scip` Protobuf artifacts into `srb-index.db` to build minimal caller/callee/PageRank subgraphs for agents — reducing prompt token bloat so small local LLMs stay coherent below ~30% context fill.
 * **Dual-layer freshness (SCIP + LSP):** Pairs precomputed SCIP snapshots (fast baseline across the whole workspace) with live LSP queries for dirty/unsaved buffers and freshly edited agent worktrees, reconciling symbol freshness automatically.
 * **Zero LSP startup stall for read-only analysis:** Read-only architecture scans and security reviews can inspect symbol graphs immediately without spawning multiple gigabyte language servers.
 

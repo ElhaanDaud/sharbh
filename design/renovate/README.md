@@ -28,7 +28,7 @@ Renovate (`renovatebot/renovate`) is a widely deployed dependency automation bot
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** `AGPL-3.0` strong copyleft prevents embedding, modifying, or bundling Renovate in Sharbh's `MIT OR Apache-2.0` core.
-* **No direct integration or bundling:** Sharbh excludes Renovate from its Cargo graph, release archives, and default workflows. Users may continue running Renovate independently inside their own external CI pipelines, while Sharbh reviews any resulting PRs through `ade-vcs` and Refinery.
+* **No direct integration or bundling:** Sharbh excludes Renovate from its Cargo graph, release archives, and default workflows. Users may continue running Renovate independently inside their own external CI pipelines, while Sharbh reviews any resulting PRs through `srb-vcs` and Refinery.
 * **Permissive local alternative:** Sharbh keeps local Cargo dependency/license/advisory checks in native Rust lanes and treats `MIT`-licensed `dependabot-core` strictly as an optional external `Interop` target where needed.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

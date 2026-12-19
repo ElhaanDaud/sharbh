@@ -21,7 +21,7 @@ Jac is an MIT-licensed superset/OSP (Object-Spatial Programming) language integr
 ## Architectural Trade-offs & Limitations
 
 * **Python/JS runtime weight & hidden egress:** Embedding LLM calls as implicit language expressions obscures cost accounting, token budgets, `TrustRank` taint tracking, and `Airgap-Local` egress enforcement unless routed through an explicit host proxy.
-* **Implicit persistence magic:** Built-in graph persistence hides SQL/transaction boundaries that Sharbh intentionally keeps explicit (`ade-kernel.db`, `ade-audit.db`, `ade-index.db`, `ade-oracle.db`).
+* **Implicit persistence magic:** Built-in graph persistence hides SQL/transaction boundaries that Sharbh intentionally keeps explicit (`srb-kernel.db`, `srb-audit.db`, `srb-index.db`, `srb-oracle.db`).
 * **Unfit for host ADE runtime:** Cannot meet Sharbh's `<50 MB` idle RSS, `<16 ms` editor latency, or zero-Python systems guarantees.
 
 ---
@@ -34,9 +34,9 @@ Jac is an MIT-licensed superset/OSP (Object-Spatial Programming) language integr
 
 ### How Sharbh Outperforms or Uses It
 * **Optional external LSP / CLI / MCP target (`Interop`):**
-  * Developers authoring Jac applications get normal editor/LSP/terminal/worktree support inside Sharbh, with Jac's CLI discovered externally via `ade doctor`.
+  * Developers authoring Jac applications get normal editor/LSP/terminal/worktree support inside Sharbh, with Jac's CLI discovered externally via `srb doctor`.
   * When Jac apps run agentic tests inside Sharbh, outbound LLM calls route through Sharbh's **host credential-injecting egress proxy** so API keys never enter Jac worker environments and `Airgap-Local` stays enforceable.
-  * **Explicit architecture in Sharbh core:** Sharbh keeps graph/DAG state (`ade-kernel.db`), model transport (`ade-llm-worker`), and authorization (`Cedar` `AgentPolicyGate`) strictly explicit and separated—never burying network LLM invocations behind hidden expression syntax.
+  * **Explicit architecture in Sharbh core:** Sharbh keeps graph/DAG state (`srb-kernel.db`), model transport (`srb-llm`), and authorization (`Cedar` `AgentPolicyGate`) strictly explicit and separated—never burying network LLM invocations behind hidden expression syntax.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds hidden `by llm()` network side effects inside pure business-logic or kernel functions.

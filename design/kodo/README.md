@@ -36,9 +36,9 @@
 * Separates *building* from *critique* and *behavioral testing* via independent Architect and Tester agents that can reject worker diffs before completion.
 
 ### How Sharbh Outperforms or Uses It
-* **Native staged DAG engine inside `ade-kernel`:** Compiles overnight goals directly into Sharbh's **Task DAG IR** backed by single-writer WAL `ade-kernel.db` with transactional `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-lease claiming, and 5 persistent SQLite circuit breakers (token spend, retry caps, doom-loop detection) — eliminating Python and fragile CLI scraping.
-* **Cryptographically separated verifier roles:** Maps Kodo's Architect role to adversarial fresh-context reviewers in `ade-sf-worker` (`ast-grep-core`, `Z3`, `EGM` drift checks) and maps the Tester role to **`ade-oracle`** in an isolated process/mount namespace returning only `VerificationEnvelope` requirement-ID summaries — preventing reward hacking or test tampering.
-* **Deterministic CoW worktrees & Refinery merge queue:** Provisions parallel stages with APFS `clonefile` / Linux `FICLONE` CoW worktrees inside `ade-vcs` and integrates passing branches sequentially through the **Refinery** verify-before-merge queue.
+* **Native staged DAG engine inside `srb-kernel`:** Compiles overnight goals directly into Sharbh's **Task DAG IR** backed by single-writer WAL `srb-kernel.db` with transactional `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-lease claiming, and 5 persistent SQLite circuit breakers (token spend, retry caps, doom-loop detection) — eliminating Python and fragile CLI scraping.
+* **Cryptographically separated verifier roles:** Maps Kodo's Architect role to adversarial fresh-context reviewers in `srb-verify` (`ast-grep-core`, `Z3`, `EGM` drift checks) and maps the Tester role to **`srb-oracle`** in an isolated process/mount namespace returning only `VerificationEnvelope` requirement-ID summaries — preventing reward hacking or test tampering.
+* **Deterministic CoW worktrees & Refinery merge queue:** Provisions parallel stages with APFS `clonefile` / Linux `FICLONE` CoW worktrees inside `srb-vcs` and integrates passing branches sequentially through the **Refinery** verify-before-merge queue.
 * **Optional external CLI interop:** Retains BYO-subscription access to Claude Code, Codex, or Gemini CLI strictly via stdio **ACP** escape hatches rather than mandatory subprocess wrappers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

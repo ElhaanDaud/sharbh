@@ -43,10 +43,10 @@ flowchart LR
 * Demonstrates that explicit verify/fix state transitions catch defects missed by single-pass generation.
 
 ### How Sharbh Outperforms or Uses It
-* **Compiled pure-Rust `team-plan -> team-exec -> team-verify -> team-fix` state machine in `ade-kernel`:**
-  * Removes the Node.js wrapper and Claude Code dependency entirely; works identically with local models (`ade-llm-worker` / `llama-server`), BYO APIs (`genai` / `opencode-ai`), or optional external `ACP` agents.
-  * **Hard retry & cost circuit breakers:** Enforces the 5 SQLite-backed circuit breakers in `ade-kernel.db` (non-rewound by rollback manifests) so `team-fix` loops halt deterministically on repeated fault signatures, budget exhaustion, or stalled progress.
-  * **Process-level verifier isolation:** Executes `team-verify` inside `ade-sf-worker` + `ade-oracle` with read-only mounts and fresh Goldfish context—eliminating executor/verifier collusion.
+* **Compiled pure-Rust `team-plan -> team-exec -> team-verify -> team-fix` state machine in `srb-kernel`:**
+  * Removes the Node.js wrapper and Claude Code dependency entirely; works identically with local models (`srb-llm` / `llama-server`), BYO APIs (`genai` / `opencode-ai`), or optional external `ACP` agents.
+  * **Hard retry & cost circuit breakers:** Enforces the 5 SQLite-backed circuit breakers in `srb-kernel.db` (non-rewound by rollback manifests) so `team-fix` loops halt deterministically on repeated fault signatures, budget exhaustion, or stalled progress.
+  * **Process-level verifier isolation:** Executes `team-verify` inside `srb-verify` + `srb-oracle` with read-only mounts and fresh Goldfish context—eliminating executor/verifier collusion.
   * **Parallel CoW execution:** Runs independent `team-exec` subtasks in isolated `APFS clonefile` / Linux `FICLONE` worktrees joined via Refinery merge checks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

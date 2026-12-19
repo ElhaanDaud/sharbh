@@ -35,12 +35,12 @@ Exo (`exo-explore/exo`) pools multiple machines on a local LAN to run LLMs whose
 * Automatic topology discovery removes manual MPI/NCCL rank configuration for casual home-lab clusters.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Connected strictly over HTTP behind Sharbh's circuit-broken **`LlmTransport`** trait inside `ade-llm-worker`—never embedded or shipped as Sharbh's primary local runtime.
+* **Optional out-of-process `Interop` only:** Connected strictly over HTTP behind Sharbh's circuit-broken **`LlmTransport`** trait inside `srb-llm`—never embedded or shipped as Sharbh's primary local runtime.
 * **Explicit failover tier warning:** Because LAN peer sleep/disconnect drops sharded generation, Sharbh monitors Exo health checks and surfaces an explicit failover tier warning when degrading back to a smaller single-device local model (`llama.cpp` / `mistral.rs`).
 * **Policy & egress gating:** Remote LAN cluster traffic still passes Sharbh's `Cedar` authorization, `AgentPolicyGate`, and egress allowlist so private repo context only leaves the local machine to explicitly trusted peer endpoints.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding a multi-language Python + Swift + Svelte + MLX control plane inside `ade-daemon`.
+* Embedding a multi-language Python + Swift + Svelte + MLX control plane inside `srbd`.
 * Assuming distributed LAN inference stays available offline when traveling on a single laptop.
 * Touching legacy **`GPL-3.0`** sibling repositories (`ex-exo`).
 

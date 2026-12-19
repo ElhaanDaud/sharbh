@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `ade-collab-worker`, `ade-voice-worker`, `ade-vcs`, `ade-index-worker`
+* **Owners:** `srb-collab`, `srb-voice`, `srb-vcs`, `srb-index`
 * **ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)
 * **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Radicle](../design/radicle/README.md) | [rqbit / mtorrent](../design/rqbit-mtorrent/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [Iconography](../design/ICONOGRAPHY.md)
 
@@ -19,8 +19,8 @@ flowchart TD
     UI["All 5 Interfaces (CLI, GUI, Web, Mobile, Tablet)"] --> CRDT["loro CRDT Store (Eg-walker algorithm)"]
     CRDT --> GitRefs["Git 3.0 Refs (docs, issues, boards, reviews)"]
     CRDT --> Iroh["iroh QUIC E2EE P2P Mesh + Offline Mailboxes"]
-    GitRefs --> Index["ade-index.db (FTS5 Tables, Views, Backlinks)"]
-    GitRefs --> Ptr["Tiny BEP 52 .torrent Pointers in .ade/blobs/"]
+    GitRefs --> Index["srb-index.db (FTS5 Tables, Views, Backlinks)"]
+    GitRefs --> Ptr["Tiny BEP 52 .torrent Pointers in .srb/blobs/"]
     Ptr --> Swarm["BlobSwarm (librqbit / mtorrent, BEP 27 private=1)"]
     Iroh --> Av["Built-in Text, Audio, and Video (webrtc-rs / LiveKit)"]
 ```
@@ -31,11 +31,11 @@ flowchart TD
 
 | Replaced SaaS | Sharbh Native Replacement | Storage and Transport | Key Capability |
 | :--- | :--- | :--- | :--- |
-| **Notion / Confluence** | `ade-docs` (`refs/sharbh/docs/*`) | Git Markdown + YAML frontmatter + `loro` CRDT | Live co-editing, relational tables, backlinks, FTS5 search, `SSHSIG` signatures. |
-| **Linear / Jira** | `ade-issues` (`refs/sharbh/issues/*`, `boards/*`) | Append-only CRDT DAG refs (clean-room `radicle-cob` / `git-bug`) | Issues, epics, sprints, Kanban boards, direct `ChangeId` and Task DAG links. |
-| **GitHub PR Review** | `ade-reviews` (`refs/sharbh/reviews/*`) | Rebase-stable `ChangeId` review threads (`git-appraise` pattern) | Inline diff comments, `SSHSIG` approvals, EGM and `VerificationEnvelope` badges. |
-| **Slack / Discord / Zoom** | `ade-collab-worker` rooms | `iroh` QUIC P2P + `webrtc-rs` (opt `livekit-webrtc`) | Threaded chat, offline mailboxes, screen share, audio and video rooms. |
-| **Git LFS / S3 / Drive** | `BlobSwarm` (`.ade/blobs/*.torrent`) | BitTorrent v2 (`BEP 52`) via `librqbit` or `mtorrent` (`Apache-2.0`) | `<2 KB` Git pointers swarm models, datasets, videos, and build caches P2P. |
+| **Notion / Confluence** | `srb-docs` (`refs/sharbh/docs/*`) | Git Markdown + YAML frontmatter + `loro` CRDT | Live co-editing, relational tables, backlinks, FTS5 search, `SSHSIG` signatures. |
+| **Linear / Jira** | `srb-issues` (`refs/sharbh/issues/*`, `boards/*`) | Append-only CRDT DAG refs (clean-room `radicle-cob` / `git-bug`) | Issues, epics, sprints, Kanban boards, direct `ChangeId` and Task DAG links. |
+| **GitHub PR Review** | `srb-reviews` (`refs/sharbh/reviews/*`) | Rebase-stable `ChangeId` review threads (`git-appraise` pattern) | Inline diff comments, `SSHSIG` approvals, EGM and `VerificationEnvelope` badges. |
+| **Slack / Discord / Zoom** | `srb-collab` rooms | `iroh` QUIC P2P + `webrtc-rs` (opt `livekit-webrtc`) | Threaded chat, offline mailboxes, screen share, audio and video rooms. |
+| **Git LFS / S3 / Drive** | `BlobSwarm` (`.srb/blobs/*.torrent`) | BitTorrent v2 (`BEP 52`) via `librqbit` or `mtorrent` (`Apache-2.0`) | `<2 KB` Git pointers swarm models, datasets, videos, and build caches P2P. |
 
 ---
 
@@ -49,7 +49,7 @@ flowchart TD
 
 ---
 
-## 4. Local Voice Dictation (`ade-voice-worker`)
+## 4. Local Voice Dictation (`srb-voice`)
 
 * **Split-footprint wake model:** Keep CPU `Silero VAD` resident at `10–15 MB` RSS. Wake local `Parakeet INT8` (`1.5–2 GB` active lease) strictly on speech onset.
 * **VRAM lease coordination:** Acquire codec and memory slots through the Host Resource Lease Broker before loading `Parakeet INT8`. Yield gracefully on pressure via a 5 s soft unload ack.
@@ -71,4 +71,4 @@ flowchart TD
 
 * Run `turmoil` partition tests proving deterministic `loro` convergence across offline edits to docs, issues, and boards.
 * Confirm `BlobSwarm` rejects any private manifest missing `private=1` and emits zero public DHT packets under `Airgap-Local`.
-* Verify `ade-voice-worker` stays under `15 MB` RSS while idle on VAD and blocks unconfirmed `Non-Reversible` actions.
+* Verify `srb-voice` stays under `15 MB` RSS while idle on VAD and blocks unconfirmed `Non-Reversible` actions.

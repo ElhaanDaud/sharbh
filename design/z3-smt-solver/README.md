@@ -43,14 +43,14 @@ Feature flags determine how `z3-sys` locates or builds `libz3`:
 * Directly powers static **`Cedar` policy verification** and automated reasoning without cloud services.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Optional feature-gated crate isolated inside Sharbh's policy-analysis and `ade-sf-worker` crates—never mandatory in `ade-daemon`'s minimal runtime path so default idle RSS stays `<50 MB`.
+* **Reused directly as a `Foundation`:** Optional feature-gated crate isolated inside Sharbh's policy-analysis and `srb-verify` crates—never mandatory in `srbd`'s minimal runtime path so default idle RSS stays `<50 MB`.
 * **Strict offline build policy:** Defaults to system `libz3` (via package manager / pre-installed SDK); allows opt-in **`vendored`** (never deprecated `bundled`) for self-contained offline builds; **forbids `gh-release`** in offline/reproducible CI build profiles.
 * **Bounded timeout discipline:** Every solver invocation sets deterministic resource limits (`rlimit` / timeout) and treats `unknown` as **fail-closed** for security-critical `Cedar` policy checks rather than silently allowing unverified grants.
 * **Single pin across workspace:** Checked via CI `cargo tree` and Section 17.2 non-Cargo SBOM gates so conflicting `libz3` versions never collide in one binary.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Using deprecated `bundled` feature aliases or enabling `gh-release` downloads inside air-gapped or reproducible release builds.
-* Linking multi-megabyte C++ `libz3` unconditionally into the always-running `ade-daemon` process.
+* Linking multi-megabyte C++ `libz3` unconditionally into the always-running `srbd` process.
 * Treating Z3 `unknown`/timeout results as implicit pass states on security policies.
 
 ---

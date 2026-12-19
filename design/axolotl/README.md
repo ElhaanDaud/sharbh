@@ -37,7 +37,7 @@ Axolotl (`axolotl-ai-cloud/axolotl`) is an **Apache-2.0** declarative post-train
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Invoked strictly as an offline external Linux GPU worker consuming Sharbh-generated YAML configs and secret-scrubbed JSONL trace datasets—zero Python training dependencies inside Sharbh's Rust core.
 * **Reproducible trace-to-config pipeline:** Sharbh exports accepted diffs, compiler/test outcomes (`VerificationEnvelope` pass/fail signals for DPO/GRPO rewards), and pinned base-model hashes into declarative YAML manifests tracked alongside evaluation baselines.
-* **Local GPU lease & remote offload:** Coordinates either with `ade-kernel`'s Resource Lease Broker on local Linux GPU machines or hands jobs off through `ade-cluster-bridge` to user-owned GPU hosts—never touching third-party cloud training APIs unless explicitly opted in.
+* **Local GPU lease & remote offload:** Coordinates either with `srb-kernel`'s Resource Lease Broker on local Linux GPU machines or hands jobs off through `srb-cluster` to user-owned GPU hosts—never touching third-party cloud training APIs unless explicitly opted in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Embedding PyTorch/DeepSpeed/FlashAttention wheels inside Sharbh's desktop/daemon installer.

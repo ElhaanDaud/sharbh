@@ -17,7 +17,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Community-maintained & mixed optional license hazard:** Not an official Google repo; optional codecs such as `adk-vision-sam-codec` carry non-permissive **SAM License** terms requiring strict exclusion under `cargo-deny`.
-* **Duplicates Sharbh kernel:** Imposes its own session/state/workflow abstractions overlapping `ade-kernel`.
+* **Duplicates Sharbh kernel:** Imposes its own session/state/workflow abstractions overlapping `srb-kernel`.
 
 ---
 
@@ -27,7 +27,7 @@
 * Clean Rust examples of separating deterministic workflow nodes from LLM-driven subagent nodes.
 
 ### How Sharbh Outperforms or Uses It
-* **Native typed Task DAG IR inside `ade-kernel` (`Supersede`):** Implements sequential/parallel/loop/wave orchestration directly over transactional SQLite checkpoints, CoW worktrees, and `Cedar` policies—zero external workspace pull and zero SAM License exposure.
+* **Native typed Task DAG IR inside `srb-kernel` (`Supersede`):** Implements sequential/parallel/loop/wave orchestration directly over transactional SQLite checkpoints, CoW worktrees, and `Cedar` policies—zero external workspace pull and zero SAM License exposure.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never enables or depends on non-permissive `SAM License` optional crates.

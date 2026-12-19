@@ -34,7 +34,7 @@ Portkey Gateway is a compact `MIT`-licensed OpenAI-compatible HTTP proxy emphasi
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Users operating an existing Portkey Gateway deployment can target it as a standard OpenAI-compatible HTTP endpoint configured in Sharbh's user-global trust root, gated behind `AgentPolicyGate`, `Cedar` policies, and the host egress proxy.
-* **Native Rust routing inside `ade-llm-worker`:** For local and direct-API workflows, Sharbh implements retries, backoff, weighted fallbacks, circuit breaking, and 5 SQLite cost circuit breakers directly in Rust inside `ade-llm-worker` (candidate `LlmTransport` backends: `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`), eliminating the JS runtime hop entirely.
+* **Native Rust routing inside `srb-llm`:** For local and direct-API workflows, Sharbh implements retries, backoff, weighted fallbacks, circuit breaking, and 5 SQLite cost circuit breakers directly in Rust inside `srb-llm` (candidate `LlmTransport` backends: `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`), eliminating the JS runtime hop entirely.
 * **Single budget authority:** When targeting an external gateway, Sharbh disables conflicting client-side retry amplification so timeout and cost accounting remain deterministic.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -38,10 +38,10 @@
 * Exposes clean CLI automation primitives (`run`, `wait`, `capture`) suited for script-driven agent workflows.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust `ade-pty-shim` daemon:** Sharbh replaces Rex's Go server with a crash-isolated pure-Rust `ade-pty-shim` (`<15 MB` base RSS, `<50 ms` startup, never evicted while live PTYs exist). It maintains live sessions across `ade-daemon` and `ade-ui` restarts via framed Unix-domain-socket IPC supporting N-1 `proto_minor` skew and `prepareHandover` state transfer.
+* **Pure-Rust `srb-pty` daemon:** Sharbh replaces Rex's Go server with a crash-isolated pure-Rust `srb-pty` (`<15 MB` base RSS, `<50 ms` startup, never evicted while live PTYs exist). It maintains live sessions across `srbd` and `srb-ui` restarts via framed Unix-domain-socket IPC supporting N-1 `proto_minor` skew and `prepareHandover` state transfer.
 * **First-class OSC 133 / 7501 / 7577 support:** Sharbh implements clean-room parsers for public OSC 133 (prompt/output boundaries), OSC 7501 (`idle`, `working`, `blocked`, `done`, `error`, `clear` + `progress` and `kind`), and token-authenticated OSC 7577 resume records. `OSC 7501` feeds both the pinned attention-badge status bar and coalesced 10–15 Hz `AccessKit` accessibility tree updates.
 * **Authenticated remote and local transport:** Local IPC enforces OS peer credentials (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` + `LOCAL_PEERPID` on macOS) plus per-launch capability tokens across separate `client`, `worker`, and `admin` sockets; remote handoff rides over `rustls` / `iroh` QUIC P2P rather than a closed wire protocol.
-* **Integrated agentic runtime:** Instead of external Lua scripts polling `rex wait`/`capture`, `ade-agent-worker` consumes structured lifecycle events straight from `ade-kernel` while enforcing `Cedar` policies, OS egress tiers, and `HolisticCheckpoint` snapshots.
+* **Integrated agentic runtime:** Instead of external Lua scripts polling `rex wait`/`capture`, `srb-agent` consumes structured lifecycle events straight from `srb-kernel` while enforcing `Cedar` policies, OS egress tiers, and `HolisticCheckpoint` snapshots.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary, closed-source daemon/client licensing and undisclosed wire protocol specs that prevent auditing or core embedding.

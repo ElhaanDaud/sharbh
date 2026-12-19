@@ -36,10 +36,10 @@
 * Abstracts multi-provider model switching behind a single OpenAI/Anthropic-compatible catalog and quota HUD.
 
 ### How Sharbh Outperforms or Uses It
-* **Local-first unified worktree ADE in pure Rust:** Delivers the combined editor (`ropey` + Tree-sitter in-process), terminal mux (`ade-pty-shim`), parallel CoW worktrees (`ade-vcs`), and live diff/Refinery views inside one native binary pair (`ade-daemon <50 MB` idle RSS) with zero forked desktop shell overhead.
-* **Direct local and BYOK routing with zero commercial gateway lock-in:** Runs local weights inside lazily spawned `ade-llm-worker` (`mistral.rs` / `Candle` / `llama-server` / `mlx-lm`) and routes optional remote providers through a host credential-injecting egress proxy pinned to explicit `(scheme, host, path_prefix)` allowlists — supporting `Airgap-Local` operation offline.
-* **Built-in quota and spend circuit breakers:** Tracks token budgets, rolling spend windows, and provider health inside `ade-daemon`'s 5 persistent SQLite circuit breakers and `ade diag top` rather than remote subscription windows.
-* **Fail-closed orchestration:** Adds Task DAG IR scheduling, single-lease claiming (`UNIQUE WHERE released_at IS NULL`), `ade-oracle` blind holdouts, and `Cedar` policy enforcement across every worktree agent.
+* **Local-first unified worktree ADE in pure Rust:** Delivers the combined editor (`ropey` + Tree-sitter in-process), terminal mux (`srb-pty`), parallel CoW worktrees (`srb-vcs`), and live diff/Refinery views inside one native binary pair (`srbd <50 MB` idle RSS) with zero forked desktop shell overhead.
+* **Direct local and BYOK routing with zero commercial gateway lock-in:** Runs local weights inside lazily spawned `srb-llm` (`mistral.rs` / `Candle` / `llama-server` / `mlx-lm`) and routes optional remote providers through a host credential-injecting egress proxy pinned to explicit `(scheme, host, path_prefix)` allowlists — supporting `Airgap-Local` operation offline.
+* **Built-in quota and spend circuit breakers:** Tracks token budgets, rolling spend windows, and provider health inside `srbd`'s 5 persistent SQLite circuit breakers and `srb diag top` rather than remote subscription windows.
+* **Fail-closed orchestration:** Adds Task DAG IR scheduling, single-lease claiming (`UNIQUE WHERE released_at IS NULL`), `srb-oracle` blind holdouts, and `Cedar` policy enforcement across every worktree agent.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Mandatory commercial API gateway (`api.openkodo.dev`) and proprietary `ok_live_...` key management inside a supposedly open ADE.

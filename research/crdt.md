@@ -1,6 +1,6 @@
 # CRDTs and Local-First Collaboration
 
-* **Sharbh Components:** `ade-collab-worker, iroh, DeltaDB`
+* **Sharbh Components:** `srb-collab, iroh, DeltaDB`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 

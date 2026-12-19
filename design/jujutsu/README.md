@@ -37,12 +37,12 @@ Jujutsu (`jj`) is a Git-compatible distributed version control system written in
 * Provides native stacked changes (`ChangeId`) and atomic undo via the operation log without proprietary cloud SaaS lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **Stable CLI boundary inside `ade-vcs`:** Treats the out-of-process `jj` CLI as the stable interop contract (discoverable via `ade doctor`), optionally isolating `jj-lib` behind an internal trait pinned to exact `=0.48.x` only if profiling proves CLI invocation latency is a bottleneck.
+* **Stable CLI boundary inside `srb-vcs`:** Treats the out-of-process `jj` CLI as the stable interop contract (discoverable via `srb doctor`), optionally isolating `jj-lib` behind an internal trait pinned to exact `=0.48.x` only if profiling proves CLI invocation latency is a bottleneck.
 * **Anchor for provenance & stacked Refinery queues:** Uses `jj`'s `ChangeId` concept (plus patch/AST hash fallback for pure-Git repos) to anchor `DeltaDB`-style edit-to-thread provenance, virtual branch lanes (clean-room alternative to `GitButler`), and stacked review queues (clean-room alternative to `Graphite`).
 * **Conflict-tolerant multi-agent merges:** Allows background verification workers and repair agents to inspect committed conflicts structurally rather than stalling on interactive shell prompts or corrupted index files.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No unpinned `jj-lib` churn in `ade-daemon`:** Isolates `jj` behind `ade-vcs` trait boundaries so pre-1.0 breaking changes never cascade across Sharbh's kernel or UI.
+* **No unpinned `jj-lib` churn in `srbd`:** Isolates `jj` behind `srb-vcs` trait boundaries so pre-1.0 breaking changes never cascade across Sharbh's kernel or UI.
 * **No mandatory `jj` installation for solo Git users:** Works cleanly on plain Git 2.x/3.0 repos when `jj` is absent, exposing `jj`-backed capabilities automatically when present or initialized in colocated mode.
 
 ---

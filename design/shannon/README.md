@@ -31,12 +31,12 @@ Shannon runs a white-box multi-agent web/API penetration-testing pipeline coveri
 * Focused white-box web/API multi-stage pentest workflow emitting standard SARIF 2.1.0 artifacts compatible with ADE triage views.
 
 ### How Sharbh Outperforms or Uses It
-* **Strict external subprocess `Interop` only:** Runs exclusively as a user-installed external CLI inside an isolated Tier 1/2 `ade-sandbox` with allowlisted loopback target egress; Sharbh consumes only the emitted **SARIF 2.1.0** file. Zero `AGPL-3.0` code or binaries bundled.
-* **Native clean-room verification:** General repo review, Tier 0 checks (`ast-grep-core`), and PoC-gated verification run purely inside MIT/Apache-2.0 `ade-sf-worker` + `ade-oracle`.
+* **Strict external subprocess `Interop` only:** Runs exclusively as a user-installed external CLI inside an isolated Tier 1/2 `srb-sandbox` with allowlisted loopback target egress; Sharbh consumes only the emitted **SARIF 2.1.0** file. Zero `AGPL-3.0` code or binaries bundled.
+* **Native clean-room verification:** General repo review, Tier 0 checks (`ast-grep-core`), and PoC-gated verification run purely inside MIT/Apache-2.0 `srb-verify` + `srb-oracle`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero `AGPL-3.0` source, prompt, or binary contamination inside Sharbh's `MIT OR Apache-2.0` workspace.
-* Never permits active web/API pentest traffic outside explicit `ade-sandbox` egress allowlists.
+* Never permits active web/API pentest traffic outside explicit `srb-sandbox` egress allowlists.
 
 ---
 

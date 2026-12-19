@@ -34,7 +34,7 @@ WrenAI builds a semantic layer and Text-to-SQL engine over heterogeneous analyti
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Data-engineering teams already using WrenAI connect to its MCP server out-of-process behind `AgentPolicyGate`, `Cedar` authorization, and the host egress proxy.
 * **Strict license quarantine:** Sharbh treats per-package manifests as authoritative and explicitly excludes any `AGPL-3.0` paths or `LICENSE-AGPL-3.0` modules from Cargo graphs and release artifacts. Any future clean-room evaluation of `wren-core` remains strictly scoped to verified `Apache-2.0` Rust crates.
-* **Zero Python/Next.js tax locally:** Local analytical queries inside Sharbh run directly over `duckdb` inside `ade-index-worker` without deploying FastAPI, Hamilton, LanceDB, or Next.js UI containers.
+* **Zero Python/Next.js tax locally:** Local analytical queries inside Sharbh run directly over `duckdb` inside `srb-index` without deploying FastAPI, Hamilton, LanceDB, or Next.js UI containers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bundles the full Rust + Python + Next.js + LanceDB WrenAI stack inside Sharbh.

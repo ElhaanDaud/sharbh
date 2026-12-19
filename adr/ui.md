@@ -2,7 +2,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-19
-* **Scope:** Desktop client and `AccessKit` wiring (`ade-ui`)
+* **Scope:** Desktop client and `AccessKit` wiring (`srb-ui`)
 
 ## Context
 
@@ -14,7 +14,7 @@ Four permissive Rust frameworks compete for this role: `gpui`, `rune`, `iced`, a
 
 Sharbh adopts **`gpui`** (`Apache-2.0`, `0.2.x–0.3.x`) for the native GPU desktop client. Sharbh keeps `Ratatui` (`MIT`) as the SSH and CLI baseline client.
 
-Sharbh isolates UI code from `ade-daemon` behind the framed Unix-socket RPC protocol. Sharbh pairs `gpui` with `AccessKit 0.25.x` (`macos 0.27`, `unix 0.24`) throttled to `10–15 Hz`. Linux software fallback uses Vulkan `lavapipe`.
+Sharbh isolates UI code from `srbd` behind the framed Unix-socket RPC protocol. Sharbh pairs `gpui` with `AccessKit 0.25.x` (`macos 0.27`, `unix 0.24`) throttled to `10–15 Hz`. Linux software fallback uses Vulkan `lavapipe`.
 
 Sharbh applies retained-mode region caching and automated render-count assertions on every major pane.
 
@@ -25,17 +25,17 @@ Sharbh applies retained-mode region caching and automated render-count assertion
 * `gpui` uses `Apache-2.0` and ships semver releases on `crates.io`.
 * Local evidence from `RSCode` proves Electron-free `gpui` speed on M1 Max (`234 MiB` vs `741 MiB` footprint).
 * Short iterative Rust builds avoid `rune`'s 25–60 minute fat-LTO release cost.
-* Unix-socket isolation lets Sharbh swap the UI crate without changes to `ade-daemon` or workers.
+* Unix-socket isolation lets Sharbh swap the UI crate without changes to `srbd` or workers.
 
 ### Trade-offs and Mitigations
 
-* `gpui` omits built-in table, editor, and accessibility widgets. Sharbh builds `ade-editor-core` (`ropey` + `Tree-sitter`) and `AccessKit` adapters explicitly.
+* `gpui` omits built-in table, editor, and accessibility widgets. Sharbh builds `srb-editor` (`ropey` + `Tree-sitter`) and `AccessKit` adapters explicitly.
 * `gpui` pulls `parley`, `swash`, `naga`, `objc2`, and `xkbcommon`. CI tracks binary size and cold-start latency through `ADEMark`.
 * Vulkan `lavapipe` raises frame latency on GPU-less virtual machines. Sharbh directs SSH and headless users to the `Ratatui` TUI baseline.
 
 ## First-Party Library and Fork Path
 
-If `gpui` blocks editor widgets, accessibility, or software rendering, Sharbh may fork `Apache-2.0` `gpui` with attribution. Sharbh may also build a new first-party `ade-ui-kit` or `sharbh-gpu` crate from permissive designs in `gpui`, `rune` (`MIT`), `rscode` `PartView` (`Apache-2.0`), `taffy` (`MIT`), and `parley`.
+If `gpui` blocks editor widgets, accessibility, or software rendering, Sharbh may fork `Apache-2.0` `gpui` with attribution. Sharbh may also build a new first-party `srb-ui-kit` or `sharbh-gpu` crate from permissive designs in `gpui`, `rune` (`MIT`), `rscode` `PartView` (`Apache-2.0`), `taffy` (`MIT`), and `parley`.
 
 ## Future Enhancements
 

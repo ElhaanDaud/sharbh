@@ -36,14 +36,14 @@
 * Ships ready-to-generate shell integration scripts across five major shells using the permissive Apache-2.0 license.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust semantic block engine:** Sharbh implements `OSC 133` (`A`/`B`/`C`/`D`) block tracking, collapsible output regions, `auto_collapse_on_new_command`, gutter exit-code indicators, and `[m`/`]m` jump navigation inside `ade-pty-shim` + `ade-ui` (indexed by a prefix-sum/B-tree height map) with zero C++ or Qt dependencies.
+* **Pure-Rust semantic block engine:** Sharbh implements `OSC 133` (`A`/`B`/`C`/`D`) block tracking, collapsible output regions, `auto_collapse_on_new_command`, gutter exit-code indicators, and `[m`/`]m` jump navigation inside `srb-pty` + `srb-ui` (indexed by a prefix-sum/B-tree height map) with zero C++ or Qt dependencies.
 * **Combined with OSC 7501 & 7577:** Beyond static command exit codes (`OSC 133;D`), Sharbh correlates each block with live `OSC 7501` agent progress/blocked states and token-authenticated `OSC 7577` resume metadata — feeding coalesced 10–15 Hz accessibility updates through `AccessKit`.
-* **Graceful degradation & built-in capture:** When connecting to remote shells without `OSC 133` hooks, Sharbh's pipe/command execution helpers still record exact exit codes and bounded stdout/stderr offsets in `ade-kernel.db` so agent verification traces remain structured.
+* **Graceful degradation & built-in capture:** When connecting to remote shells without `OSC 133` hooks, Sharbh's pipe/command execution helpers still record exact exit codes and bounded stdout/stderr offsets in `srb-kernel.db` so agent verification traces remain structured.
 * **Unified ADE surface:** Folded command blocks sit directly beside live `git`/`jj` diffs, `ast-grep-core` diagnostics, and `VerificationEnvelope` gates inside one `<50 MB` idle daemon + `<15 MB` PTY shim architecture.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * C++ / Qt / OpenGL runtime and packaging overhead inside a Rust workspace.
-* Fragile coupling between UI folding state and a single desktop window process (Sharbh stores block markers and offsets authoritatively in `ade-pty-shim` so folds survive UI reconnects).
+* Fragile coupling between UI folding state and a single desktop window process (Sharbh stores block markers and offsets authoritatively in `srb-pty` so folds survive UI reconnects).
 * Lack of agent lifecycle telemetry (`OSC 7501`), policy gating, and OS sandboxing.
 * Clean-room boundary: zero Contour C++/Qt code copied; public `OSC 133` semantics and UX patterns are reimplemented cleanly in pure Rust.
 

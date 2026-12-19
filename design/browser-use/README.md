@@ -26,7 +26,7 @@ Browser-Use merges DOM/accessibility-tree extraction with **visual element bound
 * MIT-licensed visual + DOM hybrid loop effective for exploratory web QA when pure accessibility snapshots are insufficient.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external MCP/sidecar QA runner (`Interop`):** Invoked out-of-process with ephemeral profiles behind `ade-mcp-port` and Resource Lease Broker limits; default deterministic web checks stay on `Playwright MCP`.
+* **Optional external MCP/sidecar QA runner (`Interop`):** Invoked out-of-process with ephemeral profiles behind `srb-mcp` and Resource Lease Broker limits; default deterministic web checks stay on `Playwright MCP`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds Python or headless Chromium inside Sharbh's Rust workspace.

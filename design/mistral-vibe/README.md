@@ -28,8 +28,8 @@
 * Apache-2.0 reference implementation of a `Ratatui` + `Crossterm` thin-client TUI speaking newline-delimited JSON-RPC 2.0 over stdio, paired with native ACP and TOML-defined read-only `explore` subagents.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process through `vibe/acp/entrypoint.py` behind `ade-sandbox` and `AgentPolicyGate`, keeping Python outside Sharbh's core binary.
-* **Pure-Rust frontend *and* backend:** Sharbh matches `vibe-rs`'s `Ratatui` SSH/CLI baseline *and* keeps the agent loop, `ade-daemon`, and `ade-pty-shim` in pure Rust with verified `Landlock`/`seccompiler`/microVM sandboxing.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process through `vibe/acp/entrypoint.py` behind `srb-sandbox` and `AgentPolicyGate`, keeping Python outside Sharbh's core binary.
+* **Pure-Rust frontend *and* backend:** Sharbh matches `vibe-rs`'s `Ratatui` SSH/CLI baseline *and* keeps the agent loop, `srbd`, and `srb-pty` in pure Rust with verified `Landlock`/`seccompiler`/microVM sandboxing.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Python orchestration runtime required behind a Rust terminal frontend.

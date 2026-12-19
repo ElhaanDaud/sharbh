@@ -34,7 +34,7 @@
 * Supports both offline local-disk caching and shared remote caches (S3/GCS/Azure/Redis) without dragging in Java, Python, or Node.js runtimes.
 
 ### How Sharbh Outperforms or Uses It
-* **Default external `Interop` `RUSTC_WRAPPER`:** Sharbh invokes `sccache` out-of-process as the default compiler cache wrapper inside `ade-sf-worker` and Refinery lanes — keeping the cache daemon outside `ade-daemon` while reaping full multi-worktree speedup.
+* **Default external `Interop` `RUSTC_WRAPPER`:** Sharbh invokes `sccache` out-of-process as the default compiler cache wrapper inside `srb-verify` and Refinery lanes — keeping the cache daemon outside `srbd` while reaping full multi-worktree speedup.
 * **Automatic `CARGO_INCREMENTAL=0` & `SCCACHE_BASEDIRS` injection:** Worker spawn templates enforce `CARGO_INCREMENTAL=0` (configurable to `SCCACHE_ALLOW_INCREMENTAL=cache` where verified) and inject normalized `SCCACHE_BASEDIRS` rooted at the workspace parent so parallel CoW worktrees hit the shared cache on the first run without manual user setup.
 * **Credential-isolated remote caches:** Remote cache backends (S3/GCS/Azure/Redis) are proxied or credential-scoped through the host layer so disposable agent sandboxes never hold raw bucket write keys (preventing cache-poisoning attacks across untrusted workers).
 * **Graceful fallback offline:** When `sccache` is absent or remote backends are unreachable, builds fall back cleanly to local `cargo` compilation with zero breakage to solo workflows.
@@ -42,7 +42,7 @@
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Silently leaving Cargo's default `CARGO_INCREMENTAL=1` active alongside `RUSTC_WRAPPER=sccache`.
 * Giving untrusted sandboxed workers unauthenticated write access to shared remote build caches.
-* Re-implementing a custom C/C++/Rust compiler wrapper inside `ade-daemon` when an `Apache-2.0` Rust binary already solves the boundary cleanly.
+* Re-implementing a custom C/C++/Rust compiler wrapper inside `srbd` when an `Apache-2.0` Rust binary already solves the boundary cleanly.
 
 ---
 

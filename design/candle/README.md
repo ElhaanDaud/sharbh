@@ -33,14 +33,14 @@ Candle is a minimalist Rust ML tensor framework focused on compact, dependency-l
 * Ideal footprint for **non-chat auxiliary models**—dense embeddings, cross-encoder rerankers, secret/PII classifiers, and small local routing heads—inside a pure-Rust binary.
 
 ### How Sharbh Outperforms or Uses It
-* **Linked exclusively inside `ade-index-worker` and/or `ade-llm-worker` (`Foundation`):**
+* **Linked exclusively inside `srb-index` and/or `srb-llm` (`Foundation`):**
   * Powers offline embeddings, rerankers, and lightweight classifiers alongside `fastembed-rs` / `ort` without pulling Python or PyTorch.
-  * Isolated away from `ade-daemon` (`<50 MB` idle RSS) and `ade-pty-shim` so worker crashes or OOMs trigger clean respawn without dropping sessions.
+  * Isolated away from `srbd` (`<50 MB` idle RSS) and `srb-pty` so worker crashes or OOMs trigger clean respawn without dropping sessions.
   * Coordinated under Sharbh's **Resource Lease Broker**, releasing RAM/VRAM promptly when background indexing finishes so interactive chat or local builds reclaim memory.
 * **Task-fit split:** Reserves Candle for small encoders/classifiers/rerankers while routing large generative decoding to `mistral.rs` or auto-discovered `llama-server` / `mlx-lm`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never links Candle tensor crates or GPU backends into `ade-daemon` or `ade-editor-core`.
+* Never links Candle tensor crates or GPU backends into `srbd` or `srb-editor`.
 * Never reimplements full PagedAttention chat serving over raw Candle tensors when `mistral.rs` and `llama-server` already exist.
 * Never bundles third-party model weights with unverified licenses inside release archives.
 

@@ -21,7 +21,7 @@ These two `Apache-2.0` Neovim plugins pioneered lightweight terminal-native AI e
 
 * **Bound to Neovim's buffer/split model:** Cannot provide GPU-rendered worktree DAGs, embedded audio/video collab rooms, Refinery queues, or live visual DOM previews.
 * **Mixed-language packaging:** `avante.nvim` combines Lua, Rust, and Python helper builds, increasing local install fragility.
-* **Missing kernel isolation:** Runs inside the editor's host user context without `ade-sandbox` OS confinement, `Cedar` policy authorization, or non-rewindable audit ledgers.
+* **Missing kernel isolation:** Runs inside the editor's host user context without `srb-sandbox` OS confinement, `Cedar` policy authorization, or non-rewindable audit ledgers.
 
 ---
 
@@ -33,9 +33,9 @@ These two `Apache-2.0` Neovim plugins pioneered lightweight terminal-native AI e
 * Lightweight terminal-first ergonomics avoid Electron/Chromium memory overhead.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust hunk-level diff UX:** `ade-editor-core` and `ade-ui` (GPU desktop + Ratatui TUI baseline) deliver hunk-level selective apply/reject, `@`/`#` symbol mentions backed by `ade-index-worker` (SCIP/LSP/FTS5), and `AGENTS.md` rules with zero Lua or Python glue.
-* **Clean-room ACP/MCP ports:** Sharbh exposes `rmcp` MCP hosting inside `ade-agent-worker` and optional BYO-subscription `ACP` bridges strictly as out-of-process escape hatches—keeping all first-party editing and agent loops in pure Rust.
-* **Hardened execution & undo:** Diff acceptance connects directly to `ade-vcs` (`ChangeId` provenance, `.ade/taste.md` learning from accepted/rejected hunks) and `HolisticCheckpoint` rollback behind `ade-sandbox`.
+* **Native Rust hunk-level diff UX:** `srb-editor` and `srb-ui` (GPU desktop + Ratatui TUI baseline) deliver hunk-level selective apply/reject, `@`/`#` symbol mentions backed by `srb-index` (SCIP/LSP/FTS5), and `AGENTS.md` rules with zero Lua or Python glue.
+* **Clean-room ACP/MCP ports:** Sharbh exposes `rmcp` MCP hosting inside `srb-agent` and optional BYO-subscription `ACP` bridges strictly as out-of-process escape hatches—keeping all first-party editing and agent loops in pure Rust.
+* **Hardened execution & undo:** Diff acceptance connects directly to `srb-vcs` (`ChangeId` provenance, `.srb/taste.md` learning from accepted/rejected hunks) and `HolisticCheckpoint` rollback behind `srb-sandbox`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Coupling agent workflows to Neovim-only Lua APIs and split-buffer UI limits.

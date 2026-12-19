@@ -29,7 +29,7 @@ Both sample harnesses expose screenshot-to-mouse/keyboard tool loops tuned speci
 ### How Sharbh Outperforms or Uses It
 * **Clean-room provider-agnostic `Supersede`:**
   * Uses **local `AccessKit` / OS accessibility-tree diffs** first for fast, low-token deterministic GUI interaction inside Sharbh and native desktop targets.
-  * Falls back to screenshot grounding via provider-agnostic MCP tools and optional local **`UI-TARS` (Apache-2.0)** VLMs inside **Tier 1/2 `ade-sandbox`** VMs—zero proprietary API lock-in and zero unguarded host mouse/keyboard injection.
+  * Falls back to screenshot grounding via provider-agnostic MCP tools and optional local **`UI-TARS` (Apache-2.0)** VLMs inside **Tier 1/2 `srb-sandbox`** VMs—zero proprietary API lock-in and zero unguarded host mouse/keyboard injection.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never binds desktop automation to one vendor's proprietary screenshot-action API.

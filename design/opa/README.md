@@ -23,7 +23,7 @@ Open Policy Agent (**OPA**) is a CNCF Graduated (`Apache-2.0`) general-purpose p
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Separate **Go** daemon/CLI evaluating Rego (or compiled Wasm policy targets), strictly external to `ade-daemon` (`<50 MB` idle RSS).
+* **Stack & runtime profile:** Separate **Go** daemon/CLI evaluating Rego (or compiled Wasm policy targets), strictly external to `srbd` (`<50 MB` idle RSS).
 * **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Graduated).
 * **Policy drift hazard:** Running uncoordinated Cedar rules locally and Rego rules remotely creates "allowed on laptop, denied in CI" surprises or accidental privilege loopholes unless monotonic deny-wins holds everywhere.
 * **Rego complexity vs Z3 analyzability:** Unlike Cedar's constrained analyzable slice, arbitrary Rego programs are harder to formally verify with SMT/Z3 solvers.
@@ -38,7 +38,7 @@ Open Policy Agent (**OPA**) is a CNCF Graduated (`Apache-2.0`) general-purpose p
 * Signed bundle distribution integrates with existing platform-engineering governance workflows.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust `cedar-policy` primary, optional `OPA` overlay:** Solo developers and teams without Rego suites run 100% locally in pure Rust via `cedar-policy` inside `ade-daemon` (Z3-checked, zero Go daemon, microsecond eval).
+* **Native Rust `cedar-policy` primary, optional `OPA` overlay:** Solo developers and teams without Rego suites run 100% locally in pure Rust via `cedar-policy` inside `srbd` (Z3-checked, zero Go daemon, microsecond eval).
 * **Strict monotonic deny-wins (`cedar_allow AND !cedar_forbid AND opa_allow`):** Guarantees an external OPA bundle can **only further restrict** actions — never weaken or override a local Cedar `forbid` rule or OS sandbox invariant.
 * **Fail-closed offline integrity:** Verifies bundle signatures via `sigstore` / pinned keys and denies gated actions whenever required enterprise bundles are missing, corrupt, or expired.
 

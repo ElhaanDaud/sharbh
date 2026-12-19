@@ -4,7 +4,7 @@
 * **Source Repository:** External GitHub repo `https://github.com/anomalyco/opencode-mobile` (consolidates legacy `anomalyco/opencode-android`)
 * **Access & License:** Open-source (verify exact SPDX license file and per-sub-package manifests before reuse)
 * **Language / Stack:** Native iOS (`ios/`: SwiftUI + Composable Architecture / TCA + modular Tuist-style layout); Native Android (`android/`: Kotlin + Jetpack Compose + Material 3); shared contracts/packages + notification relay service; connects as a thin client via **HTTP + SSE**
-* **Sharbh Verdict:** **Supersede** (first-party mobile companion built atop Sharbh's `iroh` P2P transport, signed capability delegation, and `ade-daemon` RPC)
+* **Sharbh Verdict:** **Supersede** (first-party mobile companion built atop Sharbh's `iroh` P2P transport, signed capability delegation, and `srbd` RPC)
 
 ---
 
@@ -40,7 +40,7 @@
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **Built-in `iroh` QUIC P2P + encrypted mailbox relay:** Eliminates mandatory Tailscale/Cloudflare setup via native NAT hole-punching and blind end-to-end encrypted store-and-forward mailboxes on self-hosted `iroh-relay` nodes (for offline devices).
 * **Scope-attenuated signed delegation tokens & `Cedar` policy:** Paired mobile devices receive distinct `Ade::Peer { device_id, revoked }` identities with explicit `Cedar` permissions (e.g., read diffs + approve safe edits, while requiring hardware biometric/step-up confirmation for `Tier 3`, `egress` expansion, or merge overrides).
-* **Single Rust core library via UniFFI (`ade-proto` + `ade-collab-worker`):** Shares protocol types, diff models, CRDT state, and cryptographic verification across SwiftUI and Jetpack Compose without hand-maintaining duplicate API parsers.
+* **Single Rust core library via UniFFI (`srb-proto` + `srb-collab`):** Shares protocol types, diff models, CRDT state, and cryptographic verification across SwiftUI and Jetpack Compose without hand-maintaining duplicate API parsers.
 * **Unified remote supervision + multiplayer room:** Combines blocked-agent approvals, `ChangeId` provenance review, voice dictation notes, and `livekit` audio/video calls inside one companion experience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

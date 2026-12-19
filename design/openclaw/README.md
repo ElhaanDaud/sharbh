@@ -28,9 +28,9 @@
 * Bridges popular team chat platforms cleanly to MCP/skill endpoints via an MIT-licensed WebSocket gateway.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external trigger `Interop` only:** Treated strictly as an untrusted out-of-process WebSocket/MCP ingress/egress connector kept outside `ade-daemon`.
+* **Optional external trigger `Interop` only:** Treated strictly as an untrusted out-of-process WebSocket/MCP ingress/egress connector kept outside `srbd`.
 * **`TrustRank × ActionRisk` & non-reversible action badging:** Tags inbound chat payloads as untrusted (`min(source_ranks)` non-amplification) requiring an explicit human gate before entering privileged prompts; badges outbound OpenClaw messages as `Non-Reversible` before `HolisticCheckpoint` restore runs.
-* **Native local-first peer/mobile path:** Sharbh handles direct encrypted human-to-ADE mobile approvals over `iroh` QUIC P2P + MLS inside `ade-collab-worker` with zero third-party chat servers required.
+* **Native local-first peer/mobile path:** Sharbh handles direct encrypted human-to-ADE mobile approvals over `iroh` QUIC P2P + MLS inside `srb-collab` with zero third-party chat servers required.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Coupling external messaging webhooks directly into the trusted local orchestration kernel.

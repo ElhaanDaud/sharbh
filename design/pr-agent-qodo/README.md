@@ -34,11 +34,11 @@ PR-Agent automates pull-request workflows over Git host APIs (GitHub, GitLab, Bi
 * Pragmatic diff-budgeting heuristics (excluding generated/lock files before prompting models).
 
 ### How Sharbh Outperforms or Uses It
-* **Built natively in pure Rust inside `ade-sf-worker` + `ade-vcs`:**
+* **Built natively in pure Rust inside `srb-verify` + `srb-vcs`:**
   * Generates change summaries, risk scores, inline suggestions, and test-gap lists directly from local `git`/`jj` diffs and immutable `ChangeId` provenance—zero Python runtime, zero Git-host API round-trip required.
-  * Replaces heuristic hunk truncation with exact Tree-sitter + SCIP/LSP symbol-subgraph extraction from `ade-index-worker`.
-  * Replaces proprietary "Rules and Skills" SaaS with local CAS-pinned `SKILL.md` playbooks, `.ade/taste.md`, and `ast-grep-core` Tier 0 rules enforced uniformly pre-commit, pre-push, and in CI.
-* **Direct diff-to-test & merge-queue closure:** Suggested tests run immediately inside an isolated worktree through `ade-oracle` and feed into Sharbh's Refinery merge queue instead of posting passive Markdown comments on a remote PR.
+  * Replaces heuristic hunk truncation with exact Tree-sitter + SCIP/LSP symbol-subgraph extraction from `srb-index`.
+  * Replaces proprietary "Rules and Skills" SaaS with local CAS-pinned `SKILL.md` playbooks, `.srb/taste.md`, and `ast-grep-core` Tier 0 rules enforced uniformly pre-commit, pre-push, and in CI.
+* **Direct diff-to-test & merge-queue closure:** Suggested tests run immediately inside an isolated worktree through `srb-oracle` and feed into Sharbh's Refinery merge queue instead of posting passive Markdown comments on a remote PR.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero code or prompt reuse from PR-Agent (eliminating any AGPL-3.0 historical-commit contamination risk).

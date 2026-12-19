@@ -33,7 +33,7 @@ Braintrust is a commercial LLM observability and evaluation platform separating 
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Sharbh excludes Braintrust from its Cargo graph, release archives, and recommended observability backends because its mandatory SaaS control plane and closed Brainstore database violate both `MIT OR Apache-2.0` licensing and offline zero-egress requirements.
-* **Open local-first alternative:** Sharbh emits `gen_ai.*` OTLP spans via `ade-telemetry` to local JSONL/SQLite files queried in-process by `duckdb`, paired with native Rust `ade-oracle` verification and optional out-of-process `Interop` sinks (Langfuse, Opik, or user-started Arize Phoenix).
+* **Open local-first alternative:** Sharbh emits `gen_ai.*` OTLP spans via `srb-telemetry` to local JSONL/SQLite files queried in-process by `duckdb`, paired with native Rust `srb-oracle` verification and optional out-of-process `Interop` sinks (Langfuse, Opik, or user-started Arize Phoenix).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires a proprietary vendor SaaS control plane for tracing, trace search, or evaluation workflows.

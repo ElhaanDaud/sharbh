@@ -30,7 +30,7 @@ BAML (Boundary AI Markup Language) treats LLM calls as **statically-typed functi
 ## Architectural Trade-offs & Limitations
 
 * **Prebuilt native shared library:** Breaks pure-Cargo reproducibility and introduces an FFI/SBOM boundary inside `$BAML_HOME/bridges`.
-* **Second HTTP transport hazard:** Full BAML client runtimes ship their own LLM HTTP stack, retry policies, and env-var secret lookups—which would collide with Sharbh's single `LlmTransport` inside `ade-llm-worker` and bypass the host credential-injecting egress proxy if used directly.
+* **Second HTTP transport hazard:** Full BAML client runtimes ship their own LLM HTTP stack, retry policies, and env-var secret lookups—which would collide with Sharbh's single `LlmTransport` inside `srb-llm` and bypass the host credential-injecting egress proxy if used directly.
 * **DSL learning curve:** Maintaining `.baml` files alongside Rust `serde`/`schemars` types introduces duplication unless scoped narrowly to complex extraction prompts.
 
 ---
@@ -42,15 +42,15 @@ BAML (Boundary AI Markup Language) treats LLM calls as **statically-typed functi
 * Apache-2.0 license fits Sharbh's `MIT OR Apache-2.0` boundary once the prebuilt shared-library SBOM is audited.
 
 ### How Sharbh Outperforms or Uses It
-* **Scoped strictly as schema/prompt parser inside `ade-agent-worker` (`Foundation`):**
-  * **Never used as a second HTTP transport:** `ade-agent-worker` uses BAML solely to render prompts and parse/validate model outputs into typed Rust structs; every network request still flows exclusively through **`ade-llm-worker`'s single `LlmTransport`** (`genai` or `opencode-ai`) and Sharbh's host credential-injecting egress proxy.
+* **Scoped strictly as schema/prompt parser inside `srb-agent` (`Foundation`):**
+  * **Never used as a second HTTP transport:** `srb-agent` uses BAML solely to render prompts and parse/validate model outputs into typed Rust structs; every network request still flows exclusively through **`srb-llm`'s single `LlmTransport`** (`genai` or `opencode-ai`) and Sharbh's host credential-injecting egress proxy.
   * **Strict offline lock-down:** Sets `BAML_BRIDGE_DISABLE_DOWNLOAD=1` in all runtime/sandboxed profiles, pre-warms `$BAML_HOME/bridges` in CI, and verifies the shared library hash in Section 17.2 non-Cargo SBOM manifests.
-  * **Paired with `llguidance`:** Uses `llguidance` (~50 µs dynamic token masking) inside `ade-llm-worker` for local constrained generation, falling back to BAML SAP parsing for remote APIs lacking grammar endpoints.
-  * **Zero leakage into `ade-daemon`:** Neither `baml-bridge` nor its native shared library ever loads into the `<50 MB` idle daemon process.
+  * **Paired with `llguidance`:** Uses `llguidance` (~50 µs dynamic token masking) inside `srb-llm` for local constrained generation, falling back to BAML SAP parsing for remote APIs lacking grammar endpoints.
+  * **Zero leakage into `srbd`:** Neither `baml-bridge` nor its native shared library ever loads into the `<50 MB` idle daemon process.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never permits runtime binary downloads into `$BAML_HOME/bridges` on developer laptops or inside `Airgap-Local` sandboxes.
-* Never runs BAML's built-in HTTP client alongside `ade-llm-worker`'s `LlmTransport`.
+* Never runs BAML's built-in HTTP client alongside `srb-llm`'s `LlmTransport`.
 * Never trusts `cargo-deny` alone to audit `baml-bridge`'s downloaded native library.
 
 ---

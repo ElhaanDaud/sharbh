@@ -32,9 +32,9 @@ DevPod implements client-only, agentless `devcontainer.json` workspace orchestra
 * Clean pluggable-provider abstraction across local Docker, remote SSH, Kubernetes, and cloud VMs.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust `devcontainer.json` provider traits:** Sharbh supersedes DevPod by implementing `devcontainer.json` parsing and lifecycle orchestration natively in pure `MIT OR Apache-2.0` Rust behind `SandboxProvider` (or optionally shelling out to the standard `devcontainer` CLI), targeting local Linux (`Firecracker` / `Landlock`+`bwrap`), macOS 26+ Apple Silicon (`apple/containerization`), SSH, and optional `ade-cluster-bridge` K8s runners.
-* **Zero stalled Go/`MPL-2.0` dependency:** Eliminates both the maintenance-stalled Go binary and separate desktop wrapper in favor of Sharbh's single `ade-daemon` and `ade-ui`.
-* **Integrated `Cedar` + credential proxy:** Adds host credential-injecting egress proxies, `Airgap-Local` egress flags, and `ade doctor` preflight checks that DevPod's plain container launchers omit.
+* **Native Rust `devcontainer.json` provider traits:** Sharbh supersedes DevPod by implementing `devcontainer.json` parsing and lifecycle orchestration natively in pure `MIT OR Apache-2.0` Rust behind `SandboxProvider` (or optionally shelling out to the standard `devcontainer` CLI), targeting local Linux (`Firecracker` / `Landlock`+`bwrap`), macOS 26+ Apple Silicon (`apple/containerization`), SSH, and optional `srb-cluster` K8s runners.
+* **Zero stalled Go/`MPL-2.0` dependency:** Eliminates both the maintenance-stalled Go binary and separate desktop wrapper in favor of Sharbh's single `srbd` and `srb-ui`.
+* **Integrated `Cedar` + credential proxy:** Adds host credential-injecting egress proxies, `Airgap-Local` egress flags, and `srb doctor` preflight checks that DevPod's plain container launchers omit.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Depending on a stalled `MPL-2.0` Go codebase for core container/workspace lifecycle handling.

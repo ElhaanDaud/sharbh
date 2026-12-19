@@ -2,7 +2,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-19
-* **Scope:** `ade-agent-worker` loop and `ade-llm-worker` `LlmTransport`
+* **Scope:** `srb-agent` loop and `srb-llm` `LlmTransport`
 
 ## Context
 
@@ -12,9 +12,9 @@ Candidates include `opencode-ai` (`MIT`), `genai` (`MIT OR Apache-2.0`), `Goose`
 
 ## Decision
 
-Sharbh builds a **first-party pure-Rust agent loop** inside `ade-agent-worker`. Sharbh adopts **`opencode-ai`** (`MIT`, `packages/ai-rs/`) as the single **`LlmTransport`** backend inside `ade-llm-worker`.
+Sharbh builds a **first-party pure-Rust agent loop** inside `srb-agent`. Sharbh adopts **`opencode-ai`** (`MIT`, `packages/ai-rs/`) as the single **`LlmTransport`** backend inside `srb-llm`.
 
-`ade-llm-worker` calls `.no_auth()` and routes traffic strictly through Sharbh's host local-CA credential-injecting egress proxy. Sharbh forbids `.from_env()` secret reads inside sandboxed workers and blocks `openssl-sys` via `cargo tree`.
+`srb-llm` calls `.no_auth()` and routes traffic strictly through Sharbh's host local-CA credential-injecting egress proxy. Sharbh forbids `.from_env()` secret reads inside sandboxed workers and blocks `openssl-sys` via `cargo tree`.
 
 ## Consequences
 
@@ -23,7 +23,7 @@ Sharbh builds a **first-party pure-Rust agent loop** inside `ade-agent-worker`. 
 * Ships 38 feature-gated providers (`all-providers`), bundled `models.dev` metadata, SSE/WebSocket/Bedrock framing, and prompt-cache deltas.
 * Enforces Rust Edition 2024, MSRV `1.88.0`, `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `rustls` defaults.
 * Includes deterministic `tear-pbt` property tests and `opencode-ai-replay` cassette fixtures for offline CI.
-* Keeps Sharbh's Task DAG IR, `Cedar` policy, `CAS` compaction, and `ade-oracle` holdouts decoupled from external agent loops.
+* Keeps Sharbh's Task DAG IR, `Cedar` policy, `CAS` compaction, and `srb-oracle` holdouts decoupled from external agent loops.
 
 ### Trade-offs and Mitigations
 
@@ -33,11 +33,11 @@ Sharbh builds a **first-party pure-Rust agent loop** inside `ade-agent-worker`. 
 
 ## First-Party Library and Fork Path
 
-If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh may fork `MIT` `opencode-ai` with attribution. Sharbh may also build a first-party `ade-llm-transport` crate over `reqwest`, `rustls`, `models.dev` catalog schemas, and `tear-pbt` cassette replay.
+If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh may fork `MIT` `opencode-ai` with attribution. Sharbh may also build a first-party `srb-transport` crate over `reqwest`, `rustls`, `models.dev` catalog schemas, and `tear-pbt` cassette replay.
 
 ## Future Enhancements
 
-* Add deterministic multi-provider rate-limit and outage fallback chains inside `ade-llm-worker`.
+* Add deterministic multi-provider rate-limit and outage fallback chains inside `srb-llm`.
 * Pin prompt-cache prefixes and precompute background compaction at a `60k`-token lead.
 * Route intents across local (`mistral.rs`, `llama-server`, `mlx-lm`, `Exo`) and remote APIs by cost-per-clean-task.
 * Pair native `CAS` tool-output compaction (`read_cas_span`) with `<1k`-token minimal prompts to cut `ADEMark` token tax.
@@ -52,7 +52,7 @@ If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh m
 
 ## Exit Trigger
 
-Fork `opencode-ai`, build `ade-llm-transport`, or switch to `genai` if `opencode-ai` stalls for 90 days, weakens `#![deny(unsafe_code)]`, or adds non-permissive dependencies.
+Fork `opencode-ai`, build `srb-transport`, or switch to `genai` if `opencode-ai` stalls for 90 days, weakens `#![deny(unsafe_code)]`, or adds non-permissive dependencies.
 
 ## Cross-References
 

@@ -26,11 +26,11 @@ This triad of Operating System Command (OSC) terminal escape sequences turns raw
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Implemented directly inside the `vte` (`0.15.x`) `Perform` hook wrapped by `ade-pty-shim` (`<15 MB` base RSS, surviving `ade-daemon` restarts).
+* **Stack & runtime profile:** Implemented directly inside the `vte` (`0.15.x`) `Perform` hook wrapped by `srb-pty` (`<15 MB` base RSS, surviving `srbd` restarts).
 * **Licensing & supply-chain posture:** Public open terminal specifications; formal license header of the OSC 7501 specification text itself is not separately declared beyond public documentation. No third-party code dependency required.
 * **Parser abuse & prompt-injection risk:** Malicious CLI output or untrusted build logs can emit oversized, malformed, invalid-UTF-8, or forged `OSC 7501` status banners trying to spoof `permission` prompts or stall terminal parsers.
 * **Legacy CLI gap:** Older CLI agents and scripts do not yet emit OSC 7501, requiring fallback status heuristics (or ACP for native/adapted agents).
-* **Verdict rationale:** Default PTY metadata protocol inside `ade-pty-shim`.
+* **Verdict rationale:** Default PTY metadata protocol inside `srb-pty`.
 
 ---
 
@@ -41,7 +41,7 @@ This triad of Operating System Command (OSC) terminal escape sequences turns raw
 * Survives SSH tunnels, containers, and remote jump hosts automatically because metadata travels inline on the PTY byte stream.
 
 ### How Sharbh Outperforms or Uses It
-* **Hardened, fuzz-tested 4,096-byte cap inside `ade-pty-shim`:** Enforces the 4,096-byte ceiling strictly in the `vte` parser, validates UTF-8/base64 decoding with zero panics, and continuously fuzzes the parser via `cargo-fuzz` / `bolero`.
+* **Hardened, fuzz-tested 4,096-byte cap inside `srb-pty`:** Enforces the 4,096-byte ceiling strictly in the `vte` parser, validates UTF-8/base64 decoding with zero panics, and continuously fuzzes the parser via `cargo-fuzz` / `bolero`.
 * **Safe state-clearing & accessibility coalescing:** Pairs `OSC 7501` with `OSC 133;A` prompt return and process-exit watchers to clear stuck badges automatically. Coalesces PTY/log state updates for `accesskit` at **10–15 Hz** so screen readers never choke on high-volume output.
 * **UI badge ≠ authorization:** Treats `OSC 7501` purely as untrusted display/routing metadata (priority sidebar, notifications). It can never approve a `Cedar` policy check, raise autonomy, or inject instructions into another agent's prompt.
 

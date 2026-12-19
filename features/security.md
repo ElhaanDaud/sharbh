@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `ade-sandbox`, `ade-wasm-worker`
+* **Owners:** `srb-sandbox`, `srb-wasm`
 * **ADRs:** [ADR-0007](../adr/sandbox.md)
 * **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Sharbh Brief](../design/sharbh.md)
 
@@ -40,7 +40,7 @@ flowchart LR
 * **Local-CA egress proxy:** Generate one ephemeral per-session CA (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots). Attach auth headers only on pinned `(scheme, host, path_prefix)` allowlists.
 * **Strict hop order:** Move remote HTTP MCP traffic strictly from `AgentPolicyGate` (`agentgateway` or `kgateway`) to `Credential Injector` to upstream. Never log bearer tokens in gateway traces.
 * **SSRF and rebinding blocks:** Block `169.254.169.254`, `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254` (plus RFC1918 outside `LAN/VPN-Mesh`). Pin resolved IPs at connect time and re-validate every HTTP `30x` redirect.
-* **Isolated KDF helper:** Run `64 MiB+` `Argon2id` inside a short-lived zeroized helper so `ade-daemon` stays under `50 MB`.
+* **Isolated KDF helper:** Run `64 MiB+` `Argon2id` inside a short-lived zeroized helper so `srbd` stays under `50 MB`.
 * **Dual extension boundary:** Execute durable plugins inside `WASI 0.3` (`wasmtime 48.0.x` LTS). Execute ephemeral PTC scripts inside confined `psychoscript` (`MIT`) per [ADR-0007](../adr/sandbox.md).
 
 ---
@@ -48,7 +48,7 @@ flowchart LR
 ## 4. Trade-offs and Mitigations
 
 * **Cert-pinned binaries:** Binaries that reject the session CA fail closed instead of opening blind `CONNECT` tunnels.
-* **Same-UID residual risk:** On hosts without same-UID `ptrace` isolation, Sharbh records explicit `Tier 3` residual compromise risk inside `ade-audit.db`.
+* **Same-UID residual risk:** On hosts without same-UID `ptrace` isolation, Sharbh records explicit `Tier 3` residual compromise risk inside `srb-audit.db`.
 * **Supply-chain hygiene:** Ban unpinned `npx` and `uvx` auto-installs. Keep LLM and MCP URLs inside user-global config only.
 
 ---

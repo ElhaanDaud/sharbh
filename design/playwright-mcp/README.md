@@ -27,7 +27,7 @@ Playwright MCP drives headless or headed browsers via **structured accessibility
 * Fast, deterministic, Apache-2.0 accessibility-tree browser automation requiring zero vision-token overhead for routine web QA.
 
 ### How Sharbh Outperforms or Uses It
-* **Default external browser verification runner (`Interop`):** Launched out-of-process behind `ade-mcp-port` with **ephemeral throwaway browser profiles by default** (no access to the user's real cookies or SSO logins).
+* **Default external browser verification runner (`Interop`):** Launched out-of-process behind `srb-mcp` with **ephemeral throwaway browser profiles by default** (no access to the user's real cookies or SSO logins).
 * **Resource Lease Broker tracking:** Accounts for Chromium RAM slots and terminates idle verification browsers under memory pressure; tags all page snapshots with low `TrustRank`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

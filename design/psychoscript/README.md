@@ -20,8 +20,8 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Never a sole security boundary:** An in-process bytecode VM reduces accidental authority, but memory-safety bugs, parser DoS, or CPU/allocation exhaustion still require OS-level isolation (`ade-sandbox` / disposable worker process) and hard step/memory caps.
-* **Subset JS semantics & ecosystem limits:** Does not support arbitrary npm packages, Node.js APIs, or native addons—complex compute tasks belong in `WASI 0.3` guests or isolated `ade-sandbox` containers.
+* **Never a sole security boundary:** An in-process bytecode VM reduces accidental authority, but memory-safety bugs, parser DoS, or CPU/allocation exhaustion still require OS-level isolation (`srb-sandbox` / disposable worker process) and hard step/memory caps.
+* **Subset JS semantics & ecosystem limits:** Does not support arbitrary npm packages, Node.js APIs, or native addons—complex compute tasks belong in `WASI 0.3` guests or isolated `srb-sandbox` containers.
 * **Pre-1.0 churn:** Rapid evolution across `anomalyco/psychoscript` and `rune-psychoscript` requires wrapping behind a stable Sharbh trait and pinning exact revisions.
 
 ---
@@ -33,10 +33,10 @@
 * MIT license and zero ambient OS access align cleanly with Sharbh's least-privilege kernel design.
 
 ### How Sharbh Outperforms or Uses It
-* **Candidate sandboxed PTC / Code Mode runtime inside `ade-agent-worker` (`Foundation`), paired with `WASI 0.3` (`wasmtime 48.0.x` LTS):**
+* **Candidate sandboxed PTC / Code Mode runtime inside `srb-agent` (`Foundation`), paired with `WASI 0.3` (`wasmtime 48.0.x` LTS):**
   * Runs strictly inside a disposable worker process with explicit **instruction-step budgets, heap caps, and wall-clock timeouts**—never as the sole defense-in-depth layer.
   * Every host function bound into the VM passes through Sharbh's single **`AgentPolicyGate`** (`Cedar` deny-wins + `TrustRank × ActionRisk` check) before touching files, VCS, or network proxies.
-  * Uses `toBytes` checkpointing inside transactional `ade-kernel.db` step rows so paused PTC scripts survive `ade-daemon` restarts and human approval gates (matching Sharbh's DBOS-inspired local durability).
+  * Uses `toBytes` checkpointing inside transactional `srb-kernel.db` step rows so paused PTC scripts survive `srbd` restarts and human approval gates (matching Sharbh's DBOS-inspired local durability).
   * Exposes `WASI 0.3` side-by-side for typed/compiled polyglot plugins (Rust, MoonBit, Blood, Fire) requiring stronger ABI isolation and Cranelift-verified sandboxing.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

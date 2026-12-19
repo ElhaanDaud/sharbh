@@ -31,7 +31,7 @@ GPT4All (`nomic-ai/gpt4all`) is a cross-platform desktop client bundling CPU/Met
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, release archives, and recommended sidecar stacks.
-* **Active native Rust replacements:** Direct upstream **`llama.cpp` / `mistral.rs`** inside `ade-llm-worker` replaces the stalled `gpt4all-backend` fork, while **`fastembed-rs`** (`Apache-2.0`) + **`ort`** (`MIT OR Apache-2.0`) + `SCIP`/Tree-sitter inside `ade-index-worker` replace Qt `LocalDocs` with code-aware hybrid retrieval and cross-encoder reranking.
+* **Active native Rust replacements:** Direct upstream **`llama.cpp` / `mistral.rs`** inside `srb-llm` replaces the stalled `gpt4all-backend` fork, while **`fastembed-rs`** (`Apache-2.0`) + **`ort`** (`MIT OR Apache-2.0`) + `SCIP`/Tree-sitter inside `srb-index` replace Qt `LocalDocs` with code-aware hybrid retrieval and cross-encoder reranking.
 * **Zero Qt/QML or Python SDK bloat:** Keeps Sharbh's desktop and daemon footprint free of C++/Qt GUI libraries and outdated model JSON catalogs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

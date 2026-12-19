@@ -2,7 +2,7 @@
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 * **Access & License:** **MIT** (model weights and standard ONNX export; community Rust wrapper crates typically `MIT` or `MIT OR Apache-2.0`)
-* **Language / Stack:** ~1–2 MB ONNX model executed on 1-thread CPU via `ort` (pinned inside `ade-onnx-adapter`) or bundled inside `sherpa-onnx`
+* **Language / Stack:** ~1–2 MB ONNX model executed on 1-thread CPU via `ort` (pinned inside `srb-onnx`) or bundled inside `sherpa-onnx`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Silero VAD**
 
@@ -35,13 +35,13 @@ In a local voice pipeline, Silero VAD acts as both the **upstream gate** (preven
 ### What Makes It Effective Today
 * **MIT**-licensed, ~1–2 MB ONNX artifact with sub-millisecond single-thread CPU inference (`RTF < 0.01`) and ~10–15 MB resident memory including runtime overhead.
 * Proven streaming state-tensor design requiring zero Python, cloud round-trips, or GPU memory reservations.
-* Runs identically through Sharbh's shared `ade-onnx-adapter` (`ort`) or via `sherpa-onnx`'s integrated VAD interface.
+* Runs identically through Sharbh's shared `srb-onnx` (`ort`) or via `sherpa-onnx`'s integrated VAD interface.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Always-on CPU speech gate inside `ade-voice-worker`, keeping GPU/VRAM free for local LLM inference and only waking Parakeet TDT or `whisper.cpp` leases when speech frames clear threshold hysteresis.
-* **Shared ONNX Runtime pin:** Executed through Sharbh's single `ade-onnx-adapter` crate so `ade-voice-worker`, `ade-index-worker`, and `ade-llm-worker` do not link duplicate ONNX Runtime binaries.
+* **Reused directly as a `Foundation`:** Always-on CPU speech gate inside `srb-voice`, keeping GPU/VRAM free for local LLM inference and only waking Parakeet TDT or `whisper.cpp` leases when speech frames clear threshold hysteresis.
+* **Shared ONNX Runtime pin:** Executed through Sharbh's single `srb-onnx` crate so `srb-voice`, `srb-index`, and `srb-llm` do not link duplicate ONNX Runtime binaries.
 * **Fixed-frame ring buffer & pause debounce:** Captures arbitrary OS audio callback frames into a pre-allocated lock-free ring buffer emitting exact 512-sample / 32 ms 16 kHz frames, paired with configurable start-pad, hangover silence windows, and push-to-talk override so mid-thought coding pauses do not cut off dictation.
-* **Out-of-band barge-in integration:** Speech onset transitions emit a high-priority cancellation frame into `ade-voice-worker`'s `tokio` control channel (clean-room equivalent of Pipecat's system frames) to halt TTS playback immediately while ignoring low-confidence transients when AEC is disabled.
+* **Out-of-band barge-in integration:** Speech onset transitions emit a high-priority cancellation frame into `srb-voice`'s `tokio` control channel (clean-room equivalent of Pipecat's system frames) to halt TTS playback immediately while ignoring low-confidence transients when AEC is disabled.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Running ASR decoders continuously on silence or leaking duplicate ONNX Runtime instances per worker crate.

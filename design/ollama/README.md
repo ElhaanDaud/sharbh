@@ -27,8 +27,8 @@ Ollama wraps `llama.cpp` inside a user-friendly Go daemon providing model regist
 * Lowest-friction local model onboarding and registry UX for developers who already run Ollama on macOS or Linux.
 
 ### How Sharbh Outperforms or Uses It
-* **Auto-discovered optional localhost `Interop` endpoint:** Sharbh detects an active `127.0.0.1:11434` Ollama server automatically and routes requests through `ade-llm-worker`'s single `LlmTransport` trait—never bundling Go or Ollama in release archives.
-* Coordinates offline/air-gap checks and warns when Ollama VRAM competes with builds or `ade-index-worker`.
+* **Auto-discovered optional localhost `Interop` endpoint:** Sharbh detects an active `127.0.0.1:11434` Ollama server automatically and routes requests through `srb-llm`'s single `LlmTransport` trait—never bundling Go or Ollama in release archives.
+* Coordinates offline/air-gap checks and warns when Ollama VRAM competes with builds or `srb-index`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires installing a separate Go daemon to run local inference (`mistral.rs` / `llama-server` handle native/supervised paths).

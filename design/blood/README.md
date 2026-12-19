@@ -34,13 +34,13 @@ Blood is an MIT-licensed systems programming language designed for safe, determi
 
 ### How Sharbh Outperforms or Uses It
 * **Optional target language & WASI guest (`Interop`), plus architectural concept reuse:**
-  * Users developing Blood projects run the external Blood compiler/LSP inside Sharbh worktrees and execute Blood-compiled WASM modules inside `ade-wasm-worker` (`wasmtime 48.0.x` LTS) under explicit `fuel` and linear-memory caps.
-  * **Clean-room proof-cache insight:** Blood's Unison-style content-addressed definition hashing directly informs Sharbh's **`ade-oracle.db` verification cache keys**—`(ast_hash, spec_hash, solver_version, flags)`—preventing unnecessary re-verification when comments, whitespace, or unrelated module names change.
-  * **Effect-boundary alignment:** Mirrors Sharbh's capability-passing model in `ade-sandbox` and `psychoscript`, where every external effect must be declared and gated through `Cedar` / `AgentPolicyGate`.
+  * Users developing Blood projects run the external Blood compiler/LSP inside Sharbh worktrees and execute Blood-compiled WASM modules inside `srb-wasm` (`wasmtime 48.0.x` LTS) under explicit `fuel` and linear-memory caps.
+  * **Clean-room proof-cache insight:** Blood's Unison-style content-addressed definition hashing directly informs Sharbh's **`srb-oracle.db` verification cache keys**—`(ast_hash, spec_hash, solver_version, flags)`—preventing unnecessary re-verification when comments, whitespace, or unrelated module names change.
+  * **Effect-boundary alignment:** Mirrors Sharbh's capability-passing model in `srb-sandbox` and `psychoscript`, where every external effect must be declared and gated through `Cedar` / `AgentPolicyGate`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never replaces stable Rust (`1.88.0`) as Sharbh's host implementation language or sacrifices Rust's audited security/crypto/UI crate ecosystem.
-* Never links an external self-hosting compiler into `ade-daemon`.
+* Never links an external self-hosting compiler into `srbd`.
 * Never assumes memory-safe source language alone replaces OS sandboxing when executing compiled guests.
 
 ---
