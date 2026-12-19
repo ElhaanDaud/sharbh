@@ -202,6 +202,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | Live steer, `/tree`, `/fork`, `/btw`, AI Blame | `Native` (`ChangeId`) | `None` | `Native` (Blame) | `Partial` | `None` | `Native` (`steer`) | `None` | `srx-agent` ([spec](./frontier.md)) |
 | Lead-Worker routing + `Zeta2` next-edit prediction | `Native` (local `srx-llm`) | `Native` (`Zeta2`) | `Native` (Fusion) | `Partial` | `None` | `None` | `None` | `srx-llm` ([spec](./frontier.md)) |
 | Cross-agent discovery + live CLI semantic bridge | `Native` (`TrustRank`) | `Partial` (`ACP`) | `Native` (`.cursor/`) | `Partial` | `None` | `Native` | `None` | `srx-agent`, `srx` ([spec](./frontier.md)) |
+| Sensible zero-config defaults and fail-closed precedence | `Native` (zero-config + `srx doctor`) | `Partial` | `Partial` | `Partial` | `None` (Full Access) | `Partial` | `Partial` | `srxd`, `srx` ([spec](./defaults.md)) |
 
 ---
 

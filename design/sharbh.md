@@ -46,7 +46,7 @@ Sharbh is a modular, local-first, pure-Rust ADE (`MIT OR Apache-2.0` core). It c
 
 ### Product Posture and Canonical Verdict Counts
 
-Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public specs, wire protocols, and observable UX. It builds lower idle-RSS, lower-latency, memory-safe pure-Rust replacements. It does not wrap competitors as its primary runtime.
+Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public specs, wire protocols, and observable UX. It builds lower idle-RSS, lower-latency, memory-safe pure-Rust replacements. It does not wrap competitors as its primary runtime. Sharbh follows the principle of sensible defaults with zero-config startup, fail-closed security, and progressive disclosure (see [defaults.md](../features/defaults.md)).
 
 Core code stays `MIT OR Apache-2.0`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 

@@ -36,9 +36,9 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction:** This repository holds architecture specs, 350 tool dossiers, 13 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
+> **Full Vision Induction:** This repository holds architecture specs, 350 tool dossiers, 14 feature specs, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
 
-Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces.
+Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex software factories such as `trinity`, `mycelium`, and `yantra` inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
 
 Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with Git refs, `loro` CRDTs, `iroh` QUIC, and `BEP 52` BitTorrent v2. It reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
 
@@ -190,8 +190,8 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **350** catalog
 
 | Artifact | Contents |
 | :--- | :--- |
-| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (101 features), token-saving matrix, and auth-rotation matrix. |
-| [features/README.md](./features/README.md) | Thirteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, and core planes). |
+| [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (102 features), token-saving matrix, and auth-rotation matrix. |
+| [features/README.md](./features/README.md) | Fourteen subsystem feature specs (`tokens`, `auth`, `surfaces`, `collaboration`, `workloads`, `frontier`, `defaults`, and core planes). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 350 dossiers, 6 workspace audits, and 23 `anomalyco` projects. |
 | [design/sharbh.md](./design/sharbh.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
 | [design/landscape.md](./design/landscape.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |

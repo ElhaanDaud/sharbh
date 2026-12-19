@@ -9,6 +9,7 @@
 * **Excluded licenses:** Do not copy source code, prompts, templates, or verbatim schemas from incompatible repos. This includes proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), `BSD-4-Clause`, and all-rights-reserved repos. It also excludes source-available licenses (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`). This rule applies to `mycelium/`, `trinity/`, and `yantra/` until their licenses change.
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
 * **Latest technology baseline:** Target stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`) and open specs (`WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, `WebTransport`).
+* **Principle of sensible defaults:** Ship zero-config, fail-closed, progressive-disclosure defaults across all six surfaces. Never let untrusted repository configs weaken security.
 
 ## 2. Canonical Verdict and Architecture Boundary
 
