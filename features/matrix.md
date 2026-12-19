@@ -177,6 +177,15 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | BitTorrent v2 (`BEP 52`) blob swarm | `Native` (`BlobSwarm`) | `None` | `None` | `None` | `None` | `None` | `None` | `ade-collab-worker` ([spec](./collaboration.md)) |
 | `BEP 27` `private=1` swarm isolation | `Native` (no public DHT) | `None` | `None` | `None` | `None` | `None` | `None` | `ade-sandbox` ([spec](./collaboration.md)) |
 
+### 1.17 Hosting Mega-Workspaces and Software Factories
+
+| Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `1M+ LOC` polyglot monorepos and submodules | `Native` (CoW + LRU LSP) | `Partial` | `Partial` | `None` | `Partial` | `None` | `None` | `ade-index-worker`, `ade-vcs` ([spec](./workloads.md)) |
+| `10–14 h` resumable factory supervision | `Native` (`HolisticCheckpoint`) | `None` | `None` | `None` | `Partial` | `None` | `None` | `ade-daemon`, `ade-pty-shim` ([spec](./workloads.md)) |
+| Governed `trinity` / `mycelium` / `yantra` host | `Native` (`Cedar` + oracle) | `None` | `None` | `None` | `None` | `None` | `None` | `ade-sandbox`, `ade-oracle` ([spec](./workloads.md)) |
+| Supervised cgroup v2 / `kqueue` / job-object trees | `Native` (zero orphans) | `None` | `None` | `None` | `Partial` | `None` | `None` | `ade-daemon` ([spec](./workloads.md)) |
+
 ---
 
 ## 2. Token-Saving and Context-Optimization Comparison Matrix

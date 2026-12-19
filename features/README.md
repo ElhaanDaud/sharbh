@@ -26,6 +26,7 @@ This folder defines every Sharbh product capability. Each specification maps use
 | [collaboration.md](./collaboration.md) | `ade-collab-worker`, `ade-voice-worker`, `ade-vcs` | `ADR-0002`, `ADR-0003` | Zero-SaaS Git docs/issues/boards, `BEP 52` BitTorrent v2 swarming, `iroh` A/V, and voice. |
 | [surfaces.md](./surfaces.md) | `ade`, `ade-tui`, `ade-ui`, `ade-web`, `ade-mobile-core` | `ADR-0001`, `ADR-0002`, `ADR-0004` | All five first-party interfaces: CLI, GUI, Web (`wasm32`), Mobile, and Tablet. |
 | [compute.md](./compute.md) | `ade-llm-worker`, `ade-cluster-bridge` | `ADR-0006` | Local inference engines, `llguidance`, distillation, and 9 local-default traits for K8s burst. |
+| [workloads.md](./workloads.md) | `ade-daemon`, `ade-vcs`, `ade-sandbox`, `ade-oracle` | `ADR-0001`–`0007` | De-facto ADE host for `trinity`, `mycelium`, and `yantra` software factories. |
 
 ---
 
