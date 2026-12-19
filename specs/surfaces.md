@@ -1,0 +1,780 @@
+# Normative Specification: Multi-Surface Clients, Editor, Design Mode, and Iconography
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-19
+* **Phase:** `/egm-draft` (Normative Specification)
+* **Standard:** ASD-STE100 Issue 9
+* **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`
+* **License:** `MIT` (allowlisted Cargo dependencies only)
+* **Owned Crates:** `srx`, `srx-tui`, `srx-ui`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-design`, `srx-icons`
+* **Frozen ADRs:** [ADR-0001: GPU UI Framework](../adr/ui.md), [ADR-0002: CRDT Engine](../adr/crdt.md), [ADR-0004: Text Buffer Line](../adr/buffer.md), [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md), [ADR Index](../adr/README.md)
+* **Cross-References:** [Surfaces Feature Spec](../features/surfaces.md) | [Editor Feature Spec](../features/editor.md) | [Sensible Defaults](../features/defaults.md) | [Frontier Capabilities](../features/frontier.md) | [Security Spec](../features/security.md) | [Feature Matrix](../features/matrix.md) | [Iconography Spec](../design/ICONOGRAPHY.md) | [AccessKit Dossier](../design/accesskit/README.md) | [RSCode Dossier](../design/rscode/README.md) | [Zed Dossier](../design/zed/README.md) | [Sublime Text Dossier](../design/sublime-text/README.md) | [Neovim Dossier](../design/neovim/README.md) | [LazyVim Dossier](../design/lazyvim/README.md) | [Doom Emacs Dossier](../design/doom-emacs/README.md) | [OpenCode Mobile Dossier](../design/opencode-mobile/README.md) | [ADEMark Dossier](../design/ademark/README.md) | [MCP Dossier](../design/mcp/README.md) | [Storybook MCP Dossier](../design/storybook-mcp/README.md) | [Cedar Policy Dossier](../design/cedar-policy/README.md) | [iroh Dossier](../design/iroh/README.md) | [Packaging Scripts](../scripts/README.md) | [Workspace Rules](../AGENTS.md)
+
+This specification defines the normative contracts for all six Sharbh user interfaces, the typed text editor, the visual design host, and the shared icon registry. All ten owned crates compile as pure Rust under the clean-room `MIT` boundary in [AGENTS.md](../AGENTS.md). They copy zero code, prompts, or schemas from `trinity/`, `mycelium/`, or `yantra/`.
+
+---
+
+## 1. Architecture and Boundaries
+
+### 1.1 Ten Owned Crates and Resource Budgets
+
+Every surface client attaches to one immutable `srxd` daemon through the framed `srx-proto` RPC schema. No surface crate links `srxd` internals, LLM credentials, or sandboxed worker runtimes.
+
+| Crate | Kind | Primary Dependency (`License`) | Target Platforms | Base RSS / Size Budget | Core Responsibility |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `srx` | Binary | `clap` (`MIT OR Apache-2.0`) | macOS, Linux, Windows | `<20 MB` RSS | Scriptable CLI, JSON and `SARIF` output, config checks, live semantic bridge. |
+| `srx-tui` | Binary + lib | `ratatui 0.30.x` (`MIT`) | macOS, Linux, Windows (SSH / ConPTY) | `<30 MB` RSS | Terminal client, PTY attach, DAG view, structured-text `MCP Apps` fallback. |
+| `srx-ui` | Binary + lib | `gpui 0.2.x–0.3.x` (`Apache-2.0`), `accesskit 0.25.x` (`MIT OR Apache-2.0`) | macOS (Metal), Windows (DirectX), Linux (Vulkan / `lavapipe`) | `<250 MB` base RSS | Morphing multi-pane desktop client, `MCP Apps` host, `AccessKit` adapter. |
+| `srx-editor` | Library | `ropey 1.6.x` (`MIT`), optional `syntect` (`MIT`) | Desktop, Tablet, Web, TUI | `<5 MB` core overhead | `TextBuffer`, typed offset newtypes, CUA/Vim/Helix modes, multi-cursor, `Goto Anything`. |
+| `srx-web` | Binary (`wasm32`) | `wgpu` WebGPU / Canvas2D (`MIT OR Apache-2.0`) | Modern browsers (`wasm32-unknown-unknown`) | `<8 MB` gzip bundle target | Thin browser client over TLS `WebTransport` or `WebSocket`; zero stored secrets. |
+| `srx-mobile` | Staticlib + lib | `iroh` (`MIT OR Apache-2.0`), `UniFFI` facade (see Section 3.6) | iOS, Android phones (`<600 px`) | `<80 MB` app RSS target | Shared `libsrx_mobile.a` core, QR pairing, `Cedar` approvals, biometric gate. |
+| `srx-tablet` | Library + app shell | `srx-mobile` + `srx-editor` | iPadOS, Android tablets (`768 px+`) | `<140 MB` app RSS target | Adaptive split panes, stylus ink layer, hardware keyboard parity, live handoff. |
+| `srx-tv` | Library + app shell | `srx-mobile` + `srx-icons` | tvOS, Android TV, Linux/Web kiosk | `<120 MB` app RSS target | 10-foot `1080p`/`4K` wallboard, `5%` overscan safe area, D-pad focus, read-only kiosk. |
+| `srx-design` | Library | `srx-icons`, sandboxed preview bridge | Desktop (`srx-ui`), Web (`srx-web`) | Lazy (`0 MB` idle) | Live browser preview, click-to-select DOM picker, CSS token editor, device emulation. |
+| `srx-icons` | Library | Build-time embedded `Lucide` (`ISC`) + first-party SVGs | All six surfaces | `<1 MB` embedded asset | Canonical SVGs, dark/light color tokens, BMP Unicode, ASCII fallback, `AccessKit` names. |
+
+### 1.2 Shared Client Topology
+
+Every surface consumes one `srx-proto` contract, one `ICONOGRAPHY` token registry, and one `SessionManifest` handoff payload.
+
+```mermaid
+flowchart TD
+    Daemon["srxd Daemon (srx-proto RPC, loro CRDT, Cedar Policy)"]
+    Icons["srx-icons (Lucide ISC, Sharbh SVGs, BMP, ASCII)"]
+    Editor["srx-editor (TextBuffer over ropey 1.6.x, Typed Offsets)"]
+    Design["srx-design (Live Preview, DOM Picker, CSS Tokens)"]
+    MobileCore["srx-mobile Core (libsrx_mobile.a FFI, iroh E2EE)"]
+
+    Daemon -->|"UDS / Named Pipe RPC"| Cli["srx CLI (JSON, SARIF, Doctor)"]
+    Daemon -->|"UDS / Named Pipe + PTY / ConPTY"| Tui["srx-tui (Ratatui 0.30.x, under 30 MB)"]
+    Daemon -->|"UDS / Named Pipe + PTY / ConPTY"| Gui["srx-ui (gpui, under 250 MB, AccessKit)"]
+    Daemon -->|"TLS WebTransport / WebSocket"| Web["srx-web (wasm32, WebGPU / Canvas2D)"]
+    Daemon -->|"iroh QUIC E2EE / Blind-TLS 443"| MobileCore
+
+    MobileCore --> Phone["Phone UI (under 600 px, One-Hand Gate)"]
+    MobileCore --> Tablet["srx-tablet (768 px+, Stylus Ink)"]
+    MobileCore --> Tv["srx-tv (1080p/4K, 5% Overscan, Read-Only Kiosk)"]
+
+    Editor --> Gui
+    Editor --> Tui
+    Editor --> Tablet
+    Editor --> Web
+
+    Design --> Gui
+    Design --> Web
+
+    Icons --> Cli
+    Icons --> Tui
+    Icons --> Gui
+    Icons --> Web
+    Icons --> Phone
+    Icons --> Tablet
+    Icons --> Tv
+```
+
+### 1.3 Surface Auto-Select and Responsive Breakpoints
+
+`srx` selects the startup surface automatically with zero config files per [Sensible Defaults](../features/defaults.md). Explicit CLI flags override automatic selection only when the host supports the target display.
+
+| Breakpoint Class | Viewport Width | Default Surface | Navigation Layout | Mandatory Interaction Rules |
+| :--- | :--- | :--- | :--- | :--- |
+| `Compact` | `<600 px` | `srx-mobile` | Single-column bar + bottom approval sheet | One-hand `Cedar` approvals, push-to-talk voice button, swipe diff cards. |
+| `Medium` | `600–1023 px` | `srx-tablet` (portrait) or narrow `srx-ui` | Two-pane split (list + active editor or PTY) | Adaptive drawer collapse, hardware keyboard parity, touch target `>= 44 pt`. |
+| `Expanded` | `>= 1024 px` | `srx-ui`, `srx-web`, or landscape `srx-tablet` | Morphing multi-pane workspace | Full CUA/Vim/Helix bindings, `Goto Anything`, `SPC` leader HUD, live `srx-design`. |
+| `TenFoot` | `>= 1920 px` (`3 m` view) | `srx-tv` | Overscan-safe tile grid (`5%` margin) | High-contrast D-pad focus rings, `>= 24 sp` body text, `>= 40 sp` headers, read-only kiosk. |
+
+Auto-select precedence evaluates in this order:
+
+1. Explicit CLI flag (`--tui`, `--ui`, `--web`, `--kiosk-tv`).
+2. Active `SSH_CONNECTION`, `SSH_TTY`, or headless host with no display server selects `srx-tui`.
+3. TV OS target (`tvOS`, `Android TV`, Leanback) or `--kiosk-tv` selects `srx-tv`.
+4. Interactive desktop session with Metal, DirectX, Vulkan, or `lavapipe` selects `srx-ui`.
+5. Non-TTY stdin or stdout selects headless `srx` CLI mode with structured JSON or `SARIF` output.
+
+### 1.4 Crate Boundaries and Forbidden Coupling
+
+* **Daemon isolation:** `srx-ui`, `srx-tui`, `srx-web`, `srx-mobile`, `srx-tablet`, and `srx-tv` communicate with `srxd` strictly through `srx-proto`. Direct imports of `srx-agent`, `srx-llm`, `srx-sandbox`, or `srx-oracle` internals fail workspace lint checks.
+* **Headless editor purity:** `srx-editor` depends on zero GPU, windowing, or network crates. It compiles cleanly for native desktop, `wasm32`, iOS, and Android.
+* **Icon registry purity:** `srx-icons` contains zero network fetches, zero runtime font downloads, and zero non-allowlisted SVG assets.
+* **Backend swap paths:** Per [ADR-0001](../adr/ui.md), Sharbh may fork `Apache-2.0` `gpui` or build a first-party `srx-ui-kit` / `sharbh-gpu` crate without edits to `srxd`. Per [ADR-0004](../adr/buffer.md), Sharbh may migrate `TextBuffer` to `ropey 2.0.x` or a clean-room `srx-rope` crate inside `srx-editor` alone.
+* **Design-mode isolation:** `srx-design` loads lazily on explicit user command. Idle desktop sessions allocate `0 MB` for browser preview engines.
+
+### 1.5 `srx-editor` Architecture and Coordinate Flow
+
+`srx-editor` isolates `ropey 1.6.x` `char` indexing from byte-indexed consumers (`Tree-sitter`, `ast-grep-core`, `parley`) and UTF-16 consumers (`LSP`).
+
+```mermaid
+flowchart LR
+    Rope["ropey 1.6.x Rope (char index, MIT)"] --> Buf["TextBuffer Trait (BufferRev CAS)"]
+    Buf --> Byte["ByteOffset Newtype"]
+    Buf --> Char["CharOffset Newtype"]
+    Buf --> Utf16["Utf16UnitOffset Newtype"]
+
+    Byte --> Ts["Tree-sitter AST and ast-grep-core"]
+    Byte --> Parley["parley Text Layout"]
+    Byte --> Syn["Optional syntect DFA Fallback (MIT)"]
+    Utf16 --> Lsp["LSP Client Ranges (srx-index)"]
+    Char --> Cursors["Multi-Cursor and Modal Engine (CUA, Vim, Helix)"]
+    Buf --> Heights["Auxiliary HeightIndex (Folds, Wraps, Diff Hunks)"]
+```
+
+### 1.6 `MCP Apps` Widget Host and `srx-design` Flow
+
+`srx-ui` and `srx-web` run `MCP Apps` (`io.modelcontextprotocol/ui`) widgets inside isolated sandboxes. `srx-tui` renders the same manifest as structured text without a web engine.
+
+```mermaid
+flowchart TD
+    McpSrv["MCP Server (Tool Result with ui:// URI)"] --> Gate["Cedar Policy Gate (Origin, Capability, Rate Cap)"]
+    Gate --> Route{"Surface Kind"}
+    Route -->|"srx-ui / srx-web"| Sandbox["Isolated Sandbox Frame (Strict CSP, Opaque Origin)"]
+    Route -->|"srx-mobile / srx-tablet"| MobileWeb["Restricted WebView (No Host Storage, No Bridges)"]
+    Route -->|"srx-tv"| TvCard["Read-Only Summary Card (No Script Execution)"]
+    Route -->|"srx-tui"| Fallback["Structured-Text Fallback (Forms, Tables, Status)"]
+    Sandbox -->|"Bounded postMessage JSON-RPC"| Gate
+    DesignHost["srx-design Preview"] --> Picker["DOM Element Picker + CSS Token Diff"]
+    Picker -->|"Sanitized Context Payload"| DaemonCtx["srxd Session Context"]
+```
+
+### 1.7 `srx-tv` Kiosk Read-Only and Companion Step-Up Flow
+
+Shared office televisions display live status under a read-only `Cedar` role. Destructive approvals never execute from a TV remote click.
+
+```mermaid
+flowchart LR
+    Wall["srx-tv Wallboard (Read-Only Cedar Role)"] --> Event["Non-Reversible Action Pending"]
+    Event --> Block["TV Remote Action Denied (Fail-Closed)"]
+    Event --> Hand["Emit Pairing Challenge QR + SessionManifest"]
+    Hand --> Phone["Companion Phone / Tablet (iroh QUIC E2EE)"]
+    Phone --> Bio["OS Biometric Check (Face ID / Touch ID / BiometricPrompt)"]
+    Bio -->|"Signed BiometricAssertion"| Daemon["srxd Cedar Verification"]
+    Daemon --> Apply["Execute Approved Action + Broadcast Wallboard Update"]
+```
+
+### 1.8 `srx-icons` Token and Accessibility Pipeline
+
+`srx-icons` enforces the canonical visual grammar in [ICONOGRAPHY.md](../design/ICONOGRAPHY.md). Every icon carries one `Lucide` (`ISC`) or first-party Sharbh SVG (`24×24 px`, `1.5 px` stroke, `round` caps). It also carries one dark/light color token pair, one BMP Unicode fallback, one ASCII fallback, and one ASD-STE100 `AccessKit` name. Status never relies on color alone.
+
+---
+
+## 2. Normative Rust Traits and Data Types
+
+All snippets below define normative API contracts for Rust Edition `2024` (MSRV `1.92.0+`). No module uses `#![allow(unsafe_code)]` except the isolated C-ABI FFI shim inside `srx-mobile` and OS bridge crates inside `srx-ui`.
+
+### 2.1 `srx-editor` Typed Coordinates, `TextBuffer`, and Modal Engine
+
+Per [ADR-0004](../adr/buffer.md), zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, `parley`, and `LSP`.
+
+```rust
+use std::ops::Range;
+
+/// UTF-8 byte offset inside a TextBuffer. Valid only on char boundaries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ByteOffset(pub usize);
+
+/// Unicode scalar value (char) offset inside a TextBuffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CharOffset(pub usize);
+
+/// UTF-16 code unit offset for LSP protocol ranges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Utf16UnitOffset(pub usize);
+
+/// Monotonic revision counter for optimistic multi-cursor transactions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BufferRev(pub u64);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextEdit {
+    pub range: Range<ByteOffset>,
+    pub replacement: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CursorSelection {
+    pub anchor: CharOffset,
+    pub head: CharOffset,
+    pub preferred_col: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MultiCursorState {
+    pub primary: usize,
+    pub selections: Vec<CursorSelection>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BufferError {
+    RevisionMismatch { expected: BufferRev, actual: BufferRev },
+    InvalidBoundary(ByteOffset),
+    OutOfBounds { requested: usize, len: usize },
+    OverlappingEdits,
+    ReadOnlyBuffer,
+}
+
+/// Wrapper trait over ropey 1.6.x (ADR-0004).
+pub trait TextBuffer: Send + Sync {
+    fn rev(&self) -> BufferRev;
+    fn len_bytes(&self) -> ByteOffset;
+    fn len_chars(&self) -> CharOffset;
+    fn len_utf16(&self) -> Utf16UnitOffset;
+    fn len_lines(&self) -> usize;
+
+    fn byte_to_char(&self, byte: ByteOffset) -> Result<CharOffset, BufferError>;
+    fn char_to_byte(&self, ch: CharOffset) -> Result<ByteOffset, BufferError>;
+    fn char_to_utf16(&self, ch: CharOffset) -> Result<Utf16UnitOffset, BufferError>;
+    fn utf16_to_char(&self, u16_off: Utf16UnitOffset) -> Result<CharOffset, BufferError>;
+
+    fn slice_utf8(&self, range: Range<ByteOffset>) -> Result<String, BufferError>;
+    fn apply_batch(
+        &mut self,
+        expected: BufferRev,
+        edits: &[TextEdit],
+    ) -> Result<BufferRev, BufferError>;
+}
+
+/// Auxiliary prefix-sum height adapter for folds, wraps, diff hunks, and PTY blocks.
+pub trait HeightIndex: Send + Sync {
+    fn total_height_px(&self) -> u64;
+    fn line_to_y(&self, line: usize) -> u64;
+    fn y_to_line(&self, y_px: u64) -> usize;
+    fn set_block_height(&mut self, line: usize, height_px: u32);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeymapMode {
+    #[default]
+    Cua,
+    Vim,
+    Helix,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VimSubMode {
+    Normal,
+    Insert,
+    Visual,
+    VisualLine,
+    VisualBlock,
+    Command,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelixSubMode {
+    Normal,
+    Insert,
+    Select,
+    Space,
+    Goto,
+    Match,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GotoQuery {
+    File(String),
+    Symbol(String),   // Prefixed with '@'
+    Line(usize),      // Prefixed with ':'
+    Command(String),  // Prefixed with '>'
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaderHudEntry {
+    pub chord: String,
+    pub label: String,
+    pub command_id: String,
+    pub is_group: bool,
+}
+
+pub trait ModalEngine: Send + Sync {
+    fn mode(&self) -> KeymapMode;
+    fn set_mode(&mut self, mode: KeymapMode);
+    fn leader_hud(&self, prefix: &str) -> Vec<LeaderHudEntry>;
+    fn jump_labels(&self, count: usize) -> Vec<String>;
+}
+
+/// Optional MIT syntect fallback for files without Tree-sitter grammars.
+pub trait SyntaxFallback: Send + Sync {
+    fn supports_extension(&self, ext: &str) -> bool;
+    fn highlight_line(&self, line_idx: usize, text: &str, max_line_bytes: usize) -> Vec<(Range<ByteOffset>, String)>;
+}
+```
+
+### 2.2 `srx-ui` Pane Graph, Render Assertions, and `AccessKit` Adapter
+
+Per [ADR-0001](../adr/ui.md), `srx-ui` caches unchanged regions and enforces automated render-count assertions on every major pane.
+
+```rust
+use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PaneId(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneKind {
+    Editor,
+    Terminal,
+    TaskDag,
+    DiffReview,
+    DocsOutline,
+    KanbanBoard,
+    VoiceConsole,
+    DesignPreview,
+    McpWidget,
+    CollabRoom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuBackend {
+    Metal,
+    DirectX,
+    Vulkan,
+    VulkanLavapipe,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderBudget {
+    pub max_renders_per_keystroke: u32,
+    pub max_base_rss_bytes: u64, // Default: 250 * 1024 * 1024
+    pub target_frame_time: Duration,
+}
+
+pub trait RenderGuard: Send + Sync {
+    fn record_paint(&self, pane: PaneId, kind: PaneKind, damaged_area_px: u64);
+    fn reset_counters(&self);
+    fn assert_budget(&self, pane: PaneId, budget: &RenderBudget) -> Result<(), String>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct A11ySemanticBlock {
+    pub id: u64,
+    pub role: String,
+    pub label: String,        // ASD-STE100 name from srx-icons or widget
+    pub osc133_zone: Option<char>,
+    pub osc7501_state: Option<String>,
+    pub collapsed: bool,
+}
+
+/// AccessKit 0.25.x adapter throttled to 10-15 Hz (66-100 ms interval).
+pub trait A11yAdapter: Send + Sync {
+    fn min_commit_interval(&self) -> Duration; // Range: 66 ms to 100 ms
+    fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock);
+    fn flush_if_due(&mut self) -> bool;
+    fn flush_focus_change(&mut self, node_id: u64);
+}
+```
+
+### 2.3 `MCP Apps` (`io.modelcontextprotocol/ui`) Host and TUI Fallback
+
+`MCP Apps` widgets run under capability-gated isolation. Every host parses one canonical `McpAppManifest` so `srx-ui`, `srx-web`, `srx-mobile`, `srx-tv`, and `srx-tui` share the same security checks.
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpAppUri(pub String); // Must use scheme "ui://"
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpAppCapability {
+    CallApprovedTool,
+    ReadScopedResource,
+    OpenExternalLinkPrompt,
+    CopyTextWithPrompt,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpAppManifest {
+    pub uri: McpAppUri,
+    pub title: String,
+    pub mime_type: String,           // e.g. "text/html;profile=mcp-app"
+    pub max_payload_bytes: usize,    // Default: 2 * 1024 * 1024
+    pub requested_caps: Vec<McpAppCapability>,
+    pub tui_fallback: Vec<TuiFallbackNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TuiFallbackNode {
+    Heading(String),
+    Text(String),
+    StatusRow { icon_id: String, label: String, value: String },
+    Table { headers: Vec<String>, rows: Vec<Vec<String>> },
+    ActionButton { action_id: String, label: String, destructive: bool },
+}
+
+pub trait McpAppHost: Send + Sync {
+    fn mount(&mut self, manifest: McpAppManifest) -> Result<u64, String>;
+    fn handle_widget_message(&mut self, mount_id: u64, json_bytes: &[u8]) -> Result<Vec<u8>, String>;
+    fn unmount(&mut self, mount_id: u64);
+}
+```
+
+### 2.4 `srx-design` Browser Preview, DOM Picker, and Token Controls
+
+`srx-design` links a live preview viewport with click-to-select DOM inspection and bounded CSS token edits.
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DevicePreset {
+    pub name: &'static str,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub scale_factor_pct: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DomNodeRef {
+    pub selector: String,
+    pub tag: String,
+    pub source_file: Option<String>,
+    pub source_line: Option<u32>,
+    pub computed_rect_px: [i32; 4],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CssTokenUpdate {
+    pub selector: String,
+    pub property: String,
+    pub old_value: String,
+    pub new_value: String,
+}
+
+pub trait DesignPreview: Send + Sync {
+    fn navigate(&mut self, url: &str) -> Result<(), String>;
+    fn set_device(&mut self, preset: DevicePreset);
+    fn pick_element_at(&self, x_px: u32, y_px: u32) -> Result<Option<DomNodeRef>, String>;
+    fn preview_token(&mut self, update: &CssTokenUpdate) -> Result<(), String>;
+    fn close(&mut self);
+}
+```
+
+### 2.5 `srx-tui` Terminal Renderer and `srx` CLI Output
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconMode {
+    BmpUnicode,
+    AsciiOnly,
+    NerdFontOptIn,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CliOutputFormat {
+    Human,
+    Json,
+    Sarif,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SurfaceChoice {
+    Cli,
+    Tui,
+    Gui,
+    Web,
+    TvKiosk,
+}
+
+pub struct SurfaceSelector;
+
+impl SurfaceSelector {
+    pub fn resolve(
+        explicit: Option<SurfaceChoice>,
+        is_tty: bool,
+        has_ssh: bool,
+        has_display: bool,
+        is_tv_os: bool,
+    ) -> SurfaceChoice {
+        if let Some(choice) = explicit {
+            return choice;
+        }
+        if is_tv_os {
+            return SurfaceChoice::TvKiosk;
+        }
+        if !is_tty {
+            return SurfaceChoice::Cli;
+        }
+        if has_ssh || !has_display {
+            return SurfaceChoice::Tui;
+        }
+        SurfaceChoice::Gui
+    }
+}
+```
+
+### 2.6 `srx-web`, `srx-mobile`, `srx-tablet`, and `srx-tv` Contracts
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebRenderBackend {
+    WebGpu,
+    Canvas2dFallback,
+}
+
+/// Holds session token strictly in volatile WASM linear memory.
+pub struct WebSessionAuth {
+    ephemeral_bearer: Vec<u8>,
+    expires_unix_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StylusPoint {
+    pub x_px: f32,
+    pub y_px: f32,
+    pub pressure: f32,
+    pub tilt_x_deg: f32,
+    pub tilt_y_deg: f32,
+    pub timestamp_us: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StylusStroke {
+    pub stroke_id: u64,
+    pub doc_ref: String,
+    pub points: Vec<StylusPoint>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairingTicket {
+    pub device_label: String,
+    pub iroh_node_id: [u8; 32],
+    pub expires_unix_ms: u64,
+    pub nonce: [u8; 32],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BiometricAssertion {
+    pub device_id: [u8; 32],
+    pub action_digest: [u8; 32],
+    pub expires_unix_ms: u64,
+    pub ed25519_sig: [u8; 64],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TvResolution {
+    P1080, // 1920x1080
+    Uhd4k, // 3840x2160
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TvSafeArea {
+    pub resolution: TvResolution,
+    pub overscan_margin_pct: u8, // Fixed minimum: 5
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DpadDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+    Select,
+    Back,
+}
+
+/// Shared Rust FFI facade exported as libsrx_mobile.a.
+pub trait MobileBridge: Send + Sync {
+    fn pair_with_qr(&self, ticket: PairingTicket) -> Result<String, String>;
+    fn submit_approval(&self, assertion: BiometricAssertion) -> Result<(), String>;
+    fn revoke_self(&self) -> Result<(), String>;
+    fn push_stylus_stroke(&self, stroke: StylusStroke) -> Result<(), String>;
+    fn step_tv_focus(&self, dir: DpadDirection) -> Result<u64, String>;
+}
+```
+
+### 2.7 `srx-icons` Semantic Glyph Registry
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ColorToken {
+    ObsidianSlate,
+    DeepVoid,
+    ForgedRust,
+    MoltenAmber,
+    LuminousGold,
+    CrimsonFury,
+    StormCobalt,
+    EmeraldSeal,
+    SilverCrescent,
+    MutedAsh,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GlyphSpec {
+    pub id: &'static str,
+    pub svg_bytes: &'static [u8],
+    pub tui_unicode: &'static str,
+    pub tui_ascii: &'static str,
+    pub color: ColorToken,
+    pub a11y_label: &'static str, // ASD-STE100 phrase
+    pub license_tag: &'static str, // "ISC" or "MIT"
+}
+
+pub trait IconRegistry: Send + Sync {
+    fn lookup(&self, id: &str) -> Option<&'static GlyphSpec>;
+    fn text_symbol(&self, id: &str, mode: IconMode) -> &'static str;
+    fn all_specs(&self) -> &'static [GlyphSpec];
+}
+```
+
+---
+
+## 3. Wire, Storage, and Configuration Contracts
+
+### 3.1 `srx-proto` Surface RPC and Transport Bindings
+
+| Surface | Transport | Framing and Encryption | Offline Behavior |
+| :--- | :--- | :--- | :--- |
+| `srx`, `srx-tui`, `srx-ui` | Unix Domain Socket (macOS/Linux) or Named Pipe (Windows) | Length-prefixed `srx-proto` frames; peer-UID / ACL check | Fails closed if `srxd` stops; offers explicit local restart. |
+| `srx-web` | HTTPS + `WebTransport` (`HTTP/3`) or `WebSocket` fallback | `rustls` TLS 1.3; ephemeral memory-only session token | Read-only cached doc view in memory; no offline secret store. |
+| `srx-mobile`, `srx-tablet`, `srx-tv` | `iroh` QUIC P2P; blind-TLS TCP/443 SNI fallback | End-to-end encrypted Noise / TLS 1.3; OS-keyring device key | Caches docs, issues, and pending approvals in `Degraded-Queued` mailbox. |
+
+Blind-TLS port-443 fallback forwards opaque ciphertext only through a self-hosted relay. `srxd` terminates TLS locally and never writes plaintext private keys to disk.
+
+### 3.2 `MCP Apps` (`io.modelcontextprotocol/ui`) Frame and Origin Contract
+
+* **URI scheme:** Only `ui://` resources registered by an active `MCP` server may mount. `http://`, `https://`, `file://`, and `data:` top-level widget URIs fail closed.
+* **Web and WebView CSP:** Every mounted widget applies `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline' 'self'; img-src data: blob:; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`.
+* **Sandbox flags:** Iframes set `sandbox="allow-scripts"` and omit `allow-same-origin`, `allow-top-navigation`, `allow-popups`, and `allow-forms`.
+* **Message limits:** Each `postMessage` frame caps at `64 KiB` serialized JSON and `30 messages/s` per mount ID.
+* **Tool callbacks:** Widget requests to call tools route through `srxd`'s `Cedar` policy engine with explicit user approval for `Non-Reversible` actions.
+* **TUI parity:** `srx-tui` renders `McpAppManifest::tui_fallback` nodes directly. When `tui_fallback` is empty, `srx-tui` prints the widget title, URI, and safe status metadata only.
+
+### 3.3 `.srx/config.toml` Surface, Editor, and Icon Keys
+
+Project `.srx/config.toml` may tighten limits or set style preferences. It cannot weaken sandboxes, widen egress, inject custom URLs, or disable policy breakers per [Sensible Defaults](../features/defaults.md).
+
+```toml
+[surface]
+default = "auto"                # values: auto, ui, tui, web, kiosk-tv
+render_budget_rss_mb = 250      # May only lower below 250 for srx-ui
+tui_budget_rss_mb = 30          # May only lower below 30 for srx-tui
+a11y_throttle_hz = 12           # Valid range: 10..=15
+
+[editor]
+keymap = "cua"                  # "cua" | "vim" | "helix"
+leader_key = "Space"
+leader_hud_delay_ms = 250
+multi_cursor_limit = 1024
+syntect_fallback = false        # Opt-in MIT syntect DFA grammar fallback
+syntect_max_line_bytes = 4096
+
+[icons]
+mode = "auto"                   # values: auto, unicode, ascii, nerd-font
+theme = "dark"                  # "dark" | "light" | "system"
+reduced_motion = "system"       # "system" | "always" | "never"
+
+[design]
+enabled = false                 # Lazy-loaded on user command
+allowed_hosts = ["127.0.0.1", "localhost"]
+default_preset = "desktop-1440" # "mobile-390" | "tablet-768" | "desktop-1440"
+
+[tv]
+overscan_margin_pct = 5         # Minimum 5
+kiosk_read_only = true          # Immutable true for shared TVs
+```
+
+### 3.4 Environment Variables and CLI Flags
+
+| Flag or Env Var | Effect | Precedence Rule |
+| :--- | :--- | :--- |
+| `--ui` / `--tui` / `--web` / `--kiosk-tv` | Overrides automatic surface selection. | Highest (`cli` layer). |
+| `--ascii-icons` | Forces strict ASCII fallback in `srx-tui` and `srx`. | Overrides `icons.mode`. |
+| `--json` / `--sarif` | Selects structured machine output for `srx`. | Highest for CLI stdout. |
+| `NO_COLOR` | Disables ANSI color and selects ASCII icon fallback if `TERM` lacks Unicode. | Honored automatically. |
+| `TERM=dumb` | Disables ANSI control codes, alternate screen, and Unicode box glyphs. | Forces `--ascii-icons`. |
+| `SSH_CONNECTION` / `SSH_TTY` | Auto-selects `srx-tui` instead of `srx-ui`. | Overridden only by explicit flag. |
+| `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | Selects user config and cache paths on Unix hosts. | Standard OS path lookup. |
+| `srx config show --defaults` | Prints every resolved key with source layer (`default`, `user`, `project`, `cli`). | Read-only inspection. |
+
+### 3.5 `srx-web` Zero-Persistence Storage Contract
+
+* **Allowed:** Volatile WASM linear memory for `WebSessionAuth`, UI pane geometry in non-sensitive preferences, and read-only public static icon assets.
+* **Forbidden:** Do not store bearer tokens, API keys, refresh tokens, private keys, or pairing tickets in browser storage. Block `localStorage`, `sessionStorage`, `IndexedDB`, `CacheStorage`, persistent cookies, URL queries, and URL fragments.
+* **Tab close:** When the user closes the tab or calls `logout`, `srx-web` zeroes `ephemeral_bearer` bytes before deallocation.
+
+### 3.6 `srx-mobile`, `srx-tablet`, and `srx-tv` FFI and Packaging Contract
+
+Packaging follows [scripts/README.md](../scripts/README.md):
+
+| Script | Artifact Outputs | Linked Rust Staticlib / Crates |
+| :--- | :--- | :--- |
+| [scripts/cli.sh](../scripts/cli.sh) | `sharbh-cli-v<VERSION>-<triple>.tar.gz` / `.zip`, `sharbh.rb`, `sharbh.json` | `srx`, `srx-tui` |
+| [scripts/macos.sh](../scripts/macos.sh) | `Sharbh.app`, `.dmg`, `.pkg` (Universal Metal) | `srx-ui` |
+| [scripts/linux.sh](../scripts/linux.sh) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` (Vulkan / `lavapipe`) | `srx-ui` |
+| [scripts/windows.ps1](../scripts/windows.ps1), [scripts/windows.sh](../scripts/windows.sh) | `.msi`, `.msix`, `.zip`, `winget`/`scoop` manifests (DirectX) | `srx-ui` |
+| [scripts/web.sh](../scripts/web.sh) | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` | `srx-web` (`wasm32-unknown-unknown`) |
+| [scripts/mobile.sh](../scripts/mobile.sh) | `SrxMobile.xcframework` (`libsrx_mobile.a`), `.ipa`, `.apk`, `.aab` | `srx-mobile` |
+| [scripts/tablet.sh](../scripts/tablet.sh) | `SrxTablet.xcframework` (`libsrx_mobile.a`), `sharbh-ipados-v<VERSION>.ipa`, Android `.aab`/`.apk` | `srx-mobile`, `srx-editor` |
+| [scripts/tv.sh](../scripts/tv.sh) | `SrxTv.xcframework` (`libsrx_mobile.a`), tvOS `.ipa`, Leanback `.aab`/`.apk`, `sharbh-tv-kiosk-v<VERSION>.tar.gz` | `srx-mobile`, `srx-tv`, `srx-ui`, `srx-web` |
+
+**UniFFI License Boundary Note:** Existing designs reference `UniFFI` to generate Swift and Kotlin bindings around `libsrx_mobile.a` (see [OpenCode Mobile Dossier](../design/opencode-mobile/README.md)). Because upstream `uniffi` carries `MPL-2.0`, CI checks the Cargo license allowlist in [AGENTS.md](../AGENTS.md) before release tags. Binding generation stays isolated behind a replaceable `MobileBridge` trait. Sharbh can adopt an `MIT OR Apache-2.0` generator or `extern "C"` shims without edits to `srx-mobile` core logic.
+
+### 3.7 Keybinding Presets, `Goto Anything`, and `SPC` Leader Taxonomy
+
+* **Default `CUA` preset:** Standard OS copy, paste, undo, redo, find, and multi-cursor shortcuts match platform expectations on first launch.
+* **Modal toggles:** Users switch to `Vim` or `Helix` via command palette, `.srx/config.toml`, or `SPC u m` without restart.
+* **`Goto Anything` prefixes:** Empty query matches fuzzy file paths; `@` matches `SCIP` or `Tree-sitter` symbols; `:` jumps to line numbers; `>` invokes workspace commands.
+* **`SPC` leader HUD:** Press `SPC` in `Vim` or `Helix` normal mode (or `Ctrl+Space` in `CUA`) to open the mnemonic `which-key` overlay. It shows two-keystroke screen-jump labels across `srx-ui` and `srx-tui`.
+
+| Leader Group | Label | Example Action |
+| :--- | :--- | :--- |
+| `SPC f` | File | `SPC f f` fuzzy open, `SPC f s` save buffer |
+| `SPC g` | Git | `SPC g s` hunk status, `SPC g b` AI blame |
+| `SPC b` | Buffer | `SPC b d` close buffer, `SPC b p` pin tab |
+| `SPC w` | Window | `SPC w v` vertical split, `SPC w m` morph layout |
+| `SPC t` | Toggle | `SPC t d` design preview, `SPC t a` ASCII icons |
+| `SPC u` | UI / Mode | `SPC u m` cycle CUA/Vim/Helix, `SPC u t` dark/light |
+| `SPC a` | Agent | `SPC a a` approval queue, `SPC a c` live steering |
+
+---
+
+## 4. Security, Privacy, and Failure Invariants
+
+| ID | Normative Invariant | Failure Mode | Required Fail-Closed Action |
+| :--- | :--- | :--- | :--- |
+| `INV-SURF-01` | Zero code, prompts, or schemas originate from `trinity/`, `mycelium/`, or `yantra/`; Cargo graph permits allowlisted licenses only. | Disqualified dependency (`GPL`, `AGPL`, `MPL`, `BSL`) enters lockfile. | Fail CI build immediately via `cargo-deny` before merge. |
+| `INV-SURF-02` | Repository `.srx/config.toml` cannot weaken sandboxes, widen egress, set custom LLM URLs, or disable `kiosk_read_only`. | Untrusted repo supplies elevated flags. | Reject disallowed keys, log warning in `srx doctor`, keep safe defaults. |
+| `INV-SURF-03` | Zero raw `usize` indices cross `srx-editor` coordinate boundaries; edits require matching `BufferRev`. | Stale cursor transaction or multi-byte boundary split. | Return `BufferError::RevisionMismatch` or `InvalidBoundary`; leave rope intact. |
+| `INV-SURF-04` | `MCP Apps` frames mount only `ui://` URIs inside opaque-origin sandboxes with strict CSP and `64 KiB` / `30 msg/s` caps. | Malicious widget attempts network egress, parent access, or flood. | Drop frame, terminate mount ID, record audit event under `Cedar`. |
+| `INV-SURF-05` | `srx-design` preview navigates only to `allowed_hosts` (default `127.0.0.1`, `localhost`) unless user approves an explicit LAN host. | Remote URL redirects preview to internal metadata IP (`169.254.169.254`). | Block navigation, clear preview context, notify user. |
+| `INV-SURF-06` | `srx-web` stores zero bearer tokens, API keys, or private keys in `localStorage`, `sessionStorage`, `IndexedDB`, cookies, or URLs. | Developer adds persistent storage write in `srx-web`. | Fail CI static scan and browser storage audit test. |
+| `INV-SURF-07` | Mobile/tablet QR pairing uses single-use short-lived nonces (`<= 120 s` TTL) and stores device keys in OS keychains only. | Expired or replayed QR ticket presented. | Reject handshake, emit security alert on desktop `srx-ui`. |
+| `INV-SURF-08` | Device revocation removes peer keys from `srxd` and terminates active `iroh` streams within `1 s`. | Lost phone holds cached credentials. | Drop packets, deny subsequent `BiometricAssertion` signatures. |
+| `INV-SURF-09` | Voice commands and mobile taps require OS biometric confirmation before any `Non-Reversible` edit, push, or policy override. | Missing or expired `BiometricAssertion`. | Deny action in `srxd` `Cedar` engine; keep pending state queued. |
+| `INV-SURF-10` | `srx-tv` runs under a read-only `Cedar` wallboard role; TV remote clicks never authorize `Non-Reversible` actions. | Forged or accidental TV select RPC arrives for mutation. | Return `Cedar` denial; display companion phone QR step-up prompt. |
+| `INV-SURF-11` | `srx-tv` preserves a minimum `5%` overscan safe area at `1080p` and `4K` and keeps visible D-pad focus rings. | Clipping on consumer TV displays or lost focus state. | Clamp layout grid inside `5%` inset; restore focus to last valid tile. |
+| `INV-SURF-12` | `AccessKit` commits coalesce at `10–15 Hz` (`66–100 ms`) with semantic `OSC 133`/`OSC 7501` flattening; focus moves flush immediately. | High-volume build log floods `AT-SPI` / D-Bus. | Drop intermediate cell deltas; retain latest viewport snapshot only. |
+| `INV-SURF-13` | No status indicator encodes meaning by color alone; every icon pairs silhouette, color token, short text, and `AccessKit` label. | Missing fallback text or missing `a11y_label` in `srx-icons`. | Fail compile-time / unit test registry check. |
+| `INV-SURF-14` | `srx-ui` enforces `<250 MB` base RSS and `srx-tui` enforces `<30 MB` RSS; `srx-ui` asserts render-count budgets per keystroke. | Memory leak or full-window repaint loop. | Fail `ADEMark` regression gate and emit pane damage trace. |
+| `INV-SURF-15` | Optional `syntect` fallback bounds line length (`syntect_max_line_bytes`, default `4096`) to prevent CPU stalls on minified files. | Single-line `10 MB` bundle hits syntax highlighter. | Skip DFA highlight for oversized line; render plain text cleanly. |
+| `INV-SURF-16` | `srx` CLI semantic bridge degrades cleanly when no `srx-ui` or `srx-index` process runs; blind-TLS relay carries ciphertext only. | Desktop client closed during CI script or relay compromised. | Fall back to local read-only disk inspection; relay never sees plaintext. |
+
+### 4.1 Degraded-Mode State Transitions
+
+| Trigger Event | Surface Affected | State Entered | Recovery Action |
+| :--- | :--- | :--- | :--- |
+| GPU driver unavailable on Linux | `srx-ui` | `VulkanLavapipe` (software fallback) | Direct headless or SSH users to `srx-tui`. |
+| `SSH_CONNECTION` or `TERM=dumb` set | `srx` / `srx-tui` | `AsciiOnly` TUI mode | Restore Unicode only on explicit user override. |
+| `iroh` UDP/QUIC blocked by firewall | `srx-mobile`, `srx-tablet`, `srx-tv` | Blind-TLS port-443 SNI fallback | Probe direct QUIC periodically on network change. |
+| Network disconnected | `srx-mobile`, `srx-tablet` | `Degraded-Queued` local cache | Replay signed operations after reconnect and `loro` merge. |
+| `srxd` restarts during session | `srx-ui`, `srx-tui`, `srx-web` | Reattach wait banner | Resume from `SessionManifest` and last `BufferRev`. |
+
+---
+
+## 5. Verification and Fault-Injection Matrix
+
+| ID | Target Crate | Test Method | Scenario / Fault Injected | Pass Criteria |
+| :--- | :--- | :--- | :--- | :--- |
+| `VER-SURF-01` | `srx-editor` | `proptest` | Round-trip `ByteOffset`, `CharOffset`, and `Utf16UnitOffset` across emoji, ZWJ, CJK, and CRLF fixtures. | Zero mismatches or panics across `10,000` generated strings. |
+| `VER-SURF-02` | `srx-editor` | Unit + fault | Submit stale `BufferRev` and overlapping multi-cursor `TextEdit` batches. | Returns `RevisionMismatch` / `OverlappingEdits`; buffer bytes stay unchanged. |
+| `VER-SURF-03` | `srx-editor` | Unit + bench | Open `120 MB` file and switch `CUA`, `Vim`, and `Helix` modes with `syntect` fallback disabled and enabled. | Zero `20 MB` syntax cutoff; oversized minified lines skip DFA cleanly. |
+| `VER-SURF-04` | `srx-editor` | Integration | Test `Goto Anything` (`@`, `:`, `>`), `SPC` leader HUD, and two-keystroke screen-jump labels. | Identical command resolution across `srx-ui` and `srx-tui`. |
+| `VER-SURF-05` | `srx-ui` | `ADEMark` + CI | Measure cold start, idle base RSS, and per-keystroke render count across Metal, DirectX, Vulkan, and `lavapipe`. | Base RSS `<250 MB`; keystroke damages only edited pane and status line. |
+| `VER-SURF-06` | `srx-ui` | Integration | Flood PTY with `100,000` log lines and measure `AccessKit` `TreeUpdate` emission rate. | Rate stays within `10–15 Hz`; `OSC 133` zones flatten without box-drawing noise. |
+| `VER-SURF-07` | `srx-ui`, `srx-web` | Security fault | Mount hostile `MCP Apps` `ui://` widget attempting `fetch`, `window.parent`, oversized `128 KiB` message, and `60 msg/s` flood. | All egress blocked by CSP; excess frame dropped; mount terminates cleanly. |
+| `VER-SURF-08` | `srx-tui` | Integration | Render `McpAppManifest` with forms, tables, and destructive button; repeat with empty `tui_fallback`. | Structured text renders cleanly with keyboard navigation; empty fallback shows safe metadata. |
+| `VER-SURF-09` | `srx-tui`, `srx` | Integration | Launch under `NO_COLOR=1`, `TERM=dumb`, and `SSH_CONNECTION=1` inside an empty `HOME` directory. | Auto-selects `srx-tui`, activates `--ascii-icons`, stays `<30 MB` RSS, zero errors. |
+| `VER-SURF-10` | `srx-design` | Security fault | Point preview at `http://169.254.169.254/latest/meta-data/` and test DOM picker plus CSS token diff on `localhost`. | Metadata URL blocked fail-closed; `localhost` DOM pick returns exact file/line reference. |
+| `VER-SURF-11` | `srx-web` | Browser E2E | Authenticate, browse diffs/docs, close session; inspect `localStorage`, `sessionStorage`, `IndexedDB`, cookies, and URLs. | Zero bearer tokens, API keys, or secrets persist in any browser storage API. |
+| `VER-SURF-12` | `srx-web` | Snapshot | Test responsive layouts at `390 px`, `768 px`, and `1440 px` with `WebGPU` and forced `Canvas2D` fallback. | Zero clipped controls; `AccessKit` / ARIA labels match `srx-icons`. |
+| `VER-SURF-13` | `srx-mobile`, `srx-tablet` | Security fault | Attempt QR pairing with expired nonce (`121 s`), revoke paired device, and send `Non-Reversible` action without `BiometricAssertion`. | All three fail closed within `1 s`; desktop logs audit events. |
+| `VER-SURF-14` | `srx-tablet` | Integration | Capture `StylusStroke` batch while offline (`Degraded-Queued`), reconnect, and trigger desktop handoff via `SessionManifest`. | Strokes sync losslessly via `loro`; no duplicate strokes appear. |
+| `VER-SURF-15` | `srx-tv` | Integration + fault | Render `1080p` and `4K` wallboards, traverse all tiles via D-pad, and inject destructive approval RPC from TV remote. | `5%` overscan respected; focus rings visible; `Cedar` denies TV mutation and prompts phone step-up. |
+| `VER-SURF-16` | `srx-icons` | Unit + CI | Enumerate every `GlyphSpec` in `IconRegistry`. | Every entry has valid `license_tag` (`ISC`/`MIT`), dark/light token, BMP Unicode, ASCII, and ASD-STE100 label. |
+| `VER-SURF-17` | All 10 crates | `cargo-deny` + schema | Verify `srx-proto` wire compatibility across native, `wasm32`, and `libsrx_mobile.a`, plus license allowlist check. | Zero wire decode mismatches; zero disallowed licenses in release graph (flags `MPL-2.0` `uniffi` gate). |
+| `VER-SURF-18` | `srx`, `srx-ui` | Security fault | Supply repo `.srx/config.toml` that attempts `kiosk_read_only = false`, custom `allowed_hosts`, or `render_budget_rss_mb = 2048`. | Parser rejects all unsafe overrides; `srx doctor` reports exact policy violations. |

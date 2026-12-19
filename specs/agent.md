@@ -1,0 +1,852 @@
+# Normative Specification: Agent Loop, LLM Router, Index, Dream, and Debug
+
+* **Author:** Sarvex (sarvex.jatasra@gmail.com)
+* **Date:** 2026-12-19
+* **Phase:** /egm-draft (Normative Specification)
+* **Standard:** ASD-STE100 Issue 9
+* **Owned Crates:** `srx-agent`, `srx-llm`, `srx-index`, `srx-dream`, `srx-debug`
+* **Frozen ADRs:** [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
+* **Cross-References:** [ADR Index](../adr/README.md) | [Token Optimization](../features/tokens.md) | [Auth Rotation](../features/auth.md) | [Compute Fabric](../features/compute.md) | [Frontier Parity](../features/frontier.md) | [Sensible Defaults](../features/defaults.md) | [Security Gate](../features/security.md) | [Orchestration](../features/orchestration.md) | [Sharbh Concept Brief](../design/sharbh.md) | [`opencode-ai` Dossier](../design/opencode-ai/README.md) | [OpenCode Dossier](../design/opencode/README.md) | [`rmcp` Dossier](../design/rmcp/README.md) | [ACP Dossier](../design/acp/README.md) | [`adebench` Dossier](../design/adebench-memory/README.md) | [Command Code Dossier](../design/command-code/README.md) | [Zed Delta Dossier](../design/zed-delta/README.md) | [Constrained Decoding Research](../research/decoding.md) | [Memory Research](../research/memory.md) | [Workspace Rules](../AGENTS.md)
+
+This document defines normative contracts for five pure-Rust worker crates inside Sharbh. All crates target Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`.
+
+---
+
+## 1. Architecture and Boundaries
+
+### 1.1 Declared Technical Names (`TN`)
+
+This specification declares these Technical Names:
+
+* `AgentPolicyGate`: Single-hop `Cedar` and deny-wins `OPA` authorization boundary.
+* `Auto-Wiki`: Git-backed repository documentation stored under `refs/sharbh/docs/*`.
+* `CAS`: Local content-addressable storage for lossless raw payload recovery.
+* `Codemap`: Interactive `SCIP` and `Tree-sitter` dependency graph for a repository.
+* `DeclassificationReceipt`: Signed record that authorizes taint-scoped data release.
+* `HashAnchoredEdit`: Line mutation checked against a short content hash before write.
+* `Lead-Worker`: Dual-model route that pairs a frontier planner with a fast executor.
+* `LlmTransport`: First-party trait that isolates the pinned `opencode-ai` backend.
+* `QuarantineState`: Account health state inside the credential rotation machine.
+* `ResourceLeaseBroker`: `srxd` service that governs VRAM, RAM, and worker idle budgets.
+* `TasteProfile`: Human-editable `.srx/taste.md` file extracted from diff decisions.
+* `TrustRank`: Taint integrity level attached to every instruction, memory, and tool value.
+
+### 1.2 Clean-Room and Dependency Rules
+
+All five crates use the `MIT` license and obey the workspace allowlist in [Workspace Rules](../AGENTS.md). Allowed licenses are `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`.
+
+Implementers copy zero code, zero prompts, and zero verbatim schemas from `trinity/`, `mycelium/`, `yantra/`, or `omo`. Every crate sets `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `dbg_macro = "deny"`.
+
+No crate links `openssl-sys` or `native-tls`. Network clients use `rustls` with `ring` and platform verifier roots.
+
+### 1.3 Crate Ownership and Idle Budgets
+
+| Crate | Primary Role | Idle RSS Budget | Lazy Spawn Rule | Primary Backend |
+| :--- | :--- | :--- | :--- | :--- |
+| `srx-agent` | Agent loop, prompt budget, `CAS` pipeline, `MCP` and `ACP` adapters | `<40 MB` | Start on first session turn | First-party Rust + `rmcp 3.15.x` + `ACP v2` |
+| `srx-llm` | Unified transport, account pool, fallback ladder, local engines | `<50 MB` + VRAM lease | Start on first model call | `opencode-ai` (`MIT`), `mistral.rs`, `llguidance` |
+| `srx-index` | Hybrid search, `Codemap`, `Auto-Wiki`, LRU LSP pool | `<30 MB` (LSP separate) | Start on first search or symbol query | Bundled SQLite FTS5 + `sqlite-vec` + `Tree-sitter` + `SCIP` |
+| `srx-dream` | Sleep-time consolidation and `.srx/taste.md` extraction | `0 MB` idle (`Batch`) | Start only when host is idle | First-party Rust over `srx-index` and `srx-vcs` |
+| `srx-debug` | `DAP` temporary probes and hypothesis verification | `0 MB` idle | Start on explicit debug request | First-party Rust over `DAP` adapter |
+
+LSP child processes stay outside the `<30 MB` `srx-index` manager budget. `srx-index` enforces an LRU LSP memory pool capped between `400 MB` and `2 GB` (user configurable).
+
+```mermaid
+flowchart TD
+    UI["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tv"] -->|"ACP v2 / UDS RPC"| Daemon["srxd Control Plane (srx-kernel.db)"]
+    Daemon --> Agent["srx-agent (under 40 MB idle)"]
+    Daemon --> Llm["srx-llm (under 50 MB + VRAM lease)"]
+    Daemon --> Index["srx-index (under 30 MB idle)"]
+    Daemon --> Dream["srx-dream (Batch priority)"]
+    Daemon --> Debug["srx-debug (DAP probes)"]
+    Agent -->|"LlmTransport RPC"| Llm
+    Agent -->|"SearchIndex RPC"| Index
+    Agent -->|"srx-mcp (rmcp 3.15.x)"| Gate["AgentPolicyGate (Cedar + OPA)"]
+    Gate --> Sandbox["srx-sandbox (Landlock / Seatbelt / microVM)"]
+    Llm -->|".no_auth() local CA"| Proxy["Host Credential Proxy (OS Keyring)"]
+    Proxy --> Cloud["38 opencode-ai Providers"]
+    Llm --> Local["mistral.rs + llguidance / llama-server / mlx-lm"]
+    Index --> Sqlite["srx-index.db (FTS5 + sqlite-vec)"]
+    Index --> Refs["Git refs/sharbh/docs/*"]
+    Dream --> Index
+    Dream --> Taste[".srx/taste.md (TrustRank tagged)"]
+    Debug --> Dap["Worktree DAP Target"]
+    Agent --> Audit["srx-audit.db (append-only)"]
+    Llm --> Audit
+    Debug --> Audit
+```
+
+### 1.4 `srx-agent` Execution Model
+
+`srx-agent` runs a first-party pure-Rust event-sourced loop. It replaces external JavaScript or Python agent frameworks.
+
+Each turn reads durable state from `session_inbox` and projected session history tables before it calls `srx-llm`. Turn admission supports two modes:
+
+* **`steer`:** Interrupt the active turn between safe tool boundaries and inject fresh operator input.
+* **`queue`:** Append the message behind the active turn and execute it after completion.
+
+`srx-agent` broadcasts turn deltas through single-encode SSE fan-out. Every connected client shares one serialized JSON frame per event sequence number.
+
+Session navigation uses three native commands:
+
+* **`/tree`:** Return the directed session node graph with parent IDs, step digests, and active branch markers.
+* **`/fork [node_id]`:** Create a copy-on-write session branch anchored at the selected node ID and `ChangeId`.
+* **`/btw <question>`:** Run one ephemeral side query with `cacheRetention: "none"` and zero mutation to the main transcript.
+
+The minimal system prompt stays under `1,000` tokens (`PromptBudget::Minimal`). At startup, `srx-agent` loads only `50–100`-token `SKILL.md` stubs. It expands full skill bodies and `CAS`-pinned scripts only after explicit trigger.
+
+Unchanged instruction documents sync through SHA-256 `instruction_blob` deltas. `srx-agent` skips resends whenever the session `instruction_state` matches the blob digest.
+
+```mermaid
+flowchart LR
+    Raw["Raw Tool Output or Prompt"] --> S1["Stage 1: Prefix Cache Stabilizer"]
+    S1 --> S2["Stage 2: PTY Filter (OSC 133)"]
+    S2 --> S3["Stage 3: JSON and AST Compactor"]
+    S3 --> S4["Stage 4: FTS5 Virtualizer"]
+    S4 --> S5["Stage 5: Lossless CAS Write"]
+    S5 --> S6["Stage 6: Minimal Prompt and STE-100 Gate"]
+    S6 --> Loop["srx-agent Turn Planner"]
+    S5 -->|"read_cas_span(hash, offset, len)"| Loop
+```
+
+Six-stage lossless compression operates as follows:
+
+1. **Stage 1 (Prefix Cache Stabilizer):** Move volatile timestamps, turn IDs, and ephemeral headers into the prompt tail.
+2. **Stage 2 (PTY Filter):** Strip ANSI bars and passing chatter inside `srx-pty` `OSC 133` blocks in under `10 ms` per `1 MB`.
+3. **Stage 3 (JSON and AST Compactor):** Collapse repeated JSON keys and emit `Tree-sitter` skeletons that retain `SAFETY:` and `INVARIANT:` comments.
+4. **Stage 4 (FTS5 Virtualizer):** Index tool outputs above the byte threshold into `srx-index.db` and return BM25 snippets.
+5. **Stage 5 (Lossless `CAS` Write):** Persist full raw bytes in local `CAS` and expose `read_cas_span(hash, offset, len)` for exact retrieval.
+6. **Stage 6 (Minimal Prompt and STE-100 Gate):** Enforce `<1k`-token prompts, `50–100`-token stubs, SHA-256 deltas, `llguidance` schemas, and ASD-STE100 Issue 9 prose for human outputs.
+
+Background compaction runs with `cacheRetention: "none"` at a `60k`-token lead before context saturation. Transient compaction calls never create, overwrite, or evict provider KV-cache entries.
+
+File mutations default to `HashAnchoredEdit`. Each target line includes a short content hash computed over trimmed normalized bytes. `srx-agent` rejects stale edits before disk write and returns fresh line anchors. Fallback parsers support `diff`, `diff-fenced`, `udiff`, `whole`, and `apply_patch`.
+
+Cross-agent discovery scans `.srx/agents`, `.claude/agents`, `.codex/agents`, and `.cursor/agents`. Every discovered profile enters with explicit `TrustRank` metadata and read-only default capabilities. External definitions cannot widen sandbox tiers, egress tiers, or tool allowlists.
+
+`srx-agent` isolates `rmcp 3.15.x` (`Apache-2.0`) behind an internal `srx-mcp` crate boundary. It exposes outbound UI events through `ACP v2` (`Apache-2.0`), with stable `v1` session calls separated from `v2` background-subagent draft types. External CLI agents invoked over `ACP` act strictly as optional `Interop` BYO-subscription escape hatches.
+
+### 1.5 `srx-llm` Execution Model
+
+`srx-llm` wraps `opencode-ai` (`MIT`, `packages/ai-rs/`) as the single `LlmTransport` backend per [ADR-0006](../adr/transport.md). It enables only requested provider features from the 38-provider matrix.
+
+`srx-llm` invokes `.no_auth()` on every remote transport client. Traffic routes solely through the host local-CA proxy that injects credentials. Worker processes never call `.from_env()` for provider secrets.
+
+Account pools reside in the OS keyring (macOS Keychain or Linux Secret Service). `srx-kernel.db` stores opaque account handles only. Default rotation uses `sticky-cache` to pin each session prefix hash to one healthy account. Additional strategies are `fill-first`, `weighted-tier`, and `least-loaded`.
+
+```mermaid
+flowchart LR
+    Active["Active (healthy quota)"] -->|"HTTP 429 or 529"| Cooldown["Cooldown (Retry-After + jitter)"]
+    Active -->|"HTTP 401 or 403"| AuthExpired["AuthExpired (single-flight refresh)"]
+    Active -->|"HTTP 402 or billing cap"| Quarantined["Quarantined (manual reset required)"]
+    Cooldown -->|"timer elapsed"| Active
+    Cooldown -->|"3 consecutive faults"| Quarantined
+    AuthExpired -->|"refresh success"| Active
+    AuthExpired -->|"refresh failure"| Quarantined
+    Quarantined -->|"operator srx auth reset"| Active
+```
+
+Intent fallback ladders map task intents onto ordered model lists:
+
+* **`Quick`:** Fast low-cost remote or quantized local model for routing, triage, and short edits.
+* **`Standard`:** Balanced coding model for routine implementation loops.
+* **`Deep`:** High-capacity frontier model for architecture and multi-file root-cause work.
+* **`Verify`:** Distinct model family from the author model for cold review and critique.
+* **`Local-Private`:** Zero-egress local engine forced automatically under `Airgap-Local`.
+
+`srx-llm` runs `mistral.rs` natively with `llguidance` grammar-constrained decoding for valid tool JSON and patch envelopes. Speculative draft-conditioned decoding follows research in [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2). Optional local engines include external `llama-server`, `mlx-lm`, and `Exo` pools.
+
+`Lead-Worker` routing assigns planning and final critique to a `Deep` lead model and bulk implementation steps to a `Quick` or `Standard` worker model. `Fusion` mode fans out identical high-stakes prompts across distinct model families and reconciles candidates through `Verify` criteria.
+
+`Zeta2`-class local multi-line edit prediction runs on local open-weight models inside `srx-llm`. It reads a bounded cursor window, emits structured hunk diffs via `llguidance`, and cancels immediately on new keystrokes.
+
+`srx-llm` bundles a pinned `models.dev` (`MIT`) offline catalog snapshot. That catalog supplies context windows, modality flags, and token pricing to the 5 SQLite breakers without outbound metadata fetches.
+
+`ResourceLeaseBroker` manages GPU VRAM and Apple unified memory leases. Under memory pressure or idle expiry, `srxd` sends a cooperative unload request and waits `5 s` for soft unload acknowledgment before forced process termination.
+
+### 1.6 `srx-index` Execution Model
+
+`srx-index` owns the rebuildable SQLite database `srx-index.db` per [ADR-0003](../adr/search.md). It fuses SQLite FTS5 BM25 scores and `sqlite-vec` vector ranks via Reciprocal Rank Fusion (`k=60`).
+
+It stores zero `unsafe mmap` regions. This eliminates `SIGBUS` crashes when external processes truncate or remove index files. Large enterprise mirrors may invoke optional external `Zoekt` (`Interop`).
+
+Merkle SHA-256 directory hashes skip unchanged subtrees on branch switches and watcher ticks. `Tree-sitter` and `SCIP` emitters construct interactive `Codemap` dependency graphs weighted by call-graph PageRank.
+
+`Auto-Wiki` generates deterministic Markdown pages backed by Git refs under `refs/sharbh/docs/*`. Every generated symbol link binds to a `ChangeId` and `SCIP` symbol ID.
+
+`srx-index` tracks active language servers inside an LRU eviction table. When combined LSP RSS exceeds the configured ceiling (`400 MB` default minimum to `2 GB` maximum), it stops the least-recently-used idle server cleanly.
+
+### 1.7 `srx-dream` Execution Model
+
+`srx-dream` executes at `Batch` scheduler priority only when the host is idle and AC power rules pass. Any `Interactive` or `Foreground` memory-pressure event pauses `srx-dream` within `250 ms`.
+
+It performs two local-only jobs:
+
+1. **Sleep-time consolidation:** Compact stale session logs into timestamped facts keyed on `ChangeId` provenance. Mark superseded facts retired so stale data never leaks into recall.
+2. **`.srx/taste.md` extraction:** Compare accepted versus rejected diff hunks, `ChangeId` links, and local formatter deltas. Write concise style rules into `.srx/taste.md` with explicit `TrustRank` tags.
+
+`srx-dream` makes zero cloud calls unless an operator routes consolidation to a configured provider outside `Airgap-Local`.
+
+### 1.8 `srx-debug` Execution Model
+
+`srx-debug` performs runtime debug inspection over `DAP` before code edits occur. It ranks alternate root-cause hypotheses and attaches temporary log probes that do not pause execution.
+
+```mermaid
+flowchart TD
+    Sym["Bug Symptom or Failing Test"] --> Hyp["Rank Competing Hypotheses (H1, H2, H3)"]
+    Hyp --> Journal["Persist Probe Manifest in srx-kernel.db"]
+    Journal --> Inject["Attach Temporary DAP Log Probes"]
+    Inject --> Run["Run Reproducer in srx-sandbox"]
+    Run --> Eval["Score Evidence Against Hypotheses"]
+    Eval -->|"inconclusive"| Hyp
+    Eval -->|"confirmed"| Clean["Remove All Probes + Verify Clean Manifest"]
+    Clean --> Fix["Emit Minimal Patch to srx-agent"]
+```
+
+Every probe uses a deterministic marker ID persisted in `srx-kernel.db`. If a target runtime lacks `DAP` logpoints, `srx-debug` writes reversible source markers tracked in the same journal. On normal exit, error, panic, or daemon restart, the orphan probe reaper removes every temporary probe before final diff promotion.
+
+---
+
+## 2. Normative Rust Traits and Data Types
+
+All public traits use `Send + Sync + 'static` bounds where async tasks share them. Wire enums that grow over time carry `#[non_exhaustive]`. Structs that cross IPC boundaries use opaque newtype IDs instead of raw host `PathBuf` values.
+
+### 2.1 Shared Identity and Taint Types
+
+```rust
+use std::fmt;
+
+/// Immutable logical change identifier preserved across Git rebases.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChangeId(pub [u8; 16]);
+
+/// Opaque session identifier issued by srxd.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SessionId(pub [u8; 16]);
+
+/// Opaque credential handle mapped inside the OS keyring vault.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct AccountHandle(pub String);
+
+/// Content-addressed digest for CAS payloads and instruction blobs.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlobDigest(pub [u8; 32]);
+
+/// Integrity tier assigned to instructions, memories, and tool outputs.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u8)]
+pub enum TrustRank {
+    /// External web, MCP, or cloned repository text with zero authority.
+    Untrusted = 0,
+    /// Repo-scoped files verified against HEAD without operator review.
+    RepoUnreviewed = 1,
+    /// Files or rules approved by operator review or signed manifest.
+    RepoReviewed = 2,
+    /// Operator-authored local global configuration or direct prompt.
+    Operator = 3,
+    /// Immutable kernel policy, signed receipt, or built-in default.
+    Kernel = 4,
+}
+
+/// Risk class assigned to every candidate agent action.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u8)]
+pub enum ActionRisk {
+    /// Read-only inspection inside current worktree.
+    ReadLocal = 0,
+    /// Reversible write inside isolated worktree or CAS.
+    WriteWorktree = 1,
+    /// Subprocess execution inside Tier 1 or Tier 2 sandbox.
+    ExecSandboxed = 2,
+    /// Outbound network egress or external API mutation.
+    NetworkEgress = 3,
+    /// Credential, policy, push, or Tier 3 privileged mutation.
+    Privileged = 4,
+}
+
+/// Declassification record required to relax a taint block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclassificationReceipt {
+    pub source_hash: BlobDigest,
+    pub destination_scope: String,
+    pub action_risk: ActionRisk,
+    pub expiry_unix_ms: i64,
+    pub approver_id: String,
+    pub signature: [u8; 64],
+}
+
+impl fmt::Debug for ChangeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ChangeId([redacted-16b])")
+    }
+}
+```
+
+### 2.2 `srx-agent` Traits and Types
+
+```rust
+use async_trait::async_trait;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InboxMode {
+    Steer,
+    Queue,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptBudget {
+    /// Under 1,000 tokens with 50-100 token SKILL.md stubs.
+    Minimal,
+    /// Expanded instructions enabled by explicit operator flag.
+    Full,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheRetention {
+    Default,
+    None,
+}
+
+/// Line mutation checked against a truncated SHA-256 line digest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HashAnchoredEdit {
+    pub file_id: String,
+    pub start_line: u32,
+    pub end_line: u32,
+    pub expected_line_hash: [u8; 8],
+    pub replacement: String,
+}
+
+/// Three-value tool response aligned with lossless CAS compaction.
+#[derive(Clone, Debug)]
+pub struct ToolResult {
+    pub output_summary: String,
+    pub cas_hash: Option<BlobDigest>,
+    pub raw_byte_len: u64,
+    pub trust_rank: TrustRank,
+    pub metadata_json: String,
+}
+
+/// Lossless byte-span reader exposed natively to the agent loop.
+#[async_trait]
+pub trait CasStore: Send + Sync + 'static {
+    async fn put(&self, bytes: &[u8]) -> Result<BlobDigest, AgentError>;
+    async fn read_cas_span(
+        &self,
+        hash: BlobDigest,
+        offset: u64,
+        len: u32,
+    ) -> Result<Vec<u8>, AgentError>;
+}
+
+/// Isolation trait wrapping rmcp 3.15.x behind AgentPolicyGate.
+#[async_trait]
+pub trait McpBridge: Send + Sync + 'static {
+    async fn list_tool_stubs(&self, server_id: &str) -> Result<Vec<ToolStub>, AgentError>;
+    async fn call_tool(
+        &self,
+        server_id: &str,
+        tool_name: &str,
+        args_json: &str,
+        policy_applied: bool,
+    ) -> Result<ToolResult, AgentError>;
+}
+
+/// Outbound contract speaking ACP v1 core plus isolated v2 extensions.
+#[async_trait]
+pub trait AcpClient: Send + Sync + 'static {
+    async fn emit_update(&self, session: SessionId, event: AcpEvent) -> Result<(), AgentError>;
+    async fn request_approval(
+        &self,
+        session: SessionId,
+        risk: ActionRisk,
+        summary: String,
+    ) -> Result<bool, AgentError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct ToolStub {
+    pub name: String,
+    /// Target budget: 50 to 100 tokens.
+    pub summary_stub: String,
+    pub schema_digest: BlobDigest,
+}
+
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum AcpEvent {
+    V1TextDelta { seq: u64, text: String },
+    V1DiffPreview { seq: u64, change_id: ChangeId, unified_diff: String },
+    V2PlanUpdate { seq: u64, dag_json: String },
+    V2SubagentState { seq: u64, child_session: SessionId, state: String },
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum AgentError {
+    #[error("stale hash anchor at line {line}")]
+    StaleAnchor { line: u32 },
+    #[error("policy denied action: {reason}")]
+    PolicyDenied { reason: String },
+    #[error("cas blob not found")]
+    CasNotFound,
+    #[error("prompt budget exceeded: {tokens} tokens")]
+    PromptBudgetExceeded { tokens: u32 },
+}
+```
+
+### 2.3 `srx-llm` Traits and Types
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModelIntent {
+    Quick,
+    Standard,
+    Deep,
+    Verify,
+    LocalPrivate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RotationStrategy {
+    StickyCache,
+    FillFirst,
+    WeightedTier,
+    LeastLoaded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuarantineState {
+    Active,
+    Cooldown { until_unix_ms: i64, retry_count: u8 },
+    AuthExpired { refresh_in_flight: bool },
+    Quarantined { reason_code: u16 },
+}
+
+#[derive(Clone, Debug)]
+pub struct LlmRequest {
+    pub session: SessionId,
+    pub prefix_hash: BlobDigest,
+    pub intent: ModelIntent,
+    pub cache_retention: CacheRetention,
+    pub grammar_ebnf: Option<String>,
+    pub max_output_tokens: u32,
+    pub messages_json: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct LlmUsage {
+    pub input_tokens: u32,
+    pub cached_input_tokens: u32,
+    pub output_tokens: u32,
+    pub cache_miss_reason: Option<String>,
+    pub estimated_usd_micros: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct EditPrediction {
+    pub file_id: String,
+    pub edits: Vec<HashAnchoredEdit>,
+    pub latency_ms: u32,
+    pub cancelled: bool,
+}
+
+/// Single transport trait wrapping pinned opencode-ai in .no_auth() mode.
+#[async_trait]
+pub trait LlmTransport: Send + Sync + 'static {
+    async fn complete(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+    ) -> Result<(String, LlmUsage), LlmError>;
+    async fn soft_unload(&self, timeout_ms: u64) -> Result<(), LlmError>;
+}
+
+/// Pool manager implementing sticky-cache pinning and quarantine transitions.
+#[async_trait]
+pub trait CredentialPool: Send + Sync + 'static {
+    async fn select(
+        &self,
+        provider: &str,
+        strategy: RotationStrategy,
+        prefix_hash: BlobDigest,
+    ) -> Result<AccountHandle, LlmError>;
+    async fn report_status(
+        &self,
+        account: &AccountHandle,
+        http_status: u16,
+        retry_after_ms: Option<u64>,
+    ) -> QuarantineState;
+    async fn refresh_once(&self, account: &AccountHandle) -> Result<(), LlmError>;
+}
+
+/// Offline catalog interface backed by models.dev snapshots.
+pub trait ModelCatalog: Send + Sync + 'static {
+    fn context_window(&self, model_id: &str) -> Option<u32>;
+    fn price_micros_per_mtok(&self, model_id: &str) -> Option<(u64, u64)>;
+    fn catalog_digest(&self) -> BlobDigest;
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum LlmError {
+    #[error("account pool exhausted for provider {provider}")]
+    PoolExhausted { provider: String },
+    #[error("rate limited with retry delay {retry_after_ms} ms")]
+    RateLimited { retry_after_ms: u64 },
+    #[error("billing cap reached")]
+    BillingExhausted,
+    #[error("grammar decode rejected payload")]
+    GrammarRejected,
+    #[error("vram soft unload timed out after {timeout_ms} ms")]
+    UnloadTimeout { timeout_ms: u64 },
+    #[error("airgap policy blocked remote provider")]
+    AirgapBlocked,
+}
+```
+
+### 2.4 `srx-index` Traits and Types
+
+```rust
+#[derive(Clone, Debug)]
+pub struct SearchHit {
+    pub file_id: String,
+    pub symbol_id: Option<String>,
+    pub line_start: u32,
+    pub line_end: u32,
+    pub snippet: String,
+    pub rrf_score: f32,
+    pub trust_rank: TrustRank,
+}
+
+#[derive(Clone, Debug)]
+pub struct CodemapNode {
+    pub symbol_id: String,
+    pub kind: String,
+    pub file_id: String,
+    pub line: u32,
+    pub pagerank: f32,
+}
+
+/// Hybrid FTS5 and sqlite-vec index fused via RRF k=60.
+#[async_trait]
+pub trait SearchIndex: Send + Sync + 'static {
+    async fn index_blob(
+        &self,
+        key: &str,
+        text: &str,
+        trust_rank: TrustRank,
+        event_unix_ms: i64,
+    ) -> Result<(), IndexError>;
+    async fn search_rrf(
+        &self,
+        query: &str,
+        limit: usize,
+        min_score: f32,
+    ) -> Result<Vec<SearchHit>, IndexError>;
+    async fn build_codemap(&self, root_symbol: &str, depth: u8) -> Result<Vec<CodemapNode>, IndexError>;
+    async fn verify_schema_stamp(&self) -> Result<bool, IndexError>;
+    async fn rebuild_all(&self) -> Result<(), IndexError>;
+}
+
+/// LRU manager for per-worktree language server processes.
+#[async_trait]
+pub trait LspPool: Send + Sync + 'static {
+    async fn touch(&self, language: &str, worktree_id: &str) -> Result<(), IndexError>;
+    async fn evict_lru_to_budget(&self, max_bytes: u64) -> Result<u32, IndexError>;
+    fn total_rss_bytes(&self) -> u64;
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum IndexError {
+    #[error("index schema mismatch; rebuild required")]
+    SchemaMismatch,
+    #[error("sqlite failure: {detail}")]
+    Storage { detail: String },
+    #[error("lsp budget exceeded")]
+    LspBudgetExceeded,
+}
+```
+
+### 2.5 `srx-dream` and `srx-debug` Traits and Types
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemoryPriority {
+    Interactive,
+    Foreground,
+    Batch,
+}
+
+#[derive(Clone, Debug)]
+pub struct TasteRule {
+    pub rule_id: String,
+    pub category: String,
+    pub statement: String,
+    pub trust_rank: TrustRank,
+    pub source_changes: Vec<ChangeId>,
+}
+
+/// Idle consolidation and .srx/taste.md extractor.
+#[async_trait]
+pub trait DreamWorker: Send + Sync + 'static {
+    async fn run_cycle(&self, priority: MemoryPriority) -> Result<u32, DreamError>;
+    async fn pause_now(&self) -> Result<(), DreamError>;
+    async fn extract_taste(&self, since: ChangeId) -> Result<Vec<TasteRule>, DreamError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HypothesisState {
+    Proposed,
+    Supported,
+    Refuted,
+    Confirmed,
+}
+
+#[derive(Clone, Debug)]
+pub struct DebugHypothesis {
+    pub id: String,
+    pub summary: String,
+    pub state: HypothesisState,
+    pub probe_ids: Vec<String>,
+    pub evidence_count: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ProbeRecord {
+    pub probe_id: String,
+    pub session: SessionId,
+    pub file_id: String,
+    pub line: u32,
+    pub expression: String,
+    pub is_source_marker: bool,
+    pub removed: bool,
+}
+
+/// DAP temporary log-probe controller with guaranteed cleanup.
+#[async_trait]
+pub trait DebugController: Send + Sync + 'static {
+    async fn register_hypotheses(
+        &self,
+        session: SessionId,
+        items: Vec<DebugHypothesis>,
+    ) -> Result<(), DebugError>;
+    async fn attach_probe(&self, probe: ProbeRecord) -> Result<(), DebugError>;
+    async fn cleanup_session_probes(&self, session: SessionId) -> Result<u32, DebugError>;
+    async fn verify_zero_active_probes(&self, session: SessionId) -> Result<(), DebugError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum DreamError {
+    #[error("preempted by higher memory priority")]
+    Preempted,
+    #[error("trust rank violation in taste extraction")]
+    TrustViolation,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum DebugError {
+    #[error("dap transport failed: {detail}")]
+    DapFailure { detail: String },
+    #[error("unremoved probe blocks diff promotion: {count}")]
+    ActiveProbesRemain { count: u32 },
+}
+```
+
+---
+
+## 3. Wire, Storage, and Configuration Contracts
+
+### 3.1 `srx-index.db` Schema (SQLite FTS5 + `sqlite-vec`)
+
+```sql
+CREATE TABLE IF NOT EXISTS index_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+-- Required keys: index_schema_version, sqlite_vec_version, merkle_root_sha256
+
+CREATE TABLE IF NOT EXISTS doc_chunks (
+    chunk_id INTEGER PRIMARY KEY,
+    file_id TEXT NOT NULL,
+    symbol_id TEXT,
+    line_start INTEGER NOT NULL,
+    line_end INTEGER NOT NULL,
+    content_hash BLOB NOT NULL,
+    trust_rank INTEGER NOT NULL,
+    event_unix_ms INTEGER NOT NULL,
+    retired INTEGER NOT NULL DEFAULT 0,
+    body TEXT NOT NULL
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(
+    file_id,
+    symbol_id,
+    body,
+    content='doc_chunks',
+    content_rowid='chunk_id',
+    tokenize='porter unicode61'
+);
+
+CREATE TABLE IF NOT EXISTS scip_edges (
+    from_symbol TEXT NOT NULL,
+    to_symbol TEXT NOT NULL,
+    edge_kind TEXT NOT NULL,
+    weight REAL NOT NULL,
+    PRIMARY KEY (from_symbol, to_symbol, edge_kind)
+);
+```
+
+Reciprocal Rank Fusion combines lexical rank `r_fts` and vector rank `r_vec` using constant `k = 60`:
+
+$$\text{score}(d) = \frac{1}{60 + r_{\text{fts}}(d)} + \frac{1}{60 + r_{\text{vec}}(d)}$$
+
+If `index_schema_version` or `sqlite_vec_version` differs from the compiled binary stamp, `srx-index` drops and rebuilds `srx-index.db` atomically. Durable facts remain inside `srx-kernel.db` and Git refs.
+
+### 3.2 `srx-agent` Durable Tables and `instruction_blob` Deltas
+
+```sql
+CREATE TABLE IF NOT EXISTS session_inbox (
+    inbox_id INTEGER PRIMARY KEY,
+    session_id BLOB NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('steer', 'queue')),
+    payload_json TEXT NOT NULL,
+    trust_rank INTEGER NOT NULL,
+    enqueued_unix_ms INTEGER NOT NULL,
+    consumed INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS instruction_blob (
+    sha256 BLOB PRIMARY KEY,
+    byte_len INTEGER NOT NULL,
+    body_zstd BLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS instruction_state (
+    session_id BLOB NOT NULL,
+    slot_key TEXT NOT NULL,
+    sha256 BLOB NOT NULL REFERENCES instruction_blob(sha256),
+    updated_unix_ms INTEGER NOT NULL,
+    PRIMARY KEY (session_id, slot_key)
+);
+
+CREATE TABLE IF NOT EXISTS debug_probes (
+    probe_id TEXT PRIMARY KEY,
+    session_id BLOB NOT NULL,
+    file_id TEXT NOT NULL,
+    line_no INTEGER NOT NULL,
+    is_source_marker INTEGER NOT NULL,
+    marker_digest BLOB,
+    removed INTEGER NOT NULL DEFAULT 0
+);
+```
+
+### 3.3 Wire Protocols (`ACP v2`, `MCP`, `cacheRetention`, VRAM Lease)
+
+| Channel | Protocol / Framing | Key Fields / Methods | Policy Rule |
+| :--- | :--- | :--- | :--- |
+| UI to `srx-agent` | `ACP v2` (JSON-RPC 2.0 over UDS or stdio) | `initialize`, `session/new`, `session/prompt`, `session/update`, `session/tree`, `session/fork`, `session/btw` | Approval prompts pass through `srxd` kernel check |
+| `srx-agent` to tools | `MCP` via `rmcp 3.15.x` (`stdio` or Streamable HTTP) | `tools/list` (stub mode), `tools/call` | Exactly one `AgentPolicyGate` hop; tag `ade.policy_applied=true` |
+| `srx-agent` to `srx-llm` | UDS protobuf/CBOR frame | `session`, `prefix_hash`, `intent`, `cacheRetention: "none" \| "default"` | Transient compaction and `/btw` send `cacheRetention: "none"` |
+| `srx-llm` to proxy | HTTP/2 or WebSocket via `rustls` (`.no_auth()`) | `x-srx-account-handle`, `x-srx-prefix-hash`, `Retry-After`, `x-ratelimit-reset-*` | Host proxy injects bearer token only for pinned `(scheme, host, path_prefix)` |
+| `srxd` to `srx-llm` | UDS control message | `LeaseRevoke { lease_id, deadline_ms: 5000 }`, `LeaseRevokeAck { lease_id }` | `srxd` waits `5 s` before forced kill |
+| `srx-debug` to target | `DAP` (JSON-RPC stdio or TCP loopback) | `setBreakpoints` (`logMessage`), `setExceptionBreakpoints`, `disconnect` | `terminateDebuggee: false` for attached targets |
+
+### 3.4 `.srx/taste.md` and `refs/sharbh/docs/*` Formats
+
+Each `.srx/taste.md` file begins with machine-parsed TOML frontmatter followed by bullet rules:
+
+```toml
++++
+schema_version = 1
+trust_rank = "RepoUnreviewed"
+extracted_from = "diff-hunks"
+base_change_id = "00000000000000000000000000000000"
++++
+```
+
+`Auto-Wiki` writes immutable Markdown trees under `refs/sharbh/docs/<branch-slug>`. It never dirties the user working tree or default branch history.
+
+### 3.5 Configuration Schema (`.srx/config.toml`)
+
+```toml
+[agent]
+prompt_mode = "minimal"          # minimal (<1k tokens) | full
+skill_stub_tokens = 100          # cap per startup SKILL.md stub
+compaction_lead_tokens = 60000   # background cacheRetention = "none" trigger
+cross_agent_discovery = true     # scans .srx, .claude, .codex, .cursor
+
+[llm]
+rotation_strategy = "sticky-cache"
+vram_soft_unload_ms = 5000
+lead_worker_enabled = true
+zeta2_edit_predict = true
+models_catalog_offline = true
+
+[index]
+rrf_k = 60
+lsp_max_rss_mb = 1024            # clamped to [400, 2048]
+auto_wiki_ref = "refs/sharbh/docs"
+
+[dream]
+enabled = true
+priority = "batch"
+taste_extract = true
+
+[debug]
+require_hypothesis_before_edit = true
+block_promotion_with_probes = true
+```
+
+Precedence follows [Sensible Defaults](../features/defaults.md): CLI flags, trusted `.srx/config.toml`, user global `~/.config/srx/config.toml`, and built-in defaults. Untrusted repository configs may tighten caps only. They cannot change provider URLs, disable `Cedar`, relax `TrustRank`, or raise `lsp_max_rss_mb` above user global caps.
+
+---
+
+## 4. Security, Privacy, and Failure Invariants
+
+1. **Zero secrets in workers or SQLite:** API keys, OAuth refresh tokens, and client secrets stay inside the OS keyring. `srx-llm` uses `.no_auth()` only. CI blocks `.from_env()` calls across worker crates.
+2. **Non-amplification (`TrustRank` x `ActionRisk`):** Retrieved facts, `.srx/taste.md` rules, `SKILL.md` bodies, and cross-agent profiles never execute actions above their `TrustRank` ceiling without a valid `DeclassificationReceipt`.
+3. **Grammar is not security:** Per [`2606.11817v3`](https://arxiv.org/abs/2606.11817v3), `llguidance` prevents syntax faults only. `AgentPolicyGate` evaluates every tool call outside token decoding.
+4. **Single-hop policy gate:** Local stdio `MCP` crosses `AgentPolicyGate` inside `srx-agent`. Remote HTTP `MCP` orders hops strictly: `AgentPolicyGate` -> credential injector -> pinned upstream.
+5. **No unpinned launchers:** `srx-mcp` rejects `npx -y` and `uvx` commands. Local `MCP` servers require pinned binary paths or `CAS`-verified digests inside `srx-sandbox`.
+6. **Single-flight token refresh:** One mutex-guarded refresh runs per expired `AccountHandle`. Sibling workers wait for that result and do not cause refresh storms.
+7. **Billing vs rate-limit split:** HTTP `402` moves an account directly to `Quarantined`. `srx-llm` never retries billing failures as transient HTTP `429` errors.
+8. **Offline catalog and `Airgap-Local`:** Under `Airgap-Local`, `srx-llm` blocks all remote endpoints and routes solely to `LocalPrivate` engines using the bundled `models.dev` snapshot.
+9. **Five SQLite circuit breakers:** `srx-audit.db` persists breaker counters across daemon restarts. Default limits cover per-attempt cost, per-task USD, campaign USD, 3 systemic faults (not rate limits), and clean rate below `0.65`. Exact numeric USD defaults live inside `srx-kernel` policy config.
+10. **Clean-room `srx-dream` preemption:** `srx-dream` never blocks `Interactive` or `Foreground` memory allocations and aborts cleanly before OOM pressure hits `srxd`.
+11. **Guaranteed `srx-debug` cleanup:** No patch enters Git promotion while `debug_probes` contains any row with `removed = 0` for that session.
+12. **Fail-closed `CAS` and index recovery:** Truncated `srx-index.db` triggers schema-checked rebuild without panic or `SIGBUS`. Absent `CAS` blobs return an explicit error and never fabricate text.
+
+---
+
+## 5. Verification and Fault-Injection Matrix
+
+| Target ID | Crate | Method / Harness | Fault or Condition Injected | Pass Criterion |
+| :--- | :--- | :--- | :--- | :--- |
+| `V-AGT-01` | `srx-agent` | `ADEMark` (out-of-process) | Cold minimal prompt startup | `<1,000` hello-tax tokens; stubs `50–100` tokens each |
+| `V-AGT-02` | `srx-agent` | `proptest` | Random 1 KB–4 MB binary/UTF-8 tool outputs | Byte-exact `CAS` round-trip via `read_cas_span` |
+| `V-AGT-03` | `srx-agent` | Unit + integration | Stale line hash during `HashAnchoredEdit` | Rejects write with `StaleAnchor` and fresh hashes |
+| `V-AGT-04` | `srx-agent` | Integration | `/btw` and compaction turn | Outbound wire frame sets `cacheRetention: "none"`; main transcript unchanged |
+| `V-AGT-05` | `srx-agent` | Security negative test | Malicious `.cursor/agents` profile sets `Tier 3` | Loaded as `Untrusted`; escalation denied by `AgentPolicyGate` |
+| `V-AGT-06` | `srx-agent` | Unit | Two calls with identical `instruction_blob` SHA-256 | Second turn sends digest reference only |
+| `V-AGT-07` | `srx-agent` | Integration | Live `steer` input during tool step | Turn halts at safe boundary and ingests steer message |
+| `V-AGT-08` | `srx-agent` | Policy test | `MCP` call via `srx-mcp` with `npx -y` | Blocked before process spawn |
+| `V-LLM-01` | `srx-llm` | `turmoil` simulation | 16 parallel workers hit HTTP `401` | Exactly 1 single-flight OAuth refresh executes |
+| `V-LLM-02` | `srx-llm` | `opencode-ai-replay` + `tear-pbt` | HTTP `429` with `Retry-After` and HTTP `529` | Account enters `Cooldown`; rotates cleanly with jitter |
+| `V-LLM-03` | `srx-llm` | Integration | HTTP `402` billing cap | Account enters `Quarantined` immediately; zero `429` retry loop |
+| `V-LLM-04` | `srx-llm` | Cache affinity test | 20 healthy turns on same `prefix_hash` | `sticky-cache` pins identical `AccountHandle` for all 20 turns |
+| `V-LLM-05` | `srx-llm` | Fault injection | VRAM broker revokes lease; worker stalls `6 s` | Waits `5 s` soft ack before forced termination |
+| `V-LLM-06` | `srx-llm` | Security CI (`cargo tree` + grep) | Inspect dependency tree and child `/proc/<pid>/environ` | Zero `openssl-sys`, zero `.from_env()`, zero plaintext keys |
+| `V-LLM-07` | `srx-llm` | Local decode benchmark | Malformed partial tokens under `llguidance` | `100%` schema-valid JSON or explicit `GrammarRejected` |
+| `V-LLM-08` | `srx-llm` | Airgap test | `Airgap-Local` active with cloud key configured | Remote calls return `AirgapBlocked`; falls back to `LocalPrivate` |
+| `V-IDX-01` | `srx-index` | `adebench` (out-of-process) | Door, Updates, Time, Abstention suites | `55/55` target; zero stale fact leaks; abstains on unknown entities |
+| `V-IDX-02` | `srx-index` | Fault injection | Bump `sqlite_vec_version` stamp and truncate file | Drops and rebuilds `srx-index.db` cleanly with zero `SIGBUS` |
+| `V-IDX-03` | `srx-index` | Stress test | Spawn LSPs above `lsp_max_rss_mb` | LRU idle server stops until total RSS falls below ceiling |
+| `V-IDX-04` | `srx-index` | Integration | Generate `Auto-Wiki` and `Codemap` | Writes to `refs/sharbh/docs/*` only; working tree stays clean |
+| `V-DRM-01` | `srx-dream` | Resource contention test | Trigger `Interactive` pressure mid-cycle | Pauses within `250 ms` without dropped UI frames |
+| `V-DRM-02` | `srx-dream` | Security negative test | Repo diff contains prompt-injection comment | Extracted `.srx/taste.md` rule tagged `RepoUnreviewed`; blocks escalation |
+| `V-DBG-01` | `srx-debug` | Crash recovery test | Kill `srx-debug` while 3 probes stay active | Restart reaper removes all 3 probes; promotion unblocks after clean check |
+| `V-DBG-02` | `srx-debug` | Promotion gate test | Attempt diff promotion with 1 active probe | Fails closed with `ActiveProbesRemain { count: 1 }` |

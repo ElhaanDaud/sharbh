@@ -1,0 +1,749 @@
+# Normative Specification: VCS, Collaboration, and Voice (`srx-vcs`, `srx-collab`, `srx-voice`)
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-19
+* **Phase:** `/egm-draft` (Normative Specification)
+* **Standard:** ASD-STE100 Issue 9
+* **Owned Crates:** `srx-vcs`, `srx-collab`, `srx-voice` (plus optional self-hosted `srx-relay` binary)
+* **Frozen ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Iconography](../design/ICONOGRAPHY.md) | [VCS Feature Spec](../features/vcs.md) | [Collaboration Feature Spec](../features/collaboration.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Defaults Feature Spec](../features/defaults.md) | [Frontier Feature Spec](../features/frontier.md) | [CRDT Research Brief](../research/crdt.md) | [Git 3.0](../design/git-3-0/README.md) | [Jujutsu](../design/jujutsu/README.md) | [iroh](../design/iroh/README.md) | [Radicle](../design/radicle/README.md) | [rqbit and mtorrent](../design/rqbit-mtorrent/README.md) | [OpenTunnel](../design/opentunnel/README.md) | [webrtc-rs](../design/webrtc-rs/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [Silero VAD](../design/silero-vad/README.md) | [Parakeet TDT 0.6B ONNX](../design/parakeet-tdt-0-6b-onnx/README.md) | [Kokoro-82M TTS](../design/kokoro-82m-tts/README.md)
+
+This document defines normative architecture, Rust contracts, wire schemas, security invariants, and verification gates for `srx-vcs`, `srx-collab`, and `srx-voice`. All code targets stable Rust Edition `2024`, Cargo resolver `3`, compiler `1.100.x`, and rolling MSRV `1.92.0+`.
+
+Core Sharbh code stays under `MIT` (`LICENSE`). Cargo dependencies follow the allowlist in [AGENTS.md](../AGENTS.md). Zero code, prompts, templates, or schemas come from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
+
+---
+
+## 1. Architecture and Boundaries
+
+### 1.1 Crate Ownership and Resource Budgets
+
+| Crate | Runtime Role | Process Topology | Idle RSS Target | Active Limit | License Boundary |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `srx-vcs` | Read/write VCS, CoW worktrees, AI Blame, `ghost_commit`, Refinery queue, taste diff feed | Library linked by `srxd` and workers | Part of `srxd` (`<50 MB`) | Bounded worktree slots | `MIT`; `gix` `MIT OR Apache-2.0`; out-of-process `git` (`GPL-2.0`) and `jj` (`Apache-2.0`) |
+| `srx-collab` | `loro` CRDT store, Git COBs, `BlobSwarm`, `iroh` mesh, blind-TLS fallback, A/V, `/teleport` and `/handoff` | Lazy disposable worker outside `srx-sandbox` | `<40 MB` | Host lease capped | `MIT`; `loro` / `iroh` / `webrtc-rs` `MIT OR Apache-2.0`; `librqbit` / `mtorrent` `Apache-2.0` |
+| `srx-relay` | Optional self-hosted blind-TLS TCP/443 SNI relay and blind mailbox host | Standalone team binary | `<25 MB` | Per-tenant connection cap | `MIT`; `rustls` workspace TLS only |
+| `srx-voice` | `Silero VAD` gate, `Parakeet INT8` STT, `Kokoro-82M` TTS, PTT, safety confirm gate | Lazy disposable worker with lease broker | `10–15 MB` (VAD only) | `1.5–2 GB` active (`Parakeet INT8` / `Kokoro-82M`) | `MIT`; `Silero` weights `MIT`; `Parakeet` weights `CC-BY-4.0`; `Kokoro` weights `Apache-2.0`; zero `GPL-3.0` `espeak-ng` linkage |
+
+### 1.2 Subsystem Dataflow
+
+```mermaid
+flowchart TD
+    Surfaces["Six Surfaces: CLI, GUI, Web, Mobile, Tablet, TV"] --> Kernel["srxd Kernel (srx-proto RPC, Resource Lease Broker)"]
+    Kernel --> Vcs["srx-vcs (gix Reads, git or jj Writes, Refinery)"]
+    Vcs --> Repo["Git 3.0 Repo (SHA-1 or SHA-256, reftable)"]
+    Vcs --> Cow["CoW Worktrees (clonefile or FICLONE)"]
+    Vcs --> Taste[".srx/taste.md Diff Feed (srx-dream)"]
+    Kernel --> Collab["srx-collab (under 40 MB Idle)"]
+    Collab --> Crdt["CrdtStore (loro Eg-walker)"]
+    Crdt --> Cobs["Git Refs: docs, issues, boards, reviews"]
+    Collab --> Swarm["BlobSwarm (BEP 52, BEP 27 private=1)"]
+    Collab --> Mesh["iroh QUIC P2P + Blind Mailboxes"]
+    Mesh --> Relay["Blind-TLS TCP/443 SNI (srx-relay)"]
+    Collab --> Av["webrtc-rs Data and Media (opt collab-livekit)"]
+    Kernel --> Voice["srx-voice (10-15 MB VAD, 1.5-2 GB Active)"]
+    Voice --> Vad["CPU Silero VAD (512 or 256 Samples)"]
+    Vad --> Stt["Parakeet INT8 STT (CC-BY-4.0 External)"]
+    Voice --> Tts["Kokoro-82M TTS (No GPL espeak-ng)"]
+    Voice --> Gate["Non-Reversible Confirmation Gate"]
+```
+
+### 1.3 `srx-vcs` Boundaries
+
+* `srx-vcs` uses `gix 0.80.x` in-process for lock-free object reads, graph walks, diff queries, and `reftable` reads.
+* `srx-vcs` delegates every mutation, merge, submodule update, sparse checkout, LFS call, and `reftable` write to out-of-process `git` or `jj`.
+* Sharbh never bundles `git` (`GPL-2.0`) inside release archives. `srx doctor` discovers host `git` and optional `jj` (`Apache-2.0`) binaries.
+* `srx-vcs` never links unpinned `jj-lib` by default. An optional feature may pin `jj-lib =0.48.x` only after profiles prove CLI latency exceeds budgets.
+* `srx-vcs` never reads `.git/HEAD`, `.git/refs/*`, or `.git/packed-refs` as raw files. All ref access flows through `gix-reftable` or `git for-each-ref`.
+* New repositories default to `SHA-1` unless the user passes `srx init --sha256` or probes select `SHA-256`.
+* `srx-vcs` exposes a read-only `TasteDiffFeed` of accepted and rejected hunks for `srx-dream` and `.srx/taste.md`.
+
+### 1.4 `srx-collab` Boundaries
+
+* `srx-collab` runs outside `srx-sandbox` and outside `srx-pty` process groups. Relay retries and TLS handshakes never stall live terminals.
+* Solo local work does not spawn `srx-collab`. The daemon starts `srx-collab` only when a user opens a room, remote link, or swarm manifest.
+* Per [ADR-0002](../adr/crdt.md), `CrdtStore` wraps `loro` (`MIT OR Apache-2.0`), which uses `Eg-walker` ([2409.14252v1](https://arxiv.org/abs/2409.14252v1)).
+* Sharbh never links `automerge` or `yrs` inside `srx-collab`. External Yjs interop uses a JSON or OT edge bridge only.
+* If `loro` breaks wire rules or exceeds `<40 MB` idle RSS, Sharbh forks `loro` or builds clean-room `srx-crdt` from [2409.14252v1](https://arxiv.org/abs/2409.14252v1) and `ESBT` ([2607.28101v1](https://arxiv.org/abs/2607.28101v1)).
+* `srx-collab` holds Git-backed Collaborative Objects (COBs) under `refs/sharbh/*` and signs each operation with `SSHSIG`.
+* `BlobSwarm` wraps `librqbit` or `mtorrent` (`Apache-2.0`) behind one trait. Only `<2 KB` `BEP 52` `.torrent` pointers enter Git.
+* `iroh` QUIC provides the primary encrypted P2P mesh and blind offline mailboxes.
+* When firewalls block UDP/QUIC, `srx-collab` falls back to pure-Rust blind-TLS over TCP/443 SNI via self-hosted `srx-relay`.
+* `webrtc-rs` provides default pure-Rust data channels and lightweight A/V transport. The default-off `collab-livekit` feature isolates `livekit-webrtc` for multi-party simulcast, FlexFEC, and AEC/NS rooms.
+* `srx-collab` owns bidirectional `/teleport` and `/handoff` transfers across all six surfaces and optional `srx-cluster` nodes.
+
+### 1.5 `srx-voice` Boundaries
+
+* `srx-voice` keeps only CPU `Silero VAD` (`10–15 MB` RSS, single thread) resident during voice standby.
+* `srx-voice` requests a Host Resource Lease Broker slot before it loads `Parakeet INT8` STT or `Kokoro-82M` TTS (`1.5–2 GB` active).
+* `srx-voice` yields memory within `5 s` after a soft unload signal from the lease broker.
+* `srx-voice` runs `Silero VAD`, `Parakeet INT8`, and `Kokoro-82M` through the shared `srx-onnx` pin (`ort 2.0.0-rc.12+`) or STT/VAD-only `sherpa-onnx 2.0.4`.
+* `srx-voice` excludes `GPL-3.0` `espeak-ng` and `piper-phonemize` from every build, archive, and linked library.
+* `srx-voice` enforces the `Non-Reversible` confirmation gate on every voice-initiated mutation across desktop, mobile, tablet, and TV surfaces.
+
+### 1.6 Transport Fallback and Handoff Flow
+
+```mermaid
+flowchart LR
+    PeerA["Peer or Surface A (Ed25519 NodeID)"] --> Probe{"Direct UDP QUIC OK?"}
+    Probe -->|"Yes"| Iroh["iroh QUIC P2P Stream"]
+    Probe -->|"No, Symmetric NAT"| RelayCheck{"Egress Allows Relay?"}
+    RelayCheck -->|"LAN/VPN-Mesh or Internet-Relay"| Blind["Blind-TLS TCP/443 SNI (srx-relay)"]
+    RelayCheck -->|"Airgap-Local"| MailboxLocal["Degraded-Queued Local Store"]
+    Iroh --> Sync["CrdtStore Delta + SessionManifest Sync"]
+    Blind --> Sync
+    Sync --> PeerB["Peer or Surface B (Target Surface)"]
+    PeerB -->|"Peer Offline"| Mailbox["Encrypted Blind Offline Mailbox"]
+```
+
+### 1.7 Voice Wake, Synthesis, and Safety Flow
+
+```mermaid
+flowchart LR
+    Mic["Audio Input (CoreAudio, PipeWire, ALSA, Mobile)"] --> Ring["Lock-Free PCM Ring (512 or 256 Samples)"]
+    Ring --> Vad["CPU Silero VAD (10-15 MB, 1 Thread)"]
+    Vad -->|"Speech Onset + Hysteresis"| Lease["Lease Broker Acquire (5 s Unload Ack)"]
+    Vad -->|"Barge-In During TTS"| Cancel["Control Frame: Abort TTS Audio"]
+    Lease --> Stt["Parakeet INT8 STT (CC-BY-4.0 Weights)"]
+    Stt --> Preview["Transcript Preview + Confidence Flags"]
+    Preview --> Classify{"Action Risk Class?"}
+    Classify -->|"Read-Only or Edit Draft"| Stage["Stage in Prompt or Diff Preview"]
+    Classify -->|"Non-Reversible Action"| Confirm["Visual or Biometric Confirmation Gate"]
+    Confirm -->|"Human Approved"| Exec["Dispatch to srxd Kernel"]
+    Confirm -->|"Denied or TV Remote"| Drop["Reject and Write Audit Event"]
+    Exec --> Pre["Code-Aware Text Normalizer"]
+    Pre --> G2p["Permissive Rule and Dictionary G2P"]
+    G2p --> Tts["Kokoro-82M TTS (Apache-2.0 Weights)"]
+    Tts --> Out["Interruptible Audio Output"]
+```
+
+### 1.8 Technical Names (`TN`) and Verbs
+
+Declared Technical Names exempt from the 3-word noun-cluster cap:
+* **VCS and collaboration TNs:** `ChangeId`, `ObjectId`, `RepoFormat`, `HolisticCheckpoint`, `TasteDiffFeed`, `CrdtStore`, `CobStore`, `BlobSwarm`, `SessionManifest`, `MailboxEntry`, `RelayRoute`, `PeerIdentity`.
+* **Voice and protocol TNs:** `VoiceLease`, `VadFrame`, `TranscriptDraft`, `VoiceActionClass`, `Non-Reversible`, `Silero VAD`, `Parakeet INT8`, `Kokoro-82M`, `Eg-walker`, `ESBT`, `BEP 52`, `BEP 27`, `BEP 14`, `BEP 5`, `SSHSIG`, `Resource Lease Broker`, `Egress Tier`.
+
+---
+
+## 2. Normative Rust Traits and Data Types
+
+All public wire and config structs carry `#[serde(deny_unknown_fields)]`. All fallible boundaries return typed errors with zero `unwrap()` calls in library code.
+
+### 2.1 `srx-vcs` Traits and Types
+
+```rust
+#![forbid(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Supported Git 3.0 object hash algorithms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum HashAlgo {
+    Sha1 = 1,
+    Sha256 = 2,
+}
+
+/// Persistent tagged object identifier safe for SHA-1 and SHA-256 repos.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectId {
+    pub algo: HashAlgo,
+    pub bytes: Vec<u8>, // 20 bytes for Sha1; 32 bytes for Sha256
+}
+
+/// Rebase-stable logical change identifier anchored to jj ChangeId or patch hash.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeId(pub [u8; 16]);
+
+/// Supported repository reference storage backends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RefBackend {
+    Files,
+    Reftable,
+}
+
+/// Strategy used to provision an isolated task worktree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorktreeStrategy {
+    Clonefile,
+    Ficlone,
+    SparseCheckout,
+    StandardWorktree,
+}
+
+/// Line-level AI provenance record for a source range.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiBlameSpan {
+    pub change_id: ChangeId,
+    pub commit_oid: ObjectId,
+    pub file_path: String,
+    pub line_start: u32,
+    pub line_end: u32,
+    pub author_kind: AuthorKind,
+    pub model_id: Option<String>,
+    pub prompt_sha256: Option<[u8; 32]>,
+    pub patch_hash: [u8; 32],
+    pub verification_tier: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AuthorKind {
+    Human,
+    Agent,
+    Mixed,
+}
+
+/// Shadow checkpoint commit stored outside main branch history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GhostCommit {
+    pub change_id: ChangeId,
+    pub checkpoint_id: String,
+    pub base_oid: ObjectId,
+    pub tree_oid: ObjectId,
+    pub shadow_ref: String, // refs/sharbh/ghost/<change_id>/<checkpoint_id>
+    pub created_unix_ms: i64,
+}
+
+/// Entry inside the sequential Refinery local merge queue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefineryItem {
+    pub queue_id: u64,
+    pub change_id: ChangeId,
+    pub head_oid: ObjectId,
+    pub target_branch: String,
+    pub required_lanes: Vec<String>,
+    pub state: RefineryState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RefineryState {
+    Queued,
+    Rebasing,
+    Verifying,
+    ReadyToLand,
+    Landed,
+    Rejected,
+}
+
+/// Accepted or rejected diff event emitted for .srx/taste.md extraction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TasteDiffEvent {
+    pub event_id: String,
+    pub change_id: ChangeId,
+    pub repo_id: String,
+    pub decision: DiffDecision,
+    pub file_path: String,
+    pub unified_hunk: String,
+    pub reason_code: Option<String>,
+    pub reviewer_kind: AuthorKind,
+    pub decided_unix_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiffDecision {
+    Accepted,
+    Rejected,
+    EditedBeforeAccept,
+}
+
+/// Read-only VCS backend implemented with gix 0.80.x.
+pub trait VcsReader: Send + Sync {
+    fn repo_algo(&self) -> Result<HashAlgo, VcsError>;
+    fn ref_backend(&self) -> Result<RefBackend, VcsError>;
+    fn resolve_ref(&self, ref_name: &str) -> Result<Option<ObjectId>, VcsError>;
+    fn read_blob(&self, oid: &ObjectId, max_bytes: usize) -> Result<Vec<u8>, VcsError>;
+    fn diff_trees(&self, base: &ObjectId, head: &ObjectId) -> Result<Vec<u8>, VcsError>;
+    fn blame_ai(&self, path: &str, commit: &ObjectId) -> Result<Vec<AiBlameSpan>, VcsError>;
+}
+
+/// Out-of-process write authority implemented with hardened git or jj CLI calls.
+pub trait VcsWriter: Send + Sync {
+    fn init_repo(&self, path: &Path, algo: HashAlgo, reftable: bool) -> Result<(), VcsError>;
+    fn probe_remote_algo(&self, remote_url: &str) -> Result<HashAlgo, VcsError>;
+    fn create_worktree(&self, id: &ChangeId, base: &ObjectId, dst: &Path) -> Result<WorktreeStrategy, VcsError>;
+    fn write_ghost_commit(&self, worktree: &Path, change_id: &ChangeId, checkpoint_id: &str) -> Result<GhostCommit, VcsError>;
+    fn promote_ghost_commit(&self, ghost: &GhostCommit, branch: &str) -> Result<ObjectId, VcsError>;
+    fn garbage_collect_ghosts(&self, keep_ids: &[String]) -> Result<u64, VcsError>;
+    fn update_ref_cas(&self, ref_name: &str, old: Option<&ObjectId>, new: &ObjectId) -> Result<(), VcsError>;
+    fn drop_worktree(&self, path: &Path) -> Result<(), VcsError>;
+}
+
+/// Sequential local merge queue contract.
+pub trait RefineryQueue: Send + Sync {
+    fn enqueue(&self, item: RefineryItem) -> Result<u64, VcsError>;
+    fn step_next(&self) -> Result<Option<RefineryItem>, VcsError>;
+    fn record_decision(&self, event: TasteDiffEvent) -> Result<(), VcsError>;
+}
+
+/// Append-only diff feed read by srx-dream to distill .srx/taste.md.
+pub trait TasteDiffFeed: Send + Sync {
+    fn append(&self, event: &TasteDiffEvent) -> Result<(), VcsError>;
+    fn read_since(&self, cursor: u64, limit: usize) -> Result<Vec<TasteDiffEvent>, VcsError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VcsError {
+    HashAlgoMismatch { expected: HashAlgo, found: HashAlgo },
+    UnsafeConfigBlocked { key: String },
+    HookExecutionDenied,
+    BinaryMissing { name: String },
+    RefCasConflict { ref_name: String },
+    CowFallbackExhausted { reason: String },
+    SubprocessFailed { exit_code: i32, stderr_tail: String },
+    Io(String),
+}
+```
+
+### 2.2 `srx-collab` Traits and Types
+
+```rust
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Opaque Ed25519 peer identity mapped to Cedar Ade::Peer entities.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeerIdentity {
+    pub node_id: [u8; 32],
+    pub device_label: String,
+    pub surface: SurfaceKind,
+    pub revoked: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SurfaceKind {
+    CliTui,
+    DesktopGui,
+    WebWasm,
+    MobilePhone,
+    Tablet,
+    TvKiosk,
+    ClusterNode,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EgressTier {
+    AirgapLocal,
+    LanVpnMesh,
+    InternetRelay,
+}
+
+/// Single CRDT abstraction backed by loro (Eg-walker) per ADR-0002.
+pub trait CrdtStore: Send + Sync {
+    fn doc_open(&self, doc_id: &str) -> Result<(), CollabError>;
+    fn apply_delta(&self, doc_id: &str, bytes: &[u8]) -> Result<(), CollabError>;
+    fn export_delta(&self, doc_id: &str, since_version: &[u8]) -> Result<Vec<u8>, CollabError>;
+    fn export_shallow_snapshot(&self, doc_id: &str, change_id: &[u8; 16]) -> Result<Vec<u8>, CollabError>;
+    fn export_interop_json(&self, doc_id: &str) -> Result<Vec<u8>, CollabError>;
+    fn compact(&self, doc_id: &str, target_rss_bytes: usize) -> Result<usize, CollabError>;
+}
+
+/// Git-backed Collaborative Object categories stored under refs/sharbh/*.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CobKind {
+    Doc,
+    Issue,
+    Board,
+    Review,
+}
+
+/// Signed Collaborative Object operation payload.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CobOp {
+    pub kind: CobKind,
+    pub object_id: String,
+    pub op_id: [u8; 32],
+    pub parent_op_ids: Vec<[u8; 32]>,
+    pub change_id: Option<[u8; 16]>,
+    pub author_pubkey: [u8; 32],
+    pub payload_cbor: Vec<u8>,
+    pub sshsig_armor: String,
+    pub created_unix_ms: i64,
+}
+
+pub trait CobStore: Send + Sync {
+    fn append_signed(&self, op: &CobOp) -> Result<(), CollabError>;
+    fn list_ops(&self, kind: CobKind, object_id: &str) -> Result<Vec<CobOp>, CollabError>;
+    fn verify_chain(&self, kind: CobKind, object_id: &str) -> Result<(), CollabError>;
+}
+
+/// Tiny BEP 52 pointer stored in .srx/blobs/<name>.torrent (strictly under 2048 bytes).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobPointer {
+    pub name: String,
+    pub pieces_root_sha256: [u8; 32],
+    pub total_bytes: u64,
+    pub piece_length: u32,
+    pub private_flag: bool, // Must equal true for non-public manifests (BEP 27)
+    pub public_release: bool,
+    pub torrent_bytes: Vec<u8>,
+}
+
+/// Pure-Rust BitTorrent v2 engine trait wrapping librqbit or mtorrent.
+pub trait BlobSwarm: Send + Sync {
+    fn create_pointer(&self, file_path: &Path, public_release: bool) -> Result<BlobPointer, CollabError>;
+    fn validate_pointer(&self, ptr: &BlobPointer, tier: EgressTier) -> Result<(), CollabError>;
+    fn fetch_to_cas(&self, ptr: &BlobPointer, tier: EgressTier) -> Result<[u8; 32], CollabError>;
+    fn seed_from_cas(&self, ptr: &BlobPointer, tier: EgressTier) -> Result<(), CollabError>;
+}
+
+/// Blind end-to-end encrypted offline mailbox entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailboxEntry {
+    pub recipient_node_id: [u8; 32],
+    pub sender_node_id: [u8; 32],
+    pub epoch: u64,
+    pub seq: u64,
+    pub mls_ciphertext: Vec<u8>,
+    pub expires_unix_ms: i64,
+}
+
+/// Active transport path chosen by the mesh router.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TransportPath {
+    DirectQuic,
+    SelfHostedIrohRelay,
+    BlindTls443Sni,
+    LocalLoopback,
+    QueuedOffline,
+}
+
+/// Cross-surface live session manifest for /teleport and /handoff.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionManifest {
+    pub session_id: String,
+    pub source_surface: SurfaceKind,
+    pub target_surface: SurfaceKind,
+    pub change_id: [u8; 16],
+    pub crdt_version_hex: String,
+    pub pty_last_seq_id: u64,
+    pub active_doc_id: Option<String>,
+    pub call_room_id: Option<String>,
+    pub direction: TransferDirection,
+    pub issued_unix_ms: i64,
+    pub expires_unix_ms: i64,
+    pub sshsig_armor: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TransferDirection {
+    Teleport, // Moves live session state from local host to target host or cluster
+    Handoff,  // Transfers active surface focus while host kernel continues execution
+}
+
+/// Primary mesh transport trait hiding iroh, blind-TLS fallback, and mailboxes.
+pub trait MeshTransport: Send + Sync {
+    fn connect(&self, peer: &PeerIdentity, tier: EgressTier) -> Result<TransportPath, CollabError>;
+    fn send_frame(&self, peer: &PeerIdentity, channel: u16, bytes: &[u8]) -> Result<(), CollabError>;
+    fn enqueue_mailbox(&self, entry: &MailboxEntry, tier: EgressTier) -> Result<(), CollabError>;
+    fn drain_mailbox(&self, local_node_id: &[u8; 32]) -> Result<Vec<MailboxEntry>, CollabError>;
+    fn execute_transfer(&self, manifest: &SessionManifest) -> Result<(), CollabError>;
+}
+
+/// Lightweight A/V and data-channel trait backed by webrtc-rs (opt collab-livekit).
+pub trait AvRoomTransport: Send + Sync {
+    fn join_room(&self, room_id: &str, peer: &PeerIdentity) -> Result<(), CollabError>;
+    fn send_data_channel(&self, room_id: &str, label: &str, payload: &[u8]) -> Result<(), CollabError>;
+    fn leave_room(&self, room_id: &str) -> Result<(), CollabError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CollabError {
+    PointerTooLarge { bytes: usize, max_bytes: usize },
+    PrivateFlagMissing,
+    PublicDhtDenied { tier: EgressTier },
+    SignatureInvalid { op_id_hex: String },
+    PeerRevoked { node_id_hex: String },
+    RelayDeniedByEgress { tier: EgressTier },
+    ManifestExpired,
+    ProxySchemeRejected { scheme: String },
+    CrdtRssBudgetExceeded { rss_bytes: usize, limit_bytes: usize },
+    LiveKitFeatureDisabled,
+    Transport(String),
+}
+```
+
+### 2.3 `srx-voice` Traits and Types
+
+```rust
+use serde::{Deserialize, Serialize};
+
+/// Sample rate and exact 32 ms frame geometry required by Silero VAD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VadSampleRate {
+    Hz16000, // Exact 512 samples per 32 ms frame
+    Hz8000,  // Exact 256 samples per 32 ms frame
+}
+
+/// Fixed-size mono PCM frame pushed from the lock-free capture ring buffer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VadFrame {
+    pub sample_rate: VadSampleRate,
+    pub samples: Vec<f32>, // Length 512 (16 kHz) or 256 (8 kHz)
+    pub sequence: u64,
+    pub captured_unix_ms: i64,
+}
+
+/// Four canonical voice control classes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VoiceActionClass {
+    MutePauseTts,
+    CancelQueuedTurn,
+    AbortInFlightCommand,
+    ConfirmDestructiveAction,
+}
+
+/// Input activation source tracked for policy enforcement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VoiceTriggerMode {
+    SpacebarPushToTalk,
+    VadHandsFree,
+    MobileCall,
+    TvRemoteBriefing,
+}
+
+/// Dual RT and RTF throughput record so metrics never invert.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceSpeedMetric {
+    pub audio_duration_ms: u32,
+    pub compute_wall_ms: u32,
+    pub rt_multiplier: f32, // audio / wall (higher means faster)
+    pub rtf_ratio: f32,     // wall / audio (lower means faster)
+}
+
+/// Transcript draft staged in preview UI before execution.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscriptDraft {
+    pub draft_id: String,
+    pub text: String,
+    pub confidence: f32,
+    pub low_confidence_flags: Vec<String>,
+    pub trigger: VoiceTriggerMode,
+    pub action_class: Option<VoiceActionClass>,
+    pub non_reversible: bool,
+    pub requires_visual_confirm: bool,
+    pub speed: VoiceSpeedMetric,
+}
+
+/// Confirmation token produced only by explicit non-voice user action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HumanConfirmProof {
+    pub draft_id: String,
+    pub actor_surface: String, // Keyboard, mouse, mobile biometric, or tablet touch
+    pub biometric_verified: bool,
+    pub confirmed_unix_ms: i64,
+}
+
+/// Active voice model lease issued by the Host Resource Lease Broker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceLease {
+    pub lease_id: u64,
+    pub model_name: String,
+    pub memory_budget_bytes: u64,
+    pub ttl_ms: u64,
+    pub soft_unload_ack_ms: u64, // Fixed at 5000 ms maximum
+}
+
+/// Always-resident CPU voice activity detector.
+pub trait VadEngine: Send {
+    fn score_frame(&mut self, frame: &VadFrame) -> Result<f32, VoiceError>;
+    fn reset_state(&mut self);
+}
+
+/// On-demand local speech-to-text engine backed by Parakeet INT8.
+pub trait SttEngine: Send {
+    fn load_with_lease(&mut self, lease: &VoiceLease) -> Result<(), VoiceError>;
+    fn transcribe_pcm(&mut self, pcm_16khz: &[f32], trigger: VoiceTriggerMode) -> Result<TranscriptDraft, VoiceError>;
+    fn unload_within_ack(&mut self) -> Result<(), VoiceError>;
+}
+
+/// Local text-to-speech engine backed by Kokoro-82M without GPL espeak-ng.
+pub trait TtsEngine: Send {
+    fn load_with_lease(&mut self, lease: &VoiceLease) -> Result<(), VoiceError>;
+    fn normalize_code_text(&self, raw: &str) -> String;
+    fn synthesize_chunk(&mut self, text: &str) -> Result<Vec<f32>, VoiceError>;
+    fn cancel_playback(&mut self);
+    fn unload_within_ack(&mut self) -> Result<(), VoiceError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VoiceError {
+    InvalidFrameLength { expected: usize, found: usize },
+    LeaseDenied { reason: String },
+    UnloadAckTimeout { elapsed_ms: u64 },
+    VoiceOnlyConfirmRejected,
+    TvRemoteConfirmRejected,
+    GplPhonemizerBlocked,
+    WeightHashMismatch { model: String },
+    WeightAttributionMissing { model: String },
+    ModelNotLoaded { model: String },
+    AudioDevice(String),
+}
+```
+
+---
+
+## 3. Wire, Storage, and Configuration Contracts
+
+### 3.1 `srx-vcs` Subprocess Security and Storage Contracts
+
+Every out-of-process `git` invocation sets the environment and arguments below:
+
+| Parameter | Required Value | Purpose |
+| :--- | :--- | :--- |
+| `GIT_CONFIG_NOSYSTEM` | `1` | Blocks untrusted system config files |
+| `GIT_CONFIG_GLOBAL` | `/dev/null` (unless trusted user policy opts in) | Prevents ambient alias injection |
+| `GIT_TERMINAL_PROMPT` | `0` | Stops silent TTY hangs |
+| `-c core.hooksPath=` | Empty value | Blocks repository hook execution |
+| `-c core.fsmonitor=false` | `false` | Blocks untrusted filesystem monitor binaries |
+| `-c protocol.file.allow=user` | `user` | Blocks malicious submodule `file://` fetches |
+| `--` separator | Always before user paths and refs | Blocks option injection |
+
+AI Blame and taste-feed SQLite tables live inside `srx-kernel.db` (exclusive writer: `srxd` kernel task). Audit decisions mirror into `srx-audit.db` through the transactional outbox defined in `srx-kernel`.
+
+| Table / Store | Key Columns | Constraints and Retention |
+| :--- | :--- | :--- |
+| `ai_blame_spans` | `change_id BLOB(16)`, `oid_algo INTEGER`, `oid_bytes BLOB`, `file_path TEXT`, `line_start INTEGER`, `line_end INTEGER`, `patch_hash BLOB(32)` | `CHECK (oid_algo IN (1, 2))`; `CHECK ((oid_algo = 1 AND length(oid_bytes) = 20) OR (oid_algo = 2 AND length(oid_bytes) = 32))` |
+| `ghost_commits` | `checkpoint_id TEXT PRIMARY KEY`, `change_id BLOB(16)`, `oid_algo INTEGER`, `tree_oid BLOB`, `shadow_ref TEXT`, `phase TEXT` | Startup GC deletes unpromoted rows in `Preparing` or `RollingBack` |
+| `refinery_queue` | `queue_id INTEGER PRIMARY KEY`, `change_id BLOB(16)`, `target_branch TEXT`, `state TEXT`, `idempotency_key TEXT UNIQUE` | Serializes landings per `target_branch`; enforces `idempotency_key` deduplication |
+| `taste_diff_events` | `event_id TEXT PRIMARY KEY`, `change_id BLOB(16)`, `decision TEXT`, `file_path TEXT`, `unified_hunk TEXT`, `decided_unix_ms INTEGER` | Append-only feed; `srx-dream` reads with monotonic cursor to update `.srx/taste.md` |
+
+Shadow refs use `refs/sharbh/ghost/<change_id_hex>/<checkpoint_id>`.
+
+### 3.2 `srx-collab` Git Ref Namespace and `BEP 52` Pointer Rules
+
+| Namespace | Content Type | Serialization | Signature |
+| :--- | :--- | :--- | :--- |
+| `refs/sharbh/docs/<doc_id>` | Markdown pages, YAML frontmatter, relational tables, backlinks | Canonical CBOR + `loro` shallow snapshot | `SSHSIG` per op |
+| `refs/sharbh/issues/<issue_id>` | Issues, epics, comments, labels, Task DAG links | Append-only COB DAG over `loro` | `SSHSIG` per op |
+| `refs/sharbh/boards/<board_id>` | Sprints, Kanban columns, card rank CRDT | Append-only COB DAG over `loro` | `SSHSIG` per op |
+| `refs/sharbh/reviews/<change_id>` | Inline diff comments, EGM notes, `VerificationEnvelope` badges | Rebase-stable `ChangeId` COB | `SSHSIG` per op |
+| `.srx/blobs/<name>.torrent` | `BEP 52` SHA-256 Merkle-tree pointer manifest | Bencode; strict maximum `2048` bytes | Git commit + optional `SSHSIG` |
+
+Rules for `BlobSwarm` discovery and `Egress Tier`:
+
+| `Egress Tier` | `private=1` Manifest | Public DHT (`BEP 5`) | Public PEX | LAN (`BEP 14`) | `iroh` / WireGuard / Private Tracker |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Airgap-Local` | Required | Hard-disabled | Hard-disabled | Loopback + LAN only | Denied unless loopback |
+| `LAN/VPN-Mesh` | Required | Hard-disabled | Hard-disabled | Allowed | Allowed (authenticated peers) |
+| `Internet-Relay` | Required unless `--public` | Allowed only if `public_release == true` | Allowed only if `public_release == true` | Allowed | Allowed |
+
+### 3.3 `srx-collab` and `srx-relay` Wire Contracts
+
+* **Primary path:** `iroh` QUIC ALPN `sharbh/collab/1`. Frames carry a 12-byte header: `magic: u16 (0x5352)`, `proto_major: u8 (1)`, `proto_minor: u8 (0)`, `channel: u16`, `flags: u16`, `len: u32`.
+* **Blind-TLS TCP/443 SNI fallback:** `srx-relay` inspects only the TLS `ClientHello` SNI (`<random_route>.srx.local` or configured team domain). It forwards raw ciphertext over an authenticated WebSocket or TCP/443 tunnel to the target `srxd`.
+* **Zero plaintext keys on disk:** `srx-collab` stores Ed25519 NodeID keys, tunnel keys, and tokens in the OS keyring. Backends are macOS `Keychain`, Linux `Secret Service`, and Windows `Credential Manager`.
+* **Zero public CT-log leaks:** Peer authentication uses raw Ed25519 NodeIDs and ephemeral self-signed TLS sessions. Devices never request public ACME certificates for base device hostnames.
+* **Outbound proxy support:** `srx-relay` client transport accepts `http://`, `https://`, and `socks5://` proxy schemes via `rustls` and Tokio streams.
+* **Offline mailbox retention:** Encrypted `MailboxEntry` blobs carry `mls_ciphertext`, `epoch`, `seq`, and `expires_unix_ms`. Default TTL equals `14` days.
+
+### 3.4 `srx-voice` Audio, Model Pack, and Iconography Contracts
+
+| Model Asset | License | Storage Path | Hash Check | Default Precision | Active Memory |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Silero VAD` ONNX | `MIT` | User model cache (`srx-models/vad/`) | SHA-256 pinned in manifest | FP32 CPU (`1` thread) | `10–15 MB` total |
+| `Parakeet TDT 0.6B` ONNX | `CC-BY-4.0` (external, NVIDIA attribution) | User model cache (`srx-models/stt/`) | SHA-256 pinned in manifest | `INT8` | `1.5–2.0 GB` lease |
+| `Kokoro-82M` ONNX | `Apache-2.0` | User model cache (`srx-models/tts/`) | SHA-256 pinned in manifest | Quantized / FP32 ONNX | `<2.0 GB` lease |
+
+* **Ring buffer geometry:** Audio callbacks write into a pre-allocated lock-free ring buffer. The framer outputs exact `512` samples (`32 ms` at `16 kHz`) or `256` samples (`32 ms` at `8 kHz`).
+* **Debounced utterance control:** Default start-pad equals `96 ms` (`3` frames). Default hangover silence equals `640 ms` (`20` frames). Spacebar PTT bypasses silence cutoffs until key release.
+* **Live indicator tokens:** Per [ICONOGRAPHY.md](../design/ICONOGRAPHY.md), clients show `Voice Mic Live` (`mic`, `forged-rust`, `Microphone live`) and `Voice VAD Standby` (`mic-off`, `muted-ash`, `Voice standby`). Destructive voice confirmations show `Non-Reversible` (`flame`, `crimson-fury`, `Action irreversible`).
+* **G2P pre-phonemizer:** `normalize_code_text` splits `snake_case`, `camelCase`, and `PascalCase` identifiers, expands common flags and file extensions, and summarizes diff counts before permissive rule/dictionary G2P lookup.
+* **Metric convention:** Every voice benchmark logs both `RT = audio_ms / wall_ms` (higher is faster) and `RTF = wall_ms / audio_ms` (lower is faster).
+
+### 3.5 User Configuration Keys (`.srx/config.toml` and User Config)
+
+Untrusted repository `.srx/config.toml` files may tighten limits only. They cannot widen `Egress Tier`, inject relay URLs, disable `private=1`, or weaken confirmation gates.
+
+```toml
+[vcs]
+default_new_repo_algo = "sha1"      # "sha1" | "sha256"
+default_ref_backend = "reftable"    # "reftable" | "files"
+cow_worktrees = true
+ghost_commits = true
+taste_feed = true
+
+[collab]
+crdt_idle_rss_mb = 40
+relay_urls = []                     # User-global config only; ignored in repo config
+allow_public_dht = false            # Hard-blocked unless explicit --public release
+mailbox_ttl_days = 14
+livekit_enabled = false             # Requires compile-time collab-livekit feature
+handoff_ttl_seconds = 60
+
+[voice]
+vad_sample_rate = 16000             # 16000 | 8000
+vad_threshold = 0.50
+vad_hangover_ms = 640
+stt_model = "parakeet-tdt-0.6b-int8"
+tts_model = "kokoro-82m-onnx"
+allow_external_espeak_subprocess = false # User-global opt-in only; never linked
+ptt_key = "Space"
+```
+
+---
+
+## 4. Security, Privacy, and Failure Invariants
+
+1. **Zero untrusted VCS code execution:** `srx-vcs` runs `git` and `jj` with `GIT_CONFIG_NOSYSTEM=1`, empty `core.hooksPath`, `core.fsmonitor=false`, and `--`. Any attempt to re-enable repo hooks without explicit user trust fails with `VcsError::HookExecutionDenied`.
+2. **SHA-1 and SHA-256 non-confusion:** `ObjectId` pairs `algo` with exact byte length (`20` or `32`). `srx-vcs` rejects cross-format push or merge operations with `VcsError::HashAlgoMismatch`.
+3. **Hard `BEP 27` private-swarm lock:** `BlobSwarm` rejects any non-public manifest where `private_flag == false` with `CollabError::PrivateFlagMissing`. It emits zero `BEP 5` DHT packets and zero public PEX packets under `Airgap-Local` and `LAN/VPN-Mesh`.
+4. **Zero `.git/objects` bloat:** `BlobSwarm` rejects any `.torrent` pointer over `2048` bytes with `CollabError::PointerTooLarge`. Raw media, weights, and datasets stay outside `.git/objects`.
+5. **Cryptographic peer auth and `Cedar` attenuation:** Reachability over `iroh`, `srx-relay`, or `webrtc-rs` never grants authority. Every stream binds to an `Ade::Peer` `Cedar` entity. Revoked `PeerIdentity` records drop immediately.
+6. **OS-keyring custody and zero CT-log leaks:** Tunnel keys, Ed25519 NodeID keys, and tokens never sit on disk as plaintext PEM files. `srx-relay` never sees plaintext payloads and never publishes device hostnames to public CT logs.
+7. **Zero silent public relay fallback:** `srx-collab` contacts only pinned self-hosted `srx-relay` URLs from user-global config. Under `Airgap-Local`, relay sockets stay closed and offline edits queue locally as `Degraded-Queued`.
+8. **Inbound peer prompt-injection barrier:** Peer chat, issue comments, and review text carry untrusted taint labels. Text enters agent prompts only through explicit human approval and `Cedar` taint rules.
+9. **Blind-mailbox confidentiality:** `srx-relay` stores only opaque `mls_ciphertext` envelopes with TTL expiry. A compromised relay yields zero plaintext messages or signature keys.
+10. **Strict `SSHSIG` COB integrity:** `CobStore::verify_chain` rejects unsigned or tampered `refs/sharbh/*` ops with `CollabError::SignatureInvalid`.
+11. **Zero `GPL-3.0` `espeak-ng` linkage:** `srx-voice` binaries and linked archives contain zero `espeak-ng` or `piper-phonemize` symbols. `Cargo` and CMake checks fail CI if any symbol appears.
+12. **Weight license separation:** `Parakeet INT8` (`CC-BY-4.0`) and `Kokoro-82M` (`Apache-2.0`) weights download externally with SHA-256 verification and attribution files. Core `MIT` binaries never embed model weights.
+13. **Voice `Non-Reversible` confirmation gate:** `srx-voice` rejects voice-only confirmation of destructive commands, `Tier 3` escalations, `git push`, or egress expansion with `VoiceError::VoiceOnlyConfirmRejected`. TV kiosk remotes reject destructive confirmation with `VoiceError::TvRemoteConfirmRejected`; confirmation demands desktop click/key or paired mobile/tablet biometric proof.
+14. **Focus-steal guard and barge-in:** Transcript previews never inject raw `Enter` keystrokes into active PTYs. `Silero VAD` speech onset during TTS playback emits an out-of-band cancel frame before audio buffers drain.
+15. **Fail-closed crash recovery:** On daemon restart, `srx-vcs` runs startup GC over `Preparing` and `RollingBack` `ghost_commits` and does not change `srx-audit.db` or `srx-oracle.db`. On `srx-collab` crash, `srxd` reconnects `iroh` and replays pending `MailboxEntry` frames without impact on `srx-pty`.
+16. **Memory ceiling and eviction:** If `srx-collab` exceeds `40 MB` idle RSS, it triggers `CrdtStore::compact` and emits a diagnostic counter. If `srx-voice` misses the `5 s` soft unload ack, the Resource Lease Broker terminates the worker cleanly and reloads `Silero VAD` only on next request.
+17. **TLS hygiene:** Workspace CI enforces `rustls 0.23.x` and blocks `openssl-sys` across `srx-vcs`, `srx-collab`, `srx-relay`, and `srx-voice`.
+18. **`/teleport` and `/handoff` expiry:** `SessionManifest` tokens expire in `60 s` by default and require valid `SSHSIG` verification before surface transfer starts.
+
+---
+
+## 5. Verification and Fault-Injection Matrix
+
+| ID | Component | Test Type | Scenario or Fault Injection | Pass Criterion |
+| :--- | :--- | :--- | :--- | :--- |
+| `VCS-01` | `srx-vcs` | Integration CI | Init and diff both `SHA-1` and `SHA-256` `reftable` repos | Zero raw `.git/refs` reads; exact OID tag round-trips; cross-algo merge returns `HashAlgoMismatch` |
+| `VCS-02` | `srx-vcs` | Security test | Repo with malicious `.git/config` hook, alias, and `fsmonitor` | Zero external command runs; `HookExecutionDenied` or safe ignore logged |
+| `VCS-03` | `srx-vcs` | Fault injection | Return `EXDEV` and `ENOTSUP` from `clonefile` and `FICLONE` | Automatic fallback to `SparseCheckout` or `StandardWorktree` with zero data loss |
+| `VCS-04` | `srx-vcs` | Rollback test | Crash mid-`HolisticCheckpoint` that leaves a `Preparing` `ghost_commit` | Startup GC cleans orphan; main branch intact; `srx-audit.db` and `srx-oracle.db` stay monotonic |
+| `VCS-05` | `srx-vcs` | Unit + `proptest` | Rebase commit stack and query `blame_ai` plus `TasteDiffFeed` | `AiBlameSpan` resolves via `ChangeId` and `patch_hash`; accepted/rejected hunks persist once |
+| `VCS-06` | `srx-vcs` | Concurrency test | Submit duplicate `RefineryItem` with same `idempotency_key` | One merge per `target_branch`; payload mismatch rejected |
+| `COL-01` | `srx-collab` | `turmoil` DST | 30 s network partition across 4 peers that edit docs, issues, boards | Deterministic `loro` convergence after heal; zero lost ops |
+| `COL-02` | `srx-collab` | Security test | Load `.torrent` pointer without `private=1` or over `2048` bytes | Rejected with `PrivateFlagMissing` or `PointerTooLarge`; zero `BEP 5` DHT packets captured under `Airgap-Local` |
+| `COL-03` | `srx-collab` | Fault injection | Drop all UDP/QUIC traffic between desktop and mobile peer | Automatic fallback to blind-TLS TCP/443 SNI via `srx-relay`; relay captures ciphertext only |
+| `COL-04` | `srx-collab` | Security audit | Inspect filesystem and XDG dirs after `srx-relay` tunnel setup | Zero plaintext `.pem` key files on disk; keys resolve from OS keyring; `socks5://` proxy succeeds |
+| `COL-05` | `srx-collab` | Unit + tamper | Flip one byte in `CobOp.payload_cbor` or `sshsig_armor` | `verify_chain` returns `SignatureInvalid`; untrusted text stays tainted |
+| `COL-06` | `srx-collab` | Memory bench | Measure `srx-collab` RSS after idle and compaction across 10k ops | Idle RSS `<40 MB` |
+| `COL-07` | `srx-collab` | Schema + e2e | Run `/teleport` and `/handoff` across CLI, GUI, Web, Mobile, Tablet, TV | Expired `SessionManifest` rejected; valid signed manifest moves session cleanly |
+| `COL-08` | `srx-collab` | `cargo tree` gate | Build default features and `--features collab-livekit` offline | Zero `openssl-sys`; default build excludes `livekit-webrtc` and `kube`/`async-nats` |
+| `VOI-01` | `srx-voice` | Memory + perf | Monitor idle `srx-voice` on CPU `Silero VAD` (`512` samples, `16 kHz`) | Idle RSS `10–15 MB`; median frame time `<1 ms` (`RTF < 0.01`); wrong length returns `InvalidFrameLength` |
+| `VOI-02` | `srx-voice` | Fault injection | Pressure signal from lease broker during active `Parakeet INT8` | Clean unload ack within `5000 ms`; forced reap only after timeout; VAD recovers |
+| `VOI-03` | `srx-voice` | Supply-chain CI | Run `nm`/symbol scan on `srx-voice` and `sherpa-onnx` archives | Zero `espeak-ng` or `piper-phonemize` symbols; `CC-BY-4.0` attribution verified |
+| `VOI-04` | `srx-voice` | Security test | Issue destructive `git push` by voice only and via TV remote click | Blocked with `VoiceOnlyConfirmRejected` and `TvRemoteConfirmRejected`; requires desktop or mobile biometric proof |
+| `VOI-05` | `srx-voice` | Unit + UX test | Speak command with `Enter` phrase while PTY holds focus | Text stages inside preview only; zero raw `Enter` sent to PTY |
+| `VOI-06` | `srx-voice` | `two-halves` fixture | Clean silence clip vs planted speech clip during TTS playback | Clean clip keeps playback running; planted speech emits cancel frame on onset |
+| `ALL-01` | All 3 crates | `bolero` / `Miri` | Fuzz frame decoder, bencode pointer parser, and PCM ring buffer | Zero panics, zero UB under `Miri` on `unsafe` leaves |
+| `ALL-02` | All 3 crates | License + STE-100 | Run `cargo-deny`, `cargo-about`, and `srx-lint` on spec and crates | Allowlisted licenses only; zero banned words or rule breaks |

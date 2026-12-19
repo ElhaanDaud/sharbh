@@ -1,0 +1,1011 @@
+# Normative Specification: Protocol, IPC, and WIT Contracts (`srx-proto`, `srx-wit`)
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-19
+* **Phase:** /egm-draft (Normative Specification)
+* **Standard:** ASD-STE100 Issue 9
+* **Owned Crates:** `srx-proto`, `srx-wit`
+* **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)
+* **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Compute Spec](../features/compute.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [Terminal Spec](../features/terminal.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [WASM/WASI Dossier](../design/wasm-wasi/README.md)
+
+This document defines the wire protocol, typed contracts, peer authentication, and `WASI 0.3` WIT interfaces for `srx-proto` and `srx-wit`.
+
+Every Sharbh daemon, worker, CLI, GUI, TUI, and extension imports these shared types.
+
+---
+
+## 1. Architecture and Boundaries
+
+`srx-proto` defines pure-Rust data contracts, framed RPC codecs, and trait boundaries under Rust Edition `2024` and Cargo resolver `3`. The workspace targets stable Rust `1.100.x` with a rolling MSRV of `1.92.0+`.
+
+`srx-wit` defines versioned `WASI 0.3` Interface Types (WIT) packages shared between `srx-wasm` (`wasmtime 48.0.x` LTS) and optional `wasmCloud` hosts.
+
+```mermaid
+flowchart LR
+    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-tv"] --> Proto["srx-proto (Framing, Envelopes, Peer Auth, Offset Types)"]
+    Workers["Workers: srx-pty, srx-agent, srx-verify, srx-oracle, srx-remote"] --> Proto
+    Daemon["srxd (Immutable Control Plane)"] --> Proto
+    Proto --> Uds["Unix Domain Socket (client, worker, admin) or Named Pipe"]
+    Proto --> Ring["SCM_RIGHTS Sealed SHM Ring (Payloads over 64 KiB)"]
+    Wasm["srx-wasm (wasmtime 48.0.x LTS)"] --> Wit["srx-wit (WASI 0.3 async future and stream)"]
+    Cloud["Optional wasmCloud Host"] --> Wit
+    Wit --> Proto
+```
+
+### 1.1 Resource and Latency Budgets
+
+`srx-proto` runs inside `srxd`, `srx-pty`, and every client or worker binary. Its overhead stays small so a 16 GB laptop runs Sharbh offline.
+
+| Metric | Budget | Scope | Enforcement |
+| :--- | :--- | :--- | :--- |
+| Static heap per connection | `<= 128 KiB` | Control frame ring and codec scratch | Unit test + allocator count |
+| Inline frame cap | `<= 64 KiB` | Inline `postcard` payload before SHM handoff | Frame decoder hard reject |
+| Absolute control frame cap | `<= 16 MiB` | Hard ceiling for handshake and bulk metadata | Frame decoder hard reject |
+| SHM ring slot default | `4 MiB` | Zero-copy `SCM_RIGHTS` ring for PTY and diffs | `RingConfig::default()` |
+| Encode/decode latency (p99) | `<= 25 us` | `1 KiB` RPC envelope on Apple M1 / x86_64 | Criterion benchmark gate |
+| Handshake latency (p99) | `<= 2 ms` | Peer credential check plus version negotiation | Integration benchmark |
+| `srxd` idle RSS contribution | `<= 2 MiB` | Total `srx-proto` allocations in idle `srxd` | `srx diag top` ceiling |
+| `srx-wit` schema parse cost | `0 B` idle | Compiled ahead into `srx-wasm` bindings | Lazy worker invariant |
+
+### 1.2 Compile-Time Dependency Wall
+
+`srx-proto` is a leaf contract crate. It MUST depend only on allowlisted permissive crates (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`).
+
+| Forbidden Category | Blocked Crates | Verification Gate |
+| :--- | :--- | :--- |
+| LLM SDKs and HTTP clients | `opencode-ai`, `async-openai`, `reqwest`, `hyper`, `openssl-sys` | `cargo tree -p srx-proto` |
+| Kubernetes and cluster buses | `kube`, `k8s-openapi`, `async-nats`, `spiffe`, `tonic` | `cargo tree -p srx-proto` |
+| UI and terminal renderers | `gpui`, `ratatui`, `alacritty_terminal`, `accesskit`, `wgpu` | `cargo tree -p srx-proto` |
+| Databases and search | `rusqlite`, `libsqlite3-sys`, `duckdb`, `tantivy`, `sqlite-vec` | `cargo tree -p srx-proto` |
+| Copyleft or source-available | Any crate outside the `AGENTS.md` allowlist | `cargo-deny check licenses` |
+
+Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `zeroize`, and optional platform wrappers (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; `no_std` + `alloc` compiles core types for `wasm32` clients and guest adapters.
+
+### 1.3 Clean-Room Provenance
+
+Sharbh defines every type, enum variant, and wire field in `srx-proto` and `srx-wit` from public specifications and first-principles analysis. Zero code, prompts, templates, or schemas come from `trinity/`, `mycelium/`, `yantra/`, or `omo`.
+
+### 1.4 Cross-Document Name Alignment
+
+`AdeSpanEvent` keeps its canonical name across [Compute Spec](../features/compute.md), [Orchestration Spec](../features/orchestration.md), and [Sharbh Concept Brief](../design/sharbh.md). `srx-proto` does not rename `AdeSpanEvent` in protocol major version `1`.
+
+---
+
+## 2. Normative Rust Traits and Data Types
+
+All core modules in `srx-proto` compile with `#![deny(unsafe_code)]`, `#![forbid(rust_2018_idioms)]`, and strict `clippy::await_holding_lock = "deny"`. Platform credential and FD calls use safe wrappers in `rustix` (Unix) or isolated, audited `srx-proto-sys` leaves on Windows.
+
+All persisted or cross-boundary structs derive `#[serde(deny_unknown_fields)]` when decoded from JSON or TOML. Wire frames use positional binary `postcard` encoding keyed to `proto_major` and `proto_minor`.
+
+### 2.1 Protocol Version, Sockets, and Error Enums
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// Current wire protocol major version.
+pub const PROTO_MAJOR: u16 = 1;
+
+/// Current wire protocol minor version.
+pub const PROTO_MINOR: u16 = 0;
+
+/// Frame magic bytes ("SRX\x01").
+pub const FRAME_MAGIC: [u8; 4] = [b'S', b'R', b'X', 0x01];
+
+/// Threshold above which payloads move to an SCM_RIGHTS ring.
+pub const INLINE_PAYLOAD_CAP: usize = 64 * 1024;
+
+/// Absolute cap for any single framed control message.
+pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+/// Socket plane selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum SocketPlane {
+    Client = 1,
+    Worker = 2,
+    Admin = 3,
+}
+
+/// Wire protocol version tuple.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtoVersion {
+    pub major: u16,
+    pub minor: u16,
+}
+
+impl ProtoVersion {
+    pub const CURRENT: Self = Self {
+        major: PROTO_MAJOR,
+        minor: PROTO_MINOR,
+    };
+
+    /// Returns true when the peer satisfies the N-1 minor skew rule.
+    pub const fn is_compatible_with(self, local: Self) -> bool {
+        if self.major != local.major {
+            return false;
+        }
+        let diff = self.minor.abs_diff(local.minor);
+        diff <= 1
+    }
+}
+
+/// Protocol and framing error enum.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum ProtoError {
+    #[error("invalid frame magic")]
+    InvalidMagic,
+    #[error("unsupported frame header version: {0}")]
+    UnsupportedHeaderVersion(u8),
+    #[error("frame length {len} exceeds cap {cap}")]
+    FrameTooLarge { len: usize, cap: usize },
+    #[error("header crc32 mismatch: expected {expected:#x}, got {actual:#x}")]
+    HeaderChecksumMismatch { expected: u32, actual: u32 },
+    #[error("payload crc32c mismatch: expected {expected:#x}, got {actual:#x}")]
+    PayloadChecksumMismatch { expected: u32, actual: u32 },
+    #[error("incompatible protocol version: peer {peer:?}, local {local:?}")]
+    VersionMismatch {
+        peer: ProtoVersion,
+        local: ProtoVersion,
+    },
+    #[error("peer authentication failed: {reason}")]
+    PeerAuthFailed { reason: &'static str },
+    #[error("capability token invalid or expired")]
+    InvalidToken,
+    #[error("token plane mismatch: expected {expected:?}, got {actual:?}")]
+    PlaneMismatch {
+        expected: SocketPlane,
+        actual: SocketPlane,
+    },
+    #[error("fd count {count} exceeds limit {limit}")]
+    TooManyFds { count: usize, limit: usize },
+    #[error("postcard codec failure: {0}")]
+    Codec(String),
+    #[error("idempotency key conflict for request digest")]
+    IdempotencyConflict,
+    #[error("unknown field rejected by strict schema")]
+    UnknownField,
+    #[error("io failure: {0}")]
+    Io(String),
+}
+```
+
+### 2.2 Typed Offset Newtypes (ADR-0004)
+
+No raw `usize` crosses module or wire boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP` (see [ADR-0004](../adr/buffer.md)).
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// UTF-8 byte offset from the start of a text buffer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct ByteOffset(pub u64);
+
+/// Unicode scalar value (char) offset from the start of a text buffer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct CharOffset(pub u64);
+
+/// UTF-16 code-unit offset for LSP position interoperability.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct Utf16UnitOffset(pub u64);
+
+/// Monotonic buffer revision counter for compare-and-swap edits.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct BufferRev(pub u64);
+
+/// Typed coordinate span within one buffer revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ByteSpan {
+    pub start: ByteOffset,
+    pub end: ByteOffset,
+    pub rev: BufferRev,
+}
+
+impl ByteSpan {
+    pub const fn is_valid(self) -> bool {
+        self.start.0 <= self.end.0
+    }
+}
+```
+
+`srx-proto` intentionally omits `From<usize>` and `From<ByteOffset> for CharOffset`. Callers MUST convert offsets through `TextBuffer` coordinate methods in `srx-editor`.
+
+### 2.3 Dual Git 3.0 Object Identifiers and `ChangeId`
+
+`srx-vcs` supports `SHA-1` and `SHA-256` repositories (see [VCS Spec](../features/vcs.md)).
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Git object hash algorithm tag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum RepoHashAlgo {
+    Sha1 = 1,
+    Sha256 = 2,
+}
+
+impl RepoHashAlgo {
+    /// Returns the exact digest length in bytes.
+    pub const fn byte_len(self) -> usize {
+        match self {
+            Self::Sha1 => 20,
+            Self::Sha256 => 32,
+        }
+    }
+}
+
+/// Algorithm-tagged Git object identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Oid {
+    pub algo: RepoHashAlgo,
+    /// Raw digest bytes. Bytes past algo.byte_len() MUST be zero.
+    pub bytes: [u8; 32],
+}
+
+impl Oid {
+    /// Constructs an Oid after checking slice length.
+    pub fn from_slice(algo: RepoHashAlgo, raw: &[u8]) -> Option<Self> {
+        if raw.len() != algo.byte_len() {
+            return None;
+        }
+        let mut bytes = [0u8; 32];
+        bytes[..raw.len()].copy_from_slice(raw);
+        Some(Self { algo, bytes })
+    }
+
+    /// Returns the active digest slice.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.algo.byte_len()]
+    }
+
+    /// Returns true if trailing padding bytes are zero.
+    pub fn is_canonical(&self) -> bool {
+        self.bytes[self.algo.byte_len()..].iter().all(|b| *b == 0)
+    }
+}
+
+/// Rebase-stable logical change identifier (128-bit opaque value).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct ChangeId(pub [u8; 16]);
+
+/// Opaque session identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct SessionId(pub [u8; 16]);
+
+/// Opaque request idempotency key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct IdempotencyKey(pub [u8; 16]);
+
+/// BLAKE3 digest of a canonical payload or artifact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct ContentDigest(pub [u8; 32]);
+```
+
+### 2.4 Peer Identity, Capabilities, and IPC Traits
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+use zeroize::ZeroizeOnDrop;
+
+/// Platform-specific peer authentication evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum PeerEvidence {
+    /// Linux SO_PEERCRED values.
+    Linux { pid: u32, uid: u32, gid: u32 },
+    /// macOS LOCAL_PEERCRED, LOCAL_PEERPID, and LOCAL_PEERTOKEN values.
+    MacOs {
+        pid: u32,
+        uid: u32,
+        gid: u32,
+        audit_token: [u32; 8],
+    },
+    /// Windows Named Pipe client PID and token SID bytes.
+    Windows { pid: u32, user_sid: Vec<u8> },
+}
+
+/// Ephemeral 256-bit capability token delivered only via inherited FD.
+#[derive(ZeroizeOnDrop)]
+pub struct CapabilityToken([u8; 32]);
+
+impl CapabilityToken {
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Constant-time comparison helper for token validation.
+    pub fn ct_eq(&self, other: &[u8; 32]) -> bool {
+        let mut diff: u8 = 0;
+        for (a, b) in self.0.iter().zip(other.iter()) {
+            diff |= a ^ b;
+        }
+        diff == 0
+    }
+}
+
+/// Sealed OS-keyring daemon-to-shim reconnect secret.
+#[derive(ZeroizeOnDrop)]
+pub struct ReconnectSecret([u8; 32]);
+
+impl ReconnectSecret {
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+}
+
+/// Authenticated peer context produced by handshake.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerContext {
+    pub plane: SocketPlane,
+    pub evidence: PeerEvidence,
+    pub negotiated: ProtoVersion,
+    pub peer_id: String,
+    pub same_uid_residual_risk: bool,
+}
+
+/// Shared memory ring descriptor passed over SCM_RIGHTS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShmRingDesc {
+    pub ring_id: u64,
+    pub byte_len: u64,
+    pub slot_count: u32,
+    pub slot_bytes: u32,
+    pub sealed_flags: u32,
+}
+
+/// Local IPC transport trait implemented by Unix UDS and Windows Named Pipes.
+pub trait LocalIpcTransport: Send + Sync {
+    type Stream;
+
+    /// Validates OS peer credentials and returns structured evidence.
+    fn query_peer_evidence(&self, stream: &Self::Stream) -> Result<PeerEvidence, ProtoError>;
+
+    /// Sends one framed payload and optional ancillary FD count.
+    fn send_frame(
+        &self,
+        stream: &Self::Stream,
+        frame: &[u8],
+        fd_count: usize,
+    ) -> Result<(), ProtoError>;
+
+    /// Receives one framed payload within the configured cap.
+    fn recv_frame(&self, stream: &Self::Stream, cap: usize) -> Result<Vec<u8>, ProtoError>;
+}
+
+/// Verifier trait separating OS credential lookup from token policy.
+pub trait PeerAuthenticator: Send + Sync {
+    fn authenticate(
+        &self,
+        plane: SocketPlane,
+        evidence: &PeerEvidence,
+        presented_token: &[u8; 32],
+    ) -> Result<PeerContext, ProtoError>;
+}
+```
+
+`CapabilityToken` and `ReconnectSecret` intentionally omit `Debug`, `Display`, `Clone`, and `Serialize` derives so secrets cannot leak into logs or disk snapshots.
+
+### 2.5 Normative Envelopes
+
+#### `VerificationEnvelope`
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Bucket separation between deterministic and probabilistic checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Bucket {
+    /// Deterministic proof, AST, crypto, ledger, or replay check.
+    Deterministic = 1,
+    /// Probabilistic heuristic or LLM-based check.
+    NonDeterministic = 2,
+}
+
+/// Ranked evidence strength tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum EvidenceTier {
+    /// No check ran yet.
+    Unverified = 0,
+    /// Advisory heuristic or LLM review (Bucket N only).
+    Heuristic = 1,
+    /// Dynamic unit, property, or integration test pass.
+    DynamicTest = 2,
+    /// Bounded static check, fuzz campaign, or SMT solver check.
+    BoundedProof = 3,
+    /// Unbounded machine-checked proof or cryptographic attestation.
+    FormalProof = 4,
+}
+
+/// Structured reason for an Unknown verdict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum UnknownReason {
+    TimedOut = 1,
+    ResourceExhausted = 2,
+    Cancelled = 3,
+    Skipped = 4,
+    NotApplicable = 5,
+    SolverInconclusive = 6,
+    AvailabilityHold = 7,
+    InternalError = 8,
+}
+
+/// Canonical four-variant verification verdict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Verdict {
+    Pass,
+    Fail,
+    Unknown { reason: UnknownReason },
+    Unsupported,
+}
+
+/// Envelope returned by srx-verify and srx-oracle across the airlock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerificationEnvelope {
+    pub envelope_id: [u8; 16],
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub bucket: Bucket,
+    pub tier: EvidenceTier,
+    pub verdict: Verdict,
+    pub verifier_id: String,
+    pub tool_version: String,
+    pub duration_ms: u64,
+    pub evidence_digest: ContentDigest,
+    pub read_only_verified: bool,
+    pub bounded_limit: Option<u64>,
+    pub summary: String,
+}
+
+impl VerificationEnvelope {
+    /// Returns true only for an explicit Pass verdict.
+    pub const fn is_pass(&self) -> bool {
+        matches!(self.verdict, Verdict::Pass)
+    }
+
+    /// Returns true when Bucket N tries to override a Bucket D failure.
+    pub const fn may_override(&self, prior: &Self) -> bool {
+        if matches!(prior.bucket, Bucket::Deterministic)
+            && matches!(prior.verdict, Verdict::Fail)
+            && matches!(self.bucket, Bucket::NonDeterministic)
+        {
+            return false;
+        }
+        true
+    }
+}
+```
+
+Mapping table from [Verification Spec](../features/verification.md) and [Sharbh Concept Brief](../design/sharbh.md) statuses:
+
+| Operational Status (`features/verification.md`) | Formal Status (`design/sharbh.md`) | `srx-proto` `Verdict` | Maps to `Pass`? |
+| :--- | :--- | :--- | :--- |
+| `Pass` | `Verified`, `BoundedVerified` (with `bounded_limit`) | `Verdict::Pass` | Yes |
+| `Fail` | `CounterexampleFound`, `Violated` | `Verdict::Fail` | No |
+| `Unknown` | `Unknown` | `Verdict::Unknown { reason: SolverInconclusive }` | No |
+| `Timeout` | `TimedOut` | `Verdict::Unknown { reason: TimedOut }` | No |
+| `ResourceExhausted` | `Error` | `Verdict::Unknown { reason: ResourceExhausted }` | No |
+| `Cancelled` | `Error` | `Verdict::Unknown { reason: Cancelled }` | No |
+| `Skipped` | `Unsupported` | `Verdict::Unknown { reason: Skipped }` | No |
+| `NotApplicable` | `Unsupported` | `Verdict::Unsupported` | No |
+
+#### `AdeSpanEvent`
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Active-span duration bucket for receipt and telemetry accounting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum SpanBucket {
+    Llm = 1,
+    RemoteCompute = 2,
+    Queue = 3,
+    HumanWait = 4,
+    LocalTool = 5,
+}
+
+/// Typed internal telemetry span mapped by srx-telemetry only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdeSpanEvent {
+    pub trace_id: [u8; 16],
+    pub span_id: [u8; 8],
+    pub parent_span_id: Option<[u8; 8]>,
+    pub change_id: Option<ChangeId>,
+    pub session_id: SessionId,
+    pub bucket: SpanBucket,
+    pub operation: String,
+    pub start_unix_ns: u64,
+    pub end_unix_ns: u64,
+    pub status_ok: bool,
+    pub dropped_spans_total: u64,
+    /// Structured attributes; prompt and tool args stay off by default.
+    pub attrs: Vec<(String, String)>,
+}
+```
+
+#### `SessionManifest`
+
+`SessionManifest` survives `srxd` restarts and does not interrupt `srx-pty` processes (see [Terminal Spec](../features/terminal.md)).
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Active VT parser backend identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum VtBackendKind {
+    AlacrittyTerminal = 1,
+    LibGhosttyVt = 2,
+}
+
+/// Durable reconnect descriptor emitted by srxd and srx-pty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionManifest {
+    pub session_id: SessionId,
+    pub shim_pid: u32,
+    pub ctl_sock: String,
+    pub vt_backend: VtBackendKind,
+    pub last_seq_id: u64,
+    pub child_exit_status: Option<i32>,
+    pub proto_version: ProtoVersion,
+}
+```
+
+#### `ComputeReceipt`
+
+`ComputeReceipt` records provenance for every local, SSH, cloud VM, or cluster execution (see [Compute Spec](../features/compute.md)).
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Route class for compute dispatch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ComputeClass {
+    Build = 1,
+    Container = 2,
+    Test = 3,
+    Eval = 4,
+    Gpu = 5,
+    Dev = 6,
+}
+
+/// Target kind for compute execution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum TargetKind {
+    Local = 1,
+    Ssh = 2,
+    K8s = 3,
+    EvalRunner = 4,
+    CloudVm = 5,
+}
+
+/// Native platform descriptor. Emulation never substitutes silently.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformTag {
+    pub os: String,
+    pub arch: String,
+}
+
+/// Millisecond totals partitioned by active-span bucket.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActiveSpanBuckets {
+    pub llm_ms: u64,
+    pub remote_compute_ms: u64,
+    pub queue_ms: u64,
+    pub human_wait_ms: u64,
+    pub local_tool_ms: u64,
+}
+
+/// Immutable execution receipt written to srx-audit.db.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComputeReceipt {
+    pub receipt_id: [u8; 16],
+    pub idempotency_key: IdempotencyKey,
+    pub request_digest: ContentDigest,
+    pub change_id: ChangeId,
+    pub class: ComputeClass,
+    pub target_id: String,
+    pub target_kind: TargetKind,
+    pub platform: PlatformTag,
+    pub input_digest: ContentDigest,
+    pub output_digest: Option<ContentDigest>,
+    pub exit_code: Option<i32>,
+    pub availability_hold: bool,
+    pub duration_ms: u64,
+    pub span_buckets: ActiveSpanBuckets,
+    pub cost_micro_usd: u64,
+}
+```
+
+#### `DistillationRecord`
+
+`DistillationRecord` enforces privacy and license gates before local JSONL export (see [Sharbh Concept Brief](../design/sharbh.md)).
+
+```rust
+#![deny(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Scrub status gate for trace distillation exports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ScrubStatus {
+    Clean = 1,
+    SecretDetected = 2,
+    PiiDetected = 3,
+    HoldoutDerived = 4,
+}
+
+/// Model provenance attached to each distilled trace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceModelMeta {
+    pub provider: String,
+    pub model_id: String,
+    pub weights_license: String,
+    pub distillation_permitted: bool,
+}
+
+/// Gated local distillation JSONL record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DistillationRecord {
+    pub schema_version: ProtoVersion,
+    pub export_id: [u8; 16],
+    pub trace_id: [u8; 16],
+    pub span_ids: Vec<[u8; 8]>,
+    pub change_id: ChangeId,
+    pub repo_id: String,
+    pub base_commit_oid: Oid,
+    pub task_format: String,
+    pub payload_digest: ContentDigest,
+    pub outcome: Verdict,
+    pub verifier_evidence: Vec<ContentDigest>,
+    pub source_model: SourceModelMeta,
+    pub repo_license_spdx: String,
+    pub taint_labels: Vec<String>,
+    pub scrub_pipeline_version: String,
+    pub scrub_status: ScrubStatus,
+    pub human_consent_actor: Option<String>,
+}
+```
+
+---
+
+## 3. Wire, Storage, and Configuration Contracts
+
+### 3.1 Binary Frame Header (Little-Endian)
+
+Every message on Unix Domain Sockets and Windows Named Pipes uses a fixed 28-byte header followed by a `postcard` payload. No dynamic framing delimiters appear on the wire.
+
+| Byte Offset | Width | Field | Type | Rule |
+| :--- | :--- | :--- | :--- | :--- |
+| `0..4` | 4 B | `magic` | `[u8; 4]` | Exact bytes `0x53, 0x52, 0x58, 0x01` (`"SRX\x01"`). |
+| `4` | 1 B | `hdr_ver` | `u8` | Header format version. Current value is `1`. |
+| `5` | 1 B | `plane` | `u8` | `1` = `Client`, `2` = `Worker`, `3` = `Admin`. |
+| `6..8` | 2 B | `flags` | `u16` | Bit `0`: `HAS_FD`; Bit `1`: `RESPONSE`; Bit `2`: `ERROR`; Bit `3`: `SHM_REF`; Bits `4..15`: zero. |
+| `8..12` | 4 B | `payload_len` | `u32` | Byte length of `postcard` body. MUST NOT exceed `MAX_FRAME_BYTES`. |
+| `12..20` | 8 B | `seq_id` | `u64` | Strictly monotonic sequence ID per stream direction. |
+| `20..24` | 4 B | `payload_crc32c` | `u32` | CRC32C checksum over bytes `28..(28 + payload_len)`. |
+| `24..28` | 4 B | `header_crc32` | `u32` | IEEE CRC32 checksum over bytes `0..24`. |
+| `28..` | `payload_len` B | `payload` | `postcard` | Serialized `RpcEnvelope`. Payloads over `64 KiB` carry `SHM_REF` and `ShmRingDesc`. |
+
+Decoder rules:
+
+1. Validate `magic`, `hdr_ver`, reserved zero `flags`, and `header_crc32` before any heap allocation.
+2. Reject `payload_len > MAX_FRAME_BYTES` immediately with `ProtoError::FrameTooLarge`.
+3. Reject `payload_len > INLINE_PAYLOAD_CAP` when `SHM_REF` is absent, except during initial handshake frames.
+4. Verify `payload_crc32c` before `postcard::from_bytes`.
+5. Track `seq_id` per stream and drop duplicate or reordered frames with a fatal stream reset.
+
+### 3.2 Socket Planes and Transport Paths
+
+| Platform | Transport | `Client` | `Worker` | `Admin` |
+| :--- | :--- | :--- | :--- | :--- |
+| Linux | Unix Domain Socket (`AF_UNIX`) | `$XDG_RUNTIME_DIR/srx/client.sock` (`0600`) | Anonymous `socketpair` FD only | `$XDG_RUNTIME_DIR/srx/admin.sock` (`0600`) |
+| macOS | Unix Domain Socket (`AF_UNIX`) | `$TMPDIR/srx-$UID/client.sock` (`0600`) | Anonymous `socketpair` FD only | `$TMPDIR/srx-$UID/admin.sock` (`0600`) |
+| Windows | Named Pipe | `\\.\pipe\srx-client-<sid>` (DACL current user) | Inherited duplicate handle | `\\.\pipe\srx-admin-<sid>` (DACL current user) |
+
+Parent directories MUST carry mode `0700` on Unix and owner-only DACLs on Windows. Symlinked socket paths fail closed via `O_NOFOLLOW` or `lstat` checks before bind or connect.
+
+### 3.3 Handshake, Version Negotiation, and `N-1` Skew
+
+| Step | Sender | Message | Rule |
+| :--- | :--- | :--- | :--- |
+| 1 | Client or Worker | `ClientHello` | Carries `min_ver`, `max_ver`, `plane`, `auth_token` (or `ReconnectSecret` for shim), and `client_nonce: [u8; 32]`. |
+| 2 | `srxd` | OS Peer Check | Reads `SO_PEERCRED` (Linux), `LOCAL_PEERCRED` + `LOCAL_PEERPID` + `LOCAL_PEERTOKEN` (macOS), or Named Pipe token (Windows). |
+| 3 | `srxd` | Version Select | Picks highest `v` in intersection where `v.major == local.major` and `|v.minor - local.minor| <= 1`. |
+| 4 | `srxd` | `ServerHello` or `Reject` | On success, returns `negotiated: ProtoVersion`, `daemon_nonce: [u8; 32]`, and `session_caps`. On mismatch, returns `VersionMismatch` and closes socket. |
+| 5 | Client or Worker | `Ready` | Confirms `negotiated` version. No RPC executes before step 5 finishes. |
+
+`N-1` skew contract:
+
+* Same `proto_major` with `|peer.minor - local.minor| <= 1` negotiates the lower `minor`.
+* New optional fields appear only at the end of structs or in tagged `enum` variants after a minor bump.
+* `|peer.minor - local.minor| >= 2` returns `ProtoError::VersionMismatch` immediately. Silent `N-2` fallback is forbidden.
+* Any `proto_major` mismatch closes the connection and emits a drain-or-restart operator notice.
+
+### 3.4 FD Passing and `SCM_RIGHTS` Ring Buffers
+
+Payloads larger than `64 KiB` (PTY byte streams, large diffs, AST snapshots, WASI bulk outputs) pass through a shared-memory ring rather than inline frames:
+
+1. Creator allocates anonymous memory via `memfd_create` with `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL` on Linux, or `shm_open` followed immediately by `shm_unlink` on macOS.
+2. Creator sends at most `4` file descriptors per `sendmsg` `SCM_RIGHTS` message alongside a `SHM_REF` frame that holds `ShmRingDesc`.
+3. Windows uses a page-file-backed section object (`CreateFileMappingW`) with restricted handle duplication.
+4. Receiver verifies `fstat` byte length equals `ShmRingDesc::byte_len` before `mmap`.
+5. Ring header holds cache-line-aligned atomic `write_idx` and `read_idx` offsets. Overwrite of unread slots is forbidden; producers back-pressure or return `WouldBlock`.
+
+### 3.5 `WASI 0.3` WIT Contract (`srx-wit`)
+
+`srx-wit` targets `WASI 0.3` (native async `future<T>` and `stream<T>`). `srx-wasm` hosts these components on `wasmtime 48.0.x` LTS (see [ADR-0007](../adr/sandbox.md)).
+
+```wit
+package sharbh:core@0.3.0;
+
+interface types {
+    record proto-version {
+        major: u16,
+        minor: u16,
+    }
+
+    enum repo-hash-algo {
+        sha1,
+        sha256,
+    }
+
+    record oid {
+        algo: repo-hash-algo,
+        bytes: list<u8>,
+    }
+
+    type change-id = list<u8>;
+    type content-digest = list<u8>;
+
+    enum bucket {
+        deterministic,
+        non-deterministic,
+    }
+
+    enum evidence-tier {
+        unverified,
+        heuristic,
+        dynamic-test,
+        bounded-proof,
+        formal-proof,
+    }
+
+    enum unknown-reason {
+        timed-out,
+        resource-exhausted,
+        cancelled,
+        skipped,
+        not-applicable,
+        solver-inconclusive,
+        availability-hold,
+        internal-error,
+    }
+
+    variant verdict {
+        pass,
+        fail,
+        unknown(unknown-reason),
+        unsupported,
+    }
+
+    record verification-envelope {
+        envelope-id: list<u8>,
+        change-id: change-id,
+        tree-oid: oid,
+        bucket: bucket,
+        tier: evidence-tier,
+        verdict: verdict,
+        verifier-id: string,
+        tool-version: string,
+        duration-ms: u64,
+        evidence-digest: content-digest,
+        read-only-verified: bool,
+        bounded-limit: option<u64>,
+        summary: string,
+    }
+
+    enum span-bucket {
+        llm,
+        remote-compute,
+        queue,
+        human-wait,
+        local-tool,
+    }
+
+    record span-event {
+        trace-id: list<u8>,
+        span-id: list<u8>,
+        parent-span-id: option<list<u8>>,
+        change-id: option<change-id>,
+        session-id: list<u8>,
+        bucket: span-bucket,
+        operation: string,
+        start-unix-ns: u64,
+        end-unix-ns: u64,
+        status-ok: bool,
+    }
+}
+
+interface policy-gate {
+    use types.{change-id};
+
+    record tool-request {
+        capability: string,
+        change-id: change-id,
+        payload-digest: list<u8>,
+    }
+
+    variant gate-decision {
+        allow(list<u8>),
+        require-approval(string),
+        deny(string),
+    }
+
+    /// Host mediates every tool call through AgentPolicyGate.
+    evaluate: async func(req: tool-request) -> result<gate-decision, string>;
+}
+
+interface cas-stream {
+    /// Streams content-addressed bytes without ambient filesystem paths.
+    read-span: async func(
+        digest: list<u8>,
+        offset: u64,
+        length: u64,
+    ) -> result<stream<u8>, string>;
+
+    /// Commits bytes and returns the final BLAKE3 digest as a future.
+    put-blob: async func(data: stream<u8>) -> result<future<list<u8>>, string>;
+}
+
+interface verifier-hook {
+    use types.{verification-envelope, change-id, oid};
+
+    /// Runs a bounded plugin verifier and emits one typed envelope.
+    verify: async func(
+        change-id: change-id,
+        tree-oid: oid,
+        inputs: stream<u8>,
+    ) -> result<verification-envelope, string>;
+}
+
+world srx-plugin {
+    import policy-gate;
+    import cas-stream;
+    export verifier-hook;
+}
+```
+
+Key WIT contract rules:
+
+* `srx-wit` exposes zero ambient filesystem paths, raw sockets, or environment variables.
+* Every external call exits through `policy-gate.evaluate`, which invokes `AgentPolicyGate`.
+* `cas-stream` transfers large payloads asynchronously via `stream<u8>` and returns digests via `future<list<u8>>`.
+* `srx-wit` versions follow SemVer aligned with `PROTO_MAJOR` and `PROTO_MINOR`.
+
+### 3.6 Storage and Configuration Rules
+
+`srx-proto` writes zero files to disk. Callers store `VerificationEnvelope`, `ComputeReceipt`, and `SessionManifest` rows inside `srx-audit.db` or `srx-kernel.db` with `PRAGMA user_version` migrations.
+
+Configuration knobs live under `[ipc]` in user-global config only:
+
+| Key | Default | Bounds | Untrusted Repo Override? |
+| :--- | :--- | :--- | :--- |
+| `ipc.inline_cap_bytes` | `65536` | `4096..=65536` | Forbidden (fail closed) |
+| `ipc.ring_slot_bytes` | `4194304` | `65536..=16777216` | Forbidden (fail closed) |
+| `ipc.handshake_timeout_ms` | `2000` | `250..=10000` | Tighten only |
+| `ipc.max_concurrent_streams` | `64` | `4..=256` | Tighten only |
+
+---
+
+## 4. Security, Privacy, and Failure Invariants
+
+### 4.1 Mandatory `MUST` and `MUST NOT` Rules
+
+1. Implementations **MUST** authenticate every new socket connection with OS peer credentials before they read application RPC payloads.
+2. Implementations **MUST** reject any peer whose OS UID or Windows SID differs from the `srxd` owner. Cluster gateways use separate authentication.
+3. Implementations **MUST** deliver ephemeral `CapabilityToken` values over inherited `socketpair` FDs only.
+4. Implementations **MUST NOT** write `CapabilityToken` or `ReconnectSecret` values to disk, environment variables, command-line arguments, logs, or `AdeSpanEvent` attributes.
+5. Implementations **MUST** store the daemon-to-shim `ReconnectSecret` sealed inside the OS keyring, separate from ephemeral client and worker tokens.
+6. Implementations **MUST** apply `PR_SET_DUMPABLE=0` (Linux), Yama `ptrace_scope` checks, and macOS Hardened Runtime on `srxd` and `srx-pty`.
+7. Implementations **MUST** record `same_uid_residual_risk = true` inside `srx-audit.db` when an OS lacks same-UID `ptrace` isolation for `Tier 3` children.
+8. Implementations **MUST** compare tokens and digests with constant-time equality (`ct_eq`).
+9. Implementations **MUST** validate `FRAME_MAGIC`, `hdr_ver`, zeroed reserved `flags`, `payload_len`, and `header_crc32` before they allocate receive buffers.
+10. Implementations **MUST NOT** map `Verdict::Unknown` or `Verdict::Unsupported` to `Verdict::Pass`.
+11. Implementations **MUST NOT** permit a `Bucket::NonDeterministic` envelope to override a `Bucket::Deterministic` `Verdict::Fail` envelope.
+12. Implementations **MUST** set `Oid::is_canonical()` to `true` (trailing bytes past `algo.byte_len()` zeroed) before serialization and reject non-canonical `Oid` values on decode.
+13. Implementations **MUST** zeroize `CapabilityToken` and `ReconnectSecret` buffers on drop (`ZeroizeOnDrop`).
+14. Implementations **MUST** drop `DistillationRecord` entries whose `scrub_status` is not `Clean` or whose `repo_license_spdx` violates policy.
+15. Implementations **MUST NOT** emit prompt text or tool arguments inside `AdeSpanEvent::attrs` under default configuration.
+16. Implementations **MUST** reject `proto_minor` skew greater than `1` and any `proto_major` mismatch without silent fallback.
+17. Implementations **MUST** validate `memfd_create` seal flags (`F_SEAL_SHRINK | F_SEAL_GROW`) and `fstat` sizes before mapping `SCM_RIGHTS` descriptors.
+18. Implementations **MUST** enforce `O_NOFOLLOW` or `lstat` checks on Unix socket paths and reject symlinks or group/world-writable directories.
+19. Untrusted repository `.srx/config.toml` files **MUST NOT** raise `ipc.inline_cap_bytes`, widen `SocketPlane` access, or disable peer auth checks.
+20. `srx-wit` plugins **MUST** execute every host side effect through `policy-gate.evaluate`. Ambient OS access **MUST NOT** exist in any `srx-wit` world.
+
+### 4.2 Fail-Closed Sensible Defaults
+
+| Failure Condition | Fail-Closed Behavior | Recovery Path |
+| :--- | :--- | :--- |
+| Corrupt frame header or CRC mismatch | Close connection immediately; emit audit counter | Client reconnects and renegotiates |
+| Incompatible `proto_major` or `N-2` `minor` | Reject with `VersionMismatch`; do not fall back | Drain or restart mismatched binary |
+| Missing or expired FD capability token | Reject with `InvalidToken` before dispatch | `srxd` respawns worker with fresh `socketpair` |
+| `SCM_RIGHTS` size mismatch or unsealed FD | Refuse `mmap`; close FD; log security event | Quarantine worker after 5 crashes in 60 s |
+| Missing OS keyring for `ReconnectSecret` | Refuse silent hijack reconnect; require user confirm | Rebind `srx-pty` explicitly via `Admin` plane |
+| Unknown JSON/TOML field in strict envelope | Return `UnknownField`; reject entire message | Upgrade schema or fix producer |
+| `srx-pty` daemon disconnect | Keep PTY alive; wait for valid `ReconnectSecret` | New `srxd` attaches using `SessionManifest` |
+
+---
+
+## 5. Verification and Fault-Injection Matrix
+
+CI executes every gate below before any commit lands on `main`.
+
+| Lane | Target | Tooling | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| Unit tests | Header CRC, `Oid::is_canonical`, `ProtoVersion`, `Verdict::may_override`, `ct_eq` | `cargo-nextest` | `100%` pass across Linux, macOS, and Windows |
+| Property tests | Round-trip `postcard` codecs, `ByteOffset`/`CharOffset`/`Utf16UnitOffset` invariants, `N-1` skew matrix | `proptest` | Zero panics over `100,000` generated cases |
+| Fuzzing | Frame header parser, `RpcEnvelope` decoder, `Oid` decoder, `SessionManifest` loader | `cargo-fuzz` (`libFuzzer`) | Zero crashes, OOMs, or UB across `10M` executions |
+| Dependency wall | `srx-proto` crate graph (`--no-default-features` and `--all-features`) | `cargo tree` | Zero LLM, K8s, UI, SQLite, or `openssl-sys` crates |
+| License wall | All dependencies of `srx-proto` and `srx-wit` | `cargo-deny` | Only allowlisted SPDX expressions appear |
+| `unsafe` audit | Core `srx-proto` crate modules | `rustc` `#![deny(unsafe_code)]` | Zero `unsafe` blocks outside audited OS leaf crate |
+| WIT validation | `srx-wit` package compilation and `wasmtime 48.0.x` bindgen | `wit-component` + `wasm-tools` | Clean `WASI 0.3` `async` component instantiation |
+| Peer auth injection | Wrong UID, forged `pid`, missing `socketpair` token, symlinked socket path | Integration harness | Every spoof fails closed with typed `ProtoError` |
+| SHM fault injection | Truncated `memfd`, missing `F_SEAL_GROW`, oversized `fd_count > 4`, ring full | Integration harness | Zero `SIGBUS`, zero overwrite, clean error return |
+| Secret leak scan | `Debug` output, logs, panic hooks, env dump, disk temp dir | Integration harness | Zero `CapabilityToken` or `ReconnectSecret` bytes found |
+| Skew compatibility | Pair `1.0` with `1.1` (pass), `1.0` with `1.2` (fail), `1.x` with `2.0` (fail) | Matrix CI job | Exact `N-1` accept and `N-2`/major reject behavior |
+| STE-100 lint | All docstrings, CLI errors, and `specs/proto.md` prose | `srx-lint` (`harper-core`) | Zero ASD-STE100 Issue 9 violations |
+
+### 5.1 Fault-Injection Scenarios
+
+1. **Bit-flip header fuzz:** Flip every single bit in bytes `0..28` of a valid frame. Verify zero allocations occur before `HeaderChecksumMismatch` or `InvalidMagic`.
+2. **Oversized length bomb:** Send `payload_len = u32::MAX` with valid header CRC. Verify immediate `FrameTooLarge` rejection with constant memory usage.
+3. **Half-open reconnect storm:** Kill `srxd` with `SIGKILL` mid-stream while `srx-pty` outputs bytes. Verify a rogue same-UID process without `ReconnectSecret` receives `PeerAuthFailed`, and a restarted `srxd` resumes from `last_seq_id`.
+4. **Bucket N override attempt:** Submit `Bucket::NonDeterministic` `Verdict::Pass` after `Bucket::Deterministic` `Verdict::Fail` on identical `(change_id, tree_oid)`. Verify `may_override` returns `false`.
+5. **Non-canonical `SHA-1` `Oid`:** Set byte `25` of a `RepoHashAlgo::Sha1` `Oid` to `0x01`. Verify decoder rejects it as non-canonical.
+6. **APFS socket `link()` probe:** On macOS APFS, test atomic `link -> probe -> rename` on Unix socket paths before you turn on lockless claim. Fall back to `flock` if APFS returns `EOPNOTSUPP`.
+7. **Slow-reader ring pressure:** Stall a client consumer while `srx-pty` fills a `4 MiB` `SCM_RIGHTS` ring. Verify producers never overwrite unread slots and `srxd` RSS stays under `50 MiB`.

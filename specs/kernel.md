@@ -1,0 +1,1316 @@
+# Sharbh Kernel and Store Normative Specification (`specs/kernel.md`)
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-19
+* **Phase:** `/egm-draft` (Normative Specification)
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Owned Crates:** `srxd`, `srx-kernel`, `srx-store`
+* **Frozen ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Brief](../design/sharbh.md) | [ADE Landscape Matrix](../design/landscape.md) | [ADR Index](../adr/README.md) | [Orchestration Spec](../features/orchestration.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [Compute Spec](../features/compute.md) | [Frontier Spec](../features/frontier.md) | [Workloads Spec](../features/workloads.md) | [Orchestration Research](../research/orchestration.md) | [Verification Research](../research/verification.md) | [Memory Research](../research/memory.md) | [Security Research](../research/security.md)
+
+This specification defines the normative contracts for `srxd`, `srx-kernel`, and `srx-store`. It locks types, traits, SQL schemas, state machines, invariants, and fault-injection gates.
+
+---
+
+## 1. Architecture and Boundaries
+
+### 1.1 Crate Ownership and Compile-Time Dependency Wall
+
+Sharbh separates durable control-plane state from specialized worker runtimes. Three crates own the kernel boundary:
+
+| Crate | Kind | Responsibility | Allowed Direct Runtime Dependencies |
+| :--- | :--- | :--- | :--- |
+| `srxd` | Binary daemon | Socket host, task scheduler, audit-writer task, broker host, inbox host, graceful shutdown. | `srx-kernel`, `srx-store`, `srx-proto`, `tokio`, `tracing`, `serde`, `serde_json`, `zeroize` |
+| `srx-kernel` | Library crate | Task DAG IR, lease logic, checkpoint state machine, breaker rules, broker math, inbox gate, config resolver. | `serde`, `serde_json`, `sha2`, `thiserror`, `toml`, `uuid`, `zeroize` |
+| `srx-store` | Library crate | Four single-writer SQLite WAL adapters, SQL DDL, outbox relay, hash chain, migration lock. | `srx-kernel`, `rusqlite` (bundled SQLite), `sha2`, `serde`, `serde_json`, `thiserror`, `ed25519-dalek` |
+
+CI enforces a compile-time dependency wall across `srxd`, `srx-kernel`, and `srx-store`. Run both `cargo tree --no-default-features` and `cargo tree --all-features` on each crate.
+
+These crate families MUST NOT appear in the dependency graph of `srxd`, `srx-kernel`, or `srx-store`:
+
+* **Kubernetes and cluster crates:** `kube`, `k8s-openapi`, `async-nats`, `spiffe`, `tower-http`, `tonic`.
+* **LLM and inference crates:** `opencode-ai`, `mistral.rs`, `candle-core`, `ort`, `llguidance`, `reqwest`.
+* **UI and desktop crates:** `gpui`, `ratatui`, `iced`, `floem`, `rune`, `accesskit`, `wgpu`.
+* **Forbidden TLS and storage crates:** `openssl-sys`, `tantivy`, `duckdb`.
+
+External crates in `srxd`, `srx-kernel`, and `srx-store` MUST satisfy the `AGENTS.md` license allowlist (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`).
+
+All three crates enforce these compiler and lint attributes at crate root:
+
+```rust
+#![forbid(unsafe_code)]
+#![deny(clippy::await_holding_lock)]
+#![deny(clippy::unwrap_used)]
+#![deny(clippy::expect_used)]
+```
+
+Note: OS peer-credential socket calls (`SO_PEERCRED`, `LOCAL_PEERCRED`, `LOCAL_PEERPID`, `LOCAL_PEERTOKEN`) and `flock` live in a narrow `srx-proto` or `srx-sys` leaf module. `srxd`, `srx-kernel`, and `srx-store` stay safe Rust.
+
+### 1.2 Resource Budget and Startup Lifecycle
+
+`srxd` runs as a single resident daemon on solo laptops with zero Docker, Kubernetes, `NATS`, `SPIRE`, or SaaS dependencies.
+
+| Component | Idle RSS Budget | Cold-Start Budget | Eviction Policy |
+| :--- | :--- | :--- | :--- |
+| `srxd` (`srx-kernel` + `srx-store`) | `<50 MB` | `<150 ms` | Never evicted |
+| `srx-pty` (one per workspace group) | `<15 MB` base | `<50 ms` | Never evicted while sessions live |
+| `srx-oracle` (isolated mount NS) | `<30 MB` | Lazy on probe | Reclaimed after probe idle TTL |
+| `srx-agent` | `<40 MB` | Lazy on turn | Reclaimed after idle TTL |
+| `srx-index` (`srx-index.db` writer) | `<30 MB` (`400 MB–2 GB` LSP) | Lazy on query | Evict first (rank 1) |
+| `srx-llm` | `<50 MB` manager + VRAM lease | Lazy on infer | Evict second (rank 2) |
+| `srx-verify` | `<40 MB` | Lazy on check | Evict third (rank 3) |
+| `srx-wasm` | `<25 MB` | Lazy on invoke | Evict fourth (rank 4) |
+
+`srxd` MUST NOT execute `Argon2id` (`64 MiB+`) in-process. Spawn a short-lived, zeroized KDF helper process and wait for exit so `srxd` stays under `50 MB` RSS.
+
+`srxd` spawns zero optional workers at startup. All eight lazy workers start at `0 MB` idle RSS until a task or client requests them.
+
+### 1.3 System Architecture Diagram
+
+```mermaid
+flowchart TD
+    Clients["Clients: srx CLI, srx-tui, srx-ui"] --> ClientSock["client.sock (UDS + FD token)"]
+    Workers["Lazy Workers: agent, index, llm, verify, wasm, collab, voice, cluster"] --> WorkerSock["worker.sock (UDS + FD token)"]
+    Admin["Operator Admin CLI"] --> AdminSock["admin.sock (UDS + peer cred)"]
+
+    ClientSock --> Daemon["srxd Control Daemon (under 50 MB RSS, under 150 ms start)"]
+    WorkerSock --> Daemon
+    AdminSock --> Daemon
+
+    Daemon --> Kernel["srx-kernel: DAG IR, Lease Rules, Checkpoint FSM, 5 Breakers"]
+    Daemon --> Broker["Resource Lease Broker (Interactive, Foreground, Batch)"]
+    Daemon --> Inbox["Proactive Inbox (Cedar Policy Gate)"]
+    Daemon --> Config["Fail-Closed Config Resolver"]
+    Daemon --> AuditWriter["Single Audit-Writer Task"]
+
+    Kernel --> KernelDB["srx-kernel.db (WAL + Outbox)"]
+    KernelDB -->|"Idempotent Outbox Relay"| AuditWriter
+    AuditWriter --> AuditDB["srx-audit.db (Hash-Chained Append-Only)"]
+
+    Oracle["srx-oracle (Separate Mount NS)"] --> OracleDB["srx-oracle.db (Pre-Exec Budget)"]
+    Oracle -->|"Mirrored Receipt"| AuditWriter
+
+    IndexWorker["srx-index Worker"] --> IndexDB["srx-index.db (Rebuildable FTS5)"]
+```
+
+### 1.4 Clean-Room and Toolchain Baseline
+
+* **License:** `MIT` (`LICENSE`) with `NOTICE` attribution for allowlisted dependencies.
+* **Rust toolchain:** Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`.
+* **Clean-room wall:** Copy zero code, prompts, templates, or verbatim schemas from `trinity/`, `mycelium/`, `yantra/`, or `omo`. Reimplement valid design patterns from public behavior and first principles.
+* **No ambient secrets:** Read zero provider API keys from process environment variables inside `srx-kernel` or `srx-store`.
+
+### 1.5 Local-Default Trait Boundary Alignment
+
+`srx-kernel` and `srx-store` host or define local-default traits with opaque IDs and zero `PathBuf` or Kubernetes types:
+
+| Trait | Role in `srx-kernel` / `srx-store` | Local Default | Cluster Extension (`srx-cluster`) |
+| :--- | :--- | :--- | :--- |
+| `Principal` | Authenticates socket callers and inbox senders | OS peer creds plus FD token | `SPIFFE` SVID |
+| `LocalIpcTransport` | Orders frames and passes FDs across sockets | Unix domain sockets plus `SCM_RIGHTS` | Not exported |
+| `WorkflowRunner` | Submits and tracks Task DAG IR nodes | SQLite WAL `srx-kernel.db` | `Argo` or `Tekton` |
+| `PolicyEngine` | Evaluates inbox and mutation policy gates | In-process `cedar-policy` | Optional `OPA` deny-wins overlay |
+| `ArtifactSigner` | Signs attestations and checkpoint receipts | Offline Ed25519 / `sigstore` | Keyless Fulcio/Rekor/TUF |
+| `DbBranchProvider` | Creates and removes database branch snapshots | Local SQLite snapshot | `Dolt`, `DoltgreSQL`, or `Neon` |
+| `TelemetrySink` | Emits typed `AdeSpanEvent` spans | Rotated local JSONL | Opt-in `OTLP` |
+
+`SandboxProvider` and `ClusterEventBus` live outside `srx-kernel` inside `srx-sandbox` and `srx-cluster`.
+
+---
+
+## 2. Normative Rust Traits and Data Types
+
+All external-boundary structs MUST declare `#[serde(deny_unknown_fields)]`. All timestamps use UTC Unix nanoseconds (`i64`) named `*_ns`. All currency values use unsigned integer micro-USD (`u64`) where `1_000_000` equals `$1.00`.
+
+### 2.1 Core Identifiers and Value Newtypes
+
+```rust
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct TaskId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CampaignId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LeaseId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct WorkerId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CheckpointId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ChangeId(pub [u8; 16]);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct OutboxSeq(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Generation(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct MicroUsd(pub u64);
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct IdempotencyKey(pub String); // ASCII 1..=128 bytes: [A-Za-z0-9._:-]
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Sha256Digest(pub [u8; 32]);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum OidAlgo {
+    Sha1 = 1,
+    Sha256 = 2,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectId {
+    pub algo: OidAlgo,
+    pub bytes: Vec<u8>, // 20 bytes for Sha1, 32 bytes for Sha256
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ByteOffset(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct CharOffset(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Utf16UnitOffset(pub u64);
+```
+
+### 2.2 Task DAG IR and Transactional Idempotency
+
+Every task mutation enters `srx-kernel` through a typed `DagNode` and `IdempotencyKey`. Rework creates a new generation or linked rework node and keeps earlier history intact.
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NodeKind {
+    Plan,
+    Edit,
+    Build,
+    Verify,
+    OracleProbe,
+    Review,
+    RefineryMerge,
+    Checkpoint,
+    InboxTrigger,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EdgeKind {
+    DependsOn,
+    BlocksMerge,
+    ReworkOf,
+    TriggeredBy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NodeState {
+    Pending,
+    Ready,
+    Leased,
+    Succeeded,
+    Failed,
+    Quarantined,
+    Cancelled,
+    Skipped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReworkPolicy {
+    pub max_generations: u32,
+    pub max_attempts_per_generation: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DagNode {
+    pub task_id: TaskId,
+    pub campaign_id: CampaignId,
+    pub change_id: ChangeId,
+    pub kind: NodeKind,
+    pub state: NodeState,
+    pub generation: Generation,
+    pub attempt: u32,
+    pub rework_of: Option<TaskId>,
+    pub rework_policy: ReworkPolicy,
+    pub priority: ResourcePriority,
+    pub payload_sha256: Sha256Digest,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DagEdge {
+    pub campaign_id: CampaignId,
+    pub from_task: TaskId,
+    pub to_task: TaskId,
+    pub kind: EdgeKind,
+    pub created_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskSubmission {
+    pub idempotency_key: IdempotencyKey,
+    pub request_sha256: Sha256Digest,
+    pub ttl_ns: i64,
+    pub node: DagNode,
+    pub edges: Vec<DagEdge>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IdempotencyOutcome {
+    Committed { task_id: TaskId, generation: Generation },
+    Replayed { task_id: TaskId, generation: Generation },
+    Conflict { existing_sha256: Sha256Digest },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum KernelError {
+    #[error("idempotency conflict for key {0:?}")]
+    IdempotencyConflict(IdempotencyKey),
+    #[error("cycle detected in task dag for campaign {0:?}")]
+    DagCycle(CampaignId),
+    #[error("task {0:?} already holds an active lease")]
+    LeaseHeld(TaskId),
+    #[error("lease {0:?} expired or fenced")]
+    LeaseFenced(LeaseId),
+    #[error("worker {0:?} is quarantined until {1}")]
+    WorkerQuarantined(WorkerId, i64),
+    #[error("circuit breaker {0:?} is open")]
+    BreakerOpen(BreakerKind),
+    #[error("checkpoint {0:?} is not committed")]
+    CheckpointNotCommitted(CheckpointId),
+    #[error("policy denied action: {0}")]
+    PolicyDenied(String),
+    #[error("approval required: {0}")]
+    ApprovalRequired(String),
+    #[error("configuration cannot weaken security key: {0}")]
+    ConfigWeakenDenied(String),
+    #[error("storage fault: {0}")]
+    Storage(String),
+}
+
+pub trait DagStore: Send + Sync {
+    fn submit_task(&self, sub: &TaskSubmission, now_ns: i64) -> Result<IdempotencyOutcome, KernelError>;
+    fn get_node(&self, task_id: TaskId) -> Result<Option<DagNode>, KernelError>;
+    fn transition_node(
+        &self,
+        task_id: TaskId,
+        expected: NodeState,
+        next: NodeState,
+        lease_id: Option<LeaseId>,
+        now_ns: i64,
+    ) -> Result<DagNode, KernelError>;
+    fn spawn_rework(
+        &self,
+        original_task: TaskId,
+        new_node: &DagNode,
+        idempotency_key: &IdempotencyKey,
+        request_sha256: Sha256Digest,
+        now_ns: i64,
+    ) -> Result<IdempotencyOutcome, KernelError>;
+    fn list_ready(&self, campaign_id: CampaignId, limit: usize) -> Result<Vec<DagNode>, KernelError>;
+}
+
+pub trait WorkflowRunner: Send + Sync {
+    fn enqueue_campaign(&self, campaign_id: CampaignId, nodes: &[DagNode], edges: &[DagEdge], now_ns: i64) -> Result<(), KernelError>;
+    fn cancel_campaign(&self, campaign_id: CampaignId, actor: &str, now_ns: i64) -> Result<(), KernelError>;
+}
+```
+
+`submit_task` MUST validate DAG acyclicity before commit. `submit_task` MUST insert the `idempotency_key`, `request_sha256`, `DagNode`, `DagEdge` rows, and `audit_outbox` intent inside one SQLite transaction. RPC handlers map `IdempotencyOutcome::Conflict` to `KernelError::IdempotencyConflict`.
+
+### 2.3 Single-Active Lease and Worker Health Types
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeaseRecord {
+    pub lease_id: LeaseId,
+    pub task_id: TaskId,
+    pub worker_id: WorkerId,
+    pub generation: Generation,
+    pub fencing_token: u64,
+    pub acquired_ns: i64,
+    pub expires_ns: i64,
+    pub heartbeat_ns: i64,
+    pub released_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkerState {
+    Idle,
+    Active,
+    Backoff,
+    Quarantined,
+    Evicted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerHealth {
+    pub worker_id: WorkerId,
+    pub role: String,
+    pub state: WorkerState,
+    pub crash_timestamps_ns: Vec<i64>, // sliding 60 s window
+    pub backoff_step: u8,              // 0=200ms, 1=2s, 2=10s, 3=30s cap
+    pub next_eligible_ns: i64,
+    pub quarantine_reason: Option<String>,
+}
+
+pub trait TaskLeaseStore: Send + Sync {
+    fn claim_lease(
+        &self,
+        task_id: TaskId,
+        worker_id: WorkerId,
+        ttl_ns: i64,
+        now_ns: i64,
+    ) -> Result<LeaseRecord, KernelError>;
+    fn renew_lease(&self, lease_id: LeaseId, fencing_token: u64, ttl_ns: i64, now_ns: i64) -> Result<LeaseRecord, KernelError>;
+    fn release_lease(&self, lease_id: LeaseId, fencing_token: u64, outcome: NodeState, now_ns: i64) -> Result<(), KernelError>;
+    fn reclaim_expired(&self, now_ns: i64) -> Result<u64, KernelError>;
+    fn record_worker_crash(&self, worker_id: WorkerId, reason: &str, now_ns: i64) -> Result<WorkerHealth, KernelError>;
+    fn clear_quarantine(&self, worker_id: WorkerId, operator_actor: &str, now_ns: i64) -> Result<(), KernelError>;
+}
+```
+
+### 2.4 Four-Database Storage and Transactional Outbox Traits
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AuditCategory {
+    TaskLifecycle,
+    LeaseEvent,
+    CheckpointEvent,
+    BreakerEvent,
+    OracleReceipt,
+    PolicyDecision,
+    InboxEvent,
+    WorkerHealth,
+    OperatorOverride,
+    ConfigDrift,
+    Attestation,
+    Tombstone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditOutboxEntry {
+    pub outbox_seq: OutboxSeq,
+    pub event_id: Uuid,
+    pub category: AuditCategory,
+    pub actor: String,
+    pub payload_jcs: String, // RFC 8785 canonical JSON
+    pub created_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditEvent {
+    pub seq: u64,
+    pub event_id: Uuid,
+    pub category: AuditCategory,
+    pub actor: String,
+    pub payload_jcs: String,
+    pub prev_row_hash: Sha256Digest,
+    pub row_hash: Sha256Digest,
+    pub created_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DbBranchSnapshot {
+    pub provider: String, // "sqlite" | "dolt" | "neon"
+    pub branch_ref: String,
+    pub base_digest: Sha256Digest,
+    pub created_ns: i64,
+}
+
+pub trait AuditLedger: Send + Sync {
+    fn append_idempotent(&self, entry: &AuditOutboxEntry) -> Result<AuditEvent, KernelError>;
+    fn verify_chain(&self, from_seq: u64, to_seq: Option<u64>) -> Result<u64, KernelError>;
+    fn head_hash(&self) -> Result<(u64, Sha256Digest), KernelError>;
+}
+
+pub trait OutboxRelay: Send + Sync {
+    fn drain_batch(&self, limit: usize, now_ns: i64) -> Result<u64, KernelError>;
+    fn pending_count(&self) -> Result<u64, KernelError>;
+}
+
+pub trait OracleBudgetStore: Send + Sync {
+    fn reserve_probe(&self, campaign_id: CampaignId, suite_id: &str, now_ns: i64) -> Result<u64, KernelError>;
+    fn record_receipt(&self, campaign_id: CampaignId, suite_id: &str, verdict_jcs: &str, now_ns: i64) -> Result<Uuid, KernelError>;
+}
+
+pub trait IndexCacheStamp: Send + Sync {
+    fn verify_or_mark_rebuild(
+        &self,
+        expected_schema: u32,
+        expected_vec_version: &str,
+        expected_tokenizer: u32,
+    ) -> Result<bool, KernelError>;
+}
+
+pub trait DbBranchProvider: Send + Sync {
+    fn create_snapshot(&self, tag: &str) -> Result<DbBranchSnapshot, KernelError>;
+    fn restore_snapshot(&self, snap: &DbBranchSnapshot) -> Result<(), KernelError>;
+    fn delete_snapshot(&self, snap: &DbBranchSnapshot) -> Result<(), KernelError>;
+    fn list_orphans(&self, active_refs: &[String]) -> Result<Vec<DbBranchSnapshot>, KernelError>;
+}
+```
+
+### 2.5 Two-Phase `HolisticCheckpoint` Types and State Machine
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CheckpointPhase {
+    Preparing,
+    Committed,
+    RollingBack,
+    Reverted,
+    Degraded,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EffectClass {
+    Reversible,
+    NonReversible,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HolisticCheckpoint {
+    pub checkpoint_id: CheckpointId,
+    pub parent_checkpoint_id: Option<CheckpointId>,
+    pub campaign_id: CampaignId,
+    pub change_id: ChangeId,
+    pub repo_algo: OidAlgo,
+    pub worktree_oid: ObjectId,
+    pub session_log_offset: ByteOffset,
+    pub sqlite_snapshot_id: String,
+    pub db_branch: Option<DbBranchSnapshot>,
+    pub effect_class: EffectClass,
+    pub phase: CheckpointPhase,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GcReport {
+    pub removed_db_branches: u64,
+    pub removed_shadow_trees: u64,
+    pub marked_degraded: u64,
+    pub skipped_active: u64,
+}
+
+pub trait CheckpointCoordinator: Send + Sync {
+    fn begin_checkpoint(&self, draft: &HolisticCheckpoint, now_ns: i64) -> Result<HolisticCheckpoint, KernelError>;
+    fn commit_checkpoint(&self, id: CheckpointId, now_ns: i64) -> Result<HolisticCheckpoint, KernelError>;
+    fn revert_to_checkpoint(&self, id: CheckpointId, actor: &str, now_ns: i64) -> Result<HolisticCheckpoint, KernelError>;
+    fn mark_degraded(&self, id: CheckpointId, reason: &str, now_ns: i64) -> Result<HolisticCheckpoint, KernelError>;
+    fn run_orphan_gc(&self, now_ns: i64) -> Result<GcReport, KernelError>;
+}
+```
+
+State transitions follow this strict Mermaid diagram:
+
+```mermaid
+flowchart LR
+    Start["Begin Checkpoint"] --> Preparing["Preparing"]
+    Preparing -->|"All 4 stores durable"| Committed["Committed"]
+    Preparing -->|"Crash or step error"| RollingBack["RollingBack"]
+    Committed -->|"Revert request"| RollingBack
+    RollingBack -->|"Cleanup complete"| Reverted["Reverted"]
+    RollingBack -->|"Partial error or NonReversible"| Degraded["Degraded"]
+    Preparing -->|"Startup orphan GC"| Reverted
+    Degraded -->|"Operator inspect and repair"| Reverted
+```
+
+Note: `Committed` records are the ONLY valid restore targets for `revert_to_checkpoint`. `srx-audit.db`, breaker states, and `srx-oracle.db` NEVER rewind during any state transition.
+
+### 2.6 Five Non-Rewindable Circuit Breakers
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BreakerKind {
+    AttemptCap,
+    TaskUsdCap,
+    CampaignUsdCap,
+    SystemicFaultStreak,
+    RollingCleanRate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BreakerStatus {
+    Closed,
+    Open,
+    HalfOpen,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BreakerConfig {
+    pub attempt_cap: u32,
+    pub task_usd_cap: MicroUsd,
+    pub campaign_usd_cap: MicroUsd,
+    pub systemic_fault_streak: u32,
+    pub rolling_clean_rate_min: f64,
+    pub rolling_window_n: u32,
+    pub rolling_min_samples: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BreakerState {
+    pub scope_id: String, // task UUID, campaign UUID, or "global"
+    pub kind: BreakerKind,
+    pub status: BreakerStatus,
+    pub current_value: f64,
+    pub threshold_value: f64,
+    pub sample_count: u32,
+    pub trip_reason: Option<String>,
+    pub updated_ns: i64,
+}
+
+pub trait BreakerLedger: Send + Sync {
+    fn check_dispatch_allowed(&self, campaign_id: CampaignId, task_id: TaskId) -> Result<(), KernelError>;
+    fn record_attempt(&self, task_id: TaskId, generation: Generation, now_ns: i64) -> Result<BreakerState, KernelError>;
+    fn record_spend(&self, campaign_id: CampaignId, task_id: TaskId, cost: MicroUsd, now_ns: i64) -> Result<Vec<BreakerState>, KernelError>;
+    fn record_fault(&self, campaign_id: CampaignId, is_rate_limit: bool, reason: &str, now_ns: i64) -> Result<BreakerState, KernelError>;
+    fn clear_fault_streak(&self, campaign_id: CampaignId, now_ns: i64) -> Result<(), KernelError>;
+    fn record_task_outcome(&self, campaign_id: CampaignId, clean: bool, now_ns: i64) -> Result<BreakerState, KernelError>;
+    fn operator_reset(&self, scope_id: &str, kind: BreakerKind, actor: &str, reason: &str, now_ns: i64) -> Result<BreakerState, KernelError>;
+}
+```
+
+### 2.7 Host-Wide Resource Lease Broker
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ResourcePriority {
+    Batch = 1,
+    Foreground = 2,
+    Interactive = 3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ResourceClass {
+    CpuRssBytes,
+    GpuVramBytes,
+    CodecSlots,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PressureLevel {
+    Nominal,
+    Elevated,
+    Critical,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceRequest {
+    pub holder_id: WorkerId,
+    pub task_id: Option<TaskId>,
+    pub priority: ResourcePriority,
+    pub cpu_rss_bytes: u64,
+    pub gpu_vram_bytes: u64,
+    pub codec_slots: u32,
+    pub ttl_ns: i64,
+    pub parent_grant_id: Option<Uuid>,
+    pub enqueued_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceGrant {
+    pub grant_id: Uuid,
+    pub holder_id: WorkerId,
+    pub effective_priority: ResourcePriority,
+    pub cpu_rss_bytes: u64,
+    pub gpu_vram_bytes: u64,
+    pub codec_slots: u32,
+    pub parent_grant_id: Option<Uuid>,
+    pub expires_ns: i64,
+    pub soft_unload_sent_ns: Option<i64>,
+}
+
+pub trait ResourceLeaseBroker: Send + Sync {
+    fn request_slot(&self, req: &ResourceRequest, now_ns: i64) -> Result<Option<ResourceGrant>, KernelError>;
+    fn release_slot(&self, grant_id: Uuid, now_ns: i64) -> Result<(), KernelError>;
+    fn update_pressure(&self, level: PressureLevel, now_ns: i64) -> Result<Vec<WorkerId>, KernelError>;
+    fn reclaim_expired_donations(&self, now_ns: i64) -> Result<u64, KernelError>;
+    fn promote_aged_batch(&self, now_ns: i64) -> Result<u64, KernelError>;
+}
+```
+
+### 2.8 Proactive Always-On Inbox (`KAIROS`-Class) and Policy Hook
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InboxSource {
+    ScheduledBrief,
+    Webhook,
+    McpPush,
+    VcsEvent,
+    LocalTimer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InboxDisposition {
+    Accepted,
+    AwaitingApproval,
+    Denied,
+    Deduplicated,
+    Expired,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InboxEvent {
+    pub event_id: Uuid,
+    pub idempotency_key: IdempotencyKey,
+    pub source: InboxSource,
+    pub sender_id: String,
+    pub tainted_external: bool,
+    pub payload_sha256: Sha256Digest,
+    pub payload_ref: String, // content-addressed digest, never raw secret
+    pub expires_ns: i64,
+    pub received_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PolicyVerdict {
+    Permit,
+    RequireApproval { advice_reason: String },
+    Forbid { rule_id: String },
+}
+
+pub trait PolicyEngine: Send + Sync {
+    fn evaluate_inbox(&self, event: &InboxEvent, actor_principal: &str) -> Result<PolicyVerdict, KernelError>;
+    fn evaluate_config_override(&self, key: &str, candidate_jcs: &str, base_jcs: &str) -> Result<PolicyVerdict, KernelError>;
+}
+
+pub trait ProactiveInbox: Send + Sync {
+    fn ingest(&self, event: &InboxEvent, now_ns: i64) -> Result<InboxDisposition, KernelError>;
+    fn approve(&self, event_id: Uuid, operator_actor: &str, now_ns: i64) -> Result<TaskId, KernelError>;
+    fn expire_stale(&self, now_ns: i64) -> Result<u64, KernelError>;
+}
+```
+
+### 2.9 Fail-Closed Sensible-Defaults Configuration Resolver
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ConfigLayer {
+    BuiltIn = 0,
+    User = 1,
+    TrustedRepo = 2,
+    Cli = 3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum AutonomyMode {
+    Manual = 0,
+    PairXp = 1,
+    SupervisedWave = 2,
+    DarkFactory = 3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum SandboxTier {
+    Tier1MicroVm = 1,
+    Tier2OsSandbox = 2,
+    Tier3WorktreeOnly = 3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum EgressTier {
+    AirgapLocal = 0,
+    LanVpnMesh = 1,
+    InternetRelay = 2,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolvedValue<T> {
+    pub value: T,
+    pub source: ConfigLayer,
+    pub tightened: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SecurityAxes {
+    pub autonomy: ResolvedValue<AutonomyMode>,
+    pub sandbox: ResolvedValue<SandboxTier>,
+    pub egress: ResolvedValue<EgressTier>,
+    pub dark_factory_tier3_override: bool,
+}
+
+pub trait ConfigResolver: Send + Sync {
+    fn resolve(
+        &self,
+        cli_jcs: Option<&str>,
+        trusted_repo_jcs: Option<&str>,
+        user_jcs: Option<&str>,
+        repo_trusted: bool,
+    ) -> Result<SecurityAxes, KernelError>;
+    fn explain_defaults(&self) -> Vec<(String, String, ConfigLayer)>;
+}
+```
+
+---
+
+## 3. Wire, Storage, and Configuration Contracts
+
+### 3.1 Four Single-Writer SQLite WAL Databases
+
+Sharbh isolates mutable workflow state, append-only ledgers, rebuildable caches, and blind holdout budgets into four distinct SQLite files. Each file has exactly one writer process or task.
+
+| Database | Default Location | Exclusive Writer | Mode | Mount Boundary | `synchronous` | Rewindable? | Recovery Strategy |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `srx-kernel.db` | `$XDG_DATA_HOME/srx/srx-kernel.db` | `srxd` kernel task | `0600` | Control plane | `FULL` | Yes (via `HolisticCheckpoint`) | Backup + transactional migration |
+| `srx-audit.db` | `$XDG_DATA_HOME/srx/srx-audit.db` | `srxd` audit-writer task | `0600` | Control plane | `FULL` | **Never** | Append-only hash chain verify |
+| `srx-index.db` | `$XDG_CACHE_HOME/srx/srx-index.db` | `srx-index` worker | `0600` | Worker cache | `NORMAL` | Yes (cache) | Drop and rebuild on stamp mismatch |
+| `srx-oracle.db` | Isolated oracle data dir | `srx-oracle` process | `0600` | Separate mount NS | `FULL` | **Never** | Unreachable by `srx-agent` |
+
+Every connection MUST set these SQLite pragmas at open time:
+
+```sql
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
+PRAGMA temp_store = MEMORY;
+PRAGMA mmap_size = 0;
+PRAGMA trusted_schema = OFF;
+```
+
+Set `mmap_size = 0` to eliminate `SIGBUS` crashes when external tools truncate files.
+
+### 3.2 Normative SQL DDL
+
+#### 3.2.1 `srx-kernel.db`
+
+```sql
+CREATE TABLE schema_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE dag_nodes (
+    task_id BLOB PRIMARY KEY CHECK (length(task_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN (
+        'Pending','Ready','Leased','Succeeded','Failed','Quarantined','Cancelled','Skipped'
+    )),
+    generation INTEGER NOT NULL CHECK (generation >= 1),
+    attempt INTEGER NOT NULL DEFAULT 0 CHECK (attempt >= 0),
+    rework_of BLOB NULL REFERENCES dag_nodes(task_id),
+    max_generations INTEGER NOT NULL CHECK (max_generations >= 1),
+    max_attempts_per_generation INTEGER NOT NULL CHECK (max_attempts_per_generation >= 1),
+    priority INTEGER NOT NULL CHECK (priority IN (1, 2, 3)),
+    payload_sha256 BLOB NOT NULL CHECK (length(payload_sha256) = 32),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_dag_nodes_campaign_state ON dag_nodes (campaign_id, state, priority DESC, created_ns ASC);
+
+CREATE TABLE dag_edges (
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    from_task BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    to_task BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    kind TEXT NOT NULL CHECK (kind IN ('DependsOn','BlocksMerge','ReworkOf','TriggeredBy')),
+    created_ns INTEGER NOT NULL,
+    PRIMARY KEY (from_task, to_task, kind),
+    CHECK (from_task <> to_task)
+) STRICT;
+
+CREATE TABLE idempotency_keys (
+    idempotency_key TEXT PRIMARY KEY,
+    request_sha256 BLOB NOT NULL CHECK (length(request_sha256) = 32),
+    task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    generation INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_idempotency_expires ON idempotency_keys (expires_ns);
+
+-- Single-active lease exclusivity enforced directly by SQLite.
+CREATE TABLE task_leases (
+    lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
+    task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    worker_id BLOB NOT NULL CHECK (length(worker_id) = 16),
+    generation INTEGER NOT NULL,
+    fencing_token INTEGER NOT NULL UNIQUE,
+    acquired_ns INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL,
+    heartbeat_ns INTEGER NOT NULL,
+    released_at INTEGER NULL
+) STRICT;
+
+CREATE UNIQUE INDEX uq_task_leases_active
+    ON task_leases (task_id)
+    WHERE released_at IS NULL;
+
+CREATE TABLE worker_health (
+    worker_id BLOB PRIMARY KEY CHECK (length(worker_id) = 16),
+    role TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('Idle','Active','Backoff','Quarantined','Evicted')),
+    crash_timestamps_json TEXT NOT NULL,
+    backoff_step INTEGER NOT NULL DEFAULT 0 CHECK (backoff_step BETWEEN 0 AND 3),
+    next_eligible_ns INTEGER NOT NULL DEFAULT 0,
+    quarantine_reason TEXT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE holistic_checkpoints (
+    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
+    parent_checkpoint_id BLOB NULL REFERENCES holistic_checkpoints(checkpoint_id),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    repo_algo INTEGER NOT NULL CHECK (repo_algo IN (1, 2)),
+    worktree_oid BLOB NOT NULL CHECK (length(worktree_oid) IN (20, 32)),
+    session_log_offset INTEGER NOT NULL CHECK (session_log_offset >= 0),
+    sqlite_snapshot_id TEXT NOT NULL,
+    db_branch_json TEXT NULL,
+    effect_class TEXT NOT NULL CHECK (effect_class IN ('Reversible','NonReversible')),
+    phase TEXT NOT NULL CHECK (phase IN ('Preparing','Committed','RollingBack','Reverted','Degraded')),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_checkpoints_phase ON holistic_checkpoints (phase, updated_ns);
+
+CREATE TABLE audit_outbox (
+    outbox_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
+    category TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    payload_jcs TEXT NOT NULL,
+    created_ns INTEGER NOT NULL,
+    mirrored_at INTEGER NULL
+) STRICT;
+
+CREATE INDEX idx_outbox_unmirrored ON audit_outbox (mirrored_at, outbox_seq) WHERE mirrored_at IS NULL;
+
+CREATE TABLE inbox_events (
+    event_id BLOB PRIMARY KEY CHECK (length(event_id) = 16),
+    idempotency_key TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL CHECK (source IN ('ScheduledBrief','Webhook','McpPush','VcsEvent','LocalTimer')),
+    sender_id TEXT NOT NULL,
+    tainted_external INTEGER NOT NULL CHECK (tainted_external IN (0, 1)),
+    payload_sha256 BLOB NOT NULL CHECK (length(payload_sha256) = 32),
+    payload_ref TEXT NOT NULL,
+    disposition TEXT NOT NULL CHECK (disposition IN ('Accepted','AwaitingApproval','Denied','Deduplicated','Expired')),
+    expires_ns INTEGER NOT NULL,
+    received_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE resource_grants (
+    grant_id BLOB PRIMARY KEY CHECK (length(grant_id) = 16),
+    holder_id BLOB NOT NULL CHECK (length(holder_id) = 16),
+    effective_priority INTEGER NOT NULL CHECK (effective_priority IN (1, 2, 3)),
+    cpu_rss_bytes INTEGER NOT NULL CHECK (cpu_rss_bytes >= 0),
+    gpu_vram_bytes INTEGER NOT NULL CHECK (gpu_vram_bytes >= 0),
+    codec_slots INTEGER NOT NULL CHECK (codec_slots >= 0),
+    parent_grant_id BLOB NULL REFERENCES resource_grants(grant_id),
+    expires_ns INTEGER NOT NULL,
+    soft_unload_sent_ns INTEGER NULL
+) STRICT;
+```
+
+#### 3.2.2 `srx-audit.db` (Append-Only Hash Chain)
+
+```sql
+CREATE TABLE audit_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
+    category TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    payload_jcs TEXT NOT NULL,
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_audit_no_update BEFORE UPDATE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db audit_events is append-only');
+END;
+
+CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db audit_events is append-only');
+END;
+
+CREATE TABLE breaker_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
+    scope_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'AttemptCap','TaskUsdCap','CampaignUsdCap','SystemicFaultStreak','RollingCleanRate'
+    )),
+    status TEXT NOT NULL CHECK (status IN ('Closed','Open','HalfOpen')),
+    current_value REAL NOT NULL,
+    threshold_value REAL NOT NULL,
+    sample_count INTEGER NOT NULL CHECK (sample_count >= 0),
+    delta_jcs TEXT NOT NULL,
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_breaker_no_update BEFORE UPDATE ON breaker_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db breaker_events is append-only');
+END;
+
+CREATE TRIGGER trg_breaker_no_delete BEFORE DELETE ON breaker_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db breaker_events is append-only');
+END;
+
+CREATE TABLE oracle_receipts (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    suite_id TEXT NOT NULL,
+    verdict_jcs TEXT NOT NULL,
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_oracle_receipt_no_update BEFORE UPDATE ON oracle_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db oracle_receipts is append-only');
+END;
+
+CREATE TRIGGER trg_oracle_receipt_no_delete BEFORE DELETE ON oracle_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db oracle_receipts is append-only');
+END;
+
+CREATE TABLE attestations (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    attestation_id BLOB NOT NULL UNIQUE CHECK (length(attestation_id) = 16),
+    subject_digest BLOB NOT NULL CHECK (length(subject_digest) = 32),
+    dsse_envelope_jcs TEXT NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_attest_no_update BEFORE UPDATE ON attestations
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db attestations is append-only');
+END;
+
+CREATE TRIGGER trg_attest_no_delete BEFORE DELETE ON attestations
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db attestations is append-only');
+END;
+
+CREATE TABLE tombstones (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    tombstone_id BLOB NOT NULL UNIQUE CHECK (length(tombstone_id) = 16),
+    target_table TEXT NOT NULL,
+    target_event_id BLOB NOT NULL CHECK (length(target_event_id) = 16),
+    reason TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_tombstone_no_update BEFORE UPDATE ON tombstones
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db tombstones is append-only');
+END;
+
+CREATE TRIGGER trg_tombstone_no_delete BEFORE DELETE ON tombstones
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db tombstones is append-only');
+END;
+```
+
+Hash-chain computation rule:
+
+* Row 1 uses `prev_row_hash = [0u8; 32]`.
+* Each row computes `row_hash = SHA256(prev_row_hash || event_id_bytes || category_utf8 || "\0" || actor_utf8 || "\0" || payload_jcs_utf8 || created_ns_be_i64)`.
+* Store `payload_jcs` in RFC 8785 canonical JSON form before hash computation.
+* Corrections append a new row to `tombstones` that names the superseded `target_event_id`. Never delete or alter prior rows.
+* Read current `BreakerState` from the highest `seq` row per `(scope_id, kind)` in `breaker_events`.
+
+#### 3.2.3 `srx-index.db` (Rebuildable Stamp)
+
+`srx-index` owns `srx-index.db` exclusively per [ADR-0003](../adr/search.md). `srx-store` defines only the stamp table contract:
+
+```sql
+CREATE TABLE index_meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    index_schema_version INTEGER NOT NULL,
+    sqlite_vec_version TEXT NOT NULL,
+    tokenizer_version INTEGER NOT NULL,
+    built_ns INTEGER NOT NULL
+) STRICT;
+```
+
+If any version field differs from the active binary, drop and rebuild `srx-index.db`.
+
+#### 3.2.4 `srx-oracle.db` (Isolated Pre-Execution Budget)
+
+`srx-oracle.db` resides inside a separate OS mount namespace with `0600` file mode. `srx-agent` receives `EACCES` or `ENOENT` on any open attempt.
+
+```sql
+CREATE TABLE probe_budgets (
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    suite_id TEXT NOT NULL,
+    remaining INTEGER NOT NULL CHECK (remaining >= 0),
+    max_probes INTEGER NOT NULL CHECK (max_probes >= 1),
+    updated_ns INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, suite_id)
+) STRICT;
+
+CREATE TABLE probe_ledger (
+    receipt_id BLOB PRIMARY KEY CHECK (length(receipt_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    suite_id TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('Reserved','Completed','Crashed')),
+    verdict_jcs TEXT NULL,
+    mirrored_at INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+```
+
+`srx-oracle` decrements `remaining` and commits a `Reserved` row inside `probe_ledger` BEFORE probe execution starts. A crash after commit consumes that probe slot and grants zero free retries.
+
+### 3.3 Transactional Outbox and Cross-DB Mirror
+
+SQLite WAL `ATTACH` does NOT commit atomically across two separate database files. A crash between file syncs splits state. Sharbh solves this with a single-writer transactional outbox inside `srx-kernel.db`:
+
+```mermaid
+flowchart LR
+    Mut["Kernel State Mutation"] --> Tx["One Transaction in srx-kernel.db"]
+    Tx --> Domain["Update dag_nodes or task_leases"]
+    Tx --> Outbox["Insert audit_outbox (mirrored_at IS NULL)"]
+    Outbox --> Relay["srxd Outbox Relay Task"]
+    Relay --> Audit["Idempotent Insert into srx-audit.db (UNIQUE event_id)"]
+    Audit --> Chain["Verify prev_row_hash and Commit"]
+    Chain --> Ack["Update mirrored_at in srx-kernel.db"]
+    Ack -.->|"Crash replay on restart"| Relay
+```
+
+If `srxd` dies after the `srx-audit.db` commit and before the `mirrored_at` update, the next startup replays that row. The `UNIQUE (event_id)` constraint in `srx-audit.db` deduplicates it without duplicate hash-chain entries.
+
+### 3.4 Two-Phase `HolisticCheckpoint` Write Order and Orphan GC
+
+`CheckpointCoordinator` writes stores in this mandatory order:
+
+1. Insert `holistic_checkpoints` row with `phase = 'Preparing'`.
+2. Create `DbBranchSnapshot` through `DbBranchProvider` (`sqlite`, `dolt`, or `neon`).
+3. Create VCS shadow snapshot and record `repo_algo` plus `worktree_oid`.
+4. Record `session_log_offset` and write the SQLite memory snapshot inside `sqlite_snapshot_id`.
+5. Update `phase = 'Committed'` and append a `CheckpointEvent` row to `audit_outbox`.
+
+External side effects carry `EffectClass::NonReversible`. Mark `git push`, chat sends, `OpenClaw` messages, and cloud triggers as `NonReversible`. A revert logs a warning and refuses silent rollback of `NonReversible` effects.
+
+On `srxd` startup, `run_orphan_gc` runs before any worker claims a lease:
+
+1. Select all rows with `phase IN ('Preparing', 'RollingBack')`.
+2. Delete unreferenced DB branches via `DbBranchProvider::delete_snapshot`.
+3. Delete unreferenced shadow-Git trees with no `Committed` owner.
+4. Transition cleaned rows to `Reverted` or, on partial failure, to `Degraded`.
+5. Emit one `GcReport` row into `audit_outbox`.
+
+### 3.5 Five Circuit Breakers and Worker Quarantine
+
+All five circuit breakers persist monotonically inside `srx-audit.db`. Daemon restarts and `HolisticCheckpoint` reverts NEVER reset tripped breakers.
+
+| Breaker (`BreakerKind`) | Frozen Default | Scope | Evaluation Rule | Excludes |
+| :--- | :--- | :--- | :--- | :--- |
+| `AttemptCap` | `3` attempts | `(task_id, generation)` | Trip when `attempt >= 3` without clean pass. | Operator-approved new generation |
+| `TaskUsdCap` | `5_000_000` (`$5.00`) | `task_id` | Trip when cumulative spend reaches or exceeds `$5.00`. | None |
+| `CampaignUsdCap` | `50_000_000` (`$50.00`) | `campaign_id` | Trip when cumulative spend reaches or exceeds `$50.00`. | None |
+| `SystemicFaultStreak` | `3` consecutive faults | `campaign_id` | Trip on 3 back-to-back systemic faults; reset streak on clean pass. | HTTP `429` and transient rate limits |
+| `RollingCleanRate` | `< 0.65` | `campaign_id` | Window `N = 20` completed tasks, `min_samples = 8`; trip when `clean / total < 0.65`. | Cancelled tasks |
+
+Only an authenticated `admin.sock` operator call executes `operator_reset`. That call appends a new `OperatorOverride` row and keeps the prior `Open` row intact.
+
+Worker crash backoff and quarantine rules:
+
+* Track crash timestamps inside a `60 s` time window per `WorkerId`.
+* Apply exponential restart backoff: `200 ms`, `2 s`, `10 s`, then `30 s` cap.
+* Set `WorkerState::Quarantined` when crash count reaches `5` inside `60 s`.
+* Block new lease claims for quarantined workers until an operator runs `clear_quarantine`.
+
+### 3.6 Host-Wide Resource Lease Broker Protocol
+
+The broker controls four dimensions across all local workers: CPU RSS bytes, GPU VRAM (or unified memory), codec slots, and priority (`Interactive > Foreground > Batch`).
+
+```mermaid
+flowchart TD
+    Req["ResourceRequest (priority, RSS, VRAM, codec, TTL)"] --> Check["Check Host Pressure (Linux PSI / macOS memorystatus)"]
+    Check -->|"Nominal"| Fit{"Fits Budget?"}
+    Fit -->|"Yes"| Grant["Issue ResourceGrant + TTL"]
+    Fit -->|"No"| Age["Queue + Batch Aging Timer"]
+    Check -->|"Elevated or Critical"| Evict["Evict Lowest Rank: 1 index/LSP, 2 llm, 3 verify, 4 wasm"]
+    Evict --> Soft["Send 5 s Soft Unload Ack (GPU Workers)"]
+    Soft --> Force["Force Kill on Timeout"]
+    Age -->|"Wait 30 s or more"| Promote["Promote Batch +1 Level (Cap: Foreground)"]
+    Promote --> Fit
+```
+
+* **Linux pressure input:** Read `/proc/pressure/memory` (`some avg10 >= 10.0` is `Elevated`; `full avg10 >= 5.0` or `some avg10 >= 25.0` is `Critical`).
+* **macOS pressure input:** Subscribe to `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE` (`WARNING` is `Elevated`; `CRITICAL` is `Critical`) and `memorystatus` levels.
+* **Batch aging rule:** Promote a queued `Batch` request to `Foreground` after `30 s` of queue wait. Never promote `Batch` above `Foreground`, so `Interactive` latency stays protected.
+* **Nested slot donation:** When `srx-agent` spawns `srx-llm` or `srx-verify`, set `parent_grant_id` to donate parent quota. Attach a finite `ttl_ns` (default `60 s`) so a crashed child releases the slot back to its parent.
+* **Soft unload:** Send a `5 s` soft unload message before `SIGKILL` to GPU workers so model weights flush cleanly.
+* **Eviction order:** (1) idle `srx-index` and LRU LSP children, (2) idle `srx-llm`, (3) paused `srx-verify`, (4) idle `srx-wasm`. `srxd` is never evicted.
+
+### 3.7 Proactive Always-On Inbox (`KAIROS`-Class)
+
+`srxd` runs an embedded, low-memory inbox queue with zero extra daemon processes.
+
+* Default external policy: deny all external `Webhook` and `McpPush` events unless a `Cedar` rule explicitly permits the sender.
+* Read `@advice("require_approval")` from `PolicyEngine` via `diagnostics.reason()` so approval advice dominates bare `permit`.
+* Mark every external payload with `tainted_external = 1`. Tainted inbox events cannot promote tasks that widen egress without explicit human approval.
+* Bound the queue to `1024` queued events and `24 h` default TTL. Drop expired events with an `AuditCategory::InboxEvent` row.
+* Deduplicate retries by `idempotency_key` before policy evaluation.
+
+### 3.8 Fail-Closed Sensible-Defaults Configuration Resolver
+
+Precedence order from highest to lowest: `Cli` (`3`), `TrustedRepo` (`2`), `User` (`1`), `BuiltIn` (`0`).
+
+| Setting Group | Built-In Sensible Default | Allowed in `.srx/config.toml`? | Rule |
+| :--- | :--- | :--- | :--- |
+| `autonomy` | `PairXp` | Tighten only | Cannot escalate toward `DarkFactory` |
+| `sandbox` | `Tier2OsSandbox` | Tighten only | Cannot weaken to `Tier3WorktreeOnly` |
+| `egress` | `AirgapLocal` | Tighten only | Cannot widen to `LanVpnMesh` or `InternetRelay` |
+| `dark_factory_tier3_override` | `false` | **Forbidden** | Reject with `ConfigWeakenDenied` |
+| `llm.base_url`, `mcp.endpoints` | Empty / user-global only | **Forbidden** | Reject with `ConfigWeakenDenied` |
+| `breakers.*` | Frozen table in Section 3.5 | Tighten only | Cannot raise caps or lower `rolling_clean_rate_min` |
+| `telemetry.otlp_enabled` | `false` | **Forbidden** | Reject with `ConfigWeakenDenied` |
+| `hooks.fail_closed` | `true` | **Forbidden** | Reject with `ConfigWeakenDenied` |
+| `style.*`, `editor.*`, `ste.glossary` | Standard CUA, `.srx/ste-glossary.toml` | Yes | Style values only |
+
+Untrusted repositories ignore `.srx/config.toml` security keys completely. A repository becomes `TrustedRepo` only after explicit operator approval or a verified signature digest bound to the repo path and HEAD commit.
+
+`srx config show --defaults` prints each resolved key, its effective value, its selected `ConfigLayer`, and a `tightened` flag.
+
+### 3.9 Daemon Socket Split and IPC Reference
+
+`srxd` binds three Unix domain sockets inside a `0700` runtime directory: `client.sock`, `worker.sock`, and `admin.sock`.
+
+* Authenticate every connection with OS peer credentials (`SO_PEERCRED` on Linux; `LOCAL_PEERCRED`, `LOCAL_PEERPID`, `LOCAL_PEERTOKEN` on macOS).
+* Require ephemeral capability tokens delivered through inherited `socketpair` FDs only for `client.sock` and `worker.sock`. Store zero tokens on disk or in environment variables.
+* Pass payloads larger than `64 KiB` via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` plus immediate `shm_unlink` over `SCM_RIGHTS`.
+* Maintain `N-1` `proto_minor` skew. Reject `N-2` or `proto_major` mismatches with a clear drain-or-restart error.
+* Store the daemon-to-shim (`srx-pty`) reconnect secret in the OS keyring, separate from ephemeral client and worker tokens.
+* Full frame wire encoding belongs to `specs/proto.md` (not yet authored; owned by `srx-proto`).
+
+### 3.10 Schema Migration and Startup Sequence
+
+On startup, `srxd` executes these steps in order:
+
+1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
+2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
+3. Run `VACUUM INTO` backup copies before any schema change.
+4. Check `PRAGMA user_version`. Apply monotonic migrations inside one transaction per version bump. Restore backups on any error and fail closed.
+5. Verify the `srx-audit.db` hash chain tail. On mismatch, halt dispatch and emit an `admin.sock` alert.
+6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
+7. Reclaim expired `task_leases` and donated `resource_grants`.
+8. Drain unmirrored `audit_outbox` rows into `srx-audit.db`.
+9. Bind `client.sock`, `worker.sock`, and `admin.sock` and begin event loop.
+
+---
+
+## 4. Security, Privacy, and Failure Invariants
+
+### 4.1 Normative Invariants
+
+* **`K-INV-01` (Single-active lease):** At most one row in `task_leases` exists per `task_id` with `released_at IS NULL`. Enforced by SQLite partial unique index `uq_task_leases_active`.
+* **`K-INV-02` (Transactional idempotency):** Every `submit_task` with a stored `idempotency_key` and identical `request_sha256` returns `Replayed`. Any payload hash mismatch returns `IdempotencyConflict` with zero side effects.
+* **`K-INV-03` (Append-only ledger immutability):** `UPDATE` and `DELETE` fail with `ABORT` on all five `srx-audit.db` tables. `prev_row_hash` links every row continuously from the zero genesis digest.
+* **`K-INV-04` (Non-rewindable governance):** `HolisticCheckpoint` reverts never rewind `srx-audit.db`, `breaker_events`, `oracle_receipts`, `attestations`, or `srx-oracle.db`.
+* **`K-INV-05` (Committed-only restore):** `revert_to_checkpoint` rejects any checkpoint whose `phase` is not `Committed`.
+* **`K-INV-06` (Outbox crash completeness):** Every committed state mutation in `srx-kernel.db` produces an `audit_outbox` row in the same SQLite transaction. Relay retries deduplicate via `UNIQUE (event_id)`.
+* **`K-INV-07` (Pre-execution oracle decrement):** `srx-oracle.db` commits a decremented `remaining` count and `Reserved` ledger row before any probe executes.
+* **`K-INV-08` (Oracle isolation):** `srx-oracle.db` sits outside `srx-agent`'s mount namespace and permissions. `srx-agent` never reads holdout probe counts or assertion internals.
+* **`K-INV-09` (Breaker persistence):** Tripped breakers stay `Open` across daemon crashes, restarts, and checkpoint reverts until an authenticated `admin.sock` `operator_reset` appends an override row.
+* **`K-INV-10` (Quarantine containment):** A worker with `5` crashes inside `60 s` enters `Quarantined` and claims zero leases until `clear_quarantine`.
+* **`K-INV-11` (Same-UID defense-in-depth):** `srxd` sets `PR_SET_DUMPABLE=0` (Linux), documents Yama `ptrace_scope`, and uses macOS Hardened Runtime. Unsandboxed `Tier 3` processes inherit zero sockets or capability tokens. On hosts without same-UID `ptrace` isolation, `srxd` logs explicit `Tier 3` residual compromise risk to `srx-audit.db`.
+* **`K-INV-12` (Zero secrets in storage):** Neither SQLite databases, `audit_outbox`, `inbox_events`, nor JSONL logs store bearer API keys or raw credentials.
+* **`K-INV-13` (Fail-closed config):** `.srx/config.toml` cannot weaken sandbox tiers, widen egress, inject LLM or MCP URLs, disable hooks, raise breaker caps, or enable telemetry.
+* **`K-INV-14` (Taint non-amplification):** Tainted external `InboxEvent` payloads cannot escalate `EgressTier` or bypass `Cedar` `@advice("require_approval")` gates.
+* **`K-INV-15` (Compile-time isolation):** Zero Kubernetes, LLM, UI, or `openssl-sys` crates exist in the `cargo tree` graphs of `srxd`, `srx-kernel`, or `srx-store`.
+* **`K-INV-16` (Lossy telemetry backpressure):** Telemetry emission never blocks kernel transactions or fills heap memory. Dropped spans increment `dropped_spans_total` and keep `srxd` under `50 MB` RSS.
+
+### 4.2 Failure Mode Matrix
+
+| Failure Mode | Detection Signal | Fail-Closed Action | Operator Recovery |
+| :--- | :--- | :--- | :--- |
+| `srx-audit.db` hash-chain break | Startup `verify_chain` mismatch | Halt task dispatch; keep `admin.sock` read-only | Inspect broken `seq`, verify backup, append signed incident record |
+| `srx-kernel.db` migration error | Non-zero DDL error inside transaction | Roll back transaction, restore `VACUUM INTO` backup, exit non-zero | Fix migration bug or run `srx doctor` |
+| `srx-index.db` version mismatch | `index_meta` stamp mismatch | Drop and rebuild `srx-index.db` in background | Automatic; zero durable data loss |
+| Orphaned `Preparing` checkpoint | Startup `idx_checkpoints_phase` scan | Clean DB branch and shadow tree; mark `Reverted` or `Degraded` | Inspect `Degraded` rows via `srx checkpoint list` |
+| Lease holder crash | `expires_ns < now_ns` sweep | Release expired lease, increment attempt, reschedule | Automatic up to `AttemptCap` breaker |
+| Donated resource slot leak | Child TTL expiry check | Reclaim slot to parent grant | Automatic via `reclaim_expired_donations` |
+| `srxd` `SIGKILL` mid-outbox | Unmirrored `audit_outbox` rows on restart | Replay queued rows idempotently into `srx-audit.db` | Automatic |
+| Worker crash loop | `5` crashes within `60 s` | Move worker to `Quarantined`; refuse leases | `srx worker clear-quarantine <id>` |
+| Untrusted repo weaken attempt | `ConfigResolver` lattice check | Reject key with `ConfigWeakenDenied`; audit `ConfigDrift` | Run `srx config show --defaults` |
+| Host memory `Critical` pressure | Linux PSI / macOS `memorystatus` | Evict rank 1–4 idle workers; `5 s` soft GPU unload | Automatic; `srx diag top` reports state |
+
+---
+
+## 5. Verification and Fault-Injection Matrix
+
+Every normative invariant maps to deterministic tests. Each detector obeys `two-halves` liveness: it passes a clean control fixture and catches a planted positive fault before it judges real runs.
+
+| Target / Invariant | Tier | Tool / Harness | Fault Injected or Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- | :--- |
+| `K-INV-15` (dep wall) | Tier 0 | `cargo tree` + `cargo-deny` | Run `--no-default-features` and `--all-features` on all 3 crates | Zero forbidden crates and zero non-allowlisted licenses |
+| RSS and start budget | Tier 0 | `ADEMark` / test harness | Cold-start `srxd` in empty `HOME` with zero config | Idle RSS `<50 MB`, start `<150 ms`, zero errors |
+| `K-INV-01` (single lease) | Tier 1 | `turmoil` + SQLite | 32 concurrent workers race `claim_lease` on one `task_id` | Exactly 1 succeeds; 31 return `LeaseHeld` |
+| `K-INV-02` (idempotency) | Tier 1 | `proptest` | Replay same key; mutate 1 byte of payload | Match returns `Replayed`; mismatch returns `IdempotencyConflict` |
+| `K-INV-03` (immutability) | Tier 0 | `cargo test` | Run raw `UPDATE` and `DELETE` on all 5 `srx-audit.db` tables; flip 1 hash byte | All triggers raise `ABORT`; `verify_chain` detects flipped byte |
+| `K-INV-04` (non-rewind) | Tier 1 | Integration test | Trip breaker, record oracle receipt, revert to prior `Committed` checkpoint | Code/kernel rewind; audit, breaker, and oracle rows stay intact |
+| `K-INV-05` (checkpoint FSM) | Tier 1 | `turmoil` crash matrix | Inject `SIGKILL` after each write step 1–4 in Section 3.4 | `revert_to_checkpoint` rejects `Preparing`; orphan GC cleans all leftovers |
+| `K-INV-06` (outbox relay) | Tier 1 | `turmoil` / `tear` DST | Inject `SIGKILL` between `srx-audit.db` commit and `mirrored_at` update | Restart replays row once; zero duplicate `audit_events` rows |
+| `K-INV-07` / `K-INV-08` | Tier 1 | Sandbox integration | Crash probe mid-run; open `srx-oracle.db` from `srx-agent` namespace | Budget decremented permanently; `srx-agent` gets `EACCES` or `ENOENT` |
+| `K-INV-09` (5 breakers) | Tier 0 | Unit + restart tests | Hit each cap; send HTTP `429` streak; test `N=20` window boundary (`12/20` vs `13/20`) | HTTP `429` excluded; `12/20` trips (`0.60 < 0.65`); `13/20` stays closed; restart stays `Open` |
+| `K-INV-10` (quarantine) | Tier 0 | Virtual-clock tests | Inject 4 crashes in `60 s`, then 5th crash at `59 s` vs `61 s` | `59 s` quarantines; `61 s` stays active in backoff |
+| Broker priority & aging | Tier 1 | Virtual-clock sim | Flood `Batch` requests for `35 s` under `Elevated` and `Critical` pressure | `Batch` promotes to `Foreground` after `30 s`; `Interactive` stays unblocked; GPU gets `5 s` soft unload |
+| `K-INV-11` (same-UID) | Tier 1 | OS security test | Spawn `Tier 3` child; inspect inherited FDs and environment | Zero socket FDs and zero capability tokens inherited |
+| `K-INV-12` (zero secrets) | Tier 0 | Secret-canary scan | Inject canary bearer token via mock provider; inspect DBs and logs | Zero canary matches in all 4 DBs and JSONL output |
+| `K-INV-13` (fail-closed) | Tier 0 | Config test suite | Supply untrusted `.srx/config.toml` setting `Tier3`, custom URL, higher cap | All unsafe keys fail with `ConfigWeakenDenied` and log `ConfigDrift` |
+| `K-INV-14` (inbox gate) | Tier 1 | `Cedar` + `Z3` | Send tainted webhook against bare `permit` plus `@advice("require_approval")` | Disposition equals `AwaitingApproval`; egress escalation blocked |
+| `K-INV-16` (telemetry) | Tier 1 | Load test | Flood 1M span events while disk sink stalls | `dropped_spans_total` increments; `srxd` RSS stays `<50 MB` |
+| `adebench` memory recall | Tier 2 | External `adebench` | Run 55-point recall, update, temporal order, and abstention suite | Deterministic score regression gate passes in CI |
+
+### 5.1 `/egm-draft` Exit Gate
+
+`specs/kernel.md` passes `/egm-draft` when cold Goldfish reviewers verify these four conditions:
+
+1. Every crate boundary, SQL column, partial index, trigger, and trait signature matches `design/sharbh.md` and `adr/`.
+2. All 16 invariants (`K-INV-01` through `K-INV-16`) have deterministic pass criteria and `two-halves` liveness fixtures.
+3. Zero forbidden licenses, forbidden dependencies, or copied third-party code patterns appear.
+4. All prose passes ASD-STE100 Issue 9 checks (`srx-lint` once built) with zero broken links.
