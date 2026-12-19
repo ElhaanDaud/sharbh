@@ -1,0 +1,59 @@
+# Feature Spec: Security, Sandboxing, and Policy Gate
+
+* **Author:** Sarvex
+* **Date:** 2026-12-19
+* **Phase:** Full Vision Induction (release slicing deferred)
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Owners:** `ade-sandbox`, `ade-wasm-worker`
+* **ADRs:** [ADR-0007](../design/adr/sandbox.md)
+* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Sharbh Brief](../design/sharbh.md)
+
+Sharbh enforces fail-closed isolation and policy governance over every agent tool call, plugin, script, and HTTP request.
+
+---
+
+## 1. Single-Hop Policy and Credential Pipeline
+
+```mermaid
+flowchart LR
+    Agent["Agent or Plugin Call"] --> Axes["3 Axes: Autonomy x Sandbox x Egress"]
+    Axes --> Gate["AgentPolicyGate (Cedar + Z3 + Deny-Wins OPA)"]
+    Gate -->|"Allowed + Untainted"| Cred["Host Local-CA Credential Injector"]
+    Gate -->|"Approval Advice"| User["Human Approval Prompt"]
+    Gate -->|"Denied or Tainted Egress"| Block["Fail-Closed Block + Audit Log"]
+    Cred --> Out["Pinned Upstream (IPv4/IPv6 SSRF Guard)"]
+```
+
+---
+
+## 2. Three Orthogonal Control Axes
+
+* **Autonomy Mode:** `Manual`, `Pair/XP`, `Supervised Wave`, or `Dark Factory`. `Dark Factory` paired with `Tier 3` blocks without an explicit per-session override.
+* **Sandbox Tier:** `Tier 1` (microVM), `Tier 2` (Linux Landlock/seccomp or macOS Seatbelt), or `Tier 3` (worktree-only). `Tier 3` inherits zero sockets or tokens.
+* **Egress Tier:** `Airgap-Local`, `LAN/VPN-Mesh`, or `Internet-Relay`. Untrusted external reads taint the session and forbid non-airgap egress without human approval.
+
+---
+
+## 3. Core Security Mechanisms
+
+* **`Cedar` + `OPA` composition:** Evaluate `effective_allow = cedar_allow && !cedar_forbid && opa_allow`. Read `@advice("require_approval")` via `diagnostics.reason()` so approval checks always override bare `permit`.
+* **Local-CA egress proxy:** Generate one ephemeral per-session CA (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots). Attach auth headers only on pinned `(scheme, host, path_prefix)` allowlists.
+* **Strict hop order:** Move remote HTTP MCP traffic strictly from `AgentPolicyGate` (`agentgateway` or `kgateway`) to `Credential Injector` to upstream. Never log bearer tokens in gateway traces.
+* **SSRF and rebinding blocks:** Block `169.254.169.254`, `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254` (plus RFC1918 outside `LAN/VPN-Mesh`). Pin resolved IPs at connect time and re-validate every HTTP `30x` redirect.
+* **Isolated KDF helper:** Run `64 MiB+` `Argon2id` inside a short-lived zeroized helper so `ade-daemon` stays under `50 MB`.
+* **Dual extension boundary:** Execute durable plugins inside `WASI 0.3` (`wasmtime 48.0.x` LTS). Execute ephemeral PTC scripts inside confined `psychoscript` (`MIT`) per [ADR-0007](../design/adr/sandbox.md).
+
+---
+
+## 4. Trade-offs and Mitigations
+
+* **Cert-pinned binaries:** Binaries that reject the session CA fail closed instead of opening blind `CONNECT` tunnels.
+* **Same-UID residual risk:** On hosts without same-UID `ptrace` isolation, Sharbh records explicit `Tier 3` residual compromise risk inside `ade-audit.db`.
+* **Supply-chain hygiene:** Ban unpinned `npx` and `uvx` auto-installs. Keep LLM and MCP URLs inside user-global config only.
+
+---
+
+## 5. Verification Targets
+
+* Verify Z3-checked `Cedar` invariants including `ForcePush` hard-deny and taint egress blocking.
+* Verify SSRF redirect and DNS-rebinding test suites block all reserved IPv4 and IPv6 ranges.
