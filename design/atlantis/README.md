@@ -28,7 +28,7 @@ Atlantis is Team Atlanta's DARPA AIxCC-winning multi-language Cyber Reasoning Sy
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Zero code reuse, vendoring, or bundling.
-* Sharbh builds its local-first security verification stack cleanly in `MIT OR Apache-2.0` Rust (`srb-verify` + `srb-oracle` + `z3`/`bolero`/`cargo-fuzz`/`ast-grep-core`), bursting optionally via `srb-cluster`.
+* Sharbh builds its local-first security verification stack cleanly in `MIT OR Apache-2.0` Rust (`srx-verify` + `srx-oracle` + `z3`/`bolero`/`cargo-fuzz`/`ast-grep-core`), bursting optionally via `srx-cluster`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never ingests repositories with ambiguous or mixed non-OSI licensing.

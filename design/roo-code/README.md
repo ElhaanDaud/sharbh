@@ -35,9 +35,9 @@ Roo Code extended Cline's VS Code agent loop with explicit role-scoped editing m
 * Model-agnostic configuration avoids vendor lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **Z3-analyzable `Cedar` role policies:** Sharbh compiles role definitions (analogous to `Architect`, `Code`, `Ask`, `Debug`) into `cedar-policy` rules enforced inside the single `AgentPolicyGate` hop in `srb-sandbox`—backed by OS-level `Landlock`/microVM path confinement rather than prompt compliance or JS regex checks.
-* **CoW worktrees + `HolisticCheckpoint`:** Instead of copying large monorepos into shadow Git objects on every turn, Sharbh accelerates isolated agent worktrees with APFS `clonefile` / Linux `FICLONE` CoW cloning (`srb-vcs`) and layers a fast shadow-tree `File/Turn Snapshot` beneath two-phase `HolisticCheckpoint` manifests and `jj op undo`.
-* **First-party Rust runtime with `SKILL.md`:** Replaces `.roomodes` + archived TypeScript extensions with `srb-agent`, `AGENTS.md`, `.srb/`, and CAS-pinned `SKILL.md` playbooks—zero VS Code dependency.
+* **Z3-analyzable `Cedar` role policies:** Sharbh compiles role definitions (analogous to `Architect`, `Code`, `Ask`, `Debug`) into `cedar-policy` rules enforced inside the single `AgentPolicyGate` hop in `srx-sandbox`—backed by OS-level `Landlock`/microVM path confinement rather than prompt compliance or JS regex checks.
+* **CoW worktrees + `HolisticCheckpoint`:** Instead of copying large monorepos into shadow Git objects on every turn, Sharbh accelerates isolated agent worktrees with APFS `clonefile` / Linux `FICLONE` CoW cloning (`srx-vcs`) and layers a fast shadow-tree `File/Turn Snapshot` beneath two-phase `HolisticCheckpoint` manifests and `jj op undo`.
+* **First-party Rust runtime with `SKILL.md`:** Replaces `.roomodes` + archived TypeScript extensions with `srx-agent`, `AGENTS.md`, `.srx/`, and CAS-pinned `SKILL.md` playbooks—zero VS Code dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Relying on an archived extension codebase or unverified downstream forks.

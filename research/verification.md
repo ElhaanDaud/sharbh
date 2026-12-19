@@ -1,6 +1,6 @@
 # Formal Verification, Rust, and Proof Assistants
 
-* **Sharbh Components:** `srb-verify, Z3, Verus, Lean 4`
+* **Sharbh Components:** `srx-verify, Z3, Verus, Lean 4`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 

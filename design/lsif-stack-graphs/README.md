@@ -33,7 +33,7 @@ This entry tracks two superseded code-intelligence indexing approaches:
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded entirely from Sharbh's Cargo graph, runtime binaries, and release archives.
-* **Modern 3-layer replacement inside `srb-index`:** Combines **Tree-sitter** (incremental local syntax & AST chunking), **SCIP** (compact Protobuf cross-file symbol graph under independent governance), and **LSP** (live compiler-accurate diagnostics and unsaved-buffer semantics).
+* **Modern 3-layer replacement inside `srx-index`:** Combines **Tree-sitter** (incremental local syntax & AST chunking), **SCIP** (compact Protobuf cross-file symbol graph under independent governance), and **LSP** (live compiler-accurate diagnostics and unsaved-buffer semantics).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No dependency on archived, read-only code-intelligence repos:** Prevents inheriting unpatched bugs and broken grammar definitions for newer language editions.

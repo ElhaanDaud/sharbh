@@ -35,9 +35,9 @@ Kiro structures AI coding around explicit file-backed specifications, scoped ste
 * Lifecycle hooks (`PreToolUse`, `PostToolUse`, `PostFileSave`, `Stop`) automate deterministic checks around agent actions.
 
 ### How Sharbh Outperforms or Uses It
-* **Canonical `.srb/` + one-way `.kiro/specs/` importer:** Sharbh compiles `.kiro/specs/` (alongside `.planning/`, `.specify/`, OpenSpec, BMAD, and `.omx/`) into a single native Task DAG IR executed by `srb-kernel` with CoW worktree waves, single-lease claiming, and transactional `idempotency_key` fencing.
-* **Deterministic steering & lazy `SKILL.md`:** Replaces `.kiro/steering/` with `AGENTS.md`, `.srb/` settings, and lazy `SKILL.md` directories (50–100 token binary-queried stubs) plus `sigstore`-verified immutable CAS FD execution so loaded playbooks cannot suffer mutable-path TOCTOU edits.
-* **Policy-enforced Rust hooks:** Lifecycle hooks run inside `srb-sandbox` (`Landlock`/`seccompiler` or Tier 1 microVM) behind a single `AgentPolicyGate` hop enforcing Z3-analyzable `Cedar` policies and logging outcomes into non-rewindable `srb-audit.db`—with zero Bedrock or Electron dependency.
+* **Canonical `.srx/` + one-way `.kiro/specs/` importer:** Sharbh compiles `.kiro/specs/` (alongside `.planning/`, `.specify/`, OpenSpec, BMAD, and `.omx/`) into a single native Task DAG IR executed by `srx-kernel` with CoW worktree waves, single-lease claiming, and transactional `idempotency_key` fencing.
+* **Deterministic steering & lazy `SKILL.md`:** Replaces `.kiro/steering/` with `AGENTS.md`, `.srx/` settings, and lazy `SKILL.md` directories (50–100 token binary-queried stubs) plus `sigstore`-verified immutable CAS FD execution so loaded playbooks cannot suffer mutable-path TOCTOU edits.
+* **Policy-enforced Rust hooks:** Lifecycle hooks run inside `srx-sandbox` (`Landlock`/`seccompiler` or Tier 1 microVM) behind a single `AgentPolicyGate` hop enforcing Z3-analyzable `Cedar` policies and logging outcomes into non-rewindable `srx-audit.db`—with zero Bedrock or Electron dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary AWS licensing terms and Bedrock-centered cloud coupling.

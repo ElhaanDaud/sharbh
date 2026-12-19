@@ -39,7 +39,7 @@ ADE-bench is an open-source analytics and data-engineering benchmark by dbt Labs
 
 ### How Sharbh Outperforms or Uses It
 
-* **Out-of-process Domain B evaluation (`Interop`):** Sharbh runs ADE-bench from CI or `srb-verify` Tier 2 evals to verify Domain B workflows (`duckdb`, `dbt-mcp`, and `DbBranchProvider`).
+* **Out-of-process Domain B evaluation (`Interop`):** Sharbh runs ADE-bench from CI or `srx-verify` Tier 2 evals to verify Domain B workflows (`duckdb`, `dbt-mcp`, and `DbBranchProvider`).
 * **Local-first storage isolation:** Sharbh pairs `ade-bench` `DuckDB` tasks with read-only analytical connections and worktree database branching (`HolisticCheckpoint`).
 * **Zero Python in core:** Sharbh invokes `dbt-labs/ade-bench` strictly as an external test harness, keeping Python and Docker out of Sharbh's `<50 MB` idle daemon.
 

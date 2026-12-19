@@ -34,9 +34,9 @@ Bubblewrap (`bwrap`) is an unprivileged, daemonless C utility that constructs is
 * Used across Linux desktop sandboxes (Flatpak) and coding CLIs for fast local command isolation.
 
 ### How Sharbh Outperforms or Uses It
-* **Out-of-process `Interop` only (zero LGPL linking):** Sharbh never links or vendors `bwrap` code. When present on Linux, `srb-sandbox` invokes the system `bwrap` binary strictly over `Command` arguments paired with native Rust `landlock` + `seccompiler` inside `srb-sandbox-sys` to supply mount/PID/network namespaces (enabling `netns` isolation for `Airgap-Local` even on Linux `<6.7`).
-* **Fail-closed `userns` probing in `srb doctor`:** Sharbh checks `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` and performs an actual unprivileged `userns` probe during `srb doctor` and session startup. On Ubuntu 24.04+ systems where `bwrap` is blocked, Sharbh fails closed with an actionable diagnostic (AppArmor profile instructions or fallback selection to Tier 1 `Firecracker` / Landlock-only downgraded badge)—never silently running commands unsandboxed.
-* **Host credential-injecting egress proxy:** Networked commands pass through a local Unix-socket/loopback proxy inside `srb-sandbox` so API tokens never enter the `bwrap` namespace or `/proc/<pid>/environ`.
+* **Out-of-process `Interop` only (zero LGPL linking):** Sharbh never links or vendors `bwrap` code. When present on Linux, `srx-sandbox` invokes the system `bwrap` binary strictly over `Command` arguments paired with native Rust `landlock` + `seccompiler` inside `srx-sandbox-sys` to supply mount/PID/network namespaces (enabling `netns` isolation for `Airgap-Local` even on Linux `<6.7`).
+* **Fail-closed `userns` probing in `srx doctor`:** Sharbh checks `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` and performs an actual unprivileged `userns` probe during `srx doctor` and session startup. On Ubuntu 24.04+ systems where `bwrap` is blocked, Sharbh fails closed with an actionable diagnostic (AppArmor profile instructions or fallback selection to Tier 1 `Firecracker` / Landlock-only downgraded badge)—never silently running commands unsandboxed.
+* **Host credential-injecting egress proxy:** Networked commands pass through a local Unix-socket/loopback proxy inside `srx-sandbox` so API tokens never enter the `bwrap` namespace or `/proc/<pid>/environ`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Linking `LGPL-2.1+` C code inside Sharbh's `MIT OR Apache-2.0` workspace.

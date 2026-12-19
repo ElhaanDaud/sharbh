@@ -65,10 +65,10 @@
 * Permissive MIT Rust sub-workspaces: `opencode-ai` (`packages/ai-rs`, MSRV `1.88`, `#![deny(unsafe_code)]`, 38 providers, `rustls`) and `opencode-pty` (`packages/process-daemon`, `0.6.1`).
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **One pure-Rust binary stack instead of TS/Bun + 4 Rust workspaces:** Sharbh replaces the Bun/`Effect 4`/Drizzle server directly with `srbd` (`<50 MB` idle RSS) and disposable Rust workers — no dual lockfiles, no 15 patched npm packages, no `cli-rs` delegating `serve` to a TypeScript binary.
+* **One pure-Rust binary stack instead of TS/Bun + 4 Rust workspaces:** Sharbh replaces the Bun/`Effect 4`/Drizzle server directly with `srxd` (`<50 MB` idle RSS) and disposable Rust workers — no dual lockfiles, no 15 patched npm packages, no `cli-rs` delegating `serve` to a TypeScript binary.
 * **Byte-bounded event backpressure & distributed-ready fencing:** Sharbh preserves single-encode `Arc<str>`/`Bytes` fan-out while adding byte budgets alongside frame counts and `LocalIpcTransport` / `ClusterEventBus` idempotency keys.
 * **Native LSP, DAP, and Git 3.0 in core:** Unlike OpenCode v2.6.4 (schema-only LSP stubs), Sharbh binds real per-worktree LSP/DAP sessions, hash-anchored edits, `SCIP`, and Git 3.0 SHA-256/`reftable` support directly inside the Rust control plane.
-* **Hard OS sandboxing & blind holdouts:** Replaces prompt-level policy with Z3-verifiable `Cedar` policies, Linux Landlock/namespace or microVM isolation, host credential-injecting egress proxy, and isolated `srb-oracle` holdouts.
+* **Hard OS sandboxing & blind holdouts:** Replaces prompt-level policy with Z3-verifiable `Cedar` policies, Linux Landlock/namespace or microVM isolation, host credential-injecting egress proxy, and isolated `srx-oracle` holdouts.
 * **`Foundation` candidate reuse & optional `Interop`:** Evaluates MIT `opencode-ai` (`packages/ai-rs`) against `genai` and `Goose` `oi-kit` inside a single `LlmTransport` ADR, and keeps optional `opencode acp` stdio interop only for users migrating existing configs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -39,10 +39,10 @@ OpenTunnel is an open-source blind-TLS tunnel service by AnomalyCo. It exposes l
 
 ### How Sharbh Outperforms or Uses It
 
-* **Dual-path transport in `srb-collab`:** Sharbh uses `iroh` QUIC peer-to-peer links as the primary path. When corporate firewalls block UDP/QUIC, `srb-collab` falls back to a native pure-Rust blind-TLS TCP/443 SNI relay.
+* **Dual-path transport in `srx-collab`:** Sharbh uses `iroh` QUIC peer-to-peer links as the primary path. When corporate firewalls block UDP/QUIC, `srx-collab` falls back to a native pure-Rust blind-TLS TCP/443 SNI relay.
 * **OS-keyring key custody:** Sharbh stores tunnel identity keys and tokens inside the OS keyring. Zero plaintext PEM key files sit on disk.
 * **Zero public CT-log leaks:** Sharbh authenticates peers with raw Ed25519 NodeIDs and self-signed ephemeral sessions. Devices never publish base hostnames to public CT logs.
-* **Zero external SaaS coupling:** Sharbh defines a self-hosted pure-Rust `srb-relay` binary. Teams avoid Fly.io and PlanetScale dependencies.
+* **Zero external SaaS coupling:** Sharbh defines a self-hosted pure-Rust `srx-relay` binary. Teams avoid Fly.io and PlanetScale dependencies.
 * **Attenuated `Cedar` capabilities:** Paired phones, tablets, and web sessions receive distinct `Cedar` identities with explicit per-action permissions and instant revocation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

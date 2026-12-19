@@ -36,8 +36,8 @@ Miri is the official Rust **Mid-level Intermediate Representation (MIR)** interp
 * Installs offline via `rustup` with zero external C++, .NET, OCaml, or solver setup.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Invoked externally via `cargo +nightly miri` in Tier 1 verification lanes inside `srb-verify`—never embedded in Sharbh's runtime daemon or forced onto stable `cargo build`.
-* **Scoped to `unsafe` leaf crates:** Sharbh isolates platform FFI, ring buffers, lock-free queues, and syscall wrappers into small leaf crates (such as `srb-sandbox-sys` and low-level PTY/buffer helpers) so Miri checks stay fast and focused instead of timing out across full workspaces.
+* **Optional out-of-process `Interop` only:** Invoked externally via `cargo +nightly miri` in Tier 1 verification lanes inside `srx-verify`—never embedded in Sharbh's runtime daemon or forced onto stable `cargo build`.
+* **Scoped to `unsafe` leaf crates:** Sharbh isolates platform FFI, ring buffers, lock-free queues, and syscall wrappers into small leaf crates (such as `srx-sandbox-sys` and low-level PTY/buffer helpers) so Miri checks stay fast and focused instead of timing out across full workspaces.
 * **Dual aliasing CI check:** Runs targeted unit and `proptest` suites under default Stacked Borrows and records advisory **`-Zmiri-tree-borrows`** runs so internal `unsafe` invariants stay clean under both models without mistaking experimental Tree Borrows behavior for stable language guarantees.
 * **Complements fuzzing & proofs:** Pairs cleanly with `cargo-fuzz` (ASan/TSan over native FFI boundaries) and optional `Verus`/`Kani` proofs for synchronous unsafe modules.
 

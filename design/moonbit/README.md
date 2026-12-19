@@ -22,7 +22,7 @@ MoonBit is designed for fast compilation, small WebAssembly binaries, and strict
 >
 > Under Sharbh's `AGENTS.md` Section 1 clean-room rule and Section 17.2 external binary policy:
 > * **Never** link, vendor, or copy MoonBit compiler source code or prebuilt compiler binaries into Sharbh's `MIT OR Apache-2.0` core or release archives.
-> * Invoke the compiler strictly as an **externally user-installed CLI** (`srb doctor`) if enabled.
+> * Invoke the compiler strictly as an **externally user-installed CLI** (`srx doctor`) if enabled.
 
 ---
 
@@ -42,7 +42,7 @@ MoonBit is designed for fast compilation, small WebAssembly binaries, and strict
 
 ### How Sharbh Outperforms or Uses It
 * **External WASI guest compiler (`Interop` only):**
-  * Developers with `moon` installed externally can author Sharbh plugins or workspace projects targeting WASI and execute the compiled `.wasm` modules inside **`srb-wasm` (`wasmtime 48.0.x` LTS)** under `fuel`, linear-memory caps, and `Cedar` capability grants—zero compiler source or binary bundled.
+  * Developers with `moon` installed externally can author Sharbh plugins or workspace projects targeting WASI and execute the compiled `.wasm` modules inside **`srx-wasm` (`wasmtime 48.0.x` LTS)** under `fuel`, linear-memory caps, and `Cedar` capability grants—zero compiler source or binary bundled.
   * **First-party plugin path stays 100% OSI permissive:** Sharbh recommends **Rust -> `wasm32-wasip2` / `WASI 0.3`** (and `psychoscript` MIT for zero-build JS PTC scripts) as primary plugin toolchains so contributors stay fully inside `MIT OR Apache-2.0` tooling offline.
   * **Non-Cargo SBOM enforcement:** Any optional MoonBit `.wasm` guest enters CAS storage with content hash + external attribution metadata under Section 17.2.
 

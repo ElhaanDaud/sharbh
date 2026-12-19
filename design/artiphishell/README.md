@@ -19,7 +19,7 @@ Artiphishell is an MIT-licensed Cyber Reasoning System (CRS) built for DARPA AIx
 
 ## Architectural Trade-offs & Limitations
 
-* **Kubernetes cluster tax:** Designed for multi-node DARPA competition clusters rather than a single-developer laptop (`<50 MB` idle `srbd`).
+* **Kubernetes cluster tax:** Designed for multi-node DARPA competition clusters rather than a single-developer laptop (`<50 MB` idle `srxd`).
 * **Python/C orchestration complexity:** Heavy microservice glue and container overhead slow down local edit-verify feedback loops.
 * **No ADE/worktree UX:** Lacks interactive diff review, `ChangeId` provenance, or lightweight local Tier 0/1 lanes.
 
@@ -31,10 +31,10 @@ Artiphishell is an MIT-licensed Cyber Reasoning System (CRS) built for DARPA AIx
 * MIT-licensed reference architecture proving that gating LLM vulnerability patches against executable PoV reproducers prevents speculative, non-working fixes.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room pure-Rust local PoV-to-patch lanes in `srb-verify` + `srb-oracle`:**
+* **Clean-room pure-Rust local PoV-to-patch lanes in `srx-verify` + `srx-oracle`:**
   * Orchestrates `cargo-fuzz`, `bolero`, and `proptest` reproducers directly on local CoW worktrees with zero Kubernetes requirement.
-  * When a team genuinely needs cluster burst capacity, Sharbh offloads Tier 2 fuzz campaigns cleanly through the lazily spawned `srb-cluster` (`kube-rs`) rather than baking K8s microservices into the core IDE.
-  * Records every PoV crash signature, patch hash, and re-verification receipt inside `srb-oracle.db` and `srb-audit.db`.
+  * When a team genuinely needs cluster burst capacity, Sharbh offloads Tier 2 fuzz campaigns cleanly through the lazily spawned `srx-cluster` (`kube-rs`) rather than baking K8s microservices into the core IDE.
+  * Records every PoV crash signature, patch hash, and re-verification receipt inside `srx-oracle.db` and `srx-audit.db`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires Kubernetes or microservice clusters for solo local vulnerability verification.

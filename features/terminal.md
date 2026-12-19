@@ -4,17 +4,17 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owner:** `srb-pty`
+* **Owner:** `srx-pty`
 * **ADRs:** [ADR-0005](../adr/vt.md)
 * **References:** [Feature Matrix](./matrix.md) | [RTK](../design/rtk/README.md) | [Orca](../design/orca/README.md) | [Token Optimization](./tokens.md)
 
-`srb-pty` provides persistent, low-RSS terminal sessions that survive daemon restarts and live upgrades.
+`srx-pty` provides persistent, low-RSS terminal sessions that survive daemon restarts and live upgrades.
 
 ---
 
 ## 1. Core Mechanisms
 
-* **One shim per workspace group:** Run `srb-pty` outside `srbd`'s process group. Target `<15 MB` base RSS and `<50 ms` startup.
+* **One shim per workspace group:** Run `srx-pty` outside `srxd`'s process group. Target `<15 MB` base RSS and `<50 ms` startup.
 * **Daemon-restart reconnect:** Store a sealed OS-keyring reconnect secret separate from ephemeral client tokens. Reconnect through `SessionManifest` (`session_id`, `shim_pid`, `ctl_sock`, `vt_backend`, `last_seq_id`, `child_exit_status`).
 * **Live shim binary upgrade:** Separate daemon reconnect from shim upgrade. Transfer PTY state with a `4 MiB` `prepareHandover` swap and `CMD_FENCED_WRITE`.
 * **Skew policy:** Keep `N-1` `proto_minor` compatibility. Bump `proto_major` only with an explicit drain-or-restart prompt and no silent `N-2` fallback.
@@ -35,5 +35,5 @@
 
 ## 3. Verification Targets
 
-* Kill and restart `srbd` while interactive shells run; assert zero dropped bytes and exact `last_seq_id` resume.
+* Kill and restart `srxd` while interactive shells run; assert zero dropped bytes and exact `last_seq_id` resume.
 * Replay 100 MB flood output and verify UI frame timing stays responsive under `ADEMark`.

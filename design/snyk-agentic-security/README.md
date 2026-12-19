@@ -30,7 +30,7 @@ Snyk Agentic Security targets enterprise governance over coding-agent toolchains
 * Addresses real enterprise risk: unaudited third-party MCP servers and malicious skill scripts entering developer machines.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional enterprise `Interop` hook only:** Organizations standardizing on Snyk can invoke user-installed Snyk CLI/MCP checks externally (emitted into `srb-audit.db` as SARIF).
+* **Optional enterprise `Interop` hook only:** Organizations standardizing on Snyk can invoke user-installed Snyk CLI/MCP checks externally (emitted into `srx-audit.db` as SARIF).
 * **Open native supply-chain auditing in Sharbh core:** Sharbh enforces MCP/skill security natively in `MIT OR Apache-2.0` Rust via **CAS-pinned immutable skill FDs**, **Sigstore** bundle checks, **`cargo-deny` + non-Cargo SBOM gates** (Section 17.2), and a single monotonic deny-wins **`AgentPolicyGate`** (`cedar-policy`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

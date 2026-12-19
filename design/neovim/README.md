@@ -24,7 +24,7 @@ Neovim modernized modal Vim editing with asynchronous IO, embedded Lua scripting
 * **C memory-safety debt:** Retains a large legacy C codebase vulnerable to pointer and buffer bugs compared with pure Rust.
 * **Single-threaded LuaJIT loop:** Blocking plugin calls stall UI frames and input responsiveness.
 * **Unsandboxed plugins:** Arbitrary Lua and Vimscript plugins inherit full user filesystem, process, and network access with zero `Cedar` or `WASI 0.3` guards.
-* **No built-in ADE plane:** Lacks native Task DAG orchestration, local LLM routing, `srb-oracle` blind holdouts, persistent PTY mux, or built-in P2P A/V collaboration.
+* **No built-in ADE plane:** Lacks native Task DAG orchestration, local LLM routing, `srx-oracle` blind holdouts, persistent PTY mux, or built-in P2P A/V collaboration.
 
 ---
 
@@ -38,7 +38,7 @@ Neovim modernized modal Vim editing with asynchronous IO, embedded Lua scripting
 ### How Sharbh Outperforms or Uses It
 
 * **Memory-safe Rust core:** Reimplements modal operators, motions, marks, registers, and macros natively atop `ropey` (`MIT`, per [ADR-0004](../../adr/buffer.md)) with zero C Vim core.
-* **Five-surface framed RPC:** Extends the headless-engine principle across CLI/TUI, desktop GUI, `wasm32` web, mobile, and tablet clients via `srb-proto`.
+* **Five-surface framed RPC:** Extends the headless-engine principle across CLI/TUI, desktop GUI, `wasm32` web, mobile, and tablet clients via `srx-proto`.
 * **`WASI 0.3` plugin isolation:** Replaces unsandboxed LuaJIT plugins with capability-scoped `WASI 0.3` extensions and confined `psychoscript` PTC (per [ADR-0007](../../adr/sandbox.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

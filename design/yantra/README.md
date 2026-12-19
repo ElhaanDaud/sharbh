@@ -53,7 +53,7 @@
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **Working, benchmarked single-host Rust engine first:** Unlike Yantra (zero code, zero benchmarks, 11 uninitialized submodules), Sharbh builds shared Cargo workspace crates over local SQLite WAL with transactional `idempotency_key` + `request_sha256` persisted atomically in the *same* DB transaction — closing Yantra's async-Redis crash window.
-* **Single-writer SQLite + optional CNCF burst instead of 9 microservices + Odoo ERP:** Achieves single-lease claiming, append-only `srb-audit.db` ledgers, consumer UUID deduplication, and multi-stage verification pipelines (`auto_check -> llm_judge -> peer_review -> consensus -> audit`) inside `<50 MB` idle `srbd`, bursting to `Argo Workflows`/`NATS` only when needed.
+* **Single-writer SQLite + optional CNCF burst instead of 9 microservices + Odoo ERP:** Achieves single-lease claiming, append-only `srx-audit.db` ledgers, consumer UUID deduplication, and multi-stage verification pipelines (`auto_check -> llm_judge -> peer_review -> consensus -> audit`) inside `<50 MB` idle `srxd`, bursting to `Argo Workflows`/`NATS` only when needed.
 * **Permissive `MIT OR Apache-2.0` licensing:** Eliminates Yantra's deleted `LICENSE` ambiguity and AGPL-3 OCA addon propagation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -36,14 +36,14 @@
 * Already aligned with upstream `llama.cpp`, vLLM, and SGLang.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Default structured-output and grammar-constrained decoder inside `srb-llm`, isolated behind Sharbh's `ConstraintEngine` trait.
+* **Reused directly as a `Foundation`:** Default structured-output and grammar-constrained decoder inside `srx-llm`, isolated behind Sharbh's `ConstraintEngine` trait.
 * **Dynamic MCP tool-schema compilation:** Because MCP tool sets shift per workspace and `Cedar` role grant, Sharbh compiles active tool JSON Schemas lazily via `llguidance` per turn without incurring upfront 20–50 ms cold FSM rebuild penalties (`xgrammar`) or large upfront state-table RAM spikes (`outlines`).
 * **Unified local + typed contract pipeline:** Pairs `llguidance` syntax guarantees with `BAML`-style typed extraction and post-decode semantic checks (file-path/AST validation, `Cedar` policy checks) before executing any tool call.
 * **Supersedes Python query languages:** Replaces Python-heavy constraint languages like `LMQL` (Section 8D) with native Rust masking inside the local inference path.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Upfront FSM pre-compilation stalls on dynamic per-turn agent tool schemas (the reason `outlines` is `Disqualified`).
-* Adding C++ FFI build complexity inside `srb-llm` just to compute token masks (`xgrammar` stays `Interop` via external vLLM/SGLang).
+* Adding C++ FFI build complexity inside `srx-llm` just to compute token masks (`xgrammar` stays `Interop` via external vLLM/SGLang).
 * Silently ignoring unsupported JSON Schema keywords during constrained decoding instead of failing loudly with actionable diagnostics.
 
 ---

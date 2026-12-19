@@ -35,7 +35,7 @@ SST v3 (originally codenamed *Ion*) is an `MIT`-licensed full-stack cloud infras
 * Decouples deployment execution from CloudFormation bottlenecks via Go + Pulumi + Terraform-bridged providers.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` IaC target:** Sharbh invokes `sst` strictly as an external CLI tool inside sandboxed deployment lanes when a repository uses SST — keeping Go, TypeScript, Pulumi, and Terraform provider binaries completely outside `srbd`.
+* **Optional out-of-process `Interop` IaC target:** Sharbh invokes `sst` strictly as an external CLI tool inside sandboxed deployment lanes when a repository uses SST — keeping Go, TypeScript, Pulumi, and Terraform provider binaries completely outside `srxd`.
 * **Least-privilege cloud credential brokering:** Cloud credentials (`AWS_*`, Cloudflare tokens) never sit inside agent worker sandboxes; instead, outbound cloud API calls traverse Sharbh's host credential-injecting egress proxy, and destructive verbs (`sst deploy`, `sst remove`, production stages) require explicit `Cedar` policy approval via `AgentPolicyGate`.
 * **Diff-before-apply verification:** Sharbh captures `sst diff` outputs and state-change summaries into `VerificationEnvelope` alongside application tests before authorizing stage mutations.
 * **Offline solo safety:** Purely local projects and air-gapped workflows incur zero SST dependency or startup cost.

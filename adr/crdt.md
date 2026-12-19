@@ -2,7 +2,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-19
-* **Scope:** `DeltaDB` provenance store and `srb-collab` sync schema
+* **Scope:** `DeltaDB` provenance store and `srx-collab` sync schema
 
 ## Context
 
@@ -14,7 +14,7 @@ Three permissive Rust engines qualify: `loro`, `automerge`, and `yrs`.
 
 Sharbh adopts **`loro`** (`MIT OR Apache-2.0`) as its single CRDT engine behind an internal `CrdtStore` trait.
 
-`loro` implements the Eg-walker algorithm documented in [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1). `srb-collab` syncs `loro` deltas over `iroh` QUIC P2P streams and encrypted offline mailboxes. `srb-vcs` stores `loro` shallow snapshots keyed by immutable `ChangeId`.
+`loro` implements the Eg-walker algorithm documented in [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1). `srx-collab` syncs `loro` deltas over `iroh` QUIC P2P streams and encrypted offline mailboxes. `srx-vcs` stores `loro` shallow snapshots keyed by immutable `ChangeId`.
 
 ## Consequences
 
@@ -28,12 +28,12 @@ Sharbh adopts **`loro`** (`MIT OR Apache-2.0`) as its single CRDT engine behind 
 ### Trade-offs and Mitigations
 
 * `loro` does not match Yjs wire bytes natively. Sharbh exposes JSON or OT exports at optional `Interop` edges instead of linking `yrs`.
-* Collaborative undo interacts with agent checkpoints. `srb-kernel` separates local `Keystroke Undo` from two-phase `HolisticCheckpoint` rollback.
-* Dense concurrent histories can expand memory inside `srb-collab`. Background compaction caps snapshot size under the `<40 MB` idle RSS target.
+* Collaborative undo interacts with agent checkpoints. `srx-kernel` separates local `Keystroke Undo` from two-phase `HolisticCheckpoint` rollback.
+* Dense concurrent histories can expand memory inside `srx-collab`. Background compaction caps snapshot size under the `<40 MB` idle RSS target.
 
 ## First-Party Library and Fork Path
 
-If `loro` breaks wire compatibility, stalls, or exceeds RSS limits, Sharbh may fork `MIT OR Apache-2.0` `loro` with attribution. Sharbh may also build a clean-room pure-Rust `srb-crdt` crate from Eg-walker ([`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)) and `ESBT` ([`2607.28101v1`](https://arxiv.org/abs/2607.28101v1)).
+If `loro` breaks wire compatibility, stalls, or exceeds RSS limits, Sharbh may fork `MIT OR Apache-2.0` `loro` with attribution. Sharbh may also build a clean-room pure-Rust `srx-crdt` crate from Eg-walker ([`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)) and `ESBT` ([`2607.28101v1`](https://arxiv.org/abs/2607.28101v1)).
 
 ## Future Enhancements
 
@@ -50,7 +50,7 @@ If `loro` breaks wire compatibility, stalls, or exceeds RSS limits, Sharbh may f
 
 ## Exit Trigger
 
-Re-open this decision if `loro` exceeds the `<40 MB` idle RSS target for `srb-collab`, or if an external product contract mandates native Yjs wire sync.
+Re-open this decision if `loro` exceeds the `<40 MB` idle RSS target for `srx-collab`, or if an external product contract mandates native Yjs wire sync.
 
 ## Cross-References
 

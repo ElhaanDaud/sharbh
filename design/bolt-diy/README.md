@@ -29,7 +29,7 @@ Bolt.diy is an open-source full-stack web-app generator running Node.js inside b
 
 ### How Sharbh Outperforms or Uses It
 * **Strictly `Disqualified`:** Sharbh excludes both the Remix app and `@webcontainer/api` due to commercial runtime restrictions and inability to execute native toolchains.
-* **Native Rust replacement:** Sharbh runs full native toolchains (`rustc`, Node.js, Python, Docker/OCI, Postgres/Dolt) inside local OS sandboxes (`Landlock`/`seccompiler`, `Firecracker`, `apple/containerization`), connects live previews via open MCP/Playwright/CDP, and routes 60+ local/cloud providers inside `srb-llm`.
+* **Native Rust replacement:** Sharbh runs full native toolchains (`rustc`, Node.js, Python, Docker/OCI, Postgres/Dolt) inside local OS sandboxes (`Landlock`/`seccompiler`, `Firecracker`, `apple/containerization`), connects live previews via open MCP/Playwright/CDP, and routes 60+ local/cloud providers inside `srx-llm`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary WebContainer runtime clauses hidden beneath an `MIT` application wrapper.

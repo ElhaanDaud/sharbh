@@ -22,8 +22,8 @@ Bifrost is an OpenAI-compatible AI gateway written in Go. It centralizes multi-p
 ## Architectural Trade-offs and Limitations
 
 * **Out-of-process Go runtime:** Adding a Go gateway on a single developer laptop introduces an extra network hop, daemon, and supervision surface.
-* **Duplicated resilience state:** Running Bifrost beside `srb-llm` duplicates retry timers, cooldown maps, and circuit breakers unless one layer delegates.
-* **No local ADE context awareness:** External HTTP gateways lack visibility into Sharbh's `Cedar` taint labels, Task DAG priority, or `srb-oracle` barriers.
+* **Duplicated resilience state:** Running Bifrost beside `srx-llm` duplicates retry timers, cooldown maps, and circuit breakers unless one layer delegates.
+* **No local ADE context awareness:** External HTTP gateways lack visibility into Sharbh's `Cedar` taint labels, Task DAG priority, or `srx-oracle` barriers.
 
 ---
 
@@ -37,7 +37,7 @@ Bifrost is an OpenAI-compatible AI gateway written in Go. It centralizes multi-p
 ### How Sharbh Outperforms or Uses It
 
 * **Optional team `Interop` endpoint:** Teams that already run Bifrost can point Sharbh's user-global provider config to it behind `AgentPolicyGate`.
-* **Native Rust routing locally:** Solo developers need zero Go gateway. `srb-llm` handles multi-key pinning, fallback ladders, and 5 SQLite circuit breakers in Rust.
+* **Native Rust routing locally:** Solo developers need zero Go gateway. `srx-llm` handles multi-key pinning, fallback ladders, and 5 SQLite circuit breakers in Rust.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

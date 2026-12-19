@@ -38,10 +38,10 @@
 * **Branchable JSONL session trees** (`/tree`/`/fork`) and **cache-safe compaction (`cacheRetention: "none"`)** solve real long-session and prompt-cache-thrashing bugs.
 
 ### How Sharbh Outperforms or Uses It
-* **Built-in `<1k`-token minimal mode in pure Rust:** Exposes an opt-in low-overhead profile inside `srb-agent` (`<40 MB` idle RSS, zero Node/Bun) delivering the 4-tool baseline with optional escalation to **hash-anchored edits**, LSP/DAP tooling, and PTC (`psychoscript` / `WASI 0.3`).
-* **SQLite/append-only branchable session trees + `ChangeId` provenance:** Persists forked/branched session trees alongside `HolisticCheckpoint` manifests and `srb-vcs` worktrees inside `srb-kernel.db` so branching a conversation can optionally pair with branching the CoW Git worktree and DB snapshot atomically.
+* **Built-in `<1k`-token minimal mode in pure Rust:** Exposes an opt-in low-overhead profile inside `srx-agent` (`<40 MB` idle RSS, zero Node/Bun) delivering the 4-tool baseline with optional escalation to **hash-anchored edits**, LSP/DAP tooling, and PTC (`psychoscript` / `WASI 0.3`).
+* **SQLite/append-only branchable session trees + `ChangeId` provenance:** Persists forked/branched session trees alongside `HolisticCheckpoint` manifests and `srx-vcs` worktrees inside `srx-kernel.db` so branching a conversation can optionally pair with branching the CoW Git worktree and DB snapshot atomically.
 * **Cache-safe compaction by default:** Sets non-caching transient flags (`cacheRetention: "none"` semantics) across all compaction and summarization calls inside `AgentRuntime` while keeping prompt prefixes deterministically ordered.
-* **First-party kernel security instead of npm extensions:** Keeps `srb-sandbox` (`Landlock`/`seccomp`/microVM), `Cedar` policies, host egress proxies, and `sigstore`-verified `WASI 0.3` extensions immutable in core while leaving optional **`pi-acp`** interop available for developers with custom Pi extension stacks.
+* **First-party kernel security instead of npm extensions:** Keeps `srx-sandbox` (`Landlock`/`seccomp`/microVM), `Cedar` policies, host egress proxies, and `sigstore`-verified `WASI 0.3` extensions immutable in core while leaving optional **`pi-acp`** interop available for developers with custom Pi extension stacks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Delegating OS sandboxing, MCP, and permission gating to unaudited third-party npm packages.

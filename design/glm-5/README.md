@@ -28,8 +28,8 @@
 * Provides open-weight, tool-calling and skill-tuned models accessible via standard OpenAI/Anthropic-compatible protocols without exclusive vendor API lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional model/adapter `Interop` only:** Consumed through Sharbh's `srb-llm` OpenAI-compatible local/remote router (with explicit VRAM leases managed by the Resource Lease Broker) or optional external ACP adapters behind `AgentPolicyGate`.
-* **License-gated SBOM checks:** Tracks downloaded model-weight licenses explicitly under Section 17.2 non-Cargo SBOM verification while keeping core agent orchestration in pure Rust (`srb-agent`) independent of any single model family.
+* **Optional model/adapter `Interop` only:** Consumed through Sharbh's `srx-llm` OpenAI-compatible local/remote router (with explicit VRAM leases managed by the Resource Lease Broker) or optional external ACP adapters behind `AgentPolicyGate`.
+* **License-gated SBOM checks:** Tracks downloaded model-weight licenses explicitly under Section 17.2 non-Cargo SBOM verification while keeping core agent orchestration in pure Rust (`srx-agent`) independent of any single model family.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Coupling agent harnesses, sandbox policies, or tool schemas to one model vendor's hosted API or unverified weight checkpoint.

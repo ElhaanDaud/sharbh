@@ -33,9 +33,9 @@ With no official Godot Foundation MCP server, the ecosystem relies on third-part
 * Offers both lightweight headless CLI/GDScript automation (`Coding-Solo`, `MIT`) and rich structured RQL live-tree mutation (`IvanMurzak`, `Apache-2.0`).
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh attaches over standard `stdio` MCP to `Coding-Solo/godot-mcp` (or `IvanMurzak/Godot-MCP` for `.NET` projects) without bundling Node.js, .NET SDKs, or Roslyn inside `srbd`.
+* **Optional out-of-process `Interop` only:** Sharbh attaches over standard `stdio` MCP to `Coding-Solo/godot-mcp` (or `IvanMurzak/Godot-MCP` for `.NET` projects) without bundling Node.js, .NET SDKs, or Roslyn inside `srxd`.
 * **License hygiene & policy gates:** Sharbh defaults documentation and templates to permissive `MIT` / `Apache-2.0` bridges (excluding proprietary-backend hybrids like `godot-mcp-pro`), gates scene mutations and Roslyn arbitrary code execution through `Cedar` policies, and runs inside sandboxed worker boundaries.
-* **Unified VCS & debug capture:** Captures Godot stdout/stderr, crash traces, and `.tscn` diffs cleanly inside `srb-vcs` and `VerificationEnvelope` alongside engine-level unit/integration checks.
+* **Unified VCS & debug capture:** Captures Godot stdout/stderr, crash traces, and `.tscn` diffs cleanly inside `srx-vcs` and `VerificationEnvelope` alongside engine-level unit/integration checks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Bundling Node.js or .NET SDK runtimes inside a pure-Rust ADE core.

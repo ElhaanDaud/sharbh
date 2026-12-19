@@ -15,7 +15,7 @@
 * **MCP & A2A federation:** Proxies remote HTTP/SSE Model Context Protocol (MCP) and Agent-to-Agent (A2A) streams, bridging authentication, routing, and tool-level access control.
 * **LLM routing & spend controls:** Supports multi-provider routing, failover, budget/rate limits, prompt enrichment, and OpenTelemetry (`OTel`) trace emission.
 * **PII masking & RBAC tool authz:** Enforces per-tool RBAC and payload scrubbing at the proxy hop.
-* **Standalone binary, NOT a `crates.io` library:** Distributed as a **standalone Rust proxy binary** (and embedded directly inside **`kgateway` v2.1+** for Kubernetes Gateway API deployments). It is **not published on `crates.io`** as an embeddable library crate, so Sharbh cannot link it into `srbd`.
+* **Standalone binary, NOT a `crates.io` library:** Distributed as a **standalone Rust proxy binary** (and embedded directly inside **`kgateway` v2.1+** for Kubernetes Gateway API deployments). It is **not published on `crates.io`** as an embeddable library crate, so Sharbh cannot link it into `srxd`.
 
 ---
 
@@ -36,12 +36,12 @@
 * Integrates cleanly with Kubernetes Gateway API via `kgateway` v2.1+ for centralized enterprise egress governance, RBAC, PII scrubbing, and OTel emission.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` sidecar for remote egress:** Engaged when routing external/remote HTTP MCP or A2A traffic across team or enterprise trust boundaries, keeping local `stdio` MCP tools direct through `srb-agent` (`rmcp`).
+* **Optional out-of-process `Interop` sidecar for remote egress:** Engaged when routing external/remote HTTP MCP or A2A traffic across team or enterprise trust boundaries, keeping local `stdio` MCP tools direct through `srx-agent` (`rmcp`).
 * **Single `AgentPolicyGate` hop invariant:** Stamps forwarded requests with `ade.policy_applied=true` so either the local `rmcp` + `cedar-policy` hop or the `agentgateway` / `kgateway` edge hop owns masking, rate-limiting, and counting — **never double-proxying or double-masking**.
-* **No fictional `crates.io` dependency:** Explicitly models `agentgateway` as an external out-of-process binary discovered by `srb doctor` (not a Cargo library), keeping `srbd` free of proxy runtime bloat.
+* **No fictional `crates.io` dependency:** Explicitly models `agentgateway` as an external out-of-process binary discovered by `srx doctor` (not a Cargo library), keeping `srxd` free of proxy runtime bloat.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No mandatory proxy daemon for solo local coding:** Offline laptops talk directly to local stdio MCP servers inside `srb-sandbox` + host egress proxy.
+* **No mandatory proxy daemon for solo local coding:** Offline laptops talk directly to local stdio MCP servers inside `srx-sandbox` + host egress proxy.
 * **No policy drift between local Cedar and remote gateway:** Restricts external URL endpoints to user-global trust roots and keeps monotonic deny-wins semantics across boundaries.
 * **No bundled external binary bloat:** Leaves `agentgateway` lifecycle to external sidecar or `kgateway` cluster deployments.
 

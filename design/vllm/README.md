@@ -26,7 +26,7 @@ vLLM is a high-throughput multi-GPU serving engine using **PagedAttention**, con
 * Standard Apache-2.0 engine for shared team/LAN GPU servers handling parallel multi-agent burst traffic.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional LAN/cluster OpenAI-compatible `Interop` endpoint:** Configured behind Sharbh's `LAN/VPN-Mesh` egress tier and routed through `srb-llm`'s single `LlmTransport` + host credential-injecting proxy.
+* **Optional LAN/cluster OpenAI-compatible `Interop` endpoint:** Configured behind Sharbh's `LAN/VPN-Mesh` egress tier and routed through `srx-llm`'s single `LlmTransport` + host credential-injecting proxy.
 * Solo offline laptops remain fully operational via `mistral.rs` / `llama-server` / `mlx-lm`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

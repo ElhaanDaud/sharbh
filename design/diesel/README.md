@@ -37,7 +37,7 @@ Diesel is a mature `MIT OR Apache-2.0` Rust ORM and compile-time checked query b
 * **Scoped invocation:** Optional `diesel_cli` migration runs execute inside ephemeral per-worktree DB targets behind Sharbh's `DbBranchProvider` abstraction.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never introduces synchronous blocking Diesel calls onto `srbd`'s Tokio event loop.
+* Never introduces synchronous blocking Diesel calls onto `srxd`'s Tokio event loop.
 * Never depends on live production databases during automated agent type-checking loops.
 
 ---

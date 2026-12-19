@@ -37,8 +37,8 @@ LiveKit Agents is a full-duplex WebRTC voice-agent session framework built on to
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Used solely when a user opts into remote multi-device WebRTC voice sessions routed through a self-hosted or external LiveKit SFU/Agents deployment—never as Sharbh's local desktop voice engine.
-* **Zero restricted weight extraction:** Sharbh never downloads, embeds, or executes LiveKit's restricted turn-detection model weights outside LiveKit Agents. Local turn-taking in `srb-voice` uses `MIT` Silero VAD paired with configurable pause debounce, push-to-talk, and open-licensed local heuristics.
-* **Isolated boundary:** Remote session commands cross explicit `MCP`, `ACP`, HTTP, or `srb-collab` interfaces gated by `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Zero restricted weight extraction:** Sharbh never downloads, embeds, or executes LiveKit's restricted turn-detection model weights outside LiveKit Agents. Local turn-taking in `srx-voice` uses `MIT` Silero VAD paired with configurable pause debounce, push-to-talk, and open-licensed local heuristics.
+* **Isolated boundary:** Remote session commands cross explicit `MCP`, `ACP`, HTTP, or `srx-collab` interfaces gated by `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Requiring a Go WebRTC SFU and Python/Node orchestration service for solo local microphone dictation.

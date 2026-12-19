@@ -37,14 +37,14 @@ Repomix packs an entire software repository into one structured XML, Markdown, o
 
 ### How Sharbh Outperforms or Uses It
 
-* **Incremental `srb-index`:** Sharbh maintains live Tree-sitter ASTs, `SCIP` symbol graphs, and SQLite FTS5 indexes in Rust. Agents pull only changed or relevant skeletons instead of whole-repo dumps.
-* **Exact `models.dev`-backed budgets:** Token accounting runs inside `srb-agent` against the active model's real window and cost tiers.
+* **Incremental `srx-index`:** Sharbh maintains live Tree-sitter ASTs, `SCIP` symbol graphs, and SQLite FTS5 indexes in Rust. Agents pull only changed or relevant skeletons instead of whole-repo dumps.
+* **Exact `models.dev`-backed budgets:** Token accounting runs inside `srx-agent` against the active model's real window and cost tiers.
 * **Optional export command:** Sharbh offers a pure-Rust repo-bundle exporter with built-in secret scrubbing and `CAS` storage.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Static full-repo dumps that invalidate prompt KV caches on every edit.
-* Duplicate Node.js CLI runtimes parsing files outside `srb-index`.
+* Duplicate Node.js CLI runtimes parsing files outside `srx-index`.
 * Reliance on post-hoc regex scans instead of zero-secret child environments.
 
 ---

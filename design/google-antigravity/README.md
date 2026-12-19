@@ -27,7 +27,7 @@ Internal implementation details of Google's closed-source Shared Agent Harness a
 * **Proprietary Google/Gemini coupling:** Closed-source binary, cloud sync, and Gemini-tuned harness tie core functionality to Google infrastructure and Terms of Service.
 * **Electron fork overhead:** Ships Chromium/Node.js alongside an actuated browser instance, amplifying memory footprint on 16 GB developer laptops.
 * **Uncredited fork scrutiny:** Initial launch drew community scrutiny over `Code - OSS` attribution handling.
-* **Opaque sandboxing and verification:** Does not expose auditable `Cedar` policy graphs, blind holdout isolation (`srb-oracle`), or open `MIT OR Apache-2.0` kernel internals.
+* **Opaque sandboxing and verification:** Does not expose auditable `Cedar` policy graphs, blind holdout isolation (`srx-oracle`), or open `MIT OR Apache-2.0` kernel internals.
 
 ---
 
@@ -39,9 +39,9 @@ Internal implementation details of Google's closed-source Shared Agent Harness a
 * Closing the loop with live browser actuation (dev server + DOM/console/screenshot checks) and scheduled tasks catches UI regressions early.
 
 ### How Sharbh Outperforms or Uses It
-* **Native progressive-disclosure surfaces (`srb-ui`):** Sharbh delivers three core views (*Code/Diff*, *Terminal/Agents*, *Review/Factory*) inside a single GPU-accelerated Rust client (`gpui`/`rune`/`iced`/`floem`) plus Ratatui TUI baseline, keeping `srbd` `<50 MB` idle RSS and avoiding two stacked Chromium engines for routine editing.
-* **Open browser QA via MCP + isolated `srb-oracle`:** Instead of proprietary browser actuation wired into a closed harness, Sharbh integrates Playwright/CDP/browse through standard `MCP` boundaries (`rmcp` + `agentgateway`), gated by `Cedar` policies and Resource Lease Broker caps, while isolating blind holdout tests inside `srb-oracle` with `VerificationEnvelope` summaries.
-* **First-party DAG, `AGENTS.md`, `SKILL.md`, and scheduler:** `srb-kernel` manages parallel subagents as durable Task DAG IR waves in CoW worktrees with 5 SQLite circuit breakers, native `AGENTS.md` + CAS-pinned `SKILL.md` loading, and cron/event triggers—all offline-capable with zero cloud vendor lock-in.
+* **Native progressive-disclosure surfaces (`srx-ui`):** Sharbh delivers three core views (*Code/Diff*, *Terminal/Agents*, *Review/Factory*) inside a single GPU-accelerated Rust client (`gpui`/`rune`/`iced`/`floem`) plus Ratatui TUI baseline, keeping `srxd` `<50 MB` idle RSS and avoiding two stacked Chromium engines for routine editing.
+* **Open browser QA via MCP + isolated `srx-oracle`:** Instead of proprietary browser actuation wired into a closed harness, Sharbh integrates Playwright/CDP/browse through standard `MCP` boundaries (`rmcp` + `agentgateway`), gated by `Cedar` policies and Resource Lease Broker caps, while isolating blind holdout tests inside `srx-oracle` with `VerificationEnvelope` summaries.
+* **First-party DAG, `AGENTS.md`, `SKILL.md`, and scheduler:** `srx-kernel` manages parallel subagents as durable Task DAG IR waves in CoW worktrees with 5 SQLite circuit breakers, native `AGENTS.md` + CAS-pinned `SKILL.md` loading, and cron/event triggers—all offline-capable with zero cloud vendor lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary Google cloud/model lock-in or closed Shared Agent Harness binaries.

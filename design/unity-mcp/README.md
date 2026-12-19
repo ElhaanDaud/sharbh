@@ -35,9 +35,9 @@ Unity's agentic surface spans a proprietary official CLI bridge and two widely u
 * Works on both macOS and Linux Unity Editor installations, with permissive `MIT` (`CoplayDev`) and `Apache-2.0` (`IvanMurzak`) community bridges available alongside the official CLI.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh connects over standard MCP to whichever bridge the project uses (`unity mcp` CLI, `CoplayDev/unity-mcp`, or `IvanMurzak/Unity-MCP`) without bundling Python, ASP.NET Core, or proprietary Unity binaries in `srbd`.
+* **Optional out-of-process `Interop` only:** Sharbh connects over standard MCP to whichever bridge the project uses (`unity mcp` CLI, `CoplayDev/unity-mcp`, or `IvanMurzak/Unity-MCP`) without bundling Python, ASP.NET Core, or proprietary Unity binaries in `srxd`.
 * **Policy-gated scene mutations:** Scene/asset modifications and PlayMode test invocations traverse `Cedar` authorization and `AgentPolicyGate`, keeping loopback WebSocket/SignalR ports (`:8080`, `/hub/plugin`) scoped away from untrusted workers.
-* **Git-safe workflow coordination:** Pairs live Editor mutations with `srb-vcs` diff inspection so generated `.meta` files, prefab YAML edits, and test logs land inside Sharbh's `VerificationEnvelope` before merge.
+* **Git-safe workflow coordination:** Pairs live Editor mutations with `srx-vcs` diff inspection so generated `.meta` files, prefab YAML edits, and test logs land inside Sharbh's `VerificationEnvelope` before merge.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Embedding Python or .NET/SignalR bridge stacks inside Sharbh's core `MIT OR Apache-2.0` binary.

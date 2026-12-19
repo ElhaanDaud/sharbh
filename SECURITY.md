@@ -32,10 +32,10 @@ Include these details in your report:
 
 Reports on these boundaries receive top priority:
 
-* `srbd` Unix-socket peer credentials and inherited capability tokens.
-* `srb-sandbox` `Cedar` policy evaluation, deny-wins `OPA` logic, local-CA proxy, and SSRF guards.
-* `srb-oracle` separate mount-namespace isolation and `srb-oracle.db` budget rules.
-* `WASI 0.3` and `psychoscript` sandbox escapes inside `srb-wasm`.
+* `srxd` Unix-socket peer credentials and inherited capability tokens.
+* `srx-sandbox` `Cedar` policy evaluation, deny-wins `OPA` logic, local-CA proxy, and SSRF guards.
+* `srx-oracle` separate mount-namespace isolation and `srx-oracle.db` budget rules.
+* `WASI 0.3` and `psychoscript` sandbox escapes inside `srx-wasm`.
 * `BEP 27` `private=1` swarm isolation and `Egress Tier` leak paths in `BlobSwarm`.
 * Supply-chain or license violations against the Cargo allowlist in [AGENTS.md](./AGENTS.md).
 * Plaintext credential leaks in SQLite tables, logs, or child process environments.

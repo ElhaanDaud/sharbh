@@ -29,7 +29,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Excluded from Sharbh's workspace, runtime, and interop defaults.
-* Sharbh builds lean, deterministic coding workflows natively in `MIT OR Apache-2.0` Rust (`srb-kernel` + `srb-agent` + `rmcp`).
+* Sharbh builds lean, deterministic coding workflows natively in `MIT OR Apache-2.0` Rust (`srx-kernel` + `srx-agent` + `rmcp`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds .NET/Python/Node.js enterprise agent frameworks or `ee/` open-core boundaries into Sharbh.

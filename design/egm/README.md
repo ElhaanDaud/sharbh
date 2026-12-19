@@ -44,16 +44,16 @@ The Elephant-Goldfish Model (EGM) counters **conversational blind spots and conf
 * `egm-drift-report` produces concise divergence-only output rather than verbose summaries of matching code.
 
 ### How Sharbh Outperforms or Uses It
-* **Native `Foundation` inside `srb-verify` + `srb-agent`:**
-  * **Mechanically enforced fresh-context Goldfish invariant:** Instead of trusting prompt discipline, `srb-kernel` spawns every Goldfish review worker with an empty conversation transcript, read-only worktree mount, and zero access to the Elephant session's memory or SQLite recall tables.
-  * **Symbol-grounded `egm-drift-report`:** Pairs `srb-index` (Tree-sitter + SCIP/LSP struct/fn/endpoint extraction) with `egm-drift-report` lenses so missing fields, renamed APIs, and dropped routes are located deterministically before the LLM explains discrepancies.
-  * **Built-in multi-lens spec & PR review:** Feeds both human design specs and automated `srb-verify` code reviews, recording resolved findings and dispositions inside `srb-audit.db` keyed by `(ChangeId, spec_hash)`.
-  * **Cost-controlled local execution:** Because Goldfish passes consume only minimal spec + symbol-subgraph slices, they run efficiently on smaller local models via `srb-llm` / `llama-server`.
+* **Native `Foundation` inside `srx-verify` + `srx-agent`:**
+  * **Mechanically enforced fresh-context Goldfish invariant:** Instead of trusting prompt discipline, `srx-kernel` spawns every Goldfish review worker with an empty conversation transcript, read-only worktree mount, and zero access to the Elephant session's memory or SQLite recall tables.
+  * **Symbol-grounded `egm-drift-report`:** Pairs `srx-index` (Tree-sitter + SCIP/LSP struct/fn/endpoint extraction) with `egm-drift-report` lenses so missing fields, renamed APIs, and dropped routes are located deterministically before the LLM explains discrepancies.
+  * **Built-in multi-lens spec & PR review:** Feeds both human design specs and automated `srx-verify` code reviews, recording resolved findings and dispositions inside `srx-audit.db` keyed by `(ChangeId, spec_hash)`.
+  * **Cost-controlled local execution:** Because Goldfish passes consume only minimal spec + symbol-subgraph slices, they run efficiently on smaller local models via `srx-llm` / `llama-server`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never runs "self-review" inside the same context window that authored the spec or patch.
 * Never allows a Goldfish reviewer write access to target files or mutable `DEFERRED.md`/audit ledgers.
-* Never dumps entire monorepos into a drift pass when `srb-index` can isolate exact mapped files.
+* Never dumps entire monorepos into a drift pass when `srx-index` can isolate exact mapped files.
 
 ---
 

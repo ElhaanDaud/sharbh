@@ -35,7 +35,7 @@ Meta Infer is a compositional static analyzer built around separation logic and 
 * Incremental procedure-summary architecture handles large real-world repositories without whole-program SMT blowup.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Wired strictly as an optional external CLI inside `srb-verify` for **companion C/C++/Java/Objective-C** repositories (or C/C++ FFI subdirectories)—never invoked as Sharbh's primary Rust checker.
+* **Optional out-of-process `Interop` only:** Wired strictly as an optional external CLI inside `srx-verify` for **companion C/C++/Java/Objective-C** repositories (or C/C++ FFI subdirectories)—never invoked as Sharbh's primary Rust checker.
 * **Zero OCaml bundling:** Consumes user-installed prebuilt `infer` binaries or Homebrew packages externally without pulling OCaml/OPAM into Sharbh builds.
 * **Native Rust verification first:** For Rust crates, Sharbh relies on `rustc`/`clippy`, `Miri`, `proptest`, `cargo-fuzz`, `bolero`/`turmoil`, and optional `Verus` rather than Infer's experimental Charon frontend.
 

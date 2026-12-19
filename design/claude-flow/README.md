@@ -16,7 +16,7 @@ Claude Flow (`ruflo`) layers multi-agent swarm topologies, vector memory, and MC
 
 ## Architectural Trade-offs & Limitations
 
-* **Duplicate orchestration meta-layer:** Sits as a heavy Node.js abstraction over capabilities (`worktrees`, `memory`, `MCP`, `Task DAG`) that Sharbh implements deterministically inside `srb-kernel` and `srb-agent`.
+* **Duplicate orchestration meta-layer:** Sits as a heavy Node.js abstraction over capabilities (`worktrees`, `memory`, `MCP`, `Task DAG`) that Sharbh implements deterministically inside `srx-kernel` and `srx-agent`.
 * **High token burn & churn:** Complex swarm topologies amplify prompt tokens, latency, and debugging complexity; frequent rebranding (`claude-flow` -> `ruflo`) adds stability risk.
 
 ---
@@ -28,7 +28,7 @@ Claude Flow (`ruflo`) layers multi-agent swarm topologies, vector memory, and MC
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Rejected to avoid redundant orchestration layers and token waste.
-* Sharbh uses lean, deterministic wave DAGs (`GSD`-style fresh micro-workers), CoW worktree isolation, and transactional `srb-kernel.db` leasing with SQLite circuit breakers.
+* Sharbh uses lean, deterministic wave DAGs (`GSD`-style fresh micro-workers), CoW worktree isolation, and transactional `srx-kernel.db` leasing with SQLite circuit breakers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never wraps a Rust ADE in a Node.js swarm meta-orchestrator or runs unconstrained peer-to-peer chat swarms that burn tokens without verifiable progress.

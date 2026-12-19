@@ -32,7 +32,7 @@ Codex Cloud separates a trusted OpenAI control plane from untrusted cloud comput
 
 ### How Sharbh Outperforms or Uses It
 * **Optional remote PR bridge (`Interop`):** Sharbh treats Codex Cloud strictly as an optional async PR target for BYO-subscription users—never as the local execution engine.
-* **Local-first default-off egress:** Sharbh enforces `Airgap-Local` as the explicit default egress tier across `srb-sandbox` with host credential-injecting proxies and `TrustRank × ActionRisk` taint checks preventing untrusted file reads from escalating to outbound network calls without human approval.
+* **Local-first default-off egress:** Sharbh enforces `Airgap-Local` as the explicit default egress tier across `srx-sandbox` with host credential-injecting proxies and `TrustRank × ActionRisk` taint checks preventing untrusted file reads from escalating to outbound network calls without human approval.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary cloud-only control planes tied to one model vendor.

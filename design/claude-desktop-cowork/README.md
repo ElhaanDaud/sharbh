@@ -32,10 +32,10 @@
 * Unified workspace combining conversational steering, scheduled task execution, and structured artifact review panes.
 
 ### How Sharbh Outperforms or Uses It
-* **Local-first pure-Rust desktop shell & artifact panes:** Clean-room delivers desktop agent UX, artifact review, and scheduled tasks natively inside `srb-ui` + `srbd` (`<50 MB` idle RSS) and `srb-kernel` cron/trigger nodes in the Task DAG IR — cutting baseline RAM well below Electron + an always-on 4–8 GB Linux VM.
-* **Local-first mobile pairing replacing retired Dispatch:** Uses open **`iroh`** QUIC P2P + MLS RFC 9420 encrypted group key rotation and blind store-and-forward mailboxes inside `srb-collab` so phone/tablet monitoring and approvals work without forcing sessions onto a vendor cloud.
+* **Local-first pure-Rust desktop shell & artifact panes:** Clean-room delivers desktop agent UX, artifact review, and scheduled tasks natively inside `srx-ui` + `srxd` (`<50 MB` idle RSS) and `srx-kernel` cron/trigger nodes in the Task DAG IR — cutting baseline RAM well below Electron + an always-on 4–8 GB Linux VM.
+* **Local-first mobile pairing replacing retired Dispatch:** Uses open **`iroh`** QUIC P2P + MLS RFC 9420 encrypted group key rotation and blind store-and-forward mailboxes inside `srx-collab` so phone/tablet monitoring and approvals work without forcing sessions onto a vendor cloud.
 * **Explicit Tier 1/2/3 `SandboxProvider` + Resource Lease Broker:** Applies Tier 2 OS confinement (`Landlock` + `seccompiler` / Seatbelt) by default for low overhead and spins up optional Tier 1 microVMs (`Firecracker` / `apple/containerization`) on demand with explicit RAM/VRAM budgeting and host credential-injecting egress proxies.
-* **Model-neutral + `TrustRank × ActionRisk` injection defense:** Supports local weights (`srb-llm`), any BYOK API, and optional `claude-agent-acp` interop while defending against prompt injection deterministically via `min(source_ranks)` memory non-amplification and signed declassification receipts.
+* **Model-neutral + `TrustRank × ActionRisk` injection defense:** Supports local weights (`srx-llm`), any BYOK API, and optional `claude-agent-acp` interop while defending against prompt injection deterministically via `min(source_ranks)` memory non-amplification and signed declassification receipts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Mandatory 4–8 GB always-on guest VM plus Electron Chromium overhead on a 16 GB developer machine.

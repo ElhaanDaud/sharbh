@@ -37,10 +37,10 @@
 * Practical runtime safety primitives: resumable `task` subagents, compaction with **doom-loop detection**, worktree isolation, and `forge_snaps` rewind undo.
 
 ### How Sharbh Outperforms or Uses It
-* **Disposable worker architecture enforcing hard crate boundaries:** Extends ForgeCode's layering into multi-process isolation — `<50 MB` idle `srbd`, crash-isolated `srb-pty`, and 8 lazy disposable workers governed by `cargo tree` boundary checks and a host-wide Resource Lease Broker.
-* **Kernel confinement + `Cedar` policies replacing app-level `Policy` enums:** Upgrades `--sandbox <NAME>` and `Allow`/`Deny`/`Confirm` enums to Z3-analyzable **`Cedar`** policies (`forbid`-overrides-`permit`) paired with OS-level `srb-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) and host credential-injecting egress proxies.
-* **Two-phase `HolisticCheckpoint` replacing `forge_snaps`:** Upgrades file-only `fs_undo` to a two-phase WAL manifest binding `{checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch_ref, phase}` while guaranteeing append-only ledgers (`srb-audit.db`, 5 circuit breakers, `srb-oracle` probe counts, `sigstore` attestations) never rewind.
-* **Persistent doom-loop circuit breakers & native ACP:** Moves doom-loop detection into `srbd`'s non-rewindable SQLite circuit breakers so retries cannot bypass caps via rollback, and implements native ACP/MCP support across Sharbh's extension planes.
+* **Disposable worker architecture enforcing hard crate boundaries:** Extends ForgeCode's layering into multi-process isolation — `<50 MB` idle `srxd`, crash-isolated `srx-pty`, and 8 lazy disposable workers governed by `cargo tree` boundary checks and a host-wide Resource Lease Broker.
+* **Kernel confinement + `Cedar` policies replacing app-level `Policy` enums:** Upgrades `--sandbox <NAME>` and `Allow`/`Deny`/`Confirm` enums to Z3-analyzable **`Cedar`** policies (`forbid`-overrides-`permit`) paired with OS-level `srx-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) and host credential-injecting egress proxies.
+* **Two-phase `HolisticCheckpoint` replacing `forge_snaps`:** Upgrades file-only `fs_undo` to a two-phase WAL manifest binding `{checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch_ref, phase}` while guaranteeing append-only ledgers (`srx-audit.db`, 5 circuit breakers, `srx-oracle` probe counts, `sigstore` attestations) never rewind.
+* **Persistent doom-loop circuit breakers & native ACP:** Moves doom-loop detection into `srxd`'s non-rewindable SQLite circuit breakers so retries cannot bypass caps via rollback, and implements native ACP/MCP support across Sharbh's extension planes.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Relying on Git worktrees and application-layer `Allow`/`Deny`/`Confirm` enums as a substitute for OS kernel sandboxing.

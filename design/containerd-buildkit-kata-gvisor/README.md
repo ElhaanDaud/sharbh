@@ -36,10 +36,10 @@ These four `Apache-2.0` / CNCF projects form the standard OCI execution, build-c
 
 ### How Sharbh Outperforms or Uses It
 * **Pluggable `SandboxProvider` backends:** Maps `Kata` and `gVisor` to Tier 1 / hardened Tier 2 `SandboxProvider` descriptors carrying explicit `{target_os_arch, supports_suspend_resume, egress_enforcement, fs_mode, max_latency_class}` metadata — letting Sharbh choose OS-native Landlock/seccomp locally on Linux or burst into `Kata`/`gVisor` when running untrusted code at cluster scale.
-* **Zero host-daemon prerequisite for solo editing:** Local developer workflows run natively with `srb-sandbox-sys` (Landlock/seccomp on Linux, Seatbelt fallback on native macOS) without requiring `containerd` or `BuildKit` on every task.
+* **Zero host-daemon prerequisite for solo editing:** Local developer workflows run natively with `srx-sandbox-sys` (Landlock/seccomp on Linux, Seatbelt fallback on native macOS) without requiring `containerd` or `BuildKit` on every task.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No silent fallback from microVM to unconfined container:** Fail-closed `SandboxProvider` selection reports capability downgrades explicitly via `srb doctor`.
+* **No silent fallback from microVM to unconfined container:** Fail-closed `SandboxProvider` selection reports capability downgrades explicitly via `srx doctor`.
 * **No shared-kernel complacency for untrusted execution:** Isolates hostile or untrusted targets inside `Kata` / `gVisor` / microVM tiers with OS netns egress locks rather than plain Docker flags.
 
 ---

@@ -42,7 +42,7 @@ NVIDIA Parakeet TDT `0.6B` (v2 English / v3 multilingual variants) pairs a FastC
 * Clean Rust execution options via `parakeet-rs` (**MIT OR Apache-2.0**) or `sherpa-onnx` (**Apache-2.0**).
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Default downloadable local ASR model inside `srb-voice`, gated behind the Resource Lease Broker so its ~1.5–2.0 GB INT8 footprint is loaded on demand and evicted on idle TTL when GPU/RAM is needed by local coding LLMs.
+* **Reused directly as a `Foundation`:** Default downloadable local ASR model inside `srx-voice`, gated behind the Resource Lease Broker so its ~1.5–2.0 GB INT8 footprint is loaded on demand and evicted on idle TTL when GPU/RAM is needed by local coding LLMs.
 * **VAD-coupled pseudo-streaming:** Silero VAD gates silence before chunks reach Parakeet TDT, turning short utterances into responsive preview transcripts while avoiding wasted CPU cycles during idle mic monitoring.
 * **Explicit `CC-BY-4.0` separation:** Weights are fetched into the user's model cache with SHA-256 verification and bundled NVIDIA `CC-BY-4.0` attribution metadata outside Sharbh's `MIT OR Apache-2.0` source license and release binary.
 * **Consistent `RT`/`RTF` telemetry:** Sharbh's internal voice profiler records both `RT` and `RTF` explicitly in benchmark outputs so model-routing decisions never invert throughput ratios across Whisper, Parakeet, and Zipformer backends.

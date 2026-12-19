@@ -33,7 +33,7 @@ Dependabot automates outdated and vulnerable dependency updates across 30+ packa
 * Predictable automated security patching for teams already operating on GitHub.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh never embeds Ruby or `dependabot-core` containers into `srbd`. Teams can consume Dependabot PRs via `srb-vcs` or invoke containerized `dependabot-core` CLI jobs optionally inside isolated CI/worker lanes.
+* **Optional out-of-process `Interop` only:** Sharbh never embeds Ruby or `dependabot-core` containers into `srxd`. Teams can consume Dependabot PRs via `srx-vcs` or invoke containerized `dependabot-core` CLI jobs optionally inside isolated CI/worker lanes.
 * **Local Rust vulnerability checks first:** For Rust workspaces, Sharbh's local verification lanes can run native Rust advisory/license audits (such as `cargo-deny` / `cargo-audit` patterns) locally offline without spinning up Ruby containers or pushing PRs to GitHub.
 * **Policy-gated upgrades:** Dependency bump branches pass through Sharbh's local Refinery (`sccache` + `cargo-nextest` + `cargo test --doc` + `VerificationEnvelope`) before merge, catching breaking transitive updates locally.
 

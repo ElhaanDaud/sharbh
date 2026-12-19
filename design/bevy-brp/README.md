@@ -36,14 +36,14 @@ Bevy Remote Protocol (BRP) exposes a live Entity-Component-System (ECS) runtime 
 * Fits local-first offline game, simulation, and GPU-UI development cycles without cloud accounts or proprietary editors.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` target:** Sharbh keeps `bevy_brp_mcp` and the target Bevy game strictly out-of-process as an external HTTP/JSON-RPC/MCP target — never embedding Bevy or `bevy_remote` into `srbd`.
+* **Optional out-of-process `Interop` target:** Sharbh keeps `bevy_brp_mcp` and the target Bevy game strictly out-of-process as an external HTTP/JSON-RPC/MCP target — never embedding Bevy or `bevy_remote` into `srxd`.
 * **Policy-gated mutation boundary:** Every BRP/MCP call traverses Sharbh's explicit MCP boundary under `Cedar` policies and `AgentPolicyGate`, letting developers allow read-only ECS inspection while gating component mutations, app launches, or synthetic input injection.
 * **Release-safety hygiene:** Sharbh's `VerificationEnvelope` can remind or assert that BRP/HTTP plugins remain restricted to dev/debug profiles and bound strictly to loopback rather than `0.0.0.0`.
 * **Structured verification artifacts:** Screenshots and ECS assertion outputs captured over BRP flow directly into Sharbh's unified visual review and test-evidence panes alongside `cargo-nextest` results.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Unauthenticated localhost mutation ports exposed outside explicit authorization policies.
-* Compiling game-engine runtime dependencies directly into Sharbh's `<50 MB` idle `srbd` or core crates.
+* Compiling game-engine runtime dependencies directly into Sharbh's `<50 MB` idle `srxd` or core crates.
 * Assuming secondary community helper crates share `MIT OR Apache-2.0` terms without verifying each SPDX license file.
 * Sharbh keeps solo non-Bevy workflows completely unaffected when no Bevy project or BRP server is present.
 

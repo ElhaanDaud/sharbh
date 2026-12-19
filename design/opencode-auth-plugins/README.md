@@ -47,7 +47,7 @@ Local inspection of the checked-out `opencode/` repository confirms three struct
 * **OS-keyring vault in host egress proxy:** Sharbh seals API keys and OAuth tokens in the OS keyring. Zero bearer tokens sit in plaintext SQLite or child environments.
 * **Cache-affinity sticky pinning:** Sharbh defaults to `sticky-cache` pinning per session/prefix hash. It switches accounts only on proactive header exhaustion, `429`, `529`, or auth failure.
 * **Single-flight OAuth refresh:** One Rust mutex-guarded refresher rotates PKCE/DPoP tokens atomically so parallel DAG workers never revoke each other.
-* **Integrated `OmO`-style fallback + local spillback:** `srb-llm` pairs ordered intent ladders (`Quick`, `Standard`, `Deep`, `Verify`, `Local-Private`) with local LLM fallback and 5 SQLite circuit breakers.
+* **Integrated `OmO`-style fallback + local spillback:** `srx-llm` pairs ordered intent ladders (`Quick`, `Standard`, `Deep`, `Verify`, `Local-Private`) with local LLM fallback and 5 SQLite circuit breakers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

@@ -38,7 +38,7 @@ Project lineage and licensing changed decisively in late 2025:
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo dependency graph, prebuilt archives, and default installer due to `GPL-3.0-or-later` (`piper1-gpl`) and `GPL-3.0` (`espeak-ng`) copyleft obligations, plus the archival of `rhasspy/piper`.
-* **Clean-room permissive replacement:** Sharbh ships local neural TTS using **Apache-2.0** `Kokoro-82M` ONNX weights running inside `srb-voice` via `srb-onnx`, paired exclusively with a permissive dictionary/rule G2P (never linking `espeak-ng`).
+* **Clean-room permissive replacement:** Sharbh ships local neural TTS using **Apache-2.0** `Kokoro-82M` ONNX weights running inside `srx-voice` via `srx-onnx`, paired exclusively with a permissive dictionary/rule G2P (never linking `espeak-ng`).
 * **User-installed subprocess boundary only (if ever requested):** A user who independently installs `piper1-gpl` outside Sharbh can wire an external shell/stdio command in personal config, with zero Sharbh distribution or linking.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

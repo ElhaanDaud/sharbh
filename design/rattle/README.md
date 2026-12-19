@@ -36,14 +36,14 @@ Rattle is an experimental systems programming language released as a research pr
 ### How Sharbh Outperforms or Uses It
 * **External target language & Tier 0/2 verifier oracle (`Interop`):**
   * **Sharbh itself stays in stable Rust (MSRV `1.88.0`):** Never rewrites Sharbh's kernel, daemon, or UI in a preview-stage language.
-  * **Invoked out-of-process via CLI/LSP:** Inside workspaces targeting Rattle, `srb-verify` runs the user-installed Rattle/AnTT verifier in **Tier 0** (incremental `<100 ms` function checks) and **Tier 2** (full x86-64 proof certification inside `srb-sandbox`), caching results by `(ast_hash, spec_hash, solver_version, flags)` inside `srb-oracle.db`.
+  * **Invoked out-of-process via CLI/LSP:** Inside workspaces targeting Rattle, `srx-verify` runs the user-installed Rattle/AnTT verifier in **Tier 0** (incremental `<100 ms` function checks) and **Tier 2** (full x86-64 proof certification inside `srx-sandbox`), caching results by `(ast_hash, spec_hash, solver_version, flags)` inside `srx-oracle.db`.
   * **Mapped into `VerificationEnvelope`:** Reports verified/failed `requires`/`ensures` obligation IDs and counterexample classes back to the coding agent without leaking blind holdout specs.
   * **Zero bundling hazard:** Excluded from Sharbh's release archive pending maturity and folder-exception license audit.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bets core ADE runtime stability or macOS ARM64 portability on a December 2026 x86-64 research preview.
 * Never bundles AnTT/Rattle artifacts with un-audited folder-specific license exceptions into Sharbh's `MIT OR Apache-2.0` core.
-* Never treats an uncached slow proof run as blocking interactive editing (`srb-editor` stays `<16 ms`).
+* Never treats an uncached slow proof run as blocking interactive editing (`srx-editor` stays `<16 ms`).
 
 ---
 

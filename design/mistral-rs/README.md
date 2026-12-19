@@ -20,7 +20,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Heavy compile-time & binary footprint:** Pulling `mistral.rs` and GPU kernels inflates link times, binary sizes, and idle RSS well beyond Sharbh's `<50 MB` `srbd` target.
+* **Heavy compile-time & binary footprint:** Pulling `mistral.rs` and GPU kernels inflates link times, binary sizes, and idle RSS well beyond Sharbh's `<50 MB` `srxd` target.
 * **GPU-driver & toolchain coupling:** CUDA/Metal feature flags, shader compilation, and driver mismatches can crash the host process on unsupported GPUs.
 * **Day-zero architecture lag:** New open-weight model architectures frequently reach `llama.cpp` GGUF kernels before `mistral.rs` adds Rust implementations.
 * **External weight license tracking:** Code is **MIT**, but downloaded model weights carry heterogeneous licenses (`Apache-2.0`, `MIT`, `CC-BY-4.0`, or custom non-commercial terms) that must be tracked separately under Section 17.2.
@@ -34,15 +34,15 @@
 * Eliminates Python virtualenv friction for embedded offline model execution.
 
 ### How Sharbh Outperforms or Uses It
-* **Linked strictly inside disposable `srb-llm` (`Foundation`):**
-  * **Never linked into `srbd`:** Enforced by `cargo tree` CI gates so idle daemon RSS stays `<50 MB` and GPU/Metal faults never crash live PTYs in `srb-pty`.
+* **Linked strictly inside disposable `srx-llm` (`Foundation`):**
+  * **Never linked into `srxd`:** Enforced by `cargo tree` CI gates so idle daemon RSS stays `<50 MB` and GPU/Metal faults never crash live PTYs in `srx-pty`.
   * **Governed by the Resource Lease Broker:** Reserves unified memory / VRAM slots before model load and preempts `Batch` jobs behind `Interactive` and `Foreground` developer work.
   * **Paired with `llguidance` (~50 µs token masking):** Enforces dynamic JSON/schema grammar constraints during decoding so smaller local models emit valid tool calls reliably.
-  * **Unified fallback via `LlmTransport`:** When a model architecture is unsupported by `mistral.rs` (e.g., day-zero releases), `srb-llm` switches routes to auto-discovered `llama-server`, `mlx-lm`, or `vLLM` endpoints behind the same trait.
+  * **Unified fallback via `LlmTransport`:** When a model architecture is unsupported by `mistral.rs` (e.g., day-zero releases), `srx-llm` switches routes to auto-discovered `llama-server`, `mlx-lm`, or `vLLM` endpoints behind the same trait.
   * **Offline weight manifest:** Pre-downloaded weights are verified by SHA-256 hash and tracked in Section 17.2 external attribution manifests; zero surprise downloads when `Airgap-Local` egress is active.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never embeds inference weights, Metal/CUDA runtimes, or `mistral.rs` inside `srbd` or `srb-ui`.
+* Never embeds inference weights, Metal/CUDA runtimes, or `mistral.rs` inside `srxd` or `srx-ui`.
 * Never triggers implicit Hugging Face downloads without explicit user opt-in and egress permission.
 * Never bundles model weights inside Sharbh's `MIT OR Apache-2.0` release archives.
 

@@ -40,10 +40,10 @@ Data travels as typed frames (`AudioRawFrame`, `TextFrame`, `TranscriptionFrame`
 * Broad ecosystem of reference patterns for conversational turn-taking and interruption recovery.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Sharbh implements a clean-room typed frame pipeline and out-of-band barge-in cancellation natively inside `srb-voice` using `tokio` biased `select!`, priority control channels, and `CancellationToken`—with zero Python runtime or WebRTC SFU requirement for local audio.
-* **Sub-millisecond control propagation:** System interruption frames triggered by Silero VAD (`RTF < 0.01`) cancel active `Kokoro-82M` synthesis tasks, flush OS audio ring buffers, and drop stale `srb-llm` token streams over local typed channels rather than Python coroutine graphs.
+* **First-party pure-Rust replacement:** Sharbh implements a clean-room typed frame pipeline and out-of-band barge-in cancellation natively inside `srx-voice` using `tokio` biased `select!`, priority control channels, and `CancellationToken`—with zero Python runtime or WebRTC SFU requirement for local audio.
+* **Sub-millisecond control propagation:** System interruption frames triggered by Silero VAD (`RTF < 0.01`) cancel active `Kokoro-82M` synthesis tasks, flush OS audio ring buffers, and drop stale `srx-llm` token streams over local typed channels rather than Python coroutine graphs.
 * **Voice-control policy gates:** Unlike generic conversational pipelines, Sharbh tags frames with voice control classes (`Dictation`, `Navigation`, `SafeCommand`, `DestructiveAction`) enforced by `Cedar` policies and explicit visual/key confirmation before interrupting or mutating running builds and worktrees.
-* **Unified daemon integration:** Operates as one disposable worker under `srbd`'s supervision and Resource Lease Broker instead of a separate Python service.
+* **Unified daemon integration:** Operates as one disposable worker under `srxd`'s supervision and Resource Lease Broker instead of a separate Python service.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Shipping a Python interpreter, virtualenv, or cloud-oriented WebRTC transport layer just to run local desktop voice pipelines.

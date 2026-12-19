@@ -14,17 +14,17 @@ Cedar (`cedar-policy`) is a CNCF Sandbox (accepted October 2025) open-source aut
 
 * **Default-deny & `forbid`-overrides-`permit`:** Evaluation starts from deny, requires an explicit matching `permit` rule, and guarantees any matching `forbid` rule overrides all permits unconditionally — removing ordering bugs common in ad-hoc approval enums or imperative `if/else` chains.
 * **Schema-typed & Z3-verifiable:** Policies validate statically against entity/action schemas and compile into an analyzable slice suitable for **SMT / Z3 formal verification** (checking privilege-escalation reachability, dead rules, or invariant violations before deployment).
-* **Zero-network in-process evaluation:** Links directly as a Rust crate inside `srbd`, evaluating principal/action/resource/context tuples in microseconds with zero sidecar daemon, HTTP hop, or GC pause.
+* **Zero-network in-process evaluation:** Links directly as a Rust crate inside `srxd`, evaluating principal/action/resource/context tuples in microseconds with zero sidecar daemon, HTTP hop, or GC pause.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Pure **Rust** evaluator linked directly into **`srbd`** (part of the Immutable Trusted Kernel, `<50 MB` idle RSS).
-* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox, Oct 2025). Pin version in `Cargo.lock`; Z3 formal analysis runs offline/dev-time via `srb-verify` rather than on the hot runtime path.
+* **Stack & runtime profile:** Pure **Rust** evaluator linked directly into **`srxd`** (part of the Immutable Trusted Kernel, `<50 MB` idle RSS).
+* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox, Oct 2025). Pin version in `Cargo.lock`; Z3 formal analysis runs offline/dev-time via `srx-verify` rather than on the hot runtime path.
 * **Policy-authoring boundary:** Mistaken policies outside the Z3-checked slice remain a residual risk; teams using enterprise Rego/OPA rules need monotonic deny-wins composition rather than translating complex Rego idioms blindly into Cedar.
 * **No arbitrary external I/O during eval:** By design, Cedar forbids network calls inside policy evaluation — callers must pass verified context facts (e.g., `egress_tier`, `trust_rank`, `action_risk`, `voice_confirmed`) cleanly into each request.
-* **Verdict rationale:** Linked in `srbd` (zero network/daemon overhead) for unified local and cluster policy evaluation.
+* **Verdict rationale:** Linked in `srxd` (zero network/daemon overhead) for unified local and cluster policy evaluation.
 
 ---
 
@@ -35,7 +35,7 @@ Cedar (`cedar-policy`) is a CNCF Sandbox (accepted October 2025) open-source aut
 * Enables static schema checking and Z3-backed security proofs over authorization rules across both solo laptops and cluster deployments.
 
 ### How Sharbh Outperforms or Uses It
-* **Single in-process policy kernel in `srbd`:** Evaluates every sensitive boundary uniformly — `MCP` tool calls (`AgentPolicyGate`), `ACP` permission requests, `Ade::Peer` remote collaboration capabilities, `srb-voice` destructive-command confirmation gates, `srb-cluster` delegations, and OS egress tier promotions.
+* **Single in-process policy kernel in `srxd`:** Evaluates every sensitive boundary uniformly — `MCP` tool calls (`AgentPolicyGate`), `ACP` permission requests, `Ade::Peer` remote collaboration capabilities, `srx-voice` destructive-command confirmation gates, `srx-cluster` delegations, and OS egress tier promotions.
 * **Monotonic composition with optional enterprise `OPA`:** Composes via strict deny-wins (`cedar_allow AND !cedar_forbid AND opa_allow`), failing closed offline when signed OPA bundles are absent or stale — guaranteeing an external overlay can never weaken local Cedar `forbid` rules.
 * **Non-amplification context inputs:** Pairs Cedar evaluation with `TrustRank × ActionRisk` taint tracking and signed scoped declassification receipts so prompt-injected agent memory cannot satisfy high-risk `permit` conditions.
 

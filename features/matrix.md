@@ -16,176 +16,176 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Persistent workspace-group PTY mux | `Native` | `None` | `None` | `Partial` (`opencode-pty`) | `Native` (`orca-terminal-host`) | `None` | `Partial` (session restore) | `srb-pty` ([spec](./terminal.md)) |
-| Survives daemon restart (`N-1` skew) | `Native` | `None` | `None` | `Partial` | `Native` | `None` | `Partial` | `srb-pty` ([spec](./terminal.md)) |
-| Live binary swap (`prepareHandover`) | `Native` | `None` | `None` | `None` | `Native` (4 MiB swap) | `None` | `None` | `srb-pty` ([spec](./terminal.md)) |
-| `OSC 133` / `7501` / `7577` agent blocks | `Native` | `Partial` | `None` | `Partial` | `Native` (`OSC 7501`) | `Partial` | `Native` (proprietary blocks) | `srb-pty` ([spec](./terminal.md)) |
+| Persistent workspace-group PTY mux | `Native` | `None` | `None` | `Partial` (`opencode-pty`) | `Native` (`orca-terminal-host`) | `None` | `Partial` (session restore) | `srx-pty` ([spec](./terminal.md)) |
+| Survives daemon restart (`N-1` skew) | `Native` | `None` | `None` | `Partial` | `Native` | `None` | `Partial` | `srx-pty` ([spec](./terminal.md)) |
+| Live binary swap (`prepareHandover`) | `Native` | `None` | `None` | `None` | `Native` (4 MiB swap) | `None` | `None` | `srx-pty` ([spec](./terminal.md)) |
+| `OSC 133` / `7501` / `7577` agent blocks | `Native` | `Partial` | `None` | `Partial` | `Native` (`OSC 7501`) | `Partial` | `Native` (proprietary blocks) | `srx-pty` ([spec](./terminal.md)) |
 | Pure-Rust VT + opt `libghostty-vt` | `Native` | `Native` (`alacritty`) | `External` (`xterm.js`) | `External` (`xterm.js`/host) | `External` (split JS-VT) | `External` (host TTY) | `Native` / `External` | `VtBackend` (`ADR-0005`) |
-| Under `15 MB` base mux RSS | `Native` | `None` | `None` | `Partial` | `None` (Electron host) | `None` | `None` | `srb-pty` ([spec](./terminal.md)) |
+| Under `15 MB` base mux RSS | `Native` | `None` | `None` | `Partial` | `None` (Electron host) | `None` | `None` | `srx-pty` ([spec](./terminal.md)) |
 
 ### 1.2 Code Editor, AST, and Morphing UI
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Electron-free GPU desktop client | `Native` (`gpui`; macOS, Windows, Linux) | `Native` (`gpui`) | `None` (Electron) | `Partial` (`opencode-desktop`) | `None` (Electron) | `None` (CLI / app) | `Native` (Warp) / `None` (Wave) | `srb-ui` (`ADR-0001`) |
-| First-class SSH/CLI `Ratatui` TUI | `Native` (macOS, Windows, Linux) | `None` | `None` | `Native` (OpenTUI) | `None` | `Native` (TUI) | `None` | `srb-tui` ([spec](./editor.md)) |
-| Morphing workspace layouts | `Native` | `Partial` | `Partial` | `Partial` | `Partial` | `None` | `Partial` (widgets) | `srb-ui` ([spec](./editor.md)) |
-| Rope text buffer (`ropey` + typed offsets) | `Native` | `Native` (`SumTree`) | `External` (Monaco) | `Partial` | `External` (Monaco) | `None` | `Partial` | `srb-editor` (`ADR-0004`) |
-| Live `Tree-sitter` + `SCIP` + LRU `LSP` | `Native` | `Native` | `Native` (VS Code) | `None` (`v2.6.4` no LSP) | `External` | `External` (MCP/shell) | `None` | `srb-index` ([spec](./editor.md)) |
-| Throttled `AccessKit` (`10–15 Hz`) | `Native` | `Partial` | `Partial` (Electron) | `None` | `Partial` | `Partial` | `Partial` | `srb-ui` (`ADR-0001`) |
+| Electron-free GPU desktop client | `Native` (`gpui`; macOS, Windows, Linux) | `Native` (`gpui`) | `None` (Electron) | `Partial` (`opencode-desktop`) | `None` (Electron) | `None` (CLI / app) | `Native` (Warp) / `None` (Wave) | `srx-ui` (`ADR-0001`) |
+| First-class SSH/CLI `Ratatui` TUI | `Native` (macOS, Windows, Linux) | `None` | `None` | `Native` (OpenTUI) | `None` | `Native` (TUI) | `None` | `srx-tui` ([spec](./editor.md)) |
+| Morphing workspace layouts | `Native` | `Partial` | `Partial` | `Partial` | `Partial` | `None` | `Partial` (widgets) | `srx-ui` ([spec](./editor.md)) |
+| Rope text buffer (`ropey` + typed offsets) | `Native` | `Native` (`SumTree`) | `External` (Monaco) | `Partial` | `External` (Monaco) | `None` | `Partial` | `srx-editor` (`ADR-0004`) |
+| Live `Tree-sitter` + `SCIP` + LRU `LSP` | `Native` | `Native` | `Native` (VS Code) | `None` (`v2.6.4` no LSP) | `External` | `External` (MCP/shell) | `None` | `srx-index` ([spec](./editor.md)) |
+| Throttled `AccessKit` (`10–15 Hz`) | `Native` | `Partial` | `Partial` (Electron) | `None` | `Partial` | `Partial` | `Partial` | `srx-ui` (`ADR-0001`) |
 
 ### 1.3 Multi-Agent Orchestration and Task DAG
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Durable SQLite-WAL Task DAG IR | `Native` | `None` | `None` | `Partial` (SQLite inbox) | `Native` (Run/Task/Gate) | `Partial` | `Partial` | `srb-kernel` ([spec](./orchestration.md)) |
-| Single-active-lease claiming | `Native` | `None` | `None` | `None` | `Partial` | `None` | `None` | `srb-kernel` ([spec](./orchestration.md)) |
-| `ultrawork` / `mass ulw` fan-out | `Native` | `None` | `Partial` (bg agents) | `Native` (OmO `SUL-1.0`) | `Native` | `Partial` (subagents) | `Partial` | `srb-kernel` ([spec](./orchestration.md)) |
-| Live visual DAG (`Herdr`-style) | `Native` | `None` | `None` | `Native` (`Herdr DAG`) | `Partial` (sidecar list) | `None` | `None` | `srb-ui` ([spec](./orchestration.md)) |
-| Cold-context EGM adversarial review | `Native` (`Apache-2.0`) | `None` | `None` | `Partial` (`/hyperplan`) | `None` | `Plugin` | `None` | `srb-agent` ([spec](./orchestration.md)) |
-| Read-only advisory sidecar (`TrustRank`) | `Native` | `None` | `None` | `Native` (`Kibitzer`) | `Partial` (50 ms watcher) | `None` | `None` | `srb-agent` ([spec](./orchestration.md)) |
+| Durable SQLite-WAL Task DAG IR | `Native` | `None` | `None` | `Partial` (SQLite inbox) | `Native` (Run/Task/Gate) | `Partial` | `Partial` | `srx-kernel` ([spec](./orchestration.md)) |
+| Single-active-lease claiming | `Native` | `None` | `None` | `None` | `Partial` | `None` | `None` | `srx-kernel` ([spec](./orchestration.md)) |
+| `ultrawork` / `mass ulw` fan-out | `Native` | `None` | `Partial` (bg agents) | `Native` (OmO `SUL-1.0`) | `Native` | `Partial` (subagents) | `Partial` | `srx-kernel` ([spec](./orchestration.md)) |
+| Live visual DAG (`Herdr`-style) | `Native` | `None` | `None` | `Native` (`Herdr DAG`) | `Partial` (sidecar list) | `None` | `None` | `srx-ui` ([spec](./orchestration.md)) |
+| Cold-context EGM adversarial review | `Native` (`Apache-2.0`) | `None` | `None` | `Partial` (`/hyperplan`) | `None` | `Plugin` | `None` | `srx-agent` ([spec](./orchestration.md)) |
+| Read-only advisory sidecar (`TrustRank`) | `Native` | `None` | `None` | `Native` (`Kibitzer`) | `Partial` (50 ms watcher) | `None` | `None` | `srx-agent` ([spec](./orchestration.md)) |
 
 ### 1.4 Token Saving and Context Optimization
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Prefix KV-cache stabilization | `Native` | `Partial` | `Cloud` | `Partial` | `None` | `Partial` | `None` | `srb-agent` ([spec](./tokens.md)) |
-| Native PTY shell noise filter (`RTK`-class) | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`rtk`) | `None` | `srb-pty` ([spec](./tokens.md)) |
-| JSON array collapse (`SmartCrusher`-class) | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`headroom`) | `None` | `srb-agent` ([spec](./tokens.md)) |
-| Lossless `CAS` + `read_cas_span` recovery | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`headroom`/`caveman`) | `None` | `srb-agent` ([spec](./tokens.md)) |
-| SQLite FTS5/BM25 payload virtualization | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`context-mode`) | `None` | `srb-index` ([spec](./tokens.md)) |
-| Under `1k`-token prompt + `SKILL.md` stubs | `Native` | `None` | `Partial` | `Partial` | `Native` (hybrid stubs) | `Partial` (`19.5K+` tax) | `None` | `srb-agent` ([spec](./tokens.md)) |
-| Human-facing ASD-STE100 separation | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-verify` ([spec](./tokens.md)) |
+| Prefix KV-cache stabilization | `Native` | `Partial` | `Cloud` | `Partial` | `None` | `Partial` | `None` | `srx-agent` ([spec](./tokens.md)) |
+| Native PTY shell noise filter (`RTK`-class) | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`rtk`) | `None` | `srx-pty` ([spec](./tokens.md)) |
+| JSON array collapse (`SmartCrusher`-class) | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`headroom`) | `None` | `srx-agent` ([spec](./tokens.md)) |
+| Lossless `CAS` + `read_cas_span` recovery | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`headroom`/`caveman`) | `None` | `srx-agent` ([spec](./tokens.md)) |
+| SQLite FTS5/BM25 payload virtualization | `Native` | `None` | `Plugin` | `Plugin` | `None` | `Plugin` (`context-mode`) | `None` | `srx-index` ([spec](./tokens.md)) |
+| Under `1k`-token prompt + `SKILL.md` stubs | `Native` | `None` | `Partial` | `Partial` | `Native` (hybrid stubs) | `Partial` (`19.5K+` tax) | `None` | `srx-agent` ([spec](./tokens.md)) |
+| Human-facing ASD-STE100 separation | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([spec](./tokens.md)) |
 
 ### 1.5 Auth Rotation, Multi-Account, and Provider Routing
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| OS-keyring vault (zero plaintext SQLite) | `Native` | `Native` | `Native` | `None` (`sql.ts` plaintext) | `Partial` (`0600` files) | `Partial` | `Cloud` | `srb-sandbox` ([spec](./auth.md)) |
-| Multi-key and multi-org pooling | `Native` | `None` | `Cloud` | `Plugin` (`balancer`) | `None` | `None` | `Cloud` | `srb-llm` ([spec](./auth.md)) |
-| Cache-affinity `sticky-cache` pinning | `Native` | `None` | `Cloud` | `Partial` (`antigravity`) | `None` | `None` | `None` | `srb-llm` ([spec](./auth.md)) |
-| `429`/`529`/`5xx` cooldown quarantine | `Native` | `None` | `Cloud` | `Plugin` (`failover`) | `None` | `Partial` (same-model backoff) | `Cloud` | `srb-llm` ([spec](./auth.md)) |
-| Single-flight OAuth PKCE/DPoP refresh | `Native` | `Partial` | `Cloud` | `Partial` (race risk) | `None` | `Partial` | `Cloud` | `srb-sandbox` ([spec](./auth.md)) |
-| Intent fallback ladder + local spillback | `Native` | `None` | `Cloud` | `Native` (OmO chains) | `None` | `None` | `Cloud` | `srb-llm` ([spec](./auth.md)) |
+| OS-keyring vault (zero plaintext SQLite) | `Native` | `Native` | `Native` | `None` (`sql.ts` plaintext) | `Partial` (`0600` files) | `Partial` | `Cloud` | `srx-sandbox` ([spec](./auth.md)) |
+| Multi-key and multi-org pooling | `Native` | `None` | `Cloud` | `Plugin` (`balancer`) | `None` | `None` | `Cloud` | `srx-llm` ([spec](./auth.md)) |
+| Cache-affinity `sticky-cache` pinning | `Native` | `None` | `Cloud` | `Partial` (`antigravity`) | `None` | `None` | `None` | `srx-llm` ([spec](./auth.md)) |
+| `429`/`529`/`5xx` cooldown quarantine | `Native` | `None` | `Cloud` | `Plugin` (`failover`) | `None` | `Partial` (same-model backoff) | `Cloud` | `srx-llm` ([spec](./auth.md)) |
+| Single-flight OAuth PKCE/DPoP refresh | `Native` | `Partial` | `Cloud` | `Partial` (race risk) | `None` | `Partial` | `Cloud` | `srx-sandbox` ([spec](./auth.md)) |
+| Intent fallback ladder + local spillback | `Native` | `None` | `Cloud` | `Native` (OmO chains) | `None` | `None` | `Cloud` | `srx-llm` ([spec](./auth.md)) |
 
 ### 1.6 Security, Sandboxing, and Policy Gate
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Three orthogonal control axes | `Native` | `None` | `None` | `None` | `None` (Full Access default) | `Partial` | `None` | `srb-sandbox` ([spec](./security.md)) |
-| Z3-checked `Cedar` + deny-wins `OPA` | `Native` | `None` | `None` | `None` | `None` (fail-open hooks) | `None` | `None` | `srb-sandbox` ([spec](./security.md)) |
-| Local-CA credential-injecting proxy | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-sandbox` ([spec](./security.md)) |
-| SSRF CIDR block + DNS rebinding pin | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-sandbox` ([spec](./security.md)) |
-| Untrusted-read taint egress forbid | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-sandbox` ([spec](./security.md)) |
-| `WASI 0.3` + confined `psychoscript` PTC | `Native` | `Partial` (`WASM`) | `None` | `Partial` (`psychoscript`) | `None` | `None` | `None` | `srb-wasm` (`ADR-0007`) |
+| Three orthogonal control axes | `Native` | `None` | `None` | `None` | `None` (Full Access default) | `Partial` | `None` | `srx-sandbox` ([spec](./security.md)) |
+| Z3-checked `Cedar` + deny-wins `OPA` | `Native` | `None` | `None` | `None` | `None` (fail-open hooks) | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
+| Local-CA credential-injecting proxy | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
+| SSRF CIDR block + DNS rebinding pin | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
+| Untrusted-read taint egress forbid | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
+| `WASI 0.3` + confined `psychoscript` PTC | `Native` | `Partial` (`WASM`) | `None` | `Partial` (`psychoscript`) | `None` | `None` | `None` | `srx-wasm` (`ADR-0007`) |
 
 ### 1.7 Verification, Blind Holdouts, and Formal Proofs
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Separate-namespace `srb-oracle` holdout | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-oracle` ([spec](./verification.md)) |
-| `Bucket D` / `Bucket N` separation | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-oracle` ([spec](./verification.md)) |
-| Three risk-tiered verification lanes | `Native` | `None` | `None` | `Partial` | `None` | `None` | `None` | `srb-verify` ([spec](./verification.md)) |
-| Eight `VerificationEnvelope` statuses | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-verify` ([spec](./verification.md)) |
-| `Verus` / `Lean 4` / `Kani` / `Z3` bridge | `External` (`Interop`) | `None` | `None` | `None` | `None` | `External` | `None` | `srb-verify` ([spec](./verification.md)) |
-| Append-only hash-chained `srb-audit.db` | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srbd` ([spec](./verification.md)) |
+| Separate-namespace `srx-oracle` holdout | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-oracle` ([spec](./verification.md)) |
+| `Bucket D` / `Bucket N` separation | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-oracle` ([spec](./verification.md)) |
+| Three risk-tiered verification lanes | `Native` | `None` | `None` | `Partial` | `None` | `None` | `None` | `srx-verify` ([spec](./verification.md)) |
+| Eight `VerificationEnvelope` statuses | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([spec](./verification.md)) |
+| `Verus` / `Lean 4` / `Kani` / `Z3` bridge | `External` (`Interop`) | `None` | `None` | `None` | `None` | `External` | `None` | `srx-verify` ([spec](./verification.md)) |
+| Append-only hash-chained `srx-audit.db` | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srxd` ([spec](./verification.md)) |
 
 ### 1.8 Native VCS, Git 3.0, Worktrees, and Refinery
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Git 3.0 (`SHA-1` and `SHA-256`) | `Native` (`gix` + `git`/`jj`) | `Partial` | `Partial` | `Partial` | `Partial` | `External` (`git`) | `External` | `srb-vcs` ([spec](./vcs.md)) |
-| CoW worktrees (`clonefile` / `FICLONE`) | `Native` | `Partial` | `Partial` | `Partial` | `Native` | `Partial` | `None` | `srb-vcs` ([spec](./vcs.md)) |
-| Local Refinery merge queue | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-vcs` ([spec](./vcs.md)) |
-| Two-phase `HolisticCheckpoint` | `Native` | `None` | `Partial` | `Partial` (shadow-Git) | `Partial` | `Partial` | `None` | `srb-kernel` ([spec](./vcs.md)) |
-| First-class `ChangeId` history graph | `Native` | `Partial` | `None` | `None` | `None` | `None` | `None` | `srb-vcs` ([spec](./vcs.md)) |
+| Git 3.0 (`SHA-1` and `SHA-256`) | `Native` (`gix` + `git`/`jj`) | `Partial` | `Partial` | `Partial` | `Partial` | `External` (`git`) | `External` | `srx-vcs` ([spec](./vcs.md)) |
+| CoW worktrees (`clonefile` / `FICLONE`) | `Native` | `Partial` | `Partial` | `Partial` | `Native` | `Partial` | `None` | `srx-vcs` ([spec](./vcs.md)) |
+| Local Refinery merge queue | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-vcs` ([spec](./vcs.md)) |
+| Two-phase `HolisticCheckpoint` | `Native` | `None` | `Partial` | `Partial` (shadow-Git) | `Partial` | `Partial` | `None` | `srx-kernel` ([spec](./vcs.md)) |
+| First-class `ChangeId` history graph | `Native` | `Partial` | `None` | `None` | `None` | `None` | `None` | `srx-vcs` ([spec](./vcs.md)) |
 
 ### 1.9 Local LLM Inference, Constrained Decoding, and Distillation
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Pure-Rust `opencode-ai` (38 providers) | `Native` | `Partial` | `Cloud` | `Native` | `Partial` | `None` (vendor lock) | `Cloud` | `srb-llm` (`ADR-0006`) |
-| `mistral.rs` / `llama-server` / `mlx-lm` | `Native` / `External` | `Partial` (Ollama) | `None` | `Partial` (Ollama) | `None` | `None` | `None` | `srb-llm` ([spec](./compute.md)) |
-| `llguidance` constrained decoding | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-llm` ([spec](./compute.md)) |
-| Host VRAM lease + 5 s unload ack | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-kernel` ([spec](./compute.md)) |
-| Local distillation and router tuning | `Native` / `External` | `None` | `Cloud` | `None` | `None` | `None` | `None` | `srb-llm` ([spec](./compute.md)) |
+| Pure-Rust `opencode-ai` (38 providers) | `Native` | `Partial` | `Cloud` | `Native` | `Partial` | `None` (vendor lock) | `Cloud` | `srx-llm` (`ADR-0006`) |
+| `mistral.rs` / `llama-server` / `mlx-lm` | `Native` / `External` | `Partial` (Ollama) | `None` | `Partial` (Ollama) | `None` | `None` | `None` | `srx-llm` ([spec](./compute.md)) |
+| `llguidance` constrained decoding | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-llm` ([spec](./compute.md)) |
+| Host VRAM lease + 5 s unload ack | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-kernel` ([spec](./compute.md)) |
+| Local distillation and router tuning | `Native` / `External` | `None` | `Cloud` | `None` | `None` | `None` | `None` | `srx-llm` ([spec](./compute.md)) |
 
 ### 1.10 Collaboration, CRDT, and Built-in Audio/Video
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `loro` CRDT (Eg-walker [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)) | `Native` | `Native` (custom CRDT) | `None` | `None` | `None` | `None` | `None` | `srb-collab` (`ADR-0002`) |
-| `iroh` QUIC P2P mesh (no SaaS required) | `Native` | `Cloud` (Zed server) | `Cloud` | `None` | `Cloud` (`orca-cloud`) | `None` | `Cloud` | `srb-collab` ([spec](./collaboration.md)) |
-| Built-in text, audio, and video rooms | `Native` (`webrtc-rs`) | `Native` (audio/screen) | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
-| Offline-queued `iroh` mailboxes | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
-| Optional `livekit-webrtc` team rooms | `External` | `Native` (LiveKit) | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
+| `loro` CRDT (Eg-walker [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)) | `Native` | `Native` (custom CRDT) | `None` | `None` | `None` | `None` | `None` | `srx-collab` (`ADR-0002`) |
+| `iroh` QUIC P2P mesh (no SaaS required) | `Native` | `Cloud` (Zed server) | `Cloud` | `None` | `Cloud` (`orca-cloud`) | `None` | `Cloud` | `srx-collab` ([spec](./collaboration.md)) |
+| Built-in text, audio, and video rooms | `Native` (`webrtc-rs`) | `Native` (audio/screen) | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
+| Offline-queued `iroh` mailboxes | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
+| Optional `livekit-webrtc` team rooms | `External` | `Native` (LiveKit) | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
 
 ### 1.11 Voice Coding, Dictation, and Accessibility
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Always-ready `10–15 MB` `Silero VAD` | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-voice` ([spec](./collaboration.md)) |
-| On-demand local `Parakeet INT8` STT | `Native` | `None` | `Cloud` | `Partial` (`hex`) | `None` | `Cloud` / `Plugin` | `Cloud` | `srb-voice` ([spec](./collaboration.md)) |
-| Voice `Non-Reversible` confirm gate | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-voice` ([spec](./collaboration.md)) |
-| Live mic and VAD `ICONOGRAPHY` badges | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `None` | `srb-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
+| Always-ready `10–15 MB` `Silero VAD` | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-voice` ([spec](./collaboration.md)) |
+| On-demand local `Parakeet INT8` STT | `Native` | `None` | `Cloud` | `Partial` (`hex`) | `None` | `Cloud` / `Plugin` | `Cloud` | `srx-voice` ([spec](./collaboration.md)) |
+| Voice `Non-Reversible` confirm gate | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-voice` ([spec](./collaboration.md)) |
+| Live mic and VAD `ICONOGRAPHY` badges | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `None` | `srx-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
 
 ### 1.12 Skills, Specs, ASD-STE100, and Benchmarks
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Built-in `SKILL.md` progressive loader | `Native` | `Partial` | `Partial` | `Native` | `Native` | `Native` | `Partial` | `srb-agent` ([spec](./tokens.md)) |
-| `srb-lint` (`harper-core`, STE-100) | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-verify` ([spec](./verification.md)) |
-| SHA-256 `instruction_blob` delta sync | `Native` | `None` | `None` | `Native` | `None` | `None` | `None` | `srb-agent` ([spec](./tokens.md)) |
-| `ADEMark`, `ADE-bench`, `adebench` CI | `External` (`Interop`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-verify` ([spec](./tokens.md)) |
-| `models.dev` offline cost catalog | `Native` (`Foundation`) | `Partial` | `Cloud` | `Native` | `Partial` | `None` | `Cloud` | `srb-llm` ([spec](./auth.md)) |
+| Built-in `SKILL.md` progressive loader | `Native` | `Partial` | `Partial` | `Native` | `Native` | `Native` | `Partial` | `srx-agent` ([spec](./tokens.md)) |
+| `srx-lint` (`harper-core`, STE-100) | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([spec](./verification.md)) |
+| SHA-256 `instruction_blob` delta sync | `Native` | `None` | `None` | `Native` | `None` | `None` | `None` | `srx-agent` ([spec](./tokens.md)) |
+| `ADEMark`, `ADE-bench`, `adebench` CI | `External` (`Interop`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-verify` ([spec](./tokens.md)) |
+| `models.dev` offline cost catalog | `Native` (`Foundation`) | `Partial` | `Cloud` | `Native` | `Partial` | `None` | `Cloud` | `srx-llm` ([spec](./auth.md)) |
 
 ### 1.13 Database Branching and Data Agents
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Four single-writer SQLite DBs | `Native` | `Partial` | `Partial` | `Partial` (single DB) | `Partial` | `None` | `Partial` | `srbd` ([spec](./vcs.md)) |
-| `DbBranchProvider` (`Dolt` / `Neon`) | `External` (`Interop`) | `None` | `None` | `None` | `None` | `External` (MCP) | `None` | `srb-vcs` ([spec](./vcs.md)) |
-| Embedded `duckdb` local telemetry | `Native` (`Foundation`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-telemetry` ([spec](./compute.md)) |
+| Four single-writer SQLite DBs | `Native` | `Partial` | `Partial` | `Partial` (single DB) | `Partial` | `None` | `Partial` | `srxd` ([spec](./vcs.md)) |
+| `DbBranchProvider` (`Dolt` / `Neon`) | `External` (`Interop`) | `None` | `None` | `None` | `None` | `External` (MCP) | `None` | `srx-vcs` ([spec](./vcs.md)) |
+| Embedded `duckdb` local telemetry | `Native` (`Foundation`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-telemetry` ([spec](./compute.md)) |
 
 ### 1.14 Cluster Burst, CNCF, and Zero-K8s-Tax Continuum
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Zero K8s/Docker local requirement | `Native` | `Native` | `Native` | `Native` | `Native` | `Native` | `Native` | `srbd` ([spec](./compute.md)) |
-| Nine local-default burst traits | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srb-cluster` ([spec](./compute.md)) |
+| Zero K8s/Docker local requirement | `Native` | `Native` | `Native` | `Native` | `Native` | `Native` | `Native` | `srxd` ([spec](./compute.md)) |
+| Nine local-default burst traits | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-cluster` ([spec](./compute.md)) |
 | `cargo tree` compile-time K8s wall | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | CI gate ([spec](./compute.md)) |
-| One-way `.srb/` to `kagent` CRD export | `External` (`Interop`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-cluster` ([spec](./compute.md)) |
+| One-way `.srx/` to `kagent` CRD export | `External` (`Interop`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-cluster` ([spec](./compute.md)) |
 
 ### 1.15 Brand Iconography, TUI Parity, and Resource Budgets
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `Lucide` (`ISC`) + monochrome mark | `Native` | `Native` | `Native` | `Partial` | `Partial` | `None` | `Native` | `srb-icons` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
-| BMP Unicode + ASCII TUI fallbacks | `Native` | `None` | `None` | `Partial` | `None` | `Partial` | `None` | `srb-tui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
-| Never color-only status glyphs | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `Partial` | `srb-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
+| `Lucide` (`ISC`) + monochrome mark | `Native` | `Native` | `Native` | `Partial` | `Partial` | `None` | `Native` | `srx-icons` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
+| BMP Unicode + ASCII TUI fallbacks | `Native` | `None` | `None` | `Partial` | `None` | `Partial` | `None` | `srx-tui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
+| Never color-only status glyphs | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `Partial` | `srx-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
 | Under `50 MB` daemon / `<250 MB` UI | `Native` | `Native` (`234 MiB`) | `None` (`741–2,397 MiB`) | `Partial` | `None` (Electron) | `Partial` | `Partial` | Resource Lease Broker ([spec](./orchestration.md)) |
 
 ### 1.16 Five Interfaces and Zero-Subscription Git + BitTorrent v2 Suite
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Web thin client (`wasm32` + WebGPU) | `Native` | `None` | `Cloud` | `Partial` | `None` | `Cloud` | `Cloud` | `srb-web` ([spec](./surfaces.md)) |
-| Mobile phone app (iOS / Android) | `Native` (`iroh` E2EE) | `None` | `None` | `Partial` (`mobile`) | `None` | `None` | `None` | `srb-mobile` ([spec](./surfaces.md)) |
-| Tablet split-pane + stylus ink | `Native` (`>= 768 px`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-mobile` ([spec](./surfaces.md)) |
-| Git-backed Notion docs and tables | `Native` (`refs/sharbh/docs`) | `None` | `None` | `None` | `None` | `None` | `Partial` (Drive) | `srb-collab` ([spec](./collaboration.md)) |
-| Git-backed Linear issues and boards | `Native` (`refs/sharbh/issues`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
-| BitTorrent v2 (`BEP 52`) blob swarm | `Native` (`BlobSwarm`) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-collab` ([spec](./collaboration.md)) |
-| `BEP 27` `private=1` swarm isolation | `Native` (no public DHT) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-sandbox` ([spec](./collaboration.md)) |
-| Blind-TLS port-443 SNI fallback relay | `Native` (`srb-collab` + OS keyring) | `None` | `Cloud` | `Native` (`opentunnel`) | `None` | `Cloud` | `Cloud` | `srb-collab` ([spec](./surfaces.md)) |
+| Web thin client (`wasm32` + WebGPU) | `Native` | `None` | `Cloud` | `Partial` | `None` | `Cloud` | `Cloud` | `srx-web` ([spec](./surfaces.md)) |
+| Mobile phone app (iOS / Android) | `Native` (`iroh` E2EE) | `None` | `None` | `Partial` (`mobile`) | `None` | `None` | `None` | `srx-mobile` ([spec](./surfaces.md)) |
+| Tablet split-pane + stylus ink | `Native` (`>= 768 px`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-mobile` ([spec](./surfaces.md)) |
+| Git-backed Notion docs and tables | `Native` (`refs/sharbh/docs`) | `None` | `None` | `None` | `None` | `None` | `Partial` (Drive) | `srx-collab` ([spec](./collaboration.md)) |
+| Git-backed Linear issues and boards | `Native` (`refs/sharbh/issues`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
+| BitTorrent v2 (`BEP 52`) blob swarm | `Native` (`BlobSwarm`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
+| `BEP 27` `private=1` swarm isolation | `Native` (no public DHT) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./collaboration.md)) |
+| Blind-TLS port-443 SNI fallback relay | `Native` (`srx-collab` + OS keyring) | `None` | `Cloud` | `Native` (`opentunnel`) | `None` | `Cloud` | `Cloud` | `srx-collab` ([spec](./surfaces.md)) |
 
 ### 1.17 Hosting Mega-Workspaces and Software Factories
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `1M+ LOC` polyglot monorepos and submodules | `Native` (CoW + LRU LSP) | `Partial` | `Partial` | `None` | `Partial` | `None` | `None` | `srb-index`, `srb-vcs` ([spec](./workloads.md)) |
-| `10–14 h` resumable factory supervision | `Native` (`HolisticCheckpoint`) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srbd`, `srb-pty` ([spec](./workloads.md)) |
-| Governed `trinity` / `mycelium` / `yantra` host | `Native` (`Cedar` + oracle) | `None` | `None` | `None` | `None` | `None` | `None` | `srb-sandbox`, `srb-oracle` ([spec](./workloads.md)) |
-| Supervised cgroup v2 / `kqueue` / job-object trees | `Native` (zero orphans) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srbd` ([spec](./workloads.md)) |
+| `1M+ LOC` polyglot monorepos and submodules | `Native` (CoW + LRU LSP) | `Partial` | `Partial` | `None` | `Partial` | `None` | `None` | `srx-index`, `srx-vcs` ([spec](./workloads.md)) |
+| `10–14 h` resumable factory supervision | `Native` (`HolisticCheckpoint`) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srxd`, `srx-pty` ([spec](./workloads.md)) |
+| Governed `trinity` / `mycelium` / `yantra` host | `Native` (`Cedar` + oracle) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox`, `srx-oracle` ([spec](./workloads.md)) |
+| Supervised cgroup v2 / `kqueue` / job-object trees | `Native` (zero orphans) | `None` | `None` | `None` | `Partial` | `None` | `None` | `srxd` ([spec](./workloads.md)) |
 
 ---
 
@@ -199,10 +199,10 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | **Structured JSON collapse** | `Native` (Rust) | `Native` (`SmartCrusher`) | `Partial` | `Native` (FTS5) | `Partial` | `None` | `None` |
 | **AST code skeletons** | `Native` (`Tree-sitter`) | `Native` (`CodeAware`) | `None` | `None` | `None` | `None` | `Native` (`Repomix`) / `None` |
 | **Lossless `CAS`/`CCR` recovery** | `Native` (`read_cas_span`) | `Native` (`CCR`) | `None` (lossy) | `Native` (SQLite) | `Native` (`ccr`) | `None` (lossy) | `None` |
-| **SQLite FTS5/BM25 slicing** | `Native` (`srb-index.db`) | `None` | `None` | `Native` | `None` | `None` | `None` |
+| **SQLite FTS5/BM25 slicing** | `Native` (`srx-index.db`) | `None` | `None` | `Native` | `None` | `None` | `None` |
 | **KV-cache prefix stabilizer** | `Native` | `Native` (`CacheAligner`) | `None` | `None` | `None` | `None` | `None` |
 | **Minimal prompt + `SKILL.md` stubs** | `Native` (`<1k` tax) | `None` | `None` | `Partial` | `Native` (skills) | `None` | `None` |
-| **STE-100 human boundary** | `Native` (`srb-lint`) | `None` | `None` | `None` | `None` (terse prose) | `None` | `None` |
+| **STE-100 human boundary** | `Native` (`srx-lint`) | `None` | `None` | `None` | `None` (terse prose) | `None` | `None` |
 | **Neural prose compression** | `Optional` (leased) | `Optional` (`Kompress`) | `None` | `None` | `None` | `Native` (`XLM-R`) | `None` |
 | **Secret scrubbing** | `Native` (proxy) | `None` | `None` | `None` | `None` | `None` | `Native` (Secretlint) |
 | **Runtime overhead** | Zero extra proxy | Python/TS proxy + 500 MB opt | `<10–25 ms` CLI | Node MCP + SQLite | Node proxy | Python/PyTorch | CLI batch run |
@@ -242,37 +242,37 @@ Dossiers: [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Modal grammar (operators, motions, marks, macros) | `Native` (Vim + Helix presets) | `Partial` (Vintage mode) | `Native` (Vim grammar) | `Native` (Neovim core) | `Native` (`Evil` mode) | `Native` (selection-first) | `Partial` (Vim mode) | `Plugin` (Vim extension) |
 | Multi-cursor and multi-selection | `Native` (GUI, TUI, tablet) | `Native` (benchmark) | `Plugin` | `Plugin` | `Plugin` (`evil-mc`) | `Native` (core model) | `Native` | `Native` (VS Code) |
-| Mnemonic leader-key HUD (`which-key` / `SPC`) | `Native` (`srb-ui` + `srb-tui`) | `None` | `Plugin` | `Native` (`which-key`) | `Native` (`SPC` taxonomy) | `Native` (`SPC` popup) | `Partial` | `Plugin` |
+| Mnemonic leader-key HUD (`which-key` / `SPC`) | `Native` (`srx-ui` + `srx-tui`) | `None` | `Plugin` | `Native` (`which-key`) | `Native` (`SPC` taxonomy) | `Native` (`SPC` popup) | `Partial` | `Plugin` |
 | Fuzzy `Goto Anything` and incremental narrowing | `Native` (files, `@`, `:`, cmds) | `Native` (`Goto Anything`) | `Plugin` (Telescope/fzf) | `Native` (snacks/fzf) | `Native` (Vertico/Consult) | `Native` (pickers) | `Native` (command/file) | `Native` (Quick Open) |
-| Two-keystroke screen-jump labels | `Native` (`srb-ui` + `srb-tui`) | `Plugin` | `Plugin` | `Native` (`flash.nvim`) | `Native` (`Avy`) | `Native` (`gw` jump) | `None` | `Plugin` |
+| Two-keystroke screen-jump labels | `Native` (`srx-ui` + `srx-tui`) | `Plugin` | `Plugin` | `Native` (`flash.nvim`) | `Native` (`Avy`) | `Native` (`gw` jump) | `None` | `Plugin` |
 | `100 MB+` large-file fluency | `Native` (`ropey` + viewport) | `Native` (benchmark) | `Partial` (plugin tuned) | `Partial` (bigfile extra) | `Partial` (so-long mode) | `Native` (`ropey`) | `Native` (`SumTree`) | `Partial` (Electron RAM) |
 | Cold start and idle RAM | `<50 ms` TUI / `<250 MB` GUI | `<100 ms` / `30–80 MB` | `<20 ms` / low RAM | `<50 ms` / moderate | `~1 s` / Elisp GC | `<20 ms` / low RAM | Fast / `~234 MiB` | Slow / `741–2,397 MiB` |
-| Magit-class hunk/line staging and rebase | `Native` (`srb-vcs`) | `External` (Sublime Merge) | `Plugin` (Neogit/Fugitive) | `Partial` (gitsigns/lazygit) | `Native` (`Magit`) | `None` | `Partial` (git panel) | `Partial` (SCM panel) |
+| Magit-class hunk/line staging and rebase | `Native` (`srx-vcs`) | `External` (Sublime Merge) | `Plugin` (Neogit/Fugitive) | `Partial` (gitsigns/lazygit) | `Native` (`Magit`) | `None` | `Partial` (git panel) | `Partial` (SCM panel) |
 | Org-mode/Notion plain-text outliner and runbooks | `Native` (`refs/sharbh/docs`) | `None` | `Plugin` (neorg/orgmode) | `Plugin` | `Native` (`Org-mode` / `roam`) | `None` | `None` | `None` |
-| Declarative module flags and `srb doctor` | `Native` (`srb sync`/`doctor`) | `None` | `None` (manual Lua) | `Partial` (Extras/checkhealth) | `Native` (`doom sync`/`doctor`) | `Partial` (`hx --health`) | `None` | `None` |
+| Declarative module flags and `srx doctor` | `Native` (`srx sync`/`doctor`) | `None` | `None` (manual Lua) | `Partial` (Extras/checkhealth) | `Native` (`doom sync`/`doctor`) | `Partial` (`hx --health`) | `None` | `None` |
 | `WASI 0.3` sandboxed plugin boundary | `Native` (`wasmtime`) | `None` (Python 3.8 GIL) | `None` (LuaJIT full host) | `None` (LuaJIT full host) | `None` (Elisp full host) | `None` (no plugins yet) | `Partial` (`WASM` ext) | `None` (Node ext host) |
-| Headless RPC across all 5 surfaces | `Native` (`srb-proto`) | `None` | `Partial` (MessagePack-RPC) | `Partial` (Neovim RPC) | `Partial` (emacsclient) | `None` | `Partial` (desktop/collab) | `Partial` (remote tunnel) |
+| Headless RPC across all 5 surfaces | `Native` (`srx-proto`) | `None` | `Partial` (MessagePack-RPC) | `Partial` (Neovim RPC) | `Partial` (emacsclient) | `None` | `Partial` (desktop/collab) | `Partial` (remote tunnel) |
 | `Tree-sitter` + `SCIP` + `LSP` (+ opt `syntect`) | `Native` (opt `syntect` `MIT`) | `Partial` (`.sublime-syntax`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`Tree-sitter` + `LSP`) | `Partial` (`LSP` + TextMate) |
-| Native agent, `Cedar`, and `srb-oracle` | `Native` (all three) | `None` | `Plugin` (agent only) | `Plugin` (agent only) | `Plugin` (agent only) | `None` | `Partial` (agent only) | `Partial` (agent only) |
+| Native agent, `Cedar`, and `srx-oracle` | `Native` (all three) | `None` | `Plugin` (agent only) | `Plugin` (agent only) | `Plugin` (agent only) | `None` | `Partial` (agent only) | `Partial` (agent only) |
 
 ---
 
 ## 5. Sharbh Binary-to-Feature Ownership and Exit Budget Matrix
 
-`srb-ui` and `srb-tui` support macOS, Windows, and Linux. See [scripts/README.md](../scripts/README.md) for all desktop, CLI, web, mobile, and tablet release targets.
+`srx-ui` and `srx-tui` support macOS, Windows, and Linux. See [scripts/README.md](../scripts/README.md) for all desktop, CLI, web, mobile, and tablet release targets.
 
 | Binary | Idle RSS Budget (16 GB Host) | Primary Owned Feature Specs | Verification Lane |
 | :--- | :--- | :--- | :--- |
-| `srbd` | `<50 MB` (`<150 ms` start) | Orchestration DAG, `srb-vcs`, `srb-sandbox` proxy, 4 DB outbox, 5 breakers | `Tier 0` + `Tier 1` (`turmoil`, `Miri`, `Z3`) |
-| `srb-pty` | `<15 MB` base (`<50 ms` start) | Terminal mux, `OSC 133`/`7501`/`7577`, PTY noise filter (`RTK`-class) | `Tier 0` + `Tier 1` (`proptest`) |
-| `srb-oracle` | `<30 MB` idle | Blind holdouts, `Bucket D`/`N`, `srb-oracle.db`, `AuthorView`/`AuditorView` | Isolated mount/K8s NS |
-| `srb-agent` | `<40 MB` idle | Token compaction, `CAS`, `read_cas_span`, `SKILL.md`, EGM, advisory sidecar | `Tier 0` + `ADEMark` |
-| `srb-index` | `<30 MB` idle (`400 MB–2 GB` LSP) | SQLite FTS5/`sqlite-vec`, `Tree-sitter`, `SCIP`, payload virtualization | `Tier 0` + `Tier 1` |
-| `srb-llm` | `<50 MB` manager + VRAM lease | `opencode-ai` (38 providers), `sticky-cache` auth pool, local LLMs, `llguidance` | `Tier 0` + `tear-pbt` |
-| `srb-verify` | `<40 MB` idle | `srb-lint`, `ast-grep-core`, `Z3`, DST, `sigstore`, proof bridges | `Tier 0`–`Tier 2` |
-| `srb-voice` | `10–15 MB` VAD (`1.5–2 GB` active) | `Silero VAD`, on-demand `Parakeet INT8`, `Non-Reversible` confirm gate | `Tier 0` + latency bench |
-| `srb-collab` | `<40 MB` idle | `iroh` QUIC, `loro` docs/issues/boards, `BlobSwarm` (`librqbit`/`mtorrent`), `webrtc-rs` | `Tier 1` (`turmoil`) |
-| `srb-wasm` | `<25 MB` idle | `WASI 0.3` (`wasmtime 48.0.x`), confined `psychoscript` PTC | `Tier 1` + sandbox test |
-| `srb-cluster` | `<50 MB` idle (not spawned offline) | 9 local-default traits, `kube-rs`, `async-nats`, `SPIFFE`, `kagent` CRDs | CI `cargo tree` wall |
-| `srb-ui` / `srb-tui` | `<250 MB` GPU / `<30 MB` TUI | Morphing desktop UI (macOS, Windows, Linux), CLI/SSH TUI, `srb-editor`, `AccessKit`, `ICONOGRAPHY` | `Tier 0` + render tests |
-| `srb-web` / `srb-mobile` | Browser `wasm32` / FFI app | WebGPU thin client, iOS/Android phone and tablet split-pane + stylus | `390`/`768`/`1440 px` tests |
+| `srxd` | `<50 MB` (`<150 ms` start) | Orchestration DAG, `srx-vcs`, `srx-sandbox` proxy, 4 DB outbox, 5 breakers | `Tier 0` + `Tier 1` (`turmoil`, `Miri`, `Z3`) |
+| `srx-pty` | `<15 MB` base (`<50 ms` start) | Terminal mux, `OSC 133`/`7501`/`7577`, PTY noise filter (`RTK`-class) | `Tier 0` + `Tier 1` (`proptest`) |
+| `srx-oracle` | `<30 MB` idle | Blind holdouts, `Bucket D`/`N`, `srx-oracle.db`, `AuthorView`/`AuditorView` | Isolated mount/K8s NS |
+| `srx-agent` | `<40 MB` idle | Token compaction, `CAS`, `read_cas_span`, `SKILL.md`, EGM, advisory sidecar | `Tier 0` + `ADEMark` |
+| `srx-index` | `<30 MB` idle (`400 MB–2 GB` LSP) | SQLite FTS5/`sqlite-vec`, `Tree-sitter`, `SCIP`, payload virtualization | `Tier 0` + `Tier 1` |
+| `srx-llm` | `<50 MB` manager + VRAM lease | `opencode-ai` (38 providers), `sticky-cache` auth pool, local LLMs, `llguidance` | `Tier 0` + `tear-pbt` |
+| `srx-verify` | `<40 MB` idle | `srx-lint`, `ast-grep-core`, `Z3`, DST, `sigstore`, proof bridges | `Tier 0`–`Tier 2` |
+| `srx-voice` | `10–15 MB` VAD (`1.5–2 GB` active) | `Silero VAD`, on-demand `Parakeet INT8`, `Non-Reversible` confirm gate | `Tier 0` + latency bench |
+| `srx-collab` | `<40 MB` idle | `iroh` QUIC, `loro` docs/issues/boards, `BlobSwarm` (`librqbit`/`mtorrent`), `webrtc-rs` | `Tier 1` (`turmoil`) |
+| `srx-wasm` | `<25 MB` idle | `WASI 0.3` (`wasmtime 48.0.x`), confined `psychoscript` PTC | `Tier 1` + sandbox test |
+| `srx-cluster` | `<50 MB` idle (not spawned offline) | 9 local-default traits, `kube-rs`, `async-nats`, `SPIFFE`, `kagent` CRDs | CI `cargo tree` wall |
+| `srx-ui` / `srx-tui` | `<250 MB` GPU / `<30 MB` TUI | Morphing desktop UI (macOS, Windows, Linux), CLI/SSH TUI, `srx-editor`, `AccessKit`, `ICONOGRAPHY` | `Tier 0` + render tests |
+| `srx-web` / `srx-mobile` | Browser `wasm32` / FFI app | WebGPU thin client, iOS/Android phone and tablet split-pane + stylus | `390`/`768`/`1440 px` tests |

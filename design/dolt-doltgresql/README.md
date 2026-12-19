@@ -36,7 +36,7 @@ Dolt and DoltgreSQL implement Git-style version control directly inside relation
 * **Optional out-of-process `Interop` only:** Wired behind Sharbh's frozen `DbBranchProvider` trait as a lazily spawned local DB-per-worktree backend using dynamic Unix sockets/ports and automatic lease-based garbage collection when a worktree exits.
 * **Extension-aware routing:** When a target project requires native C `.so` PostgreSQL extensions (`PostGIS`, `pgcrypto`, `pgvector`), Sharbh does not silently fall back to incompatible emulation — it documents/routes those repos to real PostgreSQL via logical replication or explicit external `DbBranchProvider` targets.
 * **Policy-gated MCP access:** Any `dolt-mcp` invocation crosses Sharbh's single `AgentPolicyGate` hop with `Cedar` authorization so agent branches cannot mutate protected base branches directly.
-* **Zero idle tax:** Solo repos that do not use Dolt/DoltgreSQL never spawn the Go daemon, keeping `srbd` idle RSS under `<50 MB`.
+* **Zero idle tax:** Solo repos that do not use Dolt/DoltgreSQL never spawn the Go daemon, keeping `srxd` idle RSS under `<50 MB`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds a Go runtime inside Sharbh's core `MIT OR Apache-2.0` Cargo graph.

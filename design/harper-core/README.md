@@ -12,7 +12,7 @@
 
 `harper-core` is an open-source Rust grammar and prose lint engine by Automattic. It parses Markdown and source-code comments into tokens, runs part-of-speech (`POS`) tagging, and applies custom lint rule groups. It uses finite-state transducer dictionaries (`FstDictionary`) to check words offline with zero network calls.
 
-Sharbh links `harper-core` inside `srb-verify` (Tier 0 check) and `srb-editor` (live diagnostics) to power **`srb-lint`**. That first-party checker enforces Sharbh's ASD-STE100 Issue 9 rules across docs, ADRs, `SKILL.md` files, CLI help text, UI labels, and error messages.
+Sharbh links `harper-core` inside `srx-verify` (Tier 0 check) and `srx-editor` (live diagnostics) to power **`srx-lint`**. That first-party checker enforces Sharbh's ASD-STE100 Issue 9 rules across docs, ADRs, `SKILL.md` files, CLI help text, UI labels, and error messages.
 
 ## Core Capabilities
 
@@ -32,16 +32,16 @@ Sharbh links `harper-core` inside `srb-verify` (Tier 0 check) and `srb-editor` (
 
 ### How Sharbh Outperforms or Uses It
 
-* **`Foundation` reuse in `srb-lint`:** Sharbh embeds `harper-core` inside a thin first-party crate (`srb-lint`) instead of shipping Go (`Vale`) or proprietary tools (`HyperSTE`).
-* **Project glossary overlay:** `srb-lint` loads declared Technical Names (`TN`) and Technical Verbs (`TV`) from `.srb/ste-glossary.toml`.
-* **Runtime dictionary boundary:** Sharbh ships zero copyrighted ASD-STE100 dictionary files. Users can point `srb-lint` at a local official dictionary path at runtime.
-* **Shared Tier 0 and editor path:** `srb-verify` runs `srb-lint` in CI and pre-merge checks. `srb-editor` shows identical spans inline while developers write specs.
+* **`Foundation` reuse in `srx-lint`:** Sharbh embeds `harper-core` inside a thin first-party crate (`srx-lint`) instead of shipping Go (`Vale`) or proprietary tools (`HyperSTE`).
+* **Project glossary overlay:** `srx-lint` loads declared Technical Names (`TN`) and Technical Verbs (`TV`) from `.srx/ste-glossary.toml`.
+* **Runtime dictionary boundary:** Sharbh ships zero copyrighted ASD-STE100 dictionary files. Users can point `srx-lint` at a local official dictionary path at runtime.
+* **Shared Tier 0 and editor path:** `srx-verify` runs `srx-lint` in CI and pre-merge checks. `srx-editor` shows identical spans inline while developers write specs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * **General-purpose default rules:** Default Harper rules target casual English, not ASD-STE100 Issue 9 limits. Sharbh replaces default rule groups with strict STE-100 checks (word limits, active voice, simple tenses, no contractions, banned adverbs).
-* **No official ASD dictionary:** `harper-core` does not include the copyrighted ASD vocabulary list. Sharbh enforces structural rules plus `.srb/ste-glossary.toml` without violating ASD intellectual property.
-* **Heuristic POS limits:** Automated POS tagging can misclassify ambiguous domain words. `srb-lint` requires human review for edge cases and explicit `TN`/`TV` entries in `.srb/ste-glossary.toml`.
+* **No official ASD dictionary:** `harper-core` does not include the copyrighted ASD vocabulary list. Sharbh enforces structural rules plus `.srx/ste-glossary.toml` without violating ASD intellectual property.
+* **Heuristic POS limits:** Automated POS tagging can misclassify ambiguous domain words. `srx-lint` requires human review for edge cases and explicit `TN`/`TV` entries in `.srx/ste-glossary.toml`.
 
 ---
 

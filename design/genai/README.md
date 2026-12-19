@@ -21,7 +21,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Lowest-common-denominator lag:** Provider-specific capabilities (fine-grained prompt caching breakpoints, reasoning/thinking token envelopes, native server-side compaction, AWS Bedrock event streams, or WebSocket realtime modes) often trail provider releases.
-* **ADR candidate overlap:** Sharbh must pick **one** primary `LlmTransport` backend inside `srb-llm`—evaluating `genai` against **`opencode-ai`** (`packages/ai-rs/`) and Goose's **`oi-kit`**—so the workspace never carries three redundant LLM HTTP stacks.
+* **ADR candidate overlap:** Sharbh must pick **one** primary `LlmTransport` backend inside `srx-llm`—evaluating `genai` against **`opencode-ai`** (`packages/ai-rs/`) and Goose's **`oi-kit`**—so the workspace never carries three redundant LLM HTTP stacks.
 * **No built-in egress proxy or cassette replay:** Callers must layer credential injection, secret redaction, `AdeSpanEvent` OTel mapping, and deterministic replay testing outside `genai`.
 
 ---
@@ -33,15 +33,15 @@
 * Covers OpenAI-compatible local servers directly, making `async-openai` redundant.
 
 ### How Sharbh Outperforms or Uses It
-* **Candidate single `LlmTransport` backend owned exclusively by `srb-llm` (`Foundation`):**
-  * Wrapped strictly behind Sharbh's internal `LlmTransport` trait so neither `srbd`, `srb-agent`, nor `srb-ui` depends on `genai` directly.
+* **Candidate single `LlmTransport` backend owned exclusively by `srx-llm` (`Foundation`):**
+  * Wrapped strictly behind Sharbh's internal `LlmTransport` trait so neither `srxd`, `srx-agent`, nor `srx-ui` depends on `genai` directly.
   * **Benchmarked via ADR against `opencode-ai` (`packages/ai-rs`) and `oi-kit`:** Selection weighs provider coverage (38–42 providers vs core set), `rustls`-only TLS hygiene (blocking `openssl-sys` via `cargo tree`), zero-copy SSE/Bedrock/WebSocket streaming, `#![deny(unsafe_code)]`, and cassette replay / PBT test coverage.
   * **Layered Sharbh security controls:** All outbound requests flow through Sharbh's host credential-injecting egress proxy (no raw API keys inside workers), emit sanitized `AdeSpanEvent` records, and enforce `Airgap-Local` mode offline.
   * **Eliminates redundant clients:** Selecting `genai` (or `opencode-ai`) immediately disqualifies adding `async-openai` or `baml-bridge`'s HTTP transport as a second stack.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never links multiple overlapping LLM HTTP SDKs (`genai` + `opencode-ai` + `async-openai` + `baml-bridge` HTTP) into the same workspace.
-* Never exposes raw API keys inside `srb-agent` or leaks provider SDK error types across crate boundaries.
+* Never exposes raw API keys inside `srx-agent` or leaks provider SDK error types across crate boundaries.
 * Never accepts OpenSSL linkage (`openssl-sys`) inside `reqwest` feature trees.
 
 ---

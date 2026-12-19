@@ -36,7 +36,7 @@
 * **Opt-in external `Interop` runner (never default):**
   * **Ephemeral profile remains default:** Sharbh uses `Playwright MCP` with isolated, throwaway profiles for routine verification and E2E testing. `anomalyco/browse` activates only when a user explicitly enables real-browser tab lending.
   * **Strict `Cedar` + `AgentPolicyGate` gating:** Tab-lending sessions require explicit per-task confirmation, tag all scraped DOM/network/HAR payloads with low **`TrustRank`**, and forbid agent outputs derived from web tabs from silently triggering mutating shell commands or secret reads without human review.
-  * **Egress & Resource Lease Broker tracking:** Logs active browser runner memory under Sharbh's Resource Lease Broker and never passes raw host API keys or `srbd` sockets into the relay process.
+  * **Egress & Resource Lease Broker tracking:** Logs active browser runner memory under Sharbh's Resource Lease Broker and never passes raw host API keys or `srxd` sockets into the relay process.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never defaults autonomous coding agents to a user's authenticated primary browser profile.

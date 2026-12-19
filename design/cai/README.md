@@ -28,7 +28,7 @@ CAI provides lightweight offensive/defensive agent orchestration in Python suppo
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Excluded from Sharbh's runtime, interop defaults, and dependency graph.
-* Defensive scanning, audit logging (`srb-audit.db`), and multi-provider routing (`srb-llm`) are built natively in permissive Rust without split-license risk.
+* Defensive scanning, audit logging (`srx-audit.db`), and multi-provider routing (`srx-llm`) are built natively in permissive Rust without split-license risk.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never depends on frozen open-core forks whose active code migrated to proprietary tiers.

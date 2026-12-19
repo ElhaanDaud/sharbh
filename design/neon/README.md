@@ -39,7 +39,7 @@ Neon decouples PostgreSQL compute from a custom copy-on-write storage engine wri
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never makes a cloud database control plane (`NEON_API_KEY`) a requirement for local worktree isolation or offline coding sessions.
-* Never bundles Neon's pageserver/safekeeper cluster stack inside `srbd`.
+* Never bundles Neon's pageserver/safekeeper cluster stack inside `srxd`.
 * Never places `NEON_API_KEY` inside child worker environments.
 
 ---

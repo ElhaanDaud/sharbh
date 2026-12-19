@@ -34,8 +34,8 @@ Firecracker is AWS's memory-safe Rust Virtual Machine Monitor (VMM) purpose-buil
 * Minimal device surface and `jailer` process model set a strong baseline for untrusted code execution.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional Tier 1 Linux microVM `Interop`:** Sharbh never links Firecracker inside `srbd`. Instead, `srb-sandbox` implements the `SandboxProvider` trait to launch the external `firecracker` + `jailer` binaries out-of-process on Linux hosts with `/dev/kvm`, pairing it with `apple/containerization` on macOS 26+ Apple Silicon.
-* **Unified `SandboxProvider` capability contract:** Exposes explicit `{target_os_arch: "linux-*", supports_suspend_resume: true, egress_enforcement: Strict, fs_mode, max_latency_class}` descriptors so `srb-kernel` picks Tier 1 microVMs for `Dark Factory` / untrusted-repo tasks and fast Tier 2 `Landlock` + `seccompiler` for routine low-latency local checks.
+* **Optional Tier 1 Linux microVM `Interop`:** Sharbh never links Firecracker inside `srxd`. Instead, `srx-sandbox` implements the `SandboxProvider` trait to launch the external `firecracker` + `jailer` binaries out-of-process on Linux hosts with `/dev/kvm`, pairing it with `apple/containerization` on macOS 26+ Apple Silicon.
+* **Unified `SandboxProvider` capability contract:** Exposes explicit `{target_os_arch: "linux-*", supports_suspend_resume: true, egress_enforcement: Strict, fs_mode, max_latency_class}` descriptors so `srx-kernel` picks Tier 1 microVMs for `Dark Factory` / untrusted-repo tasks and fast Tier 2 `Landlock` + `seccompiler` for routine low-latency local checks.
 * **Host-side credential injection & `Airgap-Local` networking:** Replaces direct outbound guest routes with a host-side SNI/Host egress proxy and credential injector over `virtio-vsock`/TAP, keeping SSH and LLM keys outside the guest kernel and RAM snapshots.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

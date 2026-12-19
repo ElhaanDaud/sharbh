@@ -34,14 +34,14 @@ Devin executes autonomous software-engineering tasks inside dedicated cloud micr
 * Manager-worker delegation over parallel Git worktrees scales throughput beyond a single serial chat loop.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room local-first kernel & DAG:** Sharbh builds autonomous manager-worker delegation natively inside `srb-kernel` (Task DAG IR, `Supervised Wave` / `Dark Factory` autonomy tiers, 5 SQLite circuit breakers, single-lease claiming, `idempotency_key` fencing) coordinating parallel CoW Git worktrees (APFS `clonefile` / Linux `FICLONE`) inside `srb-vcs`.
-* **Local Tier 1/2 sandboxes + snapshot review:** Pairs worktrees with `Firecracker` (Linux `/dev/kvm`), `apple/containerization` (macOS 26+ Apple Silicon), or `Landlock` + `seccompiler` (`srb-sandbox-sys`)—plus two-phase `HolisticCheckpoint` manifests and Refinery diff queues for human review without `blockdiff` licensing issues or cloud ACU fees.
-* **Optional K8s burst only when needed:** Workloads exceeding laptop capacity can burst explicitly through lazy `srb-cluster` (`k3s`/`kind`/`Argo`/Kata) with `SPIFFE` mTLS SVIDs and cost/egress previews.
+* **Clean-room local-first kernel & DAG:** Sharbh builds autonomous manager-worker delegation natively inside `srx-kernel` (Task DAG IR, `Supervised Wave` / `Dark Factory` autonomy tiers, 5 SQLite circuit breakers, single-lease claiming, `idempotency_key` fencing) coordinating parallel CoW Git worktrees (APFS `clonefile` / Linux `FICLONE`) inside `srx-vcs`.
+* **Local Tier 1/2 sandboxes + snapshot review:** Pairs worktrees with `Firecracker` (Linux `/dev/kvm`), `apple/containerization` (macOS 26+ Apple Silicon), or `Landlock` + `seccompiler` (`srx-sandbox-sys`)—plus two-phase `HolisticCheckpoint` manifests and Refinery diff queues for human review without `blockdiff` licensing issues or cloud ACU fees.
+* **Optional K8s burst only when needed:** Workloads exceeding laptop capacity can burst explicitly through lazy `srx-cluster` (`k3s`/`kind`/`Argo`/Kata) with `SPIFFE` mTLS SVIDs and cost/egress previews.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary cloud-only hypervisors (`otterlink`) and usage-metered ACU billing lock-in.
 * Copying or depending on unlicensed (`all-rights-reserved`) companion code such as `CognitionAI/blockdiff`.
-* Opaque autonomous loops lacking blind holdout isolation (`srb-oracle`) or `VerificationEnvelope` gates.
+* Opaque autonomous loops lacking blind holdout isolation (`srx-oracle`) or `VerificationEnvelope` gates.
 
 ---
 

@@ -39,7 +39,7 @@ Dafny is a verification-aware programming language built around **correctness-by
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Adding a mandatory .NET SDK runtime dependency to a native Rust ADE.
-* Letting `dafny_runtime` allocation wrappers leak across hot-path `srbd`, PTY, or editor-buffer interfaces.
+* Letting `dafny_runtime` allocation wrappers leak across hot-path `srxd`, PTY, or editor-buffer interfaces.
 * Treating generated Rust files as trustworthy after manual edits without re-verifying the originating `.dfy` specification.
 
 ---

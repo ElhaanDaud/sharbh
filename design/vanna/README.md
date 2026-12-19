@@ -28,7 +28,7 @@ Vanna implemented RAG-based Text-to-SQL by indexing DDL, documentation, and veri
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, release archives, and default workflows because the upstream OSS repository is archived read-only and active development moved to proprietary SaaS.
-* **Active local-first alternatives:** Sharbh uses native `duckdb` inside `srb-index` for local analytical SQL, Rust AST + engine-level `READ ONLY` transaction guards for safe agent queries, and optional maintained `Interop` tools (`DBHub`, `Dolt`/`DoltgreSQL`, `dbt OSS` v2.0, or license-audited `WrenAI`) when semantic layers or external warehouses are needed.
+* **Active local-first alternatives:** Sharbh uses native `duckdb` inside `srx-index` for local analytical SQL, Rust AST + engine-level `READ ONLY` transaction guards for safe agent queries, and optional maintained `Interop` tools (`DBHub`, `Dolt`/`DoltgreSQL`, `dbt OSS` v2.0, or license-audited `WrenAI`) when semantic layers or external warehouses are needed.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never adopts archived, unmaintained Python repositories whose active successor is closed commercial SaaS.

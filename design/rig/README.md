@@ -26,10 +26,10 @@ Rig provides modular Rust traits uniting LLM providers, embedding models, vector
 * Idiomatic MIT-licensed Rust trait patterns for composing tools, embeddings, and provider adapters.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room trait reference (`Supersede`):** Sharbh keeps one thin internal `LlmTransport` trait inside `srb-llm` (`genai` or `opencode-ai`) and one deterministic loop in `srb-agent` backed by `Cedar`, `TrustRank`, and SQLite circuit breakers—zero duplicate SDK wrapper layer.
+* **Clean-room trait reference (`Supersede`):** Sharbh keeps one thin internal `LlmTransport` trait inside `srx-llm` (`genai` or `opencode-ai`) and one deterministic loop in `srx-agent` backed by `Cedar`, `TrustRank`, and SQLite circuit breakers—zero duplicate SDK wrapper layer.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never stacks Rig's agent/vector framework on top of `rmcp`, `genai`/`opencode-ai`, and `srb-kernel` simultaneously.
+* Never stacks Rig's agent/vector framework on top of `rmcp`, `genai`/`opencode-ai`, and `srx-kernel` simultaneously.
 
 ---
 

@@ -35,12 +35,12 @@ CodeRabbit combines deterministic static tooling with sandboxed LLM reasoning ov
 * Pre-push `--agent` mode catches defects before CI round-trips and feeds structured remediation back to coding agents.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust replacement inside `srb-verify` + `srb-index`:**
+* **Native pure-Rust replacement inside `srx-verify` + `srx-index`:**
   1. **Tier 0 (`<200 ms`, zero tokens):** Links MIT `ast-grep-core` directly in-process alongside workspace linters (`clippy`, compiler diagnostics, custom repo rules).
-  2. **Cross-file impact graph (local, offline):** Queries `srb-index` (Tree-sitter + SCIP/LSP + PageRank symbol subgraphs) without uploading the repository to a SaaS cloud.
-  3. **Tier 1 adversarial subagent review:** Spawns a fresh-context EGM Goldfish reviewer (`srb-agent`) against the minimal symbol subgraph and Tier 0 diagnostics, outputting structured findings attached to immutable `ChangeId` + patch hashes.
+  2. **Cross-file impact graph (local, offline):** Queries `srx-index` (Tree-sitter + SCIP/LSP + PageRank symbol subgraphs) without uploading the repository to a SaaS cloud.
+  3. **Tier 1 adversarial subagent review:** Spawns a fresh-context EGM Goldfish reviewer (`srx-agent`) against the minimal symbol subgraph and Tier 0 diagnostics, outputting structured findings attached to immutable `ChangeId` + patch hashes.
   4. **One-click worktree fix handoff:** Findings open directly in an isolated worktree fix task tracked by the Refinery merge queue—zero external PR round-trip.
-* **Zero rate limits & offline-ready:** Runs against local models (`srb-llm` / `llama-server`) or BYO endpoints through Sharbh's host egress proxy.
+* **Zero rate limits & offline-ready:** Runs against local models (`srx-llm` / `llama-server`) or BYO endpoints through Sharbh's host egress proxy.
 * **Optional external interop:** Teams with paid CodeRabbit seats can still invoke the user-installed `coderabbit` CLI externally via `MCP`/CLI hooks without coupling Sharbh's review pipeline to CodeRabbit.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

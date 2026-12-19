@@ -4,7 +4,7 @@
 * **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/orca/` (`git@github.com:stablyai/orca.git`, commit `b7b7932d24177adf96a6442899034959602ab2e5`, version `1.4.214`) — *distinct from `VirtusLab/orca` and GNOME Orca*
 * **Access & License:** Open-source, **MIT** (`LICENSE`: `Copyright (c) 2026 Lovecast Inc.`, d/b/a Stably AI; `cloud/` also covered by root `MIT`; private connector servers live in `stablyai/orca-cloud`)
 * **Language / Stack:** Electron `45.6.1`, Node `24`, Bun `1.5.0` AOT, React `19.3.1`, Monaco `0.55.1`, `@xterm/xterm` `6.1.0-beta.340` (`34,030` non-test TS/TSX files in `src/`), `30` `.rs` files and `80` C/Obj-C/Swift/Python/PowerShell files in `native/`, `mobile/` (React Native `0.88.2` / Expo `~58.1.3`), `cloud/` (relay, push, wake)
-* **Sharbh Verdict:** **Supersede** (clean-room reverse-engineer Orca's worktree, CoW clone, terminal handover, orchestration, and pairing mechanics inside pure-Rust `srbd` + `srb-pty` + `srb-ui` without Electron, Node, or 32 patched npm dependencies)
+* **Sharbh Verdict:** **Supersede** (clean-room reverse-engineer Orca's worktree, CoW clone, terminal handover, orchestration, and pairing mechanics inside pure-Rust `srxd` + `srx-pty` + `srx-ui` without Electron, Node, or 32 patched npm dependencies)
 
 ---
 
@@ -57,8 +57,8 @@
 * Crash-surviving PTY handover (`prepareHandover` + `CMD_FENCED_WRITE` + lockless `link -> probe -> rename` socket ownership), `orca-sidecar` 50 ms coalesced watcher, Run/Task/Dispatch/Gate orchestration with `Settled`/`Ended`/`Destroyed` proof, dual-channel hooks + `OSC 7501`, and binary-queried hybrid `SKILL.md` discovery stubs.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **One pure-Rust daemon & terminal engine:** Collapses Orca's split JS `DaemonServer` (`@xterm/headless`) + Rust `orca-terminal-host` + ~124 MiB `Orca Agents.app` + `node-pty` into a single crash-isolated Rust `srb-pty` (`portable-pty` + `alacritty_terminal` / optional `libghostty-vt`) with `prepareHandover`, `CMD_FENCED_WRITE`, and lockless socket ownership — zero Electron, zero Node, zero 32 npm patches.
-* **Native local Refinery merge queue + Task DAG IR:** Goes beyond Orca's GitHub-only PR metadata with sequential verify-before-merge queues, single-active-lease SQLite claiming, and blind-holdout `srb-oracle` gating.
+* **One pure-Rust daemon & terminal engine:** Collapses Orca's split JS `DaemonServer` (`@xterm/headless`) + Rust `orca-terminal-host` + ~124 MiB `Orca Agents.app` + `node-pty` into a single crash-isolated Rust `srx-pty` (`portable-pty` + `alacritty_terminal` / optional `libghostty-vt`) with `prepareHandover`, `CMD_FENCED_WRITE`, and lockless socket ownership — zero Electron, zero Node, zero 32 npm patches.
+* **Native local Refinery merge queue + Task DAG IR:** Goes beyond Orca's GitHub-only PR metadata with sequential verify-before-merge queues, single-active-lease SQLite claiming, and blind-holdout `srx-oracle` gating.
 * **Fail-closed `Cedar` policy instead of default Full Access:** Enforces capability, path, secret, and egress rules uniformly across all agents, OSes, SSH, and WSL via `cedar-policy` + host credential-injecting egress proxy (zero fail-open hooks, zero plaintext `0600` secret files).
 * **Pure-Rust cross-platform helpers & `iroh` pairing:** Replaces 6-language native stack (C/C++ addons/Swift/Python/151 KB PowerShell) with shared Rust crates and uses `iroh` QUIC P2P + blind mailboxes instead of private connector clouds.
 * **Zero naming collision & zero default telemetry:** Ships as `sharbh` with local-only `AdeSpanEvent` / OTLP telemetry (off-by-default egress).

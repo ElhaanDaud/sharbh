@@ -19,11 +19,11 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** **Go** controller + Kubernetes CRDs — external cluster plane reached exclusively via **`srb-cluster`** (`kube-rs`).
+* **Stack & runtime profile:** **Go** controller + Kubernetes CRDs — external cluster plane reached exclusively via **`srx-cluster`** (`kube-rs`).
 * **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox).
-* **Bidirectional drift hazard:** Allowing both `.srb/` + Git (local developer source of truth) and live cluster `kagent` CRDs to act as writable authorities creates split-brain state, unreviewed prompt drift, and divergent policy rules.
+* **Bidirectional drift hazard:** Allowing both `.srx/` + Git (local developer source of truth) and live cluster `kagent` CRDs to act as writable authorities creates split-brain state, unreviewed prompt drift, and divergent policy rules.
 * **Wrong primary kernel for an ADE:** Kubernetes CRD reconcile loops are too slow and heavyweight for interactive laptop coding, sub-16 ms UI loops, and local CoW worktrees.
-* **Verdict rationale:** One-way export target compiled from `.srb/` + Git (never bidirectional authority).
+* **Verdict rationale:** One-way export target compiled from `.srx/` + Git (never bidirectional authority).
 
 ---
 
@@ -34,12 +34,12 @@
 * Connects natively into CNCF ecosystem observability, RBAC, and `kgateway` / `agentgateway` routing.
 
 ### How Sharbh Outperforms or Uses It
-* **Strict one-way compilation (`.srb/` + Git -> `kagent` CRDs):** Inside `srb-cluster`, Sharbh compiles declarative agent definitions, pinned tool manifests, and policy metadata **one-way** from local `.srb/` + Git into read-only `kagent` CRDs. Live cluster edits never overwrite local repository truth.
-* **Zero K8s tax on solo laptops:** Default `srbd` carries zero `kagent` CRDs or Go controllers; developers iterate locally on SQLite/Git and export to `kagent` only when promoting agents to cluster GitOps.
+* **Strict one-way compilation (`.srx/` + Git -> `kagent` CRDs):** Inside `srx-cluster`, Sharbh compiles declarative agent definitions, pinned tool manifests, and policy metadata **one-way** from local `.srx/` + Git into read-only `kagent` CRDs. Live cluster edits never overwrite local repository truth.
+* **Zero K8s tax on solo laptops:** Default `srxd` carries zero `kagent` CRDs or Go controllers; developers iterate locally on SQLite/Git and export to `kagent` only when promoting agents to cluster GitOps.
 * **Signed provenance & policy parity:** Preserves `Cedar` deny-wins metadata, pinned tool hashes, and `sigstore` attestations inside exported manifests so cluster execution mirrors verified local constraints.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No bidirectional CRD/local split-brain:** Git + `.srb/` remains the single canonical authoring source.
+* **No bidirectional CRD/local split-brain:** Git + `.srx/` remains the single canonical authoring source.
 * **No Go/K8s control loop required for desktop agent loops:** Keeps interactive solo execution fast, local, and offline.
 
 ---

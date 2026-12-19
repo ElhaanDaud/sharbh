@@ -21,7 +21,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **ONNX Runtime dependency:** Inherits `ort`'s native library provisioning, version alignment (`api-*` flags), and platform execution-provider packaging concerns. If `srb-index` and `srb-voice` pin incompatible `ort` versions, binary builds fail or link duplicate runtimes.
+* **ONNX Runtime dependency:** Inherits `ort`'s native library provisioning, version alignment (`api-*` flags), and platform execution-provider packaging concerns. If `srx-index` and `srx-voice` pin incompatible `ort` versions, binary builds fail or link duplicate runtimes.
 * **First-run model downloads:** Default constructors download ONNX weights from Hugging Face Hub at runtime; air-gapped or reproducible environments require explicit offline cache configuration and pre-warmed SHA-256-verified weight directories.
 * **Model weight licenses:** Crate code is **Apache-2.0** (`v4.0+`), while individual downloaded embedding/reranker models carry separate licenses (`MIT`, `Apache-2.0`, etc.) tracked under Section 17.2.
 * **Unverified exact patch tag:** Exact latest crates.io patch version string as of Dec 2026 is unverified.
@@ -36,8 +36,8 @@
 * Eliminates running external embedding HTTP servers (`ollama`/Qt `GPT4All`/Python FastAPI) just to rank local retrieval results.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Linked inside `srb-index` through Sharbh's shared **`srb-onnx`**, ensuring `fastembed-rs`, `Silero VAD`, and local routing classifiers share a **single pinned `ort` version** and dynamic runtime library.
-* **Hybrid retrieval pipeline:** Combines `SCIP` cross-file symbol graphs, Tree-sitter AST chunking, full-text lexical search, and `fastembed-rs` dense/sparse embeddings + cross-encoder reranking locally inside `srb-index` to feed tightly bounded context slices to agents.
+* **Reused directly as a `Foundation`:** Linked inside `srx-index` through Sharbh's shared **`srx-onnx`**, ensuring `fastembed-rs`, `Silero VAD`, and local routing classifiers share a **single pinned `ort` version** and dynamic runtime library.
+* **Hybrid retrieval pipeline:** Combines `SCIP` cross-file symbol graphs, Tree-sitter AST chunking, full-text lexical search, and `fastembed-rs` dense/sparse embeddings + cross-encoder reranking locally inside `srx-index` to feed tightly bounded context slices to agents.
 * **Strict offline cache policy:** Disables implicit network fetches during indexing by pointing `fastembed-rs` at user-configured, checksum-verified offline model directories—explicitly marking semantic retrieval `Degraded` (falling back to lexical + `SCIP`) if no local embedding pack is installed.
 * **CPU-first scheduling:** Runs background indexing batches under bounded `rayon` thread counts and idle Resource Lease Broker limits so active editor frames and terminals stay responsive.
 

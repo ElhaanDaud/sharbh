@@ -37,12 +37,12 @@ Unsloth (`unslothai/unsloth`) accelerates local model fine-tuning and trace-to-a
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Invoked strictly as an offline, user-installed external Python subprocess targeting an **Apache-2.0 core entrypoint allowlist (`unsloth/*` modules only)**—never embedded in Sharbh's Rust runtime.
 * **Startup `AGPL-3.0` blocklist:** Sharbh's distillation adapter explicitly **blocks and rejects `studio/*`, Desktop UI, and `unsloth_cli/*` entrypoints at startup** (verifying command target and installed module path before spawn) and never ships or wraps them.
-* **Sanitized JSONL trace export & VRAM handoff:** Before launching a training run, Sharbh scrubs secrets/credentials from exported `EventBus` / `VerificationEnvelope` traces and acquires an exclusive GPU lease from `srb-kernel`'s Resource Lease Broker so training does not collide with active local coding LLMs or voice workers.
+* **Sanitized JSONL trace export & VRAM handoff:** Before launching a training run, Sharbh scrubs secrets/credentials from exported `EventBus` / `VerificationEnvelope` traces and acquires an exclusive GPU lease from `srx-kernel`'s Resource Lease Broker so training does not collide with active local coding LLMs or voice workers.
 * **Fallback backends:** Teams preferring pure single-license stacks can select **`Axolotl` (`Apache-2.0`)** or **`TRL` (`Apache-2.0`)** through the same trace-export contract.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Touching, spawning, or bundling **`AGPL-3.0`** `studio/*`, Desktop UI, or `unsloth_cli/*` components.
-* Embedding Python, PyTorch, or CUDA dependencies inside `srbd`.
+* Embedding Python, PyTorch, or CUDA dependencies inside `srxd`.
 * Feeding raw, unscrubbed editor transcripts containing API keys into fine-tuning datasets.
 
 ---

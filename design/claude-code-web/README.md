@@ -32,7 +32,7 @@ Claude Code Web runs background coding sessions inside Anthropic-managed remote 
 
 ### How Sharbh Outperforms or Uses It
 * **Optional remote PR bridge (`Interop`):** Users bringing Anthropic subscriptions can offload background tasks explicitly across an optional PR/remote bridge without making Anthropic's cloud Sharbh's primary runtime.
-* **Native Rust hookless Git/egress credential proxy:** Sharbh builds the scoped Git credential-proxy pattern directly into `srb-sandbox` with `GIT_CONFIG_NOSYSTEM=1`, empty hooks path, refspec allowlisting, and host-side header injection for pinned `(scheme, host, path_prefix)` endpoints—scrubbing credential bytes from responses across all local and cluster backends.
+* **Native Rust hookless Git/egress credential proxy:** Sharbh builds the scoped Git credential-proxy pattern directly into `srx-sandbox` with `GIT_CONFIG_NOSYSTEM=1`, empty hooks path, refspec allowlisting, and host-side header injection for pinned `(scheme, host, path_prefix)` endpoints—scrubbing credential bytes from responses across all local and cluster backends.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary cloud control plane lock-in and mandatory subscription billing for local work.

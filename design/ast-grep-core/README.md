@@ -19,7 +19,7 @@ Key technical primitives Sharbh uses directly:
 * **Deterministic Rewrites (`fix`):** Emits byte-range text replacements derived from captured metavariable spans without invoking an LLM, keeping rewrites reproducible and diff-friendly.
 * **In-Process Library Surface:** Exposes Rust traits (`Language`, `Doc`, `Pattern`, `Matcher`, `AstGrep`) independent of the CLI runner, Node bindings, or Python bindings.
 
-### Tier 0 Structural Check Pipeline inside `srb-verify`
+### Tier 0 Structural Check Pipeline inside `srx-verify`
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
 
 ## Architectural Trade-offs & Limitations
 
-* **Syntax-only scope:** `ast-grep-core` operates per file on Tree-sitter CSTs without cross-file symbol resolution, type inference, or interprocedural taint tracking. Complex vulnerability classes require pairing it with `srb-index` (SCIP/LSP symbol graphs) and `srb-oracle` verification lanes.
+* **Syntax-only scope:** `ast-grep-core` operates per file on Tree-sitter CSTs without cross-file symbol resolution, type inference, or interprocedural taint tracking. Complex vulnerability classes require pairing it with `srx-index` (SCIP/LSP symbol graphs) and `srx-oracle` verification lanes.
 * **Grammar license heterogeneity:** `ast-grep-core` itself is **MIT**, but each `tree-sitter-*` C grammar crate ships its own license and C build step. Under Section 17.2 of the landscape matrix, Sharbh's CI audits every grammar crate individually via `cargo-about` and non-Cargo SBOM checks.
 * **Byte-index coordinate conversion:** Tree-sitter and `ast-grep-core` report byte offsets, whereas `ropey 1.6.x` uses `char` indices and LSP uses UTF-16 code units. Unchecked casts corrupt non-ASCII edits.
 * **Untrusted rule regex DoS:** User- or skill-supplied rule packs can contain expensive regex predicates or unbounded `inside`/`has` traversals if executed without timeouts or `stopBy` defaults.
@@ -48,13 +48,13 @@ flowchart LR
 * Eliminates subprocess startup overhead and JSON serialization when linked directly into a Rust worker.
 
 ### How Sharbh Outperforms or Uses It
-* **Linked directly as a `Foundation` inside `srb-verify`:** Runs as part of the Tier 0 (`<200 ms`) deterministic check lane before any LLM subagent spends tokens reviewing a diff.
-* **Wrapped behind Sharbh's `StructuralRuleEngine` trait:** Isolates `ast-grep-core 0.51.x` API churn from `srbd` and `srb-editor`; coordinates cross an explicit `ByteOffset` / `CharOffset` / `Utf16UnitOffset` wrapper.
-* **Extended with cross-file context from `srb-index`:** Combines `ast-grep-core` hits with local SCIP/LSP call-site graphs, `ChangeId` provenance, and defect-to-rule promotion fixtures so recurring bugs become permanent Tier 0 checks instead of repeat LLM prompts.
+* **Linked directly as a `Foundation` inside `srx-verify`:** Runs as part of the Tier 0 (`<200 ms`) deterministic check lane before any LLM subagent spends tokens reviewing a diff.
+* **Wrapped behind Sharbh's `StructuralRuleEngine` trait:** Isolates `ast-grep-core 0.51.x` API churn from `srxd` and `srx-editor`; coordinates cross an explicit `ByteOffset` / `CharOffset` / `Utf16UnitOffset` wrapper.
+* **Extended with cross-file context from `srx-index`:** Combines `ast-grep-core` hits with local SCIP/LSP call-site graphs, `ChangeId` provenance, and defect-to-rule promotion fixtures so recurring bugs become permanent Tier 0 checks instead of repeat LLM prompts.
 * **Offline & CAS-pinned rule packs:** Ships built-in rules inside the workspace and pins user/repo rule packs by content hash under `Cedar` policy so rules never execute arbitrary shell commands or download grammar binaries at runtime.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never links `ast-grep-core` or C `tree-sitter-*` grammars into the idle `<50 MB` `srbd` process; keeps parsing isolated inside disposable `srb-verify` and `srb-index` binaries.
+* Never links `ast-grep-core` or C `tree-sitter-*` grammars into the idle `<50 MB` `srxd` process; keeps parsing isolated inside disposable `srx-verify` and `srx-index` binaries.
 * Never bundles the standalone `ast-grep` CLI binary or npm/Python wrappers; never permits network fetches for grammars during offline builds.
 * Refuses to treat syntactic pattern hits as complete security proofs—every finding feeds a risk-tiered lane (`Tier 0 <200 ms`, `Tier 1 sec`, `Tier 2 min+`) with explicit severity and verification provenance.
 

@@ -1,6 +1,6 @@
 # Constrained Decoding and Local LLM Distillation
 
-* **Sharbh Components:** `srb-llm, llguidance`
+* **Sharbh Components:** `srx-llm, llguidance`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 
@@ -8,7 +8,7 @@
 
 Papers analyze grammar-constrained decoding speed, parser bias correction, draft-conditioned cost, and grammar-driven jailbreak risks.
 
-Sharbh uses pure-Rust `llguidance` inside `srb-llm` and keeps `Cedar` policy plus sandbox gates outside token decoding.
+Sharbh uses pure-Rust `llguidance` inside `srx-llm` and keeps `Cedar` policy plus sandbox gates outside token decoding.
 
 ## Verified arXiv Papers
 

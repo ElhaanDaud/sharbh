@@ -39,15 +39,15 @@
 * Separates planning, coding, and review via per-phase agent handovers and exposes task orchestration cleanly through `agtx mcp-serve`.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused as a `Foundation` schema and handover core:** Sharbh adapts `agtx`'s Apache-2.0 Kanban state model and per-phase handover logic inside `srb-agent` and maps board states into `srb-kernel`'s unified **Task DAG IR** (adding dependency edges, transactional `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming).
-* **Replaces `tmux` with `srb-pty`:** Swaps `agtx server tmux` for the crash-isolated pure-Rust `srb-pty` (`<15 MB` base RSS, `portable-pty` + `alacritty_terminal`, `prepareHandover`, `OSC 133`/`7501`/`7577`), removing the external `tmux` binary dependency and nested keybind collisions.
-* **Accelerates worktrees and sequential merges:** Uses APFS `clonefile` / Linux `FICLONE` CoW worktree cloning inside `srb-vcs`, shared `sccache`/CAS build artifacts, LRU-bounded LSP caching in `srb-index`, and a sequential **Refinery** verify-before-merge queue gated by `srb-oracle` blind holdouts.
-* **Isolated behind workspace traits:** Wraps any reused `agtx` crate modules behind Sharbh's `srb-kernel` trait boundary so upstream API churn never leaks into `srbd` (`<50 MB` idle RSS) or bypasses `Cedar` policy checks.
+* **Reused as a `Foundation` schema and handover core:** Sharbh adapts `agtx`'s Apache-2.0 Kanban state model and per-phase handover logic inside `srx-agent` and maps board states into `srx-kernel`'s unified **Task DAG IR** (adding dependency edges, transactional `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming).
+* **Replaces `tmux` with `srx-pty`:** Swaps `agtx server tmux` for the crash-isolated pure-Rust `srx-pty` (`<15 MB` base RSS, `portable-pty` + `alacritty_terminal`, `prepareHandover`, `OSC 133`/`7501`/`7577`), removing the external `tmux` binary dependency and nested keybind collisions.
+* **Accelerates worktrees and sequential merges:** Uses APFS `clonefile` / Linux `FICLONE` CoW worktree cloning inside `srx-vcs`, shared `sccache`/CAS build artifacts, LRU-bounded LSP caching in `srx-index`, and a sequential **Refinery** verify-before-merge queue gated by `srx-oracle` blind holdouts.
+* **Isolated behind workspace traits:** Wraps any reused `agtx` crate modules behind Sharbh's `srx-kernel` trait boundary so upstream API churn never leaks into `srxd` (`<50 MB` idle RSS) or bypasses `Cedar` policy checks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Hard runtime dependency on external `tmux` and `GLIBC`-sensitive pre-built binaries.
 * Flat five-column board state without DAG dependency edges, single-lease fencing, or sequential Refinery merge verification.
-* Unsandboxed CLI agent execution lacking `srb-sandbox` (`Landlock`/`seccomp`/microVM), host credential-injecting egress proxies, or `HolisticCheckpoint` rollback.
+* Unsandboxed CLI agent execution lacking `srx-sandbox` (`Landlock`/`seccomp`/microVM), host credential-injecting egress proxies, or `HolisticCheckpoint` rollback.
 
 ---
 

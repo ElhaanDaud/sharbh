@@ -33,7 +33,7 @@
 * Permissive `MIT` JSON format can be validated, cached offline, and embedded directly inside Rust crates with zero Node.js runtime overhead.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Sharbh embeds a pinned, schema-validated `models.dev` snapshot inside `srb-llm` (never requiring runtime network fetches for cold start or offline sessions).
+* **Reused directly as a `Foundation`:** Sharbh embeds a pinned, schema-validated `models.dev` snapshot inside `srx-llm` (never requiring runtime network fetches for cold start or offline sessions).
 * **Feeds context budgets and cost circuit breakers:** Context window values drive prompt compaction budgets and repo-map sizing, while per-token pricing feeds Sharbh's 5 SQLite-backed cost circuit breakers (per-call, per-task, per-worktree, daily, and total-run limits).
 * **Zero runtime JS dependency:** Only the validated JSON catalog enters the workspace; upstream TypeScript scripts are excluded from build and runtime paths.
 * **Explicit override layer:** Local user-global configuration can override pricing or context windows for private endpoints, local weights served via `mistral.rs`, or newly launched models without patching the core snapshot.

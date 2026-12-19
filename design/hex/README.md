@@ -36,10 +36,10 @@ Hex (`anomalyco/hex`) is an open-source, MIT-licensed, local-first cross-platfor
 * Exposes clean developer hooks (CLI, local API, MCP resources) rather than locking transcripts inside a closed GUI.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Sharbh embeds local dictation directly inside `srb-voice`, eliminating a second always-running desktop app, duplicate hotkey listener, and competing Metal/Vulkan context.
-* **Unified Resource Lease Broker:** Unlike standalone Hex, `srb-voice` negotiates GPU/VRAM/RAM leases with `srb-kernel` so Parakeet TDT (`~1.5–2 GB` INT8) and local coding LLMs never thrash unified memory or trigger macOS/Linux OOM kills.
+* **First-party pure-Rust replacement:** Sharbh embeds local dictation directly inside `srx-voice`, eliminating a second always-running desktop app, duplicate hotkey listener, and competing Metal/Vulkan context.
+* **Unified Resource Lease Broker:** Unlike standalone Hex, `srx-voice` negotiates GPU/VRAM/RAM leases with `srx-kernel` so Parakeet TDT (`~1.5–2 GB` INT8) and local coding LLMs never thrash unified memory or trigger macOS/Linux OOM kills.
 * **Workspace-aware ASR & safe shell insertion:** Sharbh feeds live `SCIP` / Tree-sitter repository symbols into `sherpa-onnx` Aho-Corasick hotwords (`modified_beam_search`), routes transcripts to a preview/edit buffer before terminal execution, and applies `Cedar`-gated voice control classes for destructive shell actions.
-* **Optional interop:** Existing Hex users may optionally point Sharbh at a local Hex HTTP/MCP endpoint via `Interop`, while Sharbh's native `srb-voice` remains the default self-contained path.
+* **Optional interop:** Existing Hex users may optionally point Sharbh at a local Hex HTTP/MCP endpoint via `Interop`, while Sharbh's native `srx-voice` remains the default self-contained path.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Running an isolated dictation binary disconnected from the ADE's GPU/VRAM lease manager, workspace symbol graph, and `Cedar` policy engine.

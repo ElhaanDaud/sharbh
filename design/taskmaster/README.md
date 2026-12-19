@@ -28,7 +28,7 @@ Taskmaster parses Product Requirements Documents (PRDs) into JSON subtask graphs
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Zero source, prompt, or package reuse.
-* Sharbh replaces PRD subtask graphs natively using its transactional SQLite **Task DAG IR** (`srb-kernel.db`) with CoW worktree leases, `agtx` (Apache-2.0) Kanban schema inspiration, and `srb-oracle` completion verification.
+* Sharbh replaces PRD subtask graphs natively using its transactional SQLite **Task DAG IR** (`srx-kernel.db`) with CoW worktree leases, `agtx` (Apache-2.0) Kanban schema inspiration, and `srx-oracle` completion verification.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero Commons Clause licensing contamination and zero unguarded flat-JSON multi-agent task queues.

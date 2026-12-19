@@ -19,11 +19,11 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Compiled **exclusively inside the lazy `srb-cluster` binary** — **zero Kubernetes dependencies in default `srbd`**.
+* **Stack & runtime profile:** Compiled **exclusively inside the lazy `srx-cluster` binary** — **zero Kubernetes dependencies in default `srxd`**.
 * **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox). Pin exact versions in `Cargo.lock`; enforce `rustls` workspace TLS (blocking `openssl-sys`).
 * **Compile-time & dependency-graph tax:** `kube-rs` pulls `k8s-openapi`, HTTP/TLS stacks, and JSON patch crates that materially inflate build time, binary size, and transitive audit surface if linked into core desktop binaries.
-* **Eventual-consistency mismatch:** Kubernetes watch/reconcile semantics are wrong for local sub-second laptop task orchestration, where SQLite single-writer state in `srb-kernel.db` gives immediate atomic transitions.
-* **Verdict rationale:** Compiled exclusively inside lazy `srb-cluster` binary (zero K8s deps in default `srbd`).
+* **Eventual-consistency mismatch:** Kubernetes watch/reconcile semantics are wrong for local sub-second laptop task orchestration, where SQLite single-writer state in `srx-kernel.db` gives immediate atomic transitions.
+* **Verdict rationale:** Compiled exclusively inside lazy `srx-cluster` binary (zero K8s deps in default `srxd`).
 
 ---
 
@@ -34,13 +34,13 @@
 * Clean Tower middleware composition supports TLS/mTLS, `SPIFFE` identity injection, and structured tracing.
 
 ### How Sharbh Outperforms or Uses It
-* **Zero-K8s-tax `srb-cluster` isolation:** Sharbh freezes 8 local-default kernel traits (`Principal`, `SandboxProvider`, `LocalIpcTransport` vs `ClusterEventBus`, `WorkflowRunner`, `PolicyEngine`, `ArtifactSigner`, `DbBranchProvider`, `TelemetrySink`). `kube-rs` lives strictly inside the lazily spawned **`srb-cluster`** binary — enforced by a CI **`cargo tree` gate** proving zero K8s crates leak into `srbd`.
-* **Local-first default:** Solo developers never need a kubeconfig, `kind`, `k3s`, or cluster network access; `srb-cluster` spawns only when a workspace explicitly configures a cluster burst or GitOps export target.
-* **Hardened cluster boundary:** Pairs `kube-rs` calls with `SPIFFE` SVID mTLS, attenuated delegation tokens, and dedicated `srb-oracle` namespaces/buckets when bursting blind holdout suites.
+* **Zero-K8s-tax `srx-cluster` isolation:** Sharbh freezes 8 local-default kernel traits (`Principal`, `SandboxProvider`, `LocalIpcTransport` vs `ClusterEventBus`, `WorkflowRunner`, `PolicyEngine`, `ArtifactSigner`, `DbBranchProvider`, `TelemetrySink`). `kube-rs` lives strictly inside the lazily spawned **`srx-cluster`** binary — enforced by a CI **`cargo tree` gate** proving zero K8s crates leak into `srxd`.
+* **Local-first default:** Solo developers never need a kubeconfig, `kind`, `k3s`, or cluster network access; `srx-cluster` spawns only when a workspace explicitly configures a cluster burst or GitOps export target.
+* **Hardened cluster boundary:** Pairs `kube-rs` calls with `SPIFFE` SVID mTLS, attenuated delegation tokens, and dedicated `srx-oracle` namespaces/buckets when bursting blind holdout suites.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No Kubernetes dependency tax on solo laptops:** Default `srbd` stays `<50 MB` idle RSS and builds without `k8s-openapi`.
-* **No eventual-consistency leaks into local scheduling:** Local task DAGs, leases, and 5 circuit breakers remain atomic inside SQLite `srb-kernel.db` regardless of cluster availability.
+* **No Kubernetes dependency tax on solo laptops:** Default `srxd` stays `<50 MB` idle RSS and builds without `k8s-openapi`.
+* **No eventual-consistency leaks into local scheduling:** Local task DAGs, leases, and 5 circuit breakers remain atomic inside SQLite `srx-kernel.db` regardless of cluster availability.
 
 ---
 

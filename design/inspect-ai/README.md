@@ -33,8 +33,8 @@ Inspect AI is an `MIT`-licensed declarative evaluation harness developed by the 
 * Permissive `MIT` license and offline capability against local model servers make it viable for sovereign CI evaluation runs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh invokes pinned `inspect eval` jobs strictly as an optional external CI/benchmark runner pointed at local zero-egress endpoints or Sharbh-managed target sandboxes — never embedded inside `srbd`.
-* **Native verification inside the ADE loop:** Everyday task verification, blind holdout grading, and retry convergence run natively inside Rust `srb-oracle` using `#[serde(deny_unknown_fields)]` `AuthorView` vs `AuditorView` structs, `EvidenceTier` subordination, and `VerificationEnvelope` requirement-ID summaries — without spawning a Python interpreter per edit.
+* **Optional out-of-process `Interop` only:** Sharbh invokes pinned `inspect eval` jobs strictly as an optional external CI/benchmark runner pointed at local zero-egress endpoints or Sharbh-managed target sandboxes — never embedded inside `srxd`.
+* **Native verification inside the ADE loop:** Everyday task verification, blind holdout grading, and retry convergence run natively inside Rust `srx-oracle` using `#[serde(deny_unknown_fields)]` `AuthorView` vs `AuditorView` structs, `EvidenceTier` subordination, and `VerificationEnvelope` requirement-ID summaries — without spawning a Python interpreter per edit.
 * **Isolated execution:** When invoked, Inspect AI runs behind explicit CLI boundaries, `Cedar` authorization, and sandboxed mounts so benchmark tasks cannot access host credentials or mutable workspace state.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

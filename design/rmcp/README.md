@@ -33,15 +33,15 @@
 * First-class `stdio` and Streamable HTTP support aligns with Sharbh's external `Interop` strategy for browser QA, memory servers, and SRE tools.
 
 ### How Sharbh Outperforms or Uses It
-* **Isolated wire-protocol codec behind `srb-mcp` trait inside `srb-agent` (`Foundation`):**
-  * Contains all `rmcp 3.x` breaking-change churn inside a single adapter crate so `srbd`, `srb-kernel`, and UI layers never import `rmcp` types directly.
+* **Isolated wire-protocol codec behind `srx-mcp` trait inside `srx-agent` (`Foundation`):**
+  * Contains all `rmcp 3.x` breaking-change churn inside a single adapter crate so `srxd`, `srx-kernel`, and UI layers never import `rmcp` types directly.
   * **Single `AgentPolicyGate` hop (zero duplicate proxy):** Every tool call flowing through `rmcp` crosses **exactly one** `AgentPolicyGate` combining monotonic deny-wins `Cedar` (`cedar_allow AND !cedar_forbid`) and optional OPA checks, tagged with `ade.policy_applied=true` to prevent double masking or double token counting.
-  * **Sandboxed child stdio servers:** Local `stdio` MCP servers spawn inside `srb-sandbox` with zero ambient host API keys; URL-based remote MCP endpoints are restricted to user-global trust roots under Sharbh's host egress proxy.
+  * **Sandboxed child stdio servers:** Local `stdio` MCP servers spawn inside `srx-sandbox` with zero ambient host API keys; URL-based remote MCP endpoints are restricted to user-global trust roots under Sharbh's host egress proxy.
   * **Zero unpinned launchers:** Refuses to auto-spawn `npx -y` or `uvx` MCP commands; requires explicit pinned binary paths or CAS-verified packages.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never exposes raw `rmcp` client types across the whole Sharbh workspace.
-* Never builds a duplicate standalone MCP proxy stack alongside `srb-agent`'s single `AgentPolicyGate`.
+* Never builds a duplicate standalone MCP proxy stack alongside `srx-agent`'s single `AgentPolicyGate`.
 * Never trusts tool descriptions or tool responses emitted by external MCP servers without `TrustRank` taint tracking.
 
 ---

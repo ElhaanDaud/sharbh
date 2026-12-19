@@ -33,7 +33,7 @@ Buildkite decouples a proprietary cloud CI orchestration plane from self-hosted 
 * Decouples self-hosted execution agents cleanly from centralized CI scheduling.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** For teams already running Buildkite CI, Sharbh connects to the `MIT`-licensed `buildkite-mcp-server` binary (or `/readonly` endpoint) across explicit MCP boundaries to inspect remote build failures and trigger policy-approved retries — zero Go code or Buildkite SDK enters `srbd`.
+* **Optional out-of-process `Interop` only:** For teams already running Buildkite CI, Sharbh connects to the `MIT`-licensed `buildkite-mcp-server` binary (or `/readonly` endpoint) across explicit MCP boundaries to inspect remote build failures and trigger policy-approved retries — zero Go code or Buildkite SDK enters `srxd`.
 * **Token-bounded diagnostics adopted locally:** Sharbh applies the same bounded-summary and regex-tail discipline natively inside its local Refinery (`cargo-nextest` JUnit XML + structured `rustc` JSON diagnostics) so offline agents diagnose failures without waiting on cloud CI.
 * **Credential isolation:** Buildkite API tokens remain strictly inside Sharbh's host credential-injecting egress proxy, defaulting to `/readonly` scope unless `Cedar` policies explicitly permit build triggers or retries.
 

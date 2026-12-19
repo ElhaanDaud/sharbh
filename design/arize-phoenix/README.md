@@ -33,8 +33,8 @@ Arize Phoenix packages LLM tracing, evaluation, and retrieval inspection into a 
 * `Apache-2.0` OpenInference specifications provide clean interoperability without touching ELv2 server code.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh never bundles, vendors, or forks the ELv2 Phoenix server. Users who start their own local Phoenix instance can opt in to exporting `Apache-2.0` OpenInference-mapped or OTLP spans from `srb-telemetry` to `localhost:6006` or `localhost:4317`, or query it via `/mcp` behind `AgentPolicyGate`.
-* **Native local trace storage:** Inside Sharbh, trace capture and offline SQL analysis run directly in Rust (`srb-telemetry` + `duckdb` inside `srb-index`) without spinning up a Python FastAPI/GraphQL service.
+* **Optional out-of-process `Interop` only:** Sharbh never bundles, vendors, or forks the ELv2 Phoenix server. Users who start their own local Phoenix instance can opt in to exporting `Apache-2.0` OpenInference-mapped or OTLP spans from `srx-telemetry` to `localhost:6006` or `localhost:4317`, or query it via `/mcp` behind `AgentPolicyGate`.
+* **Native local trace storage:** Inside Sharbh, trace capture and offline SQL analysis run directly in Rust (`srx-telemetry` + `duckdb` inside `srx-index`) without spinning up a Python FastAPI/GraphQL service.
 * **Clean-room license hygiene:** Core stays strictly `MIT OR Apache-2.0` by isolating all Phoenix interaction strictly at wire boundaries (OTLP and MCP).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

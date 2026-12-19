@@ -26,7 +26,7 @@ Exposes Chromium DevTools Protocol diagnostics—console logs, network requests,
 * Gives agents precise runtime root-cause signals (stack traces, failed network calls, perf flamegraphs) complementing Playwright MCP's UI actions.
 
 ### How Sharbh Outperforms or Uses It
-* **External browser debugging runner (`Interop`):** Runs behind `srb-mcp` using **ephemeral profiles by default**, tracked by Sharbh's Resource Lease Broker, with secret scrubbing applied before network headers or console payloads enter `srb-audit.db` or telemetry.
+* **External browser debugging runner (`Interop`):** Runs behind `srx-mcp` using **ephemeral profiles by default**, tracked by Sharbh's Resource Lease Broker, with secret scrubbing applied before network headers or console payloads enter `srx-audit.db` or telemetry.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bundles Chromium/Node.js into Sharbh core or logs raw browser Authorization/Cookie headers unfiltered.

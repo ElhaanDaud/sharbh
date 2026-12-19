@@ -35,9 +35,9 @@
 * Language-aware Tree-sitter slice loading and role-based model routing keep token usage bounded across big repositories.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust staging sandbox in `srb-vcs` with zero Go/Docker/Postgres:** Clean-room reimplements Plandex's cumulative diff sandbox using APFS `clonefile` / Linux `FICLONE` CoW worktrees, shadow-Git pre-turn trees, `ChangeId`-keyed immutable history, and two-phase **`HolisticCheckpoint`** manifests backed by single-writer SQLite WAL (`srb-kernel.db`) — eliminating the 60-endpoint Go server and Docker/PostgreSQL stack.
+* **Native Rust staging sandbox in `srx-vcs` with zero Go/Docker/Postgres:** Clean-room reimplements Plandex's cumulative diff sandbox using APFS `clonefile` / Linux `FICLONE` CoW worktrees, shadow-Git pre-turn trees, `ChangeId`-keyed immutable history, and two-phase **`HolisticCheckpoint`** manifests backed by single-writer SQLite WAL (`srx-kernel.db`) — eliminating the 60-endpoint Go server and Docker/PostgreSQL stack.
 * **Integrated editor + hunk-level Refinery apply:** Surfaces accumulated worktree diffs directly inside Sharbh's in-process `ropey` + Tree-sitter diff view for selective hunk/file apply, branching, or sequential **Refinery** verify-before-merge gating.
-* **Full protocol & isolation stack:** Pairs Tree-sitter + SCIP/PageRank indexing (`srb-index`) and local/BYOK model routing (`srb-llm`) with native **MCP** (`rmcp`), **ACP**, and OS-level `srb-sandbox` confinement (`Landlock`/`seccomp`/microVM) plus `srb-oracle` blind holdouts.
+* **Full protocol & isolation stack:** Pairs Tree-sitter + SCIP/PageRank indexing (`srx-index`) and local/BYOK model routing (`srx-llm`) with native **MCP** (`rmcp`), **ACP**, and OS-level `srx-sandbox` confinement (`Landlock`/`seccomp`/microVM) plus `srx-oracle` blind holdouts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Requiring Docker Compose and PostgreSQL just to stage multi-file diffs on a local laptop.

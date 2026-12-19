@@ -36,9 +36,9 @@
 * Model-specific edit-format selection and **deterministic cache-ordered prompt prefixes** directly lower latency and API costs across long sessions.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust PageRank repo-map + SCIP/LSP upgrade inside `srb-index`:** Clean-room reimplements Tree-sitter PageRank ranking natively in Rust (zero Python, `<30 MB` idle RSS) and upgrades tag-only graphs with **SCIP** Protobuf symbol indexes, `SQLite FTS5` BM25 + vector **RRF (`k=60`)** fusion, and LRU-bounded LSP queries — giving small local models accurate cross-file subgraphs without stuffing context past ~30% fill.
-* **Unified native patch + hash-anchored edit engine:** Supports Aider's `diff`, `diff-fenced`, `udiff`, and `whole` parsers alongside `apply_patch` and **hash-anchored edits** inside `srb-agent`, verified via `llguidance` / `baml-bridge` decoding where needed.
-* **Worktree-safe Git 3.0 commits + full MCP/ACP/sandbox stack:** Replaces direct working-branch auto-commits with isolated APFS `clonefile` / Linux `FICLONE` CoW worktrees, immutable **`ChangeId`** provenance, and `HolisticCheckpoint` snapshots, backed by native **MCP** (`rmcp`), **ACP**, **Task DAG IR** subagents, deterministic prompt-cache prefix ordering, and `srb-sandbox` (`Landlock`/`seccomp`/microVM) isolation.
+* **Pure-Rust PageRank repo-map + SCIP/LSP upgrade inside `srx-index`:** Clean-room reimplements Tree-sitter PageRank ranking natively in Rust (zero Python, `<30 MB` idle RSS) and upgrades tag-only graphs with **SCIP** Protobuf symbol indexes, `SQLite FTS5` BM25 + vector **RRF (`k=60`)** fusion, and LRU-bounded LSP queries — giving small local models accurate cross-file subgraphs without stuffing context past ~30% fill.
+* **Unified native patch + hash-anchored edit engine:** Supports Aider's `diff`, `diff-fenced`, `udiff`, and `whole` parsers alongside `apply_patch` and **hash-anchored edits** inside `srx-agent`, verified via `llguidance` / `baml-bridge` decoding where needed.
+* **Worktree-safe Git 3.0 commits + full MCP/ACP/sandbox stack:** Replaces direct working-branch auto-commits with isolated APFS `clonefile` / Linux `FICLONE` CoW worktrees, immutable **`ChangeId`** provenance, and `HolisticCheckpoint` snapshots, backed by native **MCP** (`rmcp`), **ACP**, **Task DAG IR** subagents, deterministic prompt-cache prefix ordering, and `srx-sandbox` (`Landlock`/`seccomp`/microVM) isolation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Python 3.10–3.12 runtime and stagnant upstream maintenance lacking MCP, ACP, subagents, or OS sandboxing.

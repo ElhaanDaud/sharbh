@@ -33,8 +33,8 @@
 * Accelerates VT/UTF-8 parsing using SIMD helpers (`simdutf`, Highway, Wuffs) and includes mature support for Kitty graphics and Kitty keyboard protocols.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional ADR-gated `Foundation` behind `VtBackend`:** Sharbh defaults to pure-Rust `alacritty_terminal` inside `srb-pty` so offline Cargo-only builds succeed with zero Zig compiler. `libghostty-vt` compiles strictly as an optional feature-gated C-ABI FFI crate implementing the exact same internal `VtBackend` trait — letting Sharbh benchmark reflow, throughput, and memory footprint directly against `alacritty_terminal`.
-* **Strict actor confinement:** When enabled, `srb-pty` pins every `libghostty-vt` handle to a single actor thread (no borrowed pointers cross threads, no blocking writes or IPC inside parser callbacks), matching the safe ownership invariant verified in `opencode-pty`.
+* **Optional ADR-gated `Foundation` behind `VtBackend`:** Sharbh defaults to pure-Rust `alacritty_terminal` inside `srx-pty` so offline Cargo-only builds succeed with zero Zig compiler. `libghostty-vt` compiles strictly as an optional feature-gated C-ABI FFI crate implementing the exact same internal `VtBackend` trait — letting Sharbh benchmark reflow, throughput, and memory footprint directly against `alacritty_terminal`.
+* **Strict actor confinement:** When enabled, `srx-pty` pins every `libghostty-vt` handle to a single actor thread (no borrowed pointers cross threads, no blocking writes or IPC inside parser callbacks), matching the safe ownership invariant verified in `opencode-pty`.
 * **Full SBOM & license auditing:** All bundled C/C++/Zig components (`simdutf`, Highway, Wuffs, Zig `0.17+`) pass through Sharbh's Section 17.2 `cargo-about` + non-Cargo SBOM gate before entering any optional release binary.
 * **Host-provided GPU rendering & persistence:** Sharbh supplies the unified GPU renderer (`gpui`/`rune`/`iced` ADR), `Ratatui` SSH fallback, crash-isolated session persistence, `OSC 133`/`7501`/`7577` agent telemetry, and `Cedar`-governed worktrees around the VT engine.
 

@@ -33,8 +33,8 @@ Replit Agent delivers full-stack app generation paired with tightly synchronized
 * Declarative environment pinning and task-scoped token proxies limit drift and credential blast radius.
 
 ### How Sharbh Outperforms or Uses It
-* **Two-phase `HolisticCheckpoint` WAL manifest:** Sharbh clean-room implements atomic rollback in `srb-kernel` binding `{checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch_ref, phase}` with explicit states (`Preparing | Committed | RollingBack | Degraded`) over single-writer SQLite (`srb-kernel.db`) and optional `DbBranchProvider` (`Dolt`/`DoltgreSQL`, `Neon`, `Supabase`).
-* **Non-rewindable append-only ledgers:** Unlike naive all-in-one rollback, Sharbh **never** rewinds `srb-audit.db`, the 5 circuit-breaker counters, `srb-oracle` probe counts, or `sigstore` attestations—emitting superseding tombstones instead. External side effects (`git push`, cloud triggers) and non-branchable DBs are explicitly badged `Non-Reversible` before restore executes.
+* **Two-phase `HolisticCheckpoint` WAL manifest:** Sharbh clean-room implements atomic rollback in `srx-kernel` binding `{checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch_ref, phase}` with explicit states (`Preparing | Committed | RollingBack | Degraded`) over single-writer SQLite (`srx-kernel.db`) and optional `DbBranchProvider` (`Dolt`/`DoltgreSQL`, `Neon`, `Supabase`).
+* **Non-rewindable append-only ledgers:** Unlike naive all-in-one rollback, Sharbh **never** rewinds `srx-audit.db`, the 5 circuit-breaker counters, `srx-oracle` probe counts, or `sigstore` attestations—emitting superseding tombstones instead. External side effects (`git push`, cloud triggers) and non-branchable DBs are explicitly badged `Non-Reversible` before restore executes.
 * **Local-first environment & credential isolation:** Replaces hosted Replit containers with local `SandboxProvider` backends plus host credential-injecting egress proxies—operating offline (`Local-Full`) with zero SaaS lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

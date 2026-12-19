@@ -18,7 +18,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Node.js / TypeScript runtime:** Cannot link into Sharbh's pure-Rust workspace and adds a separate Node process per active session.
-* **Model-vendor orientation & external sandbox boundary:** Optimized primarily for Kimi API routing and lacks Sharbh's integrated `srb-sandbox`, Task DAG IR, CoW worktree control plane, and Refinery merge queue.
+* **Model-vendor orientation & external sandbox boundary:** Optimized primarily for Kimi API routing and lacks Sharbh's integrated `srx-sandbox`, Task DAG IR, CoW worktree control plane, and Refinery merge queue.
 
 ---
 
@@ -28,8 +28,8 @@
 * MIT-licensed CLI implementing standard **ACP**, **MCP**, and subagent workflows for Kimi-family model users.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process over stdio **ACP** behind `srb-sandbox` and `AgentPolicyGate`, keeping Node.js outside Sharbh's core.
-* **Pure-Rust primary runtime:** Sharbh executes compatible Kimi endpoints or local open-weight models directly through `srb-agent` and `srb-llm` with full `Cedar` policy, CoW worktrees, and `srb-oracle` gating.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process over stdio **ACP** behind `srx-sandbox` and `AgentPolicyGate`, keeping Node.js outside Sharbh's core.
+* **Pure-Rust primary runtime:** Sharbh executes compatible Kimi endpoints or local open-weight models directly through `srx-agent` and `srx-llm` with full `Cedar` policy, CoW worktrees, and `srx-oracle` gating.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Embedding a Node.js vendor-CLI runtime inside a pure-Rust ADE core.

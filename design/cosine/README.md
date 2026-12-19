@@ -27,7 +27,7 @@ Cosine pairs custom fine-tuned software-engineering models (Genie / Lumen) with 
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Fully proprietary stack incompatible with Sharbh's `MIT OR Apache-2.0` local-first ADE.
-* Sharbh supports air-gapped operation openly via `Airgap-Local` OS egress policies, local open-weight inference (`srb-llm` / `llama-server` / `mlx-lm`), and sanitized JSONL distillation traces for teams training their own custom LoRA adapters.
+* Sharbh supports air-gapped operation openly via `Airgap-Local` OS egress policies, local open-weight inference (`srx-llm` / `llama-server` / `mlx-lm`), and sanitized JSONL distillation traces for teams training their own custom LoRA adapters.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero closed-source coding runtimes, proprietary model lock-in, or commercial air-gap paywalls.

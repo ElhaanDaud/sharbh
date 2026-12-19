@@ -22,7 +22,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Hotword decoder constraints:** Aho-Corasick hotword boosting is disabled in `greedy_search` and requires **`modified_beam_search`** plus matching `modeling_unit` and `bpe_vocab` tokenization files; misconfigured vocab tables silently degrade or fail loading.
-* **Build & binary footprint:** Pulls in C++ ONNX Runtime plus prebuilt or CMake-compiled native libraries, which must be reconciled with Sharbh's shared `srb-onnx` binary strategy to avoid conflicting `libonnxruntime` symbols in one process.
+* **Build & binary footprint:** Pulls in C++ ONNX Runtime plus prebuilt or CMake-compiled native libraries, which must be reconciled with Sharbh's shared `srx-onnx` binary strategy to avoid conflicting `libonnxruntime` symbols in one process.
 * **`espeak-ng` GPL-3.0 licensing trap:** `sherpa-onnx`'s bundled TTS phonemization (via `piper-phonemize` / `espeak-ng`) introduces **`GPL-3.0`** / **`GPL-3.0-or-later`** code if linked and distributed. When compiling from source, CMake exposes flags to drop executables and tests (`-DBUILD_ESPEAK_NG_EXE=OFF -DBUILD_ESPEAK_NG_TESTS=OFF -DBUILD_PIPER_PHONMIZE_EXE=OFF -DBUILD_PIPER_PHONMIZE_TESTS=OFF`), though upstream CMake does **not** currently expose a single `-DSHERPA_ONNX_ENABLE_ESPEAK=OFF` toggle that strips the underlying library source across all TTS targets. Whether default prebuilt TTS archives statically link or isolate `espeak-ng` remains unverified—so Sharbh must verify archive symbols and build STT-only configurations or isolate TTS phonemization cleanly.
 * **Model weight licensing:** Toolkit code is `Apache-2.0`, while downloaded weights carry independent licenses (`CC-BY-4.0`, `MIT`, `Apache-2.0`, or dataset-specific terms) that must be tracked separately.
 * **Exact runtime benchmarks:** Memory and latency vary widely across Zipformer, Paraformer, and Parakeet models; unified per-model Apple Silicon/Linux Rust benchmarks are unverified here.
@@ -37,7 +37,7 @@
 * Official RAII Rust crate (`sherpa-onnx 2.0.4+`) supports offline builds via `SHERPA_ONNX_LIB_DIR` / `SHERPA_ONNX_ARCHIVE_DIR`.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Primary offline streaming ASR and hotword-boosting engine inside `srb-voice`, wrapped behind Sharbh's internal `SttBackend` trait so `srbd` stays free of C++ FFI and ONNX Runtime symbols.
+* **Reused directly as a `Foundation`:** Primary offline streaming ASR and hotword-boosting engine inside `srx-voice`, wrapped behind Sharbh's internal `SttBackend` trait so `srxd` stays free of C++ FFI and ONNX Runtime symbols.
 * **Repository-aware dynamic hotword compilation:** Sharbh feeds active workspace symbols extracted from `SCIP` / Tree-sitter indexes and open buffers directly into `sherpa-onnx`'s `TERM:score` hotword list for `modified_beam_search`, weighting identifiers nearest the cursor higher while keeping vocabulary bounded for low beam-search latency.
 * **Strict `espeak-ng` exclusion gate:** Build CI passes CMake executable/test disable flags (`-DBUILD_ESPEAK_NG_EXE=OFF -DBUILD_ESPEAK_NG_TESTS=OFF -DBUILD_PIPER_PHONMIZE_EXE=OFF -DBUILD_PIPER_PHONMIZE_TESTS=OFF`), configures STT/VAD-only builds without `espeak-ng` linked, and runs binary symbol checks (`nm`/`otool`/`readelf`) under Section 17.2 before accepting any archive.
 * **Offline-locked provisioning:** Sharbh pins pre-audited archives locally with SHA-256 verification and `SHERPA_ONNX_LIB_DIR` so air-gapped Cargo builds never trigger unexpected network fetches from `build.rs`.

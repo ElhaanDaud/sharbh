@@ -17,7 +17,7 @@ TabbyML is a self-hosted Rust coding assistant pairing local Fill-in-the-Middle 
 ## Architectural Trade-offs & Limitations
 
 * **Open-core `ee/` boundary:** Team/enterprise governance features sit under proprietary licenses inside `ee/` (flagged explicitly in Section 17.2 hygiene).
-* **Separate client-server daemon:** Built as a standalone team Copilot server rather than an embedded ADE worker sharing `srb-index.db` and the Resource Lease Broker.
+* **Separate client-server daemon:** Built as a standalone team Copilot server rather than an embedded ADE worker sharing `srx-index.db` and the Resource Lease Broker.
 * **`tantivy` `mmap` risk:** `tantivy` uses `unsafe mmap` (vulnerable to `SIGBUS` if index files are deleted externally); Sharbh defaults to SQLite FTS5 unless an ADR proves Tantivy necessary.
 
 ---
@@ -28,11 +28,11 @@ TabbyML is a self-hosted Rust coding assistant pairing local Fill-in-the-Middle 
 * Apache-2.0 Rust reference for pairing Tree-sitter chunking with fast local repository indexing and FIM completion serving.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust FIM + `srb-index` (`Supersede`):** Integrates Tree-sitter indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`srb-llm`) directly inside Sharbh's disposable worker topology—no standalone Tabby server, zero `ee/` proprietary code, and coordinated under the host Resource Lease Broker.
+* **Native Rust FIM + `srx-index` (`Supersede`):** Integrates Tree-sitter indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`srx-llm`) directly inside Sharbh's disposable worker topology—no standalone Tabby server, zero `ee/` proprietary code, and coordinated under the host Resource Lease Broker.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero inclusion of `ee/` proprietary modules or separate Tabby daemon deployment overhead.
-* Avoids unguarded `unsafe mmap` crashes inside `srbd`.
+* Avoids unguarded `unsafe mmap` crashes inside `srxd`.
 
 ---
 

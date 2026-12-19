@@ -35,7 +35,7 @@ Graphite popularized stacked pull-request workflows and review queues:
 * Coordinates stack-aware merge ordering and review triage in one inbox view.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room stacked workflows in `srb-vcs` + Refinery:** Implements stacked branch queues, automatic restacking, and priority review inboxes natively on top of `jj` `ChangeId` (with patch/AST hash fallback on plain Git 2.x/3.0 repos) and Sharbh's local Refinery merge queue — zero proprietary CLI or SaaS dependency.
+* **Clean-room stacked workflows in `srx-vcs` + Refinery:** Implements stacked branch queues, automatic restacking, and priority review inboxes natively on top of `jj` `ChangeId` (with patch/AST hash fallback on plain Git 2.x/3.0 repos) and Sharbh's local Refinery merge queue — zero proprietary CLI or SaaS dependency.
 * **Integrated agent verification per stack slice:** Attaches `VerificationEnvelope` results, `Tier 0/1/2` cached checks, and `DeltaDB`-style thread provenance to each logical change in the stack rather than relying on cloud-only post-push webhooks.
 * **Forge-agnostic & offline-capable:** Works completely offline on local Git/Jujutsu repos across teams, pairing optionally with any external Git forge without seat-based lock-in.
 

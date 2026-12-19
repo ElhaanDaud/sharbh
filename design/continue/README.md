@@ -31,7 +31,7 @@ Continue popularized bring-your-own-LLM (BYOL) autocomplete and chat across VS C
 
 ### How Sharbh Outperforms or Uses It
 * **Strictly `Disqualified` as a dependency:** Sharbh does not depend on the archived post-acquisition TypeScript extension.
-* **First-party Rust replacement:** Sharbh models declarative provider/local-runtime configuration natively inside `.srb/` and `srb-llm` (`mistral.rs`, Candle, `mlx-lm`, Ollama, `llama-server`, BYOK) under `Cedar` egress policy control.
+* **First-party Rust replacement:** Sharbh models declarative provider/local-runtime configuration natively inside `.srx/` and `srx-llm` (`mistral.rs`, Candle, `mlx-lm`, Ollama, `llama-server`, BYOK) under `Cedar` egress policy control.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Relying on discontinued, acquisition-frozen extension repositories.

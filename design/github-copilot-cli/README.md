@@ -17,7 +17,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Closed-source & GitHub subscription lock-in:** Requires paid Copilot authentication and GitHub-hosted cloud endpoints; zero reusable crates or offline local-model execution.
-* **External runtime dependency:** Runs as a closed binary/Node.js tool outside Sharbh's immutable `Cedar` policy and `srb-oracle` holdout boundaries.
+* **External runtime dependency:** Runs as a closed binary/Node.js tool outside Sharbh's immutable `Cedar` policy and `srx-oracle` holdout boundaries.
 
 ---
 
@@ -27,8 +27,8 @@
 * Familiar terminal workflow for developers already paying for GitHub Copilot seats and working inside GitHub-hosted repositories.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process behind `srb-sandbox`, `AgentPolicyGate`, and the host egress proxy for users bringing existing Copilot subscriptions.
-* **Offline-capable pure-Rust primary runtime:** Sharbh delivers CoW worktree execution, Task DAG IR orchestration, local LLM routing (`srb-llm`), and sequential **Refinery** merges with zero Copilot seat or cloud dependency.
+* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process behind `srx-sandbox`, `AgentPolicyGate`, and the host egress proxy for users bringing existing Copilot subscriptions.
+* **Offline-capable pure-Rust primary runtime:** Sharbh delivers CoW worktree execution, Task DAG IR orchestration, local LLM routing (`srx-llm`), and sequential **Refinery** merges with zero Copilot seat or cloud dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Closed-source vendor binary requiring cloud seat billing for core local terminal coding tasks.

@@ -34,16 +34,16 @@
 * Adopts the Kitty keyboard protocol to reduce modifier collisions inside terminals that support it.
 
 ### How Sharbh Outperforms or Uses It
-* **Native GPU/TUI multiplexer instead of nested TUI:** Sharbh runs `srb-pty` (`<15 MB` base RSS per daemon hosting multiple PTYs, rather than ~80 MB per session) directly behind a native GPU frontend (plus a single-layer `Ratatui` client over SSH). A deterministic Key Router cleanly separates PTY input from ADE commands without terminal-inside-terminal conflicts.
-* **Isolated disposable `srb-wasm`:** Instead of embedding Wasmtime inside every session server, Sharbh centralizes `WASI 0.3` extension execution inside a single lazily spawned, disposable `srb-wasm` running `wasmtime 48.0.x` LTS (patched against late-2026 Cranelift CVEs) with strict `fuel` limits, linear-memory caps, `srb-wit` default-deny interfaces, and CAS FD execution.
-* **Declarative layouts & multiplayer CRDT:** Workspace layouts live under `.srb/` as declarative config driving `taffy`-backed native panes and floating overlays. Multiplayer collaboration runs over `iroh` QUIC P2P + one selected CRDT engine (`loro`/`automerge`/`yrs` ADR) inside `srb-collab` rather than duplicating raw terminal streams.
-* **Protocol skew & security:** `srb-pty` handles N-1 `proto_minor` skew across restarts, validates peer credentials + capability tokens on Unix domain sockets, and leaves `Cedar` policy, sandbox boundaries, and holdouts immutable outside plugin reach.
+* **Native GPU/TUI multiplexer instead of nested TUI:** Sharbh runs `srx-pty` (`<15 MB` base RSS per daemon hosting multiple PTYs, rather than ~80 MB per session) directly behind a native GPU frontend (plus a single-layer `Ratatui` client over SSH). A deterministic Key Router cleanly separates PTY input from ADE commands without terminal-inside-terminal conflicts.
+* **Isolated disposable `srx-wasm`:** Instead of embedding Wasmtime inside every session server, Sharbh centralizes `WASI 0.3` extension execution inside a single lazily spawned, disposable `srx-wasm` running `wasmtime 48.0.x` LTS (patched against late-2026 Cranelift CVEs) with strict `fuel` limits, linear-memory caps, `srx-wit` default-deny interfaces, and CAS FD execution.
+* **Declarative layouts & multiplayer CRDT:** Workspace layouts live under `.srx/` as declarative config driving `taffy`-backed native panes and floating overlays. Multiplayer collaboration runs over `iroh` QUIC P2P + one selected CRDT engine (`loro`/`automerge`/`yrs` ADR) inside `srx-collab` rather than duplicating raw terminal streams.
+* **Protocol skew & security:** `srx-pty` handles N-1 `proto_minor` skew across restarts, validates peer credentials + capability tokens on Unix domain sockets, and leaves `Cedar` policy, sandbox boundaries, and holdouts immutable outside plugin reach.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * ~80 MB per-session RAM footprint caused by embedding Wasmtime and Tokio runtimes inside each multiplexer session.
 * Nested terminal-inside-terminal double rendering, modal keybinding collisions, and inability to draw native GPU widgets or editors.
-* Breaking plugin ABI churn between minor releases — Sharbh pins `wasmtime 48.0.x` LTS and versioned `srb-wit` contracts.
-* Clean-room boundary: concepts from MIT Zellij are independently implemented across `srb-pty`, `srb-wasm`, and `srb-ui` without pulling Zellij's TUI frame multiplexer or modal keybind stack.
+* Breaking plugin ABI churn between minor releases — Sharbh pins `wasmtime 48.0.x` LTS and versioned `srx-wit` contracts.
+* Clean-room boundary: concepts from MIT Zellij are independently implemented across `srx-pty`, `srx-wasm`, and `srx-ui` without pulling Zellij's TUI frame multiplexer or modal keybind stack.
 
 ---
 

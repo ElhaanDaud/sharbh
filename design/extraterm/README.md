@@ -31,7 +31,7 @@
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Despite MIT licensing, Extraterm's aging Electron/Qt + TypeScript + Python stack conflicts with Sharbh's native pure-Rust architecture and memory budgets.
 * **No direct integration or bundling:** Sharbh excludes Extraterm from its Cargo graph, release archives, and default workflows.
-* **Native pure-Rust successor:** Sharbh delivers structured, foldable command blocks natively inside `srb-pty` (`<15 MB` base RSS) and `srb-ui` using standard `OSC 133` (`A`/`B`/`C`/`D`) markers, `OSC 7501` agent status badges, `OSC 7577` resume records, and a prefix-sum/B-tree height index — matching the historical command-frame intent at native GPU speeds and minimal RAM.
+* **Native pure-Rust successor:** Sharbh delivers structured, foldable command blocks natively inside `srx-pty` (`<15 MB` base RSS) and `srx-ui` using standard `OSC 133` (`A`/`B`/`C`/`D`) markers, `OSC 7501` agent status badges, `OSC 7577` resume records, and a prefix-sum/B-tree height index — matching the historical command-frame intent at native GPU speeds and minimal RAM.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Heavy Electron/Qt + TypeScript/Python multi-runtime packaging and idle memory overhead.

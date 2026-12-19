@@ -34,7 +34,7 @@ Coder provisions standardized remote developer workspaces defined as Terraform t
 
 ### How Sharbh Outperforms or Uses It
 * **Optional enterprise `Interop` only:** Teams already running Coder can connect Sharbh as a client via Coder's CLI/API/SSH boundaries—never embedding `AGPL-3.0` `coderd` or requiring Postgres/Terraform locally.
-* **Same credential separation in `<50 MB` Rust:** Sharbh implements Coder's control-plane credential isolation natively on a solo laptop inside `srb-sandbox` + host-side credential-injecting egress proxy (`srbd` holds tokens outside Tier 1/2 sandboxes), avoiding Postgres, Terraform, and Go control planes entirely.
+* **Same credential separation in `<50 MB` Rust:** Sharbh implements Coder's control-plane credential isolation natively on a solo laptop inside `srx-sandbox` + host-side credential-injecting egress proxy (`srxd` holds tokens outside Tier 1/2 sandboxes), avoiding Postgres, Terraform, and Go control planes entirely.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * `AGPL-3.0` network copyleft or commercial JWT license gates inside core code.

@@ -37,8 +37,8 @@ OpenPencil is a local-first vector design canvas with native `.fig` binary read/
 
 ### How Sharbh Outperforms or Uses It
 * **First-party pure-Rust canvas surface:** Sharbh clean-room builds local-first `.fig` inspection, layout preview, and vector canvas panes directly in Rust — linking `taffy` natively alongside a GPU renderer instead of wrapping Vue 3, CanvasKit WASM, and a Tauri webview.
-* **Unified CRDT & daemon topology:** Instead of stacking a separate Yjs/Trystero stack and Tauri process, canvas collaboration and preview state share Sharbh's chosen single CRDT engine (`srb-collab`), `iroh` QUIC P2P transport, and `<50 MB` idle `srbd`.
-* **Native binary `.fig` parser & MCP parity:** Sharbh can implement a pure-Rust Kiwi + Zstd `.fig` decoder/encoder from public format specifications and expose the same structured layout/node tools directly inside `srbd` behind Z3-analyzable `Cedar` policies and `VerificationEnvelope` gates.
+* **Unified CRDT & daemon topology:** Instead of stacking a separate Yjs/Trystero stack and Tauri process, canvas collaboration and preview state share Sharbh's chosen single CRDT engine (`srx-collab`), `iroh` QUIC P2P transport, and `<50 MB` idle `srxd`.
+* **Native binary `.fig` parser & MCP parity:** Sharbh can implement a pure-Rust Kiwi + Zstd `.fig` decoder/encoder from public format specifications and expose the same structured layout/node tools directly inside `srxd` behind Z3-analyzable `Cedar` policies and `VerificationEnvelope` gates.
 * **Optional interop during transition:** Workspaces already using `@open-pencil/mcp` can attach to it as an out-of-process MCP endpoint until Sharbh's native canvas pane covers their required subset.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

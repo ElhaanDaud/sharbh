@@ -33,8 +33,8 @@ Factory SaaS packages specialized autonomous software-engineering "droids" runni
 * Model-independent fallback pools prevent single-vendor outage stalls.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust `srb-agent`:** Sharbh clean-room delivers multi-agent workflows natively via Task DAG IR waves, `SKILL.md` Markdown subagent/playbook directories (CAS-pinned + `sigstore`-verified), and sandboxed **Programmatic Tool Calling (PTC)** (`psychoscript` / `WASI 0.3` with zero ambient OS access).
-* **Local-first model fallback & optional cluster burst:** `srb-llm` routes across local open-weight models and BYOK cloud fallbacks under Resource Lease Broker limits, bursting to optional `srb-cluster` (`k3s`/`kind`/`Argo`/`kagent` CRDs) only when configured—with zero SaaS subscription lock-in.
+* **First-party pure-Rust `srx-agent`:** Sharbh clean-room delivers multi-agent workflows natively via Task DAG IR waves, `SKILL.md` Markdown subagent/playbook directories (CAS-pinned + `sigstore`-verified), and sandboxed **Programmatic Tool Calling (PTC)** (`psychoscript` / `WASI 0.3` with zero ambient OS access).
+* **Local-first model fallback & optional cluster burst:** `srx-llm` routes across local open-weight models and BYOK cloud fallbacks under Resource Lease Broker limits, bursting to optional `srx-cluster` (`k3s`/`kind`/`Argo`/`kagent` CRDs) only when configured—with zero SaaS subscription lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary hosted droid control planes and rolling subscription rate limits.

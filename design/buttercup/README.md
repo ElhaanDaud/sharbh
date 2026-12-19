@@ -28,7 +28,7 @@ Buttercup is Trail of Bits' DARPA AIxCC Cyber Reasoning System combining static 
 
 ### How Sharbh Outperforms or Uses It
 * **Verdict: `Disqualified`:** Never copied, vendored, linked, or bundled inside Sharbh.
-* Sharbh designs local-first PoV-to-patch verification cleanly in pure Rust inside `srb-verify` + `srb-oracle` over `cargo-fuzz`, `bolero`, and `ast-grep-core` (see clean-room notes under `artiphishell` and `visa-vvah`).
+* Sharbh designs local-first PoV-to-patch verification cleanly in pure Rust inside `srx-verify` + `srx-oracle` over `cargo-fuzz`, `bolero`, and `ast-grep-core` (see clean-room notes under `artiphishell` and `visa-vvah`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero `AGPL-3.0` copyleft exposure in Sharbh's codebase or release archives.

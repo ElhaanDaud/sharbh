@@ -33,9 +33,9 @@ Nx is a polyglot monorepo build/task orchestrator combining a TypeScript plugin 
 * Clean architectural split between lean dynamic MCP tools and static portable agent skill files (`configure-ai-agents`) to conserve agent context tokens.
 
 ### How Sharbh Outperforms or Uses It
-* **Opaque external CLI/MCP `Interop`:** For JS/TS or hybrid workspaces using Nx, Sharbh invokes the `nx` CLI and connects to `nx-mcp` out-of-process over `stdio` — zero Node.js/TypeScript runtime ever enters `srbd`.
+* **Opaque external CLI/MCP `Interop`:** For JS/TS or hybrid workspaces using Nx, Sharbh invokes the `nx` CLI and connects to `nx-mcp` out-of-process over `stdio` — zero Node.js/TypeScript runtime ever enters `srxd`.
 * **Policy-gated cloud & daemon calls:** Any optional Nx Cloud remote cache or pipeline queries traverse Sharbh's host credential-injecting egress proxy and `Cedar` policies; pure local caching continues offline if Nx Cloud is disabled or absent.
-* **Design lesson adopted natively:** Sharbh applies Nx's lean-MCP + static-skill separation (alongside hybrid skill stubs) across its own `srbd` MCP surface to keep dynamic tool definitions compact and context-efficient.
+* **Design lesson adopted natively:** Sharbh applies Nx's lean-MCP + static-skill separation (alongside hybrid skill stubs) across its own `srxd` MCP surface to keep dynamic tool definitions compact and context-efficient.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Pulling Node.js/TypeScript plugin graphs into pure-Rust Cargo workspaces.

@@ -36,8 +36,8 @@ dbt models SQL analytics transformations as a DAG with deterministic compilation
 
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Invoked strictly as an opaque leaf DAG node via CLI (explicitly pinning `dbt OSS` v2.0 `Apache-2.0`, never the proprietary standard Fusion installer) plus optional `dbt-mcp` (`Apache-2.0`) behind `AgentPolicyGate`, `Cedar` authorization, and the host egress proxy.
-* **Zero Cargo coupling:** Even though `dbt OSS` v2.0 is written in Rust, Sharbh keeps it out-of-process so warehouse adapters, proprietary binary extras, and release cadence churn cannot leak into `srbd`.
-* **Local analytical inspection:** For local trace/Parquet analysis without a warehouse, Sharbh uses in-process `duckdb` inside `srb-index`.
+* **Zero Cargo coupling:** Even though `dbt OSS` v2.0 is written in Rust, Sharbh keeps it out-of-process so warehouse adapters, proprietary binary extras, and release cadence churn cannot leak into `srxd`.
+* **Local analytical inspection:** For local trace/Parquet analysis without a warehouse, Sharbh uses in-process `duckdb` inside `srx-index`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bundles or auto-installs the proprietary default `dbt` Fusion distribution under the dbt Product Licensing Agreement.

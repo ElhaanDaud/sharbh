@@ -30,7 +30,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, runtime, and interop list because `stravu/crystal` is deprecated as of February 2026 and offers no reusable Rust primitives.
-* **Clean-room pure-Rust replacement:** Sharbh delivers parallel CoW worktrees (`srb-vcs`), Task DAG IR Kanban views (`srb-kernel`), in-process `ropey` + Tree-sitter editing, and structured artifact panes natively inside `srbd` (`<50 MB` idle RSS) and `srb-ui` without Electron or PGLite.
+* **Clean-room pure-Rust replacement:** Sharbh delivers parallel CoW worktrees (`srx-vcs`), Task DAG IR Kanban views (`srx-kernel`), in-process `ropey` + Tree-sitter editing, and structured artifact panes natively inside `srxd` (`<50 MB` idle RSS) and `srx-ui` without Electron or PGLite.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Building on a deprecated February 2026 repository.

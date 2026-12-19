@@ -17,7 +17,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Apple Silicon-only:** Not portable to Linux x86-64/ARM64 workstations.
-* **Python runtime dependency:** Incompatible with embedding inside Sharbh's pure-Rust `srbd` or core release archives.
+* **Python runtime dependency:** Incompatible with embedding inside Sharbh's pure-Rust `srxd` or core release archives.
 
 ---
 
@@ -27,7 +27,7 @@
 * Delivers leading tokens-per-second on Apple Silicon unified memory for 4-bit/8-bit quantized coding models.
 
 ### How Sharbh Outperforms or Uses It
-* **Auto-discovered optional localhost `Interop` endpoint on Apple Silicon:** Connects over OpenAI-compatible HTTP via `srb-llm`'s single `LlmTransport` facade when a user runs `mlx_lm.server` locally.
+* **Auto-discovered optional localhost `Interop` endpoint on Apple Silicon:** Connects over OpenAI-compatible HTTP via `srx-llm`'s single `LlmTransport` facade when a user runs `mlx_lm.server` locally.
 * Tracked under Sharbh's **Resource Lease Broker** so MLX unified-memory allocations pause or yield to interactive builds and desktop rendering under pressure.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

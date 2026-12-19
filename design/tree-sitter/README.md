@@ -20,11 +20,11 @@ Tree-sitter is an incremental, error-tolerant concrete syntax tree (CST) parser 
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Compiles a C core via `build.rs` plus Rust bindings. Used inside `srb-editor` (in-process per UI client) and `srb-index` (lazy indexing worker).
+* **Stack & runtime profile:** Compiles a C core via `build.rs` plus Rust bindings. Used inside `srx-editor` (in-process per UI client) and `srx-index` (lazy indexing worker).
 * **Licensing & supply-chain posture:** Core `tree-sitter` is **MIT**. However, **every individual `tree-sitter-*` grammar repository carries its own license** and ships generated C parser code — requiring explicit auditing under Section 17.2 non-Cargo SBOM gates before bundling.
 * **Syntactic only:** Provides zero cross-file type resolution, macro expansion, or compiler-accurate semantics; must be paired with LSP (live edits) and SCIP (cross-file symbol graphs).
 * **Build-time & binary weight:** Statically compiling dozens of C grammars inflates build times and binary size unless curated or loaded dynamically (e.g., WASM grammars).
-* **Verdict rationale:** Core syntactic parsing inside `srb-editor` and `srb-index`.
+* **Verdict rationale:** Core syntactic parsing inside `srx-editor` and `srx-index`.
 
 ---
 
@@ -36,7 +36,7 @@ Tree-sitter is an incremental, error-tolerant concrete syntax tree (CST) parser 
 
 ### How Sharbh Outperforms or Uses It
 * **Typed offset safety (`ByteOffset` / `CharOffset` / `Utf16UnitOffset`):** Wraps `tree-sitter` byte spans in strongly typed newtypes alongside `ropey` and LSP conversions so multi-byte UTF-8 and emoji characters never trigger silent panics or shifted highlights.
-* **AST-aware retrieval & caching:** Inside `srb-index`, splits code at semantic CST boundaries rather than arbitrary line windows before feeding SQLite FTS5 / `sqlite-vec` hybrid search. Computes `ast_hash` keys for 3-tier verification caches (`Tier 0/1/2`) so whitespace-only edits avoid re-running slow checks.
+* **AST-aware retrieval & caching:** Inside `srx-index`, splits code at semantic CST boundaries rather than arbitrary line windows before feeding SQLite FTS5 / `sqlite-vec` hybrid search. Computes `ast_hash` keys for 3-tier verification caches (`Tier 0/1/2`) so whitespace-only edits avoid re-running slow checks.
 * **Grammar license & C-SBOM discipline:** Audits each `tree-sitter-*` C grammar individually in Section 17.2 non-Cargo SBOM checks and favors dynamic/curated grammar loading to keep cold installs compact.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

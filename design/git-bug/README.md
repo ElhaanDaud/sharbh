@@ -22,8 +22,8 @@
 ## Architectural Trade-offs and Limitations
 
 * **`GPL-3.0` copyleft license:** Bars linking, embedding, or copying Go source code into Sharbh's `MIT OR Apache-2.0` core.
-* **No Task DAG or agent binding:** Tracks human issues only, with no native link to `ChangeId` checkpoints, `srb-kernel` leases, or `srb-oracle` verdicts.
-* **Separate Go binary:** Adds another runtime, indexer, and web server outside `srbd` and `srb-index.db`.
+* **No Task DAG or agent binding:** Tracks human issues only, with no native link to `ChangeId` checkpoints, `srx-kernel` leases, or `srx-oracle` verdicts.
+* **Separate Go binary:** Adds another runtime, indexer, and web server outside `srxd` and `srx-index.db`.
 
 ---
 
@@ -37,8 +37,8 @@
 ### How Sharbh Outperforms or Uses It
 
 * **Clean-room pure-Rust issue and board engine:** Sharbh implements append-only CRDT issues, epics, sprints, and Kanban boards in `refs/sharbh/issues/*` and `refs/sharbh/boards/*` with zero `GPL-3.0` code copied.
-* **Unified `srb-index.db` query plane:** Materializes Git-ref issues, Markdown docs, and backlinks into SQLite FTS5 tables for fast local views and agent queries.
-* **Native Task DAG and `ChangeId` links:** Every issue binds cleanly to `srb-kernel` tasks, verification envelopes, and `HolisticCheckpoint` snapshots.
+* **Unified `srx-index.db` query plane:** Materializes Git-ref issues, Markdown docs, and backlinks into SQLite FTS5 tables for fast local views and agent queries.
+* **Native Task DAG and `ChangeId` links:** Every issue binds cleanly to `srx-kernel` tasks, verification envelopes, and `HolisticCheckpoint` snapshots.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

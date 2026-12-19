@@ -36,7 +36,7 @@ Radicle stores social collaboration objects inside Git repositories so teams coo
 
 ### How Sharbh Outperforms or Uses It
 
-* **Trait-wrapped `CobStore` boundary:** Sharbh evaluates `radicle-cob` (`MIT OR Apache-2.0`) behind a first-party `CobStore` trait or builds a thin `srb-cob` adapter atop `loro`.
+* **Trait-wrapped `CobStore` boundary:** Sharbh evaluates `radicle-cob` (`MIT OR Apache-2.0`) behind a first-party `CobStore` trait or builds a thin `srx-cob` adapter atop `loro`.
 * **Unified `iroh` + Git transport:** Sharbh syncs Git refs (`refs/sharbh/issues/*`, `refs/sharbh/boards/*`, `refs/sharbh/docs/*`) directly over `iroh` QUIC and Git 3.0 remotes.
 * **Paired with `BitTorrent v2`:** Large attachments move off Git into `BEP 52` Merkle-tree pointer manifests via `BlobSwarm`.
 

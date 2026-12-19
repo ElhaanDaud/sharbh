@@ -34,11 +34,11 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Indirect `Interop` only:** Consumed transparently whenever Sharbh routes inference requests to external **vLLM** or **SGLang** servers that already bundle `xgrammar` behind OpenAI-compatible structured-output endpoints.
-* **Pure-Rust `llguidance` locally:** Inside `srb-llm`, Sharbh standardizes on pure-Rust **`llguidance`** (`MIT`) for lower cold TTFT on dynamic per-turn MCP tool schemas and zero extra C++ build dependencies.
+* **Pure-Rust `llguidance` locally:** Inside `srx-llm`, Sharbh standardizes on pure-Rust **`llguidance`** (`MIT`) for lower cold TTFT on dynamic per-turn MCP tool schemas and zero extra C++ build dependencies.
 * **Uniform schema adapter:** Sharbh normalizes JSON Schema subset restrictions (`additionalProperties: false`, supported keywords) inside one schema layer so tool definitions behave identically across local `llguidance` and remote `xgrammar`-backed servers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Adding an unofficial C++ FFI wrapper inside `srb-llm` solely to duplicate capabilities already covered in pure Rust by `llguidance`.
+* Adding an unofficial C++ FFI wrapper inside `srx-llm` solely to duplicate capabilities already covered in pure Rust by `llguidance`.
 * Paying ~20–50 ms cold-compile penalties on every dynamic per-turn agent tool-schema mutation.
 
 ---

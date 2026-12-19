@@ -35,7 +35,7 @@ The Official MCP Registry provides the canonical metadata catalog (`registry.mod
 
 ### How Sharbh Outperforms or Uses It
 * **First-party pure-Rust replacement:** Sharbh implements a clean-room Rust registry client and offline private sub-registry cache against the public OpenAPI v0.1 specification, eliminating Go and PostgreSQL entirely.
-* **Local SQLite cache with zero daemon overhead:** Sub-registry entries and resolved digests live inside Sharbh's local SQLite metadata store within the `<50 MB` idle `srbd` footprint, enabling offline search and air-gapped mirrored catalogs.
+* **Local SQLite cache with zero daemon overhead:** Sub-registry entries and resolved digests live inside Sharbh's local SQLite metadata store within the `<50 MB` idle `srxd` footprint, enabling offline search and air-gapped mirrored catalogs.
 * **Verification before execution:** Catalog entries are paired with offline/online `sigstore` bundle verification pinning `(OIDC issuer, subject, repo)` and immutable content-addressed file descriptor (CAS FD) execution, blocking mutable-path TOCTOU and unpinned `npx`/`uvx` commands.
 * **Policy-gated runtime:** Discovered servers run behind a single `AgentPolicyGate` hop with Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), and host credential-injecting egress proxies.
 

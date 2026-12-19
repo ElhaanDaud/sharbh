@@ -38,7 +38,7 @@ Inside Sharbh, this enables custom GPU editors, diff views, Kanban boards, and t
 * Eliminates platform-specific Objective-C/D-Bus boilerplate inside UI widgets and integrates with Rust GPU toolkits (`egui`, `Bevy`, `Slint`, `Freya`, `Xilem`, and custom renderers).
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Mandatory accessibility layer in Sharbh's GPU desktop client, isolated behind a single workspace adapter crate so OS-specific `objc2`/`zbus` dependencies and upstream `accesskit` minor-version churn stay outside `srbd` and `srb-editor`.
+* **Reused directly as a `Foundation`:** Mandatory accessibility layer in Sharbh's GPU desktop client, isolated behind a single workspace adapter crate so OS-specific `objc2`/`zbus` dependencies and upstream `accesskit` minor-version churn stay outside `srxd` and `srx-editor`.
 * **Semantic terminal flattening:** Rather than dumping raw character-cell matrices, Sharbh groups terminal panes using `OSC 133` (prompt/command/output zones) and `OSC 7501` (program status) markers, stripping box-drawing noise and exposing foldable command blocks as structured tree nodes.
 * **Coalesced 10–15 Hz viewport virtualization:** Streaming PTY output is coalesced onto a 10–15 Hz update cadence and bounded to the active viewport plus nearby scrollback window, keeping D-Bus/`AT-SPI` traffic flat during heavy builds while preserving immediate focus/selection updates on user navigation.
 * **Dual role for local automation:** The same retained tree powers clean-room desktop inspection and accessibility-driven UI testing alongside screen-reader support without scraping pixels.

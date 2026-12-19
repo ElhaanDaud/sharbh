@@ -32,7 +32,7 @@ flowchart LR
 
 ## Architectural Trade-offs & Limitations
 
-* **Python + Docker runtime footprint:** Requires external Python tooling and container daemon orchestration, making it unsuitable for embedding in Sharbh's `<50 MB` idle `srbd`.
+* **Python + Docker runtime footprint:** Requires external Python tooling and container daemon orchestration, making it unsuitable for embedding in Sharbh's `<50 MB` idle `srxd`.
 * **Dangerous dynamic execution:** Running live exploit payloads requires strict network and filesystem isolation; misconfigured host networking exposes developer LAN services or local sockets.
 * **Open-core split:** While the core harness is **Apache-2.0**, the managed cloud control plane is proprietary and sends target artifacts off-device when enabled.
 * **Environment fidelity gaps:** Applications needing complex cloud IAM, hardware devices, or external SaaS dependencies often fail to boot inside generic local Docker sandboxes, causing missed vulnerabilities.
@@ -46,8 +46,8 @@ flowchart LR
 * Open-source Apache-2.0 core emits machine-readable results that can run outside proprietary SaaS platforms.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop`:** Discovered via `srb doctor` and never bundled in Sharbh release archives (Section 17.2). Executes strictly inside a **Tier 1 microVM or Tier 2 namespace+Landlock `srb-sandbox`** with `Airgap-Local` egress (or explicit allowlisted loopback target only) and emits **SARIF 2.1.0** into `srb-audit.db`.
-* **PoC-gated verification built natively for Rust/workspace targets:** Inside `srb-verify` + `srb-oracle`, Sharbh pairs deterministic Tier 0 checks (`ast-grep-core`), Tier 1 `cargo-fuzz`/`bolero` crash reproducers, and Tier 2 isolated exploit-verification lanes without requiring Python orchestration.
+* **Optional out-of-process `Interop`:** Discovered via `srx doctor` and never bundled in Sharbh release archives (Section 17.2). Executes strictly inside a **Tier 1 microVM or Tier 2 namespace+Landlock `srx-sandbox`** with `Airgap-Local` egress (or explicit allowlisted loopback target only) and emits **SARIF 2.1.0** into `srx-audit.db`.
+* **PoC-gated verification built natively for Rust/workspace targets:** Inside `srx-verify` + `srx-oracle`, Sharbh pairs deterministic Tier 0 checks (`ast-grep-core`), Tier 1 `cargo-fuzz`/`bolero` crash reproducers, and Tier 2 isolated exploit-verification lanes without requiring Python orchestration.
 * **Resource Lease Broker control:** Tracks ephemeral sandbox CPU/RAM and lifetime limits centrally so runaway fuzz/pentest containers cannot starve interactive editing or live PTYs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

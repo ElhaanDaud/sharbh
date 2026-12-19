@@ -36,7 +36,7 @@ Baku is an agent-first headless Blender daemon from Anomaly (`anomalyco`) built 
 
 ### How Sharbh Outperforms or Uses It
 * **Strict `GPL-3.0-or-later` out-of-process `Interop` only:** Sharbh invokes Baku exclusively as a separate, user-installed external process across the `ba` CLI or `ba mcp` `stdio`/MCP wire boundary. **Sharbh NEVER links, vendors, embeds, or copies any `GPL-3.0-or-later` Baku code into its `MIT OR Apache-2.0` Cargo workspace or release binaries.**
-* **Independent clean-room architecture adoption:** Sharbh's own core applies analogous *conceptual* safety patterns independently using permissive components: confined scripting via `MIT`-licensed `psychoscript` / `WASI 0.3` inside `srb-agent`, OS-level sandboxing (`Landlock`/microVM), `Cedar` policies, and process-isolated disposable workers protecting `srbd`.
+* **Independent clean-room architecture adoption:** Sharbh's own core applies analogous *conceptual* safety patterns independently using permissive components: confined scripting via `MIT`-licensed `psychoscript` / `WASI 0.3` inside `srx-agent`, OS-level sandboxing (`Landlock`/microVM), `Cedar` policies, and process-isolated disposable workers protecting `srxd`.
 * **Policy-gated asset automation:** Every `ba` / `ba mcp` invocation runs behind `Cedar` authorization, `AgentPolicyGate`, and Sharbh's Resource Lease Broker so GPU render workers do not starve local LLM inference or compilation lanes.
 * **Zero offline/core dependency:** Non-3D projects run without Blender or Baku installed.
 

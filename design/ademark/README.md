@@ -48,9 +48,9 @@ ADEMark measures the runtime cost, responsiveness, and fault tolerance of Agenti
 ### How Sharbh Outperforms or Uses It
 
 * **Out-of-process CI target (`Interop`):** Sharbh runs ADEMark suites externally inside its evaluation workflow without bundling ADEMark code or data.
-* **Architectural budget alignment:** Sharbh targets `<50 MB` idle RSS for `srbd`, `<15 MB` base RSS for `srb-pty`, and `<250 MB` base GPU desktop memory.
+* **Architectural budget alignment:** Sharbh targets `<50 MB` idle RSS for `srxd`, `<15 MB` base RSS for `srx-pty`, and `<250 MB` base GPU desktop memory.
 * **Zero hidden token tax:** Sharbh ships a `<1k`-token minimal prompt mode and lazy `50–100`-token `SKILL.md` stubs to minimize the "hello tax".
-* **Built-in resilience:** Crash-surviving `srb-pty` (`SessionManifest`, N-1 skew) and durable SQLite `session_inbox` keep sessions intact across daemon kills and 30-second network cuts.
+* **Built-in resilience:** Crash-surviving `srx-pty` (`SessionManifest`, N-1 skew) and durable SQLite `session_inbox` keep sessions intact across daemon kills and 30-second network cuts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

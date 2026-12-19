@@ -35,9 +35,9 @@
 * Open-model-friendly harness ergonomics tuned for token efficiency.
 
 ### How Sharbh Outperforms or Uses It
-* **Transparent, local-only `.srb/taste.md` extraction inside `srb-vcs`:** Replaces proprietary black-box `taste-1` with a clean-room, deterministic Rust extractor deriving concise coding-style rules directly from **accepted vs. rejected diff hunks**, `ChangeId` provenance, and local formatter/linter deltas — written transparently to **`.srb/taste.md`** with zero hidden cloud calls or misleading ML claims.
-* **Prompt-injection protection on shared style files:** Assigns repo-supplied `.srb/taste.md` entries explicit `TrustRank` scores under Sharbh's **`TrustRank × ActionRisk`** memory non-amplification rule (Mycelium clean-room) so untrusted cloned repos cannot smuggle privilege-escalating instructions inside style preferences.
-* **Pure-Rust single-binary execution:** Runs entirely inside `srbd` (`<50 MB` idle RSS) and `srb-agent` (`<40 MB` idle) with native `MCP`, `ACP`, CoW worktrees, `srb-sandbox` confinement, and `Cedar` deny-wins policies — zero Node.js or global `npm`/`npx` distribution.
+* **Transparent, local-only `.srx/taste.md` extraction inside `srx-vcs`:** Replaces proprietary black-box `taste-1` with a clean-room, deterministic Rust extractor deriving concise coding-style rules directly from **accepted vs. rejected diff hunks**, `ChangeId` provenance, and local formatter/linter deltas — written transparently to **`.srx/taste.md`** with zero hidden cloud calls or misleading ML claims.
+* **Prompt-injection protection on shared style files:** Assigns repo-supplied `.srx/taste.md` entries explicit `TrustRank` scores under Sharbh's **`TrustRank × ActionRisk`** memory non-amplification rule (Mycelium clean-room) so untrusted cloned repos cannot smuggle privilege-escalating instructions inside style preferences.
+* **Pure-Rust single-binary execution:** Runs entirely inside `srxd` (`<50 MB` idle RSS) and `srx-agent` (`<40 MB` idle) with native `MCP`, `ACP`, CoW worktrees, `srx-sandbox` confinement, and `Cedar` deny-wins policies — zero Node.js or global `npm`/`npx` distribution.
 * **Optional local LoRA path when real weight adaptation is wanted:** Developers who actually want continuous local model adaptation can promote sanitized, taint-scrubbed JSONL trajectories through Domain G (`Unsloth` / `Axolotl` / `TRL`) with signed adapter promotion rather than confusing prompt extraction with RL fine-tuning.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

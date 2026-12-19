@@ -40,9 +40,9 @@
 * MIT-licensed pure-Rust GPU framework that ships **what `gpui` currently omits**: `cpu-boot` VM/GPU-less fallback, `a11y-tree` accessibility, `virtual-list`, `rune-taffy` layout, `rune-motion`, `partial-damage`, `retained-paint`, and built-in headless UI automation (`rune-drive`) for agent-driven visual verification.
 
 ### How Sharbh Outperforms and Replaces It (or Uses It as a Foundation)
-* **ADR gate against `gpui`, `iced`, and `floem`:** Sharbh isolates its GPU desktop client behind the exact same Unix-socket RPC protocol as the `Ratatui` SSH/CLI baseline, so `rune` can be selected (or swapped out) via one UI Framework ADR without touching `srbd`, `srb-kernel`, `srb-vcs`, or any worker binary.
-* **Supersedes `opencode-rune`'s app shell:** Even if Sharbh adopts `anomalyco/rune` as a `Foundation` UI crate, Sharbh builds its own fully tested, modular ADE shell (`srb-ui`) with native editor, GPU terminal mux, collaboration rooms, and zero TypeScript backend.
-* **Pairs `rune-drive` with Sharbh's `srb-verify`:** Automated UI tests, render-count assertions, and visual diff gates execute headlessly inside CI without manual screenshots.
+* **ADR gate against `gpui`, `iced`, and `floem`:** Sharbh isolates its GPU desktop client behind the exact same Unix-socket RPC protocol as the `Ratatui` SSH/CLI baseline, so `rune` can be selected (or swapped out) via one UI Framework ADR without touching `srxd`, `srx-kernel`, `srx-vcs`, or any worker binary.
+* **Supersedes `opencode-rune`'s app shell:** Even if Sharbh adopts `anomalyco/rune` as a `Foundation` UI crate, Sharbh builds its own fully tested, modular ADE shell (`srx-ui`) with native editor, GPU terminal mux, collaboration rooms, and zero TypeScript backend.
+* **Pairs `rune-drive` with Sharbh's `srx-verify`:** Automated UI tests, render-count assertions, and visual diff gates execute headlessly inside CI without manual screenshots.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Unpinned floating git dependencies (any adopted `rune` commit must be vendored/mirrored or pinned with an exit ADR).

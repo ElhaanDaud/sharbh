@@ -32,9 +32,9 @@ macOS Seatbelt (`sandbox-exec`) applies Mandatory Access Control (MAC) rules wri
 * Remains the only widely available built-in subprocess guardrail on Intel Macs and `<=macOS 15` systems.
 
 ### How Sharbh Outperforms or Uses It
-* **Explicitly badged best-effort Tier 2 `Interop`:** Sharbh wraps `/usr/bin/sandbox-exec` behind `SandboxProvider` with an explicit capability flag marking it **incapable of strict `Airgap-Local` alone**. On Apple Silicon macOS 26+ for Linux-compatible workloads, `srb-sandbox` directs strict isolation runs to `apple/containerization` Tier 1 microVMs.
-* **Compensating layers inside `srb-sandbox`:** Before invoking `sandbox-exec`, Sharbh strips all long-lived bearer secrets from child environment variables, injects credentials only at the host-side egress proxy for pinned `(scheme, host, path_prefix)` allowlists, blocks IPC socket inheritance (`client`/`worker`/`admin` UDS sockets + per-launch capability tokens), and logs policy enforcement in `srb-audit.db`.
-* **Runtime deprecation detection:** `srb doctor` probes `/usr/bin/sandbox-exec` usability on every OS upgrade and fails closed with clear user guidance if Apple removes or restricts the binary in a future macOS release.
+* **Explicitly badged best-effort Tier 2 `Interop`:** Sharbh wraps `/usr/bin/sandbox-exec` behind `SandboxProvider` with an explicit capability flag marking it **incapable of strict `Airgap-Local` alone**. On Apple Silicon macOS 26+ for Linux-compatible workloads, `srx-sandbox` directs strict isolation runs to `apple/containerization` Tier 1 microVMs.
+* **Compensating layers inside `srx-sandbox`:** Before invoking `sandbox-exec`, Sharbh strips all long-lived bearer secrets from child environment variables, injects credentials only at the host-side egress proxy for pinned `(scheme, host, path_prefix)` allowlists, blocks IPC socket inheritance (`client`/`worker`/`admin` UDS sockets + per-launch capability tokens), and logs policy enforcement in `srx-audit.db`.
+* **Runtime deprecation detection:** `srx doctor` probes `/usr/bin/sandbox-exec` usability on every OS upgrade and fails closed with clear user guidance if Apple removes or restricts the binary in a future macOS release.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Claiming Seatbelt enforces airgapped zero-egress privacy despite Mach/XPC indirect IPC paths.

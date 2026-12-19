@@ -64,10 +64,10 @@
 * Retained-mode `PartView` caching with render-count regression tests, `ghostty_vt` terminal `FlowControl` (100 KB/5 KB + 2 ms parse slice + 4 MiB reply cap), and background WASM `TokenStore` 2-3 tree caching.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **Full 16-track ADE, not just an editor:** Sharbh ships native multi-agent worktree orchestration, GPU mux/PTY persistence (`srb-pty`), built-in text/audio/video/CRDT collaboration, blind-holdout Software Factory verification, local LLM routing, voice dictation, and CNCF/K8s scale-out.
+* **Full 16-track ADE, not just an editor:** Sharbh ships native multi-agent worktree orchestration, GPU mux/PTY persistence (`srx-pty`), built-in text/audio/video/CRDT collaboration, blind-holdout Software Factory verification, local LLM routing, voice dictation, and CNCF/K8s scale-out.
 * **Native Rust Git 3.0 & LSP/DAP with zero Bun overhead:** Eliminates the `81 MiB` Bun extension host entirely for core coding workflows; Git/LSP/DAP run natively without waiting for JS extensions to activate.
 * **Rope/SumTree text buffer instead of `Vec<String>`:** Targets files larger than RSCode's 20 MB / 300k-line syntax cutoff by replacing `Vec<String>` with `ropey` (unbenchmarked target) using typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions.
-* **Crash-surviving PTYs & stronger supply-chain signing:** `srb-pty` outlives UI/daemon restarts; extension signing uses pinned Sigstore/OIDC roots and zip-bomb inflated-byte caps.
+* **Crash-surviving PTYs & stronger supply-chain signing:** `srx-pty` outlives UI/daemon restarts; extension signing uses pinned Sigstore/OIDC roots and zip-bomb inflated-byte caps.
 * **Selective Apache-2.0 crate/pattern study:** Reuses or adapts engineering discipline from pure crates (`diff`, `config`, `files`, `storage`, `treesitter`, `textmate`, `ghostty_vt`) and external perf benchmarking (`window_s`, `ready_s`, `footprint_mib`, 8 ms / 16 ms frame gates).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

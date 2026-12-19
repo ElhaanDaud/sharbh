@@ -32,12 +32,12 @@ OMX adapts the staged multi-agent workflow lineage of `oh-my-claudecode` to Open
 * Proved that developers running parallel coding agents need a **live HUD** summarizing active worktrees, phases, and blocked workers at a glance—plus durable repository-scoped state across restarts.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust HUD telemetry & `.srb/` storage:**
-  * Streams typed `AdeSpanEvent` and worker-lease updates from `srbd` and `srb-kernel.db` straight into Sharbh's native GPU UI (`srb-ui`) and SSH TUI (`ratatui`)—zero Node.js polling or log scraping.
-  * Separates mutable scheduler state (`srb-kernel.db`) from append-only audit/breaker ledgers (`srb-audit.db`) with `idempotency_key` + `request_sha256` and `UNIQUE WHERE released_at IS NULL` worktree leases.
+* **Native pure-Rust HUD telemetry & `.srx/` storage:**
+  * Streams typed `AdeSpanEvent` and worker-lease updates from `srxd` and `srx-kernel.db` straight into Sharbh's native GPU UI (`srx-ui`) and SSH TUI (`ratatui`)—zero Node.js polling or log scraping.
+  * Separates mutable scheduler state (`srx-kernel.db`) from append-only audit/breaker ledgers (`srx-audit.db`) with `idempotency_key` + `request_sha256` and `UNIQUE WHERE released_at IS NULL` worktree leases.
   * Tags persistent project memory entries with `TrustRank` bounds so unverified worker notes cannot escalate autonomy or poison future planning waves.
   * Accelerates parallel worktree creation with APFS `clonefile` / Linux `FICLONE` CoW cloning instead of full checkouts.
-* **`.omx/` importer:** Reads existing `.omx/` plans and checkpoints one-way into `.srb/` and Sharbh's Task DAG IR so teams migrating off OMX retain project history.
+* **`.omx/` importer:** Reads existing `.omx/` plans and checkpoints one-way into `.srx/` and Sharbh's Task DAG IR so teams migrating off OMX retain project history.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never uses unguarded mutable files in `.omx/` as the multi-writer coordination ledger for parallel agents.

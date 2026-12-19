@@ -18,7 +18,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Node.js/TypeScript runtime dependency:** Cannot link directly into Sharbh's pure-Rust workspace; carries Gemini CLI fork maintenance debt and Alibaba/Qwen-specific prompt tuning.
-* **HTTP+SSE daemon surface:** `qwen serve` introduces an extra local JS daemon process compared to Sharbh's single authenticated Unix-socket `srbd`.
+* **HTTP+SSE daemon surface:** `qwen serve` introduces an extra local JS daemon process compared to Sharbh's single authenticated Unix-socket `srxd`.
 
 ---
 
@@ -28,11 +28,11 @@
 * Apache-2.0 multi-model CLI shipping a dedicated `packages/acp-bridge` and `qwen serve` daemon with gVisor/LXC/Docker/Seatbelt sandbox options and MCP permission scoping.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process behind Sharbh's stdio **ACP** adapter layer, `AgentPolicyGate`, and `srb-sandbox` egress proxies — zero Node.js inside core.
-* **Direct Qwen model execution in pure Rust:** Runs Qwen cloud APIs or local quantized Qwen weights natively via `srb-llm` (`mistral.rs` / `llama-server` / `mlx-lm`) and `srb-agent` with no forked JS daemon.
+* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process behind Sharbh's stdio **ACP** adapter layer, `AgentPolicyGate`, and `srx-sandbox` egress proxies — zero Node.js inside core.
+* **Direct Qwen model execution in pure Rust:** Runs Qwen cloud APIs or local quantized Qwen weights natively via `srx-llm` (`mistral.rs` / `llama-server` / `mlx-lm`) and `srx-agent` with no forked JS daemon.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Running a second Node.js HTTP/SSE daemon alongside `srbd`.
+* Running a second Node.js HTTP/SSE daemon alongside `srxd`.
 * Inheriting Gemini CLI TypeScript fork churn inside Sharbh's primary execution engine.
 
 ---

@@ -37,7 +37,7 @@ RTK sits between a shell and an AI coding agent to strip noisy terminal output b
 
 ### How Sharbh Outperforms or Uses It
 
-* **Native PTY-stream filter inside `srb-pty` and `srb-agent`:** Sharbh applies structured output reducers directly on typed `OSC 133` command blocks with zero shell-alias hacks.
+* **Native PTY-stream filter inside `srx-pty` and `srx-agent`:** Sharbh applies structured output reducers directly on typed `OSC 133` command blocks with zero shell-alias hacks.
 * **Lossless `CAS` recovery:** Unlike lossy filtering, Sharbh writes full raw stdout and stderr to `CAS`. Agents fetch exact slices with `read_cas_span` instead of rerunning slow builds.
 * **Full-stack token budget:** Sharbh pairs shell filtering with JSON compaction, SQLite FTS5 slicing, KV-cache prefix pinning, `<1k`-token prompts, and `SKILL.md` stubs.
 

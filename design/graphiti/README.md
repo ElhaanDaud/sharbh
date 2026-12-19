@@ -16,7 +16,7 @@ Graphiti constructs **bi-temporal knowledge graphs** that track when entities an
 
 ## Architectural Trade-offs & Limitations
 
-* **External graph DB + Python service:** Too heavy for default single-laptop local-first installation (`<50 MB` idle `srbd`).
+* **External graph DB + Python service:** Too heavy for default single-laptop local-first installation (`<50 MB` idle `srxd`).
 
 ---
 
@@ -26,8 +26,8 @@ Graphiti constructs **bi-temporal knowledge graphs** that track when entities an
 * Strong Apache-2.0 temporal invalidation model solving stale-fact contradictions in long-running agent memory.
 
 ### How Sharbh Outperforms or Uses It
-* **Opt-in external MCP server only (`Interop`):** Teams running Neo4j/FalkorDB + Graphiti attach it externally via `rmcp` / `srb-mcp` with `TrustRank` labeling on retrieved edges.
-* Local default remains zero-service SQLite storage with explicit validity timestamps and `ChangeId` links inside `srb-index.db`.
+* **Opt-in external MCP server only (`Interop`):** Teams running Neo4j/FalkorDB + Graphiti attach it externally via `rmcp` / `srx-mcp` with `TrustRank` labeling on retrieved edges.
+* Local default remains zero-service SQLite storage with explicit validity timestamps and `ChangeId` links inside `srx-index.db`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires Neo4j/FalkorDB or a Python memory server for local developer workflows.

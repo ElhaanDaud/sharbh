@@ -40,11 +40,11 @@ This group covers six proprietary PR review bots whose strongest technical ideas
 * **Sourcery** confirms deterministic AST transforms complement LLM checks, while **Cubic** shows concise, deduplicated noise budgets keep developers reading findings.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room pure-Rust synthesis inside `srb-verify` + `srb-index`:**
-  * Replicates **Greptile-style** cross-file impact analysis locally using Tree-sitter + SCIP/LSP + PageRank symbol graphs inside `srb-index.db`—zero cloud cloning.
+* **Clean-room pure-Rust synthesis inside `srx-verify` + `srx-index`:**
+  * Replicates **Greptile-style** cross-file impact analysis locally using Tree-sitter + SCIP/LSP + PageRank symbol graphs inside `srx-index.db`—zero cloud cloning.
   * Replicates **BugBot-style** logic/concurrency/state-mutation inspection via focused adversarial subagent lenses backed by `EGM` fresh-context rules and deterministic static checks.
   * Replicates **Sourcery-style** deterministic rewrites cross-language via MIT `ast-grep-core` (`Tier 0 <200 ms`) and LSP code actions.
-  * Implements **BugBot/Ellipsis-style** finding-to-fix handoff natively inside Sharbh's workspace: clicking any finding spawns an isolated CoW worktree task (`APFS clonefile` / Linux `FICLONE`), verifies the fix in `srb-oracle`, and queues it in Refinery.
+  * Implements **BugBot/Ellipsis-style** finding-to-fix handoff natively inside Sharbh's workspace: clicking any finding spawns an isolated CoW worktree task (`APFS clonefile` / Linux `FICLONE`), verifies the fix in `srx-oracle`, and queues it in Refinery.
   * Enforces **Cubic-style** signal budgets by deduplicating against Tier 0 hits and suppressing unverified speculative prose outside explicit confidence/evidence thresholds.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

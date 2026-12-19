@@ -35,10 +35,10 @@
 * Integrates Ghostty theme files and exposes a clean local CLI (`zen`) for opening workspaces, tabs, and git worktrees with zero accounts or telemetry.
 
 ### How Sharbh Outperforms or Uses It
-* **Cross-platform pure-Rust layout engine:** Sharbh implements directory-bound directional tiling, up to two slide-out drawers per workspace tab, and chord-bound floating overlays inside `srb-ui` (backed by MIT `taffy` flexbox/grid layout) on both macOS and Linux — with optional Ghostty theme file import.
-* **Unified ADE instead of companion apps:** Review, issue/Kanban tracking, diff inspection, worktree orchestration, and editor panes execute inside one coherent client attached to `srbd` (`<50 MB` idle RSS) and `srb-pty` (`<15 MB` base RSS), replacing separate companion executables.
-* **Hardened workspace control CLI:** Rather than an unconstrained terminal-opening CLI, Sharbh routes agent workspace, tab, and CoW worktree requests (`clonefile` / `FICLONE`) through `srbd` Unix sockets protected by peer credentials, capability tokens, and `Cedar` `forbid`-overrides-`permit` rules.
-* **Optional `libghostty-vt` backend:** Sharbh defaults to pure-Rust `alacritty_terminal` inside `srb-pty` (no Zig build requirement) while keeping `libghostty-vt` available behind an ADR-gated `VtBackend` trait for deployments that want it.
+* **Cross-platform pure-Rust layout engine:** Sharbh implements directory-bound directional tiling, up to two slide-out drawers per workspace tab, and chord-bound floating overlays inside `srx-ui` (backed by MIT `taffy` flexbox/grid layout) on both macOS and Linux — with optional Ghostty theme file import.
+* **Unified ADE instead of companion apps:** Review, issue/Kanban tracking, diff inspection, worktree orchestration, and editor panes execute inside one coherent client attached to `srxd` (`<50 MB` idle RSS) and `srx-pty` (`<15 MB` base RSS), replacing separate companion executables.
+* **Hardened workspace control CLI:** Rather than an unconstrained terminal-opening CLI, Sharbh routes agent workspace, tab, and CoW worktree requests (`clonefile` / `FICLONE`) through `srxd` Unix sockets protected by peer credentials, capability tokens, and `Cedar` `forbid`-overrides-`permit` rules.
+* **Optional `libghostty-vt` backend:** Sharbh defaults to pure-Rust `alacritty_terminal` inside `srx-pty` (no Zig build requirement) while keeping `libghostty-vt` available behind an ADR-gated `VtBackend` trait for deployments that want it.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * macOS-only Swift/AppKit frontend locking out Linux workstations and CI/remote SSH environments.

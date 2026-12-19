@@ -33,8 +33,8 @@ Expo's official MCP tooling connects coding agents to React Native/Expo document
 * Reduces framework drift by pairing live docs/dependency queries with simulator control, React Native DevTools inspection, and EAS build logs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh connects to `expo/expo-mcp` over standard MCP (`stdio` or tunneled WebSocket) strictly when a project uses Expo — never bundling Bun or `@expo/mcp-tunnel` inside `srbd`.
-* **Local-first Android parity & policy gating:** On Linux and macOS, Sharbh can drive local Android ADB/emulator/Gradle loops directly inside `srb-verify` without EAS cloud quotas, while scoping Expo MCP tool calls and EAS credentials behind `Cedar` policies and the host credential-injecting egress proxy.
+* **Optional out-of-process `Interop` only:** Sharbh connects to `expo/expo-mcp` over standard MCP (`stdio` or tunneled WebSocket) strictly when a project uses Expo — never bundling Bun or `@expo/mcp-tunnel` inside `srxd`.
+* **Local-first Android parity & policy gating:** On Linux and macOS, Sharbh can drive local Android ADB/emulator/Gradle loops directly inside `srx-verify` without EAS cloud quotas, while scoping Expo MCP tool calls and EAS credentials behind `Cedar` policies and the host credential-injecting egress proxy.
 * **Graceful offline operation:** Local coding, linting, and testing continue offline when Expo cloud quotas are exhausted or unreachable.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -34,7 +34,7 @@ Buck2 is Meta's hermetic, incremental monorepo build system rewritten in Rust, s
 * Separation between Rust engine internals and Starlark rules via `starlark-rust`.
 
 ### How Sharbh Outperforms or Uses It
-* **Out-of-process `Interop` build daemon bridge:** For polyglot or REAPI-enabled workspaces that already adopt Buck2, Sharbh drives the external `buck2` daemon over CLI/gRPC inside `srb-verify` and Refinery — keeping Buck2's daemon lifecycle and cache state outside `srbd`.
+* **Out-of-process `Interop` build daemon bridge:** For polyglot or REAPI-enabled workspaces that already adopt Buck2, Sharbh drives the external `buck2` daemon over CLI/gRPC inside `srx-verify` and Refinery — keeping Buck2's daemon lifecycle and cache state outside `srxd`.
 * **Optional Cargo-first default:** Standard Rust repos stay zero-config on `cargo` + `sccache` + `cargo-nextest` (+ `cargo test --doc`) without forcing users to migrate to `BUCK` files.
 * **Policy-gated remote execution:** Outbound REAPI/CAS traffic passes through Sharbh's host egress proxy and `Cedar` policies so untrusted workers cannot poison shared remote CAS/AC entries.
 * **Reference for future caching:** Sharbh keeps `starlark-rust` and BwoB/REAPI protocol patterns available as permissively licensed (`MIT OR Apache-2.0`) references should future distributed worker tiers need remote digest-only artifacts.

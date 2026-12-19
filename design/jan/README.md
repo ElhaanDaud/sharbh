@@ -20,8 +20,8 @@ Jan is a local-first desktop AI chat client built with Tauri (Rust host backend 
 
 ## Architectural Trade-offs & Limitations
 
-* **Standalone chat-app shell:** Packaged as a complete consumer chat desktop application with its own Tauri webview, React UI, extension architecture, and local HTTP server—not a modular headless Rust crate reusable inside `srbd`.
-* **No ADE/agent security or lease integration:** Lacks `Cedar` authorization, `srb-kernel` Resource Lease Broker integration across voice/embedding workers, `llguidance` MCP tool-schema compilation, and workspace-aware context budgets.
+* **Standalone chat-app shell:** Packaged as a complete consumer chat desktop application with its own Tauri webview, React UI, extension architecture, and local HTTP server—not a modular headless Rust crate reusable inside `srxd`.
+* **No ADE/agent security or lease integration:** Lacks `Cedar` authorization, `srx-kernel` Resource Lease Broker integration across voice/embedding workers, `llguidance` MCP tool-schema compilation, and workspace-aware context budgets.
 * **Auto-update supply-chain concern:** Automatic background downloads of native `llama.cpp` engine binaries must be gated behind explicit pinning, SHA-256 verification, and offline air-gap controls inside an enterprise/security-conscious ADE.
 * **Relicense verification watch-item:** Although publicly relicensed to **Apache-2.0** in May 2025, confirm per-commit/file headers and exact relicensing PR before referencing any post-May-2025 component patterns.
 
@@ -35,8 +35,8 @@ Jan is a local-first desktop AI chat client built with Tauri (Rust host backend 
 * Proves local desktop LLM setup can work offline without cloud accounts.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Sharbh implements GGUF model catalog lookup (`models.dev`), resumable checksummed downloads, SHA-256 integrity checks, hardware-capability detection, and `llama.cpp` / `mistral.rs` subprocess lifecycle **natively inside `srb-llm`**—without Jan's Tauri webview, React shell, or plugin system.
-* **Unified local inference surface:** Pairs GGUF engine management directly with `srb-kernel`'s Resource Lease Broker (TTL eviction/swap matrices), `llguidance` dynamic grammar-constrained tool calling, and Sharbh's 5 SQLite cost/context circuit breakers.
+* **First-party pure-Rust replacement:** Sharbh implements GGUF model catalog lookup (`models.dev`), resumable checksummed downloads, SHA-256 integrity checks, hardware-capability detection, and `llama.cpp` / `mistral.rs` subprocess lifecycle **natively inside `srx-llm`**—without Jan's Tauri webview, React shell, or plugin system.
+* **Unified local inference surface:** Pairs GGUF engine management directly with `srx-kernel`'s Resource Lease Broker (TTL eviction/swap matrices), `llguidance` dynamic grammar-constrained tool calling, and Sharbh's 5 SQLite cost/context circuit breakers.
 * **Offline-first reproducible updates:** Never silently auto-downloads unverified engine binaries behind the user's back; engine and weight updates verify pinned hashes and support air-gapped local mirrors.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

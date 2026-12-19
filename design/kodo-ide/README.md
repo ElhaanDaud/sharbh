@@ -28,7 +28,7 @@
 
 ### How Sharbh Outperforms or Uses It
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, runtime, and interop list due to proprietary licensing and incompatible .NET desktop runtime.
-* **Clean-room pure-Rust replacement:** Sharbh delivers unified IDE, terminal, and multi-agent worktree orchestration in pure Rust across macOS and Linux via `srbd`, `srb-pty`, and `srb-ui`.
+* **Clean-room pure-Rust replacement:** Sharbh delivers unified IDE, terminal, and multi-agent worktree orchestration in pure Rust across macOS and Linux via `srxd`, `srx-pty`, and `srx-ui`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary licensing blocking audits and open redistribution.

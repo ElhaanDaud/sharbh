@@ -1,6 +1,6 @@
 # Vulnerability Discovery and Fuzzing
 
-* **Sharbh Components:** `srb-verify, VVAH, Strix, cargo-fuzz`
+* **Sharbh Components:** `srx-verify, VVAH, Strix, cargo-fuzz`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.
 

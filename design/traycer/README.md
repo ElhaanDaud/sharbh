@@ -28,7 +28,7 @@ Traycer provides a Bring-Your-Own-Agent (BYOA) desktop workspace coordinating ex
 * Clean parallel git-worktree workspace UX combining visual plan artifacts with multi-agent verification states.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust spec-verify worktree UX (`Supersede`):** Builds parallel CoW worktrees (`APFS clonefile` / Linux `FICLONE`), compiled Task DAG IR, `srb-oracle` verification envelopes, and native GPU panes (`srb-ui`) directly in Rust with zero Electron overhead and zero proprietary sync dependency.
+* **Native pure-Rust spec-verify worktree UX (`Supersede`):** Builds parallel CoW worktrees (`APFS clonefile` / Linux `FICLONE`), compiled Task DAG IR, `srx-oracle` verification envelopes, and native GPU panes (`srx-ui`) directly in Rust with zero Electron overhead and zero proprietary sync dependency.
 * Optional BYO-subscription CLIs remain available via `ACP` escape hatches (never Sharbh's primary runtime).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

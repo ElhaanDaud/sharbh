@@ -26,7 +26,7 @@ Together, the `landlock` crate and `rust-vmm/seccompiler` provide unprivileged, 
 * **Linux-only primitive:** Zero macOS parity; requires a separate `SandboxProvider` backend on Apple platforms.
 * **Shared host kernel:** Protects against accidental path writes and unauthorized syscalls, but offers weaker containment than a hardware-virtualized microVM (`Firecracker`) against Linux kernel vulnerabilities.
 * **Kernel `<6.7` egress gap:** On Linux `5.13–6.6`, Landlock lacks TCP rules; strict `Airgap-Local` requires pairing with Linux network namespaces (`netns`) plus a host egress proxy or a Tier 1 microVM.
-* **Audit-sensitive `unsafe` block:** `CommandExt::pre_exec` requires isolating all `unsafe` syscall plumbing inside a tightly audited crate (`srb-sandbox-sys`) using pre-allocated BPF/FD state prepared before `fork`.
+* **Audit-sensitive `unsafe` block:** `CommandExt::pre_exec` requires isolating all `unsafe` syscall plumbing inside a tightly audited crate (`srx-sandbox-sys`) using pre-allocated BPF/FD state prepared before `fork`.
 
 ---
 
@@ -38,8 +38,8 @@ Together, the `landlock` crate and `rust-vmm/seccompiler` provide unprivileged, 
 * Combines fine-grained filesystem/TCP LSM limits with syscall-level BPF allowlisting.
 
 ### How Sharbh Outperforms or Uses It
-* **Core Tier 2 Linux `Foundation` inside `srb-sandbox-sys`:** Sharbh pre-compiles `seccompiler` BPF programs and opens/validates Landlock ruleset descriptors before `fork`, keeping the `unsafe CommandExt::pre_exec` trampoline minimal, async-signal-safe, and confined to one audited crate outside `srbd`.
-* **Explicit ABI probing & fail-closed capability descriptors:** `srb doctor` and `SandboxProvider` probe exact kernel version (`>=5.13` FS vs `>=6.7` TCP), exposing `{target_os_arch, supports_suspend_resume, egress_enforcement, fs_mode, max_latency_class}`. On kernels `<6.7`, Sharbh visibly badges Landlock as **incapable of strict `Airgap-Local` alone** and refuses to silently downgrade policy requirements—requiring OS `netns` + host egress proxy or Tier 1 `Firecracker`.
+* **Core Tier 2 Linux `Foundation` inside `srx-sandbox-sys`:** Sharbh pre-compiles `seccompiler` BPF programs and opens/validates Landlock ruleset descriptors before `fork`, keeping the `unsafe CommandExt::pre_exec` trampoline minimal, async-signal-safe, and confined to one audited crate outside `srxd`.
+* **Explicit ABI probing & fail-closed capability descriptors:** `srx doctor` and `SandboxProvider` probe exact kernel version (`>=5.13` FS vs `>=6.7` TCP), exposing `{target_os_arch, supports_suspend_resume, egress_enforcement, fs_mode, max_latency_class}`. On kernels `<6.7`, Sharbh visibly badges Landlock as **incapable of strict `Airgap-Local` alone** and refuses to silently downgrade policy requirements—requiring OS `netns` + host egress proxy or Tier 1 `Firecracker`.
 * **Layered with `Cedar` and credential-injecting proxy:** Combines kernel enforcement with Z3-analyzable `cedar-policy` checks and keeps long-lived API/SSH secrets completely out of child environments and `/proc/<pid>/environ`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

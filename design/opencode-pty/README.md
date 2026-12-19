@@ -23,7 +23,7 @@
 
 * **MSRV & Zig Build Coupling:** Pins Rust Edition 2024 with MSRV `1.90` (above Sharbh's workspace MSRV floor of `1.88.0`) and hard-links `ghostty-vt`, pulling in a pinned Zig toolchain and bundled C++ helpers (`simdutf`, Highway, Wuffs) on every build.
 * **Single-Generation Protocol & Missing Capability Auth:** Designed specifically for OpenCode's TypeScript host rather than a hardened multi-worker ADE kernel. It lacks explicit N-1 `proto_minor` protocol-skew negotiation across live daemon upgrades, per-launch cryptographic capability tokens layered over `SO_PEERCRED`/`LOCAL_PEERCRED`, and `Cedar` policy gates.
-* **Unbounded Feature Separation from ADE Control Plane:** Does not track `OSC 7501` agent status states, token-guarded `OSC 7577` resume records, `srb-oracle` taint isolation, or `HolisticCheckpoint` WAL manifests.
+* **Unbounded Feature Separation from ADE Control Plane:** Does not track `OSC 7501` agent status states, token-guarded `OSC 7577` resume records, `srx-oracle` taint isolation, or `HolisticCheckpoint` WAL manifests.
 
 ---
 
@@ -35,15 +35,15 @@
 * Separates authoritative controller writes from observer backpressure handling so a stalled consumer cannot freeze a running build or agent.
 
 ### How Sharbh Outperforms or Uses It
-* **Reference invariants for `srb-pty`:** Sharbh clean-room implements `opencode-pty`'s actor-per-PTY invariants — bounded replay, atomic resize checkpoints, coalesced fanout, controller/observer promotion, and merged-pipe process execution — inside its own `srb-pty` binary (`<15 MB` base RSS, `<50 ms` start, never evicted with live PTYs) aligned to Sharbh's **`1.88.0`** workspace MSRV floor.
-* **Pure-Rust default VT engine:** Instead of hard-linking `ghostty-vt` (and forcing Zig onto every contributor), `srb-pty` defaults to pure-Rust `alacritty_terminal` (never holding `FairMutex<Term>` across Tokio `.await`) and gates optional `libghostty-vt` behind a `VtBackend` trait ADR.
-* **N-1 skew & hardened IPC:** `srb-pty` adds explicit N-1 `proto_minor` negotiation and `prepareHandover` state transfer so `srbd` upgrades never kill live PTYs. It layers per-launch capability tokens atop OS peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`) across partitioned `client`, `worker`, and `admin` Unix sockets — ensuring `Tier 3` child processes inherit zero control sockets.
-* **First-class agent telemetry:** Extends `OSC 0/2` tracking with `OSC 133` prompt marks, `OSC 7501` status updates, and token-authenticated `OSC 7577` resume hints routed straight into `srb-kernel` and `AccessKit`.
+* **Reference invariants for `srx-pty`:** Sharbh clean-room implements `opencode-pty`'s actor-per-PTY invariants — bounded replay, atomic resize checkpoints, coalesced fanout, controller/observer promotion, and merged-pipe process execution — inside its own `srx-pty` binary (`<15 MB` base RSS, `<50 ms` start, never evicted with live PTYs) aligned to Sharbh's **`1.88.0`** workspace MSRV floor.
+* **Pure-Rust default VT engine:** Instead of hard-linking `ghostty-vt` (and forcing Zig onto every contributor), `srx-pty` defaults to pure-Rust `alacritty_terminal` (never holding `FairMutex<Term>` across Tokio `.await`) and gates optional `libghostty-vt` behind a `VtBackend` trait ADR.
+* **N-1 skew & hardened IPC:** `srx-pty` adds explicit N-1 `proto_minor` negotiation and `prepareHandover` state transfer so `srxd` upgrades never kill live PTYs. It layers per-launch capability tokens atop OS peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`) across partitioned `client`, `worker`, and `admin` Unix sockets — ensuring `Tier 3` child processes inherit zero control sockets.
+* **First-class agent telemetry:** Extends `OSC 0/2` tracking with `OSC 133` prompt marks, `OSC 7501` status updates, and token-authenticated `OSC 7577` resume hints routed straight into `srx-kernel` and `AccessKit`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Mandatory Zig compiler / `ghostty-vt` linkage on the default build path and MSRV `1.90` bump above Sharbh's `1.88.0` floor.
 * Missing N-1 protocol-skew negotiation, capability-token socket auth, and `Cedar`-governed spawn/signal boundaries.
-* Clean-room boundary: Sharbh studies public MIT `SPEC.md` invariants and independently authors `srb-pty` without copying verbatim schemas or coupling to OpenCode's TypeScript host.
+* Clean-room boundary: Sharbh studies public MIT `SPEC.md` invariants and independently authors `srx-pty` without copying verbatim schemas or coupling to OpenCode's TypeScript host.
 
 ---
 

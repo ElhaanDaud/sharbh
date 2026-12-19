@@ -27,7 +27,7 @@
 * Provides an objective, reproducible end-to-end systems benchmark preventing subjective "vibe checks" when tuning agent loops or local model routers.
 
 ### How Sharbh Outperforms or Uses It
-* **Primary external CI / regression evaluation suite (`Interop`):** Wired into Sharbh's CI (outside release archives, Section 17.2) to benchmark `srb-agent`, `srb-pty`, and local `mistral.rs` / `llama-server` routing changes quantitatively against open baselines.
+* **Primary external CI / regression evaluation suite (`Interop`):** Wired into Sharbh's CI (outside release archives, Section 17.2) to benchmark `srx-agent`, `srx-pty`, and local `mistral.rs` / `llama-server` routing changes quantitatively against open baselines.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds Python/Docker benchmark infrastructure inside Sharbh's desktop/CLI binaries.

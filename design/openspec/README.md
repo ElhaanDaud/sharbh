@@ -22,7 +22,7 @@ OpenSpec targets **brownfield repositories** where rewriting full system specs p
 
 * **Manual spec-merge discipline:** Without VCS-integrated enforcement, code changes merge while delta specs sit unarchived or conflict silently across parallel branches.
 * **No symbol-level grounding:** Delta Markdown prose does not automatically link to exact AST symbols, Rust traits, or test IDs—so specs drift silently during refactors.
-* **Prompt-only task tracking:** `tasks.md` cannot enforce isolated worktrees, file leases, or `srb-oracle` verification receipts on its own.
+* **Prompt-only task tracking:** `tasks.md` cannot enforce isolated worktrees, file leases, or `srx-oracle` verification receipts on its own.
 
 ---
 
@@ -36,7 +36,7 @@ OpenSpec targets **brownfield repositories** where rewriting full system specs p
 * **Opt-in delta-spec importer mapped into Sharbh's Task DAG IR + Refinery merge queue:**
   * Parses OpenSpec `proposal.md`, `spec.md` deltas, and `tasks.md` natively in Rust with zero external JS/Node CLI dependency.
   * **Atomic merge-queue folding:** Ties delta-spec archival directly to Refinery fast-forward merges and immutable `ChangeId` provenance—if a patch lands, its spec delta folds in the same transaction; if rejected/reverted, the canonical spec stays clean.
-  * **Drift-checked bindings:** Links spec requirement IDs to `srb-oracle` holdout tests and `srb-index` symbols so `egm-drift-report` flags unimplemented `ADDED`/`MODIFIED` clauses immediately.
+  * **Drift-checked bindings:** Links spec requirement IDs to `srx-oracle` holdout tests and `srx-index` symbols so `egm-drift-report` flags unimplemented `ADDED`/`MODIFIED` clauses immediately.
   * **Parallel branch safety:** Because Sharbh schedules delta tasks inside isolated CoW worktrees with explicit requirement IDs, concurrent spec changes detect semantic collisions before merge rather than failing during manual Markdown copy-paste.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

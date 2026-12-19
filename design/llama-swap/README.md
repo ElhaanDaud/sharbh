@@ -22,8 +22,8 @@
 ## Architectural Trade-offs & Limitations
 
 * **Cold-start reload latency:** Process-level swapping unloads OS mappings and reloads multi-gigabyte model weights from disk on every swap, introducing noticeable first-token delays if leases are poorly tuned.
-* **Blind to non-HTTP ADE workloads:** Because `llama-swap` only sees proxied HTTP LLM requests, it has **zero visibility into** `srb-voice` ASR/TTS VRAM leases, `srb-index` embedding batches, `srb-verify` build spikes, or desktop GPU UI memory pressure.
-* **Separate Go sidecar & YAML drift:** Shipping another standalone Go binary + web UI + YAML config creates a second supervisor alongside `srbd` with split health checks, logging, and authentication boundaries.
+* **Blind to non-HTTP ADE workloads:** Because `llama-swap` only sees proxied HTTP LLM requests, it has **zero visibility into** `srx-voice` ASR/TTS VRAM leases, `srx-index` embedding batches, `srx-verify` build spikes, or desktop GPU UI memory pressure.
+* **Separate Go sidecar & YAML drift:** Shipping another standalone Go binary + web UI + YAML config creates a second supervisor alongside `srxd` with split health checks, logging, and authentication boundaries.
 * **Licensing & supply-chain posture:** **MIT** (permissive design reference; excluded as Sharbh's permanent supervisor).
 
 ---
@@ -35,14 +35,14 @@
 * Clean parameter-normalization hooks (`stripParams`/`setParams`) insulating clients from backend-specific server flags.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Sharbh builds host-wide GPU/VRAM/RSS/codec eviction, request queuing, TTL unload timers, and swap-matrix policies **natively inside `srb-kernel`'s Resource Lease Broker**—with zero Go sidecar binary or duplicate YAML configuration.
-* **Cross-domain resource visibility (beyond HTTP):** Unlike `llama-swap`, Sharbh's broker arbitrates memory across **every** local consumer simultaneously: `srb-llm` coding models, `srb-voice` (`Parakeet TDT`, `whisper.cpp`, `Kokoro-82M`), `srb-index` (`fastembed-rs`), and background verification workers.
+* **First-party pure-Rust replacement:** Sharbh builds host-wide GPU/VRAM/RSS/codec eviction, request queuing, TTL unload timers, and swap-matrix policies **natively inside `srx-kernel`'s Resource Lease Broker**—with zero Go sidecar binary or duplicate YAML configuration.
+* **Cross-domain resource visibility (beyond HTTP):** Unlike `llama-swap`, Sharbh's broker arbitrates memory across **every** local consumer simultaneously: `srx-llm` coding models, `srx-voice` (`Parakeet TDT`, `whisper.cpp`, `Kokoro-82M`), `srx-index` (`fastembed-rs`), and background verification workers.
 * **Warm-cache & priority preemption:** Leases distinguish interactive user edits/dictation from background indexing or batch distillation runs, preventing background tasks from evicting an active foreground coding model mid-session.
 * **Authenticated IPC + zero open localhost port:** Local worker control travels over capability-authenticated Unix sockets instead of exposing an unauthenticated local HTTP proxy port to arbitrary workspace processes.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Running a second Go process supervisor blind to voice, embedding, and build-worker memory usage.
-* Exposing an unauthenticated localhost reverse-proxy port with separate YAML config drift outside `srb-kernel`.
+* Exposing an unauthenticated localhost reverse-proxy port with separate YAML config drift outside `srx-kernel`.
 * Blindly tearing down an active foreground model during a background indexing or secondary agent request.
 
 ---

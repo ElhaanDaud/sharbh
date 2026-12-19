@@ -26,7 +26,7 @@ Cognee runs a modular **ECL (Extract -> Cognify -> Load)** pipeline combining ve
 * Flexible Apache-2.0 ingestion pipeline for organizations combining prose docs, tickets, and code into a shared external knowledge store.
 
 ### How Sharbh Outperforms or Uses It
-* **Opt-in external MCP server only (`Interop`):** Attaches via `srb-mcp` with low `TrustRank` bounds; local indexing runs natively inside `srb-index` (Tree-sitter + SCIP/LSP + SQLite FTS5 / `sqlite-vec`).
+* **Opt-in external MCP server only (`Interop`):** Attaches via `srx-mcp` with low `TrustRank` bounds; local indexing runs natively inside `srx-index` (Tree-sitter + SCIP/LSP + SQLite FTS5 / `sqlite-vec`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bundles Python ECL pipelines or external graph DBs into Sharbh's local-first core.

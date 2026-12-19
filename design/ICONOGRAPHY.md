@@ -18,7 +18,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 
 | Element | Visual Specification | Design Meaning |
 | :--- | :--- | :--- |
-| **Lion head** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, and fanged jaws. | Sovereign strength of the immutable `srbd` kernel. |
+| **Lion head** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, and fanged jaws. | Sovereign strength of the immutable `srxd` kernel. |
 | **Crescent moon (`Chandra`)** | Upright glowing white crescent moon anchored on the top center of the brow and mane. | Calm precision, observability, and cold verification. |
 | **Cobra serpent** | Dark coiled cobra framing the neck and shoulders with a flared hood. | Guarded trust boundaries and fail-closed security gates. |
 | **Golden feathered wings** | Two broad glowing golden-amber wings (`Shoolini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
@@ -77,7 +77,7 @@ Store all official brand assets in `design/assets/`. Do not link external image 
 
 ---
 
-## 4. In-ADE UI Iconography System (`srb-ui` and `Ratatui`)
+## 4. In-ADE UI Iconography System (`srx-ui` and `Ratatui`)
 
 ### Standard UI Library
 
@@ -100,12 +100,12 @@ Do not mix icon sets with different stroke weights, corner radii, or non-allowli
 
 Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.5 px` stroke grid:
 
-* `sharbh-trishula`: Represents `srbd` and the three-axis kernel posture.
+* `sharbh-trishula`: Represents `srxd` and the three-axis kernel posture.
 * `sharbh-change-id`: Represents a Git 3.0 or `jj` `ChangeId` node in history views.
 * `sharbh-checkpoint`: Represents a two-phase `HolisticCheckpoint` snapshot.
-* `sharbh-oracle`: Represents the isolated `srb-oracle` holdout barrier.
+* `sharbh-oracle`: Represents the isolated `srx-oracle` holdout barrier.
 * `sharbh-egress-lattice`: Represents the `Sandbox × Egress` posture badge.
-* `sharbh-ste-lint`: Represents the `srb-lint` document compliance check.
+* `sharbh-ste-lint`: Represents the `srx-lint` document compliance check.
 * `sharbh-lease`: Represents a Host Resource Lease Broker slot.
 
 ### Terminal (`Ratatui` TUI) Fallback Contract
@@ -189,7 +189,7 @@ flowchart LR
     Spec["design/ICONOGRAPHY.md (Canonical Spec)"] --> Lib["Lucide Icons (ISC License)"]
     Spec --> Custom["First-Party Sharbh SVGs (24x24 Grid)"]
     Spec --> Glyphs["TUI Unicode and ASCII Tables"]
-    Lib --> Crate["srb-icons Crate (Build-Time Embed)"]
+    Lib --> Crate["srx-icons Crate (Build-Time Embed)"]
     Custom --> Crate
     Glyphs --> Crate
     Crate --> Gpu["gpui Desktop Client (SVG + Color Tokens)"]
@@ -198,4 +198,4 @@ flowchart LR
     Crate --> A11y["AccessKit Tree (10-15 Hz STE-100 Labels)"]
 ```
 
-Build steps embed approved SVGs into `srb-icons` at compile time. CI checks that every glyph holds a license tag, a dark/light color token, and an `AccessKit` label.
+Build steps embed approved SVGs into `srx-icons` at compile time. CI checks that every glyph holds a license tag, a dark/light color token, and an `AccessKit` label.

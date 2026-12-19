@@ -35,10 +35,10 @@
 * Flat trajectories are straightforward to checkpoint, inspect, audit, and feed into offline evaluation harnesses.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust minimal bash worker mode:** Ships an opt-in low-overhead linear-history mode inside `srb-agent` (~zero Python/Node overhead, `<40 MB` idle worker RSS) for benchmarking, headless CI runs, and local-model loops — zero `LiteLLM` or `uvx` supply-chain exposure.
-* **Grammar-constrained tool emission:** Replaces brittle markdown fence parsing with native JSON/tool-calling or `llguidance` CFG/FSM-constrained output (eliminating malformed command extraction retries) and supports optional persistent PTY turns via `srb-pty`.
-* **Built-in OS isolation and sanitized trajectory export:** Wraps every shell turn inside `srb-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) with host egress proxies, and exports trajectories through Sharbh's tainted-data-scrubbed JSONL distillation pipeline (dropping `holdout_derived`, `secret_detected`, and `pii_detected` entries) rather than raw unredacted transcripts.
-* **Direct escalation to full ADE capabilities:** Operators can switch the same `Task DAG IR` node from minimal bash mode to full LSP/SCIP/`ast-grep-core`/hash-anchored editing and `srb-oracle` blind holdouts when tasks span multiple files.
+* **Native pure-Rust minimal bash worker mode:** Ships an opt-in low-overhead linear-history mode inside `srx-agent` (~zero Python/Node overhead, `<40 MB` idle worker RSS) for benchmarking, headless CI runs, and local-model loops — zero `LiteLLM` or `uvx` supply-chain exposure.
+* **Grammar-constrained tool emission:** Replaces brittle markdown fence parsing with native JSON/tool-calling or `llguidance` CFG/FSM-constrained output (eliminating malformed command extraction retries) and supports optional persistent PTY turns via `srx-pty`.
+* **Built-in OS isolation and sanitized trajectory export:** Wraps every shell turn inside `srx-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) with host egress proxies, and exports trajectories through Sharbh's tainted-data-scrubbed JSONL distillation pipeline (dropping `holdout_derived`, `secret_detected`, and `pii_detected` entries) rather than raw unredacted transcripts.
+* **Direct escalation to full ADE capabilities:** Operators can switch the same `Task DAG IR` node from minimal bash mode to full LSP/SCIP/`ast-grep-core`/hash-anchored editing and `srx-oracle` blind holdouts when tasks span multiple files.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Python + unpinned `uvx`/`LiteLLM` supply-chain dependency inside core evaluation or headless loops.

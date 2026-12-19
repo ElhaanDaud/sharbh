@@ -28,7 +28,7 @@
 * Clear, scriptable `--auto low|medium|high` autonomy tiers paired with `--only-tools` headless MCP scoping and native `AGENTS.md` + ACP support.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external CLI `Interop` only:** Invoked out of process via `droid exec --output-format acp` (or `droid-acp`) behind `srb-sandbox` and `AgentPolicyGate` — never bundled into Sharbh.
+* **Optional external CLI `Interop` only:** Invoked out of process via `droid exec --output-format acp` (or `droid-acp`) behind `srx-sandbox` and `AgentPolicyGate` — never bundled into Sharbh.
 * **Compiled `Cedar` autonomy axes:** Replaces flag-based `--auto` hints with Z3-analyzable `Cedar` policies crossing `Autonomy Mode` (`Manual | Pair/XP | Supervised Wave | Dark Factory`) × `Sandbox Tier` × `Egress Tier` plus hard OS-level confinement across both glibc and musl Linux targets.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

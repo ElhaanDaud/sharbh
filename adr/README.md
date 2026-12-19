@@ -20,36 +20,36 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | ADR | Gate | Status | Chosen Stack | License | Unlocked Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | `gpui` (`0.2.x–0.3.x`) behind UDS RPC | `Apache-2.0` | Desktop client and `AccessKit` |
-| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `loro` (Eg-walker) | `MIT OR Apache-2.0` | `DeltaDB` and `srb-collab` |
-| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srb-index.db`) | `MIT` / Public Domain | `srb-index` |
-| [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srb-editor` |
-| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `Apache-2.0` | `srb-pty` `VtBackend` |
-| [ADR-0006](./transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + `opencode-ai` | `MIT` | `srb-agent` and `srb-llm` |
-| [ADR-0007](./sandbox.md) | PTC and Extension Boundary | **Accepted** | `WASI 0.3` + opt `psychoscript` | `Apache-2.0 WITH LLVM-exception` / `MIT` | `srb-wasm` and PTC |
+| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `loro` (Eg-walker) | `MIT OR Apache-2.0` | `DeltaDB` and `srx-collab` |
+| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`) | `MIT` / Public Domain | `srx-index` |
+| [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srx-editor` |
+| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `Apache-2.0` | `srx-pty` `VtBackend` |
+| [ADR-0006](./transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
+| [ADR-0007](./sandbox.md) | PTC and Extension Boundary | **Accepted** | `WASI 0.3` + opt `psychoscript` | `Apache-2.0 WITH LLVM-exception` / `MIT` | `srx-wasm` and PTC |
 
 ## Trade-offs and Future Enhancements Matrix
 
 | ADR | Primary Trade-off | Mitigation | First-Party / Fork Path | Key Future Enhancements |
 | :--- | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | Missing table, editor, and a11y widgets; large shader graph | Build `srb-editor`, `AccessKit`, and `ADEMark` gates | Fork `gpui` or build `srb-ui-kit` / `sharbh-gpu` | Partial-damage paint, `cpu-boot`, headless UI test driver, narrow `<768 px`, `wasm32` |
-| [ADR-0002](./crdt.md) | Non-Yjs wire bytes; undo vs checkpoint split | JSON/OT edge bridge; separate `Keystroke Undo` | Fork `loro` or build clean-room `srb-crdt` | Binary `iroh` deltas, `ChangeId` compaction, MLS mailboxes, time-travel UI |
-| [ADR-0003](./search.md) | Slower than `tantivy` on huge regex queries; alpha vectors | Optional `Zoekt`; rebuildable schema stamp | Build safe pure-Rust `srb-search` | Merkle SHA-256 skip, `SCIP` PageRank RRF, quantized HNSW/IVF |
-| [ADR-0004](./buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srb-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |
-| [ADR-0005](./vt.md) | Kitty gaps on pure-Rust default; optional Zig SBOM | Feature-gate `libghostty-vt` behind `VtBackend` | Fork `alacritty_terminal` or build `srb-vt` | Pure-Rust Kitty parity, `DEC 2026`, LZ4 scrollback, `100 KB/5 KB` `FlowControl` |
-| [ADR-0006](./transport.md) | Pre-1.0 (`0.1.1`) churn; block `.from_env()` | Pin revisions behind `LlmTransport`; use `.no_auth()` | Fork `opencode-ai` or build `srb-transport` | Fallback chains, `60k`-lead compaction, local+remote router, `CAS` `read_cas_span` |
-| [ADR-0007](./sandbox.md) | Two runtimes widen test matrix; Cranelift CVEs | Pin `wasmtime 48.0.x` LTS; run `AgentPolicyGate` | Fork `psychoscript` or build `srb-ptc` | WASI 0.3 async streams, `SCM_RIGHTS` SHM, `toBytes` resume, `wasmCloud` burst |
+| [ADR-0001](./ui.md) | Missing table, editor, and a11y widgets; large shader graph | Build `srx-editor`, `AccessKit`, and `ADEMark` gates | Fork `gpui` or build `srx-ui-kit` / `sharbh-gpu` | Partial-damage paint, `cpu-boot`, headless UI test driver, narrow `<768 px`, `wasm32` |
+| [ADR-0002](./crdt.md) | Non-Yjs wire bytes; undo vs checkpoint split | JSON/OT edge bridge; separate `Keystroke Undo` | Fork `loro` or build clean-room `srx-crdt` | Binary `iroh` deltas, `ChangeId` compaction, MLS mailboxes, time-travel UI |
+| [ADR-0003](./search.md) | Slower than `tantivy` on huge regex queries; alpha vectors | Optional `Zoekt`; rebuildable schema stamp | Build safe pure-Rust `srx-search` | Merkle SHA-256 skip, `SCIP` PageRank RRF, quantized HNSW/IVF |
+| [ADR-0004](./buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srx-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |
+| [ADR-0005](./vt.md) | Kitty gaps on pure-Rust default; optional Zig SBOM | Feature-gate `libghostty-vt` behind `VtBackend` | Fork `alacritty_terminal` or build `srx-vt` | Pure-Rust Kitty parity, `DEC 2026`, LZ4 scrollback, `100 KB/5 KB` `FlowControl` |
+| [ADR-0006](./transport.md) | Pre-1.0 (`0.1.1`) churn; block `.from_env()` | Pin revisions behind `LlmTransport`; use `.no_auth()` | Fork `opencode-ai` or build `srx-transport` | Fallback chains, `60k`-lead compaction, local+remote router, `CAS` `read_cas_span` |
+| [ADR-0007](./sandbox.md) | Two runtimes widen test matrix; Cranelift CVEs | Pin `wasmtime 48.0.x` LTS; run `AgentPolicyGate` | Fork `psychoscript` or build `srx-ptc` | WASI 0.3 async streams, `SCM_RIGHTS` SHM, `toBytes` resume, `wasmCloud` burst |
 
 ## Dependency Map to `/egm-draft` Specs
 
 ```mermaid
 flowchart LR
     ADR1["ADR-0001: gpui"] --> S1["Desktop UI + AccessKit"]
-    ADR2["ADR-0002: loro"] --> S2["DeltaDB + srb-collab"]
-    ADR3["ADR-0003: SQLite FTS5"] --> S3["srb-index"]
-    ADR4["ADR-0004: ropey 1.6.x"] --> S4["srb-editor"]
-    ADR5["ADR-0005: alacritty_terminal"] --> S5["srb-pty"]
-    ADR6["ADR-0006: opencode-ai"] --> S6["srb-agent + srb-llm"]
-    ADR7["ADR-0007: WASI 0.3 + psychoscript"] --> S7["srb-wasm + PTC"]
+    ADR2["ADR-0002: loro"] --> S2["DeltaDB + srx-collab"]
+    ADR3["ADR-0003: SQLite FTS5"] --> S3["srx-index"]
+    ADR4["ADR-0004: ropey 1.6.x"] --> S4["srx-editor"]
+    ADR5["ADR-0005: alacritty_terminal"] --> S5["srx-pty"]
+    ADR6["ADR-0006: opencode-ai"] --> S6["srx-agent + srx-llm"]
+    ADR7["ADR-0007: WASI 0.3 + psychoscript"] --> S7["srx-wasm + PTC"]
 ```
 
 ## Cross-References

@@ -20,7 +20,7 @@ Agent Substrate is a CNCF Sandbox (`Apache-2.0`, Google / gVisor lineage) high-d
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Cluster-scale runtime requiring Kubernetes + `gVisor`/microVM infrastructure — invoked strictly across **`srb-cluster`**, never embedded into `srbd`.
+* **Stack & runtime profile:** Cluster-scale runtime requiring Kubernetes + `gVisor`/microVM infrastructure — invoked strictly across **`srx-cluster`**, never embedded into `srxd`.
 * **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox).
 * **Not suitable for solo laptops:** Requires cluster scheduling, persistent snapshot storage backends, and `gVisor`/microVM host support; solo Mac/Linux laptops use local `SandboxProvider` tiers (Tier 1 `apple/containerization` on macOS 26+ Apple Silicon / microVM on Linux, or Tier 2 Landlock/seccomp / Seatbelt).
 * **Snapshot secret/taint hygiene:** Suspended sandbox memory images can capture sensitive transient tokens or tainted files if long-lived credentials live inside the guest environment.
@@ -35,13 +35,13 @@ Agent Substrate is a CNCF Sandbox (`Apache-2.0`, Google / gVisor lineage) high-d
 * Builds on CNCF `Apache-2.0` isolation primitives (`gVisor` / microVMs) rather than proprietary cloud sandbox SaaS.
 
 ### How Sharbh Outperforms or Uses It
-* **Explicit `SandboxProvider` capability descriptor:** Sharbh models every sandbox backend with `{target_os_arch, supports_suspend_resume, egress_enforcement, fs_mode, max_latency_class}`. Agent Substrate plugs in optionally via `srb-cluster` declaring `supports_suspend_resume = true` — keeping laptop and cluster execution behind one trait with zero K8s tax locally.
+* **Explicit `SandboxProvider` capability descriptor:** Sharbh models every sandbox backend with `{target_os_arch, supports_suspend_resume, egress_enforcement, fs_mode, max_latency_class}`. Agent Substrate plugs in optionally via `srx-cluster` declaring `supports_suspend_resume = true` — keeping laptop and cluster execution behind one trait with zero K8s tax locally.
 * **Zero plaintext secrets inside snapshots:** Sharbh never places long-lived bearer secrets inside child agent environments or `/proc/<pid>/environ`; host-side credential-injecting egress proxies insert auth headers only for pinned `(scheme, host, path_prefix)` allowlists, keeping suspended sandbox snapshots safer.
-* **Consistent policy & oracle isolation:** Applies the same `Cedar` policy schemas, `egress_tier` rules, and separate `srb-oracle` namespace boundaries whether an agent runs locally or resumes inside Agent Substrate.
+* **Consistent policy & oracle isolation:** Applies the same `Cedar` policy schemas, `egress_tier` rules, and separate `srx-oracle` namespace boundaries whether an agent runs locally or resumes inside Agent Substrate.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No mandatory cluster sandbox for local editing:** Local Tier 1/Tier 2 `SandboxProvider` backends work offline with zero Kubernetes cluster.
-* **No opaque proprietary sandbox lock-in:** Targets open CNCF `Apache-2.0` interfaces through `srb-cluster`.
+* **No opaque proprietary sandbox lock-in:** Targets open CNCF `Apache-2.0` interfaces through `srx-cluster`.
 * **No credential leakage in hibernated state:** Keeps credentials outside guest memory images.
 
 ---

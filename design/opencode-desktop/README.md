@@ -41,9 +41,9 @@
 * Cross-target native + `wasm32`/WebGPU compilation with `cpu-boot` software fallback and `rune-drive` headless UI testing.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **Pure-Rust end-to-end daemon + UI:** Replaces the TypeScript/Bun backend with Sharbh's `<50 MB` idle `srbd` and disposable workers (`srb-pty`, `srb-index`, `srb-agent`, `srb-llm`, `srb-verify`, `srb-voice`, `srb-collab`, `srb-wasm`, `srb-cluster`).
+* **Pure-Rust end-to-end daemon + UI:** Replaces the TypeScript/Bun backend with Sharbh's `<50 MB` idle `srxd` and disposable workers (`srx-pty`, `srx-index`, `srx-agent`, `srx-llm`, `srx-verify`, `srx-voice`, `srx-collab`, `srx-wasm`, `srx-cluster`).
 * **Full testability & DST:** Pairs `opencode-desktop`'s Kahn-sorted kernel boundaries with unit tests, render-count assertions, `proptest`, `tear`/`turmoil` DST, and headless UI verification — directly rejecting the no-tests ban.
-* **Complete 16-track ADE scope:** Adds native full-featured editor (`ropey` + `Tree-sitter` + `SCIP` + LSP/DAP), Git 3.0 + `ChangeId` provenance, OS sandboxes (`Landlock`/microVM), `Cedar` policies, blind holdouts (`srb-oracle`), built-in `iroh`/`livekit` A/V/CRDT rooms, and CNCF scale-out.
+* **Complete 16-track ADE scope:** Adds native full-featured editor (`ropey` + `Tree-sitter` + `SCIP` + LSP/DAP), Git 3.0 + `ChangeId` provenance, OS sandboxes (`Landlock`/microVM), `Cedar` policies, blind holdouts (`srx-oracle`), built-in `iroh`/`livekit` A/V/CRDT rooms, and CNCF scale-out.
 * **Selective pure-crate reuse:** MIT leaf crates (`tar-zst`, `update-delta`, `leveldb-ro`, `browser-extensions`, headless `opencode-search`) can be adopted directly as `Foundation` crates if needed.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

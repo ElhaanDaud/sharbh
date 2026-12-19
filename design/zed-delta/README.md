@@ -37,9 +37,9 @@ Exact internal storage engine layout and runtime decomposition of the closed-sou
 * Demonstrates that multiplayer humans and coding agents can operate over shared worktrees alongside standard Git repositories.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room `ChangeId` provenance store:** Sharbh implements edit-to-prompt provenance natively inside `srb-vcs` and `srb-audit.db` (single-writer SQLite) keyed on immutable `ChangeId` plus patch/AST hashes, paired with tagged `(oid_algo: u8, oid_bytes: BLOB)` OIDs so Git 3.0 (`SHA-256` + `reftable`) and `jj` rebases never orphan provenance links.
-* **Append-only separation from rewindable state:** Raw prompts remain OFF by default in telemetry; encrypted raw thread stores stay separated from immutable attestations. Sharbh's two-phase `HolisticCheckpoint` manifest binds worktree tree OIDs, session log offsets, and DB branch refs without ever rewinding `srb-audit.db`, circuit-breaker counters, or `srb-oracle` probe records.
-* **Local-first multiplayer airlock:** Collaborative rooms run in `srb-collab` using `iroh` + MLS with authenticated keypairs and `Ade::Peer` `Cedar` attenuation—airlocked away from `srb-sandbox` so remote peers never gain shell or daemon escalation.
+* **Clean-room `ChangeId` provenance store:** Sharbh implements edit-to-prompt provenance natively inside `srx-vcs` and `srx-audit.db` (single-writer SQLite) keyed on immutable `ChangeId` plus patch/AST hashes, paired with tagged `(oid_algo: u8, oid_bytes: BLOB)` OIDs so Git 3.0 (`SHA-256` + `reftable`) and `jj` rebases never orphan provenance links.
+* **Append-only separation from rewindable state:** Raw prompts remain OFF by default in telemetry; encrypted raw thread stores stay separated from immutable attestations. Sharbh's two-phase `HolisticCheckpoint` manifest binds worktree tree OIDs, session log offsets, and DB branch refs without ever rewinding `srx-audit.db`, circuit-breaker counters, or `srx-oracle` probe records.
+* **Local-first multiplayer airlock:** Collaborative rooms run in `srx-collab` using `iroh` + MLS with authenticated keypairs and `Ade::Peer` `Cedar` attenuation—airlocked away from `srx-sandbox` so remote peers never gain shell or daemon escalation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Proprietary desktop binaries, closed cloud infrastructure, or unverified future open-sourcing promises for core provenance storage.

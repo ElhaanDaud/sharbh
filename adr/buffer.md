@@ -2,17 +2,17 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-19
-* **Scope:** `srb-editor` text storage and offset conversions
+* **Scope:** `srx-editor` text storage and offset conversions
 
 ## Context
 
-`srb-editor` connects `ropey`, `Tree-sitter` (byte offsets), `LSP` (UTF-16 units), and `ast-grep-core` (byte offsets). Unchecked integer casts corrupt multi-byte Unicode edits. Line-array buffers like `RSCode`'s `Vec<String>` hit syntax cutoffs at 20 MB or 300,000 lines.
+`srx-editor` connects `ropey`, `Tree-sitter` (byte offsets), `LSP` (UTF-16 units), and `ast-grep-core` (byte offsets). Unchecked integer casts corrupt multi-byte Unicode edits. Line-array buffers like `RSCode`'s `Vec<String>` hit syntax cutoffs at 20 MB or 300,000 lines.
 
 Two `ropey` lines qualify: `ropey 1.6.x` (stable, `char` indices) and `ropey 2.0.0-beta.1` (beta, byte indices).
 
 ## Decision
 
-Sharbh adopts **`ropey 1.6.x`** (`MIT`, stable) behind an internal `TextBuffer` trait inside `srb-editor`.
+Sharbh adopts **`ropey 1.6.x`** (`MIT`, stable) behind an internal `TextBuffer` trait inside `srx-editor`.
 
 Sharbh wraps all buffer coordinates in three distinct Rust newtypes: `ByteOffset`, `CharOffset`, and `Utf16UnitOffset`. Zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP`.
 
@@ -32,7 +32,7 @@ Sharbh wraps all buffer coordinates in three distinct Rust newtypes: `ByteOffset
 
 ## First-Party Library and Fork Path
 
-If `ropey` misses multi-cursor transactions, custom metrics, or byte-native speed, Sharbh may fork `MIT` `ropey` with attribution. Sharbh may also build a clean-room `srb-rope` (`MIT OR Apache-2.0`) B-tree rope with prefix-sum `SumTree` height and line metrics. Sharbh copies zero GPL or AGPL code from Zed or Warp.
+If `ropey` misses multi-cursor transactions, custom metrics, or byte-native speed, Sharbh may fork `MIT` `ropey` with attribution. Sharbh may also build a clean-room `srx-rope` (`MIT OR Apache-2.0`) B-tree rope with prefix-sum `SumTree` height and line metrics. Sharbh copies zero GPL or AGPL code from Zed or Warp.
 
 ## Future Enhancements
 
@@ -49,7 +49,7 @@ If `ropey` misses multi-cursor transactions, custom metrics, or byte-native spee
 
 ## Exit Trigger
 
-Upgrade to `ropey 2.0.x` (or author `srb-rope`) after `2.0.0` exits beta, passes 60 days of community use, and passes Sharbh's `proptest` offset-equivalence suite.
+Upgrade to `ropey 2.0.x` (or author `srx-rope`) after `2.0.0` exits beta, passes 60 days of community use, and passes Sharbh's `proptest` offset-equivalence suite.
 
 ## Cross-References
 

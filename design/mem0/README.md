@@ -27,7 +27,7 @@ Mem0 distills conversational turns into structured vector/graph memory facts wit
 * Practical Apache-2.0 fact-extraction and conflict-resolution API for teams already running a shared Mem0 MCP server.
 
 ### How Sharbh Outperforms or Uses It
-* **Opt-in external MCP server only (`Interop`):** Exposed behind `srb-mcp` with low `TrustRank` tainting on returned facts; never bundled into Sharbh's core.
+* **Opt-in external MCP server only (`Interop`):** Exposed behind `srx-mcp` with low `TrustRank` tainting on returned facts; never bundled into Sharbh's core.
 * Sharbh's native memory stores live locally in Rust over SQLite (`Core`/`Recall`/`Archival` + `TrustRank` lattice).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

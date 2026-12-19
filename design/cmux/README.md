@@ -35,8 +35,8 @@
 * Provides a local Unix-socket JSON-RPC control surface and embeds `libghostty` for fast terminal rendering.
 
 ### How Sharbh Outperforms or Uses It
-* **Cross-platform clean-room sidebar in pure Rust:** Sharbh independently implements the vertical priority sidebar inside `srb-ui` across both macOS and Linux, pulling live git branch/`ChangeId` state from `srb-vcs` (`gix` read path), listening ports from `srb-pty` process inspection, PR/check status from optional `Interop` adapters, and blocked-agent attention badges from **OSC 7501** (`state=blocked:kind=...`, `done`, `error`).
-* **Crash- and update-proof PTY survival:** Unlike cmux's app-bound PTY lifetime (`SIGHUP` on updates), Sharbh runs every shell inside `srb-pty` (`<15 MB` base RSS, N-1 `proto_minor` skew, `prepareHandover`), so UI upgrades, crashes, and reconnects never kill live agent processes.
+* **Cross-platform clean-room sidebar in pure Rust:** Sharbh independently implements the vertical priority sidebar inside `srx-ui` across both macOS and Linux, pulling live git branch/`ChangeId` state from `srx-vcs` (`gix` read path), listening ports from `srx-pty` process inspection, PR/check status from optional `Interop` adapters, and blocked-agent attention badges from **OSC 7501** (`state=blocked:kind=...`, `done`, `error`).
+* **Crash- and update-proof PTY survival:** Unlike cmux's app-bound PTY lifetime (`SIGHUP` on updates), Sharbh runs every shell inside `srx-pty` (`<15 MB` base RSS, N-1 `proto_minor` skew, `prepareHandover`), so UI upgrades, crashes, and reconnects never kill live agent processes.
 * **Hardened Unix-socket RPC & cookie airlock:** Sharbh partitions `client`, `worker`, and `admin` Unix domain sockets with kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`), per-launch capability tokens, and `Cedar` policies. Browser/QA previews run through explicit out-of-process MCP/CDP bridges isolated from untrusted agent environments — never exposing personal browser cookies to arbitrary terminal sockets.
 * **Zero copyleft contamination:** Pure-Rust `MIT OR Apache-2.0` implementation with zero GPL-3.0 code or Swift/AppKit platform lock.
 

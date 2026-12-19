@@ -13,7 +13,7 @@
 OpenAuth (`anomalyco/openauth`, **MIT**) is an open-source, self-hosted, standards-based **OAuth 2.0 / OIDC** authentication provider built with **TypeScript and Hono**.
 
 * **Self-hosted SSO control:** Issues standard OAuth/OIDC tokens against pluggable identity providers and storage backends, letting teams operate single sign-on without mandatory proprietary Auth0/Clerk/Okta SaaS subscriptions.
-* **Standard token surface:** Emits standard OIDC claims that integrate cleanly with Sharbh's optional team/cluster edge components (`srb-cluster`, `kgateway`/`agentgateway`, `sigstore` OIDC issuer pinning, and `Cedar` principal mappings).
+* **Standard token surface:** Emits standard OIDC claims that integrate cleanly with Sharbh's optional team/cluster edge components (`srx-cluster`, `kgateway`/`agentgateway`, `sigstore` OIDC issuer pinning, and `Cedar` principal mappings).
 
 ---
 
@@ -33,13 +33,13 @@ OpenAuth (`anomalyco/openauth`, **MIT**) is an open-source, self-hosted, standar
 * Interoperates with standard OIDC clients, API gateways, and `sigstore` `(OIDC issuer, subject, repo)` pinning.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional team/cluster `Interop` only:** Enterprise or team deployments may point `srb-cluster`, remote collaboration relays, or `kgateway` at a self-hosted OpenAuth instance (or any compliant OIDC provider such as Keycloak/Okta/Dex) mapping verified JWT claims into Sharbh `Principal` records evaluated by `Cedar`.
+* **Optional team/cluster `Interop` only:** Enterprise or team deployments may point `srx-cluster`, remote collaboration relays, or `kgateway` at a self-hosted OpenAuth instance (or any compliant OIDC provider such as Keycloak/Okta/Dex) mapping verified JWT claims into Sharbh `Principal` records evaluated by `Cedar`.
 * **100% offline solo authentication:** Solo laptops never depend on OpenAuth or any external OIDC issuer; local socket peer creds and cryptographic capability tokens work fully offline in `Airgap-Local` mode.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No TypeScript/Hono runtime bundled into Sharbh:** Keeps core binaries pure Rust with zero JS server stack.
 * **No mandatory account login to open a local editor or terminal:** Rejects cloud-gated ADE onboarding models; SSO is strictly opt-in for shared team/cluster surfaces.
-* **No long-lived OAuth bearer tokens in child agent env:** Terminates token exchange inside the host egress proxy / `srb-cluster` boundary rather than leaking refresh tokens into sandboxed workers.
+* **No long-lived OAuth bearer tokens in child agent env:** Terminates token exchange inside the host egress proxy / `srx-cluster` boundary rather than leaking refresh tokens into sandboxed workers.
 
 ---
 

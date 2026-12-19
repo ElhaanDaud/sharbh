@@ -13,7 +13,7 @@
 `nats-server` is the CNCF Graduated (`Apache-2.0`) Go messaging and JetStream server binary backing NATS pub/sub, durable queues, KV stores, Object Stores, and `wasmCloud` `wRPC` lattices.
 
 * **Low-ops distributed broker:** Runs as a single static Go binary with clustering, leaf-node bridging, account isolation, JWT/NKey authentication, and TLS/mTLS support.
-* **Optional cluster backbone:** Connects distributed `srb-cluster` instances, overnight burst runners, and optional `wasmCloud` edge hosts across nodes.
+* **Optional cluster backbone:** Connects distributed `srx-cluster` instances, overnight burst runners, and optional `wasmCloud` edge hosts across nodes.
 
 ---
 
@@ -33,8 +33,8 @@
 * Serves both Sharbh's optional `ClusterEventBus` (`async-nats`) and optional `wasmCloud` lattices with one shared cluster component.
 
 ### How Sharbh Outperforms or Uses It
-* **Strictly optional external `Interop`:** Connected solely by the lazily spawned `srb-cluster` binary via `async-nats` when teams run multi-node bursts or shared event backplanes.
-* **Zero solo-laptop tax:** Solo local Sharbh sessions run entirely offline over `LocalIpcTransport` (UDS) and SQLite `srb-kernel.db` with zero `nats-server` installed or running.
+* **Strictly optional external `Interop`:** Connected solely by the lazily spawned `srx-cluster` binary via `async-nats` when teams run multi-node bursts or shared event backplanes.
+* **Zero solo-laptop tax:** Solo local Sharbh sessions run entirely offline over `LocalIpcTransport` (UDS) and SQLite `srx-kernel.db` with zero `nats-server` installed or running.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No bundled Go broker inside desktop release archives:** Keeps Sharbh's install footprint small and pure-Rust.

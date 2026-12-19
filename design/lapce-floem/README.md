@@ -35,9 +35,9 @@ Lapce is a native Rust code editor built on Floem, a declarative reactive UI too
 * Uses a single local/remote proxy executable pattern (`lapce-proxy`) to decouple heavy I/O and LSP processes from the UI render loop.
 
 ### How Sharbh Outperforms or Uses It
-* **UI framework evaluation:** Sharbh evaluates `MIT` `floem` inside the `srb-ui` ADR alongside `Apache-2.0` `gpui`, `MIT` `rune`, and `iced`—keeping the chosen backend replaceable behind internal UI traits.
-* **Hardened `srb-wasm` (replacing ad-hoc WASI glue):** Sharbh isolates `WASI 0.3` extensions in a lazy disposable `srb-wasm` running `wasmtime 48.0.x` LTS with strict `fuel` and memory caps, default-deny `srb-wit` capabilities, and immutable CAS file-descriptor execution verified by `sigstore` bundles.
-* **Disciplined process split:** Sharbh keeps `srb-editor` strictly in-process per client for sub-16 ms atomic frames, while placing PTYs in crash-isolated `srb-pty` (surviving daemon restarts via `prepareHandover`), LSP/SCIP/DAP in LRU-evicted `srb-index`, and orchestration inside `<50 MB` idle `srbd`.
+* **UI framework evaluation:** Sharbh evaluates `MIT` `floem` inside the `srx-ui` ADR alongside `Apache-2.0` `gpui`, `MIT` `rune`, and `iced`—keeping the chosen backend replaceable behind internal UI traits.
+* **Hardened `srx-wasm` (replacing ad-hoc WASI glue):** Sharbh isolates `WASI 0.3` extensions in a lazy disposable `srx-wasm` running `wasmtime 48.0.x` LTS with strict `fuel` and memory caps, default-deny `srx-wit` capabilities, and immutable CAS file-descriptor execution verified by `sigstore` bundles.
+* **Disciplined process split:** Sharbh keeps `srx-editor` strictly in-process per client for sub-16 ms atomic frames, while placing PTYs in crash-isolated `srx-pty` (surviving daemon restarts via `prepareHandover`), LSP/SCIP/DAP in LRU-evicted `srx-index`, and orchestration inside `<50 MB` idle `srxd`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Building a product core on a maintenance-mode upstream editor (`lapce/lapce`).

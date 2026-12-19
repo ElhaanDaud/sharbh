@@ -28,7 +28,7 @@
 * Early academic/OSS proof points demonstrating that structured SOP handoffs outperform unguided single-prompt greenfield generation.
 
 ### How Sharbh Outperforms or Uses It
-* **Verdict: `Disqualified`:** Superseded in practice by iterative tool-calling, isolated CoW worktrees, spec-driven delta loops, and `srb-oracle` test verification inside pure-Rust Sharbh.
+* **Verdict: `Disqualified`:** Superseded in practice by iterative tool-calling, isolated CoW worktrees, spec-driven delta loops, and `srx-oracle` test verification inside pure-Rust Sharbh.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds Python role-play chat-chain simulators into interactive coding workflows.

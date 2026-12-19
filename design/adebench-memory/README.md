@@ -41,7 +41,7 @@
 
 * **Out-of-process memory QA (`Interop`):** Sharbh runs `adebench` against its native SQLite FTS5 / `sqlite-vec` memory store and `Kibitzer`-style advisory sidecar inside CI.
 * **Security layer beyond recall:** Sharbh adds `TrustRank × ActionRisk` non-amplification on top of `adebench`'s recall accuracy so retrieved facts cannot escalate privileges.
-* **Temporal hygiene:** Sharbh stores explicit event timestamps alongside `ChangeId` provenance inside `srb-kernel.db` so superseded facts drop cleanly from prompts.
+* **Temporal hygiene:** Sharbh stores explicit event timestamps alongside `ChangeId` provenance inside `srx-kernel.db` so superseded facts drop cleanly from prompts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

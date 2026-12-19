@@ -21,7 +21,7 @@ Dagger turns YAML CI pipelines into programmable container DAGs executed locally
 ## Architectural Trade-offs & Limitations
 
 * **Container Runtime & VM Overhead:** Requires a local Docker/BuildKit daemon on macOS and Linux. On macOS this pulls in a Linux VM with memory, disk, and bind-mount overhead disproportionate to fast native Rust edits.
-* **SDK / GraphQL Schema Coupling:** The `dagger-sdk` Rust crate tracks the Dagger Engine's evolving GraphQL schema, creating version-coupling friction if embedded directly in `srbd`.
+* **SDK / GraphQL Schema Coupling:** The `dagger-sdk` Rust crate tracks the Dagger Engine's evolving GraphQL schema, creating version-coupling friction if embedded directly in `srxd`.
 * **Optional Cloud SaaS Surface:** While the engine is `Apache-2.0` and runs locally, tracing and shared cloud cache features route through optional Dagger Cloud SaaS.
 
 ---
@@ -33,13 +33,13 @@ Dagger turns YAML CI pipelines into programmable container DAGs executed locally
 * First-class multi-language SDKs (including Rust) plus isolated container execution for reproducible polyglot builds and release packaging.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional opaque leaf DAG `Interop` node:** Sharbh invokes Dagger strictly as an out-of-process CLI/leaf node inside `srb-verify` or Refinery when a project already defines Dagger pipelines or needs Linux container packaging — never embedding Docker/BuildKit or tracking `dagger-sdk` GraphQL versions inside `srbd`.
+* **Optional opaque leaf DAG `Interop` node:** Sharbh invokes Dagger strictly as an out-of-process CLI/leaf node inside `srx-verify` or Refinery when a project already defines Dagger pipelines or needs Linux container packaging — never embedding Docker/BuildKit or tracking `dagger-sdk` GraphQL versions inside `srxd`.
 * **Lighter local isolation by default:** For routine coding, testing, and verification loops on macOS/Linux, Sharbh relies on native APFS/Linux CoW worktrees + `Landlock`/microVM sandboxing instead of mandating a persistent Docker/BuildKit VM.
-* **Unified orchestration & policy plane:** Sharbh keeps agent orchestration, LLM routing, and `Cedar` policy checks inside `srb-kernel` rather than delegating agent loops to Dagger's `dag.LLM()` primitive — avoiding duplicate nested agent loops and bypassing Sharbh's host egress proxy.
+* **Unified orchestration & policy plane:** Sharbh keeps agent orchestration, LLM routing, and `Cedar` policy checks inside `srx-kernel` rather than delegating agent loops to Dagger's `dag.LLM()` primitive — avoiding duplicate nested agent loops and bypassing Sharbh's host egress proxy.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Mandatory Docker/BuildKit VM overhead for local-first Rust editing and testing.
-* Version-coupled GraphQL SDK dependencies inside Sharbh's core `srbd`.
+* Version-coupled GraphQL SDK dependencies inside Sharbh's core `srxd`.
 * Nested opaque `dag.LLM()` agent loops running outside Sharbh's unified `Cedar` policy, budget, and `VerificationEnvelope` control plane.
 
 ---

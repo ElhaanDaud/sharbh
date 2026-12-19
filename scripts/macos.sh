@@ -23,7 +23,7 @@ PKG_PATH="$OUT_DIR/sharbh-v$VERSION-macos-universal.pkg"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[macos v$VERSION] Dry-run plan:"
-  echo "  - Build arm64 + x86_64 release binaries (srb-ui, srbd, srb-pty, srb, srb-tui)"
+  echo "  - Build arm64 + x86_64 release binaries (srx-ui, srxd, srx-pty, srx, srx-tui)"
   echo "  - Combine with lipo -> universal binaries"
   echo "  - Generate Sharbh.icns from design/assets/icon.jpg via sips + iconutil"
   echo "  - Assemble $APP_DIR with Info.plist CFBundleShortVersionString=$VERSION"
@@ -49,10 +49,10 @@ done
 mkdir -p "$OUT_DIR" "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 for t in aarch64-apple-darwin x86_64-apple-darwin; do
-  cargo build --release --target "$t" -p srb-ui -p srbd -p srb-pty -p srb -p srb-tui
+  cargo build --release --target "$t" -p srx-ui -p srxd -p srx-pty -p srx -p srx-tui
 done
 
-for bin in srb-ui srbd srb-pty srb srb-tui; do
+for bin in srx-ui srxd srx-pty srx srx-tui; do
   lipo -create \
     "$REPO_ROOT/target/aarch64-apple-darwin/release/$bin" \
     "$REPO_ROOT/target/x86_64-apple-darwin/release/$bin" \
@@ -76,8 +76,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Sharbh</string>
-  <key>CFBundleIdentifier</key><string>dev.sharbh.srb</string>
-  <key>CFBundleExecutable</key><string>srb-ui</string>
+  <key>CFBundleIdentifier</key><string>dev.sharbh.srx</string>
+  <key>CFBundleExecutable</key><string>srx-ui</string>
   <key>CFBundleIconFile</key><string>Sharbh</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
@@ -92,7 +92,7 @@ if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
 fi
 
 hdiutil create -volname "Sharbh" -srcfolder "$APP_DIR" -ov -format UDZO "$DMG_PATH"
-pkgbuild --root "$APP_DIR" --install-location /Applications/Sharbh.app --identifier dev.sharbh.srb --version "$VERSION" "$PKG_PATH"
+pkgbuild --root "$APP_DIR" --install-location /Applications/Sharbh.app --identifier dev.sharbh.srx --version "$VERSION" "$PKG_PATH"
 
 if [ -n "${APPLE_NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$DMG_PATH" --keychain-profile "$APPLE_NOTARY_PROFILE" --wait

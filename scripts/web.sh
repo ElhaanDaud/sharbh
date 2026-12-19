@@ -19,7 +19,7 @@ done
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[web v$VERSION] Dry-run plan:"
-  echo "  - cargo build --release --target wasm32-unknown-unknown -p srb-web"
+  echo "  - cargo build --release --target wasm32-unknown-unknown -p srx-web"
   echo "  - Bundle via trunk or wasm-bindgen + optional wasm-opt -Oz"
   echo "  - Include design/assets/mark.svg, design/assets/mono.svg, and design/assets/icon.jpg"
   echo "  - Emit $OUT_DIR/sharbh-web-v$VERSION.tar.gz and $OUT_DIR/Containerfile"
@@ -42,10 +42,10 @@ if command -v trunk >/dev/null 2>&1; then
   trunk build --release --dist "$stage"
 else
   command -v wasm-bindgen >/dev/null 2>&1 || { echo "ERROR: Neither trunk nor wasm-bindgen found." >&2; exit 1; }
-  cargo build --release --target wasm32-unknown-unknown -p srb-web
-  wasm-bindgen "$REPO_ROOT/target/wasm32-unknown-unknown/release/srb_web.wasm" --out-dir "$stage" --target web
+  cargo build --release --target wasm32-unknown-unknown -p srx-web
+  wasm-bindgen "$REPO_ROOT/target/wasm32-unknown-unknown/release/srx_web.wasm" --out-dir "$stage" --target web
   if command -v wasm-opt >/dev/null 2>&1; then
-    wasm-opt -Oz -o "$stage/srb_web_bg.wasm" "$stage/srb_web_bg.wasm"
+    wasm-opt -Oz -o "$stage/srx_web_bg.wasm" "$stage/srx_web_bg.wasm"
   fi
 fi
 

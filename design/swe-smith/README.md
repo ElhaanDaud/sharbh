@@ -26,7 +26,7 @@ SWE-smith is an automated "SWE-gym" pipeline that builds reproducible Docker exe
 * MIT-licensed large-scale source of verifiable bug-fix regression tasks enabling quantitative eval and LoRA/SFT iteration.
 
 ### How Sharbh Outperforms or Uses It
-* **External CI evaluation & training-gym generator (`Interop`):** Runs offline alongside Harbor/Terminal-Bench to stress-test `srb-agent` and validate custom local LoRA adapters promoted from Sharbh's taint-scrubbed JSONL distillation pipeline (Section 18.1).
+* **External CI evaluation & training-gym generator (`Interop`):** Runs offline alongside Harbor/Terminal-Bench to stress-test `srx-agent` and validate custom local LoRA adapters promoted from Sharbh's taint-scrubbed JSONL distillation pipeline (Section 18.1).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bundles Docker build farms or Python dataset scripts inside Sharbh's runtime.

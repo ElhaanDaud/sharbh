@@ -17,7 +17,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Strong Copyleft (`AGPL-3.0`):** While running an unmodified `bacon` binary as a standalone user tool does not taint a user's own project, embedding, linking, modifying, redistributing, or adapting `bacon` source triggers **`AGPL-3.0`**, violating Sharbh's `MIT OR Apache-2.0` license requirement.
-* **Redundant Interactive TUI:** `bacon` renders its own standalone interactive TUI pane, duplicating the diagnostics, file-watcher, and build-status surfaces that Sharbh already owns inside `srbd` and its native GPU/TUI panes.
+* **Redundant Interactive TUI:** `bacon` renders its own standalone interactive TUI pane, duplicating the diagnostics, file-watcher, and build-status surfaces that Sharbh already owns inside `srxd` and its native GPU/TUI panes.
 
 ---
 
@@ -33,7 +33,7 @@
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * `AGPL-3.0` copyleft exposure inside a pure `MIT OR Apache-2.0` Rust workspace.
-* Separate standalone TUI diagnostics loops detached from Sharbh's unified `srbd`, agent context, and `VerificationEnvelope`.
+* Separate standalone TUI diagnostics loops detached from Sharbh's unified `srxd`, agent context, and `VerificationEnvelope`.
 * Scraping ANSI terminal output instead of consuming structured `--message-format=json` compiler diagnostics.
 
 ---

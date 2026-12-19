@@ -39,7 +39,7 @@ Compared to deductive verifiers like Verus, Kani requires far less manual proof/
 
 ### How Sharbh Outperforms or Uses It
 * **Optional user-installed out-of-process `Interop` only:** Invoked strictly when a developer independently installs `cargo kani` on the host machine—**Sharbh never links, bundles, auto-downloads, or redistributes `BSD-4-Clause` `CBMC`** inside its Cargo graph, installers, or release archives.
-* **Isolated harness execution:** `srb-verify` passes explicit unwinding limits and timeouts, records whether unwinding assertions passed (distinguishing bounded coverage from silent truncation), and rejects `bolero-kani` from core workspace features.
+* **Isolated harness execution:** `srx-verify` passes explicit unwinding limits and timeouts, records whether unwinding assertions passed (distinguishing bounded coverage from silent truncation), and rejects `bolero-kani` from core workspace features.
 * **Permissive default verification stack:** Workspaces without Kani rely on Sharbh's default `MIT`/`Apache-2.0` verification lanes: `proptest`, `cargo-fuzz`, `bolero`, `turmoil`, `tear`, `Miri`, `Z3`, and optional `Verus`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

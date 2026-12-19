@@ -46,9 +46,9 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 * **Opt-in `.specify/` importer compiled into Rust Task DAG IR:**
   * Reads `.specify/` templates, `constitution.md`, and `tasks.md` natively in pure Rust—zero Python CLI or bash/PowerShell bootstrap scripts required.
-  * Promotes `Constitution` rules into enforceable `ast-grep-core` Tier 0 checks, `Cedar` policies, and `srb-kernel` invariants wherever expressible deterministically.
-  * Replaces prompt-only `Analyze` passes with fresh-context EGM Goldfish spec reviews plus `srb-index` symbol verification checking that referenced modules/APIs actually exist.
-  * Compiles `tasks.md` into typed Task DAG nodes scheduled across isolated CoW worktrees with `srb-oracle` verification receipts.
+  * Promotes `Constitution` rules into enforceable `ast-grep-core` Tier 0 checks, `Cedar` policies, and `srx-kernel` invariants wherever expressible deterministically.
+  * Replaces prompt-only `Analyze` passes with fresh-context EGM Goldfish spec reviews plus `srx-index` symbol verification checking that referenced modules/APIs actually exist.
+  * Compiles `tasks.md` into typed Task DAG nodes scheduled across isolated CoW worktrees with `srx-oracle` verification receipts.
 * **Scoped workflow sizing:** Developers pick `Direct` (small fix), `Spec-Lite`, or full `Spec Kit` SDD mode per task instead of paying 7-stage overhead universally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

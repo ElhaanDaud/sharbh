@@ -50,10 +50,10 @@ Headroom compresses LLM context payloads between coding agents and model provide
 
 ### How Sharbh Outperforms or Uses It
 
-* **In-process pure-Rust pipeline (`srb-agent`):** Sharbh runs prefix stabilization, JSON collapse, AST skeletons, and `CAS` storage directly in Rust with zero Python proxy hop.
+* **In-process pure-Rust pipeline (`srx-agent`):** Sharbh runs prefix stabilization, JSON collapse, AST skeletons, and `CAS` storage directly in Rust with zero Python proxy hop.
 * **Single `read_cas_span` primitive:** Sharbh exposes one native `CAS` span reader instead of a separate external MCP server.
 * **Safety-comment preservation:** Sharbh preserves `SAFETY:`, doc contracts, and compiler directives during AST skeleton generation.
-* **Lease-governed prose compression:** Any optional neural prose compressor runs inside `srb-llm` under explicit VRAM leases.
+* **Lease-governed prose compression:** Any optional neural prose compressor runs inside `srx-llm` under explicit VRAM leases.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

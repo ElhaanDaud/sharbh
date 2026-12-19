@@ -32,10 +32,10 @@ OSS-Fuzz-Gen uses LLMs inside a closed **generate -> compile -> run -> measure c
 
 ### How Sharbh Outperforms or Uses It
 * **Optional external batch CI `Interop`:** Never bundled into Sharbh's release archive (Section 17.2). Invoked out-of-process in CI or isolated Tier 1/2 sandboxes for multi-language OSS-Fuzz-compatible targets.
-* **Native Rust inner loop:** For Rust workspaces, Sharbh adapts the same `generate -> compile -> coverage` loop natively in `srb-verify` over `cargo-fuzz` and `bolero`, storing generated harnesses and coverage deltas keyed by `(ast_hash, spec_hash)`.
+* **Native Rust inner loop:** For Rust workspaces, Sharbh adapts the same `generate -> compile -> coverage` loop natively in `srx-verify` over `cargo-fuzz` and `bolero`, storing generated harnesses and coverage deltas keyed by `(ast_hash, spec_hash)`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never embeds Python or OSS-Fuzz Docker orchestration into `srbd`.
+* Never embeds Python or OSS-Fuzz Docker orchestration into `srxd`.
 * Never treats fuzzing coverage alone as sufficient assurance against authorization or logic flaws.
 
 ---

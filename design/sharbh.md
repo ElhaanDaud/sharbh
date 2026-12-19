@@ -81,13 +81,13 @@ Across **350** dossiers (10 manual source-level audits and 340 track dossiers) i
 
 `OmO` ([dossier](./omo/README.md)) uses `SUL-1.0`, which bars commercial redistribution. Sharbh treats it as a clean-room `Supersede` target with zero copied code or prompts.
 
-Sharbh reimplements its orchestration patterns in pure Rust. It maps `ultrawork`/`mass ulw` into `srb-kernel` Task DAG IR. It drives `Herdr`-style DAG views via `OSC 7501` and `AdeSpanEvent`. It routes model fallbacks inside `srb-llm`. It replaces `/hyperplan` with `Apache-2.0` EGM cold review. It runs a read-only `Kibitzer`-style sidecar under `TrustRank` rules.
+Sharbh reimplements its orchestration patterns in pure Rust. It maps `ultrawork`/`mass ulw` into `srx-kernel` Task DAG IR. It drives `Herdr`-style DAG views via `OSC 7501` and `AdeSpanEvent`. It routes model fallbacks inside `srx-llm`. It replaces `/hyperplan` with `Apache-2.0` EGM cold review. It runs a read-only `Kibitzer`-style sidecar under `TrustRank` rules.
 
 `senpi` (`MIT` fork of `pi-mono`) stays optional external `Interop` only.
 
 ### Zero-K8s-Tax Local-First to CNCF/Kubernetes Continuum
 
-A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Docker, `containerd`, `k3s`, `NATS`, `SPIRE`, `Envoy`, or `Prometheus`. Teams burst overnight DAGs, `Verus`/`Lean 4`/fuzz suites, remote microVMs, or `async-distributable` `srb-wit` tasks through lazy `srb-cluster`.
+A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Docker, `containerd`, `k3s`, `NATS`, `SPIRE`, `Envoy`, or `Prometheus`. Teams burst overnight DAGs, `Verus`/`Lean 4`/fuzz suites, remote microVMs, or `async-distributable` `srx-wit` tasks through lazy `srx-cluster`.
 
 ---
 
@@ -95,35 +95,35 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 
 ### Deduplicated Cross-Domain Findings (Pass 2 and Wave 2)
 
-#### 1. Control-Plane Auth, Peer Credentials, and `srb-pty`
-* **Same-UID threat:** On one workstation, `srbd`, UI clients, workers, CLIs, and `Tier 3` processes share one OS UID. Bare `SO_PEERCRED` cannot block a `Tier 3` child from raising autonomy.
+#### 1. Control-Plane Auth, Peer Credentials, and `srx-pty`
+* **Same-UID threat:** On one workstation, `srxd`, UI clients, workers, CLIs, and `Tier 3` processes share one OS UID. Bare `SO_PEERCRED` cannot block a `Tier 3` child from raising autonomy.
 * **Socket split and tokens:** Use three Unix sockets (`client`, `worker`, `admin`). Combine OS peer credentials (`SO_PEERCRED` on Linux; `LOCAL_PEERCRED`, `LOCAL_PEERPID`, and `LOCAL_PEERTOKEN` on macOS) with ephemeral capability tokens. Deliver worker/client tokens via inherited `socketpair` FDs only (zero on-disk or env-var tokens). Apply `PR_SET_DUMPABLE=0`, Yama `ptrace_scope`, and macOS Hardened Runtime.
 * **`Tier 3` residual risk:** Unsandboxed `Tier 3` inherits zero sockets or tokens. If an OS lacks `ptrace` isolation for same-UID peers, Sharbh records explicit same-UID compromise risk.
-* **Daemon-to-shim reconnect secret:** Store a persisted, OS-keyring-sealed daemon-to-shim reconnect secret separate from ephemeral client/worker tokens. After a daemon crash, a fresh `srbd` proves ownership to `srb-pty` and blocks rogue same-UID hijackers.
-* **Shim cardinality and upgrade split:** Run `srb-pty` as one process per workspace group (outside `srbd`'s process group). Separate daemon restart reconnect (`SessionManifest { session_id, shim_pid, ctl_sock, vt_backend, last_seq_id, child_exit_status }`) from shim binary upgrade (`prepareHandover` 4 MiB swap + `CMD_FENCED_WRITE`). Keep N-1 `proto_minor` skew and bump `proto_major` only with drain-or-restart notice (no silent N-2 fallback). Verify APFS `link()` behavior on Unix sockets before lockless `link -> probe -> rename`.
+* **Daemon-to-shim reconnect secret:** Store a persisted, OS-keyring-sealed daemon-to-shim reconnect secret separate from ephemeral client/worker tokens. After a daemon crash, a fresh `srxd` proves ownership to `srx-pty` and blocks rogue same-UID hijackers.
+* **Shim cardinality and upgrade split:** Run `srx-pty` as one process per workspace group (outside `srxd`'s process group). Separate daemon restart reconnect (`SessionManifest { session_id, shim_pid, ctl_sock, vt_backend, last_seq_id, child_exit_status }`) from shim binary upgrade (`prepareHandover` 4 MiB swap + `CMD_FENCED_WRITE`). Keep N-1 `proto_minor` skew and bump `proto_major` only with drain-or-restart notice (no silent N-2 fallback). Verify APFS `link()` behavior on Unix sockets before lockless `link -> probe -> rename`.
 * **Bulk IPC and reaping:** Pass payloads over `64 KiB` via `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) or `shm_open` + immediate `shm_unlink` with `SCM_RIGHTS`. Reap descendants via Linux cgroup v2 + `PR_SET_PDEATHSIG` or macOS `kqueue` `EVFILT_PROC`/`NOTE_EXIT`. Back off restarts (`200 ms -> 2 s -> 10 s -> 30 s` cap). Quarantine a worker after 5 crashes in 60 s.
 
 #### 2. Host-Wide Resource Lease Broker and Exit Budgets
 * **Four dimensions:** Track (1) CPU RSS (LSPs, Chromium, external `Ollama`/`vLLM`), (2) GPU VRAM or unified memory, (3) codec slots, and (4) priority (`Interactive > Foreground > Batch`).
-* **Pressure, fairness, and recovery:** Hook Linux PSI and macOS `memorystatus`. Age queued `Batch` requests to stop starvation. Use parent-donated admission slots for nested calls (`agent -> sf -> llm`). Attach a TTL to donated slots so crashed children release them. Issue a 5 s soft unload ack before force-killing GPU workers. Evict idle `srb-index`/LSPs, then idle `srb-llm`, then paused `srb-verify`, then idle `srb-wasm`.
+* **Pressure, fairness, and recovery:** Hook Linux PSI and macOS `memorystatus`. Age queued `Batch` requests to stop starvation. Use parent-donated admission slots for nested calls (`agent -> sf -> llm`). Attach a TTL to donated slots so crashed children release them. Issue a 5 s soft unload ack before force-killing GPU workers. Evict idle `srx-index`/LSPs, then idle `srx-llm`, then paused `srx-verify`, then idle `srx-wasm`.
 * **Exit budgets (16 GB host):**
-  * `srbd`: `<50 MB` idle RSS, `<150 ms` start, never evicted.
-  * `srb-pty`: `<15 MB` base RSS, `<50 ms` start (1-per-workspace-group mux).
-  * `srb-oracle`: `<30 MB` idle.
-  * `srb-agent`: `<40 MB` idle.
-  * `srb-index`: `<30 MB` idle (`400 MB–2 GB` LRU LSP children).
-  * `srb-verify`: `<40 MB` idle.
-  * `srb-voice`: `10–15 MB` VAD-only (`1.5–2 GB` `Parakeet INT8` active).
-  * `srb-collab`: `<40 MB` idle.
-  * `srb-wasm`: `<25 MB` idle.
-  * `srb-llm`: `<50 MB` manager plus explicit VRAM lease.
-  * `srb-cluster`: `<50 MB` idle (not spawned offline).
+  * `srxd`: `<50 MB` idle RSS, `<150 ms` start, never evicted.
+  * `srx-pty`: `<15 MB` base RSS, `<50 ms` start (1-per-workspace-group mux).
+  * `srx-oracle`: `<30 MB` idle.
+  * `srx-agent`: `<40 MB` idle.
+  * `srx-index`: `<30 MB` idle (`400 MB–2 GB` LRU LSP children).
+  * `srx-verify`: `<40 MB` idle.
+  * `srx-voice`: `10–15 MB` VAD-only (`1.5–2 GB` `Parakeet INT8` active).
+  * `srx-collab`: `<40 MB` idle.
+  * `srx-wasm`: `<25 MB` idle.
+  * `srx-llm`: `<50 MB` manager plus explicit VRAM lease.
+  * `srx-cluster`: `<50 MB` idle (not spawned offline).
   * Clients: `Ratatui` TUI `<30 MB`; GPU desktop `<250 MB` base.
-* **Active baseline note:** The `<500 MB` active baseline excludes optional LSP children and active `Parakeet INT8`. `srb diag top` emits per-PID resource metrics and dropped-telemetry counters.
+* **Active baseline note:** The `<500 MB` active baseline excludes optional LSP children and active `Parakeet INT8`. `srx diag top` emits per-PID resource metrics and dropped-telemetry counters.
 * **ADEMark targets:** Sharbh runs `ADEMark` (`zqkra/ademark`) out-of-process to track cold start, idle RAM, typing lag, "hello tax" tokens, and 30 s network-cut recovery. Sharbh pairs `<1k`-token minimal prompts with native `CAS` output compaction (`read_cas_span`), replacing `Caveman` Node.js proxies. Human-facing prose stays strictly ASD-STE100 Issue 9.
 
-#### 3. Zero-K8s-Tax `srb-cluster` and 9 Local-Default Traits
-* **Compile-time wall:** CI runs `cargo tree --no-default-features` and `cargo tree --all-features` on `srbd`, `srb-kernel`, `srb-proto`, and `srb-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` crates may appear.
+#### 3. Zero-K8s-Tax `srx-cluster` and 9 Local-Default Traits
+* **Compile-time wall:** CI runs `cargo tree --no-default-features` and `cargo tree --all-features` on `srxd`, `srx-kernel`, `srx-proto`, and `srx-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` crates may appear.
 * **Nine local-default traits (opaque IDs, zero `PathBuf` or K8s types):**
   1. `Principal` (`SO_PEERCRED` or `LOCAL_PEERCRED` + `LOCAL_PEERPID`/`LOCAL_PEERTOKEN` + tokens locally; `SPIFFE` SVID at cluster edge).
   2. `SandboxProvider` (capability descriptors; fail closed on mismatch; do not burst macOS Xcode/Metal builds to Linux pods).
@@ -134,7 +134,7 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
   7. `ArtifactSigner` (offline Ed25519 and offline `sigstore` bundles locally; opt-in keyless Fulcio/Rekor/TUF).
   8. `DbBranchProvider` (SQLite snapshot, `Dolt`/`DoltgreSQL`, or `Neon`).
   9. `TelemetrySink` (rotating local JSONL via `duckdb` locally; opt-in `OTLP`).
-* **Shared WIT and GitOps:** `srb-wit` shares WASI 0.2/0.3 types across `wasmtime 48.0.x` LTS and `wasmCloud`. `.srb/` + Git compiles one-way into read-only `kagent` CRDs.
+* **Shared WIT and GitOps:** `srx-wit` shares WASI 0.2/0.3 types across `wasmtime 48.0.x` LTS and `wasmCloud`. `.srx/` + Git compiles one-way into read-only `kagent` CRDs.
 * **Offline states:** `Local-Full`, `Degraded-Queued` (`iroh` mailboxes, buffered OTLP, confirmed bursts), or `Blocked-Requires-Network`.
 
 #### 4. Single `AgentPolicyGate` Hop, `Cedar` Schema, and `OPA` Composition
@@ -147,24 +147,24 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 * **Zero bearer keys in child env:** Never pass long-lived keys in child environments. The host egress proxy attaches auth headers only on pinned `(scheme, host, path_prefix)` allowlists.
 * **HTTPS TLS termination:** Blind `CONNECT` tunnels hide headers and bodies. Generate an ephemeral per-session local CA and inject `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and `rustls` roots. Fail closed on cert-pinned binaries that reject the session CA.
 * **Response scrubbing (defense-in-depth):** Run streaming sliding-window matching across chunk splits and common encodings (base64, URL, hex, JSON-unicode). Do not treat scrubbing as the sole boundary.
-* **KDF isolation:** Run 64 MiB+ `Argon2id` inside a short-lived zeroized helper to keep `srbd` under `50 MB`. Use short-lived OIDC/STS/`SPIRE` JWT-SVIDs or sealed vault leases for headless runs.
+* **KDF isolation:** Run 64 MiB+ `Argon2id` inside a short-lived zeroized helper to keep `srxd` under `50 MB`. Use short-lived OIDC/STS/`SPIRE` JWT-SVIDs or sealed vault leases for headless runs.
 * **Supply-chain and SSRF rules:** Ban unpinned `npx`/`uvx` installs. Restrict LLM/MCP URLs to user-global config only. Block `169.254.169.254`, RFC1918 (unless `LAN/VPN-Mesh`), `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254`. Pin resolved IPs at connect time (DNS rebinding guard) and re-validate every HTTP `30x` redirect.
 
 #### 6. Four-DB Single-Writer SQLite Split and `HolisticCheckpoint`
 * **Four separate databases:**
-  * `srb-kernel.db`: durable tasks, checkpoints, and agent memory (exclusive writer: `srbd` kernel task).
-  * `srb-audit.db`: append-only ledger for audit events, 5 breakers, mirrored oracle probe receipts, `sigstore` attestations, and superseding tombstones (exclusive writer: `srbd` audit-writer task). Enforce `BEFORE UPDATE`/`BEFORE DELETE` triggers plus a `prev_row_hash` chain.
-  * `srb-index.db`: rebuildable FTS5/`sqlite-vec` cache (exclusive writer: `srb-index`). Stamp schema and `sqlite-vec` versions for drop-and-rebuild upgrades.
-  * `srb-oracle.db`: separate mount namespace and permissions, unreachable by `srb-agent`. Decrement and persist probe budgets here *before* probe execution so crashes cannot grant free probes. Mirror receipts idempotently to `srb-audit.db`.
-* **Cross-DB atomicity:** SQLite WAL `ATTACH` does not commit atomically across two DB files. Write audit intents into a transactional outbox inside `srb-kernel.db`. Reconcile them idempotently into `srb-audit.db`.
+  * `srx-kernel.db`: durable tasks, checkpoints, and agent memory (exclusive writer: `srxd` kernel task).
+  * `srx-audit.db`: append-only ledger for audit events, 5 breakers, mirrored oracle probe receipts, `sigstore` attestations, and superseding tombstones (exclusive writer: `srxd` audit-writer task). Enforce `BEFORE UPDATE`/`BEFORE DELETE` triggers plus a `prev_row_hash` chain.
+  * `srx-index.db`: rebuildable FTS5/`sqlite-vec` cache (exclusive writer: `srx-index`). Stamp schema and `sqlite-vec` versions for drop-and-rebuild upgrades.
+  * `srx-oracle.db`: separate mount namespace and permissions, unreachable by `srx-agent`. Decrement and persist probe budgets here *before* probe execution so crashes cannot grant free probes. Mirror receipts idempotently to `srx-audit.db`.
+* **Cross-DB atomicity:** SQLite WAL `ATTACH` does not commit atomically across two DB files. Write audit intents into a transactional outbox inside `srx-kernel.db`. Reconcile them idempotently into `srx-audit.db`.
 * **Migrations:** Hold an exclusive startup lock, run `VACUUM INTO` backup, bump monotonic `PRAGMA user_version`, use transactional DDL, and restore on error.
 * **Two-phase `HolisticCheckpoint`:** Store `{ checkpoint_id, parent_checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch: Option<DbBranchSnapshot>, phase: Preparing | Committed | RollingBack | Degraded }`. Agent memory lives inside `sqlite_snapshot_id`. Order writes: DB branch -> VCS snapshot -> flat-log offset -> SQLite memory snapshot. Restore only `Committed` records. Run startup GC to clean orphaned `Preparing`/`RollingBack` DB branches and shadow-Git trees. Badge `git push`, chat messages, `OpenClaw` messages, and cloud triggers as `Non-Reversible`.
 
 #### 7. Verification, Blind Holdouts, STE-100, and VCS Correctness
 * **Terms defined:** `Bucket D` covers deterministic checks (AST, crypto, ledger, replay oracle). `Bucket N` covers probabilistic LLM checks. `Bucket N` cannot override `Bucket D` failures. `EvidenceTier` ranks deterministic proofs above unverified candidates. `two-halves` liveness requires every detector to pass a clean control and catch a planted positive before judging targets.
-* **Isolated `srb-oracle` and `VerificationEnvelope`:** Separate mount NS locally and K8s NS/SA/bucket in cluster. Enforce `#[serde(deny_unknown_fields)]` `AuthorView` vs `AuditorView`. Return `{ Verified | BoundedVerified { bound } | CounterexampleFound | Violated | Unknown { reason } | TimedOut | Unsupported | Error }`. Never auto-retry blindly on `Unknown`, `TimedOut`, or `Unsupported`. Pair `read_only_verified` pre/post tree hashes (with stat-cache optimization) with OS read-only mounts and egress blocks.
-* **Three risk-tiered lanes (plus `srb-lint`):**
-  * **Tier 0 (`<200 ms` sync):** `cargo check --message-format=json`, `ast-grep-core`, targeted `cargo-nextest`, applicable `Rattle`, and **`srb-lint`** (`Apache-2.0` `harper-core` + `.srb/ste-glossary.toml`, zero bundled ASD dictionary data).
+* **Isolated `srx-oracle` and `VerificationEnvelope`:** Separate mount NS locally and K8s NS/SA/bucket in cluster. Enforce `#[serde(deny_unknown_fields)]` `AuthorView` vs `AuditorView`. Return `{ Verified | BoundedVerified { bound } | CounterexampleFound | Violated | Unknown { reason } | TimedOut | Unsupported | Error }`. Never auto-retry blindly on `Unknown`, `TimedOut`, or `Unsupported`. Pair `read_only_verified` pre/post tree hashes (with stat-cache optimization) with OS read-only mounts and egress blocks.
+* **Three risk-tiered lanes (plus `srx-lint`):**
+  * **Tier 0 (`<200 ms` sync):** `cargo check --message-format=json`, `ast-grep-core`, targeted `cargo-nextest`, applicable `Rattle`, and **`srx-lint`** (`Apache-2.0` `harper-core` + `.srx/ste-glossary.toml`, zero bundled ASD dictionary data).
   * **Tier 1 (seconds, pre-Refinery):** `proptest`/`turmoil`/`bolero`, `Miri` on `unsafe` leaves, `Z3` on `Cedar`, user-installed `Kani`.
   * **Tier 2 (minutes+, merge/Argo burst):** `Verus`, `Lean 4`/`Pantograph`, `VVAH`/`Strix`, `cargo-fuzz`/`OSS-Fuzz-Gen`.
 * **Assurance gates:** Keep a shrink-only `DEFERRED.md` honesty register. Run 5 append-only SQLite circuit breakers (per-attempt, per-task USD, campaign USD/cost-per-clean-task, 3 systemic faults excluding rate limits, rolling clean rate `<0.65`). `/egm-draft` must freeze exact thresholds and window `N`, plus `TrustRank × ActionRisk` enums and `(source_hash, destination_scope, action_risk, expiry)` declassification receipts.
@@ -172,8 +172,8 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 * **External benchmark suites:** Run `ADE-bench` (`dbt-labs/ade-bench`) to grade Domain B `dbt`/`DuckDB` workflows deterministically via `dbt test`. Run `adebench` (`adecubed/adebench`) to score SQLite memory recall, updates, temporal order, and abstention across 55 deterministic points.
 
 #### 8. Telemetry and Sanitized Trace Distillation
-* **`AdeSpanEvent` adapter:** Only `srb-telemetry` maps typed internal spans to `gen_ai.*` (`v1.42.0`) or OpenInference. Default prompt/tool-arg capture to OFF. Ignore ambient `OTEL_EXPORTER_OTLP_*` unless opted in. Rotate local JSONL with bounded lossy backpressure (`dropped_spans_total`). Query locally via `duckdb`.
-* **Distillation JSONL gates:** Include `{ schema_version, export_id, trace_id, span_ids[], change_id, repo_id, base_commit_oid, task_format, payload, outcome, verifier_evidence[], source_model: { provider, model_id, weights_license, distillation_permitted }, repo_license_spdx, taint_labels[], scrub_pipeline_version, scrub_status, human_consent_actor }`. Drop `holdout_derived`, `secret_detected`, and `pii_detected` records unconditionally. Export only `scrub_status == Clean`. Block incompatible `repo_license_spdx` values. Allow `distillation_permitted == false` overrides only with logged org-legal authorization in `srb-audit.db`.
+* **`AdeSpanEvent` adapter:** Only `srx-telemetry` maps typed internal spans to `gen_ai.*` (`v1.42.0`) or OpenInference. Default prompt/tool-arg capture to OFF. Ignore ambient `OTEL_EXPORTER_OTLP_*` unless opted in. Rotate local JSONL with bounded lossy backpressure (`dropped_spans_total`). Query locally via `duckdb`.
+* **Distillation JSONL gates:** Include `{ schema_version, export_id, trace_id, span_ids[], change_id, repo_id, base_commit_oid, task_format, payload, outcome, verifier_evidence[], source_model: { provider, model_id, weights_license, distillation_permitted }, repo_license_spdx, taint_labels[], scrub_pipeline_version, scrub_status, human_consent_actor }`. Drop `holdout_derived`, `secret_detected`, and `pii_detected` records unconditionally. Export only `scrub_status == Clean`. Block incompatible `repo_license_spdx` values. Allow `distillation_permitted == false` overrides only with logged org-legal authorization in `srx-audit.db`.
 
 #### 9. Voice Safety Gate and Coalesced Accessibility
 * **Four voice control classes:** `Mute/Pause TTS`, `Cancel Queued Turn`, `Abort In-Flight Command`, and `Confirm Destructive Action`. Forbid voice-only confirmation of destructive, `Tier 3`, or egress-expanding actions. Show transcript previews with confidence flags. Guard prompts against accidental PTY `Enter` focus-stealing. Keep only CPU `Silero VAD` (`10–15 MB`) resident; lazy-wake `Parakeet`/`Kokoro` through the Resource Lease Broker.
@@ -185,19 +185,19 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
   * `duckdb` (not `duckdb-rs`): isolate `bundled` feature (C++ build, `httpfs`/OpenSSL collision).
   * `rustls 0.23.x` workspace-wide; CI `cargo tree` blocks `openssl-sys`. `livekit-webrtc` stays default-off (`collab-livekit`) and needs `LK_CUSTOM_WEBRTC` offline.
   * `sherpa-onnx 2.0.4` and `Kokoro-82M`: upstream CMake has no single `-DSHERPA_ONNX_ENABLE_ESPEAK=OFF` switch. Build STT/VAD-only and verify archive symbols for zero `GPL-3.0` `espeak-ng` linkage.
-  * `harper-core` (`Apache-2.0`): powers `srb-lint`. Never bundle copyrighted ASD-STE100 dictionary files.
+  * `harper-core` (`Apache-2.0`): powers `srx-lint`. Never bundle copyrighted ASD-STE100 dictionary files.
   * `z3 0.25.x` / `z3-sys 0.14.x`: use `vendored` or system `libz3`; never enable `gh-release` offline.
   * `baml-bridge`: pre-warm `$BAML_HOME/bridges` via `ensure_library_cached()?` and set `BAML_BRIDGE_DISABLE_DOWNLOAD=1`.
   * `wasmtime 48.0.x` LTS: execute verified `.wasm`/`SKILL.md` from immutable CAS FDs.
-  * `ort 2.0.0-rc.12+` pinned inside `srb-onnx`; `rmcp 3.15.x` behind `srb-mcp`.
-  * `sqlite-vec 0.1.10-alpha` and `tantivy 0.27.x` (`unsafe mmap`) stay isolated in `srb-index`.
+  * `ort 2.0.0-rc.12+` pinned inside `srx-onnx`; `rmcp 3.15.x` behind `srx-mcp`.
+  * `sqlite-vec 0.1.10-alpha` and `tantivy 0.27.x` (`unsafe mmap`) stay isolated in `srx-index`.
   * `gix 0.80.x` handles reads; `git`/`jj` CLI owns writes (`jj-lib =0.48.x` optional).
 * **Three CI supply-chain gates:** `cargo-deny`, `cargo-about` + non-Cargo SBOM (including `ring` and `libsqlite3-sys`), and external binary/weight/dictionary manifest policy.
 
 #### 11. Unified User-Facing Models
 * **Three orthogonal control axes:** `Autonomy Mode` (`Manual`, `Pair/XP`, `Supervised Wave`, `Dark Factory`) × `Sandbox Tier` (`Tier 1`, `Tier 2`, `Tier 3`) × `Egress Tier` (`Airgap-Local`, `LAN/VPN-Mesh`, `Internet-Relay`). Hard-block `Dark Factory × Tier 3` without per-session override.
 * **Four-layer undo:** `Keystroke Undo` -> `File/Turn Snapshot` -> `Holistic Checkpoint` -> `VCS Commit / Op-Log`.
-* **Repo layout:** `AGENTS.md` + `.srb/` (settings, `.srb/taste.md`, `.srb/ste-glossary.toml`, specs, one-way `kagent` export) + lazy `SKILL.md` (`sharbh skills get <topic>`).
+* **Repo layout:** `AGENTS.md` + `.srx/` (settings, `.srx/taste.md`, `.srx/ste-glossary.toml`, specs, one-way `kagent` export) + lazy `SKILL.md` (`sharbh skills get <topic>`).
 * **Six authoring options:** `SKILL.md` | `MCP` | `ACP` | `WASI 0.3` | `wasmCloud` | `psychoscript`.
 
 ---
@@ -206,8 +206,8 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 
 | # | Contradiction | Pattern | Mechanism | Trade-off |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | Local Zero-Daemon Simplicity vs. CNCF Scale-Out | Extraction + Intermediary | Keep `srbd` (`<50 MB` idle) on 9 local traits; isolate `kube-rs`/`async-nats`/`SPIFFE` in `srb-cluster` (`cargo tree` wall). | Extra RPC hop and eventual-consistency mapping. |
-| 2 | Formal Proof Rigor vs. Rapid Iteration | Segmentation + Preliminary Action | Split `srb-verify` into 3 cached lanes (`Tier 0 <200 ms` incl. `srb-lint`, `Tier 1` sec, `Tier 2` min+/Argo). | Transitive invalidation risk and late merge rejections. |
+| 1 | Local Zero-Daemon Simplicity vs. CNCF Scale-Out | Extraction + Intermediary | Keep `srxd` (`<50 MB` idle) on 9 local traits; isolate `kube-rs`/`async-nats`/`SPIFFE` in `srx-cluster` (`cargo tree` wall). | Extra RPC hop and eventual-consistency mapping. |
+| 2 | Formal Proof Rigor vs. Rapid Iteration | Segmentation + Preliminary Action | Split `srx-verify` into 3 cached lanes (`Tier 0 <200 ms` incl. `srx-lint`, `Tier 1` sec, `Tier 2` min+/Argo). | Transitive invalidation risk and late merge rejections. |
 | 3 | Local Distillation vs. Privacy and VRAM | Inversion + Dynamics | 3-stage offline pipeline: sanitized JSONL -> dynamic GPU lease broker (`Unsloth` core/`Axolotl`/`TRL`) -> `sigstore` eval-gated promotion. | Batch cadence and reload delay after eviction. |
 | 4 | Always-On Voice and A11y vs. PTY/GPU Speed | Segmentation + Cushioning | Double-buffer `AccessKit` at `10–15 Hz`; keep CPU `Silero VAD` resident; lazy-wake `Parakeet`/`Kokoro`; gate destructive actions. | First-utterance wake delay and extra confirm step. |
 | 5 | Tool Proliferation vs. One Policy Plane | Intermediary + Extraction | Single `AgentPolicyGate` hop -> `Credential Injector` -> upstream; `sigstore` MCP cache; 50–100 token progressive stubs. | Proxy hop latency and `Cedar`/`OPA` authoring work. |
@@ -224,11 +224,11 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 ## Goals vs. Non-Goals
 
 ### Full-Vision Goals
-* One pure-Rust `MIT OR Apache-2.0` runtime: `srbd`, crash-surviving `srb-pty`, isolated `srb-oracle`, and 8 lazy workers.
+* One pure-Rust `MIT OR Apache-2.0` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and 8 lazy workers.
 * Two thin clients on one Unix-socket RPC: `Ratatui` TUI baseline and GPU desktop (`gpui`/`rune`/`iced`/`floem` ADR) with `AccessKit`.
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * Z3-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
-* Built-in `iroh` P2P/CRDT/A/V collab, local voice with safety gates, local LLM routing, offline LoRA distillation, `srb-lint`, and optional CNCF burst.
+* Built-in `iroh` P2P/CRDT/A/V collab, local voice with safety gates, local LLM routing, offline LoRA distillation, `srx-lint`, and optional CNCF burst.
 * Full automated tests across every crate: unit, render-count, `proptest`, `bolero`, `tear`/`turmoil` DST, `Miri`, and headless UI checks.
 
 ### Hard Structural Non-Goals
@@ -251,12 +251,12 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 | `Smithery` | Legacy proxy shut down; CLI is `AGPL-3.0`. |
 | `Renovate` / `bacon` / `unsloth_cli` | `AGPL-3.0` incompatible with `MIT OR Apache-2.0`. |
 | `Piper TTS` / `espeak-ng` | `GPL-3.0-or-later` copyleft; excluded from builds. |
-| `ste_checker` (`BlueOak-1.0.0`) | Outside Sharbh's Cargo license allowlist; superseded by `srb-lint` on `Apache-2.0` `harper-core`. |
+| `ste_checker` (`BlueOak-1.0.0`) | Outside Sharbh's Cargo license allowlist; superseded by `srx-lint` on `Apache-2.0` `harper-core`. |
 | Restricted `LiveKit` turn-detection weights | License restricts weights to LiveKit Agents only. |
 | `DoltgreSQL` as full Postgres drop-in | Go rewrite cannot load C `.so` extensions (`PostGIS`, `pgcrypto`, `pgvector`). |
 | `agentgateway` as embedded crate | Binary-only on GitHub, not on `crates.io`. |
-| Direct `kube-rs`/`async-nats` in `srbd` | Violates zero-K8s-tax solo builds (`cargo tree` gate). |
-| Single shared SQLite DB | Causes `SQLITE_BUSY`, breaks `srb-oracle` isolation, and mixes cache with ledger state. |
+| Direct `kube-rs`/`async-nats` in `srxd` | Violates zero-K8s-tax solo builds (`cargo tree` gate). |
+| Single shared SQLite DB | Causes `SQLITE_BUSY`, breaks `srx-oracle` isolation, and mixes cache with ledger state. |
 | `Vec<String>` buffer (`RSCode`) | Contributes to 20 MB / 300k-line syntax cutoff. |
 | `opencode/packages/desktop` no-test ban | Rule 7 forbids automated tests across 76 crates. |
 | Trinity prose-as-program and hand-rolled crypto | 1.17M LOC Python cycle, 13 submodule DBs, non-constant-time crypto. |
@@ -274,22 +274,22 @@ All 7 gates are **Accepted** in [design/adr/README.md](../adr/README.md). Each A
 | # | ADR Decision | Chosen Stack | Blocked Spec | Exit Trigger |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | [ADR-0001: GPU UI Framework](../adr/ui.md) | `gpui` (`Apache-2.0`, `0.2.x–0.3.x`) behind UDS RPC | Desktop client and `AccessKit` | `rune` publishes semver and `<10 min` fat-LTO builds. |
-| 2 | [ADR-0002: CRDT Engine](../adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `srb-collab` | Exceeds `<40 MB` idle RSS or mandates Yjs wire bytes. |
-| 3 | [ADR-0003: Local Search Backend](../adr/search.md) | Bundled SQLite FTS5 (`srb-index.db`) | `srb-index` | FTS5 p95 `>50 ms` on 1M-file monorepo benchmark. |
-| 4 | [ADR-0004: Text Buffer Line](../adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srb-editor` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
-| 5 | [ADR-0005: VT Parser Backend](../adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srb-pty` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
-| 6 | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srb-llm` and `srb-agent` | 90-day stall, relaxed `unsafe`, or bad dep license. |
-| 7 | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `srb-wasm` and PTC | Sandbox CVE or WASI guest-JS within `5 ms` parity. |
+| 2 | [ADR-0002: CRDT Engine](../adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `srx-collab` | Exceeds `<40 MB` idle RSS or mandates Yjs wire bytes. |
+| 3 | [ADR-0003: Local Search Backend](../adr/search.md) | Bundled SQLite FTS5 (`srx-index.db`) | `srx-index` | FTS5 p95 `>50 ms` on 1M-file monorepo benchmark. |
+| 4 | [ADR-0004: Text Buffer Line](../adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srx-editor` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
+| 5 | [ADR-0005: VT Parser Backend](../adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srx-pty` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
+| 6 | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srx-llm` and `srx-agent` | 90-day stall, relaxed `unsafe`, or bad dep license. |
+| 7 | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `srx-wasm` and PTC | Sandbox CVE or WASI guest-JS within `5 ms` parity. |
 
 ### Staging Checklist for `/egm-draft`
 
 1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, editor, and `opentunnel` dossiers (350 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
 2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](../adr/README.md) with status `Accepted` and explicit exit triggers.
 3. **Draft normative specs in strict ASD-STE100 Issue 9 (Full Vision):**
-   * `srb-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.
-   * `srb-kernel`: Task DAG IR, 4-DB split, audit-writer task + outbox + hash chain, transactional idempotency, single-lease claiming, `HolisticCheckpoint` + orphan GC, 5 breaker thresholds, Resource Lease Broker.
-   * `srb-sandbox` and `srb-policy`: `Cedar` schema, `@advice` middleware, `OPA` deny-wins, local-CA egress proxy + SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srb doctor`.
-   * `srb-pty` and `srb-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
-   * `srb-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srb-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
-   * `srb-lint` and supply chain: `harper-core` rules, `.srb/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
+   * `srx-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.
+   * `srx-kernel`: Task DAG IR, 4-DB split, audit-writer task + outbox + hash chain, transactional idempotency, single-lease claiming, `HolisticCheckpoint` + orphan GC, 5 breaker thresholds, Resource Lease Broker.
+   * `srx-sandbox` and `srx-policy`: `Cedar` schema, `@advice` middleware, `OPA` deny-wins, local-CA egress proxy + SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srx doctor`.
+   * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
+   * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
+   * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
 4. **Release slicing (future phase):** Slice an incremental v1 milestone after `/egm-draft` passes cold review.

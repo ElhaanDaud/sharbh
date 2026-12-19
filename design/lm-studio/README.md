@@ -27,7 +27,7 @@ LM Studio provides a desktop model browser, hardware-fit estimator, quantization
 * Convenient turnkey model manager and localhost server already installed on many developer machines.
 
 ### How Sharbh Outperforms or Uses It
-* **Auto-discovered optional localhost `Interop` endpoint:** Connects to a user's running `127.0.0.1:1234` endpoint through `srb-llm`'s single `LlmTransport` facade.
+* **Auto-discovered optional localhost `Interop` endpoint:** Connects to a user's running `127.0.0.1:1234` endpoint through `srx-llm`'s single `LlmTransport` facade.
 * Provides first-party open-source local model management directly inside Sharbh without relying on closed GUIs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

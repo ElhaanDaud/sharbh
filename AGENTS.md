@@ -8,6 +8,7 @@
 * **Cargo license allowlist:** Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for specification documents and external model weights with attribution.
 * **Excluded licenses:** Do not copy source code, prompts, templates, or verbatim schemas from incompatible repos. This includes proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), `BSD-4-Clause`, and all-rights-reserved repos. It also excludes source-available licenses (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`). This rule applies to `mycelium/`, `trinity/`, and `yantra/` until their licenses change.
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
+* **Latest technology baseline:** Target stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`) and open specs (`WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, `WebTransport`).
 
 ## 2. Canonical Verdict and Architecture Boundary
 
@@ -22,7 +23,8 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 ## 3. Design and Dossier Conventions (`design/`)
 
 * **Single-word naming:** Prefer single-word names for files, directories, modules, and identifiers when one word stays clear. Keep standard ecosystem and OSS names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`).
-* **Three-letter binary prefix:** Name Sharbh binaries and crates with `srb` (`srb` CLI, `srbd` daemon, `srb-*` workers and crates) and config `.srb/`.
+* **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`.
+* **Full surface and feature audits:** Research each tool across official and unofficial surfaces (`CLI`, `TUI`, `Desktop GUI`, `IDE extension`, `Web`, `Mobile`, `Tablet`), hidden flags, and community wrappers.
 * Store generated design Markdown files inside `design/`:
   * Landscape matrix: `design/landscape.md`
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
@@ -47,7 +49,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * **Procedural sentences:** Limit each sentence to 20 words. Use active voice and imperative mood. Give one instruction per sentence, unless two actions occur at the same time.
 * **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
 * **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
-* **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srb/ste-glossary.toml`. During Full Vision Induction, declare them in Section 20 of `design/landscape.md`.
+* **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srx/ste-glossary.toml`. During Full Vision Induction, declare them in Section 20 of `design/landscape.md`.
 * **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
 * **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
 

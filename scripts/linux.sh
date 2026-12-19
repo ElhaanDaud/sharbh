@@ -22,7 +22,7 @@ TARGETS="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[linux v$VERSION] Dry-run plan:"
   for t in $TARGETS; do
-    echo "  - cargo build --release --target $t -p srb-ui -p srbd -p srb-pty -p srb -p srb-tui"
+    echo "  - cargo build --release --target $t -p srx-ui -p srxd -p srx-pty -p srx -p srx-tui"
     echo "  - cargo deb -> $OUT_DIR/sharbh-v$VERSION-$t.deb"
     echo "  - cargo generate-rpm -> $OUT_DIR/sharbh-v$VERSION-$t.rpm"
     echo "  - appimagetool (with design/assets/mark.svg + sharbh.desktop) -> $OUT_DIR/Sharbh-v$VERSION-$t.AppImage"
@@ -43,7 +43,7 @@ done
 mkdir -p "$OUT_DIR"
 
 for t in $TARGETS; do
-  cargo build --release --target "$t" -p srb-ui -p srbd -p srb-pty -p srb -p srb-tui
+  cargo build --release --target "$t" -p srx-ui -p srxd -p srx-pty -p srx -p srx-tui
   if command -v cargo-deb >/dev/null 2>&1; then
     cargo deb --target "$t" --output "$OUT_DIR/sharbh-v$VERSION-$t.deb"
   fi
@@ -54,7 +54,7 @@ for t in $TARGETS; do
   APPDIR="$OUT_DIR/Sharbh-$t.AppDir"
   rm -rf "$APPDIR"
   mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
-  for bin in srb-ui srbd srb-pty srb srb-tui; do
+  for bin in srx-ui srxd srx-pty srx srx-tui; do
     cp "$REPO_ROOT/target/$t/release/$bin" "$APPDIR/usr/bin/"
   done
   cp "$REPO_ROOT/design/assets/mark.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/sharbh.svg"
@@ -63,7 +63,7 @@ for t in $TARGETS; do
 [Desktop Entry]
 Name=Sharbh
 Comment=Modular pure-Rust Agentic Development Environment
-Exec=srb-ui
+Exec=srx-ui
 Icon=sharbh
 Type=Application
 Categories=Development;IDE;

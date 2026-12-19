@@ -19,8 +19,8 @@ done
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[tablet v$VERSION] Dry-run plan:"
-  echo "  - iPadOS: cargo build --release --target aarch64-apple-ios -p srb-mobile -p srb-editor -> sharbh-ipados-v$VERSION.ipa"
-  echo "  - Android Tablet: cargo ndk (-t arm64-v8a -t x86_64) build --release -p srb-mobile -p srb-editor"
+  echo "  - iPadOS: cargo build --release --target aarch64-apple-ios -p srx-mobile -p srx-editor -> sharbh-ipados-v$VERSION.ipa"
+  echo "  - Android Tablet: cargo ndk (-t arm64-v8a -t x86_64) build --release -p srx-mobile -p srx-editor"
   echo "  - Package large-screen bundle -> sharbh-android-tablet-v$VERSION.aab and .apk"
   exit 0
 fi
@@ -33,12 +33,12 @@ fi
 mkdir -p "$OUT_DIR"
 
 if [ "$(uname -s)" = "Darwin" ] && command -v xcodebuild >/dev/null 2>&1; then
-  cargo build --release --target aarch64-apple-ios -p srb-mobile -p srb-editor
+  cargo build --release --target aarch64-apple-ios -p srx-mobile -p srx-editor
   xcodebuild -create-xcframework \
-    -library "$REPO_ROOT/target/aarch64-apple-ios/release/libsrb_mobile.a" \
-    -output "$OUT_DIR/SrbTablet.xcframework"
+    -library "$REPO_ROOT/target/aarch64-apple-ios/release/libsrx_mobile.a" \
+    -output "$OUT_DIR/SrxTablet.xcframework"
 fi
 
 if command -v cargo-ndk >/dev/null 2>&1; then
-  cargo ndk -t arm64-v8a -t x86_64 -o "$OUT_DIR/android-tablet-jniLibs" build --release -p srb-mobile -p srb-editor
+  cargo ndk -t arm64-v8a -t x86_64 -o "$OUT_DIR/android-tablet-jniLibs" build --release -p srx-mobile -p srx-editor
 fi

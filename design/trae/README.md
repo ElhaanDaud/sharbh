@@ -33,9 +33,9 @@ Trae is ByteDance's commercial AI IDE built on `Code - OSS`, centered on two mor
 * Combining multimodal screenshot inputs, terminal logs, and live browser console inspection inside one view shortens UI iteration loops.
 
 ### How Sharbh Outperforms or Uses It
-* **Progressive layout morphing inside `srb-ui`:** Sharbh implements Builder/SOLO-style layout morphing natively as progressive presets inside a single GPU-accelerated Rust client (*Code/Diff*, *Terminal/Agents*, *Review/Factory* plus unlockable *Design/Game*, *Data/DB*, *Security/Proof*, *Collab Room*, *CI/Obs/ML* presets) with tear-off windows and a deterministic key router.
-* **Local-first multimodal & preview integration:** Screenshot/design-to-code flows route through open MCP adapters (Figma/Penpot/Playwright/CDP) and local/BYOK models in `srb-llm`—keeping images, prompts, and console logs on-machine under the 3-tier OS egress lattice.
-* **Full daemon + sandbox guarantees:** Every autonomous layout shift runs atop `srbd`, CoW worktrees, `srb-sandbox` confinement, and `VerificationEnvelope` gates rather than opaque remote model rotation.
+* **Progressive layout morphing inside `srx-ui`:** Sharbh implements Builder/SOLO-style layout morphing natively as progressive presets inside a single GPU-accelerated Rust client (*Code/Diff*, *Terminal/Agents*, *Review/Factory* plus unlockable *Design/Game*, *Data/DB*, *Security/Proof*, *Collab Room*, *CI/Obs/ML* presets) with tear-off windows and a deterministic key router.
+* **Local-first multimodal & preview integration:** Screenshot/design-to-code flows route through open MCP adapters (Figma/Penpot/Playwright/CDP) and local/BYOK models in `srx-llm`—keeping images, prompts, and console logs on-machine under the 3-tier OS egress lattice.
+* **Full daemon + sandbox guarantees:** Every autonomous layout shift runs atop `srxd`, CoW worktrees, `srx-sandbox` confinement, and `VerificationEnvelope` gates rather than opaque remote model rotation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Closed-source ByteDance cloud routing, opaque model substitution, or external data-governance exposure.
