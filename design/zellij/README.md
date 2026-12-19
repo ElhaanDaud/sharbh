@@ -15,6 +15,11 @@
 * **Declarative Layouts & Floating Panes:** Defines repeatable multi-pane/tab workspace topologies declaratively, pairing tiled panes with floating command overlays and discoverable keybinding HUD bars.
 * **Kitty Keyboard Protocol Support:** Uses progressive enhancement flags (`CSI > flags u`) for non-colliding keybind presets when supported by the outer host terminal.
 
+### Surfaces and Unofficial / Power-User Variations
+* **TUI multiplexer:** Runs persistent terminal sessions inside a host terminal with declarative layouts and floating panes.
+* **Built-in Web Client (PWA):** Uses WebSockets, token auth, and multiplayer remote cursors with clean, bookmarkable session URLs.
+* **Coding Agent Inbox workflows:** Tracks parallel agents across tabs by state (`working`, `waiting`, `failed`).
+
 ---
 
 ## Architectural Trade-offs & Limitations

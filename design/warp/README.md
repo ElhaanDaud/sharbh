@@ -16,6 +16,11 @@
 * **Integrated Agent & Workflow Surfaces:** Embeds prompt-attached agent controls, command completion menus, and shared workflow palettes directly inside the terminal frame rather than spawning an external browser or wrapper window.
 * **Cloud Agent & Sync Tier:** Pairs the desktop client with hosted services (Warp AI, `Oz` cloud agent orchestration, Warp Drive shared notebooks/workflows, and account sync).
 
+### Surfaces and Unofficial / Power-User Variations
+* **Rust GPU Desktop GUI:** Provides the interactive block terminal on macOS, Linux, and Windows.
+* **`warp` standalone CLI:** Runs the Warp agent inside Ghostty, iTerm2, and VS Code terminals with directory and REPL state.
+* **`oz` headless CLI:** Executes cloud and CI agents through `WARP_API_KEY` on CI pipelines, virtual machines, Codespaces, and remote servers.
+
 ---
 
 ## Architectural Trade-offs & Limitations

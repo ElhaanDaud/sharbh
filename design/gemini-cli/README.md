@@ -14,6 +14,11 @@
 * **Execution sandboxing (`-s/--sandbox`, `GEMINI_SANDBOX`):** Supports macOS **Seatbelt** (`sandbox-exec`, e.g. `permissive-open`) and cross-platform **Docker/Podman** containers.
 * **Subagents & compaction:** Supports modular Markdown/YAML-frontmatter subagents with isolated contexts, scoped tools, and inline MCP servers, plus `/compress` and `/compress-fast` compaction and GitHub Actions hooks.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Gemini Code Assist IDE extensions:** Official plugins run inside VS Code and JetBrains IDEs.
+* **Web and cloud interfaces:** Companion web and cloud surfaces manage sessions outside the terminal.
+* **Google Antigravity (`agy`):** Provides the companion `agy` CLI and IDE for individual and developer workflows.
+
 ---
 
 ## Architectural Trade-offs & Limitations

@@ -13,6 +13,11 @@
 * **Context Engine over MCP:** Indexes code, dependencies, commit history, and multi-repo relationship graphs locally (`auggie`) or remotely (GitHub App), exposing retrieval directly over **MCP** (`auggie --mcp` or remote HTTPS).
 * **Native ACP & parallel subagents:** Provides native **ACP** session support in both CLI and SDK, plus parallel Markdown-defined subagents (`explore`, `plan`, custom `.augment/agents/`).
 
+### Surfaces and Unofficial / Power-User Variations
+* **`auggie` CLI and SDK:** Runs interactive terminal sessions, headless automation, native ACP mode, and MCP server exports.
+* **Native IDE extensions:** Ships first-party VS Code and JetBrains extensions alongside the `auggie` CLI.
+* **Context Engine:** Runs a proprietary engine that indexes 500k files with sub-100ms retrieval latency.
+
 ---
 
 ## Architectural Trade-offs & Limitations

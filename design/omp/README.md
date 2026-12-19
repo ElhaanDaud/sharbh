@@ -22,6 +22,11 @@
 * Spawns isolated subagents in separate Git worktrees returning schema-validated results to the parent.
 * Runs persistent Python and Bun execution kernels capable of calling back into agent tools across turns.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Terminal UI (TUI):** Provides the primary interactive interface for agent sessions and subagent worktrees.
+* **31+ built-in tools:** Bundles an LSP client, DAP debugger, browser and web search, Python kernel, and hash-line edits.
+* **External memory backends:** Connects optional memory systems such as `Hindsight` alongside the TUI.
+
 ---
 
 ## Architectural Trade-offs & Limitations

@@ -18,6 +18,11 @@ Cline began as an in-IDE coding agent extension and evolved into a decoupled Typ
 * **Native MCP Host:** Supports both `stdio` and Streamable HTTP/SSE MCP transports with dynamic tool discovery and an integrated MCP marketplace.
 * **Headless CI & Cron:** Exposes structured JSON execution modes and scheduled runs for automated tasks.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Acquisition status:** Replit acquired Cline as a multi-surface agent product.
+* **CLI (`@cline/cli`):** Offers an interactive terminal mode plus headless `--json` output for CI runs.
+* **IDE and orchestration surfaces:** Provides VS Code and JetBrains extensions plus Kanban workflows for task orchestration.
+
 ---
 
 ## Architectural Trade-offs & Limitations

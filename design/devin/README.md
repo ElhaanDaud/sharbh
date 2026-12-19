@@ -16,6 +16,11 @@ Devin executes autonomous software-engineering tasks inside dedicated cloud micr
 * **`blockdiff` Snapshot Diffs & Pause/Resume:** Captures block-level disk and memory snapshot deltas for fast pause/resume and reproducible environment review.
 * **Manager-Worker Multi-Agent Topology:** Coordinates parallel worker instances (SWE-2.1 / Devin Bots) executing concurrently across separate Git worktrees.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Devin Desktop:** Combines the rebranded Windsurf editor with **Devin Local**, a Rust runtime on open ACP.
+* **Devin CLI:** Provides `/plan`, `/model`, and `/handoff`. The `/handoff` command moves sessions in both directions between local machines and the cloud.
+* **DeepWiki, Codemaps, and Cloud/Web:** DeepWiki builds an automated codebase wiki with ACU cost breakdowns. Codemaps show codebase structure. Devin Cloud/Web hosts remote microVM sessions.
+
 ---
 
 ## Architectural Trade-offs & Limitations

@@ -20,6 +20,11 @@
 * **Headless RPC mode (`--mode rpc`):** Exposes JSON-line RPC over stdio; community **`pi-acp`** bridges RPC mode to ACP.
 * **Cache-safe compaction (`CompactionEntry`):** Explicitly sets `cacheRetention: "none"` on transient summarization calls so compaction requests never pollute or evict hot provider prompt caches.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Terminal CLI and `/tree`:** Exposes interactive sessions with `/tree` branchable session history and `--mode rpc` stdio output.
+* **`pi install` extensions:** Installs community packs such as `opencode-pi`, Git safety guardrails, quota recovery tools, and memory packs.
+* **Community GUIs:** Adds `pi-gui` (an open-source desktop app for worktrees) and `pi-web` (a browser UI).
+
 ---
 
 ## Architectural Trade-offs & Limitations

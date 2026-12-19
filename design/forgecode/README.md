@@ -19,6 +19,11 @@
 * Includes a **compaction engine** (`crates/forge_domain/src/compact/`) with manual/auto thresholds and **doom-loop detection** to break repetitive failing tool calls.
 * Provides Git worktree isolation (`--sandbox <NAME>`) paired with `Policy` enums (`Allow`/`Deny`/`Confirm`), plus snapshot/rewind undo via **`forge_snaps`** (`fs_undo`).
 
+### Surfaces and Unofficial / Power-User Variations
+* **Rust CLI and TUI:** Provides interactive shell mode, ZSH hooks, and headless automation in one workspace binary.
+* **VS Code companion extension:** Adds `@[file:line]` reference helpers and a terminal trigger beside the Rust CLI/TUI.
+* **Built-in subagents:** Ships `Muse`, `Forge`, and `Sage` as default agent profiles alongside custom `.forge/agents/` definitions.
+
 ---
 
 ## Architectural Trade-offs & Limitations

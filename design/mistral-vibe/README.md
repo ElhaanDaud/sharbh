@@ -13,6 +13,11 @@
 * **Thin Rust TUI + Python server split:** Uses `Ratatui` + `Crossterm` (`vibe-rs`) as a native terminal frontend driving `vibe-app-server` over newline-delimited JSON-RPC 2.0 stdio.
 * **MCP, ACP, subagents & compaction:** Native **MCP** (`stdio`/`SSE` in `config.toml` `[[mcp_servers]]` with tool-level permissions), native **ACP** entrypoint (`vibe/acp/entrypoint.py`), TOML subagent definitions (`.vibe/agents/`, default read-only `explore`), `/compact`, and approval/sandbox flags (`ask`, `accept-edits`, `smart-approve`, `auto-approve`; `--sandbox workspace-write` / read-only).
 
+### Surfaces and Unofficial / Power-User Variations
+* **CLI and TUI:** Ships the Python core alongside `vibe-rs`, a Rust TUI built with `Ratatui`.
+* **Desktop and web:** Provides Vibe Desktop for macOS and Windows plus Vibe Code Web.
+* **IDE integration:** Supplies a VS Code extension alongside the terminal and ACP entrypoints.
+
 ---
 
 ## Architectural Trade-offs & Limitations

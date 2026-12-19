@@ -18,6 +18,13 @@ Cursor demonstrates how separating AI interactions into latency tiers improves p
 * **Merkle-Tree SHA-256 Incremental Indexing:** Computes SHA-256 hashes over file leaves and directory nodes to detect exact subtree changes, minimizing incremental re-upload/re-embedding work and enabling team-level index reuse.
 * **Background Agents:** Dispatches asynchronous tasks inside isolated cloud sandboxes that produce diffs/PRs independently of the local editor window.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Cursor CLI and Cloud Agents:** The CLI runs as `agent` or `cursor-agent` with an Ink TUI, headless CI mode, service accounts, and `CURSOR_CONFIG_DIR`. Cloud and Background Agents execute remote tasks outside the editor window.
+* **Debug Mode:** Inserts automated runtime log instrumentation. It creates competing root-cause hypotheses before it writes a patch.
+* **Browser and Visual Editor:** Supports point-and-prompt DOM edits. Live flexbox, typography, and color controls write changes directly back to source files.
+* **Subagents:** Ships `Explore`, `Bash`, and `Browser` subagents. It reads `.cursor/agents/` and stays compatible with `.claude/agents` and `.codex/agents`.
+* **Hooks and Cursor Blame:** Exposes `stop`, `beforeSubmitPrompt`, `PreToolUse`, and `PostToolUse` hooks. Cursor Blame records line-level attribution across human, Tab, and model edits.
+
 ---
 
 ## Architectural Trade-offs & Limitations

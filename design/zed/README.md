@@ -27,6 +27,13 @@ Raph Levien's 2020 `xi-editor` retrospective documented why routing keystrokes a
 * **Broken atomic frame guarantees:** Eventual-consistency RPC streams allowed coupled views (scrollbars, minimaps, editor lines) to desync inside a 16 ms frame.
 * **Out-of-process plugin cache tax:** Maintaining synchronized text caches inside external highlighter/plugin processes required fragile OT-like reconciliation protocols whose complexity outweighed raw Rust/rope speedups.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **Agent Protocol:** Zed supports `ACP v2` for external CLI agents and structured tool turns.
+* **Agent Panel:** The Agent Panel runs parallel native agents and external CLI agents in one pane.
+* **Debugger:** An integrated `DAP` debugger executes step control and breakpoint inspection inside the editor.
+* **Prediction Model:** `Zeta2` provides open-weight prediction for multi-line next edits inside the editor viewport.
+
 ---
 
 ## Architectural Trade-offs & Limitations

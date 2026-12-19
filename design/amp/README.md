@@ -13,6 +13,12 @@
 * **Specialized read-only subagents (`Oracle` / `Librarian`):** Offloads frontier reasoning/debugging/review (`Oracle`) and external docs/repo research (`Librarian`) into isolated read-only subagents so main-thread context stays compact.
 * **Threads, Orbs & MCP:** Synchronizes persistent threads across devices, executes isolated workloads on local/remote VM runners (**Orbs**), and speaks native **MCP** (including Sourcegraph code-search MCP). First-party ACP flag/package remains unverified beyond ecosystem bridge references.
 
+### Surfaces and Unofficial / Power-User Variations
+* **CLI (`@ampcode/cli`):** Serves as the primary local interface for Amp sessions and automation.
+* **Editor plugins:** Provides VS Code and Neovim plugins that bridge the editor to the CLI.
+* **Web threads UI:** Hosts persistent, cross-device thread views in a web browser.
+* **CLI-first shift:** Amp moves away from heavy sidebar extensions for IDEs and prefers thin, CLI-first editor bridges.
+
 ---
 
 ## Architectural Trade-offs & Limitations

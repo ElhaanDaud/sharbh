@@ -16,6 +16,11 @@ Trae is ByteDance's commercial AI IDE built on `Code - OSS`, centered on two mor
 * **SOLO Mode (`SOLO Coder`):** Morphs the workspace into a responsive multi-agent orchestration layout integrating requirements, multimodal inputs (such as Figma screenshots), code editing, terminal output, and live browser preview with console inspection.
 * **MCP Support:** Connects external tool servers via Model Context Protocol.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **Desktop IDE:** `Trae IDE` delivers a visual editor fork with Builder mode and structured diff review.
+* **Autonomous Mode:** `Trae Solo` executes end-to-end tasks across requirements, code edits, terminal output, and browser preview.
+
 ---
 
 ## Architectural Trade-offs & Limitations

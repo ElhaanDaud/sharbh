@@ -13,6 +13,11 @@
 * Provides an MIT-licensed terminal coding agent speaking **ACP** for editor/ADE attachment alongside **MCP** tool hosting and scoped **subagents**.
 * Tuned around Kimi model endpoints for multi-step repository exploration and command execution.
 
+### Surfaces and Unofficial / Power-User Variations
+* **CLI and TUI:** Ships a terminal CLI and TUI for interactive sessions.
+* **Desktop, web, and IDE:** Provides a Desktop App, a Web interface, and IDE integrations for VS Code and ACP.
+* **Long-context workflows:** Supports context windows of `1M+` tokens for repository tasks.
+
 ---
 
 ## Architectural Trade-offs & Limitations

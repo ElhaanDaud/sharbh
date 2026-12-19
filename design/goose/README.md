@@ -18,6 +18,11 @@
 * Runs orchestrator-worker **subagents** with isolated context windows, instantiated either from ad-hoc prompts or reusable declarative recipes.
 * Manages long-horizon context thresholds using built-in **compaction** driven by `compaction.md` templates that retain diffs, modified file states, and handoff summaries.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Goose Desktop (`ui/desktop/`):** Provides an Electron and React GUI. It renders interactive widgets through `MCP-UI` and `MCP Apps` (`io.modelcontextprotocol/ui`). It also includes visual recipes and a task scheduler.
+* **`goosed` server and `goose` CLI:** Exposes HTTP, SSE, and ACP endpoints from `goosed` beside the `goose` CLI.
+* **Experimental environment variables:** `GOOSE_LEAD_MODEL` enables dual-model lead and worker routes. `GOOSE_RECIPE_PATH` sets custom directories for reusable recipe files.
+
 ---
 
 ## Architectural Trade-offs & Limitations

@@ -18,6 +18,13 @@
 ### Log Offloading for Write-Contention Relief
 * Initially persisted raw streaming agent logs inside SQLite; concurrent multi-agent write contention forced moving append-only logs onto flat filesystem files while retaining relational task metadata in SQLite.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **Web and Desktop:** Both Web and Desktop apps present a visual Kanban board across 10+ CLI engines.
+* **Per-Task Workspace:** Each card opens an isolated branch, terminal pane, and live dev server.
+* **Review Controls:** Users inspect side-by-side diffs and add inline comments inside each task view.
+* **Browser Preview:** A built-in browser preview includes device emulation for mobile and desktop viewports.
+
 ---
 
 ## Architectural Trade-offs & Limitations

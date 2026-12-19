@@ -13,6 +13,11 @@
 * **Opt-in V1 sandboxing:** Moved away from mandatory Docker sidecars (V0) to local execution by default with ephemeral Docker/K8s pods when isolation is requested.
 * **Stateless composable SDK:** Splits core types, tools, workspace adapters, and REST/WebSocket server (`openhands.agent_server`), decoupling UI clients from local, remote, or cloud execution backends with MCP alignment.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Web GUI (`Agent Canvas`):** Runs a React and TypeScript browser interface backed by `openhands.agent_server`.
+* **Native CLI (`OpenHands CLI`):** Runs directly on the host without Docker and contrasts with the container-oriented Web GUI.
+* **Programmatic SDK:** Both surfaces sit alongside the four-package V1 Python SDK for custom agent pipelines.
+
 ---
 
 ## Architectural Trade-offs & Limitations

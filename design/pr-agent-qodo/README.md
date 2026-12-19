@@ -16,6 +16,11 @@ PR-Agent automates pull-request workflows over Git host APIs (GitHub, GitLab, Bi
 * **Token-budgeted diff compression:** Prioritizes changed hunks, trims lockfiles/generated outputs, and sorts files so large PRs fit inside fixed model context windows.
 * **Org-wide compliance rules:** Qodo extends open PR-Agent with commercial "Rules and Skills" engines enforcing repository standards across multiple services.
 
+### Surfaces and Unofficial / Power-User Variations
+* **`Qodo Command` CLI:** Runs local reviews (`qodo review`), `--ui` web mode, MCP server hooks, and a webhook server.
+* **Git-host automation:** Runs PR-Agent workflows through GitHub, GitLab, Bitbucket, and Azure DevOps actions.
+* **Agentic Toolbox shift:** Qodo retires legacy, standalone IDE plugins and `@qodo/command` actions. It focuses on the CLI and agent-native local review.
+
 ---
 
 ## Architectural Trade-offs & Limitations

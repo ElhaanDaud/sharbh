@@ -16,6 +16,13 @@ JetBrains combines proprietary JVM/Kotlin agent tooling with an open agent wire 
 * **Autonomous Task & CI Loops:** Executes multi-step task plans, shell commands, and test suites inside IntelliJ Platform projects, JetBrains Air, or headless CI runners.
 * **Open-Weight Mellum MoE Models (`Apache-2.0`):** Mellum 2 / 2.1 (12B MoE) targets low-latency code completion, FIM, RAG, and fast sub-agent routing under a permissive license runnable locally offline.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **IDE Plugin:** Junie runs inside IntelliJ Platform IDEs with direct access to project indexes.
+* **CLI and CI:** `Junie CLI` supports LLM-agnostic BYOK models, CI runners, and `Junie Lite`.
+* **Semantic Bridge:** A live IDE-to-CLI bridge connects `Junie CLI` to active JetBrains index and refactor tools.
+* **Multi-Agent App:** `JetBrains Air` coordinates ACP and MCP agents. It adds visual diffs and line-anchored comments.
+
 ---
 
 ## Architectural Trade-offs & Limitations

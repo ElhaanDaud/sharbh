@@ -13,6 +13,11 @@
 * **Dual runtime & `qwen serve` ACP daemon:** Runs interactively via CLI/Ink TUI or as a `qwen serve` daemon exposing **ACP** wrapped in an **HTTP + SSE** control plane (`packages/acp-bridge`).
 * **Multi-model MCP & inherited sandboxing:** Supports Qwen, OpenAI, Anthropic, and Gemini APIs; native **MCP** client (`mcp-client.ts` over stdio/SSE/Streamable HTTP with `DiscoveredMCPTool` permission boundaries); **Docker/Podman/gVisor/LXC** or macOS **Seatbelt** sandboxing; hub-and-spoke subagents (`.qwen/agents/`); and `/compress`/`/compress-fast` compaction.
 
+### Surfaces and Unofficial / Power-User Variations
+* **CLI and desktop apps:** Ships the `qwen` CLI alongside a Desktop App for macOS, Windows, and Linux.
+* **Web and IDE extensions:** Provides a Web UI plus extensions for VS Code, JetBrains, and Zed.
+* **Key workflows:** Includes subagents, agent teams, auto-memory, LSP integration, and sandboxed Git worktrees.
+
 ---
 
 ## Architectural Trade-offs & Limitations

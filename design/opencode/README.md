@@ -41,6 +41,15 @@
 * `packages/httpapi-codegen/` regenerates both TS clients (`packages/client/`) and Rust API types (`packages/cli-rs/crates/api-types/`) with forward-compatible `Unknown` enum variants and `Option<Option<T>>` for absent vs. `null`.
 * `SessionCompaction` (`packages/core/src/session/compaction.ts`) estimates size (~4 chars/token heuristic, `max(15%, 16k)` reserve), supports background precomputed summaries (`PRECOMPUTE_LEAD = 60_000` tokens while prompt cache stays warm), and retries overflow across `[0.85, 0.7, 0.5, 0.35]`.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **CLI and TUI:** The `OpenTUI` CLI ships in TypeScript and in the `packages/cli-rs` Rust client.
+* **Desktop GUI:** [OpenCode Desktop](../opencode-desktop/README.md) uses `packages/desktop` on the [Rune](../opencode-rune/README.md) GPU stack and `plugins/pairing`.
+* **Web UI:** `OpenCode Web` compiles the desktop shell to `wasm32` for browser sessions.
+* **Mobile:** [OpenCode Mobile](../opencode-mobile/README.md) supplies iOS and Android apps with voice calls.
+* **Remote Tunnel:** [OpenTunnel](../opentunnel/README.md) links remote devices via `@opentunnel/client@0.6.2`.
+* **Community Plugins:** Unofficial plugins add [OmO](../omo/README.md) multi-agent workflows and external auth rotators.
+
 ---
 
 ## Architectural Trade-offs & Limitations
@@ -85,6 +94,7 @@
 * [OpenCode Desktop](../opencode-desktop/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
+* [OpenTunnel](../opentunnel/README.md)
 * [OmO / Oh My OpenAgent](../omo/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

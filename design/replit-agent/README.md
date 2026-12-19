@@ -16,11 +16,16 @@ Replit Agent delivers full-stack app generation paired with tightly synchronized
 * **Nix-Pinned Environments (`replit.nix`):** Guarantees reproducible toolchains and system libraries inside the Agent Habitat container.
 * **Task-Scoped Tokens & 4-Stage Deployments:** Issues short-lived task-scoped tokens/proxies and separates provisioning, building, bundling, and promotion stages.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Cloud Web:** Delivers full-stack generation inside Replit-hosted cloud containers.
+* **Replit Desktop:** Provides sandboxed local environments through Microsoft Execution Containers.
+* **Replit Mobile:** Offers iOS and Android apps with agent chat, multi-file tabs, and live artifact previews.
+
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* **Closed cloud coupling:** Runs solely inside Replit's hosted containers and managed database stack; no local-first offline desktop runtime.
+* **Closed cloud coupling:** Depends on Replit's proprietary stack and managed database services, even with local containers in Replit Desktop.
 * **Audit/rewind hazard if naive:** Rolling back logs or safety counters alongside workspace files can erase security evidence or reset runaway-spend breakers if append-only ledgers are not separated from rewindable state.
 
 ---

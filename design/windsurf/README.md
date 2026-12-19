@@ -16,6 +16,12 @@ Windsurf pairs a `Code - OSS` desktop editor with a stateful multi-step agent en
 * **Hybrid Fast/Frontier Model Pairing:** Pairs low-latency proprietary `Supercomplete` / `Windsurf Tab` models for cursor-local edits with frontier planning models inside `Cascade`.
 * **Devin Convergence Direction:** Following late-2025 acquisition by Cognition AI (creators of Devin), Windsurf's roadmap shifted toward bridging interactive desktop editing with Devin's asynchronous cloud microVM runs.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Devin Desktop rebrand:** Cognition consolidated and rebranded Windsurf as **Devin Desktop**.
+* **Devin Local (replaces Cascade):** Legacy `Cascade` reached end of life. **Devin Local** replaces it with a Rust rewrite on open ACP.
+* **Codemaps and Arena Mode:** Codemaps generate SWE-1.5 architecture and data-flow maps. Arena Mode and Fusion route tasks across lead and sidekick models.
+* **Unofficial `windsurf-unlocked` configs:** Community configurations add Graph RAG, vault memories, and ACP multi-provider profiles.
+
 ---
 
 ## Architectural Trade-offs & Limitations

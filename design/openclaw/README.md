@@ -13,6 +13,12 @@
 * **Chat-channel gateway:** Connects external messaging platforms (Slack, Discord, Telegram, WhatsApp) through a Node.js WebSocket gateway into MCP servers, skill playbooks, and coding-agent backends.
 * Enables remote task dispatch, status pings, and notification fan-out from chat apps developers already monitor.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **Desktop GUI:** Official native clients and `ClawX` provide a system tray and visual sandbox settings.
+* **Web UI:** The Control Web UI uses Vite and Solid. It serves a WebSocket dashboard over Tailscale or Teleport.
+* **Mobile:** iOS and Android companion apps link users to OpenClaw gateway sessions.
+
 ---
 
 ## Architectural Trade-offs & Limitations

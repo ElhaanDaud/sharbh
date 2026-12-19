@@ -19,6 +19,11 @@
 * Orders prompt sections deterministically for Anthropic and DeepSeek **prompt caching**: *system prompt -> read-only files -> repo-map -> editable files*, paired with optional cache-warming pings to minimize TTFT and input token spend.
 * Closes each successful turn with a tight Git auto-commit loop.
 
+### Surfaces and Unofficial / Power-User Variations
+* **Built-in web GUI:** Exposes a local web GUI through the `--browser` flag.
+* **Unofficial desktop GUI (`AiderDesk`):** Ships as an open-source (`Apache-2.0`) Electron app with a side-by-side diff viewer and multi-project tabs.
+* **Companion integrations:** `AiderDesk` adds token and cost dashboards, MCP support, and connectors for JetBrains and VS Code.
+
 ---
 
 ## Architectural Trade-offs & Limitations

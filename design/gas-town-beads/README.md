@@ -18,6 +18,12 @@
 * **Town-level roles:** *Mayor* (high-level coordinator dispatching work), *Deacon* (background watchdog/patrol checking worker liveness), and *Dogs*/*Boot* (maintenance and garbage-collection workers).
 * **Rig-level roles:** *Polecats* (ephemeral coding workers executing in isolated Git worktrees), *Witness* (per-rig lifecycle and ground-truth monitor), and **Refinery** (sequential per-rig merge queue processor reconciling completed worktree branches one at a time).
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **CLI and TUI:** The core `gt` and `bd` tools run Mayor workflows inside `tmux` terminal panes.
+* **Community GUI:** `gastown-gui` provides a local web dashboard on port `7667`.
+* **Execution Graph Viewer:** `Bead Me Up Scotty` displays real-time execution graphs for active task beads.
+
 ---
 
 ## Architectural Trade-offs & Limitations

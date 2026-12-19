@@ -17,6 +17,11 @@ Kilo Code combines lineage from Roo Code, Cline, and OpenCode-derived server lay
 * **Mid-Task Model Switching:** Supports switching mid-conversation across BYOK/local models or 500+ hosted models routed through `Kilo Gateway`.
 * **Local Indexing Package:** Ships `@kilocode/kilo-indexing` for client-side repository indexing independent of the hosted gateway.
 
+### Surfaces and Unofficial / Power-User Variations
+* **CLI (`@kilocode/cli`):** Supports local agent runs plus cloud agent orchestration from the terminal.
+* **IDE extensions:** Provides extensions for VS Code and JetBrains linked to the local daemon.
+* **Cloud control plane:** Connects local clients to the proprietary Cloud control plane for hosted agent sessions.
+
 ---
 
 ## Architectural Trade-offs & Limitations

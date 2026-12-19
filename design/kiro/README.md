@@ -16,6 +16,12 @@ Kiro structures AI coding around explicit file-backed specifications, scoped ste
 * **Scoped Steering Files (`.kiro/steering/` + `AGENTS.md`):** Uses YAML frontmatter inclusion modes (`always`, `fileMatch`, `auto`, `manual`) to inject repository conventions selectively instead of dumping every rule into every prompt.
 * **Event-Driven JSON Hooks (`.kiro/hooks/`):** Binds lifecycle events (`PostFileSave`, `PreToolUse`, `PostToolUse`, `Stop`) to shell commands or prompt injections for automated lints, tests, and guardrails.
 
+### Surfaces and Unofficial / Power-User Variations
+
+* **Desktop IDE:** `Kiro IDE` offers spec views, rule files, and JSON hook panels.
+* **CLI Parity:** `Kiro CLI` matches `Kiro IDE` for EARS requirements, `steering` files, and agent hooks.
+* **Other Surfaces:** AWS also distributes a VS Code extension and Kiro Crew web and mobile clients.
+
 ---
 
 ## Architectural Trade-offs & Limitations
