@@ -1,45 +1,41 @@
-# adk-rust
+# `adk-rust` (`zavora-ai/adk-rust`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Access & License:** **Apache-2.0** *(optional vision codec uses SAM License)*
-* **Language / Stack:** **Rust**
+* **Access & License:** Core crates **Apache-2.0**; *(optional vision codec e.g. `adk-vision-sam-codec` uses non-permissive **SAM License**)*
+* **Language / Stack:** **Rust** async multi-crate workspace
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **`adk-rust`**
+* **Source Entry:** **`adk-rust`** (`zavora-ai/adk-rust`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Typed workflow graph patterns.
+`adk-rust` ports Google ADK patterns into Rust, offering typed multi-agent orchestration, workflow graphs, and session/state abstractions.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust**.
-* Licensing & supply-chain posture: **Apache-2.0** *(optional vision codec uses SAM License)*.
-* Verdict rationale: Typed Task DAG IR built natively in `ade-kernel` excluding non-Apache codecs.
+* **Community-maintained & mixed optional license hazard:** Not an official Google repo; optional codecs such as `adk-vision-sam-codec` carry non-permissive **SAM License** terms requiring strict exclusion under `cargo-deny`.
+* **Duplicates Sharbh kernel:** Imposes its own session/state/workflow abstractions overlapping `ade-kernel`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Typed workflow graph patterns.
+* Clean Rust examples of separating deterministic workflow nodes from LLM-driven subagent nodes.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Typed Task DAG IR built natively in `ade-kernel` excluding non-Apache codecs.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native typed Task DAG IR inside `ade-kernel` (`Supersede`):** Implements sequential/parallel/loop/wave orchestration directly over transactional SQLite checkpoints, CoW worktrees, and `Cedar` policies—zero external workspace pull and zero SAM License exposure.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Apache-2.0** *(optional vision codec uses SAM License)*; **Rust**).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never enables or depends on non-permissive `SAM License` optional crates.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8B, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

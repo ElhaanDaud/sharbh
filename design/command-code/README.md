@@ -1,8 +1,8 @@
-# Command Code
+# Command Code (`commandcode.ai`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Access & License:** **Proprietary / commercial**
-* **Language / Stack:** Node.js CLI (`command-code`)
+* **Language / Stack:** Node.js CLI (`command-code`, installed via `npm i -g command-code`) supporting open and frontier LLMs (Claude, DeepSeek, GPT, Qwen)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Command Code** (`commandcode.ai`)
 
@@ -10,36 +10,45 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Open-model-tuned harness, MCP, worktrees, safety hooks, **`taste-1`** (stores preferences in `.commandcode/taste/taste.md`; audits showed prompt/context extraction over history/transcripts, not a fine-tuned model).
+### Open-Model-Tuned CLI Harness & Safety Hooks
+* Targets efficient multi-provider token usage across open-weight and commercial models with MCP integration, Git worktree isolation, and configurable command safety hooks.
+
+### `taste-1` & `.commandcode/taste/taste.md`
+* Originally marketed `taste-1` as a *"meta neuro-symbolic AI model with continuous reinforcement learning."*
+* Independent technical audits of the CLI package established that `taste-1` is **not** a separately trained neural model; instead, it is a prompt/context extraction pipeline that scans Git history, user corrections, transcripts, and repository files, compiles observed conventions into human-readable Markdown profiles under **`.commandcode/taste/taste.md`** (categorized by language, framework, architecture, and CLI style), and injects them into whichever LLM is active.
+* Profiles can be manually edited, reset, or shared across teams (`npx taste push` / `npx taste pull`).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Node.js CLI (`command-code`).
-* Licensing & supply-chain posture: **Proprietary / commercial**.
-* Verdict rationale: Build transparent local `.ade/taste.md` extraction from accepted/rejected diff hunks natively in Rust (`ade-vcs`).
+* **Proprietary closed CLI & misleading branding:** Closed-source Node.js package (`npm i -g`) obscures the exact extraction prompts, data egress behavior, and telemetry sent to external endpoints.
+* **Node.js/npm runtime & supply-chain exposure:** Global `npm`/`npx` installation drags Node.js runtime memory overhead and exposes local developer repositories to unpinned package-registry supply-chain risks.
+* **Unverified kernel sandboxing & unauthenticated preference syncing:** Safety hooks operate at the CLI layer rather than `Landlock`/`seccomp`/microVM confinement; pushing/pulling `taste.md` profiles lacks `TrustRank` taint protection against prompt-injection poisoning from untrusted repositories.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Open-model-tuned harness, MCP, worktrees, safety hooks, **`taste-1`** (stores preferences in `.commandcode/taste/taste.md`; audits showed prompt/context extraction over history/transcripts, not a fine-tuned model).
+* Storing inferred repository conventions as plain, human-editable Markdown (`taste.md`) makes coding preferences inspectable, versionable in Git, and portable across models without fine-tuning weights.
+* Open-model-friendly harness ergonomics tuned for token efficiency.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Build transparent local `.ade/taste.md` extraction from accepted/rejected diff hunks natively in Rust (`ade-vcs`).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Transparent, local-only `.ade/taste.md` extraction inside `ade-vcs`:** Replaces proprietary black-box `taste-1` with a clean-room, deterministic Rust extractor deriving concise coding-style rules directly from **accepted vs. rejected diff hunks**, `ChangeId` provenance, and local formatter/linter deltas — written transparently to **`.ade/taste.md`** with zero hidden cloud calls or misleading ML claims.
+* **Prompt-injection protection on shared style files:** Assigns repo-supplied `.ade/taste.md` entries explicit `TrustRank` scores under Sharbh's **`TrustRank × ActionRisk`** memory non-amplification rule (Mycelium clean-room) so untrusted cloned repos cannot smuggle privilege-escalating instructions inside style preferences.
+* **Pure-Rust single-binary execution:** Runs entirely inside `ade-daemon` (`<50 MB` idle RSS) and `ade-agent-worker` (`<40 MB` idle) with native `MCP`, `ACP`, CoW worktrees, `ade-sandbox` confinement, and `Cedar` deny-wins policies — zero Node.js or global `npm`/`npx` distribution.
+* **Optional local LoRA path when real weight adaptation is wanted:** Developers who actually want continuous local model adaptation can promote sanitized, taint-scrubbed JSONL trajectories through Domain G (`Unsloth` / `Axolotl` / `TRL`) with signed adapter promotion rather than confusing prompt extraction with RL fine-tuning.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Proprietary / commercial**; Node.js CLI (`command-code`)).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Opaque proprietary CLI extraction pipelines marketed as neuro-symbolic RL models.
+* Global Node.js/`npx` distribution lacking `sigstore` attestations or OS kernel sandboxing.
+* Injecting untrusted external style files directly into system prompts without `TrustRank` gating or diff-based human review.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 15, 18.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

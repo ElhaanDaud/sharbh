@@ -10,35 +10,42 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Cryptographic workload identity (short-lived SVIDs) paired with scope-attenuated delegation tokens.
+**SPIFFE** (Secure Production Identity Framework for Everyone) and **SPIRE** (the SPIFFE Runtime Environment) are CNCF Graduated (`Apache-2.0`) standards and Go daemons delivering cryptographic workload identity without long-lived static secrets or API keys:
+
+* **Short-lived SVIDs (X.509 / JWT):** Attests running pods, nodes, or workers and mints automatically rotated, short-lived cryptographic identity documents (`spiffe://<trust-domain>/...`) for mutual TLS (`mTLS`) and service authentication.
+* **Scope-attenuated delegation tokens:** Paired inside Sharbh with monotonically attenuated delegation tokens carrying `{sub, task_id, max_autonomy, egress_tier, allowed_tools, exp}`, ensuring a downstream burst worker or sub-task can never exercise broader authority than its parent task granted.
+* **Cluster edge placement:** Operates strictly at the **`ade-cluster-bridge`** edge — separate from local laptop Unix Domain Socket (`SO_PEERCRED` / `LOCAL_PEERCRED` + capability token) authentication.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go / standard specs.
-* Licensing & supply-chain posture: CNCF Graduated, **Apache-2.0**.
-* Verdict rationale: Optional cluster workload identity at `ade-cluster-bridge` edge.
+* **Stack & runtime profile:** External **Go** control plane (`spire-server` / `spire-agent`) and open Workload API specs, invoked only via **`ade-cluster-bridge`** (zero SPIRE dependencies linked into default `ade-daemon`).
+* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Graduated).
+* **Offline revocation delay:** Cached short-lived SVIDs or offline delegation tokens remain usable until expiration during network partitions — requiring tight TTLs and explicit expiry checks.
+* **Solo-laptop overhead:** Running a full SPIRE server/agent trust infrastructure on a single personal machine adds unnecessary operational weight compared to OS peer credentials + ephemeral per-launch capability tokens.
+* **Verdict rationale:** Optional cluster workload identity at `ade-cluster-bridge` edge.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Cryptographic workload identity (short-lived SVIDs) paired with scope-attenuated delegation tokens.
+* Replaces fragile static bearer tokens and shared cluster secrets with attested, auto-rotating mTLS workload identities across multi-node Kubernetes and hybrid environments.
+* Integrates cleanly with `kube-rs`, `async-nats`, `kgateway`/`agentgateway`, and `OPA`/`Cedar` policy decisions.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional cluster workload identity at `ade-cluster-bridge` edge.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Dual-scale `Principal` abstraction:** Local laptop sessions authenticate via OS peer creds (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` + `LOCAL_PEERPID` on macOS) plus per-launch cryptographic capability tokens on isolated `client`/`worker`/`admin` Unix sockets. Cluster burst connections through `ade-cluster-bridge` upgrade to `SPIFFE` mTLS SVIDs mapped into the same `Principal` trait.
+* **Monotonically attenuated delegation tokens:** Every remote dispatch encodes `{sub, task_id, max_autonomy, egress_tier, allowed_tools, exp}`. Compromised burst workers cannot escalate `max_autonomy`, widen `egress_tier`, or invoke unauthorized MCP tools even with a valid pod SVID.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (CNCF Graduated, **Apache-2.0**; Go / standard specs) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* **No static long-lived cluster tokens in child env:** Eliminates secret leakage via `/proc/<pid>/environ` or pod manifests.
+* **No SPIRE daemon required on solo laptops:** Keeps zero-K8s-tax local execution self-contained.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16B, Section 18.1, Section 18.2, Section 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

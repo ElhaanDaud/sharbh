@@ -1,43 +1,43 @@
-# Atlantis
+# Team Atlanta Atlantis
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Access & License:** Unspecified / mixed research
-* **Language / Stack:** Python/C/C++ (AIxCC CRS)
+* **Access & License:** **Unspecified / mixed custom research licenses** across competition sub-repositories
+* **Language / Stack:** **C / C++ / Python** (DARPA AIxCC-winning multi-language CRS)
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **Atlantis**
+* **Source Entry:** **Atlantis** (`Team-Atlanta/aixcc-*-atlantis`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Multi-agent CRS architecture.
+Atlantis is Team Atlanta's DARPA AIxCC-winning multi-language Cyber Reasoning System combining fuzzing, symbolic/static analysis, and LLM patch synthesis across cluster infrastructure.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python/C/C++ (AIxCC CRS).
-* Licensing & supply-chain posture: Unspecified / mixed research.
-* Verdict rationale: Unclear licensing and cluster footprint.
+* **Ambiguous/mixed licensing:** Lacks a uniform permissive open-source license across sub-repositories, failing Sharbh's clean-room license boundary.
+* **Cluster-only footprint:** Engineered for competition cloud clusters rather than local-first macOS/Linux developer workstations.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Multi-agent CRS architecture.
+* Validated combining fuzzing, symbolic/static analysis, and LLM patch synthesis on large multi-language competition targets.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Unclear licensing and cluster footprint.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Zero code reuse, vendoring, or bundling.
+* Sharbh builds its local-first security verification stack cleanly in `MIT OR Apache-2.0` Rust (`ade-sf-worker` + `ade-oracle` + `z3`/`bolero`/`cargo-fuzz`/`ast-grep-core`), bursting optionally via `ade-cluster-bridge`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (Unspecified / mixed research; Python/C/C++ (AIxCC CRS)).
+* Never ingests repositories with ambiguous or mixed non-OSI licensing.
+* Never binds desktop ADE security checks to AIxCC cluster harnesses.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

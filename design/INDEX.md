@@ -4,8 +4,8 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 325 (9 hand-crafted deep source audits + 316 matrix-generated dossiers)
-* **Verdict Breakdown:** `Supersede`: 95 | `Foundation`: 54 | `Interop`: 133 | `Disqualified`: 43
+* **Total Tool Dossiers:** 332 (10 manual source-level audits + 322 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 98 | `Foundation`: 55 | `Interop`: 136 | `Disqualified`: 43
 
 ---
 
@@ -14,7 +14,10 @@
 | Document | Role |
 | :--- | :--- |
 | [sharbh_modular_rust_ade.md](./sharbh_modular_rust_ade.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
-| [ade_landscape_matrix.md](./ade_landscape_matrix.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Disposable Worker Diagram & Glossary |
+| [ade_landscape_matrix.md](./ade_landscape_matrix.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
+| [adr/README.md](./adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
+| [ICONOGRAPHY.md](./ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
+| [../research/README.md](../research/README.md) | Curated arXiv Literature Index, BibTeX, Metadata, Mermaid Map, and 8 ASD-STE100 Topic Briefs |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |
 
 ---
@@ -37,9 +40,9 @@
 | Project | Dossier | Track | License | Verdict |
 | :--- | :--- | :--- | :--- | :--- |
 | OpenCode (`anomalyco/opencode`) | [opencode](./opencode/README.md) | Track 4 | MIT | **Supersede** |
-| OpenCode Desktop / `opencode-rune` | [opencode-desktop](./opencode-desktop/README.md) | Track 3 | MIT | **Supersede** |
+| OpenCode Desktop | [opencode-desktop](./opencode-desktop/README.md) | Track 3 | MIT | **Supersede** |
 | Rune (`anomalyco/rune`) | [opencode-rune](./opencode-rune/README.md) | Track 3 | MIT | **Foundation** |
-| OpenCode Mobile (`anomalyco/opencode-mobile`) | [opencode-mobile](./opencode-mobile/README.md) | Track 11 | MIT / permissive | **Supersede** |
+| OpenCode Mobile (`anomalyco/opencode-mobile`) | [opencode-mobile](./opencode-mobile/README.md) | Track 11 | Open-source (verify SPDX) | **Supersede** |
 | `opencode-pty` (`packages/process-daemon/`) | [opencode-pty](./opencode-pty/README.md) | Track 1 | MIT | **Supersede** |
 | OpenTUI (`anomalyco/opentui`) | [opentui](./opentui/README.md) | Track 1 | MIT | **Supersede** |
 | `opencode-ai` (`packages/ai-rs/`) | [opencode-ai](./opencode-ai/README.md) | Track 8B | MIT | **Foundation** |
@@ -118,7 +121,7 @@
 | :--- | :--- | :--- | :--- |
 | Zed | [zed](./zed/README.md) | Split: **`gpui` Apache-2.0** (`0.2.x–0.3.x`); editor/rope/`sum_tree` **GPL-3.0-or-later**; collab **AGPL-3.0-or-later** | **Foundation** |
 | Rune | [opencode-rune](./opencode-rune/README.md) | Open-source, **MIT** | **Foundation** |
-| OpenCode Desktop / opencode-rune | [opencode-desktop](./opencode-desktop/README.md) | Open-source, **MIT** | **Supersede** |
+| OpenCode Desktop | [opencode-desktop](./opencode-desktop/README.md) | Open-source, **MIT** | **Supersede** |
 | Zed Delta & DeltaDB | [zed-delta](./zed-delta/README.md) | **Proprietary** desktop/CLI; `delta-claude` **AGPL-3.0**; DeltaDB closed | **Supersede** |
 | RSCode | [rscode](./rscode/README.md) | Open-source, **Apache-2.0** *(VS Code `MIT` preserved in `NOTICE.txt`)* | **Supersede** |
 | Helix | [helix](./helix/README.md) | Open-source, **MPL-2.0** | **Supersede** |
@@ -197,6 +200,7 @@
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | ast-grep-core | [ast-grep-core](./ast-grep-core/README.md) | Open-source, **MIT** (`0.51.x` workspace) | **Foundation** |
+| Mycelium | [mycelium](./mycelium/README.md) | **No root `LICENSE` — conflict** *(`Cargo.toml`/`CITATION.cff` `Apache-2.0`; `README.md:242` `All rights reserved.`)* | **Supersede** |
 | CodeRabbit | [coderabbit](./coderabbit/README.md) | **Proprietary** SaaS/CLI/ext. *(config templates MIT)* | **Supersede** |
 | PR-Agent / Qodo | [pr-agent-qodo](./pr-agent-qodo/README.md) | Community **MIT** *(history: Apache->AGPL->MIT)*; Qodo **Proprietary** | **Supersede** |
 | Shellphish Artiphishell | [artiphishell](./artiphishell/README.md) | Open-source, **MIT** | **Supersede** |
@@ -233,6 +237,7 @@
 | Traycer | [traycer](./traycer/README.md) | Core desktop **MIT**; sync/inference **Proprietary** | **Supersede** |
 | TabbyML | [tabbyml](./tabbyml/README.md) | Core **Apache-2.0**; `ee/` **Proprietary** | **Supersede** |
 | Atuin Desktop | [atuin-desktop](./atuin-desktop/README.md) | **Apache-2.0** *(archived Sep 30, 2026)* | **Supersede** |
+| Caveman | [caveman](./caveman/README.md) | **`Apache-2.0`** *(from `v3.0.0`; prior `MIT`/`BSL` split)* | **Supersede** |
 | Taskmaster | [taskmaster](./taskmaster/README.md) | **Commons Clause** | **Disqualified** |
 | Claude Flow | [claude-flow](./claude-flow/README.md) | **MIT** | **Disqualified** |
 | MetaGPT / ChatDev | [metagpt-chatdev](./metagpt-chatdev/README.md) | **Apache-2.0** | **Disqualified** |
@@ -288,6 +293,9 @@
 | k8sgpt | [k8sgpt](./k8sgpt/README.md) | **Apache-2.0** | **Interop** |
 | Harbor / Terminal-Bench | [harbor-terminal-bench](./harbor-terminal-bench/README.md) | **Apache-2.0 / MIT** | **Interop** |
 | SWE-smith | [swe-smith](./swe-smith/README.md) | **MIT** | **Interop** |
+| ADEMark | [ademark](./ademark/README.md) | Code **`Apache-2.0`**; data **`CC-BY-4.0`** *(trademark excluded)* | **Interop** |
+| ADE-bench (dbt Labs) | [ade-bench](./ade-bench/README.md) | **`Apache-2.0`** | **Interop** |
+| adebench (Memory) | [adebench-memory](./adebench-memory/README.md) | **`MIT`** | **Interop** |
 | getzep/zep CE | [zep-ce](./zep-ce/README.md) | **Apache-2.0** *(deprecated)* | **Disqualified** |
 | Skyvern | [skyvern](./skyvern/README.md) | **AGPL-3.0** | **Supersede** |
 | Anthropic Computer Use / OpenAI CUA | [vendor-cua](./vendor-cua/README.md) | **Proprietary** | **Supersede** |
@@ -334,7 +342,7 @@
 | SeaORM | [seaorm](./seaorm/README.md) | **MIT OR Apache-2.0** | **Foundation** |
 | Dolt / DoltgreSQL + dolt-mcp | [dolt-doltgresql](./dolt-doltgresql/README.md) | **Apache-2.0** | **Interop** |
 | DBHub | [dbhub](./dbhub/README.md) | **MIT** | **Interop** |
-| dbt OSS v2.0 + dbt-mcp | [dbt-oss](./dbt-oss/README.md) | `dbt OSS` **Apache-2.0** *(mid-2026 merge of `dbt-fusion`; proprietary Fusion binary excluded; **`dbt-mcp` license unverified**)* | **Interop** |
+| dbt OSS v2.0 + dbt-mcp | [dbt-oss](./dbt-oss/README.md) | `dbt OSS` **Apache-2.0**; `dbt-mcp` **Apache-2.0** *(verified)* | **Interop** |
 | Supabase MCP | [supabase-mcp](./supabase-mcp/README.md) | **Apache-2.0** *(Cloud SaaS separate)* | **Interop** |
 | Neon | [neon](./neon/README.md) | `neon` **Apache-2.0**; MCP **MIT** *(Databricks acq. May 2025; managed SaaS)* | **Interop** |
 | Atlas Community | [atlas-community](./atlas-community/README.md) | Source/Community **Apache-2.0**; **default prebuilt binaries = Ariga EULA** | **Interop** |
@@ -348,7 +356,7 @@
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | OpenPencil | [openpencil](./openpencil/README.md) | Core/MCP **MIT**; Cloud **Apache-2.0** | **Supersede** |
-| OpenCode Mobile | [opencode-mobile](./opencode-mobile/README.md) | Open-source, **MIT** / permissive ecosystem | **Supersede** |
+| OpenCode Mobile | [opencode-mobile](./opencode-mobile/README.md) | Open-source (verify SPDX) | **Supersede** |
 | Pencil.dev | [pencil-dev](./pencil-dev/README.md) | **Proprietary** (open `.pen` JSON format) | **Supersede** |
 | Builder.io Fusion / Visual Copilot | [builder-io](./builder-io/README.md) | **Proprietary** *(Mitosis compiler **MIT**)* | **Supersede** |
 | Android Studio Gemini | [android-studio-gemini](./android-studio-gemini/README.md) | **Proprietary** | **Supersede** |
@@ -411,6 +419,8 @@
 | bolero / turmoil | [bolero-turmoil](./bolero-turmoil/README.md) | **MIT** | **Foundation** |
 | Tear | [tear](./tear/README.md) | Open-source, **MIT** | **Foundation** |
 | Z3 SMT Solver | [z3-smt-solver](./z3-smt-solver/README.md) | **MIT** | **Foundation** |
+| harper-core | [harper-core](./harper-core/README.md) | **Apache-2.0** | **Foundation** |
+| ASD-STE100 Linters (Vale / ste_checker / HyperSTE) | [asd-ste100-linters](./asd-ste100-linters/README.md) | ASD Copyright / MIT / BlueOak-1.0.0 / Proprietary | **Supersede** |
 | Miri | [miri](./miri/README.md) | **MIT OR Apache-2.0** | **Interop** |
 | Lean 4 (+ Pantograph / LeanDojo-v2) | [lean-4](./lean-4/README.md) | Lean 4 & Pantograph **Apache-2.0**; LeanDojo-v2 **MIT** | **Interop** |
 | Verus | [verus](./verus/README.md) | **MIT** *(Z3 MIT; logos `CC-BY-4.0`)* | **Interop** |

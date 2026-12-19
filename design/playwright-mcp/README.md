@@ -1,44 +1,42 @@
 # Playwright MCP
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Node.js / Chromium MCP
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **Node.js** + Chromium / Playwright MCP server
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Playwright MCP**
+* **Source Entry:** **Playwright MCP** (`microsoft/playwright-mcp`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Accessibility-tree DOM automation without vision token overhead.
+Playwright MCP drives headless or headed browsers via **structured accessibility-tree DOM snapshots** rather than screenshots, letting non-vision or small local models navigate, click, fill forms, and verify web UIs at low token cost.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Node.js / Chromium MCP.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Default external browser verification runner (ephemeral profile, Resource Lease Broker tracked).
+* **Node.js + Chromium memory footprint:** External browser processes compete with builds and local LLMs for RAM/unified memory if left running unmanaged.
+* **Dynamic web injection risk:** Arbitrary page DOM text enters agent context and must carry low `TrustRank`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Accessibility-tree DOM automation without vision token overhead.
+* Fast, deterministic, Apache-2.0 accessibility-tree browser automation requiring zero vision-token overhead for routine web QA.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Default external browser verification runner (ephemeral profile, Resource Lease Broker tracked).
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Default external browser verification runner (`Interop`):** Launched out-of-process behind `ade-mcp-port` with **ephemeral throwaway browser profiles by default** (no access to the user's real cookies or SSO logins).
+* **Resource Lease Broker tracking:** Accounts for Chromium RAM slots and terminates idle verification browsers under memory pressure; tags all page snapshots with low `TrustRank`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Node.js / Chromium MCP) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never bundles Node.js/Chromium into Sharbh's core release archives or reuses personal authenticated browser profiles by default.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

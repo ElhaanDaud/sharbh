@@ -1,8 +1,8 @@
-# Rune (`anomalyco/rune` & `anomalyco/opencode-rune`)
+# Rune UI Framework (`anomalyco/rune`)
 
 * **Category:** Track 3 — Code Editors & Full IDEs (GPU UI framework candidate; evaluated alongside `gpui`, `iced`, and `floem`)
-* **Source Repository:** External GitHub repos `https://github.com/anomalyco/rune` and `https://github.com/anomalyco/opencode-rune` (consumed in local `/Users/sarvex/Knowledge/sharbh/opencode/packages/desktop/Cargo.toml:130-152` pinned at `rev = a1fcfba7c6ba27e0c1a80031b95933a3f01cef46`)
-* **Access & License:** Open-source, **MIT** (`anomalyco/rune` and `anomalyco/opencode-rune`)
+* **Source Repository:** External GitHub repo `https://github.com/anomalyco/rune` (consumed in local `/Users/sarvex/Knowledge/sharbh/opencode/packages/desktop/Cargo.toml:130-152` pinned at `rev = a1fcfba7c6ba27e0c1a80031b95933a3f01cef46`). Note: `design/opencode-rune/` holds this `Foundation` framework dossier; the `Supersede` desktop app shell mirrored as `anomalyco/opencode-rune` lives at [`../opencode-desktop/README.md`](../opencode-desktop/README.md).
+* **Access & License:** Open-source, **MIT** (`anomalyco/rune`)
 * **Language / Stack:** Rust Edition `2024`; native Apple Metal (`objc2-metal`) + `wgpu` (Vulkan, DX12, WebGPU, GLES) + `cpu-boot` 2D CPU fallback; custom 128-byte SDF uber-quad renderer + R8 glyph atlas
 * **Sharbh Verdict:** **Foundation** (ADR-gated UI framework candidate competing with `gpui`, `iced`, and `floem` for Sharbh's GPU desktop client)
 
@@ -13,7 +13,7 @@
 ### Modular Pure-Rust UI Stack
 * **`rune` core:** Declarative state-to-view Rust API with fluent layout/style chaining, `Tracked<T>` reactive cells, `partial-damage` cross-frame diffing (`VK_KHR_incremental_present` on Wayland), `retained-paint` (`PaintKeep` subtree reuse), `layer-effects` offscreen blur/compositing, `uber-shaders`, and `virtual-list` windowing.
 * **Custom sub-crates consumed directly:**
-  * `rune-taffy`: compact retained Flexbox/Grid/Block layout engine.
+  * `rune-taffy`: retained Flexbox/Grid/Block layout engine.
   * `rune-justify`: Knuth–Plass style total-fit paragraph line breaking.
   * `rune-motion`: analytic springs, physics tweens, and presence transitions.
   * `rune-highlights`: build-time-translated syntax highlighters (80+ languages).
@@ -29,7 +29,7 @@
 
 1. **Pre-release churn & git-`rev` pinning:** Not yet published as stable semver crates on `crates.io`; `opencode/packages/desktop` pins 22 companion crates to a single git commit hash, exposing downstream consumers to breaking API changes.
 2. **Long release compile times:** Full fat-LTO builds in `opencode/packages/desktop` report 25–60 minutes and ~10 GB RAM (with specific compiler-flag workarounds for `rustc 1.99.1` AArch64 `-O1`).
-3. **Ecosystem maturity vs `gpui`:** Smaller external contributor base and fewer third-party examples than `gpui` (`zed-industries/gpui`) or `iced`; full code-editor widgets (rope/bidi/multi-cursor/IME edge cases) still require careful benchmarking against `ropey` + `parley`.
+3. **Smaller contributor base and widget set vs `gpui`:** Smaller external contributor base and fewer third-party examples than `gpui` (`zed-industries/gpui`) or `iced`; full code-editor widgets (rope/bidi/multi-cursor/IME edge cases) still require benchmarking against `ropey` + `parley`.
 4. **Companion `opencode-rune` coupling:** While `rune` itself is framework-level MIT Rust, `opencode-rune` carries OpenCode's TypeScript-server client assumptions and desktop no-test policy.
 
 ---
@@ -53,7 +53,7 @@
 
 ## Cross-References
 
-* [OpenCode Desktop / opencode-rune](../opencode-desktop/README.md)
+* [OpenCode Desktop](../opencode-desktop/README.md)
 * [OpenCode Core](../opencode/README.md)
 * [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 3, 17.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)

@@ -1,8 +1,8 @@
 # Opik (Comet)
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Java (Dropwizard), Python (Flask), React, ClickHouse, MySQL, Redis, MinIO
+* **Access & License:** **Apache-2.0** (`comet-ml/opik`, covering backend, frontend UI, evaluation engine, Python SDK, and npm packages; no `ee/` split reported in current public references, though full subdirectory audit of HEAD remains unverified)
+* **Language / Stack:** Java backend (Dropwizard, Jetty/Jersey/Jackson, JDBI, Liquibase, virtual threads, Guava `AsyncEventBus`), Python evaluator service (Flask + Gunicorn), React/TypeScript SPA (TanStack Query/Router, Zustand behind Nginx); data stores: ClickHouse (`ReplacingMergeTree`, async inserts), MySQL, Redis (Streams), MinIO/S3
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Opik** (Comet)
 
@@ -10,30 +10,37 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Apache-2.0 tracing and online/offline LLM evals with OTel.
+Opik provides an end-to-end `Apache-2.0` LLM tracing, prompt management, and online/offline evaluation platform designed for high-throughput server ingestion.
+
+* **Multi-service ingestion pipeline:** The Dropwizard Java backend uses virtual threads and async ClickHouse inserts (`ReplacingMergeTree`) backed by MySQL metadata, Redis Streams queues, and MinIO/S3 object storage.
+* **Separate evaluation runtime:** Runs online and offline LLM-as-a-judge evaluators inside a dedicated Python Flask/Gunicorn microservice.
+* **OpenTelemetry compatibility:** Accepts standard OTLP trace ingestion alongside its native Python/TS SDKs and React SPA frontend.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Java (Dropwizard), Python (Flask), React, ClickHouse, MySQL, Redis, MinIO.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Optional external OTLP sink (multi-service stack excluded locally).
+* **Heaviest local footprint in Domain A:** Running JVM/Dropwizard + Python/Flask + React/Nginx + ClickHouse + MySQL + Redis + MinIO makes Opik unsuitable for embedding or auto-launching inside a local-first single-binary Rust ADE.
+* **Multi-language build complexity:** Operating or troubleshooting the full stack spans Java, Python, TypeScript, and four separate stateful data systems.
+* **No native Rust SDK:** Rust clients must target Opik over OTLP wire export rather than a first-party typed Rust SDK.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Apache-2.0 tracing and online/offline LLM evals with OTel.
+* Full-stack `Apache-2.0` licensing across backend, UI, evaluator, and SDKs avoids the commercial `ee/` splits of Langfuse and the ELv2 server license of Arize Phoenix.
+* ClickHouse `ReplacingMergeTree` async ingestion handles large shared evaluation and trace volumes in self-hosted enterprise clusters.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external OTLP sink (multi-service stack excluded locally).
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process `Interop` only:** Organizations already running self-hosted Opik can point `ade-telemetry`'s optional OTLP exporter at their Opik collector behind `AgentPolicyGate`, `Cedar` policy checks, and the host egress proxy.
+* **Zero-daemon local alternative:** Sharbh covers individual developer tracing, span search, and token/cost accounting locally via `ade-telemetry` JSONL/SQLite plus `duckdb` inside `ade-index-worker`, requiring zero JVM, MySQL, Redis, ClickHouse, or MinIO processes.
+* **Redaction enforced before egress:** Raw prompts and completions remain off by default and scrubbed prior to optional OTLP transmission.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Java (Dropwizard), Python (Flask), React, ClickHouse, MySQL, Redis, MinIO) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never bundles JVM, Flask, ClickHouse, MySQL, Redis, or MinIO runtimes into local Sharbh installations.
+* Never makes remote evaluation servers a dependency for local coding, testing, or `VerificationEnvelope` gates.
+* Keeps solo offline workflows fully functional when no external Opik cluster is reachable.
 
 ---
 

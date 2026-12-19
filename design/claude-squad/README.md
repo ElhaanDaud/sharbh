@@ -10,31 +10,38 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Multi-agent dashboard isolating each CLI agent in a `tmux` session and `git worktree`.
+* **Multi-Agent Worktree Dashboard:** Provides a Go TUI dashboard that supervises parallel runs of external CLI coding agents (Claude Code, Codex, Gemini CLI, and Aider).
+* **Session-Per-Agent & Worktree-Per-Agent Isolation:** Assigns each agent instance its own `tmux` session (for background persistence across TUI detach/close) and its own dedicated `git worktree` and branch so agents do not overwrite each other's files.
+* **Diff Review & Auto-Accept Modes:** Includes quick diff inspection, branch push/pull shortcuts, and an optional auto-accept ("yolo") mode that bypasses interactive agent confirmations.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go TUI wrapping `tmux` + `git`.
-* Licensing & supply-chain posture: Open-source, **AGPL-3.0**.
-* Verdict rationale: Clean-room reverse-engineer multi-agent worktree dashboard natively atop `ade-pty-shim` and `ade-kernel` (zero AGPL-3.0 source or `tmux` dependency).
+* **AGPL-3.0 Copyleft License:** Strict **AGPL-3.0** licensing prohibits incorporating or linking Claude Squad code inside Sharbh's `MIT OR Apache-2.0` core.
+* **External `tmux` & `git` Wrapper Overhead:** Embeds no PTY engine, VT parser, or worktree manager — spawning external `tmux` servers and shelling out to `git` inside a Go TUI runtime.
+* **Zero OS Sandboxing ("Yolo" Risk):** Agents execute with full host-user filesystem, environment, and network permissions. Running auto-accept mode without OS-level isolation (`Landlock`/microVM) or egress allowlists exposes host credentials and unrelated repositories.
+* **Manual Conflict Resolution:** Parallel branches still collide manually at merge time with no automated sequential merge queue, blind holdout verification, or `HolisticCheckpoint` rollback.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Multi-agent dashboard isolating each CLI agent in a `tmux` session and `git worktree`.
+* Validated the core ergonomics of supervising a fleet of parallel CLI coding agents in one dashboard where each agent owns an isolated `git worktree` and persistent session.
+* Surfaces diffs and branch actions inline so operators can approve or discard parallel agent work without juggling dozens of raw terminal tabs.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer multi-agent worktree dashboard natively atop `ade-pty-shim` and `ade-kernel` (zero AGPL-3.0 source or `tmux` dependency).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust fleet dashboard:** Sharbh clean-room implements multi-agent worktree supervision directly atop `ade-kernel` (`<50 MB` idle `ade-daemon`), `ade-pty-shim` (`<15 MB` base RSS, replacing external `tmux`), and `ade-vcs` (APFS `clonefile` / Linux `FICLONE` CoW worktrees + `gix` read path). Zero Go, zero `tmux`, and zero AGPL-3.0 code.
+* **Safe autonomy replacing "yolo" mode:** Instead of an all-or-nothing auto-accept toggle with host permissions, Sharbh separates **Autonomy Mode** (`Manual` -> `Pair/XP` -> `Supervised Wave` -> `Dark Factory`), **Sandbox Tier** (`Tier 1 microVM` | `Tier 2 OS NS/LSM or Seatbelt` | `Tier 3 worktree-only`), and **Egress Tier** (`Airgap-Local` | `LAN/VPN-Mesh` | `Internet-Relay`) compiled to Z3-analyzable `Cedar`. Unsafe combinations (such as `Dark Factory × Tier 3`) are hard-blocked by default.
+* **Automated Refinery merge queue & holdouts:** Completed worktree branches feed a sequential **Refinery** verify-before-merge queue gated by `ade-oracle` blind holdouts (`VerificationEnvelope`) and 5 persistent SQLite circuit breakers — eliminating manual merge thrash and unverified landings.
+* **First-party + BYOA flexibility:** Drives Sharbh's native pure-Rust `ade-agent-worker` by default while still supporting optional BYO-subscription `ACP` CLI escape hatches (Claude Code, Codex, Gemini CLI) strictly as out-of-process `Interop`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **AGPL-3.0**; Go TUI wrapping `tmux` + `git`).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* **AGPL-3.0** copyleft licensing incompatible with Sharbh's `MIT OR Apache-2.0` core.
+* External `tmux` process dependency and Go wrapper indirection.
+* Unsandboxed "yolo" auto-accept execution granting full host-user filesystem and credential access.
+* Clean-room boundary: zero AGPL-3.0 source code, prompts, or verbatim schemas are copied.
 
 ---
 

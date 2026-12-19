@@ -10,31 +10,42 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Semantic command blocks with foldable output and gutter exit-status marks; persistent detach/reattach sessions.
+* **OSC 133 Semantic Shell Integration:** Parses standard semantic prompt markers emitted by shell integration scripts (generated via `contour generate integration shell <bash|zsh|fish|nushell|powershell>`):
+  * `OSC 133;A`: Marks prompt start (creates a vertical line mark / jump target and initializes a new command block).
+  * `OSC 133;B`: Marks end of prompt / start of editable user command input.
+  * `OSC 133;C`: Marks execution start / start of command output.
+  * `OSC 133;D[;<exitcode>]`: Marks command completion with optional numeric exit status (`0` success, non-zero failure).
+* **Command Output Folding:** Collapses completed command blocks down to their prompt lines and expands them on demand, supporting configurable behaviors (`folding.enabled`, `show_markers`, `auto_collapse_on_new_command`, `on_jump_into_fold: expand`).
+* **Gutter Status Marks & Jump Navigation:** Draws visual fold/status indicators in the terminal gutter and binds keyboard actions (`ScrollMarkUp`, `ScrollMarkDown`) and Vi-normal motions (`[m`, `]m`) to hop directly between command boundaries.
+* **Persistent Sessions & Control APIs:** Includes session detach/reattach hooks and automation-friendly configuration/control paths.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: C++ (OpenGL/Qt).
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Implement foldable semantic command blocks and gutter status marks in pure Rust without C++/Qt.
+* **C++ / Qt / OpenGL Stack:** Built around C++, Qt windowing, and OpenGL rendering rather than a memory-safe pure-Rust workspace or modern `wgpu`/Metal/Vulkan graphics abstraction. Embedding Contour as a crate or subsystem introduces heavy C++ build and FFI maintenance friction.
+* **Shell-Script Dependency:** Command blocks depend on sourcing generated shell-integration scripts in Bash/Zsh/Fish/Nushell/PowerShell; unconfigured remote hosts or raw subshells degrade to unmarked lines unless the host emits `OSC 133`.
+* **No Agent Orchestration Core:** Targets interactive single-user terminal fidelity rather than parallel CoW worktrees, multi-agent task DAGs, `Cedar` policy authorization, or sandboxed tool execution.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Semantic command blocks with foldable output and gutter exit-status marks; persistent detach/reattach sessions.
+* Turns standard `OSC 133` (`A`/`B`/`C`/`D`) escape sequences into practical UI affordances: foldable command blocks, gutter exit-status marks, auto-collapse on new commands, and instant Vi/keyboard mark jumps (`[m`/`]m`, `ScrollMarkUp`/`ScrollMarkDown`).
+* Ships ready-to-generate shell integration scripts across five major shells using the permissive Apache-2.0 license.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Implement foldable semantic command blocks and gutter status marks in pure Rust without C++/Qt.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Pure-Rust semantic block engine:** Sharbh implements `OSC 133` (`A`/`B`/`C`/`D`) block tracking, collapsible output regions, `auto_collapse_on_new_command`, gutter exit-code indicators, and `[m`/`]m` jump navigation inside `ade-pty-shim` + `ade-ui` (indexed by a prefix-sum/B-tree height map) with zero C++ or Qt dependencies.
+* **Combined with OSC 7501 & 7577:** Beyond static command exit codes (`OSC 133;D`), Sharbh correlates each block with live `OSC 7501` agent progress/blocked states and token-authenticated `OSC 7577` resume metadata — feeding coalesced 10–15 Hz accessibility updates through `AccessKit`.
+* **Graceful degradation & built-in capture:** When connecting to remote shells without `OSC 133` hooks, Sharbh's pipe/command execution helpers still record exact exit codes and bounded stdout/stderr offsets in `ade-kernel.db` so agent verification traces remain structured.
+* **Unified ADE surface:** Folded command blocks sit directly beside live `git`/`jj` diffs, `ast-grep-core` diagnostics, and `VerificationEnvelope` gates inside one `<50 MB` idle daemon + `<15 MB` PTY shim architecture.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0**; C++ (OpenGL/Qt)).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* C++ / Qt / OpenGL runtime and packaging overhead inside a Rust workspace.
+* Fragile coupling between UI folding state and a single desktop window process (Sharbh stores block markers and offsets authoritatively in `ade-pty-shim` so folds survive UI reconnects).
+* Lack of agent lifecycle telemetry (`OSC 7501`), policy gating, and OS sandboxing.
+* Clean-room boundary: zero Contour C++/Qt code copied; public `OSC 133` semantics and UX patterns are reimplemented cleanly in pure Rust.
 
 ---
 

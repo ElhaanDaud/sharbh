@@ -10,35 +10,41 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Self-hosted standards-based OAuth/OIDC provider.
+OpenAuth (`anomalyco/openauth`, **MIT**) is an open-source, self-hosted, standards-based **OAuth 2.0 / OIDC** authentication provider built with **TypeScript and Hono**.
+
+* **Self-hosted SSO control:** Issues standard OAuth/OIDC tokens against pluggable identity providers and storage backends, letting teams operate single sign-on without mandatory proprietary Auth0/Clerk/Okta SaaS subscriptions.
+* **Standard token surface:** Emits standard OIDC claims that integrate cleanly with Sharbh's optional team/cluster edge components (`ade-cluster-bridge`, `kgateway`/`agentgateway`, `sigstore` OIDC issuer pinning, and `Cedar` principal mappings).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript / Hono.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Optional external self-hosted SSO provider for team/cluster deployments.
+* **Stack & runtime profile:** **TypeScript / Hono** web runtime deployed as an external team/cluster service — never embedded inside Sharbh's pure-Rust desktop binaries or local daemon.
+* **Licensing & supply-chain posture:** Permissive **MIT** license (`anomalyco/openauth`).
+* **Solo-developer irrelevance:** Local single-user laptops authenticate locally through OS user accounts, `SO_PEERCRED`/`LOCAL_PEERCRED` peer creds, and local Ed25519 keys (`iroh`); requiring an external HTTP OIDC server locally adds needless latency, Node/Bun runtime weight, and offline breakage.
+* **Verdict rationale:** Optional external self-hosted SSO provider for team/cluster deployments.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Self-hosted standards-based OAuth/OIDC provider.
+* Gives self-hosting engineering teams a lightweight, **MIT**-licensed OAuth/OIDC issuer built on standard web APIs (Hono/TypeScript) without per-MAU SaaS fees.
+* Interoperates with standard OIDC clients, API gateways, and `sigstore` `(OIDC issuer, subject, repo)` pinning.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external self-hosted SSO provider for team/cluster deployments.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional team/cluster `Interop` only:** Enterprise or team deployments may point `ade-cluster-bridge`, remote collaboration relays, or `kgateway` at a self-hosted OpenAuth instance (or any compliant OIDC provider such as Keycloak/Okta/Dex) mapping verified JWT claims into Sharbh `Principal` records evaluated by `Cedar`.
+* **100% offline solo authentication:** Solo laptops never depend on OpenAuth or any external OIDC issuer; local socket peer creds and cryptographic capability tokens work fully offline in `Airgap-Local` mode.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **MIT**; TypeScript / Hono) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* **No TypeScript/Hono runtime bundled into Sharbh:** Keeps core binaries pure Rust with zero JS server stack.
+* **No mandatory account login to open a local editor or terminal:** Rejects cloud-gated ADE onboarding models; SSO is strictly opt-in for shared team/cluster surfaces.
+* **No long-lived OAuth bearer tokens in child agent env:** Terminates token exchange inside the host egress proxy / `ade-cluster-bridge` boundary rather than leaking refresh tokens into sandboxed workers.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16B)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

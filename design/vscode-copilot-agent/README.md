@@ -1,8 +1,8 @@
 # VS Code Copilot Agent Mode
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Extension **MIT**; VS Code binary & cloud **Proprietary**
-* **Language / Stack:** TypeScript/Electron + MCP
+* **Access & License:** Extension **MIT** (`microsoft/vscode-copilot-chat`); official VS Code binary, Copilot cloud inference, and marketplace **Proprietary**
+* **Language / Stack:** TypeScript/Electron (VS Code host) + `MIT` client extension + MCP `stdio`/HTTP servers (including MIT local GitHub MCP server)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **VS Code Copilot Agent Mode** (`microsoft/vscode-copilot-chat`)
 
@@ -10,31 +10,38 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Unified Ask/Edit/Agent tool loop with lint/build self-correction and MCP discovery.
+Microsoft open-sourced the client extension (`microsoft/vscode-copilot-chat`) under `MIT`, separating agent orchestration logic from the proprietary VS Code distribution and Copilot cloud inference service.
+
+* **Unified Ask / Edit / Agent Loop:** All three interaction modes share one tool-calling state machine with codebase search, file patching, terminal execution, and automatic lint/compiler diagnostic self-correction loops.
+* **Native MCP Discovery:** Discovers and invokes local `stdio` and remote HTTP MCP servers (such as the local GitHub MCP server) directly inside the workspace configuration.
+* **Open Prompt/Loop Reference:** Because the client extension is `MIT`, its prompt layout, retry/error-correction state machine, and MCP client plumbing can be inspected under permissive terms.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript/Electron + MCP.
-* Licensing & supply-chain posture: Extension **MIT**; VS Code binary & cloud **Proprietary**.
-* Verdict rationale: Build native Ask/Edit/Agent loop directly tied to LSP diagnostics, `ast-grep-core`, and Tier 0 verification.
+* **Proprietary host and inference boundary:** Full functionality depends on Microsoft's official VS Code build, proprietary GitHub Copilot cloud endpoints, telemetry, and seat billing.
+* **Electron / TypeScript runtime weight:** Executes inside VS Code's Chromium/Node.js extension host rather than a single native Rust binary.
+* **No host-level egress/policy kernel:** Lacks `Cedar` deny-wins policy checks, OS-level `Landlock`/microVM sandboxing across child terminals, or blind holdout verification (`ade-oracle`).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Unified Ask/Edit/Agent tool loop with lint/build self-correction and MCP discovery.
+* Sharing one tool-calling state machine across Ask, Edit, and Agent modes avoids duplicating context loaders and patch logic.
+* Tight lint/build self-correction loops reduce manual fix-up turns after edits.
+* Permissive `MIT` licensing of `vscode-copilot-chat` makes its client-side loop design transparent and verifiable.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Build native Ask/Edit/Agent loop directly tied to LSP diagnostics, `ast-grep-core`, and Tier 0 verification.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust Ask/Edit/Agent engine:** Sharbh implements a unified tool loop inside `ade-agent-worker` directly tied to `ade-index-worker` LSP diagnostics, `MIT` `ast-grep-core` structural checks, and Tier 0 (`<200 ms`) verification gates—with zero Electron or VS Code extension host overhead.
+* **Local-first & multi-provider inference:** Routes through `ade-llm-worker` (`mistral.rs`, Candle, `mlx-lm`, Ollama, `llama-server`, or BYOK remote endpoints) with deterministic prompt-cache prefix ordering, removing any mandatory Copilot cloud subscription.
+* **Single-hop `AgentPolicyGate` + OS sandbox:** Every MCP call (`rmcp` + `agentgateway`) and terminal invocation runs inside `ade-sandbox` under Z3-checked `Cedar` policies and host credential-injecting egress proxies.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Extension **MIT**; VS Code binary & cloud **Proprietary**; TypeScript/Electron + MCP).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Coupling client agent loops to proprietary VS Code builds, cloud inference billing, or telemetry services.
+* Electron/Node.js memory footprints duplicated per workspace window.
+* Relying on extension-level confirmation dialogs instead of OS confinement and non-rewindable audit ledgers.
 
 ---
 

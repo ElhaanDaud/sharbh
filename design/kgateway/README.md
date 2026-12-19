@@ -10,35 +10,40 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Cluster-boundary LLM/MCP routing, RBAC, and egress control.
+`kgateway` (CNCF Sandbox, `Apache-2.0`, evolved from Solo.io's Gloo Gateway lineage) is a Kubernetes Gateway API control plane and data plane targeting HTTP/gRPC traffic alongside AI-native LLM, MCP, and A2A routing.
+
+* **Embeds `agentgateway` v2.1+:** Because traditional Envoy filters struggled with stateful bidirectional streaming MCP/A2A traffic, `kgateway` v2.1+ embeds the Rust **`agentgateway`** proxy engine directly to handle AI routing, tool federation, RBAC, PII masking, and telemetry emission.
+* **Cluster-boundary egress control:** Centralizes provider credentials, budget limits, rate limiting, and egress allowlists across Kubernetes namespaces using Gateway API CRDs.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Envoy + Gateway API (embeds `agentgateway` v2.1+).
-* Licensing & supply-chain posture: CNCF Sandbox, **Apache-2.0**.
-* Verdict rationale: Optional cluster-boundary proxy (marks `ade.policy_applied=true` to prevent double masking/counting).
+* **Stack & runtime profile:** **Envoy + Kubernetes Gateway API** control plane plus embedded `agentgateway` Rust proxy — strictly an external cluster-boundary deployment, never linked or bundled inside Sharbh.
+* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox).
+* **Double-masking / double-counting risk:** If Sharbh's local `AgentPolicyGate` (`rmcp` + `cedar-policy`) masks payloads, emits token metrics, and checks RBAC **and** `kgateway` repeats the exact same pass without coordination, PII placeholders double-wrap, OTel counts double, and debugging fails.
+* **Verdict rationale:** Optional cluster-boundary proxy (marks `ade.policy_applied=true` to prevent double masking/counting).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Cluster-boundary LLM/MCP routing, RBAC, and egress control.
+* Extends standard Kubernetes Gateway API governance to LLM providers, remote MCP servers, and A2A endpoints using the embedded Rust `agentgateway` data plane.
+* Gives platform teams one centralized cluster-egress boundary for provider failover, spend caps, and compliance logging.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional cluster-boundary proxy (marks `ade.policy_applied=true` to prevent double masking/counting).
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Single-hop contract (`ade.policy_applied=true`):** When `ade-cluster-bridge` or remote workers route through `kgateway`, Sharbh propagates **`ade.policy_applied=true`** headers/attributes so PII masking, rate-limiting, and token accounting execute **once** across the trust boundary rather than double-applying between `rmcp` and `kgateway`/`agentgateway`.
+* **Optional enterprise edge only:** Local laptop workflows route directly through `ade-daemon`'s lightweight host credential-injecting egress proxy; `kgateway` is never required locally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (CNCF Sandbox, **Apache-2.0**; Envoy + Gateway API (embeds `agentgateway` v2.1+)) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* **No Envoy/K8s Gateway API stack on developer laptops:** Keeps solo idle footprint under `<50 MB` RSS.
+* **No uncoordinated stacked proxies:** Eliminates duplicate policy evaluation and double-counted OTel spans via explicit `ade.policy_applied=true` propagation.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16B, Section 18.2, Section 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

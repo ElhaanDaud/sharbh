@@ -1,8 +1,8 @@
-# Big Sleep / XBOW
+# Google Big Sleep / XBOW
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Access & License:** **Proprietary**
-* **Language / Stack:** Cloud offensive swarms
+* **Access & License:** **Proprietary / Closed** (Google Big Sleep fka Project Naptime: closed internal research agent; XBOW: proprietary managed enterprise SaaS)
+* **Language / Stack:** Closed cloud offensive vulnerability-discovery swarms
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Big Sleep / XBOW**
 
@@ -10,29 +10,29 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Closed vulnerability discovery systems.
+* **Google Big Sleep (fka Project Naptime):** Internal Project Zero + DeepMind research agent equipped with debugger and code-browser tools that discovered real-world zero-days (e.g., SQLite, WebKit).
+* **XBOW:** Managed cloud SaaS orchestrating thousands of ephemeral offensive agents to discover non-destructive, verified web/API exploits.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Cloud offensive swarms.
-* Licensing & supply-chain posture: **Proprietary**.
-* Verdict rationale: Closed SaaS systems.
+* **Zero public source or local CLI:** Neither system can be run locally, audited, packaged, or used offline under `Airgap-Local` egress policies.
+* **Cloud-only SaaS dependency (XBOW):** Usage-based managed offensive swarms fall entirely outside a local-first open-source Rust ADE.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Closed vulnerability discovery systems.
+* Public Big Sleep writeups reinforce a concrete engineering lesson: giving vulnerability agents interactive debugger/crash-repro and code-browser tools beats static single-pass prompting.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Closed SaaS systems.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Closed internal/SaaS systems with no runtime integration.
+* Sharbh applies the public insight—equipping agents with structured debugger (`DAP`), symbol-graph (`SCIP`/`LSP`), and sandboxed crash-repro tools—natively inside `MIT OR Apache-2.0` `ade-sf-worker` + `ade-oracle`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**Proprietary**; Cloud offensive swarms).
+* Zero dependency on closed cloud offensive SaaS platforms or unavailable internal research systems.
 
 ---
 

@@ -1,8 +1,8 @@
 # Zhipu GLM-5 Harnesses
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** Weights mostly **MIT** *(verify per release)*; API **Commercial**
-* **Language / Stack:** OpenAI/Anthropic-compatible endpoints + community ACP adapters
+* **Access & License:** Model weights mostly **MIT** *(verify license per release checkpoint)*; hosted API **Commercial**
+* **Language / Stack:** OpenAI/Anthropic-compatible local/remote inference endpoints plus community ACP adapters
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Zhipu GLM-5 Harnesses**
 
@@ -10,35 +10,34 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Long-horizon tool-calling/skill-tuned open weights runnable locally or remotely.
+* Long-horizon tool-calling and skill-tuned open-weight models capable of running locally on capable hardware or remotely through OpenAI- and Anthropic-compatible APIs.
+* Ecosystem CLI harnesses wrap these endpoints with community ACP adapters for editor attachment.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: OpenAI/Anthropic-compatible endpoints + community ACP adapters.
-* Licensing & supply-chain posture: Weights mostly **MIT** *(verify per release)*; API **Commercial**.
-* Verdict rationale: Consumed via OpenAI-compatible local/remote router or optional ACP adapters.
+* **Per-release license verification needed:** While most checkpoints carry MIT weight licenses, commercial API endpoints and bundled harness scripts vary and must be checked per release before inclusion in automated pipelines.
+* **Hardware memory bandwidth requirements:** Full-precision or lightly quantized weights exceed typical 16 GB laptop budgets, requiring aggressive quantization or remote API routing.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Long-horizon tool-calling/skill-tuned open weights runnable locally or remotely.
+* Provides open-weight, tool-calling and skill-tuned models accessible via standard OpenAI/Anthropic-compatible protocols without exclusive vendor API lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Consumed via OpenAI-compatible local/remote router or optional ACP adapters.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional model/adapter `Interop` only:** Consumed through Sharbh's `ade-llm-worker` OpenAI-compatible local/remote router (with explicit VRAM leases managed by the Resource Lease Broker) or optional external ACP adapters behind `AgentPolicyGate`.
+* **License-gated SBOM checks:** Tracks downloaded model-weight licenses explicitly under Section 17.2 non-Cargo SBOM verification while keeping core agent orchestration in pure Rust (`ade-agent-worker`) independent of any single model family.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Weights mostly **MIT** *(verify per release)*; API **Commercial**; OpenAI/Anthropic-compatible endpoints + community ACP adapters) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Coupling agent harnesses, sandbox policies, or tool schemas to one model vendor's hosted API or unverified weight checkpoint.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 17.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

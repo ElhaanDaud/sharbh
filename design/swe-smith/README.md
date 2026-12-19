@@ -1,44 +1,40 @@
-# SWE-smith
+# SWE-smith (`SWE-bench/SWE-smith`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **MIT**
-* **Language / Stack:** Python + Docker
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Python** + Docker repository environments
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **SWE-smith**
+* **Source Entry:** **SWE-smith** (`SWE-bench/SWE-smith`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Synthetic bug-fix evaluation task generator (52k+ tasks).
+SWE-smith is an automated "SWE-gym" pipeline that builds reproducible Docker execution environments across 128+ repositories and synthesizes **52,000+ verifiable bug-mutation / issue task instances** for evaluating, RL-training, or fine-tuning coding agents.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python + Docker.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: External CI evaluation generator.
+* **Offline Docker/disk footprint:** Dataset generation tooling unsuitable for interactive desktop IDE bundling.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Synthetic bug-fix evaluation task generator (52k+ tasks).
+* MIT-licensed large-scale source of verifiable bug-fix regression tasks enabling quantitative eval and LoRA/SFT iteration.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** External CI evaluation generator.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **External CI evaluation & training-gym generator (`Interop`):** Runs offline alongside Harbor/Terminal-Bench to stress-test `ade-agent-worker` and validate custom local LoRA adapters promoted from Sharbh's taint-scrubbed JSONL distillation pipeline (Section 18.1).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**MIT**; Python + Docker) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never bundles Docker build farms or Python dataset scripts inside Sharbh's runtime.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,8 +1,8 @@
-# SWE-agent / mini-swe-agent
+# SWE-agent / `mini-swe-agent`
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** Open-source, **MIT** *(monolithic SWE-agent maintenance mode)*
-* **Language / Stack:** Python, LiteLLM, bash/Docker/`bwrap`
+* **Access & License:** Open-source, **MIT** *(original monolithic `SWE-agent` in maintenance mode; superseded by `mini-swe-agent`)*
+* **Language / Stack:** Python (>=3.10), distributed via PyPI / `uv` (`uvx`); LiteLLM / OpenRouter / custom LLM routing; local execution, Docker, Podman, Singularity/Apptainer, or `bubblewrap` sandboxing
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **SWE-agent / `mini-swe-agent`**
 
@@ -10,36 +10,45 @@
 
 ## Core Concepts & Technical Mechanisms
 
-`mini-swe-agent`: ~100 LOC stateless bash loop with flat linear history (>74% SWE-bench Verified).
+### Radical Minimalism (~100 LOC Core Loop)
+* Original `SWE-agent` introduced custom Agent-Computer Interface (ACI) viewing/editing tools, stateful shell sessions (`SWEEnv` + `SWE-ReX`), and YAML tool bundles.
+* `mini-swe-agent` strips the harness down to roughly 100 lines of Python executing **stateless bash commands** via `subprocess.run`, extracting commands from markdown triple-backtick blocks, and maintaining a **flat linear message history** (>74% on SWE-bench Verified).
+
+### Checkpointing & Eval Friendliness
+* A flat, append-only linear history with independent per-turn commands simplifies trajectory inspection, deterministic checkpointing, replay, and downstream RL/fine-tuning export without complex tool-state serialization.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python, LiteLLM, bash/Docker/`bwrap`.
-* Licensing & supply-chain posture: Open-source, **MIT** *(monolithic SWE-agent maintenance mode)*.
-* Verdict rationale: Ship a minimal linear-history bash worker mode natively in Rust for benchmarking and low-overhead runs.
+* **Stateless shell resets:** Running each command in an isolated `subprocess.run` drops shell working-directory changes (`cd`), exported environment variables, and active virtualenvs between turns.
+* **Fragile markdown code-block parsing:** Extracting shell commands via regex from triple-backtick fences breaks more easily than schema-constrained JSON or grammar-guided tool calling.
+* **Python + LiteLLM supply-chain & runtime footprint:** Depends on Python (>=3.10) and `LiteLLM` (flagged in the landscape matrix for the 2026 supply-chain compromise risk) and lacks native AST/LSP tools, multi-agent worktree DAGs, or `Cedar` policies.
+* **Linear-history context bloat:** Long debugging sessions accumulate verbose stdout/stderr in a flat transcript with no compaction, cache-safe summarization, or semantic repo-map pruning.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: `mini-swe-agent`: ~100 LOC stateless bash loop with flat linear history (>74% SWE-bench Verified).
+* Demonstrates that a minimal, low-overhead linear-history bash loop achieves competitive benchmark accuracy (>74% SWE-bench Verified) without bloated scaffolding.
+* Flat trajectories are straightforward to checkpoint, inspect, audit, and feed into offline evaluation harnesses.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Ship a minimal linear-history bash worker mode natively in Rust for benchmarking and low-overhead runs.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust minimal bash worker mode:** Ships an opt-in low-overhead linear-history mode inside `ade-agent-worker` (~zero Python/Node overhead, `<40 MB` idle worker RSS) for benchmarking, headless CI runs, and local-model loops — zero `LiteLLM` or `uvx` supply-chain exposure.
+* **Grammar-constrained tool emission:** Replaces brittle markdown fence parsing with native JSON/tool-calling or `llguidance` CFG/FSM-constrained output (eliminating malformed command extraction retries) and supports optional persistent PTY turns via `ade-pty-shim`.
+* **Built-in OS isolation and sanitized trajectory export:** Wraps every shell turn inside `ade-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) with host egress proxies, and exports trajectories through Sharbh's tainted-data-scrubbed JSONL distillation pipeline (dropping `holdout_derived`, `secret_detected`, and `pii_detected` entries) rather than raw unredacted transcripts.
+* **Direct escalation to full ADE capabilities:** Operators can switch the same `Task DAG IR` node from minimal bash mode to full LSP/SCIP/`ast-grep-core`/hash-anchored editing and `ade-oracle` blind holdouts when tasks span multiple files.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT** *(monolithic SWE-agent maintenance mode)*; Python, LiteLLM, bash/Docker/`bwrap`).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Python + unpinned `uvx`/`LiteLLM` supply-chain dependency inside core evaluation or headless loops.
+* Brittle markdown triple-backtick regex extraction and uncompacted linear transcripts overflowing small local LLM contexts.
+* Unconfined host subprocess execution lacking `Cedar` authorization, egress tier enforcement, or deterministic rollback.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 17.2, 18.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

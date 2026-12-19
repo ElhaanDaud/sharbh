@@ -1,8 +1,8 @@
 # MoonBit
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
-* **Access & License:** **Apache-2.0** core libs; **Source-Available** compiler
-* **Language / Stack:** Typed WASM/JS/native toolchain
+* **Access & License:** **Apache-2.0** core standard libraries; **Source-Available** compiler (non-OSI license — cannot be linked or embedded into Sharbh's core)
+* **Language / Stack:** Statically-typed multi-target language compiling to compact WebAssembly (WASM/WASI), JS, and native code
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **MoonBit** (`moonbitlang/*`)
 
@@ -10,35 +10,51 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Strict types and WASM output tuned for sandboxed LLM execution.
+MoonBit is designed for fast compilation, small WebAssembly binaries, and strict static checking suited to sandboxed cloud/edge and LLM-generated plugin workloads:
+
+* **Compact WASM/WASI output:** Emits markedly smaller WebAssembly binaries than GC-less full-runtime languages, making cold-start instantiation fast inside `wasmtime` hosts.
+* **Strict static typing & diagnostics:** Clear type errors, exhaustive pattern matching, and deterministic formatting reduce syntax/logic failure rates in LLM-generated code.
+* **Multi-target backend:** Emits WASM, JavaScript, and native outputs from one toolchain.
+
+### Critical License Boundary Hazard
+
+> **Mixed License Trap:** MoonBit's core libraries are **Apache-2.0**, but the **MoonBit compiler itself is Source-Available** (non-OSI).
+>
+> Under Sharbh's `AGENTS.md` Section 1 clean-room rule and Section 17.2 external binary policy:
+> * **Never** link, vendor, or copy MoonBit compiler source code or prebuilt compiler binaries into Sharbh's `MIT OR Apache-2.0` core or release archives.
+> * Invoke the compiler strictly as an **externally user-installed CLI** (`ade doctor`) if enabled.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Typed WASM/JS/native toolchain.
-* Licensing & supply-chain posture: **Apache-2.0** core libs; **Source-Available** compiler.
-* Verdict rationale: External WASI guest compiler; never link source-available compiler code into core.
+* **Non-OSI compiler license:** Blocks redistribution, embedded compilation inside Sharbh's workspace, and permissive forkability.
+* **Smaller ecosystem than Rust:** Fewer audited security, crypto, and systems libraries than `crates.io`.
+* **External build dependency:** Requires separate user-managed installation of `moon` CLI outside Cargo.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Strict types and WASM output tuned for sandboxed LLM execution.
+* Small WASM artifact sizes and strict compiler feedback make MoonBit a practical target language for AI-authored sandboxed WASI extensions and edge functions.
+* Apache-2.0 standard library permits clean consumption of compiled guest artifacts when produced externally.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** External WASI guest compiler; never link source-available compiler code into core.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **External WASI guest compiler (`Interop` only):**
+  * Developers with `moon` installed externally can author Sharbh plugins or workspace projects targeting WASI and execute the compiled `.wasm` modules inside **`ade-wasm-worker` (`wasmtime 48.0.x` LTS)** under `fuel`, linear-memory caps, and `Cedar` capability grants—zero compiler source or binary bundled.
+  * **First-party plugin path stays 100% OSI permissive:** Sharbh recommends **Rust -> `wasm32-wasip2` / `WASI 0.3`** (and `psychoscript` MIT for zero-build JS PTC scripts) as primary plugin toolchains so contributors stay fully inside `MIT OR Apache-2.0` tooling offline.
+  * **Non-Cargo SBOM enforcement:** Any optional MoonBit `.wasm` guest enters CAS storage with content hash + external attribution metadata under Section 17.2.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0** core libs; **Source-Available** compiler; Typed WASM/JS/native toolchain) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never bundles or links a **Source-Available** compiler into Sharbh's `MIT OR Apache-2.0` distribution.
+* Never gates Sharbh's plugin ecosystem, WASI runtime, or offline developer workflows on MoonBit availability.
+* Never executes compiled guest `.wasm` modules without `wasmtime` `fuel`, memory limits, and capability attenuation.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8D, Section 17.2, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

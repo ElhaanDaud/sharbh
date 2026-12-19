@@ -1,8 +1,8 @@
 # Cursor
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** **Proprietary** (Anysphere; acq. Continue & Graphite)
-* **Language / Stack:** Electron VS Code fork + cloud
+* **Access & License:** **Proprietary** (Anysphere; acquired Continue Dev in June 2026 and Graphite)
+* **Language / Stack:** TypeScript, Electron (Chromium + Node.js) fork of `Code - OSS`; proprietary cloud inference, indexing, and background sandbox infrastructure
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Cursor**
 
@@ -10,31 +10,41 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Tiered latency (Tab `<300 ms`, inline `2–5 s`, async Agent); priority context packing (`Priompt`); Merkle-tree SHA-256 incremental indexing.
+Cursor demonstrates how separating AI interactions into latency tiers improves perceived editor responsiveness while reusing VS Code's UX surface.
+
+* **Tiered Latency Architecture:** Splits assistance into three distinct loops: **Tab completion** (`<300 ms`), **inline edits** (`2–5 s`), and asynchronous **Agent / Composer** ReAct loops running multi-file edits and terminal commands.
+* **Speculative Background Intent Prediction:** Pre-computes likely next edits in the background and gates Tab ghost-text display with an RL-trained acceptance filter to cut noisy suggestions.
+* **`Priompt` Priority Context Packing:** Allocates prompt token budgets using declarative priority weights so high-priority slices (active selection, recent edits, diagnostics) survive pruning before older context.
+* **Merkle-Tree SHA-256 Incremental Indexing:** Computes SHA-256 hashes over file leaves and directory nodes to detect exact subtree changes, minimizing incremental re-upload/re-embedding work and enabling team-level index reuse.
+* **Background Agents:** Dispatches asynchronous tasks inside isolated cloud sandboxes that produce diffs/PRs independently of the local editor window.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Electron VS Code fork + cloud.
-* Licensing & supply-chain posture: **Proprietary** (Anysphere; acq. Continue & Graphite).
-* Verdict rationale: Clean-room reverse-engineer tiered-latency Tab/inline/Agent UX, priority context packing, and Merkle SHA-256 indexing natively in pure Rust (zero proprietary code or Electron).
+* **Closed-source Electron stack:** Forking `Code - OSS` + Chromium carries large idle RAM overhead, slow cold start, and continuous upstream rebase burden.
+* **Cloud-coupled core loop:** Tab prediction, Merkle-synced indexing, and Background Agents depend on Anysphere's proprietary cloud servers, conflicting with local-first `Airgap-Local` privacy requirements.
+* **No inspectable policy/verification boundary:** Users cannot audit proprietary prompt templates, server-side retention rules, or run blind holdout verification (`VerificationEnvelope`) locally.
+* **Opaque ecosystem consolidation:** Acquiring Continue Dev (archived June 2026) and Graphite narrows independent OSS alternatives tied to Cursor's stack.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Tiered latency (Tab `<300 ms`, inline `2–5 s`, async Agent); priority context packing (`Priompt`); Merkle-tree SHA-256 incremental indexing.
+* Latency-tiered UX (sub-300 ms next-edit Tab, short inline edits, async multi-file agent) matches developer attention rhythm.
+* Priority-weighted context budgeting (`Priompt`-style packing) keeps prompts dense within fixed context windows.
+* Merkle-tree SHA-256 incremental hashing avoids full-repo re-indexing after small edits.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer tiered-latency Tab/inline/Agent UX, priority context packing, and Merkle SHA-256 indexing natively in pure Rust (zero proprietary code or Electron).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Pure-Rust tiered-latency pipeline:** Sharbh delivers all three tiers natively inside `ade-editor-core` + `ade-llm-worker`—sub-300 ms local FIM/next-edit routing (e.g., `Apache-2.0` Mellum/small local models with VRAM leasing), fast AST-aware inline edits (`ade-editor-core` + `ast-grep-core`), and async worktree agents (`ade-agent-worker`)—with zero Electron/Chromium memory tax (`<50 MB` idle `ade-daemon`).
+* **Local-only Merkle SHA-256 indexer:** `ade-index-worker` implements clean-room SHA-256 Merkle subtree hashing over local worktrees into SQLite (`ade-index.db` FTS5/vec + SCIP + Tree-sitter PageRank repo-map), never transmitting repository chunks to a third-party cloud unless explicitly routed by policy.
+* **Deterministic priority packer + prompt-cache ordering:** Sharbh builds a clean-room token-budget packer placing immutable cacheable prefixes first, pinning LSP diagnostics and `Kibitzer` sidecar memory warnings, and dropping low-priority context deterministically.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Proprietary** (Anysphere; acq. Continue & Graphite); Electron VS Code fork + cloud).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Proprietary Electron forks, closed cloud indexing, and vendor-operated background agent silos.
+* Copying proprietary `Priompt` code, prompts, or closed server schemas—Sharbh clean-room implements algorithmic concepts in `MIT OR Apache-2.0` Rust.
+* Sending repository embeddings or file chunks off-machine under opaque SaaS terms instead of enforcing the 3-tier OS egress lattice (`Airgap-Local` default).
 
 ---
 

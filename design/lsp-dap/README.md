@@ -10,35 +10,44 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Compiler-accurate intelligence (LSP) and debugging (DAP). 400 MB–2 GB RAM per LSP; bind per worktree with LRU eviction.
+LSP (Language Server Protocol) and DAP (Debug Adapter Protocol) are Microsoft-originated open wire protocols standardizing compiler-accurate language intelligence and interactive debugging across editors:
+
+* **LSP (JSON-RPC 2.0, MIT SDKs / CC-BY-4.0 docs):** Exposes diagnostics, completions, hover, go-to-definition, references, rename, code actions, and semantic tokens across virtually every programming language.
+* **DAP (JSON-RPC-like framed protocol, MIT SDKs / CC-BY-3.0–4.0 docs):** Standardizes breakpoints, stepping, stack frames, variable inspection, watch expressions, and launch/attach across debug adapters (`LLDB`, `GDB`, `debugpy`, `dlv`, `js-debug`).
+* **Stateful sync & memory cost:** LSP tracks open buffers via `didOpen`/`didChange` and consumes **400 MB–2 GB RAM per running server instance** (with slow cold starts on large workspaces). Out-of-band agent edits on disk require explicit file-watcher synchronization so editor buffers and server state do not diverge.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: JSON-RPC stdio/pipe.
-* Licensing & supply-chain posture: Open specs (**MIT** / `CC-BY`).
-* Verdict rationale: Primary code-intelligence and debugger protocols managed by `ade-index-worker`.
+* **Stack & runtime profile:** External language/debug adapter child processes speaking JSON-RPC over stdio/pipes, orchestrated by `ade-index-worker`.
+* **Licensing & supply-chain posture:** Specifications and official SDK types are permissive (`MIT` / `CC-BY`). Note `lsp-types` (`0.97.x`, `MIT`) upstream maintenance occasionally lags newer LSP 3.17+ additions; isolate wire structs behind an internal Sharbh trait/fork if newer fields are needed.
+* **Memory multiplication across parallel worktrees:** Spawning one LSP per agent worktree quickly exhausts a 16 GB laptop when 5–10 parallel worktrees are active (`5 × 1 GB = 5 GB`).
+* **Adapter variance:** DAP feature parity varies widely across languages and runtimes.
+* **Verdict rationale:** Primary code-intelligence and debugger protocols managed by `ade-index-worker`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Compiler-accurate intelligence (LSP) and debugging (DAP). 400 MB–2 GB RAM per LSP; bind per worktree with LRU eviction.
+* Broadest compiler-accurate ecosystem coverage for diagnostics, type-aware refactoring, and multi-language debugging without writing custom compiler frontends inside the ADE.
+* Standardizes both human editor tooling and agent verification/diagnostics queries over one open protocol pair.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Primary code-intelligence and debugger protocols managed by `ade-index-worker`.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Worktree-bound LRU eviction inside `ade-index-worker`:** Binds LSP instances per worktree with strict LRU eviction governed by the `ade-daemon` Resource Lease Broker (`Interactive > Foreground > Batch`). Idle worktree servers shut down automatically before hitting laptop memory ceilings.
+* **Zero-RAM SCIP fast path:** Uses SCIP Protobuf graphs for cold cross-file navigation and read-only scans, spawning heavy LSP children only for live editing, unsaved-buffer diagnostics, and verification steps.
+* **Unified buffer/disk sync & typed UTF-16 conversion:** Converts `ropey` (`ByteOffset`/`CharOffset`) cleanly into LSP `Utf16UnitOffset` and notifies active LSPs on disk updates from isolated agent worktrees so diagnostics never drift.
+* **Phased DAP adoption:** Reuses existing stdio/TCP debug adapters behind `ade-index-worker` after core editor/terminal/agent loops settle, exposing structured stack/variable snapshots to both humans and agents under `Cedar` gates.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (JSON-RPC stdio/pipe).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* **No unbounded per-worktree LSP sprawl:** Enforces hard LRU caps and Resource Lease Broker eviction rather than letting idle `rust-analyzer`/`tsserver`/`clangd` processes consume all RAM.
+* **No unisolated LSP crashes taking down the UI:** Child server crashes or OOM kills stay contained inside `ade-index-worker` without dropping editor buffers or live PTY sessions.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16A, Section 17.1, Section 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

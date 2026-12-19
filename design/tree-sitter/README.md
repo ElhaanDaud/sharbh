@@ -10,35 +10,43 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Incremental CST parsing, queries, highlighting, AST chunking.
+Tree-sitter is an incremental, error-tolerant concrete syntax tree (CST) parser written in C with Rust bindings (`0.25.x–0.27.x`).
+
+* **Incremental sub-millisecond re-parses:** Rebuilds only the changed subtree after an edit, keeping syntax highlighting, code folding, bracket matching, and symbol outlines responsive inside sub-16 ms frame budgets even while source files contain syntax errors mid-keystroke.
+* **S-expression query engine:** Runs declarative structural queries over CSTs for highlighting captures, local symbol extraction, structural folding, and AST-aware chunking boundaries (functions, structs, traits, classes) used in hybrid RAG indexing.
+* **Byte-indexed coordinate model:** Operates strictly on UTF-8 byte offsets — distinct from `ropey 1.6.x` `char` offsets and LSP UTF-16 code-unit offsets.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: C core (`build.rs`) + **Rust** bindings.
-* Licensing & supply-chain posture: **MIT** (`0.25–0.27.x`; audit each C grammar license).
-* Verdict rationale: Core syntactic parsing inside `ade-editor-core` and `ade-index-worker`.
+* **Stack & runtime profile:** Compiles a C core via `build.rs` plus Rust bindings. Used inside `ade-editor-core` (in-process per UI client) and `ade-index-worker` (lazy indexing worker).
+* **Licensing & supply-chain posture:** Core `tree-sitter` is **MIT**. However, **every individual `tree-sitter-*` grammar repository carries its own license** and ships generated C parser code — requiring explicit auditing under Section 17.2 non-Cargo SBOM gates before bundling.
+* **Syntactic only:** Provides zero cross-file type resolution, macro expansion, or compiler-accurate semantics; must be paired with LSP (live edits) and SCIP (cross-file symbol graphs).
+* **Build-time & binary weight:** Statically compiling dozens of C grammars inflates build times and binary size unless curated or loaded dynamically (e.g., WASM grammars).
+* **Verdict rationale:** Core syntactic parsing inside `ade-editor-core` and `ade-index-worker`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Incremental CST parsing, queries, highlighting, AST chunking.
+* Error-tolerant incremental parsing handles half-typed code during active editing without crashing or blocking the UI thread.
+* Single parser/query ecosystem serves highlighting, outlines, folding, structural diff hashing (`ast_hash` verification caches), and AST-aware retrieval chunking.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Core syntactic parsing inside `ade-editor-core` and `ade-index-worker`.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Typed offset safety (`ByteOffset` / `CharOffset` / `Utf16UnitOffset`):** Wraps `tree-sitter` byte spans in strongly typed newtypes alongside `ropey` and LSP conversions so multi-byte UTF-8 and emoji characters never trigger silent panics or shifted highlights.
+* **AST-aware retrieval & caching:** Inside `ade-index-worker`, splits code at semantic CST boundaries rather than arbitrary line windows before feeding SQLite FTS5 / `sqlite-vec` hybrid search. Computes `ast_hash` keys for 3-tier verification caches (`Tier 0/1/2`) so whitespace-only edits avoid re-running slow checks.
+* **Grammar license & C-SBOM discipline:** Audits each `tree-sitter-*` C grammar individually in Section 17.2 non-Cargo SBOM checks and favors dynamic/curated grammar loading to keep cold installs compact.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (C core (`build.rs`) + **Rust** bindings).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* **No assumption that all grammars share core's MIT license:** Unaudited or copyleft grammars are excluded from default builds.
+* **No misuse as a substitute for compiler semantics:** Routes cross-file definitions, diagnostics, and type checking to SCIP and LSP rather than fragile syntax-only heuristics (unlike archived `stack-graphs`).
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16A, Section 17.1, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

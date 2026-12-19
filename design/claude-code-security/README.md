@@ -1,44 +1,46 @@
 # Claude Code Security
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Access & License:** **Proprietary** cloud + CLI/plugins
-* **Language / Stack:** Cloud + hooks
+* **Access & License:** **Proprietary** commercial cloud/plugin (local `/claude-security` plugin & GitHub Action wrapper + managed enterprise cloud)
+* **Language / Stack:** Proprietary cloud backend + **Python 3.9+** / Claude Code hooks
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Claude Code Security**
+* **Source Entry:** **Claude Code Security** (`anthropics/claude-code-security-review`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Cross-file semantic vulnerability reasoning.
+Claude Code Security applies frontier-model semantic reasoning across files to uncover dataflow and business-logic vulnerabilities:
+
+* **Multi-stage false-positive filtering:** Screens initial candidate hits through secondary review passes before presenting human-gated patch suggestions.
+* **Threat-model-aware review:** Integrates directly as a Claude Code plugin command and GitHub Action for PR/repository scans.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Cloud + hooks.
-* Licensing & supply-chain posture: **Proprietary** cloud + CLI/plugins.
-* Verdict rationale: Optional user-invoked external hook only.
+* **Closed-source & Anthropic vendor lock-in:** Requires paid Anthropic plans/API keys and transmits source context to Anthropic cloud infrastructure.
+* **Incompatible with offline/air-gapped core:** Unavailable under `Airgap-Local` egress policies.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Cross-file semantic vulnerability reasoning.
+* High-recall semantic reasoning across multi-file business logic paired with explicit false-positive triage and human-gated patches.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional user-invoked external hook only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional user-invoked external `Interop` hook only:** Users with paid Anthropic seats can run the external CLI/plugin explicitly through `MCP`/CLI bridges without Sharbh bundling proprietary binaries or becoming dependent on Anthropic cloud.
+* **Local-first default inside `ade-sf-worker`:** Provides cross-file symbol graph extraction (`ade-index-worker`), `ast-grep-core` Tier 0 rules, fresh-context EGM Goldfish adversarial triage, and `ade-oracle` verification entirely vendor-neutral and offline-capable.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary** cloud + CLI/plugins; Cloud + hooks) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never makes proprietary vendor cloud security scans mandatory for solo local development.
+* Never sends source repositories to external vendor clouds without explicit egress policy approval.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

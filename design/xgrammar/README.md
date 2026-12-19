@@ -1,8 +1,8 @@
 # xgrammar
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** C++ (Py/JS/Swift FFI)
+* **Access & License:** **Apache-2.0** (`mlc-ai/xgrammar`)
+* **Language / Stack:** C++ backend with Python, JavaScript, and Swift bindings *(no official first-party Rust binding; community ports exist)*
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`xgrammar`** (`mlc-ai/xgrammar`)
 
@@ -10,30 +10,36 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Cached pushdown CFG/JSON masking inside vLLM/SGLang.
+`xgrammar` (`mlc-ai/xgrammar`) is a C++ structured/grammar-constrained decoding engine built around a **stack-based pushdown CFG/JSON/GBNF parser** with persistent schema compilation caching and single-token fast-pathing. It serves as the default constrained-decoding backend inside high-throughput serving stacks like **vLLM** and **SGLang**:
+
+* **Cold compile:** ~**20–50 ms** for a new schema.
+* **Cached hit:** Near-zero compilation overhead when the exact same JSON Schema or grammar is reused repeatedly across high-QPS batch serving.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: C++ (Py/JS/Swift FFI).
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Consumed indirectly when targeting vLLM/SGLang servers.
+* **C++ FFI & toolchain overhead:** Embedding `xgrammar` directly inside a Rust worker requires C++ FFI glue (no official first-party Rust crate) and a C++ compiler/linker toolchain.
+* **Slower cold compile on dynamic agent schemas:** Coding agents dynamically compose MCP tool definitions per workspace, turn, and `Cedar` permission grant—hitting `xgrammar`'s ~20–50 ms cold-compilation path more often than static production APIs.
+* **Superseded locally by `llguidance`:** Pure-Rust **MIT** `llguidance` delivers ~50 µs single-core per-token masking with lazy compilation and minimal startup delay—with zero C++ FFI.
+* **Licensing & supply-chain posture:** **Apache-2.0**, clean permissive license when used indirectly inside external servers.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Cached pushdown CFG/JSON masking inside vLLM/SGLang.
+* **Apache-2.0** production-tested constrained decoding inside **vLLM** and **SGLang** with persistent caching for repeated high-QPS schemas.
+* Low per-token runtime masking cost once schemas are compiled and cached.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Consumed indirectly when targeting vLLM/SGLang servers.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Indirect `Interop` only:** Consumed transparently whenever Sharbh routes inference requests to external **vLLM** or **SGLang** servers that already bundle `xgrammar` behind OpenAI-compatible structured-output endpoints.
+* **Pure-Rust `llguidance` locally:** Inside `ade-llm-worker`, Sharbh standardizes on pure-Rust **`llguidance`** (`MIT`) for lower cold TTFT on dynamic per-turn MCP tool schemas and zero extra C++ build dependencies.
+* **Uniform schema adapter:** Sharbh normalizes JSON Schema subset restrictions (`additionalProperties: false`, supported keywords) inside one schema layer so tool definitions behave identically across local `llguidance` and remote `xgrammar`-backed servers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; C++ (Py/JS/Swift FFI)) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Adding an unofficial C++ FFI wrapper inside `ade-llm-worker` solely to duplicate capabilities already covered in pure Rust by `llguidance`.
+* Paying ~20–50 ms cold-compile penalties on every dynamic per-turn agent tool-schema mutation.
 
 ---
 

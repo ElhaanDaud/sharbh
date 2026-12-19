@@ -1,38 +1,36 @@
-# Cosine
+# Cosine (Genie / Lumen / `CosineAI/cli`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
-* **Access & License:** **Proprietary**
-* **Language / Stack:** Closed cloud SWE agent
+* **Access & License:** **Proprietary** commercial software (closed-source CLI `cos`, desktop app, cloud platform, and custom Lumen/Genie models)
+* **Language / Stack:** Closed proprietary CLI / Desktop / Cloud stack
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **Cosine**
+* **Source Entry:** **Cosine** (`CosineAI/cli`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Managed autonomous coding agent.
+Cosine pairs custom fine-tuned software-engineering models (Genie / Lumen) with a closed-source autonomous coding CLI, desktop client, and enterprise/air-gapped deployment offering.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Closed cloud SWE agent.
-* Licensing & supply-chain posture: **Proprietary**.
-* Verdict rationale: Closed runtime.
+* **Fully closed runtime & model weights:** Proprietary CLI, cloud platform, and model licensing prevent inspection, local modification, permissive redistribution, or open-ecosystem interoperability.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Managed autonomous coding agent.
+* Demonstrates vertical alignment between fine-tuned SWE models and repository-scale task harnesses—including demand for air-gapped enterprise deployments.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Closed runtime.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Fully proprietary stack incompatible with Sharbh's `MIT OR Apache-2.0` local-first ADE.
+* Sharbh supports air-gapped operation openly via `Airgap-Local` OS egress policies, local open-weight inference (`ade-llm-worker` / `llama-server` / `mlx-lm`), and sanitized JSONL distillation traces for teams training their own custom LoRA adapters.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**Proprietary**; Closed cloud SWE agent).
+* Zero closed-source coding runtimes, proprietary model lock-in, or commercial air-gap paywalls.
 
 ---
 

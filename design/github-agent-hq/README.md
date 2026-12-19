@@ -1,8 +1,8 @@
-# GitHub Agent HQ / Mission Control
+# GitHub Agent HQ / Copilot Mission Control
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** **Proprietary** SaaS
-* **Language / Stack:** GitHub.com, Actions, VS Code, CLI, Mobile
+* **Access & License:** **Proprietary** SaaS / IDE control plane (bundled in GitHub Copilot Pro/Pro+/Max and GitHub Enterprise tiers, metered by AI Credits and Actions minutes)
+* **Language / Stack:** Proprietary GitHub cloud control plane spanning GitHub.com, VS Code, JetBrains, GitHub CLI, and GitHub Mobile; ephemeral compute on GitHub Actions runners / Codespaces
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **GitHub Agent HQ / Mission Control**
 
@@ -10,35 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Multi-agent aggregator outputting PRs with pause/refine/restart and CodeQL/RBAC gates.
+* **Multi-agent PR aggregator:** Routes issues and tasks across Copilot, Claude Code, OpenAI Codex, and custom repo-configured agents (`AGENTS.md`), running ephemeral branch-isolated cloud jobs that emit standard PRs and check-runs.
+* **Mission Control supervision:** Streams live logs and diffs with mid-run pause, refine, and restart controls alongside enterprise branch protection, CodeQL gating, RBAC, SCIM, and AI credit budgeting.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: GitHub.com, Actions, VS Code, CLI, Mobile.
-* Licensing & supply-chain posture: **Proprietary** SaaS.
-* Verdict rationale: Optional GitHub issue/PR/check-run API sync only.
+* **Platform & billing lock-in:** Hard-coupled to GitHub-hosted repositories, Actions compute, Copilot subscriptions, and metered AI Credits.
+* **Cloud-dependent & PR-centric:** Poor fit for offline local-first work, cross-repo system changes, or rapid local edit/compile/debug cycles; parallel cloud runs burn Actions minutes and credit pools rapidly.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Multi-agent aggregator outputting PRs with pause/refine/restart and CodeQL/RBAC gates.
+* Aggregates heterogeneous agents (`AGENTS.md`, Copilot, Claude Code, Codex) into a single PR/check-run feed with mid-run pause/refine controls and GitHub enterprise CodeQL/RBAC governance.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional GitHub issue/PR/check-run API sync only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional remote sync `Interop` only:** Integrates solely through standard GitHub issue/PR/check-run APIs behind `ade-sandbox` egress allowlists — never as Sharbh's primary orchestrator.
+* **Local-first Task DAG IR & Refinery merge queue:** Provides pause/refine/restart supervision, `AGENTS.md` compliance, CodeQL-equivalent local Tier 0/1 checks (`ast-grep-core`, `Z3`, `ade-sf-worker`), and sequential **Refinery** merges offline on local CoW worktrees with zero Actions-minute or credit lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary** SaaS; GitHub.com, Actions, VS Code, CLI, Mobile) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Mandatory cloud SaaS control plane locking orchestration to one Git host and metered compute pool.
+* Inability to run offline, coordinate cross-repo tasks locally, or use local LLM weights.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 18.1, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

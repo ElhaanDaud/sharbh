@@ -1,8 +1,8 @@
 # Kiro
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** **Proprietary** (AWS)
-* **Language / Stack:** Electron `Code - OSS` fork + cloud
+* **Access & License:** **Proprietary** AWS software (AWS Customer Agreement / AWS IP License; standalone IDE, VS Code extension, `kiro` CLI, Kiro Crew web/mobile)
+* **Language / Stack:** TypeScript/Electron `Code - OSS` fork using Open VSX; Amazon Bedrock backend (Claude / Amazon Nova); local `.kiro/` configuration directory
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Kiro**
 
@@ -10,31 +10,39 @@
 
 ## Core Concepts & Technical Mechanisms
 
-EARS spec DAGs, steering docs, hooks.
+Kiro structures AI coding around explicit file-backed specifications, scoped steering rules, and deterministic lifecycle hooks stored inside the repository.
+
+* **Spec-Driven Development (`.kiro/specs/`):** Generates three linked Markdown files—`requirements.md` (often using **EARS** notation: *When/While/If/Where... the system shall...*), `design.md`, and `tasks.md`—and executes tasks through a **dependency-graph wave scheduler**.
+* **Scoped Steering Files (`.kiro/steering/` + `AGENTS.md`):** Uses YAML frontmatter inclusion modes (`always`, `fileMatch`, `auto`, `manual`) to inject repository conventions selectively instead of dumping every rule into every prompt.
+* **Event-Driven JSON Hooks (`.kiro/hooks/`):** Binds lifecycle events (`PostFileSave`, `PreToolUse`, `PostToolUse`, `Stop`) to shell commands or prompt injections for automated lints, tests, and guardrails.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Electron `Code - OSS` fork + cloud.
-* Licensing & supply-chain posture: **Proprietary** (AWS).
-* Verdict rationale: Clean-room reverse-engineer EARS spec DAGs, steering files, and lifecycle hooks natively inside `.ade/` + Task DAG IR.
+* **Proprietary AWS licensing:** Governed by AWS Customer Agreement / AWS IP License terms rather than an OSI-permissive license.
+* **Bedrock ecosystem alignment:** Primary cloud inference targets Amazon Bedrock (Claude / Nova), limiting turnkey local-first offline workflows.
+* **Electron fork overhead:** Carries `Code - OSS` / Chromium RAM and startup costs.
+* **Hook safety boundary:** Shell commands triggered by JSON lifecycle hooks execute without Sharbh's `Cedar` deny-wins policy engine, OS `Landlock`/microVM sandboxing, or non-rewindable audit ledger.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: EARS spec DAGs, steering docs, hooks.
+* EARS-structured `requirements.md` -> `design.md` -> `tasks.md` files turn vague prompts into inspectable, Git-versioned specifications and DAG execution waves.
+* YAML inclusion modes (`always`, `fileMatch`, `auto`, `manual`) curb context bloat and keep rule loading deterministic.
+* Lifecycle hooks (`PreToolUse`, `PostToolUse`, `PostFileSave`, `Stop`) automate deterministic checks around agent actions.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer EARS spec DAGs, steering files, and lifecycle hooks natively inside `.ade/` + Task DAG IR.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Canonical `.ade/` + one-way `.kiro/specs/` importer:** Sharbh compiles `.kiro/specs/` (alongside `.planning/`, `.specify/`, OpenSpec, BMAD, and `.omx/`) into a single native Task DAG IR executed by `ade-kernel` with CoW worktree waves, single-lease claiming, and transactional `idempotency_key` fencing.
+* **Deterministic steering & lazy `SKILL.md`:** Replaces `.kiro/steering/` with `AGENTS.md`, `.ade/` settings, and lazy `SKILL.md` directories (50–100 token binary-queried stubs) plus `sigstore`-verified immutable CAS FD execution so loaded playbooks cannot suffer mutable-path TOCTOU edits.
+* **Policy-enforced Rust hooks:** Lifecycle hooks run inside `ade-sandbox` (`Landlock`/`seccompiler` or Tier 1 microVM) behind a single `AgentPolicyGate` hop enforcing Z3-analyzable `Cedar` policies and logging outcomes into non-rewindable `ade-audit.db`—with zero Bedrock or Electron dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Proprietary** (AWS); Electron `Code - OSS` fork + cloud).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Proprietary AWS licensing terms and Bedrock-centered cloud coupling.
+* Unsandboxed JSON shell hooks running with ambient developer credentials.
+* Maintaining a competing `Code - OSS` Electron fork and fragmented spec schemas outside one canonical Task DAG IR.
 
 ---
 

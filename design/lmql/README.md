@@ -1,8 +1,8 @@
-# LMQL
+# LMQL (`eth-sri/lmql`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
 * **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** Python/SQL-superset query lang
+* **Language / Stack:** **Python** / SQL-superset query language + token-level logit-masking runtime
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **LMQL** (`eth-sri/lmql`)
 
@@ -10,36 +10,34 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Token-level constraint-guided decoding combining control flow and logit masks.
+LMQL embeds LLM prompting inside a SQL-like query DSL combining control flow with **token-level constraint-guided decoding** (regex, type, length, and stop-token logit masks evaluated during generation).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python/SQL-superset query lang.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Constraint-guided decoding implemented natively via MIT Rust `llguidance` (Section 15) with zero Python.
+* **Python runtime & custom query DSL:** Forces developers out of Rust into a Python DSL runtime that duplicates control flow, templating, and provider transport already owned by `ade-agent-worker` and `ade-llm-worker`.
+* **Limited API compatibility:** Token-level logit masking requires direct sampler access unavailable on many closed remote endpoints.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Token-level constraint-guided decoding combining control flow and logit masks.
+* Early open-source proof that token-level constraint masking guarantees syntactically valid structured outputs without expensive retry loops.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Constraint-guided decoding implemented natively via MIT Rust `llguidance` (Section 15) with zero Python.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust replacement (`Supersede`) via MIT `llguidance`:**
+  * Inside `ade-llm-worker`, Sharbh links **`llguidance` (MIT)** directly for **~50 µs per-step dynamic-schema token masking** over local inference (`mistral.rs` / `llama-server`)—zero Python, zero custom SQL-superset DSL.
+  * For remote cloud endpoints lacking grammar APIs, pairs `baml-bridge` Schema-Aligned Parsing (`ade-agent-worker`, offline-locked with `BAML_BRIDGE_DISABLE_DOWNLOAD=1`) with Rust `serde`/`schemars` contracts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0**; Python/SQL-superset query lang).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never embeds a Python query-language runtime to express prompt constraints achievable directly in Rust + `llguidance`.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8D, Section 15, Section 17.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

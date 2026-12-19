@@ -1,8 +1,8 @@
-# Amp
+# Amp (Amp Frontier Corporation)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** **Proprietary**
-* **Language / Stack:** Node.js / cloud
+* **Access & License:** **Proprietary** commercial license (free Hobby/BYOK tier; paid subscription tiers for hosted resources/team Spaces; spun out of Sourcegraph)
+* **Language / Stack:** Rust binary with **embedded Bun JavaScript runtime** (`@ampcode/cli`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Amp**
 
@@ -10,35 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Read-only Oracle/Librarian subagents.
+* **Specialized read-only subagents (`Oracle` / `Librarian`):** Offloads frontier reasoning/debugging/review (`Oracle`) and external docs/repo research (`Librarian`) into isolated read-only subagents so main-thread context stays compact.
+* **Threads, Orbs & MCP:** Synchronizes persistent threads across devices, executes isolated workloads on local/remote VM runners (**Orbs**), and speaks native **MCP** (including Sourcegraph code-search MCP). First-party ACP flag/package remains unverified beyond ecosystem bridge references.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Node.js / cloud.
-* Licensing & supply-chain posture: **Proprietary**.
-* Verdict rationale: Optional BYO-subscription escape hatch only.
+* **Closed source & cloud-coupled infrastructure:** Proprietary commercial terms block crate reuse; thread synchronization and Orb runners assume Amp-hosted cloud services.
+* **Embedded Bun JS runtime inside Rust binary:** Retains JS runtime overhead and opaque edit/compaction/caching internals.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Read-only Oracle/Librarian subagents.
+* Clean role separation via read-only **Oracle** (deep debugging/review) and **Librarian** (research) subagents prevents noisy lookups from polluting the coding agent's context window.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional BYO-subscription escape hatch only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via external CLI/ACP adapter behind `ade-sandbox` and `AgentPolicyGate` — never bundled into Sharbh's core.
+* **Pure-Rust read-only subagents & `ade-oracle`:** Mirrors read-only research/review separation natively inside `ade-agent-worker` (zero embedded Bun JS), pairing it with `ade-index-worker` SCIP/FTS5 retrieval, `Kibitzer`-style sidecar warnings, and a cryptographically isolated **`ade-oracle`** holdout verifier.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary**; Node.js / cloud) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Proprietary cloud-coupled thread and VM-runner infrastructure.
+* Embedding a Bun JavaScript runtime inside a Rust CLI binary.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 18.1, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

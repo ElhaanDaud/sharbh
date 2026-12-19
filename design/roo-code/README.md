@@ -1,8 +1,8 @@
 # Roo Code
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Open-source, **Apache-2.0** *(archived May 15, 2026)*
-* **Language / Stack:** TypeScript VS Code extension
+* **Access & License:** Open-source, **Apache-2.0** *(official VS Code extension archived May 15, 2026; community forks such as `ZooCode` continue)*
+* **Language / Stack:** TypeScript VS Code extension (forked historically from Cline)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Roo Code** (`RooCodeInc/Roo-Code`)
 
@@ -10,31 +10,39 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Scoped `.roomodes` roles (`Architect`/`Code`/`Ask`/`Debug`); shadow Git repo checkpoints before mutations.
+Roo Code extended Cline's VS Code agent loop with explicit role-scoped editing modes and automatic shadow-Git checkpointing.
+
+* **Multi-Role Modes (`.roomodes`):** Built-in `Architect`, `Code`, `Ask`, and `Debug` modes plus custom user-defined `.roomodes` files assign distinct system prompts, file-regex write restrictions, and allowed tool sets per role.
+* **Shadow Git Repository Checkpoints:** Before file writes or command execution, Roo Code snapshots the workspace into a separate hidden Git repository so users can diff and roll back individual turns without polluting the repo's real commit history.
+* **MCP & Model-Agnostic Routing:** Integrates MCP tool servers and routes requests across cloud providers, OpenRouter-style gateways, and local endpoints.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript VS Code extension.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0** *(archived May 15, 2026)*.
-* Verdict rationale: Replace `.roomodes` with Z3-verifiable `Cedar` role policies and `HolisticCheckpoint` snapshots.
+* **Archived upstream:** Roo Code, Inc. archived/shut down the official VS Code extension on May 15, 2026 while pivoting to cloud tooling (`Roomote`). Depending on an archived extension or fragmented forks risks unpatched bugs.
+* **Shadow-Git I/O overhead:** Full-tree staging inside a shadow Git repository slows down on large monorepos or trees containing sizable binary/build artifacts.
+* **Application-level role checks only:** `.roomodes` file/tool restrictions execute inside TypeScript prompt/extension code rather than OS-enforced filesystem namespaces or formally analyzable authorization policies.
+* **VS Code host lock-in:** Coupled to VS Code extension APIs and Electron restarts.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Scoped `.roomodes` roles (`Architect`/`Code`/`Ask`/`Debug`); shadow Git repo checkpoints before mutations.
+* Role-scoped `.roomodes` cleanly limit what tools and file paths a planning or debugging agent should touch.
+* Pre-mutation shadow-Git snapshots give users turn-level undo without contaminating real Git history.
+* Model-agnostic configuration avoids vendor lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Replace `.roomodes` with Z3-verifiable `Cedar` role policies and `HolisticCheckpoint` snapshots.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Z3-analyzable `Cedar` role policies:** Sharbh compiles role definitions (analogous to `Architect`, `Code`, `Ask`, `Debug`) into `cedar-policy` rules enforced inside the single `AgentPolicyGate` hop in `ade-sandbox`—backed by OS-level `Landlock`/microVM path confinement rather than prompt compliance or JS regex checks.
+* **CoW worktrees + `HolisticCheckpoint`:** Instead of copying large monorepos into shadow Git objects on every turn, Sharbh accelerates isolated agent worktrees with APFS `clonefile` / Linux `FICLONE` CoW cloning (`ade-vcs`) and layers a fast shadow-tree `File/Turn Snapshot` beneath two-phase `HolisticCheckpoint` manifests and `jj op undo`.
+* **First-party Rust runtime with `SKILL.md`:** Replaces `.roomodes` + archived TypeScript extensions with `ade-agent-worker`, `AGENTS.md`, `.ade/`, and CAS-pinned `SKILL.md` playbooks—zero VS Code dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0** *(archived May 15, 2026)*; TypeScript VS Code extension).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Relying on an archived extension codebase or unverified downstream forks.
+* Enforcing role write scopes purely in TypeScript application code instead of kernel-enforced sandboxes and `Cedar` deny-wins policies.
+* Unbounded shadow-Git staging over binary trees without CoW filesystems or ignore/size budgets.
 
 ---
 

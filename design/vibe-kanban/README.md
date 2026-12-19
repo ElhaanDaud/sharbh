@@ -1,8 +1,8 @@
-# Vibe Kanban
+# Vibe Kanban (`BloopAI/vibe-kanban`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
 * **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** Rust (Tokio, Axum, `git2`, SQLite + filesystem logs) + React/TS
+* **Language / Stack:** Rust backend (`Cargo.toml`, Tokio, Axum REST/WebSocket server, `git2`, SQLite with append-only raw agent logs offloaded to filesystem files, `ts-rs` Rust-to-TS typegen) + Node.js (>=20) and React/TypeScript frontend (`pnpm`, distributed via `npx vibe-kanban` or self-hosted)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Vibe Kanban** (`BloopAI/vibe-kanban`)
 
@@ -10,36 +10,48 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Kanban dispatch across 10+ CLI agents in worktrees; offloads append-only agent logs to flat disk files; live diff comments.
+### Kanban Task Dispatch & Per-Task Git Worktrees
+* Organizes coding tasks across *To Do / In Progress / In Review / Done* columns, automatically provisioning an isolated Git worktree and branch for each dispatched card.
+* Wraps 10+ external CLI coding agents (Claude Code, Codex, Gemini CLI, Copilot, Cursor, OpenCode, Aider, Qwen Code) behind Rust executors in `crates/executors`.
+* Generates synchronized TypeScript API contracts from Rust structs via `ts-rs`, driving live transcript inspection, inline diff comments, dev-server previews/emulation, and PR creation.
+
+### Log Offloading for Write-Contention Relief
+* Initially persisted raw streaming agent logs inside SQLite; concurrent multi-agent write contention forced moving append-only logs onto flat filesystem files while retaining relational task metadata in SQLite.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Rust (Tokio, Axum, `git2`, SQLite + filesystem logs) + React/TS.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Unify worktree Kanban, checksummed flat-disk log spilling, and inline diff comments natively without hardcoded executors or React web UI.
+* **Hardcoded executor compilation:** Adding a custom CLI agent historically required modifying Rust source inside `crates/executors` and recompiling rather than plugging in an ACP/MCP adapter dynamically.
+* **SQLite write contention under fan-out:** Unbounded concurrent agent log appends stalled single-writer SQLite transactions until offloaded to unindexed flat files.
+* **Node.js + React browser UI footprint:** Requires Node.js (>=20) and a React frontend (`npx vibe-kanban`), consuming browser renderer RAM and exposing a local HTTP/WebSocket surface rather than an authenticated Unix-socket desktop/TUI shell.
+* **Worktree bootstrap gaps & single-user schema:** Isolated worktrees miss `.env`, `node_modules`, and gitignored configs without manual setup hooks; the data model assumes a single local developer with no RBAC, multi-lease claiming, or cryptographic audit trail.
+* **No `git2` SHA-256 / `reftable` parity:** Using `git2` (`libgit2`) inherits C FFI build coupling and lags `git`/`jj` CLI semantics on Git 3.0 `reftable` and SHA-256 repositories.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Kanban dispatch across 10+ CLI agents in worktrees; offloads append-only agent logs to flat disk files; live diff comments.
+* Apache-2.0 Rust/Tokio/Axum backend validating that a local Kanban control plane can supervise parallel CLI agents in isolated worktrees.
+* Practical operational lesson in separating append-only agent logs onto disk from transactional SQLite task metadata, plus inline diff-comment review UX.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Unify worktree Kanban, checksummed flat-disk log spilling, and inline diff comments natively without hardcoded executors or React web UI.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native Rust UI + single `ade-daemon`:** Replaces the Node.js/React/Axum HTTP stack with in-process `ade-ui` (GPU desktop candidate or `Ratatui` TUI baseline) speaking authenticated Unix-socket RPC (`SO_PEERCRED` / `LOCAL_PEERCRED` + per-launch capability tokens) to `ade-daemon` (`<50 MB` idle RSS).
+* **Open executor plane instead of hardcoded `crates/executors`:** Primary execution runs natively in pure-Rust `ade-agent-worker`; optional third-party CLIs attach dynamically over stdio **ACP** without recompiling the daemon.
+* **Checksums, single-lease claiming, and `ade-vcs`:** Preserves the metadata-vs-log split using checksummed flat-disk log spilling alongside single-writer WAL `ade-kernel.db` (`idempotency_key` + `request_sha256`, `UNIQUE WHERE released_at IS NULL` single-lease claiming, Task DAG IR) and a separate append-only `ade-audit.db`. Replaces `git2` write paths with `git`/`jj` CLI (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path) and `gix 0.80` read paths supporting Git 3.0 (`Repo<Sha1>`/`Repo<Sha256>`) and APFS `clonefile` / Linux `FICLONE` CoW worktrees.
+* **Refinery merge queue & `Cedar` policy:** Adds sequential verify-before-merge gating, `ade-oracle` blind holdouts, OS sandboxing (`Landlock`/`seccomp`/microVM), and host credential-injecting egress proxies.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0**; Rust (Tokio, Axum, `git2`, SQLite + filesystem logs) + React/TS).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Hardcoded Rust executor tables that require forking to integrate new external agents.
+* Unauthenticated localhost HTTP/WebSocket control planes paired with Node.js/React packaging and `npx` supply-chain exposure.
+* `libgit2` C FFI write paths incompatible with `reftable` and Git 3.0 OID formats.
+* Single-writer SQLite stalls caused by mixing raw streaming logs with transactional orchestration state.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 18.1, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,45 +1,55 @@
-# Kodo
+# Kodo (`ikamensh/kodo`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Python CLI orchestrator wrapping external coding agents
+* **Language / Stack:** Python CLI orchestrator wrapping external coding-agent CLIs (Claude Code, Cursor, Codex, Gemini CLI) with Git worktree isolation
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Kodo** (`ikamensh/kodo`)
+* **Source Entry:** **Kodo** (`ikamensh/kodo`) *(distinct from `OpenKodo/openkodo` desktop IDE and proprietary `.NET` `Kodo IDE`)*
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Overnight orchestration splitting goals into sequential/parallel Git-worktree stages with low-cost orchestrator + worker CLIs + independent Architect/Tester agents.
+### Overnight Staged Orchestration
+* Breaks large, multi-cycle engineering goals into sequential and parallel stages executed inside isolated Git worktrees so unattended overnight runs avoid working-directory races, lockfile collisions, and partial overwrites.
+* Pairs a lower-cost orchestrator loop with specialized worker CLI invocations, keeping each turn focused on one bounded stage rather than degrading a single long context window.
+
+### Role Separation: Architect & Tester Verification
+* **Architect role:** Surveys the codebase before implementation and audits worker diffs afterward, rejecting incomplete changes or structural defects (such as leaked process pools or missing resource cleanup) and returning them for rework.
+* **Tester role (`kodo test`):** Executes automated test suites and user-simulation flows after implementation to catch functional regressions that structural code review misses.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python CLI orchestrator wrapping external coding agents.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Implement staged overnight worktree DAGs and independent verifier agents natively inside `ade-kernel` without Python.
+* **Python runtime and CLI-wrapper fragility:** Requires a Python environment and shells out to multiple heterogeneous third-party CLIs whose flags, stdout formats, and exit codes drift across versions.
+* **Same-host privilege & lack of blind holdouts:** Workers and Architect/Tester verifiers share host OS credentials and repository visibility unless externally containerized, letting a coding agent see or inadvertently modify verification tests.
+* **No transactional crash recovery or merge queue:** Lacks persistent WAL lease claiming, idempotent stage retries, structured rollback checkpoints, or a sequential verify-before-merge queue for parallel branches.
+* **Unbounded token spend risk:** Unattended overnight retry loops across Architect/Worker/Tester cycles can exhaust API budgets quickly without hard circuit breakers.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Overnight orchestration splitting goals into sequential/parallel Git-worktree stages with low-cost orchestrator + worker CLIs + independent Architect/Tester agents.
+* Proves the value of splitting overnight autonomous goals into bounded sequential/parallel Git-worktree stages.
+* Separates *building* from *critique* and *behavioral testing* via independent Architect and Tester agents that can reject worker diffs before completion.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Implement staged overnight worktree DAGs and independent verifier agents natively inside `ade-kernel` without Python.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native staged DAG engine inside `ade-kernel`:** Compiles overnight goals directly into Sharbh's **Task DAG IR** backed by single-writer WAL `ade-kernel.db` with transactional `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-lease claiming, and 5 persistent SQLite circuit breakers (token spend, retry caps, doom-loop detection) — eliminating Python and fragile CLI scraping.
+* **Cryptographically separated verifier roles:** Maps Kodo's Architect role to adversarial fresh-context reviewers in `ade-sf-worker` (`ast-grep-core`, `Z3`, `EGM` drift checks) and maps the Tester role to **`ade-oracle`** in an isolated process/mount namespace returning only `VerificationEnvelope` requirement-ID summaries — preventing reward hacking or test tampering.
+* **Deterministic CoW worktrees & Refinery merge queue:** Provisions parallel stages with APFS `clonefile` / Linux `FICLONE` CoW worktrees inside `ade-vcs` and integrates passing branches sequentially through the **Refinery** verify-before-merge queue.
+* **Optional external CLI interop:** Retains BYO-subscription access to Claude Code, Codex, or Gemini CLI strictly via stdio **ACP** escape hatches rather than mandatory subprocess wrappers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT**; Python CLI orchestrator wrapping external coding agents).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Python control plane coupled to brittle stdout parsing of external vendor CLIs.
+* Shared-filesystem verifiers where coding agents can inspect or alter acceptance tests.
+* Unattended overnight loops lacking hard circuit breakers, lease fencing, `HolisticCheckpoint` rollback, or `Cedar` egress controls.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 18.1, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

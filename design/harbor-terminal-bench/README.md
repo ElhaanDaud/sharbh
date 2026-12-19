@@ -1,44 +1,41 @@
-# Harbor / Terminal-Bench
+# Harbor & Terminal-Bench
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **Apache-2.0 / MIT**
-* **Language / Stack:** Python + Docker/sandboxes
+* **Access & License:** Open-source — Harbor **Apache-2.0**; Terminal-Bench **MIT / Apache**
+* **Language / Stack:** **Python** + containerized sandboxes (Docker / Daytona / Modal)
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Harbor / Terminal-Bench**
+* **Source Entry:** **Harbor / Terminal-Bench** (`harbor-framework/harbor`, `harbor-framework/terminal-bench`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Containerized end-to-end coding-agent evaluation suites.
+* **Terminal-Bench:** Standardized multi-step terminal, build, debug, and systems-engineering task suite testing autonomous coding agents end-to-end.
+* **Harbor:** Container-orchestrated evaluation runner executing arbitrary agent harnesses (Claude Code, OpenHands, Codex, `mini-swe-agent`, Sharbh CLI) against benchmark tasks with trace capture and reproducible scoring.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python + Docker/sandboxes.
-* Licensing & supply-chain posture: **Apache-2.0 / MIT**.
-* Verdict rationale: External CI/regression evaluation harness.
+* **Offline CI/eval infrastructure:** Heavy Python + container orchestration built for regression benchmarking rather than interactive desktop ADE runtime.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Containerized end-to-end coding-agent evaluation suites.
+* Provides an objective, reproducible end-to-end systems benchmark preventing subjective "vibe checks" when tuning agent loops or local model routers.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** External CI/regression evaluation harness.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Primary external CI / regression evaluation suite (`Interop`):** Wired into Sharbh's CI (outside release archives, Section 17.2) to benchmark `ade-agent-worker`, `ade-pty-shim`, and local `mistral.rs` / `llama-server` routing changes quantitatively against open baselines.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0 / MIT**; Python + Docker/sandboxes) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never embeds Python/Docker benchmark infrastructure inside Sharbh's desktop/CLI binaries.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

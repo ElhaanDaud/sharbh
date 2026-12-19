@@ -11,7 +11,7 @@
 ## Core Concepts & Technical Mechanisms
 
 ### Hot-Path Isolation & Bounded-Context Services
-* `ARCHITECTURE.md` and `DESIGN.md` separate high-contention worker traffic (~200K online workers) from the heavy system of record (Odoo 19 CE for ~20K onsite staff): workers route through `gateway -> domain services -> async event bus -> ERP`, avoiding ORM row-lock storms and `share=False` portal assignment constraints.
+* `ARCHITECTURE.md` and `DESIGN.md` separate high-contention worker traffic (~200K online workers) from the ERP system of record (Odoo 19 CE for ~20K onsite staff): workers route through `gateway -> domain services -> async event bus -> ERP`, avoiding ORM row-lock storms and `share=False` portal assignment constraints.
 * Nine bounded-context services each own an isolated PostgreSQL DB (`svc_<name>_app` DML-only, `svc_<name>_migrate` DDL-only, `svc_<name>_ro` read-only) linked via logical `*_ref` IDs rather than cross-DB foreign keys (`DATAMODEL.md`).
 * Six NATS JetStream CloudEvents topics (`worker.lifecycle`, `work.units`, `quality.verdicts`, `payments`, `hr.sync`, `tracking`); the ERP emits events via `base_automation` + `queue_job` webhooks to an outbox bridge instead of embedding broker clients.
 
@@ -41,7 +41,7 @@
 1. **Zero code, zero benchmarks:** Every pod count, latency SLO, and failover number (`<30 s`) is an untested hypothesis. All 11 submodules are uninitialized empty directories; service implementation languages are unspecified.
 2. **Removed root license & copyleft exposure:** Deleting `LICENSE` (`afd780e`) leaves the hub repo `All rights reserved.` while stale MIT claims persist in docs. Extending AGPL-3 OCA addons propagates network copyleft.
 3. **Internal spec gaps:** `gateway_db.idempotency_record` documents Redis-first `SETNX` with async Postgres fallback, leaving a crash window between accepting a mutation and persisting the durable key. `quality_db.verdict.published_at` appears in prose but not yet in the Mermaid schema block. Remote org (`EtharaLabs`) mismatches docs (`EtharaOrion`).
-4. **Heavy ERP/microservice footprint:** Odoo 19 CE (no zero-downtime `odoo -u` migrations, fragile Debezium CDC slots), 8+ PostgreSQL DBs, Keycloak, Redis, NATS, Flutter, and a full CNCF stack represent domain-specific enterprise complexity unsuitable for a local-first ADE.
+4. **Multi-service ERP footprint:** Odoo 19 CE (no zero-downtime `odoo -u` migrations, fragile Debezium CDC slots), 8+ PostgreSQL DBs, Keycloak, Redis, NATS, Flutter, and a full CNCF stack represent domain-specific enterprise complexity unsuitable for a local-first ADE.
 5. **11-submodule governance drift:** Splitting specs across 11 repositories already produced uninitialized pointers, org-name drift, and placeholder `CODEOWNERS`.
 
 ---
@@ -49,17 +49,17 @@
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Yantra Effective Today
-* Well-structured enterprise data-model specification demonstrating hot-path isolation from slow system-of-record ORMs, `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-active-lease claiming, canonical completion separated from submission, append-only event/dispute ledgers, configurable multi-stage verification pipelines (`PIPELINE_STAGE`), and OKF `Evidence status` hygiene.
+* Enterprise data-model specification demonstrating hot-path isolation from ORM-backed systems of record, `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-active-lease claiming, canonical completion separated from submission, append-only event/dispute ledgers, configurable multi-stage verification pipelines (`PIPELINE_STAGE`), and OKF `Evidence status` hygiene.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **Working, benchmarked single-host Rust engine first:** Unlike Yantra (zero code, zero benchmarks, 11 uninitialized submodules), Sharbh builds cohesive Cargo workspace crates over local SQLite WAL with transactional `idempotency_key` + `request_sha256` persisted atomically in the *same* DB transaction — closing Yantra's async-Redis crash window.
+* **Working, benchmarked single-host Rust engine first:** Unlike Yantra (zero code, zero benchmarks, 11 uninitialized submodules), Sharbh builds shared Cargo workspace crates over local SQLite WAL with transactional `idempotency_key` + `request_sha256` persisted atomically in the *same* DB transaction — closing Yantra's async-Redis crash window.
 * **Single-writer SQLite + optional CNCF burst instead of 9 microservices + Odoo ERP:** Achieves single-lease claiming, append-only `ade-audit.db` ledgers, consumer UUID deduplication, and multi-stage verification pipelines (`auto_check -> llm_judge -> peer_review -> consensus -> audit`) inside `<50 MB` idle `ade-daemon`, bursting to `Argo Workflows`/`NATS` only when needed.
 * **Permissive `MIT OR Apache-2.0` licensing:** Eliminates Yantra's deleted `LICENSE` ambiguity and AGPL-3 OCA addon propagation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Deleted root `LICENSE` with `All rights reserved.` notice and stale MIT links.
 * Zero implementation code and unmeasured capacity formulas.
-* Odoo 19 CE / Python / Flutter / 9-microservice sprawl with no zero-downtime `odoo -u` migrations.
+* Odoo 19 CE / Python / Flutter / 9-microservice footprint with no zero-downtime `odoo -u` migrations.
 * Async-only idempotency durability, pooled `LISTEN/NOTIFY` assumptions, and 11-submodule governance drift.
 
 ---

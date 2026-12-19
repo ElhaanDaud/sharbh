@@ -53,14 +53,14 @@
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Orca Effective Today
-* First-class Git worktree workspace model accelerated by APFS `clonefile` / Linux `FICLONE` CoW cloning and in-place Git index stat patching.
+* Git-worktree-primary workspace model accelerated by APFS `clonefile` / Linux `FICLONE` CoW cloning and in-place Git index stat patching.
 * Crash-surviving PTY handover (`prepareHandover` + `CMD_FENCED_WRITE` + lockless `link -> probe -> rename` socket ownership), `orca-sidecar` 50 ms coalesced watcher, Run/Task/Dispatch/Gate orchestration with `Settled`/`Ended`/`Destroyed` proof, dual-channel hooks + `OSC 7501`, and binary-queried hybrid `SKILL.md` discovery stubs.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **One pure-Rust daemon & terminal engine:** Collapses Orca's split JS `DaemonServer` (`@xterm/headless`) + Rust `orca-terminal-host` + ~124 MiB `Orca Agents.app` + `node-pty` into a single crash-isolated Rust `ade-pty-shim` (`portable-pty` + `alacritty_terminal` / optional `libghostty-vt`) with `prepareHandover`, `CMD_FENCED_WRITE`, and lockless socket ownership — zero Electron, zero Node, zero 32 npm patches.
 * **Native local Refinery merge queue + Task DAG IR:** Goes beyond Orca's GitHub-only PR metadata with sequential verify-before-merge queues, single-active-lease SQLite claiming, and blind-holdout `ade-oracle` gating.
 * **Fail-closed `Cedar` policy instead of default Full Access:** Enforces capability, path, secret, and egress rules uniformly across all agents, OSes, SSH, and WSL via `cedar-policy` + host credential-injecting egress proxy (zero fail-open hooks, zero plaintext `0600` secret files).
-* **Pure-Rust cross-platform helpers & `iroh` pairing:** Replaces 6-language native sprawl (C/C++ addons/Swift/Python/151 KB PowerShell) with cohesive Rust crates and uses `iroh` QUIC P2P + blind mailboxes instead of private connector clouds.
+* **Pure-Rust cross-platform helpers & `iroh` pairing:** Replaces 6-language native stack (C/C++ addons/Swift/Python/151 KB PowerShell) with shared Rust crates and uses `iroh` QUIC P2P + blind mailboxes instead of private connector clouds.
 * **Zero naming collision & zero default telemetry:** Ships as `sharbh` with local-only `AdeSpanEvent` / OTLP telemetry (off-by-default egress).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

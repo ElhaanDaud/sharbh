@@ -1,8 +1,8 @@
-# Agent Skills (AAIF)
+# Agent Skills (`SKILL.md`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
-* **Access & License:** Open standard, **Apache-2.0 / Open Spec**
-* **Language / Stack:** Portable dir (`SKILL.md` + `scripts/`, `references/`, `assets/`)
+* **Access & License:** Open standard, **Apache-2.0 / Open Spec** (Agentic AI Foundation / AAIF portable format)
+* **Language / Stack:** Portable directory bundle (`SKILL.md` with YAML frontmatter + optional `scripts/`, `references/`, `assets/`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Agent Skills (`SKILL.md`)** (AAIF)
 
@@ -10,35 +10,49 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Three-tier progressive disclosure (~50–100 token startup stub -> body -> lazy scripts/refs).
+`SKILL.md` standardizes reusable procedural agent workflows as self-contained directories rather than monolithic system prompts. Its primary engineering mechanism is **three-tier progressive disclosure**:
+
+| Tier | Loaded When | Token Budget | Contents |
+| :--- | :--- | :--- | :--- |
+| **Tier 1: Discovery Stub** | Session startup | ~50–100 tokens per skill | YAML frontmatter (`name`, `description`, trigger criteria) indexed for matching. |
+| **Tier 2: Instructions Body** | Skill triggered by task or user | On-demand (hundreds–few thousand tokens) | Full procedural Markdown instructions, checklists, and tool expectations. |
+| **Tier 3: Lazy Resources** | Explicitly referenced during execution | Zero until opened | Companion `scripts/`, `references/`, schemas, and static `assets/`. |
+
+This keeps idle prompt bloat bounded even when dozens of specialized skills are installed across a repository or organization.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Portable dir (`SKILL.md` + `scripts/`, `references/`, `assets/`).
-* Licensing & supply-chain posture: Open standard, **Apache-2.0 / Open Spec**.
-* Verdict rationale: Default procedural playbook format inside `ade-agent-worker` with CAS-pinned scripts and Sigstore verification.
+* **TOCTOU & supply-chain execution risk:** Skills bundle executable `scripts/` alongside Markdown instructions. Loading skills from mutable directories or running unpinned `npx`/`uvx` commands inside scripts exposes developer hosts to post-review tampering and prompt-injection escalation.
+* **Advisory prose only:** Markdown rules cannot mechanically enforce sandboxing, TDD red-green ordering, or worktree boundaries on their own; an agent can ignore or hallucinate compliance under context pressure.
+* **No native trust-rank tracking:** Standard `SKILL.md` specs do not distinguish verified repo-pinned skills from untrusted community downloads pasted into a workspace.
+* **Frontmatter collision/overshadowing:** Poorly written descriptions cause false-positive activation or conflicting instructions when multiple skills overlap.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Three-tier progressive disclosure (~50–100 token startup stub -> body -> lazy scripts/refs).
+* Minimal, portable, human-auditable directory convention supported across modern coding agents.
+* Three-tier progressive disclosure prevents prompt-window exhaustion and matches small local LLM context budgets.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Default procedural playbook format inside `ade-agent-worker` with CAS-pinned scripts and Sigstore verification.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Default procedural playbook format (`Foundation`) inside `ade-agent-worker`:**
+  * Loads YAML discovery stubs once at session boot into a bounded index; fetches `SKILL.md` body and `references/` lazily.
+  * **CAS-pinned immutable execution (no TOCTOU):** On install/trust, Sharbh hashes the full skill directory into content-addressed storage (CAS), verifies optional **Sigstore** bundles pinning `(OIDC issuer, subject, repo)`, and opens verified scripts via pinned file descriptors rather than re-reading mutable filesystem paths.
+  * **Capability-attenuated script execution:** `scripts/` never inherit host credentials or `ade-daemon` sockets; they run inside `ade-sandbox` under `Cedar` `AgentPolicyGate` rules and explicit `TrustRank × ActionRisk` bounds (Mycelium clean-room design).
+  * **Deterministic hook binding:** Skills can declare typed preconditions/postconditions compiled into Sharbh's Rust Task DAG IR so critical checks run mechanically rather than relying on LLM obedience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (Portable dir (`SKILL.md` + `scripts/`, `references/`, `assets/`)).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never executes `scripts/` from unverified, mutable paths or unpinned `npx`/`uvx` launchers.
+* Never grants third-party skills ambient network egress or permission to bypass `ade-oracle` holdout isolation.
+* Never injects full bodies of unused skills into every turn's prompt context.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

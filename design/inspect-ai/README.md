@@ -1,8 +1,8 @@
 # Inspect AI (UK AISI)
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
-* **Access & License:** **MIT**
-* **Language / Stack:** Python 3.11+ (`uv`), CLI (`inspect eval`/`view`)
+* **Access & License:** **MIT** (`UKGovernmentBEIS/inspect_ai`)
+* **Language / Stack:** Python 3.11+ (commonly managed with `uv`), CLI (`inspect eval`, `inspect view`), VS Code extension, companion benchmark suite (`Inspect Evals`, 200+ tasks including SWE-bench/GPQA)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Inspect AI** (UK AISI)
 
@@ -10,30 +10,37 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Multi-turn sandboxed agent eval harness with MCP tools and 200+ tasks.
+Inspect AI is an `MIT`-licensed declarative evaluation harness developed by the UK AI Security Institute for testing models and multi-turn agents against reproducible benchmark suites.
+
+* **Multi-turn agent evaluation:** Supports multi-turn tool-calling dialogues, sandboxed code execution environments, MCP tool invocation, and model-graded or deterministic scorers.
+* **Standardized benchmark catalog:** Pairs with `Inspect Evals` (200+ tasks including SWE-bench and GPQA), allowing teams to run external reference benchmarks without rewriting task harnesses.
+* **Local transcript inspection:** Ships `inspect view` for inspecting recorded agent trajectories locally and supports zero-egress execution when aimed at local OpenAI-compatible inference endpoints.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python 3.11+ (`uv`), CLI (`inspect eval`/`view`).
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Optional external Python CI eval runner targeting local zero-egress endpoints.
+* **Python-only out-of-process runtime:** Requires Python 3.11+, package resolution (commonly `uv`), and optional container/sandbox backends on macOS/Linux.
+* **Not an ADE control plane:** Designed for batch benchmark runs and CI scoring rather than interactive terminal multiplexing, `<50 MB` resident daemon management, or live worktree orchestration.
+* **Supply-chain discipline required:** Running unpinned `uvx` or floating PyPI dependencies conflicts with Sharbh's pinned artifact and SBOM policy.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Multi-turn sandboxed agent eval harness with MCP tools and 200+ tasks.
+* Broad library of community-maintained agent and coding benchmarks (`Inspect Evals`, 200+ tasks) with reproducible scoring semantics and MCP support.
+* Permissive `MIT` license and offline capability against local model servers make it viable for sovereign CI evaluation runs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external Python CI eval runner targeting local zero-egress endpoints.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process `Interop` only:** Sharbh invokes pinned `inspect eval` jobs strictly as an optional external CI/benchmark runner pointed at local zero-egress endpoints or Sharbh-managed target sandboxes — never embedded inside `ade-daemon`.
+* **Native verification inside the ADE loop:** Everyday task verification, blind holdout grading, and retry convergence run natively inside Rust `ade-oracle` using `#[serde(deny_unknown_fields)]` `AuthorView` vs `AuditorView` structs, `EvidenceTier` subordination, and `VerificationEnvelope` requirement-ID summaries — without spawning a Python interpreter per edit.
+* **Isolated execution:** When invoked, Inspect AI runs behind explicit CLI boundaries, `Cedar` authorization, and sandboxed mounts so benchmark tasks cannot access host credentials or mutable workspace state.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**MIT**; Python 3.11+ (`uv`), CLI (`inspect eval`/`view`)) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never embeds a Python 3.11+ runtime or `uv` dependency inside Sharbh's core binary or default local install.
+* Never allows unpinned `uvx` package execution; any optional Inspect AI invocation uses pinned versions outside the core Cargo graph.
+* Never exposes raw holdout traces directly to the authoring agent loop where reward hacking can occur.
 
 ---
 

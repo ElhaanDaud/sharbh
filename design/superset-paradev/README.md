@@ -1,45 +1,54 @@
-# Superset / Paradev
+# Superset / Paradev (`ParadevAI/Paradev`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** Open-source, **MIT** *(relicensed Nov 2026)*
-* **Language / Stack:** TypeScript, Bun, Electron, tRPC, Postgres/Neon + Redis
+* **Access & License:** Open-source, **MIT** *(formerly `superset-sh/superset` under ELv2; renamed to Paradev in October 2026 and relicensed to MIT on November 4, 2026)*
+* **Language / Stack:** TypeScript monorepo (Bun, Turborepo), Electron desktop shell (macOS primary; experimental Linux AppImage; planned Windows), React + Vite, tRPC, Drizzle ORM + Neon / PostgreSQL (local dev uses Docker Postgres + Redis), TypeScript SDK (`@superset_sh/sdk`), CLI, and MCP server
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Superset / Paradev** (`ParadevAI/Paradev`)
+* **Source Entry:** **Superset / Paradev** (`ParadevAI/Paradev`, formerly `superset-sh/superset`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Parallel CLI agent worktrees; decoupled terminal daemon over Unix sockets surviving UI crashes; diff review and port forwarding.
+### Crash-Resilient Decoupled Terminal Daemon
+* Orchestrates parallel CLI coding agents (Claude Code, Codex, OpenCode, Cursor Agent, Aider) in isolated Git worktrees while hosting live PTY processes inside a **decoupled terminal daemon over Unix domain sockets**.
+* Decoupling PTY ownership from the Electron renderer ensures active long-running agent sessions survive desktop UI crashes, reloads, and upgrades.
+
+### Worktree Port Forwarding & Review Surface
+* Provides a unified diff/review viewer per worktree, built-in local port forwarding so multiple parallel worktree dev servers do not collide on fixed ports, MCP integration, and one-click handoff to external IDEs.
+* Ships an SDK (`@superset_sh/sdk`), CLI, and MCP server for external scripting.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript, Bun, Electron, tRPC, Postgres/Neon + Redis.
-* Licensing & supply-chain posture: Open-source, **MIT** *(relicensed Nov 2026)*.
-* Verdict rationale: Build crash-isolated `ade-pty-shim` and worktree port forwarding natively in Rust/SQLite without Electron, Bun, Postgres, or Redis.
+* **Heavy runtime and service dependency stack:** Combines Electron, Bun, React, tRPC, and Drizzle ORM targeting **PostgreSQL/Neon + Redis** (via Docker locally), creating substantial idle RAM consumption and offline/local-first friction compared to embedded SQLite.
+* **IPC congestion and native-addon fragility:** High-frequency terminal output streams saturate Electron/tRPC JSON serialization boundaries; Bun exhibits compatibility edge cases with native C++ addons (`node-pty`, SQLite bindings) during cross-platform packaging.
+* **Cross-platform gap:** macOS is primary while Linux relies on experimental AppImages and Windows remains planned.
+* **No local sequential merge queue or OS sandbox lattice:** Lacks a first-party Refinery verify-before-merge queue, `Cedar` authorization policy, or kernel-level `Landlock`/microVM isolation around spawned worktree agents.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Parallel CLI agent worktrees; decoupled terminal daemon over Unix sockets surviving UI crashes; diff review and port forwarding.
+* Newly permissive MIT license (Nov 2026) validates the decoupled Unix-socket PTY daemon pattern so UI restarts never kill live agent terminals.
+* Solves a real multi-worktree developer friction point with built-in port forwarding and unified per-worktree diff inspection.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Build crash-isolated `ade-pty-shim` and worktree port forwarding natively in Rust/SQLite without Electron, Bun, Postgres, or Redis.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Single pure-Rust `ade-pty-shim` daemon:** Replaces the Electron + Bun + `node-pty` + tRPC stack with a standalone pure-Rust `ade-pty-shim` (`<15 MB` base RSS, `<50 ms` start, `portable-pty` + `alacritty_terminal`, `prepareHandover` causal-freeze handovers, N-1 `proto_minor` skew tolerance) communicating over compact framed Unix-socket RPC with `SO_PEERCRED`/`LOCAL_PEERCRED` and capability-token auth.
+* **Embedded SQLite WAL instead of Postgres/Neon + Redis:** Eliminates Docker Postgres and Redis dependencies entirely — all Task DAG IR state, single-lease claiming, worktree port-allocation leases, and `EventBus` messages live locally in `ade-kernel.db` with zero network or container prerequisites offline.
+* **Native macOS/Linux parity + host egress proxy:** Delivers uniform Linux and macOS support (plus `Ratatui` TUI over SSH), per-worktree port allocation integrated with the Resource Lease Broker, and `ade-sandbox` (`Landlock`/`seccomp`/microVM) confinement.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT** *(relicensed Nov 2026)*; TypeScript, Bun, Electron, tRPC, Postgres/Neon + Redis).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Electron + Bun + tRPC serialization overhead and native-addon ABI rebuild issues.
+* Requiring Docker PostgreSQL/Neon and Redis for a local-first single-developer workspace.
+* macOS-centric desktop packaging with experimental Linux parity and zero fail-closed `Cedar` policy or blind holdout gating.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 18.1, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

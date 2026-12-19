@@ -1,44 +1,40 @@
-# Temporal
+# Temporal (`temporalio/temporal`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Access & License:** **MIT** (`sdk-core` Rust)
-* **Language / Stack:** Go server + Rust SDK
+* **Access & License:** Open-source, **MIT** (server and SDKs including Rust `sdk-core`)
+* **Language / Stack:** **Go** cluster server + Rust `sdk-core` (`temporalio/sdk-core`) + polyglot SDKs
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Temporal**
+* **Source Entry:** **Temporal** (`temporalio/temporal`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Distributed deterministic replay for long-running enterprise workflows.
+Temporal provides distributed durable execution with deterministic workflow replay, timers, retries, signals, and crash recovery suited for long-running enterprise agent fleets.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go server + Rust SDK.
-* Licensing & supply-chain posture: **MIT** (`sdk-core` Rust).
-* Verdict rationale: Optional external team backend only; local mode uses SQLite checkpoints.
+* **Heavy server footprint:** Requires deploying external Temporal server services plus PostgreSQL/Cassandra/MySQL—violating Sharbh's zero-daemon local-first laptop target.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Distributed deterministic replay for long-running enterprise workflows.
+* Mature MIT-licensed distributed replay engine with an official Rust `sdk-core` for team-scale headless workflows.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external team backend only; local mode uses SQLite checkpoints.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional external team backend only (`Interop`):** Local solo workflows run purely on transactional SQLite checkpoints in `ade-kernel.db` with zero external services. Teams bursting headless multi-day agent jobs onto clusters can plug Temporal in behind Sharbh's `WorkflowRunner` trait inside `ade-cluster-bridge` (`cargo tree` isolated from `ade-daemon`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**MIT** (`sdk-core` Rust); Go server + Rust SDK) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never forces Temporal server or Postgres/Cassandra deployment for single-developer local execution.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8B, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -13,7 +13,7 @@
 ### Workspace Topology & Dependency Direction
 * `AGENTS.md` enforces downward package layering across the 31 `packages/` directories: `Schema -> Core & Protocol -> Server`; `Client` depends on `Schema` and `Protocol` only; `sdk` composes `Client`, `Core`, and `Server`.
 * Four independent Rust workspaces coexist with the Bun/Turbo monorepo:
-  * `packages/ai-rs/` (`opencode-ai`, MSRV `1.88`, `#![deny(unsafe_code)]`, `reqwest` + `rustls` + `tokio`): Rust mirror of `@opencode/ai` covering 42 provider definitions, bundled `models.dev` JSON catalogs, and cassette replay fixtures tested with `tear-pbt` property tests.
+  * `packages/ai-rs/` (`opencode-ai`, MSRV `1.88`, `#![deny(unsafe_code)]`, `reqwest` + `rustls` + `tokio`): Rust mirror of `@opencode/ai` covering 38 provider definitions (`all-providers` in `Cargo.toml`), bundled `models.dev` JSON catalogs, and cassette replay fixtures tested with `tear-pbt` property tests.
   * `packages/process-daemon/` (`opencode-pty` `0.6.1`, MSRV `1.90`): standalone persistent PTY daemon combining `portable-pty` and `ghostty-vt`.
   * `packages/cli-rs/` (`opencode-native`, 17 crates): Rust CLI/TUI client using `opentui = "=0.9.18"` talking HTTP/SSE/WS to the TypeScript server (delegates `serve`, `uninstall`, and `plugin` to the TS binary; not yet shipped).
   * `packages/desktop/` (76 Cargo workspace members on `anomalyco/rune` + `wasm32`/WebGPU `apps/web`): 3-lane shell combining 22 hot-reloadable Psychoscript JS plugins (`plugins/`), 39 decoupled `features/*` crates (`#![forbid(unsafe_code)]` except four allowlisted crates), and 33 `crates/*` utilities including `opencode-kernel` (`StateSlots`, `OverlayDispatcher`, Kahn-sorted `Ingest -> Derive -> React -> Persist` lifecycle), `tar-zst`, `update-delta` (`ocpatch-v1`), `leveldb-ro`, `browser-extensions`, and headless `opencode-search`.
@@ -47,7 +47,7 @@
 
 1. **No LSP runtime in v2.6.4:** Only config schema (`packages/schema/src/config/lsp.ts`), normalization, and ephemeral events exist; `packages/core/src/file-mutation.ts:191`, `packages/core/src/tool/plugin/edit.ts:274`, and `packages/core/src/tool/plugin/write.ts:31` contain explicit `TODO` markers awaiting an LSP runtime.
 2. **Zero automated tests in `packages/desktop`:** `packages/desktop/AGENTS.md` and `arch-check.sh` Rule 7 prohibit `#[test]`, `#[cfg(test)]`, mocks, and fuzzers in the desktop workspace, relying on manual checks, fixtures, and structural lints.
-3. **Heavy Rust desktop build & framework pin:** `packages/desktop/Cargo.toml` pins `anomalyco/rune` and 22 companion crates to a single commit (`a1fcfba7c6ba27e0c1a80031b95933a3f01cef46`), patches `libmimalloc-sys`, and documents 25–60 minute / ~10 GB RAM fat-LTO release builds.
+3. **Long Rust desktop build & framework pin:** `packages/desktop/Cargo.toml` pins `anomalyco/rune` and 22 companion crates to a single commit (`a1fcfba7c6ba27e0c1a80031b95933a3f01cef46`), patches `libmimalloc-sys`, and documents 25–60 minute / ~10 GB RAM fat-LTO release builds.
 4. **Split multi-language maintenance:** Keeping core/server/CLI in TS/Bun (`Effect 4`, 15 patched npm packages, divergent `bun check` vs `tsc`) alongside four Rust workspaces creates dual-lockfile synchronization overhead (`cli-rs` still delegates `serve` to the TS binary).
 5. **Single-process execution without fencing:** `SessionExecution` has no distributed fencing; crash recovery resumes from history but cannot guarantee at-most-once provider calls or external tool side effects.
 6. **Frame-count backpressure only:** `EventFeed`'s 4,096-frame cap does not bound byte memory when frame sizes vary or kernel HTTP buffers back up.
@@ -60,14 +60,14 @@
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenCode Effective Today
-* Clean event-sourced SQLite architecture separating prompt admission (`session_inbox` with `steer` and `queue` modes) from step execution, reloading projected history on every model turn.
+* Event-sourced SQLite architecture separating prompt admission (`session_inbox` with `steer` and `queue` modes) from step execution, reloading projected history on every model turn.
 * Single-encode SSE fan-out (`553.9 ms -> 12.4 ms` at 50 clients), shadow-Git two-phase revert (`stage` / `clear` / `commit`), content-addressed `instruction_blob` SHA-256 deltas, and a 3-value tool contract (`output` / `content` / `metadata`).
-* Permissive MIT Rust sub-workspaces: `opencode-ai` (`packages/ai-rs`, MSRV `1.88`, `#![deny(unsafe_code)]`, 42 providers, `rustls`) and `opencode-pty` (`packages/process-daemon`, `0.6.1`).
+* Permissive MIT Rust sub-workspaces: `opencode-ai` (`packages/ai-rs`, MSRV `1.88`, `#![deny(unsafe_code)]`, 38 providers, `rustls`) and `opencode-pty` (`packages/process-daemon`, `0.6.1`).
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **One pure-Rust binary stack instead of TS/Bun + 4 Rust workspaces:** Sharbh replaces the Bun/`Effect 4`/Drizzle server directly with `ade-daemon` (`<50 MB` idle RSS) and disposable Rust workers — no dual lockfiles, no 15 patched npm packages, no `cli-rs` delegating `serve` to a TypeScript binary.
 * **Byte-bounded event backpressure & distributed-ready fencing:** Sharbh preserves single-encode `Arc<str>`/`Bytes` fan-out while adding byte budgets alongside frame counts and `LocalIpcTransport` / `ClusterEventBus` idempotency keys.
-* **First-class native LSP, DAP, and Git 3.0 from day one:** Unlike OpenCode v2.6.4 (schema-only LSP stubs), Sharbh binds real per-worktree LSP/DAP sessions, hash-anchored edits, `SCIP`, and Git 3.0 SHA-256/`reftable` support directly inside the Rust control plane.
+* **Native LSP, DAP, and Git 3.0 in core:** Unlike OpenCode v2.6.4 (schema-only LSP stubs), Sharbh binds real per-worktree LSP/DAP sessions, hash-anchored edits, `SCIP`, and Git 3.0 SHA-256/`reftable` support directly inside the Rust control plane.
 * **Hard OS sandboxing & blind holdouts:** Replaces prompt-level policy with Z3-verifiable `Cedar` policies, Linux Landlock/namespace or microVM isolation, host credential-injecting egress proxy, and isolated `ade-oracle` holdouts.
 * **`Foundation` candidate reuse & optional `Interop`:** Evaluates MIT `opencode-ai` (`packages/ai-rs`) against `genai` and `Goose` `oi-kit` inside a single `LlmTransport` ADR, and keeps optional `opencode acp` stdio interop only for users migrating existing configs.
 
@@ -82,7 +82,7 @@
 ## Cross-References
 
 * [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 8B, 17.1)
-* [OpenCode Desktop / opencode-rune](../opencode-desktop/README.md)
+* [OpenCode Desktop](../opencode-desktop/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
 * [OmO / Oh My OpenAgent](../omo/README.md)

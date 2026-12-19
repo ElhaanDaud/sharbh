@@ -1,8 +1,8 @@
-# genai
+# `genai`
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Access & License:** **MIT OR Apache-2.0**
-* **Language / Stack:** **Rust** (Tokio, `reqwest`)
+* **Access & License:** Open-source, dual **MIT OR Apache-2.0**
+* **Language / Stack:** **Rust** (Tokio, `reqwest`, `serde`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`genai`** (`jeremychone/rust-genai`)
 
@@ -10,35 +10,44 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Single Rust HTTP client covering OpenAI, Anthropic, Gemini, Ollama, Groq, and OpenAI-compatible servers.
+`genai` is a lightweight, dual-licensed multi-provider Rust LLM HTTP client normalizing chat completions, streaming deltas, tool calling, and structured outputs across major cloud and local APIs:
+
+* **Single normalized API:** Targets OpenAI, Anthropic, Gemini, Ollama, Groq, DeepSeek, and OpenAI-compatible endpoints behind one `Client` and unified message/event model.
+* **Provider-adapter dispatch:** Maps model names and endpoint adapters transparently so switching from a frontier cloud model to a local `llama-server` or `Ollama` endpoint requires minimal caller code change.
+* **Lean dependency surface:** Focuses on HTTP wire transport rather than forcing an opinionated agent loop, vector store, or workflow runtime.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust** (Tokio, `reqwest`).
-* Licensing & supply-chain posture: **MIT OR Apache-2.0**.
-* Verdict rationale: Candidate single `LlmTransport` backend **owned exclusively by `ade-llm-worker`** (ADR vs `opencode-ai` and `Goose` `oi-kit`).
+* **Lowest-common-denominator lag:** Provider-specific capabilities (fine-grained prompt caching breakpoints, reasoning/thinking token envelopes, native server-side compaction, AWS Bedrock event streams, or WebSocket realtime modes) often trail provider releases.
+* **ADR candidate overlap:** Sharbh must pick **one** primary `LlmTransport` backend inside `ade-llm-worker`—evaluating `genai` against **`opencode-ai`** (`packages/ai-rs/`) and Goose's **`oi-kit`**—so the workspace never carries three redundant LLM HTTP stacks.
+* **No built-in egress proxy or cassette replay:** Callers must layer credential injection, secret redaction, `AdeSpanEvent` OTel mapping, and deterministic replay testing outside `genai`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Single Rust HTTP client covering OpenAI, Anthropic, Gemini, Ollama, Groq, and OpenAI-compatible servers.
+* Dual `MIT OR Apache-2.0` licensing, clean ergonomic Rust API, and narrow leaf-crate scope (HTTP client without framework lock-in).
+* Covers OpenAI-compatible local servers directly, making `async-openai` redundant.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Candidate single `LlmTransport` backend **owned exclusively by `ade-llm-worker`** (ADR vs `opencode-ai` and `Goose` `oi-kit`).
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Candidate single `LlmTransport` backend owned exclusively by `ade-llm-worker` (`Foundation`):**
+  * Wrapped strictly behind Sharbh's internal `LlmTransport` trait so neither `ade-daemon`, `ade-agent-worker`, nor `ade-ui` depends on `genai` directly.
+  * **Benchmarked via ADR against `opencode-ai` (`packages/ai-rs`) and `oi-kit`:** Selection weighs provider coverage (38–42 providers vs core set), `rustls`-only TLS hygiene (blocking `openssl-sys` via `cargo tree`), zero-copy SSE/Bedrock/WebSocket streaming, `#![deny(unsafe_code)]`, and cassette replay / PBT test coverage.
+  * **Layered Sharbh security controls:** All outbound requests flow through Sharbh's host credential-injecting egress proxy (no raw API keys inside workers), emit sanitized `AdeSpanEvent` records, and enforce `Airgap-Local` mode offline.
+  * **Eliminates redundant clients:** Selecting `genai` (or `opencode-ai`) immediately disqualifies adding `async-openai` or `baml-bridge`'s HTTP transport as a second stack.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (**Rust** (Tokio, `reqwest`)).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never links multiple overlapping LLM HTTP SDKs (`genai` + `opencode-ai` + `async-openai` + `baml-bridge` HTTP) into the same workspace.
+* Never exposes raw API keys inside `ade-agent-worker` or leaks provider SDK error types across crate boundaries.
+* Never accepts OpenSSL linkage (`openssl-sys`) inside `reqwest` feature trees.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8B, Section 17.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

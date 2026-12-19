@@ -2,39 +2,59 @@
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Markdown/YAML + CLI installer
+* **Language / Stack:** Python CLI (`specify`) + Markdown templates + shell/PowerShell bootstrap scripts + `.specify/` artifact directory
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **GitHub Spec Kit**
+* **Source Entry:** **GitHub Spec Kit** (`github/spec-kit`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-`.specify/` spec-driven development pipeline.
+GitHub Spec Kit formalizes **Specification-Driven Development (SDD)** as a version-controlled, agent-agnostic artifact pipeline stored under `.specify/`:
+
+```mermaid
+flowchart LR
+    A["Constitution"] --> B["Specify"]
+    B --> C["Clarify"]
+    C --> D["Plan"]
+    D --> E["Analyze"]
+    E --> F["Tasks (tasks.md)"]
+    F --> G["Implement"]
+```
+
+* **`Constitution`:** Repository-wide architectural and quality invariants checked across every feature.
+* **`Specify -> Clarify`:** Captures user-facing behavior and resolves open ambiguity markers before technical design begins.
+* **`Plan -> Analyze -> Tasks`:** Produces technical plans, cross-checks spec/plan consistency, and emits ordered `tasks.md` checklists consumed by coding agents during `Implement`.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Markdown/YAML + CLI installer.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Opt-in template importer into Task DAG IR.
+* **Python + shell script installer surface:** Requires Python tooling (`specify`) and platform-divergent bash/PowerShell helper scripts just to scaffold Markdown files.
+* **Advisory consistency checks:** `Analyze` and `Constitution` compliance run as LLM prompts rather than deterministic graph/rule verifiers.
+* **High ceremony for small fixes:** Full 7-stage SDD adds friction when modifying a single function or fixing a failing test.
+* **Static `tasks.md` vs. parallel execution:** Flat Markdown checklists lack typed file leases, conflict detection, or transactional dependency tracking for concurrent worktree agents.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: `.specify/` spec-driven development pipeline.
+* Clean, widely adopted 7-stage SDD vocabulary with versioned Markdown contracts stored alongside source code in Git.
+* Separating `Constitution` (repo invariants) from per-feature `Specify`/`Clarify` keeps requirements readable across model changes.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Opt-in template importer into Task DAG IR.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Opt-in `.specify/` importer compiled into Rust Task DAG IR:**
+  * Reads `.specify/` templates, `constitution.md`, and `tasks.md` natively in pure Rust—zero Python CLI or bash/PowerShell bootstrap scripts required.
+  * Promotes `Constitution` rules into enforceable `ast-grep-core` Tier 0 checks, `Cedar` policies, and `ade-kernel` invariants wherever expressible deterministically.
+  * Replaces prompt-only `Analyze` passes with fresh-context EGM Goldfish spec reviews plus `ade-index-worker` symbol verification checking that referenced modules/APIs actually exist.
+  * Compiles `tasks.md` into typed Task DAG nodes scheduled across isolated CoW worktrees with `ade-oracle` verification receipts.
+* **Scoped workflow sizing:** Developers pick `Direct` (small fix), `Spec-Lite`, or full `Spec Kit` SDD mode per task instead of paying 7-stage overhead universally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT**; Markdown/YAML + CLI installer).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never requires Python or platform-specific PowerShell/bash bootstrap scripts to manage specification state.
+* Never treats `tasks.md` checkboxes as authoritative multi-agent execution locks.
+* Never leaves `Constitution` invariants solely as unverified prose when deterministic Tier 0 checks can enforce them.
 
 ---
 

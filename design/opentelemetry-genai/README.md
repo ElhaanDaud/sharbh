@@ -1,8 +1,8 @@
 # OpenTelemetry GenAI
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
-* **Access & License:** **Apache-2.0** (`semantic-conventions-genai`, v1.42.0 Jun 2026)
-* **Language / Stack:** Schema/YAML; Rust `opentelemetry` + `tracing-opentelemetry`
+* **Access & License:** **Apache-2.0** (`open-telemetry/semantic-conventions-genai`, extracted from core at v1.42.0 on June 12, 2026)
+* **Language / Stack:** Schema/YAML (OpenTelemetry Weaver); Rust `opentelemetry`, `opentelemetry-otlp`, `tracing-opentelemetry`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **OpenTelemetry GenAI (`gen_ai.*`)**
 
@@ -10,30 +10,44 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Standard attributes (`gen_ai.operation.name`, tokens, model, agent/tool/MCP spans). Mostly **Development** stability; **`opentelemetry-semantic-conventions 0.33.x` stripped inline `gen_ai.*` constants**.
+OpenTelemetry GenAI defines a vendor-neutral telemetry schema for model invocations, agent loops, tool calls, and MCP interactions over standard OTLP transports.
+
+* **Repository split (v1.42.0, June 12, 2026):** Core OpenTelemetry removed `gen_ai.*` definitions from the main semantic-conventions repository and moved them to `open-telemetry/semantic-conventions-genai` (`semconv-genai-dev`) so the GenAI working group can iterate independently without breaking stable core releases.
+* **Rust crate impact (`0.33.x`):** `opentelemetry-semantic-conventions 0.33.x` stripped inline `gen_ai.*` constants from the core crate surface, so Rust callers can no longer rely on stable generated constants from that crate for GenAI span keys.
+* **Key attributes and events:**
+  * Operation and model identity: `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`.
+  * Token accounting: `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`.
+  * Span naming convention: `{gen_ai.operation.name} {gen_ai.request.model}`.
+  * Opt-in prompt/response content events designed to keep sensitive payloads off by default for privacy and secret-handling compliance.
+* **Stability tier:** Almost all `gen_ai.*` attributes remain at **Development** stability; only inherited core attributes (`error.type`, `server.address`, `server.port`) are stable.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Schema/YAML; Rust `opentelemetry` + `tracing-opentelemetry`.
-* Licensing & supply-chain posture: **Apache-2.0** (`semantic-conventions-genai`, v1.42.0 Jun 2026).
-* Verdict rationale: Map typed internal `AdeSpanEvent` records to custom `KeyValue` string keys inside `ade-telemetry` pinned to `semconv-genai-dev`.
+* **Schema churn:** Development-tier `gen_ai.*` keys, agent spans, and MCP attribute names can change incompatibly between minor releases.
+* **Missing Rust constants:** Because `opentelemetry-semantic-conventions 0.33.x` stripped inline `gen_ai.*` constants, coupling application code directly to generated crate constants creates compile-time breakage on crate upgrades.
+* **Privacy exposure if misconfigured:** Recording raw prompts, tool outputs, or completion payloads on spans risks leaking secrets, PII, or holdout test material into logs and external sinks.
+* **No local storage or policy engine:** The specification standardizes wire shape only; redaction, sampling, budget accounting, and sink routing remain the host application's responsibility.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Standard attributes (`gen_ai.operation.name`, tokens, model, agent/tool/MCP spans). Mostly **Development** stability; **`opentelemetry-semantic-conventions 0.33.x` stripped inline `gen_ai.*` constants**.
+* Provides an Apache-2.0, vendor-neutral attribute and OTLP contract accepted by external sinks (Langfuse, Arize Phoenix, Opik, OpenObserve, and standard OpenTelemetry collectors).
+* Separates opt-in content events from structural token, model, and latency metadata, matching privacy-first local telemetry requirements.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Map typed internal `AdeSpanEvent` records to custom `KeyValue` string keys inside `ade-telemetry` pinned to `semconv-genai-dev`.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Reused directly as a `Foundation`:** Sharbh emits `gen_ai.*` spans from `ade-telemetry` behind a pinned schema adapter targeting `semconv-genai-dev`.
+* **Typed internal model decoupled from `0.33.x` churn:** Internal workers emit typed `AdeSpanEvent` records; only the exporter layer in `ade-telemetry` maps those fields to explicit `KeyValue` string keys, isolating the workspace from stripped `opentelemetry-semantic-conventions 0.33.x` constants and minor-version schema shifts.
+* **Zero-egress and redaction by default:** Prompt and response capture stays off by default. Before serialization to local JSONL or optional OTLP sinks, `ade-telemetry` runs deterministic regex and exact-secret-match scrubbing and tracks dropped-telemetry counters surfaced in `ade diag top`.
+* **Single emission path:** Workers do not embed per-vendor telemetry SDKs; the `ade.policy_applied=true` marker prevents duplicate counting across `AgentPolicyGate` hops.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (Schema/YAML; Rust `opentelemetry` + `tracing-opentelemetry`).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never binds core domain crates to unstable `gen_ai.*` constants from `opentelemetry-semantic-conventions`.
+* Never enables raw prompt or completion payload capture by default, preventing secret leakage into local traces, CRDT history, or distillation datasets.
+* Keeps external OTLP export strictly optional so solo local workflows run offline with local JSONL/SQLite telemetry only.
 
 ---
 

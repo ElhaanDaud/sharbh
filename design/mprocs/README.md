@@ -10,31 +10,37 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Parallel interactive process supervisor with per-process scrollback and restart controls (no detach persistence).
+* **Parallel Interactive Process Supervision:** Launches and manages multiple concurrent interactive commands, dev servers, watchers, and TUIs from a single declarative `mprocs.yaml` config, presenting each process in an isolated pane with independent scrollback, focus, stop, and restart controls.
+* **Scriptable TCP JSON Control Server:** Optional `--server` / `--ctl` interface exposing a JSON protocol over TCP so external scripts, editors, and automation pipelines can send keys, restart processes, add commands, or query status programmatically.
+* **Lightweight Rust TUI:** Renders process lists and multiplexed pseudo-terminals directly inside a host terminal with minimal startup time and MIT licensing. *(Search sources reference a continuation project named `dekit`, whose exact license was not separately verified.)*
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Rust TUI, YAML, TCP JSON control API.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Fold parallel process supervision into `ade-pty-shim` over authenticated Unix-socket RPC (dropping the parallel TCP server).
+* **No Detach / Reattach Persistence:** Closing the `mprocs` TUI terminates all child processes. Users who need builds or servers to survive disconnects must nest `mprocs` inside `tmux` or `screen`.
+* **Control Socket Security & Scope:** The `--server` TCP listener acts as a command-control channel rather than a multi-client remote terminal server, and raw TCP lacks OS peer-credential enforcement (`SO_PEERCRED` / `LOCAL_PEERCRED`) and `Cedar` capability checks by default.
+* **Local-Only Process Model:** Lacks copy-on-write git worktrees, OS sandboxing (`Landlock`/microVM), egress filtering, `OSC 7501` status parsing, or integrated code editing/diff review.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Parallel interactive process supervisor with per-process scrollback and restart controls (no detach persistence).
+* Provides fast, declarative YAML-configured supervision of parallel dev servers and interactive commands with per-process scrollback and one-key restarts.
+* Demonstrates the utility of a machine-readable JSON control channel (`--ctl`) letting automation start, stop, or interact with sibling background processes.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Fold parallel process supervision into `ade-pty-shim` over authenticated Unix-socket RPC (dropping the parallel TCP server).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Persistent supervision inside `ade-pty-shim`:** Sharbh folds `mprocs`-style parallel command supervision (both interactive `pty` processes and file-backed `pipe` processes) directly into `ade-pty-shim` (`<15 MB` base RSS). Unlike `mprocs`, closing the GUI or SSH TUI never kills running servers or builds.
+* **Authenticated Unix-socket RPC instead of TCP:** Sharbh drops the parallel TCP JSON server in favor of `ade-daemon`'s framed Unix domain sockets (`client`, `worker`, `admin`), enforcing kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`), per-launch capability tokens, and `Cedar` policy authorization.
+* **Worktree-aware process groups:** Supervised processes attach to specific CoW worktrees and `ade-kernel` lifecycle watchdogs (`Witness`-style health checks, automatic restart policies, and non-zero exit process-group cleanup with `SIGTERM` -> 3 s -> `SIGKILL`).
+* **Native ADE controls:** Both the GPU client and `Ratatui` SSH/CLI client display live `OSC 133`/`7501` exit/status marks alongside code diffs, port forwarding, and agent logs — removing the need to nest `mprocs` inside `tmux`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT**; Rust TUI, YAML, TCP JSON control API).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Ephemeral TUI-bound process lifetime with no detach/reattach durability.
+* Unauthenticated or parallel TCP control server duplicating the ADE's IPC boundary.
+* Unverified continuation dependencies (`dekit` license unverified — excluded from Sharbh's Cargo graph).
+* Clean-room boundary: Sharbh implements parallel process supervision natively inside `ade-pty-shim` and `ade-kernel` under `MIT OR Apache-2.0`.
 
 ---
 

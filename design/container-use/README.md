@@ -1,8 +1,8 @@
 # dagger/container-use
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
-* **Access & License:** **Apache-2.0** *(archived Dec 3, 2026)*
-* **Language / Stack:** Go
+* **Access & License:** **Apache-2.0** *(archived read-only upstream on December 3, 2026)*
+* **Language / Stack:** Go CLI / MCP `stdio` server wrapping Dagger Engine + Git worktrees
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`dagger/container-use`**
 
@@ -10,29 +10,31 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Legacy worktree-container wrapper.
+`dagger/container-use` paired each coding agent session with an isolated Dagger container and a dedicated Git branch/worktree over an MCP `stdio` interface, allowing concurrent agents to build and test without colliding in a shared working directory.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go.
-* Licensing & supply-chain posture: **Apache-2.0** *(archived Dec 3, 2026)*.
-* Verdict rationale: Archived upstream Dec 3, 2026.
+* **Archived Read-Only (December 3, 2026):** Upstream maintainers archived the repository and moved native agent/LLM environment isolation directly inside `dagger/dagger` (`dag.LLM().WithEnv(...)`). There are no ongoing security patches or compatibility updates.
+* **Container VM Overhead:** Wrapping every local coding agent session in a Dagger/BuildKit container imposed Docker VM setup friction and memory overhead on macOS/Linux hosts relative to native CoW worktrees + OS sandboxing.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Legacy worktree-container wrapper.
+* Historically validated a clean two-part isolation pattern: binding each concurrent coding agent to its own Git branch/worktree and isolated execution environment behind a minimal MCP contract.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Archived upstream Dec 3, 2026.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Archived upstream on December 3, 2026, making it unsuitable as a maintained dependency or recommended default runtime.
+* **No direct integration or bundling:** Sharbh excludes `dagger/container-use` from its Cargo graph, release archives, and default workflows. Workspaces needing container-based DAG execution should use active `dagger/dagger` (`Interop`) instead.
+* **Native pure-Rust replacement:** Sharbh implements the underlying per-agent worktree + sandboxed environment concept directly inside `ade-vcs` (APFS `clonefile`/Linux `FICLONE` CoW worktrees) and `ade-kernel` (`Landlock`/microVM disposable workers) without requiring Docker, Go, or an archived MCP wrapper.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**Apache-2.0** *(archived Dec 3, 2026)*; Go).
+* Unmaintained, archived upstream dependencies carrying silent CVE and compatibility rot.
+* Mandatory Docker/BuildKit VM overhead for every routine agent worktree edit.
+* Separate Go wrapper processes duplicating worktree management that belongs natively in `ade-vcs`.
 
 ---
 

@@ -1,8 +1,8 @@
-# Mistral Vibe
+# Mistral Vibe (`mistralai/mistral-vibe`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python + Rust Ratatui `vibe-rs`
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** Hybrid **Python (~73%) + Rust (~27%)** — core loop in Python (`vibe/core/`); native Rust TUI binary **`vibe-rs`** built with **`Ratatui` + `Crossterm`** communicating newline-delimited JSON-RPC 2.0 over stdio to `vibe-app-server`
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Mistral Vibe**
 
@@ -10,35 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-ACP entrypoint, local/remote Mistral routing.
+* **Thin Rust TUI + Python server split:** Uses `Ratatui` + `Crossterm` (`vibe-rs`) as a native terminal frontend driving `vibe-app-server` over newline-delimited JSON-RPC 2.0 stdio.
+* **MCP, ACP, subagents & compaction:** Native **MCP** (`stdio`/`SSE` in `config.toml` `[[mcp_servers]]` with tool-level permissions), native **ACP** entrypoint (`vibe/acp/entrypoint.py`), TOML subagent definitions (`.vibe/agents/`, default read-only `explore`), `/compact`, and approval/sandbox flags (`ask`, `accept-edits`, `smart-approve`, `auto-approve`; `--sandbox workspace-write` / read-only).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python + Rust Ratatui `vibe-rs`.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Optional BYO-subscription ACP escape hatch only.
+* **Python backend required:** The Rust `vibe-rs` crate is only a thin UI client; the actual agent loop lives in Python, preventing pure-Rust embedding or single-binary deployment without Python.
+* **Unverified local OS kernel sandbox primitive:** Hosted runs provide single-tenant cloud sandboxes, while local OS-level confinement (`Landlock`/`seccomp`/Seatbelt) is not publicly verified in detail.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: ACP entrypoint, local/remote Mistral routing.
+* Apache-2.0 reference implementation of a `Ratatui` + `Crossterm` thin-client TUI speaking newline-delimited JSON-RPC 2.0 over stdio, paired with native ACP and TOML-defined read-only `explore` subagents.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional BYO-subscription ACP escape hatch only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process through `vibe/acp/entrypoint.py` behind `ade-sandbox` and `AgentPolicyGate`, keeping Python outside Sharbh's core binary.
+* **Pure-Rust frontend *and* backend:** Sharbh matches `vibe-rs`'s `Ratatui` SSH/CLI baseline *and* keeps the agent loop, `ade-daemon`, and `ade-pty-shim` in pure Rust with verified `Landlock`/`seccompiler`/microVM sandboxing.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Python + Rust Ratatui `vibe-rs`) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Python orchestration runtime required behind a Rust terminal frontend.
+* Unverified local OS sandbox guarantees beneath CLI `--sandbox` flags.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

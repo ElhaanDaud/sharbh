@@ -1,4 +1,4 @@
-# OpenCode Desktop / `opencode-rune` (`anomalyco/opencode`, `packages/desktop/`)
+# OpenCode Desktop (`anomalyco/opencode`, `packages/desktop/`)
 
 * **Category:** Track 3 — Code Editors & Full IDEs (native GPU agent desktop shell)
 * **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/opencode/packages/desktop/` (also mirrored as `anomalyco/opencode-rune`)
@@ -26,9 +26,9 @@
 ## Architectural Trade-offs & Limitations
 
 1. **Zero automated tests policy:** `packages/desktop/AGENTS.md` and `arch-check.sh` Rule 7 explicitly forbid `#[test]`, `#[cfg(test)]`, mocks, and fuzzers in the desktop workspace, relying solely on manual inspection, Storybook fixtures, and structural checks.
-2. **Tight upstream Rune pin & heavy builds:** Pins `anomalyco/rune` and 22 companion crates to one git commit (`a1fcfba7...`), documents 25–60 min / ~10 GB RAM fat-LTO release builds, and carries workarounds for `rustc 1.99.1` AArch64 `-O1` miscompilation.
+2. **Tight upstream Rune pin & long release builds:** Pins `anomalyco/rune` and 22 companion crates to one git commit (`a1fcfba7...`), documents 25–60 min / ~10 GB RAM fat-LTO release builds, and carries workarounds for `rustc 1.99.1` AArch64 `-O1` miscompilation.
 3. **Still depends on the TypeScript/Bun server:** Acts as a UI client talking HTTP/SSE/WS to `opencode` core rather than running a pure-Rust agent daemon.
-4. **Heavy optional sidecars:** `browser-engine` requires CEF builds (`anomalyco/cef-builds`) and `office-engine` pulls BetterOffice (`crates/office-preview`).
+4. **External browser/office sidecars:** `browser-engine` requires CEF builds (`anomalyco/cef-builds`) and `office-engine` pulls BetterOffice (`crates/office-preview`).
 5. **No built-in multi-party A/V collaboration, formal verification lanes, blind-holdout Software Factory, or CNCF cluster scale-out.**
 
 ---
@@ -41,7 +41,7 @@
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **Pure-Rust end-to-end daemon + UI:** Replaces the TypeScript/Bun backend with Sharbh's `<50 MB` idle `ade-daemon` and disposable workers (`ade-pty-shim`, `ade-index-worker`, `ade-agent-worker`, `ade-llm-worker`, `ade-sf-worker`, `ade-voice-worker`, `ade-collab-worker`, `ade-wasm-worker`, `ade-cluster-bridge`).
-* **Full testability & DST:** Pairs `opencode-desktop`'s clean Kahn-sorted kernel boundaries with unit tests, render-count assertions, `proptest`, `tear`/`turmoil` DST, and headless UI verification — directly rejecting the no-tests ban.
+* **Full testability & DST:** Pairs `opencode-desktop`'s Kahn-sorted kernel boundaries with unit tests, render-count assertions, `proptest`, `tear`/`turmoil` DST, and headless UI verification — directly rejecting the no-tests ban.
 * **Complete 16-track ADE scope:** Adds native full-featured editor (`ropey` + `Tree-sitter` + `SCIP` + LSP/DAP), Git 3.0 + `ChangeId` provenance, OS sandboxes (`Landlock`/microVM), `Cedar` policies, blind holdouts (`ade-oracle`), built-in `iroh`/`livekit` A/V/CRDT rooms, and CNCF scale-out.
 * **Selective pure-crate reuse:** MIT leaf crates (`tar-zst`, `update-delta`, `leveldb-ro`, `browser-extensions`, headless `opencode-search`) can be adopted directly as `Foundation` crates if needed.
 
@@ -49,7 +49,7 @@
 * Prohibition on automated tests across 76 crates.
 * Single-commit git lock-in to a pre-release UI framework with 25–60 min fat-LTO builds.
 * Dependence on a TypeScript/Bun backend server.
-* Bundled CEF browser engine weight inside default builds (Sharbh keeps browser QA external via ephemeral Playwright/CDP/`anomalyco/browse` MCP).
+* Bundled CEF browser binary size and build cost inside default builds (Sharbh keeps browser QA external via ephemeral Playwright/CDP/`anomalyco/browse` MCP).
 
 ---
 

@@ -1,0 +1,12 @@
+arXiv API Terms of Use Notification
+Timestamp (UTC): 2026-12-19T13:45:00Z
+Skill: literature-search-arxiv
+
+Notice:
+Users must review and follow the arXiv API Terms of Use at:
+https://info.arxiv.org/help/api/index.html
+
+Users must check the license of each paper retrieved from arXiv for
+any reuse, distribution, or modification restrictions. Sharbh stores
+only metadata, BibTeX entries, and original ASD-STE100 summaries under
+research/. Third-party PDF binaries are not committed to this repository.

@@ -1,44 +1,41 @@
-# Graphiti
+# Graphiti (`getzep/graphiti`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python + Graph DB
+* **Access & License:** Open-source, **Apache-2.0** *(active replacement for deprecated `getzep/zep` CE)*
+* **Language / Stack:** **Python** (`graphiti-core`) + external graph database (Neo4j, FalkorDB, or Neptune)
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Graphiti**
+* **Source Entry:** **Graphiti** (`getzep/graphiti`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Bi-temporal graphs invalidating stale facts.
+Graphiti constructs **bi-temporal knowledge graphs** that track when entities and facts became valid and when they were superseded—invalidating stale facts without deleting historical audit state.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python + Graph DB.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Opt-in external MCP server only.
+* **External graph DB + Python service:** Too heavy for default single-laptop local-first installation (`<50 MB` idle `ade-daemon`).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Bi-temporal graphs invalidating stale facts.
+* Strong Apache-2.0 temporal invalidation model solving stale-fact contradictions in long-running agent memory.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Opt-in external MCP server only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Opt-in external MCP server only (`Interop`):** Teams running Neo4j/FalkorDB + Graphiti attach it externally via `rmcp` / `ade-mcp-port` with `TrustRank` labeling on retrieved edges.
+* Local default remains zero-service SQLite storage with explicit validity timestamps and `ChangeId` links inside `ade-index.db`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Python + Graph DB) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never requires Neo4j/FalkorDB or a Python memory server for local developer workflows.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

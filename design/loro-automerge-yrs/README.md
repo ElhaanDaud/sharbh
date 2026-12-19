@@ -10,35 +10,44 @@
 
 ## Core Concepts & Technical Mechanisms
 
-CRDT engines for multiplayer buffers, chat, threads, and undo/time-travel (`iroh-automerge` is an example repo, not a crates.io crate).
+These three Rust CRDT libraries provide conflict-free replicated data types for multiplayer text buffers, shared chat/review threads, structured document state, and offline-first undo/time-travel without central locking:
+
+* **`loro` (`MIT OR Apache-2.0`):** Implements Fugue/Eg-walker-inspired list/text CRDTs, movable trees, maps, and built-in version frontiers/shallow snapshots suited to operation-level edit history and time-travel provenance.
+* **`automerge` (`MIT`):** Mature columnar binary document format with compact sync protocol (`bloom`-like state exchange), change-history inspection, and wide JS/Rust ecosystem bindings. Note: **`iroh-automerge` is an example repository, not a published `crates.io` dependency**.
+* **`yrs` (`MIT`):** Rust port of Yjs binary encoding (`Y.Doc`, `Y.Text`, `Y.Map`, awareness protocol) providing broad wire compatibility with existing browser editors and collaborative tooling.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust**.
-* Licensing & supply-chain posture: `loro` **MIT OR Apache-2.0**; `automerge`/`yrs` **MIT**.
-* Verdict rationale: Select **one** engine via ADR before freezing `DeltaDB` provenance and collaboration sync schemas.
+* **Stack & runtime profile:** Pure **Rust** crates hosted inside `ade-collab-worker` and (for operation-level provenance metadata) `ade-vcs`.
+* **Licensing & supply-chain posture:** All three are permissive (`loro` **MIT OR Apache-2.0**; `automerge` and `yrs` **MIT**), compatible with Sharbh's core.
+* **Schema & memory bloat risk:** Keeping full CRDT operation logs forever in hot editor buffers causes memory growth on large codebases and stalls sub-16 ms keystrokes if coupled directly to remote RPCs (the classic `xi-editor` async bottleneck).
+* **No triple-CRDT dependency:** Shipping two or three CRDT engines simultaneously fragments sync wire formats, doubles binary size, and splits `DeltaDB`-style provenance schemas.
+* **Verdict rationale:** Select **one** engine via ADR before freezing `DeltaDB` provenance and collaboration sync schemas.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: CRDT engines for multiplayer buffers, chat, threads, and undo/time-travel (`iroh-automerge` is an example repo, not a crates.io crate).
+* Enables offline-first collaborative editing, structured review threads, and deterministic conflict convergence without a central operational-transform server.
+* Provides compact binary delta sync suitable for encrypted relay over `iroh` streams and blind offline mailboxes.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Select **one** engine via ADR before freezing `DeltaDB` provenance and collaboration sync schemas.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Single-engine ADR discipline:** Sharbh explicitly mandates selecting **one** CRDT engine (`loro` vs `automerge` vs `yrs`) via Architecture Decision Record before freezing collaboration wire schemas or operation-level edit-to-thread provenance (`DeltaDB` clean-room concept).
+* **Sub-16 ms editor decoupling:** Local keystrokes mutate in-process `ropey` buffers synchronously inside the UI client. Disk stays canonical for worktree files, agents mutate isolated worktrees, and CRDT deltas flush asynchronously as `(client_id, lamport_ts)` batches with `BufferRev` compare-and-swap (CAS) and explicit file leases.
+* **Clean-room `DeltaDB` provenance:** Anchors code lines bidirectionally to agent threads and human review comments using immutable `jj`/`ade-vcs` `ChangeId` plus patch/AST hashes — achieving operation-level provenance without proprietary Zed Delta binaries or `AGPL-3.0` `delta-claude` plugins.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (**Rust**).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* **No `iroh-automerge` phantom dependency:** Treats `iroh-automerge` strictly as a reference example pattern, not a production crate.
+* **No unbounded CRDT tombstone retention in hot memory:** Snapshots and compacts historical operation logs out-of-band into SQLite/CAS storage while preserving cold audit/provenance links.
+* **No silent prompt injection from peer CRDT updates:** Remote collaborator comments/edits in shared rooms remain tainted until explicitly gated by a human before entering agent prompts.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16A, Section 17.1, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

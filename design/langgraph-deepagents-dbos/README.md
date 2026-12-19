@@ -1,8 +1,8 @@
 # LangGraph / DeepAgents / DBOS
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Access & License:** **MIT / Apache-2.0** *(LangGraph Platform **Proprietary**)*
-* **Language / Stack:** Python / TS
+* **Access & License:** Core libraries **MIT / Apache-2.0** (`langgraph`, `deepagents`, `deepagentsjs`, `dbos-transact-*`); **LangGraph Platform / Cloud** and **DBOS Conductor** are **Proprietary**
+* **Language / Stack:** **Python / TypeScript / Java** (PostgreSQL required for DBOS; no official Rust SDK verified)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **LangGraph / DeepAgents / DBOS**
 
@@ -10,36 +10,33 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Checkpoint graphs, virtual FS offloading, DB-transactional step checkpointing.
+* **LangGraph:** Stateful cyclic graph runtime with step checkpointing, time-travel replay, and human-in-the-loop interrupts.
+* **LangChain DeepAgents:** Layers explicit TODO planning, virtual filesystem context offloading, and isolated subagent delegation over LangGraph.
+* **DBOS:** Daemonless durable execution checkpointing workflow steps directly inside database transactions without an external orchestration server.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python / TS.
-* Licensing & supply-chain posture: **MIT / Apache-2.0** *(LangGraph Platform **Proprietary**)*.
-* Verdict rationale: Transactional SQLite checkpoints built natively in Rust `ade-kernel`.
+* **Non-Rust runtimes & Postgres/cloud tax:** Require Python/TS/Java runtimes, Postgres (DBOS), or proprietary LangGraph Platform servers for durable persistence.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Checkpoint graphs, virtual FS offloading, DB-transactional step checkpointing.
+* Validated three foundational ideas: **cyclic checkpoint graphs**, **filesystem context offloading + isolated subagents**, and **daemonless transactional step durability**.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Transactional SQLite checkpoints built natively in Rust `ade-kernel`.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native transactional SQLite checkpoints in `ade-kernel` (`Supersede`):** Applies DBOS-style daemonless step checkpointing directly over `ade-kernel.db` (`rusqlite`), pairing `idempotency_key` + `request_sha256`, resumable `psychoscript` `toBytes` snapshots, and virtual-filesystem context offloading in pure Rust—zero Python/TS runtime, zero Postgres daemon, zero proprietary platform tier.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**MIT / Apache-2.0** *(LangGraph Platform **Proprietary**)*; Python / TS).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never requires Postgres or a proprietary cloud orchestrator to resume paused local agent workflows.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8B, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

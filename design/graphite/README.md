@@ -10,36 +10,44 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Stacked branch and PR queue management.
+Graphite popularized stacked pull-request workflows and review queues:
+
+* **Stacked PR CLI (`gt`):** Breaks large changes into chains of small, dependent commits/branches, restacking child branches automatically when an earlier commit in the stack is amended.
+* **Web review inbox & stack-aware merge queue:** Groups related PRs visually so reviewers inspect small incremental diffs, while a merge queue validates and lands stacks atomically in dependency order.
+* **Automated AI code review:** Layers cloud-hosted AI PR review comments onto GitHub-hosted stacks.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Cloud SaaS + CLI.
-* Licensing & supply-chain posture: **Proprietary** (Cursor acq.).
-* Verdict rationale: Clean-room reverse-engineer stacked branch workflows natively atop `jj` `ChangeId` and Refinery (zero proprietary lock-in).
+* **Stack & runtime profile:** Closed-source CLI (`gt`) coupled tightly to a proprietary cloud SaaS backend.
+* **Licensing & supply-chain posture:** **Proprietary** (acquired by Cursor / Anysphere). Freemium seat-based tiers (Hobby $0 personal, Starter $20/user/mo annual, Team $40/user/mo annual, Enterprise custom).
+* **Vendor & forge lock-in:** Requires a Graphite account/cloud, ties workflows primarily to GitHub, and sits under a competing proprietary AI IDE vendor (Anysphere/Cursor).
+* **Offline gap:** Local-first stacked review and merge orchestration cannot rely on a proprietary cloud merge queue or closed-source CLI.
+* **Verdict rationale:** Clean-room reverse-engineer stacked branch workflows natively atop `jj` `ChangeId` and Refinery (zero proprietary lock-in).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Stacked branch and PR queue management.
+* Keeps multi-part changes reviewable as small, dependency-ordered PR stacks with automatic restacking when lower commits change.
+* Coordinates stack-aware merge ordering and review triage in one inbox view.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer stacked branch workflows natively atop `jj` `ChangeId` and Refinery (zero proprietary lock-in).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Clean-room stacked workflows in `ade-vcs` + Refinery:** Implements stacked branch queues, automatic restacking, and priority review inboxes natively on top of `jj` `ChangeId` (with patch/AST hash fallback on plain Git 2.x/3.0 repos) and Sharbh's local Refinery merge queue — zero proprietary CLI or SaaS dependency.
+* **Integrated agent verification per stack slice:** Attaches `VerificationEnvelope` results, `Tier 0/1/2` cached checks, and `DeltaDB`-style thread provenance to each logical change in the stack rather than relying on cloud-only post-push webhooks.
+* **Forge-agnostic & offline-capable:** Works completely offline on local Git/Jujutsu repos across teams, pairing optionally with any external Git forge without seat-based lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Proprietary** (Cursor acq.); Cloud SaaS + CLI).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* **No closed-source CLI or account gate:** Core stacking, restacking, and local merge queues run purely in open `MIT OR Apache-2.0` Rust code.
+* **No competing-vendor cloud lock-in:** Keeps developer workflow history, stack topology, and review context local-first and Git/Jujutsu-portable.
+* **No per-seat cloud tax for basic stacking:** Delivers stack management and review triage natively inside Sharbh's unified kernel and UI.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

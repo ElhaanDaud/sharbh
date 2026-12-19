@@ -1,8 +1,8 @@
-# TabbyML
+# TabbyML (`TabbyML/tabby`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
-* **Access & License:** Core **Apache-2.0**; `ee/` **Proprietary**
-* **Language / Stack:** **Rust** (Tokio, SQLite, Tree-sitter, Tantivy) + TS UI
+* **Access & License:** Open-core — core **Apache-2.0**; `ee/` directory **Proprietary Enterprise License**
+* **Language / Stack:** **Rust** (Tokio, SQLite, Tree-sitter, Tantivy) + TypeScript web UI
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **TabbyML** (`TabbyML/tabby`)
 
@@ -10,36 +10,34 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Local FIM completion + Rust repo indexing.
+TabbyML is a self-hosted Rust coding assistant pairing local Fill-in-the-Middle (FIM) completion with Tree-sitter + Tantivy repository indexing and context retrieval.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust** (Tokio, SQLite, Tree-sitter, Tantivy) + TS UI.
-* Licensing & supply-chain posture: Core **Apache-2.0**; `ee/` **Proprietary**.
-* Verdict rationale: Native Rust FIM + `ade-index-worker` without separate server or `ee/`.
+* **Open-core `ee/` boundary:** Team/enterprise governance features sit under proprietary licenses inside `ee/` (flagged explicitly in Section 17.2 hygiene).
+* **Separate client-server daemon:** Built as a standalone team Copilot server rather than an embedded ADE worker sharing `ade-index.db` and the Resource Lease Broker.
+* **`tantivy` `mmap` risk:** `tantivy` uses `unsafe mmap` (vulnerable to `SIGBUS` if index files are deleted externally); Sharbh defaults to SQLite FTS5 unless an ADR proves Tantivy necessary.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Local FIM completion + Rust repo indexing.
+* Apache-2.0 Rust reference for pairing Tree-sitter chunking with fast local repository indexing and FIM completion serving.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Native Rust FIM + `ade-index-worker` without separate server or `ee/`.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native Rust FIM + `ade-index-worker` (`Supersede`):** Integrates Tree-sitter indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`ade-llm-worker`) directly inside Sharbh's disposable worker topology—no standalone Tabby server, zero `ee/` proprietary code, and coordinated under the host Resource Lease Broker.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Core **Apache-2.0**; `ee/` **Proprietary**; **Rust** (Tokio, SQLite, Tree-sitter, Tantivy) + TS UI).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Zero inclusion of `ee/` proprietary modules or separate Tabby daemon deployment overhead.
+* Avoids unguarded `unsafe mmap` crashes inside `ade-daemon`.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7, Section 17.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

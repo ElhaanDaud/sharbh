@@ -1,8 +1,8 @@
-# mistral.rs
+# `mistral.rs`
 
 * **Category:** Section 8A. Local LLM Inference Engines
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** **Rust** (Candle, Metal/CUDA/CPU)
+* **Language / Stack:** **Rust** (Candle-based, Metal/CUDA/CPU kernels, in-situ quantization)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`mistral.rs`** (`EricLBuehler/mistral.rs`)
 
@@ -10,35 +10,46 @@
 
 ## Core Concepts & Technical Mechanisms
 
-GGUF, ISQ, PagedAttention, LoRA, tool calling, OpenAI/Anthropic HTTP serving.
+`mistral.rs` is a pure-Rust local LLM and VLM inference engine built on Candle that removes Python and C++ server dependencies for supported model families:
+
+* **In-Situ Quantization (ISQ) & GGUF:** Quantizes Hugging Face safetensors directly at load time into memory-efficient formats (or loads pre-quantized GGUF weights) for macOS Metal, Linux CUDA, and CPU targets.
+* **PagedAttention & prefix caching:** Reduces KV-cache fragmentation across concurrent local agent turns and repeated system/context prefixes.
+* **LoRA, tool calling & OpenAI/Anthropic HTTP serving:** Supports adapter loading, structured tool-call extraction, and standard wire-compatible endpoints directly from Rust.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust** (Candle, Metal/CUDA/CPU).
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Linked inside disposable `ade-llm-worker` only (never linked into `<50 MB` idle `ade-daemon`).
+* **Heavy compile-time & binary footprint:** Pulling `mistral.rs` and GPU kernels inflates link times, binary sizes, and idle RSS well beyond Sharbh's `<50 MB` `ade-daemon` target.
+* **GPU-driver & toolchain coupling:** CUDA/Metal feature flags, shader compilation, and driver mismatches can crash the host process on unsupported GPUs.
+* **Day-zero architecture lag:** New open-weight model architectures frequently reach `llama.cpp` GGUF kernels before `mistral.rs` adds Rust implementations.
+* **External weight license tracking:** Code is **MIT**, but downloaded model weights carry heterogeneous licenses (`Apache-2.0`, `MIT`, `CC-BY-4.0`, or custom non-commercial terms) that must be tracked separately under Section 17.2.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: GGUF, ISQ, PagedAttention, LoRA, tool calling, OpenAI/Anthropic HTTP serving.
+* Pure-Rust local inference supporting GGUF, ISQ, PagedAttention, LoRA adapters, and structured tool calling on both macOS Metal and Linux CUDA/CPU.
+* Eliminates Python virtualenv friction for embedded offline model execution.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Linked inside disposable `ade-llm-worker` only (never linked into `<50 MB` idle `ade-daemon`).
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Linked strictly inside disposable `ade-llm-worker` (`Foundation`):**
+  * **Never linked into `ade-daemon`:** Enforced by `cargo tree` CI gates so idle daemon RSS stays `<50 MB` and GPU/Metal faults never crash live PTYs in `ade-pty-shim`.
+  * **Governed by the Resource Lease Broker:** Reserves unified memory / VRAM slots before model load and preempts `Batch` jobs behind `Interactive` and `Foreground` developer work.
+  * **Paired with `llguidance` (~50 µs token masking):** Enforces dynamic JSON/schema grammar constraints during decoding so smaller local models emit valid tool calls reliably.
+  * **Unified fallback via `LlmTransport`:** When a model architecture is unsupported by `mistral.rs` (e.g., day-zero releases), `ade-llm-worker` switches routes to auto-discovered `llama-server`, `mlx-lm`, or `vLLM` endpoints behind the same trait.
+  * **Offline weight manifest:** Pre-downloaded weights are verified by SHA-256 hash and tracked in Section 17.2 external attribution manifests; zero surprise downloads when `Airgap-Local` egress is active.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (**Rust** (Candle, Metal/CUDA/CPU)).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never embeds inference weights, Metal/CUDA runtimes, or `mistral.rs` inside `ade-daemon` or `ade-ui`.
+* Never triggers implicit Hugging Face downloads without explicit user opt-in and egress permission.
+* Never bundles model weights inside Sharbh's `MIT OR Apache-2.0` release archives.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8A, Section 17.2, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

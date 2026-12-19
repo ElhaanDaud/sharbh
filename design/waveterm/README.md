@@ -10,31 +10,42 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Typed modular block workspace (PTY, previews, editor, browser, AI chat); `wsh` ephemeral remote SSH agent.
+* **Typed Modular Block Workspace:** Organizes tabs into resizable, fullscreen-toggleable tiles hosting heterogeneous block types — PTY terminals, inline file previews (Markdown, CSV tables, JSON trees, PDFs, images, audio/video), a code editor, an embedded web browser, and AI chat — persisted durably in SQLite (`waveterm.db`).
+* **`wsh` Ephemeral Remote Agent:** A Go CLI helper (`wsh`) that opens UI widgets, transfers files (`wsh file`), and bootstraps an ephemeral remote agent over SSH so sessions survive Wi-Fi drops and laptop sleep cycles.
+* **Declarative Sidebar Widgets (`widgets.json`):** Renders custom sidebar entries backed by CLI streams and icons.
+* **Local-First Multi-Provider AI Context:** Operates without mandatory accounts, keeps secrets in OS keychains, and routes to OpenAI, Anthropic, Gemini, Azure, Perplexity, Ollama, and LM Studio while injecting active terminal scrollback and widget state into prompts.
+* **Localhost Control Plane:** Connects the Electron frontend to the Go daemon (`wavesrv`) over `127.0.0.1` HTTP/WebSockets + JSON-RPC authenticated by `~/.waveterm/waveterm.authkey` (mode `0600`).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go backend (`wavesrv`, `wsh`), Electron + React/TS, SQLite.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Build typed workspace blocks, SQLite layout persistence, and Rust SSH helper natively without Electron or Go.
+* **Heavy Electron + Go Footprint:** Running Chromium/Electron alongside a persistent Go daemon (`wavesrv`) drives high baseline RAM and CPU usage that grows rapidly as rich preview, editor, and browser blocks accumulate.
+* **PTY Serialization Bottleneck:** High-volume stdout traverses `PTY -> Go daemon -> WebSocket -> React IPC -> Chromium renderer`, creating stutter and sync-thread pressure compared with native GPU text grids.
+* **Loopback Attack Surface:** Exposing `wavesrv` on `127.0.0.1` broadens the local same-user attack surface compared with Unix domain sockets enforcing kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED`). Any local process able to read `waveterm.authkey` gains control-plane access.
+* **Dual Source-of-Truth Desync:** Rapid layout mutations can drift between the Go SQLite state (`waveterm.db`) and the React frontend state tree.
+* **Remote Bootstrap Limits:** Ephemeral `wsh` binary upload degrades on locked-down, read-only, or air-gapped SSH hosts where remote agent deployment is prohibited.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Typed modular block workspace (PTY, previews, editor, browser, AI chat); `wsh` ephemeral remote SSH agent.
+* Extends terminal tabs into a durable, typed block workspace where PTYs, Markdown/CSV/PDF/media previews, editors, and AI panes coexist and persist in SQLite.
+* Enables scriptable remote durability and file actions through a single `wsh` SSH helper without requiring vendor accounts.
+* Supports both cloud APIs and local inference servers (Ollama, LM Studio) with terminal-scrollback context injection.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Build typed workspace blocks, SQLite layout persistence, and Rust SSH helper natively without Electron or Go.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native Rust typed block workspace:** Sharbh replaces Electron/React and Go with a single native Rust GPU surface (plus `Ratatui` over SSH) rendering typed blocks (PTY, `ropey` + Tree-sitter editor, structured diffs, Markdown/media/tabular previews via `duckdb` where enabled) directly from `ade-kernel.db` SQLite WAL — eliminating WebSocket/DOM serialization and dual state trees.
+* **Unix-socket IPC instead of `127.0.0.1`:** All local frontend, worker, and CLI control traffic uses framed Unix domain sockets partitioned into `client`, `worker`, and `admin` endpoints validated by kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`) and per-launch capability tokens — closing the loopback authkey exposure.
+* **Lean remote SSH helper:** Sharbh builds a small static pure-Rust remote shim speaking the same framed RPC and `OSC 133`/`7501`/`7577` semantics over SSH stdin/stdout (falling back cleanly to standard `Ratatui` / plain PTY when remote binary upload is blocked by host policy).
+* **Unified memory budget & local LLM broker:** `ade-daemon` (`<50 MB` idle RSS) and `ade-pty-shim` (`<15 MB` base RSS) replace the Electron + Go multi-process tree, while `ade-llm-worker` manages local weights (`mistral.rs`, `llama-server`, `mlx-lm`) under a host-wide VRAM Resource Lease Broker.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0**; Go backend (`wavesrv`, `wsh`), Electron + React/TS, SQLite).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Electron/Chromium baseline RAM overhead and WebSocket PTY rendering lag under bursty output.
+* Loopback TCP (`127.0.0.1`) control-plane listeners authenticated solely by a flat file token (`waveterm.authkey`).
+* Split SQLite (Go) vs. React state trees that desynchronize under rapid pane mutations.
+* Clean-room boundary: despite permissive Apache-2.0 licensing, Sharbh reimplements the typed block and SQLite layout concepts in pure Rust without bundling Go or Electron code.
 
 ---
 

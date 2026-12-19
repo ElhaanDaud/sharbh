@@ -1,8 +1,8 @@
 # Diesel
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
-* **Access & License:** **MIT OR Apache-2.0**
-* **Language / Stack:** **Rust**
+* **Access & License:** **MIT OR Apache-2.0** (`diesel-rs/diesel`)
+* **Language / Stack:** **Rust** ORM/query builder + `diesel_cli` (PostgreSQL, MySQL, SQLite)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Diesel**
 
@@ -10,30 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Compile-time SQL DSL and generated `schema.rs`.
+Diesel is a mature `MIT OR Apache-2.0` Rust ORM and compile-time checked query builder driven by generated schema definitions.
+
+* **Compile-time typed DSL:** Uses a generated `schema.rs` (`diesel print-schema`) to reject mismatched column names, missing joins, and invalid type conversions during `cargo check` without requiring a live database at compile time.
+* **Versioned SQL migrations:** `diesel migration generate/run` manages plain `up.sql`/`down.sql` migration files tracked in Git.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust**.
-* Licensing & supply-chain posture: **MIT OR Apache-2.0**.
-* Verdict rationale: Workspace-target Rust ORM/migration crate.
+* **Synchronous core:** Primary APIs are synchronous; async Tokio integration requires companion crates (such as `diesel-async`) outside core Diesel.
+* **Live DB needed to regenerate `schema.rs`:** `diesel print-schema` introspects a live database rather than computing arbitrary declarative diffs offline.
+* **Heavy trait-solver compile times:** Complex DSL queries can produce verbose rustc trait errors and slower incremental compilation compared to raw parameterized SQL (`sqlx`).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Compile-time SQL DSL and generated `schema.rs`.
+* Strict compile-time guarantees backed by zero-network `schema.rs` checking make Diesel dependable for Rust repositories with complex relational invariants.
+* Plain SQL migration files remain easy for both humans and coding agents to review statically.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Workspace-target Rust ORM/migration crate.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Reused directly as a `Foundation`:** Supported dual-licensed Rust ORM/migration crate for Diesel-based workspaces managed inside Sharbh (without forcing Diesel into Sharbh's own async daemon crates where `sqlx` fits Tokio natively).
+* **Offline checkability:** Once `schema.rs` is committed, agents can validate query edits offline using `cargo check` inside sandboxed worktrees without network credentials.
+* **Scoped invocation:** Optional `diesel_cli` migration runs execute inside ephemeral per-worktree DB targets behind Sharbh's `DbBranchProvider` abstraction.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (**Rust**).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never introduces synchronous blocking Diesel calls onto `ade-daemon`'s Tokio event loop.
+* Never depends on live production databases during automated agent type-checking loops.
 
 ---
 

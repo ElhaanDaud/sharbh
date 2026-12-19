@@ -1,8 +1,8 @@
-# Traycer
+# Traycer (`traycerai/traycer`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
-* **Access & License:** Core desktop **MIT**; sync/inference **Proprietary**
-* **Language / Stack:** TS / Electron
+* **Access & License:** Core desktop app **MIT**; Sync and managed inference tiers **Proprietary** *(note: retired legacy VS Code extension in favor of standalone Electron desktop app)*
+* **Language / Stack:** TypeScript / **Electron**
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Traycer** (`traycerai/traycer`)
 
@@ -10,36 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-BYOA parallel worktree desktop with spec/plan/verify loops.
+Traycer provides a Bring-Your-Own-Agent (BYOA) desktop workspace coordinating external coding agents (Claude Code, Codex, Cursor) across parallel git worktrees with explicit `spec -> plan -> verify` loops.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TS / Electron.
-* Licensing & supply-chain posture: Core desktop **MIT**; sync/inference **Proprietary**.
-* Verdict rationale: Native Rust spec-verify worktree UX without Electron.
+* **Electron memory/CPU overhead:** Ships Chromium + Node.js for workspace chrome, exceeding Sharbh's lightweight native Rust memory targets.
+* **Delegates execution externally:** Relies on external agent CLIs rather than owning the terminal, editor, VCS, and verification sandbox kernel.
+* **Proprietary Sync/inference tiers:** Cloud coordination features live outside the MIT desktop core.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: BYOA parallel worktree desktop with spec/plan/verify loops.
+* Clean parallel git-worktree workspace UX combining visual plan artifacts with multi-agent verification states.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Native Rust spec-verify worktree UX without Electron.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust spec-verify worktree UX (`Supersede`):** Builds parallel CoW worktrees (`APFS clonefile` / Linux `FICLONE`), compiled Task DAG IR, `ade-oracle` verification envelopes, and native GPU panes (`ade-ui`) directly in Rust with zero Electron overhead and zero proprietary sync dependency.
+* Optional BYO-subscription CLIs remain available via `ACP` escape hatches (never Sharbh's primary runtime).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Core desktop **MIT**; sync/inference **Proprietary**; TS / Electron).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never ships an Electron shell for worktree orchestration.
+* Never gates multi-device sync or workflow continuity behind proprietary cloud tiers (Sharbh uses encrypted P2P `iroh` mailboxes).
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

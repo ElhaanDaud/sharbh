@@ -1,8 +1,8 @@
 # Neovim AI
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** Lua (+ Rust/Python helpers), Tree-sitter, LSP
+* **Access & License:** Open-source, **Apache-2.0** (`yetone/avante.nvim` under `avante-corp` and `olimorris/codecompanion.nvim`)
+* **Language / Stack:** Lua (Neovim APIs, `nui.nvim`, Tree-sitter, LSP diagnostics) + Rust/Python helpers in `avante.nvim`
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Neovim AI (`avante.nvim`, `codecompanion.nvim`)**
 
@@ -10,31 +10,37 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Hunk-level unified diff apply/reject; ACP/MCP adapter boundary.
+These two `Apache-2.0` Neovim plugins pioneered lightweight terminal-native AI editing and clean protocol boundaries without Electron.
+
+* **`avante.nvim`:** Delivers a sidebar (`:AvanteAsk`) and inline edit (`:AvanteEdit`) workflow with selective hunk-level unified diff apply/reject, `@`/`#` context mentions, `avante.md` repo rules, fast-apply edit models, and MCP tool calling. Uses mixed Lua plus Rust/Python helpers for parsing and token/tool work.
+* **`codecompanion.nvim`:** Separates provider **Adapters** from **Interactions** and acts as a native **ACP (Agent Client Protocol)** client hosting external CLI agents (Claude Code via bridge, Codex, Gemini CLI, Goose, OpenCode) alongside native MCP support, slash-command context injection, and `CLAUDE.md` / `.cursor/rules` parsing.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Lua (+ Rust/Python helpers), Tree-sitter, LSP.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Deliver hunk-level diff UX and clean ACP/MCP ports natively in Rust.
+* **Bound to Neovim's buffer/split model:** Cannot provide GPU-rendered worktree DAGs, embedded audio/video collab rooms, Refinery queues, or live visual DOM previews.
+* **Mixed-language packaging:** `avante.nvim` combines Lua, Rust, and Python helper builds, increasing local install fragility.
+* **Missing kernel isolation:** Runs inside the editor's host user context without `ade-sandbox` OS confinement, `Cedar` policy authorization, or non-rewindable audit ledgers.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Hunk-level unified diff apply/reject; ACP/MCP adapter boundary.
+* Selective hunk-level diff apply/reject keeps human review fast and surgical right inside the buffer.
+* `codecompanion.nvim`'s Adapter/Interaction split cleanly isolates external coding agents behind ACP and MCP boundaries.
+* Lightweight terminal-first ergonomics avoid Electron/Chromium memory overhead.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Deliver hunk-level diff UX and clean ACP/MCP ports natively in Rust.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native Rust hunk-level diff UX:** `ade-editor-core` and `ade-ui` (GPU desktop + Ratatui TUI baseline) deliver hunk-level selective apply/reject, `@`/`#` symbol mentions backed by `ade-index-worker` (SCIP/LSP/FTS5), and `AGENTS.md` rules with zero Lua or Python glue.
+* **Clean-room ACP/MCP ports:** Sharbh exposes `rmcp` MCP hosting inside `ade-agent-worker` and optional BYO-subscription `ACP` bridges strictly as out-of-process escape hatches—keeping all first-party editing and agent loops in pure Rust.
+* **Hardened execution & undo:** Diff acceptance connects directly to `ade-vcs` (`ChangeId` provenance, `.ade/taste.md` learning from accepted/rejected hunks) and `HolisticCheckpoint` rollback behind `ade-sandbox`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0**; Lua (+ Rust/Python helpers), Tree-sitter, LSP).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Coupling agent workflows to Neovim-only Lua APIs and split-buffer UI limits.
+* Multi-language Lua/Rust/Python build toolchains per plugin install.
+* Unsandboxed editor-child tool execution without `Cedar` deny-wins policies or `Airgap-Local` egress controls.
 
 ---
 

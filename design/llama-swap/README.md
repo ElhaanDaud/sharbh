@@ -1,8 +1,8 @@
 # llama-swap
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
-* **Access & License:** **MIT**
-* **Language / Stack:** Go standalone binary
+* **Access & License:** Open-source, **MIT** (`mostlygeek/llama-swap`)
+* **Language / Stack:** Go standalone binary (zero external dependencies), YAML configuration, built-in web UI
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`llama-swap`** (`mostlygeek/llama-swap`)
 
@@ -10,31 +10,40 @@
 
 ## Core Concepts & Technical Mechanisms
 
-OpenAI/Anthropic reverse proxy starting/evicting local `llama-server`/vLLM/`whisper.cpp` via TTL, queues, and swap matrices.
+`llama-swap` is a transparent OpenAI/Anthropic-compatible HTTP reverse proxy and subprocess supervisor for local inference backends (`llama-server`, `vLLM`, `whisper.cpp`, `stable-diffusion.cpp`, ComfyUI). Its core operational value solves single-machine VRAM scarcity:
+
+* **On-demand startup & request queuing:** Starts the requested model subprocess only when a matching HTTP request arrives, holding concurrent callers in a queue while weights load.
+* **Idle TTL eviction:** Terminates idle model processes after a configured `ttl` timeout to reclaim VRAM/RAM.
+* **Swap matrices & concurrency limits:** Declares which models may stay co-resident in memory (`groups`/swap matrices) versus which trigger automatic mutual eviction.
+* **Request rewriting:** Normalizes upstream payloads via `stripParams` and `setParams` so heterogeneous clients share local backends safely.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go standalone binary.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Build host-wide GPU/VRAM/RSS/codec eviction and swap-matrix policies natively inside `ade-kernel`'s Resource Lease Broker.
+* **Cold-start reload latency:** Process-level swapping unloads OS mappings and reloads multi-gigabyte model weights from disk on every swap, introducing noticeable first-token delays if leases are poorly tuned.
+* **Blind to non-HTTP ADE workloads:** Because `llama-swap` only sees proxied HTTP LLM requests, it has **zero visibility into** `ade-voice-worker` ASR/TTS VRAM leases, `ade-index-worker` embedding batches, `ade-sf-worker` build spikes, or desktop GPU UI memory pressure.
+* **Separate Go sidecar & YAML drift:** Shipping another standalone Go binary + web UI + YAML config creates a second supervisor alongside `ade-daemon` with split health checks, logging, and authentication boundaries.
+* **Licensing & supply-chain posture:** **MIT** (permissive design reference; excluded as Sharbh's permanent supervisor).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: OpenAI/Anthropic reverse proxy starting/evicting local `llama-server`/vLLM/`whisper.cpp` via TTL, queues, and swap matrices.
+* **MIT**-licensed single-binary pattern proving on-demand model startup, TTL idle eviction, request queuing during load, and swap-matrix mutual exclusion make multi-model local setups practical on consumer GPUs.
+* Clean parameter-normalization hooks (`stripParams`/`setParams`) insulating clients from backend-specific server flags.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Build host-wide GPU/VRAM/RSS/codec eviction and swap-matrix policies natively inside `ade-kernel`'s Resource Lease Broker.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **First-party pure-Rust replacement:** Sharbh builds host-wide GPU/VRAM/RSS/codec eviction, request queuing, TTL unload timers, and swap-matrix policies **natively inside `ade-kernel`'s Resource Lease Broker**—with zero Go sidecar binary or duplicate YAML configuration.
+* **Cross-domain resource visibility (beyond HTTP):** Unlike `llama-swap`, Sharbh's broker arbitrates memory across **every** local consumer simultaneously: `ade-llm-worker` coding models, `ade-voice-worker` (`Parakeet TDT`, `whisper.cpp`, `Kokoro-82M`), `ade-index-worker` (`fastembed-rs`), and background verification workers.
+* **Warm-cache & priority preemption:** Leases distinguish interactive user edits/dictation from background indexing or batch distillation runs, preventing background tasks from evicting an active foreground coding model mid-session.
+* **Authenticated IPC + zero open localhost port:** Local worker control travels over capability-authenticated Unix sockets instead of exposing an unauthenticated local HTTP proxy port to arbitrary workspace processes.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**MIT**; Go standalone binary).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Running a second Go process supervisor blind to voice, embedding, and build-worker memory usage.
+* Exposing an unauthenticated localhost reverse-proxy port with separate YAML config drift outside `ade-kernel`.
+* Blindly tearing down an active foreground model during a background indexing or secondary agent request.
 
 ---
 

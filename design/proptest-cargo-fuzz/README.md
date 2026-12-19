@@ -1,8 +1,8 @@
 # proptest / cargo-fuzz
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
-* **Access & License:** **MIT OR Apache-2.0**
-* **Language / Stack:** **Rust** (`proptest 1.12.0`; LLVM `libFuzzer`)
+* **Access & License:** **MIT OR Apache-2.0** (`proptest-rs/proptest` and `rust-fuzz/cargo-fuzz`)
+* **Language / Stack:** **Rust** (`proptest 1.12.0`, MSRV `1.88+`; `cargo-fuzz` wrapping LLVM/C++ `libFuzzer` + `arbitrary` + nightly sanitizers ASan/TSan)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`proptest` / `cargo-fuzz`**
 
@@ -10,30 +10,41 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Property shrinking (`proptest`); ASan/TSan fuzzing (`cargo-fuzz`).
+These two permissive Rust verification tools cover complementary input-space exploration lanes for Sharbh's parsers, protocol decoders, and state machines:
+
+* **`proptest` (Hypothesis-style property-based testing):** Runs on **stable `cargo test`** with no nightly compiler or C++ toolchain. Composes typed value generators (`Strategy`) and performs automatic **input shrinking** when an invariant fails, storing minimal failing seeds in regression files (`proptest-regressions/`) for deterministic CI replay. `1.x` sits in mature passive maintenance (`1.12.0` published late 2026 targeting MSRV `1.88+`).
+* **`cargo-fuzz` (coverage-guided fuzzing):** Wraps LLVM's **`libFuzzer`** paired with the `arbitrary` crate and compiler sanitizers (AddressSanitizer / ThreadSanitizer). Instruments control-flow edge coverage across untrusted byte streams (OSC terminal sequences, JSON-RPC IPC frames, Git/diff parsers, `SKILL.md`/policy loaders) to uncover panics, OOB reads, integer overflows, and infinite loops that random sampling misses.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust** (`proptest 1.12.0`; LLVM `libFuzzer`).
-* Licensing & supply-chain posture: **MIT OR Apache-2.0**.
-* Verdict rationale: Standard verification dev-dependencies for Sharbh state machines and OSC/wire parsers.
+* **`proptest` scope:** Mature and stable, but lacks native async property scheduling and explores generated inputs without branch-coverage feedback. Slow shrinking can happen on deeply nested AST/document strategies unless ranges are bounded.
+* **`cargo-fuzz` platform & toolchain friction:** Requires **nightly Rust**, a C++ compiler/linker, and LLVM `libFuzzer`. On macOS, sanitizer builds frequently hit Apple vs. Homebrew LLVM mismatches, SIP restrictions, or architecture linker flags, making Linux CI the primary continuous-fuzzing target while macOS developers run `proptest` locally. Exact latest `cargo-fuzz` release tag as of Dec 2026 is unverified.
+* **Dev-only boundary:** Neither crate belongs in Sharbh's production runtime binary; both are isolated under `[dev-dependencies]` or dedicated `fuzz/` workspaces.
+* **Licensing & supply-chain posture:** Both are dual-licensed **MIT OR Apache-2.0**, fully inside Sharbh's core allowlist.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Property shrinking (`proptest`); ASan/TSan fuzzing (`cargo-fuzz`).
+* **`proptest`:** Zero-friction stable Rust property tests with human-readable shrunk counterexamples committed alongside unit tests.
+* **`cargo-fuzz`:** Industry-standard LLVM coverage-guided fuzzing and sanitizer execution catching parser crashes and sanitizer violations across untrusted input surfaces.
+* Both operate completely offline once dependencies and toolchains are installed.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Standard verification dev-dependencies for Sharbh state machines and OSC/wire parsers.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Reused directly as a `Foundation`:** Mandatory verification dev-dependencies for Sharbh's critical pure-Rust components:
+  * **`ade-pty-shim`:** `OSC 133`/`7501`/`7577` and VT escape-sequence parsers fuzzed with `cargo-fuzz` against malformed UTF-8, truncated CSI sequences, and memory-bomb repeat counts.
+  * **`ade-kernel`:** `EventBus`, worktree DAG transitions, lease broker state machines, and `idempotency_key` deduplication verified with `proptest` invariant properties.
+  * **Policy & MCP/IPC parsers:** Fuzzing `Cedar` input framing, JSON-RPC/Unix-socket envelopes, and diff hunk appliers.
+* **Dual-lane execution:** Fast `proptest` regression suites run inside Tier 0/1 `cargo nextest` on macOS and Linux; `cargo-fuzz` nightly sanitizer targets execute in dedicated Linux verification lanes inside `ade-sf-worker`.
+* **Shared corpus integration:** Interesting fuzzing inputs are retained as deterministic replay tests so regressions never reappear without needing nightly toolchains locally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (**Rust** (`proptest 1.12.0`; LLVM `libFuzzer`)).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Requiring nightly Rust or macOS LLVM/sanitizer hacks just to run default `cargo test` suites.
+* Putting `fuzz/` crate dependencies or `libFuzzer` linkage inside production daemon builds.
+* Treating passing example-based unit tests as sufficient assurance for untrusted PTY, IPC, or MCP wire parsers.
 
 ---
 

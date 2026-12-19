@@ -1,8 +1,8 @@
 # SQLx
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
-* **Access & License:** **MIT OR Apache-2.0**
-* **Language / Stack:** **Rust** async + `sqlx-cli`
+* **Access & License:** **MIT OR Apache-2.0** (`launchbadge/sqlx`)
+* **Language / Stack:** Pure **Rust** async SQL toolkit + `sqlx-cli` (PostgreSQL, MySQL, SQLite)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **SQLx** (`launchbadge/sqlx`)
 
@@ -10,30 +10,38 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Raw SQL migrations + compile-time query checking backed by offline `.sqlx/` JSON cache.
+SQLx provides async, non-ORM Rust database access, parameterized query execution, versioned raw SQL migrations, and compile-time SQL verification backed by an offline metadata cache.
+
+* **Compile-time query checking:** Macros (`query!`, `query_as!`) validate SQL syntax, parameter types, and result column nullability against database schema metadata during compilation.
+* **Deterministic offline builds (`.sqlx/`):** Running `cargo sqlx prepare` writes typed query metadata JSON files under `.sqlx/`. Setting `SQLX_OFFLINE=true` lets CI and air-gapped developer machines compile and type-check SQL without a live database server; `--check` fails CI whenever queries drift from cached metadata.
+* **Versioned SQL migrations:** `sqlx migrate add/run` applies plain SQL migration files tracked in Git, giving human reviewers and agents transparent diffs without opaque generated Rust code.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust** async + `sqlx-cli`.
-* Licensing & supply-chain posture: **MIT OR Apache-2.0**.
-* Verdict rationale: Supported workspace crate for Rust storage migrations and offline-checked SQL.
+* **No declarative schema diffing:** Migrations are hand-authored SQL files; SQLx does not automatically diff two arbitrary schemas to synthesize ALTER statements.
+* **Live DB required to refresh cache:** Initial `cargo sqlx prepare` runs require a live target database instance (SQLite file or running Postgres/MySQL) whenever query text or schema changes.
+* **Raw SQL dialect coupling:** Queries are written in target-engine SQL dialects rather than a cross-engine AST abstraction.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: Raw SQL migrations + compile-time query checking backed by offline `.sqlx/` JSON cache.
+* Dual `MIT OR Apache-2.0` pure-Rust library matching Sharbh's exact license posture and async Tokio runtime.
+* Plain parameterized SQL prevents string-concatenation injection classes (such as LiteLLM's `CVE-2026-42208`) while `.sqlx/` enables reproducible offline compilation.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Supported workspace crate for Rust storage migrations and offline-checked SQL.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Reused directly as a `Foundation`:** Supported workspace crate for Sharbh's own async database access, storage migrations, and managed Rust target repositories that use SQLx.
+* **Offline-first CI contract:** Checking `.sqlx/` into Git with `SQLX_OFFLINE=true` and `cargo sqlx prepare --check` guarantees deterministic builds inside Sharbh's air-gapped worker sandboxes and CI pipelines.
+* **Agent-readable SQL migrations:** Plain SQL files inside `migrations/` let Sharbh's coding agents, AST read-only checkers, and diff reviewers inspect schema changes statically without compiling a separate migration binary.
+* **Isolated workspace boundaries:** Database drivers stay scoped to storage crates (`ade-store` / worker targets) rather than spreading database connections across UI or policy crates.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (**Rust** async + `sqlx-cli`).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never permits raw unparameterized SQL string interpolation anywhere in metadata or credential-lookup queries.
+* Never makes live network database access mandatory during `cargo build` or offline verification runs.
+* Keeps declarative diff generation decoupled so external engines (`Atlas Community`, `DoltgreSQL`) can remain optional `Interop` backends when needed.
 
 ---
 

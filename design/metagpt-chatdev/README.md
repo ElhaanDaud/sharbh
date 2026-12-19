@@ -1,38 +1,37 @@
 # MetaGPT / ChatDev
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python
+* **Access & License:** Open-source — MetaGPT **MIT**; ChatDev **Apache-2.0**
+* **Language / Stack:** **Python** multi-agent simulation frameworks
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **MetaGPT / ChatDev**
+* **Source Entry:** **MetaGPT / ChatDev** (`FoundationAgents/MetaGPT`, `OpenBMB/ChatDev`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Batch waterfall multi-agent company simulations.
+* **MetaGPT:** Encodes Standard Operating Procedures (SOPs) into a simulated software company (PM, Architect, Engineer roles) passing structured documents in waterfall order.
+* **ChatDev:** Research framework modeling software synthesis as sequential multi-turn chat chains between role-playing agents across design, coding, testing, and documentation.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Rigid waterfall simulation unsuitable for interactive editing.
+* **Rigid waterfall batch simulation:** Tuned for generating small greenfield toy apps end-to-end rather than iterative editing, debugging, and refactoring inside existing large repositories.
+* **Python runtime & persona token tax:** Role-play dialogue adds heavy token overhead with weaker reliability than direct tool-calling + compiler/test verification loops.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Batch waterfall multi-agent company simulations.
+* Early academic/OSS proof points demonstrating that structured SOP handoffs outperform unguided single-prompt greenfield generation.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Rigid waterfall simulation unsuitable for interactive editing.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Superseded in practice by iterative tool-calling, isolated CoW worktrees, spec-driven delta loops, and `ade-oracle` test verification inside pure-Rust Sharbh.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**Apache-2.0**; Python).
+* Never embeds Python role-play chat-chain simulators into interactive coding workflows.
 
 ---
 

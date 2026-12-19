@@ -1,8 +1,8 @@
 # ToolHive
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Go (`thv` CLI, desktop, K8s operator, `toolhive-core`)
+* **Access & License:** **Apache-2.0** (`stacklok/toolhive`, `stacklok/toolhive-core`)
+* **Language / Stack:** Go (`thv` CLI, desktop app, gateway/proxy, registry server, Kubernetes operator with `MCPServer`/`VirtualMCPServer` CRDs); shared packages in `toolhive-core` (OCI image/skill handling, CEL policy evaluation, OTel metrics)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **ToolHive** (`stacklok/toolhive`)
 
@@ -10,30 +10,39 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Runs each MCP server inside an isolated container; OS-keyring master key + Argon2id key derivation (never place plaintext secrets in child `/proc/<pid>/environ`).
+ToolHive runs each MCP server inside an isolated container and wraps lifecycle, secret storage, and policy checks around it.
+
+* **Container-per-MCP isolation:** Orchestrates local containers over Docker, Podman, Colima, or Rancher Desktop (experimental) Unix sockets so MCP server processes cannot read host files directly.
+* **Secret encryption and injection:** Encrypts stored secrets locally using Argon2id key derivation, keeps the master key in the OS keyring (macOS Keychain, Linux Secret Service/GNOME Keyring/KWallet), and injects credentials into containers only as runtime environment variables.
+* **Cluster integration:** Includes a Kubernetes operator defining `MCPServer` and `VirtualMCPServer` CRDs alongside shared CEL policy evaluation and OTel metric packages in `toolhive-core`.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go (`thv` CLI, desktop, K8s operator, `toolhive-core`).
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Optional out-of-process container MCP host; Sharbh uses a short-lived Argon2id helper + host credential-injecting egress proxy locally.
+* **Container daemon requirement:** Local sandboxing requires Docker, Podman, Colima, or Rancher Desktop running on the developer machine, adding startup latency, memory overhead, and setup friction.
+* **Go binary boundary:** Cannot be linked natively into a pure-Rust crate graph; requires out-of-process invocation via `thv` CLI or HTTP/MCP endpoints.
+* **Environment-variable secret exposure:** Passing plaintext credentials into container `/proc/<pid>/environ` exposes secrets to any process or compromised MCP server code running inside that container (and to debug/crash dumps of the child).
+* **CEL vs. Cedar policy divergence:** Using CEL inside ToolHive alongside Z3-analyzable `Cedar` policies inside Sharbh introduces policy drift if both evaluate overlapping rules independently.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Runs each MCP server inside an isolated container; OS-keyring master key + Argon2id key derivation (never place plaintext secrets in child `/proc/<pid>/environ`).
+* Practical container-per-server isolation model for teams already standardized on Docker/Podman or Kubernetes `MCPServer` CRDs.
+* OS-keyring master key paired with Argon2id key derivation prevents storing raw plaintext secret files on disk.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional out-of-process container MCP host; Sharbh uses a short-lived Argon2id helper + host credential-injecting egress proxy locally.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process `Interop` only:** Users who already operate `thv` or Kubernetes `MCPServer` fleets can attach ToolHive over explicit MCP/HTTP endpoints behind Sharbh's single `AgentPolicyGate` hop, `Cedar` authorization, and host egress proxy.
+* **Native local isolation without a container daemon:** For solo macOS/Linux workflows, Sharbh replaces mandatory Docker daemons with lightweight OS-native sandboxing (`Landlock`/microVM) and disposable Rust workers, keeping cold starts fast and offline operation intact.
+* **No plaintext secrets in child environments:** Sharbh adapts the OS-keyring + Argon2id pattern using a short-lived Rust Argon2id helper and injects credentials strictly at the host credential-injecting egress proxy — never placing plaintext API keys inside child `/proc/<pid>/environ`.
+* **Cluster isolation:** Any Kubernetes CRD bridge stays outside `ade-daemon` inside lazily spawned `ade-cluster-bridge` (no Go or Kubernetes dependencies in core).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Go (`thv` CLI, desktop, K8s operator, `toolhive-core`)) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never requires Docker, Podman, or Colima as a prerequisite to run local MCP tools.
+* Never passes plaintext provider secrets into child process environments where compromised MCP servers can exfiltrate them.
+* Never duplicates policy enforcement with competing CEL and `Cedar` engines; `ade.policy_applied=true` marks Sharbh's single `AgentPolicyGate` boundary.
 
 ---
 

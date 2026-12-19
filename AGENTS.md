@@ -1,33 +1,52 @@
 # Sharbh Workspace Rules
 
-## 1. Product Posture — Clean-Room Reverse-Engineer & Supersede in Pure Rust
+## 1. Product Posture — Clean-Room Reverse-Engineer and Supersede in Pure Rust
 
-* Treat competing ADEs, terminals, multiplexers, editors, orchestrators, CLI coding agents, review bots, and local voice tools as targets to analyze and outperform with first-party pure-Rust implementations inside Sharbh. Never default to wrapping them as the primary runtime.
-* Analyze public specifications, wire protocols, observable UX, benchmarks, and open-source designs to build lower-memory, faster, safer native Rust equivalents.
-* **Clean-room license boundary:** Keep Sharbh's core `MIT OR Apache-2.0`. Never copy source code, prompts, templates, or verbatim schemas from proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`), `BSD-4-Clause`, or all-rights-reserved repositories (including `mycelium/`, `trinity/`, and `yantra/` until licensing changes).
+* Analyze competing ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools. Build first-party pure-Rust replacements inside Sharbh. Do not wrap competing tools as the primary runtime.
+* Study public specifications, wire protocols, observable UX, benchmarks, and open-source designs. Build lower idle-RSS, lower-latency, memory-safe Rust equivalents.
+* **Clean-room license boundary:** Keep Sharbh core code under `MIT OR Apache-2.0`.
+* **Cargo license allowlist:** Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for specification documents and external model weights with attribution.
+* **Excluded licenses:** Do not copy source code, prompts, templates, or verbatim schemas from incompatible repos. This includes proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), `BSD-4-Clause`, and all-rights-reserved repos. It also excludes source-available licenses (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`). This rule applies to `mycelium/`, `trinity/`, and `yantra/` until their licenses change.
+* **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
 
-## 2. Canonical Verdict & Architecture Boundary
+## 2. Canonical Verdict and Architecture Boundary
 
-Classify every external tool, crate, protocol, or infrastructure project into exactly one tier:
+Assign exactly one verdict tier to each external tool, crate, protocol, or infrastructure project:
 
-* **`Supersede` (Build First-Party in Rust):** Differentiating ADE product surfaces and agentic workflows where Sharbh reverse-engineers the concepts and builds a native Rust replacement (terminals, mux, editor, orchestrator, worktree DAG, memory, sidecar critique, diff/review, voice UX, local model router, collaboration UI).
-* **`Foundation` (Reuse Permissive OSS / CNCF / Git / Open Protocols):** Commodity building blocks that are not product differentiators — permissive Rust crates (`tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `duckdb`, `llguidance`, `mistral.rs`), Git, Kubernetes/CNCF, OCI, and open wire specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
-* **`Interop` (Optional External Targets Only):** External ecosystems Sharbh cannot replace (Xcode, Unity, Godot, Figma, Postgres/Dolt/Neon, Lean 4/Verus/Kani/Z3, remote K8s cluster runners) plus optional BYO-subscription `ACP` escape hatches — never Sharbh's primary engine.
-* **`Disqualified`:** Incompatible licenses, compromised supply chains, or archived/sunset tools.
+* **`Supersede` (Build First-Party in Rust):** Build a native Rust replacement for each differentiating ADE surface and agent workflow. Examples include terminals, multiplexers, editors, orchestrators, worktree DAGs, memory systems, sidecar critique, diff review, voice UX, local model routers, collaboration UIs, and STE-100 linters.
+* **`Foundation` (Reuse Permissive OSS, CNCF, Open Formats, and Protocols):** Reuse commodity building blocks that do not differentiate the product. Examples include permissive crates: `tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `duckdb`, `llguidance`, `mistral.rs`, `harper-core`, and optional `z3`/`z3-sys`. Examples also include Git formats, OCI, Kubernetes/CNCF, and open specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
+  * Wrap every `Foundation` crate behind a first-party Sharbh trait. If an existing crate lacks required features, fork permissive allowlisted code with attribution or build a new clean-room pure-Rust library crate. Document trade-offs, fork paths, and future enhancements in `design/adr/`.
+* **`Interop` (Optional External Targets Only):** Invoke external ecosystems that Sharbh does not replace. Examples include Xcode, Unity, Godot, Figma, Postgres/Dolt/Neon, `git` CLI (`GPL-2.0`), Lean 4, Verus, Kani, and remote K8s cluster runners. Also allow optional BYO-subscription `ACP` escape hatches. Do not use `Interop` targets as the primary runtime.
+* **`Disqualified`:** Exclude tools with incompatible licenses, compromised supply chains, or archived status.
 
-## 3. Design & Dossier Conventions (`design/`)
+## 3. Design and Dossier Conventions (`design/`)
 
-* Store all generated design Markdown files inside `design/`:
+* Store generated design Markdown files inside `design/`:
   * Landscape matrix: `design/ade_landscape_matrix.md`
-  * Concept brief named after the concept (never `concepts_brief.md`): `design/sharbh_modular_rust_ade.md`
+  * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh_modular_rust_ade.md`
   * Per-tool dossiers: `design/<tool-slug>/README.md`
+  * Architecture Decision Records: `design/adr/README.md`
+  * Iconography standard: `design/ICONOGRAPHY.md`
   * Master index: `design/INDEX.md`
-* In every per-tool dossier, use `## How Sharbh Surpasses or Uses This` instead of `## Sharbh Integration Strategy`. Document:
+* Use `## How Sharbh Surpasses or Uses This` in every per-tool dossier. Do not use `## Sharbh Integration Strategy`. Document these three subsections:
   1. What makes the tool effective today.
-  2. How Sharbh's native pure-Rust design outperforms or replaces it (or why it is reused as a `Foundation` / optional `Interop`).
-  3. Structural weaknesses Sharbh refuses to inherit.
-* Write design docs in plain English without ungrounded promotional adjectives or decorative adverbs.
+  2. How Sharbh outperforms or replaces it in pure Rust (or why Sharbh uses it as `Foundation` or `Interop`).
+  3. Structural weaknesses that Sharbh refuses to inherit.
+* Write all design documents in ASD-STE100 Issue 9 style. Follow Section 4.
+* Use GitHub-compatible Mermaid diagrams (`flowchart TD` or `flowchart LR`). Do not use ASCII diagrams. Quote node labels that hold punctuation. Do not put HTML tags or angle brackets inside labels.
+* Store arXiv literature indices, verified metadata, BibTeX, and topic briefs in `research/`. Do not commit copyrighted third-party PDF files. Write every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/<id>`. Do not write plain arXiv IDs.
 
-## 4. Interaction Preference
+## 4. ASD-STE100 (Simplified Technical English, Issue 9) Writing Standard
 
-* Present clarifying, alignment, and handoff questions in the native `ask_question` interface with `(Recommended)` prefixed on Option 0.
+Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, specifications, `SKILL.md` files, CLI help text, UI labels, and error messages.
+
+* **Procedural sentences:** Limit each sentence to 20 words. Use active voice and imperative mood. Give one instruction per sentence, unless two actions occur at the same time.
+* **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
+* **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
+* **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.ade/ste-glossary.toml`. During Full Vision Induction, declare them in Section 20 of `design/ade_landscape_matrix.md`.
+* **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
+* **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
+
+## 5. Interaction Preference
+
+* Use the native `ask_question` tool for clarifying, alignment, and handoff questions. Prefix Option 0 with `(Recommended)`.

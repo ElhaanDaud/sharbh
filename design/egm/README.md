@@ -2,7 +2,7 @@
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** 7 Markdown skills + fresh-context personas
+* **Language / Stack:** 7 portable Markdown skills + fresh-context reviewer personas
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **EGM (Elephant-Goldfish Model)** (`google/elephant-goldfish-model`)
 
@@ -10,35 +10,55 @@
 
 ## Core Concepts & Technical Mechanisms
 
-`egm-brainstorm`, `egm-draft`, `egm-review`, `egm-resolve`, `egm-review-loop`, `egm-bootstrap`, **`egm-drift-report`** (docs vs live code). Hard fresh-context Goldfish invariant.
+The Elephant-Goldfish Model (EGM) counters **conversational blind spots and confirmation bias** in long AI coding sessions by splitting planning/authoring memory from stateless adversarial review:
+
+* **The Elephant (long-horizon authoring session):** Retains full conversational memory, design trade-offs, and project context while brainstorming and drafting specs.
+* **The Goldfish (hard fresh-context reviewer):** Runs in a **zero-memory stateless context** that sees only the artifact and target codebase—never the drafting chat history—exposing unstated assumptions, missing edge cases, and hand-waved contracts.
+
+### Seven Built-In EGM Skills
+
+| Skill | Role | Output |
+| :--- | :--- | :--- |
+| **`egm-brainstorm`** | Elephant | Explores constraints, alternatives, and open questions before committing to design. |
+| **`egm-draft`** | Elephant | Produces structured specification/design documents with explicit file/API targets. |
+| **`egm-review`** | Goldfish | Cold, fresh-context multi-lens review attacking completeness, ambiguity, and edge cases. |
+| **`egm-resolve`** | Elephant | Triage and integrate Goldfish findings back into the spec with explicit dispositions. |
+| **`egm-review-loop`** | Loop | Repeats `Goldfish review -> Elephant resolve` until findings converge or hit iteration caps. |
+| **`egm-bootstrap`** | Setup | Initializes specs and design index layout for an existing repository. |
+| **`egm-drift-report`** | Goldfish | Compares design docs/READMEs against live source code, reporting only **divergences**: missing features, incomplete models/structs, hardcoded shortcuts, and architectural drift. |
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: 7 Markdown skills + fresh-context personas.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Native multi-lens brainstorm, spec review, and doc-vs-code drift detector inside `ade-sf-worker`.
+* **Skill-level enforcement only:** In plain CLI agents, the "hard fresh-context Goldfish invariant" relies on the user or orchestrator manually opening a separate session; accidental memory bleed voids the review guarantee.
+* **Token multiplier:** Multi-lens review loops invoke repeated fresh reads of specs and mapped source files, increasing cost when run against large unfiltered repos.
+* **Unverified prose findings:** Like all LLM reviewers, `egm-drift-report` can flag false divergences on macro-generated code or dynamic wiring unless grounded by SCIP/LSP symbol indexes.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Serves as a permissive, non-differentiating building block: `egm-brainstorm`, `egm-draft`, `egm-review`, `egm-resolve`, `egm-review-loop`, `egm-bootstrap`, **`egm-drift-report`** (docs vs live code). Hard fresh-context Goldfish invariant.
+* Apache-2.0, concise 7-skill design directly addresses the two hardest failure modes in agentic software engineering: confirmation bias during design review and silent doc-vs-code drift.
+* `egm-drift-report` produces concise divergence-only output rather than verbose summaries of matching code.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Native multi-lens brainstorm, spec review, and doc-vs-code drift detector inside `ade-sf-worker`.
-* **Isolated behind Sharbh traits:** Wrapped inside dedicated workspace crate boundaries so upstream API churn, CVEs, or C/FFI build steps never leak into `ade-daemon` or break offline builds.
+* **Native `Foundation` inside `ade-sf-worker` + `ade-agent-worker`:**
+  * **Mechanically enforced fresh-context Goldfish invariant:** Instead of trusting prompt discipline, `ade-kernel` spawns every Goldfish review worker with an empty conversation transcript, read-only worktree mount, and zero access to the Elephant session's memory or SQLite recall tables.
+  * **Symbol-grounded `egm-drift-report`:** Pairs `ade-index-worker` (Tree-sitter + SCIP/LSP struct/fn/endpoint extraction) with `egm-drift-report` lenses so missing fields, renamed APIs, and dropped routes are located deterministically before the LLM explains discrepancies.
+  * **Built-in multi-lens spec & PR review:** Feeds both human design specs and automated `ade-sf-worker` code reviews, recording resolved findings and dispositions inside `ade-audit.db` keyed by `(ChangeId, spec_hash)`.
+  * **Cost-controlled local execution:** Because Goldfish passes consume only minimal spec + symbol-subgraph slices, they run efficiently on smaller local models via `ade-llm-worker` / `llama-server`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upstream trade-offs tracked in Section 17 of the landscape matrix (7 Markdown skills + fresh-context personas).
-* Any optional native/C/Zig/weight artifacts remain gated under Section 17.2 non-Cargo SBOM checks.
+* Never runs "self-review" inside the same context window that authored the spec or patch.
+* Never allows a Goldfish reviewer write access to target files or mutable `DEFERRED.md`/audit ledgers.
+* Never dumps entire monorepos into a drift pass when `ade-index-worker` can isolate exact mapped files.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

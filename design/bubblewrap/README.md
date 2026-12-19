@@ -1,8 +1,8 @@
 # Bubblewrap
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Access & License:** Open-source, **LGPL-2.1+**
-* **Language / Stack:** C CLI binary (Linux namespaces)
+* **Access & License:** Open-source, **LGPL-2.1+** (`containers/bubblewrap`)
+* **Language / Stack:** C CLI binary (`bwrap`) wrapping Linux namespaces (`mount`, `user`, `PID`, `net`, `IPC`, `UTS`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bubblewrap (`bwrap`)**
 
@@ -10,30 +10,38 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Unprivileged mount/user/PID/net/IPC namespaces. Blocked out of the box on Ubuntu 23.10+/24.04+ default `kernel.apparmor_restrict_unprivileged_userns=1` without a root AppArmor profile.
+Bubblewrap (`bwrap`) is an unprivileged, daemonless C utility that constructs isolated Linux namespaces for individual subprocesses without requiring Docker or root daemons.
+
+* **Namespace Construction:** Creates fresh `mount`, `user`, `PID`, `network` (`--unshare-net`), `IPC`, and `UTS` namespaces, drops capabilities, and sets `PR_SET_NO_NEW_PRIVS`.
+* **Selective Bind Mounts:** Assembles a minimal root filesystem using explicit `--ro-bind`, `--bind`, `--tmpfs`, and `--proc` flags so untrusted build/agent processes see only the target worktree and required runtime libraries.
+* **Fast Per-Command Startup:** Adds minimal fork/exec latency compared to container engines or microVMs.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: C CLI binary (Linux namespaces).
-* Licensing & supply-chain posture: Open-source, **LGPL-2.1+**.
-* Verdict rationale: Out-of-process CLI (zero LGPL linking); probe `userns` in `ade doctor` and fail closed.
+* **Ubuntu 23.10+ / 24.04+ AppArmor `userns` restriction:** Distros shipping default `kernel.apparmor_restrict_unprivileged_userns=1` block `bwrap` out of the box unless an administrator installs a root-owned AppArmor profile granting `userns` permission.
+* **`LGPL-2.1+` licensing boundary:** Static linking or embedding `bwrap` source into Sharbh's `MIT OR Apache-2.0` Rust core violates the clean-room permissive license posture; it must stay strictly out-of-process as an external CLI binary.
+* **Linux-only and shared host kernel:** Offers zero macOS parity and shares the host Linux kernel (weaker than KVM microVMs against kernel exploits).
+* **No built-in syscall/path LSM layering alone:** Usually paired with Landlock and `seccomp` BPF filters for defense in depth.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Unprivileged mount/user/PID/net/IPC namespaces. Blocked out of the box on Ubuntu 23.10+/24.04+ default `kernel.apparmor_restrict_unprivileged_userns=1` without a root AppArmor profile.
+* Battle-tested CLI for assembling minimal read-only/read-write mount namespaces and network-isolated (`--unshare-net`) subprocesses without a daemon.
+* Used across Linux desktop sandboxes (Flatpak) and coding CLIs for fast local command isolation.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Out-of-process CLI (zero LGPL linking); probe `userns` in `ade doctor` and fail closed.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Out-of-process `Interop` only (zero LGPL linking):** Sharbh never links or vendors `bwrap` code. When present on Linux, `ade-sandbox` invokes the system `bwrap` binary strictly over `Command` arguments paired with native Rust `landlock` + `seccompiler` inside `ade-sandbox-sys` to supply mount/PID/network namespaces (enabling `netns` isolation for `Airgap-Local` even on Linux `<6.7`).
+* **Fail-closed `userns` probing in `ade doctor`:** Sharbh checks `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` and performs an actual unprivileged `userns` probe during `ade doctor` and session startup. On Ubuntu 24.04+ systems where `bwrap` is blocked, Sharbh fails closed with an actionable diagnostic (AppArmor profile instructions or fallback selection to Tier 1 `Firecracker` / Landlock-only downgraded badge)—never silently running commands unsandboxed.
+* **Host credential-injecting egress proxy:** Networked commands pass through a local Unix-socket/loopback proxy inside `ade-sandbox` so API tokens never enter the `bwrap` namespace or `/proc/<pid>/environ`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **LGPL-2.1+**; C CLI binary (Linux namespaces)) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Linking `LGPL-2.1+` C code inside Sharbh's `MIT OR Apache-2.0` workspace.
+* Assuming unprivileged user namespaces work universally on modern Ubuntu/hardened Linux distributions without runtime probing.
+* Silently falling back to unconfined host execution when `bwrap` exits with AppArmor permission errors.
 
 ---
 

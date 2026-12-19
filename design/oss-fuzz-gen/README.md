@@ -2,7 +2,7 @@
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
 * **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** Python + Docker / OSS-Fuzz
+* **Language / Stack:** **Python** + Docker / OSS-Fuzz build toolchains
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OSS-Fuzz-Gen** (`google/oss-fuzz-gen`)
 
@@ -10,35 +10,38 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Coverage-feedback LLM fuzz-harness synthesis.
+OSS-Fuzz-Gen uses LLMs inside a closed **generate -> compile -> run -> measure coverage -> refine** loop to synthesize fuzzing harnesses for C/C++, Java, Python, and Rust repositories against OSS-Fuzz Docker environments.
+
+* **Compiler & coverage feedback:** Rejects uncompilable harnesses automatically and feeds line/branch coverage reports back into subsequent generation rounds.
+* **OSS-Fuzz compatibility:** Targets standard OSS-Fuzz project definitions and benchmark suites for batch CI runs.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python + Docker / OSS-Fuzz.
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: External batch CI/worker tool generating fuzz targets.
+* **Heavy Docker/OSS-Fuzz footprint:** Requires full container toolchains unsuitable for interactive local editor workflows.
+* **Narrow vulnerability class:** Synthesizes fuzz harnesses (memory corruption, panics, crashes) rather than business-logic, authz, or IDOR defects.
+* **Python orchestration runtime:** Sits outside Sharbh's pure-Rust workspace.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Coverage-feedback LLM fuzz-harness synthesis.
+* Apache-2.0 closed-loop benchmark showing that compiler and coverage feedback markedly improves LLM-generated fuzz targets over one-shot prompting.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** External batch CI/worker tool generating fuzz targets.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional external batch CI `Interop`:** Never bundled into Sharbh's release archive (Section 17.2). Invoked out-of-process in CI or isolated Tier 1/2 sandboxes for multi-language OSS-Fuzz-compatible targets.
+* **Native Rust inner loop:** For Rust workspaces, Sharbh adapts the same `generate -> compile -> coverage` loop natively in `ade-sf-worker` over `cargo-fuzz` and `bolero`, storing generated harnesses and coverage deltas keyed by `(ast_hash, spec_hash)`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **Apache-2.0**; Python + Docker / OSS-Fuzz) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never embeds Python or OSS-Fuzz Docker orchestration into `ade-daemon`.
+* Never treats fuzzing coverage alone as sufficient assurance against authorization or logic flaws.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

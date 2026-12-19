@@ -1,8 +1,8 @@
-# Superpowers
+# Superpowers (`obra/superpowers`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Markdown skills + hook scripts
+* **Language / Stack:** Agent-agnostic Markdown procedural skills + lightweight hook scripts
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Superpowers (`obra/superpowers`)**
 
@@ -10,36 +10,45 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Socratic clarification, isolated worktrees, **Red-Green-Refactor TDD**, multi-stage review gates.
+Superpowers codifies senior engineering discipline into composable session-level skills and hooks that constrain how coding agents work from idea to merge:
+
+* **Socratic design clarification:** Blocks immediate coding until ambiguities, edge cases, and acceptance criteria are questioned and agreed in writing.
+* **Isolated git worktrees:** Moves feature work out of the primary branch checkout into dedicated per-task worktrees.
+* **Strict Red-Green-Refactor TDD:** Requires writing a failing test first, capturing the expected failure (`Red`), writing the minimal implementation to pass (`Green`), and refactoring only under green tests (`Refactor`).
+* **Multi-stage review gates:** Separates spec-compliance review from code-quality review before allowing merge completion.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Markdown skills + hook scripts.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Back TDD/worktree gates deterministically in `ade-kernel` and Refinery merge queues.
+* **Prompt-compliance ceiling:** Because behavior is delivered mostly as Markdown skills and lightweight shell hooks, stressed or smaller models can skip the failing-test step, write vacuous assertions, or merge directly into the main worktree.
+* **No cryptographic failure attestation:** The harness cannot prove that the `Red` test genuinely failed for the intended reason before implementation began, or that the agent didn't weaken the test to go `Green`.
+* **Hook portability & safety:** Shell hook scripts vary across macOS/Linux environments and run with host user privileges unless wrapped in a sandbox.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Socratic clarification, isolated worktrees, **Red-Green-Refactor TDD**, multi-stage review gates.
+* Distills repeatable engineering habits (clarify -> worktree -> Red-Green-Refactor -> staged review) into short, agent-agnostic MIT skill packs.
+* Prevents premature code generation and sloppy big-bang commits across arbitrary coding agents.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Back TDD/worktree gates deterministically in `ade-kernel` and Refinery merge queues.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Deterministic kernel-enforced TDD & worktree gates inside `ade-kernel` + Refinery:**
+  1. **Worktree isolation by invariant:** `ade-kernel` forbids agents from mutating the primary checkout directly; every mutating task receives an isolated CoW worktree (`APFS clonefile` / Linux `FICLONE`) registered with a lease in `ade-kernel.db`.
+  2. **Cryptographically attested `Red -> Green` state machine:** Task transitions require an `ade-oracle` receipt proving the new test executed and failed with an expected fault class *prior* to implementation patch application, followed by a `Green` receipt with the locked test hash unchanged.
+  3. **Two-stage automated review in Refinery merge queue:** Runs `spec-compliance` (fresh-context Goldfish / `ade-oracle` holdouts) and `code-quality` (`ast-grep-core` Tier 0 + adversarial `ade-sf-worker` review) sequentially before allowing fast-forward merge.
+  4. **Native skill compatibility:** Loads MIT `obra/superpowers` Markdown definitions as optional workflow presets via Sharbh's CAS-pinned `SKILL.md` loader, upgrading advisory prose into hard Rust state transitions.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT**; Markdown skills + hook scripts).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never treats "please do TDD" Markdown text as an enforceable verification gate.
+* Never runs unverified shell hook scripts outside `ade-sandbox`.
+* Never lets an implementation agent mutate the same test assertions that grade its `Green` transition.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

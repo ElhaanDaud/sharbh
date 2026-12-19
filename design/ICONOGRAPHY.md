@@ -1,0 +1,199 @@
+# Sharbh Standardized Iconography Specification
+
+* **Author:** Sarvex
+* **Date:** 2026-12-19
+* **Phase:** Full Vision Induction (release slicing deferred)
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh_modular_rust_ade.md) | [ADR Index](./adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+
+This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
+
+---
+
+## 1. Canonical Sharabheshwara Brand Iconography
+
+Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mythological form of Shiva that restrained the unchecked fury of Narasimha.
+
+### Mandatory Symbolic Elements
+
+| Element | Visual Specification | Design Meaning |
+| :--- | :--- | :--- |
+| **Lion head** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, and fanged jaws. | Sovereign strength of the immutable `ade-daemon` kernel. |
+| **Crescent moon (`Chandra`)** | Upright glowing white crescent moon anchored on the top center of the brow and mane. | Calm precision, observability, and cold verification. |
+| **Cobra serpent** | Dark coiled cobra framing the neck and shoulders with a flared hood. | Guarded trust boundaries and fail-closed security gates. |
+| **Golden feathered wings** | Two broad glowing golden-amber wings (`Shoolini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
+| **Trishula (trident)** | Vertical dark-iron trident held by the warrior or centered behind the crest. | Three orthogonal control axes (`Autonomy`, `Sandbox`, `Egress`). |
+| **Four clawed arms** | Muscular dark-bronze leonine-humanoid torso with beaded cuffs and four clawed arms. | Concurrent control across editor, terminal, VCS, and proof planes. |
+| **Tiger-skin wrap** | Spotted `Vyaghracharma` wrap around the waist. | Disciplined resource bounds and local-first austerity. |
+| **Feline hind legs and tail** | Two crouched clawed lion legs and one curved sweeping lion tail. | Grounded native execution on macOS and Linux hardware. |
+| **Narasimha motif (optional)** | Radiant pale-gold lion warrior in a crimson-and-gold dhoti, restrained by Sharabheshwara. | Unbounded autonomous agents contained inside policy boundaries. |
+
+### Hard Prohibitions
+
+* Do not depict Sharabheshwara with a bird head or a bird beak.
+* Do not place text, letters, logos, watermarks, or UI badges inside raster artwork.
+* Do not copy, trace, download, or redistribute third-party copyrighted artwork. Generate original first-party art only.
+* Do not rotate the crescent moon downward or sideways on the primary crest.
+
+---
+
+## 2. Official Color Palette Tokens
+
+Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet WCAG AA (`4.5:1` for text, `3:1` for graphical icons).
+
+| Token Name | Dark Hex | Light Hex | Semantic Role |
+| :--- | :--- | :--- | :--- |
+| `obsidian-slate` | `#0D1117` | `#FFFFFF` | Primary canvas, crest background, and desktop surface. |
+| `deep-void` | `#070A0F` | `#F6F8FA` | Recessed panel, terminal frame, and status bar surface. |
+| `forged-rust` | `#EA580C` | `#C2410C` | Primary brand accent, lion mane, and active selection. |
+| `molten-amber` | `#F59E0B` | `#B45309` | Golden wings, warning state, and approval wait. |
+| `luminous-gold` | `#FDE68A` | `#92400E` | Wing highlights, active focus ring, and `Tier 1` accent. |
+| `crimson-fury` | `#DC2626` | `#B91C1C` | `Fail`, `Blocked`, `Non-Reversible`, and circuit breaker open. |
+| `storm-cobalt` | `#38BDF8` | `#0369A1` | `Thinking`, `Running Tool`, network activity, and cluster burst. |
+| `emerald-seal` | `#16A34A` | `#15803D` | `Pass`, `Completed`, `Local-Full`, and airgap seal. |
+| `silver-crescent` | `#F8FAFC` | `#0F172A` | Primary ink, crescent moon, and Trishula steel. |
+| `muted-ash` | `#94A3B8` | `#475569` | Secondary labels, `Skipped`, `Idle`, and inactive glyphs. |
+
+---
+
+## 3. Brand Asset Suite and Sizing Contract
+
+Store all official brand assets in `design/assets/`. Do not link external image hosts for core brand marks.
+
+| Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
+| :--- | :--- | :--- | :--- |
+| `./assets/sharbh-hero.jpg` | JPEG, `16:9` | `README.md` hero banner and release headers. | Full container width (`100%`). Dark frame only. |
+| `./assets/sharbh-containment.jpg` | JPEG, `16:9` | Control-plane and security documentation banner. | Full container width (`100%`). Depicts Sharabheshwara and Narasimha. |
+| `./assets/sharbh-emblem.jpg` | JPEG, `1:1` | README crest avatar and social preview badge. | Render at `96–128 px` with `20%` obsidian margin. |
+| `./assets/sharbh-mark.svg` | SVG, `256×256` | App icon, favicon, window badge, and tray mark. | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
+
+### Monochrome Tray Variant
+
+* Render `sharbh-mark.svg` in `currentColor` for the macOS menu bar and Linux system tray.
+* Keep at least `20%` empty clear space around the outer shield border.
+* Do not apply drop shadows, glow filters, or gradients below `24 px`.
+
+---
+
+## 4. In-ADE UI Iconography System (`ade-ui` and `Ratatui`)
+
+### Standard UI Library
+
+Sharbh adopts **`Lucide`** (`ISC` license) as the sole third-party UI icon set. `ISC` satisfies the Sharbh license allowlist in [AGENTS.md](../AGENTS.md).
+
+Do not mix icon sets with different stroke weights, corner radii, or non-allowlisted licenses.
+
+### Optical Grid
+
+| Property | Standard Value | Notes |
+| :--- | :--- | :--- |
+| ViewBox | `24×24 px` | Keep `2 px` live padding inside every glyph. |
+| Stroke width | `1.5 px` | Drop to `1.25 px` at `16 px` display size. |
+| Linecaps and joins | `round` | Matches `Lucide` optical geometry across all panes. |
+| `16 px` display | Status bar, file tree, inline badges | Compact rows and diagnostic tags. |
+| `20 px` display | Tabs, pane headers, toolbars | Primary interactive controls. |
+| `24 px` display | Activity rail, command palette | Top-level workspace navigation. |
+
+### Custom First-Party Sharbh SVGs
+
+Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.5 px` stroke grid:
+
+* `sharbh-trishula`: Represents `ade-daemon` and the three-axis kernel posture.
+* `sharbh-change-id`: Represents a Git 3.0 or `jj` `ChangeId` node in history views.
+* `sharbh-checkpoint`: Represents a two-phase `HolisticCheckpoint` snapshot.
+* `sharbh-oracle`: Represents the isolated `ade-oracle` holdout barrier.
+* `sharbh-egress-lattice`: Represents the `Sandbox × Egress` posture badge.
+* `sharbh-ste-lint`: Represents the `ade-ste-lint` document compliance check.
+* `sharbh-lease`: Represents a Host Resource Lease Broker slot.
+
+### Terminal (`Ratatui` TUI) Fallback Contract
+
+* Use pure Unicode Basic Multilingual Plane (BMP) symbols by default.
+* Provide a strict ASCII fallback mode through `--ascii-icons`, `TERM=dumb`, or `NO_COLOR`.
+* Do not require Nerd Fonts in the default build. Offer an opt-in `nerd-font` preset in user configuration.
+
+### Accessibility (`AccessKit`) Contract
+
+* Bind an ASD-STE100 `AccessKit` name and tooltip to every interactive or status icon.
+* Never encode status by color alone. Pair a unique silhouette, a color token, and a short text label.
+* Throttle `AccessKit` badge announcements to `10–15 Hz` per [ADR-0001](./adr/0001-gpu-ui-framework.md).
+
+---
+
+## 5. Canonical Semantic Status Glyph Matrix
+
+Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares one semantic glyph mapping.
+
+### 5.1 `OSC 7501` Agent Lifecycle States
+
+| State | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Idle` | `circle` | `○` | `o` | `muted-ash` | `Agent idle` |
+| `Thinking` | `sparkles` | `◐` | `~` | `storm-cobalt` | `Agent thinks` |
+| `Running Tool` | `loader-circle` | `◉` | `*` | `storm-cobalt` | `Tool active` |
+| `Awaiting Approval` | `hand` | `▲` | `?` | `molten-amber` | `Approval needed` |
+| `Blocked` | `octagon-x` | `✖` | `!` | `crimson-fury` | `Agent blocked` |
+| `Completed` | `check-circle-2` | `●` | `+` | `emerald-seal` | `Task complete` |
+| `Crashed` | `skull` | `◆` | `X` | `crimson-fury` | `Worker crash` |
+
+### 5.2 Three Orthogonal Control Axes
+
+| Axis Value | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Manual` | `user` | `M` | `M` | `silver-crescent` | `Autonomy manual` |
+| `Pair/XP` | `users` | `P` | `P` | `storm-cobalt` | `Autonomy pair` |
+| `Supervised Wave` | `layers` | `W` | `W` | `molten-amber` | `Autonomy wave` |
+| `Dark Factory` | `factory` | `D` | `D` | `forged-rust` | `Autonomy dark factory` |
+| `Tier 1` (microVM) | `shield-check` | `1` | `S1` | `emerald-seal` | `Sandbox tier 1 microVM` |
+| `Tier 2` (OS LSM) | `shield` | `2` | `S2` | `storm-cobalt` | `Sandbox tier 2 OS` |
+| `Tier 3` (worktree) | `shield-alert` | `3` | `S3` | `molten-amber` | `Sandbox tier 3 worktree` |
+| `Airgap-Local` | `wifi-off` | `⊘` | `AG` | `emerald-seal` | `Egress airgap local` |
+| `LAN/VPN-Mesh` | `network` | `◇` | `LN` | `storm-cobalt` | `Egress LAN mesh` |
+| `Internet-Relay` | `globe` | `◎` | `IN` | `molten-amber` | `Egress internet relay` |
+| `Tainted` | `alert-triangle` | `⚠` | `TN` | `crimson-fury` | `Context tainted` |
+
+### 5.3 Eight `VerificationEnvelope` Statuses
+
+| Status | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Pass` | `check` | `✓` | `OK` | `emerald-seal` | `Check pass` |
+| `Fail` | `x` | `✗` | `FL` | `crimson-fury` | `Check fail` |
+| `Unknown` | `help-circle` | `?` | `UN` | `molten-amber` | `Check unknown` |
+| `Timeout` | `clock-alert` | `◷` | `TO` | `molten-amber` | `Check timeout` |
+| `ResourceExhausted` | `gauge` | `⊞` | `RE` | `crimson-fury` | `Resource limit hit` |
+| `Cancelled` | `ban` | `⊘` | `CN` | `muted-ash` | `Check cancel` |
+| `Skipped` | `minus-circle` | `–` | `SK` | `muted-ash` | `Check skip` |
+| `NotApplicable` | `slash` | `·` | `NA` | `muted-ash` | `Not applicable` |
+
+### 5.4 Safety, Voice, Collaboration, and Cluster Badges
+
+| State | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Circuit Breaker Open` | `zap-off` | `⚡` | `CB` | `crimson-fury` | `Breaker open` |
+| `Non-Reversible` | `flame` | `▲` | `NR` | `crimson-fury` | `Action irreversible` |
+| `Voice Mic Live` | `mic` | `◉` | `MIC` | `forged-rust` | `Microphone live` |
+| `Voice VAD Standby` | `mic-off` | `◌` | `VAD` | `muted-ash` | `Voice standby` |
+| `Live A/V Collab` | `video` | `▶` | `AV` | `emerald-seal` | `Call active` |
+| `Cluster Burst` | `cloud-upload` | `↑` | `CL` | `storm-cobalt` | `Cluster burst active` |
+| `Degraded-Queued` | `cloud-off` | `◴` | `DQ` | `molten-amber` | `Offline queue mode` |
+| `Local-Full` | `hard-drive` | `▣` | `LF` | `emerald-seal` | `Local full mode` |
+
+---
+
+## 6. Iconography Rendering Pipeline
+
+```mermaid
+flowchart LR
+    Spec["design/ICONOGRAPHY.md (Canonical Spec)"] --> Lib["Lucide Icons (ISC License)"]
+    Spec --> Custom["First-Party Sharbh SVGs (24x24 Grid)"]
+    Spec --> Glyphs["TUI Unicode and ASCII Tables"]
+    Lib --> Crate["ade-icons Crate (Build-Time Embed)"]
+    Custom --> Crate
+    Glyphs --> Crate
+    Crate --> Gpu["gpui Desktop Client (SVG + Color Tokens)"]
+    Crate --> Tui["Ratatui TUI (Unicode, ASCII, Opt Nerd Font)"]
+    Crate --> Mobile["Future Mobile Clients (Shared Token Map)"]
+    Crate --> A11y["AccessKit Tree (10-15 Hz STE-100 Labels)"]
+```
+
+Build steps embed approved SVGs into `ade-icons` at compile time. CI checks that every glyph holds a license tag, a dark/light color token, and an `AccessKit` label.

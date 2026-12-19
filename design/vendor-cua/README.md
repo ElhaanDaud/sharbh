@@ -1,8 +1,8 @@
 # Anthropic Computer Use / OpenAI CUA
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **Proprietary**
-* **Language / Stack:** Cloud APIs
+* **Access & License:** Sample demos **MIT** (`anthropics/claude-quickstarts` `computer-use-demo`, `openai/openai-cua-sample-app`); underlying models and APIs **Proprietary** cloud services
+* **Language / Stack:** **Python** + Docker / X11 / VNC or Playwright sandboxes + vendor cloud screenshot-action APIs
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Anthropic Computer Use / OpenAI CUA**
 
@@ -10,36 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Vendor-locked computer-use loops.
+Both sample harnesses expose screenshot-to-mouse/keyboard tool loops tuned specifically for proprietary frontier cloud models to operate arbitrary desktop GUIs and browsers.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Cloud APIs.
-* Licensing & supply-chain posture: **Proprietary**.
-* Verdict rationale: Clean-room reverse-engineer desktop/GUI actuation using local `AccessKit`/accessibility-tree diffs and OS-sandboxed runners (zero vendor lock-in).
+* **Proprietary vendor lock-in & high blast radius:** Depends on closed vendor APIs, incurs cloud screenshot latency/cost, and requires strict VM/OS sandboxing to prevent destructive host actions.
+* **Pixel-only fragility:** Clicking raw screenshot coordinates wastes vision tokens when native accessibility trees provide exact semantic element IDs and bounds.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Vendor-locked computer-use loops.
+* Proved that screenshot-action loops unlock verification for legacy or canvas-based GUIs lacking APIs or DOMs.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer desktop/GUI actuation using local `AccessKit`/accessibility-tree diffs and OS-sandboxed runners (zero vendor lock-in).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Clean-room provider-agnostic `Supersede`:**
+  * Uses **local `AccessKit` / OS accessibility-tree diffs** first for fast, low-token deterministic GUI interaction inside Sharbh and native desktop targets.
+  * Falls back to screenshot grounding via provider-agnostic MCP tools and optional local **`UI-TARS` (Apache-2.0)** VLMs inside **Tier 1/2 `ade-sandbox`** VMs—zero proprietary API lock-in and zero unguarded host mouse/keyboard injection.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Proprietary**; Cloud APIs).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never binds desktop automation to one vendor's proprietary screenshot-action API.
+* Never grants GUI agents unrestricted control over the developer's live host desktop outside sandbox boundaries.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

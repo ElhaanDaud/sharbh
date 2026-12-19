@@ -1,0 +1,59 @@
+# ADR-0004: Text Buffer Line
+
+* **Status:** Accepted
+* **Date:** 2026-12-19
+* **Scope:** `ade-editor-core` text storage and offset conversions
+
+## Context
+
+`ade-editor-core` connects `ropey`, `Tree-sitter` (byte offsets), `LSP` (UTF-16 units), and `ast-grep-core` (byte offsets). Unchecked integer casts corrupt multi-byte Unicode edits. Line-array buffers like `RSCode`'s `Vec<String>` hit syntax cutoffs at 20 MB or 300,000 lines.
+
+Two `ropey` lines qualify: `ropey 1.6.x` (stable, `char` indices) and `ropey 2.0.0-beta.1` (beta, byte indices).
+
+## Decision
+
+Sharbh adopts **`ropey 1.6.x`** (`MIT`, stable) behind an internal `TextBuffer` trait inside `ade-editor-core`.
+
+Sharbh wraps all buffer coordinates in three distinct Rust newtypes: `ByteOffset`, `CharOffset`, and `Utf16UnitOffset`. Zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP`.
+
+## Consequences
+
+### Positive
+
+* Stable semver release avoids pre-1.0 beta API churn during `/egm-draft` and initial builds.
+* Typed offset newtypes prevent silent UTF-8 / UTF-16 corruption across Unicode text and emojis.
+* B-tree rope chunks scale past `Vec<String>` buffers without hitting 20 MB syntax cutoffs.
+* Isolated coordinate adapters keep future migration to `ropey 2.0` local to one crate.
+
+### Trade-offs and Mitigations
+
+* `ropey 1.6.x` indexes by `char`, adding `char`-to-byte conversions for `Tree-sitter` and `parley`. Property tests (`proptest`) verify round-trip conversions on multi-byte inputs.
+* `ropey` lacks generic `SumTree` metrics for fold heights, soft-wrap heights, and terminal block heights. Sharbh keeps auxiliary height indices behind `TextBuffer` adapters.
+
+## First-Party Library and Fork Path
+
+If `ropey` misses multi-cursor transactions, custom metrics, or byte-native speed, Sharbh may fork `MIT` `ropey` with attribution. Sharbh may also build a clean-room `ade-rope` (`MIT OR Apache-2.0`) B-tree rope with prefix-sum `SumTree` height and line metrics. Sharbh copies zero GPL or AGPL code from Zed or Warp.
+
+## Future Enhancements
+
+* Switch internal storage to `ropey 2.0` byte indices once `2.0.0` stabilizes.
+* Support multi-cursor transactional batch edits guarded by `BufferRev` compare-and-swap checks.
+* Add `O(log n)` collapsible terminal-block and diff-hunk height indexing over prefix-sum trees.
+* Add full Unicode bidirectional text and IME preedit segmentation.
+* Add streaming viewport paging for files over `100 MB` without syntax cutoffs.
+
+## Alternatives Rejected
+
+* **`ropey 2.0.0-beta.1` (`MIT`):** Beta status introduces breaking API risk before stabilization.
+* **`Vec<String>` (`RSCode` pattern):** Contributes to the 20 MB / 300,000-line syntax cutoff and slow incremental rope edits.
+
+## Exit Trigger
+
+Upgrade to `ropey 2.0.x` (or author `ade-rope`) after `2.0.0` exits beta, passes 60 days of community use, and passes Sharbh's `proptest` offset-equivalence suite.
+
+## Cross-References
+
+* [ADR Index](./README.md)
+* [RSCode Dossier](../rscode/README.md)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md)
+* [Sharbh Concept Brief](../sharbh_modular_rust_ade.md)

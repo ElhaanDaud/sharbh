@@ -1,44 +1,40 @@
-# Stagehand
+# Stagehand (`browserbase/stagehand`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **MIT**
-* **Language / Stack:** TypeScript
+* **Access & License:** SDK **MIT**; optional Browserbase cloud **Proprietary**
+* **Language / Stack:** **TypeScript** (primary) / Python + Playwright
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Stagehand**
+* **Source Entry:** **Stagehand** (`browserbase/stagehand`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-`act`/`extract`/`observe` browser action caching.
+Stagehand provides three focused hybrid automation primitives—**`act`**, **`extract`**, and **`observe`**—plus **action caching** so developers mix deterministic Playwright assertions with LLM-driven fallback steps.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Optional external MCP/sidecar QA runner.
+* **Node.js/Playwright overhead & cloud orientation:** Full observability and fleet scaling target proprietary Browserbase SaaS.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: `act`/`extract`/`observe` browser action caching.
+* Action caching turns successful one-off LLM browser interactions into repeatable, low-token deterministic runs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external MCP/sidecar QA runner.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional external MCP/CLI QA runner (`Interop`):** Connects out-of-process with ephemeral profiles behind `ade-mcp-port`; zero Browserbase cloud dependency for local runs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**MIT**; TypeScript) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never couples local web E2E verification to a proprietary cloud browser grid.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

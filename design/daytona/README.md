@@ -1,8 +1,8 @@
 # Daytona
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Access & License:** Archived **Apache-2.0**; v2 server **Proprietary** (Jun 2026); SDKs **Apache-2.0**
-* **Language / Stack:** Closed microVM server + SDKs
+* **Access & License:** **Major June 2026 pivot:** legacy `daytonaio/daytona` **archived & frozen** (`Apache-2.0`); **Daytona 2.0 server/runtime Proprietary**; client SDKs (Python/TS/Go) **Apache-2.0**
+* **Language / Stack:** Closed microVM server (Firecracker, gVisor, etc.) behind proprietary control plane + `Apache-2.0` SDKs *(internal v2 control-plane language unverified)*
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Daytona**
 
@@ -10,30 +10,31 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Managed remote AI sandboxes via CLI/SDK.
+Daytona pivoted in June 2026 from an open-source self-hosted workspace platform into a closed-source managed sandbox service citing AI-assisted vulnerability scanning of open-source isolation code.
+
+* **Managed Hardened MicroVMs:** Daytona 2.0 exposes Firecracker/gVisor-backed sandboxes tailored to AI agent workloads through CLI tooling and `Apache-2.0` Python/TypeScript/Go client SDKs.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Closed microVM server + SDKs.
-* Licensing & supply-chain posture: Archived **Apache-2.0**; v2 server **Proprietary** (Jun 2026); SDKs **Apache-2.0**.
-* Verdict rationale: Optional remote SDK only; archived server excluded.
+* **Closed-source server & frozen legacy repo:** Archived `daytonaio/daytona` receives no security patches, and local-first macOS/Linux self-hosting parity is no longer supported upstream.
+* **Sudden license/governance pivot:** Illustrates supply-chain risk when a core local runtime depends on a VC-backed vendor server that can close source overnight.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Managed remote AI sandboxes via CLI/SDK.
+* Provides permissive `Apache-2.0` client SDKs targeting fast managed remote microVMs for users with existing Daytona accounts.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional remote SDK only; archived server excluded.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional remote SDK `Interop` only:** Sharbh supports Daytona solely as an opt-in remote `SandboxProvider` target for users bringing Daytona accounts—never embedding or relying on the archived legacy server.
+* **Local-first OSS guarantees:** Sharbh keeps local isolation on maintained `MIT OR Apache-2.0` / open primitives (`landlock`, `seccompiler`, `Firecracker`, `apple/containerization`), immune to closed-source SaaS pivots.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Archived **Apache-2.0**; v2 server **Proprietary** (Jun 2026); SDKs **Apache-2.0**; Closed microVM server + SDKs) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Unpatched archived server code (`daytonaio/daytona`).
+* Relying on a closed-source proprietary SaaS server for baseline local sandboxing.
 
 ---
 

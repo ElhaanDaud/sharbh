@@ -1,0 +1,60 @@
+# ADR-0005: VT Parser Backend
+
+* **Status:** Accepted
+* **Date:** 2026-12-19
+* **Scope:** `ade-pty-shim` `VtBackend` trait and terminal escape parsing
+
+## Context
+
+`ade-pty-shim` runs outside `ade-daemon` (`<15 MB` base RSS, 1-per-workspace-group mux) and survives daemon restarts. It parses terminal escape streams including `OSC 133`, `OSC 7501`, and `OSC 7577`.
+
+Two backends qualify: pure-Rust `alacritty_terminal 0.26.x` and C/Zig `libghostty-vt 1.0.2`.
+
+## Decision
+
+Sharbh adopts pure-Rust **`alacritty_terminal 0.26.x`** (`Apache-2.0`) as the default `VtBackend` inside `ade-pty-shim`.
+
+Sharbh also defines an optional, default-off Cargo feature for **`libghostty-vt 1.0.2`** behind the same `VtBackend` trait. Sharbh caps `OSC` metadata parsing at 4,096 bytes and fuzzes parsers with `cargo-fuzz`. Code never holds `FairMutex<Term>` across a Tokio `.await`.
+
+## Consequences
+
+### Positive
+
+* Default builds stay 100% pure Rust with zero Zig `0.17+` toolchain requirement.
+* MSRV `1.85.0` sits safely below Sharbh's `1.88.0` workspace floor.
+* Single-process Rust ownership removes Orca's split JS `@xterm/headless` / Rust PTY IPC hop.
+* The `VtBackend` trait lets users opt into `libghostty-vt` without changes to `ade-daemon` or clients.
+
+### Trade-offs and Mitigations
+
+* `alacritty_terminal` lags `libghostty-vt` on some Kitty graphics and keyboard edge cases. Users who need those features can enable the optional `libghostty-vt` build flag.
+* `libghostty-vt` pulls Zig `0.17+` and C++ libraries (`simdutf`, Highway, Wuffs). CI audits them in the non-Cargo SBOM only when that feature builds.
+* Unbounded flood output can starve UI frames. `ade-pty-shim` enforces parse slices and byte backpressure independently of `VtBackend`.
+
+## First-Party Library and Fork Path
+
+If `alacritty_terminal` stalls or misses protocol extensions while Sharbh keeps pure-Rust builds, Sharbh may fork `Apache-2.0` `alacritty_terminal` and `vte` with attribution. Sharbh may also author a new pure-Rust `ade-vt` crate with zero Zig or C++. It implements public VT, Kitty graphics, Kitty keyboard, and `OSC 133`/`7501`/`7577` specs.
+
+## Future Enhancements
+
+* Achieve pure-Rust Kitty graphics and enhanced keyboard protocol parity.
+* Add `DEC 2026` synchronized frame batching to eliminate torn renders under flood output.
+* Add `OSC 133`/`7501`-driven semantic block collapse and LZ4 scrollback hibernation.
+* Enforce `100 KB / 5 KB` `FlowControl` byte backpressure and `2 ms` foreground parse slices.
+* Run continuous `cargo-fuzz` corpus testing across all `OSC` and escape parsers.
+
+## Alternatives Rejected
+
+* **`libghostty-vt 1.0.2` as default:** Forces Zig `0.17+` and C/C++ SBOM overhead onto every solo laptop build.
+* **`@xterm/headless` (JS/Node):** Violates Sharbh's pure-Rust `<15 MB` base RSS budget and creates cross-language IPC skew.
+
+## Exit Trigger
+
+Promote `libghostty-vt` to default (or author `ade-vt`) if Kitty protocol gaps block core ADE workflows and prebuilt audited binaries drop the Zig build step.
+
+## Cross-References
+
+* [ADR Index](./README.md)
+* [Orca Dossier](../orca/README.md)
+* [RSCode Dossier](../rscode/README.md)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md)

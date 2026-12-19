@@ -1,45 +1,40 @@
-# Rig
+# Rig (`0xPlaygrounds/rig`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Access & License:** **MIT**
-* **Language / Stack:** **Rust**
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Rust** (Tokio async)
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Rig**
+* **Source Entry:** **Rig** (`0xPlaygrounds/rig`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Provider and vector-store trait abstractions.
+Rig provides modular Rust traits uniting LLM providers, embedding models, vector stores, tool calling, and multi-agent pipeline ergonomics inside one crate ecosystem.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust**.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Reference trait ergonomics inside single `LlmTransport` without duplicate SDK layers.
+* **Opinionated loop & dependency coupling:** Binding Sharbh's kernel to Rig's agent loop and provider abstractions duplicates `LlmTransport` (`genai` / `opencode-ai`) and lags rapidly evolving provider features (prompt caching, reasoning envelopes, server-side compaction).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Provider and vector-store trait abstractions.
+* Idiomatic MIT-licensed Rust trait patterns for composing tools, embeddings, and provider adapters.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Reference trait ergonomics inside single `LlmTransport` without duplicate SDK layers.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Clean-room trait reference (`Supersede`):** Sharbh keeps one thin internal `LlmTransport` trait inside `ade-llm-worker` (`genai` or `opencode-ai`) and one deterministic loop in `ade-agent-worker` backed by `Cedar`, `TrustRank`, and SQLite circuit breakers—zero duplicate SDK wrapper layer.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**MIT**; **Rust**).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never stacks Rig's agent/vector framework on top of `rmcp`, `genai`/`opencode-ai`, and `ade-kernel` simultaneously.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8B)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

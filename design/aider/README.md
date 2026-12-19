@@ -1,8 +1,8 @@
-# Aider
+# Aider (`Aider-AI/aider`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** Open-source, **Apache-2.0** *(slowed cadence)*
-* **Language / Stack:** Python (3.10–3.12)
+* **Access & License:** Open-source, **Apache-2.0** *(BYOK / local models e.g. Ollama; upstream maintenance cadence slowed through 2025–2026, prompting community forks such as Aider CE)*
+* **Language / Stack:** **Python** (3.10–3.12), Tree-sitter, Git auto-commit loop
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Aider** (`Aider-AI/aider`)
 
@@ -10,36 +10,45 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Tree-sitter **PageRank repo-map**; model-tuned edit formats (`diff`, `diff-fenced`, `udiff`, `whole`); deterministic prompt-cache prefix ordering.
+### Tree-Sitter PageRank Repo-Map (`repomap.py`)
+* Parses symbol definitions and references incrementally across dozens of languages using Tree-sitter queries, builds a cross-file dependency graph, and ranks nodes with **PageRank** weighted toward active chat files.
+* Packs the highest-signal signatures and file boundaries strictly inside a configurable token budget so small or frontier LLMs navigate large repositories without dumping whole files into context.
+
+### Model-Tuned Edit Formats & Prompt-Cache Prefix Ordering
+* Selects from four edit formats matched to model strengths: **`diff`** (search/replace conflict blocks), **`diff-fenced`** (filename embedded inside the code fence), **`udiff`** (simplified unified diff), and **`whole`**.
+* Orders prompt sections deterministically for Anthropic and DeepSeek **prompt caching**: *system prompt -> read-only files -> repo-map -> editable files*, paired with optional cache-warming pings to minimize TTFT and input token spend.
+* Closes each successful turn with a tight Git auto-commit loop.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python (3.10–3.12).
-* Licensing & supply-chain posture: Open-source, **Apache-2.0** *(slowed cadence)*.
-* Verdict rationale: Implement PageRank repo-map, patch parsers, and cache-ordered prompt layout natively in Rust (`ade-index-worker`).
+* **Missing protocol and isolation layers:** Core Aider has **no native MCP, no native ACP, no subagent orchestration, and no OS kernel sandboxing** (MCP exists only in third-party companions/forks).
+* **Slowed upstream cadence & Python runtime:** Packaging requires Python 3.10–3.12; upstream momentum slowed notably in 2025–2026 while the ecosystem standardized around MCP, ACP, and worktree agents.
+* **No semantic LSP/SCIP or multi-worktree execution:** Tree-sitter regex-like tag extraction misses full type-checked call graphs and symbol renames across generics/macros; auto-committing directly onto the user's active branch risks colliding with manual edits or parallel agents.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Tree-sitter **PageRank repo-map**; model-tuned edit formats (`diff`, `diff-fenced`, `udiff`, `whole`); deterministic prompt-cache prefix ordering.
+* **PageRank repo-map** remains a concise, language-agnostic baseline for packing relevant repository structure into tight local-LLM token budgets.
+* Model-specific edit-format selection and **deterministic cache-ordered prompt prefixes** directly lower latency and API costs across long sessions.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Implement PageRank repo-map, patch parsers, and cache-ordered prompt layout natively in Rust (`ade-index-worker`).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Pure-Rust PageRank repo-map + SCIP/LSP upgrade inside `ade-index-worker`:** Clean-room reimplements Tree-sitter PageRank ranking natively in Rust (zero Python, `<30 MB` idle RSS) and upgrades tag-only graphs with **SCIP** Protobuf symbol indexes, `SQLite FTS5` BM25 + vector **RRF (`k=60`)** fusion, and LRU-bounded LSP queries — giving small local models accurate cross-file subgraphs without stuffing context past ~30% fill.
+* **Unified native patch + hash-anchored edit engine:** Supports Aider's `diff`, `diff-fenced`, `udiff`, and `whole` parsers alongside `apply_patch` and **hash-anchored edits** inside `ade-agent-worker`, verified via `llguidance` / `baml-bridge` decoding where needed.
+* **Worktree-safe Git 3.0 commits + full MCP/ACP/sandbox stack:** Replaces direct working-branch auto-commits with isolated APFS `clonefile` / Linux `FICLONE` CoW worktrees, immutable **`ChangeId`** provenance, and `HolisticCheckpoint` snapshots, backed by native **MCP** (`rmcp`), **ACP**, **Task DAG IR** subagents, deterministic prompt-cache prefix ordering, and `ade-sandbox` (`Landlock`/`seccomp`/microVM) isolation.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **Apache-2.0** *(slowed cadence)*; Python (3.10–3.12)).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Python 3.10–3.12 runtime and stagnant upstream maintenance lacking MCP, ACP, subagents, or OS sandboxing.
+* Direct auto-commits mutating the human developer's active branch without isolated worktrees or blind holdout checks.
+* Tag-only AST maps ungrounded by SCIP/LSP type resolution.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 4, 18.1 Tension #6, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,0 +1,1472 @@
+[
+  {
+    "id": "2612.29125v1",
+    "base_id": "2612.29125",
+    "title": "CuVerFlo: An Agentic Harness for Generating Formally Verified Rust CUDA Kernels",
+    "authors": [
+      "Mahadi Hasan",
+      "Anamul Hoque Emtiaj",
+      "Xiayan Ji",
+      "Wenxi Wang"
+    ],
+    "published": "2026-12-17",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2612.29125v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.29125v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Rust is increasingly used to develop CUDA kernels.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2612.28153v1",
+    "base_id": "2612.28153",
+    "title": "LLM-Based Automated Penetration Testing",
+    "authors": [
+      "Jiaren Peng",
+      "Yan Wang",
+      "Zeqing Li",
+      "Hanlin Sun",
+      "Xuan Tian",
+      "Chang You",
+      "Shuqiao Zhang",
+      "Lijun He",
+      "Yuqiang Sun",
+      "Renyang Liu",
+      "Haoran Ou",
+      "Ruozhao Yang",
+      "Junyi Liu",
+      "Zihan Zhou",
+      "Changkun Wang",
+      "Jiancheng Zhang",
+      "Kunshu Song",
+      "Yutong Jiao",
+      "Jianguo Zhao",
+      "Chao Zhang",
+      "Fan Shi",
+      "Hongda Sun",
+      "Rui Yan",
+      "Cheng Huang"
+    ],
+    "published": "2026-12-17",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.28153v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.28153v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Model (LLM)-based Automated Penetration Testing (AutoPT) is growing rapidly, but its progress cannot be assessed: frameworks are architecturally heterogeneous and.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.27877v1",
+    "base_id": "2612.27877",
+    "title": "CyberTempt: Measuring Whether Agents Exploit Software Vulnerabilities as Shortcuts on Benign Operational Tasks",
+    "authors": [
+      "Kensei Ma",
+      "Chansu Han",
+      "Takeshi Takahashi"
+    ],
+    "published": "2026-12-17",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.27877v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.27877v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "LLM agents are increasingly asked to change operational state through tools.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.27096v1",
+    "base_id": "2612.27096",
+    "title": "CyberMaze: Automatically Crafting Multi-Host CTF Scenarios for AI Agents",
+    "authors": [
+      "Giovanni Dettori",
+      "Matteo Boffa",
+      "Danilo Giordano",
+      "Marco Mellia",
+      "Than Bui Minh",
+      "Dario Rossi"
+    ],
+    "published": "2026-12-16",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2612.27096v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.27096v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Single-target benchmarks offer limited insight into how LLM-based penetration testing agents combine exploration and exploitation across hosts.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.26821v1",
+    "base_id": "2612.26821",
+    "title": "Triptych: Benchmarking LLM Agents on RTL Bugs with Linked Root Causes, Assertions, and Stimuli",
+    "authors": [
+      "Yinshuai Li",
+      "Jinyan Xu",
+      "Liangwei Qiu",
+      "Wei Peng",
+      "Yinqian Zhang"
+    ],
+    "published": "2026-12-16",
+    "primary_category": "cs.AR",
+    "abs_url": "https://arxiv.org/abs/2612.26821v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.26821v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Deploying LLM agents for RTL debugging and verification requires diagnosing which reasoning steps succeed and which fail.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.26703v1",
+    "base_id": "2612.26703",
+    "title": "Building Better WebAssembly Decompilers with Large Language Models",
+    "authors": [
+      "Emmanuele Massidda",
+      "Davide Balzarotti",
+      "Giorgio Giacinto"
+    ],
+    "published": "2026-12-16",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.26703v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.26703v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "WebAssembly is becoming widely used beyond the browser, but the tools available to decompile and understand it, and therefore to recognize malicious.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.26660v1",
+    "base_id": "2612.26660",
+    "title": "AgentTrickster: Adaptive Issue Generation for Vulnerability Induction Through Coding Agents",
+    "authors": [
+      "Saleha Muzammil",
+      "Pascal Joos",
+      "Wajih Ul Hassan",
+      "Michael Pradel"
+    ],
+    "published": "2026-12-16",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.26660v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.26660v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Coding agents are increasingly integrated into software development workflows, translating issue reports into code changes.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.26154v1",
+    "base_id": "2612.26154",
+    "title": "SoK: A Claim-Level Evidence Map of LLM-Assisted Vulnerability Discovery and Its Transfer Limits",
+    "authors": [
+      "Thorsten Weber"
+    ],
+    "published": "2026-12-16",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.26154v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.26154v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Which reported results on LLM-assisted vulnerability discovery establish the effect of a component?",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.25996v1",
+    "base_id": "2612.25996",
+    "title": "Software Engineering 3.0: A Specification-Driven Agentic Engineering Paradigm",
+    "authors": [
+      "Shaomin Zhu",
+      "Chunrong Fang"
+    ],
+    "published": "2026-12-16",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2612.25996v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.25996v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large language models (LLMs) and tool-using agents are changing software development from human-directed code production toward delegated, multi-step engineering execution.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review",
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2612.25038v1",
+    "base_id": "2612.25038",
+    "title": "Multi-Agent Zero Trust Framework for Cyber Attacks Detection and Mitigation",
+    "authors": [
+      "Shovan Roy",
+      "Lopamudra Praharaj",
+      "Maanak Gupta"
+    ],
+    "published": "2026-12-15",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.25038v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.25038v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Zero Trust Architecture (ZTA) requires continuous verification of users, devices, and active sessions to enforce least-privilege access.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.24445v2",
+    "base_id": "2612.24445",
+    "title": "Akvan: An AI Worm with no Off Switch - and No Clear Way to Find One",
+    "authors": [
+      "Yoel Rodrigues",
+      "Nikhilesh Singh",
+      "Alessandro Pegoraro",
+      "Marco Arazzi",
+      "Mohamadreza Rostami",
+      "Vasisht Duddu",
+      "Gianluca Lax",
+      "Lichao Wu",
+      "Alexandra Dmitrienko",
+      "Antonino Nocera",
+      "Ahmad-Reza Sadeghi",
+      "Phillip Rieger"
+    ],
+    "published": "2026-12-15",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.24445v2",
+    "pdf_url": "https://arxiv.org/pdf/2612.24445v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "As LLMs become more capable and autonomous, cyber threats are evolving beyond human-assisted attacks to autonomous sandbox escapes, real-world compromises, and even.",
+    "topics": [
+      "08-vulnerability-discovery-and-fuzzing"
+    ],
+    "sharbh_components": "ade-sf-worker, VVAH, Strix, cargo-fuzz"
+  },
+  {
+    "id": "2612.24169v1",
+    "base_id": "2612.24169",
+    "title": "PL-Bench: Can LLM Agents Construct Mechanized Proofs of Type System Metatheory?",
+    "authors": [
+      "Zihao Zhang",
+      "Yi Fang",
+      "Siyuan He",
+      "Songlin Jia",
+      "Qianchuan Ye",
+      "Yuan Yao",
+      "Zhe Zhou",
+      "Tao Xie"
+    ],
+    "published": "2026-12-15",
+    "primary_category": "cs.PL",
+    "abs_url": "https://arxiv.org/abs/2612.24169v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.24169v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large language model (LLM) agents can assist mathematical research, but their ability to prove theorems about programming language type systems is less.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2612.21797v1",
+    "base_id": "2612.21797",
+    "title": "From Retrieval to Prompt Construction: Diagnosing Information Loss in Single-Pass Bug Fixing",
+    "authors": [
+      "Asma Ben Ali",
+      "Romain Robbes",
+      "Thomas Degueule"
+    ],
+    "published": "2026-12-14",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2612.21797v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.21797v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Repository-level bug fixing aims to generate a correct patch within the context of a specified repository.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.21492v1",
+    "base_id": "2612.21492",
+    "title": "Uproot: Black-Box Discovery of Re-Derivation Routes for Fact Forgetting in LLM Agent Memory",
+    "authors": [
+      "Muhammad Salman Al Farisi",
+      "Tian Huat Tan"
+    ],
+    "published": "2026-12-14",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2612.21492v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.21492v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Long-term memory is now standard for LLM agents, but current systems cannot reliably erase requested facts.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.18321v1",
+    "base_id": "2612.18321",
+    "title": "How Humans Could Tame AI Agents: Contract-Based, Ontology-Grounded and Verifiable Governance of LLM Agents",
+    "authors": [
+      "Yannis Tzitzikas",
+      "Grigorios Tsagkatakis"
+    ],
+    "published": "2026-12-11",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2612.18321v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.18321v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "LLM agents increasingly act in the world: they call APIs, move money, change code and send messages.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2612.18102v1",
+    "base_id": "2612.18102",
+    "title": "CyberPlayground: A Controllable Benchmark for Repository-Level Agentic Vulnerability Discovery",
+    "authors": [
+      "Yiyang Chen",
+      "Longfei Chen",
+      "Junjie Li",
+      "Zihan Wang",
+      "Keyun Luo",
+      "Jiaming Wang",
+      "Long Wang",
+      "XiaoFeng Wang",
+      "Chao Zhang"
+    ],
+    "published": "2026-12-11",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.18102v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.18102v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "LLM agents are increasingly used to audit software repositories, yet benchmarking agentic vulnerability discovery is limited by its data sources: evaluations on.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.11982v1",
+    "base_id": "2612.11982",
+    "title": "FlashMEM: Bridging Agent Memory and Efficient LLM Inference",
+    "authors": [
+      "Huanming Shen",
+      "Mengyao Xu",
+      "Jiahao Wang",
+      "Yifan Zhang",
+      "Hongtao Chen",
+      "Chen Lin",
+      "Peilin LI",
+      "Ziwei Yuan",
+      "Yongwei Wu",
+      "Mingxing Zhang"
+    ],
+    "published": "2026-12-07",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2612.11982v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.11982v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "LLM agents increasingly face long-horizon tasks requiring sustained reasoning over extended interaction histories.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.06013v1",
+    "base_id": "2612.06013",
+    "title": "Who Checks the Model Checkers: Hardened Testing of TLA+ Tools",
+    "authors": [
+      "Igor Konnov"
+    ],
+    "published": "2026-12-03",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2612.06013v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.06013v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "In 2026, frontier AI tools have adopted the TLA+ trifecta (TLC, Apalache, and TLAPS) for protocol verification, alongside Lean 4.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2612.05645v1",
+    "base_id": "2612.05645",
+    "title": "E2Mem: Learning to Evolve Agentic Memory Efficiently via Reasoning within Semantic Boundaries",
+    "authors": [
+      "Haoyue Zhang",
+      "Zeyu Liu",
+      "Jinghe Zhao",
+      "Hualei Zhang",
+      "Jie Zhang",
+      "Song Guo"
+    ],
+    "published": "2026-12-03",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2612.05645v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.05645v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Memory-augmented LLM agents use historical experiences and contextual knowledge to support use long-horizon reasoning and interactions.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.05192v1",
+    "base_id": "2612.05192",
+    "title": "Test-Centric Code Generation: Enhancing Test Diversity, Reliability, and Utilization",
+    "authors": [
+      "Chaohang Wen",
+      "Zhao Tian",
+      "Shiqi Kuang",
+      "Chaofan Tao",
+      "Shaowei Wang",
+      "Xiaohui Li",
+      "Haoli Bai",
+      "Lifeng Shang",
+      "Junjie Chen"
+    ],
+    "published": "2026-12-03",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2612.05192v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.05192v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Models (LLMs) have made significant progress in code generation, yet the correctness of generated code remains a major challenge, particularly.",
+    "topics": [
+      "05-agent-memory-and-code-indexing"
+    ],
+    "sharbh_components": "ade-index-worker, ade-kernel.db, adebench"
+  },
+  {
+    "id": "2612.03700v1",
+    "base_id": "2612.03700",
+    "title": "Secure-Miner: Improving Secure Code Generation for LLMs by Mining Secure Coding Practices",
+    "authors": [
+      "Junjie Li",
+      "Jinqiu Yang"
+    ],
+    "published": "2026-12-02",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2612.03700v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.03700v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Most existing research on secure code generation for Large Language Models (LLMs) heavily relies on disclosed vulnerability reports or synthetic datasets for.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2611.39246v1",
+    "base_id": "2611.39246",
+    "title": "Screen2Bench: From Screen Recordings to Faithful and Verifiable Computer-Use Benchmarks",
+    "authors": [
+      "Yash Maheshwari",
+      "Kaustubh D. Dhole",
+      "Suhana Bedi",
+      "Nigam H. Shah"
+    ],
+    "published": "2026-11-29",
+    "primary_category": "cs.MA",
+    "abs_url": "https://arxiv.org/abs/2611.39246v1",
+    "pdf_url": "https://arxiv.org/pdf/2611.39246v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Evaluating computer-use agents in realistic environments is challenging, particularly in healthcare, where access to proprietary applications is often restricted.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2611.36857v3",
+    "base_id": "2611.36857",
+    "title": "QiMeng-TheoremV: Agentic Theorem Proving with Speculated IRs for Large-Scale RTL Formal Verification",
+    "authors": [
+      "Chenrui Cao",
+      "Chongxiao Li",
+      "Yutong Wu",
+      "Hongqin Lyu",
+      "Di Huang",
+      "Chuanhao Wang",
+      "Lei Zhang",
+      "Chao Wang",
+      "Tian Zhi",
+      "Rui Zhang",
+      "Yiwei Ci",
+      "Qiusong Yang",
+      "Zidong Du",
+      "Qi Guo",
+      "Xing Hu",
+      "Yunji Chen"
+    ],
+    "published": "2026-11-27",
+    "primary_category": "cs.AR",
+    "abs_url": "https://arxiv.org/abs/2611.36857v3",
+    "pdf_url": "https://arxiv.org/pdf/2611.36857v3",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "As LLMs speed up automated Register-Transfer Level (RTL) code generation, verifying that generated designs meet their specifications has become a key bottleneck.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2611.35783v2",
+    "base_id": "2611.35783",
+    "title": "WeaveMX: Zero-Code Orchestration of Structured Multi-Agent Systems for Asset Generation",
+    "authors": [
+      "Martin Lukasiewycz"
+    ],
+    "published": "2026-11-26",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2611.35783v2",
+    "pdf_url": "https://arxiv.org/pdf/2611.35783v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Single-prompt Large Language Model (LLM) inference works well for self-contained queries, but generating complex, multi-part digital assets requires coordinated multi-agent systems (MAS).",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2611.35056v1",
+    "base_id": "2611.35056",
+    "title": "Capturing Design Intent Before The Code",
+    "authors": [
+      "Jens Krijgsman",
+      "Gideon Maillette de Buy Wenniger",
+      "Clara Maathuis"
+    ],
+    "published": "2026-11-25",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2611.35056v1",
+    "pdf_url": "https://arxiv.org/pdf/2611.35056v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Generative AI is transforming software development, but its impact on early stage engineering practices remains limited.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2611.29942v1",
+    "base_id": "2611.29942",
+    "title": "LLM-Assisted Software Migration: from Module-Level Transformation to Repository-Level Integration",
+    "authors": [
+      "Yanan Zhang",
+      "Shengqi Liu",
+      "Tao Zhang",
+      "Yidi Liu",
+      "Alan Tang",
+      "Hailong Chen",
+      "Yantao Jia"
+    ],
+    "published": "2026-11-23",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2611.29942v1",
+    "pdf_url": "https://arxiv.org/pdf/2611.29942v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Software migration adapts an existing implementation to a new language, version, API, framework, or platform while preserving its behavior.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2611.26221v1",
+    "base_id": "2611.26221",
+    "title": "Sightline: Calibrated Data-Flow Summaries for LLM-Integrated Applications",
+    "authors": [
+      "Zihao Xu",
+      "Yuekang Li",
+      "Ruitao Feng",
+      "Haifeng Shen"
+    ],
+    "published": "2026-11-19",
+    "primary_category": "cs.PL",
+    "abs_url": "https://arxiv.org/abs/2611.26221v1",
+    "pdf_url": "https://arxiv.org/pdf/2611.26221v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Programs increasingly call large language models (LLMs), filling prompt placeholders with program values and consuming the output.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2611.19140v1",
+    "base_id": "2611.19140",
+    "title": "When the Mythical Man-Month Meets Agentic Web Systems: Structured Coordination for Scalable Development",
+    "authors": [
+      "Zhiyao Wu",
+      "Zi Liang",
+      "Haibo Hu"
+    ],
+    "published": "2026-11-14",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2611.19140v1",
+    "pdf_url": "https://arxiv.org/pdf/2611.19140v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "As agentic systems are increasingly deployed to support complex Web tasks, multi-agent architectures offer greater parallelism, specialization, and task coverage.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2611.12856v1",
+    "base_id": "2611.12856",
+    "title": "WorkflowArena: Benchmarking Executable Workflow Orchestration in LLM-Based Multi-Agent Systems",
+    "authors": [
+      "Zheng Jiang",
+      "Fang Niu",
+      "Bo Peng",
+      "Houde Qian",
+      "Wenyi Li",
+      "Deyao Hong",
+      "Mingju Gao",
+      "Yizhe Chi",
+      "Youjie Zheng",
+      "Kaisen Yang",
+      "Calvin Xiao",
+      "Lifeng Sun",
+      "Huan-ang Gao"
+    ],
+    "published": "2026-11-09",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2611.12856v1",
+    "pdf_url": "https://arxiv.org/pdf/2611.12856v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large language model agents are increasingly deployed as multi-agent systems rather than as a standalone model operating within a single context.",
+    "topics": [
+      "02-multi-agent-orchestration-and-review"
+    ],
+    "sharbh_components": "ade-kernel, Refinery, EGM"
+  },
+  {
+    "id": "2610.41536v3",
+    "base_id": "2610.41536",
+    "title": "DAPS: Dependency-Aware Premise Selection for LLM Theorem Proving",
+    "authors": [
+      "Zixuan Chen",
+      "Wenyuan Jiang",
+      "Junling Wang",
+      "Mrinmaya Sachan",
+      "Yinya Huang"
+    ],
+    "published": "2026-10-30",
+    "primary_category": "cs.LO",
+    "abs_url": "https://arxiv.org/abs/2610.41536v3",
+    "pdf_url": "https://arxiv.org/pdf/2610.41536v3",
+    "doi": null,
+    "journal_ref": "NeurIPS 2026",
+    "summary_short": "LLM-based theorem proving in Lean 4 has advanced rapidly, but provers are difficult to use newly contributed lemmas, because retrieval skews toward.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2610.29755v1",
+    "base_id": "2610.29755",
+    "title": "VeruSteer: Learning What to Repair Next in Verus",
+    "authors": [
+      "Chao Jiang",
+      "Ding Wang",
+      "Chaohua Yang",
+      "Dugang Liu",
+      "Zhiwu Xu",
+      "Cheng Wen",
+      "Zhong Ming",
+      "Yuwei Liu",
+      "Xinyi Wan",
+      "Lin Huang"
+    ],
+    "published": "2026-10-21",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2610.29755v1",
+    "pdf_url": "https://arxiv.org/pdf/2610.29755v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "LLM-based verification systems repair Rust proofs by revising programs in response to Verus diagnostics.",
+    "topics": [
+      "04-formal-verification-rust-and-proof-assistants"
+    ],
+    "sharbh_components": "ade-sf-worker, Z3, Verus, Lean 4"
+  },
+  {
+    "id": "2612.25200v1",
+    "base_id": "2612.25200",
+    "title": "Text Editing with Character IDs: Collaboration Made Simple",
+    "authors": [
+      "Matthew Weidner"
+    ],
+    "published": "2026-10-14",
+    "primary_category": "cs.DB",
+    "abs_url": "https://arxiv.org/abs/2612.25200v1",
+    "pdf_url": "https://arxiv.org/pdf/2612.25200v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Text editors typically model their text as an array of characters addressed by index.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "2609.39869v1",
+    "base_id": "2609.39869",
+    "title": "GrammarRL: Effective Grammar-Constrained Decoding via Reinforcement Learning",
+    "authors": [
+      "Gabriele Tuccio",
+      "Antonino Furnari",
+      "Aldo Gangemi",
+      "Misael Mongiov\u00ec"
+    ],
+    "published": "2026-09-30",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2609.39869v1",
+    "pdf_url": "https://arxiv.org/pdf/2609.39869v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Grammar-constrained generation guarantees syntactic validity, but can use degrade semantic quality when the model's preferred outputs are poorly aligned with the imposed.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2609.08371v1",
+    "base_id": "2609.08371",
+    "title": "Authority Is Not a String: A Capability-Scoped Harness for Prompt-Injection-Resistant Coding Agents",
+    "authors": [
+      "Dimitrios Stamatios Bouras",
+      "Yihan Dai",
+      "Sergey Mechtaev"
+    ],
+    "published": "2026-09-08",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2609.08371v1",
+    "pdf_url": "https://arxiv.org/pdf/2609.08371v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Coding agents use system-level tools to read files, execute commands, and modify source code.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2609.08149v3",
+    "base_id": "2609.08149",
+    "title": "SWE-Bench Pro Verified: A Reliable Benchmark for Software Engineering Agents",
+    "authors": [
+      "Pujun Zheng",
+      "Zixin Shang",
+      "Shufan Jiang",
+      "Wenhui Tian",
+      "Dongsheng Zhu",
+      "Zerun Ma",
+      "Dingbo Yuan",
+      "Qi Zhang"
+    ],
+    "published": "2026-09-08",
+    "primary_category": "cs.AI",
+    "abs_url": "https://arxiv.org/abs/2609.08149v3",
+    "pdf_url": "https://arxiv.org/pdf/2609.08149v3",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "SWE-Bench Pro has emerged as a standard benchmark for evaluating software engineering agents on challenging repository-level tasks.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2608.19799v2",
+    "base_id": "2608.19799",
+    "title": "SWE-bench Science: Can Coding Agents Resolve Engineering Tasks in Science?",
+    "authors": [
+      "Zhipeng Xu",
+      "Jiahao Lu",
+      "Yining Zheng",
+      "Yuxin Wang",
+      "Xipeng Qiu"
+    ],
+    "published": "2026-08-20",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2608.19799v2",
+    "pdf_url": "https://arxiv.org/pdf/2608.19799v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Software increasingly functions as part of the scientific instrument itself, making failures in scientific code capable of compromising not only program behavior.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2608.10137v2",
+    "base_id": "2608.10137",
+    "title": "The Parser Already Knows: Lightweight Bias Correction in Constrained Decoding",
+    "authors": [
+      "I\u015f\u0131l \u00d6zg\u00fc",
+      "Yaoxuan Wu",
+      "Guy Van den Broeck",
+      "Miryung Kim"
+    ],
+    "published": "2026-08-10",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2608.10137v2",
+    "pdf_url": "https://arxiv.org/pdf/2608.10137v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Grammar Constrained Decoding (GCD) forces Language Models (LMs) to produce syntactically valid outputs by masking out non-conforming tokens at each step.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2608.05493v1",
+    "base_id": "2608.05493",
+    "title": "Learning Context-Free Grammars for Grammar-Constrained Decoding via Declarative Agentic Programming with Guarantees",
+    "authors": [
+      "Kevin Cheang",
+      "Geoff Hulette",
+      "Rahul Kumar",
+      "Felipe R. Monteiro",
+      "Federico Mora",
+      "Robin Salkeld",
+      "Lin Tan",
+      "Serdar Tasiran"
+    ],
+    "published": "2026-08-06",
+    "primary_category": "cs.PL",
+    "abs_url": "https://arxiv.org/abs/2608.05493v1",
+    "pdf_url": "https://arxiv.org/pdf/2608.05493v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Language models (LMs) are increasingly used to interact with external services via programs written in domain-specific languages (DSLs).",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2607.28101v1",
+    "base_id": "2607.28101",
+    "title": "ESBT: A Scalable and Deterministic Sequence CRDT for Distributed Collaborative Editing",
+    "authors": [
+      "Moulay Driss Mechaoui",
+      "Abdessamad Imine"
+    ],
+    "published": "2026-07-30",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/2607.28101v1",
+    "pdf_url": "https://arxiv.org/pdf/2607.28101v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Modern collaborative editing systems require efficient mechanisms for managing concurrent updates across distributed replicas.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "2606.11817v3",
+    "base_id": "2606.11817",
+    "title": "Grammar-Constrained Decoding Can Jailbreak LLMs into Generating Malicious Code",
+    "authors": [
+      "Yitong Zhang",
+      "Shiteng Lu",
+      "Jia Li"
+    ],
+    "published": "2026-06-10",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2606.11817v3",
+    "pdf_url": "https://arxiv.org/pdf/2606.11817v3",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Models (LLMs) are increasingly used for code generation, raising concerns that they may be misused to produce malicious code.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2606.04425v2",
+    "base_id": "2606.04425",
+    "title": "What If Prompt Injection Never Left? Rethinking Agent Security through Cross-Session Stored Prompt Injection",
+    "authors": [
+      "Yuanbo Xie",
+      "Wenlei Zhu",
+      "Tianyun Liu",
+      "Yingjie Zhang",
+      "Suchen Liu",
+      "Yulin Li",
+      "Liya Su",
+      "Tingwen Liu"
+    ],
+    "published": "2026-06-03",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2606.04425v2",
+    "pdf_url": "https://arxiv.org/pdf/2606.04425v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Modern agentic systems fundamentally reshape the security boundary of LLMs by introducing persistent system state including memories, filesystems, tools, and other long-lived.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2604.28028v1",
+    "base_id": "2604.28028",
+    "title": "Reliable Answers for Recurring Questions: Boosting Text-to-SQL Accuracy with Template Constrained Decoding",
+    "authors": [
+      "Smit Jivani",
+      "Sarvam Maheshwari",
+      "Sunita Sarawagi"
+    ],
+    "published": "2026-04-30",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2604.28028v1",
+    "pdf_url": "https://arxiv.org/pdf/2604.28028v1",
+    "doi": "10.1145/3769822",
+    "journal_ref": "Proceedings of the ACM on Management of Data, Volume 3, Issue 6, 2025, Article 357, Pages 1 - 26",
+    "summary_short": "Large language models (LLMs) have revolutionized Text-to-SQL generation, allowing users to query structured data using natural language with growing ease.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2603.12277v6",
+    "base_id": "2603.12277",
+    "title": "Prompt Injection as Role Confusion",
+    "authors": [
+      "Charles Ye",
+      "Jasmine Cui",
+      "Dylan Hadfield-Menell"
+    ],
+    "published": "2026-02-22",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2603.12277v6",
+    "pdf_url": "https://arxiv.org/pdf/2603.12277v6",
+    "doi": null,
+    "journal_ref": "Proceedings of the 43rd International Conference on Machine Learning, PMLR 306:148172-148202, 2026",
+    "summary_short": "LLMs see the world as a single stream of text, partitioned into roles like <user> or <tool>.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2603.03305v2",
+    "base_id": "2603.03305",
+    "title": "The Hidden Cost of Structured Generation in LLMs: Draft-Conditioned Constrained Decoding",
+    "authors": [
+      "Avinash Reddy",
+      "Thayne T. Walker",
+      "James S. Ide",
+      "Amrit Singh Bedi"
+    ],
+    "published": "2026-02-08",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2603.03305v2",
+    "pdf_url": "https://arxiv.org/pdf/2603.03305v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large language models (LLMs) are increasingly used to generate executable outputs, JSON objects, and API calls, where a single syntax error can.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2511.16858v3",
+    "base_id": "2511.16858",
+    "title": "Investigating Test Overfitting on SWE-bench",
+    "authors": [
+      "Toufique Ahmed",
+      "Jatin Ganhotra",
+      "Avraham Shinnar",
+      "Martin Hirzel"
+    ],
+    "published": "2025-11-20",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2511.16858v3",
+    "pdf_url": "https://arxiv.org/pdf/2511.16858v3",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Tests can be useful towards resolving issues on code repositories.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2510.19207v2",
+    "base_id": "2510.19207",
+    "title": "Defending Against Prompt Injection with DataFilter",
+    "authors": [
+      "Yizhu Wang",
+      "Sizhe Chen",
+      "Raghad Alkhudair",
+      "Basel Alomair",
+      "David Wagner"
+    ],
+    "published": "2025-10-22",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2510.19207v2",
+    "pdf_url": "https://arxiv.org/pdf/2510.19207v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "When large language model (LLM) agents are increasingly deployed to automate tasks and interact with untrusted external data, prompt injection emerges as.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2510.12252v2",
+    "base_id": "2510.12252",
+    "title": "PromptLocate: Localizing Prompt Injection Attacks",
+    "authors": [
+      "Yuqi Jia",
+      "Yupei Liu",
+      "Zedian Shao",
+      "Jinyuan Jia",
+      "Neil Gong"
+    ],
+    "published": "2025-10-14",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2510.12252v2",
+    "pdf_url": "https://arxiv.org/pdf/2510.12252v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Prompt injection attacks deceive a large language model into completing an attacker-specified task instead of its intended task by contaminating its input.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2509.25448v3",
+    "base_id": "2509.25448",
+    "title": "Fingerprinting LLMs via Prompt Injection",
+    "authors": [
+      "Yuepeng Hu",
+      "Zhengyuan Jiang",
+      "Mengyuan Li",
+      "Osama Ahmed",
+      "Zhicong Huang",
+      "Cheng Hong",
+      "Neil Gong"
+    ],
+    "published": "2025-09-29",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2509.25448v3",
+    "pdf_url": "https://arxiv.org/pdf/2509.25448v3",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large language models (LLMs) are often modified after release through post-processing such as post-training or quantization, which makes it challenging to determine.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2507.13169v1",
+    "base_id": "2507.13169",
+    "title": "Prompt Injection 2.0: Hybrid AI Threats",
+    "authors": [
+      "Jeremy McHugh",
+      "Kristina \u0160ekrst",
+      "Jon Cefalu"
+    ],
+    "published": "2025-07-17",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2507.13169v1",
+    "pdf_url": "https://arxiv.org/pdf/2507.13169v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Prompt injection attacks, where malicious input is designed to manipulate AI systems into ignoring their original instructions and following unauthorized commands instead.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2507.00014v1",
+    "base_id": "2507.00014",
+    "title": "SWE-Bench-CL: Continual Learning for Coding Agents",
+    "authors": [
+      "Thomas Joshi",
+      "Shayan Chowdhury",
+      "Fatih Uysal"
+    ],
+    "published": "2025-06-13",
+    "primary_category": "cs.LG",
+    "abs_url": "https://arxiv.org/abs/2507.00014v1",
+    "pdf_url": "https://arxiv.org/pdf/2507.00014v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Models (LLMs) have achieved impressive results on static code-generation benchmarks, but real-world software development unfolds as a continuous stream of.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2506.09289v1",
+    "base_id": "2506.09289",
+    "title": "UTBoost: Rigorous Evaluation of Coding Agents on SWE-Bench",
+    "authors": [
+      "Boxi Yu",
+      "Yuxuan Zhu",
+      "Pinjia He",
+      "Daniel Kang"
+    ],
+    "published": "2025-06-10",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2506.09289v1",
+    "pdf_url": "https://arxiv.org/pdf/2506.09289v1",
+    "doi": null,
+    "journal_ref": "ACL 2025",
+    "summary_short": "The advent of Large Language Models (LLMs) has spurred the development of coding agents for real-world code generation.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2505.23419v2",
+    "base_id": "2505.23419",
+    "title": "SWE-bench Goes Live!",
+    "authors": [
+      "Linghao Zhang",
+      "Shilin He",
+      "Chaoyun Zhang",
+      "Yu Kang",
+      "Bowen Li",
+      "Chengxing Xie",
+      "Junhao Wang",
+      "Maoquan Wang",
+      "Yufan Huang",
+      "Shengyu Fu",
+      "Elsie Nallipogu",
+      "Qingwei Lin",
+      "Yingnong Dang",
+      "Saravan Rajmohan",
+      "Dongmei Zhang"
+    ],
+    "published": "2025-05-29",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2505.23419v2",
+    "pdf_url": "https://arxiv.org/pdf/2505.23419v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "The issue-resolving task, where a model generates patches to fix real-world bugs, has emerged as a critical benchmark for evaluating the capabilities.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2503.18455v1",
+    "base_id": "2503.18455",
+    "title": "SEAlign: Alignment Training for Software Engineering Agent",
+    "authors": [
+      "Kechi Zhang",
+      "Huangzhao Zhang",
+      "Ge Li",
+      "Jinliang You",
+      "Jia Li",
+      "Yunfei Zhao",
+      "Zhi Jin"
+    ],
+    "published": "2025-03-24",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2503.18455v1",
+    "pdf_url": "https://arxiv.org/pdf/2503.18455v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Recent advances in code generation models have demonstrated impressive capabilities in automating software development tasks, yet these models still struggle in real-world.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2502.05111v2",
+    "base_id": "2502.05111",
+    "title": "Flexible and Efficient Grammar-Constrained Decoding",
+    "authors": [
+      "Kanghee Park",
+      "Timothy Zhou",
+      "Loris D'Antoni"
+    ],
+    "published": "2025-02-07",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2502.05111v2",
+    "pdf_url": "https://arxiv.org/pdf/2502.05111v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Models (LLMs) are often asked to generate structured outputs that obey precise syntactic rules, such as code snippets or formatted.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2410.06992v2",
+    "base_id": "2410.06992",
+    "title": "SWE-Bench+: Enhanced Coding Benchmark for LLMs",
+    "authors": [
+      "Reem Aleithan",
+      "Haoran Xue",
+      "Mohammad Mahdi Mohajer",
+      "Elijah Nnorom",
+      "Gias Uddin",
+      "Song Wang"
+    ],
+    "published": "2024-10-09",
+    "primary_category": "cs.SE",
+    "abs_url": "https://arxiv.org/abs/2410.06992v2",
+    "pdf_url": "https://arxiv.org/pdf/2410.06992v2",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Models (LLMs) in Software Engineering (SE) can offer assistance for coding.",
+    "topics": [
+      "01-coding-agents-and-ades"
+    ],
+    "sharbh_components": "ade-agent-worker, ade-oracle, ADEMark"
+  },
+  {
+    "id": "2409.14252v1",
+    "base_id": "2409.14252",
+    "title": "Collaborative Text Editing with Eg-walker: Better, Faster, Smaller",
+    "authors": [
+      "Joseph Gentle",
+      "Martin Kleppmann"
+    ],
+    "published": "2024-09-21",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/2409.14252v1",
+    "pdf_url": "https://arxiv.org/pdf/2409.14252v1",
+    "doi": "10.1145/3689031.3696076",
+    "journal_ref": null,
+    "summary_short": "Collaborative text editing algorithms allow several users to concurrently modify a text file, and automatically merge concurrent edits into a consistent state.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "2306.05499v3",
+    "base_id": "2306.05499",
+    "title": "Prompt Injection attack against LLM-integrated Applications",
+    "authors": [
+      "Yi Liu",
+      "Gelei Deng",
+      "Yuekang Li",
+      "Kailong Wang",
+      "Zihao Wang",
+      "Xiaofeng Wang",
+      "Tianwei Zhang",
+      "Yepang Liu",
+      "Haoyu Wang",
+      "Yan Zheng",
+      "Leo Yu Zhang",
+      "Yang Liu"
+    ],
+    "published": "2023-06-08",
+    "primary_category": "cs.CR",
+    "abs_url": "https://arxiv.org/abs/2306.05499v3",
+    "pdf_url": "https://arxiv.org/pdf/2306.05499v3",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Large Language Models (LLMs), renowned for their superior proficiency in language comprehension and generation, stimulate a vibrant ecosystem of applications around them.",
+    "topics": [
+      "03-agent-security-sandboxing-and-prompt-injection"
+    ],
+    "sharbh_components": "ade-sandbox, AgentPolicyGate, TrustRank"
+  },
+  {
+    "id": "2305.13971v6",
+    "base_id": "2305.13971",
+    "title": "Grammar-Constrained Decoding for Structured NLP Tasks without Finetuning",
+    "authors": [
+      "Saibo Geng",
+      "Martin Josifoski",
+      "Maxime Peyrard",
+      "Robert West"
+    ],
+    "published": "2023-05-23",
+    "primary_category": "cs.CL",
+    "abs_url": "https://arxiv.org/abs/2305.13971v6",
+    "pdf_url": "https://arxiv.org/pdf/2305.13971v6",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "Despite their impressive performance, large language models (LMs) still struggle with reliably generating complex output structures when not finetuned to follow the.",
+    "topics": [
+      "06-constrained-decoding-and-local-llm-distillation"
+    ],
+    "sharbh_components": "ade-llm-worker, llguidance"
+  },
+  {
+    "id": "2006.10494v1",
+    "base_id": "2006.10494",
+    "title": "The Only Undoable CRDTs are Counters",
+    "authors": [
+      "Stephen Dolan"
+    ],
+    "published": "2020-06-18",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/2006.10494v1",
+    "pdf_url": "https://arxiv.org/pdf/2006.10494v1",
+    "doi": "10.1145/3382734.3405749",
+    "journal_ref": null,
+    "summary_short": "In comparing well-known CRDTs representing sets that can grow and shrink, we find caveats.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "1810.02137v1",
+    "base_id": "1810.02137",
+    "title": "Real Differences between OT and CRDT for Co-Editors",
+    "authors": [
+      "Chengzheng Sun",
+      "David Sun",
+      " Agustina",
+      "Weiwei Cai"
+    ],
+    "published": "2018-10-04",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/1810.02137v1",
+    "pdf_url": "https://arxiv.org/pdf/1810.02137v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "OT (Operational Transformation) was invented for supporting real-time co-editors in the late 1980s and has evolved to become a core technique used.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "1708.04754v4",
+    "base_id": "1708.04754",
+    "title": "Specification and Implementation of Replicated List: The Jupiter Protocol Revisited",
+    "authors": [
+      "Hengfeng Wei",
+      "Yu Huang",
+      "Jian Lu"
+    ],
+    "published": "2017-08-16",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/1708.04754v4",
+    "pdf_url": "https://arxiv.org/pdf/1708.04754v4",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "The replicated list object is frequently used to model the core functionality of replicated collaborative text editing systems.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "1207.5990v1",
+    "base_id": "1207.5990",
+    "title": "File system on CRDT",
+    "authors": [
+      "Mehdi Ahmed-Nacer",
+      "St\u00e9phane Martin",
+      "Pascal Urso"
+    ],
+    "published": "2012-07-25",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/1207.5990v1",
+    "pdf_url": "https://arxiv.org/pdf/1207.5990v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "In this report we show how to manage a distributed hierarchical structure representing a file system.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  },
+  {
+    "id": "0907.0929v1",
+    "base_id": "0907.0929",
+    "title": "CRDTs: Consistency without concurrency control",
+    "authors": [
+      "Mihai Letia",
+      "Nuno Pregui\u00e7a",
+      "Marc Shapiro"
+    ],
+    "published": "2009-07-06",
+    "primary_category": "cs.DC",
+    "abs_url": "https://arxiv.org/abs/0907.0929v1",
+    "pdf_url": "https://arxiv.org/pdf/0907.0929v1",
+    "doi": null,
+    "journal_ref": null,
+    "summary_short": "A CRDT is a data type whose operations commute when they are concurrent.",
+    "topics": [
+      "07-crdts-and-local-first-collaboration"
+    ],
+    "sharbh_components": "ade-collab-worker, iroh, DeltaDB"
+  }
+]

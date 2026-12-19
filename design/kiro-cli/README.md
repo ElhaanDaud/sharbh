@@ -1,8 +1,8 @@
-# Kiro CLI
+# Kiro CLI (AWS)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Access & License:** **Proprietary** (AWS)
-* **Language / Stack:** Rust / Node.js
+* **Language / Stack:** Rust / Node.js CLI binary
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kiro CLI**
 
@@ -10,35 +10,33 @@
 
 ## Core Concepts & Technical Mechanisms
 
-ACP + AWS MCP integrations.
+* Delivers terminal coding-agent workflows supporting **ACP** editor integration alongside AWS-specific **MCP** integrations and spec-driven project conventions (aligned with the Kiro IDE ecosystem).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Rust / Node.js.
-* Licensing & supply-chain posture: **Proprietary** (AWS).
-* Verdict rationale: Optional BYO-subscription ACP escape hatch only.
+* **Closed-source AWS product:** Proprietary licensing prevents source auditing, crate reuse, or redistribution inside Sharbh's `MIT OR Apache-2.0` core.
+* **Vendor ecosystem coupling:** Ties authentication, cloud workflows, and tooling assumptions to AWS accounts and services rather than offline local-first operation.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: ACP + AWS MCP integrations.
+* Combines **ACP** interoperability with maintained AWS MCP integrations for teams operating heavily on AWS infrastructure.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional BYO-subscription ACP escape hatch only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process over stdio **ACP** behind `ade-sandbox`, `AgentPolicyGate`, and pinned host egress allowlists — zero proprietary binaries bundled.
+* **Native open spec DAGs:** Sharbh clean-room supports `.kiro/specs/` import into its unified pure-Rust **Task DAG IR** (Section 19), giving teams EARS-style spec workflows locally without proprietary AWS lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary** (AWS); Rust / Node.js) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Proprietary, closed-source primary agent runtime coupled to one cloud vendor's subscription model.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 3, 4, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

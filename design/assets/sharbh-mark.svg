@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Sharbh heraldic lion crest with crescent moon, golden wings, and Trishula">
+  <defs>
+    <linearGradient id="wing-l" x1="0%" y1="0%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="52%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="wing-r" x1="100%" y1="0%" x2="0%" y2="80%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="52%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="mane" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EA580C" />
+      <stop offset="55%" stop-color="#C2410C" />
+      <stop offset="100%" stop-color="#7C2D12" />
+    </linearGradient>
+    <linearGradient id="face-gold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="48%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="60%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#64748B" />
+    </linearGradient>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#070A0F" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian rounded square shield -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#bg)" stroke="#30363D" stroke-width="2" />
+
+  <!-- Subtle astronomical mandala halo rings -->
+  <circle cx="128" cy="130" r="88" fill="none" stroke="#EA580C" stroke-width="1.25" stroke-opacity="0.34" />
+  <circle cx="128" cy="130" r="76" fill="none" stroke="#F59E0B" stroke-width="1" stroke-dasharray="3 6" stroke-opacity="0.28" />
+  <g stroke="#EA580C" stroke-width="1.2" stroke-opacity="0.34" stroke-linecap="round">
+    <line x1="128" y1="36" x2="128" y2="44" />
+    <line x1="128" y1="216" x2="128" y2="224" />
+    <line x1="34" y1="130" x2="42" y2="130" />
+    <line x1="214" y1="130" x2="222" y2="130" />
+  </g>
+
+  <!-- Central Trishula spine and symmetrical crescent prongs -->
+  <g fill="url(#steel)">
+    <rect x="125" y="46" width="6" height="168" rx="3" />
+    <polygon points="128,24 137,54 128,48 119,54" />
+    <path d="M128 76 C106 76 92 64 93 43 C97 56 108 66 128 66 C148 66 159 56 163 43 C164 64 150 76 128 76 Z" />
+    <rect x="118" y="69" width="20" height="5" rx="2.5" />
+    <polygon points="128,228 134,210 122,210" />
+  </g>
+
+  <!-- Symmetrical swept golden feathered wings -->
+  <g>
+    <!-- Left wing blades -->
+    <path d="M96 132 L26 84 C42 98 62 114 88 128 Z" fill="url(#wing-l)" />
+    <path d="M92 140 L30 108 C48 120 68 132 90 144 Z" fill="url(#wing-l)" opacity="0.93" />
+    <path d="M94 150 L44 134 C58 144 74 154 94 162 Z" fill="url(#wing-l)" opacity="0.82" />
+    <path d="M100 160 L64 158 C74 166 86 172 102 174 Z" fill="url(#wing-l)" opacity="0.7" />
+    <!-- Right wing blades -->
+    <path d="M160 132 L230 84 C214 98 194 114 168 128 Z" fill="url(#wing-r)" />
+    <path d="M164 140 L226 108 C208 120 188 132 166 144 Z" fill="url(#wing-r)" opacity="0.93" />
+    <path d="M162 150 L212 134 C198 144 182 154 162 162 Z" fill="url(#wing-r)" opacity="0.82" />
+    <path d="M156 160 L192 158 C182 166 170 172 154 174 Z" fill="url(#wing-r)" opacity="0.7" />
+  </g>
+
+  <!-- Angular heraldic lion-mane crown (forged rust) -->
+  <path
+    d="M128 82
+       L142 92 L159 86 L163 102 L180 108 L171 124
+       L184 138 L170 152 L173 168 L156 176 L147 192
+       L128 202
+       L109 192 L100 176 L83 168 L86 152 L72 138
+       L85 124 L76 108 L93 102 L97 86 L114 92 Z"
+    fill="url(#mane)"
+    stroke="#070A0F"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Sculpted feline ears tucked inside upper mane -->
+  <polygon points="98,94 108,108 93,112" fill="#9A3412" stroke="#070A0F" stroke-width="1.5" stroke-linejoin="round" />
+  <polygon points="158,94 148,108 163,112" fill="#9A3412" stroke="#070A0F" stroke-width="1.5" stroke-linejoin="round" />
+
+  <!-- Faceted roaring lion skull and cheekbones (broad feline geometry, zero bird beak) -->
+  <path
+    d="M128 104
+       L148 112 L157 128 L153 148
+       L144 166 L136 178 L128 182
+       L120 178 L112 166 L103 148
+       L99 128 L108 112 Z"
+    fill="url(#face-gold)"
+    stroke="#070A0F"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Sculpted brow highlight chevron -->
+  <polygon points="128,112 145,121 128,128 111,121" fill="#EA580C" opacity="0.28" />
+
+  <!-- Fierce swept predator eyes -->
+  <polygon points="105,127 122,135 117,139 107,133" fill="#070A0F" />
+  <polygon points="151,127 134,135 139,139 149,133" fill="#070A0F" />
+  <polygon points="109,131 119,135 116,137 110,133" fill="#F8FAFC" />
+  <polygon points="147,131 137,135 140,137 146,133" fill="#F8FAFC" />
+
+  <!-- Broad feline nose ridge and wide squared nose -->
+  <polygon points="123,134 133,134 135,146 121,146" fill="#B45309" opacity="0.45" />
+  <polygon points="118,145 138,145 132,152 124,152" fill="#070A0F" />
+
+  <!-- Open roaring jaws with sharp fangs -->
+  <polygon points="111,158 128,154 145,158 140,174 128,177 116,174" fill="#070A0F" />
+  <!-- Upper canine fangs -->
+  <polygon points="115,158 120,168 123,157" fill="#F8FAFC" />
+  <polygon points="141,158 136,168 133,157" fill="#F8FAFC" />
+  <!-- Lower jaw tooth ridge -->
+  <polygon points="118,172 121,167 124,172 132,172 135,167 138,172" fill="#F8FAFC" opacity="0.92" />
+  <!-- Chin tuft -->
+  <polygon points="121,179 135,179 128,188" fill="#7C2D12" />
+
+  <!-- Upright glowing white crescent moon (Chandra) on the brow -->
+  <path
+    d="M114 90
+       A15 15 0 1 0 142 90
+       A11.5 11.5 0 1 1 114 90 Z"
+    fill="#F8FAFC"
+  />
+</svg>

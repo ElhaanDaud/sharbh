@@ -10,6 +10,8 @@
 
 ## Core Concepts & Technical Mechanisms
 
+> **Not an ADE:** RSCode explicitly removed **AI chat, coding agents, MCP, Copilot, language models, settings sync, and remote/SSH/WSL** by product decision. It is a native GPU replacement for VS Code's classic editor shell — not an Agentic Development Environment.
+
 ### Workspace Layering & `#![forbid(unsafe_code)]` Discipline
 * `native/Cargo.toml` splits the codebase into 11 crates (`members = ["crates/*"]`, `exclude = ["vendor"]`).
 * Nine crates enforce `#![forbid(unsafe_code)]`: `config` (22 `.rs` files), `diff` (11), `files` (12), `ghostty_vt` (3), `pixeldiff` (2), `search` (9), `storage` (5), `textmate` (8), and `treesitter` (13).
@@ -56,18 +58,15 @@
 
 ## How Sharbh Surpasses or Uses This
 
-### Critical Distinction: RSCode Is Not an ADE
-RSCode explicitly removed **AI chat, coding agents, MCP, Copilot, language models, settings sync, and remote/SSH/WSL** by product decision. It is a native GPU replacement for VS Code's *classic editor shell* — not an Agentic Development Environment.
-
 ### What Makes RSCode Effective Today
-* Proves Electron-free native Rust GPU editing beats VS Code decisively on real hardware (M1 Max median 90 s footprint `234 MiB` vs VS Code `741 MiB`, startup ready `1.79 s` vs `11.99 s`).
-* Clean crate isolation: 9 of 11 crates enforce `#![forbid(unsafe_code)]`, with `unsafe` OS glue tracked in a checked inventory (`docs/memory-safety.md`).
+* Records lower memory footprint and startup latency than VS Code on M1 Max hardware (median 90 s footprint `234 MiB` vs VS Code `741 MiB`, startup ready `1.79 s` vs `11.99 s`).
+* Crate isolation: 9 of 11 crates enforce `#![forbid(unsafe_code)]`, with `unsafe` OS glue tracked in a checked inventory (`docs/memory-safety.md`).
 * Retained-mode `PartView` caching with render-count regression tests, `ghostty_vt` terminal `FlowControl` (100 KB/5 KB + 2 ms parse slice + 4 MiB reply cap), and background WASM `TokenStore` 2-3 tree caching.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **Full 16-track ADE, not just an editor:** Sharbh ships native multi-agent worktree orchestration, GPU mux/PTY persistence (`ade-pty-shim`), built-in text/audio/video/CRDT collaboration, blind-holdout Software Factory verification, local LLM routing, voice dictation, and CNCF/K8s scale-out.
 * **Native Rust Git 3.0 & LSP/DAP with zero Bun overhead:** Eliminates the `81 MiB` Bun extension host entirely for core coding workflows; Git/LSP/DAP run natively without waiting for JS extensions to activate.
-* **Rope/SumTree text buffer instead of `Vec<String>`:** Scales cleanly past RSCode's 20 MB / 300k-line syntax cutoff using typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions.
+* **Rope/SumTree text buffer instead of `Vec<String>`:** Targets files larger than RSCode's 20 MB / 300k-line syntax cutoff by replacing `Vec<String>` with `ropey` (unbenchmarked target) using typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions.
 * **Crash-surviving PTYs & stronger supply-chain signing:** `ade-pty-shim` outlives UI/daemon restarts; extension signing uses pinned Sigstore/OIDC roots and zip-bomb inflated-byte caps.
 * **Selective Apache-2.0 crate/pattern study:** Reuses or adapts engineering discipline from pure crates (`diff`, `config`, `files`, `storage`, `treesitter`, `textmate`, `ghostty_vt`) and external perf benchmarking (`window_s`, `ready_s`, `footprint_mib`, 8 ms / 16 ms frame gates).
 
@@ -75,7 +74,7 @@ RSCode explicitly removed **AI chat, coding agents, MCP, Copilot, language model
 * Zero AI, agent, MCP, or remote/SSH capabilities.
 * Build/runtime coupling to an external compiled `microsoft/vscode` checkout (`VSCODE_SRC`) and permanent 442-unit upstream uplift debt.
 * Unsandboxed Bun `1.4.5` extension host (`~81 MiB`, no macOS watchdog, `Error.prepareStackTrace` bug) and zero native Git/LSP in Rust.
-* `Vec<String>` editor storage, single-struct monolithic `Workbench`, vendored fork sprawl, and OS-view webviews requiring manual `covered` hiding.
+* `Vec<String>` editor storage, single-struct monolithic `Workbench`, four vendored forks, and OS-view webviews requiring manual `covered` hiding.
 
 ---
 

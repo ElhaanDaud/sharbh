@@ -1,44 +1,43 @@
 # Ollama
 
 * **Category:** Section 8A. Local LLM Inference Engines
-* **Access & License:** **MIT**
-* **Language / Stack:** Go daemon + `llama.cpp`
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Go** daemon wrapping `llama.cpp` + OpenAI-compatible localhost HTTP server
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Ollama**
+* **Source Entry:** **Ollama** (`ollama/ollama`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Model registry/pull and HTTP serving.
+Ollama wraps `llama.cpp` inside a user-friendly Go daemon providing model registry pulls, `Modelfile` packaging, automatic GPU detection, and an OpenAI-compatible HTTP endpoint on `127.0.0.1:11434`.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go daemon + `llama.cpp`.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Auto-discovered optional localhost OpenAI-compatible HTTP endpoint.
+* **Duplicate daemon & memory contention:** Runs its own persistent Go background daemon outside Sharbh's Resource Lease Broker and duplicates inference serving already covered by `mistral.rs` / `llama-server`.
+* **Opaque model pull cache:** Pulling models online conflicts with `Airgap-Local` mode unless weights are pre-staged and verified.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Model registry/pull and HTTP serving.
+* Lowest-friction local model onboarding and registry UX for developers who already run Ollama on macOS or Linux.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Auto-discovered optional localhost OpenAI-compatible HTTP endpoint.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Auto-discovered optional localhost `Interop` endpoint:** Sharbh detects an active `127.0.0.1:11434` Ollama server automatically and routes requests through `ade-llm-worker`'s single `LlmTransport` trait—never bundling Go or Ollama in release archives.
+* Coordinates offline/air-gap checks and warns when Ollama VRAM competes with builds or `ade-index-worker`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**MIT**; Go daemon + `llama.cpp`) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never requires installing a separate Go daemon to run local inference (`mistral.rs` / `llama-server` handle native/supervised paths).
+* Never pulls unverified remote model blobs implicitly during offline runs.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8A, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

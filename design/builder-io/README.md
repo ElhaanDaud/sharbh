@@ -1,8 +1,8 @@
 # Builder.io Fusion / Visual Copilot
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
-* **Access & License:** **Proprietary** *(Mitosis compiler **MIT**)*
-* **Language / Stack:** Cloud SaaS / compiler
+* **Access & License:** Fusion and Visual Copilot **Proprietary** commercial SaaS/plugins (exact pricing/tier limits unverified); `@builder.io/dev-tools` repo-wide license unverified (connects to proprietary Builder.io services; some sub-packages `MIT`); separate `@builder.io/mitosis` and `BuilderIO/agent-native` projects are **MIT**
+* **Language / Stack:** Cloud SaaS visual IDE, TypeScript/Node.js CLI and build plugins (Vite/Webpack), local MCP bridge in dev-tools; Mitosis compiles a JSX-like IR to React, Vue, Solid, Svelte, Angular, and Qwik
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Builder.io Fusion / Visual Copilot**
 
@@ -10,31 +10,42 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Visual-to-code canvas and multi-framework component compilation.
+Builder.io spans commercial cloud design-to-code products alongside permissive open-source compilation tools.
+
+* **Visual Copilot:** Converts Figma designs into target framework code using proprietary AI pipelines trained/hosted in Builder.io's cloud.
+* **Fusion:** A cloud visual IDE synchronized to Git repositories that lets designers and engineers edit UI visually and open pull requests.
+* **Mitosis (`@builder.io/mitosis`):** An `MIT`-licensed AST compiler that parses a constrained JSX-like intermediate representation and emits idiomatic components for React, Vue, Solid, Svelte, Angular, and Qwik.
+* **`@builder.io/dev-tools`:** TypeScript/Node.js CLI and Vite/Webpack integration exposing a local MCP bridge tied to Builder.io cloud projects.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Cloud SaaS / compiler.
-* Licensing & supply-chain posture: **Proprietary** *(Mitosis compiler **MIT**)*.
-* Verdict rationale: Clean-room reverse-engineer visual component inspection and multi-framework export natively over open AST/MIT Mitosis concepts.
+* **Cloud SaaS Lock-In:** Fusion and Visual Copilot require Builder.io accounts, hosted infrastructure, and proprietary AI backends, violating local-first offline autonomy and zero-egress security requirements.
+* **Mixed Licensing Boundary:** Commercial SaaS surfaces and `@builder.io/dev-tools` server bindings are proprietary or partially unverified; only standalone open-source libraries such as Mitosis (`MIT`) provide clean permissive terms.
+* **Heavy Node.js Build-Plugin Coupling:** Injecting bundler-specific plugins (Vite/Webpack) and Node.js runtimes complicates pure-Rust and polyglot repositories.
+* **Unverified Pricing & Quotas:** Exact commercial tier quotas for Fusion and Visual Copilot are not independently verified in the December 2026 research record.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Visual-to-code canvas and multi-framework component compilation.
+* Bridges visual layout editing with repository pull-request workflows so UI changes produce real frontend code rather than static mockups.
+* Demonstrates the value of a framework-neutral component IR (Mitosis) that compiles one canonical component definition across multiple web UI frameworks.
+* Pairs design-to-code conversion with bundler-level dev-tools awareness for live inspection.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer visual component inspection and multi-framework export natively over open AST/MIT Mitosis concepts.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Local-first pure-Rust visual-to-code loop:** Sharbh clean-room implements visual component inspection, layout-tree extraction (`.fig`, `.pen`, Storybook manifests), and framework code generation inside its native Rust daemon and GPU preview surface — eliminating Builder.io cloud accounts and proprietary backends.
+* **Multi-framework AST export:** Drawing from open AST compilation concepts exemplified by `MIT`-licensed Mitosis (evaluated strictly as a conceptual IR or optional external codegen tool), Sharbh can map structured design IRs to React, Vue, Svelte, Solid, or native targets using local `tree-sitter`/`oxc`-style AST pipelines without cloud round-trips.
+* **Zero-egress & credential control:** Design-to-code prompts run through Sharbh's local model router or user-authorized BYO providers behind the host egress proxy, `Cedar` policies, and `VerificationEnvelope` build/test checks.
+* **No SaaS IDE duplication:** Visual editing lives inside the same workspace, Git worktree DAG, and diff/review surface as agent code edits rather than synchronizing out to a separate browser IDE.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Proprietary** *(Mitosis compiler **MIT**)*; Cloud SaaS / compiler).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Mandatory cloud SaaS accounts, proprietary AI backends, and non-offline visual editing workflows.
+* Mixed proprietary/open-source dev-tools bridges that obscure licensing boundaries and data egress paths.
+* Duplicating repository synchronization and pull-request orchestration inside a separate commercial visual IDE.
+* Sharbh keeps zero proprietary Builder.io SDKs or cloud connectors in its core `MIT OR Apache-2.0` codebase.
 
 ---
 

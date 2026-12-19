@@ -1,8 +1,8 @@
 # Apple Containerization
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** Swift + `Virtualization.framework` (`vminitd`, `virtiofs`, `virtio-blk`)
+* **Access & License:** Open-source, **Apache-2.0** (`apple/containerization` and companion `apple/container` CLI)
+* **Language / Stack:** **Swift** framework on macOS `Virtualization.framework`; minimal `vminitd` (Swift/C) speaking gRPC-over-vsock; `virtio-blk` (EXT4) and `virtiofs` host mounts
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Apple Containerization (`apple/containerization`)**
 
@@ -10,30 +10,39 @@
 
 ## Core Concepts & Technical Mechanisms
 
-MicroVM-per-container hardware isolation for **OCI Linux** guests. Requires **macOS 26+ on Apple Silicon**; cannot run native macOS builds (Xcode, `codesign`, Metal).
+Apple's `apple/containerization` framework executes standard OCI Linux container images using a **microVM-per-container** model natively atop macOS `Virtualization.framework`.
+
+* **Hardware-Isolated Linux MicroVMs:** Each container boots inside its own lightweight VM managed by `vminitd` over `gRPC`-via-`vsock`, eliminating the single shared Linux utility VM used by traditional macOS Docker Desktop setups.
+* **Storage & Filesystem Integration:** Uses `virtio-blk` backed by EXT4 images for container root filesystems and `virtiofs` for bind-mounted host project directories.
+* **v1.0 Networking & CLI Features:** Adds port publishing (`-p`/`--publish`), IPv6 support, and `container machine` tooling via the companion `apple/container` CLI.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Swift + `Virtualization.framework` (`vminitd`, `virtiofs`, `virtio-blk`).
-* Licensing & supply-chain posture: Open-source, **Apache-2.0**.
-* Verdict rationale: Optional Tier 1 macOS Linux-guest sandbox via CLI/helper; probe OS version/arch in `ade doctor`.
+* **Strict platform & OS floor:** **Apple Silicon only** (no Intel Mac, no Linux). Optimized networking and runtime support requires **macOS 26+**; macOS 15 (Sequoia) suffers severe networking limitations that block full strict-egress workflows.
+* **Linux guests only:** Cannot execute native macOS builds (Xcode, `xcodebuild`, `codesign`, SwiftUI previews, or Metal shaders) inside the guest microVM.
+* **Per-VM memory & `virtiofs` overhead:** Higher RAM footprint per running container than shared-kernel Linux namespaces; `virtiofs` introduces metadata/I/O overhead across deep source trees (`node_modules`, Cargo `target/`).
+* **Swift framework boundary:** Native Swift API requires CLI/helper interop rather than direct Rust crate linking; multi-container compose tooling remains younger than Docker Compose.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: MicroVM-per-container hardware isolation for **OCI Linux** guests. Requires **macOS 26+ on Apple Silicon**; cannot run native macOS builds (Xcode, `codesign`, Metal).
+* Delivers true hardware-virtualized microVM-per-container isolation for OCI Linux workloads natively on Apple Silicon without proprietary desktop VM daemons.
+* Permissive `Apache-2.0` licensing aligns cleanly with Sharbh's supply-chain requirements.
+* Speaks standard OCI images with `virtiofs` worktree mounts and `vsock` guest control.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional Tier 1 macOS Linux-guest sandbox via CLI/helper; probe OS version/arch in `ade doctor`.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional Tier 1 macOS Linux-guest `Interop`:** Wrapped out-of-process behind Sharbh's `SandboxProvider` trait via CLI/helper IPC (never linking Swift into `ade-daemon`). Used for untrusted Linux/containerized agent tasks and `Dark Factory` runs on Apple Silicon macOS 26+.
+* **Host-version probing in `ade doctor`:** Verifies both CPU architecture (`arm64`) and macOS version (`>=26`) before advertising strict Tier 1 `Airgap-Local` support. On Intel Macs, `<=macOS 15`, or native macOS toolchain builds (Xcode/Metal/`codesign`), Sharbh explicitly switches to labeled best-effort Tier 2 Seatbelt or remote Linux execution rather than failing silently.
+* **Mitigating `virtiofs` churn:** Keeps large ephemeral build caches inside `virtio-blk` EXT4 scratch volumes and coordinates agent worktrees via APFS `clonefile` on the host, while keeping long-lived secrets in Sharbh's host-side credential-injecting egress proxy.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **Apache-2.0**; Swift + `Virtualization.framework` (`vminitd`, `virtiofs`, `virtio-blk`)) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Assuming macOS 15 or Intel Macs have feature parity with macOS 26+ Apple Silicon networking and virtualization APIs.
+* Pretending a Linux-guest microVM replaces native macOS Xcode/Metal/`codesign` build pipelines.
+* Linking Swift framework toolchains directly into Sharbh's pure-Rust control daemon.
 
 ---
 

@@ -11,7 +11,7 @@
 ## Core Concepts & Technical Mechanisms
 
 ### Epistemic Subordination (`Bucket D` vs `Bucket N`) & Evidence Tiers
-* `doctrine/bucket-subordination.md` separates **Bucket D** (deterministic byte, AST, crypto, ledger, and replay-oracle checks) from **Bucket N** (probabilistic LLM reasoning run under CaMeL isolation with zero filesystem, shell, or network access).
+* `doctrine/bucket-subordination.md` separates **Bucket D** (deterministic byte, AST, crypto, ledger, and replay-oracle checks) from **Bucket N** (probabilistic LLM reasoning run under CaMeL isolation — capability-separated control/data execution preventing untrusted data from steering control flow — with zero filesystem, shell, or network access).
 * Bucket N may raise candidate `HOLD` findings or propose replay checks, but cannot clear Bucket D failures, discharge obligations, or emit `SHIP`.
 * `tools/kernel/findings.py` orders verification evidence into a typed lattice:
   * `STAGE3_VERIFIED_EXPLOIT` (rank 0, blocking-eligible)
@@ -49,8 +49,8 @@
 ## Architectural Trade-offs & Limitations
 
 1. **Unresolved license conflict:** Missing root `LICENSE` combined with `Apache-2.0` (`Cargo.toml`/`CITATION.cff`) vs `All rights reserved.` (`README.md:242`) blocks any code reuse or vendoring.
-2. **Incomplete `v3.0.0` de-bloat & dual-language drift:** `docs/designs/v30-architecture-and-frontier-reset.md` calls for dropping duplicated Rust Python-AST/SAST/invariant modules, yet `python_ast.rs` (2,563 LOC), `python_ir.rs` (2,835), `dataflow.rs` (3,884), `code_sast.rs` (1,090), and `invariants.rs` (2,204) still compile (~12.6k LOC of duplicate parser/prover maintenance).
-3. **Zero-crate dogma trade-off:** Reimplementing SHA-256/SHA-384/HMAC (`crypto.rs`, 922 LOC), JSON (`json.rs`, 614 LOC), and language ASTs from scratch removes supply-chain deps at the cost of lacking audited, independently reviewed standard libraries.
+2. **Incomplete `v3.0.0` deduplication & dual-language drift:** `docs/designs/v30-architecture-and-frontier-reset.md` calls for dropping duplicated Rust Python-AST/SAST/invariant modules, yet `python_ast.rs` (2,563 LOC), `python_ir.rs` (2,835), `dataflow.rs` (3,884), `code_sast.rs` (1,090), and `invariants.rs` (2,204) still compile (~12.6k LOC of duplicate parser/prover maintenance).
+3. **Zero-dependency policy trade-off:** Reimplementing SHA-256/SHA-384/HMAC (`crypto.rs`, 922 LOC), JSON (`json.rs`, 614 LOC), and language ASTs from scratch removes supply-chain deps at the cost of lacking audited, independently reviewed standard libraries.
 4. **Documentation drift:** `SECURITY.md` still references `1.1.x` and `mycelium.tree/v1`; `ARCHITECTURE.md:7` cites Python `3.15` while `pyproject.toml` targets `>=3.11`; `ADR-0007` references deleted `mycelial_plane.py` and `mesh.rs`; `DESIGN.md` reflects pre-`v2`/`v3` defects.
 5. **External/deferred runtime gaps (`DEFERRED.md`, `research/EVIDENCE.md`):** Host-level KVM Firecracker daemon execution, polyglot SAST/Kani/CBMC/Lean 4/KMS/TEE integrations, oversized Git pack-delta reconstruction (`MAX_DELTA_RECONSTRUCTIONS = 5,000`), and native `endpoint`/`mobile`/`5g` parsers are external or deferred (fail-closed `HOLD`). Of 162 cataloged papers, the repo reports `Implemented: 6`, `Partial: 92`, `Gap: 64`. Ten frontier prototypes were moved to `research/prototypes/`.
 6. **Coarse heuristic guards & asymmetric IPC limits:** `tools/rogue_ai/redlines.py` uses lowercase substring matching (bypassable by obfuscation); `tools/workbench/layout.py` uses regex egress checks rather than OS network isolation; worker IPC caps are asymmetric (`1 MiB` stdin vs `16 MiB` stdout).
@@ -71,9 +71,9 @@
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Missing root `LICENSE` and conflicting `Apache-2.0` vs `All rights reserved.` copyright notices.
-* Dual-language Python/Rust parity bloat (~12.6k LOC of duplicated AST/SAST/prover modules remaining on disk in `v3.0.0`).
-* Zero-crate dogma forcing custom unreviewed SHA/HMAC/JSON/parser implementations.
-* Domain-specific VAPT/ICS/5G/banking bureaucracy (`KALI-01..14`, `OSCAL`/`POA&M`, lore naming) and substring/regex security guards.
+* Dual-language Python/Rust duplication (~12.6k LOC of duplicated AST/SAST/prover modules remaining on disk in `v3.0.0`).
+* Zero-dependency policy forcing custom unreviewed SHA/HMAC/JSON/parser implementations.
+* Domain-specific VAPT/ICS/5G/banking compliance frameworks (`KALI-01..14`, `OSCAL`/`POA&M`, project-specific lore identifiers) and substring/regex security guards.
 
 ---
 

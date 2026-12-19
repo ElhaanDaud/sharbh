@@ -1,8 +1,8 @@
 # Axolotl
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python / PyTorch / YAML
+* **Access & License:** **Apache-2.0** (`axolotl-ai-cloud/axolotl`)
+* **Language / Stack:** Python, PyTorch, declarative YAML config; integrates Hugging Face Transformers, FlashAttention, Triton, Liger Kernel, DeepSpeed, and FSDP
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Axolotl**
 
@@ -10,30 +10,39 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Declarative SFT/DPO/KTO/ORPO/GRPO trainer ingesting sanitized JSONL traces.
+Axolotl (`axolotl-ai-cloud/axolotl`) is an **Apache-2.0** declarative post-training runner driven by versionable **YAML configuration files** rather than custom training scripts. Across dense, Mixture-of-Experts (MoE), and multimodal architectures, it unifies:
+
+* **Fine-tuning & adaptation:** SFT, continual pre-training, LoRA, and QLoRA.
+* **Preference & RL post-training:** DPO, KTO, ORPO, SimPO, sync/async **GRPO**, and outcome/process reward modeling.
+* **Multi-GPU scaling:** Built-in DeepSpeed and FSDP integration alongside FlashAttention, Triton, and Liger Kernel optimizations.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python / PyTorch / YAML.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Optional offline Linux GPU post-training worker.
+* **Linux GPU cluster focus:** Primarily targets **Linux NVIDIA/AMD GPU hosts**. On macOS Apple Silicon (MPS), `bitsandbytes` 4/8-bit QLoRA loading and native FlashAttention hit hardware incompatibilities requiring fallback attention (`sdpa`; note: spelling `spd_attention` appeared in one search source and is unverified).
+* **Heavy Python/PyTorch stack:** DeepSpeed, FSDP, Triton, and FlashAttention wheels are large, version-sensitive, and incompatible with embedding directly in a native Rust ADE binary.
+* **Trace privacy & hygiene:** Requires deterministic sanitization of exported coding-agent transcripts before committing YAML training jobs or dataset manifests.
+* **Licensing & supply-chain posture:** Single clean **Apache-2.0** license (avoiding Unsloth's `AGPL-3.0` Studio/CLI split).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Declarative SFT/DPO/KTO/ORPO/GRPO trainer ingesting sanitized JSONL traces.
+* Clean, single **Apache-2.0** license across the full CLI/library surface with no `AGPL-3.0` UI/CLI trap.
+* Declarative YAML configs make SFT/DPO/KTO/ORPO/GRPO experiments reproducible, diffable, and easy to generate programmatically from curated JSONL traces.
+* Mature multi-GPU scaling (DeepSpeed, FSDP, Liger Kernel) for teams training larger coding adapters on Linux GPU workstations or clusters.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional offline Linux GPU post-training worker.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process `Interop` only:** Invoked strictly as an offline external Linux GPU worker consuming Sharbh-generated YAML configs and secret-scrubbed JSONL trace datasets—zero Python training dependencies inside Sharbh's Rust core.
+* **Reproducible trace-to-config pipeline:** Sharbh exports accepted diffs, compiler/test outcomes (`VerificationEnvelope` pass/fail signals for DPO/GRPO rewards), and pinned base-model hashes into declarative YAML manifests tracked alongside evaluation baselines.
+* **Local GPU lease & remote offload:** Coordinates either with `ade-kernel`'s Resource Lease Broker on local Linux GPU machines or hands jobs off through `ade-cluster-bridge` to user-owned GPU hosts—never touching third-party cloud training APIs unless explicitly opted in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Python / PyTorch / YAML) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Embedding PyTorch/DeepSpeed/FlashAttention wheels inside Sharbh's desktop/daemon installer.
+* Pretending Linux CUDA/FlashAttention YAML configs work unmodified on Apple Silicon macOS MPS.
+* Running un-audited training jobs over raw workspace transcripts containing credentials.
 
 ---
 

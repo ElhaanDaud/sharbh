@@ -1,38 +1,37 @@
-# Claude Flow
+# Claude Flow (`ruflo`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
-* **Access & License:** **MIT**
-* **Language / Stack:** Node.js / TS
+* **Access & License:** Open-source, **MIT** *(renamed/graduated from `ruvnet/claude-flow` to `ruvnet/ruflo`)*
+* **Language / Stack:** TypeScript / **Node.js**
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **Claude Flow (`ruflo`)**
+* **Source Entry:** **Claude Flow (`ruflo`)** (`ruvnet/ruflo`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Swarm meta-orchestration wrapper.
+Claude Flow (`ruflo`) layers multi-agent swarm topologies, vector memory, and MCP tools around external CLI agents such as Claude Code.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Node.js / TS.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Duplicate orchestration layer and token overhead.
+* **Duplicate orchestration meta-layer:** Sits as a heavy Node.js abstraction over capabilities (`worktrees`, `memory`, `MCP`, `Task DAG`) that Sharbh implements deterministically inside `ade-kernel` and `ade-agent-worker`.
+* **High token burn & churn:** Complex swarm topologies amplify prompt tokens, latency, and debugging complexity; frequent rebranding (`claude-flow` -> `ruflo`) adds stability risk.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Swarm meta-orchestration wrapper.
+* Explores multi-agent coordination patterns and shared memory over MCP for users running standalone Node.js CLI setups.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Duplicate orchestration layer and token overhead.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Rejected to avoid redundant orchestration layers and token waste.
+* Sharbh uses lean, deterministic wave DAGs (`GSD`-style fresh micro-workers), CoW worktree isolation, and transactional `ade-kernel.db` leasing with SQLite circuit breakers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**MIT**; Node.js / TS).
+* Never wraps a Rust ADE in a Node.js swarm meta-orchestrator or runs unconstrained peer-to-peer chat swarms that burn tokens without verifiable progress.
 
 ---
 

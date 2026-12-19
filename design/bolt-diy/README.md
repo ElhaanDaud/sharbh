@@ -1,8 +1,8 @@
 # Bolt.diy
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Access & License:** App **MIT**; `@webcontainer/api` **Proprietary** commercially
-* **Language / Stack:** TS, Remix, WebContainers
+* **Access & License:** App repository **MIT** (`stackblitz-labs/bolt.diy`); runtime dependency `@webcontainer/api` **Proprietary** *(free for personal/PoC/open-source; commercial/production use requires agreement with StackBlitz)*
+* **Language / Stack:** TypeScript, Remix, Vite, Tailwind CSS, Nano Stores + Zustand, Vercel AI SDK (22+ providers including Ollama/LM Studio), CodeMirror/Monaco + `@xterm/xterm`, Node.js/pnpm, Docker, optional Electron wrapper
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Bolt.diy** (`stackblitz-labs/bolt.diy`)
 
@@ -10,29 +10,30 @@
 
 ## Core Concepts & Technical Mechanisms
 
-In-browser Node.js WASM sandbox + live preview.
+Bolt.diy is an open-source full-stack web-app generator running Node.js inside browser tabs via StackBlitz WebContainers (`WASM` + `SharedArrayBuffer`) with live preview, virtual filesystem, `npm` installs, and BYOK/local routing across 22+ LLM providers.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TS, Remix, WebContainers.
-* Licensing & supply-chain posture: App **MIT**; `@webcontainer/api` **Proprietary** commercially.
-* Verdict rationale: Commercial WebContainer restriction and inability to run native toolchains.
+* **Commercial `@webcontainer/api` restriction:** Despite the `MIT` app repo, embedding `@webcontainer/api` in commercial distributions violates StackBlitz terms without a separate proprietary agreement—incompatible with Sharbh's unrestricted `MIT OR Apache-2.0` core.
+* **Browser WASM sandbox ceiling:** Cannot run native OS toolchains (`rustc`, Cargo, Docker, native Postgres, Xcode, Metal, or arbitrary Linux binaries).
+* **Heavy web-stack coupling:** Remix/Vite/Electron/CodeMirror stack duplicates editor and terminal runtimes unnecessarily.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: In-browser Node.js WASM sandbox + live preview.
+* Zero-VM-provision live preview UX for JS/TS web apps with unified multi-provider LLM routing (including Ollama/LM Studio).
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Commercial WebContainer restriction and inability to run native toolchains.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Strictly `Disqualified`:** Sharbh excludes both the Remix app and `@webcontainer/api` due to commercial runtime restrictions and inability to execute native toolchains.
+* **Native Rust replacement:** Sharbh runs full native toolchains (`rustc`, Node.js, Python, Docker/OCI, Postgres/Dolt) inside local OS sandboxes (`Landlock`/`seccompiler`, `Firecracker`, `apple/containerization`), connects live previews via open MCP/Playwright/CDP, and routes 60+ local/cloud providers inside `ade-llm-worker`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (App **MIT**; `@webcontainer/api` **Proprietary** commercially; TS, Remix, WebContainers).
+* Proprietary WebContainer runtime clauses hidden beneath an `MIT` application wrapper.
+* WASM-only browser sandboxes unable to compile or test non-JS native software.
 
 ---
 

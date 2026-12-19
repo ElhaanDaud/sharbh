@@ -1,8 +1,8 @@
 # Xcode Intelligence / xcrun mcpbridge
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
-* **Access & License:** **Proprietary** (Apple EULA)
-* **Language / Stack:** Swift/Obj-C, XPC, `xcrun mcpbridge` stdio MCP
+* **Access & License:** **Proprietary**, closed-source, governed by the Apple Developer Program License Agreement and Xcode EULA (Predictive Code Completion from Xcode 16; agentic coding and `xcrun mcpbridge` in Xcode 26+)
+* **Language / Stack:** Swift/Objective-C proprietary IDE internals, XPC IPC, `xcrun mcpbridge` CLI (`stdio` MCP to Xcode XPC)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Xcode Intelligence / `xcrun mcpbridge`**
 
@@ -10,30 +10,37 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Xcode 26+ MCP exposing schemes, builds, tests, diagnostics, SwiftUI Previews (Apple Silicon macOS only).
+Apple bundles on-device completion and an official `stdio` MCP bridge inside modern Xcode releases to expose Apple-platform build and UI preview primitives to external agents.
+
+* **`xcrun mcpbridge` CLI:** Translates standard `stdio` MCP requests into Xcode's private XPC IPC channels, exposing workspace files, build schemes, build/test invocation, compiler diagnostics, and SwiftUI Preview rendering/snapshots.
+* **On-Device Predictive Completion:** Runs multi-line Swift/Obj-C predictive completion locally on Apple Silicon (Xcode 16+).
+* **Optional External Agent Slots:** Xcode 26+ also offers opt-in slots for external agents (such as Claude Agent and Codex) under `Settings > Intelligence`.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Swift/Obj-C, XPC, `xcrun mcpbridge` stdio MCP.
-* Licensing & supply-chain posture: **Proprietary** (Apple EULA).
-* Verdict rationale: Optional macOS-only stdio MCP target when Xcode is installed.
+* **Strict macOS Apple Silicon Lock-In:** Requires macOS Sequoia or newer on Apple Silicon (16 GB+ RAM recommended). Unavailable on Linux and x86_64 environments.
+* **Proprietary EULA & Closed Internals:** Closed-source Swift/Obj-C implementation governed by Apple's developer terms; zero code reuse or cross-platform distribution permitted.
+* **Interactive IDE Requirement:** Requires the Xcode GUI application to be open with explicit user opt-in enabled under `Settings > Intelligence`, limiting headless worker automation.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Xcode 26+ MCP exposing schemes, builds, tests, diagnostics, SwiftUI Previews (Apple Silicon macOS only).
+* Provides the only official, first-party bridge into Xcode's private XPC services — especially SwiftUI Preview rendering snapshots, scheme indexing, and Apple-signed simulator builds.
+* Works locally on Apple Silicon without mandatory third-party cloud routing for build, test, and diagnostic queries.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional macOS-only stdio MCP target when Xcode is installed.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional macOS-only `Interop` target:** Because Apple restricts Xcode and SwiftUI Previews to proprietary macOS tooling, Sharbh spawns `xcrun mcpbridge` over `stdio` strictly on macOS hosts where Xcode is installed and opted in.
+* **Unified `Cedar` & `VerificationEnvelope` control:** Invocations run behind explicit `Cedar` policies and `AgentPolicyGate`, normalizing Xcode build/test diagnostics and SwiftUI Preview snapshots directly into Sharbh's standard `VerificationEnvelope` and diff-review panes.
+* **Zero cross-platform penalty:** Linux builds of Sharbh compile cleanly without Apple SDK references and keep non-Apple workflows completely independent of Xcode.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary** (Apple EULA); Swift/Obj-C, XPC, `xcrun mcpbridge` stdio MCP) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Proprietary macOS-only XPC IPC or closed IDE dependencies inside Sharbh's core cross-platform Rust architecture.
+* Requiring an interactive GUI IDE window to stay open for non-Apple build, test, and verification lanes.
+* Delegating Sharbh's orchestration, sandboxing, or multi-agent worktree lifecycle to Xcode's closed agent slots.
 
 ---
 

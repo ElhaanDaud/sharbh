@@ -1,8 +1,8 @@
 # Earthly
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
-* **Access & License:** **MPL-2.0** *(sunset Jul 16, 2025)*
-* **Language / Stack:** Go
+* **Access & License:** **MPL-2.0** *(weak file-level copyleft; upstream active maintenance ended and Earthly Cloud/Satellites shut down on July 16, 2025; community fork `EarthBuild/earthbuild` is `MPL-2.0`, maintenance cadence unverified through Dec 2026; pivot product Earthly Lunar companion `lunar-lib` is `MPL-2.0`)*
+* **Language / Stack:** Go CLI + BuildKit wrapper using `Earthfile` DSL; Lunar uses CI/CD compliance tracers
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Earthly**
 
@@ -10,29 +10,31 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Legacy containerized build runner.
+Earthly combined Dockerfile-style syntax with Makefile-style DAG targets (`Earthfile`) atop BuildKit to run repeatable containerized builds with local and remote layer caching. After pivoting to Earthly Lunar, the team shifted toward injecting CI/CD tracers for centralized SDLC compliance monitoring of human and AI-generated code.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go.
-* Licensing & supply-chain posture: **MPL-2.0** *(sunset Jul 16, 2025)*.
-* Verdict rationale: Sunset upstream Jul 16, 2025 and MPL-2.0 copyleft.
+* **Sunset Upstream (July 16, 2025):** Active maintenance on `earthly/earthly` stopped and Earthly Cloud (including Satellites) shut down on July 16, 2025, leaving the original repository read-only/unmaintained.
+* **Incompatible `MPL-2.0` Copyleft:** Both `earthly/earthly`, community fork `EarthBuild/earthbuild`, and `lunar-lib` carry `MPL-2.0` licensing, which conflicts with Sharbh's strict `MIT OR Apache-2.0` core incorporation policy.
+* **BuildKit VM & Governance Pivot:** Earthly required a container/BuildKit runtime locally, and Earthly Lunar targets centralized SaaS governance rather than local-first developer builds.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Legacy containerized build runner.
+* Historically demonstrated readable, target-composable `Earthfile` DAGs wrapping BuildKit caching with lower boilerplate than raw shell-heavy CI YAML.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Sunset upstream Jul 16, 2025 and MPL-2.0 copyleft.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Sunset upstream on July 16, 2025, combined with `MPL-2.0` copyleft incompatible with Sharbh's `MIT OR Apache-2.0` core boundary.
+* **No direct integration or bundling:** Sharbh excludes Earthly, `EarthBuild`, and `lunar-lib` from its Cargo graph, release archives, and default workflows. Projects requiring programmable containerized CI can opt into active `Apache-2.0` Dagger (`Interop`) or local `ade-sf-worker` + `VerificationEnvelope` gates instead.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**MPL-2.0** *(sunset Jul 16, 2025)*; Go).
+* Discontinued upstream build tools and shut-down cloud runner dependencies.
+* `MPL-2.0` file-level copyleft contamination inside a strict `MIT OR Apache-2.0` core.
+* Unverified sustainability of community forks (`EarthBuild`) treated as core infrastructure.
 
 ---
 

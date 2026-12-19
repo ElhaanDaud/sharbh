@@ -2,42 +2,44 @@
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
 * **Access & License:** **Proprietary** / .NET
-* **Language / Stack:** .NET
+* **Language / Stack:** .NET desktop coding client
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **Kodo IDE**
+* **Source Entry:** **Kodo IDE** *(distinct from MIT Python `ikamensh/kodo` orchestrator and `OpenKodo/openkodo` desktop IDE)*
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Desktop coding client.
+* Proprietary .NET desktop coding client packaging editor and agent workflows for desktop environments.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: .NET.
-* Licensing & supply-chain posture: **Proprietary** / .NET.
-* Verdict rationale: Proprietary and incompatible runtime.
+* **Closed-source proprietary license:** No source code, open wire protocol, or permissive crates available for auditing or embedding in an `MIT OR Apache-2.0` workspace.
+* **Incompatible .NET runtime stack:** Requires a .NET desktop host misaligned with Sharbh's pure-Rust macOS/Linux target architecture and `<50 MB` idle daemon budget.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Desktop coding client.
+* Serves desktop developers targeting its proprietary .NET ecosystem workflow.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Proprietary and incompatible runtime.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, runtime, and interop list due to proprietary licensing and incompatible .NET desktop runtime.
+* **Clean-room pure-Rust replacement:** Sharbh delivers unified IDE, terminal, and multi-agent worktree orchestration in pure Rust across macOS and Linux via `ade-daemon`, `ade-pty-shim`, and `ade-ui`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**Proprietary** / .NET; .NET).
+* Proprietary licensing blocking audits and open redistribution.
+* Heavy desktop runtime dependency disconnected from Rust/Unix-socket control planes and `Cedar`/`Landlock` isolation.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 19)
+* [Kodo Dossier](../kodo/README.md)
+* [OpenKodo Dossier](../openkodo/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

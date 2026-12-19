@@ -1,45 +1,41 @@
-# Skyvern
+# Skyvern (`Skyvern-AI/skyvern`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **AGPL-3.0**
-* **Language / Stack:** Python
+* **Access & License:** Open-source, **`AGPL-3.0`** *(strong network copyleft — incompatible with `MIT OR Apache-2.0` core)*
+* **Language / Stack:** **Python** + Playwright + vision LLMs + database backend
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Skyvern**
+* **Source Entry:** **Skyvern** (`Skyvern-AI/skyvern`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Vision-based browser automation.
+Skyvern drives vision-and-LLM browser automation resilient to DOM churn across multi-step forms, authentication flows, and file downloads.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python.
-* Licensing & supply-chain posture: **AGPL-3.0**.
-* Verdict rationale: Clean-room reverse-engineer vision-guided browser QA workflows natively over Playwright/CDP MCP + local VLM sidecar (zero AGPL-3.0 source copied).
+* **`AGPL-3.0` copyleft hazard:** Strictly forbids copying source code, prompts, or linking modules inside Sharbh's `MIT OR Apache-2.0` workspace (`AGENTS.md` Section 1).
+* **Heavy Python/DB/browser stack:** Excessive operational weight for a local-first ADE.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Vision-based browser automation.
+* Demonstrates combining visual grounding with Playwright resilience when CSS/XPath selectors break across layout refactors.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Clean-room reverse-engineer vision-guided browser QA workflows natively over Playwright/CDP MCP + local VLM sidecar (zero AGPL-3.0 source copied).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Clean-room `Supersede` (zero `AGPL-3.0` source copied):** Sharbh composes vision-guided browser QA natively over **`Playwright MCP` (Apache-2.0)** + optional **`UI-TARS` (Apache-2.0)** local VLM sidecar with ephemeral profiles, `TrustRank` tainting, and Resource Lease Broker caps—zero `AGPL-3.0` code, zero Python DB stack.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**AGPL-3.0**; Python).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Zero `AGPL-3.0` licensing contamination or heavyweight multi-service browser automation daemons.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

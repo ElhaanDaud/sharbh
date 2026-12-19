@@ -2,7 +2,7 @@
 
 * **Category:** Track 11 — Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (also cross-cuts Track 16A Collaboration & Remote Control)
 * **Source Repository:** External GitHub repo `https://github.com/anomalyco/opencode-mobile` (consolidates legacy `anomalyco/opencode-android`)
-* **Access & License:** Open-source (**MIT** / permissive ecosystem packages; verify per sub-package manifest before reuse)
+* **Access & License:** Open-source (verify exact SPDX license file and per-sub-package manifests before reuse)
 * **Language / Stack:** Native iOS (`ios/`: SwiftUI + Composable Architecture / TCA + modular Tuist-style layout); Native Android (`android/`: Kotlin + Jetpack Compose + Material 3); shared contracts/packages + notification relay service; connects as a thin client via **HTTP + SSE**
 * **Sharbh Verdict:** **Supersede** (first-party mobile companion built atop Sharbh's `iroh` P2P transport, signed capability delegation, and `ade-daemon` RPC)
 
@@ -35,7 +35,7 @@
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenCode Mobile Effective Today
-* Native mobile responsiveness (SwiftUI/TCA + Jetpack Compose) with zero local agent bloat, 5-minute expiring QR pairing, diff inspection, and remote permission approvals when agents block.
+* Native mobile UIs (SwiftUI/TCA + Jetpack Compose) with zero local agent runtime, 5-minute expiring QR pairing, diff inspection, and remote permission approvals when agents block.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **Built-in `iroh` QUIC P2P + encrypted mailbox relay:** Eliminates mandatory Tailscale/Cloudflare setup via native NAT hole-punching and blind end-to-end encrypted store-and-forward mailboxes on self-hosted `iroh-relay` nodes (for offline devices).
@@ -53,7 +53,7 @@
 ## Cross-References
 
 * [OpenCode Core](../opencode/README.md)
-* [OpenCode Desktop / opencode-rune](../opencode-desktop/README.md)
+* [OpenCode Desktop](../opencode-desktop/README.md)
 * [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 11, 16A, 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

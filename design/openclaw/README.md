@@ -1,8 +1,8 @@
-# OpenClaw
+# OpenClaw (`openclaw/openclaw`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** TypeScript/Node.js, WebSocket gateway
+* **Language / Stack:** TypeScript / Node.js, WebSocket gateway bridging messaging channels (Slack, Discord, Telegram, WhatsApp) to MCP/skills and agents
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenClaw** (`openclaw/openclaw`)
 
@@ -10,35 +10,36 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Bridges messaging channels (Slack/Discord/Telegram/WhatsApp) to MCP/skills and agents.
+* **Chat-channel gateway:** Connects external messaging platforms (Slack, Discord, Telegram, WhatsApp) through a Node.js WebSocket gateway into MCP servers, skill playbooks, and coding-agent backends.
+* Enables remote task dispatch, status pings, and notification fan-out from chat apps developers already monitor.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript/Node.js, WebSocket gateway.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Optional external WebSocket/MCP trigger only; keep messaging attack surface outside the kernel.
+* **Expanded prompt-injection & network attack surface:** Exposing coding agents directly to external messaging webhooks, group chats, and untrusted user input invites privilege escalation if coupled closely to the local host kernel.
+* **Node.js runtime & non-reversible side effects:** External chat messages sent by an agent cannot be rolled back by Git or SQLite checkpoints; adds a Node.js service process outside core coding workflows.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Bridges messaging channels (Slack/Discord/Telegram/WhatsApp) to MCP/skills and agents.
+* Bridges popular team chat platforms cleanly to MCP/skill endpoints via an MIT-licensed WebSocket gateway.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external WebSocket/MCP trigger only; keep messaging attack surface outside the kernel.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional external trigger `Interop` only:** Treated strictly as an untrusted out-of-process WebSocket/MCP ingress/egress connector kept outside `ade-daemon`.
+* **`TrustRank × ActionRisk` & non-reversible action badging:** Tags inbound chat payloads as untrusted (`min(source_ranks)` non-amplification) requiring an explicit human gate before entering privileged prompts; badges outbound OpenClaw messages as `Non-Reversible` before `HolisticCheckpoint` restore runs.
+* **Native local-first peer/mobile path:** Sharbh handles direct encrypted human-to-ADE mobile approvals over `iroh` QUIC P2P + MLS inside `ade-collab-worker` with zero third-party chat servers required.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **MIT**; TypeScript/Node.js, WebSocket gateway) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Coupling external messaging webhooks directly into the trusted local orchestration kernel.
+* Allowing unverified chat messages to trigger mutating or `Tier 3` agent actions without explicit human/Cedar gating.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 18.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

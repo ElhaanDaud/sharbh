@@ -1,8 +1,8 @@
 # Piper TTS
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
-* **Access & License:** **`GPL-3.0-or-later`** (`espeak-ng` GPL-3.0; individual voice models carry dataset-dependent licenses; legacy MIT `rhasspy/piper` archived)
-* **Language / Stack:** C++/Python ONNX
+* **Access & License:** **`GPL-3.0-or-later`** (`OHF-Voice/piper1-gpl`); embedded **`espeak-ng`** is **`GPL-3.0`**; voice model weights carry separate dataset-dependent licenses; legacy `MIT` `rhasspy/piper` archived read-only in late 2025
+* **Language / Stack:** C++ / Python VITS neural TTS executed via ONNX Runtime with embedded `espeak-ng` text-to-phoneme (G2P)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Piper TTS (`piper1-gpl`)**
 
@@ -10,29 +10,41 @@
 
 ## Core Concepts & Technical Mechanisms
 
-CPU edge TTS.
+Piper is a fast, local CPU-only VITS neural text-to-speech engine built for edge and single-board hardware via ONNX Runtime. It achieves wide multi-language voice coverage by converting input text to phonemes through **`espeak-ng`** before feeding phoneme IDs into VITS ONNX voice models.
+
+Project lineage and licensing changed decisively in late 2025:
+
+* **Legacy `rhasspy/piper` (`MIT`):** Archived and made read-only in late 2025; no longer receives active maintenance or security fixes. Even historically, it depended on **`espeak-ng` (`GPL-3.0`)** for G2P conversion.
+* **Active `OHF-Voice/piper1-gpl` (Open Home Foundation):** Relicensed under **`GPL-3.0-or-later`** while retaining the **`espeak-ng` (`GPL-3.0`)** dependency.
+* **Voice weights:** Individual voice checkpoints carry separate model-card licenses tied to their training corpora.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: C++/Python ONNX.
-* Licensing & supply-chain posture: **`GPL-3.0-or-later`** (`espeak-ng` GPL-3.0; individual voice models carry dataset-dependent licenses; legacy MIT `rhasspy/piper` archived).
-* Verdict rationale: GPL-3.0-or-later copyleft incompatible with core embedding (superseded by Apache-2.0 Kokoro + permissive G2P).
+* **Copyleft license incompatibility:** Both active `piper1-gpl` (`GPL-3.0-or-later`) and `espeak-ng` (`GPL-3.0`) conflict with Sharbh's strict `MIT OR Apache-2.0` core linking and redistribution policy.
+* **Archived MIT lineage:** Pinning the old `rhasspy/piper` MIT snapshot does not resolve the embedded `espeak-ng` `GPL-3.0` dependency and leaves Sharbh carrying unmaintained C++ code.
+* **Exact Rust metrics unverified:** Latency and RAM measurements for `piper1-gpl` under Rust orchestration are unverified because it is excluded from Sharbh's build graph.
+* **Licensing & supply-chain posture:** Disqualified for Cargo linking, bundling, or release-archive inclusion.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: CPU edge TTS.
+* Very fast local CPU-only VITS synthesis proven on low-power edge devices with no cloud dependency.
+* Broad multi-language voice catalog powered by `espeak-ng` G2P rules and community-trained checkpoints.
+* Simple ONNX voice-file packaging format that remains a useful reference benchmark for local TTS footprint.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** GPL-3.0-or-later copyleft incompatible with core embedding (superseded by Apache-2.0 Kokoro + permissive G2P).
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Excluded from Sharbh's Cargo dependency graph, prebuilt archives, and default installer due to `GPL-3.0-or-later` (`piper1-gpl`) and `GPL-3.0` (`espeak-ng`) copyleft obligations, plus the archival of `rhasspy/piper`.
+* **Clean-room permissive replacement:** Sharbh ships local neural TTS using **Apache-2.0** `Kokoro-82M` ONNX weights running inside `ade-voice-worker` via `ade-onnx-adapter`, paired exclusively with a permissive dictionary/rule G2P (never linking `espeak-ng`).
+* **User-installed subprocess boundary only (if ever requested):** A user who independently installs `piper1-gpl` outside Sharbh can wire an external shell/stdio command in personal config, with zero Sharbh distribution or linking.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**`GPL-3.0-or-later`** (`espeak-ng` GPL-3.0; individual voice models carry dataset-dependent licenses; legacy MIT `rhasspy/piper` archived); C++/Python ONNX).
+* Embedding **`GPL-3.0-or-later`** synthesis code or **`GPL-3.0`** `espeak-ng` libraries into an `MIT OR Apache-2.0` desktop ADE binary.
+* Depending on the archived, unmaintained `rhasspy/piper` repository without upstream CVE fixes.
+* Silently redistributing voice weights whose training-corpus licenses conflict with commercial or permissive distribution.
 
 ---
 

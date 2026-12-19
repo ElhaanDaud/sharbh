@@ -1,8 +1,8 @@
 # PearAI
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Mixed OSS + commercial
-* **Language / Stack:** Electron VS Code fork
+* **Access & License:** Mixed OSS + commercial *(reverted Sept 2024 "Pear Enterprise License" violation; `pearai-submodule` `Apache-2.0`; `pearai-app` `Apache-2.0`/`MIT` inheritance with occasional README/LICENSE inconsistencies; hosted `PearAI Server` commercial/credit-billed)*
+* **Language / Stack:** TypeScript, Electron VS Code fork (`pearai-app`) embedding a forked Continue layer (`pearai-submodule`) plus agent extension integrations
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **PearAI**
 
@@ -10,29 +10,30 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Bundled AI coding editor wrapper.
+PearAI packaged existing open-source AI editor components—VS Code (`Code - OSS`), a forked Continue submodule, and bundled chat/inline-edit extensions—behind an optional commercial multi-model router (`PearAI Server`).
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Electron VS Code fork.
-* Licensing & supply-chain posture: Mixed OSS + commercial.
-* Verdict rationale: Derivative Electron fork with commercial wrapper.
+* **Licensing-governance risk:** In September 2024, PearAI briefly wrapped `MIT` VS Code and `Apache-2.0` Continue code inside a proprietary "Pear Enterprise License" before reverting after community scrutiny. Auditors also noted occasional README vs. root `LICENSE` inconsistencies.
+* **Derivative architecture:** Heavy Electron fork offering minimal original architecture over upstream VS Code plus Continue/Cline.
+* **Commercial router coupling:** Credit-billed hosted `PearAI Server` adds an intermediary SaaS dependency.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Bundled AI coding editor wrapper.
+* Illustrates developer demand for zero-setup bundled chat, inline edit, and BYOK/routed model ergonomics inside a single desktop installer.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Derivative Electron fork with commercial wrapper.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Strictly `Disqualified`:** Sharbh refuses to reuse PearAI code, submodules, or hosted router services due to past licensing-compliance violations, mixed OSS/commercial boundaries, and heavy derivative Electron overhead.
+* **Clean-room `MIT OR Apache-2.0` single binary:** Sharbh delivers integrated editing, agents, local/BYOK routing, and review natively in pure Rust with strict `cargo-deny` and non-Cargo SBOM gates verifying every dependency license.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (Mixed OSS + commercial; Electron VS Code fork).
+* Prior licensing-compliance controversies and ambiguous root `LICENSE` metadata.
+* Derivative Electron wrappers bundling archived upstream forks (`Continue`) behind commercial credit routers.
 
 ---
 

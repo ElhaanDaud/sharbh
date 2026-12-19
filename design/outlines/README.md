@@ -1,8 +1,8 @@
 # outlines
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python + Rust
+* **Access & License:** **Apache-2.0** (`dottxt-ai/outlines` and `dottxt-ai/outlines-core`)
+* **Language / Stack:** Python (`outlines`) backed by Rust (`outlines-core` with `pyo3` bindings)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`outlines` (`outlines-core`)**
 
@@ -10,29 +10,32 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Upfront FSM compilation with slower dynamic-schema TTFT.
+Outlines (`dottxt-ai/outlines`) and its Rust engine (`outlines-core`) implement structured generation by compiling regular expressions, JSON Schemas, and CFG/Lark grammars **upfront into finite-state machine (FSM) transition indices** intersected with the full tokenizer vocabulary to mask logits at generation time.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python + Rust.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Superseded by lazy-compiling pure-Rust `llguidance`.
+* **Upfront FSM compilation penalty:** Compiling full grammar-by-vocabulary index tables upfront causes noticeably higher **time-to-first-token (TTFT) latency** and **memory overhead** on unique, dynamically changing per-request tool schemas—the exact workload produced by coding agents whose available MCP tools and `Cedar` grants shift across turns and workspaces.
+* **Python wrapper orientation:** Primary developer ergonomics center on the Python `outlines` package binding into `outlines-core` via `pyo3`.
+* **Superseded for Rust ADE workloads:** **`llguidance`** (`MIT`, pure Rust) replaces upfront FSM compilation with an Earley CFG parser and lazy derivative regex lexer (`derivre`), computing per-step token masks in ~50 µs CPU time with minimal cold startup delay and native `llama.cpp` / vLLM / SGLang integration.
+* **Licensing & supply-chain posture:** **Apache-2.0** (permissive, yet excluded because `llguidance` strictly outperforms it for Sharbh's dynamic schema workloads).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Upfront FSM compilation with slower dynamic-schema TTFT.
+* Early **Apache-2.0** reference implementation establishing FSM-vocabulary intersection for reliable structured LLM outputs and niche Lark/regex grammar edge cases.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Superseded by lazy-compiling pure-Rust `llguidance`.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph and release archives; superseded directly by lazy-compiling pure-Rust **`llguidance`** (`MIT`) inside `ade-llm-worker` (see [llguidance dossier](../llguidance/README.md)).
+* **Reference-only edge cases:** Retained solely as an optional conceptual test reference if unusual Lark or regex grammar edge cases ever need comparative verification against `llguidance`.
+* **Zero duplicate masking engines:** Standardizing on `llguidance` avoids maintaining two competing Rust grammar crates and keeps `pyo3`/Python bindings out of Sharbh's dependency tree.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**Apache-2.0**; Python + Rust).
+* Blocking first-token generation on upfront full-vocabulary FSM compilation whenever MCP tool schemas change per request.
+* Carrying Python/`pyo3`-oriented dependency ergonomics inside a pure-Rust local inference worker.
 
 ---
 

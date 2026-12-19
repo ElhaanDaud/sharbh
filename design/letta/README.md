@@ -1,45 +1,57 @@
 # Letta (fka MemGPT)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **Python** server/runtime (typically backed by Postgres/`pgvector`) + Python/TypeScript SDKs
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Letta** (fka MemGPT)
+* **Source Entry:** **Letta** (fka MemGPT) (`letta-ai/letta`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-OS-inspired tiered memory (core/recall/archival) self-edited via tools.
+Letta applies an **OS-inspired virtual memory hierarchy** to stateful LLM agents, giving the model explicit tools to manage what stays inside its finite context window:
+
+| Memory Tier | Analogy | Behavior |
+| :--- | :--- | :--- |
+| **Core Memory** | RAM / registers | Small named text blocks pinned inside the live system prompt; self-edited by the agent via bounded replace/append tools. |
+| **Recall Memory** | Page cache / history log | Searchable chronological transcript of prior messages and tool events outside the live window. |
+| **Archival Memory** | Disk / database | Long-term semantic vector + keyword store written and queried explicitly via memory-search tools. |
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Self-editable core/archival memory tools built natively over SQLite + `TrustRank` lattice.
+* **Heavy server duplication:** Running Letta's Python server + Postgres/`pgvector` stack duplicates agent-loop orchestration, tool execution, and state persistence outside a local-first Rust ADE.
+* **Self-edit poisoning risk:** Giving an agent unrestricted write access to its own pinned **Core Memory** lets untrusted web/PR/file text persist across sessions and silently rewrite future behavior ("memory injection").
+* **No epistemic trust lattice:** Standard Letta blocks do not attach `TrustRank` metadata or require signed declassification before untrusted observations influence privileged actions.
+* **Background latency & token spend:** Extra memory-editing tool calls add round-trips and tokens inside tight coding inner loops.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: OS-inspired tiered memory (core/recall/archival) self-edited via tools.
+* Clean three-tier mental model (`Core` / `Recall` / `Archival`) gives even small-context local models predictable working memory over long engineering projects.
+* Explicit tool-driven memory reads/writes are more auditable than opaque black-box RAG pipelines.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Self-editable core/archival memory tools built natively over SQLite + `TrustRank` lattice.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust tiered memory inside `ade-agent-worker` + `ade-index-worker`:**
+  * Stores **Core** blocks, **Recall** transcripts (FTS5), and **Archival** vectors (`sqlite-vec` / rebuildable index) over local SQLite—zero Python daemon, zero Postgres required.
+  * **`TrustRank × ActionRisk` non-amplification lattice (Mycelium clean-room design):** Every memory record carries `rank = min(source_ranks)`. Content originating from external PRs, web fetches, or untrusted MCP outputs cannot escalate into high-trust Core instructions or authorize privileged actions without a signed, scoped human declassification receipt.
+  * **Separate taint-clean compaction & distillation:** Prompt/tool secrets are scrubbed before archival writes; `holdout_derived` entries never enter reusable memory stores or LoRA distillation exports.
+  * **Read-only sidecar nudging (`Kibitzer`-style):** Pairs explicit memory tools with a lightweight read-only sidecar that injects concise conflict/staleness reminders without mutating agent prompts silently.
+  * **Optional external interop:** Users running an external Letta server can still attach it as an opt-in MCP memory backend.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**Apache-2.0**; Python).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never runs a persistent Python + Postgres/`pgvector` server just to store local developer/agent memory.
+* Never lets untrusted observations write unrestricted text into pinned Core Memory blocks across sessions.
+* Never mixes append-only audit/breaker ledgers with mutable agent memory blocks.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

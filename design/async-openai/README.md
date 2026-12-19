@@ -1,43 +1,40 @@
-# async-openai
+# `async-openai` (`64bit/async-openai`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Access & License:** **MIT**
-* **Language / Stack:** **Rust**
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Rust** (Tokio, `reqwest`, `serde`)
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **`async-openai`**
+* **Source Entry:** **`async-openai`** (`64bit/async-openai`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-OpenAI-only HTTP client bindings.
+`async-openai` provides typed Rust bindings for OpenAI REST/streaming APIs (Chat Completions, Responses, Realtime, Embeddings) and OpenAI-compatible local servers.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: **Rust**.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: Redundant with `genai` / `opencode-ai` inside `ade-llm-worker`.
+* **OpenAI-only wire schema:** Lacks native Anthropic, Gemini, Bedrock, and multi-provider adapters—making it redundant once Sharbh selects **`genai`** or **`opencode-ai`** (`packages/ai-rs/`) inside `ade-llm-worker`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: OpenAI-only HTTP client bindings.
+* Complete, MIT-licensed Rust bindings for pure OpenAI-wire integrations.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Redundant with `genai` / `opencode-ai` inside `ade-llm-worker`.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Excluded to prevent duplicate LLM HTTP stacks inside `ade-llm-worker`. Both `genai` (`MIT OR Apache-2.0`) and `opencode-ai` (`MIT`, 38+ providers) already cover OpenAI and OpenAI-compatible local endpoints cleanly.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**MIT**; **Rust**).
+* Never carries both an OpenAI-only SDK and a multi-provider SDK inside the same workspace dependency graph.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8B, Section 17.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

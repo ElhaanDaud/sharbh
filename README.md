@@ -1,1 +1,239 @@
-# sharbh
+<div align="center">
+
+<img src="./design/assets/sharbh-hero.jpg" alt="Sharbh — Winged lion-headed Sharabheshwara wielding a Trishula with crescent moon and cobra under a cosmic mandala" width="100%" />
+
+<p>
+  <img src="./design/assets/sharbh-emblem.jpg" alt="Sharbh Sovereign Sharabheshwara Crest" width="120" />
+</p>
+
+<h1>SHARBH</h1>
+
+<p>Inspired by Sharabha, Shiva's eight-legged avatar that stopped Narasimha's unchecked fury. One immutable Rust kernel governs eight lazy workers.</p>
+
+<p>
+  <img alt="Rust MSRV 1.88.0" src="https://img.shields.io/badge/Rust_MSRV-1.88.0-EA580C?style=flat-square&logo=rust&logoColor=white" />
+  <img alt="License MIT OR Apache-2.0" src="https://img.shields.io/badge/License-MIT_OR_Apache--2.0-16A34A?style=flat-square" />
+  <img alt="Phase Full Vision Induction" src="https://img.shields.io/badge/Phase-Full_Vision_Induction-2563EB?style=flat-square" />
+  <img alt="Standard ASD-STE100 Issue 9" src="https://img.shields.io/badge/Docs-ASD--STE100_Issue_9-475569?style=flat-square" />
+  <img alt="332 Tool Dossiers" src="https://img.shields.io/badge/Dossiers-332-D97706?style=flat-square" />
+  <img alt="63 Verified arXiv Papers" src="https://img.shields.io/badge/arXiv-63_Verified_Papers-B91C1C?style=flat-square&logo=arxiv&logoColor=white" />
+</p>
+
+<p>
+  <a href="#why-sharbh">Why Sharbh</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#resource-exit-budgets">Budgets</a> ·
+  <a href="#control-plane-and-security">Security</a> ·
+  <a href="#16-track-verdict-ledger">Verdicts</a> ·
+  <a href="#design-and-research-atlas">Atlas</a> ·
+  <a href="#frozen-adr-decisions">ADRs</a>
+</p>
+
+</div>
+
+---
+
+> [!IMPORTANT]
+> **Full Vision Induction:** This repository holds architecture specs, 332 tool dossiers, 7 frozen ADRs, and 63 verified arXiv references. Release slicing stays deferred until `/egm-draft` specs finish review.
+
+Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for macOS and Linux. Core crates use the `MIT OR Apache-2.0` license.
+
+Sharbh replaces competing ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools with clean-room pure-Rust code. Sharbh reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
+
+---
+
+## Why Sharbh
+
+| Dimension | Common Desktop ADEs | Sharbh Design Target |
+| :--- | :--- | :--- |
+| **Idle memory** | Electron shells use `741–2,397 MiB` RAM (RSCode M1 Max and `ADEMark` v2). | `<50 MB` `ade-daemon`, `<15 MB` `ade-pty-shim`, and `<250 MB` GPU desktop base. |
+| **Token overhead** | `ADEMark` reports `19.5K–120K+` background "hello tax" tokens. | `<1k`-token minimal prompt mode, `50–100`-token `SKILL.md` stubs, and native `CAS` output compaction (`read_cas_span`). |
+| **Runtime stack** | Split TypeScript, Bun, Electron, Python, and Go daemons with patched npm trees. | One pure-Rust control kernel (`ade-daemon`) plus 8 lazy disposable Rust worker binaries. |
+| **Policy and secrets** | Default Full Access modes, fail-open hooks, and API keys in child environments. | Single-hop `AgentPolicyGate`, Z3-checked `Cedar` policies, OS confinement, and local-CA credential proxy. |
+| **Holdouts and proofs** | Agents read test files or retry blindly on `Unknown` results. | Separate-namespace `ade-oracle`, `Bucket D`/`Bucket N` separation, and 3 cached verification lanes. |
+| **Scale model** | Mandatory Docker or cloud accounts for local development. | Zero Kubernetes or Docker locally; 9 local-default traits burst through lazy `ade-cluster-bridge`. |
+
+---
+
+## System Architecture
+
+### Process and IPC Topology
+
+```mermaid
+flowchart TD
+    subgraph Clients["Swappable Clients (In-Process Editor)"]
+        TuiClient["Ratatui TUI (SSH and CLI baseline)"]
+        GpuClient["GPU Desktop (gpui, rune, iced, or floem + AccessKit 10-15 Hz)"]
+    end
+
+    subgraph Kernel["Immutable Trusted Kernel (ade-daemon, under 50 MB idle RSS)"]
+        AdeKernel["ade-kernel (Task DAG IR, Resource Lease Broker, 5 breakers, HolisticCheckpoint)"]
+        AdeVcs["ade-vcs (Git 3.0 SHA-1/SHA-256, gix reads, git/jj writes, CoW worktrees, Refinery)"]
+        AdeSandbox["ade-sandbox (Landlock/seccomp, cedar-policy, local-CA proxy, 3-tier egress lattice)"]
+    end
+
+    subgraph Peers["Crash-Isolated OS Peers"]
+        PtyShim["ade-pty-shim (1-per-workspace-group, under 15 MB base, N-1 skew, OSC 133/7501/7577)"]
+        Oracle["ade-oracle (Separate mount/K8s NS, ade-oracle.db, AuthorView/AuditorView)"]
+    end
+
+    subgraph Workers["8 Lazy Disposable Workers (cgroup v2 / kqueue reaper)"]
+        WCore["ade-index-worker · ade-agent-worker · ade-llm-worker · ade-sf-worker"]
+        WEdge["ade-voice-worker · ade-collab-worker · ade-wasm-worker · ade-cluster-bridge"]
+    end
+
+    subgraph Interop["External Interop Bridges (Out-of-Process)"]
+        ExtAll["agentgateway/kgateway · LLM HTTP · Dolt/Neon · Verus/Lean4/Kani · ADEMark/ADE-bench/adebench · K8s Burst"]
+    end
+
+    Clients -->|"Framed UDS RPC (PeerCred + FD Cap Token)"| Kernel
+    Kernel -->|"OS-keyring reconnect secret"| PtyShim
+    Kernel -->|"Typed AuditorView barrier"| Oracle
+    Kernel -->|"Lease-bound RPC + SCM_RIGHTS"| Workers
+    AdeSandbox -->|"AgentPolicyGate to Credential Injector"| Interop
+    Workers -->|"MCP, ACP, CLI, or HTTP"| Interop
+```
+
+### Risk-Tiered Verification Pipeline
+
+```mermaid
+flowchart LR
+    Turn["Agent Turn"] --> Gate["AgentPolicyGate (Cedar + OPA)"]
+    Gate --> T0["Tier 0 (under 200 ms): cargo check, ast-grep-core, ade-ste-lint"]
+    T0 --> T1["Tier 1 (Seconds): proptest, turmoil, Miri, Z3, Kani"]
+    T1 --> T2["Tier 2 (Async): Verus, Lean 4, VVAH, Strix, cargo-fuzz"]
+    T2 --> Holdout["ade-oracle Holdout Barrier"]
+    Holdout --> Queue["Refinery Merge Queue + HolisticCheckpoint"]
+```
+
+---
+
+## Resource Exit Budgets
+
+A host-wide **Resource Lease Broker** tracks CPU RSS, GPU VRAM or unified memory, codec slots, and priority (`Interactive > Foreground > Batch`). It hooks Linux PSI and macOS `memorystatus`. It ages `Batch` work to prevent starvation and reclaims donated slots via TTL after child crashes.
+
+| Component | Budget (16 GB Host) | Lifecycle and Notes |
+| :--- | :--- | :--- |
+| `ade-daemon` | `<50 MB` idle RSS (`<150 ms` start) | Never evicted; owns `ade-kernel.db` and `ade-audit.db`. |
+| `ade-pty-shim` | `<15 MB` base RSS (`<50 ms` start) | 1-per-workspace-group mux; survives daemon restarts (`N-1` skew). |
+| `ade-oracle` | `<30 MB` idle RSS | Separate mount/K8s NS; decrements probe caps before execution. |
+| `ade-agent-worker` | `<40 MB` idle RSS | Native `CAS` compaction (`read_cas_span`), `rmcp`, `SKILL.md`. |
+| `ade-index-worker` | `<30 MB` idle RSS | Owns `ade-index.db`; LRU LSP children (`400 MB–2 GB`). |
+| `ade-sf-worker` | `<40 MB` idle RSS | `ast-grep-core`, `ade-ste-lint` (`harper-core`), `Z3`, DST, `sigstore`. |
+| `ade-voice-worker` | `10–15 MB` VAD (`1.5–2 GB` active) | CPU `Silero VAD` stays resident; `Parakeet INT8` wakes on demand. |
+| `ade-collab-worker` | `<40 MB` idle RSS | `iroh` QUIC P2P, 1 CRDT, `webrtc-rs`, optional `livekit-webrtc`. |
+| `ade-wasm-worker` | `<25 MB` idle RSS | `wasmtime 48.0.x` LTS; immutable CAS FD execution. |
+| `ade-llm-worker` | `<50 MB` manager + VRAM lease | 5 s soft unload ack before force-kill. |
+| `ade-cluster-bridge` | `<50 MB` idle (not spawned offline) | Isolates `kube-rs`, `async-nats`, and `SPIFFE` (`cargo tree` wall). |
+| Clients | `<30 MB` TUI / `<250 MB` GPU base | Shared Unix-socket RPC; `AccessKit` throttled at `10–15 Hz`. |
+
+---
+
+## Control Plane and Security
+
+<p align="center">
+  <img src="./design/assets/sharbh-containment.jpg" alt="Winged lion-headed Sharabheshwara restraining Narasimha under a cosmic mandala" width="100%" />
+</p>
+
+Sharabha contained Narasimha through higher sovereign order. Sharbh contains autonomous agents through `Cedar`, OS isolation, `ade-oracle`, and five SQLite breakers.
+
+Three orthogonal control axes compile into `Cedar` as the single policy source:
+
+| Axis | Levels | Hard Guard |
+| :--- | :--- | :--- |
+| **Autonomy Mode** | `Manual` · `Pair/XP` · `Supervised Wave` · `Dark Factory` | `Dark Factory × Tier 3` blocks without per-session override. |
+| **Sandbox Tier** | `Tier 1` (microVM) · `Tier 2` (OS NS/LSM or Seatbelt) · `Tier 3` (worktree-only) | `Tier 3` inherits zero sockets or tokens; same-UID residual risk recorded. |
+| **Egress Tier** | `Airgap-Local` · `LAN/VPN-Mesh` · `Internet-Relay` | Tainted external reads forbid non-airgap egress without human approval. |
+
+Key storage and security invariants:
+
+* **Four single-writer SQLite databases:** `ade-kernel.db`, `ade-audit.db` (hash-chained append-only), `ade-index.db` (rebuildable), and `ade-oracle.db` (isolated).
+* **Cross-DB atomicity:** Transactional outbox in `ade-kernel.db` mirrors idempotently to `ade-audit.db`.
+* **Two-phase `HolisticCheckpoint`:** Commits DB branch, VCS snapshot, flat-log offset, and memory snapshot. Append-only audit, breaker, and oracle ledgers never rewind.
+* **Host credential proxy:** Generates an ephemeral per-session local CA (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots) and enforces IPv4/IPv6 SSRF blocks.
+* **Hop order:** Remote HTTP MCP traffic moves strictly from `AgentPolicyGate` (`agentgateway` or `kgateway`) to `Credential Injector` to upstream.
+
+---
+
+## 16-Track Verdict Ledger
+
+Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **332** cataloged dossiers:
+
+| Verdict | Count | Share | Role in Sharbh |
+| :--- | ---: | ---: | :--- |
+| **`Supersede`** | 98 | 29.5% | Build differentiating ADE surfaces and workflows first-party in pure Rust. |
+| **`Foundation`** | 55 | 16.6% | Reuse permissive Rust crates, FFI wrappers, and open wire standards. |
+| **`Interop`** | 136 | 41.0% | Invoke optional external tools, CLIs, benchmarks, or cluster runners. |
+| **`Disqualified`** | 43 | 13.0% | Do not bundle or link due to license, security, or archive status. |
+
+<details>
+<summary><b>Inspect the 6 Checked-Out Workspace Audits and Key Additions</b></summary>
+
+* **`opencode` (`MIT`, `Supersede`):** Event-sourced SQLite inbox, single-encode SSE (`553.9 ms -> 12.4 ms`), 3-value tools, shadow-Git revert; rejects TS/Bun core and no-tests desktop ban.
+* **`rscode` (`Apache-2.0`, `Supersede`):** **Not an ADE.** Removed AI chat, agents, MCP, and remote/SSH; proves Rust GPU editor speed (`234 MiB` vs `741 MiB` on M1 Max).
+* **`orca` (`MIT`, `Supersede`):** CoW worktrees (`clonefile`/`FICLONE`), `prepareHandover`, `CMD_FENCED_WRITE`, `OSC 7501`; rejects Electron `45.6.1`, 32 npm patches, and Full Access default.
+* **`mycelium` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`Bucket D`/`N`, `EvidenceTier`, `TrustRank × ActionRisk`, `O_RDONLY | O_NOFOLLOW`, `two-halves` liveness).
+* **`trinity` (no root `LICENSE`, `Supersede`):** Clean-room patterns only (`ForgeView`/`CrucibleView` barrier, EGM cold review, DSSE, `DEFERRED.md`, 5 SQLite circuit breakers).
+* **`yantra` (deleted `LICENSE`, `Supersede`):** Clean-room patterns only (transactional idempotency, `UNIQUE WHERE released_at IS NULL` leases, canonical completion, `PIPELINE_STAGE`).
+* **`anomalyco` (22 projects):** 5 `Foundation` (`rune`, `opencode-ai` with 38 providers, `psychoscript`, `models.dev`, `tear`), 7 `Supersede`, 9 `Interop`, 1 `Disqualified`.
+* **Orchestration and compression:** `omo` (`SUL-1.0`, `Supersede`), `senpi` (`MIT`, `Interop`), and `caveman` (`Apache-2.0` v3.0.0+, `Supersede` via native CAS compaction).
+* **Benchmarks and STE-100:** `ADEMark`, `ADE-bench`, and `adebench` (`Interop` CI targets), plus `harper-core` (`Foundation`) and `asd-ste100-linters` (`Supersede`).
+
+</details>
+
+---
+
+## Design and Research Atlas
+
+| Artifact | Contents |
+| :--- | :--- |
+| [design/INDEX.md](./design/INDEX.md) | Master index of all 332 dossiers, 6 workspace audits, and 22 `anomalyco` projects. |
+| [design/sharbh_modular_rust_ade.md](./design/sharbh_modular_rust_ade.md) | Full-vision concept brief, Pass-1/Pass-2/Wave-2 audits, 6 TRIZ resolutions, and IFR. |
+| [design/ade_landscape_matrix.md](./design/ade_landscape_matrix.md) | 16-track matrix, crate audit, non-Cargo SBOM, threat model, Mermaid topology, and glossary. |
+| [design/adr/README.md](./design/adr/README.md) | Seven accepted Architecture Decision Records locking foundation crates and exit triggers. |
+| [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs. |
+| [research/README.md](./research/README.md) | 63 verified arXiv papers (`papers.json`, `references.bib`, Mermaid map, and 8 topic briefs). |
+| [AGENTS.md](./AGENTS.md) | Clean-room rules, verdict tiers, Mermaid standard, arXiv link rule, and ASD-STE100 Issue 9. |
+
+Representative verified arXiv foundations (full list in [research/README.md](./research/README.md)):
+
+* Spec-driven agentic engineering: [`2612.25996v1`](https://arxiv.org/abs/2612.25996v1)
+* Capability-scoped harnesses against prompt injection: [`2609.08371v1`](https://arxiv.org/abs/2609.08371v1)
+* Formally verified Rust kernel generation (`CuVerFlo`): [`2612.29125v1`](https://arxiv.org/abs/2612.29125v1)
+* Deterministic sequence CRDTs (`Eg-walker`): [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)
+* Evidence map of LLM vulnerability discovery: [`2612.26154v1`](https://arxiv.org/abs/2612.26154v1)
+
+---
+
+## Standards and License Boundary
+
+* **ASD-STE100 Issue 9:** All Sharbh docs, ADRs, specs, `SKILL.md` files, CLI help text, UI labels, and errors follow Simplified Technical English. `ade-ste-lint` links `Apache-2.0` `harper-core` and reads `.ade/ste-glossary.toml`. Sharbh ships zero copyrighted ASD dictionary files.
+* **Standardized iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) defines Sharabheshwara brand art, [sharbh-mark.svg](./design/assets/sharbh-mark.svg), `Lucide` (`ISC`) UI icons, TUI fallbacks, and `AccessKit` labels.
+* **Mermaid diagrams only:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
+* **Clickable arXiv links:** Format every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/...`. Do not write plain IDs. Do not commit third-party PDFs.
+* **Cargo license allowlist:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception` (plus `CC-BY-4.0` for docs and external weights with attribution).
+* **Clean-room rule:** Zero code, prompts, templates, or verbatim schemas copied from restricted or all-rights-reserved repos (including `mycelium/`, `trinity/`, and `yantra/`).
+
+---
+
+## Frozen ADR Decisions
+
+All 7 foundation decisions are **Accepted** in [design/adr/README.md](./design/adr/README.md) and unlock `/egm-draft`:
+
+Every ADR wraps its crate behind a Sharbh trait. Each ADR records trade-offs, first-party fork paths, and future enhancements.
+
+| # | ADR | Chosen Stack | Blocked Spec |
+| :--- | :--- | :--- | :--- |
+| 1 | [ADR-0001: GPU UI Framework](./design/adr/0001-gpu-ui-framework.md) | `gpui` (`Apache-2.0`) behind UDS RPC | Desktop client and `AccessKit` |
+| 2 | [ADR-0002: CRDT Engine](./design/adr/0002-crdt-engine.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `ade-collab-worker` |
+| 3 | [ADR-0003: Local Search Backend](./design/adr/0003-local-search-backend.md) | Bundled SQLite FTS5 (`ade-index.db`) | `ade-index-worker` |
+| 4 | [ADR-0004: Text Buffer Line](./design/adr/0004-text-buffer-line.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `ade-editor-core` |
+| 5 | [ADR-0005: VT Parser Backend](./design/adr/0005-vt-parser-backend.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `ade-pty-shim` `VtBackend` |
+| 6 | [ADR-0006: Agent Runtime and Transport](./design/adr/0006-agent-runtime-and-llm-transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `ade-llm-worker` and `ade-agent-worker` |
+| 7 | [ADR-0007: PTC and Extension Boundary](./design/adr/0007-ptc-and-extension-boundary.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `ade-wasm-worker` and PTC |
+
+---
+
+## License
+
+MIT License. See [LICENSE](./LICENSE) for full terms. Core Sharbh crates target `MIT OR Apache-2.0`.

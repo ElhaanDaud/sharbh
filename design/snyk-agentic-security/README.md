@@ -1,44 +1,46 @@
 # Snyk Agentic Security
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Access & License:** **Proprietary** cloud + CLI/MCP
-* **Language / Stack:** Cloud + CLI/MCP
+* **Access & License:** **Proprietary** commercial SaaS / CLI / IDE / MCP hooks (contributor + credit pricing)
+* **Language / Stack:** Proprietary cloud + CLI/IDE/MCP policy interceptors
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Snyk Agentic Security**
+* **Source Entry:** **Snyk Agentic Security** (Evo / Snyk Studio / Agent Fix)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-MCP/skill supply-chain audits and Agent Fix.
+Snyk Agentic Security targets enterprise governance over coding-agent toolchains:
+
+* **MCP & skill supply-chain auditing:** Scans configured MCP servers and agent skill bundles for risky permissions, known CVEs, and prompt-injection surfaces.
+* **Tool-loop policy hooks & Agent Fix:** Intercepts coding-agent tool invocations against enterprise policy rules and applies few-shot security remediation fixes inline.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Cloud + CLI/MCP.
-* Licensing & supply-chain posture: **Proprietary** cloud + CLI/MCP.
-* Verdict rationale: Optional enterprise/user-invoked external hook only.
+* **Closed-source SaaS & telemetry dependency:** Requires commercial Snyk accounts, cloud telemetry, and credit-metered licensing.
+* **External policy drift:** Relying solely on an external proprietary hook creates competing authorization decisions alongside Sharbh's native `Cedar` engine.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: MCP/skill supply-chain audits and Agent Fix.
+* Addresses real enterprise risk: unaudited third-party MCP servers and malicious skill scripts entering developer machines.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional enterprise/user-invoked external hook only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional enterprise `Interop` hook only:** Organizations standardizing on Snyk can invoke user-installed Snyk CLI/MCP checks externally (emitted into `ade-audit.db` as SARIF).
+* **Open native supply-chain auditing in Sharbh core:** Sharbh enforces MCP/skill security natively in `MIT OR Apache-2.0` Rust via **CAS-pinned immutable skill FDs**, **Sigstore** bundle checks, **`cargo-deny` + non-Cargo SBOM gates** (Section 17.2), and a single monotonic deny-wins **`AgentPolicyGate`** (`cedar-policy`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary** cloud + CLI/MCP; Cloud + CLI/MCP) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never gates basic MCP/skill supply-chain safety behind a proprietary SaaS account or cloud telemetry.
+* Never introduces dual competing authorization layers that cause policy drift against `Cedar`.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6, Section 17.2, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,45 +1,53 @@
-# OMX
+# OMX (`oh-my-codex`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** TS/CLI wrapper + `.omx/` state dir
+* **Language / Stack:** TypeScript / Node.js CLI wrapper + `.omx/` durable state directory
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **OMX (`oh-my-codex`)**
+* **Source Entry:** **OMX (`oh-my-codex`)** (`Yeachan-Heo/oh-my-codex`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Live HUD telemetry, `.omx/` persistent project memory, parallel worktree workers.
+OMX adapts the staged multi-agent workflow lineage of `oh-my-claudecode` to OpenAI's Codex CLI, adding three concrete operational primitives:
+
+* **`.omx/` persistent project state:** Stores execution logs, checkpoints, history ledgers, mode flags, and plans inside a repository-local `.omx/` directory so sessions survive restarts.
+* **Live HUD telemetry:** Displays active worker roles, phase state, progress counters, and token/runtime activity in a persistent status bar during parallel execution.
+* **Parallel worktree workers:** Splits independent implementation tasks across concurrent worker panes running on separate git worktrees.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TS/CLI wrapper + `.omx/` state dir.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Native HUD telemetry + `.omx/` importer into `.ade/` repo layout.
+* **Node.js wrapper bound to Codex CLI:** Duplicates process supervision and state tracking outside the terminal/editor kernel while tying UX to one CLI agent ecosystem.
+* **Flat-file concurrency risk:** Storing mutable mode state, checkpoints, and ledgers as plain files under `.omx/` lacks transactional ACID isolation, idempotency fencing, or append-only audit separation when multiple workers write concurrently.
+* **Unverified memory poisoning:** Writing unfiltered worker outputs straight into persistent `.omx/` memory risks propagating stale facts or prompt injections into future sessions.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Live HUD telemetry, `.omx/` persistent project memory, parallel worktree workers.
+* Proved that developers running parallel coding agents need a **live HUD** summarizing active worktrees, phases, and blocked workers at a glance—plus durable repository-scoped state across restarts.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Native HUD telemetry + `.omx/` importer into `.ade/` repo layout.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Native pure-Rust HUD telemetry & `.ade/` storage:**
+  * Streams typed `AdeSpanEvent` and worker-lease updates from `ade-daemon` and `ade-kernel.db` straight into Sharbh's native GPU UI (`ade-ui`) and SSH TUI (`ratatui`)—zero Node.js polling or log scraping.
+  * Separates mutable scheduler state (`ade-kernel.db`) from append-only audit/breaker ledgers (`ade-audit.db`) with `idempotency_key` + `request_sha256` and `UNIQUE WHERE released_at IS NULL` worktree leases.
+  * Tags persistent project memory entries with `TrustRank` bounds so unverified worker notes cannot escalate autonomy or poison future planning waves.
+  * Accelerates parallel worktree creation with APFS `clonefile` / Linux `FICLONE` CoW cloning instead of full checkouts.
+* **`.omx/` importer:** Reads existing `.omx/` plans and checkpoints one-way into `.ade/` and Sharbh's Task DAG IR so teams migrating off OMX retain project history.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT**; TS/CLI wrapper + `.omx/` state dir).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never uses unguarded mutable files in `.omx/` as the multi-writer coordination ledger for parallel agents.
+* Never ties ADE telemetry, memory, or worktree scheduling to a single vendor's CLI wrapper.
+* Never persists unfiltered tool output into long-term project memory without `TrustRank` and secret scrubbing.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 7, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

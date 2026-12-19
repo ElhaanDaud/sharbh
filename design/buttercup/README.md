@@ -1,43 +1,43 @@
-# Buttercup
+# Trail of Bits Buttercup
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Access & License:** **AGPL-3.0**
-* **Language / Stack:** Python/C (AIxCC CRS)
+* **Access & License:** Open-source, **`AGPL-3.0`** *(strong copyleft)*
+* **Language / Stack:** **Python / C** multi-agent + fuzzing + static analysis (DARPA AIxCC 2nd-place Cyber Reasoning System)
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **Buttercup**
+* **Source Entry:** **Buttercup** (`trailofbits/buttercup` / `afc-buttercup`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Automated vulnerability finding and patching CRS.
+Buttercup is Trail of Bits' DARPA AIxCC Cyber Reasoning System combining static analysis, fuzzers, LLM agents, PoV generation, and verified patch synthesis in an end-to-end automated pipeline.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python/C (AIxCC CRS).
-* Licensing & supply-chain posture: **AGPL-3.0**.
-* Verdict rationale: AGPL-3.0 copyleft and cluster footprint.
+* **`AGPL-3.0` copyleft license:** Directly incompatible with Sharbh's `MIT OR Apache-2.0` core license boundary (`AGENTS.md` Section 1).
+* **Competition cluster footprint:** Built around multi-node DARPA AIxCC infrastructure rather than a single-user local desktop ADE.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Automated vulnerability finding and patching CRS.
+* Proved at DARPA AIxCC scale that pairing fuzzers with LLM patching and PoV verification discovers and fixes real vulnerabilities autonomously.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** AGPL-3.0 copyleft and cluster footprint.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Verdict: `Disqualified`:** Never copied, vendored, linked, or bundled inside Sharbh.
+* Sharbh designs local-first PoV-to-patch verification cleanly in pure Rust inside `ade-sf-worker` + `ade-oracle` over `cargo-fuzz`, `bolero`, and `ast-grep-core` (see clean-room notes under `artiphishell` and `visa-vvah`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**AGPL-3.0**; Python/C (AIxCC CRS)).
+* Zero `AGPL-3.0` copyleft exposure in Sharbh's codebase or release archives.
+* Zero cluster-only DARPA CRS deployment overhead for local developer workflows.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

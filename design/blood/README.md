@@ -1,8 +1,8 @@
-# Blood
+# Blood (`anomalyco/blood`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Systems language compiling to native + WASM
+* **Language / Stack:** Self-hosting memory-safe systems language compiling to native code + WebAssembly (no garbage collector)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Blood** (`anomalyco/blood`)
 
@@ -10,35 +10,43 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Zero `unsafe`, typed algebraic effects, value semantics, content-addressed hashed definitions (Unison-style).
+Blood is an MIT-licensed systems programming language designed for safe, deterministic compilation across native and WebAssembly targets:
+
+* **Zero `unsafe` escape hatch:** Enforces memory safety without `unsafe` blocks and without a tracing garbage collector, relying on value semantics and static checking.
+* **Typed algebraic effects & refinement types:** Models I/O, errors, state, and external capabilities explicitly inside function signatures—making side effects auditable before execution.
+* **Content-addressed hashed definitions (Unison-style):** Keys functions and types by cryptographic AST/semantic hash rather than fragile text paths, eliminating naming drift and redundant recompilation.
+* **Millisecond-scale incremental re-checks:** Targets rapid feedback loops suitable for interactive editors and iterative AI agent editing.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Systems language compiling to native + WASM.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Target language / WASM guest; content-addressed AST definition hashing informs proof-cache keys.
+* **Ecosystem & crate maturity:** Cannot replace Rust's mature library ecosystem (`tokio`, `rustls`, `wasmtime`, `tree-sitter`, `cedar-policy`, `rusqlite`, `iroh`, `gpui`/`wgpu`).
+* **Tooling & debugger gap:** Fewer IDE integrations, profilers, and production battle-testing than stable Rust `1.88.0`.
+* **External compiler lifecycle:** Hosting a new self-hosting compiler inside Sharbh's core build pipeline would stall cross-platform maintenance and onboarding.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Zero `unsafe`, typed algebraic effects, value semantics, content-addressed hashed definitions (Unison-style).
+* Combines three rare properties in one MIT-licensed toolchain: zero `unsafe`, typed algebraic effects, and content-addressed definition hashing—all directly relevant to verifiable AI-written code and sandboxed WASI execution.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Target language / WASM guest; content-addressed AST definition hashing informs proof-cache keys.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional target language & WASI guest (`Interop`), plus architectural concept reuse:**
+  * Users developing Blood projects run the external Blood compiler/LSP inside Sharbh worktrees and execute Blood-compiled WASM modules inside `ade-wasm-worker` (`wasmtime 48.0.x` LTS) under explicit `fuel` and linear-memory caps.
+  * **Clean-room proof-cache insight:** Blood's Unison-style content-addressed definition hashing directly informs Sharbh's **`ade-oracle.db` verification cache keys**—`(ast_hash, spec_hash, solver_version, flags)`—preventing unnecessary re-verification when comments, whitespace, or unrelated module names change.
+  * **Effect-boundary alignment:** Mirrors Sharbh's capability-passing model in `ade-sandbox` and `psychoscript`, where every external effect must be declared and gated through `Cedar` / `AgentPolicyGate`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **MIT**; Systems language compiling to native + WASM) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never replaces stable Rust (`1.88.0`) as Sharbh's host implementation language or sacrifices Rust's audited security/crypto/UI crate ecosystem.
+* Never links an external self-hosting compiler into `ade-daemon`.
+* Never assumes memory-safe source language alone replaces OS sandboxing when executing compiled guests.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8D, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,8 +1,8 @@
 # Kodu AI
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** **MIT** *(VS Code extension)*
-* **Language / Stack:** TypeScript / VS Code
+* **Access & License:** Open-source, **MIT** *(VS Code extension)*
+* **Language / Stack:** TypeScript / VS Code extension runtime
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Kodu AI**
 
@@ -10,34 +10,33 @@
 
 ## Core Concepts & Technical Mechanisms
 
-VS Code autonomous coding extension.
+* Autonomous coding-agent loop delivered directly inside the VS Code extension host API, coordinating file edits, terminal invocations, and multi-step prompts within an existing VS Code window.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript / VS Code.
-* Licensing & supply-chain posture: **MIT** *(VS Code extension)*.
-* Verdict rationale: Coupled to VS Code extension runtime.
+* **Locked to the VS Code extension host:** Depends on Electron-based VS Code APIs for editor buffers, diffs, panels, and terminal integration, leaving no standalone headless daemon or terminal UI.
+* **No worktree DAG, OS sandbox lattice, or reusable Rust core:** Cannot run independently inside Sharbh's pure-Rust workspace or replace `ade-pty-shim` / `ade-agent-worker`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: VS Code autonomous coding extension.
+* Accessible MIT-licensed autonomous coding UX for developers already committed to VS Code.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Coupled to VS Code extension runtime.
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Excluded because coupling to the TypeScript VS Code extension runtime prevents direct reuse, standalone CLI/SSH operation, or kernel-isolated orchestration.
+* **Clean-room pure-Rust replacement:** Sharbh runs autonomous editing loops natively in `ade-agent-worker` connected directly to in-process `ropey` + Tree-sitter buffers, `ade-pty-shim`, CoW worktrees, and `ade-sandbox` confinement with zero VS Code/Electron host requirement.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**MIT** *(VS Code extension)*; TypeScript / VS Code).
+* Tying core agent orchestration to VS Code's Electron extension-host process and API lifecycle.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 2)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

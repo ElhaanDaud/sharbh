@@ -1,8 +1,8 @@
 # Creusot / Rocq (ex-Coq)
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
-* **Access & License:** **`LGPL-2.1`** *(Creusot's Why3 = LGPL-2.1)*
-* **Language / Stack:** Rust + OCaml/Why3; OCaml (Rocq 9.x)
+* **Access & License:** **`LGPL-2.1-or-later`** (`creusot-rs/creusot`); required platform **`Why3`** is **`LGPL-2.1`** (`LGPL-2.1-only` / `LGPL-2.1-or-later`); **The Rocq Prover** (renamed from Coq starting at `9.0.0`, Mar 2025; `9.2.0` Mar 2026; `9.3.0` Sep 2026) is **`LGPL-2.1`**
+* **Language / Stack:** Creusot: Rust `rustc` MIR driver -> **Coma** / **Why3** (OCaml/OPAM) -> SMT solvers (Z3, CVC5, Alt-Ergo); Rocq: OCaml (OPAM / Dune / Rocq Platform) on macOS and Linux
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Creusot / Rocq (ex-Coq)**
 
@@ -10,29 +10,35 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Deductive verification / interactive theorem proving.
+* **Creusot (`creusot-rs/creusot`):** Deductive verifier for safe Rust using ownership and **prophecy-based encoding of mutable borrows** to lower Rust MIR to **Coma/Why3** verification conditions solved by Z3, CVC5, or Alt-Ergo.
+* **The Rocq Prover (formerly Coq):** Mature interactive theorem prover based on the Calculus of Inductive Constructions with a small trusted kernel, machine-checked proofs, and extraction to functional languages. Renamed from Coq to Rocq in `9.0.0` (March 2025), advancing through `9.2.0` and `9.3.0` in 2026.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Rust + OCaml/Why3; OCaml (Rocq 9.x).
-* Licensing & supply-chain posture: **`LGPL-2.1`** *(Creusot's Why3 = LGPL-2.1)*.
-* Verdict rationale: LGPL-2.1 copyleft fails permissive allowlist (covered by MIT Verus and Apache-2.0 Lean 4).
+* **`LGPL-2.1` copyleft license trap:** Creusot (`LGPL-2.1-or-later`), its mandatory **Why3** platform (`LGPL-2.1`), and **Rocq** (`LGPL-2.1`) all fail Sharbh's strict permissive `MIT OR Apache-2.0` allowlist.
+* **OCaml/OPAM operational weight:** Both ecosystems add OCaml/OPAM/Dune toolchain setup alongside Rust, increasing install, caching, and offline CI complexity.
+* **No direct Rust verification in Rocq:** Verifying Rust code with Rocq requires external translation/extraction pipelines (e.g., Aeneas/Charon).
+* **Unverified version:** Exact latest Creusot release tag as of Dec 2026 is unverified.
+* **Licensing & supply-chain posture:** Disqualified from Cargo linking, bundling, and default workflows.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Notable historical or category capabilities: Deductive verification / interactive theorem proving.
+* **Creusot:** Clean prophecy-based mutable-borrow verification model backed by multiple SMT solvers (Z3, CVC5, Alt-Ergo) via Why3.
+* **Rocq:** Decades-tested proof assistant with a small trusted kernel and deep academic formal-methods library ecosystem.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** LGPL-2.1 copyleft fails permissive allowlist (covered by MIT Verus and Apache-2.0 Lean 4).
-* **No direct integration or bundling:** Sharbh excludes this artifact from its Cargo graph, release archives, and default workflows, providing clean-room pure-Rust alternatives where the underlying workflow belongs in the 16-track vision.
+* **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, release archives, and default verification lanes due to **`LGPL-2.1`** copyleft across Creusot, Why3, and Rocq.
+* **Permissive functional equivalents:** Sharbh standardizes on **MIT**-licensed **`Verus`** for in-place deductive Rust verification and **Apache-2.0**-licensed **`Lean 4` (+ `Pantograph`)** for kernel-checked theorem proving and structured LLM proof-search REPLs.
+* **Clean-room conceptual inspiration only:** Zero LGPL-2.1 source code, Why3 drivers, or Rocq libraries are copied or bundled.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* License restrictions, deprecation/shutdown status, supply-chain incidents, or incompatible runtimes (**`LGPL-2.1`** *(Creusot's Why3 = LGPL-2.1)*; Rust + OCaml/Why3; OCaml (Rocq 9.x)).
+* Introducing **`LGPL-2.1`** copyleft obligations into an `MIT OR Apache-2.0` core stack.
+* Requiring dual Rust + OCaml/OPAM/Why3 toolchains when MIT `Verus` and Apache-2.0 `Lean 4` avoid the extra runtime and license friction.
 
 ---
 

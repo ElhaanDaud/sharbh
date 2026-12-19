@@ -2,7 +2,7 @@
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Access & License:** **Proprietary**
-* **Language / Stack:** Node.js / binary
+* **Language / Stack:** Node.js / standalone binary
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **GitHub Copilot CLI**
 
@@ -10,35 +10,34 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Worktree-aware CLI agent.
+* Terminal-based, worktree-aware coding agent integrated with GitHub Copilot subscriptions, repositories, and PR workflows.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Node.js / binary.
-* Licensing & supply-chain posture: **Proprietary**.
-* Verdict rationale: Optional BYO-subscription CLI escape hatch only.
+* **Closed-source & GitHub subscription lock-in:** Requires paid Copilot authentication and GitHub-hosted cloud endpoints; zero reusable crates or offline local-model execution.
+* **External runtime dependency:** Runs as a closed binary/Node.js tool outside Sharbh's immutable `Cedar` policy and `ade-oracle` holdout boundaries.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Worktree-aware CLI agent.
+* Familiar terminal workflow for developers already paying for GitHub Copilot seats and working inside GitHub-hosted repositories.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional BYO-subscription CLI escape hatch only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional BYO-subscription `Interop` escape hatch only:** Invoked out of process behind `ade-sandbox`, `AgentPolicyGate`, and the host egress proxy for users bringing existing Copilot subscriptions.
+* **Offline-capable pure-Rust primary runtime:** Sharbh delivers CoW worktree execution, Task DAG IR orchestration, local LLM routing (`ade-llm-worker`), and sequential **Refinery** merges with zero Copilot seat or cloud dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Proprietary**; Node.js / binary) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Closed-source vendor binary requiring cloud seat billing for core local terminal coding tasks.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 4)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Sections 2, 4, 19)
+* [GitHub Agent HQ Dossier](../github-agent-hq/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,44 +1,40 @@
-# Cognee
+# Cognee (`topoteretes/cognee`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** Python
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **Python** (modular ECL: Extract, Cognify, Load pipeline over vector + graph stores)
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Cognee**
+* **Source Entry:** **Cognee** (`topoteretes/cognee`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Graph/vector knowledge memory pipeline.
+Cognee runs a modular **ECL (Extract -> Cognify -> Load)** pipeline combining vector embeddings with knowledge-graph construction across heterogeneous documents and source repositories.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python.
-* Licensing & supply-chain posture: **Apache-2.0**.
-* Verdict rationale: Opt-in external MCP server only.
+* **Heavy Python & multi-store stack:** Increases local maintenance, memory footprint, and cold-start overhead beyond a single-binary Rust ADE.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Graph/vector knowledge memory pipeline.
+* Flexible Apache-2.0 ingestion pipeline for organizations combining prose docs, tickets, and code into a shared external knowledge store.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Opt-in external MCP server only.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Opt-in external MCP server only (`Interop`):** Attaches via `ade-mcp-port` with low `TrustRank` bounds; local indexing runs natively inside `ade-index-worker` (Tree-sitter + SCIP/LSP + SQLite FTS5 / `sqlite-vec`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**Apache-2.0**; Python) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never bundles Python ECL pipelines or external graph DBs into Sharbh's local-first core.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 8C)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

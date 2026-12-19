@@ -10,35 +10,40 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Distributed messaging and JetStream server.
+`nats-server` is the CNCF Graduated (`Apache-2.0`) Go messaging and JetStream server binary backing NATS pub/sub, durable queues, KV stores, Object Stores, and `wasmCloud` `wRPC` lattices.
+
+* **Low-ops distributed broker:** Runs as a single static Go binary with clustering, leaf-node bridging, account isolation, JWT/NKey authentication, and TLS/mTLS support.
+* **Optional cluster backbone:** Connects distributed `ade-cluster-bridge` instances, overnight burst runners, and optional `wasmCloud` edge hosts across nodes.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Go server binary.
-* Licensing & supply-chain posture: CNCF Graduated, **Apache-2.0**.
-* Verdict rationale: External team/cluster server only (not required on solo laptops).
+* **Stack & runtime profile:** Separate **Go server binary** operated outside Sharbh's desktop installs (listed under Section 17.2 external binary policy — never bundled into Sharbh release archives).
+* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Graduated).
+* **Unnecessary on solo laptops:** Running a background broker daemon on a single machine adds operational state, disk logs, open ports, and auth setup with no benefit over authenticated Unix Domain Sockets.
+* **Verdict rationale:** External team/cluster server only (not required on solo laptops).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Distributed messaging and JetStream server.
+* Small, proven, single-binary distributed broker delivering pub/sub, JetStream durability, and multi-tenant account isolation under `Apache-2.0`.
+* Serves both Sharbh's optional `ClusterEventBus` (`async-nats`) and optional `wasmCloud` lattices with one shared cluster component.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** External team/cluster server only (not required on solo laptops).
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Strictly optional external `Interop`:** Connected solely by the lazily spawned `ade-cluster-bridge` binary via `async-nats` when teams run multi-node bursts or shared event backplanes.
+* **Zero solo-laptop tax:** Solo local Sharbh sessions run entirely offline over `LocalIpcTransport` (UDS) and SQLite `ade-kernel.db` with zero `nats-server` installed or running.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (CNCF Graduated, **Apache-2.0**; Go server binary) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* **No bundled Go broker inside desktop release archives:** Keeps Sharbh's install footprint small and pure-Rust.
+* **No unauthenticated local TCP port exposure:** Cluster connections require explicit TLS/mTLS (`SPIFFE` / JWT) configuration and account-scoped subjects.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 16B, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

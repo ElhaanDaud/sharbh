@@ -1,8 +1,8 @@
 # DBHub
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
-* **Access & License:** **MIT**
-* **Language / Stack:** TypeScript MCP server
+* **Access & License:** **MIT** (`bytebase/dbhub`)
+* **Language / Stack:** TypeScript MCP server (Node.js)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **DBHub** (`bytebase/dbhub`)
 
@@ -10,30 +10,36 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Universal DB MCP enforcing `readonly=true` via SQL AST parser (`libpg-query`) + DB-level read-only transactions + `max_rows` + `explain_sql`.
+DBHub is a lightweight `MIT`-licensed universal database MCP gateway designed around defense-in-depth read-only guardrails.
+
+* **Multi-engine coverage:** Connects to PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, and ClickHouse through one MCP surface configured via `dbhub.toml`.
+* **Layered `readonly = true` enforcement:** Combines an AST-level SQL statement classifier (using `libpg-query` for PostgreSQL) with engine-level read-only transaction backstops (`BEGIN READ ONLY`, `START TRANSACTION READ ONLY`, `PRAGMA query_only = ON`) so mutated statements cannot slip past naive regex filters.
+* **Bounded inspection tools:** Enforces configurable `max_rows` result caps and exposes inherently read-only `explain_sql` and `health_check` tools.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TypeScript MCP server.
-* Licensing & supply-chain posture: **MIT**.
-* Verdict rationale: External MIT MCP gateway; AST + engine read-only backstop pattern implemented natively in Rust.
+* **Node.js/TS runtime:** Runs out-of-process from Rust and adds a JS runtime boundary for database connections.
+* **Inspection only:** Provides read-only safety and query execution without schema migration generation, declarative diffing, or DB-per-worktree branching.
+* **Credential concentration:** Configuring multiple database DSNs in a standalone external MCP process still requires strict host secret management so agents cannot read raw connection strings.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Universal DB MCP enforcing `readonly=true` via SQL AST parser (`libpg-query`) + DB-level read-only transactions + `max_rows` + `explain_sql`.
+* Practical multi-engine coverage (including Oracle and SQL Server) under a clean `MIT` license.
+* Reference-quality defense-in-depth read-only pattern: pairing a real SQL AST parser with engine-enforced read-only transaction semantics and `max_rows` caps.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** External MIT MCP gateway; AST + engine read-only backstop pattern implemented natively in Rust.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process `Interop` only:** Users connecting to heterogeneous legacy databases (Oracle, SQL Server, MariaDB) can attach a pinned DBHub process behind `AgentPolicyGate`, `Cedar` policies, and host credential injection.
+* **Native Rust AST + engine backstop pattern:** For local SQLite, PostgreSQL, and DuckDB inspection, Sharbh implements the exact defense-in-depth pattern natively in Rust — combining SQL AST validation (`sqlparser` / dialect checks), engine-enforced `READ ONLY` transactions (`PRAGMA query_only = ON` / `BEGIN READ ONLY`), row caps, and `EXPLAIN` plans — eliminating Node.js overhead and avoiding unpinned `npx` installs.
+* **No raw DSNs inside agent environments:** Connection strings remain isolated from worker `/proc/<pid>/environ` and prompt contexts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (**MIT**; TypeScript MCP server) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never relies on regex-only read-only SQL filtering when connecting agents to relational databases.
+* Never bundles Node.js/TS as a mandatory runtime for querying local SQLite, DuckDB, or PostgreSQL databases.
 
 ---
 

@@ -2,44 +2,48 @@
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Python/C/Kubernetes (AIxCC)
+* **Language / Stack:** Python / C / **Kubernetes** microservices (DARPA AIxCC finalist Cyber Reasoning System)
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Shellphish Artiphishell**
+* **Source Entry:** **Shellphish Artiphishell** (`shellphish/artiphishell`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-Modular CRS chaining fuzzers, static analysis, and PoV-to-patch pipelines.
+Artiphishell is an MIT-licensed Cyber Reasoning System (CRS) built for DARPA AIxCC that orchestrates heterogeneous fuzzers, static analyzers, and LLM patchers into an automated **Proof-of-Vulnerability (PoV) -> patch -> regression-verify** pipeline over Kubernetes microservices.
+
+* **Staged CRS pipeline:** Separates crash discovery (fuzzing + static triage) from root-cause localization, candidate patch synthesis, and PoV replay verification.
+* **Modular microservice graph:** Lets independent discovery/patching workers scale horizontally across cluster nodes.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python/C/Kubernetes (AIxCC).
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Build local PoV-to-patch verification lanes over `cargo-fuzz`/`bolero`/`ade-oracle` without K8s overhead.
+* **Kubernetes cluster tax:** Designed for multi-node DARPA competition clusters rather than a single-developer laptop (`<50 MB` idle `ade-daemon`).
+* **Python/C orchestration complexity:** Heavy microservice glue and container overhead slow down local edit-verify feedback loops.
+* **No ADE/worktree UX:** Lacks interactive diff review, `ChangeId` provenance, or lightweight local Tier 0/1 lanes.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Modular CRS chaining fuzzers, static analysis, and PoV-to-patch pipelines.
+* MIT-licensed reference architecture proving that gating LLM vulnerability patches against executable PoV reproducers prevents speculative, non-working fixes.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Build local PoV-to-patch verification lanes over `cargo-fuzz`/`bolero`/`ade-oracle` without K8s overhead.
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **Clean-room pure-Rust local PoV-to-patch lanes in `ade-sf-worker` + `ade-oracle`:**
+  * Orchestrates `cargo-fuzz`, `bolero`, and `proptest` reproducers directly on local CoW worktrees with zero Kubernetes requirement.
+  * When a team genuinely needs cluster burst capacity, Sharbh offloads Tier 2 fuzz campaigns cleanly through the lazily spawned `ade-cluster-bridge` (`kube-rs`) rather than baking K8s microservices into the core IDE.
+  * Records every PoV crash signature, patch hash, and re-verification receipt inside `ade-oracle.db` and `ade-audit.db`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (Open-source, **MIT**; Python/C/Kubernetes (AIxCC)).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Never requires Kubernetes or microservice clusters for solo local vulnerability verification.
+* Never accepts LLM-authored security patches without replaying the original PoV reproducer and regression suite.
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6)
+* [ADE Landscape Matrix](../ade_landscape_matrix.md) (Section 6, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh_modular_rust_ade.md)
 * [Design Directory Index](../INDEX.md)

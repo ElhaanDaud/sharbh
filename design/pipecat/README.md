@@ -1,8 +1,8 @@
 # Pipecat (Daily)
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
-* **Access & License:** **BSD-2-Clause**
-* **Language / Stack:** Python async pipeline
+* **Access & License:** **BSD-2-Clause** (open source, maintained by Daily)
+* **Language / Stack:** Python-first async orchestration framework with WebRTC/media transport layers (C++/Rust/WebRTC underneath) targeting 150+ mostly cloud STT/LLM/TTS providers
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Pipecat** (Daily)
 
@@ -10,31 +10,45 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Out-of-band system control frames canceling TTS playback and stale LLM tasks on barge-in.
+Pipecat is a Python-first async orchestration framework for real-time conversational voice agents. Its primary architectural contribution is a **composable async frame pipeline**:
+
+`Transport Input -> STT -> LLM -> TTS -> Transport Output`
+
+Data travels as typed frames (`AudioRawFrame`, `TextFrame`, `TranscriptionFrame`), while **barge-in interruption** is handled via **out-of-band system control frames** that bypass normal FIFO queues:
+
+* When VAD detects speech onset during active TTS output, an interruption system frame jumps ahead of queued audio/text frames.
+* Pipeline stages receiving the interruption frame immediately halt TTS playback, flush transport output audio buffers, and cancel stale downstream LLM generation tasks so the agent reacts to the user's new utterance without finishing obsolete speech.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: Python async pipeline.
-* Licensing & supply-chain posture: **BSD-2-Clause**.
-* Verdict rationale: Implement out-of-band barge-in cancellation frames natively in Rust `tokio` channels without Python (gated by voice control classes).
+* **Python runtime & GIL overhead:** Embedding a Python async runtime inside a `<50 MB` idle Rust ADE daemon adds tens of megabytes of interpreter memory, packaging fragility (`uv`/wheels/native extensions), and cross-process IPC latency for every audio frame.
+* **Cloud & WebRTC transport gravity:** The ecosystem centers on 150+ cloud STT/LLM/TTS providers and WebRTC media servers (e.g., Daily transports). Local desktop mic/speaker I/O does not need WebRTC SFU framing or Python adapter glue.
+* **Reimplementation simplicity:** Inside Rust, Pipecat's core state machine—bounded audio/text data queues plus prioritized cancellation frames—maps directly onto `tokio::sync::mpsc`, `tokio::select!`, and `CancellationToken` in a few hundred lines of statically typed code.
+* **Missing IDE security semantics:** Pipecat treats barge-in and spoken turns as pure media events; it has no concept of `Cedar` authorization, voice control classes, or destructive-action confirmation gates for coding agents.
+* **Unverified benchmarks:** Exact memory footprint and offline local-pipeline latency numbers for Pipecat remain unverified.
+* **Licensing & supply-chain posture:** **BSD-2-Clause** (permissive; compatible conceptually, yet excluded as a runtime dependency).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides notable capabilities in its category: Out-of-band system control frames canceling TTS playback and stale LLM tasks on barge-in.
+* Clean, proven **out-of-band system control frame** pattern that separates urgent barge-in cancellations from queued media and token streams.
+* Composable pipeline abstraction allowing independent swapping of VAD, STT, LLM, and TTS stages.
+* Broad ecosystem of reference patterns for conversational turn-taking and interruption recovery.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Implement out-of-band barge-in cancellation frames natively in Rust `tokio` channels without Python (gated by voice control classes).
-* **Unified kernel & surface:** Sharbh delivers these workflows inside the single `<50 MB` idle `ade-daemon`, crash-isolated `ade-pty-shim`, and disposable worker topology without stacking separate Electron/Node/Python runtimes.
-* **Security & verification by default:** Enforces Z3-analyzable `Cedar` policies, OS-level sandboxing (`Landlock`/microVM), host credential-injecting egress proxies, and `VerificationEnvelope` gates.
+* **First-party pure-Rust replacement:** Sharbh implements a clean-room typed frame pipeline and out-of-band barge-in cancellation natively inside `ade-voice-worker` using `tokio` biased `select!`, priority control channels, and `CancellationToken`—with zero Python runtime or WebRTC SFU requirement for local audio.
+* **Sub-millisecond control propagation:** System interruption frames triggered by Silero VAD (`RTF < 0.01`) cancel active `Kokoro-82M` synthesis tasks, flush OS audio ring buffers, and drop stale `ade-llm-worker` token streams over local typed channels rather than Python coroutine graphs.
+* **Voice-control policy gates:** Unlike generic conversational pipelines, Sharbh tags frames with voice control classes (`Dictation`, `Navigation`, `SafeCommand`, `DestructiveAction`) enforced by `Cedar` policies and explicit visual/key confirmation before interrupting or mutating running builds and worktrees.
+* **Unified daemon integration:** Operates as one disposable worker under `ade-daemon`'s supervision and Resource Lease Broker instead of a separate Python service.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Licensing, runtime footprint, or architectural boundaries documented above (**BSD-2-Clause**; Python async pipeline).
-* Sharbh performs clean-room design from public specs and observable behavior — zero incompatible source code, prompts, or verbatim schemas are copied.
+* Shipping a Python interpreter, virtualenv, or cloud-oriented WebRTC transport layer just to run local desktop voice pipelines.
+* FIFO queue head-of-line blocking where stale TTS buffers finish playing after a user starts speaking.
+* Allowing unauthenticated or unclassified spoken interruptions to trigger mutating tool calls or cancel critical Refinery merge tasks without policy checks.
 
 ---
 

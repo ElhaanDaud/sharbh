@@ -6,7 +6,7 @@
   * **`oh-my-openagent` / `OmO` (incl. `Kibitzer`/memory-core):** Source-available **Sustainable Use License 1.0 (`SUL-1.0`)** — permits internal business/personal/non-commercial use, **bars commercial redistribution**. **Clean-room boundary: zero code, prompt, or persona-text copying into MIT/Apache-2.0 Sharbh.**
   * **`senpi` (runtime fork of `pi-mono`):** Open-source, **MIT** (tracked separately as `Interop`).
 * **Language / Stack:** TypeScript / Bun (`omo-ai` / `oh-my-openagent` npm packages); standalone `omo` CLI on `senpi`, plus legacy/companion plugin editions for OpenCode and Codex
-* **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation of every high-leverage orchestration mechanism inside `ade-agent-worker`, `ade-kernel`, and Apache-2.0 `EGM`; zero `SUL-1.0` code bundled)
+* **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation of the core orchestration mechanisms inside `ade-agent-worker`, `ade-kernel`, and Apache-2.0 `EGM`; zero `SUL-1.0` code bundled)
 
 ---
 
@@ -38,7 +38,7 @@
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OmO Effective Today
-* Proven ergonomics for turning one prompt into a coordinated multi-model engineering team: `ultrawork`/`mass ulw` DAG fan-out, provider rate-limit fallback chains, `/hyperplan` adversarial critique, `Kibitzer` read-only mistake-prevention sidecar, and `Herdr` live DAG visualization.
+* Workflow patterns for single-prompt multi-model coordination: `ultrawork`/`mass ulw` DAG fan-out, provider rate-limit fallback chains, `/hyperplan` adversarial critique, `Kibitzer` read-only mistake-prevention sidecar, and `Herdr` live DAG visualization.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 * **Deterministic Rust Task DAG IR (`ade-kernel`):** Supersedes `mass ulw` and `Herdr DAG` with a single SQLite-WAL-backed Task DAG IR enforcing single-active-lease claiming (`UNIQUE WHERE released_at IS NULL`), `ChangeId`-keyed checkpoints, and live GPU/TUI DAG telemetry fed by `OSC 7501` and `AdeSpanEvent` streams.
@@ -49,7 +49,7 @@
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * `SUL-1.0` non-OSI commercial redistribution restrictions.
-* Bun/TS runtime overhead and un-sandboxed multi-agent execution.
+* Bun/TS runtime overhead and unsandboxed multi-agent execution.
 * Unbounded parallel token spend lacking persistent SQLite circuit breakers.
 * Prompt-only delegation without OS mount-namespace holdout isolation or formal verification lanes.
 

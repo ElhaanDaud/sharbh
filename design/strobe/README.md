@@ -2,7 +2,7 @@
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** CLI + MCP
+* **Language / Stack:** **Rust** CLI + MCP server (measuring web pages, Electron apps, native binaries, Node/Bun runtimes)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Strobe** (`anomalyco/strobe`)
 
@@ -10,30 +10,39 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Performance referee comparing old vs new implementations across web/Electron/native processes with statistical confidence intervals.
+Strobe is an agent-native performance benchmarking and profiling referee from Anomaly (`anomalyco`) built in Rust, enforcing statistical rigor on agent performance claims.
+
+* **Comparative A/B Performance Referee:** Runs controlled side-by-side benchmarks comparing baseline ("old") versus candidate ("new") implementations across web pages, Electron apps, native processes, and JavaScript runtimes (Node/Bun).
+* **Confidence-Interval Verdicts:** Computes statistical confidence intervals and explicitly refuses to endorse noisy, under-sampled, or indefensible data — countering the common LLM failure mode of declaring a "speedup" from one noisy timing run.
+* **`anomalyco` MCP-First Design Pattern:** Exposes measurement runs, structured verdicts, variance breakdowns, and refusal reasons over both CLI and MCP so agents receive machine-readable evidence instead of hand-interpreting raw log text.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: CLI + MCP.
-* Licensing & supply-chain posture: Open-source, **MIT**.
-* Verdict rationale: Optional external CLI/MCP benchmark verifier inside `ade-sf-worker`.
+* **Measurement Overhead & Hardware Contention:** Controlled benchmarking requires quiet CPU/memory/GPU headroom; running Strobe alongside parallel agent builds (`cargo build`, `nextest`, or local LLM inference) contaminates confidence intervals and triggers defensible refusals.
+* **Out-of-Process Verifier Role:** Benchmarking orchestration varies wildly across targets (web, Electron, native, Node/Bun) and belongs in an ephemeral verification worker rather than `ade-daemon`.
+* **No Substitute for Correctness Gates:** Strobe validates latency/throughput deltas, not functional correctness, types, or security invariants.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: Performance referee comparing old vs new implementations across web/Electron/native processes with statistical confidence intervals.
+* Pure-Rust, `MIT`-licensed comparative benchmarking referee spanning native, web, Electron, and Node/Bun processes.
+* Refuses statistically indefensible claims using confidence intervals rather than letting agents cherry-pick a single lucky benchmark run.
+* Follows the `anomalyco` dual CLI + MCP pattern, emitting structured pass/fail/refuse evidence directly consumable by agent verification loops.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Optional external CLI/MCP benchmark verifier inside `ade-sf-worker`.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process `Interop` verifier inside `ade-sf-worker`:** Sharbh runs Strobe out-of-process as a specialized CLI/MCP benchmark verifier inside `ade-sf-worker` (and optionally Refinery pre-merge performance lanes), feeding its structured confidence-interval verdicts straight into `VerificationEnvelope`.
+* **Contention-free scheduling via Resource Lease Broker:** Unlike standalone benchmarking, Sharbh's Resource Lease Broker can pause competing heavy compilation or local GPU inference lanes while Strobe executes, producing cleaner, lower-variance confidence intervals.
+* **Paired with correctness & security gates:** Strobe performance verdicts stand alongside `cargo-nextest`, `cargo test --doc`, `Cedar` policy checks, and formal/static verifiers — preventing fast-but-broken regressions from merging.
+* **Zero idle cost:** Workspaces without performance gates incur zero dependency or daemon overhead inside Sharbh's core.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Open-source, **MIT**; CLI + MCP) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Uncontrolled "single-run timing" claims accepted without confidence intervals or variance checks.
+* Running benchmarks concurrently against unscheduled parallel build/LLM workloads that invalidate results.
+* Embedding multi-target browser/Electron profiling harnesses directly inside the `<50 MB` idle `ade-daemon`.
 
 ---
 

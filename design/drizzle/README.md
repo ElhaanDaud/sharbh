@@ -1,8 +1,8 @@
 # Drizzle
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
-* **Access & License:** Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)*
-* **Language / Stack:** TS / Node.js
+* **Access & License:** `drizzle-orm` **Apache-2.0**; `drizzle-kit` listed as **MIT** on npm *(historical GitHub issues noted source-availability discrepancies; full in-repo source openness remains unverified as of Dec 2026)*; **Drizzle Studio / Drizzle Gateway** **closed-source proprietary** *(local dev only; commercial license required for embedded/remote/B2B hosting)*
+* **Language / Stack:** TypeScript / JavaScript (`drizzle-team/drizzle-orm`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Drizzle**
 
@@ -10,30 +10,33 @@
 
 ## Core Concepts & Technical Mechanisms
 
-`drizzle-kit` TS-to-SQL deterministic migrations.
+Drizzle defines relational schemas in TypeScript code and generates deterministic SQL migrations without shipping a separate query engine binary.
+
+* **Code-first migration CLI:** `drizzle-kit` computes deterministic SQL diffs, pushes schemas, and introspects live databases into TypeScript schema definitions.
+* **Open-core GUI split:** Visual browsing and gateway tools (Drizzle Studio / Drizzle Gateway) are proprietary closed-source binaries restricted from embedding or redistribution.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* Stack & runtime profile: TS / Node.js.
-* Licensing & supply-chain posture: Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)*.
-* Verdict rationale: CLI interop only; closed Drizzle Studio disqualified.
+* **Closed Studio GUI:** Drizzle Studio cannot be embedded inside an `MIT OR Apache-2.0` ADE.
+* **Unverified `drizzle-kit` source completeness:** Historical community reports flag gaps between npm `MIT` metadata and full open-source code availability in-repo.
+* **No official MCP server or local DB branching:** Lacks a verified first-party MCP server and native copy-on-write database branching.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Addresses an external ecosystem, runtime, or specialized target outside Sharbh's core: `drizzle-kit` TS-to-SQL deterministic migrations.
+* Zero-engine-binary TypeScript schema definitions and plain SQL migration output integrate cleanly with Node.js/Bun repositories.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** CLI interop only; closed Drizzle Studio disqualified.
-* **Never Sharbh's primary runtime:** Invoked across explicit `MCP`, `ACP`, CLI, HTTP, or `ade-cluster-bridge` boundaries behind `Cedar` authorization, `AgentPolicyGate`, and the host egress proxy.
+* **Optional out-of-process CLI `Interop` only:** For TypeScript repos using Drizzle, Sharbh invokes pinned `drizzle-kit` out-of-process behind explicit CLI boundaries and `AgentPolicyGate`, treating closed-source Drizzle Studio/Gateway as excluded/disqualified.
+* **Native local inspection UI:** Sharbh covers local schema browsing, analytical queries, and read-only SQL `EXPLAIN` inspection natively inside Rust (`ade-index-worker` + `duckdb` + AST-guarded read-only SQL), eliminating any need to embed proprietary Drizzle Studio.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* External runtime, license, or SaaS dependencies (Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)*; TS / Node.js) remain strictly outside Sharbh's `MIT OR Apache-2.0` core.
-* Sharbh keeps solo local workflows operational offline whenever the external target is absent.
+* Never embeds or redistributes closed-source Drizzle Studio or Drizzle Gateway assets.
+* Never bundles Node.js or unpinned `npx drizzle-kit` invocations inside core ADE workflows.
 
 ---
 
