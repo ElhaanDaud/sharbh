@@ -729,6 +729,7 @@ Allow only these SPDX identifiers in `Cargo.lock`:
 * `Unlicense`
 * `CC0-1.0`
 * `Apache-2.0 WITH LLVM-exception`
+* `Unicode-3.0` (crate-scoped `[[licenses.exceptions]]` for transitive data-table crates only, with `NOTICE` attribution; never global `allow`, never first-party code)
 
 Explicitly ban: `GPL-*`, `LGPL-*`, `AGPL-*`, `MPL-*`, `EPL-*`, `BSD-4-Clause`, `SUL-1.0`, `FSL-*`, `BSL-*`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`, `BlueOak-1.0.0`, and `openssl-sys`. Forbid `bolero-kani` in workspace feature checks. Forbid `z3-sys/gh-release` in offline build profiles.
 
@@ -877,4 +878,4 @@ Every invariant below is mandatory and fail-closed.
 * `srx-lint` passes paired planted-positive and clean-twin fixtures for every ASD-STE100 rule with zero bundled ASD dictionary files.
 * All three supply-chain gates (`cargo-deny`, `cargo-about` + non-Cargo SBOM, external binary/weight manifest) pass on `main`.
 * `verify_receipts` hash chain passes integrity checks after fault-injection runs.
-* `V-TEST-01` through `V-TEST-30` pass with zero unattributed failures.
+* `V-TEST-01` through `V-TEST-38` pass with zero unattributed failures.

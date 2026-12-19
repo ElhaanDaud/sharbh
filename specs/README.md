@@ -96,7 +96,7 @@ Note: `srxd` links only the `srx-sandbox` supervisor facade (`srx-proxy` and `sr
 
 * **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, latest stable `1.100.x`, rolling MSRV `1.92.0+`.
 * **Safety and TLS:** Pure-Rust core crates set `#![forbid(unsafe_code)]`. Narrow `#![deny(unsafe_code)]` FFI leaves apply to `srx-proto-sys` (Windows gaps), `srx-sandbox-sys`, `srx-sys`, and `srx-onnx`. They also cover `srx-mobile` (`#[unsafe(no_mangle)]` `extern "C"` shims), `srx-ui` OS bridges, and optional `srx-pty` `ghostty-vt`. Use `rustls` only and forbid `openssl-sys` via `cargo tree`.
-* **License allowlist:** Permit only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception` (plus `CC-BY-4.0` for docs and external weights with attribution). `MPL-2.0` (`UniFFI`, `cbindgen`) is forbidden.
+* **License allowlist:** Permit only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for docs and external weights with attribution. Allow `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution. `MPL-2.0` (`UniFFI`, `cbindgen`) is forbidden.
 * **Compile-time walls:** CI runs `cargo tree --no-default-features` and `--all-features` on `srx-proto`, `srxd`, `srx-kernel`, `srx-store`, and `srx-vcs`. Zero `kube`, `k8s-openapi`, `async-nats`, `spiffe`, `openssl-sys`, LLM, or UI crates may enter those trees.
 * **Sensible defaults:** Every binary starts safely with zero `.srx/` files, zero Docker, and zero cloud accounts. Project configs at committed `HEAD` never weaken user security.
 

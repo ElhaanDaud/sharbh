@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Master Architecture](./architecture.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](./ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -22,6 +22,7 @@
 | Internet ADE Wishlist Swarm | 8 vertical research scouts + matrix/spec fold-in | Complete | Gathered `84` sourced demands and `12` anti-features in [wishlist.md](../features/wishlist.md); folded `W-01`–`W-14` and `U-01`–`U-12`. |
 | Master Architecture `/egm-review` | 8 Wave-1 + 2 Wave-2 cold auditors + cross-spec reconciliation | Complete | Approved [architecture.md](./architecture.md); zero remaining Blockers/Majors across DAG, `srx-onnx`, `CheckpointPhase`, Edition 2024 `unsafe` wall, risks, and wishlist tags. |
 | AppSec & CNAPP `/egm-brainstorm` | 7 Goldfish lenses + 16 new dossiers + `CodeRabbit` refresh | Complete | Cataloged `SonarQube`, `Wiz`, and 14 peers (`363` total); folded shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, and `SARIF` rules. |
+| Release Roadmap `/egm-brainstorm` | 7 Goldfish lenses + `design/roadmap.md` + `Q5` closure | Complete | Partitioned all `39` crates (`15 + 11 + 8 + 5`); closed `Q1` and `Q5` (`Unicode-3.0` transitive data-table crates only); synced `WriteFile`, `V-TEST-38`, and `V-IDX-06`. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -293,4 +294,4 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
    * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
-4. **Release slicing (future phase):** Slice an incremental v1 milestone after `/egm-draft` passes cold review.
+4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`15 + 11 + 8 + 5 = 39` crates, `0A`/`0B`/`0C` checkpoints). `VERSION` remains `0.0.1` until development starts.

@@ -1003,6 +1003,7 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 | `V-IDX-03` | `srx-index` | Stress test | Spawn LSPs above `lsp_max_rss_mb` | LRU idle server stops until total RSS falls below ceiling |
 | `V-IDX-04` | `srx-index` | Integration | Generate `Auto-Wiki` and `Codemap` | Writes to `refs/sharbh/docs/*` only; working tree stays clean |
 | `V-IDX-05` | `srx-index` | Security integration (`W-14`) | Opt-in import of 4 tool histories containing fake API token | Read-only source open; token scrubbed pre-index; rows tagged `TrustRank::ToolOutput` (`2`) |
+| `V-IDX-06` | `srx-index` | Integration (`CodeGraph`) | Query `build_codemap` on partial/stale index and oversized subgraph | Returns `indexed_tree_oid`, `completeness` (`Complete`, `Partial`, `Stale`), and `unindexed_scopes` within `<=1,500` tokens with `CAS` overflow |
 | `V-DRM-01` | `srx-dream` | Resource contention test | Trigger `Interactive` pressure mid-cycle | Pauses within `250 ms` without dropped UI frames |
 | `V-DRM-02` | `srx-dream` | Security negative test | Repo diff contains prompt-injection comment | Extracted `.srx/taste.md` rule tagged `RepoUnverified`; blocks escalation |
 | `V-DBG-01` | `srx-debug` | Crash recovery test | Kill `srx-debug` while 3 probes stay active | Restart reaper removes all 3 probes; promotion unblocks after clean check |

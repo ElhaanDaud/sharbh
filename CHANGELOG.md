@@ -21,6 +21,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 * Published and approved master architecture document in `design/architecture.md` after 2-wave `/egm-review` (8 Wave-1 + 2 Wave-2 Goldfish audits) and cross-spec reconciliation. `VERSION` remains `0.0.1`.
 * Added `16` Track 6 AppSec, code-quality, and CNAPP dossiers (`sonarqube`, `wiz`, and `14` peers). Refreshed `coderabbit` (`363` total: `114 Supersede`, `59 Foundation`, `145 Interop`, `45 Disqualified`).
 * Folded 7-lens `/egm-brainstorm` AppSec contracts into `features/{matrix,security,verification}.md`, `specs/{verify,sandbox,agent}.md`, and `design/architecture.md` (`V-TEST-31..38`, `V-IDX-06`, shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, package/build confinement).
+* Added `design/roadmap.md` (`v0.1.0`–`v1.0.0`, `15 + 11 + 8 + 5 = 39` crates) and closed `Q5` (`Unicode-3.0` transitive data-table crates only, with `NOTICE` attribution). Fixed `WriteFile` Invariant 3c, `V-TEST-38`, and `V-IDX-06`. `VERSION` remains `0.0.1`.
 
 ### Changed
 

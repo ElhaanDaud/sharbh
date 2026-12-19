@@ -582,9 +582,11 @@ namespace Srx {
         context: {
             axes: Axes,
             taintedByUntrustedRead: Bool,
+            protectedPath: Bool,
             sourceTrustRank: Long,
             actionRisk: Long,
             humanApproved: Bool,
+            declassified: Bool,
         }
     };
 
@@ -731,7 +733,7 @@ forbid (
     !context.declassified
 };
 
-// Invariant 3b (AppSec / W-11): Block tainted ExecCommand, InstallPlugin, and protected WriteFile in all egress tiers.
+// Invariant 3b (AppSec / W-11): Block tainted ExecCommand and InstallPlugin in all egress tiers.
 // Package install hooks, build.rs, and proc-macros run in OUT_DIR-only, zero-net, zero-secret sandboxes (--ignore-scripts / wheel-only).
 // Emit a 3-line PackageBlockReport footer on block; allow pinned build downloads solely via DeclassificationReceipt.
 forbid (
@@ -743,6 +745,18 @@ forbid (
     resource
 ) when {
     context.taintedByUntrustedRead &&
+    !context.humanApproved &&
+    !context.declassified
+};
+
+// Invariant 3c (AppSec / W-11): Block tainted WriteFile to protected paths (.srx/, Cargo.toml, deny.toml, .github/workflows/) in all egress tiers.
+forbid (
+    principal,
+    action == Srx::Action::"WriteFile",
+    resource
+) when {
+    context.taintedByUntrustedRead &&
+    context.protectedPath &&
     !context.humanApproved &&
     !context.declassified
 };

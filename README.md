@@ -190,6 +190,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **363** catalog
 | :--- | :--- |
 | [specs/README.md](./specs/README.md) | Nine reconciled normative Rust crate specifications (`/egm-draft`), workspace DAG, glossary, and 7-Goldfish audit ledger. |
 | [design/architecture.md](./design/architecture.md) | Finalized `/egm-draft` master design document with CUJs, alternatives, NFRs, and file-by-file plan. |
+| [design/roadmap.md](./design/roadmap.md) | Approved `v0.1.0`–`v1.0.0` release roadmap (`15 + 11 + 8 + 5 = 39` crates), exit gates, and freeze checklist. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs plus [wishlist.md](./features/wishlist.md) (internet ADE demands and gap analysis). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 363 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
@@ -217,7 +218,7 @@ Representative verified arXiv foundations (full list in [research/README.md](./r
 * **Standardized iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) defines Sharabheshwara brand art, [icon.jpg](./design/assets/icon.jpg), [mark.svg](./design/assets/mark.svg), [mono.svg](./design/assets/mono.svg), `Lucide` (`ISC`) UI icons, TUI fallbacks, and `AccessKit` labels.
 * **Mermaid diagrams only:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
 * **Clickable arXiv links:** Format every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/...`. Do not write plain IDs. Do not commit third-party PDFs.
-* **Cargo license allowlist:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception` (plus `CC-BY-4.0` for docs and external weights with attribution).
+* **Cargo license allowlist:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for docs and external weights with attribution. Allow `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution.
 * **Clean-room rule:** Zero code, prompts, templates, or verbatim schemas copied from restricted or all-rights-reserved repos.
 
 ---

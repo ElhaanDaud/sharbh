@@ -78,11 +78,11 @@ Sharbh replaces these separate stacks with clean-room pure-Rust binaries under a
 
 Each open question lists its structural disposition and blocked plan item. `VERSION` remains `0.0.1` until development starts.
 
-* **Q1 — Release slice (`v0.1.0`) [blocks `design/roadmap.md`]:** Define four build rings (Ring 0–3) in Detailed Implementation Plan. Post-review slicing maps `v0.1.0` to Ring 0.
+* **Q1 — Release slice (`v0.1.0`) [Resolved]:** See [roadmap.md](./roadmap.md). `v0.1.0` maps to a `15`-crate self-hosting TUI MVP (`0A`/`0B`/`0C`) across `v0.1.0 -> v1.0.0`.
 * **Q2 — `gpui` pin vs fork trigger [`ADR-0001`, blocks `Cargo.lock`]:** `ADR-0001` is Accepted with a `rune` exit trigger. Pin an exact SHA in `Cargo.lock` at kickoff.
 * **Q3 — `Seatbelt` vs `apple/containerization` [blocks macOS default]:** Dispatch by workload: Linux/untrusted jobs use `Tier1MicroVm` (`Strict`). Native Xcode/Metal uses `Tier2OsSandbox` (`BestEffort`).
 * **Q4 — `libghostty-vt` prebuilt archives [`ADR-0005`, blocks `ci.yml`]:** Unify optional C-ABI archives (`libghostty-vt`, `libonnxruntime`, `sherpa-onnx`, `libz3`) under one SHA-256 and `sigstore` manifest.
-* **Q5 — `Unicode-3.0` SPDX allowlist [blocks `deny.toml`]:** `cedar-policy` and `idna` pull `Unicode-3.0` transitively. Operator approval is required before adding `Unicode-3.0` to [AGENTS.md](../AGENTS.md) and `deny.toml`.
+* **Q5 — `Unicode-3.0` SPDX allowlist [Resolved]:** [AGENTS.md](../AGENTS.md) permits `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution via `[[licenses.exceptions]]`.
 * **Q6 — C-ABI binding drift [blocks `srx-mobile`]:** Limit `srx-mobile` to coarse length-prefixed `srx-proto` `postcard` frames plus `srx_abi_version() -> u32`. Verify headers with a `MIT` `build.rs` test.
 * **Q7 — `16 GB` local LLM weights [blocks `srx-llm` manifest]:** Use mutually exclusive `ResourceLeaseBroker` slots (`embed_small <= 150 MB`, `predict_tiny <= 1.5 GB`, `compact_small <= 4 GB`, `voice_stt <= 2 GB`).
 
@@ -362,7 +362,7 @@ This plan lists every crate, binary, config, and test file for Sharbh under `MIT
 
 ### Incremental Topological Build Order (Concentric Rings)
 
-Add workspace `members` incrementally per ring so `cargo check` and `cargo test` stay green after every ring. `design/roadmap.md` and SemVer slicing (`VERSION = 0.0.1`) remain deferred until after `/egm-review`.
+Add workspace `members` incrementally per milestone in [roadmap.md](./roadmap.md) so `cargo check` and `cargo test` stay green. `VERSION` remains `0.0.1` until development starts.
 
 1. **Ring 0 (Foundation):** `srx-proto`, `srx-proto-sys`, `srx-wit`, `srx-policy`, `srx-sys`, `srx-kernel`, `srx-store`, `srx-sandbox-sys`, `srx-sandbox`, `srx-vcs`, `srxd`, `srx-pty`, `srx-oracle`, `srx`. Checkpoint: `cargo test -p srx-proto -p srx-policy -p srx-kernel -p srx-store -p srxd -p srx-pty -p srx-oracle -p srx`.
 2. **Ring 1 (Single-Player ADE):** `srx-lint`, `srx-onnx`, `srx-wasm`, `srx-mcp`, `srx-llm`, `srx-index`, `srx-agent`, `srx-verify`, `srx-icons`, `srx-editor`, `srx-tui`, `srx-ui`. Checkpoint: `cargo test --workspace` + `srx doctor`.
@@ -377,7 +377,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 * `Cargo.toml` (Create) — Resolver `3`, incremental Ring 0–3 `members`, metadata (`0.0.1`, `MIT`, Edition `2024`), strict lints, pinned allowlisted deps.
 * `Cargo.lock` (Create, generated) — Offline lockfile including `gpui` pin (`Q2`).
-* `deny.toml` (Create) — SPDX allowlist (`Q5` `Unicode-3.0` pending operator approval in `AGENTS.md`), bans `openssl-sys`/`uniffi`/`cbindgen`/`bolero-kani`/`z3-sys/gh-release`.
+* `deny.toml` (Create) — SPDX allowlist (`Unicode-3.0` scoped exception per `Q5`, `ring` clarify), bans `openssl-sys`/`webpki-roots <0.26`/`uniffi`/`cbindgen`/`bolero-kani`/`z3-sys/gh-release`.
 * `rustfmt.toml` (Create) — Edition `2024`, `max_width = 100`, Unix newlines.
 * `about.toml`, `about.hbs`, `NOTICE` (Create/Modify) — `cargo-about` attribution and CycloneDX `1.6` SBOM inputs.
 * `DEFERRED.md` (Create) — Shrink-only honesty register per [verify.md](../specs/verify.md).
@@ -385,7 +385,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `.github/workflows/ci.yml` (Create) — Runs `fmt`, `clippy -D warnings`, `test`, `cargo-deny`, `cargo tree` boundary checks, SBOM, `sherpa-onnx` symbol scan, and `scripts/package.sh --dry-run`.
 * `tests/fixtures/<rule_id>/{positive,clean,meta.toml}` (Create) — `two-halves` liveness and `srx-lint` fixtures.
 * `fuzz/Cargo.toml` and `fuzz/fuzz_targets/{frame_codec,osc_parser,policy_eval,cas_ref}.rs` (Create) — `cargo-fuzz` targets.
-* `design/roadmap.md` (Deferred, post-`/egm-review`) — Release slicing waits until `/egm-review` concludes.
+* `design/roadmap.md` (Existing) — Approved `v0.1.0` to `v1.0.0` release roadmap (`15 + 11 + 8 + 5 = 39` crates).
 * `CHANGELOG.md` (Modify) — Record `/egm-review` reconciliation (`VERSION` stays `0.0.1`).
 
 #### 2. Protocol and WIT Contracts ([specs/proto.md](../specs/proto.md))
@@ -429,7 +429,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `crates/srx-index/Cargo.toml` and `src/{main,lib,db,fts,scip,lsp,wiki,transcripts}.rs` — Owns `srx-index.db` (`fastembed-rs v4.x`, `BAAI/bge-small-en-v1.5`, `sqlite-vec 0.1.10-alpha`, `Auto-Wiki`, `transcript_imports`).
 * `crates/srx-dream/Cargo.toml` and `src/{main,lib}.rs` — Lazy `Batch` worker for `.srx/taste.md`.
 * `crates/srx-debug/Cargo.toml` and `src/{main,lib,dap,profiler,devtools}.rs` — `DAP`, `ESBT` replay, `ProfilerCapture` (`W-12`), filtered `DevToolsCapture` (`W-08`).
-* `crates/{srx-llm,srx-agent,srx-index,srx-dream,srx-debug}/tests/*.rs` — Covers `V-AGT-01..12`, `V-LLM-01..08`, `V-IDX-01..05`, `V-DRM-01..02`, `V-DBG-01..03`.
+* `crates/{srx-llm,srx-agent,srx-index,srx-dream,srx-debug}/tests/*.rs` — Covers `V-AGT-01..12`, `V-LLM-01..08`, `V-IDX-01..06`, `V-DRM-01..02`, `V-DBG-01..03`.
 
 #### 7. Routed Compute, Cluster Burst, Telemetry, and MCP ([specs/compute.md](../specs/compute.md))
 
@@ -447,7 +447,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `crates/srx-voice/Cargo.toml` and `src/{main,lib,vad,stt,tts,g2p,vocab,confirm}.rs` — `Silero VAD`, `Parakeet INT8`, `Kokoro-82M` + permissive G2P (zero `espeak-ng`, `RTLD_LOCAL` if `sherpa-onnx`), `VoiceVocab`.
 * `crates/srx-verify/Cargo.toml` and `src/{main,lib,lanes,scope,ast_guard,mutation,migration,cache,proofs,bench,liveness,sbom}.rs` — `VerifyLane 0/1/2`, optional `z3` (`gh-release` forbidden), `srx-verify.db` cache, `two-halves`, `sigstore`.
 * `crates/srx-lint/Cargo.toml` and `src/{main,lib,ste}.rs` — Pure leaf on `harper-core` with runtime dictionary flag.
-* `crates/{srx-vcs,srx-collab,srx-voice,srx-verify,srx-lint}/tests/*.rs` — Covers `VCS-*`, `VOI-*`, and `V-TEST-01..30`.
+* `crates/{srx-vcs,srx-collab,srx-voice,srx-verify,srx-lint}/tests/*.rs` — Covers `VCS-*`, `VOI-*`, and `V-TEST-01..38`.
 
 #### 9. Six Client Surfaces, Editor, Design Host, and Icons ([specs/surfaces.md](../specs/surfaces.md))
 
@@ -465,7 +465,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 * **Compile and targets:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p srx-proto --no-default-features`, and `cargo check --target wasm32-unknown-unknown -p srx-web -p srx-editor`.
 * **Unit, property, DST, and Miri:** Run `cargo nextest run --workspace` and `PROPTEST_CASES=100000` on `srx-proto` (`10000` on `srx-editor`/`surfaces`). Run `turmoil`/`tear` seed replay and `cargo +nightly miri test` on pure logic and mocked FFI tests.
-* **Security, fuzz, and spec matrices:** Run `cargo fuzz run` (`10M` runs) on `frame_codec`, `osc_parser`, `policy_eval`, and `cas_ref`. Run SSRF/sandbox/WASM bypass tests and secret scans. Verify matrices in [verify.md](../specs/verify.md) (`V-TEST-01..30`), [pty.md](../specs/pty.md) (`PTY-*`, `ORC-*`), [agent.md](../specs/agent.md) (`V-AGT-*`, `V-LLM-*`, `V-IDX-*`), [compute.md](../specs/compute.md) (`TC-*`), and [surfaces.md](../specs/surfaces.md) (`VER-SURF-*`).
+* **Security, fuzz, and spec matrices:** Run `cargo fuzz run` (`10M` runs) on `frame_codec`, `osc_parser`, `policy_eval`, and `cas_ref`. Run SSRF/sandbox/WASM bypass tests and secret scans. Verify matrices in [verify.md](../specs/verify.md) (`V-TEST-01..38`), [pty.md](../specs/pty.md) (`PTY-*`, `ORC-*`), [agent.md](../specs/agent.md) (`V-AGT-*`, `V-LLM-*`, `V-IDX-*`), [compute.md](../specs/compute.md) (`TC-*`), and [surfaces.md](../specs/surfaces.md) (`VER-SURF-*`).
 * **License, SBOM, and walls:** `cargo deny check licenses bans sources`, `cargo about generate`, `cargo tree -p srxd --no-default-features` / `--all-features`, `sherpa-onnx` symbol scan, and `scripts/package.sh --dry-run`.
 * **Benchmarks and docs:** Run `ADEMark` (`zqkra/ademark`), `ADE-bench` (`dbt-labs/ade-bench`), `adebench` (`adecubed/adebench`), `srx-lint`, and `390`/`768`/`1440 px` + TV focus checks.
 * **Branch coverage:** `cargo llvm-cov --branch` targeting `>= 85%` on `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, and `srx-oracle`.
@@ -481,8 +481,9 @@ Two waves of fresh-context EGM Goldfish audits reviewed this document against al
 | Wave 1 | `egm-zoom-out`, `egm-inventive-catalyst`, `egm-comprehension`, `egm-design`, `egm-structural`, `egm-implementation-readiness`, `egm-codebase-details`, `egm-style` | Full document (Stages 5, 6, 7, 9) | Reconciled all Blockers/Majors: added `srx-onnx`, `Risks, Limits, and Mitigations`, `Terminology`, wishlist table, `Ring 0–3`, binary entrypoints, `EgressEnforcement`, `PreviewProxy`, `CheckpointPhase`, role-scaled caches, `Pantograph`, and ASD-STE100 rewrites. |
 | Wave 2 | `egm-zoom-out`, `egm-implementation-readiness` | Full doc + `DetailedRange` (Stage 8 + convergence) | Zero Blockers. Closed all 8 remaining Majors: split `srx-wasm` DAG + `required-features`, synced `InsufficientAirgap`, role-scaled `cache_size`, `index_meta`, `verify_receipts`, `debug_probes.probe_id`, `#![forbid(unsafe_code)]`, and `srx-design` IPC edge. |
 
-* **Retained trade-offs:** RFC 8785 `JCS` stays in `srx-audit.db` for external non-Rust auditability. `VERSION` remains `0.0.1`, `design/roadmap.md` stays deferred, and `Q5` (`Unicode-3.0`) awaits operator approval in `AGENTS.md` at development kickoff.
+* **Retained trade-offs:** RFC 8785 `JCS` stays in `srx-audit.db` for external non-Rust auditability. `VERSION` remains `0.0.1` until Rust kickoff begins.
 * **AppSec `/egm-brainstorm` (7 Goldfish lenses):** Added `16` Track 6 dossiers (`SonarQube`, `Wiz`, `14` peers) plus refreshed `CodeRabbit` (`363` total). Folded shared secret matcher, 3-state `OSV`/`RustSec` reachability (`srx-advisory.db`), `CodeGraph`, capability-starved package/build confinement, tainted webhook `Cedar` guards, and `SARIF 2.1.0` rules (`V-TEST-31..38`, `V-IDX-06`).
+* **Roadmap `/egm-brainstorm` (7 Goldfish lenses):** Published [roadmap.md](./roadmap.md) (`15 + 11 + 8 + 5 = 39` crates). Closed `Q1` and `Q5` (scoped transitive `Unicode-3.0` with `NOTICE` attribution). Fixed `WriteFile` Invariant 3c, `V-TEST-38`, and `V-IDX-06`.
 
 --------------------------------------------------------------------------------
 
