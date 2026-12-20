@@ -11,16 +11,20 @@ mod dag;
 mod jcs;
 mod lease;
 mod plan;
+mod report;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 // Canonical shared contracts re-exported from srx-proto and srx-policy.
-pub use srx_policy::{PolicyEngine, PolicyVerdict};
+pub use srx_policy::{
+    LinearSecretMatcher, PolicyEngine, PolicyVerdict, ReportPolicyError, SecretMatcher,
+};
 pub use srx_proto::{
     ApprovalReceipt, AutonomyMode, ByteOffset, ChangeId, CharOffset, ConfigLayer, ContentDigest,
-    EgressTier, IdempotencyKey, IncidentAlert, Oid, RepoHashAlgo, SandboxTier, SessionId,
-    SessionTierOverride, Sha256Digest, Sha384Digest, TrustRank, Utf16UnitOffset,
+    EgressTier, IdempotencyKey, IncidentAlert, Oid, RepoHashAlgo, ReportDraft, ReportKind,
+    ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
+    SessionTierOverride, Sha256Digest, Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -55,3 +59,4 @@ pub use dag::*;
 pub use jcs::{canonicalize_json_str, to_jcs};
 pub use lease::*;
 pub use plan::*;
+pub use report::*;

@@ -184,3 +184,86 @@ fn plan_engine_enforces_caps_cycles_sanitization_and_crlf_patch() {
     assert!(md1.contains("n_t_7k3m9p[\""));
     assert!(!md1.contains("<Sugiyama>"));
 }
+
+#[test]
+fn report_engine_redacts_paths_builds_offline_bundle_and_metadata_only_audit() {
+    use srx_policy::LinearSecretMatcher;
+    use srx_proto::ProtoVersion;
+    use uuid::Uuid;
+
+    let matcher = LinearSecretMatcher::new();
+    let ctx = PathRedactionContext {
+        repo_root: Some("/Users/alice/Knowledge/sharbh".to_owned()),
+        home_dir: Some("/Users/alice".to_owned()),
+    };
+    let draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::Cli,
+        symptom_kind: Some(ReportSymptomKind::WrongResult),
+        title: "[bug]: secret-title-token in /Users/alice/Knowledge/sharbh".to_owned(),
+        rendered_body:
+            "trace in /Users/alice/Knowledge/sharbh/src/main.rs and /Users/alice/.config".to_owned(),
+        crate_scope: Some("srx-kernel".to_owned()),
+        labels: vec!["bug".to_owned()],
+    };
+
+    let (sanitized, validated) = match ReportEngine::validate_and_redact(&draft, &ctx, &matcher) {
+        Ok(v) => v,
+        Err(e) => panic!("validate_and_redact failed: {e}"),
+    };
+    assert_eq!(validated.redaction_count, 3);
+    assert!(sanitized.title.contains("<REPO>"));
+    assert!(sanitized.rendered_body.contains("<REPO>/src/main.rs"));
+    assert!(sanitized.rendered_body.contains("<HOME>/.config"));
+
+    // AirgapLocal blocks online submission, while offline bundle succeeds with matching digest.
+    let sha = validated.body_sha256;
+    assert_eq!(
+        ReportEngine::authorize_online(&draft, &sha, EgressTier::AirgapLocal, &ctx, &matcher).err(),
+        Some(ReportPolicyError::AirgapEgressBlocked)
+    );
+    let stale = Sha256Digest([0x55; 32]);
+    assert!(matches!(
+        ReportEngine::build_offline_bundle(&draft, &stale, &ctx, &matcher),
+        Err(ReportKernelError::Policy(ReportPolicyError::DigestMismatch))
+    ));
+    let bundle = match ReportEngine::build_offline_bundle(&draft, &sha, &ctx, &matcher) {
+        Ok(b) => b,
+        Err(e) => panic!("build_offline_bundle failed: {e}"),
+    };
+    assert!(bundle.filename_stem.starts_with("report-"));
+    assert!(bundle.markdown.contains("<REPO>/src/main.rs"));
+    assert!(bundle.json_jcs.contains("\"redaction_count\":3"));
+    assert_eq!(
+        bundle.receipt.offline_bundle_path.as_deref(),
+        Some(format!("{}.md", bundle.filename_stem).as_str())
+    );
+
+    // Secret canary fails closed.
+    let mut leaky = draft.clone();
+    leaky.rendered_body = "key ghp_1234567890abcdef123456".to_owned();
+    assert!(matches!(
+        ReportEngine::validate_and_redact(&leaky, &ctx, &matcher),
+        Err(ReportPolicyError::SecretDetected { .. })
+    ));
+
+    // INV-GUI-09: Audit outbox entry carries metadata only (zero raw title or body).
+    let entry = match ReportEngine::build_audit_entry(
+        OutboxSeq(1),
+        Uuid::now_v7(),
+        "sarvex",
+        &sanitized,
+        &validated,
+        &bundle.receipt,
+        1_000,
+    ) {
+        Ok(e) => e,
+        Err(e) => panic!("build_audit_entry failed: {e}"),
+    };
+    assert_eq!(entry.category, AuditCategory::PolicyDecision);
+    assert!(entry.payload_jcs.contains("\"event\":\"report_handled\""));
+    assert!(entry.payload_jcs.contains(&sha256_lower_hex(&sha)));
+    assert!(!entry.payload_jcs.contains("secret-title-token"));
+    assert!(!entry.payload_jcs.contains("src/main.rs"));
+}
