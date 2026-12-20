@@ -294,3 +294,24 @@ fn report_engine_redacts_paths_builds_offline_bundle_and_metadata_only_audit() {
     assert!(!entry.payload_jcs.contains("secret-title-token"));
     assert!(!entry.payload_jcs.contains("src/main.rs"));
 }
+
+#[test]
+fn inv_surf_02_repo_layer_rejects_chrome_style_and_motion_relaxation() {
+    use srx_kernel::{ConfigResolver, DefaultConfigResolver};
+    let resolver = DefaultConfigResolver;
+    let denied_payloads = [
+        r#"{"theme":{"theme":"light"}}"#,
+        r#"{"fonts":{"font_profile":"sharbh-go"}}"#,
+        r#"{"icons.theme":"hc-dark"}"#,
+        r#"{"icons.mode":"nerd-font"}"#,
+        r#"{"icons.reduced_motion":"never"}"#,
+    ];
+    for payload in denied_payloads {
+        let res = resolver.resolve(None, None, Some(payload), None, true);
+        assert!(res.is_err(), "expected repo layer to reject {payload}");
+        let user_ok = resolver.resolve(None, None, None, Some(payload), false);
+        assert!(user_ok.is_ok(), "expected user layer to permit {payload}");
+        let cli_ok = resolver.resolve(None, Some(payload), None, None, false);
+        assert!(cli_ok.is_ok(), "expected cli layer to permit {payload}");
+    }
+}

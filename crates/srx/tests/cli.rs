@@ -90,3 +90,96 @@ fn report_redacts_secrets_and_home_and_surface_resolves() -> Result<(), Box<dyn 
     assert_eq!(surf["selected"], "Tui");
     Ok(())
 }
+
+#[test]
+fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
+-> Result<(), Box<dyn std::error::Error>> {
+    let base = std::env::temp_dir().join(format!("srx-theme-cli-{}", std::process::id()));
+    let xdg = base.join("xdg");
+    let repo = base.join("repo");
+    std::fs::create_dir_all(xdg.join("srx"))?;
+    std::fs::create_dir_all(repo.join(".srx"))?;
+
+    // Explicit CLI theme + cvd-safe flag.
+    let out = srx_cmd()
+        .env("XDG_CONFIG_HOME", &xdg)
+        .current_dir(&repo)
+        .args(["--theme", "parchment", "--cvd-safe", "true", "doctor", "--json"])
+        .output()?;
+    assert!(out.status.success());
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(doc["theme"]["theme_id"], "parchment");
+    assert_eq!(doc["theme"]["cvd_safe"], true);
+    assert_eq!(doc["theme"]["safety_capsule_lock_enforced"], true);
+
+    // Unknown SRX_THEME falls back cleanly.
+    let fb = srx_cmd()
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("SRX_THEME", "ocean")
+        .current_dir(&repo)
+        .args(["doctor", "--json"])
+        .output()?;
+    assert!(fb.status.success());
+    let fb_doc: serde_json::Value = serde_json::from_slice(&fb.stdout)?;
+    assert_eq!(fb_doc["theme"]["fallback_reason"], "unknown_theme_slug");
+
+    // Legacy UserGlobal [icons].theme = "high-contrast-dark" emits deprecation flags.
+    std::fs::write(
+        xdg.join("srx/config.toml"),
+        "[icons]\ntheme = \"high-contrast-dark\"\n",
+    )?;
+    // Untrusted repo .srx/config.toml chrome-style keys are rejected.
+    std::fs::write(
+        repo.join(".srx/config.toml"),
+        "[theme]\ntheme = \"light\"\n\n[fonts]\nfont_profile = \"sharbh-go\"\n\n[icons]\ntheme = \"light\"\nmode = \"nerd-font\"\nreduced_motion = \"never\"\n",
+    )?;
+    let rej = srx_cmd()
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env_remove("SRX_THEME")
+        .current_dir(&repo)
+        .args(["doctor", "--json"])
+        .output()?;
+    assert!(rej.status.success());
+    let rej_doc: serde_json::Value = serde_json::from_slice(&rej.stdout)?;
+    assert_eq!(rej_doc["theme"]["theme_id"], "hc-dark");
+    assert_eq!(rej_doc["theme"]["deprecated_alias"], true);
+    assert_eq!(rej_doc["theme"]["legacy_icons_theme_warning"], true);
+    let keys = rej_doc["theme"]["rejected_repo_style_keys"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for expected in ["theme", "fonts", "icons.theme", "icons.mode", "icons.reduced_motion"] {
+        assert!(
+            keys.iter().any(|v| v.as_str() == Some(expected)),
+            "missing rejected key `{expected}` in {keys:?}"
+        );
+    }
+
+    // NO_COLOR=1 and TERM=dumb emit zero SGR escapes while keeping [BLOCKED].
+    for (k, v) in [("NO_COLOR", "1"), ("TERM", "dumb")] {
+        let pol = srx_cmd()
+            .env(k, v)
+            .env("COLORTERM", "truecolor")
+            .args(["policy", "explain", "ForcePush"])
+            .output()?;
+        assert!(pol.status.success());
+        let txt = String::from_utf8_lossy(&pol.stdout);
+        assert!(txt.contains("[BLOCKED]"), "expected [BLOCKED] in {txt}");
+        assert!(!txt.contains('\x1b'), "unexpected ANSI escape under {k}={v}: {txt:?}");
+    }
+
+    // COLORTERM=truecolor emits TrueColor ANSI sequence + [BLOCKED].
+    let tc = srx_cmd()
+        .env_remove("NO_COLOR")
+        .env("TERM", "xterm-256color")
+        .env("COLORTERM", "truecolor")
+        .args(["policy", "explain", "ForcePush"])
+        .output()?;
+    assert!(tc.status.success());
+    let tc_txt = String::from_utf8_lossy(&tc.stdout);
+    assert!(tc_txt.contains("[BLOCKED]"));
+    assert!(tc_txt.contains("\x1b[38;2;"));
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

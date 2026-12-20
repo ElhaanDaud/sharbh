@@ -54,6 +54,14 @@ struct PartialConfig {
     telemetry_otlp_enabled: Option<bool>,
     #[serde(rename = "hooks.fail_closed")]
     hooks_fail_closed: Option<bool>,
+    theme: Option<serde_json::Value>,
+    fonts: Option<serde_json::Value>,
+    #[serde(rename = "icons.theme")]
+    icons_theme: Option<serde_json::Value>,
+    #[serde(rename = "icons.mode")]
+    icons_mode: Option<String>,
+    #[serde(rename = "icons.reduced_motion")]
+    icons_reduced_motion: Option<String>,
 }
 
 /// Default tighten-only configuration resolver.
@@ -134,6 +142,23 @@ fn apply_layer(
         }
         if parsed.hooks_fail_closed == Some(false) {
             return Err(KernelError::ConfigWeakenDenied("hooks.fail_closed".into()));
+        }
+        if parsed.theme.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("theme".into()));
+        }
+        if parsed.fonts.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("fonts".into()));
+        }
+        if parsed.icons_theme.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("icons.theme".into()));
+        }
+        if parsed.icons_mode.as_deref() == Some("nerd-font") {
+            return Err(KernelError::ConfigWeakenDenied("icons.mode".into()));
+        }
+        if parsed.icons_reduced_motion.as_deref() == Some("never") {
+            return Err(KernelError::ConfigWeakenDenied(
+                "icons.reduced_motion".into(),
+            ));
         }
     }
 

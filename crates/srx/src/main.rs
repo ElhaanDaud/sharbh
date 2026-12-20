@@ -6,6 +6,11 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use srx_icons::theme::{
+    AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256,
+    ThemeResolver, detect_output_capability, format_safety_capsule_line,
+};
+use srx_icons::{DefaultIconRegistry, IconMode, IconRegistry};
 use srx_kernel::{ConfigResolver, DefaultConfigResolver, DefaultPlanEngine, PlanEngine};
 use srx_policy::{
     CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyEngine, PolicyRequest,
@@ -28,6 +33,15 @@ use std::process::ExitCode;
     about = "Scriptable CLI for Sharbh diagnostics, policy checks, config, and plans."
 )]
 struct Cli {
+    /// Override active built-in theme slug (e.g. dark, light, hc-dark, parchment, oled).
+    #[arg(long, global = true)]
+    theme: Option<String>,
+    /// Explicitly enable or disable CVD-safe signal colors.
+    #[arg(long, global = true)]
+    cvd_safe: Option<bool>,
+    /// Force ASCII-only status icons.
+    #[arg(long, global = true)]
+    ascii_icons: bool,
     #[command(subcommand)]
     command: Commands,
 }
@@ -208,12 +222,172 @@ fn main() -> ExitCode {
     }
 }
 
+struct CliThemeContext {
+    resolved: ResolvedTheme,
+    output_cap: OutputCapability,
+    icon_mode: IconMode,
+    font_profile: String,
+    legacy_icons_theme_warning: bool,
+    rejected_repo_style_keys: Vec<String>,
+}
+
+fn load_toml_file(path: &Path) -> Option<toml::Value> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    toml::from_str::<toml::Value>(&raw).ok()
+}
+
+fn user_config_path() -> Option<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("srx/config.toml"));
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+    {
+        return Some(PathBuf::from(home).join(".config/srx/config.toml"));
+    }
+    None
+}
+
+fn resolve_cli_theme(
+    cli_theme: Option<&str>,
+    cli_cvd_safe: Option<bool>,
+    ascii_icons: bool,
+    repo_dir: Option<&Path>,
+) -> CliThemeContext {
+    let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    let term = std::env::var("TERM").ok();
+    let colorterm = std::env::var("COLORTERM").ok();
+    let env_srx_theme = std::env::var("SRX_THEME").ok().filter(|s| !s.is_empty());
+
+    let mut user_global_theme: Option<String> = None;
+    let mut user_cvd_safe: Option<bool> = None;
+    let mut auto_hc = true;
+    let mut legacy_icons_theme_warning = false;
+    let mut font_profile = "system-native".to_owned();
+
+    if let Some(cfg_path) = user_config_path()
+        && let Some(val) = load_toml_file(&cfg_path)
+    {
+        if let Some(theme_tbl) = val.get("theme").and_then(toml::Value::as_table) {
+            if let Some(s) = theme_tbl.get("theme").and_then(toml::Value::as_str) {
+                user_global_theme = Some(s.to_owned());
+            }
+            if let Some(b) = theme_tbl.get("cvd_safe").and_then(toml::Value::as_bool) {
+                user_cvd_safe = Some(b);
+            }
+            if let Some(b) = theme_tbl.get("auto_hc").and_then(toml::Value::as_bool) {
+                auto_hc = b;
+            }
+        }
+        if user_global_theme.is_none()
+            && let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table)
+            && let Some(legacy) = icons_tbl.get("theme").and_then(toml::Value::as_str)
+        {
+            user_global_theme = Some(legacy.to_owned());
+            legacy_icons_theme_warning = true;
+        }
+        if let Some(fonts_tbl) = val.get("fonts").and_then(toml::Value::as_table)
+            && let Some(raw_profile) = fonts_tbl.get("font_profile").and_then(toml::Value::as_str)
+        {
+            font_profile = match raw_profile {
+                "system-native" => "system-native".to_owned(),
+                "sharbh-go" => "sharbh-go".to_owned(),
+                _ => "custom".to_owned(),
+            };
+        }
+    }
+
+    let mut rejected_repo_style_keys = Vec::new();
+    let repo_root = repo_dir
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::current_dir().ok());
+    if let Some(root) = repo_root
+        && let Some(val) = load_toml_file(&root.join(".srx/config.toml"))
+    {
+        let scrubber = LinearSecretMatcher::new();
+        let mut push_rejected = |key: &str| {
+            let (clean, _) = scrubber.redact(key);
+            rejected_repo_style_keys.push(clean);
+        };
+        if val.get("theme").is_some() {
+            push_rejected("theme");
+        }
+        if val.get("fonts").is_some() {
+            push_rejected("fonts");
+        }
+        if let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table) {
+            if icons_tbl.contains_key("theme") {
+                push_rejected("icons.theme");
+            }
+            if icons_tbl.get("mode").and_then(toml::Value::as_str) == Some("nerd-font") {
+                push_rejected("icons.mode");
+            }
+            if icons_tbl.get("reduced_motion").and_then(toml::Value::as_str) == Some("never") {
+                push_rejected("icons.reduced_motion");
+            }
+        }
+    }
+
+    let explicit_cvd_safe = cli_cvd_safe.or(user_cvd_safe);
+    let resolved = ThemeResolver::resolve(ResolveInput {
+        org_mdm_locked: None,
+        os_high_contrast: false,
+        auto_hc,
+        cli_theme,
+        env_srx_theme: env_srx_theme.as_deref(),
+        user_global: user_global_theme.as_deref(),
+        org_mdm_default: None,
+        os_prefers_dark: Some(true),
+        explicit_cvd_safe,
+    });
+    let output_cap = detect_output_capability(no_color, term.as_deref(), colorterm.as_deref());
+    let icon_mode = IconMode::resolve(ascii_icons, term.as_deref(), no_color, false);
+
+    CliThemeContext {
+        resolved,
+        output_cap,
+        icon_mode,
+        font_profile,
+        legacy_icons_theme_warning,
+        rejected_repo_style_keys,
+    }
+}
+
+fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
+    serde_json::json!({
+        "theme_id": ctx.resolved.selection.id.slug(),
+        "cvd_safe": ctx.resolved.selection.cvd_safe,
+        "output_capability": format!("{:?}", ctx.output_cap),
+        "tokens_schema_sha256": TOKENS_SCHEMA_SHA256,
+        "font_profile": ctx.font_profile,
+        "deprecated_alias": ctx.resolved.deprecated_alias,
+        "legacy_icons_theme_warning": ctx.legacy_icons_theme_warning,
+        "fallback_reason": ctx.resolved.fallback_reason,
+        "safety_capsule_lock_enforced": true,
+        "rejected_repo_style_keys": ctx.rejected_repo_style_keys,
+    })
+}
+
 fn run(cli: Cli) -> Result<(), String> {
+    let repo_hint = match &cli.command {
+        Commands::Config {
+            action: ConfigAction::Show { repo, .. },
+        } => repo.as_deref(),
+        _ => None,
+    };
+    let theme_ctx = resolve_cli_theme(
+        cli.theme.as_deref(),
+        cli.cvd_safe,
+        cli.ascii_icons,
+        repo_hint,
+    );
     match cli.command {
-        Commands::Doctor { json, sarif } => cmd_doctor(json, sarif),
+        Commands::Doctor { json, sarif } => cmd_doctor(json, sarif, &theme_ctx),
         Commands::Daemon { action } => cmd_daemon(action),
-        Commands::Config { action } => cmd_config(action),
-        Commands::Policy { action } => cmd_policy(action),
+        Commands::Config { action } => cmd_config(action, &theme_ctx),
+        Commands::Policy { action } => cmd_policy(action, &theme_ctx),
         Commands::Plan { action } => cmd_plan(action),
         Commands::ShellInit { shell } => {
             print!("{}", shell_init_script(shell));
@@ -235,7 +409,7 @@ fn run(cli: Cli) -> Result<(), String> {
     }
 }
 
-fn cmd_doctor(json: bool, sarif: bool) -> Result<(), String> {
+fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<(), String> {
     let report = run_doctor_probes();
     if sarif {
         let mut results = Vec::new();
@@ -268,9 +442,13 @@ fn cmd_doctor(json: bool, sarif: bool) -> Result<(), String> {
         return Ok(());
     }
     if json {
+        let mut doc = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+        if let Some(obj) = doc.as_object_mut() {
+            obj.insert("theme".to_owned(), theme_telemetry_json(theme_ctx));
+        }
         println!(
             "{}",
-            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
         );
         return Ok(());
     }
@@ -285,6 +463,27 @@ fn cmd_doctor(json: bool, sarif: bool) -> Result<(), String> {
     println!("  egress_enforcement: {:?}", report.egress_enforcement);
     println!("  airgap_alone:       {}", report.can_enforce_airgap_alone);
     println!("  cedar_schema_valid: {}", report.cedar_schema_valid);
+    println!("  theme:              {}", theme_ctx.resolved.selection.id.slug());
+    println!("  cvd_safe:           {}", theme_ctx.resolved.selection.cvd_safe);
+    println!("  output_capability:  {:?}", theme_ctx.output_cap);
+    println!("  tokens_sha256:      {}", TOKENS_SCHEMA_SHA256);
+    println!("  font_profile:       {}", theme_ctx.font_profile);
+    println!("  safety_lock:        true");
+    if theme_ctx.resolved.deprecated_alias {
+        println!("  warn:               deprecated theme alias used (prefer hc-dark/hc-light)");
+    }
+    if theme_ctx.legacy_icons_theme_warning {
+        println!("  warn:               legacy [icons].theme used (move to [theme].theme)");
+    }
+    if let Some(reason) = theme_ctx.resolved.fallback_reason {
+        println!("  fallback_reason:    {reason}");
+    }
+    if !theme_ctx.rejected_repo_style_keys.is_empty() {
+        println!(
+            "  rejected_repo_keys: {}",
+            theme_ctx.rejected_repo_style_keys.join(", ")
+        );
+    }
     for note in &report.notes {
         println!("  note: {note}");
     }
@@ -339,7 +538,7 @@ fn cmd_daemon(action: DaemonAction) -> Result<(), String> {
     }
 }
 
-fn cmd_config(action: ConfigAction) -> Result<(), String> {
+fn cmd_config(action: ConfigAction, theme_ctx: &CliThemeContext) -> Result<(), String> {
     match action {
         ConfigAction::Show {
             defaults: _,
@@ -358,14 +557,25 @@ fn cmd_config(action: ConfigAction) -> Result<(), String> {
                 println!("autonomy: {:?}", resolved.autonomy);
                 println!("sandbox:  {:?}", resolved.sandbox);
                 println!("egress:   {:?}", resolved.egress);
+                println!("theme:    {}", theme_ctx.resolved.selection.id.slug());
+                println!("cvd_safe: {}", theme_ctx.resolved.selection.cvd_safe);
+                println!("output:   {:?}", theme_ctx.output_cap);
+                println!("tokens:   {TOKENS_SCHEMA_SHA256}");
+                if !theme_ctx.rejected_repo_style_keys.is_empty() {
+                    println!(
+                        "rejected_repo_keys: {}",
+                        theme_ctx.rejected_repo_style_keys.join(", ")
+                    );
+                }
             }
             Ok(())
         }
     }
 }
 
-fn cmd_policy(action: PolicyAction) -> Result<(), String> {
+fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), String> {
     let engine = CedarPolicyEngine::new([0u8; 32]).map_err(|e| e.to_string())?;
+    let icons = DefaultIconRegistry::new();
     match action {
         PolicyAction::Test {
             action,
@@ -423,7 +633,36 @@ fn cmd_policy(action: PolicyAction) -> Result<(), String> {
                     serde_json::to_string_pretty(&decision).map_err(|e| e.to_string())?
                 );
             } else {
-                println!("verdict: {:?}", decision.verdict);
+                let spec = theme_ctx.resolved.spec;
+                let fail_color = AnsiTokens::project_role(
+                    spec.ansi.role_fail,
+                    spec.chrome.status_fail,
+                    spec.ansi.palette256_indices[spec.ansi.role_fail.max(0) as usize],
+                    theme_ctx.output_cap,
+                );
+                let pass_color = AnsiTokens::project_role(
+                    spec.ansi.role_pass,
+                    spec.chrome.status_pass,
+                    spec.ansi.palette256_indices[spec.ansi.role_pass.max(0) as usize],
+                    theme_ctx.output_cap,
+                );
+                let (marker, glyph, color) = if matches!(decision.verdict, srx_policy::PolicyVerdict::Forbid { .. }) {
+                    ("BLOCKED", icons.text_symbol("verify-fail", theme_ctx.icon_mode), fail_color)
+                } else if tainted {
+                    ("TAINTED", icons.text_symbol("safety-tainted", theme_ctx.icon_mode), fail_color)
+                } else {
+                    ("PERMIT", icons.text_symbol("verify-pass", theme_ctx.icon_mode), pass_color)
+                };
+                println!(
+                    "{}",
+                    format_safety_capsule_line(
+                        marker,
+                        glyph,
+                        &format!("verdict: {:?}", decision.verdict),
+                        color,
+                        theme_ctx.output_cap,
+                    )
+                );
                 println!(
                     "determining_policy_ids: {:?}",
                     decision.determining_policy_ids
@@ -443,7 +682,26 @@ fn cmd_policy(action: PolicyAction) -> Result<(), String> {
                     serde_json::to_string_pretty(&card).map_err(|e| e.to_string())?
                 );
             } else {
-                println!("{}\n{}\n{}", card.summary, card.reason, card.remediation);
+                let spec = theme_ctx.resolved.spec;
+                let fail_color = AnsiTokens::project_role(
+                    spec.ansi.role_fail,
+                    spec.chrome.status_fail,
+                    spec.ansi.palette256_indices[spec.ansi.role_fail.max(0) as usize],
+                    theme_ctx.output_cap,
+                );
+                let glyph = icons.text_symbol("verify-fail", theme_ctx.icon_mode);
+                println!(
+                    "{}\n{}\n{}",
+                    format_safety_capsule_line(
+                        "BLOCKED",
+                        glyph,
+                        &card.summary,
+                        fail_color,
+                        theme_ctx.output_cap,
+                    ),
+                    card.reason,
+                    card.remediation
+                );
             }
             Ok(())
         }
