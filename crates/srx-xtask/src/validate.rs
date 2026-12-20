@@ -87,6 +87,8 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
         "srx-pty-sys",
         "srx-sandbox-sys",
         "srx-mobile",
+        "srx-index-sys",
+        "srx-onnx",
     ];
     let mut crate_dirs = Vec::new();
     for entry in entries.flatten() {
@@ -194,7 +196,6 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
             "onig",
             "uniffi",
             "cbindgen",
-            "zlib-rs",
             "mupdf",
             "espeak-rs",
             "gtk4-sys",
@@ -205,6 +206,12 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
             if !content.contains(&needle) {
                 errors.push(format!("deny.toml [bans] must deny `{crate_name}` (P-01)."));
             }
+        }
+        if !content.contains("crate = \"zlib-rs\", allow = [\"Zlib\"]") {
+            errors.push(
+                "deny.toml must scope `zlib-rs` strictly to `allow = [\"Zlib\"]` (P-01)."
+                    .to_owned(),
+            );
         }
     }
 }

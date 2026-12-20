@@ -109,7 +109,7 @@ jobs:
             fi
             for mode in $MODES; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys|zlib-rs)([^[:alnum:]_-]|$)'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
               fi

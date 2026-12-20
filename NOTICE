@@ -10,6 +10,8 @@ Specification documents and externally downloaded model weights may use
 CC-BY-4.0 with attribution.
 Transitive Unicode data-table crates may use Unicode-3.0 under scoped
 [[licenses.exceptions]] rules in deny.toml with attribution below.
+zlib-rs uses the OSI-approved Zlib license under a crate-scoped
+[[licenses.exceptions]] rule in deny.toml with attribution below.
 
 Selective upstream attribution (clean-room / permissive ports):
 - RSCode (https://github.com/rokartur/rscode, Apache-2.0; preserves MIT
@@ -24,6 +26,9 @@ Selective upstream attribution (clean-room / permissive ports):
 - Transitive Unicode-3.0 data-table crates (cedar-policy, idna, ratatui,
   harper-core, unicode-ident, icu_properties, icu_segmenter): retain
   upstream Unicode License v3 notices in Cargo-generated attribution files.
+- zlib-rs (https://github.com/trifectatechfoundation/zlib-rs, Zlib License):
+  transitive compression dependency pulled by gix and gix-zlib. Retained
+  under a crate-scoped deny.toml exception with OSI-approved Zlib terms.
 - Lucide Icons v0.511.0 (https://lucide.dev, ISC License; portions derived
   from Feather Icons, MIT License):
   Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as

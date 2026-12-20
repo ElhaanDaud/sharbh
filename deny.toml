@@ -27,6 +27,8 @@ allow = [
 exceptions = [
   { crate = "ring", allow = ["MIT", "ISC", "OpenSSL"] },
   { crate = "webpki-roots@>=0.26.11", allow = ["CDLA-Permissive-2.0"] },
+  # Scoped Zlib exception for gix >= 0.72 compression (OSI-approved permissive, NOTICE attributed).
+  { crate = "zlib-rs", allow = ["Zlib"] },
   # Transitive Unicode-3.0 data-table crates (retained with NOTICE attribution; never global allow).
   { crate = "unicode-ident", allow = ["Unicode-3.0"] },
   { crate = "icu_collections", allow = ["Unicode-3.0"] },
@@ -68,7 +70,6 @@ deny = [
   { crate = "z3-sys", reason = "Use external cvc5 Interop binary via cedar-policy-symcc." },
   { crate = "cbindgen", reason = "MPL-2.0 license banned; use checked-in headers." },
   { crate = "uniffi", reason = "MPL-2.0 license banned by Sharbh allowlist; use pure extern \"C\" srx_mobile.h." },
-  { crate = "zlib-rs", reason = "Zlib-only license excluded; select miniz_oxide via Cargo features." },
   { crate = "libduckdb-sys", reason = "Cut from default workspace; use optional external duckdb CLI Interop." },
   { crate = "gtk4-sys", reason = "LGPL dynamic link banned inside Sharbh core binaries." },
   { crate = "webkit2gtk-sys", reason = "LGPL WebKitGTK dynamic link banned inside Sharbh core binaries." },

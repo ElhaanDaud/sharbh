@@ -18,7 +18,7 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 * **Strict headless seam:** Domain crates, daemon IPC, and normative behavioral invariants never reference framework-specific widget types. The headless core stays `wasm32`-clean with `#![forbid(unsafe_code)]`.
 * **Four-step escalation ladder:** (1) Ship on a patched permissive `Foundation` desktop host; (2) apply narrow permissive forks (separating external driver faults such as software-rasterizer leaks from host bugs); (3) run a minimal `< 200 LOC` OS IME and `1x`-DPI glyph-legibility spike; (4) start a clean-room renderer only if the spike passes AND an ADR formally amends the crate budget (at most `+3` crates without a new ADR).
 * **Surface-proportional native rendering:** Use hardware-accelerated native rendering on desktop with safe software or TUI fallback, native terminal cells over SSH/headless, and native browser DOM plus thin canvas/GPU viewports on Web without shipping heavy desktop GPU shader stacks into WASM. Stream syntax tokens from the daemon so thin Web clients avoid bundling C parser grammars.
-* **Tier-0 UI SPDX hygiene:** Pass license, `ldd`, and `dlopen()` audits before benchmarks. Exclude `MPL-2.0` codegen, `LGPL` toolkit bindings, `zlib-rs`, `option-ext`, and bundled `OFL-1.1` fonts.
+* **Tier-0 UI SPDX hygiene:** Pass license, `ldd`, and `dlopen()` audits before benchmarks. Exclude `MPL-2.0` codegen, `LGPL` toolkit bindings, `option-ext`, and bundled `OFL-1.1` fonts.
 * **Adaptive pacing and fault cushioning:** Enforce `0 Hz` dormant idle, interactive high-refresh typing, coalesced accessibility updates, and WAL draft flush before software/TUI failover on repeated GPU resets.
 
 ## 2. Mechanism and Current Bindings
@@ -31,7 +31,7 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 
 | Gate | Status | Owner / Check |
 | :--- | :--- | :--- |
-| SPDX, `unknown-git`, and `zlib-rs` ban | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
+| SPDX and `unknown-git` allowlist | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
 | `srx-editor` buffer, diff, and `TokenStore` tests | Live | `crates/srx-editor/` unit tests |
 | Desktop `W1`–`W4`, `IME`, `AccessKit`, and `0 Hz` gates | Deferred (`DEF-005`) | `srx-drive` harness at Checkpoint `0D` |
 | `W5` single-bundle Web size and failover check | Planned (`v0.3.0`) | `crates/srx-xtask/src/package/web.rs` |
