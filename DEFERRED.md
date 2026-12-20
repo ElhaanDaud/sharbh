@@ -11,7 +11,7 @@ This register tracks each specification requirement that lacks live executable e
 
 | ID | Spec Ref | Enforced By | Rationale |
 | :--- | :--- | :--- | :--- |
-| `DEF-001` | `specs/proto.md` | | Wire frame fuzzing (`frame_codec`, `osc_parser`) starts at Checkpoint `0A`. |
+| `DEF-001` | `specs/proto.md` | | `frame_codec` and `ext_tlv` property tests pass in `crates/srx-proto/tests/proto.rs`; `osc_parser` (`0B`) and `10M` `cargo-fuzz` runs remain pending. |
 | `DEF-002` | `specs/kernel.md` | | Hash-chained `srx-audit.db` trigger and JCS golden tests start at Checkpoint `0A`. |
 | `DEF-003` | `specs/sandbox.md` | | OS jail (`Seatbelt`, `Landlock`, `AppContainer`) and proxy route tests start at Checkpoint `0B`. |
 | `DEF-004` | `specs/verify.md` | | Two-halves liveness controls and `cvc5` policy proofs start at Checkpoint `0F`. |

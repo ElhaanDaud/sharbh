@@ -49,3 +49,17 @@ jobs:
       - name: Check documentation sync and standards
         if: matrix.os == 'ubuntu-latest'
         run: ./scripts/docs.sh check
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check workspace against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: Cargo.toml
