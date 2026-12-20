@@ -49,6 +49,7 @@ flowchart LR
 | `cargo xtask package` | All targets | `SHA256SUMS` (pure Rust) and optional `SSHSIG` | `cargo`, optional `ssh-keygen` |
 | `cargo xtask docs` | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
 | `cargo xtask design` | Design dossier front-door | Research depth audit, refresh queue, metadata snapshots | `cargo`, `srx-dossier` (zero external crates), optional `gh`/`curl` |
+| `cargo xtask site` | Pure-HTML/CSS static portal | `dist/gh-pages` (`.nojekyll`) and `dist/website` (`_headers`) with `0 B` JS/WASM | `cargo`, `srx-site` |
 | `cargo xtask track` | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
 | `cargo xtask flow` | Worktrees, Refinery queue, doors, reports | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, 6 runtime doors | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache`/`gh` |
 | `cargo xtask research` | Academic research engine | `research/catalog.json`, `receipts.jsonl`, 12 domain briefs, BibTeX | `cargo`, `srx-research` (zero external crates), `curl`, optional `pdftotext` |

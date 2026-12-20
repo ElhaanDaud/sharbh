@@ -1,0 +1,79 @@
+name: website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "VERSION"
+      - "CHANGELOG.md"
+      - "design/**"
+      - "specs/**"
+      - "adr/**"
+      - "features/**"
+      - "research/**"
+      - "brand/**"
+      - "learn/**"
+      - "crates/srx-site/**"
+      - "crates/srx-xtask/**"
+      - ".github/workflows/website.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: website
+      url: https://sharbh.dev/
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build dedicated website (sharbh.dev)
+        env:
+          SRX_GIT_SHA: ${{ github.sha }}
+        run: |
+          SRX_NO_PREBUILT=1 cargo xtask site build \
+            --target website \
+            --repo . \
+            --out dist/website \
+            --origin https://sharbh.dev \
+            --base-path /
+
+      - name: Verify website target and _headers
+        run: |
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target website
+          test -f dist/website/_headers
+
+      - name: Deploy to Cloudflare Pages (sharbh-web)
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist/website --project-name=sharbh-web
+
+      - name: Verify deployed sharbh.dev routes and git_sha
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          base="https://sharbh.dev"
+          for path in "/" "/tools/" "/learn/" "/learn/play/cedar/" "/matrix/" "/brand/"; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
+            echo "${base}${path} -> HTTP ${code}"
+            test "$code" -eq 200
+          done
+          manifest=$(curl -fsSL "${base}/build-manifest.json")
+          echo "$manifest" | grep -q "\"git_sha\": \"${GITHUB_SHA}\""

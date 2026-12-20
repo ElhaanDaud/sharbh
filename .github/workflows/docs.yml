@@ -141,3 +141,38 @@ jobs:
           arguments: ""
           command-arguments: --config deny.toml
           manifest-path: crates/srx-dossier/Cargo.toml
+
+      - name: Check srx-site against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-site/Cargo.toml
+
+  site-check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify zero tracked JavaScript files
+        run: test -z "$(git ls-files '*.js')"
+
+      - name: Check srx-site formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-site/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-site/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-site/Cargo.toml
+
+      - name: Verify dual-target static builds (gh-pages and website)
+        run: SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website
