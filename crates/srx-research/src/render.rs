@@ -1,0 +1,542 @@
+//! Deterministic generators for all committed `research/` views from `catalog.json`.
+
+use crate::json::JsonValue;
+use crate::model::{
+    BIBTEX_REL_PATH, Catalog, DomainSpec, PAPERS_JSON_REL_PATH, PaperRecord, README_REL_PATH,
+    SourceChannel,
+};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub struct RenderedViews {
+    pub files: BTreeMap<String, String>,
+}
+
+pub fn render_all(catalog: &Catalog, version: &str) -> RenderedViews {
+    let mut files = BTreeMap::new();
+    files.insert(README_REL_PATH.to_owned(), render_readme(catalog, version));
+    for domain in &catalog.domains {
+        let rel = format!("research/{}.md", domain.slug);
+        files.insert(rel, render_domain_brief(catalog, domain, version));
+    }
+    files.insert(PAPERS_JSON_REL_PATH.to_owned(), render_papers_json(catalog));
+    files.insert(BIBTEX_REL_PATH.to_owned(), render_bibtex(catalog));
+    RenderedViews { files }
+}
+
+pub fn write_rendered_views(
+    root: &Path,
+    catalog: &Catalog,
+    version: &str,
+) -> Result<Vec<String>, String> {
+    let views = render_all(catalog, version);
+    let mut written = Vec::new();
+    for (rel, content) in &views.files {
+        let full = root.join(rel);
+        let unchanged = fs::read_to_string(&full).is_ok_and(|existing| existing == *content);
+        if !unchanged {
+            if let Some(parent) = full.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+            }
+            fs::write(&full, content)
+                .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+            written.push(rel.clone());
+        }
+    }
+    Ok(written)
+}
+
+fn sorted_papers_for_domain<'a>(catalog: &'a Catalog, domain_slug: &str) -> Vec<&'a PaperRecord> {
+    let mut list: Vec<&PaperRecord> = catalog
+        .papers
+        .iter()
+        .filter(|p| p.domain == domain_slug)
+        .collect();
+    list.sort_by(|a, b| {
+        b.published
+            .cmp(&a.published)
+            .then_with(|| a.canonical_id.cmp(&b.canonical_id))
+    });
+    list
+}
+
+fn sorted_all_papers(catalog: &Catalog) -> Vec<&PaperRecord> {
+    let mut domain_rank: BTreeMap<&str, usize> = BTreeMap::new();
+    for (idx, d) in catalog.domains.iter().enumerate() {
+        domain_rank.insert(d.slug.as_str(), idx);
+    }
+    let mut list: Vec<&PaperRecord> = catalog.papers.iter().collect();
+    list.sort_by(|a, b| {
+        let ra = domain_rank.get(a.domain.as_str()).copied().unwrap_or(999);
+        let rb = domain_rank.get(b.domain.as_str()).copied().unwrap_or(999);
+        ra.cmp(&rb)
+            .then_with(|| b.published.cmp(&a.published))
+            .then_with(|| a.canonical_id.cmp(&b.canonical_id))
+    });
+    list
+}
+
+fn paper_id_link(p: &PaperRecord) -> String {
+    match p.channel {
+        SourceChannel::Arxiv => {
+            format!("[`{}`](https://arxiv.org/abs/{})", p.pinned_id, p.pinned_id)
+        }
+        _ => format!("[`{}`]({})", p.pinned_id, p.abs_url),
+    }
+}
+
+fn paper_links_cell(p: &PaperRecord) -> String {
+    let primary = match p.channel {
+        SourceChannel::Arxiv => format!("[Abstract](https://arxiv.org/abs/{})", p.pinned_id),
+        _ => format!("[Source]({})", p.abs_url),
+    };
+    match &p.pdf_url {
+        Some(pdf) => format!("{primary} / [PDF]({pdf})"),
+        None => primary,
+    }
+}
+
+fn format_authors_short(authors: &[String]) -> String {
+    if authors.is_empty() {
+        return "—".to_owned();
+    }
+    if authors.len() <= 3 {
+        authors.join(", ")
+    } else {
+        format!("{}, {}, {} et al.", authors[0], authors[1], authors[2])
+    }
+}
+
+fn render_readme(catalog: &Catalog, version: &str) -> String {
+    let mut out = String::new();
+    let paper_count = catalog.papers.len();
+    let domain_count = catalog.domains.len();
+    let rejected_count = catalog.rejected.len();
+
+    let _ = writeln!(out, "# Sharbh Research Index");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)");
+    let _ = writeln!(out, "* **Date:** {}", catalog.updated);
+    let _ = writeln!(out, "* **Version:** `{version}`");
+    let _ = writeln!(out, "* **Status:** Verified Literature Catalog");
+    let _ = writeln!(
+        out,
+        "* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)"
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "<!-- srx:sync:start:research_index_summary -->");
+    let _ = writeln!(
+        out,
+        "* **Version:** `{version}` | **Verified Papers:** {paper_count} | **Domain Briefs:** {domain_count}"
+    );
+    let _ = writeln!(out, "<!-- srx:sync:end:research_index_summary -->");
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.json](./catalog.json)."
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "> [!IMPORTANT]");
+    let _ = writeln!(
+        out,
+        "> Follow [protocol.md](./protocol.md) for all admissions. Check each paper license before reuse or redistribution. Sharbh commits zero third-party PDF files; local full-text cache files stay under gitignored `.srx/research-cache/`."
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Domain-to-Component Map");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "```mermaid");
+    let _ = writeln!(out, "flowchart LR");
+    for (idx, d) in catalog.domains.iter().enumerate() {
+        let num = idx + 1;
+        let comps = d.components.join(", ");
+        let _ = writeln!(
+            out,
+            "    D{num}[\"{}\"] --> C{num}[\"{comps}\"]",
+            sanitize_mermaid(&d.title)
+        );
+    }
+    let _ = writeln!(out, "```");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Domain Registry and Coverage");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "| Brief | Domain | Sharbh Specs and ADRs | Papers |");
+    let _ = writeln!(out, "| :--- | :--- | :--- | ---: |");
+    for d in &catalog.domains {
+        let count = catalog.papers.iter().filter(|p| p.domain == d.slug).count();
+        let mut refs: Vec<String> = Vec::new();
+        for s in &d.specs {
+            refs.push(format!("[`{s}`](../{s})"));
+        }
+        for a in &d.adrs {
+            refs.push(format!("[`{a}`](../{a})"));
+        }
+        let refs_joined = if refs.is_empty() {
+            "—".to_owned()
+        } else {
+            refs.join(", ")
+        };
+        let _ = writeln!(
+            out,
+            "| [{}.md](./{}.md) | {} | {} | {} |",
+            d.slug, d.slug, d.title, refs_joined, count
+        );
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Mechanism and Data Files");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "| File | Purpose |");
+    let _ = writeln!(out, "| :--- | :--- |");
+    let _ = writeln!(
+        out,
+        "| [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |"
+    );
+    let _ = writeln!(
+        out,
+        "| [catalog.json](./catalog.json) | Single authoritative catalog ({paper_count} admitted, {rejected_count} rejected, {} swept windows) |",
+        catalog.swept.len()
+    );
+    let _ = writeln!(
+        out,
+        "| [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |"
+    );
+    let _ = writeln!(
+        out,
+        "| [papers.json](./papers.json) | Flat machine-readable paper export ({paper_count} entries) |"
+    );
+    let _ = writeln!(
+        out,
+        "| [references.bib](./references.bib) | Deterministic BibTeX bibliography ({paper_count} entries) |"
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Window Coverage Ledger");
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "| Window | Run | Battery | Domains | Hits | Admitted | Rejected | Notes |"
+    );
+    let _ = writeln!(
+        out,
+        "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |"
+    );
+    for w in &catalog.swept {
+        let domains = if w.domains.is_empty() {
+            "all".to_owned()
+        } else {
+            w.domains.join(", ")
+        };
+        let _ = writeln!(
+            out,
+            "| `{}..{}` | `{}` | `{}` | {} | {} | {} | {} | {} |",
+            w.from,
+            w.to,
+            w.run,
+            w.battery,
+            domains,
+            w.hits_evaluated,
+            w.admitted,
+            w.rejected,
+            sanitize_table(&w.notes)
+        );
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "## Master Paper Catalog ({paper_count} Verified Papers)"
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "| ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |"
+    );
+    let _ = writeln!(out, "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |");
+    for p in sorted_all_papers(catalog) {
+        let _ = writeln!(
+            out,
+            "| {} | {} | [{}](./{}.md) | `{}` / `{}` | `{}` | {} | {} |",
+            paper_id_link(p),
+            p.published,
+            p.domain,
+            p.domain,
+            p.trust_tier.as_str(),
+            p.grade_confidence.as_str(),
+            p.relation.as_str(),
+            sanitize_table(&p.venue),
+            sanitize_table(&p.title)
+        );
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Rejected and Negative-Dedup Ledger");
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "The catalog tracks **{rejected_count}** rejected entries in [catalog.json](./catalog.json) so future sweeps do not re-triage off-domain or disqualified papers."
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Cross-References");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "* [Root README](../README.md)");
+    let _ = writeln!(out, "* [Research Protocol](./protocol.md)");
+    let _ = writeln!(out, "* [Sharbh Concept Brief](../design/sharbh.md)");
+    let _ = writeln!(out, "* [ADR Index](../adr/README.md)");
+    let _ = writeln!(
+        out,
+        "* [Normative Specifications Index](../specs/README.md)"
+    );
+    let _ = writeln!(out, "* [Design Directory Index](../design/INDEX.md)");
+    out
+}
+
+fn render_domain_brief(catalog: &Catalog, domain: &DomainSpec, version: &str) -> String {
+    let papers = sorted_papers_for_domain(catalog, &domain.slug);
+    let mut out = String::new();
+
+    let _ = writeln!(out, "# {}", domain.title);
+    let _ = writeln!(out);
+    let _ = writeln!(out, "* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)");
+    let _ = writeln!(out, "* **Version:** `{version}`");
+    let _ = writeln!(
+        out,
+        "* **Status:** Verified Literature Brief ({} papers)",
+        papers.len()
+    );
+    let _ = writeln!(
+        out,
+        "* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)"
+    );
+    let _ = writeln!(
+        out,
+        "* **Sharbh Components:** `{}`",
+        domain.components.join(", ")
+    );
+    let _ = writeln!(
+        out,
+        "* **Catalog Source:** [catalog.json](./catalog.json) (generated by `srx-research`)"
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Scope and Architectural Alignment");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "{}", domain.scope);
+    let _ = writeln!(out);
+    if !domain.axes.is_empty() {
+        let _ = writeln!(
+            out,
+            "**Required Coverage Axes:** `{}`.",
+            domain.axes.join("`, `")
+        );
+        let _ = writeln!(out);
+    }
+    let _ = writeln!(out, "## Verified Literature");
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "| ID | Published | Tier / GRADE | Relation | Venue | Title | Authors | Links |"
+    );
+    let _ = writeln!(
+        out,
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |"
+    );
+    for p in &papers {
+        let _ = writeln!(
+            out,
+            "| {} | {} | `{}` / `{}` | `{}` | {} | {} | {} | {} |",
+            paper_id_link(p),
+            p.published,
+            p.trust_tier.as_str(),
+            p.grade_confidence.as_str(),
+            p.relation.as_str(),
+            sanitize_table(&p.venue),
+            sanitize_table(&p.title),
+            sanitize_table(&format_authors_short(&p.authors)),
+            paper_links_cell(p)
+        );
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Claim-to-Architecture Map");
+    for p in &papers {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "### {} — {}", paper_id_link(p), p.title);
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "* **Assessment:** Tier `{}` | Adjudication `{}` | Liveness `{}` | GRADE `{}` (`{}`) | Relation `{}`",
+            p.trust_tier.as_str(),
+            p.adjudication.as_str(),
+            p.liveness.as_str(),
+            p.grade_confidence.as_str(),
+            p.confidence_domains.join(", "),
+            p.relation.as_str()
+        );
+        let _ = writeln!(out, "* **Summary:** {}", p.summary);
+        for c in &p.claims {
+            let _ = writeln!(
+                out,
+                "* **Claim {}:** {} **Evidence:** {} **Sharbh Implication:** {} ([`{}`](../{}))",
+                c.id,
+                c.claim,
+                c.evidence,
+                c.sharbh_implication,
+                c.target_artifact,
+                c.target_artifact
+            );
+        }
+        if !p.limitations.is_empty() {
+            let _ = writeln!(out, "* **Limitations:** {}", p.limitations);
+        }
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(out, "## Cross-References");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "* [Research Index](./README.md)");
+    let _ = writeln!(out, "* [Research Protocol](./protocol.md)");
+    let _ = writeln!(out, "* [BibTeX Bibliography](./references.bib)");
+    for s in &domain.specs {
+        let _ = writeln!(out, "* [Specification: `{s}`](../{s})");
+    }
+    for a in &domain.adrs {
+        let _ = writeln!(out, "* [ADR: `{a}`](../{a})");
+    }
+    let _ = writeln!(out, "* [Sharbh Concept Brief](../design/sharbh.md)");
+    out
+}
+
+fn render_papers_json(catalog: &Catalog) -> String {
+    let mut arr = Vec::new();
+    for p in sorted_all_papers(catalog) {
+        let mut obj = JsonValue::empty_object();
+        obj.set("id", JsonValue::String(p.pinned_id.clone()));
+        obj.set("canonical_id", JsonValue::String(p.canonical_id.clone()));
+        obj.set("channel", JsonValue::String(p.channel.as_str().to_owned()));
+        obj.set("title", JsonValue::String(p.title.clone()));
+        obj.set("authors", JsonValue::string_array(&p.authors));
+        obj.set("published", JsonValue::String(p.published.clone()));
+        obj.set("venue", JsonValue::String(p.venue.clone()));
+        obj.set("peer_reviewed", JsonValue::Bool(p.peer_reviewed));
+        obj.set(
+            "primary_category",
+            JsonValue::String(p.primary_category.clone()),
+        );
+        obj.set("abs_url", JsonValue::String(p.abs_url.clone()));
+        obj.set("pdf_url", JsonValue::opt_string(p.pdf_url.as_deref()));
+        obj.set("doi", JsonValue::opt_string(p.doi.as_deref()));
+        obj.set("domain", JsonValue::String(p.domain.clone()));
+        obj.set("subdomain", JsonValue::String(p.subdomain.clone()));
+        obj.set(
+            "trust_tier",
+            JsonValue::String(p.trust_tier.as_str().to_owned()),
+        );
+        obj.set(
+            "grade_confidence",
+            JsonValue::String(p.grade_confidence.as_str().to_owned()),
+        );
+        obj.set(
+            "relation",
+            JsonValue::String(p.relation.as_str().to_owned()),
+        );
+        obj.set(
+            "sharbh_components",
+            JsonValue::String(p.sharbh_components.join(", ")),
+        );
+        obj.set("summary", JsonValue::String(p.summary.clone()));
+        arr.push(obj);
+    }
+    JsonValue::Array(arr).to_pretty_string()
+}
+
+fn render_bibtex(catalog: &Catalog) -> String {
+    let mut papers: Vec<&PaperRecord> = catalog.papers.iter().collect();
+    papers.sort_by_key(|a| a.bibtex_key());
+
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "% Generated deterministically from research/catalog.json by srx-research."
+    );
+    let _ = writeln!(out, "% Do not edit manually.");
+    for p in papers {
+        let key = p.bibtex_key();
+        let entry_type = match p.channel {
+            SourceChannel::IetfRfc | SourceChannel::TechReport => "techreport",
+            SourceChannel::Arxiv | SourceChannel::OpenReview => "misc",
+            SourceChannel::Doi | SourceChannel::Proceedings => {
+                if p.venue.to_ascii_lowercase().contains("journal")
+                    || p.venue.to_ascii_lowercase().contains("transactions")
+                    || p.venue.to_ascii_lowercase().contains("toplas")
+                    || p.venue.to_ascii_lowercase().contains("software: practice")
+                    || p.venue
+                        .to_ascii_lowercase()
+                        .contains("proceedings of the acm")
+                {
+                    "article"
+                } else {
+                    "inproceedings"
+                }
+            }
+        };
+        let year = p.published.get(..4).unwrap_or("2026");
+        let authors = p
+            .authors
+            .iter()
+            .map(|a| escape_bibtex(a))
+            .collect::<Vec<_>>()
+            .join(" and ");
+        let _ = writeln!(out);
+        let _ = writeln!(out, "@{entry_type}{{{key},");
+        let _ = writeln!(out, "  title = {{{{{}}}}},", escape_bibtex(&p.title));
+        let _ = writeln!(out, "  author = {{{authors}}},");
+        let _ = writeln!(out, "  year = {{{year}}},");
+        match entry_type {
+            "article" => {
+                let _ = writeln!(out, "  journal = {{{}}},", escape_bibtex(&p.venue));
+            }
+            "inproceedings" => {
+                let _ = writeln!(out, "  booktitle = {{{}}},", escape_bibtex(&p.venue));
+            }
+            "techreport" => {
+                let _ = writeln!(out, "  institution = {{{}}},", escape_bibtex(&p.venue));
+                let _ = writeln!(out, "  number = {{{}}},", escape_bibtex(&p.pinned_id));
+            }
+            _ => {
+                if p.channel == SourceChannel::Arxiv {
+                    let _ = writeln!(out, "  eprint = {{{}}},", escape_bibtex(&p.pinned_id));
+                    let _ = writeln!(out, "  archivePrefix = {{arXiv}},");
+                    if !p.primary_category.is_empty() {
+                        let _ = writeln!(
+                            out,
+                            "  primaryClass = {{{}}},",
+                            escape_bibtex(&p.primary_category)
+                        );
+                    }
+                } else {
+                    let _ = writeln!(out, "  howpublished = {{{}}},", escape_bibtex(&p.venue));
+                }
+            }
+        }
+        if let Some(doi) = &p.doi {
+            let _ = writeln!(out, "  doi = {{{}}},", escape_bibtex(doi));
+        }
+        let _ = writeln!(out, "  url = {{{}}}", p.abs_url);
+        let _ = writeln!(out, "}}");
+    }
+    out
+}
+
+fn sanitize_table(input: &str) -> String {
+    input.replace('|', "\\|").replace('\n', " ")
+}
+
+fn sanitize_mermaid(input: &str) -> String {
+    input.replace('"', "'").replace(['<', '>'], "")
+}
+
+fn escape_bibtex(input: &str) -> String {
+    input
+        .replace('\\', "")
+        .replace('&', "\\&")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+        .replace('#', "\\#")
+}

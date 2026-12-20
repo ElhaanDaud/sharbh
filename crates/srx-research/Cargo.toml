@@ -1,0 +1,22 @@
+[package]
+name = "srx-research"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+repository = "https://github.com/sarvex/sharbh"
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Manage Sharbh academic research catalog, PRISMA-S receipts, stopping rules, local full-text cache, and deterministic views."
+
+# Standalone until sibling crates in the root workspace are all present.
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = "forbid"
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"

@@ -30,3 +30,7 @@ rustc-ice-*.txt
 
 # srx-track HTTP ETag poll cache (local only)
 .srx/track-cache.json
+
+# srx-research local full-text cache and consultation ledger (never commit third-party PDFs)
+.srx/research-cache/
+.srx/research-ledger.json

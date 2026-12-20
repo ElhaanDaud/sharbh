@@ -1,0 +1,491 @@
+//! Fail-closed validator for `research/catalog.json`, receipts, prose, artifacts, and views.
+
+use crate::json::read_jsonl;
+use crate::model::{
+    CATALOG_REL_PATH, CATALOG_SCHEMA, Catalog, PROTOCOL_REL_PATH, RECEIPT_SCHEMA,
+    RECEIPTS_REL_PATH, TrustTier,
+};
+use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
+use crate::render::render_all;
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Violation {
+    pub code: &'static str,
+    pub file: String,
+    pub message: String,
+}
+
+const REQUIRED_RECEIPT_FIELDS: &[&str] = &[
+    "schema",
+    "receipt_id",
+    "instant_utc",
+    "domain",
+    "substrate",
+    "substrate_kind",
+    "substrate_tier",
+    "canonical_identity_resolved",
+    "transport",
+    "endpoint",
+    "query_verbatim",
+    "date_bounds",
+    "http_status",
+    "records_returned",
+    "records_admitted",
+    "records_rejected",
+    "dedup_dropped",
+    "result_set_digest",
+    "update_method",
+    "exhaustion",
+];
+
+pub fn check_repo(
+    root: &Path,
+    check_render_drift: bool,
+) -> Result<(Catalog, Vec<Violation>), String> {
+    let version = read_version(root)?;
+    let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
+    let mut violations = Vec::new();
+
+    if catalog.schema != CATALOG_SCHEMA {
+        violations.push(Violation {
+            code: "CATALOG_SCHEMA",
+            file: CATALOG_REL_PATH.to_owned(),
+            message: format!(
+                "Expected schema `{CATALOG_SCHEMA}`, found `{}`.",
+                catalog.schema
+            ),
+        });
+    }
+
+    let mut domain_slugs = HashSet::new();
+    for d in &catalog.domains {
+        if !domain_slugs.insert(d.slug.clone()) {
+            violations.push(Violation {
+                code: "DUPLICATE_DOMAIN",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!("Duplicate domain slug `{}`.", d.slug),
+            });
+        }
+        for artifact in d.specs.iter().chain(d.adrs.iter()) {
+            if !root.join(artifact).exists() {
+                violations.push(Violation {
+                    code: "BROKEN_TARGET_ARTIFACT",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Domain `{}` references missing artifact `{artifact}`.",
+                        d.slug
+                    ),
+                });
+            }
+        }
+    }
+
+    // Check admitted papers.
+    let mut admitted_ids = HashSet::new();
+    for p in &catalog.papers {
+        if !admitted_ids.insert(p.canonical_id.clone()) {
+            violations.push(Violation {
+                code: "DUPLICATE_ID",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!("Duplicate admitted canonical_id `{}`.", p.canonical_id),
+            });
+        }
+        if !domain_slugs.contains(&p.domain) {
+            violations.push(Violation {
+                code: "UNKNOWN_DOMAIN",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!(
+                    "Paper `{}` uses unregistered domain `{}`.",
+                    p.canonical_id, p.domain
+                ),
+            });
+        }
+        if matches!(p.trust_tier, TrustTier::T0 | TrustTier::T7 | TrustTier::T6) {
+            violations.push(Violation {
+                code: "FORBIDDEN_TIER",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!(
+                    "Paper `{}` cannot use sole anchor tier `{}`.",
+                    p.canonical_id,
+                    p.trust_tier.as_str()
+                ),
+            });
+        } else if let Err(msg) =
+            validate_grade(p.trust_tier, p.grade_confidence, &p.confidence_domains)
+        {
+            violations.push(Violation {
+                code: "INVALID_GRADE_CONFIDENCE",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!("Paper `{}`: {msg}", p.canonical_id),
+            });
+        }
+        if p.claims.is_empty() {
+            violations.push(Violation {
+                code: "MISSING_CLAIMS",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!("Paper `{}` has zero claims.", p.canonical_id),
+            });
+        }
+        if let Some(issue) = find_shallow_prose_issue(&p.summary) {
+            violations.push(Violation {
+                code: "SHALLOW_OR_TRUNCATED_PROSE",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!("Paper `{}` summary: {issue}", p.canonical_id),
+            });
+        }
+        if let Some(term) = find_ste_violation(&p.summary) {
+            violations.push(Violation {
+                code: "FORBIDDEN_STE_STYLE",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!(
+                    "Paper `{}` summary contains forbidden STE term `{term}`.",
+                    p.canonical_id
+                ),
+            });
+        }
+        if !p.limitations.is_empty()
+            && let Some(term) = find_ste_violation(&p.limitations)
+        {
+            violations.push(Violation {
+                code: "FORBIDDEN_STE_STYLE",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!(
+                    "Paper `{}` limitations contains forbidden STE term `{term}`.",
+                    p.canonical_id
+                ),
+            });
+        }
+        for artifact in &p.target_artifacts {
+            if !root.join(artifact).exists() {
+                violations.push(Violation {
+                    code: "BROKEN_TARGET_ARTIFACT",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Paper `{}` references missing artifact `{artifact}`.",
+                        p.canonical_id
+                    ),
+                });
+            }
+        }
+        for c in &p.claims {
+            if c.claim.trim().is_empty()
+                || c.evidence.trim().is_empty()
+                || c.sharbh_implication.trim().is_empty()
+            {
+                violations.push(Violation {
+                    code: "MISSING_CLAIMS",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Paper `{}` claim `{}` has empty claim, evidence, or sharbh_implication.",
+                        p.canonical_id, c.id
+                    ),
+                });
+            }
+            for (field, val) in [
+                ("claim", &c.claim),
+                ("evidence", &c.evidence),
+                ("sharbh_implication", &c.sharbh_implication),
+            ] {
+                if let Some(issue) = find_shallow_prose_issue(val) {
+                    violations.push(Violation {
+                        code: "SHALLOW_OR_TRUNCATED_PROSE",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Paper `{}` claim `{}` {field}: {issue}",
+                            p.canonical_id, c.id
+                        ),
+                    });
+                }
+                if let Some(term) = find_ste_violation(val) {
+                    violations.push(Violation {
+                        code: "FORBIDDEN_STE_STYLE",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Paper `{}` claim `{}` {field} contains forbidden STE term `{term}`.",
+                            p.canonical_id, c.id
+                        ),
+                    });
+                }
+            }
+            if !root.join(&c.target_artifact).exists() {
+                violations.push(Violation {
+                    code: "BROKEN_TARGET_ARTIFACT",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Paper `{}` claim `{}` references missing artifact `{}`.",
+                        p.canonical_id, c.id, c.target_artifact
+                    ),
+                });
+            }
+        }
+    }
+
+    // Check rejected ledger overlap and duplicates.
+    let mut rejected_ids = HashSet::new();
+    for r in &catalog.rejected {
+        if !rejected_ids.insert(r.canonical_id.clone()) {
+            violations.push(Violation {
+                code: "DUPLICATE_ID",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!("Duplicate rejected canonical_id `{}`.", r.canonical_id),
+            });
+        }
+        if admitted_ids.contains(&r.canonical_id) {
+            violations.push(Violation {
+                code: "ADMITTED_REJECTED_OVERLAP",
+                file: CATALOG_REL_PATH.to_owned(),
+                message: format!(
+                    "ID `{}` appears in both `papers` and `rejected`.",
+                    r.canonical_id
+                ),
+            });
+        }
+    }
+
+    // Scan research/ directory for forbidden PDFs and untracked markdown files.
+    check_research_dir(root, &domain_slugs, &mut violations)?;
+
+    // Check PRISMA-S receipts JSONL.
+    check_receipts(root, &mut violations);
+
+    // Check rendered view drift.
+    if check_render_drift {
+        let expected = render_all(&catalog, &version);
+        for (rel, content) in &expected.files {
+            let full = root.join(rel);
+            match fs::read_to_string(&full) {
+                Ok(actual) if actual == *content => {}
+                Ok(_) => violations.push(Violation {
+                    code: "RENDER_DRIFT",
+                    file: rel.clone(),
+                    message: format!("`{rel}` differs from rendered catalog output. Run `scripts/research.sh render`."),
+                }),
+                Err(_) => violations.push(Violation {
+                    code: "RENDER_DRIFT",
+                    file: rel.clone(),
+                    message: format!("Missing rendered file `{rel}`. Run `scripts/research.sh render`."),
+                }),
+            }
+        }
+    }
+
+    // Check bare arXiv IDs in research/ Markdown files.
+    check_bare_arxiv_in_research(root, &mut violations)?;
+
+    Ok((catalog, violations))
+}
+
+fn check_research_dir(
+    root: &Path,
+    domain_slugs: &HashSet<String>,
+    violations: &mut Vec<Violation>,
+) -> Result<(), String> {
+    let dir = root.join("research");
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    walk_for_pdfs(&dir, root, violations)?;
+    let entries =
+        fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.ends_with(".md") && name != "README.md" && name != "protocol.md" {
+            let stem = name.trim_end_matches(".md");
+            if !domain_slugs.contains(stem) {
+                violations.push(Violation {
+                    code: "UNTRACKED_DOMAIN_BRIEF",
+                    file: format!("research/{name}"),
+                    message: format!(
+                        "Markdown file `research/{name}` is not a registered domain brief."
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn walk_for_pdfs(dir: &Path, root: &Path, violations: &mut Vec<Violation>) -> Result<(), String> {
+    let entries =
+        fs::read_dir(dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            walk_for_pdfs(&path, root, violations)?;
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            violations.push(Violation {
+                code: "COMMITTED_PDF_FORBIDDEN",
+                file: rel,
+                message: "Third-party PDF files are forbidden under `research/`. Use `.srx/research-cache/`.".to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn check_receipts(root: &Path, violations: &mut Vec<Violation>) {
+    let path = root.join(RECEIPTS_REL_PATH);
+    if !path.is_file() {
+        return;
+    }
+    let rows = match read_jsonl(&path) {
+        Ok(r) => r,
+        Err(msg) => {
+            violations.push(Violation {
+                code: "RECEIPT_INVALID",
+                file: RECEIPTS_REL_PATH.to_owned(),
+                message: msg,
+            });
+            return;
+        }
+    };
+    for (line_no, val) in rows {
+        if val.get_str("schema") != Some(RECEIPT_SCHEMA) {
+            violations.push(Violation {
+                code: "RECEIPT_INVALID",
+                file: RECEIPTS_REL_PATH.to_owned(),
+                message: format!("Line {line_no}: expected schema `{RECEIPT_SCHEMA}`."),
+            });
+        }
+        for field in REQUIRED_RECEIPT_FIELDS {
+            if val.get(field).is_none() {
+                violations.push(Violation {
+                    code: "RECEIPT_INVALID",
+                    file: RECEIPTS_REL_PATH.to_owned(),
+                    message: format!("Line {line_no}: missing required field `{field}`."),
+                });
+            }
+        }
+    }
+}
+
+fn check_bare_arxiv_in_research(
+    root: &Path,
+    violations: &mut Vec<Violation>,
+) -> Result<(), String> {
+    let dir = root.join("research");
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let entries =
+        fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == PROTOCOL_REL_PATH {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let mut in_fence = false;
+        for (idx, line) in text.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("```") {
+                in_fence = !in_fence;
+                continue;
+            }
+            if in_fence {
+                continue;
+            }
+            if contains_bare_arxiv_id(line) {
+                violations.push(Violation {
+                    code: "BARE_ARXIV_ID",
+                    file: rel.clone(),
+                    message: format!("Line {}: write arXiv IDs as clickable links to `https://arxiv.org/abs/<id>`.", idx + 1),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn contains_bare_arxiv_id(line: &str) -> bool {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i + 9 < bytes.len() {
+        let is_pat = bytes[i].is_ascii_digit()
+            && bytes[i + 1].is_ascii_digit()
+            && bytes[i + 2].is_ascii_digit()
+            && bytes[i + 3].is_ascii_digit()
+            && bytes[i + 4] == b'.'
+            && bytes[i + 5].is_ascii_digit()
+            && bytes[i + 6].is_ascii_digit()
+            && bytes[i + 7].is_ascii_digit()
+            && bytes[i + 8].is_ascii_digit()
+            && bytes[i + 9].is_ascii_digit();
+        if is_pat {
+            let before_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+            let prefix = &line[..i];
+            let linked_url = prefix.ends_with("arxiv.org/abs/")
+                || prefix.ends_with("arxiv.org/pdf/")
+                || is_inside_doi_prefix(prefix);
+            let in_link_text = prefix.ends_with('[') || prefix.ends_with("[`");
+            let mut end = i + 10;
+            if end + 1 < bytes.len() && bytes[end] == b'v' && bytes[end + 1].is_ascii_digit() {
+                end += 2;
+                while end < bytes.len() && bytes[end].is_ascii_digit() {
+                    end += 1;
+                }
+            }
+            let after_ok = end == bytes.len() || !bytes[end].is_ascii_alphanumeric();
+            if before_ok && after_ok && !linked_url {
+                let after = &line[end..];
+                let closes = (in_link_text
+                    && (after.starts_with("](https://arxiv.org/abs/")
+                        || after.starts_with("`](https://arxiv.org/abs/")))
+                    || (prefix.contains('[') && after.contains("](https://arxiv.org/abs/"));
+                if !closes {
+                    return true;
+                }
+            }
+            i += 10;
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn is_inside_doi_prefix(prefix: &str) -> bool {
+    let token = prefix
+        .rsplit(|c: char| c.is_whitespace() || matches!(c, '[' | '(' | '`' | '"' | '\''))
+        .next()
+        .unwrap_or("");
+    token.starts_with("10.") || token.starts_with("https://doi.org/10.")
+}
+
+pub fn read_version(root: &Path) -> Result<String, String> {
+    let text = fs::read_to_string(root.join("VERSION"))
+        .map_err(|e| format!("failed to read VERSION: {e}"))?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("VERSION is empty".to_owned());
+    }
+    Ok(trimmed.to_owned())
+}

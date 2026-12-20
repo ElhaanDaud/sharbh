@@ -1,0 +1,322 @@
+use srx_research::model::{CATALOG_REL_PATH, GradeConfidence, TrustTier};
+use srx_research::policy::{
+    DueStatus, evaluate_due, find_shallow_prose_issue, find_ste_violation, lookup_source_class,
+    validate_grade,
+};
+use srx_research::sha256::sha256_hex;
+use srx_research::{
+    BatchObservation, StoppingRuleConfig, check_repo, evaluate_stopping_rule, write_rendered_views,
+};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn temp_repo(name: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("srx-research-{name}-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).ok();
+    dir
+}
+
+fn seed_minimal_repo(root: &Path, catalog_json: &str) {
+    fs::create_dir_all(root.join("research")).ok();
+    fs::create_dir_all(root.join("specs")).ok();
+    fs::create_dir_all(root.join("adr")).ok();
+    fs::write(root.join("VERSION"), "0.0.1\n").ok();
+    fs::write(root.join("specs/sandbox.md"), "# Sandbox\n").ok();
+    fs::write(root.join("adr/sandbox.md"), "# ADR-0007\n").ok();
+    fs::write(root.join(CATALOG_REL_PATH), catalog_json).ok();
+}
+
+fn valid_catalog_json() -> &'static str {
+    r#"{
+  "schema": "sharbh.research-catalog/v1",
+  "updated": "2026-12-20",
+  "domains": [
+    {
+      "slug": "security",
+      "title": "Agent Security and Sandboxing",
+      "specs": ["specs/sandbox.md"],
+      "adrs": ["adr/sandbox.md"],
+      "components": ["srx-sandbox", "srx-policy"],
+      "scope": "Covers prompt injection defense and capability sandboxing.",
+      "axes": ["foundational", "recent", "threat"]
+    }
+  ],
+  "swept": [
+    {
+      "from": "2026-12-01",
+      "to": "2026-12-20",
+      "run": "2026-12-20",
+      "battery": "targeted",
+      "domains": ["security"],
+      "hits_evaluated": 10,
+      "admitted": 1,
+      "rejected": 1,
+      "notes": "Unit test sweep."
+    }
+  ],
+  "papers": [
+    {
+      "canonical_id": "arxiv:2503.18813",
+      "pinned_id": "2503.18813v1",
+      "channel": "arxiv",
+      "title": "Defeating Prompt Injections by Design",
+      "authors": ["Edoardo Debenedetti", "Ilia Shumailov"],
+      "published": "2025-03-24",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.CR",
+      "abs_url": "https://arxiv.org/abs/2503.18813v1",
+      "pdf_url": "https://arxiv.org/pdf/2503.18813v1",
+      "doi": null,
+      "code_url": null,
+      "domain": "security",
+      "subdomain": "prompt-injection",
+      "sharbh_components": ["srx-sandbox", "srx-policy"],
+      "target_artifacts": ["specs/sandbox.md", "adr/sandbox.md"],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": ["tier-default"],
+      "summary": "CaMeL separates privileged planning from quarantined untrusted data reads and enforces capability checks.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Dual-LLM isolation with capability policies blocks data-driven control flow.",
+          "evidence": "Evaluated on AgentDojo benchmark tasks with strict policy enforcement.",
+          "sharbh_implication": "Keep privileged planner and quarantined reader separated behind AgentPolicyGate.",
+          "target_artifact": "specs/sandbox.md"
+        }
+      ],
+      "limitations": "Adds orchestration overhead when tasks need repeated untrusted data extraction.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    }
+  ],
+  "rejected": [
+    {
+      "canonical_id": "arxiv:2612.26821",
+      "title": "Triptych RTL",
+      "url": "https://arxiv.org/abs/2612.26821v1",
+      "source_domain": "memory",
+      "reason_code": "OFF_DOMAIN_HARDWARE_RTL",
+      "reason": "Evaluates RTL hardware debugging, outside Sharbh software ADE scope.",
+      "evaluated_on": "2026-12-20"
+    }
+  ]
+}
+"#
+}
+
+#[test]
+fn sha256_matches_nist_vectors() {
+    assert_eq!(
+        sha256_hex(b""),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        sha256_hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    );
+}
+
+#[test]
+fn stopping_rule_covers_all_transitions() {
+    let cfg = StoppingRuleConfig::default();
+    let mut axes = BTreeMap::new();
+    axes.insert("foundational".to_owned(), 1);
+    axes.insert("recent".to_owned(), 1);
+    axes.insert("threat".to_owned(), 1);
+
+    // Below min_queries -> unexhausted
+    let d1 = evaluate_stopping_rule(
+        &[BatchObservation {
+            candidates_evaluated: 10,
+            novel_claims_admitted: 0,
+        }],
+        &axes,
+        &cfg,
+        None,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("unexpected err: {e}"));
+    assert_eq!(d1.exhaustion, "unexhausted");
+    assert!(!d1.should_stop);
+
+    // Marginal yield below threshold after min_queries -> saturated-by-rule
+    let low_batches = vec![
+        BatchObservation {
+            candidates_evaluated: 10,
+            novel_claims_admitted: 2,
+        },
+        BatchObservation {
+            candidates_evaluated: 10,
+            novel_claims_admitted: 0,
+        },
+        BatchObservation {
+            candidates_evaluated: 10,
+            novel_claims_admitted: 0,
+        },
+    ];
+    let d2 = evaluate_stopping_rule(&low_batches, &axes, &cfg, None, false)
+        .unwrap_or_else(|e| panic!("unexpected err: {e}"));
+    assert_eq!(d2.exhaustion, "saturated-by-rule");
+    assert_eq!(
+        d2.stop_reason.as_deref(),
+        Some("marginal_yield_below_threshold")
+    );
+    assert!(d2.should_stop);
+
+    // Substrate exhausted -> exhausted with no stop_reason
+    let high_batches = vec![
+        BatchObservation {
+            candidates_evaluated: 5,
+            novel_claims_admitted: 3,
+        },
+        BatchObservation {
+            candidates_evaluated: 5,
+            novel_claims_admitted: 3,
+        },
+        BatchObservation {
+            candidates_evaluated: 5,
+            novel_claims_admitted: 3,
+        },
+    ];
+    let d3 = evaluate_stopping_rule(&high_batches, &axes, &cfg, None, true)
+        .unwrap_or_else(|e| panic!("unexpected err: {e}"));
+    assert_eq!(d3.exhaustion, "exhausted");
+    assert!(d3.stop_reason.is_none());
+
+    // Deferred rate-limited -> unexhausted stop
+    let d4 = evaluate_stopping_rule(&high_batches, &axes, &cfg, Some("rate-limited"), false)
+        .unwrap_or_else(|e| panic!("unexpected err: {e}"));
+    assert_eq!(d4.exhaustion, "unexhausted");
+    assert_eq!(d4.stop_reason.as_deref(), Some("rate-limited"));
+}
+
+#[test]
+fn ttl_reuse_policy_handles_mutable_and_immutable_classes() {
+    let imm = lookup_source_class("arxiv-versioned").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(evaluate_due(imm, None, 1000), DueStatus::Due);
+    assert_eq!(evaluate_due(imm, Some(100), 10_000_000), DueStatus::Fresh);
+
+    let mut_cls = lookup_source_class("arxiv-listing").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        evaluate_due(mut_cls, Some(1000), 1000 + 3600),
+        DueStatus::Fresh
+    );
+    assert_eq!(
+        evaluate_due(mut_cls, Some(1000), 1000 + 90_000),
+        DueStatus::Due
+    );
+}
+
+#[test]
+fn grade_and_prose_validators_catch_defects() {
+    assert!(
+        validate_grade(
+            TrustTier::T0,
+            GradeConfidence::High,
+            &["tier-default".to_owned()]
+        )
+        .is_err()
+    );
+    assert!(
+        validate_grade(
+            TrustTier::T2,
+            GradeConfidence::High,
+            &["tier-default".to_owned()]
+        )
+        .is_err()
+    );
+    assert!(
+        validate_grade(
+            TrustTier::T2,
+            GradeConfidence::High,
+            &["replicated".to_owned()]
+        )
+        .is_ok()
+    );
+
+    assert!(
+        find_shallow_prose_issue("Real-world coding unfolds as a continuous stream of.").is_some()
+    );
+    assert!(find_shallow_prose_issue("It can use degrade quality on tasks.").is_some());
+    assert!(find_shallow_prose_issue("Sharbh enforces strict OS confinement.").is_none());
+
+    assert_eq!(
+        find_ste_violation("We utilize Cedar policies."),
+        Some("utilize")
+    );
+    assert_eq!(
+        find_ste_violation("It doesn't or won't fail."),
+        Some("won't")
+    );
+    assert!(find_ste_violation("Use `utilize` in quotes only.").is_none());
+}
+
+#[test]
+fn render_is_deterministic_and_check_catches_drift_and_pdfs() {
+    let dir = temp_repo("render-check");
+    seed_minimal_repo(&dir, valid_catalog_json());
+
+    let catalog = srx_research::Catalog::load(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("load failed: {e}"));
+    let written = write_rendered_views(&dir, &catalog, "0.0.1")
+        .unwrap_or_else(|e| panic!("render failed: {e}"));
+    assert_eq!(written.len(), 4);
+
+    let (_, v_ok) = check_repo(&dir, true).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(v_ok.is_empty(), "unexpected violations: {v_ok:?}");
+
+    // Second render is a no-op.
+    let written2 = write_rendered_views(&dir, &catalog, "0.0.1")
+        .unwrap_or_else(|e| panic!("render2 failed: {e}"));
+    assert!(written2.is_empty());
+
+    // Introduce drift + forbidden PDF.
+    fs::write(dir.join("research/security.md"), "# tampered\n").ok();
+    fs::write(dir.join("research/forbidden.pdf"), b"%PDF-1.4\n").ok();
+    let (_, v_bad) = check_repo(&dir, true).unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    let codes: Vec<&str> = v_bad.iter().map(|v| v.code).collect();
+    assert!(
+        codes.contains(&"RENDER_DRIFT"),
+        "expected RENDER_DRIFT in {codes:?}"
+    );
+    assert!(
+        codes.contains(&"COMMITTED_PDF_FORBIDDEN"),
+        "expected COMMITTED_PDF_FORBIDDEN in {codes:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn live_workspace_research_catalog_is_valid() {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(&manifest_dir);
+    if !root.join(CATALOG_REL_PATH).is_file() {
+        return;
+    }
+    let (catalog, violations) =
+        check_repo(root, true).unwrap_or_else(|e| panic!("live check failed: {e}"));
+    assert!(violations.is_empty(), "live violations: {violations:?}");
+    assert_eq!(catalog.domains.len(), 12);
+    assert!(catalog.papers.len() >= 70);
+}

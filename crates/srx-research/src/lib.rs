@@ -1,0 +1,21 @@
+pub mod check;
+pub mod fetch;
+pub mod json;
+pub mod model;
+pub mod policy;
+pub mod query;
+pub mod render;
+pub mod sha256;
+pub mod stopping;
+
+pub use check::{Violation, check_repo, read_version};
+pub use fetch::{FetchOutcome, fetch_paper};
+pub use model::{CATALOG_REL_PATH, Catalog, PaperRecord, RECEIPTS_REL_PATH};
+pub use policy::{DueStatus, check_ledger_due};
+pub use query::{
+    query_arxiv, query_openalex, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc,
+};
+pub use render::{render_all, write_rendered_views};
+pub use stopping::{
+    BatchObservation, StoppingDecision, StoppingRuleConfig, evaluate_stopping_rule,
+};
