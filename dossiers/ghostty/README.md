@@ -42,6 +42,9 @@
 * **Strict non-renderer scope:** Intentionally omits font shaping, glyph atlases, and GPU draw calls from `libghostty-vt`. Hosts keep full control over CoreText, HarfBuzz, FreeType, Metal, Vulkan, or WebGPU pipelines.
 * **Ecosystem bindings:** C ABI enabled community and vendor bindings across Rust, Zig, C++, Swift, Go, Python, and `.NET`.
 * **Native macOS GPU ligatures:** Renders font ligatures directly inside the Metal shader path rather than falling back to slow CPU text shaping.
+* **Config schema and live reload:** Uses plain `key = value` in `~/.config/ghostty/config.ghostty` with `Cmd + Shift + ,` / `ghostty +reload`, `+validate-config`, and `+show-config --default --docs`.
+* **Automatic shell integration:** `shell-integration = detect` injects `OSC 133`, `jump_to_prompt`, cwd inheritance, and `ssh`/`sudo` terminfo wrapping for `bash`, `elvish`, `fish`, `nushell`, and `zsh`.
+* **Security and Quick Terminal defaults:** Sets `clipboard-read = ask`, `clipboard-write = allow`, `clipboard-paste-protection = true`, and configurable `quick-terminal-position`/`quick-terminal-autohide` via global keybind.
 
 ```mermaid
 flowchart LR
@@ -108,6 +111,72 @@ flowchart LR
 * **Non-Cargo transitive C/C++ code:** `simdutf`, Highway, and Wuffs sit outside `cargo-deny` inspection and require separate SBOM and license checks.
 * **Thread-affinity requirement:** Opaque `libghostty-vt` handles are not `Send`/`Sync`. Hosts must pin creation, writes, queries, and drop to one actor thread and exchange owned snapshots across threads.
 * **No session daemon or ADE surface:** Ghostty does not provide a crash-isolated multiplexer daemon, code editor, worktree orchestrator, or `Cedar` policy boundary.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Battle-tested `MIT` VT parser and reflow engine (`libghostty-vt` `vt-1.1.0`) behind a stable semver C ABI; proven at `10,000` concurrent server sessions (`4-core`, `8 GB` RAM) and `12.5M+` JetBrains users; SIMD UTF-8 (`simdutf`, Highway, Wuffs); Kitty graphics/keyboard, `OSC 133`, `DEC 2026`; safe clipboard defaults (`clipboard-read = ask`, paste protection). |
+| **Weaknesses** | Requires pinned Zig `0.17+` toolchain outside Cargo; bundled C/C++ helpers (`simdutf`, Highway, Wuffs) sit outside `cargo-deny`; opaque handles are not `Send`/`Sync` (single-actor thread affinity required); cross-platform font metric drift (CoreText vs FreeType); zero session daemon, editor, or `Cedar` policy layer. |
+| **Opportunities** | Standard embeddable VT engine across IDEs, terminals, `wasm32`, mobile, and iPadOS (`JetBrains`, `opencode-pty`, `ZenTerm`, `Rex`, `Turborepo`, `devenv`); optional high-speed `VtBackend` backend inside Sharbh `srx-pty`. |
+| **Threats** | Pre-1.0 ABI churn memories deterring conservative embedders; CI weight and contributor friction from Zig `0.17+` builds; pure-Rust alternatives (`alacritty_terminal`) remaining simpler for offline zero-Zig Cargo builds. |
+
+### Strategic Takeaways
+
+* **SO:** Gate `libghostty-vt` as an optional `Foundation` backend behind Sharbh's `VtBackend` trait alongside pure-Rust default `alacritty_terminal`.
+* **WO:** Wrap `libghostty-vt` inside a single-actor thread with owned snapshots to neutralize non-`Send`/`Sync` FFI hazards.
+* **ST:** Audit `simdutf`, Highway, and Wuffs through Sharbh's non-Cargo SBOM gate before shipping optional prebuilt binaries.
+* **WT:** Build crash-surviving `srx-pty`, `srx-ui`, and `Cedar` policies cleanly above the VT layer with zero Zig requirement on default builds.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Ghostty / `libghostty-vt` | Direct Category Rivals (`alacritty_terminal`, `wezterm-term`, `Kitty`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `MIT` OSS (extra Zig CI build cost) | `alacritty_terminal`/`wezterm-term` `MIT` pure Rust; Kitty `GPL-3.0` | `MIT` free core; zero-Zig default build |
+| **Idle Footprint** | `10,000` headless sessions on `8 GB` RAM (desktop RSS `Unmeasured` here) | `Unmeasured` side-by-side until Checkpoint `0B` | `<15 MB` `srx-pty` base target |
+| **Offline / Air-Gap** | Full offline; freestanding C/ARM/RISC-V builds | Full offline | `AirgapLocal` default |
+| **Extensibility** | Stable C ABI (`vt.h`), `wasm32`, `xcframework`, shell integration | Rust crate APIs (`alacritty`, `wezterm`); Kitty socket API | `VtBackend` trait + `WASI 0.3` + `MCP` |
+| **Governance / License** | `MIT` (+ permissive `simdutf`/Highway/Wuffs) | `alacritty` `Apache-2.0`/`MIT`; Kitty `GPL-3.0` | `MIT` core + non-Cargo SBOM gate |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Terminal Power User** | Summon a fast GPU terminal with Kitty graphics and safe clipboard defaults. | No crash-surviving multiplexer daemon or built-in agent orchestrator. | `config.ghostty`, themes, and `global:ctrl+grave_accent` habits. | Ghostty-grade protocols + persistent `srx-pty` + full ADE workspace. |
+| **IDE / ADE Embedder** | Link a stable, fast VT state machine without writing a parser from scratch. | Pinned Zig `0.17+` build step, non-`Send`/`Sync` handles, C++ SBOM audit. | C ABI bindings (`vt.h`) and single-actor wrapper code. | Swappable `VtBackend` (`alacritty_terminal` default, `libghostty-vt` opt-in). |
+| **Cross-Platform Packager** | Ship consistent Nerd Font and CJK rendering on macOS and Linux. | CoreText vs FreeType metric/DPI differences requiring `1.2` rework. | Distro packaging pipelines and Zig toolchain pinning. | Pure-Cargo default builds and shared `srx-icons` / glyph contracts. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious TUI sends forged escape sequence to spoof prompt marks or title. | `OSC 133` integration scoped to shell hooks; safe clipboard policy. | Terminal output shares channel with untrusted remote SSH output. |
+| **Tampering** | Malformed escape sequence triggers memory corruption in C/Zig VT parser. | Fuzz-tested Zig safety checks; `libghostty-vt` memory-only scope. | Bundled C/C++ helpers (`simdutf`, Highway, Wuffs) outside Cargo checks. |
+| **Repudiation** | Untracked shell commands run inside terminal window. | None inside pure VT library by design. | Host app must supply audit logging (`srx-audit.db`). |
+| **Information Disclosure** | Untrusted TUI silently reads host clipboard via `OSC 52`. | Default `clipboard-read = ask` and `clipboard-paste-protection = true`. | Full Ghostty child shells inherit ambient host env/secrets. |
+| **Denial of Service** | Coding agent floods stdout causing memory leak or UI freeze. | Multi-threaded read/write/render pipeline; `1.3` agent-stream leak fixes. | Host must enforce write-queue caps and backpressure. |
+| **Elevation of Privilege** | Pasted newline or shell-integration quirk runs unintended command. | `clipboard-paste-protection = true` guards embedded newlines. | No OS sandbox around spawned user shells. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Zig `0.17+` build mismatch** | Medium | High | Contributor/CI compilation failure | Build error / version check | Keep `alacritty_terminal` default; pin Zig for opt-in feature. |
+| **Cross-thread FFI handle misuse** | Critical | Low | Memory corruption / host crash | Rust `!Send`/`!Sync` + actor isolation | Pin handle to single dedicated thread; pass owned snapshots. |
+| **Heavy agent output memory growth** | Medium | Medium | Terminal RSS spike | `1.3` regression suite / RSS monitor | Upgrade to `vt-1.1.0+`; enforce bounded scrollback pages. |
+| **Font metric / DPI mismatch** | Low | High | Misaligned glyphs / CJK overlap | Visual inspection / bug reports | Manual font config override or `1.2+` renderer path. |
+| **Desktop window crash** | High | Low | All active terminal tabs | Process exit event | Shells die (no standalone persistence daemon in Ghostty). |
+| **Unaudited C/C++ helper CVE** | High | Low | Embedded VT parser security | Non-Cargo SBOM / advisory scan | Update pinned helper version and rebuild bindings. |
 
 ---
 

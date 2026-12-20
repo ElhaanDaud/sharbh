@@ -42,6 +42,9 @@
 * **Architect / Editor dual-model loop:** Lets a high-reasoning model design the plan in natural language before a faster, cheaper model translates it into strict edit blocks.
 * **Git-native auto-commits:** Commits every successful edit batch directly to the active Git branch with descriptive messages and supports instant `/undo` via `git reset`.
 * **Polyglot benchmark leaderboard:** Maintains one of the industry's most cited multi-language code-editing benchmarks (`aider.chat/docs/leaderboards`), scoring models on real refactoring tasks across edit formats.
+* **Config hierarchy and YAML schema:** Resolves `~/.aider.conf.yml` -> `<repo-root>/.aider.conf.yml` -> `<cwd>/.aider.conf.yml` plus `.aider.model.settings.yml` and `.env`, supporting `auto-commits`, `analytics-disable`, `lint-cmd`, `auto-lint`, `test-cmd`, and persistent `read:` docs.
+* **Interactive REPL commands:** Exposes `/add`, `/drop`, `/undo`, `/architect`, `/lint`, `/test`, plus `--yes-always`, `--browser`, and `--edit-format` (`diff`, `udiff`, `whole`, `editor-diff`).
+* **External editor watch mode:** Monitors source files for `# AI` comments inside any IDE so users keep existing editor keybindings.
 
 ```mermaid
 flowchart LR
@@ -110,6 +113,72 @@ flowchart LR
 * **No MCP, ACP, or LSP runtime:** Relies on `tree-sitter` syntax tags alone without type-aware `SCIP`/LSP symbol resolution or MCP extensibility.
 * **No worktree isolation or sandboxing:** Modifies the active checkout directly with host privileges and no blind verification gate.
 * **Fragile `SEARCH/REPLACE` matching:** Whitespace drift or repeated lines still cause patch-application retries without hash-anchored line identifiers.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pioneered `tree-sitter` + Personalized PageRank `1,000`-token repo-maps with SQLite `diskcache` (`mtime` keys); disciplined `SEARCH/REPLACE`, `udiff`, and `whole` edit formats; `Architect`/`Editor` dual-model split; `Apache-2.0` license (`50,539` stars); canonical public Polyglot editing leaderboard. |
+| **Weaknesses** | Stalled release velocity (no GitHub pushes since `2026-05-22`, `v0.86.0`); heavy Python + `litellm` runtime dependency; zero `MCP`, `ACP v2`, `LSP`, or `SCIP` support; zero OS sandboxing or `Cedar` policy; direct auto-commits mutate the user's active branch; fragile whitespace matching in `SEARCH/REPLACE`. |
+| **Opportunities** | Clean-room Rust port of Personalized PageRank repo-maps inside `srx-index` enhanced with `SCIP`, FTS5, vectors, and Merkle SHA-256 invalidation; reusing the Polyglot benchmark pattern for `srx-llm` evaluation. |
+| **Threats** | Active Rust/TS coding agents (`Codex CLI`, `OpenCode`, `Claude Code`) capturing terminal-agent share with `MCP`/`ACP`/sandbox support; Python `litellm` supply-chain CVEs impacting unpinned installs; model drift breaking fallback `whole`-file edit formats. |
+
+### Strategic Takeaways
+
+* **SO:** Bring Aider's `1,000`-token PageRank repo-map and `Architect`/`Editor` routing into pure-Rust `srx-index` and `srx-llm`.
+* **WO:** Add `SCIP`/LSP type precision, hash-anchored line edits, `MCP`, and `ACP v2` to surpass syntax-only tags.
+* **ST:** Isolate every edit task in CoW worktrees (`srx-vcs`) with `srx-sandbox` confinement and eliminate Python/`litellm` supply-chain exposure.
+* **WT:** Keep Sharbh independent of stalled single-maintainer Python CLIs while preserving `aider`-compatible read-only conventions docs.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Aider (`Aider-AI/aider`) | Direct Category Rivals (`Codex CLI`, `OpenCode`, `Claude Code`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `Apache-2.0` CLI; BYOK API via `litellm` | Codex/OpenCode OSS + BYOK; Claude proprietary (`Undisclosed`) | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (Python + `tree-sitter` + `networkx` + `litellm`) | Codex pure Rust (`Unmeasured`); OpenCode TS/Bun (`Unmeasured`) | `<50 MB` `srxd` + `<30 MB` `srx-index` target |
+| **Offline / Air-Gap** | Supports local OpenAI-compatible endpoints | OpenCode supports local; Claude requires cloud API | `AirgapLocal` default + local weights |
+| **Extensibility** | `.aider.conf.yml`, `read:` docs, `lint-cmd`, `# AI` watch mode | `MCP`, `ACP`, `SKILL.md`, hooks | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | `Apache-2.0` (slowed maintenance since `2026-05-22`) | Codex `Apache-2.0`; OpenCode `MIT`; Claude proprietary | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Git-Native CLI Developer** | Apply targeted diffs quickly with automatic lint/test and `/undo`. | Auto-commits clutter active branch; no `MCP`/`ACP` or OS sandbox. | `.aider.conf.yml`, `read:` doc lists, and slash-command habits. | Isolated CoW worktrees + `ChangeId` stacks + four-layer undo. |
+| **Cost-Conscious Builder** | Pair a strong `Architect` planner with a cheap `Editor` model. | `v0.86.0` stalls leave new models falling back to expensive `whole` edits. | Custom `.aider.model.settings.yml` tuning. | Native `srx-llm` multi-tier routing + hash-anchored edits + KV-cache reuse. |
+| **External-IDE Tinkerer** | Trigger edits from `# AI` comments while staying inside Vim/Emacs/IDE. | Python env setup and `litellm` dependency churn. | Light config lock-in (open YAML + Git commits). | Single static Rust `srx` binary with `srx-tui` and `ACP` support. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Compromised `litellm` / Python transitive dependency intercepts API keys. | Manual `pip-audit` pinning recommended by operators. | Unpinned Python installs inherit active supply-chain risk (`litellm` 2026). |
+| **Tampering** | Malicious repo `.aider.conf.yml` configures arbitrary `lint-cmd` or `test-cmd`. | Interactive confirmation prompts before running shell/test commands. | No `--trust` config boundary or kernel RO mount. |
+| **Repudiation** | Unattended `--yes-always` auto-commits rewrite active branch. | Standard Git commit messages record edits (`auto-commits: true`). | Commits share user Git identity without separate agent receipt/hash chain. |
+| **Information Disclosure** | `.env` API keys exposed to child shell commands or `litellm` telemetry. | `analytics-disable` flag suppresses Aider analytics. | Ambient host env vars readable by any executed command. |
+| **Denial of Service** | Repeated `SEARCH/REPLACE` patch mismatches burn API token budgets. | Falls back to `whole`-file edit format on weak/unknown models. | Higher output token cost and no local `5`-breaker SQLite ledger. |
+| **Elevation of Privilege** | Approved shell/test command runs arbitrary host code. | Interactive user confirmation prompt only. | Zero OS sandbox (`Landlock`/`bwrap`/`Seatbelt`/microVM) or `Cedar` policy. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Transitive `litellm`/PyPI compromise** | Critical | Medium | API key theft or host RCE | `pip-audit` / advisory | Rotate keys, pin clean dependency version, rebuild venv. |
+| **`SEARCH/REPLACE` mismatch loop** | Low | High | Wasted tokens and edit retries | Parser mismatch error | Retry or switch `--edit-format` to `whole`/`udiff`. |
+| **Auto-commit tangles WIP branch** | Medium | High | Dirty local Git history | `git log` review | Run `/undo` (`git reset`) immediately. |
+| **Stale `mtime` cache entry** | Low | Low | Outdated repo-map signatures | Manual `--map-refresh always` | Clear SQLite `diskcache` and rebuild map. |
+| **Unsupported 2026 protocol need** | Medium | High | Missing `MCP`/`ACP v2`/`OSC 7501` | Feature absence | Migrate to actively maintained agent runtime. |
+| **Runaway `--yes-always` command** | High | Low | Host workspace or files | Test/command output | Manual Git reset/checkout (no OS sandbox). |
 
 ---
 

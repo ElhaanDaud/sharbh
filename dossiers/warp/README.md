@@ -40,6 +40,9 @@
 * **Async runtime & local storage:** Uses **`Tokio`** for PTY/network/agent concurrency and **`SQLite` + `Diesel`** for local history, config, and session state.
 * **Agent Mode, MCP & third-party CLIs:** Embeds multi-turn Agent Mode side panes, `MCP` servers, and external CLI agents (`Claude Code`, `Gemini CLI`) beside command blocks.
 * **Warp Factories (`Oz`):** Orchestrates automated issue triage, PR review, and spec workflows across proprietary cloud/local hybrid infrastructure.
+* **Execution profiles and safety floor:** `warp agent profile list` governs `always_allow`, `always_ask`, and `agent_decides` per action, defaulting live-process typing and child spawns to `always_ask` with global/team denylists.
+* **Repo rules and CLI inspection:** Loads `WARP.md` and `AGENTS.md`, exposing `warp integration list`, `warp mcp list`, and `warp environment list` with plain or JSON stdout.
+* **Prompt UX and backend controls:** Provides `Cmd + E` inline prompt editor, `Cmd + R` prompt refine, `/conversations` history palette, `WGPU_BACKEND` override, and `WARP_API_KEY` headless auth.
 
 ```mermaid
 flowchart LR
@@ -112,6 +115,72 @@ flowchart LR
 * **Shell-string construction hazard:** Five 2026 CVEs show the systemic risk of interpolating branch names, URLs, paths, or grep patterns into shell strings instead of using `execve` argv arrays.
 * **No crash-surviving daemon or full IDE:** Omits a persistent multiplexer daemon outliving UI crashes, native `ropey` code editor, local CoW worktrees, and blind `srx-oracle` verification.
 * **Account-gated cloud sync:** Lacks zero-SaaS `iroh` P2P cross-device sync.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Fast single-binary Rust GPU terminal (`warpui`, `wgpu`, `Pathfinder`, `Tokio`, `SQLite`+`Diesel`); `O(log n)` `SumTree` block height index (`BlockHeightItem`); standalone `warp` agent CLI working inside Ghostty/iTerm2/VS Code; action-level execution profiles; `66,366` GitHub stars (`v0.2026.06.03.09.49.stable_00`). |
+| **Weaknesses** | Split April 2026 licensing (`warpui`/`warpui_core` `MIT`, client `AGPL-3.0`, `Oz`/Drive proprietary); five 2026 shell-string injection CVEs (`CVE-2026-48703`..`54699`); no crash-surviving multiplexer daemon or full LSP code editor; `WGPU_BACKEND` driver friction on Linux/Windows; account-gated sync and `Oz`. |
+| **Opportunities** | Strong developer appetite for block-structured terminals paired with side-pane agent prompts; clean-room adoption of `O(log n)` `SumTree` blocks (`OSC 133`/`7501`/`7577`) inside permissive `MIT` ADEs. |
+| **Threats** | Enterprise rejection of `AGPL-3.0` client copyleft and vendor account lock-in; security fallout from shell-string interpolation CVEs; competition from `MIT` terminals (`Ghostty`, `WezTerm`, Sharbh `srx-pty`). |
+
+### Strategic Takeaways
+
+* **SO:** Clean-room build Warp's `O(log n)` `SumTree` block model over `OSC 133`/`7501`/`7577` inside `MIT` `srx-ui` + `srx-pty`.
+* **WO:** Add crash-surviving session persistence (`<15 MB` `srx-pty`), native `ropey` editor, and CoW worktrees above the block terminal.
+* **ST:** Pass every subprocess argument via typed `argv` arrays (never shell-string interpolation) to eliminate all five Warp 2026 CVE classes.
+* **WT:** Ship zero-SaaS `iroh` P2P sync and `AirgapLocal` defaults with zero `AGPL-3.0` contamination.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Warp (`warpdotdev/warp`) | Direct Category Rivals (`Ghostty`, `WezTerm`, `Zellij`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `AGPL-3.0` client; `Oz`/AI/Drive proprietary (`Undisclosed`) | Ghostty/WezTerm/Zellij free OSS | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (Rust `wgpu` + `Tokio` + `SQLite`) | `Unmeasured` in Sharbh CI | `<50 MB` `srxd` + `<15 MB` `srx-pty` target |
+| **Offline / Air-Gap** | Local shell offline; sync, Drive, and `Oz` require cloud | Ghostty/WezTerm/Zellij full offline | `AirgapLocal` default + `iroh` P2P |
+| **Extensibility** | `WARP.md`, `AGENTS.md`, `MCP`, external CLIs, `Oz` | Ghostty C ABI; WezTerm Lua; Zellij WASI | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | Split: `warpui` `MIT`, client `AGPL-3.0`, backend proprietary | Ghostty/WezTerm/Zellij `MIT` | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Terminal-First Developer** | Run commands as collapsible blocks with fast inline AI refinement. | Window-bound PTYs die on crash; Linux/Windows `wgpu` driver quirks. | Block UX habit, `Cmd + E`/`Cmd + R` muscle memory, `WARP.md`. | `srx-ui` `HeightIndex` blocks + crash-surviving `srx-pty`. |
+| **CI / Factory Operator** | Dispatch headless agent triage and review pipelines via `WARP_API_KEY`. | Proprietary `Oz` lock-in and account-gated Warp Drive workflows. | Hosted `Oz` recipes and team denylist configs. | Local/cluster `srx-kernel` DAG + `Refinery` + `MIT` licensing. |
+| **Security-Focused Org** | Approve agent actions safely without shell-injection exposure. | `AGPL-3.0` compliance review plus five 2026 shell-string CVEs. | Team execution profile configs and SSO rollout. | Typed `argv` execution + `Cedar`+Z3 + `srx-sandbox` confinement. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Crafted SSH host/repo/directory string injects remote shell commands (`CVE-2026-48732`). | Fixed via strict single-quote escaping in `0.2026.05.06+`. | Quoting regressions remain riskier than typed `argv` / SSH exec APIs. |
+| **Tampering** | Crafted Git branch name triggers command injection (`CVE-2026-48719`, CVSS `8.0`). | Patched in `0.2026.05.06.15.42.stable_01+`. | Dynamic shell-string assembly across UI helpers. |
+| **Repudiation** | `Auto-Approve` bypasses prompts without cryptographic audit log. | `/conversations` history and `SQLite` local session state. | No hash-chained append-only `srx-audit.db`. |
+| **Information Disclosure** | Agent grep/glob bypasses command policy (`CVE-2026-48703`, CVSS `7.8`). | Global/team denylist overrides `always_allow`; patched `0.2026.05.06+`. | Local shells run with ambient host user privileges. |
+| **Denial of Service** | Massive command block output or `wgpu` driver crash disrupts session. | `O(log n)` `SumTree` bounds geometry/scroll lookups. | Driver bugs require manual `WGPU_BACKEND` fallback; PTYs die with window. |
+| **Elevation of Privilege** | WSL `wslview` fallback (`CVE-2026-54699`) or Linux file-open (`CVE-2026-48731`) injection. | Patched in `0.2026.05.06+`; `always_ask` floor for live input/spawns. | No OS kernel sandbox (`Landlock`/`Seatbelt`/microVM) around client. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Shell-string command injection CVE** | Critical | Medium | Host user RCE via picker/URL/grep | Advisory / static scan | Upgrade past `0.2026.05.06+`; avoid shell interpolation. |
+| **Desktop window crash** | High | Low | All active terminal sessions | Process exit event | Shells lost; no persistent multiplexer daemon. |
+| **Linux/Windows `wgpu` driver failure** | Medium | Medium | Blank or stalled GPU window | Render panic / blank screen | Retry with manual `WGPU_BACKEND` env var override. |
+| **Warp Drive / `Oz` cloud outage** | Medium | Low | Cloud sync and CI agent runs | API error / timeout | Keep running local shell commands offline. |
+| **`AGPL-3.0` legal block** | High | Medium | Commercial embedding or forks | License compliance scan | Quarantine client; use clean-room `MIT` replacement. |
+| **`Auto-Approve` unintended command** | High | Low | Host workspace or files | Manual review / denylist | Manual Git restore; no two-phase `HolisticCheckpoint`. |
 
 ---
 

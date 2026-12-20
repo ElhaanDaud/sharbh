@@ -39,6 +39,10 @@
 * **Ultra-fast Cerebras serving:** Serves `SWE-1.5` on Cerebras inference hardware at up to `950 tokens/s` for paid plans, cutting the latency gap between deep reasoning turns and instant autocomplete.
 * **Supercomplete:** Predicts multi-line edits and cursor jumps beyond single-line ghost text using local navigation and edit context.
 * **Tiered quota pricing:** Shifted to hybrid daily/weekly quotas (`Free $0`, `Pro $20` with zero-quota `SWE-1.5`, `Teams $40/seat`, `Max $200`, `Enterprise $60+/seat` with SOC 2/HIPAA/RBAC).
+* **Rules and activation schema:** Loads legacy `.windsurfrules`, `.windsurf/rules/`, and `.devin/rules/` across `Always On`, `Manual`, `Model Decision`, and `Glob` pattern modes.
+* **Autonomous command execution:** `Turbo Mode` runs terminal commands without per-command clicks, bounded by allowlists and denylists alongside `MCP` integrations.
+* **Multi-pane and cloud continuation:** Supports parallel `Cascade` panes, Git worktrees, browser testing, voice commands, **Tab to Jump**, and `devin.ai` cloud sessions.
+* **Corporate lineage and OTA migration:** June 2026 OTA renamed *Windsurf* to `Devin Desktop` (`~$250M` Cognition deal after Google's `$2.4B` reverse-acquihire and OpenAI's `$3B` bid).
 
 ```mermaid
 flowchart LR
@@ -102,6 +106,72 @@ flowchart LR
 * **Electron runtime tax:** Inherits Chromium + Node memory overhead and continuous `Code - OSS` rebase cost.
 * **No local multi-worktree DAG or blind oracle:** Parallel background autonomy pushes users toward paid cloud Devin seats rather than local CoW worktrees and `srx-oracle`.
 * **Weak transactional rollback:** Mid-loop recovery lags two-phase checkpoint systems.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Co-designed `SWE-1.5` RL model served on Cerebras at up to `950 tokens/s` (zero-quota on `Pro $20`); tight editor-signal coupling (`Cascade` / `Devin Local`, `Supercomplete`, `Tab to Jump`); mature `MCP`, `Glob` rule modes, browser testing, and multi-pane parallel sessions; preserves settings through OTA migration. |
+| **Weaknesses** | Closed-source Electron/`Code - OSS` fork (`Unmeasured` high idle RAM); corporate churn (OpenAI `$3B` bid, Google `$2.4B` reverse-acquihire, Cognition `~$250M` buyout, June 2026 rebrand to `Devin Desktop`); SOC 2 and strict privacy gated behind paid plans; weak mid-stream transactional rollback; no local blind oracle. |
+| **Opportunities** | Enterprise expansion bundling `Devin Desktop` with hosted `Devin Cloud` and `Devin Bots`; fast-inference UX expectations opening demand for sub-`300 ms` local routing and hybrid cloud speed tiers. |
+| **Threats** | Enterprises resisting vendor volatility and closed vertical lock-in; fierce rivalry from Cursor (`Graphite`), Claude Code, and Codex CLI; open-source `MIT` alternatives offering un-gated `AirgapLocal` privacy on every tier. |
+
+### Strategic Takeaways
+
+* **SO:** Match `Cascade`'s tight editor-signal coupling and fast-inference feedback loop using `srx-editor` + `srx-llm` over local weights or BYOK fast APIs.
+* **WO:** Ship `HolisticCheckpoint` two-phase rollback so mid-stream agent drift recovers cleanly without full task restarts.
+* **ST:** Deliver `AirgapLocal` privacy, OS confinement, and `Cedar` policies to every free local user with zero Enterprise seat gating.
+* **WT:** Protect Sharbh from corporate acquisition or rebrand churn with an open `MIT` core and clean trait boundaries.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Windsurf / Devin Desktop | Direct Category Rivals (`Cursor`, `Zed`, `VS Code`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Free $0`, `Pro $20`, `Teams $40/seat`, `Max $200`, `Enterprise $60+/seat` | Cursor/VS Code commercial tiers (`Undisclosed`); Zed OSS + hosted AI | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (Electron + Chromium + Node fork) | Cursor Electron (`Unmeasured`); Zed `176 MiB` / `228 MiB` RSS | `<50 MB` `srxd` + `<=250 MiB` `srx-ui` target |
+| **Offline / Air-Gap** | Cloud-coupled `SWE-1.5` / `Devin Cloud` | Cursor cloud-coupled; Zed local editor works offline | `AirgapLocal` default + local weights |
+| **Extensibility** | VS Code extensions, `MCP`, `.windsurf/rules/`, `.devin/rules/` | VS Code extensions or Zed WASM extensions | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | Proprietary; SOC 2/HIPAA/RBAC gated to Enterprise | Cursor proprietary; Zed `GPL`/`AGPL` components | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Velocity-Focused Engineer** | Iterate quickly with `950 tok/s` `SWE-1.5` completions and `Turbo Mode` tests. | Weak mid-stream rollback forces restarting drifted tasks; Electron RAM bloat. | `.windsurf/rules/`, `Cascade Memories`, and zero-quota `Pro $20` habit. | Fast BYOK/local `srx-llm` + atomic `HolisticCheckpoint` rollback. |
+| **Enterprise Procurement Lead** | Standardize an AI IDE with stable roadmap and compliance guarantees. | Acquisition churn and June 2026 rebrand; SOC 2 gated to `$60+/seat` Enterprise. | Existing `Teams`/`Enterprise` seats and `devin.ai` cloud integration. | Open `MIT` core, zero vendor-lock-in churn, free default `AirgapLocal` security. |
+| **Async Task Operator** | Split work across parallel panes and hand off long tasks to cloud agents. | Local worktrees push users toward paid `devin.ai` cloud seats. | `Devin Bots` workflows and cloud session history. | Local CoW worktrees + `Refinery` merge queue + optional `srx-cluster` burst. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Spoofed `MCP` server or redirected cloud endpoint during OTA update. | Signed OTA updates and Enterprise RBAC (`$60+/seat`). | Closed-source binary prevents independent signature/endpoint audit. |
+| **Tampering** | Malicious repo rules (`.windsurfrules`, `.devin/rules/`) steer `Turbo Mode` commands. | Allowlist/denylist filters on `Turbo Mode` terminal execution. | Local commands execute with ambient host user privileges. |
+| **Repudiation** | Autonomous `Turbo Mode` actions run without local tamper-evident audit log. | Enterprise audit features gated to paid plans. | Free/individual tiers lack local hash-chained audit (`srx-audit.db`). |
+| **Information Disclosure** | Source code or context sent to Cerebras / `devin.ai` cloud inference. | SOC 2 / HIPAA options on Enterprise tier. | Free tier lacks enterprise privacy guarantees; cloud-coupled flow. |
+| **Denial of Service** | Quota exhaustion or runaway `Turbo Mode` loop stalls local IDE. | Hybrid daily/weekly quotas (`Free`/`Pro`/`Teams`/`Max`). | Electron memory growth and no local `5`-breaker SQLite ledger. |
+| **Elevation of Privilege** | Allowlisted command bypassed to run arbitrary host actions. | Interactive prompts when `Turbo Mode` is off; cloud Devin sandboxes. | Desktop commands lack kernel `Landlock`/`Seatbelt`/microVM isolation. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Mid-stream `Cascade` drift** | High | Medium | Partial multi-file workspace edits | Diff inspection / failing tests | Often requires manual revert or task restart (weak rollback). |
+| **Corporate rebrand / roadmap pivot** | Medium | High | Enterprise procurement and docs | OTA update / domain redirect | Migrate rules/settings or evaluate OSS alternatives. |
+| **`Turbo Mode` destructive command** | Critical | Low | Host workspace or user files | Allowlist/denylist filter | Manual Git restore; no built-in OS sandbox rollback. |
+| **Cerebras / `devin.ai` cloud outage** | High | Low | `SWE-1.5` and `Devin Cloud` workflows | API timeout / error banner | Switch to 3rd-party frontier API or offline manual editing. |
+| **Hybrid quota exhaustion** | Medium | Medium | Paid/free daily/weekly usage cap | Quota meter warning | Wait for reset or upgrade plan tier. |
+| **Electron / `Code - OSS` CVE** | High | Low | Desktop host security | Vendor OTA advisory | Install OTA update promptly. |
 
 ---
 

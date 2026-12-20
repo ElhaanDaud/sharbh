@@ -42,6 +42,9 @@
 * **Prompt-cache optimization:** Recent `v4.1.x` releases truncate oversized tool outputs by default, bound media payloads, and batch outdated-read rewrites to preserve provider prefix caches.
 * **Broad model adapter layer:** Supports Anthropic, OpenAI, DeepSeek reasoning streams, Gemini, Fireworks AI, xAI Grok, and local OpenAI-compatible endpoints.
 * **Browser and AST tool primitives:** Bundles file search, symbol listing, diff editing, and browser preview actions inside the core tool registry.
+* **Context rules and MCP config:** Loads `.clinerules`, global rules, `AGENTS.md`, and `.cursorrules` plus `cline_mcp_settings.json` with per-tool auto-approve flags.
+* **IDE vs CLI safety asymmetry:** IDE auto-approve toggles (`Read`, `Edit`, `Execute Safe Commands`, `Execute All Commands`, `Browser`, `MCP`) default off, whereas standalone `cline` CLI auto-approves unless `--auto-approve false` is passed (`--yolo` / `-y` runs single-turn exit).
+* **Ecosystem fork lineage:** Preserves legacy marketplace ID `saoudrizwan.claude-dev` and spawned *Roo Code* (archived May 2026) and *Kilo Code*.
 
 ```mermaid
 flowchart LR
@@ -105,6 +108,72 @@ flowchart LR
 * **Prompt-level permission gates:** Interactive approval toggles cannot block confused-deputy or malicious-MCP escalations once approved.
 * **Single-agent focus:** Lacks parallel CoW worktrees, single-lease SQLite claiming, `Refinery` merge queues, and blind `srx-oracle` verification.
 * **Large-repo shadow-Git risk:** Full-directory Git snapshots degrade on monorepos without strict size caps and ignore guards.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Clean `Apache-2.0` multi-surface SDK (`@cline/agents`) across VS Code, JetBrains, Cursor, Windsurf, Zed, Neovim, desktop, and CLI; `72,254` stars (`v4.1.30`, active Dec 2026); popular *Plan / Act* UX boundary; isolated shadow-Git checkpoints for one-click rewind; `v4.1.x` output truncation and read batching for prompt-cache efficiency. |
+| **Weaknesses** | Heavy Node/TypeScript runtime (`Unmeasured` multi-hundred-MB RSS); UI-only permission toggles with zero OS kernel confinement; inverted CLI default (auto-approves tool calls unless `--auto-approve false`); `CVE-2026-41613` deep-link/MCP flaw and frequent transitive npm CVE patches (`@xmldom/xmldom`, `axios`, `basic-ftp`, `undici`); shadow-Git overhead on large monorepos; no multi-worktree DAG or `Refinery` merge queue. |
+| **Opportunities** | Developers moving away from archived *Roo Code* and closed IDEs; clean-room adoption of *Plan / Act* UX, granular category toggles, and shadow-Git checkpoints inside pure-Rust `srx-agent` and `HolisticCheckpoint`. |
+| **Threats** | High-frequency npm supply-chain churn raising enterprise audit fatigue; native multi-worktree ADEs (`Orca`, `Codex`, Sharbh) outpacing single-session IDE sidebar extensions. |
+
+### Strategic Takeaways
+
+* **SO:** Preserve Cline's intuitive *Plan / Act* split and per-category approval clarity inside `MIT` `srx-agent` and `srx-ui`.
+* **WO:** Add parallel CoW worktrees, single-lease SQLite DAGs, `Refinery` queues, and blind `srx-oracle` verification above single-session editing.
+* **ST:** Eliminate npm CVE churn and UI-only approval bypasses with pure-Rust workers, OS sandboxing (`srx-sandbox`), and Z3-checked `Cedar` rules.
+* **WT:** Keep fail-closed defaults identically across *both* IDE and CLI surfaces (never invert CLI to auto-approve by default).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Cline (`cline/cline`) | Direct Category Rivals (`Cursor`, `OpenCode`, `Kilo Code`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `Apache-2.0` SDK/extension; BYOK API | OpenCode/Kilo OSS + BYOK; Cursor commercial (`Undisclosed`) | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (Node/TS + VS Code extension host) | Cursor Electron (`Unmeasured`); OpenCode TS/Bun (`Unmeasured`) | `<50 MB` `srxd` + `<40 MB` `srx-agent` target |
+| **Offline / Air-Gap** | Supports local OpenAI-compatible endpoints | OpenCode local; Cursor cloud-coupled | `AirgapLocal` default + local weights |
+| **Extensibility** | `.clinerules`, `AGENTS.md`, `.cursorrules`, `MCP` | `SKILL.md`, `MCP`, `ACP`, hooks | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | `Apache-2.0`; UI toggles (CLI auto-approve default) | OpenCode `MIT`; Cursor proprietary | `MIT` core + fail-closed `Cedar` across all surfaces |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Multi-IDE Developer** | Reuse one rule set and MCP catalog across VS Code, JetBrains, and CLI. | Node/npm CVE churn and inverted CLI auto-approve default. | `.clinerules`, `cline_mcp_settings.json`, and *Plan / Act* habit. | Shared `AGENTS.md`, `MCP`, fail-closed CLI/GUI parity, zero Node host. |
+| **Cautious Refactorer** | Plan edits read-only first, then execute with safe one-click rewind. | Shadow-Git commits slow large monorepos with untracked build artifacts. | Checkpoint rewind UX muscle memory. | Two-phase `HolisticCheckpoint` (code + chat + DB branch) with size caps. |
+| **CI Pipeline Engineer** | Run headless single-turn automation via `cline --yolo`. | No OS sandbox or blind holdout oracle verifying generated patches. | CLI wrapper scripts and `.clinerules` prompts. | Sandboxed `srx` CLI + `srx-oracle` blind verification + `5` breakers. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious deep link or spoofed MCP registration (`CVE-2026-41613`). | Stricter env/dialog validation added post-disclosure. | Local MCP servers inherit ambient user trust once registered. |
+| **Tampering** | Poisoned `.clinerules` or `.cursorrules` manipulates `Act Mode` writes. | Read-only `Plan Mode` separates analysis from edits; IDE toggles default off. | CLI defaults to auto-approve unless `--auto-approve false` is passed. |
+| **Repudiation** | Unattended `cline --yolo` modifies workspace without signed receipt. | Shadow-Git commits capture file diffs per tool call. | No cryptographic hash-chained audit DB (`srx-audit.db`). |
+| **Information Disclosure** | Auto-read loops or oversized outputs leak secrets into provider APIs. | `v4.1.x` default tool-output truncation and media caps. | No host credential-injecting proxy isolating keys from child env. |
+| **Denial of Service** | Repeated full-file reads burn token budgets or shadow-Git stalls monorepo. | Outdated-read batching and toggleable shadow-Git checkpoints. | Large untracked build artifacts slow per-step snapshot commits. |
+| **Elevation of Privilege** | Approved shell command or transitive npm CVE executes host code. | Per-category auto-approve matrix and routine npm patches. | Zero kernel sandbox (`Landlock`/`bwrap`/`Seatbelt`/microVM) around execution. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **CLI accidental auto-approve** | High | Medium | Unreviewed workspace/shell mutations | User diff review after run | Rewind via shadow-Git or real Git reset. |
+| **Shadow-Git slowdown on monorepo** | Medium | High | Per-step UI/CLI latency | Noticeable step pause | Disable checkpoints in settings manually. |
+| **Transitive npm package CVE** | High | Medium | Extension host security | Advisory / `npm audit` | Upgrade to latest `v4.1.x` patch release. |
+| **Deep-link / MCP config injection** | High | Low | Untrusted MCP server execution | Validation dialog (`CVE-2026-41613`) | Audit `cline_mcp_settings.json` and revoke keys. |
+| **Token burn on large tool output** | Low | High | Elevated API bill | Context usage bar | Rely on `v4.1.x` truncation; start fresh task. |
+| **Fork ecosystem fragmentation** | Low | Medium | Plugin/rule divergence (`Roo`/`Kilo`) | Upstream archival notices | Standardize on `AGENTS.md` and open `MCP`. |
 
 ---
 

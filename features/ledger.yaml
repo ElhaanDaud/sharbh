@@ -10226,7 +10226,7 @@ items:
     title: "Pioneered the tree-sitter + Personalized PageRank 1,000-token repo-map and disciplined ..."
     summary: "Pioneered the tree-sitter + Personalized PageRank 1,000-token repo-map and disciplined SEARCH/REPLACE edit formats."
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L120
+    origin_ref: dossiers/aider/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -10266,7 +10266,7 @@ items:
     title: Showed measurable value from Architect/Editor dual-model routing and public Polyglot ed...
     summary: Showed measurable value from Architect/Editor dual-model routing and public Polyglot editing leaderboards.
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L121
+    origin_ref: dossiers/aider/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -10277,6 +10277,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: ba1176796fcafd1e
+  - id: FEAT-AIDER-026
+    kind: feature
+    source_slug: aider
+    source_name: Aider (Aider-AI/aider)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Config hierarchy and YAML schema
+    summary: "Resolves ~/.aider.conf.yml -> <repo-root>/.aider.conf.yml -> <cwd>/.aider.conf.yml plus .aider.model.settings.yml and .env, supporting auto-commits, analytics-disable, lint-cmd,..."
+    origin: dossier
+    origin_ref: dossiers/aider/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 70041cfb8a972b22
+  - id: FEAT-AIDER-027
+    kind: feature
+    source_slug: aider
+    source_name: Aider (Aider-AI/aider)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Interactive REPL commands
+    summary: "Exposes /add, /drop, /undo, /architect, /lint, /test, plus --yes-always, --browser, and --edit-format (diff, udiff, whole, editor-diff)."
+    origin: dossier
+    origin_ref: dossiers/aider/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 75cbef21b13f3d6d
+  - id: FEAT-AIDER-028
+    kind: feature
+    source_slug: aider
+    source_name: Aider (Aider-AI/aider)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: External editor watch mode
+    summary: "Monitors source files for # AI comments inside any IDE so users keep existing editor keybindings."
+    origin: dossier
+    origin_ref: dossiers/aider/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0a2192a756efbaba
   - id: FEAT-AIDER-DESK-001
     kind: feature
     source_slug: aider-desk
@@ -26986,7 +27046,7 @@ items:
     title: "Popularized the *Plan / Act* UX boundary, transparent per-category auto-approve toggles..."
     summary: "Popularized the *Plan / Act* UX boundary, transparent per-category auto-approve toggles, and isolated shadow-Git checkpoints for safe one-click rewind."
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L115
+    origin_ref: dossiers/cline/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -27006,7 +27066,7 @@ items:
     title: Cleanly factored its core runtime into @cline/agents for cross-IDE reuse under permissi...
     summary: Cleanly factored its core runtime into @cline/agents for cross-IDE reuse under permissive Apache-2.0.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L116
+    origin_ref: dossiers/cline/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -27017,6 +27077,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 3b40ecaf696b1d93
+  - id: FEAT-CLINE-022
+    kind: feature
+    source_slug: cline
+    source_name: Cline
+    verdict: Supersede
+    domain: Editor and UI
+    title: Context rules and MCP config
+    summary: "Loads .clinerules, global rules, AGENTS.md, and .cursorrules plus cline_mcp_settings.json with per-tool auto-approve flags."
+    origin: dossier
+    origin_ref: dossiers/cline/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26dda3e310e5f1df
+  - id: FEAT-CLINE-023
+    kind: feature
+    source_slug: cline
+    source_name: Cline
+    verdict: Supersede
+    domain: Editor and UI
+    title: IDE vs CLI safety asymmetry
+    summary: "IDE auto-approve toggles (Read, Edit, Execute Safe Commands, Execute All Commands, Browser, MCP) default off, whereas standalone cline CLI auto-approves unless --auto-approve fa..."
+    origin: dossier
+    origin_ref: dossiers/cline/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 879b86b6ad4c6af2
+  - id: FEAT-CLINE-024
+    kind: feature
+    source_slug: cline
+    source_name: Cline
+    verdict: Supersede
+    domain: Editor and UI
+    title: Ecosystem fork lineage
+    summary: Preserves legacy marketplace ID saoudrizwan.claude-dev and spawned *Roo Code* (archived May 2026) and *Kilo Code*.
+    origin: dossier
+    origin_ref: dossiers/cline/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c968cae01c884ec3
   - id: FEAT-CLIPROXYAPI-001
     kind: feature
     source_slug: cliproxyapi
@@ -50826,7 +50946,7 @@ items:
     title: "Delivers a battle-tested, MIT-licensed VT parser and reflow engine (vt-1.1.0) behind a ..."
     summary: "Delivers a battle-tested, MIT-licensed VT parser and reflow engine (vt-1.1.0) behind a stable semver C ABI proven across 12.5M+ JetBrains users and 10,000 concurrent server sess..."
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L118
+    origin_ref: dossiers/ghostty/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -50846,7 +50966,7 @@ items:
     title: "Ships mature Kitty graphics, Kitty keyboard, OSC 133, and SIMD UTF-8 parsing with frees..."
     summary: "Ships mature Kitty graphics, Kitty keyboard, OSC 133, and SIMD UTF-8 parsing with freestanding portability across desktop, mobile, and WebAssembly."
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L119
+    origin_ref: dossiers/ghostty/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -50857,6 +50977,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 10f4d1cc580782a6
+  - id: FEAT-GHOSTTY-021
+    kind: feature
+    source_slug: ghostty
+    source_name: Ghostty (libghostty-vt)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Config schema and live reload
+    summary: "Uses plain key = value in ~/.config/ghostty/config.ghostty with Cmd + Shift + , / ghostty +reload, +validate-config, and +show-config --default --docs."
+    origin: dossier
+    origin_ref: dossiers/ghostty/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 811b3b3b6ad23c16
+  - id: FEAT-GHOSTTY-022
+    kind: feature
+    source_slug: ghostty
+    source_name: Ghostty (libghostty-vt)
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Automatic shell integration
+    summary: "shell-integration = detect injects OSC 133, jump_to_prompt, cwd inheritance, and ssh/sudo terminfo wrapping for bash, elvish, fish, nushell, and zsh."
+    origin: dossier
+    origin_ref: dossiers/ghostty/README.md#L46
+    sharbh_owner: srx-pty
+    sharbh_spec: specs/pty.md
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee37fce39435340e
+  - id: FEAT-GHOSTTY-023
+    kind: feature
+    source_slug: ghostty
+    source_name: Ghostty (libghostty-vt)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Security and Quick Terminal defaults
+    summary: "Sets clipboard-read = ask, clipboard-write = allow, clipboard-paste-protection = true, and configurable quick-terminal-position/quick-terminal-autohide via global keybind."
+    origin: dossier
+    origin_ref: dossiers/ghostty/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3e006a61fcc0b7c5
   - id: FEAT-GIT-3-0-001
     kind: feature
     source_slug: git-3-0
@@ -120146,7 +120326,7 @@ items:
     title: Proves block-structured command output indexed by a SumTree (O(log n)) delivers fast sc...
     summary: Proves block-structured command output indexed by a SumTree (O(log n)) delivers fast scrolling and filtering inside a single native Rust GPU binary.
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L122
+    origin_ref: dossiers/warp/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -120166,7 +120346,7 @@ items:
     title: Integrates agent prompts directly beside terminal blocks instead of isolating them in a...
     summary: Integrates agent prompts directly beside terminal blocks instead of isolating them in a separate chat app.
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L123
+    origin_ref: dossiers/warp/README.md#L192
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -120177,6 +120357,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 3639c892c34564ca
+  - id: FEAT-WARP-019
+    kind: feature
+    source_slug: warp
+    source_name: Warp (warpdotdev/warp)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Execution profiles and safety floor
+    summary: "warp agent profile list governs always_allow, always_ask, and agent_decides per action, defaulting live-process typing and child spawns to always_ask with global/team denylists."
+    origin: dossier
+    origin_ref: dossiers/warp/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38df4c09c9581f42
+  - id: FEAT-WARP-020
+    kind: feature
+    source_slug: warp
+    source_name: Warp (warpdotdev/warp)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Repo rules and CLI inspection
+    summary: "Loads WARP.md and AGENTS.md, exposing warp integration list, warp mcp list, and warp environment list with plain or JSON stdout."
+    origin: dossier
+    origin_ref: dossiers/warp/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f0d9aa6eb3f294f
+  - id: FEAT-WARP-021
+    kind: feature
+    source_slug: warp
+    source_name: Warp (warpdotdev/warp)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Prompt UX and backend controls
+    summary: "Provides Cmd + E inline prompt editor, Cmd + R prompt refine, /conversations history palette, WGPU_BACKEND override, and WARP_API_KEY headless auth."
+    origin: dossier
+    origin_ref: dossiers/warp/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4bc823186da519bb
   - id: FEAT-WASM-WASI-001
     kind: feature
     source_slug: wasm-wasi
@@ -122006,7 +122246,7 @@ items:
     title: Proves high-speed agent inference (950 tokens/s on Cerebras) changes developer workflow...
     summary: Proves high-speed agent inference (950 tokens/s on Cerebras) changes developer workflow from passive waiting to tight interactive loops.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L112
+    origin_ref: dossiers/windsurf/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -122026,7 +122266,7 @@ items:
     title: "Shows tight coupling between editor signals (diagnostics, open tabs, navigation) and to..."
     summary: "Shows tight coupling between editor signals (diagnostics, open tabs, navigation) and tool harnesses improves patch relevance."
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L113
+    origin_ref: dossiers/windsurf/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -122037,6 +122277,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 8ba656d99bad9bc2
+  - id: FEAT-WINDSURF-017
+    kind: feature
+    source_slug: windsurf
+    source_name: Windsurf (Devin Desktop / Cognition)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Rules and activation schema
+    summary: "Loads legacy .windsurfrules, .windsurf/rules/, and .devin/rules/ across Always On, Manual, Model Decision, and Glob pattern modes."
+    origin: dossier
+    origin_ref: dossiers/windsurf/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78d1f9fdcdde0f5c
+  - id: FEAT-WINDSURF-018
+    kind: feature
+    source_slug: windsurf
+    source_name: Windsurf (Devin Desktop / Cognition)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Autonomous command execution
+    summary: "Turbo Mode runs terminal commands without per-command clicks, bounded by allowlists and denylists alongside MCP integrations."
+    origin: dossier
+    origin_ref: dossiers/windsurf/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7285addd1de17194
+  - id: FEAT-WINDSURF-019
+    kind: feature
+    source_slug: windsurf
+    source_name: Windsurf (Devin Desktop / Cognition)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Multi-pane and cloud continuation
+    summary: "Supports parallel Cascade panes, Git worktrees, browser testing, voice commands, Tab to Jump, and devin.ai cloud sessions."
+    origin: dossier
+    origin_ref: dossiers/windsurf/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 171632c9ed49ce0d
+  - id: FEAT-WINDSURF-020
+    kind: feature
+    source_slug: windsurf
+    source_name: Windsurf (Devin Desktop / Cognition)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Corporate lineage and OTA migration
+    summary: "June 2026 OTA renamed *Windsurf* to Devin Desktop (~$250M Cognition deal after Google's $2.4B reverse-acquihire and OpenAI's $3B bid)."
+    origin: dossier
+    origin_ref: dossiers/windsurf/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7372d17f5aa4140
   - id: FEAT-WISPR-FLOW-TALON-SUPERWHISPER-001
     kind: feature
     source_slug: wispr-flow-talon-superwhisper
@@ -124586,7 +124906,7 @@ items:
     title: Proves a single-process Rust GPU editor hits 120 fps (176 MiB footprint vs. VS Code 741...
     summary: Proves a single-process Rust GPU editor hits 120 fps (176 MiB footprint vs. VS Code 741 MiB) with zero Electron overhead.
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L114
+    origin_ref: dossiers/zed/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -124606,7 +124926,7 @@ items:
     title: "Ships standalone Apache-2.0 gpui (zed-industries/gpui) with native Metal, Vulkan, DX11,..."
     summary: "Ships standalone Apache-2.0 gpui (zed-industries/gpui) with native Metal, Vulkan, DX11, and WebGPU/wasm32 backends."
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L115
+    origin_ref: dossiers/zed/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -124617,6 +124937,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 0eea435f2bdfdfca
+  - id: FEAT-ZED-023
+    kind: feature
+    source_slug: zed
+    source_name: Zed (zed-industries/zed)
+    verdict: Foundation
+    domain: Editor and UI
+    title: Agent profiles and permissions schema
+    summary: "~/.config/zed/settings.json and .zed/settings.json define agent.profiles (write, ask, minimal), default_model, context_servers, and agent.tool_permissions.default = \"confirm\"."
+    origin: dossier
+    origin_ref: dossiers/zed/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4ab9fa7027514591
+  - id: FEAT-ZED-024
+    kind: feature
+    source_slug: zed
+    source_name: Zed (zed-industries/zed)
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Integrated DAP and Zeta2 loop
+    summary: Runs native breakpoint debugging inside buffers alongside Zeta2 open-weight multi-line edit prediction and LSP diagnostics.
+    origin: dossier
+    origin_ref: dossiers/zed/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: features/frontier.md
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ecf884a8e503869f
+  - id: FEAT-ZED-025
+    kind: feature
+    source_slug: zed
+    source_name: Zed (zed-industries/zed)
+    verdict: Foundation
+    domain: Editor and UI
+    title: Keymap and command palette
+    summary: "Uses configurable keymap.json supporting Vim motions, agent: open settings, and split AgentPanel / AcpThread panes."
+    origin: dossier
+    origin_ref: dossiers/zed/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cdf7f86f8aaa3c0a
+  - id: FEAT-ZED-026
+    kind: feature
+    source_slug: zed
+    source_name: Zed (zed-industries/zed)
+    verdict: Foundation
+    domain: Editor and UI
+    title: Allowlist and security boundaries
+    summary: Replaces blunt agent.always_allow_tool_actions with rule-based tool_permissions while keeping host shell privileges on local execution.
+    origin: dossier
+    origin_ref: dossiers/zed/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c35f4b34815d36da
   - id: FEAT-ZED-DELTA-001
     kind: feature
     source_slug: zed-delta
@@ -129966,7 +130366,7 @@ items:
     title: Python runtime and stalled release velocity
     summary: Cannot ship as a single <50 MB static binary and lags modern MCP/ACP/sandbox standards.
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L109
+    origin_ref: dossiers/aider/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -129986,7 +130386,7 @@ items:
     title: "No MCP, ACP, or LSP runtime"
     summary: Relies on tree-sitter syntax tags alone without type-aware SCIP/LSP symbol resolution or MCP extensibility.
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L110
+    origin_ref: dossiers/aider/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -130006,7 +130406,7 @@ items:
     title: No worktree isolation or sandboxing
     summary: Modifies the active checkout directly with host privileges and no blind verification gate.
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L111
+    origin_ref: dossiers/aider/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -130026,7 +130426,7 @@ items:
     title: Fragile SEARCH/REPLACE matching
     summary: Whitespace drift or repeated lines still cause patch-application retries without hash-anchored line identifiers.
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L112
+    origin_ref: dossiers/aider/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -130046,7 +130446,7 @@ items:
     title: Python/litellm runtime weight and stalled maintenance cadence (2026-05-22).
     summary: Python/litellm runtime weight and stalled maintenance cadence (2026-05-22).
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L131
+    origin_ref: dossiers/aider/README.md#L200
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -130066,7 +130466,7 @@ items:
     title: "Direct commits onto the user's active branch without worktree or sandbox isolation."
     summary: "Direct commits onto the user's active branch without worktree or sandbox isolation."
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L132
+    origin_ref: dossiers/aider/README.md#L201
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -130086,7 +130486,7 @@ items:
     title: "Absence of LSP/SCIP semantic precision, MCP, ACP v2, and Cedar enforcement."
     summary: "Absence of LSP/SCIP semantic precision, MCP, ACP v2, and Cedar enforcement."
     origin: dossier
-    origin_ref: dossiers/aider/README.md#L133
+    origin_ref: dossiers/aider/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -144166,7 +144566,7 @@ items:
     title: Node/TypeScript extension runtime
     summary: Carries Electron/VS Code extension-host memory overhead and continuous npm supply-chain patching.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L104
+    origin_ref: dossiers/cline/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -144186,7 +144586,7 @@ items:
     title: Prompt-level permission gates
     summary: Interactive approval toggles cannot block confused-deputy or malicious-MCP escalations once approved.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L105
+    origin_ref: dossiers/cline/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -144206,7 +144606,7 @@ items:
     title: Single-agent focus
     summary: "Lacks parallel CoW worktrees, single-lease SQLite claiming, Refinery merge queues, and blind srx-oracle verification."
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L106
+    origin_ref: dossiers/cline/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -144226,7 +144626,7 @@ items:
     title: Large-repo shadow-Git risk
     summary: Full-directory Git snapshots degrade on monorepos without strict size caps and ignore guards.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L107
+    origin_ref: dossiers/cline/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -144246,7 +144646,7 @@ items:
     title: Heavy Node/npm dependency surface requiring constant transitive CVE churn.
     summary: Heavy Node/npm dependency surface requiring constant transitive CVE churn.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L126
+    origin_ref: dossiers/cline/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -144266,7 +144666,7 @@ items:
     title: UI-only permission prompts without kernel sandboxing around MCP servers and shells.
     summary: UI-only permission prompts without kernel sandboxing around MCP servers and shells.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L127
+    origin_ref: dossiers/cline/README.md#L196
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -144286,7 +144686,7 @@ items:
     title: Single-workspace shadow-Git snapshotting with no multi-agent DAG or merge queue.
     summary: Single-workspace shadow-Git snapshotting with no multi-agent DAG or merge queue.
     origin: dossier
-    origin_ref: dossiers/cline/README.md#L128
+    origin_ref: dossiers/cline/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -163206,7 +163606,7 @@ items:
     title: Mandatory pinned Zig 0.17+ toolchain on the default contributor build path.
     summary: Mandatory pinned Zig 0.17+ toolchain on the default contributor build path.
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L130
+    origin_ref: dossiers/ghostty/README.md#L199
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163286,7 +163686,7 @@ items:
     title: External toolchain requirement
     summary: "Compiling libghostty-vt from source requires a pinned Zig 0.17+ compiler alongside Cargo, breaking zero-setup pure-Rust builds."
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L107
+    origin_ref: dossiers/ghostty/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -163306,7 +163706,7 @@ items:
     title: Non-Cargo transitive C/C++ code
     summary: "simdutf, Highway, and Wuffs sit outside cargo-deny inspection and require separate SBOM and license checks."
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L108
+    origin_ref: dossiers/ghostty/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -163326,7 +163726,7 @@ items:
     title: Thread-affinity requirement
     summary: "Opaque libghostty-vt handles are not Send/Sync. Hosts must pin creation, writes, queries, and drop to one actor thread and exchange owned snapshots across threads."
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L109
+    origin_ref: dossiers/ghostty/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -163346,7 +163746,7 @@ items:
     title: No session daemon or ADE surface
     summary: "Ghostty does not provide a crash-isolated multiplexer daemon, code editor, worktree orchestrator, or Cedar policy boundary."
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L110
+    origin_ref: dossiers/ghostty/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -163366,7 +163766,7 @@ items:
     title: Unaudited bundled C/C++ helper libraries bypassing supply-chain gates.
     summary: Unaudited bundled C/C++ helper libraries bypassing supply-chain gates.
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L131
+    origin_ref: dossiers/ghostty/README.md#L200
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -163386,7 +163786,7 @@ items:
     title: Cross-thread FFI handle unsafety or blocking writes inside VT callbacks.
     summary: Cross-thread FFI handle unsafety or blocking writes inside VT callbacks.
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L132
+    origin_ref: dossiers/ghostty/README.md#L201
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -163406,7 +163806,7 @@ items:
     title: App-bound PTY lifetimes without crash-surviving session persistence or policy enforcement.
     summary: App-bound PTY lifetimes without crash-surviving session persistence or policy enforcement.
     origin: dossier
-    origin_ref: dossiers/ghostty/README.md#L133
+    origin_ref: dossiers/ghostty/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -220586,7 +220986,7 @@ items:
     title: Split AGPL-3.0 + proprietary licensing
     summary: Only warpui/warpui_core are MIT; remaining client crates are AGPL-3.0 and backend services are closed-source.
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L111
+    origin_ref: dossiers/warp/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -220606,7 +221006,7 @@ items:
     title: Shell-string construction hazard
     summary: "Five 2026 CVEs show the systemic risk of interpolating branch names, URLs, paths, or grep patterns into shell strings instead of using execve argv arrays."
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L112
+    origin_ref: dossiers/warp/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -220626,7 +221026,7 @@ items:
     title: No crash-surviving daemon or full IDE
     summary: "Omits a persistent multiplexer daemon outliving UI crashes, native ropey code editor, local CoW worktrees, and blind srx-oracle verification."
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L113
+    origin_ref: dossiers/warp/README.md#L116
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -220646,7 +221046,7 @@ items:
     title: Account-gated cloud sync
     summary: Lacks zero-SaaS iroh P2P cross-device sync.
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L114
+    origin_ref: dossiers/warp/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -220666,7 +221066,7 @@ items:
     title: "AGPL-3.0 client copyleft obligations or proprietary backend lock-in (Oz, Warp Drive)."
     summary: "AGPL-3.0 client copyleft obligations or proprietary backend lock-in (Oz, Warp Drive)."
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L133
+    origin_ref: dossiers/warp/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -220686,7 +221086,7 @@ items:
     title: "Constructing shell command strings from untrusted branch names, URLs, paths, or agent i..."
     summary: "Constructing shell command strings from untrusted branch names, URLs, paths, or agent inputs (CVE-2026-48703..54699)."
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L134
+    origin_ref: dossiers/warp/README.md#L203
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -220706,7 +221106,7 @@ items:
     title: Window-bound PTY lifetime lacking crash-isolated session persistence.
     summary: Window-bound PTY lifetime lacking crash-isolated session persistence.
     origin: dossier
-    origin_ref: dossiers/warp/README.md#L135
+    origin_ref: dossiers/warp/README.md#L204
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -222626,7 +223026,7 @@ items:
     title: Closed-source vertical lock-in
     summary: "Co-designing SWE-1.5 + Cerebras + Cascade optimizes vendor speed at the cost of zero self-hosting, zero source audits, and vendor lock-in."
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L101
+    origin_ref: dossiers/windsurf/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -222646,7 +223046,7 @@ items:
     title: Electron runtime tax
     summary: Inherits Chromium + Node memory overhead and continuous Code - OSS rebase cost.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L102
+    origin_ref: dossiers/windsurf/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -222666,7 +223066,7 @@ items:
     title: No local multi-worktree DAG or blind oracle
     summary: Parallel background autonomy pushes users toward paid cloud Devin seats rather than local CoW worktrees and srx-oracle.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L103
+    origin_ref: dossiers/windsurf/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -222686,7 +223086,7 @@ items:
     title: Weak transactional rollback
     summary: Mid-loop recovery lags two-phase checkpoint systems.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L104
+    origin_ref: dossiers/windsurf/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -222706,7 +223106,7 @@ items:
     title: Proprietary Electron IDE susceptible to sudden corporate acquisitions and forced rebrands.
     summary: Proprietary Electron IDE susceptible to sudden corporate acquisitions and forced rebrands.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L123
+    origin_ref: dossiers/windsurf/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -222726,7 +223126,7 @@ items:
     title: Gating baseline privacy and security isolation behind paid Pro/Enterprise plans.
     summary: Gating baseline privacy and security isolation behind paid Pro/Enterprise plans.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L124
+    origin_ref: dossiers/windsurf/README.md#L194
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -222746,7 +223146,7 @@ items:
     title: Tight lock-in to one closed harness + hosted fast-inference endpoint.
     summary: Tight lock-in to one closed harness + hosted fast-inference endpoint.
     origin: dossier
-    origin_ref: dossiers/windsurf/README.md#L125
+    origin_ref: dossiers/windsurf/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -226746,7 +227146,7 @@ items:
     title: Copyleft core inside zed-industries/zed
     summary: "crates/rope, sum_tree (GPL-3.0-or-later), and crates/collab (AGPL-3.0-or-later) cannot enter Sharbh's MIT workspace."
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L103
+    origin_ref: dossiers/zed/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -226766,7 +227166,7 @@ items:
     title: Shell allowlist fragility
     summary: "Regex/prefix command allowlists cannot defeat POSIX shell expansion ($((...)), ${var@P}, PAGER) — real isolation demands OS sandboxing (Landlock/Seatbelt/microVM) + Cedar."
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L104
+    origin_ref: dossiers/zed/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226786,7 +227186,7 @@ items:
     title: No headless SSH TUI
     summary: Native GPU desktop focus excludes terminal-only SSH workflows.
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L105
+    origin_ref: dossiers/zed/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -226806,7 +227206,7 @@ items:
     title: Vendor cloud coupling
     summary: Official binaries tie hosted AI/collaboration services to Zed Industries Terms of Service.
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L106
+    origin_ref: dossiers/zed/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -226826,7 +227226,7 @@ items:
     title: GPL-3.0 / AGPL-3.0 copyleft crates inside core editor buffers or collaboration servers.
     summary: GPL-3.0 / AGPL-3.0 copyleft crates inside core editor buffers or collaboration servers.
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L125
+    origin_ref: dossiers/zed/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -226846,7 +227246,7 @@ items:
     title: Shell-string command allowlists vulnerable to Bash expansion bypasses.
     summary: Shell-string command allowlists vulnerable to Bash expansion bypasses.
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L126
+    origin_ref: dossiers/zed/README.md#L196
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -226866,7 +227266,7 @@ items:
     title: GPU-only desktop lock-in lacking a native SSH Ratatui TUI.
     summary: GPU-only desktop lock-in lacking a native SSH Ratatui TUI.
     origin: dossier
-    origin_ref: dossiers/zed/README.md#L127
+    origin_ref: dossiers/zed/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
