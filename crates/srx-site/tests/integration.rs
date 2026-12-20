@@ -235,6 +235,86 @@ fn drill_score_banner_follows_round_cards_in_dom() {
         .unwrap_or_else(|e| panic!("read site.css failed: {e}"));
     assert!(css.contains("order: -1"));
     assert!(css.contains(".nowrap"));
+    assert!(css.contains(".hud-pip"));
 
     let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn both_targets_render_full_docs_games_and_obsidian_theme() {
+    let root = repo_root();
+    let web_out = temp_dir("redesign-web");
+    let gh_out = temp_dir("redesign-gh");
+
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("website build failed: {e}"));
+
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root,
+        out: gh_out.clone(),
+        origin: "https://sarvex.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
+
+    let web_home = fs::read_to_string(web_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read web home failed: {e}"));
+    assert!(!web_home.contains("Sharbh — Sharbh"));
+    assert!(web_home.contains("theme-obsidian"));
+    assert!(web_home.contains("theme-parchment"));
+    assert!(web_home.contains("wb-panel-1"));
+    assert!(!web_home.contains("style=\""));
+
+    for rel in [
+        "docs/index.html",
+        "docs/specs/sandbox/index.html",
+        "docs/adr/0001-ui/index.html",
+        "games/index.html",
+        "games/cedar/index.html",
+    ] {
+        let html = fs::read_to_string(web_out.join(rel))
+            .unwrap_or_else(|e| panic!("missing website page {rel}: {e}"));
+        assert!(!html.contains("style=\""), "inline style found in {rel}");
+    }
+    let web_spec = fs::read_to_string(web_out.join("docs/specs/sandbox/index.html"))
+        .unwrap_or_else(|e| panic!("read web sandbox spec failed: {e}"));
+    assert!(web_spec.contains("doc-toc"));
+
+    let gh_home = fs::read_to_string(gh_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read gh home failed: {e}"));
+    assert!(gh_home.contains("verdict-bar-svg"));
+    assert!(gh_home.contains("theme-obsidian"));
+
+    for rel in [
+        "docs/index.html",
+        "specs/sandbox/index.html",
+        "adr/0001-ui/index.html",
+        "games/index.html",
+        "games/cedar/index.html",
+    ] {
+        let html = fs::read_to_string(gh_out.join(rel))
+            .unwrap_or_else(|e| panic!("missing gh-pages page {rel}: {e}"));
+        assert!(!html.contains("style=\""), "inline style found in {rel}");
+    }
+    let gh_game = fs::read_to_string(gh_out.join("games/cedar/index.html"))
+        .unwrap_or_else(|e| panic!("read gh cedar game failed: {e}"));
+    assert!(gh_game.contains("hud-pip"));
+    assert!(
+        gh_game.find("class=\"score-banner\"").unwrap_or(0)
+            > gh_game.rfind("class=\"round-card\"").unwrap_or(usize::MAX)
+    );
+
+    let _ = fs::remove_dir_all(&web_out);
+    let _ = fs::remove_dir_all(&gh_out);
 }

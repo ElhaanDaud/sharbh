@@ -45,10 +45,13 @@ pub struct ToolRow {
 }
 
 #[derive(Debug, Clone)]
-pub struct DocIndexRow {
+pub struct DocPage {
     pub slug: String,
     pub title: String,
     pub rel_path: String,
+    pub source_dir: String,
+    pub summary: String,
+    pub body_md: String,
 }
 
 #[derive(Debug, Clone)]
@@ -96,9 +99,11 @@ pub struct SiteData {
     pub catalog: Catalog,
     pub tools: Vec<ToolRow>,
     pub scenarios: Vec<GameScenario>,
-    pub specs_docs: Vec<DocIndexRow>,
-    pub feature_docs: Vec<DocIndexRow>,
-    pub research_briefs: Vec<DocIndexRow>,
+    pub specs_docs: Vec<DocPage>,
+    pub adr_docs: Vec<DocPage>,
+    pub feature_docs: Vec<DocPage>,
+    pub research_briefs: Vec<DocPage>,
+    pub guide_docs: Vec<DocPage>,
     pub matrix_md: String,
     pub roadmap_md: String,
     pub readme_md: String,
@@ -248,9 +253,11 @@ pub fn ingest_repo(
     tools.sort_by(|a, b| a.slug.cmp(&b.slug));
 
     let scenarios = load_scenarios(root)?;
-    let specs_docs = scan_dir_md_docs(root, "specs", true)?;
-    let feature_docs = scan_dir_md_docs(root, "features", true)?;
-    let research_briefs = scan_dir_md_docs(root, "research", true)?;
+    let specs_docs = scan_dir_md_docs(root, "specs", true, false)?;
+    let adr_docs = scan_dir_md_docs(root, "adr", false, true)?;
+    let feature_docs = scan_dir_md_docs(root, "features", true, false)?;
+    let research_briefs = scan_dir_md_docs(root, "research", true, false)?;
+    let guide_docs = load_guide_docs(root)?;
 
     let matrix_md = fs::read_to_string(root.join("features/matrix.md"))?;
     let roadmap_md = fs::read_to_string(root.join("design/roadmap.md"))?;
@@ -268,8 +275,10 @@ pub fn ingest_repo(
         tools,
         scenarios,
         specs_docs,
+        adr_docs,
         feature_docs,
         research_briefs,
+        guide_docs,
         matrix_md,
         roadmap_md,
         readme_md,
@@ -386,11 +395,153 @@ pub fn load_release_manifest(path: &Path) -> Result<ReleaseManifest, SiteError> 
     })
 }
 
+pub fn strip_front_matter(md: &str) -> &str {
+    let trimmed = md
+        .strip_prefix("---\n")
+        .or_else(|| md.strip_prefix("---\r\n"));
+    let Some(rest) = trimmed else {
+        return md;
+    };
+    if let Some(pos) = rest.find("\n---\n") {
+        &rest[pos + 5..]
+    } else if let Some(pos) = rest.find("\n---\r\n") {
+        &rest[pos + 6..]
+    } else {
+        md
+    }
+}
+
+fn clean_inline_md(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            // Link [text](url) -> keep text only.
+            if let Some(close_br) = chars[i + 1..].iter().position(|&c| c == ']') {
+                let end_br = i + 1 + close_br;
+                if end_br + 1 < chars.len()
+                    && chars[end_br + 1] == '('
+                    && let Some(close_paren) = chars[end_br + 2..].iter().position(|&c| c == ')')
+                {
+                    for ch in &chars[i + 1..end_br] {
+                        if *ch != '`' && *ch != '*' {
+                            out.push(*ch);
+                        }
+                    }
+                    i = end_br + 2 + close_paren + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = chars[i];
+        if ch != '`' && ch != '*' {
+            out.push(ch);
+        }
+        i += 1;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn extract_summary(md: &str) -> String {
+    let body = strip_front_matter(md);
+    let mut in_fence = false;
+    let mut in_html_comment = false;
+    for raw_line in body.lines() {
+        let line = raw_line.trim();
+        if in_html_comment {
+            if line.contains("-->") {
+                in_html_comment = false;
+            }
+            continue;
+        }
+        if line.starts_with("<!--") {
+            if !line.contains("-->") {
+                in_html_comment = true;
+            }
+            continue;
+        }
+        if line.starts_with("```") || line.starts_with("````") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || line.is_empty() {
+            continue;
+        }
+        if line.starts_with('#')
+            || line.starts_with('|')
+            || line.starts_with('>')
+            || line.starts_with("---")
+            || line.starts_with("* **")
+            || line.starts_with("- **")
+            || line.starts_with("![")
+            || line.starts_with('<')
+        {
+            continue;
+        }
+        let cleaned = clean_inline_md(line);
+        if cleaned.len() >= 18 {
+            return truncate_chars(&cleaned, 150);
+        }
+    }
+    "Canonical Sharbh specification and architecture documentation.".to_owned()
+}
+
+fn build_doc_page(slug: String, rel_path: String, source_dir: String, text: String) -> DocPage {
+    let stripped = strip_front_matter(&text);
+    let title = stripped
+        .lines()
+        .find_map(|l| l.strip_prefix("# ").map(|t| clean_inline_md(t.trim())))
+        .unwrap_or_else(|| slug.clone());
+    let summary = extract_summary(&text);
+    DocPage {
+        slug,
+        title,
+        rel_path,
+        source_dir,
+        summary,
+        body_md: text,
+    }
+}
+
+fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
+    let curated = [
+        ("sharbh", "design/sharbh.md"),
+        ("architecture", "design/architecture.md"),
+        ("renderer", "design/renderer.md"),
+        ("workflows", "design/workflows.md"),
+        ("roadmap", "design/roadmap.md"),
+        ("design-system", "brand/DESIGN.md"),
+        ("iconography", "brand/ICONOGRAPHY.md"),
+        ("agents", "AGENTS.md"),
+    ];
+    let mut out = Vec::new();
+    for (slug, rel) in curated {
+        let path = root.join(rel);
+        if !path.is_file() {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        let source_dir = match rel.rsplit_once('/') {
+            Some((dir, _)) => dir.to_owned(),
+            None => String::new(),
+        };
+        out.push(build_doc_page(
+            slug.to_owned(),
+            rel.to_owned(),
+            source_dir,
+            text,
+        ));
+    }
+    Ok(out)
+}
+
 fn scan_dir_md_docs(
     root: &Path,
     subdir: &str,
     skip_non_briefs: bool,
-) -> Result<Vec<DocIndexRow>, SiteError> {
+    only_numbered_adr: bool,
+) -> Result<Vec<DocPage>, SiteError> {
     let dir = root.join(subdir);
     let mut rows = Vec::new();
     if !dir.is_dir() {
@@ -408,20 +559,20 @@ fn scan_dir_md_docs(
         if !name.ends_with(".md") || name == "README.md" {
             continue;
         }
+        if only_numbered_adr && !name.starts_with('0') {
+            continue;
+        }
         if skip_non_briefs && subdir == "research" && name == "protocol.md" {
             continue;
         }
         let slug = name.trim_end_matches(".md").to_owned();
         let text = fs::read_to_string(&path)?;
-        let title = text
-            .lines()
-            .find_map(|l| l.strip_prefix("# ").map(|t| t.trim().to_owned()))
-            .unwrap_or_else(|| slug.clone());
-        rows.push(DocIndexRow {
+        rows.push(build_doc_page(
             slug,
-            title,
-            rel_path: format!("{subdir}/{name}"),
-        });
+            format!("{subdir}/{name}"),
+            subdir.to_owned(),
+            text,
+        ));
     }
     rows.sort_by(|a, b| a.slug.cmp(&b.slug));
     Ok(rows)

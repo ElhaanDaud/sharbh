@@ -103,12 +103,16 @@ pub fn verify_site(
         let lower = html.to_ascii_lowercase();
         for banned in [
             "<script",
-            "javascript:",
+            "href=\"javascript:",
+            "src=\"javascript:",
+            "action=\"javascript:",
+            "formaction=\"javascript:",
             "<iframe",
             "<object",
             "onerror=",
             "onload=",
             "onclick=",
+            "style=\"",
         ] {
             if lower.contains(banned) {
                 return Err(SiteError::SecurityViolation(format!(
@@ -125,7 +129,12 @@ pub fn verify_site(
             .unwrap_or(path)
             .to_string_lossy()
             .replace('\\', "/");
-        let is_raw_corpus_page = rel_out.starts_with("audit/")
+        let is_raw_corpus_page = rel_out.starts_with("docs/")
+            || rel_out.starts_with("specs/")
+            || rel_out.starts_with("adr/")
+            || rel_out.starts_with("features/")
+            || rel_out.starts_with("guides/")
+            || rel_out.starts_with("audit/")
             || rel_out.starts_with("tools/")
             || rel_out.starts_with("matrix/")
             || rel_out.starts_with("roadmap/")

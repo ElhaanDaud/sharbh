@@ -1,6 +1,21 @@
+use crate::ingest::strip_front_matter;
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use srx_docgen::check::slugify;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
+#[derive(Debug, Clone)]
+pub struct TocItem {
+    pub level: u8,
+    pub slug: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct RenderedDoc {
+    pub html: String,
+    pub toc: Vec<TocItem>,
+    pub read_minutes: usize,
+}
 
 pub fn html_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -22,14 +37,27 @@ pub fn render_markdown(md: &str, base_path: &str) -> String {
 }
 
 pub fn render_markdown_for_doc(md: &str, base_path: &str, source_dir: Option<&str>) -> String {
+    let empty = BTreeMap::new();
+    render_markdown_doc(md, base_path, source_dir, &empty).html
+}
+
+pub fn render_markdown_doc(
+    md: &str,
+    base_path: &str,
+    source_dir: Option<&str>,
+    route_map: &BTreeMap<String, String>,
+) -> RenderedDoc {
+    let clean_md = strip_front_matter(md);
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
     opts.insert(Options::ENABLE_TASKLISTS);
 
-    let parser = Parser::new_ext(md, opts);
-    let mut out = String::with_capacity(md.len().saturating_mul(2));
+    let parser = Parser::new_ext(clean_md, opts);
+    let mut out = String::with_capacity(clean_md.len().saturating_mul(2));
     let mut slug_counts: HashMap<String, usize> = HashMap::new();
+    let mut toc: Vec<TocItem> = Vec::new();
+    let mut word_count = 0usize;
 
     let mut in_heading: Option<HeadingLevel> = None;
     let mut heading_text = String::new();
@@ -58,6 +86,14 @@ pub fn render_markdown_for_doc(md: &str, base_path: &str, source_dir: Option<&st
                     format!("{base_slug}-{}", *count)
                 };
                 *count += 1;
+                if matches!(level, HeadingLevel::H2 | HeadingLevel::H3) && !heading_text.is_empty()
+                {
+                    toc.push(TocItem {
+                        level: if level == HeadingLevel::H2 { 2 } else { 3 },
+                        slug: final_slug.clone(),
+                        text: heading_text.trim().to_owned(),
+                    });
+                }
                 out.push_str(&format!(
                     "<{tag} id=\"{}\">{}</{tag}>\n",
                     html_escape(&final_slug),
@@ -154,7 +190,7 @@ pub fn render_markdown_for_doc(md: &str, base_path: &str, source_dir: Option<&st
             Event::Start(Tag::CodeBlock(_)) => out.push_str("<pre><code>"),
             Event::End(TagEnd::CodeBlock) => out.push_str("</code></pre>\n"),
             Event::Start(Tag::Link { dest_url, .. }) => {
-                let safe = sanitize_href(&dest_url, source_dir);
+                let safe = sanitize_href(&dest_url, source_dir, base_path, route_map);
                 let chunk = format!("<a href=\"{}\">", html_escape(&safe));
                 push_target(&mut out, &mut heading_html, in_heading, &chunk);
             }
@@ -202,6 +238,7 @@ pub fn render_markdown_for_doc(md: &str, base_path: &str, source_dir: Option<&st
                 if in_heading.is_some() {
                     heading_text.push_str(&text);
                 }
+                word_count += text.split_whitespace().count();
                 let esc = html_escape(&text);
                 push_target(&mut out, &mut heading_html, in_heading, &esc);
             }
@@ -223,7 +260,12 @@ pub fn render_markdown_for_doc(md: &str, base_path: &str, source_dir: Option<&st
         }
     }
 
-    out
+    let read_minutes = (word_count / 220).max(1);
+    RenderedDoc {
+        html: out,
+        toc,
+        read_minutes,
+    }
 }
 
 fn push_target(
@@ -266,7 +308,12 @@ fn parse_gfm_alert(text: &str) -> Option<(&'static str, &'static str, &str)> {
     None
 }
 
-fn sanitize_href(raw: &str, source_dir: Option<&str>) -> String {
+fn sanitize_href(
+    raw: &str,
+    source_dir: Option<&str>,
+    base_path: &str,
+    route_map: &BTreeMap<String, String>,
+) -> String {
     let trimmed = raw.trim();
     let lower = trimmed.to_ascii_lowercase();
     if lower.starts_with("javascript:")
@@ -301,6 +348,19 @@ fn sanitize_href(raw: &str, source_dir: Option<&str>) -> String {
             }
         }
         let resolved = segments.join("/");
+        if let Some(local_route) = route_map.get(&resolved) {
+            let bp = base_path.trim_end_matches('/');
+            let mut url = if bp.is_empty() {
+                local_route.clone()
+            } else {
+                format!("{bp}{local_route}")
+            };
+            if let Some(f) = frag {
+                url.push('#');
+                url.push_str(f);
+            }
+            return url;
+        }
         let mut url = format!("https://github.com/sarvex/sharbh/blob/main/{resolved}");
         if let Some(f) = frag {
             url.push('#');
