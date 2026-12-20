@@ -32,6 +32,7 @@ flowchart TD
 ## 2. Core Mechanisms
 
 * **Single-active-lease claiming:** Store leases inside `srx-kernel.db` with `UNIQUE WHERE released_at IS NULL` so two workers never execute one task concurrently.
+* **Unified ORCA-core model (`v0.1.0`):** Map `Run` to `orchestration_runs`, `Task` to `dag_nodes`, `Dispatch` to `task_leases` (`parent_dispatch_id`, `nesting_depth <= 4`), FIFO `run_mailbox`, and atomic `decision_gates` (`first-wins`). Split `Settled` (`NodeState`) from `WorkerLifecycle`. Add `local_automations` capped by budget and `AutonomyMode`. Self-hosted `srx-bots` (webhooks, `SOUL.md`/`MEMORY.md` trust ranks, Slack/Linear/GitHub bridges) arrives in `v0.2.0`.
 * **Parallel fan-out (`ultrawork` / `mass ulw` equivalent):** Expand complex specs into dependency DAGs across isolated CoW worktrees with zero `SUL-1.0` code copied from `OmO`.
 * **Live DAG view (`Herdr`-style):** Stream `OSC 7501` and `AdeSpanEvent` updates into both GPU and TUI DAG panes.
 * **Cold-context EGM review:** Replace prompt-heavy `/hyperplan` personas with fresh-context Goldfish reviewers that receive zero builder conversation summary.

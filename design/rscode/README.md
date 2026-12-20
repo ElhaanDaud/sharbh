@@ -68,7 +68,7 @@
 * **Native Rust Git 3.0 & LSP/DAP with zero Bun overhead:** Eliminates the `81 MiB` Bun extension host entirely for core coding workflows; Git/LSP/DAP run natively without waiting for JS extensions to activate.
 * **Rope/SumTree text buffer instead of `Vec<String>`:** Targets files larger than RSCode's 20 MB / 300k-line syntax cutoff by replacing `Vec<String>` with `ropey` (unbenchmarked target) using typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions.
 * **Crash-surviving PTYs & stronger supply-chain signing:** `srx-pty` outlives UI/daemon restarts; extension signing uses pinned Sigstore/OIDC roots and zip-bomb inflated-byte caps.
-* **Selective Apache-2.0 crate/pattern study:** Reuses or adapts engineering discipline from pure crates (`diff`, `config`, `files`, `storage`, `treesitter`, `textmate`, `ghostty_vt`) and external perf benchmarking (`window_s`, `ready_s`, `footprint_mib`, 8 ms / 16 ms frame gates).
+* **Selective Apache-2.0 crate/pattern study:** `v0.1.0` ports `diff` (0 deps -> `srx-editor::diff` over `ropey`), `treesitter` `TokenStore` (native compiled `tree-sitter` only, zero `wasmtime`), `search` matchers (`WorkspaceSearch`), `pixeldiff` (dev/CI `srx-drive`), and `PartView`/keybinding/contextkey patterns (`srx-kit` over upstream `gpui`) with `NOTICE` attribution. Sharbh bans porting `textmate`/C `onig`, `gpui-fast` `OFL-1.1` fonts, `exthost`, `storage`, `config` precedence, and `treesitter`'s `wasmtime` path.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero AI, agent, MCP, or remote/SSH capabilities.

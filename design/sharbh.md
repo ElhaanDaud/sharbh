@@ -24,7 +24,8 @@
 | AppSec & CNAPP `/egm-brainstorm` | 7 Goldfish lenses + 16 new dossiers + `CodeRabbit` refresh | Complete | Cataloged `SonarQube`, `Wiz`, and 14 peers (`363` total); folded shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, and `SARIF` rules. |
 | Release Roadmap `/egm-brainstorm` | 7 Goldfish lenses + `design/roadmap.md` + `Q5` closure | Complete | Partitioned all `39` crates (`15 + 11 + 8 + 5`); closed `Q1` and `Q5` (`Unicode-3.0` transitive data-table crates only); synced `WriteFile`, `V-TEST-38`, and `V-IDX-06`. |
 | Desktop GUI Stack `/egm-brainstorm` | 7 Goldfish lenses + `srx-kit`/`srx-drive` + WCAG/IME/SHM | Complete | Added `wasm32`-clean `srx-kit`, `srx-drive`, `cbindgen` patch, `PackedViewportFrameV1`, `INV-GUI-01..12`, and `VER-SURF-26..36`. |
-| 4-Wave + GUI UX/DX `/egm-brainstorm` | 33 fresh Goldfish lenses across all subsystems (`A1`–`A4`) | Complete | Reconciled `41` crates (`16 + 12 + 5 + 8`). Added `srx-pty-sys`, `srx-index-sys`, `srx-jail`, `features/voice.md`, `scripts/relay.sh`, `ort = "=2.0.0-rc.15"`, `loro 1.20` (`MIT`), and `VER-SURF-37..52`. |
+| 4-Wave + GUI UX/DX `/egm-brainstorm` | 33 fresh Goldfish lenses across all subsystems (`A1`–`A4`) | Complete | Historical slice: `41` crates (`16 + 12 + 5 + 8`). Added `srx-pty-sys`, `srx-index-sys`, `srx-jail`, `features/voice.md`, `scripts/relay.sh`, `ort = "=2.0.0-rc.15"`, `loro 1.20` (`MIT`), and `VER-SURF-37..52`. |
+| ORCA-Core 3-OS Desktop + Mobile `/egm-brainstorm` | 7 fresh Goldfish lenses (`orca/` + `rscode/` + `specs/` + `adr/`) | Complete | Re-sliced to `44` crates (`25 + 9 + 2 + 8`). Pulled `srx-mobile` + `srx-relay` (`0E`) into `v0.1.0`; added `srx-webview`, `srx-bots`, `srx-computer`; moved `srx-voice` to `v0.4.0`. Locked RSCode `Apache-2.0` allowlist/bans, 3-tier BYO CLI security, `FencedSessionPivot`, and Windows `v0.1.0` parity. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -195,7 +196,7 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
   * `wasmtime 48.0.x` LTS: execute verified `.wasm`/`SKILL.md` from immutable CAS FDs.
   * `ort = "=2.0.0-rc.15"` pinned inside `srx-onnx`; `rmcp 3.15.x` behind `srx-mcp` (zero `DbIntrospect`).
   * `sqlite-vec 0.1.10-alpha` and `tantivy 0.27.x` (`unsafe mmap`) stay isolated in `srx-index`.
-  * `gix 0.80.x` handles reads; `git`/`jj` CLI owns writes (`jj-lib =0.48.x` optional).
+  * `gix 0.90/0.91` (`default-features = false`) handles reads; `git`/`jj` CLI owns writes (`jj-lib =0.48.x` optional).
 * **Three CI supply-chain gates:** `cargo-deny`, `cargo-about` + non-Cargo SBOM (including `ring` and `libsqlite3-sys`), and external binary/weight/dictionary manifest policy.
 
 #### 11. Unified User-Facing Models
@@ -228,7 +229,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 ## Goals vs. Non-Goals
 
 ### Full-Vision Goals
-* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `41` crates and binaries).
+* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `44` crates and binaries).
 * Six client surfaces use one framed `srx-proto` contract: `CLI`/`TUI` (`srx`/`srx-tui`) and desktop `GUI` (`srx-ui` on `gpui`, `ADR-0001`). It also covers `Web` (`srx-web` DOM + Canvas2D PTY), unified `Mobile`/`Tablet` (`srx-mobile` + `srx-kit::breakpoints`), and `TV` (`srx-kit::tv`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`).
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * Z3-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
@@ -296,4 +297,4 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
    * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
-4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`16 + 12 + 5 + 8 = 41` crates, `0A`/`0B`/`0C` checkpoints). `VERSION` remains `0.0.1` until development starts.
+4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`25 + 9 + 2 + 8 = 44` crates, `0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay GA). Locked RSCode `Apache-2.0` reuse allowlist, 3-tier BYO CLI security, and `FencedSessionPivot`. `VERSION` remains `0.0.1` until development starts.

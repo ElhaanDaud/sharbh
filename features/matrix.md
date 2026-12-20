@@ -333,6 +333,10 @@ Dossiers: [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/
 | `srx-voice` | `10–15 MB` VAD (`1.5–2 GB` active) | `Silero VAD`, on-demand `Parakeet INT8`, `Non-Reversible` confirm gate | `Tier 0` + latency bench |
 | `srx-collab` | `<40 MB` idle | `iroh 1.7` QUIC, `loro 1.20` (`MIT`), `iroh-blobs` + `librqbit 9.1`, `webrtc`/`str0m` | `Tier 1` (`turmoil`) |
 | `srx-wasm` | `<25 MB` idle (`v0.4.0`) | `WASI 0.3` (`wasmtime >= 48.0.12` AOT `.cwasm`; `psychoscript` cut) | `Tier 1` + sandbox test |
+| `srx-webview` | Lazy (`0 MB` idle, `v0.2.0`) | Out-of-process browser, visual PDF, and `srx-design` host | Zero `libwebkit` in `srx-ui` |
+| `srx-bots` | `<30 MB` idle (`v0.2.0`) | Pure-Rust self-hosted webhooks, `SOUL.md`/`MEMORY.md`, Slack/Linear/GitHub bridges | `TrustRank` + `Cedar` tests |
+| `srx-computer` | Lazy (`0 MB` idle, `v0.4.0`) | Pure-Rust 3-OS AX/UIAutomation/AT-SPI + iOS/Android emulator pane | OS permission + `Cedar` tests |
 | `srx-cluster` | `<50 MB` idle (not spawned offline) | 9 local-default traits, `kube-rs`, `async-nats`, `SPIFFE`, `kagent` CRDs | CI `cargo tree` wall |
-| `srx-ui` / `srx-tui` | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`) / `<30 MB` TUI | `ThreadFirst <-> IdeFull`, `srx-kit`, `srx-drive` UDS, `PackedViewportFrameV1`, `srx-editor`, built-in `AccessKit`, `ICONOGRAPHY` | `VER-SURF-01..36` |
-| `srx-web` / `srx-mobile` | Browser `wasm32` / FFI app | WebGPU thin client, iOS/Android phone and tablet split-pane + stylus | `390`/`768`/`1440 px` tests |
+| `srx-ui` / `srx-tui` | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`) / `<30 MB` TUI | `v0.1.0` 3-OS Desktop + TUI, `srx-kit`, `srx-drive` UDS, `PackedViewportFrameV1`, `srx-editor`, `AccessKit`, `ICONOGRAPHY` | `VER-SURF-01..52` |
+| `srx-relay` / `srx-mobile` | `<25 MB` (`0 MB` idle) / FFI app (`v0.1.0` `0E`) | Lazy `srx-relay bridge` + push, iOS/Android `libsrx_mobile.{a,so}`, `MobileApprovalCard` (`U-11`) | `Q6` + `16 KB` ELF + `VER-SURF-13/24` |
+| `srx-web` | Browser `wasm32` (`v0.3.0`) | DOM + Canvas2D PTY thin client (`<8 MB` gzip, `?mode=tv`) | `390`/`768`/`1440 px` tests |

@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
-* **Phase:** Full Vision Induction (release slicing deferred)
+* **Phase:** Release slicing reconciled (`44` crates: `25 + 9 + 2 + 8` across `v0.1.0`–`v1.0.0`)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Feature Matrix](./matrix.md) | [Normative Specs](../specs/README.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
 
@@ -19,17 +19,17 @@ This folder defines every Sharbh product capability. Each specification maps use
 | [auth.md](./auth.md) | `srx-sandbox` proxy, `srx-llm` | `ADR-0006` | OS-keyring vault, `sticky-cache` pinning, quarantine state machine, and intent fallback ladders. |
 | [terminal.md](./terminal.md) | `srx-pty` | `ADR-0005` | Workspace-group mux, `N-1` skew, `prepareHandover`, `OSC 133`/`7501`/`7577`, and `VtBackend`. |
 | [editor.md](./editor.md) | `srx-ui`, `srx-tui`, `srx-editor` | `ADR-0001`, `ADR-0004` | Morphing panes, `gpui` desktop, `Ratatui` SSH baseline, `ropey`, and `AccessKit`. |
-| [orchestration.md](./orchestration.md) | `srxd` (`srx-kernel`) | `ADR-0006`, `ADR-0007` | Task DAG IR, single-active leases, EGM cold review, advisory sidecar, and 5 SQLite breakers. |
+| [orchestration.md](./orchestration.md) | `srxd` (`srx-kernel`), `srx-bots` (`v0.2.0`) | `ADR-0006`, `ADR-0007` | Unified `Run`/`Task`/`Dispatch`/`Mailbox`/`DecisionGate`, `local_automations`, EGM review, `srx-bots`, and 5 SQLite breakers. |
 | [security.md](./security.md) | `srx-sandbox`, `srx-policy`, `srx-wasm` (`v0.4.0`) | `ADR-0007` | Three control axes, `Cedar` (4 presets, 8 invariants), `srx-jail`, `ScopedReverseProxy`, SSRF guards, deferred `WASI 0.3`. |
 | [verification.md](./verification.md) | `srx-verify`, `srx-oracle` | `ADR-0003` | Risk-tiered verification lanes, separate-namespace holdouts, formal proofs, and `srx-lint`. |
 | [vcs.md](./vcs.md) | `srx-vcs` | `ADR-0002` | Git 3.0 (`SHA-1`/`SHA-256`), `gix` reads, CoW worktrees, `HolisticCheckpoint`, and Refinery. |
 | [collaboration.md](./collaboration.md) | `srx-collab`, `srx-relay`, `srx-vcs` | `ADR-0002`, `ADR-0003` | Zero-SaaS Git COBs, `iroh-blobs` + `librqbit 9.1` (`BEP 52`), `iroh 1.7` A/V, and `srx-relay`. |
-| [voice.md](./voice.md) | `srx-voice`, `srx-onnx`, `srx-index` | `ADR-0003` | Local PTT (`Hold Fn`/`RightAlt`), `srx-vad`/`srx-speech`, `Parakeet`/`Kokoro`, `loqui-g2p`, `<150 ms` barge-in. |
-| [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-web`, `srx-mobile`, `srx-kit` | `ADR-0001`, `ADR-0002`, `ADR-0004` | All six interfaces via DOM+Canvas2D Web, unified Phone/Tablet, and TV kiosk/wallboard. |
+| [voice.md](./voice.md) | `srx-voice` (`v0.4.0`), `srx-onnx`, `srx-index` | `ADR-0003` | Local PTT (`Hold Fn`/`RightAlt`), `srx-vad`/`srx-speech`, `Parakeet`/`Kokoro`, `loqui-g2p`, `<150 ms` barge-in. |
+| [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-mobile` (`v0.1.0`), `srx-webview` (`v0.2.0`), `srx-web` (`v0.3.0`), `srx-computer` (`v0.4.0`), `srx-kit` | `ADR-0001`, `ADR-0002`, `ADR-0004` | All six interfaces, `v0.1.0` 3-OS Desktop + Mobile/Relay, lazy `srx-webview`, `srx-computer` AX, and TV kiosk. |
 | [compute.md](./compute.md) | `srx-llm`, `srx-remote`, `srx-cluster`, `srx-telemetry` | `ADR-0006` | Local inference, routed multi-arch remote compute (SSH/cloud/pools), and K8s burst. |
 | [workloads.md](./workloads.md) | `srxd`, `srx-vcs`, `srx-sandbox`, `srx-oracle` | `ADR-0001`–`0007` | De-facto ADE host for complex, multi-agent software factories. |
-| [frontier.md](./frontier.md) | `srxd`, `srx-ui`, `srx-agent`, `srx-index`, `srx-llm`, `srx-tv` | `ADR-0001`–`0007` | Multi-surface variations, 10 frontier capabilities, and December 2026 tech baseline. |
-| [defaults.md](./defaults.md) | `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-tv` | `ADR-0001`–`0007` | Zero-config startup, fail-closed precedence, progressive disclosure, and 10 defaults. |
+| [frontier.md](./frontier.md) | `srxd`, `srx-ui`, `srx-agent`, `srx-index`, `srx-llm`, `srx-kit` | `ADR-0001`–`0007` | Multi-surface variations, 10 frontier capabilities, and December 2026 tech baseline. |
+| [defaults.md](./defaults.md) | `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-kit` | `ADR-0001`–`0007` | Zero-config startup, fail-closed precedence, progressive disclosure, and 10 defaults. |
 | [wishlist.md](./wishlist.md) | All crates | `ADR-0001`–`0007` | Sourced 2025–2026 internet ADE feature demands, rejected anti-features, and gap analysis. |
 
 ---

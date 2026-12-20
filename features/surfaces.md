@@ -50,7 +50,7 @@ flowchart TD
 * **Medium (`768–1023 px` foldable / portrait tablet):** Two-pane split pairing file/issue list with active editor, doc, or PTY.
 * **Expanded (`>= 1024 px` landscape tablet / desktop / web):** Full morphing multi-pane workspace matching desktop keybindings and palette commands.
 * **TV / 10-Foot (`>= 1920 px`, 3 m viewing):** High-contrast D-pad focus rings, `>= 24 sp` body text, `>= 40 sp` headers, voice remote briefings, and companion phone handoff.
-* **Live session handoff:** Switch an active terminal, review, doc, or call across desktop, web, tablet, phone, and TV via `TransferManifest` and `loro` sync. `v0.2.0` ships zero in-process OS WebViews; optional out-of-process `srx-webview` arrives in `v0.3.0`.
+* **Live session handoff:** Switch an active terminal, review, doc, or call across desktop, web, tablet, phone, and TV via `TransferManifest` (`srx-mobile` + `srx-relay` ship in `v0.1.0` `0E`; `loro` team sync and `srx-web` ship in `v0.3.0`). `v0.1.0` ships zero in-process OS WebViews inside `srx-ui`; lazy out-of-process `srx-webview` + `srx-design` arrive in `v0.2.0`, and pure-Rust `srx-computer` arrives in `v0.4.0`.
 
 ---
 
@@ -72,7 +72,7 @@ flowchart TD
 * Verify responsive layout snapshots at `390 px`, `768 px`, and `1440 px` with `AccessKit` labels active.
 * Verify Windows ConPTY attach and DirectX startup on `srx-tui` and `srx-ui`.
 * Verify blind-TLS port-443 relay fallback forwards only ciphertext while OS-keyring keys never touch disk as plaintext PEM files.
-* Verify D-pad focus traversal, `5%` overscan safe-area margins, and read-only TV kiosk `Cedar` denials on `srx-tv`.
+* Verify D-pad focus traversal, `5%` overscan safe-area margins, and read-only TV kiosk `Cedar` denials on TV mode (`srx-kit::tv`).
 
 ---
 

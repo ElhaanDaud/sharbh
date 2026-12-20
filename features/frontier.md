@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `srxd`, `srx-ui`, `srx-tui`, `srx-agent`, `srx-index`, `srx-collab`, `srx-wasm`, `srx-llm`, `srx-voice`, `srx-tv`
+* **Owners:** `srxd`, `srx-ui`, `srx-tui`, `srx-agent`, `srx-index`, `srx-collab`, `srx-wasm`, `srx-llm`, `srx-voice`, `srx-kit`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0004](../adr/buffer.md), [ADR-0005](../adr/vt.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
 * **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Orchestration](./orchestration.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Tokens](./tokens.md) | [Security](./security.md)
 
@@ -32,7 +32,7 @@ flowchart TD
 
 | Tool Family | CLI / TUI | Desktop GUI | IDE Plugin | Web | Mobile / Tablet | TV | Official and Unofficial Frontier Features |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sharbh (Pure Rust)** | `Native` (`srx`, `srx-tui`) | `Native` (`srx-ui`) | `ACP v2` | `Native` (`srx-web`) | `Native` (`srx-mobile`, `srx-tablet`) | `Native` (`srx-tv`) | All 10 frontier capabilities natively in Rust. |
+| **Sharbh (Pure Rust)** | `Native` (`srx`, `srx-tui`) | `Native` (`srx-ui`) | `ACP v2` | `Native` (`srx-web`) | `Native` (`srx-mobile`, `srx-kit::breakpoints`) | `Native` (`srx-kit::tv`) | All 10 frontier capabilities natively in Rust. |
 | **Command Code** | `cmd` CLI | Desktop / Studio | `None` | Cloud sandboxes | `None` | `None` | Plan Mode, `/design` DOM picker, `.commandcode/taste/taste.md`, `/loop`, `/fork`, `/btw`. |
 | **Claude Code** | `claude` CLI | Desktop `Code` tab | VS Code, JetBrains | `claude.ai/code` | Mobile + Remote | `None` | `/teleport`, `--rc`, leaked `KAIROS`, `AUTO_DREAM`, `ULTRAPLAN`, `VOICE_MODE`, `BUDDY`. |
 | **Codex** | `codex` CLI | Desktop App | VS Code, Cursor, Windsurf | ChatGPT Cloud | Mobile sync | `None` | `multi_agent`, `ghost_commit`, `memories`, `steer`, removed `js_repl`. |
@@ -100,7 +100,7 @@ Sharbh measures superiority through objective CI benchmarks, not marketing claim
 | **Cold start and input lag (`ADEMark`)** | Slow JS startup and frame drops | `<150 ms` daemon, `<50 ms` PTY attach, `120 fps` GPU UI | `srxd`, `srx-pty`, `srx-ui` |
 | **Token tax (`ADEMark`)** | `19.5K–120K+` hello tax tokens | `<1k` prompt, `50–100` `SKILL.md` stubs, `60–90%` `CAS` cut | `srx-agent`, `srx-pty` |
 | **Memory recall and abstention (`adebench`)** | Flat history without taint checks | `55`-point recall, `srx-dream` compaction, `TrustRank` | `srx-index`, `srx-dream` |
-| **Surface and SaaS independence** | Partial apps plus paid cloud tools | All 6 surfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`), zero SaaS | `srx-collab`, `srx-tv` |
+| **Surface and SaaS independence** | Partial apps plus paid cloud tools | All 6 surfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`), zero SaaS | `srx-collab`, `srx-kit::tv` |
 | **Confinement and proofs (`ADE-bench` / `VVAH`)** | Full Access defaults and leaked keys | `Cedar` + Z3 gate, OS sandbox, `srx-oracle`, 5 SQLite breakers | `srx-sandbox`, `srx-oracle` |
 
 ---

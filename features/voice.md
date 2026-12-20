@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Phase:** Full Vision Induction (release target `v0.3.0`)
+* **Phase:** Release slicing reconciled (release target `v0.4.0`)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-voice`, `srx-onnx`, `srx-index`, `srx-icons`
 * **References:** [Feature Matrix](./matrix.md) | [Collaboration](./collaboration.md) | [Surfaces](./surfaces.md) | [Collab Spec](../specs/collab.md) | [Agent Spec](../specs/agent.md) | [Iconography](../design/ICONOGRAPHY.md)
