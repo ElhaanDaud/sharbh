@@ -4,20 +4,28 @@ use crate::{
     AccountHandle, BlobDigest, CredentialPool, LlmError, QuarantineState, RotationStrategy,
 };
 use async_trait::async_trait;
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::sync::Mutex as AsyncMutex;
 
 /// Maximum retry attempts for HTTP `429` or `529` responses.
 pub const MAX_RETRY_ATTEMPTS: u8 = 5;
-/// Maximum cumulative retry wall-clock duration in milliseconds.
+/// Maximum total retry duration in milliseconds.
 pub const MAX_RETRY_WALL_MS: u64 = 120_000;
 /// Consecutive transient faults before an account enters quarantine.
 pub const MAX_CONSECUTIVE_FAULTS: u8 = 3;
+/// Maximum number of sticky-cache pins retained in memory.
+pub const MAX_STICKY_PINS: usize = 4_096;
+/// Maximum number of providers registered in one pool.
+pub const MAX_PROVIDERS: usize = 64;
+/// Maximum number of accounts registered per provider.
+pub const MAX_ACCOUNTS_PER_PROVIDER: usize = 64;
+/// Timeout for one single-flight token refresh call in milliseconds.
+pub const DEFAULT_REFRESH_TIMEOUT_MS: u64 = 10_000;
 
-/// Callback invoked once per expired account refresh cycle.
+/// Callback called once for each refresh cycle of an expired account.
 #[async_trait]
 pub trait TokenRefresher: Send + Sync + 'static {
     async fn refresh(&self, account: &AccountHandle) -> Result<(), LlmError>;
@@ -31,13 +39,44 @@ struct AccountSlot {
     consecutive_faults: u8,
     retry_wall_ms: u64,
     refresh_epoch: u64,
-    refresh_lock: Arc<Mutex<()>>,
+    refresh_lock: Arc<AsyncMutex<()>>,
 }
 
 struct PoolInner {
     providers: BTreeMap<String, Vec<AccountSlot>>,
     sticky_pins: BTreeMap<(String, BlobDigest), AccountHandle>,
+    pin_order: VecDeque<(String, BlobDigest)>,
     rr_cursor: usize,
+}
+
+struct RefreshInFlightGuard<'a> {
+    inner: &'a Mutex<PoolInner>,
+    account: &'a AccountHandle,
+    armed: bool,
+}
+
+impl Drop for RefreshInFlightGuard<'_> {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        for slots in inner.providers.values_mut() {
+            if let Some(slot) = slots.iter_mut().find(|s| &s.handle == self.account) {
+                if matches!(
+                    slot.state,
+                    QuarantineState::AuthExpired {
+                        refresh_in_flight: true
+                    }
+                ) {
+                    slot.state = QuarantineState::AuthExpired {
+                        refresh_in_flight: false,
+                    };
+                }
+                break;
+            }
+        }
+    }
 }
 
 /// Pure-Rust credential pool with single-flight refresh and status taxonomy.
@@ -63,6 +102,7 @@ impl StickyCredentialPool {
             inner: Mutex::new(PoolInner {
                 providers: BTreeMap::new(),
                 sticky_pins: BTreeMap::new(),
+                pin_order: VecDeque::new(),
                 rr_cursor: 0,
             }),
             refresher,
@@ -72,27 +112,41 @@ impl StickyCredentialPool {
     }
 
     /// Registers one opaque account handle under `provider`.
+    /// Updates `weight` in place when the handle already exists under that provider.
+    /// Ignores duplicate handles registered under a different provider and enforces pool bounds.
     pub async fn add_account(&self, provider: &str, handle: AccountHandle, weight: u32) {
-        let mut inner = self.inner.lock().await;
-        inner
-            .providers
-            .entry(provider.to_owned())
-            .or_default()
-            .push(AccountSlot {
-                handle,
-                weight: weight.max(1),
-                active_requests: 0,
-                state: QuarantineState::Active,
-                consecutive_faults: 0,
-                retry_wall_ms: 0,
-                refresh_epoch: 0,
-                refresh_lock: Arc::new(Mutex::new(())),
-            });
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        for (existing_provider, slots) in &inner.providers {
+            if existing_provider != provider && slots.iter().any(|s| s.handle == handle) {
+                return;
+            }
+        }
+        if !inner.providers.contains_key(provider) && inner.providers.len() >= MAX_PROVIDERS {
+            return;
+        }
+        let slots = inner.providers.entry(provider.to_owned()).or_default();
+        if let Some(existing) = slots.iter_mut().find(|s| s.handle == handle) {
+            existing.weight = weight.max(1);
+            return;
+        }
+        if slots.len() >= MAX_ACCOUNTS_PER_PROVIDER {
+            return;
+        }
+        slots.push(AccountSlot {
+            handle,
+            weight: weight.max(1),
+            active_requests: 0,
+            state: QuarantineState::Active,
+            consecutive_faults: 0,
+            retry_wall_ms: 0,
+            refresh_epoch: 0,
+            refresh_lock: Arc::new(AsyncMutex::new(())),
+        });
     }
 
-    /// Resets a quarantined account back to [`QuarantineState::Active`].
+    /// Resets a quarantined account to [`QuarantineState::Active`].
     pub async fn reset_account(&self, handle: &AccountHandle) -> bool {
-        let mut inner = self.inner.lock().await;
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         for slots in inner.providers.values_mut() {
             if let Some(slot) = slots.iter_mut().find(|s| &s.handle == handle) {
                 slot.state = QuarantineState::Active;
@@ -104,20 +158,26 @@ impl StickyCredentialPool {
         false
     }
 
-    /// Returns the total count of completed single-flight refresh calls.
+    /// Returns the total number of completed single-flight refreshes.
     pub fn refresh_count(&self) -> u64 {
         self.total_refreshes.load(Ordering::SeqCst)
     }
 
     /// Returns the current [`QuarantineState`] of `handle`, if registered.
     pub async fn state_of(&self, handle: &AccountHandle) -> Option<QuarantineState> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         for slots in inner.providers.values() {
             if let Some(slot) = slots.iter().find(|s| &s.handle == handle) {
                 return Some(slot.state);
             }
         }
         None
+    }
+
+    /// Returns the count of retained sticky-cache pins (bounded by [`MAX_STICKY_PINS`]).
+    pub fn sticky_pin_count(&self) -> usize {
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.sticky_pins.len()
     }
 
     fn is_selectable(slot: &mut AccountSlot, now_ns: i64) -> bool {
@@ -153,7 +213,7 @@ impl CredentialPool for StickyCredentialPool {
         prefix_hash: BlobDigest,
     ) -> Result<AccountHandle, LlmError> {
         let now_ns = (self.now_ns_fn)();
-        let mut inner = self.inner.lock().await;
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
 
         let pinned = if strategy == RotationStrategy::StickyCache {
             inner
@@ -221,9 +281,18 @@ impl CredentialPool for StickyCredentialPool {
             inner.rr_cursor = rr.wrapping_add(1);
         }
         if strategy == RotationStrategy::StickyCache {
-            inner
-                .sticky_pins
-                .insert((provider.to_owned(), prefix_hash), chosen.clone());
+            let key = (provider.to_owned(), prefix_hash);
+            if !inner.sticky_pins.contains_key(&key) {
+                while inner.sticky_pins.len() >= MAX_STICKY_PINS {
+                    if let Some(oldest) = inner.pin_order.pop_front() {
+                        inner.sticky_pins.remove(&oldest);
+                    } else {
+                        break;
+                    }
+                }
+                inner.pin_order.push_back(key.clone());
+            }
+            inner.sticky_pins.insert(key, chosen.clone());
         }
         Ok(chosen)
     }
@@ -235,13 +304,26 @@ impl CredentialPool for StickyCredentialPool {
         retry_after_ms: Option<u64>,
     ) -> QuarantineState {
         let now_ns = (self.now_ns_fn)();
-        let mut inner = self.inner.lock().await;
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         for slots in inner.providers.values_mut() {
             let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) else {
                 continue;
             };
+            // Only explicit reset_account clears quarantine (V-LLM-03).
+            if matches!(slot.state, QuarantineState::Quarantined { .. }) {
+                return slot.state;
+            }
             match http_status {
                 200..=299 => {
+                    // Do not let a stale 200 cancel an active token refresh.
+                    if matches!(
+                        slot.state,
+                        QuarantineState::AuthExpired {
+                            refresh_in_flight: true
+                        }
+                    ) {
+                        return slot.state;
+                    }
                     slot.state = QuarantineState::Active;
                     slot.consecutive_faults = 0;
                     slot.retry_wall_ms = 0;
@@ -294,12 +376,16 @@ impl CredentialPool for StickyCredentialPool {
     }
 
     async fn refresh_once(&self, account: &AccountHandle) -> Result<(), LlmError> {
-        let (refresh_lock, observed_epoch) = {
-            let inner = self.inner.lock().await;
+        let (provider_name, refresh_lock, observed_epoch) = {
+            let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let mut found = None;
-            for slots in inner.providers.values() {
+            for (provider, slots) in &inner.providers {
                 if let Some(slot) = slots.iter().find(|s| &s.handle == account) {
-                    found = Some((Arc::clone(&slot.refresh_lock), slot.refresh_epoch));
+                    found = Some((
+                        provider.clone(),
+                        Arc::clone(&slot.refresh_lock),
+                        slot.refresh_epoch,
+                    ));
                     break;
                 }
             }
@@ -311,14 +397,21 @@ impl CredentialPool for StickyCredentialPool {
         // Serialize concurrent refresh callers per account handle (V-LLM-01).
         let _single_flight = refresh_lock.lock().await;
         {
-            let mut inner = self.inner.lock().await;
+            let now_ns = (self.now_ns_fn)();
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             for slots in inner.providers.values_mut() {
                 if let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) {
-                    if slot.state == (QuarantineState::Quarantined { reason_code: 402 }) {
-                        return Err(LlmError::BillingExhausted);
+                    if let QuarantineState::Quarantined { reason_code } = slot.state {
+                        return quarantine_error(reason_code, &provider_name);
                     }
-                    if slot.state == (QuarantineState::Quarantined { reason_code: 403 }) {
-                        return Err(LlmError::PermissionDenied { status: 403 });
+                    if let QuarantineState::Cooldown { until_ns, .. } = slot.state
+                        && now_ns < until_ns
+                    {
+                        let retry_after_ms =
+                            ((until_ns.saturating_sub(now_ns) as u128).saturating_add(999_999)
+                                / 1_000_000)
+                                .min(u128::from(u64::MAX)) as u64;
+                        return Err(LlmError::RateLimited { retry_after_ms });
                     }
                     if slot.refresh_epoch > observed_epoch && slot.state == QuarantineState::Active
                     {
@@ -332,10 +425,37 @@ impl CredentialPool for StickyCredentialPool {
             }
         }
 
-        let result = self.refresher.refresh(account).await;
-        let mut inner = self.inner.lock().await;
+        let mut guard = RefreshInFlightGuard {
+            inner: &self.inner,
+            account,
+            armed: true,
+        };
+        let result = tokio::time::timeout(
+            Duration::from_millis(DEFAULT_REFRESH_TIMEOUT_MS),
+            self.refresher.refresh(account),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            Err(LlmError::TransportFailed {
+                detail: "token refresh timed out".to_owned(),
+            })
+        });
+        guard.armed = false;
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         for slots in inner.providers.values_mut() {
             if let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) {
+                if let QuarantineState::Quarantined { reason_code } = slot.state {
+                    return quarantine_error(reason_code, &provider_name);
+                }
+                if !matches!(
+                    slot.state,
+                    QuarantineState::AuthExpired {
+                        refresh_in_flight: true
+                    }
+                ) {
+                    // Concurrent reset_account() updated the state; do not overwrite it.
+                    return result;
+                }
                 match &result {
                     Ok(()) => {
                         slot.state = QuarantineState::Active;
@@ -352,6 +472,18 @@ impl CredentialPool for StickyCredentialPool {
             }
         }
         result
+    }
+}
+
+fn quarantine_error(reason_code: u16, provider_name: &str) -> Result<(), LlmError> {
+    match reason_code {
+        402 => Err(LlmError::BillingExhausted),
+        401 | 403 => Err(LlmError::PermissionDenied {
+            status: reason_code,
+        }),
+        _ => Err(LlmError::PoolExhausted {
+            provider: provider_name.to_owned(),
+        }),
     }
 }
 

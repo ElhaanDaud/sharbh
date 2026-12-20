@@ -1,10 +1,10 @@
-//! Bundled offline `models.dev` catalog snapshot covering 38 providers.
+//! Offline `models.dev` snapshot with 38 provider names and 10 model entries.
 
 use crate::{BlobDigest, ModelCatalog};
 use sha2::{Digest, Sha256};
 use srx_proto::ContentDigest;
 
-/// Static entry describing one model's context limit and token pricing.
+/// Static entry with the context limit and token prices for one model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CatalogEntry {
     pub provider: &'static str,
@@ -14,7 +14,7 @@ pub struct CatalogEntry {
     pub output_micros_per_mtok: u64,
 }
 
-/// Pinned offline snapshot of 38 provider entries (zero outbound metadata fetches).
+/// Offline list of 38 provider names (no outbound metadata requests).
 pub const STATIC_PROVIDERS: &[&str] = &[
     "anthropic",
     "openai",
@@ -129,12 +129,12 @@ const STATIC_MODELS: &[CatalogEntry] = &[
     },
 ];
 
-/// Offline catalog implementation backed by [`STATIC_PROVIDERS`] and [`STATIC_MODELS`].
+/// Offline catalog that reads [`STATIC_PROVIDERS`] and [`STATIC_MODELS`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StaticModelCatalog;
 
 impl StaticModelCatalog {
-    /// Creates the default offline catalog snapshot.
+    /// Creates the default catalog snapshot.
     pub fn new() -> Self {
         Self
     }
@@ -147,6 +147,39 @@ impl StaticModelCatalog {
     /// Returns the list of bundled model entries.
     pub fn models(&self) -> &'static [CatalogEntry] {
         STATIC_MODELS
+    }
+
+    /// Returns the provider identifier for a bundled `model_id`.
+    pub fn provider_for_model(&self, model_id: &str) -> Option<&'static str> {
+        STATIC_MODELS
+            .iter()
+            .find(|m| m.model_id == model_id)
+            .map(|m| m.provider)
+    }
+
+    /// Returns the canonical model family for cross-host `Verify` exclusion.
+    pub fn family_for_model(&self, model_id: &str) -> Option<&'static str> {
+        if model_id.starts_with("claude-") {
+            Some("claude")
+        } else if model_id.starts_with("gpt-") {
+            Some("gpt")
+        } else if model_id.starts_with("gemini-") {
+            Some("gemini")
+        } else if model_id.starts_with("grok-") {
+            Some("grok")
+        } else if model_id.starts_with("deepseek-") {
+            Some("deepseek")
+        } else if model_id.starts_with("devstral-") {
+            Some("mistral")
+        } else if model_id.starts_with("qwen") {
+            Some("qwen")
+        } else if model_id == "local-gguf" {
+            Some("llama")
+        } else if model_id == "local-mlx" {
+            Some("mlx")
+        } else {
+            None
+        }
     }
 }
 

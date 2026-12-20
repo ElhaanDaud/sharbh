@@ -1,28 +1,115 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! `srx-llm` CLI binary for offline catalog inspection and loopback engine probes.
+//! `srx-llm` CLI binary for catalog inspection, route previews, and loopback probes.
 
-use srx_llm::{LocalEndpointProbe, ModelCatalog, StaticModelCatalog};
+use srx_llm::{FallbackLadder, LocalEndpointProbe, ModelCatalog, ModelIntent, StaticModelCatalog};
+use srx_proto::EgressTier;
 use std::env;
 use std::process::ExitCode;
 
 fn print_help() {
-    println!("srx-llm - Airgap-safe LLM router utility");
+    println!("srx-llm - Airgap-safe LLM router");
     println!();
     println!("USAGE:");
     println!("  srx-llm catalog [--json]");
     println!("  srx-llm probe [--json]");
-    println!("  srx-llm status");
+    println!(
+        "  srx-llm route [--intent <quick|standard|deep|verify|local-private>] [--egress <airgap|lan|internet>] [--author-family <family>] [--json]"
+    );
+    println!("  srx-llm status [--json]");
     println!("  srx-llm --help");
     println!("  srx-llm --version");
+}
+
+fn parse_intent(raw: &str) -> Option<ModelIntent> {
+    match raw.to_ascii_lowercase().as_str() {
+        "quick" => Some(ModelIntent::Quick),
+        "standard" => Some(ModelIntent::Standard),
+        "deep" => Some(ModelIntent::Deep),
+        "verify" => Some(ModelIntent::Verify),
+        "local-private" | "local_private" | "local" => Some(ModelIntent::LocalPrivate),
+        _ => None,
+    }
+}
+
+fn parse_egress(raw: &str) -> Option<EgressTier> {
+    match raw.to_ascii_lowercase().as_str() {
+        "airgap" | "airgap-local" | "airgap_local" => Some(EgressTier::AirgapLocal),
+        "lan" | "lan-only" | "lan_only" | "lan-vpn-mesh" | "lan_vpn_mesh" => {
+            Some(EgressTier::LanVpnMesh)
+        }
+        "internet" | "public" | "internet-relay" | "internet_relay" => {
+            Some(EgressTier::InternetRelay)
+        }
+        _ => None,
+    }
+}
+
+struct RouteArgs<'a> {
+    intent: Option<&'a str>,
+    egress: Option<&'a str>,
+    author_family: Option<&'a str>,
+    as_json: bool,
+}
+
+fn parse_route_args(args: &[String]) -> Result<RouteArgs<'_>, String> {
+    let mut out = RouteArgs {
+        intent: None,
+        egress: None,
+        author_family: None,
+        as_json: false,
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        let (flag, inline_val) = if let Some((k, v)) = arg.split_once('=') {
+            (k, Some(v))
+        } else {
+            (arg, None)
+        };
+        match flag {
+            "--json" if inline_val.is_none() => out.as_json = true,
+            "--intent" | "--egress" | "--author-family" => {
+                let val = if let Some(v) = inline_val {
+                    if v.is_empty() {
+                        return Err(format!("missing value for {flag}"));
+                    }
+                    v
+                } else {
+                    i += 1;
+                    let Some(next) = args.get(i) else {
+                        return Err(format!("missing value for {flag}"));
+                    };
+                    if next.starts_with('-') {
+                        return Err(format!("missing value for {flag}"));
+                    }
+                    next.as_str()
+                };
+                let slot = match flag {
+                    "--intent" => &mut out.intent,
+                    "--egress" => &mut out.egress,
+                    "--author-family" => &mut out.author_family,
+                    _ => return Err(format!("unknown flag '{flag}'")),
+                };
+                if slot.is_some() {
+                    return Err(format!("duplicate flag '{flag}'"));
+                }
+                *slot = Some(val);
+            }
+            other => return Err(format!("unknown flag '{other}'")),
+        }
+        i += 1;
+    }
+    Ok(out)
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("--help");
-    let as_json = args.iter().any(|a| a == "--json");
+    let rest = if args.len() > 1 { &args[1..] } else { &[] };
+    let as_json = rest.iter().any(|a| a == "--json");
 
     match cmd {
         "--help" | "-h" | "help" => {
@@ -64,7 +151,7 @@ async fn main() -> ExitCode {
                     }
                 }
             } else if engines.is_empty() {
-                println!("no local LLM engines detected on loopback");
+                println!("no local LLM engines found on loopback");
             } else {
                 for engine in engines {
                     println!(
@@ -75,8 +162,72 @@ async fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        "route" => {
+            let parsed = match parse_route_args(rest) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let intent_raw = parsed.intent.unwrap_or("standard");
+            let Some(intent) = parse_intent(intent_raw) else {
+                eprintln!(
+                    "error: unknown intent '{intent_raw}' (expected quick, standard, deep, verify, or local-private)"
+                );
+                return ExitCode::FAILURE;
+            };
+            let egress_raw = parsed.egress.unwrap_or("airgap");
+            let Some(egress) = parse_egress(egress_raw) else {
+                eprintln!(
+                    "error: unknown egress tier '{egress_raw}' (expected airgap, lan, or internet)"
+                );
+                return ExitCode::FAILURE;
+            };
+
+            let ladder = FallbackLadder::default_ladder();
+            let resolved = match ladder.resolve(intent, egress, parsed.author_family) {
+                Ok(c) => c,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            if parsed.as_json {
+                let value = serde_json::json!({
+                    "intent": format!("{intent:?}"),
+                    "egress": format!("{egress:?}"),
+                    "author_family": parsed.author_family,
+                    "candidates": resolved,
+                });
+                println!("{value}");
+            } else {
+                for candidate in resolved {
+                    println!(
+                        "{}/{} family={} local={}",
+                        candidate.provider,
+                        candidate.model_id,
+                        candidate.family,
+                        candidate.is_local
+                    );
+                }
+            }
+            ExitCode::SUCCESS
+        }
         "status" => {
-            println!("srx-llm mode=no_auth local_infer=off");
+            let local_infer = cfg!(feature = "local-infer");
+            let local_infer_str = if local_infer { "on" } else { "off" };
+            if as_json {
+                let value = serde_json::json!({
+                    "mode": "no_auth",
+                    "local_infer": local_infer_str,
+                    "version": env!("CARGO_PKG_VERSION"),
+                });
+                println!("{value}");
+            } else {
+                println!("srx-llm mode=no_auth local_infer={local_infer_str}");
+            }
             ExitCode::SUCCESS
         }
         other => {

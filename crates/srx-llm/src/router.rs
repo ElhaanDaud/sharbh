@@ -1,0 +1,854 @@
+//! Fallback ladder router, quota-aware failover, cost math, and cache-miss attribution (`FF-038`, `V-AGT-25`).
+
+use crate::quota::system_now_ns;
+use crate::{
+    AccountHandle, AirgapLlmGate, BlobDigest, CacheMissReason, CacheRetention, CancelToken,
+    CredentialPool, GrammarValidator, LlmError, LlmRequest, LlmTransport, LlmUsage,
+    MAX_RETRY_WALL_MS, ModelCatalog, ModelIntent, QuotaDecision, QuotaTracker, RotationStrategy,
+    StreamChunk, quota_key,
+};
+use serde::{Deserialize, Serialize};
+use srx_proto::EgressTier;
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// Price multiplier in basis points for cached input tokens (`1_000` = `10%`).
+pub const DEFAULT_CACHED_INPUT_DISCOUNT_BPS: u16 = 1_000;
+/// Default TTL in nanoseconds for prompt caches (`5 min`).
+pub const DEFAULT_TTL_EXPIRY_NS: i64 = 300_000_000_000;
+/// Maximum account rotations attempted per candidate model.
+pub const MAX_POOL_ROTATIONS_PER_CANDIDATE: usize = 8;
+/// Maximum transport attempts across the fallback ladder.
+pub const MAX_ROUTE_ATTEMPTS: usize = 12;
+/// Maximum number of session cache-affinity entries retained in memory.
+pub const MAX_TRACKED_SESSIONS: usize = 1_024;
+
+const SCALE_PER_MTOK_BPS: u128 = 10_000_000_000;
+
+/// One model candidate inside a [`FallbackLadder`] tier.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RouteCandidate {
+    pub provider: String,
+    pub model_id: String,
+    pub family: String,
+    pub is_local: bool,
+    pub strategy: RotationStrategy,
+}
+
+impl RouteCandidate {
+    /// Creates a candidate that defaults to [`RotationStrategy::StickyCache`].
+    pub fn new(
+        provider: impl Into<String>,
+        model_id: impl Into<String>,
+        family: impl Into<String>,
+        is_local: bool,
+    ) -> Self {
+        Self {
+            provider: provider.into(),
+            model_id: model_id.into(),
+            family: family.into(),
+            is_local,
+            strategy: RotationStrategy::StickyCache,
+        }
+    }
+
+    /// Overrides the account-pool [`RotationStrategy`] for this candidate.
+    pub fn with_strategy(mut self, strategy: RotationStrategy) -> Self {
+        self.strategy = strategy;
+        self
+    }
+}
+
+/// Ordered candidate lists indexed by [`ModelIntent`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FallbackLadder {
+    quick: Vec<RouteCandidate>,
+    standard: Vec<RouteCandidate>,
+    deep: Vec<RouteCandidate>,
+    verify: Vec<RouteCandidate>,
+    local_private: Vec<RouteCandidate>,
+}
+
+impl Default for FallbackLadder {
+    fn default() -> Self {
+        Self::default_ladder()
+    }
+}
+
+impl FallbackLadder {
+    /// Builds the default fallback ladder from bundled offline models.
+    pub fn default_ladder() -> Self {
+        Self {
+            quick: vec![
+                RouteCandidate::new("mistral", "devstral-small", "mistral", false),
+                RouteCandidate::new("deepseek", "deepseek-r1", "deepseek", false),
+                RouteCandidate::new("ollama", "qwen2.5-coder:7b", "qwen", true),
+            ],
+            standard: vec![
+                RouteCandidate::new("anthropic", "claude-sonnet-4", "claude", false),
+                RouteCandidate::new("openai", "gpt-5", "gpt", false),
+                RouteCandidate::new("google", "gemini-2.5-pro", "gemini", false),
+            ],
+            deep: vec![
+                RouteCandidate::new("anthropic", "claude-opus-4", "claude", false),
+                RouteCandidate::new("openai", "gpt-5", "gpt", false),
+                RouteCandidate::new("google", "gemini-2.5-pro", "gemini", false),
+            ],
+            verify: vec![
+                RouteCandidate::new("openai", "gpt-5", "gpt", false),
+                RouteCandidate::new("anthropic", "claude-sonnet-4", "claude", false),
+                RouteCandidate::new("google", "gemini-2.5-pro", "gemini", false),
+                RouteCandidate::new("deepseek", "deepseek-r1", "deepseek", false),
+            ],
+            local_private: vec![
+                RouteCandidate::new("ollama", "qwen2.5-coder:7b", "qwen", true),
+                RouteCandidate::new("llama-cpp", "local-gguf", "llama", true),
+                RouteCandidate::new("mlx-lm", "local-mlx", "mlx", true),
+            ],
+        }
+    }
+
+    /// Returns the configured candidate slice for `intent`.
+    pub fn candidates_for(&self, intent: ModelIntent) -> &[RouteCandidate] {
+        match intent {
+            ModelIntent::Quick => &self.quick,
+            ModelIntent::Standard => &self.standard,
+            ModelIntent::Deep => &self.deep,
+            ModelIntent::Verify => &self.verify,
+            ModelIntent::LocalPrivate => &self.local_private,
+        }
+    }
+
+    /// Returns a mutable candidate vector for `intent`.
+    pub fn candidates_for_mut(&mut self, intent: ModelIntent) -> &mut Vec<RouteCandidate> {
+        match intent {
+            ModelIntent::Quick => &mut self.quick,
+            ModelIntent::Standard => &mut self.standard,
+            ModelIntent::Deep => &mut self.deep,
+            ModelIntent::Verify => &mut self.verify,
+            ModelIntent::LocalPrivate => &mut self.local_private,
+        }
+    }
+
+    /// Replaces the candidate list for `intent`.
+    pub fn with_candidates(mut self, intent: ModelIntent, candidates: Vec<RouteCandidate>) -> Self {
+        *self.candidates_for_mut(intent) = candidates;
+        self
+    }
+
+    /// Resolves eligible candidates and enforces airgap limits and distinct-family `Verify`.
+    pub fn resolve(
+        &self,
+        intent: ModelIntent,
+        egress_tier: EgressTier,
+        author_family: Option<&str>,
+    ) -> Result<Vec<RouteCandidate>, LlmError> {
+        let gate = AirgapLlmGate::new(egress_tier);
+        let effective_intent = gate.route_intent(intent);
+        let mut candidates = self.candidates_for(effective_intent).to_vec();
+
+        if egress_tier == EgressTier::AirgapLocal || effective_intent == ModelIntent::LocalPrivate {
+            candidates.retain(|c| c.is_local);
+            if candidates.is_empty() {
+                return Err(LlmError::AirgapBlocked);
+            }
+        }
+
+        if intent == ModelIntent::Verify {
+            let Some(af) = author_family.map(str::trim).filter(|s| !s.is_empty()) else {
+                return Err(LlmError::NoEligibleCandidate { intent });
+            };
+            candidates.retain(|c| !c.family.eq_ignore_ascii_case(af));
+            if candidates.is_empty() {
+                return Err(LlmError::NoEligibleCandidate { intent });
+            }
+        }
+
+        if candidates.is_empty() {
+            return Err(LlmError::NoEligibleCandidate {
+                intent: effective_intent,
+            });
+        }
+        Ok(candidates)
+    }
+}
+
+/// Integer break-even estimate to switch a warm prompt cache (`V-AGT-25`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CacheSwitchEstimate {
+    pub current_model: String,
+    pub target_model: String,
+    pub stay_cost_micros: u128,
+    pub switch_cost_micros: u128,
+    pub is_worth_switching: bool,
+    pub break_even_turns: Option<u64>,
+}
+
+/// Routed completion or stream output with attribution metadata.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteOutcome<T> {
+    pub value: T,
+    pub usage: LlmUsage,
+    pub provider: String,
+    pub model_id: String,
+    pub account: AccountHandle,
+    pub attempts: u8,
+}
+
+#[derive(Clone)]
+struct SessionAffinity {
+    prefix_hash: BlobDigest,
+    provider: String,
+    account: AccountHandle,
+    last_used_ns: i64,
+}
+
+enum RouteResult {
+    Complete(String, LlmUsage),
+    Stream(Vec<StreamChunk>, LlmUsage),
+}
+
+/// Airgap-safe, quota-aware router that combines catalog, pool, and transports (`FF-038`).
+pub struct LlmRouter {
+    catalog: Arc<dyn ModelCatalog>,
+    pool: Arc<dyn CredentialPool>,
+    transport: Arc<dyn LlmTransport>,
+    local_transport: Option<Arc<dyn LlmTransport>>,
+    quota: Arc<QuotaTracker>,
+    ladder: FallbackLadder,
+    egress_tier: EgressTier,
+    cache_ttl_ns: i64,
+    now_ns_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
+    affinity: Mutex<BTreeMap<[u8; 16], SessionAffinity>>,
+}
+
+impl fmt::Debug for LlmRouter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let sessions = self
+            .affinity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len();
+        f.debug_struct("LlmRouter")
+            .field("egress_tier", &self.egress_tier)
+            .field("cache_ttl_ns", &self.cache_ttl_ns)
+            .field("has_local_transport", &self.local_transport.is_some())
+            .field("tracked_sessions", &sessions)
+            .finish()
+    }
+}
+
+impl LlmRouter {
+    /// Creates a new router bound to `egress_tier` and the given runtime dependencies.
+    pub fn new(
+        catalog: Arc<dyn ModelCatalog>,
+        pool: Arc<dyn CredentialPool>,
+        transport: Arc<dyn LlmTransport>,
+        quota: Arc<QuotaTracker>,
+        ladder: FallbackLadder,
+        egress_tier: EgressTier,
+    ) -> Self {
+        Self {
+            catalog,
+            pool,
+            transport,
+            local_transport: None,
+            quota,
+            ladder,
+            egress_tier,
+            cache_ttl_ns: DEFAULT_TTL_EXPIRY_NS,
+            now_ns_fn: Arc::new(system_now_ns),
+            affinity: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Injects a deterministic clock for TTL expiry and affinity tests.
+    pub fn with_clock(mut self, now_ns_fn: Arc<dyn Fn() -> i64 + Send + Sync>) -> Self {
+        self.now_ns_fn = now_ns_fn;
+        self
+    }
+
+    /// Sets the TTL expiry threshold in milliseconds for prompt caches.
+    pub fn with_cache_ttl_ms(mut self, ttl_ms: u64) -> Self {
+        self.cache_ttl_ns = i64::try_from(ttl_ms)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(1_000_000);
+        self
+    }
+
+    /// Attaches a dedicated transport for `is_local` candidates.
+    pub fn with_local_transport(mut self, local_transport: Arc<dyn LlmTransport>) -> Self {
+        self.local_transport = Some(local_transport);
+        self
+    }
+
+    /// Returns the active [`EgressTier`].
+    pub fn egress_tier(&self) -> EgressTier {
+        self.egress_tier
+    }
+
+    /// Returns a reference to the active [`FallbackLadder`].
+    pub fn ladder(&self) -> &FallbackLadder {
+        &self.ladder
+    }
+
+    /// Returns a shared handle to the underlying [`QuotaTracker`].
+    pub fn quota(&self) -> Arc<QuotaTracker> {
+        Arc::clone(&self.quota)
+    }
+
+    /// Estimates break-even turns to switch from a warm cached model (`V-AGT-25`).
+    /// Returns `None` when either model is absent from the catalog.
+    pub fn estimate_cache_switch(
+        &self,
+        current_model: &str,
+        target_model: &str,
+        prefix_tokens: u32,
+        avg_new_input_tokens: u32,
+        avg_output_tokens: u32,
+        remaining_turns: u64,
+    ) -> Option<CacheSwitchEstimate> {
+        let (cur_in, cur_out) = self.catalog.price_micros_per_mtok(current_model)?;
+        let (tgt_in, tgt_out) = self.catalog.price_micros_per_mtok(target_model)?;
+
+        let discount = u128::from(DEFAULT_CACHED_INPUT_DISCOUNT_BPS);
+        let bps: u128 = 10_000;
+        let prefix = u128::from(prefix_tokens);
+        let new_in = u128::from(avg_new_input_tokens);
+        let new_out = u128::from(avg_output_tokens);
+
+        let cur_cached_prefix_scaled = prefix
+            .saturating_mul(u128::from(cur_in))
+            .saturating_mul(discount);
+        let cur_new_scaled = new_in
+            .saturating_mul(u128::from(cur_in))
+            .saturating_add(new_out.saturating_mul(u128::from(cur_out)))
+            .saturating_mul(bps);
+        let stay_per_turn_scaled = cur_cached_prefix_scaled.saturating_add(cur_new_scaled);
+
+        let tgt_cold_prefix_scaled = prefix
+            .saturating_mul(u128::from(tgt_in))
+            .saturating_mul(bps);
+        let tgt_warm_prefix_scaled = prefix
+            .saturating_mul(u128::from(tgt_in))
+            .saturating_mul(discount);
+        let tgt_new_scaled = new_in
+            .saturating_mul(u128::from(tgt_in))
+            .saturating_add(new_out.saturating_mul(u128::from(tgt_out)))
+            .saturating_mul(bps);
+        let tgt_turn1_scaled = tgt_cold_prefix_scaled.saturating_add(tgt_new_scaled);
+        let tgt_later_scaled = tgt_warm_prefix_scaled.saturating_add(tgt_new_scaled);
+
+        let rem = u128::from(remaining_turns);
+        let stay_total_scaled = stay_per_turn_scaled.saturating_mul(rem);
+        let switch_total_scaled = if remaining_turns == 0 {
+            0
+        } else {
+            tgt_turn1_scaled.saturating_add(tgt_later_scaled.saturating_mul(rem - 1))
+        };
+
+        let stay_cost_micros = ceil_scaled_to_micros(stay_total_scaled);
+        let switch_cost_micros = ceil_scaled_to_micros(switch_total_scaled);
+        let is_worth_switching = remaining_turns > 0 && switch_cost_micros < stay_cost_micros;
+
+        let break_even_turns = if tgt_turn1_scaled <= stay_per_turn_scaled {
+            Some(1)
+        } else if stay_per_turn_scaled > tgt_later_scaled {
+            let extra_turn1 = tgt_turn1_scaled.saturating_sub(stay_per_turn_scaled);
+            let saving_per_turn = stay_per_turn_scaled.saturating_sub(tgt_later_scaled);
+            let additional_turns = ceil_div(extra_turn1, saving_per_turn);
+            u64::try_from(1u128.saturating_add(additional_turns)).ok()
+        } else {
+            None
+        };
+
+        Some(CacheSwitchEstimate {
+            current_model: current_model.to_owned(),
+            target_model: target_model.to_owned(),
+            stay_cost_micros,
+            switch_cost_micros,
+            is_worth_switching,
+            break_even_turns,
+        })
+    }
+
+    /// Routes a complete response through the ladder, pool, and quota tracker.
+    pub async fn route_complete(
+        &self,
+        req: LlmRequest,
+        author_family: Option<&str>,
+    ) -> Result<RouteOutcome<String>, LlmError> {
+        let cancel = CancelToken::new();
+        let outcome = self.route_inner(req, author_family, false, cancel).await?;
+        let text = match outcome.value {
+            RouteResult::Complete(t, _) => t,
+            RouteResult::Stream(_, _) => {
+                return Err(LlmError::TransportFailed {
+                    detail: "unexpected stream variant for complete route".to_owned(),
+                });
+            }
+        };
+        Ok(RouteOutcome {
+            value: text,
+            usage: outcome.usage,
+            provider: outcome.provider,
+            model_id: outcome.model_id,
+            account: outcome.account,
+            attempts: outcome.attempts,
+        })
+    }
+
+    /// Routes a stream response with cooperative cancellation and grammar checks.
+    pub async fn route_stream(
+        &self,
+        req: LlmRequest,
+        author_family: Option<&str>,
+        cancel: CancelToken,
+    ) -> Result<RouteOutcome<Vec<StreamChunk>>, LlmError> {
+        let outcome = self.route_inner(req, author_family, true, cancel).await?;
+        let chunks = match outcome.value {
+            RouteResult::Stream(c, _) => c,
+            RouteResult::Complete(_, _) => {
+                return Err(LlmError::TransportFailed {
+                    detail: "unexpected complete variant for stream route".to_owned(),
+                });
+            }
+        };
+        Ok(RouteOutcome {
+            value: chunks,
+            usage: outcome.usage,
+            provider: outcome.provider,
+            model_id: outcome.model_id,
+            account: outcome.account,
+            attempts: outcome.attempts,
+        })
+    }
+
+    async fn route_inner(
+        &self,
+        req: LlmRequest,
+        author_family: Option<&str>,
+        is_stream: bool,
+        cancel: CancelToken,
+    ) -> Result<RouteOutcome<RouteResult>, LlmError> {
+        if cancel.is_cancelled() {
+            return Err(LlmError::StreamCancelled);
+        }
+        let gate = AirgapLlmGate::new(self.egress_tier);
+        let effective_intent = gate.route_intent(req.intent);
+        let inferred_family = author_family
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                if req.intent == ModelIntent::Verify {
+                    crate::StaticModelCatalog::new().family_for_model(&req.model_id)
+                } else {
+                    None
+                }
+            });
+        let candidates = self
+            .ladder
+            .resolve(req.intent, self.egress_tier, inferred_family)?;
+
+        let mut last_root_error: Option<LlmError> = None;
+        let mut attempts: u8 = 0;
+        let mut wall_waited_ms: u64 = 0;
+        let mut refreshed_accounts: HashSet<String> = HashSet::new();
+
+        'candidates: for candidate in &candidates {
+            if attempts >= MAX_ROUTE_ATTEMPTS as u8 {
+                set_root_error(
+                    &mut last_root_error,
+                    LlmError::RetryCapExceeded { attempts },
+                );
+                break;
+            }
+            if let Err(err) = gate.check_remote_allowed(candidate.is_local) {
+                set_root_error(&mut last_root_error, err);
+                continue;
+            }
+
+            if !self
+                .handle_quota_decision(
+                    &candidate.provider,
+                    &mut wall_waited_ms,
+                    &mut last_root_error,
+                    &cancel,
+                )
+                .await?
+            {
+                continue;
+            }
+
+            let transport = if candidate.is_local {
+                if let Some(local) = self.local_transport.as_deref() {
+                    local
+                } else if self.egress_tier == EgressTier::AirgapLocal
+                    || effective_intent == ModelIntent::LocalPrivate
+                {
+                    set_root_error(&mut last_root_error, LlmError::AirgapBlocked);
+                    continue;
+                } else {
+                    self.transport.as_ref()
+                }
+            } else {
+                self.transport.as_ref()
+            };
+
+            let mut tried_accounts: HashSet<String> = HashSet::new();
+
+            for _rot in 0..MAX_POOL_ROTATIONS_PER_CANDIDATE {
+                if cancel.is_cancelled() {
+                    return Err(LlmError::StreamCancelled);
+                }
+                if attempts >= MAX_ROUTE_ATTEMPTS as u8 {
+                    set_root_error(
+                        &mut last_root_error,
+                        LlmError::RetryCapExceeded { attempts },
+                    );
+                    break 'candidates;
+                }
+
+                let account = match self
+                    .pool
+                    .select(&candidate.provider, candidate.strategy, req.prefix_hash)
+                    .await
+                {
+                    Ok(acct) => acct,
+                    Err(err) => {
+                        set_root_error(&mut last_root_error, err);
+                        break;
+                    }
+                };
+
+                if !tried_accounts.insert(account.0.clone()) {
+                    // Pool handed back an account already tried in this candidate loop.
+                    break;
+                }
+
+                let acct_quota_key = quota_key(&candidate.provider, &account);
+                if !self
+                    .handle_quota_decision(
+                        &acct_quota_key,
+                        &mut wall_waited_ms,
+                        &mut last_root_error,
+                        &cancel,
+                    )
+                    .await?
+                {
+                    continue;
+                }
+
+                let mut allow_same_account_retry = true;
+                while allow_same_account_retry {
+                    allow_same_account_retry = false;
+                    if cancel.is_cancelled() {
+                        return Err(LlmError::StreamCancelled);
+                    }
+                    if attempts >= MAX_ROUTE_ATTEMPTS as u8 {
+                        set_root_error(
+                            &mut last_root_error,
+                            LlmError::RetryCapExceeded { attempts },
+                        );
+                        break 'candidates;
+                    }
+
+                    let mut candidate_req = req.clone();
+                    candidate_req.model_id = candidate.model_id.clone();
+                    attempts = attempts.saturating_add(1);
+
+                    let call_result = if is_stream {
+                        transport
+                            .stream(&account, candidate_req.clone(), cancel.clone())
+                            .await
+                            .map(|(chunks, usage)| RouteResult::Stream(chunks, usage))
+                    } else {
+                        transport
+                            .complete(&account, candidate_req.clone())
+                            .await
+                            .map(|(text, usage)| RouteResult::Complete(text, usage))
+                    };
+
+                    match call_result {
+                        Ok(payload) => {
+                            let mut usage = match &payload {
+                                RouteResult::Complete(text, u) => {
+                                    GrammarValidator::validate(&candidate_req.grammar, text)?;
+                                    u.clone()
+                                }
+                                RouteResult::Stream(chunks, u) => {
+                                    let combined = concat_monotonic_chunks(chunks)?;
+                                    GrammarValidator::validate(&candidate_req.grammar, &combined)?;
+                                    u.clone()
+                                }
+                            };
+
+                            let _ = self.pool.report_status(&account, 200, None).await;
+                            if usage.estimated_usd_micros == 0 {
+                                usage.estimated_usd_micros = estimate_cost_micros(
+                                    self.catalog.as_ref(),
+                                    &candidate.model_id,
+                                    usage.input_tokens,
+                                    usage.cached_input_tokens,
+                                    usage.output_tokens,
+                                );
+                            }
+                            self.record_cache_attribution(
+                                &req,
+                                &candidate.provider,
+                                &account,
+                                &mut usage,
+                            );
+
+                            return Ok(RouteOutcome {
+                                value: payload,
+                                usage,
+                                provider: candidate.provider.clone(),
+                                model_id: candidate.model_id.clone(),
+                                account,
+                                attempts,
+                            });
+                        }
+                        Err(err @ (LlmError::GrammarRejected | LlmError::StreamCancelled)) => {
+                            return Err(err);
+                        }
+                        Err(LlmError::PermissionDenied { status: 401 }) => {
+                            let _ = self.pool.report_status(&account, 401, None).await;
+                            if refreshed_accounts.insert(account.0.clone())
+                                && self.pool.refresh_once(&account).await.is_ok()
+                                && attempts < MAX_ROUTE_ATTEMPTS as u8
+                            {
+                                allow_same_account_retry = true;
+                                continue;
+                            }
+                            set_root_error(
+                                &mut last_root_error,
+                                LlmError::PermissionDenied { status: 401 },
+                            );
+                        }
+                        Err(LlmError::PermissionDenied { status: 403 }) => {
+                            let _ = self.pool.report_status(&account, 403, None).await;
+                            set_root_error(
+                                &mut last_root_error,
+                                LlmError::PermissionDenied { status: 403 },
+                            );
+                        }
+                        Err(LlmError::BillingExhausted) => {
+                            let _ = self.pool.report_status(&account, 402, None).await;
+                            set_root_error(&mut last_root_error, LlmError::BillingExhausted);
+                        }
+                        Err(LlmError::RateLimited { retry_after_ms }) => {
+                            let _ = self
+                                .pool
+                                .report_status(&account, 429, Some(retry_after_ms))
+                                .await;
+                            self.quota
+                                .record_retry_after(&acct_quota_key, retry_after_ms);
+                            set_root_error(
+                                &mut last_root_error,
+                                LlmError::RateLimited { retry_after_ms },
+                            );
+                        }
+                        Err(LlmError::AirgapBlocked) => {
+                            set_root_error(&mut last_root_error, LlmError::AirgapBlocked);
+                            break;
+                        }
+                        Err(other) => {
+                            set_root_error(&mut last_root_error, other);
+                        }
+                    }
+                }
+            }
+        }
+
+        Err(last_root_error.unwrap_or(LlmError::NoEligibleCandidate {
+            intent: effective_intent,
+        }))
+    }
+
+    async fn handle_quota_decision(
+        &self,
+        key: &str,
+        wall_waited_ms: &mut u64,
+        last_root_error: &mut Option<LlmError>,
+        cancel: &CancelToken,
+    ) -> Result<bool, LlmError> {
+        match self.quota.evaluate(key) {
+            QuotaDecision::Allow => Ok(true),
+            QuotaDecision::Pause { wait_ms, .. } => {
+                if wall_waited_ms.saturating_add(wait_ms) > MAX_RETRY_WALL_MS {
+                    set_root_error(
+                        last_root_error,
+                        LlmError::RateLimited {
+                            retry_after_ms: wait_ms,
+                        },
+                    );
+                    return Ok(false);
+                }
+                if wait_ms > 0 {
+                    tokio::select! {
+                        _ = cancel.cancelled() => return Err(LlmError::StreamCancelled),
+                        _ = tokio::time::sleep(Duration::from_millis(wait_ms)) => {}
+                    }
+                    *wall_waited_ms = wall_waited_ms.saturating_add(wait_ms);
+                }
+                Ok(true)
+            }
+            QuotaDecision::Fallback { wait_ms, .. } => {
+                set_root_error(
+                    last_root_error,
+                    LlmError::RateLimited {
+                        retry_after_ms: wait_ms.unwrap_or(0),
+                    },
+                );
+                Ok(false)
+            }
+        }
+    }
+
+    fn record_cache_attribution(
+        &self,
+        req: &LlmRequest,
+        provider: &str,
+        account: &AccountHandle,
+        usage: &mut LlmUsage,
+    ) {
+        let now_ns = (self.now_ns_fn)();
+        let mut table = self.affinity.lock().unwrap_or_else(|e| e.into_inner());
+        let prev = table.get(&req.session.0).cloned();
+
+        let reason = if req.cache_retention == CacheRetention::None {
+            Some(CacheMissReason::CacheRetentionNone)
+        } else if let Some(prev_entry) = &prev {
+            if prev_entry.prefix_hash != req.prefix_hash {
+                Some(CacheMissReason::PrefixChanged)
+            } else if prev_entry.provider != provider || prev_entry.account != *account {
+                Some(CacheMissReason::AccountRotated)
+            } else if now_ns.saturating_sub(prev_entry.last_used_ns) >= self.cache_ttl_ns {
+                Some(CacheMissReason::TtlExpired)
+            } else if usage.input_tokens > 0 && usage.cached_input_tokens == 0 {
+                Some(CacheMissReason::ProviderEvicted)
+            } else {
+                usage.cache_miss_reason
+            }
+        } else {
+            usage.cache_miss_reason
+        };
+        usage.cache_miss_reason = reason;
+
+        // Transient CacheRetention::None calls must not overwrite warm-cache affinity.
+        if req.cache_retention == CacheRetention::None {
+            return;
+        }
+
+        if !table.contains_key(&req.session.0) {
+            while table.len() >= MAX_TRACKED_SESSIONS {
+                let oldest = table
+                    .iter()
+                    .min_by_key(|(sid, entry)| (entry.last_used_ns, *sid))
+                    .map(|(sid, _)| *sid);
+                let Some(evict_id) = oldest else {
+                    break;
+                };
+                table.remove(&evict_id);
+            }
+        }
+        table.insert(
+            req.session.0,
+            SessionAffinity {
+                prefix_hash: req.prefix_hash,
+                provider: provider.to_owned(),
+                account: account.clone(),
+                last_used_ns: now_ns,
+            },
+        );
+    }
+}
+
+/// Estimates request cost in micro-USD with integer ceiling division.
+pub fn estimate_cost_micros(
+    catalog: &dyn ModelCatalog,
+    model_id: &str,
+    input_tokens: u32,
+    cached_input_tokens: u32,
+    output_tokens: u32,
+) -> u64 {
+    let Some((in_price, out_price)) = catalog.price_micros_per_mtok(model_id) else {
+        return 0;
+    };
+    if in_price == 0 && out_price == 0 {
+        return 0;
+    }
+    let cached = u128::from(cached_input_tokens.min(input_tokens));
+    let uncached = u128::from(input_tokens).saturating_sub(cached);
+    let in_p = u128::from(in_price);
+    let out_p = u128::from(out_price);
+    let scaled = cached
+        .saturating_mul(in_p)
+        .saturating_mul(u128::from(DEFAULT_CACHED_INPUT_DISCOUNT_BPS))
+        .saturating_add(uncached.saturating_mul(in_p).saturating_mul(10_000))
+        .saturating_add(
+            u128::from(output_tokens)
+                .saturating_mul(out_p)
+                .saturating_mul(10_000),
+        );
+    let micros = ceil_scaled_to_micros(scaled);
+    micros.min(u128::from(u64::MAX)) as u64
+}
+
+fn concat_monotonic_chunks(chunks: &[StreamChunk]) -> Result<String, LlmError> {
+    let mut prev_seq: Option<u64> = None;
+    let mut saw_done = false;
+    let mut out = String::new();
+    for chunk in chunks {
+        if saw_done {
+            return Err(LlmError::TransportFailed {
+                detail: "stream chunk received after done marker".to_owned(),
+            });
+        }
+        if let Some(prev) = prev_seq
+            && chunk.seq <= prev
+        {
+            return Err(LlmError::TransportFailed {
+                detail: "non-monotonic stream chunk sequence".to_owned(),
+            });
+        }
+        prev_seq = Some(chunk.seq);
+        saw_done = chunk.done;
+        out.push_str(&chunk.text_delta);
+    }
+    Ok(out)
+}
+
+fn error_rank(err: &LlmError) -> u8 {
+    match err {
+        LlmError::AirgapBlocked => 5,
+        LlmError::BillingExhausted => 4,
+        LlmError::PermissionDenied { .. } => 3,
+        LlmError::RateLimited { .. } => 2,
+        LlmError::PoolExhausted { .. } => 0,
+        _ => 1,
+    }
+}
+
+fn set_root_error(slot: &mut Option<LlmError>, next: LlmError) {
+    if let Some(existing) = slot.as_ref()
+        && error_rank(existing) >= error_rank(&next)
+    {
+        return;
+    }
+    *slot = Some(next);
+}
+
+fn ceil_div(num: u128, den: u128) -> u128 {
+    if num == 0 || den == 0 {
+        return 0;
+    }
+    (num.saturating_add(den - 1)) / den
+}
+
+fn ceil_scaled_to_micros(scaled: u128) -> u128 {
+    ceil_div(scaled, SCALE_PER_MTOK_BPS)
+}

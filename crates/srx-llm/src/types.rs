@@ -1,4 +1,4 @@
-//! Core LLM routing traits, redacted handles, cache taxonomy, and errors.
+//! Core LLM route traits, redacted handles, cache taxonomy, and errors.
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ impl fmt::Debug for BlobDigest {
     }
 }
 
-/// Provider prompt-cache retention policy.
+/// Retention policy for provider prompt caches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CacheRetention {
     Default,
@@ -57,7 +57,7 @@ pub enum CacheMissReason {
     ProviderEvicted,
 }
 
-/// Task intent used for fallback ladder routing.
+/// Task intent for fallback ladder selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModelIntent {
     Quick,
@@ -67,7 +67,7 @@ pub enum ModelIntent {
     LocalPrivate,
 }
 
-/// Account pool rotation strategy.
+/// Rotation strategy for the account pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RotationStrategy {
     StickyCache,
@@ -94,10 +94,19 @@ pub enum GrammarConstraint {
     Ebnf(String),
 }
 
-/// Cooperative cancellation token for streaming LLM completions (`V-LLM-11`).
-#[derive(Clone, Debug, Default)]
+/// Cooperative cancellation token for LLM streams (`V-LLM-11`).
+#[derive(Clone, Default)]
 pub struct CancelToken {
     cancelled: Arc<AtomicBool>,
+    notify: Arc<tokio::sync::Notify>,
+}
+
+impl fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CancelToken")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
 }
 
 impl CancelToken {
@@ -106,14 +115,26 @@ impl CancelToken {
         Self::default()
     }
 
-    /// Signals cancellation to the active stream.
+    /// Signals cancellation to the active stream and wakes all waiters.
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
     }
 
-    /// Returns `true` when cancellation was requested.
+    /// Returns `true` after a caller cancels this token.
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// Resolves when a caller cancels this token, with no lost wakeups.
+    pub async fn cancelled(&self) {
+        let notified = self.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if self.is_cancelled() {
+            return;
+        }
+        notified.await;
     }
 }
 
@@ -141,7 +162,7 @@ pub struct LlmUsage {
     pub estimated_usd_micros: u64,
 }
 
-/// Single incremental delta emitted during streaming completion.
+/// One incremental delta from a stream response.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StreamChunk {
     pub seq: u64,
@@ -163,18 +184,24 @@ pub enum LlmError {
     BillingExhausted,
     #[error("permission denied with HTTP {status}")]
     PermissionDenied { status: u16 },
-    #[error("grammar decode rejected payload")]
+    #[error("grammar validation rejected payload")]
     GrammarRejected,
-    #[error("vram soft unload timed out after {timeout_ms} ms")]
+    #[error("VRAM soft unload timed out after {timeout_ms} ms")]
     UnloadTimeout { timeout_ms: u64 },
     #[error("model requires {required_mb} MB but host cap is {budget_mb} MB")]
     InsufficientMemory { required_mb: u32, budget_mb: u32 },
+    #[error("unsupported KV quantization {kv_quant}; expected Q8_0")]
+    UnsupportedKvQuant { kv_quant: String },
+    #[error("residency transition blocked; wait {wait_ms} ms for hysteresis")]
+    HysteresisActive { wait_ms: u64 },
     #[error("airgap policy blocked remote provider")]
     AirgapBlocked,
     #[error("stream cancelled before completion")]
     StreamCancelled,
     #[error("non-loopback endpoint rejected: {endpoint}")]
     NonLoopbackRejected { endpoint: String },
+    #[error("no eligible model candidate for intent {intent:?}")]
+    NoEligibleCandidate { intent: ModelIntent },
     #[error("transport failed: {detail}")]
     TransportFailed { detail: String },
 }
@@ -198,7 +225,7 @@ pub trait LlmTransport: Send + Sync + 'static {
     async fn soft_unload(&self, timeout_ms: u64) -> Result<(), LlmError>;
 }
 
-/// Pool manager providing sticky-cache pinning, cooldowns, and single-flight refresh.
+/// Pool manager with sticky-cache pins, cooldowns, and single-flight refresh.
 #[async_trait]
 pub trait CredentialPool: Send + Sync + 'static {
     async fn select(
@@ -218,7 +245,7 @@ pub trait CredentialPool: Send + Sync + 'static {
     async fn refresh_once(&self, account: &AccountHandle) -> Result<(), LlmError>;
 }
 
-/// Offline catalog interface backed by bundled `models.dev` snapshot metadata.
+/// Offline catalog interface for bundled `models.dev` metadata.
 pub trait ModelCatalog: Send + Sync + 'static {
     fn context_window(&self, model_id: &str) -> Option<u32>;
     fn price_micros_per_mtok(&self, model_id: &str) -> Option<(u64, u64)>;

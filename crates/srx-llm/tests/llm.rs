@@ -205,6 +205,17 @@ async fn v_llm_05_and_12_vram_unload_and_16gb_residency() {
         Err(LlmError::InsufficientMemory { .. })
     ));
 
+    let bad_quant = ModelResidencyRequest {
+        model_label: "7b-q4".to_owned(),
+        weights_mb: 4_800,
+        kv_cache_q8_mb: 1_024,
+        kv_quant: "FP16".to_owned(),
+    };
+    assert!(matches!(
+        guard.admit_model(&bad_quant, 100_000),
+        Err(LlmError::UnsupportedKvQuant { .. })
+    ));
+
     let fits = ModelResidencyRequest {
         model_label: "7b-q4".to_owned(),
         weights_mb: 4_800,
@@ -215,7 +226,7 @@ async fn v_llm_05_and_12_vram_unload_and_16gb_residency() {
     // Hysteresis blocks immediate swap inside 30 s.
     assert!(matches!(
         guard.admit_model(&fits, 110_000),
-        Err(LlmError::InsufficientMemory { .. })
+        Err(LlmError::HysteresisActive { .. })
     ));
     assert!(guard.admit_model(&fits, 135_000).is_ok());
 }
@@ -431,4 +442,1403 @@ async fn loopback_http_hardening_grammar_and_pool_safety() {
         )
         .is_ok()
     );
+}
+
+// ---------------------------------------------------------------------------
+// FF-031 quota tracker, FF-038 router, V-AGT-25 cost math, and hardening tests
+// ---------------------------------------------------------------------------
+
+use srx_llm::{
+    CacheMissReason, DEFAULT_LOW_RATIO_BPS, FallbackLadder, LlmRouter, MAX_PARSED_DURATION_MS,
+    MAX_STICKY_PINS, QuotaDecision, QuotaPolicy, QuotaTracker, RateLimitHeaders, RouteCandidate,
+    estimate_cost_micros, parse_duration_ms, parse_reset_delay_ms, quota_key,
+};
+use std::collections::VecDeque;
+use std::process::Command;
+use std::sync::Mutex as StdMutex;
+
+fn make_req(
+    session_byte: u8,
+    idem_byte: u8,
+    prefix_byte: u8,
+    intent: ModelIntent,
+    retention: CacheRetention,
+    grammar: GrammarConstraint,
+) -> LlmRequest {
+    LlmRequest {
+        session: SessionId([session_byte; 16]),
+        idempotency_key: IdempotencyKey([idem_byte; 16]),
+        prefix_hash: BlobDigest(ContentDigest([prefix_byte; 32])),
+        model_id: "initial".to_owned(),
+        intent,
+        cache_retention: retention,
+        grammar,
+        max_output_tokens: 128,
+        messages_json: r#"[{"role":"user","content":"hi"}]"#.to_owned(),
+    }
+}
+
+fn zero_usage() -> LlmUsage {
+    LlmUsage {
+        input_tokens: 1_000,
+        cached_input_tokens: 0,
+        output_tokens: 200,
+        cache_miss_reason: None,
+        estimated_usd_micros: 0,
+    }
+}
+
+#[derive(Clone)]
+struct RecordedCall {
+    account: AccountHandle,
+    model_id: String,
+    idempotency_key: IdempotencyKey,
+}
+
+enum ScriptStep {
+    CompleteOk(String, LlmUsage),
+    StreamOk(Vec<StreamChunk>, LlmUsage),
+    Err(LlmError),
+}
+
+struct ScriptedTransport {
+    steps: StdMutex<VecDeque<ScriptStep>>,
+    calls: StdMutex<Vec<RecordedCall>>,
+}
+
+impl ScriptedTransport {
+    fn new(steps: Vec<ScriptStep>) -> Self {
+        Self {
+            steps: StdMutex::new(steps.into()),
+            calls: StdMutex::new(Vec::new()),
+        }
+    }
+
+    fn recorded(&self) -> Vec<RecordedCall> {
+        self.calls.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+#[async_trait]
+impl LlmTransport for ScriptedTransport {
+    async fn complete(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+    ) -> Result<(String, LlmUsage), LlmError> {
+        self.calls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(RecordedCall {
+                account: account.clone(),
+                model_id: req.model_id,
+                idempotency_key: req.idempotency_key,
+            });
+        let step = self
+            .steps
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop_front();
+        match step {
+            Some(ScriptStep::CompleteOk(text, usage)) => Ok((text, usage)),
+            Some(ScriptStep::Err(e)) => Err(e),
+            Some(ScriptStep::StreamOk(_, _)) => Err(LlmError::TransportFailed {
+                detail: "unexpected stream step in complete".to_owned(),
+            }),
+            None => Err(LlmError::TransportFailed {
+                detail: "script exhausted".to_owned(),
+            }),
+        }
+    }
+
+    async fn stream(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+        cancel: CancelToken,
+    ) -> Result<(Vec<StreamChunk>, LlmUsage), LlmError> {
+        if cancel.is_cancelled() {
+            return Err(LlmError::StreamCancelled);
+        }
+        self.calls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(RecordedCall {
+                account: account.clone(),
+                model_id: req.model_id,
+                idempotency_key: req.idempotency_key,
+            });
+        let step = self
+            .steps
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop_front();
+        match step {
+            Some(ScriptStep::StreamOk(chunks, usage)) => Ok((chunks, usage)),
+            Some(ScriptStep::Err(e)) => Err(e),
+            Some(ScriptStep::CompleteOk(_, _)) => Err(LlmError::TransportFailed {
+                detail: "unexpected complete step in stream".to_owned(),
+            }),
+            None => Err(LlmError::TransportFailed {
+                detail: "script exhausted".to_owned(),
+            }),
+        }
+    }
+
+    async fn soft_unload(&self, _timeout_ms: u64) -> Result<(), LlmError> {
+        Ok(())
+    }
+}
+
+struct FailingRefresher {
+    calls: AtomicU64,
+}
+
+#[async_trait]
+impl TokenRefresher for FailingRefresher {
+    async fn refresh(&self, _account: &AccountHandle) -> Result<(), LlmError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(LlmError::PermissionDenied { status: 401 })
+    }
+}
+
+#[test]
+fn ff_031_duration_date_and_header_parsing() {
+    // Base timestamp: 2026-12-20T19:00:00Z
+    let base_ns: i64 = 1_797_793_200_000_000_000;
+
+    assert_eq!(parse_duration_ms("500ms"), Some(500));
+    assert_eq!(parse_duration_ms("1.5s"), Some(1_500));
+    assert_eq!(parse_duration_ms("1m30s"), Some(90_000));
+    assert_eq!(parse_duration_ms("2"), Some(2_000));
+    assert_eq!(parse_duration_ms("1d"), Some(MAX_PARSED_DURATION_MS));
+    assert_eq!(parse_duration_ms("999999h"), Some(MAX_PARSED_DURATION_MS));
+    assert_eq!(parse_duration_ms("-5s"), None);
+    assert_eq!(parse_duration_ms("+5s"), None);
+    assert_eq!(parse_duration_ms(""), None);
+    assert_eq!(parse_duration_ms("abc"), None);
+    assert_eq!(parse_duration_ms("1.s"), None);
+    assert_eq!(parse_duration_ms("1s\n"), None);
+    assert_eq!(parse_duration_ms("1\r\ns"), None);
+
+    // RFC 3339 UTC +30s
+    assert_eq!(
+        parse_reset_delay_ms("2026-12-20T19:00:30Z", base_ns),
+        Some(30_000)
+    );
+    // Past RFC 3339 clamps to 0
+    assert_eq!(
+        parse_reset_delay_ms("2026-12-20T18:59:00Z", base_ns),
+        Some(0)
+    );
+    // Invalid calendar date rejected
+    assert_eq!(parse_reset_delay_ms("2026-02-29T00:00:00Z", base_ns), None);
+    // IMF-fixdate HTTP-date +45s
+    assert_eq!(
+        parse_reset_delay_ms("Sun, 20 Dec 2026 19:00:45 GMT", base_ns),
+        Some(45_000)
+    );
+    // Unix epoch seconds & milliseconds
+    assert_eq!(parse_reset_delay_ms("1797793215", base_ns), Some(15_000));
+    assert_eq!(parse_reset_delay_ms("1797793215500", base_ns), Some(15_500));
+
+    let headers = RateLimitHeaders::from_http_lines(
+        [
+            "Retry-After: 5",
+            "Retry-After-Ms: 2500",
+            "X-RateLimit-Limit-Requests: 100",
+            "X-RateLimit-Remaining-Requests: 1",
+            "X-RateLimit-Reset-Requests: 4s",
+            "Anthropic-RateLimit-Tokens-Limit: 100000",
+            "Anthropic-RateLimit-Tokens-Remaining: 2000",
+            "Anthropic-RateLimit-Tokens-Reset: 8s",
+        ],
+        base_ns,
+    );
+    assert_eq!(headers.retry_after_ms, Some(5_000));
+    assert_eq!(headers.limit_requests, Some(100));
+    assert_eq!(headers.remaining_requests, Some(1));
+    assert_eq!(headers.reset_requests_ms, Some(4_000));
+    assert_eq!(headers.limit_tokens, Some(100_000));
+    assert_eq!(headers.remaining_tokens, Some(2_000));
+    assert_eq!(headers.reset_tokens_ms, Some(8_000));
+
+    let acct = AccountHandle("sk-secret-raw-handle".to_owned());
+    let key = quota_key("anthropic", &acct);
+    assert!(key.starts_with("anthropic:"));
+    assert!(!key.contains("sk-secret-raw-handle"));
+    assert_eq!(key, quota_key("anthropic", &acct));
+}
+
+#[test]
+fn ff_031_quota_tracker_decisions_expiry_tiny_bucket_and_eviction() {
+    let clock = Arc::new(AtomicU64::new(10_000_000_000));
+    let c_ref = clock.clone();
+    let policy = QuotaPolicy {
+        min_remaining_requests: 2,
+        min_remaining_tokens: 4_096,
+        low_ratio_bps: DEFAULT_LOW_RATIO_BPS,
+        max_pause_ms: 5_000,
+        max_tracked_keys: 2,
+    };
+    let tracker = QuotaTracker::with_clock(
+        policy,
+        Arc::new(move || c_ref.load(Ordering::SeqCst) as i64),
+    );
+
+    // Unknown key allows
+    assert_eq!(tracker.evaluate("openai:k1"), QuotaDecision::Allow);
+
+    // Tiny bucket (limit=2, remaining=2) is NOT low
+    tracker.record(
+        "openai:tiny",
+        &RateLimitHeaders {
+            limit_requests: Some(2),
+            remaining_requests: Some(2),
+            reset_requests_ms: Some(3_000),
+            ..RateLimitHeaders::default()
+        },
+    );
+    assert_eq!(tracker.evaluate("openai:tiny"), QuotaDecision::Allow);
+
+    // Low remaining within max_pause_ms -> Pause
+    tracker.record(
+        "anthropic:low",
+        &RateLimitHeaders {
+            limit_requests: Some(100),
+            remaining_requests: Some(1),
+            reset_requests_ms: Some(2_000),
+            ..RateLimitHeaders::default()
+        },
+    );
+    assert!(matches!(
+        tracker.evaluate("anthropic:low"),
+        QuotaDecision::Pause { wait_ms: 2_000, .. }
+    ));
+
+    // QuotaWindow matches specs/agent.md §6.1 fields
+    let win = tracker
+        .quota_window("anthropic:low")
+        .unwrap_or_else(|| panic!("expected quota window"));
+    assert_eq!(win.provider_id, "anthropic");
+    assert_eq!(win.remaining_requests, Some(1));
+    assert_eq!(win.reset_credits, None);
+
+    // Advancing clock past reset expires window back to Allow
+    clock.fetch_add(3_000_000_000, Ordering::SeqCst);
+    assert_eq!(tracker.evaluate("anthropic:low"), QuotaDecision::Allow);
+
+    // Exceeding max_pause_ms -> Fallback
+    tracker.record_retry_after("anthropic:low", 12_000);
+    assert!(matches!(
+        tracker.evaluate("anthropic:low"),
+        QuotaDecision::Fallback {
+            wait_ms: Some(12_000),
+            ..
+        }
+    ));
+
+    // Bounded eviction (max_tracked_keys = 2): inserting third evicts oldest ("openai:tiny")
+    clock.fetch_add(1_000_000, Ordering::SeqCst);
+    tracker.record_retry_after("google:new", 1_000);
+    assert_eq!(tracker.len(), 2);
+    assert!(tracker.snapshot("openai:tiny").is_none());
+    assert!(tracker.snapshot("google:new").is_some());
+}
+
+#[tokio::test]
+async fn ff_038_router_happy_path_cost_and_stream_monotonicity() {
+    let catalog = Arc::new(StaticModelCatalog::new());
+    let refresher = Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    });
+    let pool = Arc::new(StickyCredentialPool::new(refresher));
+    pool.add_account("anthropic", AccountHandle("a1".to_owned()), 1)
+        .await;
+    let transport = Arc::new(ScriptedTransport::new(vec![
+        ScriptStep::CompleteOk(r#"{"ok":true}"#.to_owned(), zero_usage()),
+        ScriptStep::StreamOk(
+            vec![
+                StreamChunk {
+                    seq: 1,
+                    text_delta: r#"{"a":"#.to_owned(),
+                    done: false,
+                },
+                StreamChunk {
+                    seq: 2,
+                    text_delta: "1}".to_owned(),
+                    done: true,
+                },
+            ],
+            zero_usage(),
+        ),
+        ScriptStep::StreamOk(
+            vec![
+                StreamChunk {
+                    seq: 2,
+                    text_delta: "bad".to_owned(),
+                    done: false,
+                },
+                StreamChunk {
+                    seq: 2,
+                    text_delta: "dup".to_owned(),
+                    done: true,
+                },
+            ],
+            zero_usage(),
+        ),
+    ]));
+    let quota = Arc::new(QuotaTracker::default());
+    let router = LlmRouter::new(
+        catalog.clone(),
+        pool,
+        transport.clone(),
+        quota,
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    );
+
+    // claude-sonnet-4: $3/MTok in, $15/MTok out -> 1000 in ($0.003) + 200 out ($0.003) = 6000 micros
+    let out = router
+        .route_complete(
+            make_req(
+                1,
+                10,
+                1,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::JsonObject,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("complete: {e}"));
+    assert_eq!(out.value, r#"{"ok":true}"#);
+    assert_eq!(out.model_id, "claude-sonnet-4");
+    assert_eq!(out.usage.estimated_usd_micros, 6_000);
+    assert_eq!(out.attempts, 1);
+
+    let stream_out = router
+        .route_stream(
+            make_req(
+                1,
+                11,
+                1,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::JsonObject,
+            ),
+            None,
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("stream: {e}"));
+    assert_eq!(stream_out.value.len(), 2);
+    assert_eq!(stream_out.usage.estimated_usd_micros, 6_000);
+
+    // Non-monotonic chunk sequence rejected as TransportFailed
+    let bad = router
+        .route_stream(
+            make_req(
+                1,
+                12,
+                1,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+            CancelToken::new(),
+        )
+        .await;
+    assert!(matches!(bad, Err(LlmError::TransportFailed { .. })));
+
+    // Cached input discount and local zero-cost model
+    assert_eq!(
+        estimate_cost_micros(catalog.as_ref(), "claude-sonnet-4", 1_000, 1_000, 0),
+        300
+    );
+    assert_eq!(
+        estimate_cost_micros(catalog.as_ref(), "local-gguf", 5_000, 0, 5_000),
+        0
+    );
+}
+
+#[tokio::test]
+async fn ff_038_router_401_single_refresh_402_403_quarantine_and_429_failover() {
+    let catalog = Arc::new(StaticModelCatalog::new());
+    let refresher = Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    });
+    let pool = Arc::new(StickyCredentialPool::new(refresher.clone()));
+    let a1 = AccountHandle("anth-1".to_owned());
+    let a2 = AccountHandle("anth-2".to_owned());
+    let o1 = AccountHandle("oai-1".to_owned());
+    pool.add_account("anthropic", a1.clone(), 1).await;
+    pool.add_account("anthropic", a2.clone(), 1).await;
+    pool.add_account("openai", o1.clone(), 1).await;
+
+    let transport = Arc::new(ScriptedTransport::new(vec![
+        // a1 gets 401 -> refresh once -> retries a1 -> gets 401 again (no second refresh!)
+        ScriptStep::Err(LlmError::PermissionDenied { status: 401 }),
+        ScriptStep::Err(LlmError::PermissionDenied { status: 401 }),
+        // rotates to a2 -> gets 402 -> immediate quarantine, no retry on a2
+        ScriptStep::Err(LlmError::BillingExhausted),
+        // fails over to openai o1 -> gets 429 -> cooldown + failover to google (exhausted pool)
+        ScriptStep::Err(LlmError::RateLimited {
+            retry_after_ms: 2_000,
+        }),
+    ]));
+    let quota = Arc::new(QuotaTracker::default());
+    let router = LlmRouter::new(
+        catalog,
+        pool.clone(),
+        transport.clone(),
+        quota.clone(),
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    );
+
+    let req = make_req(
+        2,
+        77,
+        9,
+        ModelIntent::Standard,
+        CacheRetention::Default,
+        GrammarConstraint::None,
+    );
+    let err = router.route_complete(req, None).await;
+    // Prior root error preserved with explicit precedence (BillingExhausted > RateLimited > PoolExhausted).
+    assert!(matches!(err, Err(LlmError::BillingExhausted)));
+    assert_eq!(refresher.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        pool.state_of(&a2).await,
+        Some(QuarantineState::Quarantined { reason_code: 402 })
+    );
+    // All attempts preserved the exact caller idempotency key and followed exact account/model order.
+    let recorded = transport.recorded();
+    assert_eq!(recorded.len(), 4);
+    assert!(
+        recorded
+            .iter()
+            .all(|c| c.idempotency_key == IdempotencyKey([77u8; 16]))
+    );
+    let acct_order: Vec<&str> = recorded.iter().map(|c| c.account.0.as_str()).collect();
+    assert_eq!(acct_order, vec!["anth-1", "anth-1", "anth-2", "oai-1"]);
+    let model_order: Vec<&str> = recorded.iter().map(|c| c.model_id.as_str()).collect();
+    assert_eq!(
+        model_order,
+        vec![
+            "claude-sonnet-4",
+            "claude-sonnet-4",
+            "claude-sonnet-4",
+            "gpt-5"
+        ]
+    );
+    assert!(quota.snapshot(&quota_key("openai", &o1)).is_some());
+
+    // 403 triggers immediate quarantine with zero refresh calls.
+    let r2 = Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    });
+    let p2 = Arc::new(StickyCredentialPool::new(r2.clone()));
+    let f1 = AccountHandle("forbid-1".to_owned());
+    p2.add_account("anthropic", f1.clone(), 1).await;
+    let t2 = Arc::new(ScriptedTransport::new(vec![ScriptStep::Err(
+        LlmError::PermissionDenied { status: 403 },
+    )]));
+    let router2 = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        p2.clone(),
+        t2,
+        Arc::new(QuotaTracker::default()),
+        FallbackLadder::default_ladder().with_candidates(
+            ModelIntent::Standard,
+            vec![RouteCandidate::new(
+                "anthropic",
+                "claude-sonnet-4",
+                "claude",
+                false,
+            )],
+        ),
+        EgressTier::InternetRelay,
+    );
+    let res = router2
+        .route_complete(
+            make_req(
+                3,
+                1,
+                1,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await;
+    assert!(matches!(
+        res,
+        Err(LlmError::PermissionDenied { status: 403 })
+    ));
+    assert_eq!(r2.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        p2.state_of(&f1).await,
+        Some(QuarantineState::Quarantined { reason_code: 403 })
+    );
+}
+
+#[tokio::test]
+async fn ff_038_router_proactive_quota_airgap_verify_and_fast_fail() {
+    // 1) Proactive quota Fallback skips anthropic without touching transport.
+    let pool = Arc::new(StickyCredentialPool::new(Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    })));
+    pool.add_account("anthropic", AccountHandle("a1".to_owned()), 1)
+        .await;
+    pool.add_account("openai", AccountHandle("o1".to_owned()), 1)
+        .await;
+    let quota = Arc::new(QuotaTracker::new(QuotaPolicy {
+        max_pause_ms: 500,
+        ..QuotaPolicy::default()
+    }));
+    quota.record_retry_after("anthropic", 5_000);
+    let transport = Arc::new(ScriptedTransport::new(vec![ScriptStep::CompleteOk(
+        "from-openai".to_owned(),
+        zero_usage(),
+    )]));
+    let router = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        pool.clone(),
+        transport.clone(),
+        quota,
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    );
+    let out = router
+        .route_complete(
+            make_req(
+                4,
+                2,
+                2,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("failover: {e}"));
+    assert_eq!(out.provider, "openai");
+    assert_eq!(transport.recorded().len(), 1);
+
+    // 2) AirgapLocal blocks remote-only ladder and explicit LocalPrivate filters remote.
+    let remote_only = FallbackLadder::default_ladder().with_candidates(
+        ModelIntent::LocalPrivate,
+        vec![RouteCandidate::new("openai", "gpt-5", "gpt", false)],
+    );
+    assert!(matches!(
+        remote_only.resolve(ModelIntent::Standard, EgressTier::AirgapLocal, None),
+        Err(LlmError::AirgapBlocked)
+    ));
+    assert!(matches!(
+        remote_only.resolve(ModelIntent::LocalPrivate, EgressTier::InternetRelay, None),
+        Err(LlmError::AirgapBlocked)
+    ));
+
+    // 3) Verify excludes author family case-insensitively.
+    let verify_resolved = FallbackLadder::default_ladder()
+        .resolve(ModelIntent::Verify, EgressTier::InternetRelay, Some("GPT"))
+        .unwrap_or_else(|e| panic!("verify resolve: {e}"));
+    assert!(verify_resolved.iter().all(|c| c.family != "gpt"));
+    let single_family = FallbackLadder::default_ladder().with_candidates(
+        ModelIntent::Verify,
+        vec![RouteCandidate::new("openai", "gpt-5", "gpt", false)],
+    );
+    assert!(matches!(
+        single_family.resolve(ModelIntent::Verify, EgressTier::InternetRelay, Some("gpt")),
+        Err(LlmError::NoEligibleCandidate {
+            intent: ModelIntent::Verify
+        })
+    ));
+
+    // 4) GrammarRejected and StreamCancelled fail fast without fallback or pool penalty.
+    let t_grammar = Arc::new(ScriptedTransport::new(vec![ScriptStep::CompleteOk(
+        "not-json".to_owned(),
+        zero_usage(),
+    )]));
+    let r_grammar = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        pool.clone(),
+        t_grammar.clone(),
+        Arc::new(QuotaTracker::default()),
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    );
+    assert!(matches!(
+        r_grammar
+            .route_complete(
+                make_req(
+                    5,
+                    3,
+                    3,
+                    ModelIntent::Standard,
+                    CacheRetention::Default,
+                    GrammarConstraint::JsonObject,
+                ),
+                None,
+            )
+            .await,
+        Err(LlmError::GrammarRejected)
+    ));
+    assert_eq!(t_grammar.recorded().len(), 1);
+    assert_eq!(
+        pool.state_of(&AccountHandle("a1".to_owned())).await,
+        Some(QuarantineState::Active)
+    );
+
+    let pre_cancelled = CancelToken::new();
+    pre_cancelled.cancel();
+    assert!(matches!(
+        r_grammar
+            .route_stream(
+                make_req(
+                    5,
+                    4,
+                    3,
+                    ModelIntent::Standard,
+                    CacheRetention::Default,
+                    GrammarConstraint::None,
+                ),
+                None,
+                pre_cancelled,
+            )
+            .await,
+        Err(LlmError::StreamCancelled)
+    ));
+}
+
+#[tokio::test]
+async fn ff_038_router_all_five_cache_miss_reasons_and_v_agt_25_switch_math() {
+    let clock = Arc::new(AtomicU64::new(1_000_000_000));
+    let c_ref = clock.clone();
+    let pool = Arc::new(StickyCredentialPool::new(Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    })));
+    let a1 = AccountHandle("anth-a".to_owned());
+    let a2 = AccountHandle("anth-b".to_owned());
+    pool.add_account("anthropic", a1.clone(), 1).await;
+    pool.add_account("anthropic", a2.clone(), 1).await;
+
+    let cached_hit = LlmUsage {
+        input_tokens: 1_000,
+        cached_input_tokens: 800,
+        output_tokens: 50,
+        cache_miss_reason: None,
+        estimated_usd_micros: 0,
+    };
+    let evicted = LlmUsage {
+        input_tokens: 1_000,
+        cached_input_tokens: 0,
+        output_tokens: 50,
+        cache_miss_reason: None,
+        estimated_usd_micros: 0,
+    };
+    let transport = Arc::new(ScriptedTransport::new(vec![
+        // 1: initial warm turn
+        ScriptStep::CompleteOk("1".to_owned(), cached_hit.clone()),
+        // 2: CacheRetention::None
+        ScriptStep::CompleteOk("2".to_owned(), cached_hit.clone()),
+        // 3: PrefixChanged
+        ScriptStep::CompleteOk("3".to_owned(), cached_hit.clone()),
+        // 4: TtlExpired
+        ScriptStep::CompleteOk("4".to_owned(), cached_hit.clone()),
+        // 5: ProviderEvicted
+        ScriptStep::CompleteOk("5".to_owned(), evicted),
+        // 6: AccountRotated (after a1 cools down)
+        ScriptStep::Err(LlmError::RateLimited {
+            retry_after_ms: 1_000,
+        }),
+        ScriptStep::CompleteOk("6".to_owned(), cached_hit),
+    ]));
+    let router = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        pool,
+        transport,
+        Arc::new(QuotaTracker::default()),
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    )
+    .with_clock(Arc::new(move || c_ref.load(Ordering::SeqCst) as i64))
+    .with_cache_ttl_ms(10_000);
+
+    let o1 = router
+        .route_complete(
+            make_req(
+                9,
+                1,
+                10,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("o1: {e}"));
+    assert_eq!(o1.usage.cache_miss_reason, None);
+
+    let o2 = router
+        .route_complete(
+            make_req(
+                9,
+                2,
+                10,
+                ModelIntent::Standard,
+                CacheRetention::None,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("o2: {e}"));
+    assert_eq!(
+        o2.usage.cache_miss_reason,
+        Some(CacheMissReason::CacheRetentionNone)
+    );
+
+    let o3 = router
+        .route_complete(
+            make_req(
+                9,
+                3,
+                11,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("o3: {e}"));
+    assert_eq!(
+        o3.usage.cache_miss_reason,
+        Some(CacheMissReason::PrefixChanged)
+    );
+
+    clock.fetch_add(15_000_000_000, Ordering::SeqCst);
+    let o4 = router
+        .route_complete(
+            make_req(
+                9,
+                4,
+                11,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("o4: {e}"));
+    assert_eq!(
+        o4.usage.cache_miss_reason,
+        Some(CacheMissReason::TtlExpired)
+    );
+
+    let o5 = router
+        .route_complete(
+            make_req(
+                9,
+                5,
+                11,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("o5: {e}"));
+    assert_eq!(
+        o5.usage.cache_miss_reason,
+        Some(CacheMissReason::ProviderEvicted)
+    );
+
+    let o6 = router
+        .route_complete(
+            make_req(
+                9,
+                6,
+                11,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("o6: {e}"));
+    assert_eq!(o6.account, a2);
+    assert_eq!(
+        o6.usage.cache_miss_reason,
+        Some(CacheMissReason::AccountRotated)
+    );
+
+    // V-AGT-25 cache-switch break-even math
+    assert!(
+        router
+            .estimate_cache_switch("unknown-model", "gpt-5", 10_000, 500, 200, 5)
+            .is_none()
+    );
+    let est_switch = router
+        .estimate_cache_switch("claude-opus-4", "devstral-small", 50_000, 1_000, 500, 10)
+        .unwrap_or_else(|| panic!("estimate"));
+    assert!(est_switch.is_worth_switching);
+    assert!(est_switch.switch_cost_micros < est_switch.stay_cost_micros);
+    assert_eq!(est_switch.break_even_turns, Some(1));
+
+    let est_stay = router
+        .estimate_cache_switch("devstral-small", "claude-opus-4", 50_000, 1_000, 500, 10)
+        .unwrap_or_else(|| panic!("estimate"));
+    assert!(!est_stay.is_worth_switching);
+    assert_eq!(est_stay.break_even_turns, None);
+
+    let est_zero = router
+        .estimate_cache_switch("claude-opus-4", "devstral-small", 50_000, 1_000, 500, 0)
+        .unwrap_or_else(|| panic!("estimate"));
+    assert!(!est_zero.is_worth_switching);
+}
+
+#[tokio::test]
+async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // 1) Pool: failed refresh quarantines 401 so queued waiters do NOT trigger a refresh storm.
+    let fail_ref = Arc::new(FailingRefresher {
+        calls: AtomicU64::new(0),
+    });
+    let pool = Arc::new(StickyCredentialPool::new(fail_ref.clone()));
+    let acct = AccountHandle("expired-acct".to_owned());
+    pool.add_account("anthropic", acct.clone(), 1).await;
+    // Duplicate add_account updates weight instead of duplicating slot.
+    pool.add_account("anthropic", acct.clone(), 5).await;
+    let _ = pool.report_status(&acct, 401, None).await;
+    let mut waiters = Vec::new();
+    for _ in 0..8 {
+        let p = pool.clone();
+        let a = acct.clone();
+        waiters.push(tokio::spawn(async move { p.refresh_once(&a).await }));
+    }
+    for w in waiters {
+        let res = w.await.unwrap_or_else(|e| panic!("join: {e}"));
+        assert!(matches!(
+            res,
+            Err(LlmError::PermissionDenied { status: 401 })
+        ));
+    }
+    assert_eq!(fail_ref.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        pool.state_of(&acct).await,
+        Some(QuarantineState::Quarantined { reason_code: 401 })
+    );
+    // Stale 200/401/429 must never clear Quarantined.
+    assert_eq!(
+        pool.report_status(&acct, 200, None).await,
+        QuarantineState::Quarantined { reason_code: 401 }
+    );
+    assert_eq!(
+        pool.report_status(&acct, 429, Some(100)).await,
+        QuarantineState::Quarantined { reason_code: 401 }
+    );
+
+    // Sticky pin eviction cap.
+    let healthy = AccountHandle("pin-acct".to_owned());
+    pool.add_account("openai", healthy, 1).await;
+    for i in 0..(MAX_STICKY_PINS + 20) {
+        let mut bytes = [0u8; 32];
+        bytes[..8].copy_from_slice(&(i as u64).to_le_bytes());
+        let _ = pool
+            .select(
+                "openai",
+                RotationStrategy::StickyCache,
+                BlobDigest(ContentDigest(bytes)),
+            )
+            .await;
+    }
+    assert_eq!(pool.sticky_pin_count(), MAX_STICKY_PINS);
+
+    // 2) Guard: Ebnf fails closed, recursive JsonSchema validates additionalProperties & depth.
+    assert!(matches!(
+        GrammarValidator::validate(&GrammarConstraint::Ebnf("root ::= \"a\"".to_owned()), "a"),
+        Err(LlmError::GrammarRejected)
+    ));
+    let nested_schema = r#"{"type":"object","required":["items"],"additionalProperties":false,"properties":{"items":{"type":"array","items":{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}}}}}"#;
+    assert!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(nested_schema.to_owned()),
+            r#"{"items":[{"id":7}]}"#
+        )
+        .is_ok()
+    );
+    assert!(matches!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(nested_schema.to_owned()),
+            r#"{"items":[{"id":7}],"extra":true}"#
+        ),
+        Err(LlmError::GrammarRejected)
+    ));
+    assert!(matches!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(nested_schema.to_owned()),
+            r#"{"items":[{"id":"nope"}]}"#
+        ),
+        Err(LlmError::GrammarRejected)
+    ));
+
+    // 3) Probe: space smuggling rejected, Transfer-Encoding rejected, quota headers recorded on 200/429, cancel aborts hung stream.
+    let quota = Arc::new(QuotaTracker::default());
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr: {e}"))
+        .port();
+    let srv = tokio::spawn(async move {
+        // Response 1: 200 with rate-limit headers
+        if let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf).await;
+            let resp = "HTTP/1.1 200 OK\r\nX-Srx-Provider: openai\r\nX-RateLimit-Remaining-Requests: 1\r\nX-RateLimit-Limit-Requests: 50\r\nContent-Length: 2\r\n\r\nok";
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+        // Response 2: 429 with Retry-After
+        if let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf).await;
+            let resp =
+                "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3\r\nContent-Length: 0\r\n\r\n";
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+        // Response 3: Transfer-Encoding: chunked rejected
+        if let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf).await;
+            let resp = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n";
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+        // Response 4: hang until cancelled
+        if let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf).await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
+
+    let client = LoopbackProxyTransport::new("127.0.0.1", port)
+        .unwrap_or_else(|e| panic!("client: {e}"))
+        .with_provider("anthropic")
+        .with_quota_tracker(quota.clone());
+    let req = make_req(
+        7,
+        7,
+        7,
+        ModelIntent::Standard,
+        CacheRetention::Default,
+        GrammarConstraint::None,
+    );
+    let spaced = AccountHandle("acct with space".to_owned());
+    assert!(matches!(
+        client.complete(&spaced, req.clone()).await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+
+    let good = AccountHandle("acct-loop".to_owned());
+    assert!(client.complete(&good, req.clone()).await.is_ok());
+    let snap = quota
+        .snapshot(&quota_key("anthropic", &good))
+        .unwrap_or_else(|| panic!("expected recorded snapshot"));
+    assert_eq!(snap.remaining_requests, Some(1));
+    assert_eq!(snap.limit_requests, Some(50));
+    assert!(quota.snapshot(&quota_key("openai", &good)).is_none());
+
+    assert!(matches!(
+        client.complete(&good, req.clone()).await,
+        Err(LlmError::RateLimited {
+            retry_after_ms: 3_000
+        })
+    ));
+    assert!(matches!(
+        client.complete(&good, req.clone()).await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+
+    let cancel = CancelToken::new();
+    let cancel_bg = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        cancel_bg.cancel();
+    });
+    let cancelled = tokio::time::timeout(
+        Duration::from_millis(500),
+        client.stream(&good, req, cancel),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("stream cancel hung"));
+    assert!(matches!(cancelled, Err(LlmError::StreamCancelled)));
+    srv.abort();
+
+    // 4) CLI smoke tests for status and route
+    let bin = env!("CARGO_BIN_EXE_srx-llm");
+    let status_out = Command::new(bin)
+        .args(["status"])
+        .output()
+        .unwrap_or_else(|e| panic!("status cmd: {e}"));
+    assert!(status_out.status.success());
+    let status_str = String::from_utf8_lossy(&status_out.stdout);
+    assert!(status_str.contains("srx-llm mode=no_auth local_infer=off"));
+
+    let status_json = Command::new(bin)
+        .args(["status", "--json"])
+        .output()
+        .unwrap_or_else(|e| panic!("status json: {e}"));
+    assert!(status_json.status.success());
+    let parsed_status: serde_json::Value = serde_json::from_slice(&status_json.stdout)
+        .unwrap_or_else(|e| panic!("parse status json: {e}"));
+    assert_eq!(parsed_status["mode"], "no_auth");
+    assert_eq!(parsed_status["local_infer"], "off");
+
+    let route_json = Command::new(bin)
+        .args([
+            "route",
+            "--intent",
+            "verify",
+            "--egress",
+            "internet",
+            "--author-family",
+            "gpt",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("route json: {e}"));
+    assert!(route_json.status.success());
+    let parsed_route: serde_json::Value = serde_json::from_slice(&route_json.stdout)
+        .unwrap_or_else(|e| panic!("parse route json: {e}"));
+    let cands = parsed_route["candidates"]
+        .as_array()
+        .unwrap_or_else(|| panic!("candidates array"));
+    assert!(!cands.is_empty());
+    assert!(cands.iter().all(|c| c["family"] != "gpt"));
+}
+
+#[tokio::test]
+async fn wave2_security_and_correctness_regressions() {
+    use srx_llm::DEFAULT_FALLBACK_RESET_MS;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // 1) UTF-8 slice panic DoS regression in parse_rfc3339_utc_ms.
+    let base_ns: i64 = 1_797_793_200_000_000_000;
+    assert_eq!(parse_reset_delay_ms("2026-12-20T19:00:€Z", base_ns), None);
+    assert_eq!(parse_reset_delay_ms("2026-12-20T19:00:0éZ", base_ns), None);
+
+    // 2) RFC 9110: integer Retry-After is relative delay-seconds, never past Unix epoch.
+    let retry_headers = RateLimitHeaders::from_http_lines(["Retry-After: 1700000000"], base_ns);
+    assert_eq!(retry_headers.retry_after_ms, Some(MAX_PARSED_DURATION_MS));
+
+    // 3) remaining == 0 without reset header receives DEFAULT_FALLBACK_RESET_MS and expires cleanly.
+    let clock = Arc::new(AtomicU64::new(50_000_000_000));
+    let c_ref = clock.clone();
+    let tracker = QuotaTracker::with_clock(
+        QuotaPolicy::default(),
+        Arc::new(move || c_ref.load(Ordering::SeqCst) as i64),
+    );
+    tracker.record(
+        "anthropic:empty",
+        &RateLimitHeaders {
+            remaining_requests: Some(0),
+            ..RateLimitHeaders::default()
+        },
+    );
+    assert!(matches!(
+        tracker.evaluate("anthropic:empty"),
+        QuotaDecision::Fallback { .. }
+    ));
+    clock.fetch_add(DEFAULT_FALLBACK_RESET_MS * 1_000_000, Ordering::SeqCst);
+    // snapshot() and quota_window() expire elapsed windows without calling evaluate().
+    let expired_snap = tracker
+        .snapshot("anthropic:empty")
+        .unwrap_or_else(|| panic!("expected snapshot"));
+    assert_eq!(expired_snap.remaining_requests, None);
+    let expired_win = tracker
+        .quota_window("anthropic:empty")
+        .unwrap_or_else(|| panic!("expected quota window"));
+    assert_eq!(expired_win.remaining_requests, None);
+    assert_eq!(tracker.evaluate("anthropic:empty"), QuotaDecision::Allow);
+
+    // 4) GrammarValidator rejects unsupported JSON Schema keywords fail-closed.
+    assert!(matches!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(r##"{"type":"object","$ref":"#/$defs/a"}"##.to_owned()),
+            "{}"
+        ),
+        Err(LlmError::GrammarRejected)
+    ));
+    assert!(matches!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(r#"{"anyOf":[{"type":"string"}]}"#.to_owned()),
+            r#""ok""#
+        ),
+        Err(LlmError::GrammarRejected)
+    ));
+
+    // 5) FallbackLadder::resolve fails closed when Verify lacks author_family.
+    let ladder = FallbackLadder::default_ladder();
+    assert!(matches!(
+        ladder.resolve(ModelIntent::Verify, EgressTier::InternetRelay, None),
+        Err(LlmError::NoEligibleCandidate {
+            intent: ModelIntent::Verify
+        })
+    ));
+    assert!(matches!(
+        ladder.resolve(ModelIntent::Verify, EgressTier::InternetRelay, Some("  ")),
+        Err(LlmError::NoEligibleCandidate {
+            intent: ModelIntent::Verify
+        })
+    ));
+
+    // 6) AirgapLocal router without local_transport fails closed (never uses remote transport).
+    let pool = Arc::new(StickyCredentialPool::new(Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    })));
+    pool.add_account("ollama", AccountHandle("local-1".to_owned()), 1)
+        .await;
+    pool.add_account("anthropic", AccountHandle("rem-1".to_owned()), 1)
+        .await;
+    let remote_t = Arc::new(ScriptedTransport::new(vec![ScriptStep::CompleteOk(
+        "should-not-run".to_owned(),
+        zero_usage(),
+    )]));
+    let airgap_router = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        pool.clone(),
+        remote_t.clone(),
+        Arc::new(QuotaTracker::default()),
+        FallbackLadder::default_ladder(),
+        EgressTier::AirgapLocal,
+    );
+    assert!(matches!(
+        airgap_router
+            .route_complete(
+                make_req(
+                    20,
+                    1,
+                    1,
+                    ModelIntent::Standard,
+                    CacheRetention::Default,
+                    GrammarConstraint::None,
+                ),
+                None,
+            )
+            .await,
+        Err(LlmError::AirgapBlocked)
+    ));
+    assert!(remote_t.recorded().is_empty());
+
+    // 7) CacheRetention::None with a different prefix does NOT overwrite SessionAffinity.
+    let warm_hit = LlmUsage {
+        input_tokens: 1_000,
+        cached_input_tokens: 900,
+        output_tokens: 50,
+        cache_miss_reason: None,
+        estimated_usd_micros: 0,
+    };
+    let t_aff = Arc::new(ScriptedTransport::new(vec![
+        ScriptStep::CompleteOk("warm-1".to_owned(), warm_hit.clone()),
+        ScriptStep::CompleteOk("transient".to_owned(), warm_hit.clone()),
+        ScriptStep::CompleteOk("warm-2".to_owned(), warm_hit),
+        ScriptStep::StreamOk(
+            vec![
+                StreamChunk {
+                    seq: 1,
+                    text_delta: "a".to_owned(),
+                    done: true,
+                },
+                StreamChunk {
+                    seq: 2,
+                    text_delta: "extra".to_owned(),
+                    done: false,
+                },
+            ],
+            zero_usage(),
+        ),
+    ]));
+    let r_aff = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        pool.clone(),
+        t_aff,
+        Arc::new(QuotaTracker::default()),
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    );
+    let _ = r_aff
+        .route_complete(
+            make_req(
+                21,
+                1,
+                42,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("warm-1: {e}"));
+    let tr = r_aff
+        .route_complete(
+            make_req(
+                21,
+                2,
+                99,
+                ModelIntent::Standard,
+                CacheRetention::None,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("transient: {e}"));
+    assert_eq!(
+        tr.usage.cache_miss_reason,
+        Some(CacheMissReason::CacheRetentionNone)
+    );
+    let w2 = r_aff
+        .route_complete(
+            make_req(
+                21,
+                3,
+                42,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("warm-2: {e}"));
+    assert_eq!(w2.usage.cache_miss_reason, None);
+
+    // 8) Trailing chunk after done: true is rejected.
+    let bad_trail = r_aff
+        .route_stream(
+            make_req(
+                21,
+                4,
+                42,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+            CancelToken::new(),
+        )
+        .await;
+    assert!(matches!(bad_trail, Err(LlmError::TransportFailed { .. })));
+
+    // 9) LoopbackProxyTransport rejects truncated Content-Length and conflicting Content-Length.
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr: {e}"))
+        .port();
+    let srv = tokio::spawn(async move {
+        let bad_responses = [
+            "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort",
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 4\r\n\r\nok",
+        ];
+        for resp in bad_responses {
+            if let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf).await;
+                let _ = s.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+    let client =
+        LoopbackProxyTransport::new("127.0.0.1", port).unwrap_or_else(|e| panic!("client: {e}"));
+    let req = make_req(
+        22,
+        1,
+        1,
+        ModelIntent::Standard,
+        CacheRetention::Default,
+        GrammarConstraint::None,
+    );
+    let acct = AccountHandle("cl-acct".to_owned());
+    assert!(matches!(
+        client.complete(&acct, req.clone()).await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+    assert!(matches!(
+        client.complete(&acct, req).await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+    let _ = srv.await;
+
+    // 10) refresh_once preserves Cooldown and returns BillingExhausted on mid-refresh 402 quarantine.
+    let cooling = AccountHandle("cool-acct".to_owned());
+    pool.add_account("openai", cooling.clone(), 1).await;
+    let _ = pool.report_status(&cooling, 429, Some(5_000)).await;
+    assert!(matches!(
+        pool.refresh_once(&cooling).await,
+        Err(LlmError::RateLimited { .. })
+    ));
+    assert!(matches!(
+        pool.state_of(&cooling).await,
+        Some(QuarantineState::Cooldown { .. })
+    ));
+
+    struct SlowOkRefresher;
+    #[async_trait]
+    impl TokenRefresher for SlowOkRefresher {
+        async fn refresh(&self, _account: &AccountHandle) -> Result<(), LlmError> {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            Ok(())
+        }
+    }
+    let race_pool = Arc::new(StickyCredentialPool::new(Arc::new(SlowOkRefresher)));
+    let race_acct = AccountHandle("race-402".to_owned());
+    race_pool
+        .add_account("anthropic", race_acct.clone(), 1)
+        .await;
+    let _ = race_pool.report_status(&race_acct, 401, None).await;
+    let p_bg = race_pool.clone();
+    let a_bg = race_acct.clone();
+    let refresher_task = tokio::spawn(async move { p_bg.refresh_once(&a_bg).await });
+    tokio::time::sleep(Duration::from_millis(15)).await;
+    let _ = race_pool.report_status(&race_acct, 402, None).await;
+    let race_res = refresher_task
+        .await
+        .unwrap_or_else(|e| panic!("join race: {e}"));
+    assert!(matches!(race_res, Err(LlmError::BillingExhausted)));
+
+    // 11) CLI route rejects duplicate flags, flag-as-value, unknown flags, and verify without author-family.
+    let bin = env!("CARGO_BIN_EXE_srx-llm");
+    for bad_args in [
+        vec!["route", "--egress", "internet", "--egress", "airgap"],
+        vec!["route", "--author-family", "--json"],
+        vec!["route", "--bad"],
+        vec!["route", "--intent", "verify", "--egress", "internet"],
+    ] {
+        let out = Command::new(bin)
+            .args(&bad_args)
+            .output()
+            .unwrap_or_else(|e| panic!("cli {bad_args:?}: {e}"));
+        assert!(
+            !out.status.success(),
+            "expected failure for args {bad_args:?}"
+        );
+    }
 }

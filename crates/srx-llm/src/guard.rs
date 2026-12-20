@@ -1,13 +1,13 @@
-//! Airgap routing gate, grammar validator, and VRAM residency guard (`V-LLM-05, 07, 08, 12`).
+//! Airgap gate, grammar validator, and VRAM residency guard (`V-LLM-05, 07, 08, 12`).
 
 use crate::{GrammarConstraint, LlmError, LlmTransport, ModelIntent};
 use serde_json::Value;
 use srx_proto::EgressTier;
 use std::time::Duration;
 
-/// Default cooperative VRAM unload wait period in milliseconds (`V-LLM-05`).
+/// Default wait time in milliseconds for cooperative VRAM unload (`V-LLM-05`).
 pub const DEFAULT_SOFT_UNLOAD_MS: u64 = 5_000;
-/// Two-tier residency hysteresis window in milliseconds (`V-LLM-12`).
+/// Hysteresis window in milliseconds for Two-Tier Residency (`V-LLM-12`).
 pub const TWO_TIER_HYSTERESIS_MS: u64 = 30_000;
 /// Default unified-memory host threshold for `16 GB` residency checks.
 pub const UNIFIED_16GB_MB: u32 = 16_384;
@@ -44,6 +44,8 @@ impl AirgapLlmGate {
     }
 }
 
+const MAX_SCHEMA_DEPTH: usize = 16;
+
 /// Validates model outputs against a [`GrammarConstraint`] (`V-LLM-07`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GrammarValidator;
@@ -65,55 +67,127 @@ impl GrammarValidator {
             GrammarConstraint::JsonSchema(schema_str) => {
                 let schema: Value =
                     serde_json::from_str(schema_str).map_err(|_| LlmError::GrammarRejected)?;
-                if !schema.is_object() {
-                    return Err(LlmError::GrammarRejected);
-                }
                 let parsed: Value =
                     serde_json::from_str(payload).map_err(|_| LlmError::GrammarRejected)?;
-                if let Some(type_val) = schema.get("type") {
-                    let Some(expected_type) = type_val.as_str() else {
-                        return Err(LlmError::GrammarRejected);
-                    };
-                    let type_ok = match expected_type {
-                        "object" => parsed.is_object(),
-                        "array" => parsed.is_array(),
-                        "string" => parsed.is_string(),
-                        "number" => parsed.is_number(),
-                        "integer" => parsed.is_i64() || parsed.is_u64(),
-                        "boolean" => parsed.is_boolean(),
-                        "null" => parsed.is_null(),
-                        _ => false,
-                    };
-                    if !type_ok {
-                        return Err(LlmError::GrammarRejected);
-                    }
-                }
-                if let Some(required_val) = schema.get("required") {
-                    let Some(required) = required_val.as_array() else {
-                        return Err(LlmError::GrammarRejected);
-                    };
-                    let Some(obj) = parsed.as_object() else {
-                        return Err(LlmError::GrammarRejected);
-                    };
-                    for req_key in required {
-                        let Some(key) = req_key.as_str() else {
-                            return Err(LlmError::GrammarRejected);
-                        };
-                        if !obj.contains_key(key) {
-                            return Err(LlmError::GrammarRejected);
-                        }
-                    }
-                }
-                Ok(())
+                validate_json_schema(&schema, &parsed, 0)
             }
-            GrammarConstraint::Ebnf(rule) => {
-                if rule.trim().is_empty() || payload.trim().is_empty() {
-                    return Err(LlmError::GrammarRejected);
-                }
-                Ok(())
+            GrammarConstraint::Ebnf(_) => {
+                // Fail closed until this crate links an EBNF decoder.
+                Err(LlmError::GrammarRejected)
             }
         }
     }
+}
+
+fn validate_json_schema(schema: &Value, value: &Value, depth: usize) -> Result<(), LlmError> {
+    if depth > MAX_SCHEMA_DEPTH {
+        return Err(LlmError::GrammarRejected);
+    }
+    let Some(schema_obj) = schema.as_object() else {
+        return Err(LlmError::GrammarRejected);
+    };
+    const SUPPORTED_KEYWORDS: &[&str] = &[
+        "type",
+        "enum",
+        "required",
+        "properties",
+        "additionalProperties",
+        "items",
+        "$schema",
+        "title",
+        "description",
+    ];
+    if schema_obj
+        .keys()
+        .any(|k| !SUPPORTED_KEYWORDS.contains(&k.as_str()))
+    {
+        return Err(LlmError::GrammarRejected);
+    }
+    if let Some(type_val) = schema_obj.get("type") {
+        let Some(expected_type) = type_val.as_str() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        let type_ok = match expected_type {
+            "object" => value.is_object(),
+            "array" => value.is_array(),
+            "string" => value.is_string(),
+            "number" => value.is_number(),
+            "integer" => value.is_i64() || value.is_u64(),
+            "boolean" => value.is_boolean(),
+            "null" => value.is_null(),
+            _ => false,
+        };
+        if !type_ok {
+            return Err(LlmError::GrammarRejected);
+        }
+    }
+    if let Some(enum_val) = schema_obj.get("enum") {
+        let Some(allowed) = enum_val.as_array() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        if !allowed.iter().any(|candidate| candidate == value) {
+            return Err(LlmError::GrammarRejected);
+        }
+    }
+    if let Some(required_val) = schema_obj.get("required") {
+        let Some(required) = required_val.as_array() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        let Some(obj) = value.as_object() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        for req_key in required {
+            let Some(key) = req_key.as_str() else {
+                return Err(LlmError::GrammarRejected);
+            };
+            if !obj.contains_key(key) {
+                return Err(LlmError::GrammarRejected);
+            }
+        }
+    }
+    if let Some(props_val) = schema_obj.get("properties") {
+        let Some(props) = props_val.as_object() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        let Some(obj) = value.as_object() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        for (prop_key, prop_schema) in props {
+            if let Some(field_val) = obj.get(prop_key) {
+                validate_json_schema(prop_schema, field_val, depth + 1)?;
+            }
+        }
+    }
+    if let Some(additional) = schema_obj.get("additionalProperties") {
+        match additional {
+            Value::Bool(true) => {}
+            Value::Bool(false) => {
+                let Some(obj) = value.as_object() else {
+                    return Err(LlmError::GrammarRejected);
+                };
+                let props = match schema_obj.get("properties") {
+                    Some(p) => Some(p.as_object().ok_or(LlmError::GrammarRejected)?),
+                    None => None,
+                };
+                for key in obj.keys() {
+                    let allowed = props.is_some_and(|p| p.contains_key(key));
+                    if !allowed {
+                        return Err(LlmError::GrammarRejected);
+                    }
+                }
+            }
+            _ => return Err(LlmError::GrammarRejected),
+        }
+    }
+    if let Some(items_schema) = schema_obj.get("items") {
+        let Some(arr) = value.as_array() else {
+            return Err(LlmError::GrammarRejected);
+        };
+        for item in arr {
+            validate_json_schema(items_schema, item, depth + 1)?;
+        }
+    }
+    Ok(())
 }
 
 /// Model residency request checked against unified-memory limits (`V-LLM-12`).
@@ -142,7 +216,7 @@ impl Default for VramLeaseGuard {
 }
 
 impl VramLeaseGuard {
-    /// Creates a guard with the default `5 s` soft unload window and `30 s` hysteresis.
+    /// Creates a guard with a `5 s` unload timeout and `30 s` hysteresis.
     pub fn new(host_memory_mb: u32) -> Self {
         Self {
             host_memory_mb,
@@ -153,7 +227,7 @@ impl VramLeaseGuard {
         }
     }
 
-    /// Checks whether `req` fits under host unified-memory headroom using `Q8_0` KV quantization.
+    /// Checks if `req` fits in host memory with `Q8_0` KV quantization and hysteresis limits.
     pub fn admit_model(
         &mut self,
         req: &ModelResidencyRequest,
@@ -168,24 +242,23 @@ impl VramLeaseGuard {
             });
         }
         if !req.kv_quant.eq_ignore_ascii_case("Q8_0") {
-            return Err(LlmError::InsufficientMemory {
-                required_mb,
-                budget_mb: usable_mb,
+            return Err(LlmError::UnsupportedKvQuant {
+                kv_quant: req.kv_quant.clone(),
             });
         }
         if let Some(prev) = self.last_transition_ms
             && now_ms.saturating_sub(prev) < self.hysteresis_ms
         {
-            return Err(LlmError::InsufficientMemory {
-                required_mb,
-                budget_mb: usable_mb,
-            });
+            let wait_ms = self
+                .hysteresis_ms
+                .saturating_sub(now_ms.saturating_sub(prev));
+            return Err(LlmError::HysteresisActive { wait_ms });
         }
         self.last_transition_ms = Some(now_ms);
         Ok(())
     }
 
-    /// Waits for cooperative `soft_unload` acknowledgment before flagging forced termination.
+    /// Waits for `soft_unload` acknowledgment before it records a forced stop.
     pub async fn revoke_lease<T: LlmTransport>(&mut self, transport: &T) -> Result<(), LlmError> {
         let timeout_ms = self.soft_unload_timeout_ms;
         let result = tokio::time::timeout(
@@ -209,7 +282,7 @@ impl VramLeaseGuard {
         }
     }
 
-    /// Returns `true` when the last lease revocation escalated to forced termination.
+    /// Returns `true` when the last lease revocation used a forced stop.
     pub fn was_force_killed(&self) -> bool {
         self.force_killed
     }
