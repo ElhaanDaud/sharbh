@@ -5,6 +5,7 @@
 
 pub mod cas;
 pub mod edit;
+pub mod loop_exec;
 pub mod prompt;
 pub mod runtime;
 pub mod types;
@@ -13,6 +14,10 @@ pub use cas::{CheckpointLedger, FileTurnCheckpoint, MemoryCasStore, sha256_blob}
 pub use edit::{
     EditFallbackMode, FreshAnchor, HashAnchorOutcome, HashAnchoredEdit, apply_hash_anchored_edit,
     compute_line_anchor, fresh_anchors,
+};
+pub use loop_exec::{
+    AgentLoopConfig, AgentLoopRunner, AgentRunOutcome, AgentToolCall, AgentTurnEvent,
+    BuiltinWorkspaceTools, extract_tool_calls,
 };
 pub use prompt::{
     AssembledPrompt, BtwResponse, BtwRunner, CrossAgentDiscovery, DiscoveredProfile,
