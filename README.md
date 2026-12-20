@@ -252,7 +252,7 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
 ## Why the Name Sharbh?
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Sharbh: Winged lion-headed Sharabheshwara with a Trishula, crescent moon, and cobra under a cosmic mandala" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-limbed winged lion-centaur Sharabheshwara with golden crown, Trishula, Abhaya mudra, crescent moon, and cobra before a golden halo" width="100%" />
 </p>
 
 In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-legged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.

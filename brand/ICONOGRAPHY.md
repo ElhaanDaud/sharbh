@@ -19,15 +19,13 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 
 | Element | Visual Specification | Design Meaning |
 | :--- | :--- | :--- |
-| **Lion head** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, and fanged jaws. | Sovereign strength of the immutable `srxd` kernel. |
-| **Crescent moon (`Chandra`)** | Upright glowing white crescent moon anchored on the top center of the brow and mane. | Calm precision, observability, and cold verification. |
+| **Lion head and crown** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, fanged jaws, and an ornate golden horned Shaiva temple crown. | Sovereign strength of the immutable `srxd` kernel. |
+| **Crescent moon (`Chandra`)** | Upright glowing silver-white crescent moon anchored on the top center of the crown and brow. | Calm precision, observability, and cold verification. |
 | **Cobra serpent** | Dark coiled cobra framing the neck and shoulders with a flared hood. | Guarded trust boundaries and fail-closed security gates. |
 | **Golden feathered wings** | Two broad glowing golden-amber wings (`Shoolini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
-| **Trishula (trident)** | Vertical dark-iron trident held by the warrior or centered behind the crest. | Three orthogonal control axes (`Autonomy`, `Sandbox`, `Egress`). |
-| **Four clawed arms** | Muscular dark-bronze leonine-humanoid torso with beaded cuffs and four clawed arms. | Concurrent control across editor, terminal, VCS, and proof planes. |
-| **Tiger-skin wrap** | Spotted `Vyaghracharma` wrap around the waist. | Disciplined resource bounds and local-first austerity. |
-| **Feline hind legs and tail** | Two crouched clawed lion legs and one curved sweeping lion tail. | Grounded native execution on macOS and Linux hardware. |
-| **Narasimha motif (optional)** | Radiant pale-gold lion warrior in a crimson-and-gold dhoti, restrained by Sharabheshwara. | Unbounded autonomous agents contained inside policy boundaries. |
+| **Trishula and `Abhaya mudra`** | Tall dark-iron and gold trident held steady, paired with one open palm raised in `Abhaya mudra`. | Three orthogonal control axes (`Autonomy`, `Sandbox`, `Egress`) and protective restraint. |
+| **Eight-limbed lion-centaur (`Ashtapada`)** | Muscular dark-bronze torso with four clawed arms above a four-legged feline body and sweeping lion tail, framed by a golden `prabhamandala` halo on obsidian stone. | Concurrent control across editor, terminal, VCS, and proof planes on grounded native hardware. |
+| **Narasimha motif (optional)** | Roaring lion-headed warrior in a crimson-and-gold dhoti with a fallen golden mace, pinned underfoot on the obsidian temple floor in `containment.jpg`. | Unbounded autonomous agents contained inside policy boundaries. |
 
 ### Hard Prohibitions
 
