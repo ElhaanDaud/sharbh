@@ -23,7 +23,7 @@
 | [architecture.md](./architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
 | [roadmap.md](./roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`30 + 4 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`, exit gates, and pre-kickoff freeze) |
 | [gui.md](./gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
-| [renderer.md](./renderer.md) | Formal `/egm-draft` GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
+| [renderer.md](./renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
 | [adr/README.md](../adr/README.md) | Eight Frozen Architecture Decision Records (ADR-0001 through ADR-0008, Accepted) |

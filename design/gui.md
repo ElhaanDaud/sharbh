@@ -3,7 +3,7 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
 * **Version:** `0.0.1`
-* **Status:** Active Brainstorm (Pre-ADR-0001 Revision)
+* **Status:** Superseded by [renderer.md](./renderer.md)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [ADR-0001 UI Framework](../adr/ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
