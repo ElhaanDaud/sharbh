@@ -2,9 +2,9 @@
 
 use crate::{
     AuditorView, AuthorView, HoldoutProbe, OracleBarrier, OracleError, OracleReceipt, OracleStore,
-    walk_tree_custody,
+    types::is_valid_identifier, walk_tree_custody,
 };
-use srx_proto::{Bucket, UnknownReason, Verdict, VerificationStatus};
+use srx_proto::{Bucket, EvidenceTier, UnknownReason, Verdict, VerificationStatus};
 use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -29,16 +29,15 @@ impl<P: HoldoutProbe> LocalOracleBarrier<P> {
 
 impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
     fn evaluate(&self, view: AuthorView) -> Result<AuditorView, OracleError> {
-        if !view.eval_utc.is_valid_utc() {
-            return Err(OracleError::IsolationCheckFailed {
+        let now_ns = view.eval_utc.parse_rfc3339_utc_ns().ok_or_else(|| {
+            OracleError::IsolationCheckFailed {
                 reason: "eval_utc must be a valid RFC 3339 UTC timestamp ending in Z".to_owned(),
-            });
-        }
-        if view.task_id.trim().is_empty() || view.requested_suite_id.trim().is_empty() {
+            }
+        })?;
+        if !is_valid_identifier(&view.task_id) || !is_valid_identifier(&view.requested_suite_id) {
             return Err(OracleError::BarrierSchemaViolation);
         }
 
-        let now_ns = 0i64;
         // 1. Two-halves liveness self-test before grading any candidate.
         let liveness = self.probe.run_liveness()?;
         self.store.record_liveness(&liveness, now_ns)?;
@@ -63,10 +62,39 @@ impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
                 .reserve_probe(receipt_id, &view, pre_sha, Bucket::Deterministic, now_ns)?;
 
         // 4. Execute holdout probe against target tree.
-        let mut outcome = self.probe.run_probe(&self.target_root, &view)?;
+        let mut outcome = match self.probe.run_probe(&self.target_root, &view) {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                let _ = self.store.fail_probe(
+                    receipt_id,
+                    &view.eval_utc.0,
+                    "OracleProbeError",
+                    &err.to_string(),
+                    now_ns,
+                );
+                return Err(err);
+            }
+        };
 
         // 5. Post-run custody check verifying read-only integrity.
-        let (post_sha, _) = walk_tree_custody(&self.target_root)?;
+        let (post_sha, _) = match walk_tree_custody(&self.target_root) {
+            Ok(res) => res,
+            Err(err) => {
+                let _ = self.store.fail_probe(
+                    receipt_id,
+                    &view.eval_utc.0,
+                    "OraclePostCustodyError",
+                    &err.to_string(),
+                    now_ns,
+                );
+                return Err(err);
+            }
+        };
+        outcome.envelope.bucket = outcome.bucket;
+        if outcome.bucket == Bucket::NonDeterministic {
+            outcome.envelope.tier = outcome.envelope.tier.min(EvidenceTier::Heuristic);
+        }
+        outcome.envelope.verdict = outcome.envelope.status.to_verdict();
         outcome.envelope.pre_tree_sha384 = pre_sha;
         outcome.envelope.post_tree_sha384 = post_sha;
         outcome.envelope.eval_utc = view.eval_utc.0;

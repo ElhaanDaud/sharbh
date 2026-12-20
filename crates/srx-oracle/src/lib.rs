@@ -9,9 +9,13 @@ pub mod store;
 pub mod types;
 
 pub use barrier::LocalOracleBarrier;
-pub use custody::walk_tree_custody;
+pub use custody::{
+    MAX_CUSTODY_DEPTH, MAX_CUSTODY_FILE_BYTES, MAX_CUSTODY_FILES, MAX_CUSTODY_TOTAL_BYTES,
+    walk_tree_custody,
+};
 pub use store::{ORACLE_V1_DDL, OracleStore};
 pub use types::{
-    AuditorView, AuthorView, CustodyEntry, EvalUtc, HoldoutProbe, OracleBarrier, OracleError,
-    OracleReceipt, ProbeLiveness, ProbeRunOutcome, decode_author_view_json,
+    AuditorView, AuthorView, CustodyEntry, EvalUtc, HoldoutProbe, MAX_AUTHOR_VIEW_BYTES,
+    OracleBarrier, OracleError, OracleReceipt, ProbeLiveness, ProbeRunOutcome,
+    decode_author_view_json,
 };

@@ -5,15 +5,96 @@ use srx_proto::{Bucket, Sha256Digest, Sha384Digest, VerificationEnvelope};
 use std::path::Path;
 use thiserror::Error;
 
+/// Maximum accepted JSON byte size for [`AuthorView`] payloads crossing the barrier.
+pub const MAX_AUTHOR_VIEW_BYTES: usize = 16 * 1024;
+
+pub(crate) fn is_valid_identifier(s: &str) -> bool {
+    !s.trim().is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
+}
+
 /// Explicit RFC 3339 UTC timestamp supplied by callers (zero ambient clock reads inside verifiers).
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct EvalUtc(pub String);
 
 impl EvalUtc {
-    /// Returns true if the timestamp is non-empty and ends in UTC `Z`.
+    /// Parses a strict RFC 3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SS(.frac)?Z`) into Unix epoch nanoseconds.
+    pub fn parse_rfc3339_utc_ns(&self) -> Option<i64> {
+        let b = self.0.as_bytes();
+        if b.len() < 20 || b[b.len() - 1] != b'Z' {
+            return None;
+        }
+        if b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
+            return None;
+        }
+        let parse_digits = |slice: &[u8]| -> Option<u32> {
+            let mut val = 0u32;
+            for &ch in slice {
+                if !ch.is_ascii_digit() {
+                    return None;
+                }
+                val = val.checked_mul(10)?.checked_add(u32::from(ch - b'0'))?;
+            }
+            Some(val)
+        };
+        let year = parse_digits(&b[0..4])?;
+        let month = parse_digits(&b[5..7])?;
+        let day = parse_digits(&b[8..10])?;
+        let hour = parse_digits(&b[11..13])?;
+        let minute = parse_digits(&b[14..16])?;
+        let second = parse_digits(&b[17..19])?;
+
+        let mut frac_ns = 0i64;
+        if b.len() > 20 {
+            if b[19] != b'.' {
+                return None;
+            }
+            let frac = &b[20..b.len() - 1];
+            if frac.is_empty() || frac.len() > 9 || !frac.iter().all(u8::is_ascii_digit) {
+                return None;
+            }
+            let mut scale = 100_000_000i64;
+            for &ch in frac {
+                frac_ns = frac_ns.checked_add(i64::from(ch - b'0') * scale)?;
+                scale /= 10;
+            }
+        }
+
+        if !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 60 {
+            return None;
+        }
+        let is_leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let max_day = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if is_leap => 29,
+            2 => 28,
+            _ => return None,
+        };
+        if !(1..=max_day).contains(&day) {
+            return None;
+        }
+
+        // Convert civil date to days since 1970-01-01 (Howard Hinnant's algorithm).
+        let y = i64::from(year) - i64::from(month <= 2);
+        let era = y.div_euclid(400);
+        let yoe = y.rem_euclid(400);
+        let m = i64::from(month);
+        let d = i64::from(day);
+        let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let days = era * 146_097 + doe - 719_468;
+
+        let sec_clamped = i64::from(second.min(59));
+        let total_secs = days
+            .checked_mul(86_400)?
+            .checked_add(i64::from(hour) * 3_600 + i64::from(minute) * 60 + sec_clamped)?;
+        total_secs.checked_mul(1_000_000_000)?.checked_add(frac_ns)
+    }
+
+    /// Returns true if the timestamp is a valid RFC 3339 UTC timestamp.
     pub fn is_valid_utc(&self) -> bool {
-        !self.0.is_empty() && self.0.ends_with('Z') && self.0.len() >= 11
+        self.parse_rfc3339_utc_ns().is_some()
     }
 }
 
@@ -31,9 +112,17 @@ pub struct AuthorView {
     pub requested_suite_id: String,
 }
 
-/// Decodes an [`AuthorView`] strictly, rejecting any unknown or injected fields.
+/// Decodes an [`AuthorView`] strictly, rejecting oversized payloads, unknown fields, and bad IDs.
 pub fn decode_author_view_json(bytes: &[u8]) -> Result<AuthorView, OracleError> {
-    serde_json::from_slice::<AuthorView>(bytes).map_err(|_| OracleError::BarrierSchemaViolation)
+    if bytes.len() > MAX_AUTHOR_VIEW_BYTES {
+        return Err(OracleError::BarrierSchemaViolation);
+    }
+    let view = serde_json::from_slice::<AuthorView>(bytes)
+        .map_err(|_| OracleError::BarrierSchemaViolation)?;
+    if !is_valid_identifier(&view.task_id) || !is_valid_identifier(&view.requested_suite_id) {
+        return Err(OracleError::BarrierSchemaViolation);
+    }
+    Ok(view)
 }
 
 /// Public verdict view returned from `srx-oracle` to `srx-agent`.

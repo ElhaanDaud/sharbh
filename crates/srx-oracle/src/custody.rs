@@ -7,12 +7,21 @@ use std::io::Read;
 use std::path::Path;
 
 const CHUNK_BYTES: usize = 64 * 1024;
+/// Maximum directory recursion depth permitted during custody walk.
+pub const MAX_CUSTODY_DEPTH: usize = 64;
+/// Maximum regular file count permitted during custody walk.
+pub const MAX_CUSTODY_FILES: usize = 65_536;
+/// Maximum byte size permitted for a single regular file during custody walk.
+pub const MAX_CUSTODY_FILE_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum aggregate byte size permitted across a custody walk.
+pub const MAX_CUSTODY_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Walks `root` rejecting symlinks, FIFOs, sockets, and devices, returning a sorted
 /// deterministic SHA-384 aggregate digest and per-file [`CustodyEntry`] list.
 pub fn walk_tree_custody(root: &Path) -> Result<(Sha384Digest, Vec<CustodyEntry>), OracleError> {
     let mut entries = Vec::new();
-    imp::walk_root(root, &mut entries)?;
+    let mut total_bytes = 0u64;
+    imp::walk_root(root, &mut entries, &mut total_bytes)?;
     entries.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
 
     let mut agg = Sha384::new();
@@ -29,10 +38,13 @@ pub fn walk_tree_custody(root: &Path) -> Result<(Sha384Digest, Vec<CustodyEntry>
     Ok((Sha384Digest(out), entries))
 }
 
-fn stream_sha384(reader: &mut impl Read) -> Result<(u64, Sha384Digest), OracleError> {
+fn stream_sha384(
+    reader: &mut impl Read,
+    total_bytes: &mut u64,
+) -> Result<(u64, Sha384Digest), OracleError> {
     let mut hasher = Sha384::new();
     let mut buf = [0u8; CHUNK_BYTES];
-    let mut total = 0u64;
+    let mut file_total = 0u64;
     loop {
         let n = reader
             .read(&mut buf)
@@ -42,40 +54,81 @@ fn stream_sha384(reader: &mut impl Read) -> Result<(u64, Sha384Digest), OracleEr
         if n == 0 {
             break;
         }
+        let chunk_len = n as u64;
+        file_total =
+            file_total
+                .checked_add(chunk_len)
+                .ok_or_else(|| OracleError::IsolationCheckFailed {
+                    reason: "custody file size overflow".to_owned(),
+                })?;
+        if file_total > MAX_CUSTODY_FILE_BYTES {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!("custody file exceeds {MAX_CUSTODY_FILE_BYTES} bytes"),
+            });
+        }
+        *total_bytes = total_bytes.checked_add(chunk_len).ok_or_else(|| {
+            OracleError::IsolationCheckFailed {
+                reason: "custody aggregate size overflow".to_owned(),
+            }
+        })?;
+        if *total_bytes > MAX_CUSTODY_TOTAL_BYTES {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!("custody tree exceeds {MAX_CUSTODY_TOTAL_BYTES} bytes"),
+            });
+        }
         hasher.update(&buf[..n]);
-        total = total.saturating_add(n as u64);
     }
     let digest = hasher.finalize();
     let mut out = [0u8; 48];
     out.copy_from_slice(&digest);
-    Ok((total, Sha384Digest(out)))
+    Ok((file_total, Sha384Digest(out)))
 }
 
 #[cfg(unix)]
 mod imp {
     use super::*;
     use rustix::fs::{Dir, FileType, Mode, OFlags, fstat, openat};
+    use rustix::io::Errno;
     use std::fs::File;
     use std::os::fd::OwnedFd;
 
-    pub(super) fn walk_root(root: &Path, out: &mut Vec<CustodyEntry>) -> Result<(), OracleError> {
+    fn map_open_err(err: Errno, rel_path: String) -> OracleError {
+        if matches!(err, Errno::LOOP | Errno::NOTDIR | Errno::MLINK) {
+            OracleError::CustodySymlinkRejected { rel_path }
+        } else {
+            OracleError::IsolationCheckFailed {
+                reason: format!("open {rel_path}: {err}"),
+            }
+        }
+    }
+
+    pub(super) fn walk_root(
+        root: &Path,
+        out: &mut Vec<CustodyEntry>,
+        total_bytes: &mut u64,
+    ) -> Result<(), OracleError> {
         let root_fd = openat(
             rustix::fs::CWD,
             root,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .map_err(|_| OracleError::CustodySymlinkRejected {
-            rel_path: ".".to_owned(),
-        })?;
-        walk_dir_fd(&root_fd, "", out)
+        .map_err(|e| map_open_err(e, ".".to_owned()))?;
+        walk_dir_fd(&root_fd, "", 0, out, total_bytes)
     }
 
     fn walk_dir_fd(
         dir_fd: &OwnedFd,
         prefix: &str,
+        depth: usize,
         out: &mut Vec<CustodyEntry>,
+        total_bytes: &mut u64,
     ) -> Result<(), OracleError> {
+        if depth > MAX_CUSTODY_DEPTH {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!("custody directory depth exceeds {MAX_CUSTODY_DEPTH}"),
+            });
+        }
         let mut names = Vec::new();
         let dup_fd = rustix::io::fcntl_dupfd_cloexec(dir_fd, 0).map_err(|e| {
             OracleError::IsolationCheckFailed {
@@ -113,19 +166,22 @@ mod imp {
                 OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
                 Mode::empty(),
             )
-            .map_err(|_| OracleError::CustodySymlinkRejected {
-                rel_path: rel_path.clone(),
-            })?;
+            .map_err(|e| map_open_err(e, rel_path.clone()))?;
             let st = fstat(&fd).map_err(|e| OracleError::IsolationCheckFailed {
                 reason: format!("fstat {rel_path}: {e}"),
             })?;
             match FileType::from_raw_mode(st.st_mode) {
                 FileType::Directory => {
-                    walk_dir_fd(&fd, &rel_path, out)?;
+                    walk_dir_fd(&fd, &rel_path, depth + 1, out, total_bytes)?;
                 }
                 FileType::RegularFile => {
+                    if out.len() >= MAX_CUSTODY_FILES {
+                        return Err(OracleError::IsolationCheckFailed {
+                            reason: format!("custody file count exceeds {MAX_CUSTODY_FILES}"),
+                        });
+                    }
                     let mut file = File::from(fd);
-                    let (size, sha384) = stream_sha384(&mut file)?;
+                    let (size, sha384) = stream_sha384(&mut file, total_bytes)?;
                     let mtime_ns = (st.st_mtime as i64)
                         .saturating_mul(1_000_000_000)
                         .saturating_add(st.st_mtime_nsec as i64);
@@ -153,7 +209,11 @@ mod imp {
     use std::fs::{self, File};
     use std::time::UNIX_EPOCH;
 
-    pub(super) fn walk_root(root: &Path, out: &mut Vec<CustodyEntry>) -> Result<(), OracleError> {
+    pub(super) fn walk_root(
+        root: &Path,
+        out: &mut Vec<CustodyEntry>,
+        total_bytes: &mut u64,
+    ) -> Result<(), OracleError> {
         let meta = fs::symlink_metadata(root).map_err(|_| OracleError::CustodySymlinkRejected {
             rel_path: ".".to_owned(),
         })?;
@@ -162,10 +222,21 @@ mod imp {
                 rel_path: ".".to_owned(),
             });
         }
-        walk_dir(root, "", out)
+        walk_dir(root, "", 0, out, total_bytes)
     }
 
-    fn walk_dir(dir: &Path, prefix: &str, out: &mut Vec<CustodyEntry>) -> Result<(), OracleError> {
+    fn walk_dir(
+        dir: &Path,
+        prefix: &str,
+        depth: usize,
+        out: &mut Vec<CustodyEntry>,
+        total_bytes: &mut u64,
+    ) -> Result<(), OracleError> {
+        if depth > MAX_CUSTODY_DEPTH {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!("custody directory depth exceeds {MAX_CUSTODY_DEPTH}"),
+            });
+        }
         let mut children = Vec::new();
         for res in fs::read_dir(dir).map_err(|e| OracleError::IsolationCheckFailed {
             reason: format!("read_dir failed: {e}"),
@@ -198,18 +269,23 @@ mod imp {
                 return Err(OracleError::CustodySymlinkRejected { rel_path });
             }
             if meta.file_type().is_dir() {
-                walk_dir(&path, &rel_path, out)?;
+                walk_dir(&path, &rel_path, depth + 1, out, total_bytes)?;
             } else if meta.file_type().is_file() {
+                if out.len() >= MAX_CUSTODY_FILES {
+                    return Err(OracleError::IsolationCheckFailed {
+                        reason: format!("custody file count exceeds {MAX_CUSTODY_FILES}"),
+                    });
+                }
                 let mut file =
                     File::open(&path).map_err(|e| OracleError::IsolationCheckFailed {
                         reason: format!("open {rel_path}: {e}"),
                     })?;
-                let (size, sha384) = stream_sha384(&mut file)?;
+                let (size, sha384) = stream_sha384(&mut file, total_bytes)?;
                 let mtime_ns = meta
                     .modified()
                     .ok()
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos() as i64)
+                    .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
                     .unwrap_or(0);
                 out.push(CustodyEntry {
                     rel_path,

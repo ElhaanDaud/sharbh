@@ -1,6 +1,7 @@
 use srx_oracle::{
-    AuthorView, EvalUtc, HoldoutProbe, LocalOracleBarrier, OracleBarrier, OracleError, OracleStore,
-    ProbeLiveness, ProbeRunOutcome, decode_author_view_json, walk_tree_custody,
+    AuthorView, EvalUtc, HoldoutProbe, LocalOracleBarrier, MAX_AUTHOR_VIEW_BYTES,
+    MAX_CUSTODY_DEPTH, OracleBarrier, OracleError, OracleStore, ProbeLiveness, ProbeRunOutcome,
+    decode_author_view_json, walk_tree_custody,
 };
 use srx_proto::{
     Bucket, ChangeId, ContentDigest, EvidenceTier, Oid, ProtoVersion, RepoHashAlgo, Sha256Digest,
@@ -265,4 +266,191 @@ fn srx_oracle_cli_self_test_exits_zero() {
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("srx-oracle self-test OK"));
+
+    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_srx-oracle"))
+        .args(["--self-test", "--extra"])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-oracle --self-test --extra: {e}"));
+    assert!(!bad.status.success());
+}
+
+#[test]
+fn strict_utc_json_bounds_failed_probe_bucket_and_db_safety() {
+    // Strict RFC 3339 UTC parsing and validation.
+    assert!(!EvalUtc("aaaaaaaaaaZ".to_owned()).is_valid_utc());
+    assert!(!EvalUtc("2026-02-30T00:00:00Z".to_owned()).is_valid_utc());
+    assert!(EvalUtc("2024-02-29T23:59:59.123Z".to_owned()).is_valid_utc());
+    assert_eq!(
+        EvalUtc("1970-01-01T00:00:00.5Z".to_owned()).parse_rfc3339_utc_ns(),
+        Some(500_000_000)
+    );
+
+    // Oversized JSON payload and control chars in task_id rejected.
+    let huge = vec![b' '; MAX_AUTHOR_VIEW_BYTES + 1];
+    assert_eq!(
+        decode_author_view_json(&huge),
+        Err(OracleError::BarrierSchemaViolation)
+    );
+    let bad_task = br#"{
+        "run_id": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        "task_id": "bad\ntask",
+        "candidate_bundle_sha256": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        "candidate_tree_sha384": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        "eval_utc": "2026-12-20T12:00:00Z",
+        "requested_suite_id": "s1"
+    }"#;
+    assert_eq!(
+        decode_author_view_json(bad_task),
+        Err(OracleError::BarrierSchemaViolation)
+    );
+
+    // Failed probe immediately transitions reserved row to crashed without refunding budget.
+    struct FailingProbe;
+    impl HoldoutProbe for FailingProbe {
+        fn run_liveness(&self) -> Result<ProbeLiveness, OracleError> {
+            Ok(ProbeLiveness {
+                detector_id: "failing".to_owned(),
+                detector_version: "1.0.0".to_owned(),
+                clean_control_ok: true,
+                planted_positive_ok: true,
+            })
+        }
+        fn run_probe(
+            &self,
+            _target_root: &Path,
+            _view: &AuthorView,
+        ) -> Result<ProbeRunOutcome, OracleError> {
+            Err(OracleError::IsolationCheckFailed {
+                reason: "boom".to_owned(),
+            })
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("srx-oracle-fail-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    std::fs::write(dir.join("lib.rs"), b"pub fn x() {}\n").unwrap_or_else(|e| panic!("write: {e}"));
+    let (tree_sha, _) = walk_tree_custody(&dir).unwrap_or_else(|e| panic!("custody: {e}"));
+
+    let store = Arc::new(OracleStore::open_in_memory(10).unwrap_or_else(|e| panic!("open: {e}")));
+    store
+        .register_budget("suite-fail", [1u8; 16], [2u8; 32], 1, 10)
+        .unwrap_or_else(|e| panic!("register: {e}"));
+    let barrier = LocalOracleBarrier::new(dir.clone(), Arc::clone(&store), FailingProbe);
+    assert!(matches!(
+        barrier.evaluate(make_author_view(tree_sha, "suite-fail")),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+    let (consumed, remaining) = store
+        .budget_status("suite-fail")
+        .unwrap_or_else(|e| panic!("budget: {e}"));
+    assert_eq!((consumed, remaining), (1, 0));
+    let pending = store
+        .pending_receipts(10)
+        .unwrap_or_else(|e| panic!("pending: {e}"));
+    assert_eq!(pending.len(), 1);
+    assert!(matches!(
+        &pending[0].envelope.status,
+        VerificationStatus::Error { code, .. } if code == "OracleProbeError"
+    ));
+
+    // NonDeterministic probe persists bucket and caps tier to Heuristic.
+    struct NdProbe;
+    impl HoldoutProbe for NdProbe {
+        fn run_liveness(&self) -> Result<ProbeLiveness, OracleError> {
+            Ok(ProbeLiveness {
+                detector_id: "nd".to_owned(),
+                detector_version: "1.0.0".to_owned(),
+                clean_control_ok: true,
+                planted_positive_ok: true,
+            })
+        }
+        fn run_probe(
+            &self,
+            _target_root: &Path,
+            view: &AuthorView,
+        ) -> Result<ProbeRunOutcome, OracleError> {
+            Ok(ProbeRunOutcome {
+                bucket: Bucket::NonDeterministic,
+                envelope: VerificationEnvelope {
+                    schema_version: ProtoVersion::CURRENT,
+                    envelope_id: *Uuid::now_v7().as_bytes(),
+                    change_id: ChangeId([0u8; 16]),
+                    tree_oid: Oid {
+                        algo: RepoHashAlgo::Sha256,
+                        bytes: [0u8; 32],
+                    },
+                    pre_tree_sha384: view.candidate_tree_sha384,
+                    post_tree_sha384: view.candidate_tree_sha384,
+                    bucket: Bucket::Deterministic,
+                    tier: EvidenceTier::FormalProof,
+                    status: VerificationStatus::Verified,
+                    verdict: Verdict::Pass,
+                    verifier_id: "srx-oracle".to_owned(),
+                    tool_version: "0.1.0".to_owned(),
+                    eval_utc: view.eval_utc.0.clone(),
+                    duration_ms: 1,
+                    evidence_digest: ContentDigest([0u8; 32]),
+                    read_only_verified: true,
+                    summary: "nd".to_owned(),
+                },
+            })
+        }
+    }
+
+    store
+        .register_budget("suite-nd", [1u8; 16], [2u8; 32], 1, 10)
+        .unwrap_or_else(|e| panic!("reg nd: {e}"));
+    let nd_barrier = LocalOracleBarrier::new(dir.clone(), Arc::clone(&store), NdProbe);
+    let nd_out = nd_barrier
+        .evaluate(make_author_view(tree_sha, "suite-nd"))
+        .unwrap_or_else(|e| panic!("nd eval: {e}"));
+    assert_eq!(nd_out.bucket, Bucket::NonDeterministic);
+    assert_eq!(nd_out.envelope.tier, EvidenceTier::Heuristic);
+    let all_pending = store
+        .pending_receipts(10)
+        .unwrap_or_else(|e| panic!("all pending: {e}"));
+    let nd_receipt = all_pending
+        .iter()
+        .find(|r| r.suite_id == "suite-nd")
+        .unwrap_or_else(|| panic!("expected nd receipt"));
+    assert_eq!(nd_receipt.bucket, Bucket::NonDeterministic);
+
+    // complete_probe rejects already-completed and missing receipt IDs.
+    assert!(
+        store
+            .complete_probe(nd_out.receipt_id, tree_sha, true, &nd_out.envelope, 20)
+            .is_err()
+    );
+    assert!(
+        store
+            .complete_probe([42u8; 16], tree_sha, true, &nd_out.envelope, 20)
+            .is_err()
+    );
+
+    // OracleStore::open rejects a symlink database path on Unix.
+    #[cfg(unix)]
+    {
+        let real_db = dir.join("real.db");
+        std::fs::write(&real_db, b"").unwrap_or_else(|e| panic!("touch db: {e}"));
+        let link_db = dir.join("link.db");
+        std::os::unix::fs::symlink(&real_db, &link_db)
+            .unwrap_or_else(|e| panic!("symlink db: {e}"));
+        assert!(matches!(
+            OracleStore::open(&link_db, 10),
+            Err(OracleError::CustodySymlinkRejected { .. })
+        ));
+    }
+
+    // walk_tree_custody rejects nesting exceeding MAX_CUSTODY_DEPTH.
+    let mut deep = dir.join("depth");
+    for i in 0..=(MAX_CUSTODY_DEPTH + 1) {
+        deep = deep.join(format!("d{i}"));
+    }
+    std::fs::create_dir_all(&deep).unwrap_or_else(|e| panic!("mkdir deep: {e}"));
+    assert!(matches!(
+        walk_tree_custody(&dir.join("depth")),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
