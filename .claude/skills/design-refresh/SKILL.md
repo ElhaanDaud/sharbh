@@ -21,10 +21,11 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
    cargo xtask design audit --tier tier1
    ```
 
-2. List shallowest dossiers to upgrade next:
+2. List shallowest dossiers or dossiers missing build-grade product depth:
 
    ```bash
    cargo xtask design queue --tier tier1 --limit 15
+   cargo xtask design queue --missing-product-depth --tier tier1 --limit 25
    cargo xtask design queue --below 70 --limit 25
    ```
 
@@ -55,19 +56,22 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
    cargo xtask design check --min-tier1-score 85
    ```
 
-## Full Reverse-Engineering Standard
+## Build-Grade Reverse-Engineering Standard (12 Sections)
 
 Every upgraded dossier in `design/<slug>/README.md` includes:
 
 1. Top metadata block with clickable `https://` source URL and `<!-- srx:research:start -->` ... `<!-- srx:research:end -->`.
 2. `## Surface Audit` covering all 8 surfaces (`CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, `TV`) plus hidden flags, env vars, and wrappers.
 3. `## Core Concepts and Technical Mechanisms` with real modules, protocols, data structures, CLI flags, and a GitHub-compatible Mermaid diagram.
-4. `## Empirical Metrics and Benchmarks` with measured values or explicit `Unmeasured` disclosures.
-5. `## Security Posture, CVEs, and User Pain Points` with sandbox boundary, advisory check, and issue citations.
-6. `## Architectural Trade-offs and Limitations` backed by primary sources.
-7. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
-8. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
-9. `## Cross-References` linking peer dossiers, `../landscape.md`, `../sharbh.md`, and `../INDEX.md`.
+4. `## Release Notes and Feature Evolution` with verified release versions, dates, breaking changes, and shipped capabilities.
+5. `## Application Settings, Keybindings, and Configuration Schema` with config file paths, precedence order, key settings, defaults, trust scope, and shortcuts.
+6. `## Developer Workflow Analysis` tracing end-to-end daily developer journeys, attention switches, and recovery paths.
+7. `## Empirical Metrics and Benchmarks` with measured values or explicit `Unmeasured` disclosures.
+8. `## Security Posture, CVEs, and User Pain Points` with sandbox boundary, advisory check, and issue citations.
+9. `## Architectural Trade-offs and Limitations` backed by primary sources.
+10. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
+11. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
+12. `## Cross-References` linking peer dossiers, `../landscape.md`, `../sharbh.md`, and `../INDEX.md`.
 
 ## Rules
 

@@ -29,6 +29,10 @@ pub struct AuditSummary {
     pub with_surface_table: usize,
     pub with_primary_sources: usize,
     pub with_mermaid: usize,
+    pub with_release_notes: usize,
+    pub with_settings_schema: usize,
+    pub with_workflow_analysis: usize,
+    pub build_grade: usize,
     pub tier1_count: usize,
     pub tier1_avg_score: u32,
     pub tier1_below_85: usize,
@@ -90,6 +94,10 @@ pub fn summarize_audits(audits: &[DossierAudit]) -> AuditSummary {
         with_surface_table: 0,
         with_primary_sources: 0,
         with_mermaid: 0,
+        with_release_notes: 0,
+        with_settings_schema: 0,
+        with_workflow_analysis: 0,
+        build_grade: 0,
         tier1_count: 0,
         tier1_avg_score: 0,
         tier1_below_85: 0,
@@ -121,6 +129,18 @@ pub fn summarize_audits(audits: &[DossierAudit]) -> AuditSummary {
         }
         if a.has_mermaid {
             s.with_mermaid += 1;
+        }
+        if a.has_release_notes {
+            s.with_release_notes += 1;
+        }
+        if a.has_settings_schema {
+            s.with_settings_schema += 1;
+        }
+        if a.has_workflow_analysis {
+            s.with_workflow_analysis += 1;
+        }
+        if a.is_build_grade() {
+            s.build_grade += 1;
         }
         if a.is_tier1 {
             s.tier1_count += 1;
@@ -433,6 +453,15 @@ pub fn audit_dossier_text(
     let score = breakdown.total();
     let grade = DepthGrade::from_score(score);
 
+    let has_release_notes = has_h2_containing(&lines, "release note")
+        || has_h2_containing(&lines, "changelog")
+        || has_h2_containing(&lines, "feature evolution");
+    let has_settings_schema = has_h2_containing(&lines, "setting")
+        || has_h2_containing(&lines, "configuration schema")
+        || has_h2_containing(&lines, "keybinding");
+    let has_workflow_analysis = has_h2_containing(&lines, "workflow analysis")
+        || has_h2_containing(&lines, "developer workflow");
+
     DossierAudit {
         slug: slug.to_owned(),
         path: rel_path.to_owned(),
@@ -447,6 +476,9 @@ pub fn audit_dossier_text(
         has_surface_table,
         has_primary_sources_section,
         has_mermaid,
+        has_release_notes,
+        has_settings_schema,
+        has_workflow_analysis,
         url_count: urls.len(),
         upstream_repo,
         breakdown,

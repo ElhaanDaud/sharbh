@@ -133,6 +133,24 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* Track verified release versions, dates, breaking changes, and major shipped capabilities.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* Document config file paths, precedence order, key settings, defaults, trust scope, and notable shortcuts.
+
+---
+
+## Developer Workflow Analysis
+
+* Trace end-to-end developer journeys (onboarding, micro-edit loop, plan/review, multi-worktree execution, recovery).
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * `Unmeasured`: record verified RSS, cold start, frame time, throughput, or binary size with source URLs.

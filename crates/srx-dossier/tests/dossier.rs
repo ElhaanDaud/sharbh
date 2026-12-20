@@ -405,3 +405,123 @@ fn extracts_dotted_github_url_repos_and_rejects_docs_subdomain() {
         None
     );
 }
+
+#[test]
+fn detects_build_grade_product_depth_sections_and_summary_counts() {
+    use srx_dossier::audit::summarize_audits;
+    use srx_dossier::queue::build_queue_filtered;
+
+    let empty_subs = BTreeMap::new();
+    let base_missing = r#"# BaseTool
+
+* **Category:** Section 3. Editors
+* **Source / Distribution:** [example/base](https://github.com/example/base)
+* **Access & License:** MIT
+* **Language / Stack:** Rust
+* **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `example/base` | SPDX `MIT` | release `v1.0.0` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+## Surface Audit
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | CLI. |
+| **TUI** | Full | TUI. |
+| **Desktop GUI** | Native | GUI. |
+| **IDE** | Full | IDE. |
+| **Web** | None | None. |
+| **Mobile** | None | None. |
+| **Tablet** | None | None. |
+| **TV** | None | None. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+* `BASE_LOG=1`.
+
+## Core Concepts and Technical Mechanisms
+* Module `a`, `b`, `c`, `d`, `e`, `f`.
+* Item `g`, `h`, `i`, `j`.
+* Item `k`, `l`, `m`, `n`.
+* Item `o`, `p`, `q`, `r`.
+* Item `s`, `t`.
+* Item six.
+* Item seven.
+* Item eight.
+* Item nine.
+* Item ten.
+
+```mermaid
+flowchart LR
+    A["Input"] --> B["Core"]
+```
+
+## Empirical Metrics and Benchmarks
+* Idle RSS: `20 MiB`.
+* Cold start: `50 ms`.
+
+## Security Posture, CVEs, and User Pain Points
+* Sandbox boundary: OS isolated.
+* CVEs: None disclosed.
+* Pain points: issue #1.
+
+## Architectural Trade-offs and Limitations
+* Trade-off: none.
+
+## How Sharbh Surpasses or Uses This
+### What Makes BaseTool Effective Today
+* Good UX.
+### How Sharbh Outperforms or Uses It
+* Replaces in `srx-editor` under `ADR-0001` and `FF-001`. Core Sharbh license stays `MIT`.
+### Structural Weaknesses Sharbh Refuses to Inherit
+* Missing local oracle.
+
+## Primary Sources
+* [Repo](https://github.com/example/base)
+* [Docs](https://example.dev/docs)
+* [Notes](https://github.com/example/base/releases)
+"#;
+    let mut padded = base_missing.to_owned();
+    for i in 0..35 {
+        padded.push_str(&format!("\n* Note `{i}`."));
+    }
+    let a_miss = audit_dossier_text("base", "design/base/README.md", &padded, &empty_subs);
+    assert!(!a_miss.has_release_notes);
+    assert!(!a_miss.has_settings_schema);
+    assert!(!a_miss.has_workflow_analysis);
+    assert!(!a_miss.is_build_grade());
+
+    let mut full = padded.clone();
+    full.push_str(
+        r#"
+## Release Notes and Feature Evolution
+* `v1.0.0` (2026-12-01): Initial release.
+
+## Application Settings, Keybindings, and Configuration Schema
+* `config.toml` sets `sandbox = "strict"`.
+
+## Developer Workflow Analysis
+* Cold start -> edit -> review -> land.
+"#,
+    );
+    let a_full = audit_dossier_text("full", "design/full/README.md", &full, &empty_subs);
+    assert!(a_full.has_release_notes);
+    assert!(a_full.has_settings_schema);
+    assert!(a_full.has_workflow_analysis);
+    assert!(
+        a_full.is_build_grade(),
+        "score={} issues={:?}",
+        a_full.score,
+        a_full.issues
+    );
+
+    let all = vec![a_miss, a_full];
+    let summary = summarize_audits(&all);
+    assert_eq!(summary.with_release_notes, 1);
+    assert_eq!(summary.with_settings_schema, 1);
+    assert_eq!(summary.with_workflow_analysis, 1);
+    assert_eq!(summary.build_grade, 1);
+
+    let missing_q = build_queue_filtered(&all, TierFilter::All, None, true, 10);
+    assert_eq!(missing_q.len(), 1);
+    assert_eq!(missing_q[0].slug, "base");
+}

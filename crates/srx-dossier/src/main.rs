@@ -1,6 +1,6 @@
 use srx_dossier::audit::{audit_repo, check_dossiers, summarize_audits};
 use srx_dossier::discover::discover_repo;
-use srx_dossier::queue::{TierFilter, build_queue, queue_to_json};
+use srx_dossier::queue::{TierFilter, build_queue_filtered, queue_to_json};
 use srx_dossier::refresh::{RefreshOptions, refresh_repo};
 use srx_dossier::scaffold::{ScaffoldOptions, scaffold_dossier};
 use std::env;
@@ -13,7 +13,7 @@ fn print_help() {
     println!("Usage:");
     println!("  srx-dossier audit [--repo <path>] [--tier <tier>] [--json]");
     println!(
-        "  srx-dossier queue [--repo <path>] [--tier <tier>] [--below <score>] [--limit <n>] [--json]"
+        "  srx-dossier queue [--repo <path>] [--tier <tier>] [--below <score>] [--missing-product-depth] [--limit <n>] [--json]"
     );
     println!(
         "  srx-dossier refresh [--repo <path>] [--tier <tier>] [--slug <slug>] [--limit <n>] [--offline] [--write] [--dry-run]"
@@ -93,7 +93,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
     let s = summarize_audits(&filtered);
     if as_json {
         println!(
-            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
+            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"with_release_notes\": {},\n  \"with_settings_schema\": {},\n  \"with_workflow_analysis\": {},\n  \"build_grade\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
             s.total,
             s.avg_score,
             s.deep,
@@ -106,6 +106,10 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.with_surface_table,
             s.with_primary_sources,
             s.with_mermaid,
+            s.with_release_notes,
+            s.with_settings_schema,
+            s.with_workflow_analysis,
+            s.build_grade,
             s.tier1_count,
             s.tier1_avg_score,
             s.tier1_below_85
@@ -130,6 +134,17 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.with_mermaid,
             s.total
         );
+        println!(
+            "Product Depth: release_notes={}/{} settings_schema={}/{} workflow_analysis={}/{} build_grade={}/{}",
+            s.with_release_notes,
+            s.total,
+            s.with_settings_schema,
+            s.total,
+            s.with_workflow_analysis,
+            s.total,
+            s.build_grade,
+            s.total
+        );
         if s.tier1_count > 0 {
             println!(
                 "Tier-1: count={} avg_score={}/100 below_85={}",
@@ -144,6 +159,7 @@ fn cmd_queue(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
     let mut tier = TierFilter::All;
     let mut below: Option<u32> = None;
+    let mut missing_product_depth = false;
     let mut limit = 25usize;
     let mut as_json = false;
     let mut i = 0;
@@ -158,6 +174,7 @@ fn cmd_queue(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --below: {raw}"))?,
                 );
             }
+            "--missing-product-depth" => missing_product_depth = true,
             "--limit" => {
                 let raw = next_val(args, &mut i, "--limit")?;
                 limit = raw
@@ -170,7 +187,7 @@ fn cmd_queue(args: &[String]) -> Result<(), String> {
         i += 1;
     }
     let audits = audit_repo(&repo)?;
-    let items = build_queue(&audits, tier, below, limit);
+    let items = build_queue_filtered(&audits, tier, below, missing_product_depth, limit);
     if as_json {
         print!("{}", queue_to_json(&items));
     } else {

@@ -146,12 +146,24 @@ pub struct DossierAudit {
     pub has_surface_table: bool,
     pub has_primary_sources_section: bool,
     pub has_mermaid: bool,
+    pub has_release_notes: bool,
+    pub has_settings_schema: bool,
+    pub has_workflow_analysis: bool,
     pub url_count: usize,
     pub upstream_repo: Option<String>,
     pub breakdown: DepthBreakdown,
     pub score: u32,
     pub grade: DepthGrade,
     pub issues: Vec<String>,
+}
+
+impl DossierAudit {
+    pub fn is_build_grade(&self) -> bool {
+        self.score >= 85
+            && self.has_release_notes
+            && self.has_settings_schema
+            && self.has_workflow_analysis
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

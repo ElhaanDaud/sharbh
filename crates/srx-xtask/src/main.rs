@@ -11,6 +11,7 @@ fn print_usage() {
     println!("  research <args...>     Delegate to srx-research");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
     println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
+    println!("  scout [cmd] [args...]  Discover ADEs and audit build-grade product depth");
     println!("  package [flags...]     Package targets in pure Rust");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
@@ -44,6 +45,7 @@ fn run() -> Result<(), String> {
         "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
         "design" => run_design(&repo_root, rest),
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
+        "scout" => run_scout(&repo_root, rest),
         "package" => package::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),
         "validate" => validate::run(&repo_root),
@@ -138,6 +140,124 @@ fn run_design(repo_root: &std::path::Path, args: &[String]) -> Result<(), String
         }
         other => Err(format!(
             "Unknown design subcommand '{other}'. Use sync|audit|queue|refresh|discover|scaffold|check."
+        )),
+    }
+}
+
+fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("status");
+    let tail = if args.is_empty() { &[] } else { &args[1..] };
+    match cmd {
+        "status" => {
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["audit".to_owned()],
+            )?;
+            println!("---");
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &[
+                    "queue".to_owned(),
+                    "--missing-product-depth".to_owned(),
+                    "--tier".to_owned(),
+                    "tier1".to_owned(),
+                    "--limit".to_owned(),
+                    "15".to_owned(),
+                ],
+            )?;
+            println!("---");
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["stats".to_owned()],
+            )
+        }
+        "queue" => {
+            let mut pass = vec!["queue".to_owned(), "--missing-product-depth".to_owned()];
+            pass.extend(tail.iter().cloned());
+            dispatch::run_tool(repo_root, "srx-dossier", "crates/srx-dossier", &pass)
+        }
+        "discover" | "scaffold" => {
+            let mut pass = vec![cmd.to_owned()];
+            pass.extend(tail.iter().cloned());
+            dispatch::run_tool(repo_root, "srx-dossier", "crates/srx-dossier", &pass)
+        }
+        "sync" => {
+            let mut refresh_args = vec!["refresh".to_owned(), "--write".to_owned()];
+            refresh_args.extend(tail.iter().cloned());
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &refresh_args,
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-docgen",
+                "crates/srx-docgen",
+                &["sync".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["scan".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["render".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["sync".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-docgen",
+                "crates/srx-docgen",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["check".to_owned()],
+            )?;
+            println!("---");
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["audit".to_owned()],
+            )
+        }
+        "-h" | "--help" | "help" => {
+            println!("Usage: cargo xtask scout [status|queue|discover|scaffold|sync] [options]");
+            Ok(())
+        }
+        other => Err(format!(
+            "Unknown scout subcommand '{other}'. Use status|queue|discover|scaffold|sync."
         )),
     }
 }
