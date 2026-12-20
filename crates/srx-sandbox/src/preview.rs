@@ -2,8 +2,12 @@
 
 use crate::{PreviewProxy, PreviewRoute, SandboxError};
 use std::collections::BTreeMap;
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
 
 /// Name of the host-locked preview isolation cookie.
 pub const PREVIEW_COOKIE_NAME: &str = "__Host-srx_preview";
@@ -11,6 +15,7 @@ pub const PREVIEW_COOKIE_NAME: &str = "__Host-srx_preview";
 /// Thread-safe in-memory route table enforcing flat `.localhost` hosts and lease TTLs.
 pub struct LoopbackPreviewProxy {
     routes: Mutex<BTreeMap<String, RegisteredRoute>>,
+    secret_key: Zeroizing<[u8; 32]>,
 }
 
 struct RegisteredRoute {
@@ -24,11 +29,30 @@ impl Default for LoopbackPreviewProxy {
     }
 }
 
+fn generate_preview_secret() -> Zeroizing<[u8; 32]> {
+    let mut hasher = blake3::Hasher::new();
+    for i in 0..8u64 {
+        let mut s = RandomState::new().build_hasher();
+        s.write_u64(i);
+        hasher.update(&s.finish().to_le_bytes());
+    }
+    hasher.update(&std::process::id().to_le_bytes());
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    hasher.update(&nanos.to_le_bytes());
+    let mut key = Zeroizing::new([0u8; 32]);
+    key.copy_from_slice(hasher.finalize().as_bytes());
+    key
+}
+
 impl LoopbackPreviewProxy {
-    /// Creates an empty loopback preview proxy route table.
+    /// Creates an empty loopback preview proxy route table with a per-instance secret key.
     pub fn new() -> Self {
         Self {
             routes: Mutex::new(BTreeMap::new()),
+            secret_key: generate_preview_secret(),
         }
     }
 
@@ -143,7 +167,8 @@ impl PreviewProxy for LoopbackPreviewProxy {
                 rule: "preview_host_not_flat_localhost".to_owned(),
             });
         }
-        let token_hash = blake3::hash(
+        let token_hash = blake3::keyed_hash(
+            &self.secret_key,
             format!(
                 "{}:{}:{}:{}",
                 route.branch_slug, route.worktree_id, route.leased_port, route.expires_ns
@@ -155,6 +180,19 @@ impl PreviewProxy for LoopbackPreviewProxy {
             .routes
             .lock()
             .map_err(|_| SandboxError::HelperSpawnFailed("preview route lock poisoned".into()))?;
+        for (slug, existing) in guard.iter() {
+            if slug != &route.branch_slug
+                && (existing
+                    .route
+                    .loopback_host
+                    .eq_ignore_ascii_case(&route.loopback_host)
+                    || existing.route.leased_port == route.leased_port)
+            {
+                return Err(SandboxError::PolicyDenied(
+                    "preview host or port already leased to another branch".to_owned(),
+                ));
+            }
+        }
         guard.insert(
             route.branch_slug.clone(),
             RegisteredRoute {

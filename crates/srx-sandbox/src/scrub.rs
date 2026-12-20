@@ -36,13 +36,12 @@ impl StreamingSecretScrubber {
             total_matches = total_matches.saturating_add(match_count);
         }
 
-        if let Ok(text) = std::str::from_utf8(&combined) {
-            for decoded in decode_variants(text) {
-                if let ScrubStatus::SecretFound { match_count } =
-                    self.matcher.scan(decoded.as_bytes())
-                {
-                    total_matches = total_matches.saturating_add(match_count);
-                }
+        let text = String::from_utf8_lossy(&combined);
+        for decoded in decode_variants(&text) {
+            if let ScrubStatus::SecretFound { match_count } =
+                self.matcher.scan(decoded.as_bytes())
+            {
+                total_matches = total_matches.saturating_add(match_count);
             }
         }
 
@@ -146,7 +145,8 @@ fn try_decode_hex_runs(input: &str) -> Option<String> {
 
 fn try_decode_base64_tokens(input: &str) -> Vec<String> {
     let mut results = Vec::new();
-    for token in input.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=')))
+    for token in
+        input.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_' | '=')))
     {
         if token.len() >= 16
             && let Some(decoded) = decode_base64(token)
@@ -168,8 +168,8 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
             b'A'..=b'Z' => byte - b'A',
             b'a'..=b'z' => byte - b'a' + 26,
             b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
             _ => return None,
         };
         buf = (buf << 6) | u32::from(val);

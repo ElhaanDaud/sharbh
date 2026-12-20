@@ -58,6 +58,27 @@ impl LocalSandboxProvider {
         }
     }
 
+    /// Waits for a spawned child process and returns its exit code.
+    pub fn wait_child(&self, handle: &SandboxHandle) -> Result<i32, SandboxError> {
+        let mut child = {
+            let mut guard = self
+                .handles
+                .lock()
+                .map_err(|_| SandboxError::HelperSpawnFailed("handle map lock poisoned".into()))?;
+            guard.remove(&handle.instance_id)
+        };
+        if let Some(ref mut proc_handle) = child {
+            proc_handle
+                .wait()
+                .map_err(|e| SandboxError::HelperSpawnFailed(e.to_string()))
+        } else {
+            Err(SandboxError::HelperSpawnFailed(format!(
+                "unknown sandbox handle: {}",
+                handle.instance_id
+            )))
+        }
+    }
+
     /// Runs non-destructive host diagnostics for `srx doctor`.
     pub fn doctor_report(&self) -> DoctorReport {
         let caps = self.probe_capabilities();
@@ -185,20 +206,32 @@ impl SandboxProvider for LocalSandboxProvider {
             ro_mounts.push(plan_dir);
         }
 
+        let allow_loopback_port = spec
+            .proxy_listen_addr
+            .as_deref()
+            .and_then(|s| s.parse::<std::net::SocketAddr>().ok())
+            .filter(|addr| addr.ip().is_loopback())
+            .map(|addr| addr.port());
+
         let plan = JailPlan {
             worktree_root: spec.worktree_root.clone(),
             read_only_mounts: ro_mounts,
             command: spec.command.clone(),
             clean_env: spec.clean_env.clone(),
             deny_network: spec.egress_tier == EgressTier::AirgapLocal,
-            allow_loopback_port: None,
+            allow_loopback_port,
             use_seatbelt_if_available: spec.requested_tier != SandboxTier::Tier3WorktreeOnly,
         };
 
         let child = spawn_confined_process(&plan)
             .map_err(|e| SandboxError::HelperSpawnFailed(e.to_string()))?;
         let instance_id = format!("sbx-{}", child.pid);
-        let residual_risk_note = if spec.requested_tier == SandboxTier::Tier3WorktreeOnly
+        let actual_tier = if spec.requested_tier == SandboxTier::Tier3WorktreeOnly {
+            SandboxTier::Tier3WorktreeOnly
+        } else {
+            caps.tier
+        };
+        let residual_risk_note = if actual_tier == SandboxTier::Tier3WorktreeOnly
             || caps.egress_enforcement != EgressEnforcement::Strict
         {
             Some(format!(
@@ -217,7 +250,7 @@ impl SandboxProvider for LocalSandboxProvider {
 
         Ok(SandboxHandle {
             instance_id,
-            tier_used: spec.requested_tier,
+            tier_used: actual_tier,
             residual_risk_note,
         })
     }

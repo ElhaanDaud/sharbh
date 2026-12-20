@@ -62,10 +62,19 @@ fn main() -> ExitCode {
         proxy_listen_addr: None,
     };
     match provider.spawn(&spec) {
-        Ok(handle) => {
-            println!("{{\"instance_id\":\"{}\"}}", handle.instance_id);
-            ExitCode::SUCCESS
-        }
+        Ok(handle) => match provider.wait_child(&handle) {
+            Ok(code) => {
+                if let Ok(byte) = u8::try_from(code) {
+                    ExitCode::from(byte)
+                } else {
+                    ExitCode::FAILURE
+                }
+            }
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                ExitCode::FAILURE
+            }
+        },
         Err(err) => {
             eprintln!("ERROR: {err}");
             ExitCode::FAILURE

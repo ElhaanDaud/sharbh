@@ -49,9 +49,17 @@ fn run_kdf_helper() -> ExitCode {
         eprintln!("ERROR: failed to read 32-byte salt from stdin pipe: {err}");
         return ExitCode::FAILURE;
     }
+    const MAX_PASSPHRASE_BYTES: usize = 4096;
     let mut pass_buf = Zeroizing::new(Vec::new());
-    if let Err(err) = std::io::stdin().read_to_end(&mut pass_buf) {
+    if let Err(err) = std::io::stdin()
+        .take((MAX_PASSPHRASE_BYTES + 1) as u64)
+        .read_to_end(&mut pass_buf)
+    {
         eprintln!("ERROR: failed to read passphrase from stdin pipe: {err}");
+        return ExitCode::FAILURE;
+    }
+    if pass_buf.len() > MAX_PASSPHRASE_BYTES {
+        eprintln!("ERROR: passphrase exceeds {MAX_PASSPHRASE_BYTES} byte limit.");
         return ExitCode::FAILURE;
     }
     let key = match derive_sync(

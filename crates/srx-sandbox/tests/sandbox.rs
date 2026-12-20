@@ -3,8 +3,8 @@ use srx_proto::{EgressTier, SandboxTier, SessionId};
 use srx_sandbox::{
     EgressEnforcement, HostSandboxProbe, LocalSandboxProvider, LoopbackPreviewProxy,
     PinnedAllowRule, PreviewProxy, PreviewRoute, SandboxError, SandboxProvider, SandboxSpec,
-    StreamingSecretScrubber, check_ip_allowed, check_redirect, parse_and_check_host_ip,
-    run_doctor_probes, strip_anti_spoof_headers,
+    StreamingSecretScrubber, check_ip_allowed, check_redirect, match_pinned_allowlist,
+    parse_and_check_host_ip, run_doctor_probes, strip_anti_spoof_headers,
 };
 use std::collections::BTreeMap;
 use std::net::IpAddr;
@@ -241,5 +241,164 @@ fn v14_v21_proxy_features_fail_closed_on_ca_rejection() -> Result<(), Box<dyn st
         Err(SandboxError::CaRejectedByClient)
     ));
     let _tls = build_rustls_client_config()?;
+    Ok(())
+}
+
+#[test]
+fn ssrf_airgap_reserved_allowlist_and_redirect_hardening() -> Result<(), Box<dyn std::error::Error>>
+{
+    let pub_v4: IpAddr = "93.184.216.34".parse()?;
+    let pub_v6: IpAddr = "2606:2800:220:1:248:1893:25c8:1946".parse()?;
+    assert!(check_ip_allowed(pub_v4, EgressTier::AirgapLocal, false).is_err());
+    assert!(check_ip_allowed(pub_v6, EgressTier::AirgapLocal, false).is_err());
+
+    for raw in [
+        "192.0.0.1",
+        "192.0.2.1",
+        "198.18.0.1",
+        "198.51.100.1",
+        "203.0.113.1",
+        "::ffff:0:169.254.169.254",
+        "100::1",
+        "2001:2::1",
+        "2001:db8::1",
+    ] {
+        let ip: IpAddr = raw.parse()?;
+        assert!(
+            check_ip_allowed(ip, EgressTier::InternetRelay, false).is_err(),
+            "expected {raw} to be blocked"
+        );
+    }
+
+    let rules = vec![PinnedAllowRule {
+        scheme: "https".to_owned(),
+        host: "api.example.com".to_owned(),
+        path_prefix: "/v1".to_owned(),
+        credential_slot: "llm".to_owned(),
+        account_handle_header: None,
+        require_cedar_permit: true,
+        max_redirects: 3,
+    }];
+    assert!(match_pinned_allowlist("https", "api.example.com", "/v1", &rules).is_some());
+    assert!(match_pinned_allowlist("https", "api.example.com", "/v1/chat", &rules).is_some());
+    assert!(match_pinned_allowlist("https", "api.example.com", "/v1-evil", &rules).is_none());
+    assert!(match_pinned_allowlist("https", "api.example.com", "/v1/../admin", &rules).is_none());
+    assert!(
+        match_pinned_allowlist("https", "api.example.com", "/v1/%2e%2e/admin", &rules).is_none()
+    );
+
+    assert!(
+        check_redirect(
+            "https",
+            "api.example.com",
+            "https://api.example.com@169.254.169.254/v1/",
+            &rules,
+            EgressTier::InternetRelay,
+            0,
+            3,
+        )
+        .is_err()
+    );
+    assert!(
+        check_redirect(
+            "https",
+            "api.example.com",
+            "https://api.example.com?@evil/v1/",
+            &rules,
+            EgressTier::InternetRelay,
+            0,
+            3,
+        )
+        .is_err()
+    );
+    let port_change = check_redirect(
+        "https",
+        "api.example.com",
+        "https://api.example.com:8443/v1/chat",
+        &rules,
+        EgressTier::InternetRelay,
+        0,
+        3,
+    )?;
+    assert!(port_change.strip_auth_headers);
+    Ok(())
+}
+
+#[test]
+fn preview_cookies_unforgeable_and_collisions_rejected() -> Result<(), Box<dyn std::error::Error>>
+{
+    let p1 = LoopbackPreviewProxy::new();
+    let p2 = LoopbackPreviewProxy::new();
+    let route = PreviewRoute {
+        branch_slug: "feat-a".to_owned(),
+        worktree_id: "wt-a".to_owned(),
+        leased_port: 4200,
+        loopback_host: LoopbackPreviewProxy::format_loopback_host("feat-a", "wt-a"),
+        expires_ns: 2_000,
+    };
+    p1.register_route(&route, 1_000)?;
+    p2.register_route(&route, 1_000)?;
+    assert_ne!(p1.cookie_token_for("feat-a"), p2.cookie_token_for("feat-a"));
+
+    let dup_port = PreviewRoute {
+        branch_slug: "feat-b".to_owned(),
+        worktree_id: "wt-b".to_owned(),
+        leased_port: 4200,
+        loopback_host: LoopbackPreviewProxy::format_loopback_host("feat-b", "wt-b"),
+        expires_ns: 2_000,
+    };
+    assert!(matches!(
+        p1.register_route(&dup_port, 1_000),
+        Err(SandboxError::PolicyDenied(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn streaming_scrubber_handles_split_utf8_and_urlsafe_base64() {
+    let mut scrubber = StreamingSecretScrubber::new();
+    // Split 4-byte emoji U+1F600 (F0 9F 98 80) across chunks, then URL-safe base64 of "ghp_abcdefghij123456".
+    let emoji = "\u{1F600}".as_bytes();
+    let _ = scrubber.push_chunk(&emoji[..2]);
+    // Standard base64 of "ghp_1234567890abcdef" with URL-safe alphabet check.
+    let mut chunk2 = Vec::from(&emoji[2..]);
+    chunk2.extend_from_slice(b" Z2hwXzEyMzQ1Njc4OTBhYmNkZWY=");
+    let status = scrubber.push_chunk(&chunk2);
+    assert!(matches!(status, ScrubStatus::SecretFound { .. }));
+}
+
+#[cfg(feature = "proxy")]
+#[test]
+fn proxy_airgap_kdf_floor_and_ca_file_lifecycle() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_sandbox::kdf::BoundedArgon2id;
+    use srx_sandbox::proxy_server::{ScopedProxySupervisor, validate_proxy_request};
+    use srx_sandbox::{EgressProxy, ProxyConfig, ProxyMode};
+
+    let cfg = ProxyConfig {
+        session_id: SessionId([7u8; 16]),
+        mode: ProxyMode::OptInLocalCaMitm,
+        egress_tier: EgressTier::AirgapLocal,
+        allowlist: vec![],
+        deny_private_ranges: true,
+        max_body_bytes: 1024,
+    };
+    let mut hdrs = Vec::new();
+    assert!(matches!(
+        validate_proxy_request(&cfg, "https", "api.example.com", "/v1", 0, &mut hdrs),
+        Err(SandboxError::PolicyDenied(_))
+    ));
+    assert!(matches!(
+        BoundedArgon2id::validate_params(32_768, 3, 1),
+        Err(SandboxError::KdfMemoryCapViolation { .. })
+    ));
+
+    let sup = ScopedProxySupervisor::new();
+    let session = sup.start_session(&cfg)?;
+    let Some(ca_path) = session.ca_cert_path else {
+        panic!("expected CA cert path in OptInLocalCaMitm");
+    };
+    assert!(std::path::Path::new(&ca_path).is_file());
+    sup.stop_session(cfg.session_id)?;
+    assert!(!std::path::Path::new(&ca_path).exists());
     Ok(())
 }

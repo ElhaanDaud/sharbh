@@ -31,6 +31,14 @@ impl Default for BoundedArgon2id {
     }
 }
 
+struct WaitGuard<'a>(&'a AtomicUsize);
+
+impl Drop for WaitGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 impl BoundedArgon2id {
     /// Creates a new limiter with `MAX_CONCURRENT_KDF` active slots.
     pub fn new() -> Self {
@@ -72,13 +80,13 @@ impl BoundedArgon2id {
         Self::validate_params(memory_kib, iterations, parallelism)?;
 
         let queued = self.waiting.fetch_add(1, Ordering::AcqRel);
+        let wait_guard = WaitGuard(&self.waiting);
         if queued >= MAX_KDF_QUEUE {
-            self.waiting.fetch_sub(1, Ordering::AcqRel);
             return Err(SandboxError::KdfQueueFull);
         }
 
         let permit_res = self.permits.clone().acquire_owned().await;
-        self.waiting.fetch_sub(1, Ordering::AcqRel);
+        drop(wait_guard);
         let _permit = permit_res
             .map_err(|_| SandboxError::HelperSpawnFailed("KDF semaphore closed".into()))?;
 

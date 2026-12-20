@@ -19,6 +19,9 @@ pub fn check_ip_allowed(
     egress_tier: EgressTier,
     allow_lan_rfc1918: bool,
 ) -> Result<(), SandboxError> {
+    if egress_tier == EgressTier::AirgapLocal {
+        return block_ip(ip, "airgap_local_denied");
+    }
     match ip {
         IpAddr::V4(v4) => check_ipv4_allowed(v4, egress_tier, allow_lan_rfc1918),
         IpAddr::V6(v6) => check_ipv6_allowed(v6, egress_tier, allow_lan_rfc1918),
@@ -50,6 +53,21 @@ fn check_ipv4_allowed(
     if o[0] == 100 && (64..=127).contains(&o[1]) {
         return block_ip(ip, "ipv4_cgnat_100_64_10");
     }
+    if o[0] == 192 && o[1] == 0 && o[2] == 0 {
+        return block_ip(ip, "ipv4_ietf_protocol_192_0_0_24");
+    }
+    if o[0] == 192 && o[1] == 0 && o[2] == 2 {
+        return block_ip(ip, "ipv4_testnet_192_0_2_24");
+    }
+    if o[0] == 198 && (18..=19).contains(&o[1]) {
+        return block_ip(ip, "ipv4_benchmark_198_18_15");
+    }
+    if o[0] == 198 && o[1] == 51 && o[2] == 100 {
+        return block_ip(ip, "ipv4_testnet_198_51_100_24");
+    }
+    if o[0] == 203 && o[1] == 0 && o[2] == 113 {
+        return block_ip(ip, "ipv4_testnet_203_0_113_24");
+    }
     if ip.is_multicast() {
         return block_ip(ip, "ipv4_multicast");
     }
@@ -80,6 +98,18 @@ fn check_ipv6_allowed(
     if ip.is_loopback() {
         return block_ip(ip, "ipv6_loopback");
     }
+    // Deprecated IPv4-compatible ::/96
+    if s[0..6] == [0; 6] {
+        return block_ip(ip, "ipv6_ipv4_compatible");
+    }
+    // IPv4-translated ::ffff:0:0:0/96
+    if s[0..4] == [0; 4] && s[4] == 0xffff && s[5] == 0 {
+        return block_ip(ip, "ipv6_ipv4_translated");
+    }
+    // Discard-only prefix 100::/64
+    if s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0 {
+        return block_ip(ip, "ipv6_discard_100_64");
+    }
     if (s[0] & 0xffc0) == 0xfe80 {
         return block_ip(ip, "ipv6_link_local");
     }
@@ -92,6 +122,14 @@ fn check_ipv6_allowed(
     // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
     if s[0] == 0x0064 && s[1] == 0xff9b {
         return block_ip(ip, "ipv6_nat64");
+    }
+    // Benchmarking 2001:2::/48
+    if s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0 {
+        return block_ip(ip, "ipv6_benchmark_2001_2_48");
+    }
+    // Documentation 2001:db8::/32
+    if s[0] == 0x2001 && s[1] == 0x0db8 {
+        return block_ip(ip, "ipv6_documentation_2001_db8_32");
     }
     // 6to4 (2002::/16)
     if s[0] == 0x2002 {
@@ -124,6 +162,29 @@ pub fn parse_and_check_host_ip(
     Ok(None)
 }
 
+fn has_unsafe_path(path: &str) -> bool {
+    if !path.starts_with('/') || path.contains(['\0', '\\']) || path.chars().any(char::is_control) {
+        return true;
+    }
+    let clean = path.split(['?', '#']).next().unwrap_or(path);
+    let lower = clean.to_ascii_lowercase();
+    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") {
+        return true;
+    }
+    clean.split('/').any(|seg| seg == "..")
+}
+
+fn matches_prefix_boundary(clean_path: &str, prefix: &str) -> bool {
+    if prefix == "/" {
+        return clean_path.starts_with('/');
+    }
+    if prefix.ends_with('/') {
+        return clean_path.starts_with(prefix);
+    }
+    clean_path == prefix
+        || (clean_path.starts_with(prefix) && clean_path.as_bytes().get(prefix.len()) == Some(&b'/'))
+}
+
 /// Finds the first pinned allowlist rule that matches `(scheme, host, path)`.
 pub fn match_pinned_allowlist<'a>(
     scheme: &str,
@@ -131,12 +192,19 @@ pub fn match_pinned_allowlist<'a>(
     path: &str,
     rules: &'a [PinnedAllowRule],
 ) -> Option<&'a PinnedAllowRule> {
+    if host.contains('@') || host.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    if has_unsafe_path(path) {
+        return None;
+    }
+    let clean_path = path.split(['?', '#']).next().unwrap_or(path);
     let s = scheme.to_ascii_lowercase();
     let h = host.to_ascii_lowercase();
     rules.iter().find(|r| {
         r.scheme.eq_ignore_ascii_case(&s)
             && r.host.eq_ignore_ascii_case(&h)
-            && path.starts_with(&r.path_prefix)
+            && matches_prefix_boundary(clean_path, &r.path_prefix)
     })
 }
 
@@ -159,7 +227,17 @@ pub fn check_redirect(
     redirects_used: u8,
     max_redirects: u8,
 ) -> Result<RedirectDecision, SandboxError> {
-    if redirects_used >= max_redirects {
+    if egress_tier == EgressTier::AirgapLocal {
+        return Err(SandboxError::RedirectBlocked {
+            location: location.to_owned(),
+        });
+    }
+    if redirects_used >= max_redirects
+        || location.contains('\\')
+        || location
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(SandboxError::RedirectBlocked {
             location: location.to_owned(),
         });
@@ -169,10 +247,23 @@ pub fn check_redirect(
             location: location.to_owned(),
         });
     };
-    let (authority, path_part) = match rest.split_once('/') {
-        Some((a, p)) => (a, format!("/{p}")),
+    let split_idx = rest.find(['/', '?', '#']);
+    let (authority, path_part) = match split_idx {
+        Some(idx) => {
+            let (a, tail) = rest.split_at(idx);
+            if tail.starts_with('/') {
+                (a, tail.to_owned())
+            } else {
+                (a, format!("/{tail}"))
+            }
+        }
         None => (rest, "/".to_owned()),
     };
+    if authority.is_empty() || authority.contains('@') {
+        return Err(SandboxError::RedirectBlocked {
+            location: location.to_owned(),
+        });
+    }
     let host = strip_port(authority);
     if host.is_empty() {
         return Err(SandboxError::RedirectBlocked {
@@ -190,7 +281,7 @@ pub fn check_redirect(
         });
     }
     let same_origin =
-        orig_scheme.eq_ignore_ascii_case(scheme) && orig_host.eq_ignore_ascii_case(host);
+        orig_scheme.eq_ignore_ascii_case(scheme) && orig_host.eq_ignore_ascii_case(authority);
     Ok(RedirectDecision {
         next_scheme: scheme.to_ascii_lowercase(),
         next_host: host.to_ascii_lowercase(),
@@ -214,7 +305,7 @@ fn strip_port(authority: &str) -> &str {
 /// Removes spoofable internal proxy headers before forwarding a request.
 pub fn strip_anti_spoof_headers(headers: &mut Vec<(String, String)>) {
     headers.retain(|(name, _)| {
-        let lower = name.to_ascii_lowercase();
+        let lower = name.trim().to_ascii_lowercase();
         !lower.starts_with("x-srx-")
             && lower != "srx.policy_applied"
             && lower != "srx.telemetry_role"

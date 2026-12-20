@@ -7,10 +7,14 @@ use crate::{
 };
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256};
 use srx_policy::ScrubStatus;
-use srx_proto::SessionId;
+use srx_proto::{EgressTier, SessionId};
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CA_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Ephemeral ECDSA P-256 local CA generated solely for explicit `OptInLocalCaMitm` sessions.
 pub struct EphemeralSessionCa {
@@ -53,6 +57,11 @@ pub fn validate_proxy_request(
     body_len: u64,
     headers: &mut Vec<(String, String)>,
 ) -> Result<(), SandboxError> {
+    if cfg.egress_tier == EgressTier::AirgapLocal {
+        return Err(SandboxError::PolicyDenied(
+            "egress blocked in AirgapLocal".to_owned(),
+        ));
+    }
     let max_body = if cfg.max_body_bytes == 0 {
         DEFAULT_MAX_BODY_BYTES
     } else {
@@ -152,11 +161,23 @@ impl EgressProxy for ScopedProxySupervisor {
             ProxyMode::ScopedReverseProxy => None,
             ProxyMode::OptInLocalCaMitm => {
                 let ca = EphemeralSessionCa::generate("srx-session-ca")?;
+                let seq = CA_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
                 let path = std::env::temp_dir().join(format!(
-                    "srx-ca-{}.pem",
+                    "srx-ca-{}-{seq}-{}.pem",
+                    std::process::id(),
                     blake3::hash(&cfg.session_id.0).to_hex()
                 ));
-                std::fs::write(&path, &ca.cert_pem).map_err(|e| {
+                let mut opts = std::fs::OpenOptions::new();
+                opts.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    opts.mode(0o600);
+                }
+                let mut file = opts.open(&path).map_err(|e| {
+                    SandboxError::HelperSpawnFailed(format!("CA create failed: {e}"))
+                })?;
+                file.write_all(ca.cert_pem.as_bytes()).map_err(|e| {
                     SandboxError::HelperSpawnFailed(format!("CA write failed: {e}"))
                 })?;
                 Some(path.to_string_lossy().into_owned())

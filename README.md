@@ -252,10 +252,10 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
 ## Why the Name Sharbh?
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-limbed winged lion-centaur Sharabheshwara with golden crown, Trishula, Abhaya mudra, crescent moon, and cobra before a golden halo" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-armed, eight-legged winged Sharabheshwara with golden crown, Trishula, Abhaya mudra, crescent moon, and cobra before a golden halo" width="100%" />
 </p>
 
-In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-legged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
+In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-armed, eight-legged winged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
 
 ---
 
@@ -280,7 +280,7 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-le
 * [research/README.md](./research/README.md) — 124 verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and 12 domain briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
-* [scripts/README.md](./scripts/README.md) — 1 automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
+* [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager (2 manifests/tools, dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->
 
 </details>
