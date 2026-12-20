@@ -297,7 +297,7 @@ fn scan_features(root: &Path) -> io::Result<(usize, usize)> {
             continue;
         }
         total += 1;
-        if name != "matrix.md" && name != "wishlist.md" {
+        if name != "matrix.md" && name != "wishlist.md" && name != "unified.md" && name != "freeze.md" {
             subsystem += 1;
         }
     }

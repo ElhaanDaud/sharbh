@@ -28,7 +28,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
         "readme_research_drawer" => format!(
             "* [design/INDEX.md](./design/INDEX.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
              * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`{sup} Supersede`, `{fnd} Foundation`, `{intp} Interop`, `{dis} Disqualified`), crate audit, and threat model.\n\
-             * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, and `wishlist.md`).\n\
+             * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).\n\
              * [research/README.md](./research/README.md) — {papers} verified arXiv papers (`papers.json`, `references.bib`, and {briefs} topic briefs).\n\
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
              * [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
@@ -123,7 +123,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             part = r.partition_label(),
         ),
         "features_index_summary" => format!(
-            "* **Version:** `{v}` | **Feature Docs:** {fdoc} (`{fsub}` subsystem specs, `matrix.md`, `wishlist.md`) | **Planned Crates:** `{total_r}` (`{part}`)",
+            "* **Version:** `{v}` | **Feature Docs:** {fdoc} (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, `wishlist.md`) | **Planned Crates:** `{total_r}` (`{part}`)",
             fdoc = facts.feature_doc_count,
             fsub = facts.subsystem_spec_count,
             total_r = r.total,
