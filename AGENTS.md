@@ -69,3 +69,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * Use repo-local email `sarvex.jatasra@gmail.com` for Sharbh commits, disclosures, and community docs.
 * Keep `user.name`, `gpg.format=ssh`, `commit.gpgsign=true`, and `pull.rebase=true` from `~/.gitconfig`. Do not pass `--no-gpg-sign`.
 * Push verified commits periodically to `origin/main` after checks pass. Do not force-push `main`.
+* Create a dedicated Git worktree under `~/Knowledge/worktrees/sharbh-<slug>` for each agent session or parallel task. Do not use `/tmp` or share the primary `main` working tree across concurrent sessions.
+* Verify `git config user.email` equals `sarvex.jatasra@gmail.com` inside every Sharbh worktree before each commit.
+* Run `.githooks/pre-commit` and workspace checks inside the dedicated worktree. Do not pass `--no-verify` or `--no-gpg-sign`.
+* Rebase verified atomic commits onto `origin/main` per `pull.rebase=true`, push periodically without force-push, and remove the worktree once pushed.
