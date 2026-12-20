@@ -64,6 +64,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.19.0` (`pushed 2026-12-20`, `30,024` stars, `MIT`):** Migrates the MCP server to SDK v2 (`2026-07-28` spec) with progress notifications and cancellation hooks, and fixes `--compress` `tree-sitter` signature skeleton leaks across languages.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / File / Protocol | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Skeleton compression** | `--compress` | Strips bodies via `tree-sitter` | Incremental `srx-index` AST cache |
+| **Output style** | `--style <xml\|markdown\|json\|plain>` | Formats single-file repo pack | `CAS` span slices (preserves KV cache) |
+| **Remote packing** | `--remote <owner/repo>` | Clones and packs remote GitHub repos | Trust-gated local checkout |
+| **Path filters** | `--include`, `--ignore`, `.repomixignore` | Honors `.gitignore` plus globs | `.srx/` scoped index filters |
+| **Security toggle** | `--no-security-check` (`Secretlint` default on) | Disables secret regex scan | Mandatory host credential isolation |
+| **Preset config** | `repomix.config.json` | Stores style, ignores, and checks | Typed `.srx/config.toml` |
+| **MCP server** | SDK v2 `stdio` (`2026-07-28`) | Progress and cancellation hooks | Native pure-Rust `srx-mcp` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Configure ignores:** Developer writes `repomix.config.json` and `.repomixignore` to exclude binaries and build artifacts.
+2. **Pack repo snapshot:** Developer runs `repomix --compress --style xml` or `--remote owner/repo` to emit a structured bundle.
+3. **Inspect tokens & secrets:** CLI reports per-file token totals and runs `Secretlint` flags by default.
+4. **Serve via MCP or index:** Clients connect to the SDK v2 `stdio` MCP server, while iterative loops prefer live `srx-index` to preserve KV caches.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v1.19.0` holds `30,024` GitHub stars with daily-active commits pushed `2026-12-20`.

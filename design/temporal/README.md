@@ -52,6 +52,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.33.0` (`pushed 2026-12-20`, `25,171` stars, `MIT`):** Expands 2026 AI durable execution with large payload storage hooks, streaming workflow responses, execution history branching, serverless workers, and shared pure-Rust `temporalio/sdk-core`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / API / Component | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Local dev server** | `temporal server start-dev` | Single-process SQLite persistence | Solo SQLite WAL `srx-kernel.db` |
+| **Cluster persistence** | Postgres or Cassandra backend | Multi-node durable event storage | Opt-in `srx-cluster` (`FF-CLU-001`) |
+| **Execution split** | `Workflow` vs. `Activity` | Deterministic replay vs. LLM/tool side effects | Typed Task DAG IR nodes |
+| **History compaction** | `Continue-As-New` | Bounds event-history replay cost | `HolisticCheckpoint` snapshots |
+| **Payload encryption** | `DataConverter` Payload Codec | Encrypts inputs/outputs before DB storage | Host-side redaction + `srx-audit.db` |
+| **Shared Rust engine** | `temporalio/sdk-core` | Drives Python, TS, .NET, Ruby, Rust SDKs | Optional external `Interop` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Test locally:** Developer launches `temporal server start-dev` backed by SQLite to validate retries and signals.
+2. **Separate side effects:** Author keeps workflow control flow deterministic and wraps LLM/tool calls inside checkpointed `Activities`.
+3. **Wire human signals:** Long-horizon runs pause on signals or webhooks for approvals and resume cleanly after worker restarts.
+4. **Harden production:** Operators enable custom `DataConverter` encryption and `Continue-As-New` compaction before scaling cluster fleets.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `25,171` GitHub stars (`temporalio/temporal`, release `v1.33.0`, pushed `2026-12-20`).

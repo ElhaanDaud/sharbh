@@ -68,6 +68,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.0.1` (`pushed 2026-12-16`, `27,010` stars, `Apache-2.0`, Linux Foundation / AAIF):** Standardizes `/.well-known/agent-card.json` discovery, `Task` lifecycles (`working`, `input-required`, `completed`, `failed`), typed `Artifact` outputs, extension URIs, and `JSON-RPC 2.0`, `HTTP+JSON`, and `gRPC` bindings.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Spec / Endpoint / Header | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Agent Card discovery** | `/.well-known/agent-card.json` | Signed manifest of skills, auth, and bindings | Verified peer manifest |
+| **Wire bindings** | `JSON-RPC 2.0`, `HTTP+JSON`, `gRPC` | Equivalent task and message semantics | Same-host uses `UDS` instead |
+| **Streaming & push** | `SSE` stream, push webhooks | Long-running async progress updates | Opt-in `srx-relay` / gateway |
+| **Auth scheme** | `OAuth 2.0`, bearer headers, signed cards | Standard web auth primitives | `AgentPolicyGate` + `Cedar` |
+| **Extension URIs** | Card extension declarations | Vendor-scoped metadata extensions | Strictly typed `serde` checks |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Discover peer:** Caller fetches and verifies the remote signed `/.well-known/agent-card.json` manifest.
+2. **Dispatch task:** Caller submits a typed `Task` over `JSON-RPC 2.0`, `HTTP+JSON`, or `gRPC` through the egress proxy.
+3. **Stream updates:** Caller reads `SSE` progress events and handles `input-required` interrupts cleanly.
+4. **Taint artifacts:** Returned `Artifact` payloads enter `VerificationEnvelope` tagged with low `TrustRank` taint.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `27,010` GitHub stars, release `v1.0.1`, pushed `2026-12-16`, license `Apache-2.0`.
