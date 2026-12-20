@@ -25,6 +25,7 @@
 | [gui.md](./gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
 | [renderer.md](./renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
 | [portal.md](./portal.md) | Proposed `/egm-draft` Three-Surface Web Platform Design (`sarvex.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-Rust website with persona tracks/games + `v0.3.0` isolated `app.sharbh.dev`; ready for `/egm-review`) |
+| [brand.md](./brand.md) | Proposed `/egm-draft` Dedicated Design System in `./brand/` (`brand/tokens.toml`, OKLCH ramps, 7 polarity themes + orthogonal `cvd_safe`, lazy desktop `Go`/`Monoid` sidecar fonts, Sealed Safety Capsules, and zero-dep `srx-docgen` gates; ready for `/egm-review`) |
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
 | [adr/README.md](../adr/README.md) | Eight Frozen Architecture Decision Records (ADR-0001 through ADR-0008, Accepted) |
