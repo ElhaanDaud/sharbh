@@ -1,50 +1,113 @@
 # Augment CLI (`@augmentcode/auggie`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Source / Distribution:** [Augment Code](https://www.augmentcode.com)
-* **Access & License:** **Proprietary** commercial SaaS/token-based license (`SEE LICENSE IN LICENSE.md` on npm)
-* **Language / Stack:** **TypeScript / Node.js** (`@augmentcode/auggie` CLI and `@augmentcode/auggie-sdk`)
+* **Source / Distribution:** [Augment Code](https://www.augmentcode.com) | [Auggie Docs](https://docs.augmentcode.com/cli/overview) | [augmentcode/auggie](https://github.com/augmentcode/auggie)
+* **Access & License:** **Proprietary** commercial SaaS and token-based license (`SEE LICENSE IN LICENSE.md` on npm)
+* **Language / Stack:** **TypeScript / Node.js** (`@augmentcode/auggie` CLI and `@augmentcode/auggie-sdk`), native **ACP**, and proprietary Context Engine MCP export
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Augment CLI**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `augmentcode.com` (`@augmentcode/auggie` CLI + SDK + Context Engine MCP + ACP) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-* **Context Engine over MCP:** Indexes code, dependencies, commit history, and multi-repo relationship graphs locally (`auggie`) or remotely (GitHub App), exposing retrieval directly over **MCP** (`auggie --mcp` or remote HTTPS).
-* **Native ACP & parallel subagents:** Provides native **ACP** session support in both CLI and SDK, plus parallel Markdown-defined subagents (`explore`, `plan`, custom `.augment/agents/`).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `@augmentcode/auggie` runs interactive shell sessions, headless CI/CD pipelines, `--mcp`, and native ACP mode. |
+| **TUI** | Full | Interactive terminal interface with Ask Mode, prompt queuing, and custom slash commands. |
+| **Desktop GUI** | Indirect | Accessed through VS Code, JetBrains, Zed, and Neovim ACP/extension integrations. |
+| **IDE** | Full | First-party VS Code and JetBrains extensions plus ACP compatibility (`Zed`, `Neovim`). |
+| **Web** | Partial | Cloud dashboard manages indexing, team billing, and GitHub App repository sync. |
+| **Mobile** | None | Not applicable. |
+| **Tablet** | None | Not applicable. |
+| **TV** | None | Not applicable. |
 
-### Surfaces and Unofficial / Power-User Variations
-* **`auggie` CLI and SDK:** Runs interactive terminal sessions, headless automation, native ACP mode, and MCP server exports.
-* **Native IDE extensions:** Ships first-party VS Code and JetBrains extensions alongside the `auggie` CLI.
-* **Context Engine:** Runs a proprietary engine that indexes 500k files with sub-100ms retrieval latency.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Context Engine over MCP (`auggie --mcp`):** Exports Augment's proprietary relationship-graph retrieval engine (code, dependencies, commit history, multi-repo links) directly to external MCP agents.
+* **Native ACP session support:** Both `@augmentcode/auggie` CLI and `@augmentcode/auggie-sdk` speak ACP natively for decoupled IDE attachment.
+* **Parallel Markdown subagents:** Loads built-in `explore`/`plan` plus custom `.augment/agents/` definitions alongside folder-trust gating and prompt queuing.
+* **Scale claim:** Public product materials cite indexing up to `500k` files with sub-`100 ms` retrieval latency.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Proprietary backend & metered retrieval pricing:** Closed-source indexing engine incurs ongoing token and retrieval charges outside offline local-first control.
-* **No verified built-in OS sandbox:** Public docs recommend external sandboxing for untrusted command execution; Node.js/TS runtime adds overhead.
+* **Decoupled Context Engine:** Separates multi-repo semantic/dependency indexing cleanly behind an MCP server so developers pair Augment retrieval with alternate coding harnesses.
+* **Dual interactive/scriptable Unix ergonomics:** Runs identically as an interactive terminal assistant or headless CI/GitHub Actions utility.
+* **ACP-native protocol alignment:** Integrates smoothly into Zed, Neovim, VS Code, and JetBrains without bespoke IDE adapters.
+
+```mermaid
+flowchart LR
+    Editor["ACP Client / Sharbh (Interop)"] --> Gate["srx-sandbox + AgentPolicyGate"]
+    Gate --> Cli["auggie CLI / SDK (Node.js, Proprietary)"]
+    Cli --> Ctx["Context Engine MCP (auggie --mcp)"]
+    Ctx --> Idx["Cloud / Local Multi-Repo Index"]
+    Cli --> Sub["Parallel Subagents (.augment/agents/)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Indexing scale claim:** Public marketing cites `500k`-file indexing at `<100 ms` retrieval latency (`Unmeasured` independently inside Sharbh CI).
+* **Node.js runtime overhead:** Requires Node.js/npm runtime outside pure Rust (`Unmeasured` idle RSS delta vs. `srx-index` `<30 MB` target).
+* **Offline parity:** Full Context Engine features rely on Augment SaaS auth and metered retrieval pricing.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **No built-in OS sandbox:** Official docs recommend running `auggie` inside external sandboxes for untrusted command execution.
+* **Proprietary metered retrieval:** Closed-source indexing engine incurs ongoing token/retrieval spend and transmits code metadata to Augment cloud backends when synced remotely.
+* **Node.js/npm supply-chain risk:** Global npm install (`@augmentcode/auggie`) pulls large JavaScript dependency trees outside Sharbh's curated `Cargo.lock`.
+* **Untrusted `.augment/agents/` risk:** Repository-local subagent definitions require folder-trust gating to prevent unintended prompt steering.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed proprietary core:** Cannot audit, embed, or redistribute inside `MIT` Sharbh packages.
+* **External runtime dependency:** Requires Node.js and active vendor accounts for core retrieval.
+* **No local-first airgap index:** Cannot deliver zero-cost offline `Airgap-Local` semantic graph search.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Decouples its relationship-graph **Context Engine** cleanly behind **MCP** (`auggie --mcp`), letting external agents query multi-repo context while keeping native **ACP** session compatibility.
+
+* Clean decoupling of a multi-repo relationship-graph Context Engine behind MCP (`auggie --mcp`) paired with native ACP support.
+* Polished CLI ergonomics (`Ask Mode`, prompt queuing, custom slash commands) bridging terminal and CI pipelines.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Connects solely via native **ACP** or attaches Augment's Context Engine as an optional **MCP** tool server behind `AgentPolicyGate` and pinned egress allowlists.
-* **Local-first open code index in `srx-index`:** Replaces metered proprietary indexing with pure-Rust **Tree-sitter + SCIP + PageRank + SQLite FTS5 + vector RRF (`k=60`)** (`<30 MB` idle RSS, `Local-Full` offline) and verified `srx-sandbox` confinement.
+
+* **Optional out-of-process `Interop` only:** Attaches solely via native ACP or as an optional MCP tool server behind `AgentPolicyGate` and pinned egress allowlists (`ADR-0001`, `ADR-0004`, `ADR-0006`, `FF-AGT-003`).
+* **Local-first open `srx-index`:** Replaces metered proprietary indexing with pure-Rust `tree-sitter` + `SCIP` + PageRank + `SQLite FTS5` + vector RRF (`k=60`) under `<30 MB` idle RSS (`ADR-0002`, `ADR-0005`).
+* **Verified OS confinement:** Confines every spawned agent subprocess inside `srx-sandbox` (`Landlock`/`seccomp`/Seatbelt/microVM) by default (`ADR-0003`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary, metered cloud context indexing required for basic code navigation.
-* Unconfined CLI execution expecting users to bolt on external sandboxes.
+
+* Never gate core code navigation behind proprietary, metered cloud indexing.
+* Never ship an unconfined CLI that pushes sandboxing responsibility onto end users.
+* Never require Node.js/npm to run local semantic symbol retrieval.
+
+---
+
+## Primary Sources
+
+* [Augment Code Official Site](https://www.augmentcode.com)
+* [Auggie CLI Documentation](https://docs.augmentcode.com/cli/overview)
+* [augmentcode/auggie Repository](https://github.com/augmentcode/auggie)
 
 ---
 
 ## Cross-References
 
+* [Local Hybrid BM25 + Vector + RRF Dossier](../local-hybrid-bm25-vector-rrf/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

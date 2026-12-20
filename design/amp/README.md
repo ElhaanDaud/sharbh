@@ -1,51 +1,113 @@
 # Amp (Amp Frontier Corporation)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Source / Distribution:** [Amp Code](https://ampcode.com)
-* **Access & License:** **Proprietary** commercial license (free Hobby/BYOK tier; paid subscription tiers for hosted resources/team Spaces; spun out of Sourcegraph)
-* **Language / Stack:** Rust binary with **embedded Bun JavaScript runtime** (`@ampcode/cli`)
+* **Source / Distribution:** [Amp Code](https://ampcode.com) | [Amp Docs](https://ampcode.com/manual)
+* **Access & License:** **Proprietary** commercial license (spun out of Sourcegraph; free Hobby/BYOK tier plus paid subscription tiers for hosted resources and team Spaces)
+* **Language / Stack:** Rust binary wrapping an **embedded Bun JavaScript runtime** (`@ampcode/cli`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Amp**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `ampcode.com` (`@ampcode/cli`, Oracle/Librarian subagents + Orbs) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-* **Specialized read-only subagents (`Oracle` / `Librarian`):** Offloads frontier reasoning/debugging/review (`Oracle`) and external docs/repo research (`Librarian`) into isolated read-only subagents so main-thread context stays compact.
-* **Threads, Orbs & MCP:** Synchronizes persistent threads across devices, executes isolated workloads on local/remote VM runners (**Orbs**), and speaks native **MCP** (including Sourcegraph code-search MCP). First-party ACP flag/package remains unverified beyond ecosystem bridge references.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `@ampcode/cli` serves as the primary local interface for interactive sessions and scripting. |
+| **TUI** | Full | Terminal UI renders tool calls, read-only subagent delegations, and thread navigation. |
+| **Desktop GUI** | None | CLI-first posture avoids heavy standalone Electron IDE forks. |
+| **IDE** | Partial | Thin VS Code and Neovim bridges connect editors directly to `@ampcode/cli`. |
+| **Web** | Full | Persistent cross-device web thread viewer and team Spaces collaboration portal. |
+| **Mobile** | Indirect | Browser-based thread monitoring via web UI. |
+| **Tablet** | Indirect | Same web thread access. |
+| **TV** | None | Not applicable. |
 
-### Surfaces and Unofficial / Power-User Variations
-* **CLI (`@ampcode/cli`):** Serves as the primary local interface for Amp sessions and automation.
-* **Editor plugins:** Provides VS Code and Neovim plugins that bridge the editor to the CLI.
-* **Web threads UI:** Hosts persistent, cross-device thread views in a web browser.
-* **CLI-first shift:** Amp moves away from heavy sidebar extensions for IDEs and prefers thin, CLI-first editor bridges.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Read-only specialist subagents (`Oracle` / `Librarian`):** Delegates deep debugging/review reasoning to `Oracle` and external docs/repo search to `Librarian` without bloating main-thread context windows.
+* **Orbs execution runners:** Executes isolated workloads on Amp-managed local or remote VM runners (**Orbs**).
+* **Native MCP integration:** Connects directly to external MCP tools, including Sourcegraph code-search MCP endpoints.
+* **CLI-first pivot:** Replaced thick IDE sidebar extensions with thin CLI bridges for VS Code and Neovim.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed source & cloud-coupled infrastructure:** Proprietary commercial terms block crate reuse; thread synchronization and Orb runners assume Amp-hosted cloud services.
-* **Embedded Bun JS runtime inside Rust binary:** Retains JS runtime overhead and opaque edit/compaction/caching internals.
+* **Context-preserving delegation:** Keeps the primary editing loop compact by spawning isolated read-only subagents (`Oracle`, `Librarian`) that return distilled conclusions.
+* **Cross-device thread sync:** Mirrors active session transcripts into Amp web Spaces for team review and continuation across devices.
+* **Hybrid Rust + Bun packaging:** Ships a single executable wrapper combining native Rust shell plumbing with an embedded Bun JS agent loop.
+
+```mermaid
+flowchart LR
+    Editor["VS Code / Neovim Bridge / CLI"] --> Cli["@ampcode/cli (Rust + Embedded Bun, Proprietary)"]
+    Cli --> Ora["Oracle Subagent (Read-Only Deep Reasoning)"]
+    Cli --> Lib["Librarian Subagent (Read-Only Docs / Search)"]
+    Cli --> Mcp["MCP Servers (Sourcegraph Search)"]
+    Cli --> Orb["Orbs Runner (Local / Remote VM)"]
+    Cli --> Web["Amp Web Threads / Spaces"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Embedded Bun RSS overhead:** Bundling Bun inside a Rust wrapper keeps startup quick but carries higher idle memory than pure-Rust `srx-agent` (`<40 MB` target; `Unmeasured` head-to-head).
+* **Context-window savings:** Offloading research to read-only `Librarian`/`Oracle` subagents cuts main-thread token bloat (`Unmeasured` exact ratio inside Sharbh CI).
+* **First-party ACP status:** Exact native first-party ACP flag support remains unverified beyond community bridge references.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Closed commercial runtime:** Proprietary terms block source auditing, crate reuse, or redistribution inside `MIT` Sharbh.
+* **Cloud-coupled thread sync:** Web thread syncing and team Spaces transmit conversation transcripts and code snippets through Amp-hosted servers.
+* **Opaque compaction/cache internals:** Closed edit format, prompt caching, and compaction algorithms cannot be tuned or verified offline.
+* **Runtime JS dependency layer:** Embedding Bun enlarges the binary attack surface relative to pure-Rust `srx-agent`.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Proprietary lock-in:** Cannot fork or self-host Amp's thread sync or Orb runner infrastructure offline.
+* **No local Task DAG or Refinery:** Lacks open sequential merge-queue integration and blind holdout verification (`srx-oracle`).
+* **Single-vendor UX stack:** Team Spaces tie collaboration history to Amp accounts rather than Git-portable `ChangeId` provenance.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Clean role separation via read-only **Oracle** (deep debugging/review) and **Librarian** (research) subagents prevents noisy lookups from polluting the coding agent's context window.
+
+* Sharp role separation via read-only `Oracle` and `Librarian` subagents keeps main editing contexts focused.
+* Thin CLI-first editor bridges avoid bloated IDE extension forks.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via external CLI/ACP adapter behind `srx-sandbox` and `AgentPolicyGate` — never bundled into Sharbh's core.
-* **Pure-Rust read-only subagents & `srx-oracle`:** Mirrors read-only research/review separation natively inside `srx-agent` (zero embedded Bun JS), pairing it with `srx-index` SCIP/FTS5 retrieval, `Kibitzer`-style sidecar warnings, and a cryptographically isolated **`srx-oracle`** holdout verifier.
+
+* **Optional BYO `Interop` only:** Connects externally behind `srx-sandbox`, `AgentPolicyGate`, and pinned egress allowlists — zero proprietary binaries bundled (`ADR-0001`, `ADR-0004`, `ADR-0006`, `FF-AGT-003`).
+* **Pure-Rust specialist subagents (`srx-agent`):** Implements read-only `Oracle` / `Librarian`-style subagent delegation natively in `MIT` Rust with zero embedded Bun runtime (`ADR-0002`, `ADR-0005`).
+* **Local-first thread sync (`srx-collab`):** Shares session threads P2P via `iroh` + MLS encryption with zero vendor cloud custody (`ADR-0003`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary cloud-coupled thread and VM-runner infrastructure.
-* Embedding a Bun JavaScript runtime inside a Rust CLI binary.
+
+* Never embed a Bun/JavaScript runtime inside Sharbh's pure-Rust core agent binary.
+* Never require proprietary hosted thread sync for cross-device continuity.
+* Never ship opaque edit, caching, or compaction engines that users cannot audit.
+
+---
+
+## Primary Sources
+
+* [Amp Code Official Site](https://ampcode.com)
+* [Amp Manual / Documentation](https://ampcode.com/manual)
+* [Sourcegraph Official Site](https://sourcegraph.com)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1, 19)
+* [ADE Landscape Matrix](../landscape.md) (Section 4)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

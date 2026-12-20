@@ -1,58 +1,118 @@
-# Devin
+# Devin (Cognition)
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Source / Distribution:** [Devin (Cognition)](https://devin.ai)
-* **Access & License:** **Proprietary** SaaS (Free, Pro $20/mo, Max $200/mo, Teams $80/mo base + per-seat, Enterprise ACU billing; integrates Windsurf acquisition as Devin Desktop); companion repo `CognitionAI/blockdiff` published **without an explicit license** (effectively all-rights-reserved)
-* **Language / Stack:** Custom proprietary microVM hypervisor (`otterlink`) and `blockdiff` block-level disk snapshot diff engine *(agent runtime/model internals unverified)*
+* **Source / Distribution:** [Devin (Cognition)](https://devin.ai) | [Devin Pricing](https://devin.ai/pricing) | [DeepWiki](https://deepwiki.com)
+* **Access & License:** **Proprietary** commercial SaaS (Free `$0`, Pro `$20`/mo, Max `$200`/mo, Teams `$80`/mo min + `$40`/seat, Enterprise ACU billing; Windsurf acquisition folded into Devin Desktop); companion repo `CognitionAI/blockdiff` carries no explicit OSI license
+* **Language / Stack:** Proprietary microVM hypervisor (`otterlink`), `blockdiff` block-level disk snapshot diff engine, Devin Desktop (`Windsurf` + Rust `Devin Local` over ACP), and Devin CLI (`agent` internals unverified)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Devin**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `devin.ai` (Devin Cloud + Devin Desktop + DeepWiki + ACU billing) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Devin executes autonomous software-engineering tasks inside dedicated cloud microVMs rather than local developer shells.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Devin CLI supports `/plan`, `/model`, and bidirectional `/handoff` between local machines and cloud microVMs. |
+| **TUI** | Partial | Interactive CLI session prompts and progress streams. |
+| **Desktop GUI** | Full | Devin Desktop integrates the rebranded Windsurf editor with Rust `Devin Local` on open ACP. |
+| **IDE** | Full | Full Windsurf-derived IDE with Codemaps and DeepWiki context navigation. |
+| **Web** | Full | Primary Devin Cloud workspace running parallel microVM sessions, DeepWiki, and ACU dashboards. |
+| **Mobile** | Indirect | Managed via web/Slack/GitHub PR notifications rather than a local worktree app. |
+| **Tablet** | Indirect | Responsive web access only. |
+| **TV** | None | Not applicable. |
 
-* **Dedicated MicroVM per Session:** Each session runs inside its own kernel, filesystem, and network boundary via Cognition's proprietary `otterlink` hypervisor.
-* **`blockdiff` Snapshot Diffs & Pause/Resume:** Captures block-level disk and memory snapshot deltas for fast pause/resume and reproducible environment review.
-* **Manager-Worker Multi-Agent Topology:** Coordinates parallel worker instances (SWE-2.1 / Devin Bots) executing concurrently across separate Git worktrees.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Devin Desktop:** Combines the rebranded Windsurf editor with **Devin Local**, a Rust runtime on open ACP.
-* **Devin CLI:** Provides `/plan`, `/model`, and `/handoff`. The `/handoff` command moves sessions in both directions between local machines and the cloud.
-* **DeepWiki, Codemaps, and Cloud/Web:** DeepWiki builds an automated codebase wiki with ACU cost breakdowns. Codemaps show codebase structure. Devin Cloud/Web hosts remote microVM sessions.
+* **Bidirectional `/handoff`:** Moves live coding sessions back and forth between local machines (`Devin Local` ACP) and remote cloud microVMs seamlessly.
+* **DeepWiki shortcut (`deepwiki.com`):** Replacing `github.com` with `deepwiki.com` opens an auto-indexed repository architecture wiki, component map, and MCP server (`DeepWiki` also reports ACU cost breakdowns inside Devin).
+* **SWE-2 / Fusion cost optimization:** Newer Devin model/routing tiers cut per-task ACU burn compared to early Devin releases.
+* **Unlicensed `blockdiff` companion:** `CognitionAI/blockdiff` publishes block-level diff tooling without an explicit OSI license (effectively all-rights-reserved).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed cloud SaaS & ACU lock-in:** Execution, storage, and compute metering reside exclusively on Cognition servers under usage-based ACU/tier billing.
-* **Zero local-first parity:** Developers cannot run `otterlink` or Devin's microVM orchestrator offline or inside local `Airgap-Local` repositories.
-* **Unlicensed companion repo:** `CognitionAI/blockdiff` lacks a permissive OSI license, blocking code reuse inside an `MIT OR Apache-2.0` workspace.
+* **Dedicated microVM per session (`otterlink`):** Gives every autonomous agent task its own kernel, filesystem, and network boundary to eliminate cross-task contamination.
+* **Block-level snapshot diffs (`blockdiff`):** Captures disk and memory snapshot deltas for fast pause/resume and reproducible environment inspection.
+* **Manager-worker multi-agent topology:** Coordinates parallel SWE-2.1 / Devin Bots across separate Git worktrees under centralized task orchestration.
+* **Automated repo wikis (`DeepWiki` + `Codemaps`):** Generates architectural maps and structural overviews exposed over MCP for faster onboarding and retrieval.
+
+```mermaid
+flowchart LR
+    User["Devin Desktop / CLI (/handoff) / Web"] --> Ctrl["Cognition Cloud Control Plane (ACU)"]
+    Ctrl --> Mgr["Manager Agent (SWE-2.1 / Bots)"]
+    Mgr --> Vm1["otterlink microVM A (blockdiff)"]
+    Mgr --> Vm2["otterlink microVM B (blockdiff)"]
+    Ctrl --> Wiki["DeepWiki + Codemaps (MCP)"]
+    Vm1 --> Pr["Worktree Diffs + PRs"]
+    Vm2 --> Pr
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Pricing structure (`devin.ai/pricing`):** Free (`$0`), Pro (`$20`/mo), Max (`$200`/mo), Teams (`$80`/mo minimum, `$40`/full seat), and Enterprise ACU usage contracts.
+* **ACU efficiency variance:** Task costs fluctuate sharply with codebase size, test runtime, and retries (`Unmeasured` independently inside Sharbh CI).
+* **Offline capability:** Cloud `otterlink` microVMs and DeepWiki indexing require Cognition cloud connectivity (`0%` airgapped parity).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Closed cloud SaaS & ACU lock-in:** Execution, snapshots, and compute metering reside exclusively on Cognition servers under proprietary terms.
+* **Unlicensed companion repo hazard:** `CognitionAI/blockdiff` lacks a permissive OSI license and cannot supply copied code to Sharbh's `MIT` workspace.
+* **Remote source-code custody:** Private repositories, secrets, and CI workflows execute inside vendor-operated microVMs.
+* **Unpredictable ACU burn:** Long stuck loops consume paid quotas unless bounded by hard external cost caps.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Zero local-first `otterlink` parity:** Developers cannot self-host Devin's hypervisor or microVM orchestrator offline inside `Airgap-Local` networks.
+* **Cloud-coupled wiki indexing:** DeepWiki targets public GitHub repos freely while private repo indexing locks into paid Devin plans.
+* **Proprietary desktop shell:** Windsurf/Devin Desktop bundles closed commercial extensions rather than pure-Rust `MIT` components.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Dedicated microVM per autonomous session eliminates cross-task filesystem contamination.
-* Block-level snapshot diffing makes pause/resume and post-hoc review of disk mutations fast.
-* Manager-worker delegation over parallel Git worktrees scales throughput beyond a single serial chat loop.
+
+* Dedicated microVM isolation per session prevents cross-task filesystem contamination.
+* Block-level snapshot diffs accelerate pause/resume and post-hoc review of disk mutations.
+* Manager-worker delegation and bidirectional `/handoff` scale parallel worktree execution cleanly.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room local-first kernel & DAG:** Sharbh builds autonomous manager-worker delegation natively inside `srx-kernel` (Task DAG IR, `Supervised Wave` / `Dark Factory` autonomy tiers, 5 SQLite circuit breakers, single-lease claiming, `idempotency_key` fencing) coordinating parallel CoW Git worktrees (APFS `clonefile` / Linux `FICLONE`) inside `srx-vcs`.
-* **Local Tier 1/2 sandboxes + snapshot review:** Pairs worktrees with `Firecracker` (Linux `/dev/kvm`), `apple/containerization` (macOS 26+ Apple Silicon), or `Landlock` + `seccompiler` (`srx-sandbox-sys`)—plus two-phase `HolisticCheckpoint` manifests and Refinery diff queues for human review without `blockdiff` licensing issues or cloud ACU fees.
-* **Optional K8s burst only when needed:** Workloads exceeding laptop capacity can burst explicitly through lazy `srx-cluster` (`k3s`/`kind`/`Argo`/Kata) with `SPIFFE` mTLS SVIDs and cost/egress previews.
+
+* **Open local-first microVM + Tier 2 isolation (`srx-sandbox`):** Pairs fast Tier 2 OS confinement (`Landlock`/`seccomp` / Seatbelt) with optional Tier 1 microVMs (`Firecracker` / `apple/containerization`) and zero proprietary `otterlink` lock-in (`ADR-0001`, `ADR-0004`, `FF-SEC-002`).
+* **Local-first repo maps (`srx-index`):** Replaces hosted DeepWiki with offline pure-Rust `tree-sitter` + `SCIP` + PageRank + hybrid BM25/vector RRF (`k=60`) (`ADR-0002`, `ADR-0005`).
+* **Deterministic Task DAG + Refinery:** Runs parallel manager-worker leases under SQLite circuit breakers and `HolisticCheckpoint` rollback manifests without ACU SaaS billing (`ADR-0003`, `ADR-0006`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary cloud-only hypervisors (`otterlink`) and usage-metered ACU billing lock-in.
-* Copying or depending on unlicensed (`all-rights-reserved`) companion code such as `CognitionAI/blockdiff`.
-* Opaque autonomous loops lacking blind holdout isolation (`srx-oracle`) or `VerificationEnvelope` gates.
+
+* Never tie autonomous microVM orchestration or snapshot diffing to proprietary ACU cloud billing.
+* Never reuse or copy code from unlicensed repositories (`CognitionAI/blockdiff`).
+* Never ship an IDE/ADE requiring vendor cloud servers for basic repository mapping.
+
+---
+
+## Primary Sources
+
+* [Devin Official Site](https://devin.ai)
+* [Devin Pricing](https://devin.ai/pricing)
+* [DeepWiki Official Site](https://deepwiki.com)
+* [CognitionAI/blockdiff (Unlicensed Reference)](https://github.com/CognitionAI/blockdiff)
 
 ---
 
 ## Cross-References
 
+* [Windsurf Dossier](../windsurf/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 5)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

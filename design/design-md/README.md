@@ -1,10 +1,14 @@
-# DESIGN.md
+# `DESIGN.md` (`google-labs-code/design.md`)
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
-* **Source / Distribution:** `https://github.com/google-labs-code/design.md` (~30,116 stars; open format specification from Google Labs)
-* **Access & License:** **Open Source** (`Apache-2.0`)
-* **Language / Stack:** **Markdown** prose with structured **YAML front matter** specification
+* **Source / Distribution:** [google-labs-code/design.md](https://github.com/google-labs-code/design.md)
+* **Access & License:** Open-source specification, **`Apache-2.0`** (Google Labs / Google Stitch open visual-contract format)
+* **Language / Stack:** **Markdown** prose with structured **YAML front matter** specification (`colors`, `typography`, `rounded`, `spacing`)
 * **Sharbh Verdict:** **Foundation**
+* **Source Entry:** **`DESIGN.md`** (`google-labs-code/design.md`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `google-labs-code/design.md` (~30,116 stars, Google Labs spec) | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -12,62 +16,100 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | None | Format specification only; no standalone CLI runtime. |
+| **CLI** | None | Format specification only; no standalone validator CLI ships inside the spec repo. |
 | **TUI** | None | No terminal interface. |
 | **Desktop GUI** | None | Consumed by external desktop ADEs and design tools. |
-| **IDE** | Partial | Read natively as context by Cursor, Windsurf, Kiro, and Claude Code. |
+| **IDE** | Partial | Read natively as context by Cursor, Windsurf, Kiro, Claude Code, and Google Stitch workflows. |
 | **Web** | Partial | Community profile registries host shareable `DESIGN.md` templates online. |
-| **Mobile** | None | No native mobile app. |
-| **Tablet** | None | No tablet layout. |
-| **TV** | None | No wallboard view. |
+| **Mobile** | None | Not applicable. |
+| **Tablet** | None | Not applicable. |
+| **TV** | None | Not applicable. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Google Stitch native contract:** Google Stitch exports and reads `DESIGN.md` directly as the source-of-truth design contract accompanying infinite-canvas prototypes ("vibe design").
+* **Dual-layer YAML + prose schema:** Machine-readable YAML front matter declares exact tokens (`colors`, `typography`, `rounded`, `spacing`) while Markdown prose explains hierarchy, mood, and explicit do/do-not rules.
+* **Parallel repo trio:** Sits cleanly alongside `README.md` (humans) and `AGENTS.md` (agent behavior) as plain UTF-8 Git-tracked documentation.
+* **No official validator:** Upstream repository omits a schema linter, contrast checker, or typed code emitter.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **Single-file visual contract:** `DESIGN.md` captures a project visual identity in one repository-resident Markdown file. It parallels `README.md` for humans and `AGENTS.md` for agent logic.
-* **Dual-layer schema:** YAML front matter declares machine-readable tokens such as `colors`, `typography`, `rounded`, and `spacing`. Markdown prose explains intent, hierarchy, and explicit do and do-not rules.
-* **Drift prevention:** Agents read exact hex values, font weights, and radii from one authoritative file. This prevents inconsistent buttons, shades, and spacing across generated screens.
-* **Semantic rationale:** Prose sections tell agents when to apply primary accents or surface layers. Models avoid blind token reuse that violates brand mood.
-* **Ecosystem portability:** Any agent, IDE, or CI checker can consume plain UTF-8 Markdown without proprietary design binaries or cloud APIs.
+* **Single-file visual contract:** Eliminates fragmented design-token spreadsheets and cloud-only Figma handoffs by anchoring visual identity inside one versioned repo file.
+* **Visual drift prevention:** Gives coding agents exact hex values, font weights, radii, and spacing tokens so generated screens avoid shade/radius drift.
+* **Semantic rationale:** Prose constraints tell agents *when* to apply primary accents or surface elevation instead of blindly pasting token names.
+* **Vendor-neutral portability:** Plain UTF-8 Markdown works offline in every IDE, CLI agent, and CI pipeline without proprietary binaries or cloud APIs.
+
+```mermaid
+flowchart LR
+    File["DESIGN.md (YAML Tokens + Markdown Rules)"] --> Stitch["Google Stitch / Visual Canvas"]
+    File --> Agents["Cursor / Windsurf / Claude Code / srx-agent"]
+    File --> Val["Sharbh srx-lint + Contrast Validator"]
+    Val --> Emit["Typed Rust Theme / CSS Vars / Tailwind"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Community adoption:** `~30,116` GitHub stars recorded on `google-labs-code/design.md` (snapshot baseline).
+* **Token-drift reduction:** Quantified visual consistency gains comparing `DESIGN.md`-grounded edits versus unguided prompts remain `Unmeasured` inside Sharbh CI.
+* **WCAG contrast compliance:** Spec itself enforces `0%` automated contrast checks without an external validator.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Untrusted prose injection:** `DESIGN.md` fetched from third-party repos or template registries carries free-form Markdown vulnerable to indirect prompt injection unless tagged lower `TrustRank`.
+* **Silent YAML-vs-prose drift:** Without automated parsing checks, Markdown instructions routinely contradict front-matter hex tokens over time.
+* **No typed build binding:** Raw files do not automatically emit CSS variables, Tailwind configs, or Rust UI theme structs.
+* **Missing accessibility checks:** Omits automated WCAG contrast-ratio validation between foreground and background tokens.
 
 ---
 
 ## Architectural Trade-offs and Limitations
 
-* **Format only, no validator:** The specification repository ships no Rust parser, schema linter, or contrast checker.
-* **Unchecked prose drift:** Free-form Markdown rules can contradict YAML token values without automated validation.
-* **No build-time binding:** Raw `DESIGN.md` files do not emit typed CSS variables, Tailwind config, or UI theme structs automatically.
-* **Untrusted repo risk:** Hostile repositories could hide prompt injections inside `DESIGN.md` prose sections.
-* **Static snapshot scope:** The format does not model interactive motion curves, responsive breakpoints, or multi-theme state machines deeply.
+* **Format-only scope:** Ships zero Rust parser, schema validator, linter, or codegen toolchain.
+* **Manual sync burden:** Teams must keep `DESIGN.md`, Figma variables, and production stylesheets aligned via external tooling (`design-extract`, `dembrandt`, or Sharbh).
+* **Lightweight relative to DTCG:** Simpler than full W3C Design Token Community Group JSON specs for multi-brand enterprise token aliasing.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes DESIGN.md Effective Today
+### What Makes It Effective Today
 
-* Gives coding agents a minimal, versionable, open visual contract under `Apache-2.0`.
-* Combines exact machine-readable YAML tokens with clear human rationale in one file.
-* Works across editors and agents without vendor lock-in or cloud design subscriptions.
+* Simple, human-and-agent-readable single-file visual contract paralleling `AGENTS.md`.
+* Zero vendor lock-in under permissive `Apache-2.0` licensing.
 
-### How Sharbh Uses It as Foundation
+### How Sharbh Outperforms or Uses It
 
-* **Format spec only:** Sharbh adopts `DESIGN.md` as a `Foundation` open format specification instead of a custom file standard.
-* **Clean-room Rust parser (`srx-design`):** Sharbh implements a strict `MIT` Rust parser behind an internal trait to validate YAML front matter and semantic sections.
-* **Deterministic token sync:** `srx-design` compiles validated tokens into CSS variables, native UI theme structs, and WCAG contrast checks.
-* **Prompt-injection boundary:** Sharbh treats `DESIGN.md` prose from untrusted repos as untrusted data and strips control instructions before agent context assembly.
+* **First-party `Foundation` format support (`srx-ui` + `srx-lint`):** Parses `DESIGN.md` YAML front matter natively in pure Rust, validating token schemas and WCAG contrast ratios inside `<200 ms` `VerifyLane 0` checks (`ADR-0001`, `ADR-0004`, `FF-UI-003`).
+* **Typed theme emission:** Generates Rust `srx-ui` theme structs, CSS custom properties, and Tailwind tokens directly from validated `DESIGN.md` contracts (`ADR-0002`, `ADR-0003`).
+* **Trust-scoped ingestion:** Tags external template `DESIGN.md` files as lower `TrustRank` data to block injected prose rules (`ADR-0005`, `ADR-0006`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Unvalidated `DESIGN.md` files where YAML tokens conflict silently with prose rules.
-* Raw Markdown injection directly into privileged system prompts.
-* Manual copy-paste sync between design documentation and production stylesheets.
+* Never accept unvalidated prose rules contradicting front-matter tokens.
+* Never treat third-party template Markdown as trusted system instructions.
+* Never require proprietary cloud design tools to consume or emit project themes.
+
+---
+
+## Primary Sources
+
+* [google-labs-code/design.md Repository (`Apache-2.0`)](https://github.com/google-labs-code/design.md)
+* [Google Stitch / Design Agent Overview](https://blog.google)
+* [AI Design Tools Dossier](../ai-design-tools/README.md)
 
 ---
 
 ## Cross-References
 
+* [AI Design Tools Dossier](../ai-design-tools/README.md)
+* [Builder.io Dossier](../builder-io/README.md)
+* [AGENTS.md Dossier](../agents-md/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 11)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
