@@ -156,3 +156,19 @@ Hard entry gates before implementing `crates/srx-flow`:
 2. Decide exact `refinery/verified` -> `origin/main` wave-promotion cadence and `max_batch` / `max_bisect_depth` defaults.
 3. Confirm fragment filename pattern (`CHANGELOG.d/<change-id>.md`) and flat record format for `v0.0.1`.
 4. Published as `design/workflows.md` (single-word name per `AGENTS.md` §3).
+
+## Development Front-Doors (`v0.0.1`)
+
+Single-source templates live under `templates/doors/*.md`. `srx-flow doors render` generates and `srx-flow doors check` verifies drift across the Core 6 agent runtimes (`.agents/skills/<door>/SKILL.md`, `.agents/skills/<door>/agents/openai.yaml`, `.claude/commands/<door>.md`, `.gemini/commands/<door>.toml`, `.opencode/commands/<door>.md`, and `.cursor/commands/<door>.md`).
+
+| Door | Purpose | Primary `srx-flow` Helpers |
+| :--- | :--- | :--- |
+| `/start` | Verify host config and create a persistent worktree | `doctor`, `start` |
+| `/fix` | Fetch, classify, claim, fix, verify, and close issues | `issue fetch`, `issue claim`, `issue comment`, `issue ci-status`, `issue close` |
+| `/land` | Verify changes, commit atomically, enqueue or push, clean up | `doors check`, `enqueue`, `step`, `cleanup` |
+| `/promote` | Advance `refinery/verified` and promote one SSH-signed wave | `status`, `step`, `promote`, `sweep` |
+| `/triage` | Review pending `srx-track` items and open issues | `track.sh pending`, `issue fetch` |
+| `/review` | Perform cold, blind-by-attestation review against invariants | Read-only diff inspection |
+| `/report` | Draft, redact, preview (`body_sha256`), and file bug/feature reports | `report schema`, `report prepare`, `report validate`, `report file` |
+
+These front-doors and `report` helpers graduate into `srx`, `srx-kit`, and `srx-agent` (`ForgeProvider`) at Checkpoint `0C` / `v0.1.0`.

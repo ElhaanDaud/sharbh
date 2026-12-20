@@ -24,6 +24,21 @@ Read these files first:
 6. Run `./scripts/docs.sh check` before pull requests (`.githooks/pre-commit` syncs guarded blocks automatically).
 7. Open a pull request using the template in `.github/PULL_REQUEST_TEMPLATE.md`.
 
+## Development Front-Doors and Bug/Feature Reports
+
+Sharbh ships seven command templates under `templates/doors/*.md`:
+
+* `/start` — Verify local setup and create a persistent worktree.
+* `/fix` — Fetch, classify, fix, verify, and close GitHub issues.
+* `/land` — Verify changes, commit atomically, land, and remove the worktree.
+* `/promote` — Promote a verified Refinery batch with one SSH signature.
+* `/triage` — Review pending tracker items and open issues.
+* `/review` — Run a cold review against Sharbh license, safety, and style rules.
+* `/report` — Draft, redact, preview, and file a bug report or feature proposal.
+
+Run `./scripts/flow.sh doors render` after edits to `templates/doors/*.md`.
+Run `./scripts/flow.sh doors check` to verify rendered command files.
+
 ## Mandatory Standards
 
 * **Clean-room license boundary:** Core code uses `MIT` (`LICENSE`). Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`.

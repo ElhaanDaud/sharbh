@@ -958,6 +958,7 @@ kiosk_read_only = true          # Immutable true for shared TVs
 | `SSH_CONNECTION` / `SSH_TTY` | Auto-selects `srx-tui` instead of `srx-ui`. | Overridden only by explicit flag. |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | Selects user config and cache paths on Unix hosts. | Standard OS path lookup. |
 | `srx config show --defaults` | Prints every resolved key with source layer (`default`, `user`, `project`, `cli`). | Read-only inspection. |
+| `srx report <prepare\|validate\|file>` | Drafts, redacts, screens, and files bug or feature reports (`--bug`, `--feature`, `--dry-run`, `--json`, `--offline-out`). | Requires `body_sha256` confirmation before filing; offline export in `AirgapLocal`. |
 
 ### 3.5 `srx-web` Zero-Persistence Storage Contract
 
@@ -1002,6 +1003,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `SPC u` | UI / Mode | `SPC u m` cycle CUA/Vim/Helix, `SPC u t` dark/light |
 | `SPC a` | Agent | `SPC a a` approval queue, `SPC a c` live steering |
 | `SPC p` | Plan | `SPC p b` Kanban board, `SPC p d` task DAG |
+| `SPC h` | Help / Report | `SPC h r` open `/report`, `SPC h d` run `srx doctor` |
 
 ### 3.8 Surface Diagnostics, Rendering, and Capture Contracts
 
@@ -1012,6 +1014,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 * **Resource sparklines (`U-10`):** `ResourceSparkline` widgets in `srx-ui` and `srx-tui` pull bounded history from `srx diag top`. They plot CPU, RAM, GPU load, VRAM, power draw, and disk free space.
 * **Mobile approval parity (`U-11`):** Unified `srx-mobile` (Phone and Tablet) renders `MobileApprovalCard` with `AskUserQuestion` options and blast-radius counts before any biometric approval.
 * **Filtered DevTools capture (`W-08`):** `DesignPreview::capture_devtools` returns source-mapped console errors, failed HTTP headers, and targeted perf spans for `srx-design` and `srx-debug`. It excludes raw response bodies and full-CDP dumps.
+* **`/report` bug and feature composer:** Unified `/report` (aliases `/bug`, `/feature`, Command Palette `Report Bug or Feature`, and `SPC h r`) drafts structured `ReportDraft` payloads inside `srx-kit`, `srx-ui`, `srx-tui`, and `srx report`. It attaches bounded `.srxcap`, `srx doctor`, and `srx config show --defaults` metadata. It runs `K-INV-12` `SecretMatcher` and local-path redaction (`<REPO>`, `<HOME>`), shows a deterministic Markdown preview plus `body_sha256` confirmation, writes an offline sanitized bundle under `AirgapLocal`, and denies submission on read-only TV kiosks (`INV-SURF-10`).
 
 ---
 
@@ -1043,6 +1046,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `INV-SURF-22` | Phone and tablet approvals require a valid `MobileApprovalCard` with scope, options, and blast-radius counts (`U-11`). | Empty `scope_summary` or empty `prompt_options`. | Reject approval with `SurfaceError::BlastRadiusMissing`. |
 | `INV-SURF-23` | `DevToolsCapture` returns console errors, failed headers, and targeted perf spans only (`W-08`). | Raw HTTP response body or full-CDP dump enters capture payload. | Strip forbidden body and CDP fields; mark `truncated = true`. |
 | `INV-SURF-24` | Terminal and UI links allow only `https`, `http`, worktree-scoped `file`, and `sharbh://v1/`; show Punycode (`xn--`) and Bidi warnings. | Homograph `OSC 8` URL, `smb://`, or UNC `file://\\` phishing link. | Block disallowed schemes; show ASCII `xn--` host and confirm host mismatches. |
+| `INV-SURF-25` | Zero unredacted secrets, raw prompts, or host paths leave `/report`; online filing requires matching `body_sha256` confirmation and emits zero egress in `AirgapLocal`. | Secret token, host path, or unconfirmed body enters `/report` filing. | Fail closed on `SecretMatcher` hit or digest mismatch; export sanitized offline bundle when offline. |
 | `INV-GUI-01` | `sharbh://v1/` uses a closed allowlist (`<= 2048 B`), zero auto-exec, `>= 500 ms` dwell confirm, and `TrustRank::UntrustedExternal`. | Crafted deep link triggers command, clone, or NTLM leak. | Reject unknown verb or path; require dwell modal confirm. |
 | `INV-GUI-02` | External or quarantined drops and HTML paste taint `Cedar`; use `O_NOFOLLOW \| O_NONBLOCK`, dotfile block, `K-INV-12` scan, metadata-stripped images (`<= 10 MiB`, `<= 4096²`). | Taint bypass, symlink secret read, or image bomb in `srx-ui`. | Tag `UntrustedExternal`, strip EXIF/HTML, block `\x1b[201~`. |
 | `INV-GUI-03` | Delta updater defaults `off` in `AirgapLocal`, ignores repo `.srx/` URLs, checks Ed25519 anti-rollback plus offline `sigstore`, swaps matched bundle. | Silent egress, downgrade, or mismatched `srxd`/`srx-ui`. | Refuse update without user opt-in and valid signatures. |
@@ -1271,3 +1275,4 @@ pub trait ComputerControl: Send + Sync {
 | :--- | :--- | :--- | :--- |
 | `VER-SURF-60` | `srx-kit`, `srx-ui` | Layout `250`-node DAG with a cycle; render Mermaid with `click`/`href`/`%%{init}%%` | Off-thread layout finishes without errors; paint stays `< 4 ms` with `0` extra redraws; renderer ignores dangerous directives. |
 | `VER-SURF-61` | `srx-mobile`, `srx-tui` | Open `plan/` offline on `80x24` SSH and `< 600 px` mobile | Tree and tabbed list render without text overflow; mobile disables offline dispatch. |
+| `VER-SURF-62` | `srx`, `srx-kit`, `srx-ui`, `srx-tui` | Submit `/report` with canary secret, host path, stale `body_sha256`, `AirgapLocal`, and TV kiosk role | Secret fails closed; host path redacts to `<REPO>`/`<HOME>`; stale digest rejects; offline writes sanitized bundle; TV kiosk denies submission. |

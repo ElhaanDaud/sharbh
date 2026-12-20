@@ -1548,6 +1548,60 @@ pub struct DistillationRecord {
     pub scrub_status: ScrubStatus,
     pub human_consent_actor: Option<String>,
 }
+
+/// Kind of structured ADE report submitted via `/report` or `srx report`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum ReportKind {
+    Bug = 1,
+    Feature = 2,
+}
+
+/// Closed symptom taxonomy for bug reports (`sharbh.report/v1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum ReportSymptomKind {
+    Crash = 1,
+    WrongResult = 2,
+    Regression = 3,
+    DocOrSpecDefect = 4,
+    SecurityPolicy = 5,
+}
+
+/// Validated draft submitted through `/report` (aliases `/bug`, `/feature`) or `srx report`.
+/// Bounds: `title <= 200` chars (single line), `rendered_body <= 65_536` chars.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportDraft {
+    pub schema_version: ProtoVersion,
+    pub kind: ReportKind,
+    pub surface: SurfaceKind,
+    pub symptom_kind: Option<ReportSymptomKind>,
+    pub title: String,
+    pub rendered_body: String,
+    pub crate_scope: Option<String>,
+    pub labels: Vec<String>,
+}
+
+/// Result of local `K-INV-12` secret scanning, path redaction, and digest binding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportValidationResult {
+    pub scrub_status: ScrubStatus,
+    pub body_sha256: Sha256Digest,
+    pub redaction_count: u32,
+    pub warnings: Vec<String>,
+}
+
+/// Receipt returned after offline bundle export or `ForgeProvider::create_issue`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportReceipt {
+    pub kind: ReportKind,
+    pub confirmed_body_sha256: Sha256Digest,
+    pub issue_url: Option<String>,
+    pub offline_bundle_path: Option<String>,
+}
 ```
 
 ---

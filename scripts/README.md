@@ -49,7 +49,7 @@ flowchart LR
 | [package.sh](./package.sh) | All targets | `SHA256SUMS` and optional `SSHSIG` | POSIX `bash`, `shasum` or `sha256sum`, optional `ssh-keygen` |
 | [docs.sh](./docs.sh) | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
 | [track.sh](./track.sh) | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
-| [flow.sh](./flow.sh) | Parallel worktree and Refinery queue | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, `events.jsonl` | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache` |
+| [flow.sh](./flow.sh) | Worktrees, Refinery queue, front-doors, reports, and issues | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, 6 runtime doors, sanitized reports | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache`/`gh` |
 | [research.sh](./research.sh) | Academic research engine | `research/catalog.json`, `receipts.jsonl`, 12 domain briefs, BibTeX, local cache | `cargo`, `srx-research` (zero external crates), `curl`, optional `pdftotext` |
 | [cli.sh](./cli.sh) | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest | `cargo`, `tar`, `zip` |
 | [macos.sh](./macos.sh) | GUI Desktop (`macOS` Universal) | `Sharbh.app`, `.dmg`, `.pkg` | `cargo`, `lipo`, `sips`, `iconutil`, `hdiutil`, `pkgbuild` |

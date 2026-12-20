@@ -1009,7 +1009,7 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 * **Lean `srx-llm` (`--features local-infer`):** Keep `v0.1.0` `srx-llm` `<25 MB` RSS (patched `opencode-ai` `.no_auth()` + loopback HTTP engines with server-side grammar). Isolate `mistral.rs` + `llguidance` behind an optional Cargo feature (`--features local-infer`) inside `srx-llm` (`v0.2.0+`/`v0.4.0`, no 45th crate). Replace `grammar_ebnf` with `GrammarConstraint`.
 * **Three-zone prompt and YAGNI cuts:** Freeze Zone 0 (`tools[]` with `mcp_search` + `mcp_invoke`, `<1K` system prompt, `AlwaysApply` rules, `SKILL.md` stubs). Cut `Fusion`, `LLMLingua-2`, speculative decoding, and `v0.1.0` `instruction_blob` Zstd sync.
 * **`ACP v2` confinement:** Confine `ACP v2` JSON-RPC strictly to external `Interop` (`srx acp serve`). All first-party surfaces speak `srx-proto` `postcard`.
-* **First-60-seconds UX and composer:** Ship `<150 ms` `LocalEndpointProbe`, `/setup`, `srx init`, and `srx auth`. Add `AgentMode::Plan`, `Shift+Tab`, and 4-choice `ApprovalCard`. Support `@mentions`, `!cmd`, canonical slash commands, and `srx doctor --fix`. Add DST doubles and closed-enum `CacheMissReason`.
+* **First-60-seconds UX and composer:** Ship `<150 ms` `LocalEndpointProbe`, `/setup`, `srx init`, and `srx auth`. Add `AgentMode::Plan`, `Shift+Tab`, and 4-choice `ApprovalCard`. Support `@mentions`, `!cmd`, canonical slash commands (including `/report` with `/bug` and `/feature` aliases), and `srx doctor --fix`. Add DST doubles and closed-enum `CacheMissReason`.
 
 ---
 
@@ -1064,6 +1064,7 @@ pub trait QuotaTracker: Send + Sync {
 * **`btw` and proportional compaction:** Run `btw` against a read-only context snapshot with zero transcript mutation. Trigger background compaction proportionally per `V-AGT-15`: `clamp(round(effective * 0.20), 4_096, 60_000)`, with overflow retries at `[0.85, 0.7, 0.5, 0.35]`.
 * **`ai-vault` history search (`v0.2.0`):** Import user-consented local transcripts read-only into `srx-index.db` FTS5 (`transcript_imports`, `trust_rank = 0` `UntrustedExternal`). Scrub every secret before index write. Never read browser cookies or foreign credential DBs.
 * **Session lifecycle:** Support `session.fork`, `session.move`, `session.export --sanitize`, `session.import`, and `session.stats`.
+* **`/report` slash command:** Register `/report` (aliases `/bug` and `/feature`) in the canonical slash-command set alongside `/setup`, `/context`, `/goal`, and `/undo`. Route previewed, `K-INV-12`-scrubbed `ReportDraft` payloads through `srx-proxy` and `ForgeProvider::create_issue`, or export an offline bundle in `AirgapLocal`.
 
 ### 6.3 Centralized MCP Manager and CLI Updater
 
@@ -1101,11 +1102,27 @@ pub struct PullRequestSummary {
     pub state: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IssueSummary {
+    pub number: u64,
+    pub title: String,
+    pub state: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreatedIssue {
+    pub number: u64,
+    pub url: String,
+}
+
 #[async_trait]
 pub trait ForgeProvider: Send + Sync + 'static {
     async fn negotiate_version(&self, policy: &ForgeOriginPolicy) -> Result<String, AgentError>;
     async fn fetch_pull_request(&self, repo: &str, number: u64) -> Result<PullRequestSummary, AgentError>;
     async fn merge_stack_through(&self, stack_id: &str, receipt: &ApprovalReceipt) -> Result<(), AgentError>;
+    async fn search_open_issues(&self, repo: &str, query: &str, limit: u16) -> Result<Vec<IssueSummary>, AgentError>;
+    async fn create_issue(&self, repo: &str, draft: &srx_proto::ReportDraft, confirmed_sha256: &srx_proto::Sha256Digest) -> Result<CreatedIssue, AgentError>;
 }
 ```
 
@@ -1131,4 +1148,5 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | `V-AGT-24` | `srx-bots` | Import fixture with SQLite DB and fake key; fire bad HMAC webhook | Refuses DB/key, scrubs secrets, and rejects bad HMAC in constant time. |
 | `V-AGT-25` | `srx-agent`, `srx-llm` | Intra-task `LoopThrashGuard`, cache-break switch math, and visible `srx handoff` (`v0.1.0`/`v0.2.0`) | Halts after `3` identical error hashes or `4` edit-revert cycles before `$5` cap; rejects cache-negative opt-in switch; emits visible `Handoff` divider keeping `ChangeId` and `TrustRank`. |
 | `V-AGT-26` | `srx-agent`, `srx-kernel` | Load `400`-skill fixture and run two concurrent worktrees with `file_edit_intents` (`v0.2.0`) | Zone 0 stays `<1,000` tokens (`<= 8` inline stubs); colliding intent warns or blocks pre-write before disk mutation. |
+| `V-AGT-27` | `srx-agent`, `srx-proxy` | Run `/report` duplicate check, inject `SecretMatcher` canary, toggle `AirgapLocal`, and call `ForgeProvider::create_issue` | Rejects canary secrets before egress; flags duplicate open issue; writes sanitized bundle offline; creates issue only after `body_sha256` confirmation. |
 | `V-IDX-11` | `srx-index` | Query `4` concurrent worktrees over shared `base_tree_oid` plus per-worktree delta overlay + skeleton-first `read_file` (`>200` lines) | Zero cross-branch taint; `<= 1` base DB RSS; large reads return AST skeletons by default unless line range is given. |
