@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Sharbh documentation sync and validation wrapper (Bash 3.2+ compatible).
+# Delegates to the standalone zero-dependency crates/srx-docgen package.
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+MANIFEST="$REPO_ROOT/crates/srx-docgen/Cargo.toml"
+
+CMD="${1:-check}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$CMD" in
+  sync|check|stats)
+    cd "$REPO_ROOT"
+    exec cargo run --quiet --manifest-path "$MANIFEST" -- "$CMD" "$@"
+    ;;
+  install-hooks)
+    cd "$REPO_ROOT"
+    git config core.hooksPath .githooks
+    chmod +x "$REPO_ROOT/.githooks/pre-commit"
+    echo "OK: Configured core.hooksPath=.githooks"
+    ;;
+  -h|--help|help)
+    echo "Usage: scripts/docs.sh [sync|check|stats|install-hooks]"
+    ;;
+  *)
+    echo "ERROR: Unknown subcommand: $CMD" >&2
+    echo "Usage: scripts/docs.sh [sync|check|stats|install-hooks]" >&2
+    exit 1
+    ;;
+esac

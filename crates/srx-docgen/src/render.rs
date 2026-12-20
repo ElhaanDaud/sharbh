@@ -1,0 +1,239 @@
+use crate::scan::RepoFacts;
+
+pub const SYNC_START_PREFIX: &str = "<!-- srx:sync:start:";
+pub const SYNC_END_PREFIX: &str = "<!-- srx:sync:end:";
+
+pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
+    let v = &facts.version;
+    let d = &facts.dossiers;
+    let r = &facts.roadmap;
+    let adr_count = facts.adrs.len();
+    let ws_count = facts.workspace_members.len();
+
+    let out = match id {
+        "readme_status" => format!(
+            "> [!NOTE]\n\
+             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} arXiv papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, and Mobile/Relay ORCA-core ADE (`{v010}` crates; `9` CLI+TUI binaries, `11` desktop binaries, `srx-mobile`, and `srx-relay`).",
+            total_d = d.total,
+            papers = facts.paper_count,
+            specs = facts.spec_count,
+            v010 = r.v010,
+        ),
+        "readme_roadmap_summary" => format!(
+            "All `{total}` crates map across four releases (`{part}`). Sharbh self-hosts at Checkpoint `0C` (`{self_host}` crates).",
+            total = r.total,
+            part = r.partition_label(),
+            self_host = r.self_host_checkpoint,
+        ),
+        "readme_research_drawer" => format!(
+            "* [design/INDEX.md](./design/INDEX.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
+             * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`{sup} Supersede`, `{fnd} Foundation`, `{intp} Interop`, `{dis} Disqualified`), crate audit, and threat model.\n\
+             * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, and `wishlist.md`).\n\
+             * [research/README.md](./research/README.md) — {papers} verified arXiv papers (`papers.json`, `references.bib`, and {briefs} topic briefs).\n\
+             * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
+             * [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
+             * [scripts/README.md](./scripts/README.md) — {scnt} automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).",
+            total_d = d.total,
+            sup = d.supersede,
+            fnd = d.foundation,
+            intp = d.interop,
+            dis = d.disqualified,
+            fdoc = facts.feature_doc_count,
+            fsub = facts.subsystem_spec_count,
+            papers = facts.paper_count,
+            briefs = facts.topic_brief_count,
+            scnt = facts.scripts.len(),
+        ),
+        "contributing_start" => format!(
+            "* [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.\n\
+             * [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all {adr_count} accepted ADRs.\n\
+             * [design/INDEX.md](./design/INDEX.md) for all {total_d} cataloged tool dossiers.\n\
+             * [specs/README.md](./specs/README.md) for all {specs} normative crate specifications ({total_r} planned crates).\n\
+             * [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.",
+            total_d = d.total,
+            specs = facts.spec_count,
+            total_r = r.total,
+        ),
+        "support_docs" => format!(
+            "* **Project overview (`{v}`):** [README.md](./README.md)\n\
+             * **Release roadmap ({total_r} crates):** [design/roadmap.md](./design/roadmap.md)\n\
+             * **Normative crate specs ({specs} specs):** [specs/README.md](./specs/README.md)\n\
+             * **Feature matrix and specs ({fdoc} docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)\n\
+             * **Architecture decisions ({adr_count} ADRs):** [adr/README.md](./adr/README.md)\n\
+             * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)\n\
+             * **Brand and UI iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md)\n\
+             * **Dossier catalog ({total_d} tools):** [design/INDEX.md](./design/INDEX.md)\n\
+             * **Research literature ({papers} papers):** [research/README.md](./research/README.md)",
+            total_r = r.total,
+            specs = facts.spec_count,
+            fdoc = facts.feature_doc_count,
+            total_d = d.total,
+            papers = facts.paper_count,
+        ),
+        "security_versions" => format!(
+            "Sharbh is at version `{v}`. Security reports apply to `{v}`, `main`, and active architecture specifications.\n\n\
+             | Version | Supported |\n\
+             | :--- | :--- |\n\
+             | `main` (`{v}`) | Yes |"
+        ),
+        "governance_status" => format!(
+            "Sharbh operates under a lead maintainer model at version `{v}` (`{ws_count}` workspace crate(s); `{total_r}` planned crates). As runtime crates mature, governance expands into a Core Maintainers team.",
+            total_r = r.total,
+        ),
+        "design_index_stats" => format!(
+            "* **Total Tool Dossiers:** {total_d} (7 manual source-level audits + {track_d} track dossiers)\n\
+             * **Verdict Breakdown:** `Supersede`: {sup} | `Foundation`: {fnd} | `Interop`: {intp} | `Disqualified`: {dis}\n\
+             * **Roadmap Partition:** `{part}` crates (`v0.1.0` through `v1.0.0`)\n\
+             * **Core Artifacts:** {specs} crate specs | {adr_count} ADRs | {fdoc} feature docs ({fsub} subsystem) | {papers} arXiv papers",
+            total_d = d.total,
+            track_d = d.total.saturating_sub(7),
+            sup = d.supersede,
+            fnd = d.foundation,
+            intp = d.interop,
+            dis = d.disqualified,
+            part = r.partition_label(),
+            specs = facts.spec_count,
+            fdoc = facts.feature_doc_count,
+            fsub = facts.subsystem_spec_count,
+            papers = facts.paper_count,
+        ),
+        "adr_index_summary" => {
+            let mut rows = format!(
+                "* **Accepted Records:** {adr_count} | **Version:** `{v}`\n\n\
+                 | ID | Title | Status | Scope |\n\
+                 | :--- | :--- | :--- | :--- |"
+            );
+            for adr in &facts.adrs {
+                let scope = if adr.scope.is_empty() {
+                    "—".to_owned()
+                } else {
+                    adr.scope.clone()
+                };
+                rows.push_str(&format!(
+                    "\n| [{}](./{}) | {} | **{}** | {} |",
+                    adr.id, adr.filename, adr.title, adr.status, scope
+                ));
+            }
+            rows
+        }
+        "specs_index_summary" => format!(
+            "* **Version:** `{v}` | **Normative Specs:** {specs} | **Planned Crates:** `{total_r}` (`{part}`) | **Workspace Members:** {ws_count}",
+            specs = facts.spec_count,
+            total_r = r.total,
+            part = r.partition_label(),
+        ),
+        "features_index_summary" => format!(
+            "* **Version:** `{v}` | **Feature Docs:** {fdoc} (`{fsub}` subsystem specs, `matrix.md`, `wishlist.md`) | **Planned Crates:** `{total_r}` (`{part}`)",
+            fdoc = facts.feature_doc_count,
+            fsub = facts.subsystem_spec_count,
+            total_r = r.total,
+            part = r.partition_label(),
+        ),
+        "research_index_summary" => format!(
+            "* **Version:** `{v}` | **Verified arXiv Papers:** {papers} | **Topic Briefs:** {briefs}",
+            papers = facts.paper_count,
+            briefs = facts.topic_brief_count,
+        ),
+        "scripts_index_summary" => format!(
+            "* **Version:** `{v}` | **Scripts and Manifests:** {scnt} (`{list}`)",
+            scnt = facts.scripts.len(),
+            list = facts.scripts.join("`, `"),
+        ),
+        _ => return None,
+    };
+
+    Some(out)
+}
+
+pub fn sync_text(text: &str, facts: &RepoFacts) -> Result<(String, bool), String> {
+    let mut out = String::with_capacity(text.len());
+    let mut changed = false;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut i = 0;
+
+    while i < lines.len() {
+        let line = lines[i];
+        let trimmed = line.trim();
+
+        // Keep standardized header Version line aligned with root VERSION.
+        if i < 20
+            && let Some(updated) = sync_header_version(line, &facts.version)
+        {
+            if updated != line {
+                changed = true;
+            }
+            out.push_str(&updated);
+            if i + 1 < lines.len() {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+
+        if let Some(id) = parse_marker_id(trimmed, SYNC_START_PREFIX) {
+            let end_marker = format!("{SYNC_END_PREFIX}{id} -->");
+            let Some(rendered) = render_block(&id, facts) else {
+                return Err(format!("unknown sync block id: {id}"));
+            };
+            out.push_str(line);
+            out.push('\n');
+
+            let mut j = i + 1;
+            let mut existing = Vec::new();
+            let mut found_end = false;
+            while j < lines.len() {
+                if lines[j].trim() == end_marker {
+                    found_end = true;
+                    break;
+                }
+                existing.push(lines[j]);
+                j += 1;
+            }
+            if !found_end {
+                return Err(format!("unclosed sync block: {id}"));
+            }
+
+            let existing_joined = existing.join("\n");
+            if existing_joined != rendered {
+                changed = true;
+            }
+            out.push_str(&rendered);
+            out.push('\n');
+            out.push_str(lines[j]);
+            if j + 1 < lines.len() {
+                out.push('\n');
+            }
+            i = j + 1;
+            continue;
+        }
+
+        out.push_str(line);
+        if i + 1 < lines.len() {
+            out.push('\n');
+        }
+        i += 1;
+    }
+
+    Ok((out, changed))
+}
+
+fn sync_header_version(line: &str, version: &str) -> Option<String> {
+    let prefix = "* **Version:** `";
+    if let Some(after) = line.strip_prefix(prefix)
+        && let Some(end) = after.find('`')
+    {
+        let tail = &after[end + 1..];
+        return Some(format!("{prefix}{version}`{tail}"));
+    }
+    None
+}
+
+pub fn parse_marker_id(trimmed: &str, prefix: &str) -> Option<String> {
+    let rest = trimmed.strip_prefix(prefix)?;
+    let id = rest.strip_suffix("-->")?.trim();
+    if id.is_empty() {
+        None
+    } else {
+        Some(id.to_owned())
+    }
+}

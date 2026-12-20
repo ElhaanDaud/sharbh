@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Auto-sync guarded documentation blocks and validate standards before commit.
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "ERROR: cargo not found on PATH. Install Rust or fix PATH to run srx-docgen." >&2
+  exit 1
+fi
+
+MODIFIED="$("$REPO_ROOT/scripts/docs.sh" sync)"
+if [ -n "$MODIFIED" ]; then
+  echo "srx-docgen: updated synced documentation files:"
+  printf '%s\n' "$MODIFIED" | while IFS= read -r rel_file; do
+    [ -n "$rel_file" ] || continue
+    echo "  - $rel_file"
+    git add -- "$rel_file"
+  done
+fi
+
+"$REPO_ROOT/scripts/docs.sh" check

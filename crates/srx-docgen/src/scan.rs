@@ -1,0 +1,396 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DossierStats {
+    pub total: usize,
+    pub supersede: usize,
+    pub foundation: usize,
+    pub interop: usize,
+    pub disqualified: usize,
+    pub missing_verdict_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoadmapStats {
+    pub v010: usize,
+    pub v020: usize,
+    pub v030: usize,
+    pub v040: usize,
+    pub total: usize,
+    pub self_host_checkpoint: usize,
+}
+
+impl RoadmapStats {
+    pub fn partition_label(&self) -> String {
+        format!(
+            "{} + {} + {} + {} = {}",
+            self.v010, self.v020, self.v030, self.v040, self.total
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdrEntry {
+    pub id: String,
+    pub filename: String,
+    pub title: String,
+    pub status: String,
+    pub scope: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFacts {
+    pub version: String,
+    pub workspace_members: Vec<String>,
+    pub dossiers: DossierStats,
+    pub roadmap: RoadmapStats,
+    pub spec_count: usize,
+    pub adrs: Vec<AdrEntry>,
+    pub feature_doc_count: usize,
+    pub subsystem_spec_count: usize,
+    pub paper_count: usize,
+    pub topic_brief_count: usize,
+    pub scripts: Vec<String>,
+}
+
+pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
+    let version = read_trimmed(&root.join("VERSION"))?;
+    let workspace_members = parse_workspace_members(root)?;
+    let dossiers = scan_dossiers(root)?;
+    let roadmap = parse_roadmap(root)?;
+    let spec_count = count_md_excluding_readme(&root.join("specs"))?;
+    let adrs = scan_adrs(root)?;
+    let (feature_doc_count, subsystem_spec_count) = scan_features(root)?;
+    let paper_count = count_papers(&root.join("research/papers.json"))?;
+    let topic_brief_count = count_md_excluding_readme(&root.join("research"))?;
+    let scripts = scan_scripts(&root.join("scripts"))?;
+
+    Ok(RepoFacts {
+        version,
+        workspace_members,
+        dossiers,
+        roadmap,
+        spec_count,
+        adrs,
+        feature_doc_count,
+        subsystem_spec_count,
+        paper_count,
+        topic_brief_count,
+        scripts,
+    })
+}
+
+fn read_trimmed(path: &Path) -> io::Result<String> {
+    let content = fs::read_to_string(path)?;
+    Ok(content.trim().to_owned())
+}
+
+fn parse_workspace_members(root: &Path) -> io::Result<Vec<String>> {
+    let path = root.join("Cargo.toml");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = fs::read_to_string(path)?;
+    let mut in_workspace = false;
+    let mut in_members = false;
+    let mut members = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_workspace = trimmed == "[workspace]";
+            in_members = false;
+            continue;
+        }
+        if !in_workspace {
+            continue;
+        }
+        if trimmed.starts_with("members") {
+            if let Some((_, rhs)) = trimmed.split_once('=') {
+                let rhs = rhs.trim();
+                extract_quoted_items(rhs, &mut members);
+                in_members = !rhs.contains(']');
+            }
+            continue;
+        }
+        if in_members {
+            extract_quoted_items(trimmed, &mut members);
+            if trimmed.contains(']') {
+                in_members = false;
+            }
+        }
+    }
+    Ok(members)
+}
+
+fn extract_quoted_items(s: &str, out: &mut Vec<String>) {
+    let mut rest = s;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        if let Some(end) = after.find('"') {
+            out.push(after[..end].to_owned());
+            rest = &after[end + 1..];
+        } else {
+            break;
+        }
+    }
+}
+
+fn scan_dossiers(root: &Path) -> io::Result<DossierStats> {
+    let design_dir = root.join("design");
+    let mut paths: Vec<PathBuf> = Vec::new();
+    if design_dir.is_dir() {
+        for entry in fs::read_dir(&design_dir)? {
+            let entry = entry?;
+            let p = entry.path();
+            if p.is_dir() {
+                let readme = p.join("README.md");
+                if readme.is_file() {
+                    paths.push(readme);
+                }
+            }
+        }
+    }
+    paths.sort();
+
+    let mut stats = DossierStats {
+        total: paths.len(),
+        supersede: 0,
+        foundation: 0,
+        interop: 0,
+        disqualified: 0,
+        missing_verdict_paths: Vec::new(),
+    };
+
+    for path in paths {
+        let text = fs::read_to_string(&path)?;
+        match extract_verdict(&text) {
+            Some("Supersede") => stats.supersede += 1,
+            Some("Foundation") => stats.foundation += 1,
+            Some("Interop") => stats.interop += 1,
+            Some("Disqualified") => stats.disqualified += 1,
+            _ => {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                stats.missing_verdict_paths.push(rel);
+            }
+        }
+    }
+    Ok(stats)
+}
+
+pub fn extract_verdict(text: &str) -> Option<&'static str> {
+    for line in text.lines() {
+        let verdict_part = if let Some((_, rhs)) = line.split_once("Sharbh Verdict:**") {
+            Some(rhs)
+        } else if line.contains("| **Verdict**") {
+            line.split('|').nth(2)
+        } else if let Some((_, rhs)) = line.split_once("Verdict:**") {
+            Some(rhs)
+        } else {
+            None
+        };
+
+        if let Some(part) = verdict_part {
+            let cleaned = part.trim().trim_start_matches(['*', '`', ' ']);
+            for token in ["Supersede", "Foundation", "Interop", "Disqualified"] {
+                if cleaned.starts_with(token) {
+                    return Some(token);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_roadmap(root: &Path) -> io::Result<RoadmapStats> {
+    let text = fs::read_to_string(root.join("design/roadmap.md"))?;
+    let mut stats = RoadmapStats {
+        v010: 0,
+        v020: 0,
+        v030: 0,
+        v040: 0,
+        total: 0,
+        self_host_checkpoint: 0,
+    };
+    let mut in_section_3 = false;
+    let mut running_v010 = 0usize;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("## 3.") {
+            in_section_3 = true;
+            continue;
+        }
+        if in_section_3 && (trimmed.starts_with("## ") || trimmed.starts_with("### ")) {
+            break;
+        }
+        if !in_section_3 || !trimmed.starts_with('|') {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split('|').map(str::trim).collect();
+        if cols.len() < 5 {
+            continue;
+        }
+        let rel = cols[1];
+        let checkpoint = cols[2];
+        let count_str = cols[3].trim_matches(|c: char| !c.is_ascii_digit());
+        let Ok(count) = count_str.parse::<usize>() else {
+            continue;
+        };
+        if rel.contains("v0.1.0") {
+            stats.v010 += count;
+            running_v010 += count;
+            if checkpoint.contains("0C") {
+                stats.self_host_checkpoint = running_v010;
+            }
+        } else if rel.contains("v0.2.0") {
+            stats.v020 += count;
+        } else if rel.contains("v0.3.0") {
+            stats.v030 += count;
+        } else if rel.contains("v0.4.0") {
+            stats.v040 += count;
+        }
+    }
+
+    stats.total = stats.v010 + stats.v020 + stats.v030 + stats.v040;
+    Ok(stats)
+}
+
+fn count_md_excluding_readme(dir: &Path) -> io::Result<usize> {
+    if !dir.is_dir() {
+        return Ok(0);
+    }
+    let mut count = 0;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file()
+            && path.extension().and_then(|e| e.to_str()) == Some("md")
+            && path.file_name().and_then(|n| n.to_str()) != Some("README.md")
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn scan_features(root: &Path) -> io::Result<(usize, usize)> {
+    let dir = root.join("features");
+    if !dir.is_dir() {
+        return Ok((0, 0));
+    }
+    let mut total = 0;
+    let mut subsystem = 0;
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name == "README.md" {
+            continue;
+        }
+        total += 1;
+        if name != "matrix.md" && name != "wishlist.md" {
+            subsystem += 1;
+        }
+    }
+    Ok((total, subsystem))
+}
+
+fn scan_adrs(root: &Path) -> io::Result<Vec<AdrEntry>> {
+    let dir = root.join("adr");
+    let mut entries = Vec::new();
+    if !dir.is_dir() {
+        return Ok(entries);
+    }
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let filename = match path.file_name().and_then(|n| n.to_str()) {
+            Some("README.md") | None => continue,
+            Some(n) => n.to_owned(),
+        };
+        let text = fs::read_to_string(&path)?;
+        let (id, title) = parse_adr_heading(&text, &filename);
+        let status = parse_meta_value(&text, "Status:").unwrap_or_else(|| "Accepted".to_owned());
+        let scope = parse_meta_value(&text, "Scope:").unwrap_or_default();
+        entries.push(AdrEntry {
+            id,
+            filename,
+            title,
+            status,
+            scope,
+        });
+    }
+    entries.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(entries)
+}
+
+fn parse_adr_heading(text: &str, fallback: &str) -> (String, String) {
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("# ") {
+            if let Some((id, title)) = rest.split_once(':') {
+                return (id.trim().to_owned(), title.trim().to_owned());
+            }
+            return (rest.trim().to_owned(), String::new());
+        }
+    }
+    (fallback.to_owned(), String::new())
+}
+
+fn parse_meta_value(text: &str, key: &str) -> Option<String> {
+    let needle = format!("**{key}**");
+    for line in text.lines().take(20) {
+        if let Some((_, rhs)) = line.split_once(&needle) {
+            return Some(rhs.trim().to_owned());
+        }
+    }
+    None
+}
+
+fn count_papers(path: &Path) -> io::Result<usize> {
+    if !path.is_file() {
+        return Ok(0);
+    }
+    let text = fs::read_to_string(path)?;
+    let mut count = 0;
+    for line in text.lines() {
+        if line.trim_start().starts_with("\"id\":") {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn scan_scripts(dir: &Path) -> io::Result<Vec<String>> {
+    let mut out = Vec::new();
+    if !dir.is_dir() {
+        return Ok(out);
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name == "README.md" {
+            continue;
+        }
+        if name.ends_with(".sh") || name.ends_with(".ps1") || name.ends_with(".wxs") {
+            out.push(name.to_owned());
+        }
+    }
+    out.sort();
+    Ok(out)
+}
