@@ -1,33 +1,84 @@
 # Repomix (`yamadashy/repomix`)
 
 * **Category:** Track 7 — Agent Skills, Spec-Driven Methodologies, and Planning Harnesses
-* **Source Repository:** `https://github.com/yamadashy/repomix`
-* **Access and License:** Open-source **`MIT`**
-* **Language / Stack:** TypeScript / Node.js CLI (plus ecosystem `repomix-rs` ports), Tree-sitter compression, and Secretlint checks
+* **Source / Distribution:** [yamadashy/repomix](https://github.com/yamadashy/repomix)
+* **Access & License:** Open-source, **`MIT`**
+* **Language / Stack:** **TypeScript / Node.js CLI** + **`tree-sitter`** `--compress` + **`Secretlint`** + **MCP server (SDK v2)**
 * **Sharbh Verdict:** **`Supersede`**
+* **Source Entry:** **Repomix** (`yamadashy/repomix`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `yamadashy/repomix` | SPDX `MIT` | release `v1.19.0` | stars `30,024` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-Repomix packs an entire software repository into one structured XML, Markdown, or JSON file for LLM consumption.
+Repomix (`yamadashy/repomix`, `v1.19.0`) is a widely adopted Node.js CLI and MCP server that packs an entire repository into one AI-ready `XML`, `Markdown`, `JSON`, or plain-text file with **`tree-sitter`** signature compression and **`Secretlint`** checks.
 
-* **Repository filtering:** Honors `.gitignore`, skips binary assets, and supports include/exclude glob patterns.
-* **Token accounting:** Reports exact token counts per file and for the whole bundle to guard context-window limits.
-* **Tree-sitter `--compress`:** Extracts function signatures, types, and module skeletons while it drops implementation bodies.
-* **Secretlint scan:** Scans output files for leaked API keys, tokens, and credentials before export.
+* **Multi-format bundle output (`--style`):** Emits structured `XML`, `Markdown`, `JSON`, or plain-text single-file packs optimized for pasting into frontier chat UIs.
+* **`tree-sitter` `--compress` mode:** Strips implementation bodies while keeping signatures, types, and module skeletons to cut tokens; `v1.19.0` fixed leaked bodies and dropped declarations across languages.
+* **`Secretlint` security guard:** Automatically scans output files for hardcoded API keys, private keys, and tokens—flagging or excluding suspect files (opt-out via `--no-security-check`).
+* **MCP server migrated to SDK v2 (`v1.19.0`):** Supports the `2026-07-28` MCP protocol with cleaner `stdio` lifecycle cleanup and live progress/cancellation hooks for long packing runs.
+* **Direct remote packing (`--remote`):** Clones and packs remote GitHub URLs or `owner/repo` shorthands in a single command without manual local checkouts.
+* **Filtering & `.gitignore` awareness:** Skips binary assets, honors `.gitignore` plus `.repomixignore`, and applies custom include/exclude glob patterns.
+* **Per-file token accounting:** Reports exact token totals per packed file and overall bundle so developers spot context hogs immediately.
+* **Reusable config (`repomix.config.json`):** Commits per-project packing presets, output style, ignore rules, and security toggles.
+* **Ecosystem Rust port (`repomix-rs`):** Community ports explore replicating Repomix's CLI ergonomics in Rust for faster traversal.
+* **One-shot snapshot orientation:** Built primarily for manual whole-repo exports or static MCP reads rather than stateful incremental editing loops.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## Surface Audit
 
-* **Monolithic snapshot model:** Repacking an entire repo wastes tokens on unchanged files during iterative multi-turn coding.
-* **Node.js startup cost:** Runs out-of-process with JavaScript overhead instead of sharing a live workspace AST cache.
-* **Static output file:** Produces a point-in-time dump that drifts stale as soon as an agent edits code.
-* **Heuristic secret scan:** Secretlint helps as defense-in-depth, yet cannot replace host-side credential isolation or egress scanning.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Primary | Node.js CLI (`repomix`, `npx repomix`, `--compress`, `--style`, `--remote`). |
+| TUI | Not shipped | Interactive progress/init prompts; no full-screen terminal UI. |
+| Desktop GUI | Not shipped | No native desktop app. |
+| IDE | MCP target | Connects to Claude Desktop and MCP clients via SDK v2 `stdio` MCP server. |
+| Web | Companion site | Public packing site (`repomix.com`); no hosted ADE workspace. |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Core CLI flags:** `--compress` (`tree-sitter` skeletons), `--style <xml|markdown|json|plain>`, `--remote <owner/repo>`, `--include`, `--ignore`, and `--no-security-check`.
+* **MCP protocol (`v1.19.0`):** Upgraded to MCP SDK v2 (`2026-07-28` spec) with progress notifications and cancellation hooks.
+* **Config file:** Reads `repomix.config.json` and `.repomixignore` at repository root.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Repo["Local Repo or --remote GitHub URL"] --> Filter["Glob + .gitignore / .repomixignore"]
+    Filter --> Sec["Secretlint Scanner (Default On)"]
+    Sec --> Comp["tree-sitter --compress (Skeletons)"]
+    Comp --> Pack["XML / Markdown / JSON / Plain Bundle"]
+    Pack --> MCP["MCP Server (SDK v2 / Progress + Cancel)"]
+    MCP --> LLM["LLM Client Context Window"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** Release `v1.19.0` holds `30,024` GitHub stars with daily-active commits pushed `2026-12-20`.
+* **MCP protocol target:** `v1.19.0` aligns with the `2026-07-28` MCP specification via SDK v2.
+* **Measured runtime benchmarks:** Upstream notes significant token drops under `--compress`, though standardized cross-language speed/RSS comparisons against pure-Rust `srx-index` remain unpublished (`unmeasured` exact Node.js heap on 50k-file monorepos).
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Monolithic snapshot inefficiency:** Repacking unchanged repository files wastes tokens and invalidates provider KV-cache prefixes during iterative multi-turn edits.
+* **Node.js startup & memory cost:** Runs JavaScript + WASM `tree-sitter` out-of-process instead of sharing a persistent native Rust AST cache.
+* **Instant point-in-time staleness:** Static bundles drift out of date the moment an agent saves an edit.
+* **Heuristic-only secret protection:** `Secretlint` catches common token regexes as defense-in-depth, yet cannot replace host-side credential isolation or egress scanning (and `--no-security-check` disables it).
+* **Duplicate `tree-sitter` runtime:** Adds another parser/tokenizer runtime beside `srx-index`.
 
 ---
 
@@ -35,22 +86,27 @@ Repomix packs an entire software repository into one structured XML, Markdown, o
 
 ### What Makes It Effective Today
 
-* Combines `.gitignore` filtering, per-file token budgets, Tree-sitter skeleton mode, and secret scanning in one simple command.
-* Gives developers quick visibility into which files dominate prompt token cost.
+* Simple, `MIT`-licensed combo of `.gitignore` filtering, per-file token accounting, `--compress` `tree-sitter` skeletons, `Secretlint`, and MCP SDK v2 progress/cancellation hooks.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Incremental `srx-index`:** Sharbh maintains live Tree-sitter ASTs, `SCIP` symbol graphs, and SQLite FTS5 indexes in Rust. Agents pull only changed or relevant skeletons instead of whole-repo dumps.
-* **Exact `models.dev`-backed budgets:** Token accounting runs inside `srx-agent` against the active model's real window and cost tiers.
-* **Optional export command:** Sharbh offers a pure-Rust repo-bundle exporter with built-in secret scrubbing and `CAS` storage.
+* **Incremental pure-Rust `srx-index` (`Supersede`):** Maintains live `tree-sitter` ASTs, `SCIP` symbol graphs, and SQLite FTS5 indexes inside Sharbh's `MIT` core—fetching only changed or relevant skeletons instead of whole-repo dumps.
+* **Exact `models.dev`-backed budgets:** Computes token budgets directly inside `srx-agent` against the active model's real window and cost tiers.
+* **Native export + CAS + zero-secret host proxy:** Ships an optional pure-Rust bundle exporter backed by `CAS` spans and strict host-side credential isolation rather than post-hoc regex scans alone.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Static full-repo dumps that invalidate prompt KV caches on every edit.
-* Duplicate Node.js CLI runtimes parsing files outside `srx-index`.
-* Reliance on post-hoc regex scans instead of zero-secret child environments.
+* Static whole-repo dumps that invalidate prompt KV caches on every turn.
+* Duplicate Node.js CLI runtimes parsing source files outside `srx-index`.
+* Treating post-hoc `Secretlint` scans as a substitute for zero-secret child worker environments.
 
 ---
+
+## Primary Sources
+
+* [yamadashy/repomix GitHub repository](https://github.com/yamadashy/repomix)
+* [Repomix official website and docs](https://repomix.com)
+* [Repomix v1.19.0 release notes](https://github.com/yamadashy/repomix/releases/tag/v1.19.0)
 
 ## Cross-References
 

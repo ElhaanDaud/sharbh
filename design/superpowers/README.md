@@ -2,8 +2,8 @@
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Source / Distribution:** [obra/superpowers](https://github.com/obra/superpowers)
-* **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Agent-agnostic Markdown procedural skills + lightweight hook scripts
+* **Access & License:** Open-source, **`MIT`**
+* **Language / Stack:** Agent-agnostic **Markdown procedural skills** (`SKILL.md`) + lightweight shell hook scripts
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Superpowers (`obra/superpowers`)**
 <!-- srx:research:start -->
@@ -14,45 +14,105 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Superpowers codifies senior engineering discipline into composable session-level skills and hooks that constrain how coding agents work from idea to merge:
+Superpowers (`obra/superpowers`, `v7.1.0`, created by Jesse Vincent) codifies senior engineering habits into composable Markdown playbooks constraining agents through **`Brainstorming -> Planning -> TDD -> Subagent-Driven Execution -> Two-Stage Review`**.
 
-* **Socratic design clarification:** Blocks immediate coding until ambiguities, edge cases, and acceptance criteria are questioned and agreed in writing.
-* **Isolated git worktrees:** Moves feature work out of the primary branch checkout into dedicated per-task worktrees.
-* **Strict Red-Green-Refactor TDD:** Requires writing a failing test first, capturing the expected failure (`Red`), writing the minimal implementation to pass (`Green`), and refactoring only under green tests (`Refactor`).
-* **Multi-stage review gates:** Separates spec-compliance review from code-quality review before allowing merge completion.
+* **v7 revamped Socratic brainstorming:** Blocks immediate coding on ambiguous requests—forces codebase reads, focused single-choice questions, trade-off analysis, and approved design docs first.
+* **Strict `RED-GREEN-REFACTOR` TDD:** Discards or flags any production code written before its corresponding failing test captures the expected failure (`Red`).
+* **`subagent-driven-development` skill:** Spins up fresh, isolated subagents per plan task so one bloated main context window never suffers attention rot.
+* **Isolated Git worktrees:** Moves feature implementation out of the primary checkout into dedicated per-task Git worktrees.
+* **Two-stage review gate:** Separates **Spec Compliance Review** (matches requirements exactly) from **Code Quality Review** (patterns, safety, maintainability, tests) before merge.
+* **Agent-agnostic Markdown playbooks:** Installs cleanly into `Claude Code`, `Cursor`, `Codex CLI`, and `Gemini CLI` using pure structured prompts and lightweight hooks.
+* **Explicit failure-first evidence:** Demands visible failing test output before accepting a minimal `Green` implementation and refactoring pass.
+* **Anti-big-bang decomposition:** Breaks plans into bite-sized atomic tasks suitable for single fresh subagent turns.
+* **Zero runtime lock-in:** Requires no proprietary cloud daemon or SaaS subscription (`MIT`).
+* **Massive community adoption:** One of the highest-starred open-source agent-methodology repositories (`341,021` GitHub stars at `v7.1.0`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Prompt-compliance ceiling:** Because behavior is delivered mostly as Markdown skills and lightweight shell hooks, stressed or smaller models can skip the failing-test step, write vacuous assertions, or merge directly into the main worktree.
-* **No cryptographic failure attestation:** The harness cannot prove that the `Red` test genuinely failed for the intended reason before implementation began, or that the agent didn't weaken the test to go `Green`.
-* **Hook portability & safety:** Shell hook scripts vary across macOS/Linux environments and run with host user privileges unless wrapped in a sandbox.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Indirect (plugin) | Loaded as slash commands/skills inside host CLI agents (`Claude Code`, `Codex`, `Gemini`). |
+| TUI | Not shipped | Runs inside host agent terminals. |
+| Desktop GUI | Not shipped | No standalone desktop app. |
+| IDE | Skill / plugin | Compatible with `Cursor`, `Claude Code` IDE integrations, and Markdown skill loaders. |
+| Web | Not shipped | Docs/repo only; no hosted workspace. |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Core skill names:** `brainstorming`, `writing-plans`, `using-git-worktrees`, `test-driven-development`, `subagent-driven-development`, `requesting-code-review`.
+* **Hook mechanism:** Lightweight shell hooks trigger session-start skill reminders across macOS/Linux agent runtimes.
+* **Community ports:** Widely adapted into `Claude Code` plugins, `Cursor` rules, `AGENTS.md` templates, and multi-agent orchestrators.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Idea["User Feature Request"] --> Brain["v7 Socratic Brainstorming (Design Approval)"]
+    Brain --> Plan["Atomic Task Plan + Git Worktrees"]
+    Plan --> Sub["subagent-driven-development (Fresh Context)"]
+    Sub --> TDD["Strict RED to GREEN to REFACTOR TDD"]
+    TDD --> Rev1["Stage 1: Spec Compliance Review"]
+    Rev1 --> Rev2["Stage 2: Code Quality Review"]
+    Rev2 --> Merge["Merge Complete"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** Release `v7.1.0` holds **`341,021` GitHub stars** with active commits pushed `2026-12-18`.
+* **Stage structure:** Enforces `5` sequential lifecycle phases culminating in a `2`-stage review gate (`spec-compliance` then `code-quality`).
+* **Measured compliance ceiling:** Upstream publishes no quantitative adherence rate proving stressed or smaller LLMs never skip `Red` tests (`unmeasured` prompt-only bypass rate vs. cryptographic oracle gating).
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Prompt-compliance ceiling:** Markdown skills and advisory hooks cannot stop smaller or context-pressured models from skipping failing tests, writing vacuous assertions, or touching `main` directly.
+* **Zero cryptographic `Red -> Green` attestation:** Cannot prove a test genuinely failed for the intended reason before implementation, or that the coding agent avoided weakening assertions to pass.
+* **Shell hook portability & privilege risk:** Shell scripts behave unevenly across macOS/Linux shells and run with full host user privileges outside sandboxes.
+* **Subagent token multiplication:** Spawning fresh subagents plus two review passes per tiny task increases total token spend without hard SQLite circuit breakers.
+* **No merge-queue atomicity:** Lacks a verify-before-merge queue (`Refinery`) preventing concurrent subagent branches from breaking `main`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Distills repeatable engineering habits (clarify -> worktree -> Red-Green-Refactor -> staged review) into short, agent-agnostic MIT skill packs.
-* Prevents premature code generation and sloppy big-bang commits across arbitrary coding agents.
+
+* Distills practical senior engineering habits (`clarify -> worktree -> Red-Green-Refactor -> fresh subagents -> 2-stage review`) into clean `MIT` Markdown playbooks.
 
 ### How Sharbh Outperforms or Uses It
-* **Deterministic kernel-enforced TDD & worktree gates inside `srx-kernel` + Refinery:**
-  1. **Worktree isolation by invariant:** `srx-kernel` forbids agents from mutating the primary checkout directly; every mutating task receives an isolated CoW worktree (`APFS clonefile` / Linux `FICLONE`) registered with a lease in `srx-kernel.db`.
-  2. **Cryptographically attested `Red -> Green` state machine:** Task transitions require an `srx-oracle` receipt proving the new test executed and failed with an expected fault class *prior* to implementation patch application, followed by a `Green` receipt with the locked test hash unchanged.
-  3. **Two-stage automated review in Refinery merge queue:** Runs `spec-compliance` (fresh-context Goldfish / `srx-oracle` holdouts) and `code-quality` (`ast-grep-core` Tier 0 + adversarial `srx-verify` review) sequentially before allowing fast-forward merge.
-  4. **Native skill compatibility:** Loads MIT `obra/superpowers` Markdown definitions as optional workflow presets via Sharbh's CAS-pinned `SKILL.md` loader, upgrading advisory prose into hard Rust state transitions.
+
+* **Kernel-enforced TDD & worktrees (`Supersede`):** `srx-kernel` forbids direct primary-checkout mutations under `MIT`—every task gets an APFS `clonefile` / Linux `FICLONE` CoW worktree leased in `srx-kernel.db`.
+* **Cryptographically attested `Red -> Green`:** Task transitions require an `srx-oracle` receipt proving the locked test hash failed with the expected fault class *before* patch application, then passed unchanged.
+* **Automated two-stage Refinery queue:** Executes `spec-compliance` (cold-context Goldfish / `srx-oracle` holdouts) and `code-quality` (`ast-grep-core` + `srx-verify`) sequentially before fast-forward merge.
+* **Native preset compatibility:** Loads `MIT` `obra/superpowers` skill packs via CAS-pinned `SKILL.md` loaders, upgrading advisory prose into hard Rust invariants.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never treats "please do TDD" Markdown text as an enforceable verification gate.
-* Never runs unverified shell hook scripts outside `srx-sandbox`.
-* Never lets an implementation agent mutate the same test assertions that grade its `Green` transition.
+
+* Treating `"please follow TDD"` Markdown instructions as an enforceable security or verification gate.
+* Running unverified shell hooks outside `srx-sandbox`.
+* Letting implementation agents modify the exact test assertions grading their `Green` pass.
 
 ---
+
+## Primary Sources
+
+* [obra/superpowers GitHub repository](https://github.com/obra/superpowers)
+* [Superpowers v7.1.0 releases](https://github.com/obra/superpowers/releases)
+* [Superpowers brainstorming and TDD skill docs](https://github.com/obra/superpowers/tree/main/skills)
 
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Section 7, Section 18.1)
+* [OpenSpec Dossier](../openspec/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
