@@ -2,6 +2,8 @@ use srx_drive::{
     ALL_THEME_IDS, DriveError, DriveOpcode, DriveRequest, DriveRunner, DriveTransportGuard,
     MAX_DRIVE_REQUEST_BYTES, PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet,
 };
+#[cfg(unix)]
+use srx_drive::{DriveUdsClient, DriveUdsServer};
 use srx_icons::theme::{THEMES, ThemeId};
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
 
@@ -167,4 +169,117 @@ fn drive_hardening_decode_caps_socket_validation_mode_bits_and_truncated_pixels(
         diff_images(&trunc, &trunc, PixelDiffConfig::default()),
         Err(DriveError::Surface(_))
     ));
+}
+
+#[test]
+fn renderer_workloads_w1_to_w4_all_pass() {
+    let runner = DriveRunner::new();
+    let suite = runner
+        .run_workloads_all()
+        .unwrap_or_else(|e| panic!("workloads: {e}"));
+    assert!(suite.w1.passed);
+    assert_eq!(suite.w1.idle_tick_hz, 0);
+    assert!(suite.w2.passed);
+    assert_eq!(suite.w2.focused_paints, 500);
+    assert_eq!(suite.w2.untouched_paints, 0);
+    assert_eq!(suite.w2.budget_violations, 0);
+    assert!(suite.w3.passed);
+    assert_eq!(suite.w3.pty_lines, 100_000);
+    assert_eq!(suite.w3.diff_files, 50);
+    assert!(suite.w3.immediate_focus_flushes > 0);
+    assert!(suite.w4.passed);
+    assert_eq!(suite.w4.glyph_frames, 10_000);
+    assert_eq!(suite.w4.morph_cycles, 50);
+    assert_eq!(suite.w4.webviews, 0);
+    assert!(suite.w4.mode_diff_ratio > 0.0);
+    assert!(suite.all_passed);
+}
+
+#[cfg(unix)]
+#[test]
+fn inv_gui_10_live_uds_server_roundtrip_and_mode_enforcement() {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt;
+    use std::thread;
+
+    let dir = format!("/tmp/srx-drv-{}", std::process::id());
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    fs::set_permissions(&dir, Permissions::from_mode(0o700))
+        .unwrap_or_else(|e| panic!("chmod dir: {e}"));
+    let sock_path = format!("{dir}/d.sock");
+    let server = DriveUdsServer::bind(&sock_path).unwrap_or_else(|e| panic!("bind: {e}"));
+
+    // 1. Ping round-trip.
+    let ping_server = thread::spawn({
+        let sock = sock_path.clone();
+        let _ = sock;
+        move || {
+            let mut shell = DesktopShell::new(
+                Box::new(HeadlessDesktopBackend::default()),
+                false,
+                ThemeId::Dark,
+            );
+            let op1 = server.serve_one(&mut shell);
+            let op2 = server.serve_one(&mut shell);
+            let op3 = server.serve_one(&mut shell);
+            (op1, op2, op3, server, shell.layout.mode)
+        }
+    });
+
+    let ping_resp = DriveUdsClient::send(
+        &sock_path,
+        &DriveRequest {
+            opcode: DriveOpcode::Ping.as_u16(),
+            payload: Vec::new(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("ping: {e}"));
+    assert!(ping_resp.ok);
+    assert_eq!(ping_resp.payload, b"pong");
+
+    // 2. MorphWorkspace toggles mode.
+    let morph_resp = DriveUdsClient::send(
+        &sock_path,
+        &DriveRequest {
+            opcode: DriveOpcode::MorphWorkspace.as_u16(),
+            payload: Vec::new(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("morph: {e}"));
+    assert!(morph_resp.ok);
+    assert_eq!(morph_resp.payload, b"IdeFull");
+
+    // 3. SubmitSyntheticReceipt rejected on server with error response.
+    let synth_resp = DriveUdsClient::send(
+        &sock_path,
+        &DriveRequest {
+            opcode: DriveOpcode::SubmitSyntheticReceipt.as_u16(),
+            payload: Vec::new(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("synth resp: {e}"));
+    assert!(!synth_resp.ok);
+
+    let (op1, op2, op3, server, final_mode) =
+        ping_server.join().unwrap_or_else(|_| panic!("join failed"));
+    assert_eq!(op1, Ok(DriveOpcode::Ping));
+    assert_eq!(op2, Ok(DriveOpcode::MorphWorkspace));
+    assert_eq!(op3, Err(DriveError::SyntheticReceiptForbidden));
+    assert_eq!(final_mode, srx_kit::WorkspaceMode::IdeFull);
+
+    // 4. Insecure 0o644 socket mode rejected before connect.
+    fs::set_permissions(&sock_path, Permissions::from_mode(0o644))
+        .unwrap_or_else(|e| panic!("chmod 0644: {e}"));
+    let err = DriveUdsClient::send(
+        &sock_path,
+        &DriveRequest {
+            opcode: DriveOpcode::Ping.as_u16(),
+            payload: Vec::new(),
+        },
+    );
+    assert_eq!(err, Err(DriveError::InsecureSocketMode(0o644)));
+
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
 }

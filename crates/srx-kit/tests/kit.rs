@@ -10,7 +10,7 @@ use srx_kit::{
     RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry,
     SafeViewportRect, SrxCapRing, SurfaceChoice, SurfaceError, SurfaceSelector,
     TV_OVERSCAN_PERCENT, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TileSlot,
-    TuiFallbackNode, TvSanitizedView, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
+    TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
     WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
     WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
@@ -768,4 +768,30 @@ fn cuj3_webgpu_failover_transitions_preserve_auth_and_manifest() {
     );
     assert!(forced.session_auth_intact);
     assert!(forced.manifest_intact);
+}
+
+#[test]
+fn ui_intent_mutating_classification_and_render_guard_paint_count() {
+    assert!(UiIntent::MorphWorkspace.is_mutating());
+    assert!(UiIntent::OpenOverlay(OverlayKind::Palette).is_mutating());
+    assert!(UiIntent::SetDiffScope(DiffScopeMode::LastTurnOnly).is_mutating());
+    assert!(UiIntent::SwitchKeymap(KeymapMode::Vim).is_mutating());
+    assert!(UiIntent::ForceWebCanvas2d.is_mutating());
+
+    assert!(!UiIntent::DismissTopOverlay.is_mutating());
+    assert!(!UiIntent::TvNavigate(DpadDir::Right).is_mutating());
+    assert!(!UiIntent::ReportGpuReset { now_sec: 10 }.is_mutating());
+
+    let mut guard = DefaultRenderGuard::default();
+    let editor = PaneId(1);
+    let pty = PaneId(2);
+    assert_eq!(guard.paint_count(editor), 0);
+    assert_eq!(guard.paint_count(pty), 0);
+
+    guard.record_paint(editor, PaneKind::Editor, 1024);
+    assert_eq!(guard.paint_count(editor), 1);
+    assert_eq!(guard.paint_count(pty), 0);
+
+    guard.reset_counters();
+    assert_eq!(guard.paint_count(editor), 0);
 }

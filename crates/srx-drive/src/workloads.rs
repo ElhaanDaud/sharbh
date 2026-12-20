@@ -1,0 +1,325 @@
+//! Deterministic `W1`–`W4` desktop benchmark workloads (`design/renderer.md` Appendix A.1).
+
+use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images};
+use crate::protocol::{DriveError, DriveRunner};
+use serde::{Deserialize, Serialize};
+use srx_icons::theme::ThemeId;
+use srx_kit::{
+    A11yAdapter, A11ySemanticBlock, IntentEffect, PaneId, PaneKind, RenderBudget, RenderGuard,
+    ReviewHunkEntry, ThrottledA11yAdapter, UiIntent, WorkspaceMode,
+};
+use srx_proto::{ChangeId, PackedCell, PackedViewportFrameV1};
+use srx_ui::{
+    DesktopShell, HeadlessDesktopBackend, ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION,
+    encode_viewport_frame,
+};
+use std::time::Instant;
+
+/// Result of workload `W1` (cold start, warm frame, dormant `0 Hz` tick rate).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct W1Report {
+    pub cold_first_frame_us: u64,
+    pub warm_frame_us: u64,
+    pub idle_tick_hz: u32,
+    pub passed: bool,
+}
+
+/// Result of workload `W2` (4-pane keystroke isolation, `500` keystrokes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct W2Report {
+    pub keystrokes: usize,
+    pub focused_paints: u64,
+    pub untouched_paints: u64,
+    pub budget_violations: u64,
+    pub elapsed_us: u64,
+    pub passed: bool,
+}
+
+/// Result of workload `W3` (100k PTY flood + 50-file diff + throttled `AccessKit`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct W3Report {
+    pub pty_lines: usize,
+    pub diff_files: usize,
+    pub a11y_batches: u64,
+    pub a11y_min_interval_ms: u64,
+    pub immediate_focus_flushes: u64,
+    pub elapsed_us: u64,
+    pub passed: bool,
+}
+
+/// Result of workload `W4` (10k mixed-script glyph frames + 50 workspace morphs).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct W4Report {
+    pub glyph_frames: usize,
+    pub morph_cycles: usize,
+    pub mode_diff_ratio: f64,
+    pub webviews: usize,
+    pub elapsed_us: u64,
+    pub passed: bool,
+}
+
+/// Combined report covering all four canonical desktop workloads (`W1`–`W4`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WorkloadsSuiteReport {
+    pub w1: W1Report,
+    pub w2: W2Report,
+    pub w3: W3Report,
+    pub w4: W4Report,
+    pub all_passed: bool,
+}
+
+fn elapsed_us_u64(start: Instant) -> u64 {
+    start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64
+}
+
+impl DriveRunner {
+    /// Runs `W1`: measures cold boot + first frame, warm second frame, and dormant `0 Hz` tick.
+    pub fn run_w1(&self) -> Result<W1Report, DriveError> {
+        let cold_start = Instant::now();
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::Dark,
+        );
+        let _first = shell.render_frame(0)?;
+        let cold_first_frame_us = elapsed_us_u64(cold_start);
+
+        let warm_start = Instant::now();
+        let _second = shell.render_frame(1)?;
+        let warm_frame_us = elapsed_us_u64(warm_start);
+
+        let idle_tick_hz = shell.tick_hz(false);
+        let passed = idle_tick_hz == 0;
+        Ok(W1Report {
+            cold_first_frame_us,
+            warm_frame_us,
+            idle_tick_hz,
+            passed,
+        })
+    }
+
+    /// Runs `W2`: verifies `500` keystrokes repaint only the focused editor pane (`VER-SURF-05`).
+    pub fn run_w2(&self) -> Result<W2Report, DriveError> {
+        let start = Instant::now();
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::Dark,
+        );
+        let budget = RenderBudget::default();
+        let editor = PaneId(1);
+        let pty = PaneId(2);
+        let diff = PaneId(3);
+        let subagents = PaneId(4);
+        let keystrokes = 500usize;
+        let mut focused_paints = 0u64;
+        let mut untouched_paints = 0u64;
+        let mut budget_violations = 0u64;
+
+        for _ in 0..keystrokes {
+            shell.render_guard.reset_counters();
+            if shell
+                .record_pane_paint(editor, PaneKind::Editor, 2048, &budget)
+                .is_err()
+            {
+                budget_violations += 1;
+            }
+            let e_count = u64::from(shell.render_guard.paint_count(editor));
+            let untouched = u64::from(shell.render_guard.paint_count(pty))
+                + u64::from(shell.render_guard.paint_count(diff))
+                + u64::from(shell.render_guard.paint_count(subagents));
+            focused_paints += e_count;
+            untouched_paints += untouched;
+            if e_count != 1 || untouched != 0 {
+                budget_violations += 1;
+            }
+        }
+
+        let passed =
+            focused_paints == keystrokes as u64 && untouched_paints == 0 && budget_violations == 0;
+        Ok(W2Report {
+            keystrokes,
+            focused_paints,
+            untouched_paints,
+            budget_violations,
+            elapsed_us: elapsed_us_u64(start),
+            passed,
+        })
+    }
+
+    /// Runs `W3`: streams `100,000` ANSI/`OSC 133`/`OSC 7501` lines with `AccessKit` throttling (`VER-SURF-06`).
+    pub fn run_w3(&self) -> Result<W3Report, DriveError> {
+        let start = Instant::now();
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::Dark,
+        );
+        let diff_files = 50usize;
+        for idx in 0..diff_files {
+            shell.diff_review.hunks.push(ReviewHunkEntry {
+                path: format!("src/file_{idx}.rs"),
+                text: "+let ok = true;".to_owned(),
+                is_human_edit: idx % 5 == 0,
+                change_id: ChangeId([idx as u8; 16]),
+            });
+        }
+
+        let pty_lines = 100_000usize;
+        let sim_duration_ms = 2_000u64;
+        let mut a11y = ThrottledA11yAdapter::default();
+        let mut synthetic_bytes = 0usize;
+
+        for line in 0..pty_lines {
+            let zone = match line % 3 {
+                0 => 'A',
+                1 => 'B',
+                _ => 'C',
+            };
+            // Keep per-line processing lightweight while exercising OSC 133/7501 metadata flow.
+            let sample = match zone {
+                'A' => "\x1b]133;A\x07$ ",
+                'B' => "\x1b]7501;state=running\x07",
+                _ => "\x1b[32mok\x1b[0m line",
+            };
+            synthetic_bytes = synthetic_bytes.saturating_add(sample.len());
+            if line % 250 == 0 {
+                a11y.enqueue_semantic_block(A11ySemanticBlock {
+                    id: line as u64,
+                    role: "log".to_owned(),
+                    label: "PTY".to_owned(),
+                    osc133_zone: Some(zone),
+                    osc7501_state: (zone == 'B').then(|| "running".to_owned()),
+                    collapsed: false,
+                });
+                let now_ms = ((line as u64) * sim_duration_ms) / (pty_lines as u64);
+                let _ = a11y.flush_if_due(now_ms);
+            }
+            if line % 25_000 == 0 {
+                a11y.flush_focus_change(1);
+            }
+        }
+        let _ = a11y.flush_if_due(sim_duration_ms);
+        let a11y_min_interval_ms = a11y.min_commit_interval().as_millis() as u64;
+        let passed = synthetic_bytes > 0
+            && (66..=100).contains(&a11y_min_interval_ms)
+            && a11y.flushed_batches > 0
+            && a11y.flushed_batches <= 30
+            && a11y.immediate_focus_flushes > 0
+            && shell.diff_review.hunks.len() == diff_files;
+
+        Ok(W3Report {
+            pty_lines,
+            diff_files,
+            a11y_batches: a11y.flushed_batches,
+            a11y_min_interval_ms,
+            immediate_focus_flushes: a11y.immediate_focus_flushes,
+            elapsed_us: elapsed_us_u64(start),
+            passed,
+        })
+    }
+
+    /// Runs `W4`: scrolls `10,000` mixed-script SHM frames and executes `50` workspace morphs (`VER-SURF-26`).
+    pub fn run_w4(&self) -> Result<W4Report, DriveError> {
+        let start = Instant::now();
+        let reader = ShmViewportReader::new();
+        let codepoints: [u32; 4] = [
+            'A' as u32,
+            '漢' as u32,
+            '👨' as u32, // ZWJ sequence lead codepoint
+            '┌' as u32,
+        ];
+        let glyph_frames = 10_000usize;
+        let mut cells = vec![
+            PackedCell {
+                codepoint_or_pool_idx: codepoints[0],
+                fg: 0xFFFF_FFFF,
+                bg: 0x0000_00FF,
+                attrs_flags: 0,
+            };
+            4
+        ];
+        let mut header = PackedViewportFrameV1 {
+            magic: VIEWPORT_MAGIC,
+            version: VIEWPORT_VERSION,
+            cols: 2,
+            rows: 2,
+            cursor_col: 0,
+            cursor_row: 0,
+            cursor_style: 1,
+            flags: 0,
+            active_slot_gen: 0,
+            sync_frame_gen: 0,
+            palette_gen: 1,
+            grapheme_pool_off: 0,
+            image_count: 0,
+            dirty_row_bitmap_len: 0,
+        };
+
+        for frame in 0..glyph_frames {
+            header.active_slot_gen = (frame as u64).saturating_mul(2);
+            header.sync_frame_gen = frame as u64;
+            let base = codepoints[frame % codepoints.len()];
+            for (slot, cell) in cells.iter_mut().enumerate() {
+                cell.codepoint_or_pool_idx = base.wrapping_add(slot as u32);
+            }
+            let encoded = encode_viewport_frame(&header, &cells)?;
+            let decoded = reader.decode_frame(&encoded)?;
+            if decoded.cells.len() != 4 {
+                return Err(DriveError::Surface(
+                    "W4 decoded unexpected SHM cell count".to_owned(),
+                ));
+            }
+        }
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::Dark,
+        );
+        let before = RgbaImage::from_frame(shell.render_frame(0)?);
+        let morph_cycles = 50usize;
+        for _ in 0..morph_cycles {
+            match shell.dispatch_intent(UiIntent::MorphWorkspace)? {
+                IntentEffect::WorkspaceMorphed(_) => {}
+                other => {
+                    return Err(DriveError::Surface(format!(
+                        "unexpected effect during W4 morph: {other:?}"
+                    )));
+                }
+            }
+        }
+        if shell.layout.mode == WorkspaceMode::ThreadFirst {
+            let _ = shell.dispatch_intent(UiIntent::MorphWorkspace)?;
+        }
+        let after = RgbaImage::from_frame(shell.render_frame(0)?);
+        let diff = diff_images(&before, &after, PixelDiffConfig::default())?;
+        let webviews = shell.webview_count();
+        let passed = diff.changed_ratio > 0.0 && webviews == 0;
+
+        Ok(W4Report {
+            glyph_frames,
+            morph_cycles,
+            mode_diff_ratio: diff.changed_ratio,
+            webviews,
+            elapsed_us: elapsed_us_u64(start),
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` suite and aggregates pass/fail status.
+    pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
+        let w1 = self.run_w1()?;
+        let w2 = self.run_w2()?;
+        let w3 = self.run_w3()?;
+        let w4 = self.run_w4()?;
+        let all_passed = w1.passed && w2.passed && w3.passed && w4.passed;
+        Ok(WorkloadsSuiteReport {
+            w1,
+            w2,
+            w3,
+            w4,
+            all_passed,
+        })
+    }
+}

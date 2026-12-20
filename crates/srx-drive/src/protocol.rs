@@ -298,3 +298,247 @@ impl DriveRunner {
         })
     }
 }
+
+/// Serializable response envelope returned by `srx-drive` transport servers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DriveResponse {
+    pub opcode: u16,
+    pub ok: bool,
+    pub payload: Vec<u8>,
+    pub error: Option<String>,
+}
+
+impl DriveResponse {
+    /// Encodes the response into bounded `postcard` bytes.
+    pub fn encode(&self) -> Result<Vec<u8>, DriveError> {
+        let bytes = postcard::to_stdvec(self).map_err(|e| DriveError::Codec(e.to_string()))?;
+        if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive response exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
+        Ok(bytes)
+    }
+
+    /// Decodes a bounded `postcard` response envelope.
+    pub fn decode(bytes: &[u8]) -> Result<Self, DriveError> {
+        if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive response exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
+        postcard::from_bytes(bytes).map_err(|e| DriveError::Codec(e.to_string()))
+    }
+}
+
+#[cfg(unix)]
+mod uds {
+    use super::{
+        DriveError, DriveOpcode, DriveRequest, DriveResponse, DriveRunner, DriveTransportGuard,
+        MAX_DRIVE_REQUEST_BYTES, REQUIRED_UNIX_SOCKET_MODE,
+    };
+    use srx_icons::theme::ThemeId;
+    use srx_ui::DesktopShell;
+    use std::fs::{self, Permissions};
+    use std::io::{Read, Write};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    const IO_TIMEOUT: Duration = Duration::from_secs(5);
+
+    fn write_framed(stream: &mut UnixStream, bytes: &[u8]) -> Result<(), DriveError> {
+        if bytes.is_empty() || bytes.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive frame length {} outside 1..={MAX_DRIVE_REQUEST_BYTES}",
+                bytes.len()
+            )));
+        }
+        let len_prefix = (bytes.len() as u32).to_be_bytes();
+        stream
+            .write_all(&len_prefix)
+            .and_then(|()| stream.write_all(bytes))
+            .and_then(|()| stream.flush())
+            .map_err(|e| DriveError::Surface(format!("UDS write failed: {e}")))
+    }
+
+    fn read_framed(stream: &mut UnixStream) -> Result<Vec<u8>, DriveError> {
+        let mut len_buf = [0u8; 4];
+        stream
+            .read_exact(&mut len_buf)
+            .map_err(|e| DriveError::Surface(format!("UDS header read failed: {e}")))?;
+        let len = u32::from_be_bytes(len_buf) as usize;
+        if len == 0 || len > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive frame length {len} outside 1..={MAX_DRIVE_REQUEST_BYTES}"
+            )));
+        }
+        let mut buf = vec![0u8; len];
+        stream
+            .read_exact(&mut buf)
+            .map_err(|e| DriveError::Surface(format!("UDS payload read failed: {e}")))?;
+        Ok(buf)
+    }
+
+    /// Synchronous pure-Rust `0600` Unix domain socket server for `srx-drive` (`INV-GUI-10`).
+    #[derive(Debug)]
+    pub struct DriveUdsServer {
+        listener: UnixListener,
+        path: PathBuf,
+    }
+
+    impl DriveUdsServer {
+        /// Validates, binds, enforces `0o600` permissions, and verifies a local Unix socket.
+        pub fn bind(endpoint: &str) -> Result<Self, DriveError> {
+            let guard = DriveTransportGuard::new();
+            guard.validate_endpoint(endpoint)?;
+            let raw_path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
+            let path = PathBuf::from(raw_path);
+            if path.exists() {
+                let _ = fs::remove_file(&path);
+            }
+            let listener = UnixListener::bind(&path)
+                .map_err(|e| DriveError::Surface(format!("UDS bind failed: {e}")))?;
+            fs::set_permissions(&path, Permissions::from_mode(REQUIRED_UNIX_SOCKET_MODE))
+                .map_err(|e| DriveError::Surface(format!("UDS chmod 0600 failed: {e}")))?;
+            let meta = fs::symlink_metadata(&path)
+                .map_err(|e| DriveError::Surface(format!("UDS stat failed: {e}")))?;
+            guard.validate_unix_mode(meta.mode())?;
+            Ok(Self { listener, path })
+        }
+
+        /// Returns the bound filesystem socket path.
+        pub fn path(&self) -> &Path {
+            &self.path
+        }
+
+        /// Accepts and handles exactly one `srx-drive` request frame.
+        pub fn serve_one(&self, shell: &mut DesktopShell) -> Result<DriveOpcode, DriveError> {
+            let (mut stream, _addr) = self
+                .listener
+                .accept()
+                .map_err(|e| DriveError::Surface(format!("UDS accept failed: {e}")))?;
+            let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+            let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+
+            let raw = read_framed(&mut stream)?;
+            let request = match DriveRequest::decode(&raw) {
+                Ok(req) => req,
+                Err(err) => {
+                    let resp = DriveResponse {
+                        opcode: 0,
+                        ok: false,
+                        payload: Vec::new(),
+                        error: Some(err.to_string()),
+                    };
+                    if let Ok(encoded) = resp.encode() {
+                        let _ = write_framed(&mut stream, &encoded);
+                    }
+                    return Err(err);
+                }
+            };
+
+            let guard = DriveTransportGuard::new();
+            let opcode = guard.authorize_opcode(request.opcode)?;
+            let runner = DriveRunner::new();
+            let response = match opcode {
+                DriveOpcode::Ping => DriveResponse {
+                    opcode: opcode.as_u16(),
+                    ok: true,
+                    payload: b"pong".to_vec(),
+                    error: None,
+                },
+                DriveOpcode::RenderFrame => {
+                    let frame = shell.render_frame(0)?;
+                    let info = format!("{}x{}", frame.width, frame.height);
+                    DriveResponse {
+                        opcode: opcode.as_u16(),
+                        ok: true,
+                        payload: info.into_bytes(),
+                        error: None,
+                    }
+                }
+                DriveOpcode::MorphWorkspace => {
+                    let mode = shell.morph_workspace();
+                    DriveResponse {
+                        opcode: opcode.as_u16(),
+                        ok: true,
+                        payload: format!("{mode:?}").into_bytes(),
+                        error: None,
+                    }
+                }
+                DriveOpcode::DiffFrames => DriveResponse {
+                    opcode: opcode.as_u16(),
+                    ok: false,
+                    payload: Vec::new(),
+                    error: Some("DiffFrames requires offline RGBA inputs".to_owned()),
+                },
+                DriveOpcode::SwatchAudit => {
+                    let report = runner.run_swatch_audit()?;
+                    let info = format!("{}/{}", report.distinct_sheets, report.theme_count);
+                    DriveResponse {
+                        opcode: opcode.as_u16(),
+                        ok: true,
+                        payload: info.into_bytes(),
+                        error: None,
+                    }
+                }
+                DriveOpcode::Benchmark => {
+                    let report = runner.run_bench(10, ThemeId::Dark)?;
+                    let info = format!("{}:{}", report.frames, report.elapsed_ms);
+                    DriveResponse {
+                        opcode: opcode.as_u16(),
+                        ok: true,
+                        payload: info.into_bytes(),
+                        error: None,
+                    }
+                }
+                DriveOpcode::SubmitSyntheticReceipt => {
+                    return Err(DriveError::SyntheticReceiptForbidden);
+                }
+            };
+            let encoded = response.encode()?;
+            write_framed(&mut stream, &encoded)?;
+            Ok(opcode)
+        }
+    }
+
+    impl Drop for DriveUdsServer {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+
+    /// Synchronous pure-Rust `0600` Unix domain socket client for `srx-drive` (`INV-GUI-10`).
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct DriveUdsClient;
+
+    impl DriveUdsClient {
+        /// Verifies non-symlink `0o600` socket metadata before connecting and sending one frame.
+        pub fn send(endpoint: &str, request: &DriveRequest) -> Result<DriveResponse, DriveError> {
+            let guard = DriveTransportGuard::new();
+            guard.validate_endpoint(endpoint)?;
+            let raw_path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
+            let meta = fs::symlink_metadata(raw_path)
+                .map_err(|e| DriveError::Surface(format!("UDS stat failed: {e}")))?;
+            if meta.file_type().is_symlink() {
+                return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
+            }
+            guard.validate_unix_mode(meta.mode())?;
+
+            let mut stream = UnixStream::connect(raw_path)
+                .map_err(|e| DriveError::Surface(format!("UDS connect failed: {e}")))?;
+            let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+            let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+
+            let req_bytes = request.encode()?;
+            write_framed(&mut stream, &req_bytes)?;
+            let resp_bytes = read_framed(&mut stream)?;
+            DriveResponse::decode(&resp_bytes)
+        }
+    }
+}
+
+#[cfg(unix)]
+pub use uds::{DriveUdsClient, DriveUdsServer};

@@ -1,6 +1,8 @@
+use srx_editor::KeymapMode;
 use srx_icons::theme::ThemeId;
 use srx_kit::{
-    McpAppCapability, McpAppManifest, McpAppUri, SurfaceError, TuiFallbackNode, WorkspaceMode,
+    DiffScopeMode, DpadDir, IntentEffect, McpAppCapability, McpAppManifest, McpAppUri, OverlayKind,
+    SurfaceError, TuiFallbackNode, UiIntent, WebRenderBackend, WorkspaceMode,
 };
 use srx_proto::{
     PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind,
@@ -438,4 +440,106 @@ fn ui_hardening_ssrf_osc8_drop_png_pdf_shm_and_report_bounds() {
         .unwrap_or_else(|e| panic!("root report: {e}"));
     assert_eq!(root_draft.title, "a/b");
     assert_eq!(root_draft.rendered_body, "c/d");
+}
+
+#[test]
+fn desktop_shell_dispatch_intent_and_tv_kiosk_denial() {
+    let mut desktop = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::MorphWorkspace),
+        Ok(IntentEffect::WorkspaceMorphed(WorkspaceMode::IdeFull))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::OpenOverlay(OverlayKind::ApprovalCard)),
+        Ok(IntentEffect::OverlayOpened {
+            depth: 1,
+            webview_occluded: true,
+        })
+    );
+    // ApprovalCard ignores Esc.
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::DismissTopOverlay),
+        Ok(IntentEffect::OverlayDismissed(None))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::OpenOverlay(OverlayKind::Palette)),
+        Ok(IntentEffect::OverlayOpened {
+            depth: 2,
+            webview_occluded: true,
+        })
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::DismissTopOverlay),
+        Ok(IntentEffect::OverlayDismissed(Some(OverlayKind::Palette)))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::SetDiffScope(DiffScopeMode::LastTurnOnly)),
+        Ok(IntentEffect::DiffScopeChanged(DiffScopeMode::LastTurnOnly))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::SwitchKeymap(KeymapMode::Helix)),
+        Ok(IntentEffect::KeymapSwitched(KeymapMode::Helix))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::TvNavigate(DpadDir::Right)),
+        Ok(IntentEffect::TvFocusMoved(Some(2)))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::TvNavigate(DpadDir::Down)),
+        Ok(IntentEffect::TvFocusMoved(Some(4)))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 10 }),
+        Ok(IntentEffect::GpuBreakerState { tripped: false })
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 20 }),
+        Ok(IntentEffect::GpuBreakerState { tripped: false })
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 30 }),
+        Ok(IntentEffect::GpuBreakerState { tripped: true })
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::ForceWebCanvas2d),
+        Ok(IntentEffect::WebFallbackForced(
+            WebRenderBackend::Canvas2dFallback
+        ))
+    );
+
+    // Read-only TV kiosk rejects every mutating intent but allows read-only intents.
+    let mut tv = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        true,
+        ThemeId::Oled,
+    );
+    for mutating in [
+        UiIntent::MorphWorkspace,
+        UiIntent::OpenOverlay(OverlayKind::Palette),
+        UiIntent::SetDiffScope(DiffScopeMode::LastTurnOnly),
+        UiIntent::SwitchKeymap(KeymapMode::Vim),
+        UiIntent::ForceWebCanvas2d,
+    ] {
+        assert_eq!(
+            tv.dispatch_intent(mutating),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+    }
+    assert_eq!(
+        tv.dispatch_intent(UiIntent::TvNavigate(DpadDir::Right)),
+        Ok(IntentEffect::TvFocusMoved(Some(2)))
+    );
+    assert_eq!(
+        tv.dispatch_intent(UiIntent::DismissTopOverlay),
+        Ok(IntentEffect::OverlayDismissed(None))
+    );
+    assert_eq!(
+        tv.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 1 }),
+        Ok(IntentEffect::GpuBreakerState { tripped: false })
+    );
 }

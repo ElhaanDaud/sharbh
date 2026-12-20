@@ -1,13 +1,14 @@
 //! Desktop `DesktopShell` integrating `srx-kit`, `srx-editor`, `srx-icons`, and `srx-policy`.
 
-use crate::backend::{RgbaFrame, SurfaceBackend};
+use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
 use srx_icons::theme::{THEMES, ThemeId, ThemeSpec};
 use srx_kit::{
-    DefaultMcpAppHost, HeadlessDiffReview, KeybindingResolver, LayoutTree, McpAppHost,
-    McpAppManifest, OverlayDispatcher, PlanBoardModel, SurfaceError, TuiFallbackNode, UiStateStore,
-    WorkspaceMode,
+    DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController, HeadlessDiffReview, IntentEffect,
+    KeybindingResolver, LayoutTree, McpAppHost, McpAppManifest, NormalizedTileGrid,
+    OverlayDispatcher, PaneId, PaneKind, PlanBoardModel, RenderBudget, RenderGuard, SurfaceError,
+    TileSlot, TuiFallbackNode, UiIntent, UiStateStore, WebGpuFailoverState, WorkspaceMode,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind};
@@ -37,11 +38,53 @@ pub struct DesktopShell {
     pub diff_review: HeadlessDiffReview,
     pub plan_board: PlanBoardModel,
     pub keymap_mode: KeymapMode,
+    pub render_guard: DefaultRenderGuard,
+    pub tv_grid: NormalizedTileGrid,
+    pub tv_focus: Option<u64>,
+    pub gpu_breaker: GpuCircuitBreaker,
+    pub web_failover: WebGpuFailoverState,
     backend: Box<dyn SurfaceBackend>,
     theme_id: ThemeId,
     cvd_safe: bool,
     kiosk_tv: bool,
     daemon_proto: ProtoVersion,
+}
+
+fn default_tv_grid() -> NormalizedTileGrid {
+    NormalizedTileGrid {
+        cols: 2,
+        rows: 2,
+        tiles: vec![
+            TileSlot {
+                id: 1,
+                row: 0,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 2,
+                row: 0,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 3,
+                row: 1,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 4,
+                row: 1,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+        ],
+    }
 }
 
 impl DesktopShell {
@@ -57,12 +100,74 @@ impl DesktopShell {
             diff_review: HeadlessDiffReview::default(),
             plan_board: PlanBoardModel::default(),
             keymap_mode: KeymapMode::Cua,
+            render_guard: DefaultRenderGuard::default(),
+            tv_grid: default_tv_grid(),
+            tv_focus: Some(1),
+            gpu_breaker: GpuCircuitBreaker::for_os(std::env::consts::OS),
+            web_failover: WebGpuFailoverState::default(),
             backend,
             theme_id,
             cvd_safe: false,
             kiosk_tv,
             daemon_proto: ProtoVersion::CURRENT,
         }
+    }
+
+    /// Dispatches a typed [`UiIntent`] through the shell `StranglerSeam`.
+    pub fn dispatch_intent(&mut self, intent: UiIntent) -> Result<IntentEffect, SurfaceError> {
+        if self.kiosk_tv && intent.is_mutating() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let effect = match intent {
+            UiIntent::MorphWorkspace => IntentEffect::WorkspaceMorphed(self.morph_workspace()),
+            UiIntent::OpenOverlay(kind) => {
+                self.overlays.push(kind);
+                IntentEffect::OverlayOpened {
+                    depth: self.overlays.len(),
+                    webview_occluded: self.overlays.webview_occluded(),
+                }
+            }
+            UiIntent::DismissTopOverlay => {
+                IntentEffect::OverlayDismissed(self.overlays.handle_escape())
+            }
+            UiIntent::SetDiffScope(mode) => {
+                self.diff_review.set_scope(mode);
+                IntentEffect::DiffScopeChanged(mode)
+            }
+            UiIntent::SwitchKeymap(mode) => {
+                self.keymap_mode = mode;
+                IntentEffect::KeymapSwitched(mode)
+            }
+            UiIntent::TvNavigate(dir) => {
+                if let Some(current) = self.tv_focus
+                    && let Some(next) = self.tv_grid.navigate(current, dir)
+                {
+                    self.tv_focus = Some(next);
+                }
+                IntentEffect::TvFocusMoved(self.tv_focus)
+            }
+            UiIntent::ReportGpuReset { now_sec } => {
+                let tripped = self.gpu_breaker.record_reset(now_sec);
+                IntentEffect::GpuBreakerState { tripped }
+            }
+            UiIntent::ForceWebCanvas2d => {
+                self.web_failover.force_canvas2d();
+                IntentEffect::WebFallbackForced(self.web_failover.backend)
+            }
+        };
+        Ok(effect)
+    }
+
+    /// Records a pane paint and asserts the active [`RenderBudget`].
+    pub fn record_pane_paint(
+        &mut self,
+        pane: PaneId,
+        kind: PaneKind,
+        damaged_area_px: u64,
+        budget: &RenderBudget,
+    ) -> Result<(), SurfaceError> {
+        self.render_guard.record_paint(pane, kind, damaged_area_px);
+        self.render_guard.assert_budget(pane, budget)
     }
 
     /// Toggles `ThreadFirst <-> IdeFull` workspace mode while preserving pane identity (`VER-SURF-26`).

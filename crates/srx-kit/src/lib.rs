@@ -17,9 +17,10 @@ pub use mcp_host::{
     McpAppUri, SrxCapRing, TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink,
 };
 pub use overlay::{
-    A11yAdapter, A11ySemanticBlock, ContextKeyExpr, DefaultRenderGuard, KeybindingResolver,
-    KeybindingRule, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, RenderBudget,
-    RenderGuard, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, resolve_tab,
+    A11yAdapter, A11ySemanticBlock, ContextKeyExpr, DefaultRenderGuard, IntentEffect,
+    KeybindingResolver, KeybindingRule, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind,
+    RenderBudget, RenderGuard, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent,
+    resolve_tab,
 };
 pub use plan::{
     LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,

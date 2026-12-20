@@ -5,6 +5,7 @@
 
 pub mod pixeldiff;
 pub mod protocol;
+pub mod workloads;
 
 pub use pixeldiff::{
     ALL_THEME_IDS, PixelDiffConfig, PixelDiffReport, RgbaImage, SWATCH_CELL_WIDTH,
@@ -12,6 +13,9 @@ pub use pixeldiff::{
 };
 pub use protocol::{
     BenchReport, DRIVE_OPCODE_MAX, DRIVE_OPCODE_MIN, DriveError, DriveOpcode, DriveRequest,
-    DriveRunner, DriveTransportGuard, MAX_DRIVE_FRAMES, MAX_DRIVE_MORPH_CYCLES,
+    DriveResponse, DriveRunner, DriveTransportGuard, MAX_DRIVE_FRAMES, MAX_DRIVE_MORPH_CYCLES,
     MAX_DRIVE_REQUEST_BYTES, MorphStabilityReport, REQUIRED_UNIX_SOCKET_MODE, SwatchAuditReport,
 };
+#[cfg(unix)]
+pub use protocol::{DriveUdsClient, DriveUdsServer};
+pub use workloads::{W1Report, W2Report, W3Report, W4Report, WorkloadsSuiteReport};

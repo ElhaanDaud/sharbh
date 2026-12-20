@@ -1,6 +1,8 @@
 //! `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, and throttled `AccessKit` adapter.
 
-use crate::{PaneId, PaneKind, SurfaceError};
+use crate::{
+    DiffScopeMode, DpadDir, PaneId, PaneKind, SurfaceError, WebRenderBackend, WorkspaceMode,
+};
 use srx_editor::KeymapMode;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
@@ -276,6 +278,13 @@ pub struct DefaultRenderGuard {
     counts: BTreeMap<PaneId, (PaneKind, u32, u64)>,
 }
 
+impl DefaultRenderGuard {
+    /// Returns the recorded paint count for `pane` inside the current cycle.
+    pub fn paint_count(&self, pane: PaneId) -> u32 {
+        self.counts.get(&pane).map_or(0, |(_, count, _)| *count)
+    }
+}
+
 impl RenderGuard for DefaultRenderGuard {
     fn record_paint(&mut self, pane: PaneId, kind: PaneKind, damaged_area_px: u64) {
         let entry = self.counts.entry(pane).or_insert((kind, 0, 0));
@@ -384,4 +393,49 @@ impl A11yAdapter for ThrottledA11yAdapter {
     fn flush_focus_change(&mut self, _node_id: u64) {
         self.immediate_focus_flushes = self.immediate_focus_flushes.saturating_add(1);
     }
+}
+
+/// Typed command sent from a UI host into `srx-kit` across the `StranglerSeam`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiIntent {
+    MorphWorkspace,
+    OpenOverlay(OverlayKind),
+    DismissTopOverlay,
+    SetDiffScope(DiffScopeMode),
+    SwitchKeymap(KeymapMode),
+    TvNavigate(DpadDir),
+    ReportGpuReset { now_sec: u64 },
+    ForceWebCanvas2d,
+}
+
+impl UiIntent {
+    /// Returns `true` for intents forbidden on read-only TV kiosk surfaces (`INV-SURF-10`).
+    pub const fn is_mutating(self) -> bool {
+        matches!(
+            self,
+            Self::MorphWorkspace
+                | Self::OpenOverlay(_)
+                | Self::SetDiffScope(_)
+                | Self::SwitchKeymap(_)
+                | Self::ForceWebCanvas2d
+        )
+    }
+}
+
+/// Outcome returned after applying a [`UiIntent`] to a host shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntentEffect {
+    WorkspaceMorphed(WorkspaceMode),
+    OverlayOpened {
+        depth: usize,
+        webview_occluded: bool,
+    },
+    OverlayDismissed(Option<OverlayKind>),
+    DiffScopeChanged(DiffScopeMode),
+    KeymapSwitched(KeymapMode),
+    TvFocusMoved(Option<u64>),
+    GpuBreakerState {
+        tripped: bool,
+    },
+    WebFallbackForced(WebRenderBackend),
 }
