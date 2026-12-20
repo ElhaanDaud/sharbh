@@ -1711,6 +1711,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "srx-proto",
+ "subtle",
  "thiserror",
 ]
 

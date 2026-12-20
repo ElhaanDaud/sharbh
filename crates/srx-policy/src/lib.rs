@@ -5,13 +5,15 @@
 
 mod engine;
 mod paths;
+mod report;
 mod secrets;
 
 // Canonical shared contracts re-exported from srx-proto (see specs/proto.md).
 pub use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, ChangeId, ConfigLayer, ContentDigest,
-    DeclassificationReceipt, EgressTier, IdempotencyKey, SandboxTier, SessionId,
-    SessionTierOverride, SurfaceKind, TrustRank,
+    DeclassificationReceipt, EgressTier, IdempotencyKey, ReportBoundsError, ReportDraft,
+    ReportKind, ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
+    SessionTierOverride, Sha256Digest, SurfaceKind, TrustRank,
 };
 
 pub use engine::{
@@ -19,4 +21,5 @@ pub use engine::{
     PolicyVerdict, verify_declassification_receipt, verify_session_tier_override,
 };
 pub use paths::is_protected_path;
+pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};
 pub use secrets::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
