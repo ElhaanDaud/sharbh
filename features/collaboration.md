@@ -32,8 +32,8 @@ flowchart TD
 
 | Replaced SaaS | Sharbh Native Replacement | Storage and Transport | Key Capability |
 | :--- | :--- | :--- | :--- |
-| **Notion / Confluence** | `srx-docs` (`refs/sharbh/docs/*`) | Git Markdown + YAML frontmatter + `loro` CRDT | Live co-editing, relational tables, backlinks, FTS5 search, `SSHSIG` signatures. |
-| **Linear / Jira** | `srx-issues` (`refs/sharbh/issues/*`, `boards/*`) | Append-only CRDT DAG refs (clean-room `radicle-cob` / `git-bug`) | Issues, epics, sprints, Kanban boards, direct `ChangeId` and Task DAG links. |
+| **Notion / Confluence** | `srx-docs` (`refs/sharbh/docs/*`) | Git Markdown + TOML metadata + `loro` CRDT | Live co-editing, relational tables, backlinks, FTS5 search, `SSHSIG` signatures. |
+| **Linear / Jira** | `plan/` ([plan.md](./plan.md); subsumes `refs/sharbh/{issues,boards}/*` in `v0.3.0`) | `plan/tasks/*.md` + sharded `loro` CRDT (`1` index doc + `<= 8` hot prose docs) | Epics, Kanban tables, Mermaid DAGs, `ChangeId` and `plan_exec_links` bindings. |
 | **GitHub PR Review** | `srx-reviews` (`refs/sharbh/reviews/*`) | Rebase-stable `ChangeId` review threads (`git-appraise` pattern) | Inline diff comments, `SSHSIG` approvals, EGM and `VerificationEnvelope` badges. |
 | **Slack / Discord / Zoom** | `srx-collab` rooms | `iroh 1.7` QUIC + audio-first `webrtc`/`str0m` (opt `srx-av-livekit` `v0.4.0`) | Threaded chat, `<15 s` QR + SAS, `ViewOnly` terminal share (`Esc` Co-Drive revoke). |
 | **Git LFS / S3 / Drive** | Shared Artifacts (`srx-blob://`) | `iroh-blobs 0.105` (private) + `librqbit 9.1` (`rust-tls`, `BEP 52`) | `<2 KB` Git pointers swarm models, datasets, videos, and build caches P2P. |

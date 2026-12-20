@@ -8,7 +8,7 @@
 * **References:** [Feature Matrix](./matrix.md) | [Normative Specs](../specs/README.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
 
 <!-- srx:sync:start:features_index_summary -->
-* **Version:** `0.0.1` | **Feature Docs:** 19 (`15` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, `wishlist.md`) | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`)
+* **Version:** `0.0.1` | **Feature Docs:** 20 (`16` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, `wishlist.md`) | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`)
 <!-- srx:sync:end:features_index_summary -->
 
 This folder defines every Sharbh product capability. Each specification maps user-facing features to pure-Rust binaries, frozen ADRs, security boundaries, and verification lanes.
@@ -20,7 +20,8 @@ This folder defines every Sharbh product capability. Each specification maps use
 | Document | Primary Owner | Frozen ADRs | Scope |
 | :--- | :--- | :--- | :--- |
 | [matrix.md](./matrix.md) | All crates | `ADR-0001`–`0007` | Master cross-ADE matrix, token-saving matrix, auth-rotation matrix, and binary ownership table. |
-| [freeze.md](./freeze.md) | All `44` crates | `ADR-0001`–`0007` | Full pre-code feature freeze ledger (`FF-001`–`FF-120` plus cut anti-features) across `ORCA`, `RSCode`, and `OpenCode v2.6.4`. |
+| [freeze.md](./freeze.md) | All `44` crates | `ADR-0001`–`0008` | Full pre-code feature freeze ledger (`FF-001`–`FF-131` plus cut anti-features) across `ORCA`, `RSCode`, `OpenCode v2.6.4`, and Git-native PM. |
+| [plan.md](./plan.md) | `srx-kernel`, `srx-kit`, `srx-sys`, `srx-vcs`, `srx-policy`, `srx-collab` | `ADR-0001`–`0004` | Git-native Markdown + Mermaid project management (`plan/tasks/*.md`, `<!-- srx:plan:meta -->`, `Refinery` sync, `v0.1.0`–`v0.3.0`). |
 | [unified.md](./unified.md) | `srx-track` | `ADR-0001`–`0007` | Generated unified matrix for all `design/` tools, ADE pain points, feature requests, and pending approvals (`features/ledger.json`). |
 | [tokens.md](./tokens.md) | `srx-agent`, `srx-pty`, `srx-index` | `ADR-0003`, `ADR-0006` | Six-stage context compression, lossless `CAS`, prefix stabilization, and `ADEMark` budgets. |
 | [auth.md](./auth.md) | `srx-sandbox` proxy, `srx-llm` | `ADR-0006` | OS-keyring vault, `sticky-cache` pinning, quarantine state machine, and intent fallback ladders. |
