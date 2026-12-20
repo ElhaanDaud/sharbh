@@ -8,6 +8,17 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MANIFEST="$REPO_ROOT/crates/srx-docgen/Cargo.toml"
 
+prebuilt_is_fresh() {
+  local bin="$1"
+  local crate_dir="$2"
+  [ -x "$bin" ] || return 1
+  [ "$crate_dir/Cargo.toml" -nt "$bin" ] && return 1
+  if find "$crate_dir/src" -type f -name '*.rs' -newer "$bin" 2>/dev/null | grep -q .; then
+    return 1
+  fi
+  return 0
+}
+
 CMD="${1:-check}"
 if [ "$#" -gt 0 ]; then
   shift
@@ -17,9 +28,9 @@ case "$CMD" in
   sync|check|stats|deferred-check)
     cd "$REPO_ROOT"
     if [ "${SRX_NO_PREBUILT:-0}" != "1" ]; then
-      if [ -x "${HOME:-}/.local/bin/srx-docgen" ]; then
+      if prebuilt_is_fresh "${HOME:-}/.local/bin/srx-docgen" "$REPO_ROOT/crates/srx-docgen"; then
         exec "$HOME/.local/bin/srx-docgen" "$CMD" "$@"
-      elif [ -x "${HOME:-}/.cargo/bin/srx-docgen" ]; then
+      elif prebuilt_is_fresh "${HOME:-}/.cargo/bin/srx-docgen" "$REPO_ROOT/crates/srx-docgen"; then
         exec "$HOME/.cargo/bin/srx-docgen" "$CMD" "$@"
       fi
     fi

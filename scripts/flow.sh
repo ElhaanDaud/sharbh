@@ -7,10 +7,21 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+prebuilt_is_fresh() {
+  local bin="$1"
+  local crate_dir="$2"
+  [ -x "$bin" ] || return 1
+  [ "$crate_dir/Cargo.toml" -nt "$bin" ] && return 1
+  if find "$crate_dir/src" -type f -name '*.rs' -newer "$bin" 2>/dev/null | grep -q .; then
+    return 1
+  fi
+  return 0
+}
+
 if [ "${SRX_NO_PREBUILT:-0}" != "1" ]; then
-  if [ -x "${HOME:-}/.local/bin/srx-flow" ]; then
+  if prebuilt_is_fresh "${HOME:-}/.local/bin/srx-flow" "$REPO_ROOT/crates/srx-flow"; then
     exec "$HOME/.local/bin/srx-flow" "$@"
-  elif [ -x "${HOME:-}/.cargo/bin/srx-flow" ]; then
+  elif prebuilt_is_fresh "${HOME:-}/.cargo/bin/srx-flow" "$REPO_ROOT/crates/srx-flow"; then
     exec "$HOME/.cargo/bin/srx-flow" "$@"
   fi
 fi
