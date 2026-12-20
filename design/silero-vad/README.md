@@ -1,61 +1,112 @@
-# Silero VAD
+# Silero VAD (`snakers4/silero-vad`)
 
-* **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Category:** Section 13. Voice-First, Dictation & Audio Agent Interfaces
 * **Source / Distribution:** [snakers4/silero-vad](https://github.com/snakers4/silero-vad)
-* **Access & License:** **MIT** (model weights and standard ONNX export; community Rust wrapper crates typically `MIT` or `MIT OR Apache-2.0`)
-* **Language / Stack:** ~1–2 MB ONNX model executed on 1-thread CPU via `ort` (pinned inside `srx-onnx`) or bundled inside `sherpa-onnx`
+* **Access & License:** Open-source, **MIT** (code and `.onnx` model weights)
+* **Language / Stack:** **ONNX** (`~2 MB` neural VAD model, `8 kHz` / `16 kHz` mono) + Rust `ort` / `silero-vad-rs` / `sherpa-onnx` integrations
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Silero VAD**
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `snakers4/silero-vad` | SPDX `MIT` | release `v6.3` | stars `10,936` | pushed `2026-11-26` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Silero VAD is a compact (~1–2 MB) recurrent neural voice activity detector distributed in ONNX format. It runs deterministically on a single CPU thread (`with_intra_threads(1)`) without GPU offload, consuming fixed-size PCM audio chunks and emitting a speech probability score while updating internal recurrent hidden-state tensors across consecutive frames:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Indirect | Embedded as the speech-gating front stage inside voice CLIs and daemons. |
+| **TUI** | Library | Gates push-to-talk and hands-free microphone input inside `srx-voice`. |
+| **Desktop GUI** | Library | Single-CPU-thread ONNX execution runs across macOS, Linux, and Windows. |
+| **IDE** | Library | Trims silence before local STT dictation into editor/chat prompts. |
+| **Web** | Partial | Runs inside browser WASM/ONNX Runtime Web pipelines. |
+| **Mobile** | Full | `~2 MB` footprint runs comfortably on iOS and Android CPUs. |
+| **Tablet** | Full | Shares mobile path. |
+| **TV** | Partial | Suitable for low-power always-listening wake/speech gating. |
 
-* **Strict frame geometry:** Expects exact chunk sizes of **512 samples (32 ms) at 16 kHz** or **256 samples (32 ms) at 8 kHz**. Passing arbitrary buffer lengths causes ONNX tensor shape mismatches.
-* **Throughput and latency:** Per-frame inference takes approximately **0.2–1 ms** (median **~200–300 µs** per 32 ms chunk), yielding a real-time factor **`RTF < 0.01`** (over 100x faster than real time, i.e., `RT > 100x`).
-* **Memory profile:** Total active memory sits around **~10–15 MB RAM** including the ONNX Runtime session state, making it cheap enough to run continuously while Sharbh waits for dictation or voice-command triggers.
+### Hidden Flags, Environment Variables, and Wrappers
 
-In a local voice pipeline, Silero VAD acts as both the **upstream gate** (preventing expensive ASR models from decoding silence or keyboard noise) and the **barge-in trigger** (detecting user speech onset during TTS playback).
+* **Simplified `v6.3` ONNX graph:** Stripped complex control-flow `If` nodes in `v6.3`, improving compatibility across ONNX Runtime, OpenVINO, and lightweight runtimes.
+* **Window sizing:** Standard `16 kHz` frame size is **`512` samples (`32 ms`)** (or `256` samples at `8 kHz`).
+* **State iterator:** `VADIterator` keeps hidden LSTM recurrent state across consecutive frames with minimal allocation overhead.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Minimal ONNX model requiring no Python runtime when executed via `ort` or `sherpa-onnx`; GPU execution providers are unnecessary and add initialization overhead.
-* **Fixed chunk-size contract:** Audio capture callbacks (e.g., CoreAudio/PipeWire/ALSA varying buffer sizes) must pass through a ring buffer / framer that emits exact 256- or 512-sample chunks.
-* **No semantic end-of-turn awareness:** Pure acoustic energy/speech detection fires false end-of-utterance cutoffs during mid-thought pauses (e.g., pausing while reading a struct field name or error message). It must be paired with configurable hangover/debounce windows, push-to-talk release signals, or a separate turn-detection heuristic.
-* **Acoustic-only false triggers:** Keyboard clicks, mic bumps, or speaker echo (if acoustic echo cancellation is absent during TTS playback) can raise false barge-in events.
-* **Licensing & supply-chain posture:** **MIT** for both the model weights and standard ONNX distribution. External weight hashes must still be pinned and verified under Section 17.2 non-Cargo SBOM checks.
+* **Compact enterprise-grade neural VAD:** Trained on large multilingual noise/speech corpora into a **`~2 MB`** `.onnx` model requiring zero GPU acceleration.
+* **Single-thread synchronous design:** Runs each `32 ms` audio chunk on a single CPU thread, avoiding thread-pool contention inside real-time audio callback paths.
+* **Noise robustness (`v5` -> `v6.3`):** `v5` cut execution time `~10%`; `v6` / `v6.3` substantially reduced false triggers on non-stationary background noise (keyboards, fans, traffic) and simplified ONNX graph operators.
+* **Speech-probability hysteresis:** Uses separate start (`threshold`) and end (`min_silence_duration_ms`) thresholds plus padding (`speech_pad_ms`) to prevent clipped word starts/ends.
+* **Zero cloud telemetry:** Runs 100% locally on PCM frames prior to STT transcription.
+
+```mermaid
+flowchart LR
+    Mic["16 kHz PCM (512 samples / 32 ms)"] --> Ort["Silero VAD v6.3 ONNX (~2 MB, 1 CPU thread)"]
+    Ort --> Hyst["Hysteresis Gate (start / end / pad)"]
+    Hyst -->|"Speech Chunk"| Stt["srx-voice STT (sherpa-onnx / Parakeet)"]
+    Hyst -->|"Silence"| Drop["Drop Frame (Zero STT Cost)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Model size:** **`~2 MB`** `.onnx` artifact covering `8 kHz` and `16 kHz`.
+* **Chunk latency:** **`~180–240 µs` (`0.18–0.24 ms`)** per `32 ms` audio chunk on a single CPU thread (`150x–165x` faster than real time).
+* **Adoption:** `10,936` GitHub stars (`snakers4/silero-vad`, `v6.3`, pushed `2026-11-26`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Pure in-memory mathematical inference on `f32` PCM arrays; zero network, shell, or filesystem side effects during inference. Pin `.onnx` model SHA-256 digests at download time.
+* **CVEs and advisories:** No major NVD CVE entries disclosed for `snakers4/silero-vad` as of `2026-12-20`.
+* **ONNX Runtime dependency weight (pain point):** Linking `ort` purely for a `2 MB` VAD model pulls heavyweight ONNX Runtime binaries unless shared with `sherpa-onnx` or `fastembed-rs`.
+* **Hyperparameter tuning (pain point):** Default silence thresholds can chop soft trailing syllables or trigger on loud mechanical switches without per-mic calibration.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Speech detection only (no speaker ID / wake word):** Needs downstream `sherpa-onnx` diarization or keyword spotting if multi-speaker tracking is needed.
+* **Requires ONNX Runtime (`ort` / `sherpa-onnx`):** Pure-Rust dependency-free alternatives exist experimentally, though Silero `.onnx` remains the reliability standard.
+* **Fixed `8`/`16 kHz` rates:** Host audio pipeline must resample `44.1`/`48 kHz` microphone streams cleanly.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* **MIT**-licensed, ~1–2 MB ONNX artifact with sub-millisecond single-thread CPU inference (`RTF < 0.01`) and ~10–15 MB resident memory including runtime overhead.
-* Proven streaming state-tensor design requiring zero Python, cloud round-trips, or GPU memory reservations.
-* Runs identically through Sharbh's shared `srx-onnx` (`ort`) or via `sherpa-onnx`'s integrated VAD interface.
+### What Makes Silero VAD Effective Today
+
+* `MIT`-licensed `~2 MB` model running `150x–165x` faster than real time (`~0.2 ms` per `32 ms` chunk) on a single CPU thread.
+* Eliminates wasted STT compute and prevents Whisper silence hallucinations automatically.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Always-on CPU speech gate inside `srx-voice`, keeping GPU/VRAM free for local LLM inference and only waking Parakeet TDT or `whisper.cpp` leases when speech frames clear threshold hysteresis.
-* **Shared ONNX Runtime pin:** Executed through Sharbh's single `srx-onnx` crate so `srx-voice`, `srx-index`, and `srx-llm` do not link duplicate ONNX Runtime binaries.
-* **Fixed-frame ring buffer & pause debounce:** Captures arbitrary OS audio callback frames into a pre-allocated lock-free ring buffer emitting exact 512-sample / 32 ms 16 kHz frames, paired with configurable start-pad, hangover silence windows, and push-to-talk override so mid-thought coding pauses do not cut off dictation.
-* **Out-of-band barge-in integration:** Speech onset transitions emit a high-priority cancellation frame into `srx-voice`'s `tokio` control channel (clean-room equivalent of Pipecat's system frames) to halt TTS playback immediately while ignoring low-confidence transients when AEC is disabled.
+
+* **`Foundation` VAD gate (`srx-voice`):** Shares the single `sherpa-onnx` / `ort` runtime inside the lazy `srx-voice` worker (`ADR-0002`, `FF-028`) with pinned `v6.3` `.onnx` SHA-256 verification and configurable push-to-talk / barge-in hysteresis. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Running ASR decoders continuously on silence or leaking duplicate ONNX Runtime instances per worker crate.
-* Treating raw acoustic silence thresholds as complete semantic turn-completion boundaries without push-to-talk, transcript preview, or debounce controls.
-* Unpinned weight downloads at runtime without offline cache paths and SHA-256 verification.
+
+* Spawning a duplicate ONNX Runtime just for VAD instead of sharing `srx-voice`'s runtime.
+* Streaming raw microphone audio continuously to cloud STT APIs without local silence gating.
+
+---
+
+## Primary Sources
+
+* [Silero VAD GitHub Repository](https://github.com/snakers4/silero-vad)
+* [Silero VAD Releases (`v6.3`)](https://github.com/snakers4/silero-vad/releases)
+* [silero-vad-rs Crate Docs](https://docs.rs/silero-vad-rs)
+* [Cekura — Silero VAD Latency & v5/v6 Comparison](https://www.cekura.ai)
 
 ---
 
 ## Cross-References
 
+* [sherpa-onnx Dossier](../sherpa-onnx/README.md)
+* [whisper-rs Dossier](../whisper-rs/README.md)
+* [Kokoro-82M TTS Dossier](../kokoro-82m-tts/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 13)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

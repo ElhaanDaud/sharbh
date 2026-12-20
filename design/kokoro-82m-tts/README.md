@@ -1,59 +1,114 @@
-# Kokoro-82M TTS
+# Kokoro-82M TTS (`hexgrad/kokoro`)
 
-* **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
-* **Source / Distribution:** [hexgrad/kokoro](https://github.com/hexgrad/kokoro)
-* **Access & License:** Model weights **Apache-2.0** *(critical caveat: default Python G2P `misaki` and many Rust/Go ONNX ports fall back to **`espeak-ng` `GPL-3.0` / `GPL-3.0-or-later`**)*
-* **Language / Stack:** 82M-parameter StyleTTS 2 / ISTFTNet-inspired architecture; ONNX exports (`onnx-community/Kokoro-82M-ONNX`); Rust runners (`kokoro-rs`, `kokoroxide`, or `sherpa-onnx`)
+* **Category:** Section 13. Voice-First, Dictation & Audio Agent Interfaces
+* **Source / Distribution:** [hexgrad/kokoro](https://github.com/hexgrad/kokoro) | [huggingface.co/hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)
+* **Access & License:** Open-weight, **Apache-2.0** *(weights and inference code; note optional `espeak-ng` fallback is **GPL-3.0** — exclude from default bundles)*
+* **Language / Stack:** **82M-parameter** modified **StyleTTS 2** + **ISTFTNet** vocoder (decoder-only) + `misaki` G2P; deployable via **`sherpa-onnx`** / ONNX Runtime
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Kokoro-82M TTS**
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `hexgrad/kokoro` | SPDX `Apache-2.0` | stars `10,920` | pushed `2025-08-06` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Kokoro-82M is a compact 82-million-parameter neural text-to-speech model inspired by StyleTTS 2 and ISTFTNet. Converted to community ONNX graphs (`onnx-community/Kokoro-82M-ONNX`), it synthesizes natural-sounding local speech in **`<2 GB` VRAM** (and runs efficiently on CPU for short status readouts and conversational replies) with no cloud API requirement.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Indirect | Runs locally via Python `kokoro` or `sherpa-onnx` C/Rust offline TTS CLIs. |
+| **TUI** | Library | Optional spoken status/notification output inside `srx-voice`. |
+| **Desktop GUI** | Library | Runs on CPU, Apple Silicon (MPS/CoreML), or GPU with `<2 GB` VRAM. |
+| **IDE** | Library | Reads short agent summaries and alerts aloud offline. |
+| **Web** | Partial | ONNX quantized weights run inside WebGPU/WASM demos. |
+| **Mobile** | Full | `~164 MB` FP16/quantized model fits mobile memory budgets via `sherpa-onnx`. |
+| **Tablet** | Full | Shares mobile ONNX path. |
+| **TV** | Partial | Suitable for spoken wallboard alerts on local edge boxes. |
 
-The neural acoustic model itself is **Apache-2.0**, turning phoneme sequences into waveforms. However, neural TTS requires a **grapheme-to-phoneme (G2P)** frontend to convert raw text, code identifiers, numbers, and symbols into phonemes before inference:
+### Hidden Flags, Environment Variables, and Wrappers
 
-* Default Python G2P pipelines (`misaki`) and several community Rust/Go ports rely on **`espeak-ng`** as their fallback phonemizer for out-of-dictionary (OOD) English words and non-English languages.
-* `espeak-ng` is licensed **`GPL-3.0` / `GPL-3.0-or-later`**, which triggers copyleft obligations if linked into or distributed inside Sharbh's `MIT` binary.
+* **54+ preset voices:** Ships fixed voice packs across US/UK English, Spanish, French, Hindi, Italian, Japanese, Portuguese, and Mandarin Chinese — zero-shot voice cloning is intentionally omitted.
+* **G2P split (`misaki` vs. `espeak-ng`):** Uses `misaki` for primary grapheme-to-phoneme conversion and falls back to `espeak-ng` (**GPL-3.0**) for out-of-domain English words and certain languages.
+* **Rust execution path:** Served cleanly via `sherpa-onnx` (`v2.0.4`) or `ort` ONNX weights without Python/PyTorch.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **`espeak-ng` copyleft contamination risk:** Directly linking `espeak-ng` (or shipping a `sherpa-onnx` prebuilt TTS archive that statically links `espeak-ng` / `piper-phonemize`) breaks Sharbh's `MIT` core policy. Note that `sherpa-onnx` CMake flags (`-DBUILD_ESPEAK_NG_EXE=OFF -DBUILD_ESPEAK_NG_TESTS=OFF -DBUILD_PIPER_PHONMIZE_EXE=OFF -DBUILD_PIPER_PHONMIZE_TESTS=OFF`) only suppress executables/tests—they do not strip the underlying library source across all TTS targets.
-* **Out-of-dictionary pronunciation drop:** Removing `espeak-ng` in favor of a pure permissive dictionary + rule-based G2P avoids copyleft obligations but reduces pronunciation fidelity on unusual non-English words, acronyms, and unspaced code identifiers unless Sharbh applies identifier-splitting rules first.
-* **Community Rust crate audit pending:** Exact latest license files, maintenance health, and `RT`/`RTF` latency benchmarks on macOS/Linux CPU for `kokoro-rs` and `kokoroxide` are unverified here and must pass `cargo-deny` review before pinning.
-* **Memory & lifecycle:** Small enough (`<2 GB` VRAM or CPU-only) to run alongside dictation, yet still warrants lease-based idle unloading on constrained laptops.
+* **Ultra-compact StyleTTS 2 + ISTFTNet:** Achieves natural prosody inside only **82 million parameters** by omitting heavy diffusion sampling loops and encoder stacks — producing fast decoder-only synthesis.
+* **Permissive open-weight training provenance:** Trained primarily on public-domain and openly licensed audio datasets under **`Apache-2.0`**, clearing commercial redistribution.
+* **Multi-language preset packs:** Loads tiny voice-style vectors per preset speaker without swapping the base `82M` acoustic weights.
+* **FP16/INT8 ONNX portability:** Quantizes cleanly from `~300 MB` FP32 down to `~164 MB` FP16 / smaller int8 ONNX graphs executing rapidly on commodity CPUs.
+
+```mermaid
+flowchart LR
+    Text["Agent Summary Text"] --> G2p["Permissive G2P (No Bundled espeak-ng)"]
+    G2p --> Model["Kokoro-82M (StyleTTS 2 + ISTFTNet, ONNX)"]
+    Voice["Preset Voice Vector (54+ Styles)"] --> Model
+    Model --> Audio["Local Waveform Playback (srx-voice)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Model footprint:** `~300 MB` uncompressed (`~164 MB` FP16/quantized); `<2 GB` VRAM (runs comfortably on CPU).
+* **Synthesis speed:** **`36x–96x` real time** on standard GPUs; fast real-time playback on Apple Silicon and desktop CPUs.
+* **Quality:** Frequently matches larger proprietary cloud TTS baselines in community blind listening arenas (Artificial Analysis TTS Arena) for English narration.
+* **Adoption:** `10,920` GitHub stars (`hexgrad/kokoro`, pushed `2025-08-06`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Pure acoustic synthesis model executing locally on text inputs via ONNX Runtime; zero outbound network calls or cloud voice telemetry. Verify downloaded weight SHA-256 digests into user cache.
+* **CVEs and advisories:** No major NVD CVE entries disclosed for `hexgrad/kokoro` weights/code as of `2026-12-20`.
+* **`GPL-3.0` `espeak-ng` hazard (pain point):** Default Python installs and some prebuilt ONNX TTS packs pull `espeak-ng` (**GPL-3.0**) as a system fallback — violating strict permissive redistribution if bundled directly.
+* **No voice cloning / slowed upstream pushes (pain point):** Last push `2025-08-06` and static preset voices only (which also avoids deepfake misuse).
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **`espeak-ng` G2P license boundary:** Must substitute a permissive lexicon/G2P frontend (or let users supply optional external `espeak-ng` at runtime) to preserve `MIT` distribution.
+* **Static voices only:** Does not support custom voice cloning.
+* **Paused upstream repo cadence:** No new pushes since `2025-08-06`; model weights remain stable and widely supported through `sherpa-onnx`.
+* **External weights:** Weights download separately into user cache — never committed or bundled inside Sharbh release archives.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* **Apache-2.0** 82M-parameter neural TTS weights delivering strong perceptual quality per parameter with **`<2 GB` VRAM** footprint and local ONNX execution.
-* Clean replacement for archived `rhasspy/piper` and **`GPL-3.0-or-later`** `piper1-gpl` for in-process ADE speech output.
-* Compatible with ONNX Runtime execution inside Sharbh's shared `srx-onnx`.
+### What Makes Kokoro-82M Effective Today
+
+* Delivers near-commercial offline English narration at `82M` parameters (`~164 MB` FP16), `36x–96x` real-time GPU speed, and clean `Apache-2.0` weight licensing.
+* Runs smoothly through `sherpa-onnx` with zero Python interpreter.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation` (weights + ONNX graph only):** Runs inside `srx-voice` through `srx-onnx`, paired exclusively with a **permissive dictionary/rule-based G2P** implemented or audited under `MIT`/`Apache-2.0`.
-* **Developer-aware pre-phonemization:** Before G2P lookup, Sharbh normalizes code-oriented text—splitting `snake_case`/`camelCase` tokens, expanding file extensions and CLI flags, and verbalizing diffs or test counts concisely—mitigating OOD weaknesses without calling `espeak-ng`.
-* **Hard GPL boundary:** If a user explicitly opts into `espeak-ng` for rare non-English G2P coverage, it may only be invoked as an optional, user-installed external subprocess—never linked, bundled, or auto-downloaded inside Sharbh artifacts.
-* **Interruptible playback:** Synthesis streams chunk-by-chunk through a cancellable `tokio` audio pipeline so Silero VAD barge-in frames halt queued audio buffers immediately without waiting for an entire response to synthesize.
+
+* **Optional `Foundation` TTS weights (`srx-voice`):** Fetches user-opted `Kokoro-82M` ONNX weights into cache with SHA-256 checks (`ADR-0002`, `FF-028`) executed inside lazy `srx-voice` via `sherpa-onnx`, strictly excluding bundled `GPL-3.0` `espeak-ng`. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Linking **`GPL-3.0`** `espeak-ng` or `piper-phonemize` directly into `srx-voice` or shipping unaudited prebuilt TTS libraries.
-* Reading raw punctuation, stack traces, or unsplit `PascalCase` symbol identifiers verbatim through generic prose G2P rules.
-* Adopting un-audited community wrapper crates without verifying both their Cargo license and transitive native library dependencies under Section 17.2.
+
+* Bundling `GPL-3.0` `espeak-ng` inside permissive desktop/mobile release packages.
+* Shipping `300 MB` model weights directly inside base Sharbh installers.
+* Sending private terminal/code summaries to cloud TTS SaaS vendors by default.
+
+---
+
+## Primary Sources
+
+* [Kokoro GitHub Repository](https://github.com/hexgrad/kokoro)
+* [Kokoro-82M Model Card (Hugging Face)](https://huggingface.co/hexgrad/Kokoro-82M)
+* [sherpa-onnx TTS Documentation](https://k2-fsa.github.io/sherpa/onnx/tts/)
+* [Kokoro Benchmark Overview (TextToLab)](https://texttolab.com)
 
 ---
 
 ## Cross-References
 
+* [sherpa-onnx Dossier](../sherpa-onnx/README.md)
+* [Silero VAD Dossier](../silero-vad/README.md)
+* [Piper TTS Dossier](../piper-tts/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 13)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
