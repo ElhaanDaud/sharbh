@@ -423,9 +423,11 @@ impl ReconnectSecret {
     }
 }
 
-/// Opaque OS file descriptor (Unix) or duplicated handle (Windows) for SCM_RIGHTS.
-#[derive(Debug)]
-pub struct IpcFd(pub u64);
+// OwnedIpcHandle lives in srx_proto::ipc behind #[cfg(feature = "std")].
+#[cfg(all(feature = "std", unix))]
+pub type OwnedIpcHandle = std::os::fd::OwnedFd;
+#[cfg(all(feature = "std", windows))]
+pub type OwnedIpcHandle = std::os::windows::io::OwnedHandle;
 
 /// Authentication method presented during handshake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -521,20 +523,22 @@ pub trait LocalIpcTransport: Send + Sync {
     /// Validates OS peer credentials and returns structured evidence.
     fn query_peer_evidence(&self, stream: &Self::Stream) -> Result<PeerEvidence, ProtoError>;
 
-    /// Sends one framed payload and optional ancillary descriptors.
+    /// Sends one framed payload and optional ancillary handles.
+    #[cfg(feature = "std")]
     fn send_frame(
         &self,
         stream: &Self::Stream,
         frame: &[u8],
-        fds: &[IpcFd],
+        handles: &[OwnedIpcHandle],
     ) -> Result<(), ProtoError>;
 
-    /// Receives one framed payload and any ancillary descriptors within cap.
+    /// Receives one framed payload and any ancillary handles within cap.
+    #[cfg(feature = "std")]
     fn recv_frame(
         &self,
         stream: &Self::Stream,
         cap: usize,
-    ) -> Result<(Vec<u8>, Vec<IpcFd>), ProtoError>;
+    ) -> Result<(Vec<u8>, Vec<OwnedIpcHandle>), ProtoError>;
 }
 
 /// Verifier trait separating OS credential lookup from token policy.
@@ -915,9 +919,9 @@ pub struct Sha256Digest(pub [u8; 32]);
 #[repr(transparent)]
 pub struct LeaseId(pub [u8; 16]);
 
-/// Cross-platform owned IPC handle (Unix FD or Windows Handle).
-#[derive(Debug)]
-pub struct OwnedIpcHandle(pub u64);
+/// Duplicate u64 wrapper removed; canonical OwnedIpcHandle lives in srx_proto::ipc.
+/// Fixed-length arrays above 32 bytes use zero-dependency `crate::codec::fixed_bytes_48`
+/// and `crate::codec::fixed_bytes_64` serde helpers (raw bytes in postcard, lowercase hex in JSON).
 
 /// Canonical client surface identifier. Cluster nodes use a separate PeerRole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
@@ -950,7 +954,7 @@ pub enum HardwareSig {
     /// Mandatory default for Apple Secure Enclave and Android StrongBox (secp256r1).
     EcdsaP256Der(Vec<u8>),
     /// Desktop software or hardware Ed25519 key (never claims mobile enclave custody).
-    Ed25519([u8; 64]),
+    Ed25519(#[serde(with = "crate::codec::fixed_bytes_64")] [u8; 64]),
 }
 
 /// Canonical approval decision enum across Desktop, Web, Mobile, and Tablet.
@@ -1052,6 +1056,7 @@ pub struct PairingTicket {
     pub relay_hint: Option<String>,
     pub nonce: [u8; 32],
     pub expires_ns: i64,
+    #[serde(with = "crate::codec::fixed_bytes_64")]
     pub host_sig: [u8; 64],
 }
 
@@ -1109,12 +1114,6 @@ pub struct PackedViewportFrameV1 {
     pub image_count: u32,
     pub dirty_row_bitmap_len: u32,
 }
-
-/// Cross-platform opaque IPC handle replacing Unix-only `OwnedFd` in shared traits.
-#[cfg(unix)]
-pub type OwnedIpcHandle = std::os::fd::OwnedFd;
-#[cfg(windows)]
-pub type OwnedIpcHandle = std::os::windows::io::OwnedHandle;
 
 /// Cross-platform socket or pipe ownership probe replacing Unix-only `OwnedDirRef { dev, ino }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1219,7 +1218,7 @@ pub struct DevToolsCaptureSummary {
     pub captured_ns: i64,
 }
 
-/// Canonical config precedence layer lattice.
+/// Canonical config precedence layer lattice (OrgMdm = 4 is the immutable ceiling).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum ConfigLayer {
@@ -1227,6 +1226,67 @@ pub enum ConfigLayer {
     UserGlobal = 1,
     TrustedRepoHead = 2,
     Cli = 3,
+    OrgMdm = 4,
+}
+
+/// Canonical built-in agent execution mode (Plan and Explore stay read-only in Cedar).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum AgentMode {
+    Build = 0,
+    Plan = 1,
+    General = 2,
+    Explore = 3,
+}
+
+/// Typed tab reference resolved strictly within one workspace UUIDv7 scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabRef {
+    pub workspace_id: [u8; 16],
+    pub tab_id: [u8; 16],
+}
+
+/// Canonical three-value tool output envelope (unpersisted bulk, durable summary, metadata).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolOutputEnvelope {
+    pub ephemeral_cas: Option<ContentDigest>,
+    pub durable_summary: String,
+    pub metadata_jcs: String,
+}
+
+/// Hard envelope ceiling for E2E-encrypted mobile push boxes.
+pub const MAX_PUSH_BOX_BYTES: usize = 2_600;
+
+/// Push payload kind encoded inside ciphertext (opaque to srx-relay).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum PushEventKind {
+    Permission = 1,
+    Form = 2,
+    Turn = 3,
+    Plugin = 4,
+    Clear = 5,
+}
+
+/// Authenticated E2E-encrypted push box (`X25519 + HKDF-SHA256("srx.push.v1") + ChaCha20-Poly1305`).
+/// AAD = `version || box_id || sender_node_id || device_id || expires_ns` (total <= 2,600 B).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EncryptedPushBox {
+    pub version: u8,
+    pub box_id: [u8; 16],
+    pub device_id: [u8; 16],
+    pub sender_node_id: [u8; 32],
+    pub sender_ephemeral_x25519: [u8; 32],
+    pub nonce: [u8; 12],
+    pub expires_ns: i64,
+    pub ciphertext: Vec<u8>,
+    #[serde(with = "crate::codec::fixed_bytes_64")]
+    pub ed25519_sig: [u8; 64],
 }
 
 /// Shared local-default trait boundary aliases re-exported for cross-crate uniformity.
@@ -1448,7 +1508,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
 | `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER` |
-| `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox | `srxd` operational RPCs |
+| `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE` |
 | `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
 | `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span` |
 | `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410..=0x0411` `PROVENANCE_*`; `0x0412..=0x0414` `VCS_TIMELINE_*`; `0x0420..=0x0421` `VCS_STACK_*`; `0x0430..=0x0431` `REFINERY_*` |
@@ -1458,16 +1518,16 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | `0x0800..=0x08FF` | Index, search, SCIP/LSP, `CodeGraph` | `srx-index` queries |
 | `0x0900..=0x09FF` | Verify and oracle | `srx-verify` and `srx-oracle` |
 | `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest` | `0x0A01..=0x0A06` `COLLAB_*`; `0x0A20..=0x0A24` `VOICE_*` |
-| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug, dream | `0x0BE0..=0x0BEF` `srx-dream` (`/taste`, `v0.4.0`) |
+| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug, dream | `0x0BE0..=0x0BEF` `srx-dream` (`/taste`, `v0.2.0`) |
 | `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
-| `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*` |
+| `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share, push | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*`; `0x0D60..63` `PUSH_*` |
 | `0x0E00..=0x0EFF` | `srx-drive` headless test control | `--drive-sock` only; `srxd` rejects this range |
 
 Split version skew contract:
 
 * Hold `ProtoVersion { major: 1, minor: 0 }` across `v0.1.0..=v0.4.0`. Add compatible fields inside `ext_bytes` TLV.
 * **Local UDS and Named Pipe workers (`N-1`):** Same `proto_major` with `|peer.minor - local.minor| <= 1` negotiates the lower `minor`. `|peer.minor - local.minor| >= 2` returns `ProtoError::VersionMismatch`.
-* **Remote App Store and MDM surfaces (`N-4` `CompatMode`):** Mobile, tablet, and TV clients within `|peer.minor - local.minor| <= 4` stay active for core approval, status, and revocation RPCs.
+* **Remote App Store and MDM surfaces (`N-4` `CompatMode`):** Mobile, tablet, and TV clients within `|peer.minor - local.minor| <= 4` stay active for core approval, status, and revocation RPCs. New enum variants on `N-4`-facing messages carry optional `ext_bytes` TLV extensions so older decoders skip unknown non-critical tags instead of failing closed.
 * Any `proto_major` mismatch closes the connection and emits a drain-or-restart operator notice.
 
 ### 3.4 FD Passing and `SCM_RIGHTS` Ring Buffers
@@ -1730,5 +1790,5 @@ CI executes every gate below before any commit lands on `main`.
 3. **Half-open reconnect storm:** Kill `srxd` with `SIGKILL` mid-stream while `srx-pty` outputs bytes. Verify a rogue same-UID process without `ReconnectSecret` receives `PeerAuthFailed`, and a restarted `srxd` resumes from `last_seq_id`.
 4. **Bucket N override attempt:** Submit `Bucket::NonDeterministic` `Verdict::Pass` after `Bucket::Deterministic` `Verdict::Fail` or `Unknown` on identical `(change_id, tree_oid)`. Verify `may_override` returns `false`.
 5. **Non-canonical `SHA-1` `Oid`:** Set byte `25` of a `RepoHashAlgo::Sha1` `Oid` to `0x01`. Verify decoder rejects it as non-canonical.
-6. **APFS socket `link()` probe:** On macOS APFS, test atomic `link -> probe -> rename` on Unix socket paths before you turn on lockless claim. Fall back to `flock` if APFS returns `EOPNOTSUPP`.
+6. **Socket claim-lock probe:** On APFS, ext4, tmpfs, and Windows, verify sibling `<sock>.claim.lock` `flock(LOCK_EX)` serializes dead-socket claims with zero TOCTOU race and zero `ENOTSUP` errors.
 7. **Slow-reader ring pressure:** Stall a client consumer while `srx-pty` fills a `4 MiB` `SCM_RIGHTS` ring. Verify producers never overwrite unread slots and `srxd` RSS stays under `50 MiB`.

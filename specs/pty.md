@@ -1,6 +1,6 @@
 # Normative Specification: `srx-pty` and `srx-oracle`
 
-* **Author:** Sarvex (sarvex.jatasra@gmail.com)
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.0.1`
 * **Status:** Normative (Pre-Code Freeze)
@@ -278,7 +278,7 @@ pub enum FencedWriteOutcome {
 ```rust
 /// Trait for platform-specific PTY creation and supervised child reaping.
 pub trait PtySupervisor: Send + Sync + 'static {
-    /// Verifies lockless socket ownership (APFS/POSIX `link()` probe or Windows `FILE_FLAG_FIRST_PIPE_INSTANCE` + SDDL).
+    /// Verifies lockless socket ownership (sibling `<sock>.claim.lock` `flock(LOCK_EX)` or Windows `FILE_FLAG_FIRST_PIPE_INSTANCE` + SDDL).
     fn probe_socket_ownership(&self, probe: &SocketOwnershipProbe) -> Result<(), PtyError>;
 
     /// Reaps the full child process group (POSIX pgid or Windows nested `KILL_ON_JOB_CLOSE` Job Object).
@@ -622,6 +622,8 @@ Platform child supervision stops orphaned descendants without breaking live shim
 ```sql
 CREATE TABLE probe_budgets (
     suite_id            TEXT PRIMARY KEY,
+    campaign_id         BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    rule_pack_sha256    BLOB NOT NULL CHECK (length(rule_pack_sha256) = 32),
     max_probes          INTEGER NOT NULL CHECK (max_probes >= 0),
     probes_consumed     INTEGER NOT NULL CHECK (probes_consumed >= 0 AND probes_consumed <= max_probes),
     updated_ns          INTEGER NOT NULL
@@ -793,16 +795,30 @@ mirror_batch_size = 32
 
 ---
 
-## 6. Feature-Freeze Parity Additions: `FlowControl` and Extended `OSC`
+## 6. Feature-Freeze Parity Additions: `FlowControl`, Hibernation, and Extended `OSC`
 
-These thresholds align `srx-pty` with RSCode and ORCA/OpenCode parity in [features/freeze.md](../features/freeze.md).
+These rules align `srx-pty` with Section 3.3.1, `PTY-18`, and [features/freeze.md](../features/freeze.md).
 
-* **Bounded `FlowControl` watermarks:** Pause PTY reading at `100 KB` buffered unparsed output (`HIGH_WATER_BYTES = 102_400`) and resume at `5 KB` (`LOW_WATER_BYTES = 5_120`). Limit each VT parse slice to `2 ms`.
-* **Query reply cap:** Cap terminal-generated query replies (DA/DSR/OSC color queries) at `4 MiB` per session to block reply-amplification attacks.
-* **Extended `OSC` sequence policy:**
+### 6.1 Watermarks, Escape Guards, and Hook Receiver
+
+* **Bounded `FlowControl` watermarks:** Pause PTY reads above `100 KB` unread output (`HIGH_WATER_BYTES = 102_400`). Resume reads below `5 KB` (`LOW_WATER_BYTES = 5_120`). Limit each VT parse slice to `2 ms`.
+* **Query reply cap:** Keep `CSI 21t`, `DECRQSS`, `XTGETTCAP`, and `OSC 10/11/12` queries disabled. Cap minimal permitted `DA`/`DSR` replies at `4 KiB` per session and flush replies on `fg_pgid` change so RSS stays below `15 MB`.
+* **Extended `OSC` and graphics policy:**
   * `OSC 133` and `OSC 633`: Semantic prompt and command zones.
-  * `OSC 7501` and `OSC 7577`: Agent lifecycle status and HMAC-verified resume tokens.
-  * `OSC 1337`: Bounded inline images (`t=d` inline data only; LRU evicted at `64 MiB`).
-  * `OSC 7`: Working-directory URI updates (sanitized; zero shell execution).
-  * `OSC 52`: Clipboard writes allowed inside focus policy; clipboard reads require explicit user grant.
+  * `OSC 7501` and `OSC 7577`: Agent status and HMAC-verified resume tokens.
+  * Kitty graphics (`APC G`): Inline `t=d` payloads only (`4 MiB` compressed, `4096x4096` decoded, `64 MiB` LRU).
+  * `OSC 1337`: Bounded iTerm2 inline images (`File=inline=1:`; shares the `64 MiB` LRU).
+  * `OSC 7`: Sanitized working-directory URI updates with zero shell execution.
+  * `OSC 52`: Disable `OSC 52;?` clipboard reads permanently. Keep `OSC 52` writes OFF by default on agent panes (`64 KiB` cap).
   * `OSC 99`: Desktop notification payloads (length-capped and secret-redacted).
+* **Composer-State Guard (`Cyclops` pattern):** Automated sends and inter-agent doorbells check `1500 ms` human typing quiescence, empty `OSC 133` prompt zone, and inactive copy-mode before PTY write. When busy, hold input inside a non-intrusive queued pill (`Enter to inject`) instead of overwriting drafts.
+* **Link and `OSC 8` anti-spoof (`INV-SURF-24`):** Allow only `https`, `http`, worktree-scoped `file`, and `sharbh://v1/`. Block `javascript:`, `data:`, `smb://`, and UNC `file://\\`. Strip or highlight Bidi controls (`U+202A..U+202E`, `U+2066..U+2069`). Render dual Unicode plus ASCII Punycode (`xn--`) on IDN links. Require explicit confirm when visible `OSC 8` host differs from target URI host.
+* **Two-layer PTY hibernation (`FF-121`):** Suspend idle emulator state and compress inactive scrollback to keep base RSS below `15 MB` across multi-worktree loads.
+* **Dual-channel hook receiver (`FF-123`):** Expose a local nonce-authenticated UDS/pipe hook endpoint in `srxd` so `hooks > OSC 7501` falls back after `2 min` of hook silence.
+
+### 6.2 Feature-Freeze Verification Additions
+
+| ID | Target | Fault / Test Case | Expected Pass Criterion | Lane |
+| :--- | :--- | :--- | :--- | :--- |
+| `PTY-23` | `srx-pty` | Send `OSC 52;?`, `OSC 10/11/12`, `OSC 633`, `OSC 7`, `OSC 99`, and `5 KiB` `DA`/`DSR` burst | Disables `OSC 52;?` and `10/11/12`; caps `DA`/`DSR` at `4 KiB`; sanitizes `OSC 7/99`. | `VerifyLane::Lane2` |
+| `PTY-24` | `srx-pty`, `srxd` | Hibernate `20` idle sessions; drop agent hook heartbeats for `121 s` | Base RSS stays below `15 MB`; status falls back cleanly to `OSC 7501`. | `VerifyLane::Lane1` |

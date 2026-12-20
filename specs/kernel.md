@@ -111,7 +111,7 @@ flowchart TD
 | `Principal` | Authenticates socket callers and inbox senders | OS peer creds plus FD token | `SPIFFE` SVID |
 | `LocalIpcTransport` | Orders frames and passes FDs across sockets | Unix domain sockets plus `SCM_RIGHTS` | Not exported |
 | `WorkflowRunner` | Submits and tracks Task DAG IR nodes | SQLite WAL `srx-kernel.db` | `Argo` or `Tekton` |
-| `PolicyEngine` | Evaluates inbox and mutation policy gates | In-process `cedar-policy` | Optional `OPA` deny-wins overlay |
+| `PolicyEngine` | Evaluates inbox and mutation policy gates | In-process `cedar-policy` | `srx-verify` `cedar-policy-symcc` + `cvc5` proofs |
 | `ArtifactSigner` | Signs attestations and checkpoint receipts | Offline Ed25519 / `sigstore` | Keyless Fulcio/Rekor/TUF |
 | `DbBranchProvider` | Creates and removes database branch snapshots | Local SQLite snapshot | `Dolt`, `DoltgreSQL`, or `Neon` |
 | `TelemetrySink` | Emits typed `AdeSpanEvent` spans | Rotated local JSONL | Opt-in `OTLP` |
@@ -659,30 +659,8 @@ pub enum InboxDisposition {
     Expired,
 }
 
-/// Incident payload fields mapped from external OTLP or Sentry webhooks (`W-11`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct IncidentAlert {
-    pub alert_source: String, // "otlp" | "sentry" | webhook source ID
-    pub trace_id: String,
-    pub span_id: String,
-    pub error_digest: ContentDigest,
-    pub release_sha: Oid,
-    pub trust_rank: TrustRank, // always TrustRank::UntrustedExternal
-}
-
-/// Authoritative signed operator approval receipt (`U-08`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ApprovalReceipt {
-    pub request_id: [u8; 16],
-    pub action_digest: ContentDigest,
-    pub operator_actor: String,
-    pub surface: String,
-    pub expires_ns: i64,
-    /// Raw 64-byte Ed25519 signature encoded via fixed-array serde codec.
-    pub signature: [u8; 64],
-}
+// Canonical shared types imported from srx-proto (no duplicate inline definitions).
+pub use srx_proto::{ApprovalReceipt, ConfigLayer, IncidentAlert};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -699,8 +677,7 @@ pub struct InboxEvent {
     pub received_ns: i64,
 }
 
-// PolicyEngine and 3-state PolicyVerdict (`Permit`, `RequireApproval`, `Forbid`)
-// are defined once in `srx-policy` (see specs/sandbox.md).
+// PolicyEngine and canonical PolicyVerdict are defined once in `srx-policy` (see specs/sandbox.md).
 pub use srx_policy::{PolicyEngine, PolicyVerdict};
 
 pub trait ProactiveInbox: Send + Sync {
@@ -713,37 +690,10 @@ pub trait ProactiveInbox: Send + Sync {
 ### 2.9 Fail-Closed Sensible-Defaults Configuration Resolver
 
 ```rust
-// Canonical configuration layer enum (defined once here for all crates).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[repr(u8)]
-pub enum ConfigLayer {
-    BuiltIn = 0,
-    UserGlobal = 1,
-    TrustedRepoHead = 2,
-    Cli = 3,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ResolvedValue<T> {
-    pub value: T,
-    pub source: ConfigLayer,
-    pub tightened: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SecurityAxes {
-    pub autonomy: ResolvedValue<AutonomyMode>,
-    pub sandbox: ResolvedValue<SandboxTier>,
-    pub egress: ResolvedValue<EgressTier>,
-    /// Verified host Ed25519 override bound to `session_id` and `expires_ns`.
-    pub tier3_override: Option<SessionTierOverride>,
-}
-
 pub trait ConfigResolver: Send + Sync {
     fn resolve(
         &self,
+        org_mdm_jcs: Option<&str>,
         cli_jcs: Option<&str>,
         trusted_repo_head_jcs: Option<&str>,
         user_global_jcs: Option<&str>,
@@ -870,6 +820,7 @@ CREATE TABLE task_leases (
     parent_dispatch_id BLOB NULL CHECK (parent_dispatch_id IS NULL OR length(parent_dispatch_id) = 16),
     nesting_depth INTEGER NOT NULL DEFAULT 0 CHECK (nesting_depth BETWEEN 0 AND 4),
     worker_lifecycle TEXT NOT NULL DEFAULT 'Active' CHECK (worker_lifecycle IN ('Active','EndedResumable','DestroyedConfirmed')),
+    target_host_id TEXT NULL,
     generation INTEGER NOT NULL,
     fencing_token INTEGER NOT NULL UNIQUE,
     acquired_ns INTEGER NOT NULL,
@@ -993,11 +944,15 @@ CREATE TABLE rolling_clean_window (
 -- Agent durable tables (canonical behavior in specs/agent.md; UTC *_ns timestamps).
 CREATE TABLE sessions (
     session_id BLOB PRIMARY KEY CHECK (length(session_id) = 16),
+    parent_session_id BLOB NULL CHECK (parent_session_id IS NULL OR length(parent_session_id) = 16),
+    project_id BLOB NULL CHECK (project_id IS NULL OR length(project_id) = 16),
     repo_id TEXT NOT NULL,
     autonomy_mode TEXT NOT NULL,
+    agent_mode TEXT NOT NULL DEFAULT 'Build' CHECK (agent_mode IN ('Build','Plan','General','Explore')),
     sandbox_tier TEXT NOT NULL,
     egress_tier TEXT NOT NULL,
     tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0, 1)),
+    archived_ns INTEGER NULL,
     created_ns INTEGER NOT NULL,
     updated_ns INTEGER NOT NULL
 ) STRICT;
@@ -1044,7 +999,7 @@ CREATE TABLE llm_accounts (
     handle_label TEXT NOT NULL,
     auth_kind TEXT NOT NULL,
     token_epoch INTEGER NOT NULL DEFAULT 0 CHECK (token_epoch >= 0),
-    status TEXT NOT NULL CHECK (status IN ('healthy','cooldown','quarantined')),
+    status TEXT NOT NULL CHECK (status IN ('healthy','cooldown','auth_expired','quarantined')),
     cooldown_until_ns INTEGER NULL,
     updated_ns INTEGER NOT NULL
 ) STRICT;
@@ -1675,7 +1630,7 @@ flowchart TD
 * **Topology accounting:** Track `Unified` (Apple Silicon / AMD APU) vs `Discrete` VRAM pools separately.
 * **Eviction order:** Evict in order: (1) idle `srx-index` and LSP, (2) idle `srx-voice` and `srx-collab`, (3) idle `srx-llm`, (4) `srx-verify`, (5) `srx-wasm`. `srxd` is never evicted.
 * **Dual-priority `srx-audit.db` writer:** Group-commit low-risk allow rows every `10 ms` or `64` rows for `>10,000` rows/s sustained. Flush forbids, mutations, receipts, and revocations with immediate `FULL` sync.
-* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, and `approval_nonces`.
+* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, `approval_nonces`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, and `activity_events`.
 * **Encrypted collaboration store (`srx-collab.db`):** Owned exclusively by `srx-collab` (`v0.4.0`) to persist OS-keyring-encrypted MLS ratchet trees, consumed watermarks, and `mailbox_pending`.
 
 ### 3.7 Proactive Always-On Inbox (`KAIROS`-Class)
@@ -1730,7 +1685,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`: `41` active tables, including `project_groups`, `multi_repo_projects`, `workspace_env_refs`, and `activity_events`), `2` (`v0.2.0`: `7` tables — `refinery_queue`, `taste_diff_events`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `bot_triggers`, `bot_memory_index`), `3` (`v0.3.0`: `1` table — `sync_queue`, plus `srx-collab.db`), and `4` (`v0.4.0`: `5` tables — `cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, `ptc_checkpoints`). Total: `54` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `61` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`: `41` active tables, including `project_groups`, `multi_repo_projects`, `workspace_env_refs`, and `activity_events`), `2` (`v0.2.0`: `7` tables — `refinery_queue`, `taste_diff_events`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `bot_triggers`, `bot_memory_index`), `3` (`v0.3.0`: `1` table — `sync_queue`), and `4` (`v0.4.0`: `5` tables — `cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, `ptc_checkpoints`, plus `srx-collab.db`). Total: `54` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `61` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
@@ -1766,6 +1721,8 @@ On startup, `srxd` executes these steps in order:
 * **`K-INV-15` (Compile-time isolation):** Zero Kubernetes, LLM, UI, or `openssl-sys` crates exist in the `cargo tree` graphs of `srxd`, `srx-kernel`, or `srx-store`.
 * **`K-INV-16` (Lossy telemetry backpressure):** Telemetry emission never blocks kernel transactions or fills heap memory. Dropped spans increment `dropped_spans_total` and keep `srxd` under `50 MB` RSS.
 * **`K-INV-17` (Authoritative approval receipt, `U-08`):** Once `srxd` verifies an operator Ed25519 `ApprovalReceipt`, backend classifiers MUST NOT override or re-block that exact `(request_id, action_digest)` before `expires_ns`. Expired, tampered, or mismatched receipts fail closed.
+* **`K-INV-18` (Orphan MCP and worktree hygiene, `V-KRN-REAP-01`):** Place every `stdio` `srx-mcp` child inside its session cgroup v2 leaf, PGID, or Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`). On `SIGKILL` or `srxd` restart, reap orphans within `2 s` and release stale `worktree_ports`. Verify PID `start_time_ns` before signaling. `srx clean` (`v0.2.0`) offers trash-first removal of abandoned unleased staging dirs.
+* **Additive `v0.2.0` tables (`user_version = 2`):** Reserve TTL-leased advisory `file_edit_intents` (zero pessimistic locks, zero shared mutable agent memory) and read-only `SafeOutput` automation staging (`gh-aw` pattern) for `v0.2.0`, keeping `user_version = 1` frozen.
 
 ### 4.2 Failure Mode Matrix
 
@@ -1805,7 +1762,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 | `K-INV-11` (same-UID) | `Lane1` | OS security test | Spawn `SandboxTier 3` child; inspect inherited FDs and environment | Zero socket FDs and zero capability tokens inherited |
 | `K-INV-12` (zero secrets) | `Lane0` | Secret-canary scan | Inject canary bearer token via mock provider; inspect DBs and logs | Zero canary matches in all 4 DBs and JSONL output |
 | `K-INV-13` (fail-closed) | `Lane0` | Config test suite | Supply untrusted `.srx/config.toml` setting `Tier3WorktreeOnly`, custom URL, higher cap | All unsafe keys fail with `ConfigWeakenDenied` and log `ConfigDrift` |
-| `K-INV-14` (inbox gate) | `Lane1` | `Cedar` + `Z3` | Send tainted webhook against bare `permit` plus `@advice("require_approval")` | Disposition equals `AwaitingApproval`; egress escalation blocked |
+| `K-INV-14` (inbox gate) | `Lane1` | `Cedar` + `cedar-policy-symcc` | Send tainted webhook against bare `permit` plus `@advice("require_approval")` | Disposition equals `AwaitingApproval`; egress escalation blocked |
 | `K-INV-16` (telemetry) | `Lane1` | Load test | Flood 1M span events while disk sink stalls | `dropped_spans_total` increments; `srxd` RSS stays `<50 MB` |
 | `K-INV-17` (`U-08` receipt) | `Lane0` | Ed25519 + policy test | Verify signed `ApprovalReceipt`; re-run classifier before and after `expires_ns` | Unchanged before `expires_ns`; tampered or expired receipt fails closed |
 | `W-02` (port leases) | `Lane0` | Unit + restart test | Race 16 allocations; remove worktree and simulate crash | Zero port collisions; `SRX_PORT_*` set; leases release on crash or removal |
@@ -1824,33 +1781,34 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 
 ---
 
-## 6. Feature-Freeze Parity Additions (`user_version = 1` DDL, MDM, Shadow-Git, and `ProviderRelay`)
+## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, and `ProviderRelay`)
 
-These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md). Total `srx-kernel.db` tables rise from `50` to `54` (`41 + 7 + 1 + 5 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
+These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md). Total `srx-kernel.db` tables equal `54` (`41 + 7 + 1 + 5 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
 
 ### 6.1 Additional `STRICT` Tables (`user_version = 1`)
 
 ```sql
 CREATE TABLE project_groups (
-    group_id TEXT PRIMARY KEY NOT NULL,
+    group_id BLOB PRIMARY KEY CHECK (length(group_id) = 16),
     name TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_ns INTEGER NOT NULL
 ) STRICT;
 
 CREATE TABLE multi_repo_projects (
-    project_id TEXT PRIMARY KEY NOT NULL,
-    group_id TEXT REFERENCES project_groups(group_id) ON DELETE SET NULL,
+    project_id BLOB PRIMARY KEY CHECK (length(project_id) = 16),
+    group_id BLOB NULL CHECK (group_id IS NULL OR length(group_id) = 16)
+        REFERENCES project_groups(group_id) ON DELETE SET NULL,
     root_path TEXT NOT NULL,
     repo_rel_paths_json TEXT NOT NULL,
-    icon_digest TEXT,
+    icon_digest BLOB NULL CHECK (icon_digest IS NULL OR length(icon_digest) = 32),
     created_ns INTEGER NOT NULL
 ) STRICT;
 
 CREATE TABLE workspace_env_refs (
-    workspace_id TEXT NOT NULL,
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
     env_name TEXT NOT NULL,
-    secret_backend TEXT NOT NULL, -- "keychain" | "dpapi" | "oo7" | "aws" | "op"
+    secret_backend TEXT NOT NULL CHECK (secret_backend IN ('keychain','dpapi','oo7')),
     secret_ref TEXT NOT NULL,     -- Reference only; zero plaintext secret values
     updated_ns INTEGER NOT NULL,
     PRIMARY KEY (workspace_id, env_name)
@@ -1858,47 +1816,82 @@ CREATE TABLE workspace_env_refs (
 
 CREATE TABLE activity_events (
     event_seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id TEXT,
+    workspace_id BLOB NULL CHECK (workspace_id IS NULL OR length(workspace_id) = 16),
+    origin_node_id BLOB NOT NULL CHECK (length(origin_node_id) = 32),
+    causal_seq INTEGER NOT NULL CHECK (causal_seq >= 0),
     kind TEXT NOT NULL,
     summary_text TEXT NOT NULL,   -- Secret-redacted summary
-    read_state INTEGER NOT NULL DEFAULT 0,
-    cleared_state INTEGER NOT NULL DEFAULT 0,
+    read_state INTEGER NOT NULL DEFAULT 0 CHECK (read_state IN (0, 1)),
+    cleared_state INTEGER NOT NULL DEFAULT 0 CHECK (cleared_state IN (0, 1)),
     created_ns INTEGER NOT NULL
 ) STRICT;
+
+CREATE INDEX idx_activity_workspace_seq ON activity_events (workspace_id, event_seq);
 ```
 
-### 6.2 `MdmPolicyLoader`, Two-Phase Shadow-Git Undo/Redo, and `ProviderRelay`
+### 6.2 `srx-sys` API, `MdmPolicyLoader`, and `ProviderRelay`
 
 ```rust
+use async_trait::async_trait;
+use bytes::Bytes;
+use srx_proto::{Oid, SeqId, SessionId};
+use tokio::sync::mpsc;
+
+pub trait OsClock: Send + Sync { fn now_ns(&self) -> i64; }
+pub trait OsFs: Send + Sync { fn read_capped(&self, path: &str, max_bytes: u64) -> Result<Vec<u8>, SysError>; }
+pub trait OsEnv: Send + Sync { fn get(&self, key: &str) -> Option<String>; }
+pub trait FileLock: Send + Sync { fn try_lock_exclusive(&self, path: &str) -> Result<bool, SysError>; }
+pub trait CowClone: Send + Sync { fn clone_tree(&self, src: &str, dst: &str) -> Result<(), SysError>; }
+pub trait PortScanner: Send + Sync { fn list_loopback_ports(&self) -> Result<Vec<u16>, SysError>; }
+pub trait TarArchive: Send + Sync { fn write_deterministic(&self, root: &str, dst: &str) -> Result<(), SysError>; }
+pub trait EventCoalescer: Send + Sync { fn push_path(&mut self, rel_path: String, now_ns: i64) -> Vec<String>; }
+
+#[derive(Debug, thiserror::Error)]
+pub enum SysError {
+    #[error("path escaped allowed root: {0}")]
+    PathTraversal(String),
+    #[error("filesystem error: {0}")]
+    Io(String),
+    #[error("platform capability unavailable: {0}")]
+    Unsupported(String),
+}
+
+/// Loads OS root-owned MDM policy (`ConfigLayer::OrgMdm = 4`). Implementation lands in v0.4.0.
 pub trait MdmPolicyLoader: Send + Sync {
-    /// Loads enterprise MDM overrides under closed repo -> user -> org precedence.
-    /// Any parse error or invalid signature fails closed to strict deny.
     fn load_org_policy(&self) -> Result<Option<String>, KernelError>;
 }
 
-pub trait ShadowGitUndo: Send + Sync {
-    /// Two-phase stage then commit inside isolated shadow Git refs.
-    fn stage_snapshot(&self, workspace_id: &str, label: &str) -> Result<String, KernelError>;
-    fn commit_snapshot(&self, staged_id: &str) -> Result<String, KernelError>;
-    fn undo_to(&self, snapshot_id: &str, expected_tree_oid: &str) -> Result<(), KernelError>;
-}
-
+/// Hosts child agent transports inside srxd so UI restarts keep runs active.
+#[async_trait]
 pub trait ProviderRelay: Send + Sync {
-    /// Hosts child agent transports inside srxd so UI restarts do not kill runs.
-    fn attach_client(&self, session_id: SessionId, client_id: &str) -> Result<u64, KernelError>;
-    fn detach_client(&self, session_id: SessionId, client_id: &str) -> Result<(), KernelError>;
+    async fn attach_client(
+        &self,
+        session_id: SessionId,
+        client_id: &str,
+        from_seq_id: SeqId,
+    ) -> Result<(u64, mpsc::Receiver<Bytes>), KernelError>;
+    async fn detach_client(&self, session_id: SessionId, subscriber_id: u64) -> Result<(), KernelError>;
     fn active_subscriber_count(&self, session_id: SessionId) -> usize;
 }
 ```
 
-* **Zero plaintext secrets (`K-INV-12`):** `workspace_env_refs` holds backend reference identifiers only. Values resolve in memory at child spawn and zeroize on drop.
-* **Fail-closed MDM:** Any unreadable, malformed, or tampered MDM policy file returns `KernelError::ConfigWeakenDenied` and denies untrusted escalations.
-* **Two-phase shadow-Git safety:** Verify `expected_tree_oid` before undo so uncommitted user edits are never overwritten silently.
-* **Existing inbox and CAS reuse:** `session_inbox` (`steer` versus `queue`) and `instruction_blob` (SHA-256 CAS) already reside in `user_version = 1`.
+* **Desktop feature gate:** `srx-sys` gates GUI shell APIs (`tray`, `notifications`, `power`, `clipboard`) behind a default-off `desktop` Cargo feature. `srxd` compiles with zero GUI or HTTP crates.
+* **Native config format:** `.srx/config.toml` and `.worktreeinclude` are the sole native config files in `srx-kernel`. No YAML parser enters `srx-kernel`.
+* **Profile namespacing (`FF-013`):** Namespace sockets, Named Pipes, `srx-kernel.lock`, and OS-keyring entries by an 8-hex `profile_hash` (keep Unix `sun_path <= 104 B`).
+* **Unified rollback (`FF-004`):** Delete duplicate shadow-Git traits. Reuse `FileTurnCheckpoint` (per-turn undo) and `CheckpointCoordinator::revert_to_checkpoint` backed by `VcsWriter::write_ghost_commit` with an `expected_tree_oid: Oid` guard so rollback never overwrites uncommitted user edits silently.
+* **Zero plaintext secrets (`K-INV-12`):** `workspace_env_refs` holds backend reference names only (`keychain`, `dpapi`, `oo7`). Resolution occurs strictly inside `srx-proxy --broker` for `ConfigLayer::UserGlobal` dev tools, never for agent panes.
+* **Federated dispatch slot (`FF-122`):** Reserve nullable `target_host_id TEXT NULL` on `task_leases` in `user_version = 1` for `v0.4.0` cross-host dispatch.
+* **Existing inbox and cut note:** `session_inbox` (`steer` or `queue`) stays active in `user_version = 1`. `instruction_blob` Zstd sync stays cut for `v0.1.0` per `specs/agent.md` Section 5.1.
+
+### 6.3 Feature-Freeze Verification Additions
 
 | Target ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `KRN-FF-01` | `srx-store` | Insert plaintext canary into `workspace_env_refs` validator | Rejects non-reference values before SQLite write. |
-| `KRN-FF-02` | `srx-kernel` | Supply malformed MDM policy file | Fails closed to strict deny and records `ConfigDrift`. |
-| `KRN-FF-03` | `srx-kernel`, `srx-vcs` | Call `undo_to` after user modifies tracked file | Refuses overwrite on `expected_tree_oid` mismatch. |
-| `KRN-FF-04` | `srxd` | Disconnect and reconnect UI client mid-agent-turn | `ProviderRelay` keeps session running and resumes from exact sequence ID. |
+| `KRN-FF-02` | `srx-kernel` | Supply malformed MDM policy file | Fails closed to strict deny and logs `ConfigDrift`. |
+| `KRN-FF-03` | `srx-kernel`, `srx-vcs` | Call `revert_to_checkpoint` after user modifies tracked file | Refuses overwrite on `expected_tree_oid: Oid` mismatch. |
+| `KRN-FF-04` | `srxd` | Disconnect and reconnect UI client mid-turn | `ProviderRelay` keeps the session active and replays from `from_seq_id`. |
+| `KRN-FF-05` | `srx-sys` | Scan loopback ports and run `TarArchive` extract on `../escape` | Blocks traversal; binds loopback only without LAN grant. |
+| `KRN-FF-06` | `srx-sys`, `srxd` | Launch two concurrent profile roots with traversal name | Isolates sockets, locks, and keyring slots; rejects traversal. |
+| `KRN-FF-07` | `srx-store` | Store artifacts past workspace quota | Evicts oldest unpinned BLAKE3 entries cleanly. |
+| `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` | All four Section 6.1 tables stay intact across revert. |

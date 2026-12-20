@@ -25,7 +25,7 @@ Three workspace crates own policy evaluation, OS confinement, egress mediation, 
 | :--- | :--- | :--- | :--- | :--- |
 | `srx-policy` | Linked inside `srxd` | Part of `<50 MB` `srxd` | Three control axes, `Cedar` schema, `@advice` middleware, `OPA` deny-wins overlay, `TrustRank × ActionRisk`, declassification receipts, offline `Z3` checks. | `cedar-policy` (`Apache-2.0`), optional dev/verify `z3`/`z3-sys` (`MIT`). |
 | `srx-sandbox` | Supervisor inside `srxd`; confinement, proxy, and KDF in disposable children | `<15 MB` proxy per active session; `0 MB` KDF when idle | `SandboxProvider` backends (`SandboxTier 1`–`SandboxTier 3`), scoped credential-injecting reverse proxy (plus opt-in local-CA MITM mode), SSRF guard, credential injector, zeroized `Argon2id` helper, `srx doctor` probes. | `landlock` (`MIT OR Apache-2.0`), `seccompiler` (`Apache-2.0 OR BSD-3-Clause`), `rustls` (`Apache-2.0 OR ISC OR MIT`), `argon2` (`MIT OR Apache-2.0`), `zeroize` (`Apache-2.0 OR MIT`). |
-| `srx-wasm` | Lazy standalone worker binary (`Stateless/Fast`) | `0 MB` idle; `<25 MB` active base | `WASI 0.3` extension host, `sigstore` offline check, immutable CAS FD loader, fuel and memory caps, and optional `psychoscript` `PtcRuntime` worker invoked by `srx-agent` over IPC. | `wasmtime 48.0.x` LTS (`Apache-2.0 WITH LLVM-exception`), optional `psychoscript` (`MIT`). |
+| `srx-wasm` | Lazy standalone worker binary (`v0.4.0`, `Stateless/Fast`) | `0 MB` idle; `<25 MB` active base | `WASI 0.3` AOT extension and PTC host, `sigstore` offline check, immutable CAS FD loader, fuel and memory caps (`psychoscript` cut). | `wasmtime 48.0.x` LTS (`Apache-2.0 WITH LLVM-exception`). |
 
 An internal Linux crate `srx-sandbox-sys` isolates all `unsafe CommandExt::pre_exec` code outside `srxd`. No other crate in this boundary contains `unsafe` syscall trampolines.
 
@@ -37,7 +37,7 @@ flowchart TD
     Sandbox --> Proxy["Egress Proxy Child (local CA + SSRF guard)"]
     Sandbox --> Kdf["Argon2id Helper (64 MiB+, exits after zeroize)"]
     Daemon --> Wasm["srx-wasm Worker (WASI 0.3, CAS FD)"]
-    Daemon --> Ptc["srx-wasm PTC Worker (confined psychoscript, invoked by srx-agent over IPC)"]
+    Daemon --> Ptc["srx-wasm PTC Worker (WASI 0.3 AOT, invoked by srx-agent over IPC)"]
     Policy --> Opa["Optional OPA Bundle Cache (deny-wins)"]
     Policy --> Z3["Offline srx-verify (Z3 SMT checks)"]
 ```
@@ -84,7 +84,7 @@ This boundary reflects findings on capability-scoped harnesses ([`2609.08371v1`]
 
 * Do not link `Firecracker`, `wasmtime`, `OPA`, or `Argon2id` into `srxd`.
 * Do not treat `Landlock` on Linux `<6.7` or macOS `Seatbelt` as strict `AirgapLocal` enforcement alone.
-* Do not treat `psychoscript` or `WASI 0.3` as a replacement for OS confinement.
+* Do not treat `WASI 0.3` guests as a replacement for OS confinement.
 * Do not open blind HTTP `CONNECT` tunnels for binaries that reject the ephemeral session CA when `ProxyMode::OptInLocalCaMitm` is active.
 * Do not allow repository `.srx/` files to weaken sandboxes, widen egress, inject upstream URLs, or override `forbid` rules.
 
@@ -131,12 +131,18 @@ pub struct PolicyContext {
     pub declassification: Option<DeclassificationReceipt>,
 }
 
-/// Canonical 3-state policy verdict exported by srx-policy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Canonical 4-state policy verdict exported by srx-policy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PolicyVerdict {
     Permit,
-    RequireApproval,
-    Forbid,
+    RequireApproval { advice_reason: String },
+    RequireDeclassification {
+        rule_id: String,
+        taint_origin: String,
+        source_digest: [u8; 32],
+        destination_scope: String,
+    },
+    Forbid { rule_id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,7 +151,6 @@ pub struct PolicyDecision {
     pub verdict: PolicyVerdict,
     pub cedar_allow: bool,
     pub cedar_forbid: bool,
-    pub opa_allow: bool,
     pub advice_tags: BTreeSet<String>,
     pub determining_policy_ids: Vec<String>,
     pub deny_reason: Option<String>,
@@ -163,32 +168,23 @@ pub struct PolicyRequest {
     pub context: PolicyContext,
 }
 
-/// Canonical PolicyEngine trait defined once in srx-policy over cedar-policy and optional OPA.
+/// Canonical PolicyEngine trait defined once in srx-policy over cedar-policy.
+/// Formal invariant proofs (`cedar-policy-symcc` + `cvc5`) run in `srx-verify`.
 pub trait PolicyEngine: Send + Sync {
     fn evaluate(&self, request: &PolicyRequest, now_ns: i64) -> Result<PolicyDecision, PolicyError>;
     fn reload_bundle(&self, bundle_digest: [u8; 32]) -> Result<(), PolicyError>;
-    fn verify_invariants_offline(&self) -> Result<InvariantReport, PolicyError>;
 }
 
-/// Optional deny-wins external Rego/OPA overlay trait.
-pub trait OpaOverlay: Send + Sync {
-    fn evaluate_opa(&self, request: &PolicyRequest) -> Result<bool, PolicyError>;
-    fn bundle_status(&self) -> OpaBundleStatus;
+/// Linear-time secret scanner and redactor (K-INV-12, `aho-corasick` / `regex-automata` DFA).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScrubStatus {
+    Clean,
+    SecretFound { match_count: u32 },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum OpaBundleStatus {
-    Disabled,
-    Valid { digest: [u8; 32], expires_ns: i64 },
-    MissingOrStale,
-    SignatureInvalid,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum InvariantReport {
-    Verified { checked_rules: u32 },
-    CounterexampleFound { invariant: String, witness: String },
-    Unsupported { reason: String },
+pub trait SecretMatcher: Send + Sync {
+    fn scan(&self, bytes: &[u8]) -> ScrubStatus;
+    fn redact(&self, input: &str) -> (String, u32);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Error, Serialize, Deserialize)]
@@ -197,8 +193,6 @@ pub enum PolicyError {
     SchemaValidation(String),
     #[error("cedar entity parse failed: {0}")]
     EntityParse(String),
-    #[error("OPA overlay failed closed: {0:?}")]
-    OpaFailClosed(OpaBundleStatus),
     #[error("declassification or override receipt expired")]
     ReceiptExpired,
     #[error("declassification or override receipt signature invalid")]
@@ -220,11 +214,10 @@ pub enum PolicyError {
 4. Set `cedar_forbid = true` when any matched policy ID is a `forbid` rule.
 5. For every matched `permit` policy ID, inspect its AST annotations for `@advice("require_approval")` and collect all `@advice(...)` strings into `advice_tags`.
 6. When `req.context.declassification` is `Some(receipt)`, verify the Ed25519 `signature`, exact `source_digest` match, `destination_scope` match, and `receipt.expires_ns > now_ns`. Set `declassified = true` only when all four checks pass; otherwise return `PolicyError` and fail closed (`PolicyVerdict::Forbid`).
-7. Query `OpaOverlay::evaluate_opa(&req)`. When OPA is disabled, set `opa_allow = true`. When OPA is enabled and missing, stale, expired, or invalid, set `opa_allow = false` (fail closed).
-8. Compute `raw_allow = cedar_allow && !cedar_forbid && opa_allow`.
-9. If `!raw_allow`, return `PolicyVerdict::Forbid`.
-10. If `raw_allow && advice_tags.contains("require_approval") && !req.context.human_approved`, return `PolicyVerdict::RequireApproval`.
-11. Otherwise, return `PolicyVerdict::Permit`.
+7. Compute `raw_allow = cedar_allow && !cedar_forbid`.
+8. If `!raw_allow`, return `PolicyVerdict::Forbid`.
+9. If `raw_allow && advice_tags.contains("require_approval") && !req.context.human_approved`, return `PolicyVerdict::RequireApproval`.
+10. Otherwise, return `PolicyVerdict::Permit`.
 
 This rule enforces that `@advice("require_approval")` overrides bare `permit`, and `forbid` overrides both `permit` and `@advice`.
 
@@ -511,7 +504,7 @@ pub enum PtcOutcome {
     BudgetExceeded { kind: String },
 }
 
-/// Optional ephemeral PTC runtime hosted in srx-wasm (psychoscript, MIT) and invoked by srx-agent over IPC.
+/// Optional ephemeral PTC runtime hosted in srx-wasm (WASI 0.3 AOT) and invoked by srx-agent over IPC.
 pub trait PtcRuntime: Send + Sync {
     fn run_script(
         &self,
@@ -569,6 +562,7 @@ namespace Srx {
     };
     type SecurityContext = {
         axes: Axes,
+        agentMode: String, // "Build" | "Plan" | "General" | "Explore"
         taintedByUntrustedRead: Bool,
         actionConsumesTaintedInput: Bool,
         sourceTrustRank: Long,
@@ -695,10 +689,18 @@ forbid (
     !context.declassified
 };
 
+* **Windows `AppContainer` airgap rule:** Under `AirgapLocal`, per-session Windows AppContainers omit `INTERNET_CLIENT` and `PRIVATE_NETWORK_CLIENT_SERVER` capability SIDs for unprivileged OS socket denial. Windows `Tier1MicroVm` routes through optional out-of-process `microsoft/nvx` (`MIT`, `Interop`) per [ADR-0008](../adr/microvm.md). Guest Linux kernels remain external and SHA-256 verified.
+* **Cross-session signal isolation (`§4.3`):** Linux `srx-jail` sets `CLONE_NEWPID` so `pkill`/`killall` cannot signal sibling sessions. macOS `Seatbelt`, Windows, and `Tier 3` disclose same-UID signal risk explicitly and block non-session PID kills inside `NativeCedar`.
+* **`FsMode::IsolatedCopyWithDiffWriteback`:** Under `Tier1MicroVm`, guest writes stay in the VM upper layer until sanitized diff extraction and `VerifyLane::Lane0` pass.
+* **Tightening-only `PolicyMode::Observe` and `GrantOrigin`:** `PolicyMode::Observe` logs shadow verdicts only for candidate tightening rules or autonomy promotions. It fails closed on all baseline `Cedar` invariants. Tag grants with `GrantOrigin::{OperatorSigned, SessionGrant, SuggestedDraft}`. `SuggestedDraft` cannot unlock `DarkFactory`. `srx policy explain --suggest` generates fail-closed drafts from untainted denials only (zero permissive `strace` learning).
+* **Cross-spec reconciliation note:** Per [ADR-0007](../adr/sandbox.md), `psychoscript`, `OPA`, and in-process `Z3` are cut from `srx-policy`. Formal `Cedar` checks execute out-of-process via `cedar-policy-symcc` and `cvc5` inside `srx-verify` `VerifyLane::Lane1`.
+
 // Invariant 3c (AppSec / W-11): Canonical realpath + case-folded protectedPath covers
 // .srx/**, .cargo/**, Cargo.toml, deny.toml, build.rs, rust-toolchain*, .git/**, .github/workflows/**,
 // package.json, pnpm-workspace.yaml, pyproject.toml, setup.py, Makefile, justfile, CMakeLists.txt,
-// .envrc, .npmrc, .pip.conf, Dockerfile, and Containerfile.
+// .envrc, .npmrc, .pip.conf, Dockerfile, Containerfile, AGENTS.md, CLAUDE.md, DESIGN.md,
+// **/SKILL.md, .claude/**, .codex/**, .cursor/**, and .mcp.json.
+// Scraped external DESIGN.md imports carry TrustRank::UntrustedExternal; committed HEAD DESIGN.md carries RepoUnverified.
 forbid (
     principal,
     action == Srx::Action::"WriteFile",
@@ -775,6 +777,15 @@ forbid (
 ) when {
     !context.hardwareBiometricVerified
 };
+
+// Invariant 9: Plan and Explore agent modes block all write, exec, and mutation actions.
+forbid (
+    principal is Srx::Agent,
+    action in [Srx::Action::"WriteFile", Srx::Action::"ExecCommand", Srx::Action::"ForcePush", Srx::Action::"InstallPlugin", Srx::Action::"ConfirmDestructive"],
+    resource
+) when {
+    context.agentMode in ["Plan", "Explore"]
+};
 ```
 
 ### 3.2.1 Policy Evaluation, Four Presets, and Two-Phase Builds
@@ -789,6 +800,7 @@ forbid (
 * **Two-phase build separation:** Phase A fetches lockfile-pinned artifacts with zero build scripts. Phase B builds offline (`--offline --frozen`, zero net, zero secrets, `srx-rustc-wrapper` confining `build.rs` writes to `OUT_DIR`).
 * **Localhost origin rewriting and CA matrix:** Point endpoint-configurable CLIs at ephemeral `srx-proxy` loopback/UDS origins. Inject `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `CURL_CA_BUNDLE`, `CARGO_HTTP_CAINFO`, `GIT_SSL_CAINFO`, `AWS_CA_BUNDLE`, `DENO_CERT`, and `UV_NATIVE_TLS=false`.
 * **Remediation UX:** Return 3-line `BlockExplainCard` from `SandboxDenied`/`PackageBlockReport`, support in-memory `SessionGrant` (`60 min`), and ship `srx policy test`, `srx policy explain`, and `srx doctor --fix`.
+* **Broker custody boundary:** `srx-proxy --broker` owns all OS-keychain secret reads, `ForgeProvider` HTTPS egress, `FF-008` SSRF-pinned link previews, `FF-118` PKCE OAuth loopback brokering, and explicit `ConfigLayer::UserGlobal` dev-tool env injection (`FF-012`, never repo config, never agent panes).
 * **Hardened `srx-jail` and OS confinement:** Move post-fork setup into single-threaded `srx-jail` (`required-features = ["jail"]`). Use `CLONE_NEWNET`, `Landlock ABI::V6`, and `seccompiler` (`AUDIT_ARCH_*`, block `io_uring_*`/`bpf`/`userfaultfd`/`ptrace`/`keyctl`/`TIOCSTI`) on Linux. Use minimal Mach allowlist and `responsibility_spawnattrs_setdisclaim` on macOS. Use per-session AppContainer, `JOB_OBJECT_UILIMIT_ALL`, and `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` on Windows.
 * **Global-unicast SSRF and KDF caps:** Block `0.0.0.0/8`, `::/128`, NAT64, 6to4, Teredo, loopback, ULA, CGNAT, link-local, multicast, broadcast, reserved, and zone IDs. Run `srx-proxy` on `current_thread` Tokio (`<= 8 MiB`). Cap `Argon2id` at `max_concurrent_kdf = 2` (`<= 128 MiB` peak) and fold `srx-kdf` into `srx auth unlock`.
 * **`psychoscript` cut and `srx-wasm` defer:** Remove `psychoscript` (`ptc-psychoscript`). Defer `srx-wasm` and `srx-wit` (`wasmtime >= 48.0.12` LTS, `sharbh:core@1.0.0`, install-time AOT `.cwasm`, `16 MiB` `put-blob` cap) to `v0.4.0`.
@@ -897,7 +909,7 @@ Security, sandbox, egress, and budget keys obey tighten-only monotonicity agains
 
 ### 4.1 Hard Security Invariants
 
-1. **Zero ambient secrets:** Child processes, `WASI 0.3` guests, and `psychoscript` scripts receive zero host API keys, bearer tokens, or `SSH_AUTH_SOCK`.
+1. **Zero ambient secrets:** Child processes and `WASI 0.3` guests receive zero host API keys, bearer tokens, or `SSH_AUTH_SOCK`.
 2. **Socket separation:** `srxd` exposes named `client.sock` and `admin.sock`, plus anonymous `socketpair` FDs for the `worker` plane. `SandboxTier 3` children inherit zero sockets and zero capability tokens.
 3. **Immutable trusted kernel:** Neither plugins nor PTC scripts can patch `Cedar` rules, egress allowlists, or sandbox descriptors.
 4. **Fail-closed defaults:** Missing policy bundles, stale `OPA` caches, unknown kernel ABIs, expired receipts, or cert-pinned rejections under `OptInLocalCaMitm` deny execution.
@@ -917,7 +929,7 @@ flowchart TD
     Sig -->|"fail"| Reject["Fail-Closed Reject + Audit Log"]
     Sig -->|"pass"| Cas["Open Immutable CAS FD"]
     Cas --> Wasm["srx-wasm: WASI 0.3 (wasmtime 48.0.x LTS, Fuel + RAM Cap)"]
-    Kind -->|"Ephemeral PTC (from srx-agent IPC)"| Ptc["srx-wasm: Confined psychoscript (Steps + Heap + Timeout)"]
+    Kind -->|"Ephemeral PTC (from srx-agent IPC)"| Ptc["srx-wasm: WASI 0.3 AOT (Fuel + Heap + Timeout)"]
     Wasm --> Gate["AgentPolicyGate (Cedar + TrustRank)"]
     Ptc --> Gate
     Ptc -->|"Suspend"| Ckpt["toBytes Checkpoint in srx-kernel.db"]
@@ -969,7 +981,7 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | `V-14` | Cert-pinned binary (`OptInLocalCaMitm`) | Integration test | Enable `ProxyMode::OptInLocalCaMitm`; child binary rejects session CA during TLS handshake. | Fails closed with `CaRejectedByClient`; zero blind `CONNECT` tunnel. |
 | `V-15` | `Argon2id` KDF helper | Memory + process test | Run 50 concurrent derivations with `64 MiB` memory cost. | `srxd` RSS stays `<50 MB`; helper exits and buffers zeroize. |
 | `V-16` | `WASI 0.3` CAS + caps | Security test | Swap file on disk after hash check; trigger infinite loop and OOM guest. | Immutable CAS FD blocks TOCTOU; fuel/RAM traps kill guest. |
-| `V-17` | `psychoscript` PTC | Security + durability test | Attempt OS access; hit step cap; suspend `toBytes`, restart `srxd`, resume. | Zero ambient access; step trap works; checkpoint resumes through `AgentPolicyGate`. |
+| `V-17` | `srx-wasm` PTC (`v0.4.0`) | Security + durability test | Attempt OS access; hit fuel cap; suspend checkpoint, restart `srxd`, resume. | Zero ambient access; fuel trap works; checkpoint resumes through `AgentPolicyGate`. |
 | `V-18` | `srx doctor` | Cross-OS CI matrix | Run `srx doctor --json` on Linux, macOS, and Windows runners. | Accurate capability flags, ABI versions, and airgap badges emitted. |
 | `V-19` | Supply chain | `cargo-deny` + `cargo tree` | Check licenses for `srx-policy`, `srx-sandbox`, `srx-wasm` and verify no K8s crates. | Only allowlisted licenses; zero `kube`/`k8s-openapi`/`spiffe` crates. |
 | `V-20` | Preview proxy (`W-03`) | Integration + SSRF test | Bind preview proxy under `AirgapLocal`; test unleased port, expired route, LAN interface, and released lease. | Binds `127.0.0.1`/`::1` only; rejects unleased, expired, and non-loopback targets; removes route on lease release. |
@@ -980,4 +992,6 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | `V-25` | `Tier 1` microVM lifecycle | KVM / Apple CI | Boot `Firecracker` or Apple containerization microVM and destroy lease. | Boots under `1 s` with zero residual processes or temp disk leaks. |
 | `V-26` | `Cedar` static validator + taint | `build.rs` + unit | Validate schema via `cedar_policy::Validator`, omit context attr, mutate `.cargo/config.toml` while tainted. | Schema passes; missing attr returns `Forbid`; protected path blocked in `AirgapLocal`. |
 | `V-27` | `Argon2id` concurrency cap | Memory stress test | Dispatch 50 concurrent unlock calls against `max_concurrent_kdf = 2` (`queue = 16`). | Peak RSS stays `<= 128 MiB`; calls beyond queue fail fast with retry status. |
+| `V-28` | `srx policy explain --suggest` and `PolicyMode::Observe` | Security + negative test | Run `--suggest` on pinned registry, metadata IP, and `.srx/config.toml` denials; test `Observe` on baseline Invariant 1–8. | Excludes metadata IP and protected paths; `Observe` rejected on baseline invariants; `SuggestedDraft` denied in `DarkFactory`. |
+| `V-29` | `Invariant 3c` instruction-file guard and Windows `AppContainer` | Security test | Attempt tainted `WriteFile` to `AGENTS.md`, `DESIGN.md`, `SKILL.md`, and `.mcp.json`; test AppContainer `AirgapLocal` socket. | All tainted writes return `Forbid`; AppContainer blocks outbound sockets unprivileged; `nvx` `Interop` tested per [ADR-0008](../adr/microvm.md). |
 | `WASM-01` | Deferred `srx-wasm` (`v0.4.0`) | Security test | Attempt unscoped `cas-stream` read, `100 MiB` `put-blob`, Cranelift compile bomb, forged `VerificationEnvelope`. | All blocked; host overwrites verifier fields; disposable worker exits cleanly. |
