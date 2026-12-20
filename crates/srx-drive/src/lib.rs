@@ -12,6 +12,6 @@ pub use pixeldiff::{
 };
 pub use protocol::{
     BenchReport, DRIVE_OPCODE_MAX, DRIVE_OPCODE_MIN, DriveError, DriveOpcode, DriveRequest,
-    DriveRunner, DriveTransportGuard, MorphStabilityReport, REQUIRED_UNIX_SOCKET_MODE,
-    SwatchAuditReport,
+    DriveRunner, DriveTransportGuard, MAX_DRIVE_FRAMES, MAX_DRIVE_MORPH_CYCLES,
+    MAX_DRIVE_REQUEST_BYTES, MorphStabilityReport, REQUIRED_UNIX_SOCKET_MODE, SwatchAuditReport,
 };

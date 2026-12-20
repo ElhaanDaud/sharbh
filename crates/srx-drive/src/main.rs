@@ -58,17 +58,13 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         "bench" => {
-            let mut frames: u64 = 1000;
-            if let Some(flag) = args.get(1)
-                && flag == "--frames"
-            {
-                let Some(raw) = args.get(2) else {
-                    return Err("missing value for --frames".to_owned());
-                };
-                frames = raw
+            let frames: u64 = match args.len() {
+                1 => 1000,
+                3 if args[1] == "--frames" => args[2]
                     .parse::<u64>()
-                    .map_err(|_| format!("invalid --frames value: {raw}"))?;
-            }
+                    .map_err(|_| format!("invalid --frames value: {}", args[2]))?,
+                _ => return Err("usage: srx-drive bench [--frames <N>]".to_owned()),
+            };
             let report = runner
                 .run_bench(frames, ThemeId::Dark)
                 .map_err(|e| e.to_string())?;

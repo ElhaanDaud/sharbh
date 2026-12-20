@@ -1,6 +1,6 @@
 use srx_drive::{
     ALL_THEME_IDS, DriveError, DriveOpcode, DriveRequest, DriveRunner, DriveTransportGuard,
-    PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet,
+    MAX_DRIVE_REQUEST_BYTES, PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet,
 };
 use srx_icons::theme::{THEMES, ThemeId};
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
@@ -100,5 +100,71 @@ fn ver_surf_26_and_66_morph_stability_and_seven_theme_swatches() {
     assert!(matches!(
         diff_images(&dark, &mismatched, PixelDiffConfig::default()),
         Err(DriveError::DimensionMismatch { .. })
+    ));
+}
+
+#[test]
+fn drive_hardening_decode_caps_socket_validation_mode_bits_and_truncated_pixels() {
+    // Oversize frame rejected before decode.
+    assert!(DriveRequest::decode(&vec![0u8; MAX_DRIVE_REQUEST_BYTES + 1]).is_err());
+
+    // Synthetic receipt and unknown opcodes rejected by DriveRequest::decode.
+    let synth = DriveRequest {
+        opcode: DriveOpcode::SubmitSyntheticReceipt.as_u16(),
+        payload: vec![],
+    };
+    let synth_bytes = synth.encode().unwrap_or_else(|e| panic!("encode: {e}"));
+    assert!(matches!(
+        DriveRequest::decode(&synth_bytes),
+        Err(DriveError::SyntheticReceiptForbidden)
+    ));
+    let unknown = DriveRequest {
+        opcode: 0x0E99,
+        payload: vec![],
+    };
+    let unknown_bytes = unknown.encode().unwrap_or_else(|e| panic!("encode: {e}"));
+    assert!(matches!(
+        DriveRequest::decode(&unknown_bytes),
+        Err(DriveError::InvalidOpcode(0x0E99))
+    ));
+
+    // Socket endpoint path and special mode bit validation.
+    let guard = DriveTransportGuard::new();
+    for bad in [
+        "unix://host/sock",
+        "//unc/sock",
+        "/tmp/../etc/sock",
+        "/tmp/bad\nsock",
+        "/tmp/",
+        "",
+    ] {
+        assert!(
+            guard.validate_endpoint(bad).is_err(),
+            "expected forbidden endpoint: {bad}"
+        );
+    }
+    assert!(guard.validate_unix_mode(0o4600).is_err());
+    assert!(guard.validate_unix_mode(0o2600).is_err());
+    assert!(guard.validate_unix_mode(0o1600).is_err());
+
+    // Zero morph cycles and zero bench frames rejected.
+    let runner = DriveRunner::new();
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    assert!(runner.run_morph_stability(&mut shell, 0).is_err());
+    assert!(runner.run_bench(0, ThemeId::Dark).is_err());
+
+    // Truncated matching RGBA buffers rejected.
+    let trunc = RgbaImage {
+        width: 4,
+        height: 4,
+        pixels: vec![0u8; 4],
+    };
+    assert!(matches!(
+        diff_images(&trunc, &trunc, PixelDiffConfig::default()),
+        Err(DriveError::Surface(_))
     ));
 }

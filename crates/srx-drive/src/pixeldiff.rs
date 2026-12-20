@@ -40,7 +40,7 @@ impl RgbaImage {
 
     /// Returns the total pixel count (`width * height`).
     pub const fn pixel_count(&self) -> usize {
-        (self.width as usize) * (self.height as usize)
+        (self.width as usize).saturating_mul(self.height as usize)
     }
 }
 
@@ -83,6 +83,15 @@ pub fn diff_images(
             rhs_w: rhs.width,
             rhs_h: rhs.height,
         });
+    }
+    let expected_bytes = (lhs.width as usize)
+        .checked_mul(lhs.height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| DriveError::Surface("RGBA image byte size overflow".to_owned()))?;
+    if lhs.pixels.len() != expected_bytes || rhs.pixels.len() != expected_bytes {
+        return Err(DriveError::Surface(format!(
+            "RGBA pixel buffer length mismatch: expected {expected_bytes} bytes"
+        )));
     }
     let total_pixels = lhs.pixel_count();
     let mut changed_pixels = 0usize;

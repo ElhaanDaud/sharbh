@@ -16,6 +16,12 @@ pub const DRIVE_OPCODE_MIN: u16 = 0x0E00;
 pub const DRIVE_OPCODE_MAX: u16 = 0x0EFF;
 /// Expected Unix socket permission bits (`0o600`).
 pub const REQUIRED_UNIX_SOCKET_MODE: u32 = 0o600;
+/// Maximum serialized `DriveRequest` size (`64 KiB`).
+pub const MAX_DRIVE_REQUEST_BYTES: usize = 64 * 1024;
+/// Maximum frame count accepted by `DriveRunner::run_bench`.
+pub const MAX_DRIVE_FRAMES: u64 = 1_000_000;
+/// Maximum morph cycle count accepted by `DriveRunner::run_morph_stability`.
+pub const MAX_DRIVE_MORPH_CYCLES: usize = 10_000;
 
 /// Errors returned by `srx-drive` protocol validation and execution.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -90,17 +96,35 @@ pub struct DriveRequest {
 }
 
 impl DriveRequest {
-    /// Encodes the request into `postcard` bytes.
+    /// Encodes the request into `postcard` bytes after checking the payload size ceiling.
     pub fn encode(&self) -> Result<Vec<u8>, DriveError> {
+        if self.payload.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
         postcard::to_stdvec(self).map_err(|e| DriveError::Codec(e.to_string()))
     }
 
-    /// Decodes a request from `postcard` bytes and verifies opcode bounds.
+    /// Decodes a request from `postcard` bytes and verifies size, opcode, and security bounds.
     pub fn decode(bytes: &[u8]) -> Result<Self, DriveError> {
+        if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive frame exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
         let req: Self =
             postcard::from_bytes(bytes).map_err(|e| DriveError::Codec(e.to_string()))?;
-        if !(DRIVE_OPCODE_MIN..=DRIVE_OPCODE_MAX).contains(&req.opcode) {
+        let Some(opcode) = DriveOpcode::from_u16(req.opcode) else {
             return Err(DriveError::InvalidOpcode(req.opcode));
+        };
+        if opcode == DriveOpcode::SubmitSyntheticReceipt {
+            return Err(DriveError::SyntheticReceiptForbidden);
+        }
+        if req.payload.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
         }
         Ok(req)
     }
@@ -116,30 +140,30 @@ impl DriveTransportGuard {
         Self
     }
 
-    /// Blocks network transports and accepts only local Unix domain socket endpoints.
+    /// Blocks network transports and accepts only local absolute Unix domain socket paths.
     pub fn validate_endpoint(&self, endpoint: &str) -> Result<(), DriveError> {
-        let lower = endpoint.to_ascii_lowercase();
-        if lower.starts_with("tcp://")
-            || lower.starts_with("ws://")
-            || lower.starts_with("wss://")
-            || lower.starts_with("http://")
-            || lower.starts_with("https://")
-            || lower.contains("127.0.0.1")
-            || lower.contains("[::1]")
-            || lower.contains("0.0.0.0")
-            || lower.contains("localhost:")
+        if endpoint.is_empty()
+            || endpoint.bytes().any(|b| b < 0x20 || b == 0x7F)
+            || endpoint.chars().any(char::is_whitespace)
         {
             return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
         }
-        if endpoint.starts_with("unix://") || endpoint.starts_with('/') {
-            return Ok(());
+        let path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
+        if !path.starts_with('/')
+            || path.starts_with("//")
+            || path.ends_with('/')
+            || path.len() < 2
+            || path.len() > 104
+            || path.split('/').any(|seg| seg == "..")
+        {
+            return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
         }
-        Err(DriveError::ForbiddenTransport(endpoint.to_owned()))
+        Ok(())
     }
 
-    /// Verifies that a Unix socket uses strict owner-only `0o600` permissions.
+    /// Verifies that a Unix socket uses strict owner-only `0o600` permissions with no special bits.
     pub fn validate_unix_mode(&self, mode: u32) -> Result<(), DriveError> {
-        let perms = mode & 0o777;
+        let perms = mode & 0o7777;
         if perms != REQUIRED_UNIX_SOCKET_MODE {
             return Err(DriveError::InsecureSocketMode(perms));
         }
@@ -199,6 +223,11 @@ impl DriveRunner {
         shell: &mut DesktopShell,
         cycles: usize,
     ) -> Result<MorphStabilityReport, DriveError> {
+        if cycles == 0 || cycles > MAX_DRIVE_MORPH_CYCLES {
+            return Err(DriveError::Surface(format!(
+                "morph cycles must be between 1 and {MAX_DRIVE_MORPH_CYCLES}"
+            )));
+        }
         let before = RgbaImage::from_frame(shell.render_frame(0)?);
         let mut expected_mode = shell.layout.mode;
         for _ in 0..cycles {
@@ -251,6 +280,11 @@ impl DriveRunner {
 
     /// Executes a deterministic headless render benchmark.
     pub fn run_bench(&self, frames: u64, theme_id: ThemeId) -> Result<BenchReport, DriveError> {
+        if frames == 0 || frames > MAX_DRIVE_FRAMES {
+            return Err(DriveError::Surface(format!(
+                "bench frames must be between 1 and {MAX_DRIVE_FRAMES}"
+            )));
+        }
         let mut shell =
             DesktopShell::new(Box::new(HeadlessDesktopBackend::default()), false, theme_id);
         let start = Instant::now();
