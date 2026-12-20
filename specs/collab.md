@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-vcs`, `srx-collab`, `srx-voice` (plus optional self-hosted `srx-relay` binary)
-* **Frozen ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)
+* **Frozen ADRs:** [ADR-0001](../adr/0001-ui.md), [ADR-0002](../adr/0002-crdt.md), [ADR-0003](../adr/0003-search.md)
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Iconography](../brand/ICONOGRAPHY.md) | [VCS Feature Spec](../features/vcs.md) | [Collaboration Feature Spec](../features/collaboration.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Defaults Feature Spec](../features/defaults.md) | [Frontier Feature Spec](../features/frontier.md) | [CRDT Research Brief](../research/crdt.md) | [Transport Research Brief](../research/transport.md) | [Voice Research Brief](../research/voice.md) | [Git 3.0](../design/git-3-0/README.md) | [Jujutsu](../design/jujutsu/README.md) | [iroh](../design/iroh/README.md) | [Radicle](../design/radicle/README.md) | [rqbit and mtorrent](../design/rqbit-mtorrent/README.md) | [OpenTunnel](../design/opentunnel/README.md) | [webrtc-rs](../design/webrtc-rs/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [Silero VAD](../design/silero-vad/README.md) | [Parakeet TDT 0.6B ONNX](../design/parakeet-tdt-0-6b-onnx/README.md) | [Kokoro-82M TTS](../design/kokoro-82m-tts/README.md)
 
 This document defines normative architecture, Rust contracts, wire schemas, security invariants, and verification gates for `srx-vcs`, `srx-collab`, and `srx-voice`. All code targets stable Rust Edition `2024`, Cargo resolver `3`, compiler `1.100.x`, and rolling MSRV `1.92.0+`.
@@ -65,7 +65,7 @@ flowchart TD
 
 * `srx-collab` runs outside `srx-sandbox` and outside `srx-pty` process groups. Relay retries and TLS handshakes never stall live terminals.
 * Solo local work does not spawn `srx-collab`. The daemon starts `srx-collab` only when a user opens a room, remote link, or swarm manifest.
-* Per [ADR-0002](../adr/crdt.md), `CrdtStore` wraps `loro` (`MIT OR Apache-2.0`), which uses `Eg-walker` ([2409.14252v1](https://arxiv.org/abs/2409.14252v1)).
+* Per [ADR-0002](../adr/0002-crdt.md), `CrdtStore` wraps `loro` (`MIT OR Apache-2.0`), which uses `Eg-walker` ([2409.14252v1](https://arxiv.org/abs/2409.14252v1)).
 * Sharbh never links `automerge` or `yrs` inside `srx-collab`. External Yjs interop uses a JSON or OT edge bridge only.
 * If `loro` breaks wire rules or exceeds `<40 MB` idle RSS, Sharbh forks `loro` or builds clean-room `srx-crdt` from [2409.14252v1](https://arxiv.org/abs/2409.14252v1) and `ESBT` ([2607.28101v1](https://arxiv.org/abs/2607.28101v1)).
 * `srx-collab` holds Git-backed Collaborative Objects (COBs) under `refs/sharbh/*` and signs each operation with `SSHSIG`.

@@ -84,5 +84,5 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/collab.md`](../specs/collab.md)
-* [ADR: `adr/transport.md`](../adr/transport.md)
+* [ADR: `adr/0006-transport.md`](../adr/0006-transport.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

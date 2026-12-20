@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-sandbox`, `srx-wasm`
-* **ADRs:** [ADR-0007](../adr/sandbox.md)
+* **ADRs:** [ADR-0007](../adr/0007-sandbox.md)
 * **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Sharbh Brief](../design/sharbh.md)
 
 Sharbh enforces fail-closed isolation and policy governance over every agent tool call, plugin, script, and HTTP request.
@@ -45,7 +45,7 @@ flowchart LR
 * **Package and build confinement:** Run `npm`/`pip` install hooks, `build.rs`, and proc-macros inside `OUT_DIR`-only, zero-net, zero-secret sandboxes under single-hop `AgentPolicyGate`. Emit a 3-line `PackageBlockReport` footer on block and require a pinned `DeclassificationReceipt` for build downloads.
 * **Tainted webhook quarantine:** Tag `Wiz`, `Falco`, and `SARIF` webhook payloads as `TrustRank::UntrustedExternal`. Quarantine raw alert prose in `CAS` and guard `ExecCommand`, `InstallPlugin`, and protected `WriteFile` paths in `Cedar`.
 * **Three-tier BYO CLI execution (`ByoExecutionTier`):** Native `srx-agent` leads under `NativeCedar`. API-key external CLIs run under `ByoProxyInjected` (ephemeral nonce + loopback `*_BASE_URL` -> `ScopedReverseProxy`, badged `ToolGate: OsSandboxOnly`). OAuth CLIs require explicit per-session `ByoOAuthEscrow`. Turn-boundary `FencedSessionPivot` switches between `stream-json`/`ACP v2` and `srx-pty --resume <id>`.
-* **Extension boundary (`v0.4.0`):** Execute durable plugins inside `WASI 0.3` (`wasmtime >= 48.0.12` LTS, install-time AOT `.cwasm`) per [ADR-0007](../adr/sandbox.md). Cut `psychoscript` and remove `OPA`/`Z3` from `srx-policy` (`cedar-policy-symcc` + `cvc5` live in `srx-verify`).
+* **Extension boundary (`v0.4.0`):** Execute durable plugins inside `WASI 0.3` (`wasmtime >= 48.0.12` LTS, install-time AOT `.cwasm`) per [ADR-0007](../adr/0007-sandbox.md). Cut `psychoscript` and remove `OPA`/`Z3` from `srx-policy` (`cedar-policy-symcc` + `cvc5` live in `srx-verify`).
 
 ---
 

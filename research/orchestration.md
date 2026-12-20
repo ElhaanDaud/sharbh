@@ -94,5 +94,5 @@ This domain covers specification-driven agent workflows, structured multi-agent 
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/kernel.md`](../specs/kernel.md)
-* [ADR: `adr/transport.md`](../adr/transport.md)
+* [ADR: `adr/0006-transport.md`](../adr/0006-transport.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

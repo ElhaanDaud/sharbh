@@ -111,7 +111,7 @@ flowchart LR
 
 * [tmux Multiplexers Dossier](../tmux-mux/README.md)
 * [AccessKit Dossier](../accesskit/README.md)
-* [VT ADR](../../adr/vt.md)
+* [VT ADR](../../adr/0005-vt.md)
 * [PTY Specification](../../specs/pty.md)
 * [ADE Landscape Matrix](../landscape.md) (Sections 16A, 17.1, 18.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)

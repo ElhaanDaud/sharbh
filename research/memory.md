@@ -78,7 +78,7 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`replicated`) | Relation `baseline`
 * **Summary:** RepoCoder improves repository-level code completion using iterative retrieval-generation cycles across files.
-* **Claim C1:** Single-shot retrieval misses cross-file helper definitions revealed only after an initial draft pass. **Evidence:** Evaluation on repository-level completion tasks comparing iterative against single-pass retrieval. **Sharbh Implication:** Support multi-hop `SCIP` and FTS5 context expansion during `srx-agent` planning turns. ([`adr/search.md`](../adr/search.md))
+* **Claim C1:** Single-shot retrieval misses cross-file helper definitions revealed only after an initial draft pass. **Evidence:** Evaluation on repository-level completion tasks comparing iterative against single-pass retrieval. **Sharbh Implication:** Support multi-hop `SCIP` and FTS5 context expansion during `srx-agent` planning turns. ([`adr/0003-search.md`](../adr/0003-search.md))
 * **Limitations:** Iterative passes increase token latency unless bounded by a strict budget.
 
 ### [`10.1145/3534678.3539081`](https://doi.org/10.1145/3534678.3539081) — A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling
@@ -92,14 +92,14 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Reciprocal Rank Fusion (RRF) merges ranked lists from heterogeneous retrievers without fragile score calibration.
-* **Claim C1:** RRF consistently outperforms individual rankers and Condorcet fusion across diverse retrieval corpora. **Evidence:** Empirical SIGIR 2009 evaluation combining multiple retrieval rankings with a single constant `k`. **Sharbh Implication:** Fuse FTS5 lexical hits, `SCIP` symbol rank, and `sqlite-vec` vectors with RRF inside `srx-index`. ([`adr/search.md`](../adr/search.md))
+* **Claim C1:** RRF consistently outperforms individual rankers and Condorcet fusion across diverse retrieval corpora. **Evidence:** Empirical SIGIR 2009 evaluation combining multiple retrieval rankings with a single constant `k`. **Sharbh Implication:** Fuse FTS5 lexical hits, `SCIP` symbol rank, and `sqlite-vec` vectors with RRF inside `srx-index`. ([`adr/0003-search.md`](../adr/0003-search.md))
 * **Limitations:** Uniform weighting can under-rank an exact identifier hit unless boosted explicitly.
 
 ### [`10.1109/TSE.2005.72`](https://doi.org/10.1109/tse.2005.72) — Mining version histories to guide software changes
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Zimmermann et al. mine version-history association rules to predict co-changing files and program entities across software edits.
-* **Claim C1:** Historical co-change association rules reveal implicit coupling missed by static syntax graphs. **Evidence:** Peer-reviewed IEEE TSE 2005 study (doi:10.1109/TSE.2005.72) validating commit-history recommendation rules. **Sharbh Implication:** Add Git co-change scoring alongside SCIP and BM25 inside srx-index RRF retrieval ranking. ([`adr/search.md`](../adr/search.md))
+* **Claim C1:** Historical co-change association rules reveal implicit coupling missed by static syntax graphs. **Evidence:** Peer-reviewed IEEE TSE 2005 study (doi:10.1109/TSE.2005.72) validating commit-history recommendation rules. **Sharbh Implication:** Add Git co-change scoring alongside SCIP and BM25 inside srx-index RRF retrieval ranking. ([`adr/0003-search.md`](../adr/0003-search.md))
 * **Limitations:** Cold-start repositories lack history; fall back to AST and SCIP import graphs until commits accumulate.
 
 ## Cross-References
@@ -109,5 +109,5 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/agent.md`](../specs/agent.md)
 * [Specification: `specs/kernel.md`](../specs/kernel.md)
-* [ADR: `adr/search.md`](../adr/search.md)
+* [ADR: `adr/0003-search.md`](../adr/0003-search.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

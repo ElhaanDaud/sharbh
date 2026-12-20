@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Superseded by [renderer.md](./renderer.md)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADR-0001 UI Framework](../adr/ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -94,7 +94,7 @@ Every candidate library must pass all Tier-0 rules before benchmark work begins.
 | TV kiosk | `<= 2 Hz` redraws, `5%` overscan inset, OLED pixel shift, Tarjan SCC focus, `72 h` soak | `VER-SURF-49`, `50` |
 | Text and IME | CJK `preedit` without `BufferRev` mutation, Vim Normal IME off, BiDi, ZWJ, 1x-DPI legibility | `VER-SURF-36` |
 | Accessibility | `AccessKit` tree with `0 ms` interactive flush and `10–15 Hz` stream coalescing | `INV-SURF-12` |
-| Build performance | `<= 5 s` incremental debug rebuild, `< 10 min` release LTO, `< 6 GB` peak RAM | [adr/ui.md](../adr/ui.md) |
+| Build performance | `<= 5 s` incremental debug rebuild, `< 10 min` release LTO, `< 6 GB` peak RAM | [adr/0001-ui.md](../adr/0001-ui.md) |
 
 ---
 
@@ -209,17 +209,17 @@ No single off-the-shelf Rust GUI framework passes every Sharbh constraint across
 
 Sharbh adopts a **Two-Stage Strangler Seam** instead of an unverified upfront rewrite:
 
-* **Stage 1 (`v0.1.0` Checkpoint `0D` — Keep Interim Host):** Retain patched `gpui 0.3.x` ([adr/ui.md](../adr/ui.md)) as the interim `SrxHostBackend` while Sharbh finishes Checkpoints `0A`–`0C` (`srxd`, `srx-pty`, `srx-tui`, `srx-agent`, `srx-vcs`). Keep 100% of view-models, `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, `UiStateStore`, and `srx-kit::tv` inside `#![forbid(unsafe_code)]`, `wasm32`-clean `srx-kit` with zero `gpui` imports.
+* **Stage 1 (`v0.1.0` Checkpoint `0D` — Keep Interim Host):** Retain patched `gpui 0.3.x` ([adr/0001-ui.md](../adr/0001-ui.md)) as the interim `SrxHostBackend` while Sharbh finishes Checkpoints `0A`–`0C` (`srxd`, `srx-pty`, `srx-tui`, `srx-agent`, `srx-vcs`). Keep 100% of view-models, `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, `UiStateStore`, and `srx-kit::tv` inside `#![forbid(unsafe_code)]`, `wasm32`-clean `srx-kit` with zero `gpui` imports.
 * **Stage 2 (`ADR-0001` Revision Gate — Benchmark Shootout):** Run the `W1`–`W5` harness (Section 6) comparing:
   * **Candidate A (Baseline):** Patched `gpui 0.3.x` + custom `srx-grid` paint element.
   * **Candidate B (`srx-gui` Vertical Slice):** `winit` + `wgpu` + `SparseStrips` (`vello_hybrid` / `vello_cpu`) + `taffy` + `parley` + `accesskit` + `srx-grid`.
   * **Candidate C (Optional Check):** `masonry 0.5.0` (or `iced 0.14+` / semver `rune` if released).
-* **Promotion Rule:** Flip [adr/ui.md](../adr/ui.md) to clean-room `srx-gui` only if Candidate A fails a Tier-0 or hard gate **and** Candidate B passes `W1`–`W5` plus `VER-SURF-36` (3-OS CJK IME, 1x-DPI subpixel text, VoiceOver/NVDA/Orca `AccessKit`) within `< 10 min` LTO and `<= 10 s` incremental debug builds.
+* **Promotion Rule:** Flip [adr/0001-ui.md](../adr/0001-ui.md) to clean-room `srx-gui` only if Candidate A fails a Tier-0 or hard gate **and** Candidate B passes `W1`–`W5` plus `VER-SURF-36` (3-OS CJK IME, 1x-DPI subpixel text, VoiceOver/NVDA/Orca `AccessKit`) within `< 10 min` LTO and `<= 10 s` incremental debug builds.
 * **Web Decision (`v0.3.0`):** Lock `srx-web` as a two-module split regardless of Desktop host: thin semantic DOM (`leptos` or minimal `web-sys`) + `Canvas2D` PTY/editor island (`<= 2.0 MiB` gzip core), plus an optional lazy-loaded `srx-web-gpu.wasm` island.
 
 ### 4.3 Crate Conservation Accounting
 
-* Retire legacy name `sharbh-gpu` across [adr/ui.md](../adr/ui.md), [adr/README.md](../adr/README.md), and [specs/surfaces.md](../specs/surfaces.md). Use `srx-gui` exclusively.
+* Retire legacy name `sharbh-gpu` across [adr/0001-ui.md](../adr/0001-ui.md), [adr/README.md](../adr/README.md), and [specs/surfaces.md](../specs/surfaces.md). Use `srx-gui` exclusively.
 * Preserve the frozen `30 + 4 + 2 + 8 = 44` crate partition in [roadmap.md](./roadmap.md) while `srx-gui` remains a benchmarked evolution path behind `srx-ui`.
 * If an `ADR-0001` revision later promotes `srx-gui` to a standalone workspace crate, update [roadmap.md](./roadmap.md) (`45` crates or internal replacement of `gpui` inside `srx-ui`) and run `./scripts/docs.sh sync` in one atomic commit.
 
@@ -382,7 +382,7 @@ Wire structured metadata-only telemetry into `srx-telemetry` (JSONL) and `.srxca
 | `W4` memory leak slope | `<= 1 MiB / 1k` GPU frames | `> 5 MiB / 1k` CPU/SW frames | `VER-SURF-30` |
 | `W4` leaked observers (`50` morphs) | `0` | `> 0` | `VER-SURF-26` |
 | Build: incremental 1-line UI edit | `<= 5 s` debug | `> 10 s` debug | DX gate |
-| Build: clean debug / release LTO | `<= 120 s` / `<= 8 min` (`<= 6 GB`) | `> 240 s` / `>= 10 min` (`> 8 GB`) | [adr/ui.md](../adr/ui.md) |
+| Build: clean debug / release LTO | `<= 120 s` / `<= 8 min` (`<= 6 GB`) | `> 240 s` / `>= 10 min` (`> 8 GB`) | [adr/0001-ui.md](../adr/0001-ui.md) |
 | `W5` `srx-web` gzip core / total CI cap | `<= 1.5 MiB` core | `> 2.0 MiB` core (`> 8.0 MiB` total) | `VER-SURF-42` |
 | `W5` `GPUDevice.lost` x2 failover | `<= 1.0 s` | `> 1.5 s` or dropped PTY session | `VER-SURF-44` |
 
@@ -399,10 +399,10 @@ No normative files change during this brainstorm. Carry these exact deltas into 
 
 | File | Current Drift or Coupling | Planned Delta (Deferred to `/egm-draft`) |
 | :--- | :--- | :--- |
-| [adr/ui.md](../adr/ui.md) and [adr/README.md](../adr/README.md) | Uses legacy `sharbh-gpu`; narrow 4-crate list; Exit Trigger covers `AccessKit` and `rune` only. | Retire `sharbh-gpu` to `srx-gui`; link this 29-library audit; expand Exit Trigger to `W1`–`W5`, `VER-SURF-36`, and `vello_cpu`/`cpu-boot`. |
+| [adr/0001-ui.md](../adr/0001-ui.md) and [adr/README.md](../adr/README.md) | Uses legacy `sharbh-gpu`; narrow 4-crate list; Exit Trigger covers `AccessKit` and `rune` only. | Retire `sharbh-gpu` to `srx-gui`; link this 29-library audit; expand Exit Trigger to `W1`–`W5`, `VER-SURF-36`, and `vello_cpu`/`cpu-boot`. |
 | [specs/surfaces.md](../specs/surfaces.md) (`L411-417`) | `GpuBackend` lists `{ Metal, DirectX, Vulkan, VulkanLavapipe }` only. | Add `Cpu`, `WebGpu`, and `Canvas2d` variants. |
 | [specs/surfaces.md](../specs/surfaces.md) (`L959`, `L1064-1066`) | Mandates `gpui::Entity<T>`, `cx.spawn`, and `TestAppContext` directly. | Route scheduling and headless tests through `SrxHostBackend` and `srx-drive` without engine-specific types. |
-| [specs/surfaces.md](../specs/surfaces.md) (`L116`) and [landscape.md](./landscape.md) (`L564`) | States `gpui` uses `parley`, contradicting [adr/ui.md](../adr/ui.md) (`CoreText`/`DirectWrite`/`CosmicText`). | Reconcile text-stack descriptions across all three files. |
+| [specs/surfaces.md](../specs/surfaces.md) (`L116`) and [landscape.md](./landscape.md) (`L564`) | States `gpui` uses `parley`, contradicting [adr/0001-ui.md](../adr/0001-ui.md) (`CoreText`/`DirectWrite`/`CosmicText`). | Reconcile text-stack descriptions across all three files. |
 | [specs/surfaces.md](../specs/surfaces.md) (`L10,14,112,941-949,1055`) | Stale `<10 MB` Web budget and crate/binary count drift (`10` vs `12` crates; `13`/`14` vs `16` binaries). | Align to `<= 2.0 MiB` core / `< 8.0 MiB` total and `roadmap.md` counts; keep `ui-state.v1.json` and `TransferManifest` strictly logical (`PaneId`, ratios, `BufferRev`). |
 | `deny.toml` (`L16`, `L28-55`) | Global `CDLA-Permissive-2.0` allow violates [AGENTS.md](../AGENTS.md) §1; incomplete ICU4X exceptions. | Scope `CDLA-Permissive-2.0` to `webpki-roots` exceptions; add verified ICU4X `Unicode-3.0` exceptions and `NOTICE` lines. |
 | `scripts/web.sh` (`L65-71`) and `scripts/tv.sh` (`L77-84`) | Single-module build warning at `2.5 MiB`; `tv.sh` omits `wasm-opt -Oz`. | Split core (`<= 2.0 MiB`) and lazy WebGPU checks; add `wasm-opt -Oz` to `tv.sh`. |
@@ -412,7 +412,7 @@ No normative files change during this brainstorm. Carry these exact deltas into 
 
 ## 8. Cross-References
 
-* [ADR-0001: GPU UI Framework](../adr/ui.md)
+* [ADR-0001: GPU UI Framework](../adr/0001-ui.md)
 * [ADR Index](../adr/README.md)
 * [Master Architecture](./architecture.md)
 * [Release Roadmap](./roadmap.md)

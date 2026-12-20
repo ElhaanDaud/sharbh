@@ -92,5 +92,5 @@ This domain covers automated penetration testing, coverage-guided property-based
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/verify.md`](../specs/verify.md)
-* [ADR: `adr/sandbox.md`](../adr/sandbox.md)
+* [ADR: `adr/0007-sandbox.md`](../adr/0007-sandbox.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

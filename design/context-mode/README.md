@@ -40,8 +40,8 @@ Context Mode virtualizes large MCP tool payloads and shell outputs so raw multi-
 
 ### How Sharbh Outperforms or Uses It
 
-* **Clean-room pure-Rust FTS5 virtualization:** Sharbh indexes large tool outputs inside `srx-index.db` (per [ADR-0003](../../adr/search.md)) with zero `ELv2` code copied.
-* **Confined execution:** Sharbh executes ephemeral scripts inside `WASI 0.3` or confined `psychoscript` sandboxes (per [ADR-0007](../../adr/sandbox.md)) under `Tier 1`/`Tier 2` isolation.
+* **Clean-room pure-Rust FTS5 virtualization:** Sharbh indexes large tool outputs inside `srx-index.db` (per [ADR-0003](../../adr/0003-search.md)) with zero `ELv2` code copied.
+* **Confined execution:** Sharbh executes ephemeral scripts inside `WASI 0.3` or confined `psychoscript` sandboxes (per [ADR-0007](../../adr/0007-sandbox.md)) under `Tier 1`/`Tier 2` isolation.
 * **Unified `HolisticCheckpoint`:** Session state lives inside `srx-kernel.db`, never in a fragmented plugin directory.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
@@ -56,6 +56,6 @@ Context Mode virtualizes large MCP tool payloads and shell outputs so raw multi-
 
 * [Token Optimization Feature Spec](../../features/tokens.md)
 * [Feature Matrix](../../features/matrix.md)
-* [ADR-0003: Local Search Backend](../../adr/search.md)
-* [ADR-0007: PTC and Extension Boundary](../../adr/sandbox.md)
+* [ADR-0003: Local Search Backend](../../adr/0003-search.md)
+* [ADR-0007: PTC and Extension Boundary](../../adr/0007-sandbox.md)
 * [Design Directory Index](../INDEX.md)

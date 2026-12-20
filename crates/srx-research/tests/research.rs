@@ -32,7 +32,7 @@ fn seed_minimal_repo(root: &Path, catalog_json: &str) {
     fs::create_dir_all(root.join("adr")).ok();
     fs::write(root.join("VERSION"), "0.0.1\n").ok();
     fs::write(root.join("specs/sandbox.md"), "# Sandbox\n").ok();
-    fs::write(root.join("adr/sandbox.md"), "# ADR-0007\n").ok();
+    fs::write(root.join("adr/0007-sandbox.md"), "# ADR-0007\n").ok();
     fs::write(root.join(CATALOG_REL_PATH), catalog_json).ok();
 }
 
@@ -45,7 +45,7 @@ fn valid_catalog_json() -> &'static str {
       "slug": "security",
       "title": "Agent Security and Sandboxing",
       "specs": ["specs/sandbox.md"],
-      "adrs": ["adr/sandbox.md"],
+      "adrs": ["adr/0007-sandbox.md"],
       "components": ["srx-sandbox", "srx-policy"],
       "scope": "Covers prompt injection defense and capability sandboxing.",
       "axes": ["foundational", "recent", "threat"]
@@ -82,7 +82,7 @@ fn valid_catalog_json() -> &'static str {
       "domain": "security",
       "subdomain": "prompt-injection",
       "sharbh_components": ["srx-sandbox", "srx-policy"],
-      "target_artifacts": ["specs/sandbox.md", "adr/sandbox.md"],
+      "target_artifacts": ["specs/sandbox.md", "adr/0007-sandbox.md"],
       "relation": "adopt",
       "trust_tier": "T1",
       "adjudication": "preprint",

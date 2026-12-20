@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owned Crates:** `srxd`, `srx-kernel`, `srx-store`, `srx-sys`
-* **Frozen ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md), [ADR-0008](../adr/microvm.md)
+* **Frozen ADRs:** [ADR-0002](../adr/0002-crdt.md), [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md), [ADR-0008](../adr/0008-microvm.md)
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Brief](../design/sharbh.md) | [ADE Landscape Matrix](../design/landscape.md) | [ADR Index](../adr/README.md) | [Orchestration Spec](../features/orchestration.md) | [Plan Spec](../features/plan.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [Compute Spec](../features/compute.md) | [Frontier Spec](../features/frontier.md) | [Workloads Spec](../features/workloads.md) | [Orchestration Research](../research/orchestration.md) | [Verification Research](../research/verification.md) | [Memory Research](../research/memory.md) | [Security Research](../research/security.md)
 
 This specification defines the normative contracts for `srxd`, `srx-kernel`, and `srx-store`. It locks types, traits, SQL schemas, state machines, invariants, and fault-injection gates.
@@ -1534,7 +1534,7 @@ Hash-chain computation rule (all seven append-only tables in `srx-audit.db`):
 
 #### 3.2.3 `srx-index.db` (Reference Summary; Sole DDL Owner: `specs/agent.md`)
 
-`srx-index` owns `srx-index.db` exclusively per [ADR-0003](../adr/search.md). Canonical 7-table DDL (including `index_meta`: `index_schema_version`, `sqlite_vec_version`, `embedding_model`, `embedding_model_license`, `embedding_dim`, `merkle_root_sha256`, `rebuilt_ns`) lives in [agent.md](./agent.md) Section 3.1. `srx-store` provides only a stamp-check helper. If any version field differs from the active binary, drop and rebuild `srx-index.db`.
+`srx-index` owns `srx-index.db` exclusively per [ADR-0003](../adr/0003-search.md). Canonical 7-table DDL (including `index_meta`: `index_schema_version`, `sqlite_vec_version`, `embedding_model`, `embedding_model_license`, `embedding_dim`, `merkle_root_sha256`, `rebuilt_ns`) lives in [agent.md](./agent.md) Section 3.1. `srx-store` provides only a stamp-check helper. If any version field differs from the active binary, drop and rebuild `srx-index.db`.
 
 #### 3.2.4 `srx-oracle.db` (Reference Summary; Sole DDL Owner: `specs/pty.md`)
 

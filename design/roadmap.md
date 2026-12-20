@@ -204,7 +204,7 @@ Complete these items in the kickoff PR (`v0.1.0-alpha.1`):
 
 ### 5.3 Open Question Triggers (`Q2`–`Q4`, `Q6`–`Q7`)
 
-* **`Q2` (`gpui` pin):** Pin exact upstream `gpui` SHA in `Cargo.lock` if SemVer breaks ([adr/ui.md](../adr/ui.md)).
+* **`Q2` (`gpui` pin):** Pin exact upstream `gpui` SHA in `Cargo.lock` if SemVer breaks ([adr/0001-ui.md](../adr/0001-ui.md)).
 * **`Q3` (macOS/Windows sandbox):** Default native Xcode/Metal and Windows desktop jobs to `BestEffort` with one-time `UserGlobal` acknowledgment; route untrusted jobs to `Tier1MicroVm` (`Strict`).
 * **`Q4` (prebuilt C-ABI archives):** Unify optional `libghostty-vt`, `libonnxruntime`, and `cvc5` (`BSD-3-Clause`, external `Interop` binary for `cedar-policy-symcc`) under one SHA-256 and `sigstore` manifest.
 * **`Q6` (`srx-mobile` C ABI):** Limit `libsrx_mobile.{a,so}` to coarse `postcard` frames plus `srx_abi_version() -> u32` in `v0.1.0` (`0E`).

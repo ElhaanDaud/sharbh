@@ -83,7 +83,7 @@ flowchart LR
 
 | ID | Capability | Source Lineage (ORCA / RSCode / OpenCode) | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FF-041` | Rope text buffer and zero-dependency line/word diff engine | RSCode `port/ledger` (`diff`); Sharbh `adr/buffer.md` | `srx-editor` | `v0.1.0` | Foundation (`ropey`) + Apache-2.0 clean-room `diff` port. Cap allocations on large diffs. |
+| `FF-041` | Rope text buffer and zero-dependency line/word diff engine | RSCode `port/ledger` (`diff`); Sharbh `adr/0004-buffer.md` | `srx-editor` | `v0.1.0` | Foundation (`ropey`) + Apache-2.0 clean-room `diff` port. Cap allocations on large diffs. |
 | `FF-042` | Native `tree-sitter` `TokenStore` (`min_quality`, `MirrorText`, `1 ms` slice) | RSCode `docs/tree-sitter.md` | `srx-editor` | `v0.1.0` | Foundation (`tree-sitter`) + Apache-2.0 design port. Native compiled grammars only; zero `wasmtime` in editor path. |
 | `FF-043` | Two-pass `!`-exclude `WorkspaceSearch` with bounded concurrency | RSCode `docs/files-and-search.md`; ORCA `src/main/ripgrep` | `srx-editor`, `srx-sys` | `v0.1.0` | Supersede + Apache-2.0 pattern port. Respect `.gitignore`, skip binaries, and enforce byte caps. |
 | `FF-044` | `75 ms` file-event coalescer (`EventCoalescer`) and glob matcher | RSCode `docs/files-and-search.md` | `srx-sys`, `srx-editor` | `v0.1.0` | Supersede + Apache-2.0 pattern port. Collapse burst build events before UI notify. |

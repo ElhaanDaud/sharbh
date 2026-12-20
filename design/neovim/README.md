@@ -40,9 +40,9 @@ Neovim modernized modal Vim editing with asynchronous IO, embedded Lua scripting
 
 ### How Sharbh Outperforms or Uses It
 
-* **Memory-safe Rust core:** Reimplements modal operators, motions, marks, registers, and macros natively atop `ropey` (`MIT`, per [ADR-0004](../../adr/buffer.md)) with zero C Vim core.
+* **Memory-safe Rust core:** Reimplements modal operators, motions, marks, registers, and macros natively atop `ropey` (`MIT`, per [ADR-0004](../../adr/0004-buffer.md)) with zero C Vim core.
 * **Five-surface framed RPC:** Extends the headless-engine principle across CLI/TUI, desktop GUI, `wasm32` web, mobile, and tablet clients via `srx-proto`.
-* **`WASI 0.3` plugin isolation:** Replaces unsandboxed LuaJIT plugins with capability-scoped `WASI 0.3` extensions and confined `psychoscript` PTC (per [ADR-0007](../../adr/sandbox.md)).
+* **`WASI 0.3` plugin isolation:** Replaces unsandboxed LuaJIT plugins with capability-scoped `WASI 0.3` extensions and confined `psychoscript` PTC (per [ADR-0007](../../adr/0007-sandbox.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
@@ -57,6 +57,6 @@ Neovim modernized modal Vim editing with asynchronous IO, embedded Lua scripting
 * [Editor Feature Spec](../../features/editor.md)
 * [Feature Matrix](../../features/matrix.md)
 * [Neovim AI Dossier](../neovim-ai/README.md)
-* [ADR-0004: Text Buffer Line](../../adr/buffer.md)
-* [ADR-0007: PTC and Extension Boundary](../../adr/sandbox.md)
+* [ADR-0004: Text Buffer Line](../../adr/0004-buffer.md)
+* [ADR-0007: PTC and Extension Boundary](../../adr/0007-sandbox.md)
 * [Design Directory Index](../INDEX.md)

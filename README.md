@@ -199,14 +199,14 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 
 | ADR | Choice | Scope |
 | :--- | :--- | :--- |
-| [ADR-0001](./adr/ui.md) | `gpui` (`Apache-2.0`) | Desktop UI and built-in throttled `AccessKit` (`v0.1.0`). |
-| [ADR-0002](./adr/crdt.md) | `loro 1.20.0` (`MIT`) | Eg-walker CRDT for `ChangeId` provenance and `srx-collab`. |
-| [ADR-0003](./adr/search.md) | SQLite FTS5 + `srx-onnx` | Local search (`srx-index.db`, single `ort` pin). |
-| [ADR-0004](./adr/buffer.md) | `ropey 1.6.x` (`MIT`) | Rope text buffer with typed `u64` offsets. |
-| [ADR-0005](./adr/vt.md) | `alacritty_terminal` + `srx-pty-sys` | VT parser backend (`libghostty-vt` optional). |
-| [ADR-0006](./adr/transport.md) | Patched `opencode-ai` (`MIT`, `.no_auth()`) | Multi-provider LLM transport behind `srx-llm`. |
-| [ADR-0007](./adr/sandbox.md) | `WASI 0.3` (`wasmtime >= 48.0.12` LTS) | AOT extensions (`psychoscript` cut from core). |
-| [ADR-0008](./adr/microvm.md) | Out-of-process `microsoft/nvx` (`MIT`, `Interop`) | Optional Windows WHP and Linux KVM `Tier1MicroVm` backend. |
+| [ADR-0001](./adr/0001-ui.md) | `gpui` (`Apache-2.0`) | Desktop UI and built-in throttled `AccessKit` (`v0.1.0`). |
+| [ADR-0002](./adr/0002-crdt.md) | `loro 1.20.0` (`MIT`) | Eg-walker CRDT for `ChangeId` provenance and `srx-collab`. |
+| [ADR-0003](./adr/0003-search.md) | SQLite FTS5 + `srx-onnx` | Local search (`srx-index.db`, single `ort` pin). |
+| [ADR-0004](./adr/0004-buffer.md) | `ropey 1.6.x` (`MIT`) | Rope text buffer with typed `u64` offsets. |
+| [ADR-0005](./adr/0005-vt.md) | `alacritty_terminal` + `srx-pty-sys` | VT parser backend (`libghostty-vt` optional). |
+| [ADR-0006](./adr/0006-transport.md) | Patched `opencode-ai` (`MIT`, `.no_auth()`) | Multi-provider LLM transport behind `srx-llm`. |
+| [ADR-0007](./adr/0007-sandbox.md) | `WASI 0.3` (`wasmtime >= 48.0.12` LTS) | AOT extensions (`psychoscript` cut from core). |
+| [ADR-0008](./adr/0008-microvm.md) | Out-of-process `microsoft/nvx` (`MIT`, `Interop`) | Optional Windows WHP and Linux KVM `Tier1MicroVm` backend. |
 
 </details>
 

@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug`, `srx-bots`
-* **Frozen ADRs:** [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
+* **Frozen ADRs:** [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md)
 * **Cross-References:** [Proto Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Sandbox Spec](./sandbox.md) | [Verify Spec](./verify.md) | [ADR Index](../adr/README.md) | [Token Optimization](../features/tokens.md) | [Auth Rotation](../features/auth.md) | [Compute Fabric](../features/compute.md) | [Frontier Parity](../features/frontier.md) | [Sensible Defaults](../features/defaults.md) | [Security Gate](../features/security.md) | [Orchestration](../features/orchestration.md) | [Sharbh Concept Brief](../design/sharbh.md) | [`opencode-ai` Dossier](../design/opencode-ai/README.md) | [OpenCode Dossier](../design/opencode/README.md) | [`rmcp` Dossier](../design/rmcp/README.md) | [ACP Dossier](../design/acp/README.md) | [`adebench` Dossier](../design/adebench-memory/README.md) | [Command Code Dossier](../design/command-code/README.md) | [Zed Delta Dossier](../design/zed-delta/README.md) | [Constrained Decoding Research](../research/decoding.md) | [Memory Research](../research/memory.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines normative contracts for eight pure-Rust worker crates inside Sharbh. All crates target Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`.
@@ -145,7 +145,7 @@ Cross-agent discovery scans `.srx/agents`, `.claude/agents`, `.codex/agents`, an
 
 ### 1.5 `srx-llm` Execution Model
 
-`srx-llm` wraps `opencode-ai` (`MIT`, `packages/ai-rs/`) as the single `LlmTransport` backend per [ADR-0006](../adr/transport.md). It enables only requested provider features from the 38-provider matrix.
+`srx-llm` wraps `opencode-ai` (`MIT`, `packages/ai-rs/`) as the single `LlmTransport` backend per [ADR-0006](../adr/0006-transport.md). It enables only requested provider features from the 38-provider matrix.
 
 `srx-llm` invokes `.no_auth()` on every remote transport client. Traffic routes solely through the host scoped credential-injecting reverse proxy (or opt-in local-CA mode). Worker processes never call `.from_env()` for provider secrets.
 
@@ -183,7 +183,7 @@ Intent fallback ladders map task intents onto ordered model lists:
 
 ### 1.6 `srx-index` Execution Model
 
-`srx-index` owns the rebuildable SQLite database `srx-index.db` per [ADR-0003](../adr/search.md). It fuses SQLite FTS5 BM25 scores and `sqlite-vec` vector ranks via Reciprocal Rank Fusion (`k=60`).
+`srx-index` owns the rebuildable SQLite database `srx-index.db` per [ADR-0003](../adr/0003-search.md). It fuses SQLite FTS5 BM25 scores and `sqlite-vec` vector ranks via Reciprocal Rank Fusion (`k=60`).
 
 It stores zero `unsafe mmap` regions. This eliminates `SIGBUS` crashes when external processes truncate or remove index files. Large enterprise mirrors may invoke optional external `Zoekt` (`Interop`).
 

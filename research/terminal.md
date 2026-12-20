@@ -84,5 +84,5 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/pty.md`](../specs/pty.md)
-* [ADR: `adr/vt.md`](../adr/vt.md)
+* [ADR: `adr/0005-vt.md`](../adr/0005-vt.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

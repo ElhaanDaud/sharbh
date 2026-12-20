@@ -281,13 +281,13 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
 
 | # | ADR Decision | Chosen Stack | Blocked Spec | Exit Trigger |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | [ADR-0001: GPU UI Framework](../adr/ui.md) | `gpui` (`Apache-2.0`, `0.2.x–0.3.x`) behind UDS RPC | Desktop client and `AccessKit` | `rune` publishes semver and `<10 min` fat-LTO builds. |
-| 2 | [ADR-0002: CRDT Engine](../adr/crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `srx-collab` | Exceeds `<40 MB` idle RSS or mandates Yjs wire bytes. |
-| 3 | [ADR-0003: Local Search Backend](../adr/search.md) | Bundled SQLite FTS5 (`srx-index.db`) | `srx-index` | FTS5 p95 `>50 ms` on 1M-file monorepo benchmark. |
-| 4 | [ADR-0004: Text Buffer Line](../adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srx-editor` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
-| 5 | [ADR-0005: VT Parser Backend](../adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srx-pty` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
-| 6 | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srx-llm` and `srx-agent` | 90-day stall, relaxed `unsafe`, or bad dep license. |
-| 7 | [ADR-0007: Extension and Policy Boundary](../adr/sandbox.md) | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `srx-wasm` (`psychoscript` cut) | Cranelift CVE or policy gap. |
+| 1 | [ADR-0001: GPU UI Framework](../adr/0001-ui.md) | `gpui` (`Apache-2.0`, `0.2.x–0.3.x`) behind UDS RPC | Desktop client and `AccessKit` | `rune` publishes semver and `<10 min` fat-LTO builds. |
+| 2 | [ADR-0002: CRDT Engine](../adr/0002-crdt.md) | `loro` (`MIT OR Apache-2.0`, Eg-walker) | `DeltaDB` and `srx-collab` | Exceeds `<40 MB` idle RSS or mandates Yjs wire bytes. |
+| 3 | [ADR-0003: Local Search Backend](../adr/0003-search.md) | Bundled SQLite FTS5 (`srx-index.db`) | `srx-index` | FTS5 p95 `>50 ms` on 1M-file monorepo benchmark. |
+| 4 | [ADR-0004: Text Buffer Line](../adr/0004-buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srx-editor` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
+| 5 | [ADR-0005: VT Parser Backend](../adr/0005-vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srx-pty` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
+| 6 | [ADR-0006: Agent Runtime and Transport](../adr/0006-transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srx-llm` and `srx-agent` | 90-day stall, relaxed `unsafe`, or bad dep license. |
+| 7 | [ADR-0007: Extension and Policy Boundary](../adr/0007-sandbox.md) | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `srx-wasm` (`psychoscript` cut) | Cranelift CVE or policy gap. |
 
 ### Staging Checklist for `/egm-draft`
 

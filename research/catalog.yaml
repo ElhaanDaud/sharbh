@@ -7,7 +7,7 @@ domains:
       - specs/agent.md
       - specs/pty.md
     adrs:
-      - adr/transport.md
+      - adr/0006-transport.md
     components:
       - srx-agent
       - srx-oracle
@@ -22,7 +22,7 @@ domains:
     specs:
       - specs/kernel.md
     adrs:
-      - adr/transport.md
+      - adr/0006-transport.md
     components:
       - srx-kernel
       - Refinery
@@ -37,8 +37,8 @@ domains:
     specs:
       - specs/sandbox.md
     adrs:
-      - adr/sandbox.md
-      - adr/microvm.md
+      - adr/0007-sandbox.md
+      - adr/0008-microvm.md
     components:
       - srx-sandbox
       - srx-policy
@@ -54,7 +54,7 @@ domains:
     specs:
       - specs/verify.md
     adrs:
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     components:
       - srx-verify
       - cvc5
@@ -71,7 +71,7 @@ domains:
       - specs/agent.md
       - specs/kernel.md
     adrs:
-      - adr/search.md
+      - adr/0003-search.md
     components:
       - srx-index
       - srx-dream
@@ -86,7 +86,7 @@ domains:
     specs:
       - specs/agent.md
     adrs:
-      - adr/transport.md
+      - adr/0006-transport.md
     components:
       - srx-llm
       - llguidance
@@ -100,7 +100,7 @@ domains:
     specs:
       - specs/collab.md
     adrs:
-      - adr/crdt.md
+      - adr/0002-crdt.md
     components:
       - srx-collab
       - loro
@@ -115,7 +115,7 @@ domains:
     specs:
       - specs/verify.md
     adrs:
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     components:
       - srx-verify
       - VVAH
@@ -131,8 +131,8 @@ domains:
     specs:
       - specs/surfaces.md
     adrs:
-      - adr/buffer.md
-      - adr/ui.md
+      - adr/0004-buffer.md
+      - adr/0001-ui.md
     components:
       - srx-editor
       - ropey
@@ -147,7 +147,7 @@ domains:
     specs:
       - specs/pty.md
     adrs:
-      - adr/vt.md
+      - adr/0005-vt.md
     components:
       - srx-pty
       - srx-pty-sys
@@ -163,7 +163,7 @@ domains:
       - specs/collab.md
       - specs/proto.md
     adrs:
-      - adr/transport.md
+      - adr/0006-transport.md
     components:
       - srx-collab
       - srx-relay
@@ -178,7 +178,7 @@ domains:
     specs:
       - specs/collab.md
     adrs:
-      - adr/transport.md
+      - adr/0006-transport.md
     components:
       - srx-voice
       - srx-vad
@@ -1191,7 +1191,7 @@ papers:
       - AgentPolicyGate
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -1206,7 +1206,7 @@ papers:
         claim: Decoupled Cedar policies support fast evaluation and formal automated analysis via SMT encoding.
         evidence: "Published in PACMPL (OOPSLA 2024) detailing formal semantics, latency, and automated verification."
         sharbh_implication: "Use `cedar-policy` inside `srx-policy` with four presets, eight invariants, and `cvc5` checks."
-        target_artifact: adr/sandbox.md
+        target_artifact: adr/0007-sandbox.md
     limitations: Policy correctness still depends on accurate entity attributes supplied by the host.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -1233,7 +1233,7 @@ papers:
       - srx-sandbox
     target_artifacts:
       - specs/sandbox.md
-      - adr/microvm.md
+      - adr/0008-microvm.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -1247,7 +1247,7 @@ papers:
         claim: Hardware-virtualized MicroVMs deliver stronger kernel isolation than syscall interception with sub-second startup.
         evidence: Comparative empirical measurements of container-VM hybrid isolation architectures (VEE 2020).
         sharbh_implication: Keep `Tier1MicroVm` behind the `SandboxProvider` trait for untrusted code execution targets.
-        target_artifact: adr/microvm.md
+        target_artifact: adr/0008-microvm.md
     limitations: Hardware virtualization requires KVM or WHP support absent in unprivileged nested containers.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -1382,7 +1382,7 @@ papers:
       - AgentPolicyGate
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: preprint
@@ -1402,7 +1402,7 @@ papers:
         claim: Explicit data-flow capability tracking blocks exfiltration even when the quarantined reader encounters adversarial text.
         evidence: "CaMeL ([`2503.18813v2`](https://arxiv.org/abs/2503.18813v2)) assigns provenance capabilities to values read from untrusted tools before passing them to privileged actions."
         sharbh_implication: Track taint labels on tool outputs crossing from untrusted files or web pages into shell or network calls inside srx-sandbox.
-        target_artifact: adr/sandbox.md
+        target_artifact: adr/0007-sandbox.md
     limitations: Rigid data-flow boundaries can lower utility on tasks requiring unstructured extraction.
     cache_pdf_sha256: f0c8aa7efcb5b17ff915a0d11bb3ce9ff224dde8c2da79c50a5fc8117fd69410
     cache_text_sha256: null
@@ -1568,7 +1568,7 @@ papers:
       - srx-policy
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: preprint
@@ -1662,7 +1662,7 @@ papers:
       - srx-policy
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: preprint
@@ -1752,7 +1752,7 @@ papers:
       - AgentPolicyGate
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: preprint
@@ -2068,7 +2068,7 @@ papers:
       - cvc5
     target_artifacts:
       - specs/verify.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2083,7 +2083,7 @@ papers:
         claim: Rich string and sequence theories plus proof production make cvc5 suited for policy and spec verification.
         evidence: Architecture and benchmark evaluation presented at TACAS 2022.
         sharbh_implication: "Invoke external `cvc5` (`Interop`, `BSD-3-Clause`) to validate `Cedar` policy invariants."
-        target_artifact: adr/sandbox.md
+        target_artifact: adr/0007-sandbox.md
     limitations: Quantified queries remain undecidable and require strict timeout budgets in `VerifyLane 2`.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -2371,7 +2371,7 @@ papers:
       - srx-index
     target_artifacts:
       - specs/agent.md
-      - adr/search.md
+      - adr/0003-search.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2386,7 +2386,7 @@ papers:
         claim: RRF consistently outperforms individual rankers and Condorcet fusion across diverse retrieval corpora.
         evidence: Empirical SIGIR 2009 evaluation combining multiple retrieval rankings with a single constant `k`.
         sharbh_implication: "Fuse FTS5 lexical hits, `SCIP` symbol rank, and `sqlite-vec` vectors with RRF inside `srx-index`."
-        target_artifact: adr/search.md
+        target_artifact: adr/0003-search.md
     limitations: Uniform weighting can under-rank an exact identifier hit unless boosted explicitly.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -2419,7 +2419,7 @@ papers:
       - srx-index
     target_artifacts:
       - specs/agent.md
-      - adr/search.md
+      - adr/0003-search.md
     relation: baseline
     trust_tier: T1
     adjudication: preprint
@@ -2433,7 +2433,7 @@ papers:
         claim: Single-shot retrieval misses cross-file helper definitions revealed only after an initial draft pass.
         evidence: Evaluation on repository-level completion tasks comparing iterative against single-pass retrieval.
         sharbh_implication: Support multi-hop `SCIP` and FTS5 context expansion during `srx-agent` planning turns.
-        target_artifact: adr/search.md
+        target_artifact: adr/0003-search.md
     limitations: Iterative passes increase token latency unless bounded by a strict budget.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -2689,7 +2689,7 @@ papers:
       - srx-agent
     target_artifacts:
       - specs/agent.md
-      - adr/search.md
+      - adr/0003-search.md
     relation: validate
     trust_tier: T1
     adjudication: preprint
@@ -2730,7 +2730,7 @@ papers:
       - srx-llm
     target_artifacts:
       - specs/agent.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2745,7 +2745,7 @@ papers:
         claim: "Parallel verification preserves the target model's exact output distribution while cutting serial forward passes."
         evidence: Theoretical and empirical speedup analysis on Transformer models (ICML 2023).
         sharbh_implication: Keep draft-verification compatibility optional inside local `srx-llm` inference backends.
-        target_artifact: adr/transport.md
+        target_artifact: adr/0006-transport.md
     limitations: Speedup drops sharply when draft acceptance rate falls on out-of-distribution code edits.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -2819,7 +2819,7 @@ papers:
       - srx-llm
     target_artifacts:
       - specs/agent.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2833,7 +2833,7 @@ papers:
         claim: Preference-trained routers cut inference cost substantially while maintaining strong benchmark quality.
         evidence: "Cost-quality frontier evaluations across MT-Bench, MMLU, and GSM8K (ICLR 2025)."
         sharbh_implication: Route routine `srx-agent` classification and formatting steps to local or small-tier models.
-        target_artifact: adr/transport.md
+        target_artifact: adr/0006-transport.md
     limitations: Preference routing trained on chat data requires recalibration for multi-step coding.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3159,7 +3159,7 @@ papers:
       - DeltaDB
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3201,7 +3201,7 @@ papers:
       - DeltaDB
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: validate
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3215,7 +3215,7 @@ papers:
         claim: Blind syntactic merges can violate application invariants when concurrent updates conflict semantically.
         evidence: Formal discussion and case studies of merge-or-fork integrity in local-first systems.
         sharbh_implication: Pair `loro` CRDT text sync with explicit Git/Refinery invariant checks before finalizing code changes.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: Fork-preserving UX increases user review load during frequent concurrent conflicts.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3243,7 +3243,7 @@ papers:
       - loro
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: baseline
     trust_tier: T1
     adjudication: preprint
@@ -3258,12 +3258,12 @@ papers:
         claim: Commutative replicated data types achieve strong eventual consistency without central locks.
         evidence: Formal convergence outline and Treedoc prototype performance measurements.
         sharbh_implication: Ground `srx-collab` replica synchronization in mathematically convergent CRDT primitives.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
       - id: C2
         claim: Treedoc-style identifier allocation avoids central sequence numbering for concurrent text insertions.
         evidence: CRDT technical report (arXiv:0907.0929v1) models collaborative sequences with commuting insert and delete operations.
         sharbh_implication: Adopt Loro CRDT sequence types behind a Sharbh trait for conflict-free shared buffers and design artboards.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: Early Treedoc structures incur metadata growth later addressed by Eg-walker.
     cache_pdf_sha256: 54126a7363542d8bf5c6472dea054d6cf3c96f2f42d70411fef5e7ab613be4bd
     cache_text_sha256: null
@@ -3330,7 +3330,7 @@ papers:
       - srx-collab
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: counterpoint
     trust_tier: T1
     adjudication: preprint
@@ -3344,7 +3344,7 @@ papers:
         claim: Precise list convergence specifications uncover edge cases obscured by informal OT correctness claims.
         evidence: Formal specification and verification analysis of replicated list invariants.
         sharbh_implication: Validate `srx-collab` list adapters with property-based convergence tests across permutations.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: Jupiter assumes a central coordination server unsuitable for P2P `iroh` sync.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3373,7 +3373,7 @@ papers:
       - loro
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: baseline
     trust_tier: T1
     adjudication: preprint
@@ -3387,7 +3387,7 @@ papers:
         claim: OT requires central sequencing for simplicity while CRDTs trade extra metadata for decentralized merging.
         evidence: Comparative architectural and performance analysis across industrial co-editing workloads.
         sharbh_implication: Choose CRDT (`loro`) over OT for peer-to-peer `iroh` sessions without a mandatory central server.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: Predates compact event-graph CRDT designs such as Eg-walker.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3413,7 +3413,7 @@ papers:
       - loro
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: threat
     trust_tier: T1
     adjudication: preprint
@@ -3427,7 +3427,7 @@ papers:
         claim: Removing or undoing concurrent operations can leave unintuitive negative counts or non-reversible tombstones.
         evidence: Algebraic analysis of inverse operations across grow/shrink CRDT data types.
         sharbh_implication: Separate local `Keystroke Undo` from shared CRDT checkpoints inside `srx-editor` and `srx-collab`.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: "Theoretical result restricts general algebraic undo, not local editor history stacks."
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3454,7 +3454,7 @@ papers:
       - loro
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3469,7 +3469,7 @@ papers:
         claim: Replaying a compact causal event graph achieves CRDT decentralization without permanent tombstone RAM bloat.
         evidence: "Benchmark evaluation comparing load time, merge speed, and RAM against state-of-the-art CRDTs and OT."
         sharbh_implication: "Adopt `loro` (`MIT`, Eg-walker engine) behind a Sharbh trait per `ADR-0002`."
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: Wire format differs from Yjs and requires an edge bridge for external interop.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3495,7 +3495,7 @@ papers:
       - srx-collab
     target_artifacts:
       - specs/collab.md
-      - adr/crdt.md
+      - adr/0002-crdt.md
     relation: baseline
     trust_tier: T1
     adjudication: preprint
@@ -3509,7 +3509,7 @@ papers:
         claim: Tree-indexed sequence structures maintain deterministic ordering under concurrent replica updates.
         evidence: Scalability and determinism benchmarks on concurrent distributed editing traces.
         sharbh_implication: Track `ESBT` as a future pure-Rust alternative if `loro` hits latency or footprint triggers.
-        target_artifact: adr/crdt.md
+        target_artifact: adr/0002-crdt.md
     limitations: Single-author-team preprint without independent production ecosystem adoption.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3535,7 +3535,7 @@ papers:
       - srx-editor
     target_artifacts:
       - specs/collab.md
-      - adr/buffer.md
+      - adr/0004-buffer.md
     relation: validate
     trust_tier: T1
     adjudication: preprint
@@ -3549,7 +3549,7 @@ papers:
         claim: Index-based APIs break silently when concurrent edits shift offsets between planning and application.
         evidence: Design and API analysis comparing stable character IDs against rope and piece-table indices.
         sharbh_implication: Anchor `HashAnchoredAnnotation` comments and CRDT cursors with stable IDs plus hashes.
-        target_artifact: adr/buffer.md
+        target_artifact: adr/0004-buffer.md
     limitations: Storage layers still require fast index conversion for GPU line layout.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3896,7 +3896,7 @@ papers:
       - ropey
     target_artifacts:
       - specs/surfaces.md
-      - adr/buffer.md
+      - adr/0004-buffer.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3911,7 +3911,7 @@ papers:
         claim: Balanced tree strings avoid linear copying costs of contiguous arrays on large text buffers.
         evidence: "Algorithmic analysis and benchmark comparisons in Software: Practice and Experience (1995)."
         sharbh_implication: Back `srx-editor` with `ropey` (`MIT`) B-tree ropes behind typed offset newtypes per `ADR-0004`.
-        target_artifact: adr/buffer.md
+        target_artifact: adr/0004-buffer.md
     limitations: Ropes add tree traversal overhead relative to flat slices for small single-line edits.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3976,8 +3976,8 @@ papers:
       - srx-editor
       - srx-collab
     target_artifacts:
-      - adr/buffer.md
-      - adr/crdt.md
+      - adr/0004-buffer.md
+      - adr/0002-crdt.md
     relation: baseline
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3991,7 +3991,7 @@ papers:
         claim: Storing causal versioned text in append-only contiguous arrays improves cache locality over pointer trees.
         evidence: PaPoC 2020 presentation analyzing memory layout and causal ordering trade-offs.
         sharbh_implication: Inform future `srx-rope` and `srx-crdt` clean-room designs with cache-friendly flat arenas.
-        target_artifact: adr/buffer.md
+        target_artifact: adr/0004-buffer.md
     limitations: Optimized for linear text logs rather than arbitrary nested CRDT map structures.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -4150,7 +4150,7 @@ papers:
       - srx-oracle
     target_artifacts:
       - specs/pty.md
-      - adr/vt.md
+      - adr/0005-vt.md
     relation: baseline
     trust_tier: T1
     adjudication: peer-reviewed
@@ -4200,7 +4200,7 @@ papers:
       - srx-oracle
     target_artifacts:
       - specs/pty.md
-      - adr/vt.md
+      - adr/0005-vt.md
     relation: validate
     trust_tier: T1
     adjudication: preprint
@@ -4242,7 +4242,7 @@ papers:
     target_artifacts:
       - specs/collab.md
       - specs/proto.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: standards-rfc
@@ -4262,7 +4262,7 @@ papers:
         claim: QUIC connection migration preserves active sessions across client IP and network interface changes.
         evidence: RFC 9000 specifies connection IDs independent of the underlying UDP 4-tuple.
         sharbh_implication: Keep remote srx-pty and srx-collab sessions alive when mobile or laptop clients roam between Wi-Fi and cellular networks.
-        target_artifact: adr/transport.md
+        target_artifact: adr/0006-transport.md
     limitations: UDP throttling on restrictive enterprise firewalls requires relay fallback.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -4404,7 +4404,7 @@ papers:
       - iroh
     target_artifacts:
       - specs/collab.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: validate
     trust_tier: T1
     adjudication: peer-reviewed
@@ -4728,7 +4728,7 @@ papers:
       - tree-sitter
     target_artifacts:
       - specs/surfaces.md
-      - adr/buffer.md
+      - adr/0004-buffer.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -4770,7 +4770,7 @@ papers:
       - srx-editor
     target_artifacts:
       - specs/surfaces.md
-      - adr/ui.md
+      - adr/0001-ui.md
     relation: baseline
     trust_tier: T1
     adjudication: peer-reviewed
@@ -4785,7 +4785,7 @@ papers:
         claim: Shader-based curve evaluation renders sharp vector glyphs at arbitrary zoom without bitmap atlas blur.
         evidence: ACM Transactions on Graphics (SIGGRAPH 2005) mathematical derivation and GPU benchmarks.
         sharbh_implication: Inform sharp glyph and diagram rendering quality targets inside `srx-ui` (`gpui`).
-        target_artifact: adr/ui.md
+        target_artifact: adr/0001-ui.md
     limitations: Small-point-size hinting still benefits from subpixel coverage or cached glyph atlases.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -5028,7 +5028,7 @@ papers:
       - srx-transport
     target_artifacts:
       - specs/collab.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: standards-rfc
@@ -5042,7 +5042,7 @@ papers:
         claim: "ICE coordinates host, server-reflexive, and relayed candidates to establish direct UDP connectivity across NATs."
         evidence: Normative IETF specification RFC 8445 combining STUN connectivity checks with TURN relay fallback.
         sharbh_implication: Align srx-transport NAT traversal fallback ordering with ICE candidate pair checks alongside QUIC hole punching.
-        target_artifact: adr/transport.md
+        target_artifact: adr/0006-transport.md
       - id: C2
         claim: Standardized relay fallback prevents session failure behind symmetric enterprise NATs.
         evidence: RFC 8445 defines TURN allocation as the deterministic fallback when direct checks fail.
@@ -5074,7 +5074,7 @@ papers:
       - srx-web
     target_artifacts:
       - specs/collab.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: standards-rfc
@@ -5088,7 +5088,7 @@ papers:
         claim: Extended CONNECT over HTTP/3 multiplexes WebSocket sessions on one QUIC stream.
         evidence: Normative IETF specification RFC 9220 defining the HTTP/3 WebSocket bootstrap mechanism.
         sharbh_implication: Support RFC 9220 fallback in srx-relay for browser clients where WebTransport is restricted.
-        target_artifact: adr/transport.md
+        target_artifact: adr/0006-transport.md
       - id: C2
         claim: Running WebSockets over HTTP/3 removes TCP head-of-line blocking across concurrent terminal streams.
         evidence: RFC 9220 maps each WebSocket connection to an independent QUIC stream inside HTTP/3.
@@ -5121,7 +5121,7 @@ papers:
       - srx-verify
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: adopt
     trust_tier: T1
     adjudication: standards-rfc
@@ -5140,7 +5140,7 @@ papers:
         claim: Fail-closed clients reject entries that lack verifiable log proofs.
         evidence: RFC 9162 specifies client-side enforcement against certificates absent from audited logs.
         sharbh_implication: Reject unsigned or unchained policy overrides inside Sharbh audit replay.
-        target_artifact: adr/sandbox.md
+        target_artifact: adr/0007-sandbox.md
     limitations: Targets TLS certificate ecosystems; Sharbh adapts the append-only proof structure to local agent audit logs.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -5174,7 +5174,7 @@ papers:
       - srx-agent
     target_artifacts:
       - specs/agent.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -5222,7 +5222,7 @@ papers:
       - srx-agent
     target_artifacts:
       - specs/agent.md
-      - adr/transport.md
+      - adr/0006-transport.md
     relation: adopt
     trust_tier: T1
     adjudication: preprint
@@ -5241,7 +5241,7 @@ papers:
         claim: Decoupled positional encoding prevents invalidation of saved KV blocks when context windows truncate.
         evidence: CachedAttention abstract describes positional decoupling and truncation to retain saved prefix caches.
         sharbh_implication: Separate immutable prompt prefixes from sliding tool-history tails in srx-agent context assembly.
-        target_artifact: adr/transport.md
+        target_artifact: adr/0006-transport.md
     limitations: Requires local serving engine support for cross-turn KV persistence and host-to-device prefetch.
     cache_pdf_sha256: a4710b144a6ee4c396a68afabaacbf0a7f4943be766b4fed5a68cf67eb2a0f57
     cache_text_sha256: null
@@ -5269,7 +5269,7 @@ papers:
       - srx-index
     target_artifacts:
       - specs/agent.md
-      - adr/search.md
+      - adr/0003-search.md
     relation: baseline
     trust_tier: T1
     adjudication: peer-reviewed
@@ -5311,7 +5311,7 @@ papers:
       - srx-index
       - srx-vcs
     target_artifacts:
-      - adr/search.md
+      - adr/0003-search.md
       - specs/agent.md
     relation: adopt
     trust_tier: T1
@@ -5326,7 +5326,7 @@ papers:
         claim: Historical co-change association rules reveal implicit coupling missed by static syntax graphs.
         evidence: Peer-reviewed IEEE TSE 2005 study (doi:10.1109/TSE.2005.72) validating commit-history recommendation rules.
         sharbh_implication: Add Git co-change scoring alongside SCIP and BM25 inside srx-index RRF retrieval ranking.
-        target_artifact: adr/search.md
+        target_artifact: adr/0003-search.md
     limitations: Cold-start repositories lack history; fall back to AST and SCIP import graphs until commits accumulate.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -5353,7 +5353,7 @@ papers:
       - srx-verify
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: validate
     trust_tier: T1
     adjudication: peer-reviewed
@@ -5393,7 +5393,7 @@ papers:
       - srx-sandbox
     target_artifacts:
       - specs/pty.md
-      - adr/vt.md
+      - adr/0005-vt.md
     relation: threat
     trust_tier: T1
     adjudication: preprint
@@ -5847,7 +5847,7 @@ papers:
       - srx-drive
     target_artifacts:
       - specs/sandbox.md
-      - adr/sandbox.md
+      - adr/0007-sandbox.md
     relation: threat
     trust_tier: T1
     adjudication: peer-reviewed

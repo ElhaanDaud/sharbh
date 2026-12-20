@@ -127,7 +127,7 @@ flowchart LR
 * [Linux Landlock and Seccompiler Dossier](../linux-landlock-seccompiler/README.md)
 * [macOS Seatbelt Dossier](../macos-seatbelt/README.md)
 * [Sandbox Specification](../../specs/sandbox.md)
-* [Sandbox ADR](../../adr/sandbox.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

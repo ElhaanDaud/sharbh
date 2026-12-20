@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Approved (Reviewed via EGM Stages 5–9)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [GUI Audit](./gui.md) | [ADR-0001 UI Framework](../adr/ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [GUI Audit](./gui.md) | [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -13,11 +13,11 @@
 
 Sharbh is a local-first Agentic Development Environment (`ADE`). This design targets three visual surfaces: Desktop (`macOS` Metal, `Linux` Vulkan and software fallback, `Windows` DirectX), Web (`wasm32`), and TV Kiosk (`10-foot UI`). Native mobile and tablet shells (`srx-mobile`) and the terminal client (`srx-tui`, `ratatui 0.30.x`) stay separate.
 
-[adr/ui.md](../adr/ui.md) (`ADR-0001`) evaluates four crates (`gpui`, `rune`, `iced`, `floem`). [gui.md](./gui.md) expands that audit to 29 Rust GUI libraries and foundation stacks. This design defines a benchmark-gated plan:
+[adr/0001-ui.md](../adr/0001-ui.md) (`ADR-0001`) evaluates four crates (`gpui`, `rune`, `iced`, `floem`). [gui.md](./gui.md) expands that audit to 29 Rust GUI libraries and foundation stacks. This design defines a benchmark-gated plan:
 
 * **Keep patched `gpui 0.3.x` for Checkpoint `0D`** behind a semantic `StranglerSeam`. Through this seam, `srx-kit` sends ViewModels and receives `UiIntent` commands without coupling domain logic to the UI host.
 * **Apply two `gpui 0.3.x` hygiene rules:**
-  1. Patch `gpui_platform_apple/build.rs` with a checked-in `scene.h` header. Verify layout with `size_of` and `offset_of!` ABI tests per [adr/ui.md](../adr/ui.md). This removes the excluded `MPL-2.0` `cbindgen` build dependency.
+  1. Patch `gpui_platform_apple/build.rs` with a checked-in `scene.h` header. Verify layout with `size_of` and `offset_of!` ABI tests per [adr/0001-ui.md](../adr/0001-ui.md). This removes the excluded `MPL-2.0` `cbindgen` build dependency.
   2. Exclude `rscode/gpui-fast` (`OFL-1.1` fonts) and audit upstream `gpui` font features. Resolve patched `gpui` via vendored `[patch.crates-io]` to satisfy `unknown-git = "deny"`.
 * **Build `v0.3.0` `srx-web` as one `<= 2.0 MiB` gzip bundle.** Include semantic DOM chrome, a `Canvas2D` fallback, and a direct `web-sys` WebGPU `GlyphGrid` shader. Exclude `wgpu` and `naga`.
 * **Build a conditional 3-crate `srx-gui` contingency only** if Checkpoint `0D` fails a Hard Fail gate on patched `gpui 0.3.x`.
@@ -29,7 +29,7 @@ Sharbh is a local-first Agentic Development Environment (`ADE`). This design tar
 
 | Phase / Stage | Roadmap Milestone | Scope / Candidate | Trigger / Exit |
 | :--- | :--- | :--- | :--- |
-| **Phase A** | Kickoff (`0A` / pre-`0D`) | Reconcile `adr/ui.md`, `adr/README.md`, `specs/surfaces.md`, `landscape.md`, `architecture.md`, `roadmap.md`, `scripts/README.md`, `gui.md` banner, `INDEX.md` status note, and kickoff files (`deny.toml`, `NOTICE`, `.srx/ste-glossary.toml`). | `./scripts/docs.sh check` exits `0`. |
+| **Phase A** | Kickoff (`0A` / pre-`0D`) | Reconcile `adr/0001-ui.md`, `adr/README.md`, `specs/surfaces.md`, `landscape.md`, `architecture.md`, `roadmap.md`, `scripts/README.md`, `gui.md` banner, `INDEX.md` status note, and kickoff files (`deny.toml`, `NOTICE`, `.srx/ste-glossary.toml`). | `./scripts/docs.sh check` exits `0`. |
 | **Phase B1 (Stage 1)** | Checkpoint `0D` (`v0.1.0`) | **Candidate A:** Patched `gpui 0.3.x` plus custom `srx-grid` paint element behind `srx-kit`. | Run `W1`–`W4`, `VER-SURF-06`, and `VER-SURF-36`. Stop if all Phase B1 Hard Fail gates pass. |
 | **Phase B2 (Stage 2)** | Conditional contingency | `< 200 LOC` IME/`1x`-DPI spike. If IME passes, evaluate **Candidate B** (3-crate `srx-gui`). If `winit` IME fails, drop both `srx-gui` and `masonry`. | Starts only after a Phase B1 Hard Fail. |
 | **Web Milestone** | `v0.3.0` | `srx-web` single bundle, `W5` browser check, and `scripts/web.sh` / `scripts/tv.sh`. | `<= 2.0 MiB` gzip and `<= 1.5 s` failover. |
@@ -49,7 +49,7 @@ Six verified issues block a GUI decision:
 4. **Software fallback trade-off:** `ADR-0001` relies on Mesa `Lavapipe` on GPU-less Linux hosts. Compute-shader `vello` adds memory and `Lavapipe` overhead relative to quad-and-text ADE workloads (see [gui.md](./gui.md) Section 4.1).
 5. **Premature rewrite risk:** A clean-room GUI engine before Checkpoint `0D` adds an estimated `2–4` person-years of OS integration work (estimate from [gui.md](./gui.md) Section 4.1). That work covers CJK IME, `1x`-DPI legibility, mixed-DPI drag events, and 3-OS `AccessKit` text sync.
 6. **Repository and script drift:** Current documents conflict on six items:
-   * [adr/ui.md](../adr/ui.md) (`L43`, `L62`) and [specs/surfaces.md](../specs/surfaces.md) (`L111`) use legacy `sharbh-gpu` instead of `srx-gui`.
+   * [adr/0001-ui.md](../adr/0001-ui.md) (`L43`, `L62`) and [specs/surfaces.md](../specs/surfaces.md) (`L111`) use legacy `sharbh-gpu` instead of `srx-gui`.
    * [landscape.md](./landscape.md) (`L650`) states that `gpui` uses `parley` and lacks accessibility widgets.
    * Web size limits conflicted across `<10 MB` ([specs/surfaces.md](../specs/surfaces.md) `L112`), `<8 MB` ([specs/surfaces.md](../specs/surfaces.md) `L32`, `L957`, `L1094`; [architecture.md](./architecture.md) `L392`; [roadmap.md](./roadmap.md) `L160`; [scripts/README.md](../scripts/README.md); superseded `scripts/web.sh` `L24`, `L66–71`), and `<= 2.0 MiB` (now enforced in `crates/srx-xtask/src/package/web.rs`).
    * [specs/surfaces.md](../specs/surfaces.md) `L10` counts `10` crates but lists `12` on `L14` (it omits `srx-webview` and `srx-computer`).
@@ -232,7 +232,7 @@ All 29 libraries from [gui.md](./gui.md) Section 3 are accounted for below (dire
 | `PackedViewportFrameV1` SHM torn read / hang | Corrupted frame or render-thread spin; Windows lacks `F_SEAL_SHRINK`. | Medium | Enforce seqlock generation counter with `MAX_SEQLOCK_RETRIES = 4` (drop stale frame, keep previous); validate mapping size on Windows. |
 | Runtime `VulkanLavapipe` leak / crash | Offline `VER-SURF-30` misses runtime driver spike. | Low-Med | Enforce runtime RSS watchdog and `device_lost` counter triggering safe-exit dialog + WAL flush. |
 | Phase B1 `gpui` paste quarantine / Wayland occlusion | Malicious HTML/image paste or WebView covering `Cedar` modal. | Medium | Wire `INV-GUI-02` sanitizer and `INV-GUI-08` `OverlayDispatcher` occlusion inside `crates/srx-ui/` during Phase B1 (verify in `0D` tests). |
-| `scene.h` ABI drift on `gpui` upgrade | Silent Objective-C/Metal UB when removing `cbindgen`. | Medium | Require compile-time `size_of` and `offset_of!` assertions on every `gpui` bump ([adr/ui.md](../adr/ui.md)). |
+| `scene.h` ABI drift on `gpui` upgrade | Silent Objective-C/Metal UB when removing `cbindgen`. | Medium | Require compile-time `size_of` and `offset_of!` assertions on every `gpui` bump ([adr/0001-ui.md](../adr/0001-ui.md)). |
 | `web_sys_unstable_apis` breakage | Minor `web-sys` bump breaks `srx-web` build. | High | Isolate unstable calls inside one module, pin `web-sys`, and isolate `RUSTFLAGS` per target. |
 | `srx-web` `<= 2.0 MiB` gzip overflow | `srx-editor`/`tree-sitter` C grammars breach core cap. | Medium | Disable `native-treesitter` through `srx-editor` -> `srx-kit` -> `srx-web`; enforce CI byte check per module on `scripts/web.sh`. |
 | `wgpu`/`vello_hybrid` version skew | Phase B2 upgrade blocks CVE fixes. | High | Pin lockstep versions in `benches/gui/srx-gui/Cargo.toml` and keep `RenderBackend` trait narrow. |
@@ -252,10 +252,10 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 
 #### Phase A — Normative Reconciliation and Kickoff Alignment
 
-##### 1. [adr/ui.md](../adr/ui.md) and [adr/README.md](../adr/README.md) (Modify)
+##### 1. [adr/0001-ui.md](../adr/0001-ui.md) and [adr/README.md](../adr/README.md) (Modify)
 * **Type / Scope:** `ADR-0001` and ADR Index.
 * **Proposed Changes:**
-  * In `adr/ui.md`: update `L18` to exact pinned `gpui 0.3.x`. Replace `sharbh-gpu` with `srx-gui` at `L43` and `L62`. Remove unqualified Stage-1 `cpu-boot` at `L48`. Replace dual-WASM `lazy WebGPU island` wording at `L51` with single-bundle `srx-web`.
+  * In `adr/0001-ui.md`: update `L18` to exact pinned `gpui 0.3.x`. Replace `sharbh-gpu` with `srx-gui` at `L43` and `L62`. Remove unqualified Stage-1 `cpu-boot` at `L48`. Replace dual-WASM `lazy WebGPU island` wording at `L51` with single-bundle `srx-web`.
   * Link [gui.md](./gui.md) and [renderer.md](./renderer.md).
   * Update the Exit Trigger (`L62`) to cite Phase B1 (`W1`–`W4`, `VER-SURF-06`, `VER-SURF-36`) and `Lavapipe` `VER-SURF-30`. Keep `Status: Accepted` on patched `gpui 0.3.x`.
   * In `adr/README.md`: update `L38` (`gpui 0.3.x`) and replace `sharbh-gpu` with `srx-gui` at `L51`.

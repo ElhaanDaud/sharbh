@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-sandbox` host credential proxy, `srx-llm`, `srxd`
-* **ADRs:** [ADR-0006](../adr/transport.md)
+* **ADRs:** [ADR-0006](../adr/0006-transport.md)
 * **References:** [Feature Matrix](./matrix.md) | [OpenCode Auth Plugins](../design/opencode-auth-plugins/README.md) | [OmO](../design/omo/README.md) | [Bifrost](../design/bifrost/README.md) | [CLIProxyAPI](../design/cliproxyapi/README.md) | [Portkey](../design/portkey-gateway/README.md)
 
 Sharbh combines sealed multi-account credential pools, cache-aware failover, and intent fallback ladders inside pure Rust.
@@ -70,7 +70,7 @@ flowchart TD
 ## 4. Security and Terms of Service Boundary
 
 * **OS-keyring vault:** Seal every API key, refresh token, and client secret in the macOS Keychain or Linux Secret Service. Store only opaque key handles inside `srx-kernel.db`.
-* **Zero child-env secrets:** Workers pass requests through `srx-llm` using `opencode-ai`'s `.no_auth()` mode (per [ADR-0006](../adr/transport.md)). Only the host egress proxy attaches auth headers.
+* **Zero child-env secrets:** Workers pass requests through `srx-llm` using `opencode-ai`'s `.no_auth()` mode (per [ADR-0006](../adr/0006-transport.md)). Only the host egress proxy attaches auth headers.
 * **Official ToS boundary:** Accept official API keys, enterprise OIDC/STS/`SPIRE` JWT-SVIDs, and sanctioned OAuth flows only. Reject unofficial IDE scraping proxies such as `CLIProxyAPI`.
 * **Optional BYO `ACP` escape hatch:** Run user-owned vendor CLIs out-of-process through official `ACP` bridges without extracting OAuth tokens.
 * **Five SQLite breakers:** Persist per-provider spend caps, failure rates, and latency limits inside `srx-audit.db` so daemon restarts never clear tripped breakers.

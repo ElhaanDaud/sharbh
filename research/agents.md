@@ -157,5 +157,5 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/agent.md`](../specs/agent.md)
 * [Specification: `specs/pty.md`](../specs/pty.md)
-* [ADR: `adr/transport.md`](../adr/transport.md)
+* [ADR: `adr/0006-transport.md`](../adr/0006-transport.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

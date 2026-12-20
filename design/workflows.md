@@ -5,7 +5,7 @@
 * **Date:** 2026-12-20
 * **Status:** Brainstorm Finalized (Pass 2 — 7-Goldfish Reviewed)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Roadmap](./roadmap.md) | [Architecture](./architecture.md) | [ADR-0008](../adr/microvm.md) | [Kernel Spec](../specs/kernel.md) | [Collab Spec](../specs/collab.md) | [Sandbox Spec](../specs/sandbox.md) | [Verify Spec](../specs/verify.md)
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Roadmap](./roadmap.md) | [Architecture](./architecture.md) | [ADR-0008](../adr/0008-microvm.md) | [Kernel Spec](../specs/kernel.md) | [Collab Spec](../specs/collab.md) | [Sandbox Spec](../specs/sandbox.md) | [Verify Spec](../specs/verify.md)
 
 ## Overview
 

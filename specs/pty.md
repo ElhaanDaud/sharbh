@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-pty`, `srx-oracle`
-* **Frozen ADRs:** [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)
+* **Frozen ADRs:** [ADR-0005: VT Parser Backend](../adr/0005-vt.md), [ADR-0007: PTC and Extension Boundary](../adr/0007-sandbox.md)
 * **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Terminal Spec](../features/terminal.md) | [Verification Spec](../features/verification.md) | [Token Spec](../features/tokens.md) | [Security Spec](../features/security.md) | [Surfaces Spec](../features/surfaces.md) | [Terminal Research Brief](../research/terminal.md) | [Alacritty Dossier](../design/alacritty/README.md) | [Ghostty Dossier](../design/ghostty/README.md) | [opencode-pty Dossier](../design/opencode-pty/README.md) | [Orca Dossier](../design/orca/README.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines normative contracts for `srx-pty` and `srx-oracle`. Both crates target Rust Edition `2024`, Cargo resolver `3`, stable toolchain `1.100.x`, and rolling MSRV `1.92.0+`.
@@ -46,7 +46,7 @@ Key boundaries for `srx-pty`:
 * **No daemon eviction:** The host lease broker never evicts `srx-pty` while any child PTY stays alive.
 * **Separate sockets:** Bind one control socket per workspace group outside child mount and environment scopes. `SandboxTier 3` (`SandboxTier::Tier3WorktreeOnly`) children inherit zero control sockets or tokens.
 * **Dual process modes:** Support interactive `pty` mode (Unix PTY or Windows ConPTY) and merged `pipe` mode (stdout and stderr to a file without TTY allocation).
-* **Swappable VT core:** Default to pure-Rust `alacritty_terminal 0.26.x` (`Apache-2.0`) plus `vte 0.15.x`. Gate `libghostty-vt 1.0.2` (`MIT`) behind the non-default `ghostty-vt` Cargo feature per [ADR-0005](../adr/vt.md).
+* **Swappable VT core:** Default to pure-Rust `alacritty_terminal 0.26.x` (`Apache-2.0`) plus `vte 0.15.x`. Gate `libghostty-vt 1.0.2` (`MIT`) behind the non-default `ghostty-vt` Cargo feature per [ADR-0005](../adr/0005-vt.md).
 * **First-party fallback path:** If upstream crates stall or miss protocol needs, fork `Apache-2.0` `alacritty_terminal` with attribution or build clean-room `srx-vt`.
 * **Platform support:** Run Unix PTY on macOS and Linux. Run ConPTY on Windows.
 

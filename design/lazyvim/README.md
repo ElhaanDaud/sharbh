@@ -56,5 +56,5 @@ LazyVim turns raw Neovim into a batteries-included IDE with fast startup and dis
 * [Editor Feature Spec](../../features/editor.md)
 * [Feature Matrix](../../features/matrix.md)
 * [Neovim Dossier](../neovim/README.md)
-* [ADR-0001: GPU UI Framework](../../adr/ui.md)
+* [ADR-0001: GPU UI Framework](../../adr/0001-ui.md)
 * [Design Directory Index](../INDEX.md)

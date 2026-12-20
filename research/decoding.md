@@ -85,7 +85,7 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** RouteLLM routes easy prompts to smaller low-cost models and reserves frontier models for hard requests.
-* **Claim C1:** Preference-trained routers cut inference cost substantially while maintaining strong benchmark quality. **Evidence:** Cost-quality frontier evaluations across MT-Bench, MMLU, and GSM8K (ICLR 2025). **Sharbh Implication:** Route routine `srx-agent` classification and formatting steps to local or small-tier models. ([`adr/transport.md`](../adr/transport.md))
+* **Claim C1:** Preference-trained routers cut inference cost substantially while maintaining strong benchmark quality. **Evidence:** Cost-quality frontier evaluations across MT-Bench, MMLU, and GSM8K (ICLR 2025). **Sharbh Implication:** Route routine `srx-agent` classification and formatting steps to local or small-tier models. ([`adr/0006-transport.md`](../adr/0006-transport.md))
 * **Limitations:** Preference routing trained on chat data requires recalibration for multi-step coding.
 
 ### [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) — Cost-Efficient Large Language Model Serving for Multi-turn Conversations with CachedAttention
@@ -93,7 +93,7 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** CachedAttention persists multi-turn KV caches in tiered memory with layer-wise pre-loading and positional decoupling to cut time to first token.
 * **Claim C1:** Tiered KV-cache reuse cuts multi-turn TTFT by up to 87% and end-to-end cost by up to 70%. **Evidence:** Reported experimental evaluation in [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) showing up to 7.8x prompt prefill throughput. **Sharbh Implication:** Keep stable system and repo-context prefixes pinned in srx-llm to reuse KV state across agent turns. ([`specs/agent.md`](../specs/agent.md))
-* **Claim C2:** Decoupled positional encoding prevents invalidation of saved KV blocks when context windows truncate. **Evidence:** CachedAttention abstract describes positional decoupling and truncation to retain saved prefix caches. **Sharbh Implication:** Separate immutable prompt prefixes from sliding tool-history tails in srx-agent context assembly. ([`adr/transport.md`](../adr/transport.md))
+* **Claim C2:** Decoupled positional encoding prevents invalidation of saved KV blocks when context windows truncate. **Evidence:** CachedAttention abstract describes positional decoupling and truncation to retain saved prefix caches. **Sharbh Implication:** Separate immutable prompt prefixes from sliding tool-history tails in srx-agent context assembly. ([`adr/0006-transport.md`](../adr/0006-transport.md))
 * **Limitations:** Requires local serving engine support for cross-turn KV persistence and host-to-device prefetch.
 * **Local Cache Verification:** PDF SHA-256 `a4710b144a6ee4c3` (verified locally under gitignored `.srx/research-cache/`)
 
@@ -115,7 +115,7 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Speculative decoding accelerates autoregressive inference by drafting candidate tokens and verifying them in parallel.
-* **Claim C1:** Parallel verification preserves the target model's exact output distribution while cutting serial forward passes. **Evidence:** Theoretical and empirical speedup analysis on Transformer models (ICML 2023). **Sharbh Implication:** Keep draft-verification compatibility optional inside local `srx-llm` inference backends. ([`adr/transport.md`](../adr/transport.md))
+* **Claim C1:** Parallel verification preserves the target model's exact output distribution while cutting serial forward passes. **Evidence:** Theoretical and empirical speedup analysis on Transformer models (ICML 2023). **Sharbh Implication:** Keep draft-verification compatibility optional inside local `srx-llm` inference backends. ([`adr/0006-transport.md`](../adr/0006-transport.md))
 * **Limitations:** Speedup drops sharply when draft acceptance rate falls on out-of-distribution code edits.
 
 ## Cross-References
@@ -124,5 +124,5 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/agent.md`](../specs/agent.md)
-* [ADR: `adr/transport.md`](../adr/transport.md)
+* [ADR: `adr/0006-transport.md`](../adr/0006-transport.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

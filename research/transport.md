@@ -47,7 +47,7 @@ This domain covers QUIC transport, HTTP/3 framing, NAT hole punching, and Messag
 
 * **Assessment:** Tier `T1` | Adjudication `standards-rfc` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** RFC 9220 adapts Extended CONNECT to carry WebSocket streams over a single HTTP/3 stream without head-of-line blocking.
-* **Claim C1:** Extended CONNECT over HTTP/3 multiplexes WebSocket sessions on one QUIC stream. **Evidence:** Normative IETF specification RFC 9220 defining the HTTP/3 WebSocket bootstrap mechanism. **Sharbh Implication:** Support RFC 9220 fallback in srx-relay for browser clients where WebTransport is restricted. ([`adr/transport.md`](../adr/transport.md))
+* **Claim C1:** Extended CONNECT over HTTP/3 multiplexes WebSocket sessions on one QUIC stream. **Evidence:** Normative IETF specification RFC 9220 defining the HTTP/3 WebSocket bootstrap mechanism. **Sharbh Implication:** Support RFC 9220 fallback in srx-relay for browser clients where WebTransport is restricted. ([`adr/0006-transport.md`](../adr/0006-transport.md))
 * **Claim C2:** Running WebSockets over HTTP/3 removes TCP head-of-line blocking across concurrent terminal streams. **Evidence:** RFC 9220 maps each WebSocket connection to an independent QUIC stream inside HTTP/3. **Sharbh Implication:** Multiplex PTY output and approval RPCs on separate streams in srx-collab sessions. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Requires HTTP/3 and TLS 1.3 support on both proxy and browser endpoints.
 
@@ -56,14 +56,14 @@ This domain covers QUIC transport, HTTP/3 framing, NAT hole punching, and Messag
 * **Assessment:** Tier `T1` | Adjudication `standards-rfc` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** RFC 9000 standardizes QUIC, a multiplexed encrypted UDP transport removing TCP head-of-line blocking.
 * **Claim C1:** Stream-level multiplexing over encrypted UDP reduces latency during concurrent RPC and sync traffic. **Evidence:** IETF Proposed Standard defining framing, flow control, connection migration, and TLS 1.3 integration. **Sharbh Implication:** Use `iroh` over QUIC for resilient peer-to-peer `srx-collab` sync and mobile network roaming. ([`specs/collab.md`](../specs/collab.md))
-* **Claim C2:** QUIC connection migration preserves active sessions across client IP and network interface changes. **Evidence:** RFC 9000 specifies connection IDs independent of the underlying UDP 4-tuple. **Sharbh Implication:** Keep remote srx-pty and srx-collab sessions alive when mobile or laptop clients roam between Wi-Fi and cellular networks. ([`adr/transport.md`](../adr/transport.md))
+* **Claim C2:** QUIC connection migration preserves active sessions across client IP and network interface changes. **Evidence:** RFC 9000 specifies connection IDs independent of the underlying UDP 4-tuple. **Sharbh Implication:** Keep remote srx-pty and srx-collab sessions alive when mobile or laptop clients roam between Wi-Fi and cellular networks. ([`adr/0006-transport.md`](../adr/0006-transport.md))
 * **Limitations:** UDP throttling on restrictive enterprise firewalls requires relay fallback.
 
 ### [`RFC8445`](https://www.rfc-editor.org/rfc/rfc8445) — Interactive Connectivity Establishment (ICE): A Protocol for Network Address Translator (NAT) Traversal
 
 * **Assessment:** Tier `T1` | Adjudication `standards-rfc` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** RFC 8445 defines Interactive Connectivity Establishment (ICE) for UDP NAT traversal using STUN and TURN candidates, obsoleting RFC 5245.
-* **Claim C1:** ICE coordinates host, server-reflexive, and relayed candidates to establish direct UDP connectivity across NATs. **Evidence:** Normative IETF specification RFC 8445 combining STUN connectivity checks with TURN relay fallback. **Sharbh Implication:** Align srx-transport NAT traversal fallback ordering with ICE candidate pair checks alongside QUIC hole punching. ([`adr/transport.md`](../adr/transport.md))
+* **Claim C1:** ICE coordinates host, server-reflexive, and relayed candidates to establish direct UDP connectivity across NATs. **Evidence:** Normative IETF specification RFC 8445 combining STUN connectivity checks with TURN relay fallback. **Sharbh Implication:** Align srx-transport NAT traversal fallback ordering with ICE candidate pair checks alongside QUIC hole punching. ([`adr/0006-transport.md`](../adr/0006-transport.md))
 * **Claim C2:** Standardized relay fallback prevents session failure behind symmetric enterprise NATs. **Evidence:** RFC 8445 defines TURN allocation as the deterministic fallback when direct checks fail. **Sharbh Implication:** Keep srx-relay encrypted end-to-end when direct peer QUIC paths fail. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Specifies UDP ICE behavior; Sharbh adapts the candidate model to QUIC and iroh relays.
 
@@ -90,5 +90,5 @@ This domain covers QUIC transport, HTTP/3 framing, NAT hole punching, and Messag
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/collab.md`](../specs/collab.md)
 * [Specification: `specs/proto.md`](../specs/proto.md)
-* [ADR: `adr/transport.md`](../adr/transport.md)
+* [ADR: `adr/0006-transport.md`](../adr/0006-transport.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

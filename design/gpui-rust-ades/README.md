@@ -165,7 +165,7 @@ flowchart LR
 * [Lapce and Floem Dossier](../lapce-floem/README.md)
 * [Conductor Dossier](../conductor/README.md)
 * [Superset and Paradev Dossier](../superset-paradev/README.md)
-* [UI ADR](../../adr/ui.md)
+* [UI ADR](../../adr/0001-ui.md)
 * [Surfaces Specification](../../specs/surfaces.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)

@@ -13,14 +13,14 @@ These eight records lock Sharbh's foundation crates and runtime boundaries. Each
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | Desktop client and `AccessKit` wiring (`srx-ui`) |
-| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `ChangeId` provenance, single-writer per-peer COB refs, and `srx-collab` sync schema |
-| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | `srx-index` storage and crash contract (`srx-index.db`) |
-| [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |
-| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `srx-pty` `VtBackend` trait and terminal escape parsing |
-| [ADR-0006](./transport.md) | Agent Runtime and LLM Transport | **Accepted** | `srx-agent` loop and `srx-llm` `LlmTransport` |
-| [ADR-0007](./sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). `psychoscript` is cut. |
-| [ADR-0008](./microvm.md) | Cross-Platform MicroVM Sandbox Interop | **Accepted** | Optional out-of-process `Tier1MicroVm` `SandboxProvider` using `microsoft/nvx` (`MIT`, `Interop`) on Windows WHP and Linux KVM. |
+| [ADR-0001](./0001-ui.md) | GPU UI Framework | **Accepted** | Desktop client and `AccessKit` wiring (`srx-ui`) |
+| [ADR-0002](./0002-crdt.md) | CRDT Engine | **Accepted** | `ChangeId` provenance, single-writer per-peer COB refs, and `srx-collab` sync schema |
+| [ADR-0003](./0003-search.md) | Local Search Backend | **Accepted** | `srx-index` storage and crash contract (`srx-index.db`) |
+| [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |
+| [ADR-0005](./0005-vt.md) | VT Parser Backend | **Accepted** | `srx-pty` `VtBackend` trait and terminal escape parsing |
+| [ADR-0006](./0006-transport.md) | Agent Runtime and LLM Transport | **Accepted** | `srx-agent` loop and `srx-llm` `LlmTransport` |
+| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). `psychoscript` is cut. |
+| [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Sandbox Interop | **Accepted** | Optional out-of-process `Tier1MicroVm` `SandboxProvider` using `microsoft/nvx` (`MIT`, `Interop`) on Windows WHP and Linux KVM. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -35,27 +35,27 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 
 | ADR | Gate | Status | Chosen Stack | License | Unlocked Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | `gpui` (`0.3.x`, patched) behind semantic `srx-kit` seam | `Apache-2.0` | Desktop client and `AccessKit` |
-| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `loro 1.20.0` (Eg-walker) | `MIT` | `ChangeId` provenance and `srx-collab` |
-| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`, `srx-index-sys`) | `MIT` / Public Domain | `srx-index` (`ort = "=2.0.0-rc.15"`) |
-| [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srx-editor` |
-| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` + `srx-pty-sys` | `Apache-2.0` / `MIT` | `srx-pty` `VtBackendFactory` |
-| [ADR-0006](./transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + patched `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
-| [ADR-0007](./sandbox.md) | Extension and Policy Boundary | **Accepted** | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `Apache-2.0 WITH LLVM-exception` | `srx-wasm` (`psychoscript` cut) |
-| [ADR-0008](./microvm.md) | Cross-Platform MicroVM Interop | **Accepted** | Out-of-process `microsoft/nvx` (`Interop`, zero `GPL-2.0` bundle) | `MIT` (external guest kernel) | `srx-sandbox` Windows WHP `Tier1MicroVm` |
+| [ADR-0001](./0001-ui.md) | GPU UI Framework | **Accepted** | `gpui` (`0.3.x`, patched) behind semantic `srx-kit` seam | `Apache-2.0` | Desktop client and `AccessKit` |
+| [ADR-0002](./0002-crdt.md) | CRDT Engine | **Accepted** | `loro 1.20.0` (Eg-walker) | `MIT` | `ChangeId` provenance and `srx-collab` |
+| [ADR-0003](./0003-search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`, `srx-index-sys`) | `MIT` / Public Domain | `srx-index` (`ort = "=2.0.0-rc.15"`) |
+| [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srx-editor` |
+| [ADR-0005](./0005-vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` + `srx-pty-sys` | `Apache-2.0` / `MIT` | `srx-pty` `VtBackendFactory` |
+| [ADR-0006](./0006-transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + patched `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
+| [ADR-0007](./0007-sandbox.md) | Extension and Policy Boundary | **Accepted** | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `Apache-2.0 WITH LLVM-exception` | `srx-wasm` (`psychoscript` cut) |
+| [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Interop | **Accepted** | Out-of-process `microsoft/nvx` (`Interop`, zero `GPL-2.0` bundle) | `MIT` (external guest kernel) | `srx-sandbox` Windows WHP `Tier1MicroVm` |
 
 ## Trade-offs and Future Enhancements Matrix
 
 | ADR | Primary Trade-off | Mitigation | First-Party / Fork Path | Key Future Enhancements |
 | :--- | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | Missing table/editor widgets; `cbindgen` build dep; unthrottled `AccessKit` | Patch `gpui_platform_apple`; throttle `AccessKit`; build `srx-editor` and `srx-kit` | Fork `gpui` or build `srx-gui` over `srx-kit` | Partial-damage paint, `srx-drive` UDS harness, narrow `<768 px`, `wasm32` |
-| [ADR-0002](./crdt.md) | Non-Yjs wire bytes; undo vs checkpoint split | JSON/OT edge bridge; separate `Keystroke Undo` | Fork `loro` or build clean-room `srx-crdt` | Binary `iroh` deltas, `ChangeId` compaction, MLS mailboxes, time-travel UI |
-| [ADR-0003](./search.md) | Slower than `tantivy` on huge regex queries; alpha vectors | Optional `Zoekt`; rebuildable schema stamp | Build safe pure-Rust `srx-search` | Merkle SHA-256 skip, `SCIP` PageRank RRF, quantized HNSW/IVF |
-| [ADR-0004](./buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srx-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |
-| [ADR-0005](./vt.md) | Kitty gaps on pure-Rust default; optional Zig SBOM | Feature-gate `libghostty-vt` behind `VtBackend` | Fork `alacritty_terminal` or build `srx-vt` | Pure-Rust Kitty parity, `DEC 2026`, LZ4 scrollback, `100 KB/5 KB` `FlowControl` |
-| [ADR-0006](./transport.md) | Pre-1.0 (`0.1.1`) churn; block `.from_env()` | Pin revisions behind `LlmTransport`; use `.no_auth()` | Fork `opencode-ai` or build `srx-transport` | Fallback chains, `60k`-lead compaction, local+remote router, `CAS` `read_cas_span` |
-| [ADR-0007](./sandbox.md) | Two runtimes widen test matrix; Cranelift CVEs | Pin `wasmtime 48.0.x` LTS; run `AgentPolicyGate` | Build clean-room `srx-ptc` (`psychoscript` cut) | WASI 0.3 async streams, `SCM_RIGHTS` SHM, `toBytes` resume, `wasmCloud` burst |
-| [ADR-0008](./microvm.md) | Alpha CLI churn; external Linux guest kernel | Pin CLI version; external SHA-256/`sigstore` image | Switch `SandboxProvider` to `Firecracker`/`microsandbox` | Warm VM pools, unified `sigstore` manifest, VSOCK `srx-proto` |
+| [ADR-0001](./0001-ui.md) | Missing table/editor widgets; `cbindgen` build dep; unthrottled `AccessKit` | Patch `gpui_platform_apple`; throttle `AccessKit`; build `srx-editor` and `srx-kit` | Fork `gpui` or build `srx-gui` over `srx-kit` | Partial-damage paint, `srx-drive` UDS harness, narrow `<768 px`, `wasm32` |
+| [ADR-0002](./0002-crdt.md) | Non-Yjs wire bytes; undo vs checkpoint split | JSON/OT edge bridge; separate `Keystroke Undo` | Fork `loro` or build clean-room `srx-crdt` | Binary `iroh` deltas, `ChangeId` compaction, MLS mailboxes, time-travel UI |
+| [ADR-0003](./0003-search.md) | Slower than `tantivy` on huge regex queries; alpha vectors | Optional `Zoekt`; rebuildable schema stamp | Build safe pure-Rust `srx-search` | Merkle SHA-256 skip, `SCIP` PageRank RRF, quantized HNSW/IVF |
+| [ADR-0004](./0004-buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srx-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |
+| [ADR-0005](./0005-vt.md) | Kitty gaps on pure-Rust default; optional Zig SBOM | Feature-gate `libghostty-vt` behind `VtBackend` | Fork `alacritty_terminal` or build `srx-vt` | Pure-Rust Kitty parity, `DEC 2026`, LZ4 scrollback, `100 KB/5 KB` `FlowControl` |
+| [ADR-0006](./0006-transport.md) | Pre-1.0 (`0.1.1`) churn; block `.from_env()` | Pin revisions behind `LlmTransport`; use `.no_auth()` | Fork `opencode-ai` or build `srx-transport` | Fallback chains, `60k`-lead compaction, local+remote router, `CAS` `read_cas_span` |
+| [ADR-0007](./0007-sandbox.md) | Two runtimes widen test matrix; Cranelift CVEs | Pin `wasmtime 48.0.x` LTS; run `AgentPolicyGate` | Build clean-room `srx-ptc` (`psychoscript` cut) | WASI 0.3 async streams, `SCM_RIGHTS` SHM, `toBytes` resume, `wasmCloud` burst |
+| [ADR-0008](./0008-microvm.md) | Alpha CLI churn; external Linux guest kernel | Pin CLI version; external SHA-256/`sigstore` image | Switch `SandboxProvider` to `Firecracker`/`microsandbox` | Warm VM pools, unified `sigstore` manifest, VSOCK `srx-proto` |
 
 ## Dependency Map to `/egm-draft` Specs
 

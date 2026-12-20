@@ -36,15 +36,15 @@ Every admitted paper maps to exactly one primary domain slug. Every domain maps 
 | :--- | :--- | :--- | :--- |
 | `agents` | Coding Agents and ADE Benchmarks | `specs/agent.md`, `specs/pty.md` | Test overfitting, harness effects, scaffold bias |
 | `orchestration` | Multi-Agent Orchestration and Review | `specs/kernel.md` | Coordination failures, Task DAG scheduling, merge queues |
-| `security` | Agent Security, Sandboxing, and Prompt Injection | `specs/sandbox.md`, `adr/sandbox.md`, `adr/microvm.md` | Capability isolation, MicroVMs, stored injection, Cedar |
+| `security` | Agent Security, Sandboxing, and Prompt Injection | `specs/sandbox.md`, `adr/0007-sandbox.md`, `adr/0008-microvm.md` | Capability isolation, MicroVMs, stored injection, Cedar |
 | `verification` | Formal Verification, Rust, and Proof Assistants | `specs/verify.md` | Aliasing models, Verus, Kani, SMT solvers, TLA+ |
-| `memory` | Agent Memory and Code Indexing | `specs/agent.md`, `adr/search.md` | Hybrid RRF retrieval, SCIP graphs, memory forgetting |
-| `decoding` | Constrained Decoding and Local LLM Routing | `specs/agent.md`, `adr/transport.md` | CFG masking bias, speculative decoding, router cost |
-| `crdt` | CRDTs and Local-First Collaboration | `specs/collab.md`, `adr/crdt.md` | Eg-walker, undo semantics, local-first replicas |
+| `memory` | Agent Memory and Code Indexing | `specs/agent.md`, `adr/0003-search.md` | Hybrid RRF retrieval, SCIP graphs, memory forgetting |
+| `decoding` | Constrained Decoding and Local LLM Routing | `specs/agent.md`, `adr/0006-transport.md` | CFG masking bias, speculative decoding, router cost |
+| `crdt` | CRDTs and Local-First Collaboration | `specs/collab.md`, `adr/0002-crdt.md` | Eg-walker, undo semantics, local-first replicas |
 | `fuzzing` | Vulnerability Discovery and Fuzzing | `specs/verify.md` | Coverage-guided PBT, shrinking, corpus mutation |
-| `editor` | Text Buffers, Incremental Parsing, and Code Editing | `specs/surfaces.md`, `adr/buffer.md`, `adr/ui.md` | Ropes, piece tables, incremental GLR parsing, edit prediction |
-| `terminal` | Terminal Emulation, Escape Security, and CLI Agents | `specs/pty.md`, `adr/vt.md` | VT escape injection, rendering latency, shell benchmarks |
-| `transport` | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | `specs/collab.md`, `specs/proto.md`, `adr/transport.md` | IETF RFCs, hole punching, MLS group security |
+| `editor` | Text Buffers, Incremental Parsing, and Code Editing | `specs/surfaces.md`, `adr/0004-buffer.md`, `adr/0001-ui.md` | Ropes, piece tables, incremental GLR parsing, edit prediction |
+| `terminal` | Terminal Emulation, Escape Security, and CLI Agents | `specs/pty.md`, `adr/0005-vt.md` | VT escape injection, rendering latency, shell benchmarks |
+| `transport` | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | `specs/collab.md`, `specs/proto.md`, `adr/0006-transport.md` | IETF RFCs, hole punching, MLS group security |
 | `voice` | Streaming ASR, TTS, VAD, and Full-Duplex Voice Agents | `specs/collab.md` | TDT decoders, neural codecs, turn-taking latency |
 
 ## 3. Multi-Channel Sources and Deduplication

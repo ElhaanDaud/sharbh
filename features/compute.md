@@ -6,8 +6,8 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-llm`, `srx-remote`, `srx-cluster`, `srx-telemetry`
-* **ADRs:** [ADR-0006](../adr/transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Defaults](./defaults.md) | [ADR-0006](../adr/transport.md)
+* **ADRs:** [ADR-0006](../adr/0006-transport.md)
+* **References:** [Feature Matrix](./matrix.md) | [Auth Rotation](./auth.md) | [Defaults](./defaults.md) | [ADR-0006](../adr/0006-transport.md)
 
 Sharbh runs local-first on a 16 GB laptop. It routes heavy multi-arch work over SSH or TTL-capped cloud VMs, and bursts to CNCF clusters on demand.
 
@@ -29,7 +29,7 @@ flowchart TD
 
 ## 2. Local LLM Inference and Constrained Decoding (`srx-llm`)
 
-* **Unified transport:** Wrap `opencode-ai` (`MIT`, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`) behind `LlmTransport` with `.no_auth()` pointing at the host credential proxy (per [ADR-0006](../adr/transport.md)).
+* **Unified transport:** Wrap `opencode-ai` (`MIT`, MSRV `1.88.0`, 38 providers, `rustls`, `tear-pbt`) behind `LlmTransport` with `.no_auth()` pointing at the host credential proxy (per [ADR-0006](../adr/0006-transport.md)).
 * **Local engines:** Support `mistral.rs` natively and optional external `llama-server`, `mlx-lm`, or `Exo` pools for airgapped and privacy-sensitive tasks.
 * **Constrained decoding:** Apply `llguidance` grammars so local smaller models emit valid tool JSON, patch edits, and structured review envelopes reliably.
 * **VRAM lease lifecycle:** Track GPU VRAM and Apple unified memory inside the Resource Lease Broker. Issue a 5 s soft unload ack before force-killing idle model workers.

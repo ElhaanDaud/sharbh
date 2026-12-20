@@ -8,7 +8,7 @@
 * **Toolchain:** Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`
 * **License:** `MIT` (allowlisted Cargo dependencies only)
 * **Owned Crates:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-webview`, `srx-design`, `srx-computer`, `srx-icons` (Tablet and TV shells reuse `srx-kit::breakpoints`, `srx-kit::tv`, unified `srx-mobile`, `srx-ui --kiosk-tv`, and `srx-web?mode=tv`)
-* **Frozen ADRs:** [ADR-0001: GPU UI Framework](../adr/ui.md), [ADR-0002: CRDT Engine](../adr/crdt.md), [ADR-0004: Text Buffer Line](../adr/buffer.md), [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md), [ADR Index](../adr/README.md)
+* **Frozen ADRs:** [ADR-0001: GPU UI Framework](../adr/0001-ui.md), [ADR-0002: CRDT Engine](../adr/0002-crdt.md), [ADR-0004: Text Buffer Line](../adr/0004-buffer.md), [ADR-0005: VT Parser Backend](../adr/0005-vt.md), [ADR-0007: PTC and Extension Boundary](../adr/0007-sandbox.md), [ADR Index](../adr/README.md)
 * **Cross-References:** [Surfaces Feature Spec](../features/surfaces.md) | [Plan Spec](../features/plan.md) | [Editor Feature Spec](../features/editor.md) | [Sensible Defaults](../features/defaults.md) | [Frontier Capabilities](../features/frontier.md) | [Security Spec](../features/security.md) | [Feature Matrix](../features/matrix.md) | [Iconography Spec](../brand/ICONOGRAPHY.md) | [Editor Research Brief](../research/editor.md) | [AccessKit Dossier](../design/accesskit/README.md) | [RSCode Dossier](../design/rscode/README.md) | [Zed Dossier](../design/zed/README.md) | [Sublime Text Dossier](../design/sublime-text/README.md) | [Neovim Dossier](../design/neovim/README.md) | [LazyVim Dossier](../design/lazyvim/README.md) | [Doom Emacs Dossier](../design/doom-emacs/README.md) | [OpenCode Mobile Dossier](../design/opencode-mobile/README.md) | [Canario Dossier](../design/canario/README.md) | [OpenChamber Dossier](../design/openchamber/README.md) | [OpenDesign Dossier](../design/opendesign/README.md) | [DESIGN.md Dossier](../design/design-md/README.md) | [ADEMark Dossier](../design/ademark/README.md) | [MCP Dossier](../design/mcp/README.md) | [Storybook MCP Dossier](../design/storybook-mcp/README.md) | [Cedar Policy Dossier](../design/cedar-policy/README.md) | [iroh Dossier](../design/iroh/README.md) | [Packaging Scripts](../scripts/README.md) | [Workspace Rules](../AGENTS.md)
 
 This specification defines normative contracts for six Sharbh user interfaces, `srx-kit`, `srx-drive`, `srx-editor`, `srx-webview`, `srx-design`, `srx-computer`, and `srx-icons`. All twelve owned crates compile as pure Rust under the clean-room `MIT` boundary in [AGENTS.md](../AGENTS.md). They copy zero code, prompts, or schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo).
@@ -108,7 +108,7 @@ Auto-select precedence evaluates in this order:
 * **Daemon isolation:** `srx-ui`, `srx-tui`, `srx-web`, and unified `srx-mobile` (Phone, Tablet, TV) communicate with `srxd` strictly through `srx-proto`. Direct imports of `srx-agent`, `srx-llm`, `srx-sandbox`, or `srx-oracle` internals fail workspace lint checks.
 * **Headless editor purity:** `srx-editor` depends on zero GPU, windowing, or network crates. It compiles for native desktop, `wasm32`, iOS, and Android.
 * **Icon registry purity:** `srx-icons` contains zero network fetches, zero runtime font downloads, and zero non-allowlisted SVG assets.
-* **Backend swap paths and bans:** Per [ADR-0001](../adr/ui.md), headless UI models live in `srx-kit` (`#![forbid(unsafe_code)]`, `wasm32`-clean, zero `gpui`). Sharbh may fork `Apache-2.0` `gpui` or build conditional Phase B2 `srx-gui` ([renderer.md](../design/renderer.md)) without edits to `srxd`. `srx-ui` bans `wry`, `tao`, `gtk`, `gdkx11`, `webkit2gtk`, `rfd` `gtk3`, `muda` on Linux, `bzip2-sys`, `chrono`, `onig`, `OFL-1.1` fonts, `wasmtime`, and `openssl-sys`. In `v0.1.0`, `srx-ui` renders `MCP Apps` natively via `tui_fallback`, Markdown/Image/Code previews, and PDF metadata + system-viewer handoff; lazy out-of-process `srx-webview` + `srx-design` arrive in `v0.2.0`. Per [ADR-0004](../adr/buffer.md), Sharbh may migrate `TextBuffer` inside `srx-editor` alone.
+* **Backend swap paths and bans:** Per [ADR-0001](../adr/0001-ui.md), headless UI models live in `srx-kit` (`#![forbid(unsafe_code)]`, `wasm32`-clean, zero `gpui`). Sharbh may fork `Apache-2.0` `gpui` or build conditional Phase B2 `srx-gui` ([renderer.md](../design/renderer.md)) without edits to `srxd`. `srx-ui` bans `wry`, `tao`, `gtk`, `gdkx11`, `webkit2gtk`, `rfd` `gtk3`, `muda` on Linux, `bzip2-sys`, `chrono`, `onig`, `OFL-1.1` fonts, `wasmtime`, and `openssl-sys`. In `v0.1.0`, `srx-ui` renders `MCP Apps` natively via `tui_fallback`, Markdown/Image/Code previews, and PDF metadata + system-viewer handoff; lazy out-of-process `srx-webview` + `srx-design` arrive in `v0.2.0`. Per [ADR-0004](../adr/0004-buffer.md), Sharbh may migrate `TextBuffer` inside `srx-editor` alone.
 * **Design-mode isolation:** `srx-design` lives inside the native desktop client (`srx-ui`) only. It does not link into the `<= 2.0 MiB` `wasm32` `srx-web` thin client. Idle desktop sessions allocate `0 MB` for browser preview engines.
 
 ### 1.5 `srx-editor` Architecture and Coordinate Flow
@@ -173,7 +173,7 @@ All snippets below define normative API contracts for Rust Edition `2024` (MSRV 
 
 ### 2.1 `srx-editor` Typed Coordinates, `TextBuffer`, and Modal Engine
 
-Per [ADR-0004](../adr/buffer.md), zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP`. Cursor stepping obeys UAX #29 grapheme clusters, and `preferred_col` tracks visual x-advance. Active IME `preedit` text renders in an ephemeral overlay without changing `BufferRev`. Vim and Helix `Normal` mode auto-suspends IME input.
+Per [ADR-0004](../adr/0004-buffer.md), zero raw `usize` indices cross module boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP`. Cursor stepping obeys UAX #29 grapheme clusters, and `preferred_col` tracks visual x-advance. Active IME `preedit` text renders in an ephemeral overlay without changing `BufferRev`. Vim and Helix `Normal` mode auto-suspends IME input.
 
 ```rust
 use srx_proto::{BufferRev, ByteOffset, ByteSpan, CharOffset, Utf16UnitOffset};
@@ -312,7 +312,7 @@ pub trait SyntaxFallback: Send + Sync {
 
 ### 2.2 `srx-ui` Pane Graph, Render Assertions, and `AccessKit` Adapter
 
-Per [ADR-0001](../adr/ui.md), `srx-ui` caches unchanged regions and enforces automated render-count assertions on every major pane.
+Per [ADR-0001](../adr/0001-ui.md), `srx-ui` caches unchanged regions and enforces automated render-count assertions on every major pane.
 
 ```rust
 use srx_icons::ColorToken;

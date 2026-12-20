@@ -34,35 +34,35 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `validate`
 * **Summary:** This paper advocates stable character-ID APIs over volatile numeric array indices for collaborative text editors.
-* **Claim C1:** Index-based APIs break silently when concurrent edits shift offsets between planning and application. **Evidence:** Design and API analysis comparing stable character IDs against rope and piece-table indices. **Sharbh Implication:** Anchor `HashAnchoredAnnotation` comments and CRDT cursors with stable IDs plus hashes. ([`adr/buffer.md`](../adr/buffer.md))
+* **Claim C1:** Index-based APIs break silently when concurrent edits shift offsets between planning and application. **Evidence:** Design and API analysis comparing stable character IDs against rope and piece-table indices. **Sharbh Implication:** Anchor `HashAnchoredAnnotation` comments and CRDT cursors with stable IDs plus hashes. ([`adr/0004-buffer.md`](../adr/0004-buffer.md))
 * **Limitations:** Storage layers still require fast index conversion for GPU line layout.
 
 ### [`2607.28101v1`](https://arxiv.org/abs/2607.28101v1) — ESBT: A Scalable and Deterministic Sequence CRDT for Distributed Collaborative Editing
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `baseline`
 * **Summary:** ESBT presents a scalable deterministic sequence CRDT for decentralized collaborative editing workloads.
-* **Claim C1:** Tree-indexed sequence structures maintain deterministic ordering under concurrent replica updates. **Evidence:** Scalability and determinism benchmarks on concurrent distributed editing traces. **Sharbh Implication:** Track `ESBT` as a future pure-Rust alternative if `loro` hits latency or footprint triggers. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** Tree-indexed sequence structures maintain deterministic ordering under concurrent replica updates. **Evidence:** Scalability and determinism benchmarks on concurrent distributed editing traces. **Sharbh Implication:** Track `ESBT` as a future pure-Rust alternative if `loro` hits latency or footprint triggers. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Single-author-team preprint without independent production ecosystem adoption.
 
 ### [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1) — Collaborative Text Editing with Eg-walker: Better, Faster, Smaller
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Eg-walker combines CRDT event graphs with lightweight transient state to cut load time and memory usage.
-* **Claim C1:** Replaying a compact causal event graph achieves CRDT decentralization without permanent tombstone RAM bloat. **Evidence:** Benchmark evaluation comparing load time, merge speed, and RAM against state-of-the-art CRDTs and OT. **Sharbh Implication:** Adopt `loro` (`MIT`, Eg-walker engine) behind a Sharbh trait per `ADR-0002`. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** Replaying a compact causal event graph achieves CRDT decentralization without permanent tombstone RAM bloat. **Evidence:** Benchmark evaluation comparing load time, merge speed, and RAM against state-of-the-art CRDTs and OT. **Sharbh Implication:** Adopt `loro` (`MIT`, Eg-walker engine) behind a Sharbh trait per `ADR-0002`. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Wire format differs from Yjs and requires an edge bridge for external interop.
 
 ### [`10.1145/3517209.3524041`](https://doi.org/10.1145/3517209.3524041) — Merge what you can, fork what you can't
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `validate`
 * **Summary:** This PaPoC 2022 paper analyzes invariant-preserving merges and controlled forking for local-first applications.
-* **Claim C1:** Blind syntactic merges can violate application invariants when concurrent updates conflict semantically. **Evidence:** Formal discussion and case studies of merge-or-fork integrity in local-first systems. **Sharbh Implication:** Pair `loro` CRDT text sync with explicit Git/Refinery invariant checks before finalizing code changes. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** Blind syntactic merges can violate application invariants when concurrent updates conflict semantically. **Evidence:** Formal discussion and case studies of merge-or-fork integrity in local-first systems. **Sharbh Implication:** Pair `loro` CRDT text sync with explicit Git/Refinery invariant checks before finalizing code changes. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Fork-preserving UX increases user review load during frequent concurrent conflicts.
 
 ### [`2006.10494v1`](https://arxiv.org/abs/2006.10494v1) — The Only Undoable CRDTs are Counters
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `threat`
 * **Summary:** The Only Undoable CRDTs are Counters proves naive set/list CRDTs violate intuitive global undo semantics.
-* **Claim C1:** Removing or undoing concurrent operations can leave unintuitive negative counts or non-reversible tombstones. **Evidence:** Algebraic analysis of inverse operations across grow/shrink CRDT data types. **Sharbh Implication:** Separate local `Keystroke Undo` from shared CRDT checkpoints inside `srx-editor` and `srx-collab`. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** Removing or undoing concurrent operations can leave unintuitive negative counts or non-reversible tombstones. **Evidence:** Algebraic analysis of inverse operations across grow/shrink CRDT data types. **Sharbh Implication:** Separate local `Keystroke Undo` from shared CRDT checkpoints inside `srx-editor` and `srx-collab`. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Theoretical result restricts general algebraic undo, not local editor history stacks.
 
 ### [`10.1145/3359591.3359737`](https://doi.org/10.1145/3359591.3359737) — Local-first software: you own your data, in spite of the cloud
@@ -76,14 +76,14 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `baseline`
 * **Summary:** This study compares engineering trade-offs between Operational Transformation and CRDTs in collaborative editors.
-* **Claim C1:** OT requires central sequencing for simplicity while CRDTs trade extra metadata for decentralized merging. **Evidence:** Comparative architectural and performance analysis across industrial co-editing workloads. **Sharbh Implication:** Choose CRDT (`loro`) over OT for peer-to-peer `iroh` sessions without a mandatory central server. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** OT requires central sequencing for simplicity while CRDTs trade extra metadata for decentralized merging. **Evidence:** Comparative architectural and performance analysis across industrial co-editing workloads. **Sharbh Implication:** Choose CRDT (`loro`) over OT for peer-to-peer `iroh` sessions without a mandatory central server. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Predates compact event-graph CRDT designs such as Eg-walker.
 
 ### [`1708.04754v4`](https://arxiv.org/abs/1708.04754v4) — Specification and Implementation of Replicated List: The Jupiter Protocol Revisited
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`indirectness`) | Relation `counterpoint`
 * **Summary:** This paper revisits the Jupiter OT protocol against formal strong and weak replicated-list specifications.
-* **Claim C1:** Precise list convergence specifications uncover edge cases obscured by informal OT correctness claims. **Evidence:** Formal specification and verification analysis of replicated list invariants. **Sharbh Implication:** Validate `srx-collab` list adapters with property-based convergence tests across permutations. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** Precise list convergence specifications uncover edge cases obscured by informal OT correctness claims. **Evidence:** Formal specification and verification analysis of replicated list invariants. **Sharbh Implication:** Validate `srx-collab` list adapters with property-based convergence tests across permutations. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Jupiter assumes a central coordination server unsuitable for P2P `iroh` sync.
 
 ### [`1207.5990v1`](https://arxiv.org/abs/1207.5990v1) — File system on CRDT
@@ -97,8 +97,8 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `baseline`
 * **Summary:** This foundational report defines CRDTs via commuting concurrent operations and presents the Treedoc edit buffer.
-* **Claim C1:** Commutative replicated data types achieve strong eventual consistency without central locks. **Evidence:** Formal convergence outline and Treedoc prototype performance measurements. **Sharbh Implication:** Ground `srx-collab` replica synchronization in mathematically convergent CRDT primitives. ([`adr/crdt.md`](../adr/crdt.md))
-* **Claim C2:** Treedoc-style identifier allocation avoids central sequence numbering for concurrent text insertions. **Evidence:** CRDT technical report (arXiv:0907.0929v1) models collaborative sequences with commuting insert and delete operations. **Sharbh Implication:** Adopt Loro CRDT sequence types behind a Sharbh trait for conflict-free shared buffers and design artboards. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C1:** Commutative replicated data types achieve strong eventual consistency without central locks. **Evidence:** Formal convergence outline and Treedoc prototype performance measurements. **Sharbh Implication:** Ground `srx-collab` replica synchronization in mathematically convergent CRDT primitives. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
+* **Claim C2:** Treedoc-style identifier allocation avoids central sequence numbering for concurrent text insertions. **Evidence:** CRDT technical report (arXiv:0907.0929v1) models collaborative sequences with commuting insert and delete operations. **Sharbh Implication:** Adopt Loro CRDT sequence types behind a Sharbh trait for conflict-free shared buffers and design artboards. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Limitations:** Early Treedoc structures incur metadata growth later addressed by Eg-walker.
 * **Local Cache Verification:** PDF SHA-256 `54126a7363542d8b` (verified locally under gitignored `.srx/research-cache/`)
 
@@ -108,5 +108,5 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/collab.md`](../specs/collab.md)
-* [ADR: `adr/crdt.md`](../adr/crdt.md)
+* [ADR: `adr/0002-crdt.md`](../adr/0002-crdt.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

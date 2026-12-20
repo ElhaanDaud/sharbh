@@ -145,7 +145,7 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** CaMeL enforces system-level control-flow and data-flow isolation around LLMs to block prompt injection by design.
 * **Claim C1:** Separating privileged planning from quarantined untrusted readers prevents injected data from altering control flow. **Evidence:** Capability-based defense evaluated on AgentDojo with strong attack mitigation without model retraining. **Sharbh Implication:** Implement privileged-planner and quarantined-reader separation behind `AgentPolicyGate`. ([`specs/sandbox.md`](../specs/sandbox.md))
-* **Claim C2:** Explicit data-flow capability tracking blocks exfiltration even when the quarantined reader encounters adversarial text. **Evidence:** CaMeL ([`2503.18813v2`](https://arxiv.org/abs/2503.18813v2)) assigns provenance capabilities to values read from untrusted tools before passing them to privileged actions. **Sharbh Implication:** Track taint labels on tool outputs crossing from untrusted files or web pages into shell or network calls inside srx-sandbox. ([`adr/sandbox.md`](../adr/sandbox.md))
+* **Claim C2:** Explicit data-flow capability tracking blocks exfiltration even when the quarantined reader encounters adversarial text. **Evidence:** CaMeL ([`2503.18813v2`](https://arxiv.org/abs/2503.18813v2)) assigns provenance capabilities to values read from untrusted tools before passing them to privileged actions. **Sharbh Implication:** Track taint labels on tool outputs crossing from untrusted files or web pages into shell or network calls inside srx-sandbox. ([`adr/0007-sandbox.md`](../adr/0007-sandbox.md))
 * **Limitations:** Rigid data-flow boundaries can lower utility on tasks requiring unstructured extraction.
 * **Local Cache Verification:** PDF SHA-256 `f0c8aa7efcb5b17f` (verified locally under gitignored `.srx/research-cache/`)
 
@@ -162,7 +162,7 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Cedar provides an ergonomic, fast, safe, and SMT-analyzable authorization policy language decoupled from application code.
-* **Claim C1:** Decoupled Cedar policies support fast evaluation and formal automated analysis via SMT encoding. **Evidence:** Published in PACMPL (OOPSLA 2024) detailing formal semantics, latency, and automated verification. **Sharbh Implication:** Use `cedar-policy` inside `srx-policy` with four presets, eight invariants, and `cvc5` checks. ([`adr/sandbox.md`](../adr/sandbox.md))
+* **Claim C1:** Decoupled Cedar policies support fast evaluation and formal automated analysis via SMT encoding. **Evidence:** Published in PACMPL (OOPSLA 2024) detailing formal semantics, latency, and automated verification. **Sharbh Implication:** Use `cedar-policy` inside `srx-policy` with four presets, eight invariants, and `cvc5` checks. ([`adr/0007-sandbox.md`](../adr/0007-sandbox.md))
 * **Limitations:** Policy correctness still depends on accurate entity attributes supplied by the host.
 
 ### [`2306.05499v3`](https://arxiv.org/abs/2306.05499v3) — Prompt Injection attack against LLM-integrated Applications
@@ -184,14 +184,14 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 * **Assessment:** Tier `T1` | Adjudication `standards-rfc` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** RFC 9162 defines Certificate Transparency Version 2.0 using append-only Merkle tree logs for public auditability and suspect-entry detection.
 * **Claim C1:** Append-only Merkle tree logs allow independent verification of inclusion and consistency proofs. **Evidence:** Normative IETF specification RFC 9162 obsoleting RFC 6962 for tamper-evident log submission and query operations. **Sharbh Implication:** Use Merkle-style inclusion and consistency proofs when extending srx-audit.db for external verification. ([`specs/sandbox.md`](../specs/sandbox.md))
-* **Claim C2:** Fail-closed clients reject entries that lack verifiable log proofs. **Evidence:** RFC 9162 specifies client-side enforcement against certificates absent from audited logs. **Sharbh Implication:** Reject unsigned or unchained policy overrides inside Sharbh audit replay. ([`adr/sandbox.md`](../adr/sandbox.md))
+* **Claim C2:** Fail-closed clients reject entries that lack verifiable log proofs. **Evidence:** RFC 9162 specifies client-side enforcement against certificates absent from audited logs. **Sharbh Implication:** Reject unsigned or unchained policy overrides inside Sharbh audit replay. ([`adr/0007-sandbox.md`](../adr/0007-sandbox.md))
 * **Limitations:** Targets TLS certificate ecosystems; Sharbh adapts the append-only proof structure to local agent audit logs.
 
 ### [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) — Blending containers and virtual machines
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** This VEE 2020 study evaluates isolation, boot latency, and resource overhead across Firecracker MicroVMs and gVisor.
-* **Claim C1:** Hardware-virtualized MicroVMs deliver stronger kernel isolation than syscall interception with sub-second startup. **Evidence:** Comparative empirical measurements of container-VM hybrid isolation architectures (VEE 2020). **Sharbh Implication:** Keep `Tier1MicroVm` behind the `SandboxProvider` trait for untrusted code execution targets. ([`adr/microvm.md`](../adr/microvm.md))
+* **Claim C1:** Hardware-virtualized MicroVMs deliver stronger kernel isolation than syscall interception with sub-second startup. **Evidence:** Comparative empirical measurements of container-VM hybrid isolation architectures (VEE 2020). **Sharbh Implication:** Keep `Tier1MicroVm` behind the `SandboxProvider` trait for untrusted code execution targets. ([`adr/0008-microvm.md`](../adr/0008-microvm.md))
 * **Limitations:** Hardware virtualization requires KVM or WHP support absent in unprivileged nested containers.
 
 ## Cross-References
@@ -200,6 +200,6 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/sandbox.md`](../specs/sandbox.md)
-* [ADR: `adr/sandbox.md`](../adr/sandbox.md)
-* [ADR: `adr/microvm.md`](../adr/microvm.md)
+* [ADR: `adr/0007-sandbox.md`](../adr/0007-sandbox.md)
+* [ADR: `adr/0008-microvm.md`](../adr/0008-microvm.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

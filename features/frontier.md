@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srxd`, `srx-ui`, `srx-tui`, `srx-agent`, `srx-index`, `srx-collab`, `srx-wasm`, `srx-llm`, `srx-voice`, `srx-kit`
-* **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0004](../adr/buffer.md), [ADR-0005](../adr/vt.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
+* **ADRs:** [ADR-0001](../adr/0001-ui.md), [ADR-0002](../adr/0002-crdt.md), [ADR-0003](../adr/0003-search.md), [ADR-0004](../adr/0004-buffer.md), [ADR-0005](../adr/0005-vt.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md)
 * **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Orchestration](./orchestration.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Tokens](./tokens.md) | [Security](./security.md)
 
 Sharbh tracks official and unofficial features across every major ADE and agent tool. It targets the December 2026 stable Rust and open-protocol baseline across all six first-party surfaces.

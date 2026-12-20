@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-proto`, `srx-proto-sys`, `srx-wit`
-* **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)
+* **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/0004-buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/0006-transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/0007-sandbox.md)
 * **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Compute Spec](../features/compute.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [Terminal Spec](../features/terminal.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [WASM/WASI Dossier](../design/wasm-wasi/README.md)
 
 This document defines the wire protocol, typed contracts, peer authentication, and `WASI 0.3` WIT interfaces for `srx-proto` and `srx-wit`.
@@ -188,7 +188,7 @@ pub enum ProtoError {
 
 ### 2.2 Typed Offset Newtypes (ADR-0004)
 
-No raw `usize` crosses module or wire boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP` (see [ADR-0004](../adr/buffer.md)).
+No raw `usize` crosses module or wire boundaries between `ropey`, `Tree-sitter`, `ast-grep-core`, and `LSP` (see [ADR-0004](../adr/0004-buffer.md)).
 
 ```rust
 #![forbid(unsafe_code)]
@@ -1717,7 +1717,7 @@ Payloads larger than `64 KiB` (PTY byte streams, large diffs, AST snapshots, WAS
 
 ### 3.5 `WASI 0.3` WIT Contract (`srx-wit`)
 
-`srx-wit` targets `WASI 0.3` (native async `future<T>` and `stream<T>`). `srx-wasm` hosts these components on `wasmtime 48.0.x` LTS (see [ADR-0007](../adr/sandbox.md)).
+`srx-wit` targets `WASI 0.3` (native async `future<T>` and `stream<T>`). `srx-wasm` hosts these components on `wasmtime 48.0.x` LTS (see [ADR-0007](../adr/0007-sandbox.md)).
 
 ```wit
 package sharbh:core@0.3.0;

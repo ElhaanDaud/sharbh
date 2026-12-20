@@ -39,7 +39,7 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `baseline`
 * **Summary:** Chronofold presents a compact contiguous array data structure for versioned collaborative text histories.
-* **Claim C1:** Storing causal versioned text in append-only contiguous arrays improves cache locality over pointer trees. **Evidence:** PaPoC 2020 presentation analyzing memory layout and causal ordering trade-offs. **Sharbh Implication:** Inform future `srx-rope` and `srx-crdt` clean-room designs with cache-friendly flat arenas. ([`adr/buffer.md`](../adr/buffer.md))
+* **Claim C1:** Storing causal versioned text in append-only contiguous arrays improves cache locality over pointer trees. **Evidence:** PaPoC 2020 presentation analyzing memory layout and causal ordering trade-offs. **Sharbh Implication:** Inform future `srx-rope` and `srx-crdt` clean-room designs with cache-friendly flat arenas. ([`adr/0004-buffer.md`](../adr/0004-buffer.md))
 * **Limitations:** Optimized for linear text logs rather than arbitrary nested CRDT map structures.
 
 ### [`10.1145/3359061.3361085`](https://doi.org/10.1145/3359061.3361085) — Incremental scannerless generalized LR parsing
@@ -53,7 +53,7 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `baseline`
 * **Summary:** Loop and Blinn evaluate quadratic and cubic spline outlines directly in GPU fragment shaders for crisp resolution-independent glyphs.
-* **Claim C1:** Shader-based curve evaluation renders sharp vector glyphs at arbitrary zoom without bitmap atlas blur. **Evidence:** ACM Transactions on Graphics (SIGGRAPH 2005) mathematical derivation and GPU benchmarks. **Sharbh Implication:** Inform sharp glyph and diagram rendering quality targets inside `srx-ui` (`gpui`). ([`adr/ui.md`](../adr/ui.md))
+* **Claim C1:** Shader-based curve evaluation renders sharp vector glyphs at arbitrary zoom without bitmap atlas blur. **Evidence:** ACM Transactions on Graphics (SIGGRAPH 2005) mathematical derivation and GPU benchmarks. **Sharbh Implication:** Inform sharp glyph and diagram rendering quality targets inside `srx-ui` (`gpui`). ([`adr/0001-ui.md`](../adr/0001-ui.md))
 * **Limitations:** Small-point-size hinting still benefits from subpixel coverage or cached glyph atlases.
 
 ### [`10.1145/293677.293678`](https://doi.org/10.1145/293677.293678) — Efficient and flexible incremental parsing
@@ -67,7 +67,7 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Boehm et al. introduce ropes as immutable balanced binary trees enabling logarithmic concatenation and slicing.
-* **Claim C1:** Balanced tree strings avoid linear copying costs of contiguous arrays on large text buffers. **Evidence:** Algorithmic analysis and benchmark comparisons in Software: Practice and Experience (1995). **Sharbh Implication:** Back `srx-editor` with `ropey` (`MIT`) B-tree ropes behind typed offset newtypes per `ADR-0004`. ([`adr/buffer.md`](../adr/buffer.md))
+* **Claim C1:** Balanced tree strings avoid linear copying costs of contiguous arrays on large text buffers. **Evidence:** Algorithmic analysis and benchmark comparisons in Software: Practice and Experience (1995). **Sharbh Implication:** Back `srx-editor` with `ropey` (`MIT`) B-tree ropes behind typed offset newtypes per `ADR-0004`. ([`adr/0004-buffer.md`](../adr/0004-buffer.md))
 * **Limitations:** Ropes add tree traversal overhead relative to flat slices for small single-line edits.
 
 ## Cross-References
@@ -76,6 +76,6 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/surfaces.md`](../specs/surfaces.md)
-* [ADR: `adr/buffer.md`](../adr/buffer.md)
-* [ADR: `adr/ui.md`](../adr/ui.md)
+* [ADR: `adr/0004-buffer.md`](../adr/0004-buffer.md)
+* [ADR: `adr/0001-ui.md`](../adr/0001-ui.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

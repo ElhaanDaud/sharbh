@@ -108,7 +108,7 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** cvc5 is a BSD-3-Clause industrial-strength SMT solver supporting strings, sequences, sets, and proof production.
-* **Claim C1:** Rich string and sequence theories plus proof production make cvc5 suited for policy and spec verification. **Evidence:** Architecture and benchmark evaluation presented at TACAS 2022. **Sharbh Implication:** Invoke external `cvc5` (`Interop`, `BSD-3-Clause`) to validate `Cedar` policy invariants. ([`adr/sandbox.md`](../adr/sandbox.md))
+* **Claim C1:** Rich string and sequence theories plus proof production make cvc5 suited for policy and spec verification. **Evidence:** Architecture and benchmark evaluation presented at TACAS 2022. **Sharbh Implication:** Invoke external `cvc5` (`Interop`, `BSD-3-Clause`) to validate `Cedar` policy invariants. ([`adr/0007-sandbox.md`](../adr/0007-sandbox.md))
 * **Limitations:** Quantified queries remain undecidable and require strict timeout budgets in `VerifyLane 2`.
 
 ### [`10.1145/3371109`](https://doi.org/10.1145/3371109) — Stacked borrows: an aliasing model for Rust
@@ -124,5 +124,5 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * [Research Protocol](./protocol.md)
 * [BibTeX Bibliography](./references.bib)
 * [Specification: `specs/verify.md`](../specs/verify.md)
-* [ADR: `adr/sandbox.md`](../adr/sandbox.md)
+* [ADR: `adr/0007-sandbox.md`](../adr/0007-sandbox.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

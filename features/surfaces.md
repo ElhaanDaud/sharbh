@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, `srx-web`, `srx-mobile`, `srx-icons`
-* **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0004](../adr/buffer.md)
+* **ADRs:** [ADR-0001](../adr/0001-ui.md), [ADR-0002](../adr/0002-crdt.md), [ADR-0004](../adr/0004-buffer.md)
 * **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Iconography](../brand/ICONOGRAPHY.md)
 
 Sharbh ships six first-party interfaces over one immutable `srxd`, one framed `srx-proto` RPC schema, and one `ICONOGRAPHY` token system. It supports macOS (Metal), Windows (DirectX), Linux (Vulkan), Web, Mobile, Tablet, and TV (10-foot UI). It uses ConPTY on Windows and Unix PTY on macOS and Linux.
@@ -36,7 +36,7 @@ flowchart TD
 | Surface | Binary / Target | Primary Runtime | Key Workflows | Budget and Constraint |
 | :--- | :--- | :--- | :--- | :--- |
 | **CLI and TUI** | `srx`, `srx-tui` | Pure Rust + `Ratatui` (`MIT`) | Scriptable CI JSON/SARIF, SSH sessions, Unix PTY/ConPTY attach, DAG view, issue triage, `/report` (`/bug`, `/feature`) with offline sanitized bundle export. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
-| **GUI Desktop** | `srx-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/ui.md)) + `srx-kit` | Morphing `ThreadFirst <-> IdeFull`, editor, SHM GPU PTY, stacked diff review, `ChangeId` provenance, `/report` composer (`SPC h r`), native `tui_fallback` `MCP Apps`. | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`); Metal, DirectX, Vulkan; built-in `AccessKit` (`0 ms` typing / `10–15 Hz` streams). |
+| **GUI Desktop** | `srx-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/0001-ui.md)) + `srx-kit` | Morphing `ThreadFirst <-> IdeFull`, editor, SHM GPU PTY, stacked diff review, `ChangeId` provenance, `/report` composer (`SPC h r`), native `tui_fallback` `MCP Apps`. | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`); Metal, DirectX, Vulkan; built-in `AccessKit` (`0 ms` typing / `10–15 Hz` streams). |
 | **Web Thin Client** | `srx-web` | Rust `wasm32` (DOM + Canvas2D PTY; optional `WebGPU` island) | Browser access to `srx web serve`, docs, boards, diffs, and terminal attach. | `<= 2 MB` gzip core (`<8 MB` CI cap); Worker WebCrypto P-256 PoP; zero storage secrets. |
 | **Mobile (Phone)** | `srx-mobile` | Unified `libsrx_mobile.{a,so}` (8-symbol `srx_mobile.h` C-ABI) | One-hand hardware P-256 `Cedar` approvals, `OSC 7501` status, diff glance, voice PTT. | Under `600 px`; `<= 12 MiB` zero-secret iOS NSE; `iroh 1.7` + QR pairing. |
 | **Tablet** | `srx-mobile` + `srx-kit::breakpoints` | Universal iOS/iPadOS + Adaptive Android shells | Adaptive split panes, hardware keyboard parity, native Scribble (vector ink `v0.4.0`). | `768 px` and wider; `120 ms` resize debounce; zero duplicate staticlib. |

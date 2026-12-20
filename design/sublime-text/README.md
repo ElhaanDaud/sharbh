@@ -104,7 +104,7 @@ flowchart LR
 * [Sublime Text Official Site](https://www.sublimetext.com)
 * [sublimelsp/LSP Package Repository](https://github.com/sublimelsp/LSP)
 * [Package Control: ACP Client Packages](https://packagecontrol.io)
-* [ADR-0004: Text Buffer Line](../../adr/buffer.md)
+* [ADR-0004: Text Buffer Line](../../adr/0004-buffer.md)
 
 ---
 
@@ -112,6 +112,6 @@ flowchart LR
 
 * [Editor Feature Spec](../../features/editor.md)
 * [Feature Matrix](../../features/matrix.md)
-* [ADR-0001: GPU UI Framework](../../adr/ui.md)
-* [ADR-0004: Text Buffer Line](../../adr/buffer.md)
+* [ADR-0001: GPU UI Framework](../../adr/0001-ui.md)
+* [ADR-0004: Text Buffer Line](../../adr/0004-buffer.md)
 * [Design Directory Index](../INDEX.md)

@@ -138,7 +138,7 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 * Never encode status by color alone. Pair a unique silhouette, a color token, and a short text label.
 * Dark-mode text tokens meet `>= 4.5:1` contrast on `#0D1117`. `srx-icons` ships `hc-dark` and `hc-light` palettes (`>= 7:1` focus rings; `high-contrast-dark` and `high-contrast-light` stay deprecated aliases).
 * Under `reduced_motion`, replace spinning `loader-circle` with a static hourglass glyph and elapsed counter. Disable shimmer and morph transitions.
-* Flush `AccessKit` updates at `0 ms` for focus, typing, caret moves, and alerts. Throttle streaming badges to `10–15 Hz` per [ADR-0001](../adr/ui.md).
+* Flush `AccessKit` updates at `0 ms` for focus, typing, caret moves, and alerts. Throttle streaming badges to `10–15 Hz` per [ADR-0001](../adr/0001-ui.md).
 
 ---
 

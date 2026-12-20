@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owner:** `srx-pty`
-* **ADRs:** [ADR-0005](../adr/vt.md)
+* **ADRs:** [ADR-0005](../adr/0005-vt.md)
 * **References:** [Feature Matrix](./matrix.md) | [RTK](../design/rtk/README.md) | [Orca](../design/orca/README.md) | [Canario](../design/canario/README.md) | [Token Optimization](./tokens.md)
 
 `srx-pty` provides persistent, low-RSS terminal sessions that survive daemon restarts and live upgrades.
@@ -19,7 +19,7 @@
 * **Daemon-restart reconnect:** Store a sealed OS-keyring reconnect secret separate from ephemeral client tokens. Reconnect through `SessionManifest` (`session_id`, `shim_pid`, `ctl_sock`, `vt_backend`, `last_seq_id`, `child_exit_status`).
 * **Live shim binary upgrade:** Separate daemon reconnect from shim upgrade. Transfer PTY state with a `4 MiB` `prepareHandover` swap and `CMD_FENCED_WRITE`.
 * **Skew policy:** Keep `N-1` `proto_minor` compatibility. Bump `proto_major` only with an explicit drain-or-restart prompt and no silent `N-2` fallback.
-* **Swappable `VtBackend`:** Default to pure-Rust `alacritty_terminal 0.26.x`. Support optional feature-gated `libghostty-vt 1.0.2` behind the same trait (per [ADR-0005](../adr/vt.md)).
+* **Swappable `VtBackend`:** Default to pure-Rust `alacritty_terminal 0.26.x`. Support optional feature-gated `libghostty-vt 1.0.2` behind the same trait (per [ADR-0005](../adr/0005-vt.md)).
 * **Agent-aware escape sequences:** Parse `OSC 133` command boundaries, `OSC 7501` agent lifecycle states, and `OSC 7577` events natively.
 * **Built-in output compaction:** Feed `OSC 133` blocks straight to Stage 2 of [tokens.md](./tokens.md) while raw bytes write to `CAS`.
 * **Flood backpressure:** Enforce parse time slices and byte backpressure so runaway stdout never freezes the UI.

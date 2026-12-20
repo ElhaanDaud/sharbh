@@ -161,7 +161,7 @@ flowchart LR
 * [dmux Dossier](../dmux/README.md)
 * [Zellij Dossier](../zellij/README.md)
 * [PTY Specification](../../specs/pty.md)
-* [VT ADR](../../adr/vt.md)
+* [VT ADR](../../adr/0005-vt.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
