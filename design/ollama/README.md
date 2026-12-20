@@ -64,6 +64,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.40.25` (`pushed 2026-12-19`, `190,800` stars, `MIT`):** Pairs dual `llama.cpp` and Apple Silicon MLX execution with an OpenAI-compatible `/v1/*` and `/api/*` server on `127.0.0.1:11434`, structured JSON Schema `format` outputs, and declarative `Modelfile` packaging.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Env Var / Command / File | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Bind address** | `OLLAMA_HOST` | `127.0.0.1:11434` (loopback default) | Auto-discovered `srx-llm` loopback |
+| **Parallel slots** | `OLLAMA_NUM_PARALLEL` | Auto `1`, `2`, `4`, or `8` (scales KV RAM) | `ResourceLeaseBroker` slot cap |
+| **Queue ceiling** | `OLLAMA_MAX_QUEUE` | `512` before HTTP `503 Overloaded` | Bounded `srx-llm` request queue |
+| **Model eviction & dir** | `OLLAMA_KEEP_ALIVE`, `OLLAMA_MODELS` | Idle TTL unload and weights path | Shared `srx-llm` VRAM budget |
+| **CLI subcommands** | `ollama serve`, `run`, `pull`, `create`, `ps`, `list` | Manages daemon, pulls, and loaded slots | `LlmTransport` facade |
+| **Service env config** | macOS `launchctl setenv`, Linux `systemd` `Environment=` | Passes env vars to background daemon | Managed `.srx/config.toml` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Start daemon:** Developer launches `ollama serve` (or OS tray service) bound to `127.0.0.1:11434`.
+2. **Pull or package model:** Developer runs `ollama pull` or builds a custom `Modelfile` with `ollama create`.
+3. **Attach `srx-llm`:** Sharbh probes loopback `127.0.0.1:11434` over `LlmTransport` using `/v1/chat/completions` and `/v1/embeddings`.
+4. **Tune memory pressure:** Developer adjusts `OLLAMA_NUM_PARALLEL` and `OLLAMA_KEEP_ALIVE` so builds avoid VRAM contention.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v0.40.25` carries `190,800` GitHub stars with active commits pushed `2026-12-19`.

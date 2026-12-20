@@ -52,6 +52,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`chrome-devtools-mcp-v1.17.0` (`pushed 2026-12-18`, `63,979` stars, `BSD-3-Clause`):** Official Google Chrome team Puppeteer/CDP MCP bridge exposing source-mapped console traces, network payloads, Core Web Vitals (`LCP`, `CLS`, `INP`), performance flame graphs, and Chrome `144+` `--autoConnect`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Config | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Headless mode** | `--headless` | `false` (GUI window by default) | CI / background QA runs |
+| **Profile isolation** | `--isolated` | `false` (disposable temp user-data dir wiped on exit) | Mandatory default in `FF-QA-002` |
+| **Manual CDP URL** | `--browserUrl` / `-u` | Connects to `--remote-debugging-port` (incompatible with `--executablePath`) | Sandboxed debug port only |
+| **Live session attach** | `--autoConnect` | Attaches to Chrome `144+` (`chrome://inspect/#remote-debugging`); incompatible with `--executablePath` | Denied by default via `Cedar` |
+| **MCP wiring** | `args: ["-y", "chrome-devtools-mcp@latest", "--headless", "--isolated"]` | Pinned version recommended over `@latest` | Pinned opt-in `Interop` server |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch isolated Chrome:** Developer enables `chrome-devtools-mcp` on demand with `--headless --isolated` (never personal `--autoConnect` by default).
+2. **Reproduce and trace:** Agent records CDP network requests, Core Web Vitals (`LCP`, `CLS`, `INP`), and performance traces.
+3. **Inspect source maps:** Agent reads source-mapped JS console exceptions and failed HTTP or CORS payloads.
+4. **Emit evidence:** Findings enter `VerificationEnvelope` tagged `UntrustedExternal`, keeping `playwright-mcp` click schemas unloaded to avoid overlap.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `63,979` GitHub stars (`ChromeDevTools/chrome-devtools-mcp`, release `chrome-devtools-mcp-v1.17.0`, pushed `2026-12-18`).

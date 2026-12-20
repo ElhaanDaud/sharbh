@@ -46,24 +46,28 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 12 | 3587 | 0 | 0 | 1875 | 158 | 5632 |
+| `feature` | 17 | 3587 | 0 | 0 | 1875 | 158 | 5637 |
 | `pain-point` | 3 | 4821 | 0 | 0 | 1 | 39 | 4864 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **15** | **8568** | **0** | **0** | **1961** | **233** | **10777** |
+| **Total** | **20** | **8568** | **0** | **0** | **1961** | **233** | **10782** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-15 items wait for maintainer approval before implementation.
+20 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| `FEAT-GITHUB-SPEC-KIT-011` | `feature` | [github-spec-kit](../design/github-spec-kit/README.md) | Template skeleton layout | `dossier` | `cargo xtask track approve FEAT-GITHUB-SPEC-KIT-011` |
+| `FEAT-GITHUB-SPEC-KIT-012` | `feature` | [github-spec-kit](../design/github-spec-kit/README.md) | Selectable script backend | `dossier` | `cargo xtask track approve FEAT-GITHUB-SPEC-KIT-012` |
 | `FEAT-HERDR-010` | `feature` | [herdr](../design/herdr/README.md) | Shows practical community extensions through Sheprd and persiyanov/herdr-reviewr. | `dossier` | `cargo xtask track approve FEAT-HERDR-010` |
 | `FEAT-LAPCE-FLOEM-008` | `feature` | [lapce-floem](../design/lapce-floem/README.md) | Built-in modal editing | `dossier` | `cargo xtask track approve FEAT-LAPCE-FLOEM-008` |
 | `FEAT-LAPCE-FLOEM-009` | `feature` | [lapce-floem](../design/lapce-floem/README.md) | Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu. | `dossier` | `cargo xtask track approve FEAT-LAPCE-FLOEM-009` |
+| `FEAT-MULTICA-008` | `feature` | [multica](../design/multica/README.md) | Daemon CLI discovery | `dossier` | `cargo xtask track approve FEAT-MULTICA-008` |
+| `FEAT-MULTICA-009` | `feature` | [multica](../design/multica/README.md) | Headless SSH onboarding | `dossier` | `cargo xtask track approve FEAT-MULTICA-009` |
 | `FEAT-RIO-008` | `feature` | [rio](../design/rio/README.md) | Native splits and shader pipeline | `dossier` | `cargo xtask track approve FEAT-RIO-008` |
 | `FEAT-RIO-009` | `feature` | [rio](../design/rio/README.md) | Proves pure-Rust wgpu text rendering (sugarloaf) spans macOS, Linux, Windows, and brows... | `dossier` | `cargo xtask track approve FEAT-RIO-009` |
 | `FEAT-E2B-011` | `feature` | [e2b](../design/e2b/README.md) | Pause, resume, and live forking | `dossier` | `cargo xtask track approve FEAT-E2B-011` |
@@ -76,6 +80,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-KITTY-009` | `pain-point` | [kitty](../design/kitty/README.md) | GPL-3.0 copyleft licensing contaminating permissive MIT distribution. | `dossier` | `cargo xtask track approve PAIN-KITTY-009` |
 | `PAIN-OPENCLAW-007` | `pain-point` | [openclaw](../design/openclaw/README.md) | Expanded prompt-injection and network attack surface | `dossier` | `cargo xtask track approve PAIN-OPENCLAW-007` |
 | `PAIN-OPENCLAW-008` | `pain-point` | [openclaw](../design/openclaw/README.md) | Node.js runtime and non-reversible side effects | `dossier` | `cargo xtask track approve PAIN-OPENCLAW-008` |
+| `FEAT-LLAMA-CPP-007` | `feature` | [llama-cpp](../design/llama-cpp/README.md) | Continuous batching and templates | `dossier` | `cargo xtask track approve FEAT-LLAMA-CPP-007` |
 
 ---
 
@@ -1256,7 +1261,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-009` | [zenterm](../design/zenterm/README.md) | [v2.1.0] Add a Linux machine over SSH, and work in its workspaces, panes and agents fro... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-ZENTERM-010` | [zenterm](../design/zenterm/README.md) | [v2.1.0] Open a site, a local dev server or a file as a page in a pane, tab, drawer or ... | `Supersede` | `approved` | `srx-ui` |
 
-### 3.3 Multi-Agent Orchestration (384 features)
+### 3.3 Multi-Agent Orchestration (386 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -1468,6 +1473,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-MULTICA-005` | [multica](../design/multica/README.md) | Popular (61,004 stars) task-board abstraction for assigning work to managed agents. | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-MULTICA-006` | [multica](../design/multica/README.md) | Built-in workflow for turning completed runs into reusable skills. | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-MULTICA-007` | [multica](../design/multica/README.md) | Compiled Go backend provides straightforward server deployment. | `Supersede` | `approved` | `srx-kernel` |
+| `FEAT-MULTICA-008` | [multica](../design/multica/README.md) | Daemon CLI discovery | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-MULTICA-009` | [multica](../design/multica/README.md) | Headless SSH onboarding | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-NANOCLAW-002` | [nanoclaw](../design/nanoclaw/README.md) | inbound.db (Host writes, container reads read-only) | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-NANOCLAW-003` | [nanoclaw](../design/nanoclaw/README.md) | outbound.db (Container writes, host reads read-only) | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-NANOCLAW-004` | [nanoclaw](../design/nanoclaw/README.md) | Unifies chat inputs, webhooks, cron schedules, and agent-to-agent messages under one co... | `Supersede` | `approved` | `srx-sandbox` |
@@ -3641,7 +3648,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-008` | [zenterm](../design/zenterm/README.md) | Integrates Ghostty theme files and exposes a clean local CLI (zen) for opening workspac... | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-ZOEKT-014` | [zoekt](../design/zoekt/README.md) | Enterprise mirror focus | `Interop` | `deferred` | `srx-index` |
 
-### 3.9 Local LLM and Compute (229 features)
+### 3.9 Local LLM and Compute (230 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3736,6 +3743,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-LLAMA-CPP-004` | [llama-cpp](../design/llama-cpp/README.md) | OpenAI-compatible llama-server | `Interop` | `deferred` | `srx-pty` |
 | `FEAT-LLAMA-CPP-005` | [llama-cpp](../design/llama-cpp/README.md) | Unmatched day-zero GGUF architecture compatibility, mature quantization matrix (Q4–Q8, ... | `Interop` | `deferred` | `srx-pty` |
 | `FEAT-LLAMA-CPP-006` | [llama-cpp](../design/llama-cpp/README.md) | Clean localhost OpenAI-compatible HTTP API with built-in grammar constraints. | `Interop` | `deferred` | `srx-pty` |
+| `FEAT-LLAMA-CPP-007` | [llama-cpp](../design/llama-cpp/README.md) | Continuous batching and templates | `Interop` | `pending-approval` | `srx-pty` |
 | `FEAT-LLAMA-SWAP-001` | [llama-swap](../design/llama-swap/README.md) | On-demand startup & request queuing | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-LLAMA-SWAP-002` | [llama-swap](../design/llama-swap/README.md) | Idle TTL eviction | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-LLAMA-SWAP-003` | [llama-swap](../design/llama-swap/README.md) | Swap matrices & concurrency limits | `Supersede` | `approved` | `srx-kernel` |
@@ -4339,7 +4347,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-011` | [wispr-flow-talon-superwhisper](../design/wispr-flow-talon-superwhisper/README.md) | Low-friction hotkey dictation with mode formatting turns messy speech into clean techni... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-012` | [wispr-flow-talon-superwhisper](../design/wispr-flow-talon-superwhisper/README.md) | Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack... | `Supersede` | `approved` | `srx-voice` |
 
-### 3.12 Skills and Specs (311 features)
+### 3.12 Skills and Specs (313 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -4489,6 +4497,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-GITHUB-SPEC-KIT-003` | [github-spec-kit](../design/github-spec-kit/README.md) | Plan -> Analyze -> Tasks | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-GITHUB-SPEC-KIT-004` | [github-spec-kit](../design/github-spec-kit/README.md) | Clean, widely adopted 7-stage SDD vocabulary with versioned Markdown contracts stored a... | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-GITHUB-SPEC-KIT-005` | [github-spec-kit](../design/github-spec-kit/README.md) | Separating Constitution (repo invariants) from per-feature Specify/Clarify keeps requir... | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-GITHUB-SPEC-KIT-011` | [github-spec-kit](../design/github-spec-kit/README.md) | Template skeleton layout | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-GITHUB-SPEC-KIT-012` | [github-spec-kit](../design/github-spec-kit/README.md) | Selectable script backend | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-HARPER-CORE-022` | [harper-core](../design/harper-core/README.md) | Clean harper-core crate separation makes embedding inside srx-lint straightforward. | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-HEADROOM-001` | [headroom](../design/headroom/README.md) | ContentRouter | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-HEADROOM-003` | [headroom](../design/headroom/README.md) | CodeAwareCompressor | `Supersede` | `approved` | `srx-agent` |
@@ -11148,7 +11158,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [github-agent-hq](../design/github-agent-hq/README.md) | `Interop` | [en/copilot](https://github.com/en/copilot) | `tier4-interop` | 8 | 10 | 0 | 0 | 10 |
 | [github-copilot-cli](../design/github-copilot-cli/README.md) | `Interop` | [github/copilot-cli](https://github.com/github/copilot-cli) | `tier4-interop` | 5 | 4 | 0 | 0 | 4 |
 | [github-copilot-coding-agent](../design/github-copilot-coding-agent/README.md) | `Interop` | [en/copilot](https://github.com/en/copilot) | `tier4-interop` | 11 | 10 | 0 | 0 | 10 |
-| [github-spec-kit](../design/github-spec-kit/README.md) | `Supersede` | [github/spec-kit](https://github.com/github/spec-kit) | `tier2-supersede` | 10 | 7 | 0 | 0 | 16 |
+| [github-spec-kit](../design/github-spec-kit/README.md) | `Supersede` | [github/spec-kit](https://github.com/github/spec-kit) | `tier2-supersede` | 12 | 7 | 0 | 2 | 16 |
 | [gitkraken-kepler](../design/gitkraken-kepler/README.md) | `Supersede` | — | `none` | 8 | 6 | 0 | 0 | 14 |
 | [gitleaks](../design/gitleaks/README.md) | `Interop` | [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks) | `tier4-interop` | 16 | 15 | 5 | 0 | 15 |
 | [glama](../design/glama/README.md) | `Disqualified` | [punkpeye/awesome-mcp-servers](https://github.com/punkpeye/awesome-mcp-servers) | `none` | 7 | 10 | 0 | 0 | 15 |
@@ -11212,7 +11222,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [livekit-agents](../design/livekit-agents/README.md) | `Interop` | [livekit/agents](https://github.com/livekit/agents) | `tier4-interop` | 19 | 16 | 0 | 0 | 16 |
 | [livekit-sfu-server](../design/livekit-sfu-server/README.md) | `Interop` | [livekit/livekit](https://github.com/livekit/livekit) | `tier4-interop` | 18 | 14 | 0 | 0 | 14 |
 | [livekit-webrtc](../design/livekit-webrtc/README.md) | `Foundation` | [livekit/rust-sdks](https://github.com/livekit/rust-sdks) | `tier3-foundation` | 17 | 16 | 0 | 0 | 33 |
-| [llama-cpp](../design/llama-cpp/README.md) | `Interop` | — | `none` | 6 | 6 | 0 | 0 | 7 |
+| [llama-cpp](../design/llama-cpp/README.md) | `Interop` | — | `none` | 7 | 6 | 0 | 1 | 7 |
 | [llama-swap](../design/llama-swap/README.md) | `Supersede` | [mostlygeek/llama-swap](https://github.com/mostlygeek/llama-swap) | `tier2-supersede` | 24 | 14 | 2 | 0 | 40 |
 | [llamafile](../design/llamafile/README.md) | `Interop` | [mozilla-ai/llamafile](https://github.com/mozilla-ai/llamafile) | `tier4-interop` | 21 | 16 | 2 | 0 | 16 |
 | [llguidance](../design/llguidance/README.md) | `Foundation` | [guidance-ai/llguidance](https://github.com/guidance-ai/llguidance) | `tier3-foundation` | 14 | 14 | 0 | 0 | 28 |
@@ -11241,7 +11251,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [moonbit](../design/moonbit/README.md) | `Interop` | [moonbitlang/moonbit-docs](https://github.com/moonbitlang/moonbit-docs) | `tier4-interop` | 5 | 7 | 0 | 0 | 7 |
 | [mprocs](../design/mprocs/README.md) | `Supersede` | [pvolok/dekit](https://github.com/pvolok/dekit) | `tier2-supersede` | 19 | 14 | 0 | 0 | 32 |
 | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | `Disqualified` | [microsoft/agent-framework](https://github.com/microsoft/agent-framework) | `none` | 9 | 8 | 0 | 0 | 15 |
-| [multica](../design/multica/README.md) | `Supersede` | [multica-ai/multica](https://github.com/multica-ai/multica) | `tier2-supersede` | 7 | 7 | 0 | 0 | 13 |
+| [multica](../design/multica/README.md) | `Supersede` | [multica-ai/multica](https://github.com/multica-ai/multica) | `tier2-supersede` | 9 | 7 | 0 | 2 | 13 |
 | [nanoclaw](../design/nanoclaw/README.md) | `Supersede` | [nanocoai/nanoclaw](https://github.com/nanocoai/nanoclaw) | `tier2-supersede` | 13 | 6 | 0 | 0 | 19 |
 | [nats-server](../design/nats-server/README.md) | `Interop` | [nats-io/nats-server](https://github.com/nats-io/nats-server) | `tier4-interop` | 16 | 13 | 0 | 0 | 13 |
 | [neon](../design/neon/README.md) | `Interop` | [neondatabase/neon](https://github.com/neondatabase/neon) | `tier4-interop` | 18 | 12 | 0 | 0 | 13 |

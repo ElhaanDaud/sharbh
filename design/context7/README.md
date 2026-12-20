@@ -64,6 +64,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`@upstash/context7-mcp@4.9.15` (`pushed 2026-12-18`, `66,705` stars, `MIT` client over proprietary Upstash SaaS index):** Ships `resolve-library-id` and `get-library-docs` (`query-docs`) MCP tools over `stdio` and `HTTP` transports with `1000`–`5000` token clamps.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Env / Parameter | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Auth precedence** | `--api-key <KEY>` over `CONTEXT7_API_KEY` | Explicit config required; no `.env` autoload | Host-sealed egress proxy secret |
+| **Transport mode** | `--transport <stdio\|http>` | Defaults to local `stdio` MCP | Pinned `Internet-Relay` MCP only |
+| **Proxy env vars** | `HTTPS_PROXY`, `HTTP_PROXY` (and lowercase) | Routes outbound Upstash HTTPS calls | Sharbh fail-closed egress proxy |
+| **Token budget** | `tokens` parameter | Defaults to `5000`; clamps below `1000` up to `1000` | Context budget gate (`srx-agent`) |
+| **Lookup filters** | `libraryName`, `query`, `topic` | Resolves `/owner/repo/version` docs IDs | Offline `srx-index.db` `rustdoc` fallback |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Pin MCP client:** Developer registers a pinned `@upstash/context7-mcp` version in MCP config with `CONTEXT7_API_KEY`.
+2. **Resolve library ID:** Agent calls `resolve-library-id` with `libraryName` and `query` to retrieve an exact versioned library ID.
+3. **Fetch bounded docs:** Agent calls `get-library-docs` with optional `topic` and `tokens` (`1000`–`5000`) to avoid prompt bloat.
+4. **Offline fallback:** Under `Airgap-Local`, Sharbh blocks outbound Upstash calls and searches local `rustdoc` and `CARGO_HOME` sources.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** `@upstash/context7-mcp@4.9.15` holds `66,705` GitHub stars with active commits pushed `2026-12-18`.

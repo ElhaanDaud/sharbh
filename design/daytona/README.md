@@ -62,6 +62,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **June 2026 Pivot (`v0.190.0` `ARCHIVED`, `pushed 2026-07-24`, `71,096` stars):** Froze and archived `daytonaio/daytona` (`Apache-2.0`) while moving active Daytona 2.0 microVM server development (`Firecracker`/gVisor) to proprietary SaaS with `Apache-2.0` Python, TypeScript, and Go client SDKs.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Env Var / SDK / Target | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Auth credential** | `DAYTONA_API_KEY` | Bearer key for Daytona 2.0 cloud | Host-sealed secret proxy |
+| **Target endpoint** | `DAYTONA_API_URL` | Managed cloud or dedicated region URL | Opt-in remote `SandboxProvider` |
+| **Client SDKs** | Python, TypeScript, Go (`Apache-2.0`) | Creates microVMs, streams commands and files | Optional external `Interop` |
+| **Legacy self-host** | `daytonaio/daytona` `v0.190.0` | Archived; receives zero security patches | Blocked; use local open primitives |
+| **Web console** | Daytona 2.0 SaaS dashboard | Manages sandboxes, keys, and billing | Local-first `srx-ui` controls |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Provision access:** Developer configures `DAYTONA_API_KEY` and `DAYTONA_API_URL` targeting a managed Daytona 2.0 region.
+2. **Create microVM:** Client SDK (Python, TS, or Go) allocates an ephemeral remote `Firecracker`/gVisor sandbox.
+3. **Execute untrusted code:** Harness streams files and shell commands over SDK calls and reads output back remotely.
+4. **Assess archival risk:** Self-hosting teams pinning `v0.190.0` face unpatched server code and breaking `0.x` to `2.0` SDK migrations.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption & archival baseline:** Reached `71,096` GitHub stars before archival (`v0.190.0`, final push `2026-07-24`).
@@ -73,7 +100,7 @@ flowchart LR
 ## Architectural Trade-offs, Security & User Pain Points
 
 * **Unpatched archived server:** Self-hosting `daytonaio/daytona` exposes operators to unfixed vulnerabilities inside isolation and daemon code.
-* **Rug-pull governance risk:** Demonstrates the operational hazard of anchoring a core local ADE runtime to a VC-backed server that closes source overnight.
+* **Rug-pull governance risk:** Shows the operational hazard of anchoring a core local ADE runtime to a VC-backed server that closes source overnight.
 * **Breaking SDK transition:** Migration from `0.x` self-hosted workflows to Daytona 2.0 broke automation scripts and removed offline self-host parity.
 * **Zero auditability on v2 hypervisor layer:** Enterprise security teams cannot inspect Daytona 2.0's closed server source or scheduling isolation internals.
 * **Cloud egress dependency:** Running tests inside Daytona 2.0 requires streaming code and build artifacts to a third-party SaaS platform.

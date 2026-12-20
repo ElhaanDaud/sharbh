@@ -52,6 +52,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`ts-v3.3.1` (`pushed 2026-12-16`, `70,742` stars, `Apache-2.0` core plus proprietary Cloud):** Adds 2026 Temporal Reasoning (`valid-from`/`valid-to` timelines), per-turn LLM `Add`/`Update`/`Delete` reconciliation, and pluggable vector/graph backends (`Qdrant`, `Chroma`, `pgvector`, `Neo4j`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | API / Config Block | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **OSS initialization** | `Memory.from_config(config)` | Explicit `llm`, `embedder`, `vector_store` dicts | Local SQLite `srx-memory` (no DB daemon) |
+| **LLM block** | `config["llm"]` | `provider`, `model`, `temperature`, `max_tokens`, `api_key` | `srx-llm` local-first router |
+| **Embedder block** | `config["embedder"]` | `provider`, `model`, `embedding_dims`, `api_key` | Built-in `sqlite-vec` embeddings |
+| **Vector store block** | `config["vector_store"]` | `qdrant`, `chroma`, `pgvector`, `milvus`, `pinecone` | Embedded `FTS5` + `sqlite-vec` + RRF `k=60` |
+| **Cloud client** | `MemoryClient(api_key=...)` / `MEM0_API_KEY` | Connects to proprietary Mem0 Cloud SaaS | Opt-in external `Interop` only |
+| **Memory scope & calls** | `memory.add(..., user_id=...)`, `memory.search(..., user_id=...)` | Scopes facts by user, agent, or project ID | `ChangeId`-bound + `min(source_ranks)` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Initialize store:** Developer configures OSS `Memory.from_config` with local stores or creates a Cloud `MemoryClient` using `MEM0_API_KEY`.
+2. **Extract facts per turn:** Harness calls `memory.add` after turns so the LLM merges duplicates and updates changed entries.
+3. **Query temporally:** Agent calls `memory.search` with temporal filters to fetch current decisions instead of stale history.
+4. **Guard provenance:** Teams scrub secrets before storage and tag untrusted inputs so poisoned prompts do not persist across sessions.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `70,742` GitHub stars (`mem0ai/mem0`, release `ts-v3.3.1`, pushed `2026-12-16`).
@@ -63,7 +91,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Memory-poisoning / prompt-injection persistence:** If untrusted web/repo content enters Mem0 extraction without `TrustRank` tagging, poisoned instructions persist permanently across future sessions!
-* **Secret/PII extraction leak:** Automated fact extractors can memorize pasted API keys, tokens, or personal data unless scrubbed prior to storage.
+* **Secret/PII extraction leak:** Automated fact extractors can memorize pasted API keys, tokens, or personal data unless scrubbed before storage.
 * **External DB & Python/TS stack:** Self-hosting adds Python/Node.js plus vector/graph DB daemons outside Sharbh's `<50 MB` pure-Rust daemon.
 * **No `ChangeId` provenance:** Extracted prose facts drift silently from actual Git/Jujutsu commit states when branches revert or rebase.
 
