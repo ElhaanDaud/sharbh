@@ -194,3 +194,171 @@ async fn lsp_pool_lru_evicts_to_budget() {
     assert_eq!(evicted, 1);
     assert_eq!(pool.total_rss_bytes(), 300);
 }
+
+#[tokio::test]
+async fn transcript_fts_triggers_bounds_codegraph_cap_and_lsp_hardening() {
+    let idx = SqliteSearchIndex::open_in_memory(Arc::new(OfflineEmbedder::deterministic_hash384()))
+        .unwrap_or_else(|e| panic!("open: {e}"));
+
+    // Secret in session_key blocked.
+    let bad_session = TranscriptImportRecord {
+        source_tool: "claude".to_owned(),
+        session_key: "sk-proj-secret123456".to_owned(),
+        turn_index: 0,
+        body: "benign text".to_owned(),
+        imported_ns: 1,
+    };
+    assert!(matches!(
+        idx.import_transcript(&bad_session),
+        Err(IndexError::SecretBlocked)
+    ));
+
+    // Transcript FTS5 consistency after INSERT OR REPLACE and rebuild_all().
+    let t1 = TranscriptImportRecord {
+        source_tool: "claude".to_owned(),
+        session_key: "sess-1".to_owned(),
+        turn_index: 0,
+        body: "obsolete_alpha_marker".to_owned(),
+        imported_ns: 1,
+    };
+    idx.import_transcript(&t1)
+        .unwrap_or_else(|e| panic!("import t1: {e}"));
+    assert_eq!(
+        idx.search_transcripts("obsolete_alpha_marker", 5)
+            .unwrap_or_else(|e| panic!("search old: {e}"))
+            .len(),
+        1
+    );
+    let t1_replaced = TranscriptImportRecord {
+        source_tool: "claude".to_owned(),
+        session_key: "sess-1".to_owned(),
+        turn_index: 0,
+        body: "replacement_beta_marker".to_owned(),
+        imported_ns: 2,
+    };
+    idx.import_transcript(&t1_replaced)
+        .unwrap_or_else(|e| panic!("replace t1: {e}"));
+    assert!(
+        idx.search_transcripts("obsolete_alpha_marker", 5)
+            .unwrap_or_else(|e| panic!("search stale: {e}"))
+            .is_empty()
+    );
+    assert_eq!(
+        idx.search_transcripts("replacement_beta_marker", 5)
+            .unwrap_or_else(|e| panic!("search new: {e}"))
+            .len(),
+        1
+    );
+
+    // search_rrf rejects NaN min_score and handles usize::MAX safely.
+    assert!(idx.search_rrf("query", 5, f32::NAN).await.is_err());
+    assert!(idx.search_rrf("query", usize::MAX, 0.0).await.is_ok());
+
+    // add_scip_edge rejects empty symbols and NaN/negative weights.
+    assert!(idx.add_scip_edge("", "b", "calls", 1.0).is_err());
+    assert!(idx.add_scip_edge("a", "b", "calls", f32::NAN).is_err());
+    assert!(idx.add_scip_edge("a", "b", "calls", -1.0).is_err());
+
+    // CodeGraph missing symbol sets reachability_unknown and enforces real inline token cap.
+    let no_sym = idx
+        .query_code_graph(&CodeGraphRequest {
+            kind: CodeGraphQueryKind::GraphNeighbors,
+            symbol: None,
+            target: None,
+            max_depth: 1,
+            expected_tree_oid: None,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("no_sym: {e}"));
+    assert!(no_sym.reachability_unknown);
+
+    let long_suffix = "x".repeat(120);
+    for i in 0..80 {
+        idx.add_scip_edge(
+            "hub::long",
+            &format!("callee::{i:03}_{long_suffix}"),
+            "calls",
+            1.0,
+        )
+        .unwrap_or_else(|e| panic!("add long edge {i}: {e}"));
+    }
+    let capped = idx
+        .query_code_graph(&CodeGraphRequest {
+            kind: CodeGraphQueryKind::GraphNeighbors,
+            symbol: Some("hub::long".to_owned()),
+            target: None,
+            max_depth: 1,
+            expected_tree_oid: None,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("capped: {e}"));
+    assert!(capped.cas_overflow);
+    let recomputed: usize = capped
+        .edges
+        .iter()
+        .map(|(a, b, c)| (a.len() + b.len() + c.len()) / 4 + 4)
+        .sum::<usize>()
+        + capped
+            .nodes
+            .iter()
+            .map(|n| n.symbol_id.len() / 4 + 8)
+            .sum::<usize>();
+    assert!(recomputed <= CODE_GRAPH_MAX_INLINE_TOKENS);
+    assert_eq!(capped.inline_token_estimate, recomputed);
+
+    // rebuild_all clears transcript_fts cleanly without corruption.
+    idx.rebuild_all()
+        .await
+        .unwrap_or_else(|e| panic!("rebuild: {e}"));
+    assert!(
+        idx.search_transcripts("replacement_beta_marker", 5)
+            .unwrap_or_else(|e| panic!("search after rebuild: {e}"))
+            .is_empty()
+    );
+    assert!(idx.verify_schema_stamp().await.unwrap_or(false));
+
+    // Symlink DB path rejected on Unix.
+    #[cfg(unix)]
+    {
+        let dir = std::env::temp_dir().join(format!(
+            "srx-index-sym-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        let real_db = dir.join("real.db");
+        std::fs::write(&real_db, b"").unwrap_or_else(|e| panic!("touch: {e}"));
+        let link_db = dir.join("link.db");
+        std::os::unix::fs::symlink(&real_db, &link_db).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(matches!(
+            SqliteSearchIndex::open(&link_db, Arc::new(OfflineEmbedder::unavailable())),
+            Err(IndexError::InvalidInput(_))
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // DefaultLspPool avoids delimiter collision, rejects bad IDs, and saturates u64::MAX RSS.
+    let pool = DefaultLspPool::default();
+    assert!(pool.record_rss("", "wt", 10).is_err());
+    assert!(pool.record_rss("rs", "bad\nwt", 10).is_err());
+    pool.record_rss("a:b", "c", u64::MAX)
+        .unwrap_or_else(|e| panic!("rss max1: {e}"));
+    pool.record_rss("a", "b:c", 123)
+        .unwrap_or_else(|e| panic!("rss max2: {e}"));
+    assert_eq!(pool.entry_count(), 2);
+    assert_eq!(pool.total_rss_bytes(), u64::MAX);
+
+    // CLI smoke succeeds and rejects extra args.
+    let ok = std::process::Command::new(env!("CARGO_BIN_EXE_srx-index"))
+        .arg("smoke")
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-index smoke: {e}"));
+    assert!(ok.status.success());
+    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_srx-index"))
+        .args(["smoke", "--extra"])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-index smoke --extra: {e}"));
+    assert!(!bad.status.success());
+}

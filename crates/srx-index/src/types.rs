@@ -15,6 +15,14 @@ pub const CODE_GRAPH_MAX_INLINE_TOKENS: usize = 1_500;
 pub const DEFAULT_LSP_BUDGET_BYTES: u64 = 400 * 1024 * 1024;
 /// Hard ceiling for LRU language-server memory pool budget (`2 GiB`).
 pub const MAX_LSP_BUDGET_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Maximum byte size accepted for one indexed blob or transcript body (`4 MiB`).
+pub const MAX_INDEX_BLOB_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum result limit accepted by search queries.
+pub const MAX_SEARCH_LIMIT: usize = 1_000;
+/// Maximum node count visited during `Codemap` and `CodeGraph` traversals.
+pub const MAX_GRAPH_TRAVERSAL_NODES: usize = 10_000;
+/// Maximum tracked entries inside [`crate::DefaultLspPool`].
+pub const MAX_LSP_ENTRIES: usize = 1_024;
 
 /// Ranked search result fused from SQLite FTS5 and vector similarity (`RRF k=60`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

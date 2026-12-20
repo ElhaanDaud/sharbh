@@ -1,14 +1,25 @@
 //! Pure-Rust LRU memory-budget manager for per-worktree LSP servers (`specs/agent.md` §1.3).
 
-use crate::types::{DEFAULT_LSP_BUDGET_BYTES, IndexError, LspPool, MAX_LSP_BUDGET_BYTES};
+use crate::types::{
+    DEFAULT_LSP_BUDGET_BYTES, IndexError, LspPool, MAX_LSP_BUDGET_BYTES, MAX_LSP_ENTRIES,
+};
 use async_trait::async_trait;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
 #[derive(Debug, Clone)]
 struct LspEntry {
-    key: String,
+    key: (String, String),
     rss_bytes: u64,
+}
+
+fn validate_lsp_id(value: &str, field: &str) -> Result<(), IndexError> {
+    if value.trim().is_empty() || value.chars().any(char::is_control) {
+        return Err(IndexError::InvalidInput(format!(
+            "{field} must be non-empty and free of control characters"
+        )));
+    }
+    Ok(())
 }
 
 /// Thread-safe LRU pool clamping configured budgets to `400 MiB..=2 GiB`.
@@ -44,7 +55,9 @@ impl DefaultLspPool {
         worktree_id: &str,
         rss_bytes: u64,
     ) -> Result<(), IndexError> {
-        let key = format!("{language}:{worktree_id}");
+        validate_lsp_id(language, "language")?;
+        validate_lsp_id(worktree_id, "worktree_id")?;
+        let key = (language.to_owned(), worktree_id.to_owned());
         let mut guard = self.entries.lock().map_err(|_| IndexError::Storage {
             detail: "lsp pool lock poisoned".to_owned(),
         })?;
@@ -54,6 +67,9 @@ impl DefaultLspPool {
             entry.rss_bytes = rss_bytes;
             guard.push_back(entry);
             return Ok(());
+        }
+        if guard.len() >= MAX_LSP_ENTRIES {
+            return Err(IndexError::LspBudgetExceeded);
         }
         guard.push_back(LspEntry { key, rss_bytes });
         Ok(())
@@ -68,7 +84,9 @@ impl DefaultLspPool {
 #[async_trait]
 impl LspPool for DefaultLspPool {
     async fn touch(&self, language: &str, worktree_id: &str) -> Result<(), IndexError> {
-        let key = format!("{language}:{worktree_id}");
+        validate_lsp_id(language, "language")?;
+        validate_lsp_id(worktree_id, "worktree_id")?;
+        let key = (language.to_owned(), worktree_id.to_owned());
         let mut guard = self.entries.lock().map_err(|_| IndexError::Storage {
             detail: "lsp pool lock poisoned".to_owned(),
         })?;
@@ -77,18 +95,24 @@ impl LspPool for DefaultLspPool {
                 guard.push_back(entry);
             }
         } else {
+            if guard.len() >= MAX_LSP_ENTRIES {
+                return Err(IndexError::LspBudgetExceeded);
+            }
             guard.push_back(LspEntry { key, rss_bytes: 0 });
         }
         Ok(())
     }
 
     async fn evict_lru_to_budget(&self, max_bytes: u64) -> Result<u32, IndexError> {
+        let target = max_bytes.min(self.budget_bytes);
         let mut guard = self.entries.lock().map_err(|_| IndexError::Storage {
             detail: "lsp pool lock poisoned".to_owned(),
         })?;
-        let mut total: u64 = guard.iter().map(|e| e.rss_bytes).sum();
+        let mut total: u64 = guard
+            .iter()
+            .fold(0u64, |acc, e| acc.saturating_add(e.rss_bytes));
         let mut evicted = 0u32;
-        while total > max_bytes {
+        while total > target {
             let Some(oldest) = guard.pop_front() else {
                 break;
             };
@@ -101,7 +125,10 @@ impl LspPool for DefaultLspPool {
     fn total_rss_bytes(&self) -> u64 {
         self.entries
             .lock()
-            .map(|g| g.iter().map(|e| e.rss_bytes).sum())
+            .map(|g| {
+                g.iter()
+                    .fold(0u64, |acc, e| acc.saturating_add(e.rss_bytes))
+            })
             .unwrap_or(0)
     }
 }

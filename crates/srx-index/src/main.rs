@@ -44,26 +44,21 @@ fn run_smoke() -> Result<(), String> {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(cmd) = args.first().map(String::as_str) else {
-        print_help();
-        return Ok(());
-    };
-    match cmd {
-        "--help" | "-h" => {
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    match arg_refs.as_slice() {
+        [] | ["--help" | "-h"] => {
             print_help();
             Ok(())
         }
-        "--version" | "-V" => {
+        ["--version" | "-V"] => {
             println!("srx-index {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        "smoke" => run_smoke(),
-        "status" => {
-            let db_path = args
-                .windows(2)
-                .find(|w| w[0] == "--db")
-                .map(|w| w[1].as_str())
-                .ok_or_else(|| "missing --db <path>".to_owned())?;
+        ["smoke"] => run_smoke(),
+        ["status", "--db", db_path] => {
+            if db_path.trim().is_empty() {
+                return Err("missing non-empty --db <path>".to_owned());
+            }
             let idx = SqliteSearchIndex::open(
                 Path::new(db_path),
                 Arc::new(OfflineEmbedder::unavailable()),
@@ -73,7 +68,7 @@ fn run() -> Result<(), String> {
             println!("srx-index status: db={db_path} chunks={chunks} vecs={vecs}");
             Ok(())
         }
-        other => Err(format!("unknown subcommand: {other}")),
+        _ => Err(format!("invalid arguments: {}", args.join(" "))),
     }
 }
 

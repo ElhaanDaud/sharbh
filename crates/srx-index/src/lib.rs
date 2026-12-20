@@ -12,5 +12,6 @@ pub use store::SqliteSearchIndex;
 pub use types::{
     CODE_GRAPH_MAX_INLINE_TOKENS, CodeGraphQueryKind, CodeGraphRequest, CodeGraphResponse,
     CodemapNode, DEFAULT_LSP_BUDGET_BYTES, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError,
-    LspPool, MAX_LSP_BUDGET_BYTES, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
+    LspPool, MAX_GRAPH_TRAVERSAL_NODES, MAX_INDEX_BLOB_BYTES, MAX_LSP_BUDGET_BYTES,
+    MAX_LSP_ENTRIES, MAX_SEARCH_LIMIT, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
 };

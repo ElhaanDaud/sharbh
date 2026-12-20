@@ -2,21 +2,44 @@
 
 use crate::types::{
     CODE_GRAPH_MAX_INLINE_TOKENS, CodeGraphQueryKind, CodeGraphRequest, CodeGraphResponse,
-    CodemapNode, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError, RRF_K, SearchHit,
-    SearchIndex, TranscriptImportRecord,
+    CodemapNode, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError, MAX_GRAPH_TRAVERSAL_NODES,
+    MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
 };
 use async_trait::async_trait;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use srx_index_sys::{
     SQLITE_VEC_VERSION, cosine_similarity, decode_f32_le, encode_f32_le, ensure_vec_registered,
 };
-use srx_onnx::{BGE_SMALL_DIM, EmbeddingProvider, OnnxError};
+use srx_onnx::{EmbeddingProvider, OnnxError};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{Oid, RepoHashAlgo, TrustRank};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
+    let mut os: OsString = base.as_os_str().to_owned();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), IndexError> {
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(IndexError::InvalidInput(format!(
+            "refusing symlink or non-regular file: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn is_valid_token(value: &str) -> bool {
+    !value.trim().is_empty() && !value.chars().any(char::is_control)
+}
 
 const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS index_meta (
@@ -108,6 +131,18 @@ CREATE TRIGGER IF NOT EXISTS transcript_imports_ai AFTER INSERT ON transcript_im
     INSERT INTO transcript_fts(rowid, source_tool, session_key, body)
     VALUES (new.import_id, new.source_tool, new.session_key, new.body);
 END;
+
+CREATE TRIGGER IF NOT EXISTS transcript_imports_ad AFTER DELETE ON transcript_imports BEGIN
+    INSERT INTO transcript_fts(transcript_fts, rowid, source_tool, session_key, body)
+    VALUES ('delete', old.import_id, old.source_tool, old.session_key, old.body);
+END;
+
+CREATE TRIGGER IF NOT EXISTS transcript_imports_au AFTER UPDATE ON transcript_imports BEGIN
+    INSERT INTO transcript_fts(transcript_fts, rowid, source_tool, session_key, body)
+    VALUES ('delete', old.import_id, old.source_tool, old.session_key, old.body);
+    INSERT INTO transcript_fts(rowid, source_tool, session_key, body)
+    VALUES (new.import_id, new.source_tool, new.session_key, new.body);
+END;
 "#;
 
 /// Thread-safe SQLite FTS5 + vector RRF search index (`srx-index.db`).
@@ -119,26 +154,78 @@ pub struct SqliteSearchIndex {
 }
 
 impl SqliteSearchIndex {
-    /// Opens or creates an on-disk `srx-index.db` with WAL and foreign keys enabled.
+    /// Opens or creates an on-disk `srx-index.db` (`0600` on Unix) with WAL and foreign keys enabled.
     pub fn open(path: &Path, embedder: Arc<dyn EmbeddingProvider>) -> Result<Self, IndexError> {
         let _ = ensure_vec_registered();
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(path)?;
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
         let conn = Connection::open(path).map_err(storage_err)?;
-        Self::init(conn, embedder)
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(
+                |e| IndexError::Storage {
+                    detail: format!("set_permissions 0600 on srx-index.db failed: {e}"),
+                },
+            )?;
+        }
+        let idx = Self::init(conn, false, embedder)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for sidecar in [&wal_path, &shm_path] {
+                if let Ok(meta) = std::fs::symlink_metadata(sidecar)
+                    && meta.file_type().is_file()
+                {
+                    std::fs::set_permissions(sidecar, std::fs::Permissions::from_mode(0o600))
+                        .map_err(|e| IndexError::Storage {
+                            detail: format!(
+                                "set_permissions 0600 on {} failed: {e}",
+                                sidecar.display()
+                            ),
+                        })?;
+                }
+            }
+        }
+        Ok(idx)
     }
 
     /// Opens an in-memory `srx-index.db` instance for tests and smoke checks.
     pub fn open_in_memory(embedder: Arc<dyn EmbeddingProvider>) -> Result<Self, IndexError> {
         let _ = ensure_vec_registered();
         let conn = Connection::open_in_memory().map_err(storage_err)?;
-        Self::init(conn, embedder)
+        Self::init(conn, true, embedder)
     }
 
-    fn init(conn: Connection, embedder: Arc<dyn EmbeddingProvider>) -> Result<Self, IndexError> {
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
-        )
-        .map_err(storage_err)?;
+    fn init(
+        conn: Connection,
+        is_memory: bool,
+        embedder: Arc<dyn EmbeddingProvider>,
+    ) -> Result<Self, IndexError> {
+        let mut pragmas = String::from(
+            "PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n\
+             PRAGMA foreign_keys = ON;\n\
+             PRAGMA synchronous = NORMAL;\n",
+        );
+        if !is_memory {
+            pragmas.insert_str(0, "PRAGMA journal_mode = WAL;\n");
+        }
+        conn.execute_batch(&pragmas).map_err(storage_err)?;
         conn.execute_batch(SCHEMA_SQL).map_err(storage_err)?;
+        let embed_dim = i64::try_from(embedder.embedding_dim())
+            .map_err(|_| IndexError::InvalidInput("embedding_dim exceeds i64".to_owned()))?;
+        if embed_dim <= 0 {
+            return Err(IndexError::InvalidInput(
+                "embedding_dim must be greater than 0".to_owned(),
+            ));
+        }
         let zero_root = [0u8; 32];
         let existing: Option<u32> = conn
             .query_row(
@@ -157,7 +244,7 @@ impl SqliteSearchIndex {
                     SQLITE_VEC_VERSION,
                     embedder.model_kind().model_id(),
                     embedder.model_kind().license(),
-                    BGE_SMALL_DIM as i64,
+                    embed_dim,
                     &zero_root[..],
                 ],
             )
@@ -204,11 +291,23 @@ impl SqliteSearchIndex {
         edge_kind: &str,
         weight: f32,
     ) -> Result<(), IndexError> {
+        if !is_valid_token(from_symbol) || !is_valid_token(to_symbol) || !is_valid_token(edge_kind)
+        {
+            return Err(IndexError::InvalidInput(
+                "edge symbols and edge_kind must be non-empty and free of control characters"
+                    .to_owned(),
+            ));
+        }
+        if !weight.is_finite() || weight < 0.0 {
+            return Err(IndexError::InvalidInput(
+                "edge weight must be finite and non-negative".to_owned(),
+            ));
+        }
         let conn = self.conn.lock().map_err(|_| lock_err())?;
         conn.execute(
             "INSERT OR REPLACE INTO scip_edges (from_symbol, to_symbol, edge_kind, weight)
              VALUES (?1, ?2, ?3, ?4)",
-            params![from_symbol, to_symbol, edge_kind, weight as f64],
+            params![from_symbol, to_symbol, edge_kind, f64::from(weight)],
         )
         .map_err(storage_err)?;
         Ok(())
@@ -216,14 +315,26 @@ impl SqliteSearchIndex {
 
     /// Imports an opt-in local transcript after `K-INV-12` secret checking (`W-14`).
     pub fn import_transcript(&self, rec: &TranscriptImportRecord) -> Result<(), IndexError> {
-        if rec.source_tool.is_empty() {
+        if !is_valid_token(&rec.source_tool) || !is_valid_token(&rec.session_key) {
             return Err(IndexError::InvalidInput(
-                "source_tool must be non-empty".to_owned(),
+                "source_tool and session_key must be non-empty and free of control characters"
+                    .to_owned(),
             ));
         }
+        if rec.body.len() > MAX_INDEX_BLOB_BYTES {
+            return Err(IndexError::InvalidInput(format!(
+                "transcript body exceeds {MAX_INDEX_BLOB_BYTES} bytes"
+            )));
+        }
         let matcher = LinearSecretMatcher::default();
-        if let ScrubStatus::SecretFound { .. } = matcher.scan(rec.body.as_bytes()) {
-            return Err(IndexError::SecretBlocked);
+        for field in [
+            rec.source_tool.as_bytes(),
+            rec.session_key.as_bytes(),
+            rec.body.as_bytes(),
+        ] {
+            if let ScrubStatus::SecretFound { .. } = matcher.scan(field) {
+                return Err(IndexError::SecretBlocked);
+            }
         }
         let digest = sha256_bytes(rec.body.as_bytes());
         let conn = self.conn.lock().map_err(|_| lock_err())?;
@@ -234,7 +345,7 @@ impl SqliteSearchIndex {
             params![
                 rec.source_tool,
                 rec.session_key,
-                rec.turn_index as i64,
+                i64::from(rec.turn_index),
                 &digest[..],
                 rec.body,
                 rec.imported_ns,
@@ -246,6 +357,11 @@ impl SqliteSearchIndex {
 
     /// Searches imported local transcripts via `transcript_fts`.
     pub fn search_transcripts(&self, query: &str, limit: usize) -> Result<Vec<String>, IndexError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let capped_limit =
+            i64::try_from(limit.min(MAX_SEARCH_LIMIT)).unwrap_or(MAX_SEARCH_LIMIT as i64);
         let fts_query = sanitize_fts_query(query);
         if fts_query.is_empty() {
             return Ok(Vec::new());
@@ -260,7 +376,7 @@ impl SqliteSearchIndex {
             )
             .map_err(storage_err)?;
         let rows = stmt
-            .query_map(params![fts_query, limit as i64], |r| r.get::<_, String>(0))
+            .query_map(params![fts_query, capped_limit], |r| r.get::<_, String>(0))
             .map_err(storage_err)?;
         let mut out = Vec::new();
         for row in rows {
@@ -291,13 +407,29 @@ impl SearchIndex for SqliteSearchIndex {
         trust_rank: TrustRank,
         event_ns: i64,
     ) -> Result<(), IndexError> {
-        if key.is_empty() {
-            return Err(IndexError::InvalidInput("key must be non-empty".to_owned()));
+        if !is_valid_token(key) {
+            return Err(IndexError::InvalidInput(
+                "key must be non-empty and free of control characters".to_owned(),
+            ));
+        }
+        if text.len() > MAX_INDEX_BLOB_BYTES {
+            return Err(IndexError::InvalidInput(format!(
+                "blob exceeds {MAX_INDEX_BLOB_BYTES} bytes"
+            )));
         }
         let hash = sha256_bytes(text.as_bytes());
-        let line_count = text.lines().count().max(1) as u32;
+        let line_count = u32::try_from(text.lines().count().max(1)).unwrap_or(u32::MAX);
+        let expected_dim = self.embedder.embedding_dim();
         let maybe_vec = match self.embedder.embed_text(text) {
-            Ok(v) => Some(encode_f32_le(&v)),
+            Ok(v) => {
+                if v.len() != expected_dim || !v.iter().all(|x| x.is_finite()) {
+                    return Err(IndexError::Storage {
+                        detail: "embedder returned invalid vector dimension or non-finite value"
+                            .to_owned(),
+                    });
+                }
+                Some(encode_f32_le(&v))
+            }
             // Gracefully degrade to FTS5-only when model weights are absent.
             Err(OnnxError::WeightsMissing { .. }) => None,
             Err(other) => {
@@ -307,28 +439,32 @@ impl SearchIndex for SqliteSearchIndex {
             }
         };
 
-        let conn = self.conn.lock().map_err(|_| lock_err())?;
-        conn.execute(
+        let mut conn = self.conn.lock().map_err(|_| lock_err())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage_err)?;
+        tx.execute(
             "INSERT INTO doc_chunks (file_id, symbol_id, line_start, line_end, content_hash, trust_rank, event_ns, retired, body)
              VALUES (?1, NULL, 1, ?2, ?3, ?4, ?5, 0, ?6)",
             params![
                 key,
-                line_count as i64,
+                i64::from(line_count),
                 &hash[..],
-                trust_rank as u8 as i64,
+                i64::from(trust_rank as u8),
                 event_ns,
                 text,
             ],
         )
         .map_err(storage_err)?;
-        let chunk_id = conn.last_insert_rowid();
+        let chunk_id = tx.last_insert_rowid();
         if let Some(blob) = maybe_vec {
-            conn.execute(
+            tx.execute(
                 "INSERT OR REPLACE INTO doc_vec_store (chunk_id, embedding) VALUES (?1, ?2)",
                 params![chunk_id, blob],
             )
             .map_err(storage_err)?;
         }
+        tx.commit().map_err(storage_err)?;
         Ok(())
     }
 
@@ -338,14 +474,25 @@ impl SearchIndex for SqliteSearchIndex {
         limit: usize,
         min_score: f32,
     ) -> Result<Vec<SearchHit>, IndexError> {
+        if !min_score.is_finite() {
+            return Err(IndexError::InvalidInput(
+                "min_score must be finite".to_owned(),
+            ));
+        }
         if limit == 0 {
             return Ok(Vec::new());
         }
+        let capped_limit = limit.min(MAX_SEARCH_LIMIT);
+        let candidate_limit = capped_limit.saturating_mul(4);
+        let candidate_limit_i64 = i64::try_from(candidate_limit).unwrap_or(i64::MAX);
         let fts_query = sanitize_fts_query(query);
         let query_vec = match self.embedder.embed_text(query) {
-            Ok(v) => Some(v),
-            Err(OnnxError::WeightsMissing { .. }) => None,
-            Err(_) => None,
+            Ok(v)
+                if v.len() == self.embedder.embedding_dim() && v.iter().all(|x| x.is_finite()) =>
+            {
+                Some(v)
+            }
+            _ => None,
         };
 
         let conn = self.conn.lock().map_err(|_| lock_err())?;
@@ -364,7 +511,7 @@ impl SearchIndex for SqliteSearchIndex {
                 )
                 .map_err(storage_err)?;
             let rows = stmt
-                .query_map(params![fts_query, (limit * 4) as i64], |r| {
+                .query_map(params![fts_query, candidate_limit_i64], |r| {
                     r.get::<_, i64>(0)
                 })
                 .map_err(storage_err)?;
@@ -396,8 +543,8 @@ impl SearchIndex for SqliteSearchIndex {
                     scored.push((id, sim));
                 }
             }
-            scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-            for (rank, (id, _)) in scored.into_iter().take(limit * 4).enumerate() {
+            scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            for (rank, (id, _)) in scored.into_iter().take(candidate_limit).enumerate() {
                 *rrf_scores.entry(id).or_insert(0.0) += 1.0_f32 / (RRF_K + rank as f32 + 1.0_f32);
             }
         }
@@ -406,8 +553,8 @@ impl SearchIndex for SqliteSearchIndex {
             .into_iter()
             .filter(|(_, s)| *s >= min_score)
             .collect();
-        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-        ranked.truncate(limit);
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked.truncate(capped_limit);
 
         let mut hits = Vec::with_capacity(ranked.len());
         for (chunk_id, rrf_score) in ranked {
@@ -459,17 +606,20 @@ impl SearchIndex for SqliteSearchIndex {
             return Ok(Vec::new());
         }
 
-        // BFS neighborhood bounded by depth.
+        // BFS neighborhood bounded by depth and MAX_GRAPH_TRAVERSAL_NODES.
         let mut visited = BTreeSet::new();
         let mut queue = VecDeque::new();
         visited.insert(root_symbol.to_owned());
         queue.push_back((root_symbol.to_owned(), 0u8));
-        while let Some((node, d)) = queue.pop_front() {
+        'bfs: while let Some((node, d)) = queue.pop_front() {
             if d >= depth {
                 continue;
             }
             if let Some(nexts) = adj.get(&node) {
                 for nxt in nexts {
+                    if visited.len() >= MAX_GRAPH_TRAVERSAL_NODES {
+                        break 'bfs;
+                    }
                     if visited.insert(nxt.clone()) {
                         queue.push_back((nxt.clone(), d + 1));
                     }
@@ -517,7 +667,11 @@ impl SearchIndex for SqliteSearchIndex {
                 pagerank,
             })
             .collect();
-        nodes.sort_by(|a, b| b.pagerank.total_cmp(&a.pagerank));
+        nodes.sort_by(|a, b| {
+            b.pagerank
+                .total_cmp(&a.pagerank)
+                .then_with(|| a.symbol_id.cmp(&b.symbol_id))
+        });
         Ok(nodes)
     }
 
@@ -551,34 +705,32 @@ impl SearchIndex for SqliteSearchIndex {
             CodeGraphQueryKind::GraphStatus => {
                 // Status returns metadata only.
             }
-            CodeGraphQueryKind::GraphSymbol => {
-                if let Some(sym) = req.symbol.as_deref() {
-                    if known_symbols.contains(sym) {
-                        nodes.push(CodemapNode {
-                            symbol_id: sym.to_owned(),
-                            kind: "symbol".to_owned(),
-                            file_id: sym.to_owned(),
-                            line: 1,
-                            pagerank: 1.0,
-                        });
-                    } else {
-                        reachability_unknown = true;
-                    }
+            CodeGraphQueryKind::GraphSymbol => match req.symbol.as_deref() {
+                Some(sym) if !sym.is_empty() && known_symbols.contains(sym) => {
+                    nodes.push(CodemapNode {
+                        symbol_id: sym.to_owned(),
+                        kind: "symbol".to_owned(),
+                        file_id: sym.to_owned(),
+                        line: 1,
+                        pagerank: 1.0,
+                    });
                 }
-            }
-            CodeGraphQueryKind::GraphNeighbors => {
-                if let Some(sym) = req.symbol.as_deref() {
-                    if !known_symbols.contains(sym) {
-                        reachability_unknown = true;
-                    } else {
-                        for edge in &all_edges {
-                            if edge.0 == sym || edge.1 == sym {
-                                edges.push(edge.clone());
-                            }
+                _ => {
+                    reachability_unknown = true;
+                }
+            },
+            CodeGraphQueryKind::GraphNeighbors => match req.symbol.as_deref() {
+                Some(sym) if !sym.is_empty() && known_symbols.contains(sym) => {
+                    for edge in &all_edges {
+                        if edge.0 == sym || edge.1 == sym {
+                            edges.push(edge.clone());
                         }
                     }
                 }
-            }
+                _ => {
+                    reachability_unknown = true;
+                }
+            },
             CodeGraphQueryKind::GraphPath | CodeGraphQueryKind::GraphReachability => {
                 let src = req.symbol.as_deref().unwrap_or("");
                 let dst = req.target.as_deref().unwrap_or("");
@@ -591,22 +743,38 @@ impl SearchIndex for SqliteSearchIndex {
             }
         }
 
-        let mut est_tokens = edges
-            .iter()
-            .map(|(a, b, c)| (a.len() + b.len() + c.len()) / 4 + 4)
-            .sum::<usize>()
-            + nodes
-                .iter()
-                .map(|n| n.symbol_id.len() / 4 + 8)
-                .sum::<usize>();
+        let node_tokens = |n: &CodemapNode| n.symbol_id.len() / 4 + 8;
+        let edge_tokens = |(a, b, c): &GraphEdge| (a.len() + b.len() + c.len()) / 4 + 4;
+        let total_tokens = nodes.iter().map(node_tokens).sum::<usize>()
+            + edges.iter().map(edge_tokens).sum::<usize>();
         let mut cas_overflow = false;
-        if est_tokens > CODE_GRAPH_MAX_INLINE_TOKENS {
+        let est_tokens = if total_tokens > CODE_GRAPH_MAX_INLINE_TOKENS {
             cas_overflow = true;
-            let keep = (CODE_GRAPH_MAX_INLINE_TOKENS / 12).max(1);
-            edges.truncate(keep);
-            nodes.truncate(keep);
-            est_tokens = CODE_GRAPH_MAX_INLINE_TOKENS;
-        }
+            let mut kept_tokens = 0usize;
+            let mut keep_nodes = 0usize;
+            for node in &nodes {
+                let t = node_tokens(node);
+                if kept_tokens.saturating_add(t) > CODE_GRAPH_MAX_INLINE_TOKENS {
+                    break;
+                }
+                kept_tokens += t;
+                keep_nodes += 1;
+            }
+            nodes.truncate(keep_nodes);
+            let mut keep_edges = 0usize;
+            for edge in &edges {
+                let t = edge_tokens(edge);
+                if kept_tokens.saturating_add(t) > CODE_GRAPH_MAX_INLINE_TOKENS {
+                    break;
+                }
+                kept_tokens += t;
+                keep_edges += 1;
+            }
+            edges.truncate(keep_edges);
+            kept_tokens
+        } else {
+            total_tokens
+        };
 
         Ok(CodeGraphResponse {
             indexed_tree_oid,
@@ -621,27 +789,53 @@ impl SearchIndex for SqliteSearchIndex {
 
     async fn verify_schema_stamp(&self) -> Result<bool, IndexError> {
         let conn = self.conn.lock().map_err(|_| lock_err())?;
-        let ver: Option<u32> = conn
+        let row: Option<(u32, String, i64)> = conn
             .query_row(
-                "SELECT index_schema_version FROM index_meta WHERE id = 1",
+                "SELECT index_schema_version, sqlite_vec_version, embedding_dim FROM index_meta WHERE id = 1",
                 [],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(storage_err)?;
-        Ok(ver == Some(INDEX_SCHEMA_VERSION))
+        let expected_dim = i64::try_from(self.embedder.embedding_dim()).unwrap_or(-1);
+        Ok(matches!(
+            row,
+            Some((ver, vec_ver, dim))
+                if ver == INDEX_SCHEMA_VERSION
+                    && vec_ver == SQLITE_VEC_VERSION
+                    && dim == expected_dim
+        ))
     }
 
     async fn rebuild_all(&self) -> Result<(), IndexError> {
-        let conn = self.conn.lock().map_err(|_| lock_err())?;
-        conn.execute_batch(
+        let embed_dim = i64::try_from(self.embedder.embedding_dim())
+            .map_err(|_| IndexError::InvalidInput("embedding_dim exceeds i64".to_owned()))?;
+        let zero_root = [0u8; 32];
+        let mut conn = self.conn.lock().map_err(|_| lock_err())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage_err)?;
+        tx.execute_batch(
             "DELETE FROM doc_vec_store;
              DELETE FROM doc_chunks;
              DELETE FROM scip_edges;
-             DELETE FROM transcript_imports;
-             UPDATE index_meta SET index_schema_version = 1, sqlite_vec_version = '0.1.7';",
+             DELETE FROM transcript_imports;",
         )
         .map_err(storage_err)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO index_meta (id, index_schema_version, sqlite_vec_version, embedding_model, embedding_model_license, embedding_dim, merkle_root_sha256, rebuilt_ns)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, 0)",
+            params![
+                INDEX_SCHEMA_VERSION,
+                SQLITE_VEC_VERSION,
+                self.embedder.model_kind().model_id(),
+                self.embedder.model_kind().license(),
+                embed_dim,
+                &zero_root[..],
+            ],
+        )
+        .map_err(storage_err)?;
+        tx.commit().map_err(storage_err)?;
         Ok(())
     }
 }
@@ -672,22 +866,45 @@ impl SqliteSearchIndex {
 type GraphEdge = (String, String, String);
 
 fn bfs_path(all_edges: &[GraphEdge], src: &str, dst: &str, max_depth: u8) -> Vec<GraphEdge> {
-    let mut visited = BTreeSet::new();
-    let mut queue: VecDeque<(String, u8, Vec<GraphEdge>)> = VecDeque::new();
-    visited.insert(src.to_owned());
-    queue.push_back((src.to_owned(), 0, Vec::new()));
-    while let Some((cur, depth, path)) = queue.pop_front() {
+    if src == dst {
+        return Vec::new();
+    }
+    let mut adj: BTreeMap<&str, Vec<&GraphEdge>> = BTreeMap::new();
+    for edge in all_edges {
+        adj.entry(edge.0.as_str()).or_default().push(edge);
+    }
+    let mut visited: BTreeSet<&str> = BTreeSet::new();
+    let mut parent: BTreeMap<&str, &GraphEdge> = BTreeMap::new();
+    let mut queue: VecDeque<(&str, u8)> = VecDeque::new();
+    visited.insert(src);
+    queue.push_back((src, 0));
+    while let Some((cur, depth)) = queue.pop_front() {
         if cur == dst {
+            let mut path = Vec::new();
+            let mut cursor = dst;
+            while let Some(&edge) = parent.get(cursor) {
+                path.push(edge.clone());
+                cursor = edge.0.as_str();
+                if cursor == src {
+                    break;
+                }
+            }
+            path.reverse();
             return path;
         }
         if depth >= max_depth {
             continue;
         }
-        for edge in all_edges {
-            if edge.0 == cur && visited.insert(edge.1.clone()) {
-                let mut next = path.clone();
-                next.push(edge.clone());
-                queue.push_back((edge.1.clone(), depth + 1, next));
+        if let Some(outgoing) = adj.get(cur) {
+            for &edge in outgoing {
+                if visited.len() >= MAX_GRAPH_TRAVERSAL_NODES {
+                    return Vec::new();
+                }
+                let next = edge.1.as_str();
+                if visited.insert(next) {
+                    parent.insert(next, edge);
+                    queue.push_back((next, depth + 1));
+                }
             }
         }
     }
