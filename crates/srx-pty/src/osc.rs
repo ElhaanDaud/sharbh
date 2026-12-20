@@ -22,7 +22,15 @@ pub enum Osc8Verdict {
 
 /// Validates an `OSC 8` hyperlink target URI and visible label.
 pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
-    let lower = uri.trim().to_ascii_lowercase();
+    let trimmed = uri.trim();
+    if trimmed.contains('\\')
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || c.is_ascii_whitespace())
+    {
+        return Osc8Verdict::Blocked("unsafe_uri");
+    }
+    let lower = trimmed.to_ascii_lowercase();
     if lower.starts_with("javascript:")
         || lower.starts_with("data:")
         || lower.starts_with("smb://")
@@ -37,6 +45,12 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
         || lower.starts_with("sharbh://v1/");
     if !allowed {
         return Osc8Verdict::Blocked("unsupported_scheme");
+    }
+    if let Some((_, rest)) = lower.split_once("://") {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+        if authority.contains('@') {
+            return Osc8Verdict::Blocked("unsafe_uri");
+        }
     }
     if contains_bidi_control(uri) || contains_bidi_control(visible_label) {
         return Osc8Verdict::Blocked("bidi_control_character");
@@ -65,8 +79,16 @@ fn contains_bidi_control(text: &str) -> bool {
 
 fn extract_url_host(url: &str) -> Option<String> {
     let (_, rest) = url.split_once("://")?;
-    let authority = rest.split('/').next()?;
-    let host = authority.split(':').next()?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.contains('@') {
+        return None;
+    }
+    let host = if authority.starts_with('[') {
+        let (bracketed, _) = authority.split_once(']')?;
+        bracketed.trim_start_matches('[')
+    } else {
+        authority.split(':').next()?
+    };
     if host.is_empty() {
         None
     } else {
@@ -105,7 +127,12 @@ impl EscapeGuard {
 
     /// Blocks `OSC 52;?` reads permanently and gates writes by `allow_osc52_write` (`64 KiB` cap).
     pub fn allow_osc52(&self, payload: &str) -> bool {
-        if payload == "?" || payload.ends_with(";?") {
+        let trimmed = payload.trim();
+        if trimmed == "?"
+            || trimmed
+                .split_once(';')
+                .is_some_and(|(_, d)| d.trim() == "?")
+        {
             return false;
         }
         self.allow_osc52_write && payload.len() <= 65_536
@@ -251,22 +278,27 @@ impl BoundedOscParser {
                 let start = i + 2;
                 let mut end = start;
                 let mut next = input.len();
+                let mut terminated = false;
                 while end < input.len() {
                     if input[end] == 0x07 {
                         next = end + 1;
+                        terminated = true;
                         break;
                     }
                     if input[end] == 0x1B && end + 1 < input.len() && input[end + 1] == b'\\' {
                         next = end + 2;
+                        terminated = true;
                         break;
                     }
                     end += 1;
                 }
-                let payload = &input[start..end];
-                if let Some(ev) =
-                    self.parse_osc(payload, seq_id, ByteOffset(base_offset.0 + i as u64))
-                {
-                    events.push(ev);
+                if terminated {
+                    let payload = &input[start..end];
+                    if let Some(ev) =
+                        self.parse_osc(payload, seq_id, ByteOffset(base_offset.0 + i as u64))
+                    {
+                        events.push(ev);
+                    }
                 }
                 i = next;
                 continue;

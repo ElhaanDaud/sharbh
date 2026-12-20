@@ -286,3 +286,19 @@ fn pty24_flow_control_dual_channel_composer_and_hibernation() {
     assert_eq!(hib.wake(), b"scrollback-data");
     assert!(!hib.hibernated);
 }
+
+#[test]
+fn osc8_userinfo_osc52_query_and_unterminated_stream_rejected() {
+    assert!(matches!(
+        validate_osc8_link(
+            "https://trusted.com:443@evil.com/path",
+            "https://trusted.com"
+        ),
+        Osc8Verdict::Blocked(_)
+    ));
+    assert!(!EscapeGuard::new(true).allow_osc52("c;? \r"));
+
+    let mut parser = BoundedOscParser::new([0x01; 16], [0x02; 32]);
+    let events = parser.scan_stream(b"\x1b]133;A", SeqId(1), ByteOffset(0));
+    assert!(events.is_empty());
+}
