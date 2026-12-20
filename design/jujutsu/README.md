@@ -53,6 +53,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **JJ Con 2026 (Lisbon):** Google reported internal general availability of `jj`; presenters also showed `jj-vfs-poc` FUSE checkouts and commit clouds.
+* **`v0.48.0` (`pushed 2026-12-20`, `32,960` stars, `Apache-2.0`):** Tightened immutable-commit safety checks on `jj git push`, improved multi-worktree colocation, and added graph-line coloring across `jj log`, `jj op log`, and `jj evolog`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Key / Command | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Config file** | `~/.config/jj/config.toml` (`%APPDATA%\jj\config.toml`) | User TOML configuration | `srx-vcs` TOML settings |
+| **Default command** | `ui.default-command` | `"log"` or command argument array | `srx` status/log default |
+| **Git colocation** | `git.colocate` | `true` default (syncs `.jj/` and `.git/`) | Colocated Git 3.0 interop |
+| **Snapshot size guard** | `snapshot.max-new-file-size` | Byte integer or unit string (for example `"10MiB"`) | Untracked artifact snapshot cap |
+| **Revset aliases** | `[revset-aliases]` | Custom queries over `trunk()`, `visible_heads()`, `mutable()`, `mine()` | `srx-vcs` `ChangeId` graph queries |
+| **Core CLI** | `jj log`, `jj op log`, `jj evolog`, `jj undo`, `jj split`, `jj resolve`, `jj rebase`, `jj squash`, `jj git push` | Inspects DAG, splits commits, rewrites stacks, reverses any op | `srx-vcs` + `HolisticCheckpoint` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Colocated repo setup:** Developer enables `git.colocate = true` and sets `snapshot.max-new-file-size = "10MiB"` so IDEs keep reading `.git/` while huge build outputs stay out of snapshots.
+2. **Zero-index editing:** Developer edits files directly inside the live `@` commit without `git add`, then splits unrelated hunks cleanly using `jj split`.
+3. **Conflict-tolerant rebasing:** Developer runs `jj rebase` across stacked changes; conflicts save inside commit trees so bulk rebases finish uninterrupted before `jj resolve`.
+4. **Evolution audit and recovery:** Developer checks `jj evolog` and `jj op log` using custom `[revset-aliases]` and runs `jj undo` to reverse bad operations safely.
+5. **Safe forge push:** Developer runs `jj git push`, where immutable-commit checks block accidental rewrites of shared history.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Enterprise validation:** Google reported **general availability** of `jj` internally at **JJ Con 2026** (Lisbon, alongside Git Merge).

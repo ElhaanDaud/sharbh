@@ -57,6 +57,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.2.1` (`pushed 2026-12-18`, `19,156` stars):** Maintains the `MIT` Go orchestrator alongside Apache-2.0 Dolt versioned SQL for Beads (`bd`) task graphs.
+* **Gas City packs (`gastownhall/gascity-packs`):** Extracts reusable agent packs that target `tmux`, raw subprocesses, or Kubernetes pods through one task schema.
+* **Beads Dolt transition:** Shifts multi-agent task storage from flat JSONL files to Dolt branching and merging SQL tables so `20`–`30` concurrent workers avoid merge clashes.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / File | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Town init** | `gt install <path>` | Initializes workspace root and state layout | `srx init` + `srx-kernel.db` |
+| **Rigs** | `gt rig add <name> <repo_url>`, `gt rig list` | Per-rig `settings/config.json` wrapping a Git repo | `srxd` project registry |
+| **Crew & Mayor** | `gt crew add <name> --rig <rig>`, `gt mayor start --agent <alias>`, `gt mayor attach` | Launches coordinator on `claude`, `codex`, `copilot`, or `gemini` | `srx-orchestrator` coordinator role |
+| **Convoys & Sling** | `gt convoy create <name> [issues...]`, `gt sling <bead-id> <rig>` | Groups beads and dispatches workers | `srx-flow` Task DAG IR + batch leases |
+| **Fleet monitor** | `gt agents`, `gt prime`, `gt feed --problems` | Lists workers, recovers context, and filters stuck agents | `srx-tui` / `srx-ui` status board |
+| **Beads CLI** | `bd init`, `bd create`, `bd ready`, `bd update --claim <id>`, `bd close <id>`, `bd show <id>`, `-C <path>` | Queries claimable graph items and closes blockers | `srx-kernel` SQLite single-active-lease claims |
+| **Lifecycle hooks** | `.claude/settings.json`, `.github/hooks/gastown.json` | Injects standing orders and GUPP hook propulsion | Canonical `.agents/hooks.json` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Town and rig bootstrap:** Developer runs `gt install` to create the workspace, then registers each Git repository with `gt rig add` and per-rig `settings/config.json`.
+2. **Graph population:** Developer or Mayor initializes Beads (`bd init`), files task specs with `bd create`, and checks unblocked items using `bd ready`.
+3. **Convoy dispatch:** Operator bundles related tasks via `gt convoy create` and sends work to rigs with `gt sling <bead-id> <rig>`.
+4. **Watch and recover:** Operator monitors stuck loops via `gt feed --problems`; exhausted sessions respawn and run `gt prime` under GUPP hook propulsion.
+5. **Sequential landing:** Workers push completed worktrees into the `Refinery` queue for sequential rebase, verification, and merge onto the target branch.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Concurrency target:** Designed to coordinate `20` to `30` concurrent coding agent CLI instances per workspace.

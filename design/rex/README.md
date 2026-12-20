@@ -53,6 +53,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Late 2026 GA transition:** Removed the preview waitlist and shipped a free individual binary under a proprietary license embedding `MIT` `libghostty`.
+* **Cross-platform server coverage:** Runs the headless Rex Server daemon on macOS, Linux, Windows, and FreeBSD while limiting native GUI clients to macOS, iOS, and iPadOS.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Protocol | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Automation CLI** | `rex run`, `rex wait`, `rex capture` | Spawns named splits, blocks on exit, reads scrollback, streams JSON events | `srx pty run` / `wait` / `capture --json` |
+| **Agent attention** | `OSC 7501` sequences | Reports `working`, `idle`, `failed`, or `blocked` tab/sidebar badges | `srx-pty` `OSC 7501` + hook fusion |
+| **Remote transports** | SSH, Tailscale | Authenticates and encrypts remote daemon connections | `iroh` Ed25519 `NodeId` + SSH fallback |
+| **File staging** | Drag-and-drop upload | Copies local file or screenshot to remote host and pastes remote path | `srx-ui` / `srx-mobile` asset staging |
+| **Closed wire boundary** | Undisclosed daemon protocol | No public SDK; no native Linux, Windows, Android, or Web clients | Open `srx-proto` across six surfaces |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Daemon-backed session persistence:** Developer launches long-running builds and agents inside Rex Server so lid closes and app updates never kill active PTYs.
+2. **Multi-host attachment:** Developer attaches from macOS, iOS, or iPadOS over SSH or Tailscale to see local and remote sessions in one window.
+3. **Agent badge monitoring:** External CLIs (`Claude Code`, `Codex`) emit `OSC 7501` escape sequences that surface `blocked` or `failed` badges immediately.
+4. **Scripted control and asset drop:** External scripts drive panes via `rex run`, `rex wait`, and `rex capture`; developers drop screenshots onto panes to inject remote paths.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Latency and RSS:** Exact idle RSS, cold-start latency, and wire serialization throughput for the proprietary Rex Server and macOS client are `Unmeasured` (closed binary, no published benchmark suite as of `2026-12-20`).

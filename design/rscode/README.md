@@ -72,6 +72,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Local audited `main` (`e34b3d0c3cb`, `v1.151.0.4`, `pushed 2026-12-19`, `13,912` stars):** Targets VS Code `1.151.0` under `Apache-2.0` across `11` Rust Edition `2024` crates (`1.100.0`, nine crates enforcing `#![forbid(unsafe_code)]`).
+* **Intentional AI/remote removal:** Stripped AI chat, coding agents, MCP, Copilot, settings sync, and SSH/WSL to focus on a native GPU editor shell over `gpui-fast`, `libghostty-vt 1.0.2`, and Bun `1.4.5`.
+* **Patch-driven upstream tracking:** Carries `11` patch files against `microsoft/vscode` (`port/patches/`) including inert telemetry stubs.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Env / Symbol | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Upstream build source** | `VSCODE_SRC`, `port/tools/build/build-exthost` | Points to external VS Code `1.151.0` checkout | Self-contained Cargo workspace |
+| **Extension stores** | `extensions.stores` (`port/product.json`) | Defaults to Open VSX; Ed25519 check over store TLS URL | Pinned Sigstore/OIDC roots + zip caps |
+| **Telemetry stubs** | `port/patches/src-extHostInertModules.patch` | Replaces telemetry packages with no-op modules | Off-by-default local OTLP only |
+| **Keybinding pipeline** | `dispatch_key` -> `keybindings.rs::Resolver` + `contextkey.rs` -> `commands.rs::execute_command` | Bypasses default GPUI action routing | Shared `srx-kit` contextkey resolver |
+| **Syntax size cutoffs** | `docs/tree-sitter.md`, `CachedData/tree-sitter` | Disables TextMate and Tree-sitter above `20 MB` or `300,000` lines | `ropey` + native `tree-sitter` (`TokenStore`) |
+| **Terminal flow control** | `pty_turn.rs`, `FlowControl` | Pause `>100,000` B, resume `<5,000` B, `2 ms` parse slice, `4 MiB` reply cap | `srx-pty` bounded backpressure |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Fast native launch:** Developer opens RSCode (`0.65 s` window, `1.79 s` ready on M1 Max) into Retained-Mode `PartView` regions with minimal idle footprint (`234 MiB`).
+2. **Classic keybinding edit loop:** Keystrokes pass through `contextkey.rs` and `Resolver` into `TextDocument` (`Vec<String>`) backed by background TextMate and WASM `TokenStore` highlighting.
+3. **Extension-hosted SCM and LSP:** Bun `1.4.5` boots over 13-byte `PersistentProtocol` frames to supply Git, LSP, and Open VSX extensions with telemetry stubbed out.
+4. **Local terminal execution:** Embedded `ghostty_vt` pane runs local shells with bounded `FlowControl` backpressure and replays serialized history on reload without AI or remote features.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 Measured M1 Max medians (`port/results/project/benchmark.md`, `1.151.0.4`, median of 5 runs):

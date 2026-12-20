@@ -9886,7 +9886,7 @@ items:
     title: Dual-licensed Apache-2.0 OR MIT pure-Rust alacritty_terminal crate compiles offline wit...
     summary: Dual-licensed Apache-2.0 OR MIT pure-Rust alacritty_terminal crate compiles offline with zero Zig or C/C++ build dependencies.
     origin: dossier
-    origin_ref: design/alacritty/README.md#L88
+    origin_ref: design/alacritty/README.md#L118
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -9906,7 +9906,7 @@ items:
     title: "Clean separation between Term<T> / Grid<Cell> state, FairMutex snapshots, and winit/glu..."
     summary: "Clean separation between Term<T> / Grid<Cell> state, FairMutex snapshots, and winit/glutin rendering makes it straightforward to embed headless inside srx-pty."
     origin: dossier
-    origin_ref: design/alacritty/README.md#L89
+    origin_ref: design/alacritty/README.md#L119
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -37206,7 +37206,7 @@ items:
     title: Proves persistent external task graphs (Beads) paired with hook-driven session respawn ...
     summary: Proves persistent external task graphs (Beads) paired with hook-driven session respawn (GUPP) solve context-window amnesia cleanly.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L92
+    origin_ref: design/gas-town-beads/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -37226,7 +37226,7 @@ items:
     title: Establishes the Refinery sequential merge-queue pattern and dedicated Witness health wa...
     summary: Establishes the Refinery sequential merge-queue pattern and dedicated Witness health watchers as durable multi-agent factory primitives.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L93
+    origin_ref: design/gas-town-beads/README.md#L125
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -45626,7 +45626,7 @@ items:
     title: Proves plain-Markdown durable memory (MEMORY.md / USER.md) plus SQLite FTS5 session sea...
     summary: Proves plain-Markdown durable memory (MEMORY.md / USER.md) plus SQLite FTS5 session search delivers high utility without mandatory external vector DBs.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L91
+    origin_ref: design/hermes-agent/README.md#L122
     sharbh_owner: srx-oracle
     sharbh_spec: specs/agent.md
     status: approved
@@ -45646,7 +45646,7 @@ items:
     title: Automates procedural skill distillation (SKILL.md) cleanly under MIT.
     summary: Automates procedural skill distillation (SKILL.md) cleanly under MIT.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L92
+    origin_ref: design/hermes-agent/README.md#L123
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -48366,7 +48366,7 @@ items:
     title: Solves the exact VCS pain points of parallel AI agents
     summary: "stable ChangeId tracking across rewrites, first-class conflicts that never stall rebases, and universal op-log undo."
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L87
+    origin_ref: design/jujutsu/README.md#L117
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: deferred
@@ -48386,7 +48386,7 @@ items:
     title: Proven at Google scale (GA at JJ Con 2026) under permissive Apache-2.0 Rust (jj-lib).
     summary: Proven at Google scale (GA at JJ Con 2026) under permissive Apache-2.0 Rust (jj-lib).
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L88
+    origin_ref: design/jujutsu/README.md#L118
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: deferred
@@ -75226,7 +75226,7 @@ items:
     title: "Proves decoupled client-server multiplexing atop libghostty works cleanly across macOS,..."
     summary: "Proves decoupled client-server multiplexing atop libghostty works cleanly across macOS, mobile, SSH, and Tailscale with zero window-bound PTY loss."
     origin: dossier
-    origin_ref: design/rex/README.md#L86
+    origin_ref: design/rex/README.md#L114
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -75246,7 +75246,7 @@ items:
     title: "Popularizes clean OSC 7501 agent attention badges and ergonomic scriptable verbs (run, ..."
     summary: "Popularizes clean OSC 7501 agent attention badges and ergonomic scriptable verbs (run, wait, capture, JSON events)."
     origin: dossier
-    origin_ref: design/rex/README.md#L87
+    origin_ref: design/rex/README.md#L115
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -76606,7 +76606,7 @@ items:
     title: Records lower memory footprint and startup latency than VS Code on M1 Max hardware (med...
     summary: "Records lower memory footprint and startup latency than VS Code on M1 Max hardware (median 90 s footprint 234 MiB vs VS Code 741 MiB, startup ready 1.79 s vs 11.99 s)."
     origin: dossier
-    origin_ref: design/rscode/README.md#L110
+    origin_ref: design/rscode/README.md#L140
     sharbh_owner: srx-drive
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -76626,7 +76626,7 @@ items:
     title: Crate isolation
     summary: "9 of 11 crates enforce #![forbid(unsafe_code)], with unsafe OS glue tracked in a checked inventory (docs/memory-safety.md)."
     origin: dossier
-    origin_ref: design/rscode/README.md#L111
+    origin_ref: design/rscode/README.md#L141
     sharbh_owner: srx-ui
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -76646,7 +76646,7 @@ items:
     title: "Retained-mode PartView caching with render-count regression tests, ghostty_vt terminal ..."
     summary: "Retained-mode PartView caching with render-count regression tests, ghostty_vt terminal FlowControl (100 KB/5 KB + 2 ms parse slice + 4 MiB reply cap), and background WASM TokenS..."
     origin: dossier
-    origin_ref: design/rscode/README.md#L112
+    origin_ref: design/rscode/README.md#L142
     sharbh_owner: srx-kit
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -99626,7 +99626,7 @@ items:
     title: No multiplexer or crash persistence
     summary: Closing the OS window terminates every shell process running inside it.
     origin: dossier
-    origin_ref: design/alacritty/README.md#L77
+    origin_ref: design/alacritty/README.md#L107
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99646,7 +99646,7 @@ items:
     title: Missing graphics protocols
     summary: "alacritty_terminal omits native Kitty graphics and Sixel decoding, requiring host-side extensions for inline agent previews and screenshots."
     origin: dossier
-    origin_ref: design/alacritty/README.md#L78
+    origin_ref: design/alacritty/README.md#L108
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99666,7 +99666,7 @@ items:
     title: OpenGL legacy dependency
     summary: "Relies on OpenGL 3.3 / GLES 2.0 rather than native Metal, Vulkan, DX12, or WebGPU pipelines."
     origin: dossier
-    origin_ref: design/alacritty/README.md#L79
+    origin_ref: design/alacritty/README.md#L109
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99686,7 +99686,7 @@ items:
     title: No ligature shaping
     summary: Omits native font ligature shaping inside the cell renderer.
     origin: dossier
-    origin_ref: design/alacritty/README.md#L80
+    origin_ref: design/alacritty/README.md#L110
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99706,7 +99706,7 @@ items:
     title: Window-bound PTY lifetimes that kill active agent tasks on UI crash or update.
     summary: Window-bound PTY lifetimes that kill active agent tasks on UI crash or update.
     origin: dossier
-    origin_ref: design/alacritty/README.md#L99
+    origin_ref: design/alacritty/README.md#L129
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99726,7 +99726,7 @@ items:
     title: "Absence of Kitty/Sixel graphics, ligatures, tabs, splits, and session persistence."
     summary: "Absence of Kitty/Sixel graphics, ligatures, tabs, splits, and session persistence."
     origin: dossier
-    origin_ref: design/alacritty/README.md#L100
+    origin_ref: design/alacritty/README.md#L130
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99746,7 +99746,7 @@ items:
     title: OpenGL-only GPU coupling vulnerable to hybrid Linux driver quirks.
     summary: OpenGL-only GPU coupling vulnerable to hybrid Linux driver quirks.
     origin: dossier
-    origin_ref: design/alacritty/README.md#L101
+    origin_ref: design/alacritty/README.md#L131
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -99766,7 +99766,7 @@ items:
     title: Unconfined child shells running without Cedar policies or OS sandboxes.
     summary: Unconfined child shells running without Cedar policies or OS sandboxes.
     origin: dossier
-    origin_ref: design/alacritty/README.md#L102
+    origin_ref: design/alacritty/README.md#L132
     sharbh_owner: srx-pty
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -124846,7 +124846,7 @@ items:
     title: Heavy Dolt + Go + tmux runtime stack
     summary: "Adds Go binaries, external Dolt database state, and tmux coupling instead of one embedded pure-Rust kernel with SQLite WAL."
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L81
+    origin_ref: design/gas-town-beads/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -124866,7 +124866,7 @@ items:
     title: Cost explosion without budget circuit breakers
     summary: Running 20–30 parallel frontier CLIs lacks built-in hard dollar/token kill-switches and local small-model routing.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L82
+    origin_ref: design/gas-town-beads/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -124886,7 +124886,7 @@ items:
     title: "No unified IDE, diff reviewer, or blind oracle"
     summary: Delegates diff inspection and acceptance back to manual Git commands or external agent exits.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L83
+    origin_ref: design/gas-town-beads/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -124906,7 +124906,7 @@ items:
     title: High mental-model complexity
     summary: "Metaphor-heavy naming obscures standard engineering primitives (Run, Task, Lease, Watcher, MergeQueue)."
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L84
+    origin_ref: design/gas-town-beads/README.md#L116
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -124926,7 +124926,7 @@ items:
     title: tmux-dependent fleet coordination prone to orphaned daemon leaks.
     summary: tmux-dependent fleet coordination prone to orphaned daemon leaks.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L104
+    origin_ref: design/gas-town-beads/README.md#L136
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -124946,7 +124946,7 @@ items:
     title: Unbounded 20–30 agent token spend without hard budget circuit breakers.
     summary: Unbounded 20–30 agent token spend without hard budget circuit breakers.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L105
+    origin_ref: design/gas-town-beads/README.md#L137
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -124966,7 +124966,7 @@ items:
     title: Unsandboxed worker processes sharing host credentials and dotfiles.
     summary: Unsandboxed worker processes sharing host credentials and dotfiles.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L106
+    origin_ref: design/gas-town-beads/README.md#L138
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -124986,7 +124986,7 @@ items:
     title: Opaque metaphor-heavy terminology that hides simple DAG and lease invariants.
     summary: Opaque metaphor-heavy terminology that hides simple DAG and lease invariants.
     origin: dossier
-    origin_ref: design/gas-town-beads/README.md#L107
+    origin_ref: design/gas-town-beads/README.md#L139
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -132146,7 +132146,7 @@ items:
     title: Python runtime and transitive sprawl
     summary: Heavy interpreter startup and wide dependency surface conflict with a <50 MB static Rust daemon.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L80
+    origin_ref: design/hermes-agent/README.md#L111
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -132166,7 +132166,7 @@ items:
     title: Host-privilege default
     summary: Running locally without Docker/remote backends leaves host files and credentials exposed.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L81
+    origin_ref: design/hermes-agent/README.md#L112
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -132186,7 +132186,7 @@ items:
     title: No TrustRank taint boundary
     summary: Auto-written skills and memory lack cryptographically ranked provenance (UserGlobal vs. RepoUnverified vs. ToolOutput).
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L82
+    origin_ref: design/hermes-agent/README.md#L113
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -132206,7 +132206,7 @@ items:
     title: Six 2026 CVEs across gateways and dashboards
     summary: Shows the real danger of exposing unauthenticated local HTTP/WebSocket dashboards and shell=True chat slash commands.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L83
+    origin_ref: design/hermes-agent/README.md#L114
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -132226,7 +132226,7 @@ items:
     title: shell=True chat gateway slash commands and permissive localhost CORS token endpoints (C...
     summary: "shell=True chat gateway slash commands and permissive localhost CORS token endpoints (CVE-2026-144411, CVE-2026-140425)."
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L103
+    origin_ref: design/hermes-agent/README.md#L134
     sharbh_owner: srx-oracle
     sharbh_spec: specs/agent.md
     status: approved
@@ -132246,7 +132246,7 @@ items:
     title: Untrusted auto-written skill documents executing with ambient host privileges.
     summary: Untrusted auto-written skill documents executing with ambient host privileges.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L104
+    origin_ref: design/hermes-agent/README.md#L135
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -132266,7 +132266,7 @@ items:
     title: Python interpreter startup overhead and unmanaged transitive packages.
     summary: Python interpreter startup overhead and unmanaged transitive packages.
     origin: dossier
-    origin_ref: design/hermes-agent/README.md#L105
+    origin_ref: design/hermes-agent/README.md#L136
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -134266,7 +134266,7 @@ items:
     title: No built-in agent sandbox or policy gate
     summary: Manages version history only; cannot isolate shell execution or enforce Cedar rules.
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L76
+    origin_ref: design/jujutsu/README.md#L106
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -134286,7 +134286,7 @@ items:
     title: Pre-1.0 crate churn
     summary: "At v0.48.0, jj-lib public Rust APIs continue evolving between minor releases, requiring version pinning or clean trait isolation."
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L77
+    origin_ref: design/jujutsu/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -134306,7 +134306,7 @@ items:
     title: Auto-snapshot sensitivity
     summary: Needs explicit untracked-size limits and ignore guards on agent-generated build artifacts.
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L78
+    origin_ref: design/jujutsu/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -134326,7 +134326,7 @@ items:
     title: External PR stack tooling
     summary: Leaves sequential merge queues and forge PR creation to host orchestrators.
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L79
+    origin_ref: design/jujutsu/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -134346,7 +134346,7 @@ items:
     title: Unbounded working-copy auto-snapshotting of huge untracked build artifacts.
     summary: Unbounded working-copy auto-snapshotting of huge untracked build artifacts.
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L98
+    origin_ref: design/jujutsu/README.md#L128
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -134366,7 +134366,7 @@ items:
     title: Coupling core ADE stability directly to pre-1.0 jj-lib internal structs without a trait...
     summary: Coupling core ADE stability directly to pre-1.0 jj-lib internal structs without a trait wall.
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L99
+    origin_ref: design/jujutsu/README.md#L129
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -134386,7 +134386,7 @@ items:
     title: "Missing agent lease claiming, OS sandboxing, and blind holdout verification."
     summary: "Missing agent lease claiming, OS sandboxing, and blind holdout verification."
     origin: dossier
-    origin_ref: design/jujutsu/README.md#L100
+    origin_ref: design/jujutsu/README.md#L130
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -158146,7 +158146,7 @@ items:
     title: Closed source and unknown long-term licensing
     summary: "Proprietary binaries and an undisclosed wire protocol prevent forks, security audits, or open-ecosystem interoperability."
     origin: dossier
-    origin_ref: design/rex/README.md#L75
+    origin_ref: design/rex/README.md#L103
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -158166,7 +158166,7 @@ items:
     title: Apple-only client apps
     summary: Excludes Linux and Windows desktop developers as well as Android mobile/tablet users.
     origin: dossier
-    origin_ref: design/rex/README.md#L76
+    origin_ref: design/rex/README.md#L104
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -158186,7 +158186,7 @@ items:
     title: Terminal-only ADE scope
     summary: "Omits an integrated ropey editor, stacked ChangeId diffs, CoW worktrees, blind srx-oracle verification, and fail-closed Cedar policy gating."
     origin: dossier
-    origin_ref: design/rex/README.md#L77
+    origin_ref: design/rex/README.md#L105
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -158206,7 +158206,7 @@ items:
     title: Unverified commercial sustainability
     summary: Free binary with no published enterprise terms creates future pricing and license uncertainty.
     origin: dossier
-    origin_ref: design/rex/README.md#L78
+    origin_ref: design/rex/README.md#L106
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -158226,7 +158226,7 @@ items:
     title: Closed-source server daemon and undisclosed wire protocol preventing independent securi...
     summary: Closed-source server daemon and undisclosed wire protocol preventing independent security audits.
     origin: dossier
-    origin_ref: design/rex/README.md#L97
+    origin_ref: design/rex/README.md#L125
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -158246,7 +158246,7 @@ items:
     title: "Apple-only native client coverage excluding Linux, Windows, Android, and Web."
     summary: "Apple-only native client coverage excluding Linux, Windows, Android, and Web."
     origin: dossier
-    origin_ref: design/rex/README.md#L98
+    origin_ref: design/rex/README.md#L126
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -158266,7 +158266,7 @@ items:
     title: "Terminal-only workflows without sandboxing, worktree isolation, or policy-gated agent e..."
     summary: "Terminal-only workflows without sandboxing, worktree isolation, or policy-gated agent execution."
     origin: dossier
-    origin_ref: design/rex/README.md#L99
+    origin_ref: design/rex/README.md#L127
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -159006,7 +159006,7 @@ items:
     title: Hard coupling to upstream VS Code & Bun
     summary: "Building requires cloning/compiling microsoft/vscode 1.151.0 with pnpm, plus Bun 1.4.5, Node.js 24, and Zig 0.17. Unpackaged binaries read upstream/ at runtime for product.json,..."
     origin: dossier
-    origin_ref: design/rscode/README.md#L97
+    origin_ref: design/rscode/README.md#L127
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159026,7 +159026,7 @@ items:
     title: Zero native Git or LSP in Rust
     summary: native/crates/*/Cargo.toml contains no gix/git2 or LSP client. SCM and language intelligence fail completely unless the Bun extension host starts.
     origin: dossier
-    origin_ref: design/rscode/README.md#L98
+    origin_ref: design/rscode/README.md#L128
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159046,7 +159046,7 @@ items:
     title: Unsandboxed Bun extension host & runtime quirks
     summary: "Extensions run with full OS user permissions (~81 MiB baseline footprint). Bun lacks @vscode/native-watchdog (stuck hosts can outlive the app on macOS), ignores Error.prepareSta..."
     origin: dossier
-    origin_ref: design/rscode/README.md#L99
+    origin_ref: design/rscode/README.md#L129
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159066,7 +159066,7 @@ items:
     title: Security hardening gaps
     summary: exthost/src/sign.rs relies on TLS to the store without a pinned root key/cert chain; exthost/src/zip.rs does not cap total uncompressed bytes against zip bombs; docs/memory-safe...
     origin: dossier
-    origin_ref: design/rscode/README.md#L100
+    origin_ref: design/rscode/README.md#L130
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159086,7 +159086,7 @@ items:
     title: Vec<String> buffer & terminal lifetime
     summary: Vec<String> avoids a rope dependency but contributes to the 20 MB / 300k-line syntax cutoff. Terminals spawn inside the app process and do not survive window close/reload (histo...
     origin: dossier
-    origin_ref: design/rscode/README.md#L101
+    origin_ref: design/rscode/README.md#L131
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159106,7 +159106,7 @@ items:
     title: Removed AI/remote capabilities
     summary: "By explicit product decision, RSCode deletes AI chat, agents, MCP, Copilot, language models, and remote/SSH/WSL — the opposite of Sharbh's core ADE scope."
     origin: dossier
-    origin_ref: design/rscode/README.md#L102
+    origin_ref: design/rscode/README.md#L132
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159126,7 +159126,7 @@ items:
     title: Vendored forks & platform gaps
     summary: "Maintains patched copies of gpui-fast (5 crates), libghostty-rs, onig, and notify. Uncomposited native webviews require manual covered hiding beneath GPUI overlays. Windows CI i..."
     origin: dossier
-    origin_ref: design/rscode/README.md#L103
+    origin_ref: design/rscode/README.md#L133
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159146,7 +159146,7 @@ items:
     title: "Zero AI, agent, MCP, or remote/SSH capabilities."
     summary: "Zero AI, agent, MCP, or remote/SSH capabilities."
     origin: dossier
-    origin_ref: design/rscode/README.md#L122
+    origin_ref: design/rscode/README.md#L152
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159166,7 +159166,7 @@ items:
     title: Build/runtime coupling to an external compiled microsoft/vscode checkout (VSCODE_SRC) a...
     summary: Build/runtime coupling to an external compiled microsoft/vscode checkout (VSCODE_SRC) and permanent 442-unit upstream uplift debt.
     origin: dossier
-    origin_ref: design/rscode/README.md#L123
+    origin_ref: design/rscode/README.md#L153
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159186,7 +159186,7 @@ items:
     title: "Unsandboxed Bun 1.4.5 extension host (~81 MiB, no macOS watchdog, Error.prepareStackTra..."
     summary: "Unsandboxed Bun 1.4.5 extension host (~81 MiB, no macOS watchdog, Error.prepareStackTrace bug) and zero native Git/LSP in Rust."
     origin: dossier
-    origin_ref: design/rscode/README.md#L124
+    origin_ref: design/rscode/README.md#L154
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -159206,7 +159206,7 @@ items:
     title: "Vec<String> editor storage, single-struct monolithic Workbench, four vendored forks, an..."
     summary: "Vec<String> editor storage, single-struct monolithic Workbench, four vendored forks, and OS-view webviews requiring manual covered hiding."
     origin: dossier
-    origin_ref: design/rscode/README.md#L125
+    origin_ref: design/rscode/README.md#L155
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved

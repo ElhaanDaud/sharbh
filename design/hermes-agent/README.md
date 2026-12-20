@@ -53,6 +53,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.16.0`–`v0.22.6` security fixes:** Hardened CORS and WebSocket origin checks (`CVE-2026-140425`), messaging gateway admin gating (`CVE-2026-144411`), skill-view path traversal (`CVE-2026-14783`), and session/MCP bugs (`CVE-2026-11461`, `CVE-2026-82021`, `CVE-2026-130164`).
+* **`v1.0.8` (`pushed 2026-12-20`, `274,676` stars):** Unifies `40+` built-in tools, the `SKILL.md` Curator, SQLite `FTS5` session search, and six terminal execution backends (`Local`, `Docker`, `SSH`, `Modal`, `Daytona`, `Vercel`) under `MIT`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / File / Command | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Config file** | `~/.hermes/config.yaml`, `hermes config [show\|edit\|get\|set\|unset\|path]` | `config set` re-serializes YAML and strips user comments | Comment-preserving TOML `ConfigLayer` |
+| **Global CLI flags** | `-z/--oneshot`, `-m/--model`, `--provider`, `-p/--profile`, `-t/--toolsets`, `-r/--resume`, `-c/--continue`, `-w/--worktree` | Single-shot piping, profile isolation, and worktree mode | `srx` subcommands + CoW worktrees |
+| **Safety & UI flags** | `--yolo`, `--tui`/`--cli`, `--ignore-rules`, `--safe-mode`, `--checkpoints` | Disables rules/customizations or enables file rollback | Fail-closed `Cedar` + `srx doctor` |
+| **Chat flags** | `-q/--query`, `--image`, `-Q/--quiet`, `--max-turns` | Headless query, image input, quiet stdout, turn cap | `srx run --quiet --max-turns` |
+| **Slash commands** | `/model`, `/compress`, `/new`, `/title`, `/resume`, `/retry`, `/rollback` | Switches providers, shrinks context, or rolls back checkpoints | `srx-ui` / `srx-tui` slash palette |
+| **Frozen memory** | `~/.hermes/memories/MEMORY.md` (`~2,200` chars), `USER.md` (`1,375` chars) | Frozen at session start for prompt-cache stability + SQLite `FTS5` | `TrustRank`-tagged `srx-dream` memory |
+| **Gateway guard** | `allow_admin_from` | Restricts privileged chat gateway slash commands | Signed `srx-relay` + `Cedar` rules |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Profile and backend launch:** Developer starts `hermes -p <name> -w` (or selects Docker/SSH backend) and uses `--safe-mode` when isolating broken customizations.
+2. **Frozen memory and recall:** At startup, `MEMORY.md` and `USER.md` freeze into the prompt prefix while SQLite `FTS5` fetches snippets from older threads.
+3. **In-session steering:** Developer invokes `/model` to swap configured providers, `/compress` to trim token bloat, or `/rollback` after enabling `--checkpoints`.
+4. **Skill distillation:** After complex tool runs, the Curator sub-agent writes reusable procedures into `SKILL.md` files for later sessions.
+5. **Headless and gateway automation:** Scheduled Crons or `-z/--oneshot` scripts run unattended; Telegram, Discord, or Slack messages steer runs under `allow_admin_from`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption scale:** `274,676` GitHub stars (`NousResearch/hermes-agent`, `v1.0.8`, pushed `2026-12-20`) — one of the highest-starred open-source agent harnesses.

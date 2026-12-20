@@ -54,6 +54,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.13+` TOML shift:** Replaced legacy YAML configuration with validated `alacritty.toml` and added `alacritty migrate`.
+* **`v0.16.0` (Oct 2025):** Added Vi motions (`*`, `#`, `{`, `}`), `Y` yank-to-EOL action, `alacritty msg get-config`, and `/etc/alacritty/alacritty.toml` system fallback.
+* **`v0.17.0` (Apr 2026, `pushed 2026-12-10`, `66,541` stars):** Added TOML 1.1 syntax support, `WheelUp`/`WheelDown` mouse bindings, automatic X11 IME disable in Vi mode, `ParagraphUp` off-by-one fix, `get-config` binding output fix, and GPU robustness recovery.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Config files** | `alacritty.toml`, `/etc/alacritty/alacritty.toml` | Live hot-reload; TOML 1.1 syntax (`v0.17+`) | Typed TOML `ConfigLayer` |
+| **IPC & CLI overrides** | `alacritty msg get-config`, `config --reset`, `-e`, `--working-directory`, `--config-file`, `-o key=val` | Live per-window updates over `ALACRITTY_SOCKET` or named pipe | `srx config inspect` / `reload` |
+| **Environment vars** | `ALACRITTY_SOCKET`, `ALACRITTY_WINDOW_ID`, `ALACRITTY_LOG`, `LIBGL_ALWAYS_SOFTWARE` | Tracing, IPC routing, and software GL fallback | `srx-ui` backend override + tracing |
+| **Vi mode bindings** | `[keyboard].bindings` (`mode = "Vi\|~Search"`) | `Ctrl+Shift+Space` toggles Vi mode; `h/j/k/l`, `*`, `#`, `{`, `}`, `Y` | Native scrollback Vi mode in `srx-ui` |
+| **Mouse bindings** | `[mouse].bindings` (`WheelUp`, `WheelDown`) | Explicit wheel event actions (`v0.17+`) | `srx-ui` declarative input table |
+| **X11 IME guard** | Vi mode runtime behavior (`v0.17+`) | Disables IME automatically in Vi mode on X11 | IME-safe leader handling in `srx-ui` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Minimalist TOML setup:** Developer configures fonts, colors, and bindings in `alacritty.toml` (falling back to `/etc/alacritty/alacritty.toml`) and converts old configs with `alacritty migrate`.
+2. **High-throughput log monitoring:** OpenGL/GLES instanced shaders and damage tracking render heavy build logs with low CPU load.
+3. **Keyboard scrollback navigation:** Developer presses `Ctrl+Shift+Space` to enter Vi mode, jumps paragraphs with `{`/`}`, searches words with `*`/`#`, and yanks lines with `Y` while X11 IME stays disabled.
+4. **External multiplexer pairing:** Developer runs `alacritty msg get-config` for debugging, applies live `-o` overrides, and pairs Alacritty with `tmux`, `zellij`, or `srx-pty` for persistent sessions.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Throughput reputation:** Widely used as the baseline pure-Rust GPU terminal in `vttest` and large-`cat` throughput comparisons because OpenGL instancing keeps frame times low under sustained multi-MB/s logs.
