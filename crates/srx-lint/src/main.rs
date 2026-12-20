@@ -4,7 +4,7 @@
 //! CLI binary for `srx-lint` (ASD-STE100 Issue 9 prose linter).
 
 use srx_lint::{
-    DefaultSteLinter, DictSourceOrigin, ExternalDictPolicy, SteGlossary, SteLinter,
+    DefaultSteLinter, DictSourceOrigin, ExternalDictPolicy, LintSeverity, SteGlossary, SteLinter,
     parse_glossary_toml,
 };
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ fn main() -> ExitCode {
         println!();
         println!("USAGE:");
         println!(
-            "  srx-lint [--json] [--glossary <path>] [--asd-dict-path <path>] [--asd-dict-sha256 <hex>] <file>..."
+            "  srx-lint [--json] [--errors-only] [--glossary <path>] [--asd-dict-path <path>] [--asd-dict-sha256 <hex>] <file>..."
         );
         println!("  srx-lint --help");
         println!("  srx-lint --version");
@@ -28,6 +28,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let json = args.iter().any(|a| a == "--json");
+    let errors_only = args.iter().any(|a| a == "--errors-only");
     let glossary_path = parse_flag(&args, "--glossary").map(PathBuf::from);
     let dict_path = parse_flag(&args, "--asd-dict-path").map(PathBuf::from);
     let expected_sha256 = match parse_flag(&args, "--asd-dict-sha256") {
@@ -88,6 +89,10 @@ fn main() -> ExitCode {
         }
     }
 
+    if errors_only {
+        all_diags.retain(|d| d.severity == LintSeverity::Error);
+    }
+
     if json {
         match serde_json::to_string_pretty(&all_diags) {
             Ok(s) => println!("{s}"),
@@ -129,7 +134,7 @@ fn collect_positional_files(args: &[String]) -> Vec<String> {
     while i < args.len() {
         match args[i].as_str() {
             "--glossary" | "--asd-dict-path" | "--asd-dict-sha256" => i += 2,
-            "--json" => i += 1,
+            "--json" | "--errors-only" => i += 1,
             other => {
                 out.push(other.to_owned());
                 i += 1;

@@ -146,3 +146,22 @@ fn oversize_external_dictionary_rejected() -> Result<(), Box<dyn std::error::Err
     assert!(matches!(res, Err(LintError::UntrustedDictPath(_))));
     Ok(())
 }
+
+#[test]
+fn markdown_link_targets_are_masked_and_preserve_byte_offsets()
+-> Result<(), Box<dyn std::error::Error>> {
+    let linter = DefaultSteLinter::default();
+    let line = "See [guide](../docs/using-stuff.md#section) and utilize the daemon.";
+    let diags = linter.lint_document(
+        "doc.md",
+        line,
+        &SteGlossary::default(),
+        &ExternalDictPolicy::default(),
+    )?;
+    assert_eq!(diags.len(), 1, "unexpected diagnostics: {diags:?}");
+    let d = &diags[0];
+    assert_eq!(d.rule_id, "STE-002");
+    assert_eq!(d.excerpt, "utilize");
+    assert_eq!(&line[d.start.0 as usize..d.end.0 as usize], "utilize");
+    Ok(())
+}

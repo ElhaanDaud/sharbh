@@ -335,7 +335,7 @@ impl HarperBackend for BuiltInSteBackend {
                 continue;
             }
             if !in_fence && !trimmed.starts_with('#') && !trimmed.starts_with('|') {
-                let masked = mask_inline_code(line);
+                let masked = mask_markdown_syntax(line);
                 check_line_words(
                     rel_path,
                     line,
@@ -390,6 +390,35 @@ impl<B: HarperBackend> SteLinter for DefaultSteLinter<B> {
         validate_external_dict(ext_dict)?;
         self.backend.check_prose(rel_path, content, glossary)
     }
+}
+
+fn mask_markdown_syntax(line: &str) -> String {
+    let code_masked = mask_inline_code(line);
+    let mut bytes = code_masked.into_bytes();
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b']' && bytes[i + 1] == b'(' {
+            let mut j = i + 2;
+            let mut depth = 1usize;
+            while j < bytes.len() && depth > 0 {
+                if bytes[j] == b'(' {
+                    depth += 1;
+                } else if bytes[j] == b')' {
+                    depth -= 1;
+                }
+                j += 1;
+            }
+            if depth == 0 {
+                for b in &mut bytes[i + 1..j] {
+                    *b = b' ';
+                }
+                i = j;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 fn mask_inline_code(line: &str) -> String {
