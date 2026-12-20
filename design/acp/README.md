@@ -52,6 +52,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`schema-v1.39.0` (`pushed 2026-12-16`, `4,912` stars, `Apache-2.0`):** Co-developed by Zed Industries and JetBrains, maintaining versioned JSON Schema contracts that generate Rust, TypeScript, and Python SDKs.
+* **`ACP v2` preview shifts:** Removes the legacy Session Modes API in favor of typed **Session Config Options**, trims legacy `v1` client filesystem and terminal delegation surfaces, and formalizes background tasks, subagents, session close cleanup, and deterministic replay/retry rules.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | RPC / Field / Adapter | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Wire transport** | JSON-RPC 2.0 over `stdio`, sockets, WebSocket bridge | Primary IDE-to-agent boundary | Optional BYO escape hatch only |
+| **Lifecycle RPCs** | `initialize`, `session/new`, `session/prompt`, `session/cancel` | Adds `v2` session close and deterministic replay | Wrapped inside `srx-agent` adapter |
+| **Config selectors** | `ACP v2` Session Config Options | Replaces `v1` mode enums with typed model, effort, and mode fields | Mapped to `srx-ui` model/mode bar |
+| **Official adapters** | `@agentclientprotocol/claude-agent-acp`, `gemini-cli`, `opencode acp`, `agy acp` | Bridges external CLIs into ACP hosts | Isolated behind `ByoProxyInjected` |
+| **Permission & sandbox** | Host permission prompt + OS sandbox | ACP provides wire contract only; host enforces confinement | `srx-sandbox` + `AgentPolicyGate` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Adapter launch and handshake:** ADE host spawns an external ACP binary inside `srx-sandbox` over `stdio` and runs `initialize`.
+2. **Dynamic option discovery:** Host reads `ACP v2` Session Config Options to populate model, reasoning effort, and execution mode selectors uniformly across vendors.
+3. **Turn streaming and gating:** Host sends `session/prompt`, renders streaming tool updates, and pauses sensitive calls at its own permission prompt (`Cedar`).
+4. **Subagents, cancel, and cleanup:** Agent spawns background subagents under `v2` rules, stops immediately on `session/cancel`, and terminates cleanly on session close so zero orphan processes remain.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and schema velocity:** `4,912` GitHub stars (`agentclientprotocol/agent-client-protocol`, `schema-v1.39.0`, pushed `2026-12-16`).

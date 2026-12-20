@@ -52,6 +52,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.13.2` / `v1.14.1+` jailer fix:** Patched `CVE-2026-1386` (Medium) blocking symlink overwrites inside pre-created jailer directories.
+* **`v1.14.4` / `v1.15.1+` `virtio-pci` fix:** Patched `CVE-2026-5747` (High OOB write discovered with Anthropic security research); default MMIO transport stayed unaffected.
+* **`v1.19.0` (`pushed 2026-12-18`, `38,623` stars, `Apache-2.0`):** Preserves the `<125 ms` cold-boot target and `<5 MiB` VMM RSS overhead on Linux `/dev/kvm` hosts.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / API / Wrapper | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **VMM binary flags** | `firecracker --api-sock`, `--seccomp-level`, `--config-file` | Strict thread-specific `seccomp-bpf` allowlist | Invoked out-of-process by `srx-sandbox` |
+| **Jailer wrapper** | `jailer` (`chroot`, namespaces, UID/GID drop, `cgroups`) | Isolates VMM process before boot | Private root dir, non-root owner |
+| **REST UDS endpoints** | vCPU/RAM, block drives, `tap`/`vsock`, `InstanceStart`, pause, snapshot | Binds strictly to local Unix domain socket | `Tier1MicroVm` supervisor protocol |
+| **Device surface** | 5 default `virtio-mmio` devices (`net`, `block`, `vsock`, `balloon`, `rng`) | Opt-in `virtio-pci` increases attack surface | Defaults to `virtio-mmio` only |
+| **Host prerequisite** | Linux `/dev/kvm`, version floor `>= 1.15.1` (`1.19.0+`) | Unavailable natively on macOS/Windows | Falls back to `Tier2OsSandbox` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Jailer setup:** Supervisor creates a private non-writable directory, launches `jailer` with dropped UID/GID, namespaces, and `cgroups`, and opens the local UDS REST socket.
+2. **MicroVM configuration:** Supervisor attaches minimal kernel, rootfs block drive, and `virtio-vsock` device using default MMIO transport rather than `virtio-pci`.
+3. **Fast boot or snapshot clone:** Supervisor sends `InstanceStart` (booting in `<125 ms`) or restores a saved memory/device snapshot for sub-second worker clones.
+4. **Proxied agent execution and teardown:** Untrusted guest requests cross `virtio-vsock` into the host `Cedar` egress proxy (zero bearer tokens inside the guest), then the microVM terminates cleanly.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Cold boot time:** Meets its `<125 ms` design target from `InstanceStart` API call to guest `/sbin/init` (frequently `<50 ms` on tuned hosts).

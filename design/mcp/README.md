@@ -54,6 +54,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`2025-03-26` / `2025-06-18` / `2025-11-25` transport shift:** Replaced dual-endpoint HTTP+SSE with single-endpoint **Streamable HTTP** and bound remote auth to OAuth 2.1 (`RFC 8707` Resource Indicators, `RFC 9728` Protected Resource Metadata).
+* **`2026-07-28` stateless revision (`pushed 2026-12-19`, `9,972` stars):** Removed protocol-level sessions and initialization handshakes so every request carries protocol version and capability metadata; added mandatory `server/discover` and **Multi Round-Trip Requests (MRTR)**, moved Tasks to official extensions, and expanded `MCP Apps`.
+* **2026 reference SDK security fixes:** Addressed OAuth issuer leakage (`CVE-2026-115563` in `ClientCredentialsOAuthProvider` / `PrivateKeyJWTOAuthProvider`) and PowerShell `authorization_endpoint` command injection (`CVE-2026-119025`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Method / Field / Transport | Default / Contract | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Transports** | `stdio` subprocess, Streamable HTTP | Single HTTP endpoint streams JSON-RPC 2.0 responses | `srx-mcp` dual-mode client |
+| **Discovery & RPCs** | `server/discover`, `tools/list`, `tools/call`, `resources/read`, `prompts/get` | Stateless per-request JSON-RPC 2.0 (`2026-07-28`) | Lazy schema index in `srx-mcp` |
+| **MRTR & elicitation** | Multi Round-Trip Requests, elicitation callbacks | Pauses mid-call for structured user input or approval | `srx-ui` / `srx-tui` approval card |
+| **OAuth 2.1 fields** | `resource` (`RFC 8707`), Protected Resource Metadata (`RFC 9728`), `issuer` | Cryptographically binds bearer tokens to one MCP server | Host proxy strips & injects tokens |
+| **Interactive UI** | `MCP Apps`, `tui_fallback` | Structured UI view with plain text CLI/TUI fallback | `srx-ui` panel + `Ratatui` view |
+| **Context budget** | Host tool cap (`~40` active tools) | Prevents eager JSON Schema prompt inflation | Lazy lookup keeping Zone 0 `<1,000` tok |
+| **Untrusted output tag** | `TrustRank::ToolOutput` | Treats tool descriptions and payloads as untrusted text | `Cedar` taint rule in `srx-policy` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Server registration and discovery:** Host registers a local `stdio` binary inside `srx-sandbox` or a remote Streamable HTTP endpoint, calls `server/discover`, and indexes `tools/list` schemas lazily.
+2. **OAuth 2.1 token binding:** Before remote calls, client validates the explicit `issuer` metadata (`RFC 9728`) and sends the target `resource` parameter (`RFC 8707`) without passing URLs through a shell.
+3. **Policy-gated invocation:** Model calls `tools/call` or `resources/read`; host checks `Cedar` permissions and handles MRTR or elicitation prompts interactively when inputs are missing.
+4. **Tainted response rendering:** Host marks returned content as `TrustRank::ToolOutput` and renders `MCP Apps` inside Desktop panes or `tui_fallback` text inside SSH terminals.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption scale:** `9,972` GitHub stars on the core spec repo (`modelcontextprotocol/modelcontextprotocol`, `2026-07-28`, pushed `2026-12-19`); adopted across virtually every major 2026 coding agent and IDE.

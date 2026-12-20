@@ -6266,7 +6266,7 @@ items:
     title: Industry-standard Apache-2.0 protocol jointly backed by Zed and JetBrains that lets dev...
     summary: Industry-standard Apache-2.0 protocol jointly backed by Zed and JetBrains that lets developers keep existing BYO subscriptions inside third-party ADEs.
     origin: dossier
-    origin_ref: design/acp/README.md#L85
+    origin_ref: design/acp/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -6286,7 +6286,7 @@ items:
     title: "ACP v2 preview adds subagents, background jobs, replay rules, and cleaner security boun..."
     summary: "ACP v2 preview adds subagents, background jobs, replay rules, and cleaner security boundaries via Session Config Options."
     origin: dossier
-    origin_ref: design/acp/README.md#L86
+    origin_ref: design/acp/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -18846,7 +18846,7 @@ items:
     title: "forbid-overrides-permit, fail-closed defaults, typed schemas, and formal Lean/SMT verif..."
     summary: "forbid-overrides-permit, fail-closed defaults, typed schemas, and formal Lean/SMT verification fit safety-critical agent tool gating better than Turing-complete scripting rules."
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L91
+    origin_ref: design/cedar-policy/README.md#L120
     sharbh_owner: srxd
     sharbh_spec: specs/agent.md
     status: approved
@@ -18866,7 +18866,7 @@ items:
     title: Pure-Rust Apache-2.0 crate runs in-process with zero GC or sidecar overhead.
     summary: Pure-Rust Apache-2.0 crate runs in-process with zero GC or sidecar overhead.
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L92
+    origin_ref: design/cedar-policy/README.md#L121
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -35906,7 +35906,7 @@ items:
     title: Sub-125 ms boot and <5 MiB VMM RSS overhead set the benchmark for disposable multi-tena...
     summary: Sub-125 ms boot and <5 MiB VMM RSS overhead set the benchmark for disposable multi-tenant compute isolation.
     origin: dossier
-    origin_ref: design/firecracker/README.md#L89
+    origin_ref: design/firecracker/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -35926,7 +35926,7 @@ items:
     title: Minimalist Rust VMM + jailer + seccomp-bpf provides the strongest practical open-source...
     summary: Minimalist Rust VMM + jailer + seccomp-bpf provides the strongest practical open-source Linux microVM boundary.
     origin: dossier
-    origin_ref: design/firecracker/README.md#L90
+    origin_ref: design/firecracker/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -46626,7 +46626,7 @@ items:
     title: Eliminates centralized account servers and fragile port forwarding via Ed25519 NodeId d...
     summary: "Eliminates centralized account servers and fragile port forwarding via Ed25519 NodeId dialing, Magic Socket UDP hole punching, and noq QUIC Multipath."
     origin: dossier
-    origin_ref: design/iroh/README.md#L86
+    origin_ref: design/iroh/README.md#L115
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -46646,7 +46646,7 @@ items:
     title: "v1.7.0 delivers post-quantum key exchange by default, ESP32-class lean binaries, and We..."
     summary: "v1.7.0 delivers post-quantum key exchange by default, ESP32-class lean binaries, and WebSocket-over-TLS corporate firewall traversal."
     origin: dossier
-    origin_ref: design/iroh/README.md#L87
+    origin_ref: design/iroh/README.md#L116
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -56106,7 +56106,7 @@ items:
     title: "Universal open standard connecting editors and agents to external tools, databases, bro..."
     summary: "Universal open standard connecting editors and agents to external tools, databases, browsers, and issue trackers without vendor-specific plugin silos."
     origin: dossier
-    origin_ref: design/mcp/README.md#L88
+    origin_ref: design/mcp/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -56126,7 +56126,7 @@ items:
     title: "2026-07-28 stateless revision, Streamable HTTP, and RFC 8707/9728 OAuth bindings elimin..."
     summary: "2026-07-28 stateless revision, Streamable HTTP, and RFC 8707/9728 OAuth bindings eliminate stateful SSE fragility and confused-deputy token replay."
     origin: dossier
-    origin_ref: design/mcp/README.md#L89
+    origin_ref: design/mcp/README.md#L120
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -96466,7 +96466,7 @@ items:
     title: Protocol without enforcement
     summary: Cannot replace Landlock/Seatbelt/microVM sandboxing or Cedar policy authorization.
     origin: dossier
-    origin_ref: design/acp/README.md#L74
+    origin_ref: design/acp/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -96486,7 +96486,7 @@ items:
     title: Lowest-common-denominator capabilities
     summary: "Native agent loops expose richer state (KV-cache markers, hash-anchored edits, blind oracle envelopes) than generic ACP messages capture."
     origin: dossier
-    origin_ref: design/acp/README.md#L75
+    origin_ref: design/acp/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -96506,7 +96506,7 @@ items:
     title: Subprocess lifecycle management
     summary: "Hosts must handle orphan cleanup, stdout corruption from noisy child logs, and protocol skew across third-party adapters."
     origin: dossier
-    origin_ref: design/acp/README.md#L76
+    origin_ref: design/acp/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -96526,7 +96526,7 @@ items:
     title: Preview status of ACP v2
     summary: Schema fields in v2 preview continue evolving ahead of final freeze.
     origin: dossier
-    origin_ref: design/acp/README.md#L77
+    origin_ref: design/acp/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -96546,7 +96546,7 @@ items:
     title: Treating external ACP adapters as trusted host processes without OS sandboxing.
     summary: Treating external ACP adapters as trusted host processes without OS sandboxing.
     origin: dossier
-    origin_ref: design/acp/README.md#L96
+    origin_ref: design/acp/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -96566,7 +96566,7 @@ items:
     title: Relying on JSON-RPC stdio as the high-frequency internal daemon-to-UI bus.
     summary: Relying on JSON-RPC stdio as the high-frequency internal daemon-to-UI bus.
     origin: dossier
-    origin_ref: design/acp/README.md#L97
+    origin_ref: design/acp/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -96586,7 +96586,7 @@ items:
     title: "Mandatory Node/TS adapter shims on Sharbh's default pure-Rust execution path."
     summary: "Mandatory Node/TS adapter shims on Sharbh's default pure-Rust execution path."
     origin: dossier
-    origin_ref: design/acp/README.md#L98
+    origin_ref: design/acp/README.md#L126
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -108086,7 +108086,7 @@ items:
     title: Policy-only scope
     summary: "Evaluates authorization decisions only; cannot enforce OS isolation, file descriptors, or egress TLS inspection by itself."
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L80
+    origin_ref: design/cedar-policy/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108106,7 +108106,7 @@ items:
     title: Static schema maintenance
     summary: Strongly typed schemas require explicit versioned updates whenever new ADE tool actions or attributes land.
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L81
+    origin_ref: design/cedar-policy/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108126,7 +108126,7 @@ items:
     title: FFI serialization hazards
     summary: Non-Rust wrappers show how raw JSON key confusion (entity / extn) can bypass type guarantees if callers skip typed Rust builders (CVE-2026-55772).
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L82
+    origin_ref: design/cedar-policy/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108146,7 +108146,7 @@ items:
     title: External solver dependency for proofs
     summary: "Static invariant proofs require an external SMT solver (Z3 or cvc5 via Interop) at policy-authoring/doctor time, not on the hot runtime path."
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L83
+    origin_ref: design/cedar-policy/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108166,7 +108166,7 @@ items:
     title: Building policy expressions by concatenating unescaped user strings (toCedarExpr() anti...
     summary: Building policy expressions by concatenating unescaped user strings (toCedarExpr() antipattern).
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L102
+    origin_ref: design/cedar-policy/README.md#L131
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108186,7 +108186,7 @@ items:
     title: Passing untrusted JSON maps directly across FFI with reserved entity / extn keys.
     summary: Passing untrusted JSON maps directly across FFI with reserved entity / extn keys.
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L103
+    origin_ref: design/cedar-policy/README.md#L132
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108206,7 +108206,7 @@ items:
     title: Running policy checks without backing OS isolation (srx-sandbox).
     summary: Running policy checks without backing OS isolation (srx-sandbox).
     origin: dossier
-    origin_ref: design/cedar-policy/README.md#L104
+    origin_ref: design/cedar-policy/README.md#L133
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123766,7 +123766,7 @@ items:
     title: Strict Linux /dev/kvm dependency
     summary: Leaves macOS and Windows desktop hosts needing separate platform backends (Apple Virtualization / WHP / Tier2OsSandbox).
     origin: dossier
-    origin_ref: design/firecracker/README.md#L78
+    origin_ref: design/firecracker/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123786,7 +123786,7 @@ items:
     title: Opt-in virtio-pci risk lesson
     summary: Expanding device surface beyond minimal MMIO increases attack surface (CVE-2026-5747).
     origin: dossier
-    origin_ref: design/firecracker/README.md#L79
+    origin_ref: design/firecracker/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123806,7 +123806,7 @@ items:
     title: Guest rootfs operations overhead
     summary: "Managing kernels, initramfs, tap networking, and overlay block devices adds operational complexity for solo developers."
     origin: dossier
-    origin_ref: design/firecracker/README.md#L80
+    origin_ref: design/firecracker/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123826,7 +123826,7 @@ items:
     title: No policy engine
     summary: Enforces *isolation* only — requires an external policy layer (Cedar) and egress proxy to govern *what* code/network calls an agent may perform.
     origin: dossier
-    origin_ref: design/firecracker/README.md#L81
+    origin_ref: design/firecracker/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123846,7 +123846,7 @@ items:
     title: Linking heavy VMM code into the core <50 MB srxd daemon.
     summary: Linking heavy VMM code into the core <50 MB srxd daemon.
     origin: dossier
-    origin_ref: design/firecracker/README.md#L100
+    origin_ref: design/firecracker/README.md#L129
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123866,7 +123866,7 @@ items:
     title: Enabling opt-in virtio-pci unnecessarily when MMIO satisfies vsock/block/net needs.
     summary: Enabling opt-in virtio-pci unnecessarily when MMIO satisfies vsock/block/net needs.
     origin: dossier
-    origin_ref: design/firecracker/README.md#L101
+    origin_ref: design/firecracker/README.md#L130
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -123886,7 +123886,7 @@ items:
     title: Running unpatched jailer directories writable by untrusted local users (CVE-2026-1386).
     summary: Running unpatched jailer directories writable by untrusted local users (CVE-2026-1386).
     origin: dossier
-    origin_ref: design/firecracker/README.md#L102
+    origin_ref: design/firecracker/README.md#L131
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -132946,7 +132946,7 @@ items:
     title: Transport only
     summary: "Requires pairing with loro CRDTs, MLS group keys, and Cedar auth rules for full collaborative ADE security."
     origin: dossier
-    origin_ref: design/iroh/README.md#L75
+    origin_ref: design/iroh/README.md#L104
     sharbh_owner: srx-collab
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -132966,7 +132966,7 @@ items:
     title: Dependency isolation required
     summary: "rustls, iroh, and webpki-roots add binary weight and compile time if leaked into srxd."
     origin: dossier
-    origin_ref: design/iroh/README.md#L76
+    origin_ref: design/iroh/README.md#L105
     sharbh_owner: srxd
     sharbh_spec: specs/collab.md
     status: approved
@@ -132986,7 +132986,7 @@ items:
     title: Corporate UDP blocking
     summary: "Restrictive firewalls still push traffic onto WebSocket-over-TLS relay fallback, making self-hostable srx-relay mandatory for enterprise parity."
     origin: dossier
-    origin_ref: design/iroh/README.md#L77
+    origin_ref: design/iroh/README.md#L106
     sharbh_owner: srx-relay
     sharbh_spec: specs/collab.md
     status: approved
@@ -133006,7 +133006,7 @@ items:
     title: Fast 1.x release cadence
     summary: Rapid evolution from 1.0 to 1.7 requires disciplined version pinning and regression tests.
     origin: dossier
-    origin_ref: design/iroh/README.md#L78
+    origin_ref: design/iroh/README.md#L107
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -133026,7 +133026,7 @@ items:
     title: Linking iroh or rustls directly into the minimal <50 MB srxd daemon.
     summary: Linking iroh or rustls directly into the minimal <50 MB srxd daemon.
     origin: dossier
-    origin_ref: design/iroh/README.md#L97
+    origin_ref: design/iroh/README.md#L126
     sharbh_owner: srxd
     sharbh_spec: specs/collab.md
     status: approved
@@ -133046,7 +133046,7 @@ items:
     title: Allowing unpinned webpki-roots CDLA-Permissive-2.0 to spread globally across deny.toml.
     summary: Allowing unpinned webpki-roots CDLA-Permissive-2.0 to spread globally across deny.toml.
     origin: dossier
-    origin_ref: design/iroh/README.md#L98
+    origin_ref: design/iroh/README.md#L127
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -133066,7 +133066,7 @@ items:
     title: Relying on third-party hosted relay clouds with no self-hostable container target.
     summary: Relying on third-party hosted relay clouds with no self-hostable container target.
     origin: dossier
-    origin_ref: design/iroh/README.md#L99
+    origin_ref: design/iroh/README.md#L128
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -141826,7 +141826,7 @@ items:
     title: No built-in sandbox or policy engine
     summary: Requires host-side confinement (srx-sandbox) and authorization (Cedar).
     origin: dossier
-    origin_ref: design/mcp/README.md#L77
+    origin_ref: design/mcp/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -141846,7 +141846,7 @@ items:
     title: Prompt-injection surface
     summary: Untrusted tool descriptions and returned resource text enter the model context directly unless tainted (TrustRank).
     origin: dossier
-    origin_ref: design/mcp/README.md#L78
+    origin_ref: design/mcp/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -141866,7 +141866,7 @@ items:
     title: Eager schema inflation
     summary: Naive clients starve context windows unless they index and load MCP tools lazily.
     origin: dossier
-    origin_ref: design/mcp/README.md#L79
+    origin_ref: design/mcp/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -141886,7 +141886,7 @@ items:
     title: Rapid spec evolution
     summary: Stateful legacy servers require adapter shims alongside 2026-07-28 stateless servers.
     origin: dossier
-    origin_ref: design/mcp/README.md#L80
+    origin_ref: design/mcp/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -141906,7 +141906,7 @@ items:
     title: Running local stdio MCP servers with ambient host privileges and raw .env secrets.
     summary: Running local stdio MCP servers with ambient host privileges and raw .env secrets.
     origin: dossier
-    origin_ref: design/mcp/README.md#L99
+    origin_ref: design/mcp/README.md#L130
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -141926,7 +141926,7 @@ items:
     title: Passing untrusted OAuth endpoint URLs to shell command lines (CVE-2026-119025).
     summary: Passing untrusted OAuth endpoint URLs to shell command lines (CVE-2026-119025).
     origin: dossier
-    origin_ref: design/mcp/README.md#L100
+    origin_ref: design/mcp/README.md#L131
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -141946,7 +141946,7 @@ items:
     title: Dumping dozens of unused MCP tool JSON schemas into every prompt unconditionally.
     summary: Dumping dozens of unused MCP tool JSON schemas into every prompt unconditionally.
     origin: dossier
-    origin_ref: design/mcp/README.md#L101
+    origin_ref: design/mcp/README.md#L132
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved

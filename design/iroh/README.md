@@ -52,6 +52,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`1.x` modularization:** Split `iroh-blobs` and `iroh-gossip` into separate repositories and replaced heavy DNS code with `n0-dns-resolver`, cutting binary size by `>10%` (supporting ESP32 `4 MiB` flash targets).
+* **`v1.4.x` audit hardening:** Patched WebSocket ping-flood DoS vectors, empty-datagram queue stalls, and reset-stream memory exhaustion bugs caught by automated OSS security audits.
+* **`v1.7.0` (`pushed 2026-12-17`, `13,384` stars, `Apache-2.0 OR MIT`):** Enabled post-quantum key exchange by default atop pure-Rust `noq 1.7.0` QUIC Multipath.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Primitive / Binary / Policy | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Endpoint identity** | Ed25519 `NodeId` | Dials cryptographic keys, not static IPs or DNS names | QR device pairing (`srx-relay`) |
+| **Protocol muxing** | `ALPN` (e.g., `b"sharbh/collab/1"`) | Negotiates sub-protocols inside TLS 1.3 + PQ handshake | `srx-collab` stream multiplexing |
+| **Magic Socket paths** | Direct UDP (QUIC-bit=`0` probes) + WS-over-TLS relay | Seamless multipath failover across symmetric NATs | Roaming Wi-Fi/cellular transport |
+| **Relay deployment** | `iroh-relay` / `Containerfile.relay` | Opaque TLS 1.3 ciphertext forwarding over HTTPS | Self-hosted `srx-relay` (`cargo xtask package --target relay`) |
+| **License isolation** | `webpki-roots` (`CDLA-Permissive-2.0`) | Scoped strictly to `iroh` / `rustls` crates | Excluded from minimal `srxd` binary |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Identity bootstrap:** Desktop starts an `iroh` endpoint and prints a QR code encoding its Ed25519 `NodeId`.
+2. **Encrypted dial:** Mobile or peer dials the `NodeId` using a custom `ALPN` token over TLS 1.3 with post-quantum key exchange enabled by default.
+3. **Relay-to-direct upgrade:** Magic Socket connects immediately through the WebSocket-over-TLS relay path while running QUIC-bit=`0` UDP hole-punching in parallel.
+4. **Roaming and app layers:** QUIC Multipath keeps streams alive across network switches while `Loro` CRDTs, MLS keys, and `Cedar` `ApprovalReceipt` objects ride inside opaque streams.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Embedded footprint:** Runs on ESP32-class targets with `4 MiB` flash after `n0-dns-resolver` cut binary size by `>10%`.
@@ -90,7 +119,7 @@ flowchart LR
 
 * **`Foundation` P2P transport (`srx-relay` + `srx-collab`):** Isolates `iroh` + `rustls` + `webpki-roots` strictly outside `srxd` (`ADR-0004`, `ADR-0005`), enabling zero-SaaS QR pairing across Desktop, Web, Mobile (`srx-mobile`), Tablet, and TV.
 * **Adds MLS + `Loro` + `Cedar`:** Layers MLS group encryption, `Loro` CRDT state sync, and signed `ApprovalReceipt` authorization atop Iroh `ALPN` streams.
-* **Self-hostable `srx-relay`:** Ships `scripts/relay.sh` and `Containerfile.relay` so enterprises run private relays with zero third-party metadata leakage. Core Sharbh code stays `MIT`.
+* **Self-hostable `srx-relay`:** Ships `cargo xtask package --target relay` and `Containerfile.relay` so enterprises run private relays with zero third-party metadata leakage. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

@@ -54,6 +54,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Cedar Language `4.7` and Rust SDK `v4.16.0` (`pushed 2026-12-18`, `1,967` stars, `Apache-2.0`):** Adds `RFC 71` trailing commas in schemas and fixes IPv4-mapped IPv6 edge cases inside experimental Type-Aware Partial Evaluation (TPE).
+* **2026 `cedar-java` FFI fixes:** Patched `CVE-2026-55771` (`EntityIdentifier.equals()`), `CVE-2026-55772` (reserved `__entity`/`__extn` JSON key confusion), and `CVE-2026-55773` (`toCedarExpr()` injection) in `2.3.6`, `3.4.1`, and `4.9+`; core Rust retained zero memory-corruption CVEs.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Crate / Tool / Rule | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **CLI tooling** | `cedar` CLI | Validates schemas, formats policies, runs checks, invokes analysis | Called in `srx doctor` / CI policy checks |
+| **Evaluation semantics** | `permit` / `forbid` | Default-deny, loop-free, `forbid`-overrides-`permit` | Core `PolicyEngine` invariant |
+| **Schema contract** | `RFC 71` Cedar Schema | Strongly typed entities, actions, and context attributes | `.srx/policy/` versioned schema |
+| **Formal verification** | `cedar-policy-symcc`, `cedar-spec` | Lean models and SMT/Z3 symbolic proofs | Optional `Z3`/`cvc5` (`Interop`) gate |
+| **Partial evaluation** | TPE (experimental) | Generates residual policies when partial context is known | Pre-flight static policy slicing |
+| **FFI boundary rule** | Typed Rust constructors only | Bans string-built policies and raw JSON `__entity`/`__extn` maps | Enforced inside `srx-policy` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Schema and policy authoring:** Engineer writes strongly typed `RFC 71` entity/action schemas alongside default-deny `permit` and `forbid` rules.
+2. **Static validation:** Engineer runs `cedar` CLI to catch typoed resource names or type mismatches before deployment.
+3. **Symbolic invariant proof:** Policy pipeline invokes `cedar-policy-symcc` with `Z3` or `cvc5` to prove no rule allows `SecretRead` plus `NetworkWrite` without a `DeclassificationReceipt`.
+4. **Hot-path enforcement:** `srx-policy` evaluates typed Rust requests in-process on every tool, MCP, PTY, and egress call and logs structured deny diagnostics.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Latency class:** Purpose-built for real-time microsecond-scale authorization checks inside hot request paths without GC pauses or IPC hops.
