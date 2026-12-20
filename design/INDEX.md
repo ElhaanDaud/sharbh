@@ -23,7 +23,7 @@
 | [principles.md](./principles.md) | Core Principles EGM Brainstorm Brief (Wave 1 7-Lens + Wave 2 3-Lens Review Ledgers, Rejected Options) |
 | [sharbh.md](./sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
 | [architecture.md](./architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
-| [swarm.md](./swarm.md) | Finalized `/egm-draft` Swarm Command Lifecycle and Functional Role Architecture (`A3`/`B2`/`C1`/`D1`/`E1`/`F1`, 6+2 functional roles, 5 zero-LLM OR primitives, Core 6 harness matrix, `FLW-SWM`/`V-SWM` plan; ready for `/egm-review`) |
+| [swarm.md](./swarm.md) | Resolved Swarm Command Lifecycle and Functional Role Architecture (`A3`/`B2`/`C1`/`D1`/`E1`, 6+2 functional roles, Core 6 harness matrix, `v0.0.1`/`v0.1.0` plan, `F1` OR deferred; ready for Phase 1) |
 | [inference.md](./inference.md) | Finalized `/egm-draft` Local-First Hybrid LLM Inference Design (16 GB Baseline, `SupervisedAirgap`, Single `srxd` Lease Broker, `srx-llm-local` Parity Gate, Pure-Rust `SrxContract`/`SAP`; ready for `/egm-review`) |
 | [roadmap.md](./roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`30 + 4 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`, exit gates, and pre-kickoff freeze) |
 | [gui.md](./gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
