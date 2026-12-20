@@ -1,4 +1,4 @@
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
 //! Single `ONNX Runtime` integrity boundary (`specs/agent.md` §1.2.1) and offline embedders.

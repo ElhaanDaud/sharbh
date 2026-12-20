@@ -1,4 +1,4 @@
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
 //! Narrow `sqlite-vec` registration boundary (`V-IDX-10`) and pure-Rust vector math.
