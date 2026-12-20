@@ -1,53 +1,125 @@
-# Ghostty
+# Ghostty (`libghostty-vt`)
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
-* **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Zig (`0.17+` pinned toolchain) + C ABI; bundles `simdutf`, Highway, Wuffs
+* **Source / Distribution:** [ghostty-org/ghostty](https://github.com/ghostty-org/ghostty) | [ghostty.org](https://ghostty.org)
+* **Access & License:** Open-source, **MIT** (bundles `simdutf`, Highway, and Wuffs under permissive licenses)
+* **Language / Stack:** **Zig** (`0.17+` pinned toolchain) + C ABI (`vt.h`); native Swift/AppKit/Metal on macOS and Zig/GTK 4/OpenGL on Linux
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Ghostty (`libghostty-vt`)** (`ghostty-org/ghostty`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ghostty-org/ghostty` | SPDX `MIT` | release `vt-1.1.0` | stars `65,317` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-* **Zero-Dependency Embeddable C ABI (`libghostty-vt` `vt-1.0.2`):** Extracts Ghostty's VT parser, cell grid, text reflow, and formatter into a portable C library (`vt.h`) with formal semver ABI guarantees built on opaque handles and enum-keyed getters/setters. Adopted by JetBrains IDEs, ZenTerm, cmux, `opencode-pty`, and approved for Neovim.
-* **Modern Terminal Protocol Coverage:** Implements the Kitty graphics protocol (`APC _ G ... ST`), Kitty keyboard protocol (`CSI > flags u`), OSC semantic sequences, and SIMD-accelerated UTF-8/parsing routines via bundled `simdutf`, Highway, and Wuffs.
-* **Multi-Target Portability:** Compiles across macOS, Linux, Windows, mobile platforms, and WebAssembly. In full Ghostty, native UI shells wrap the core (Swift/AppKit/SwiftUI + Metal on macOS; Zig + GTK 4 on Linux).
-* **No Embedded Renderer or Font Shaper:** `libghostty-vt` intentionally excludes font shaping, glyph atlases, and GPU draw calls so host applications retain full rendering control.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Ships `ghostty` launcher flags (`+list-fonts`, `+list-themes`, `+show-config`, `+validate-config`) and shell integration scripts. |
+| **TUI** | None | Desktop terminal emulator and embeddable VT library; no SSH multiplexer daemon. |
+| **Desktop GUI** | Native | macOS (Swift/AppKit/SwiftUI + Metal with native GPU ligatures) and Linux/FreeBSD (Zig + GTK 4 + OpenGL). |
+| **IDE** | Embedded | `libghostty-vt` powers integrated terminals in JetBrains IDEs (12.5M+ active users) and approved Neovim migrations. |
+| **Web** | Library | `libghostty-vt` compiles to `wasm32` for browser terminal embeddings; no first-party hosted web app. |
+| **Mobile** | Library | `libghostty-vt` builds cleanly as `xcframework` / native library for iOS and Android targets. |
+| **Tablet** | Library | Embeddable via `libghostty-vt` (used by third-party clients such as Rex on iPadOS). |
+| **TV** | None | No 10-foot wallboard interface. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Config actions:** `+show-config --default --docs`, `+edit-config`, `+list-keybinds`, `+list-actions`, and `+crash-report` inspect live state without starting a GUI window.
+* **Environment variables:** `GHOSTTY_RESOURCES_DIR`, `GHOSTTY_SHELL_FEATURES`, and `GHOSTTY_BIN_DIR` configure terminfo lookup and shell integration hooks.
+* **Freestanding build mode:** `libghostty-vt` compiles with only `libc` or completely freestanding on bare-metal ARM and RISC-V targets.
+* **Downstream wrappers:** Adopted by JetBrains IDEs, `opencode-pty`, ZenTerm, `cmux`, `Superlogical Rex`, Vercel Turborepo, and `devenv`.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Pinned Zig Toolchain Requirement:** While the runtime C ABI carries semver stability, compiling `libghostty-vt` from source requires an exact pinned minor Zig compiler (`0.17+`), adding build-toolchain friction and CI cache weight outside standard Cargo installs.
-* **Bundled C/C++ Helper Libraries:** Ships bundled native dependencies (`simdutf`, Highway, Wuffs) that `cargo-deny` cannot inspect alone — requiring explicit auditing under Section 17.2's non-Cargo SBOM and license gate.
-* **FFI Thread-Affinity Constraint:** Opaque handles from `libghostty-vt` are not freely `Send`/`Sync` across threads; hosts must confine creation, writes, queries, and drop to a single dedicated actor thread and emit owned snapshot structs across threads.
-* **No Built-In Persistence Daemon:** Ghostty itself omits a persistent client-server multiplexer daemon, worktree orchestrator, code editor, or policy sandbox.
+* **Stable C ABI (`libghostty-vt` `vt-1.1.0`):** Exports opaque handles and enum-keyed getters/setters in `vt.h` with semver ABI stability guarantees introduced at `vt-1.0`. Host applications compiled against `1.0` link newer `1.x` minor releases without recompilation.
+* **Multi-threaded per-terminal pipeline:** Separates the PTY read thread, write thread, and GPU render thread inside each terminal surface. Heavy byte floods do not stall keyboard input or frame presentation.
+* **SIMD-accelerated UTF-8 and VT parser:** Integrates bundled `simdutf`, Highway, and Wuffs to scan plain ASCII/UTF-8 runs at vectorized speed before falling into escape-sequence state transitions.
+* **Modern terminal protocol stack:** Implements Kitty graphics (`APC _ G ... ST`), Kitty keyboard (`CSI > flags u`), `OSC 133` semantic prompt marks, synchronized output (`DEC 2026`), and reflow-safe scrollback pages.
+* **Strict non-renderer scope:** Intentionally omits font shaping, glyph atlases, and GPU draw calls from `libghostty-vt`. Hosts keep full control over CoreText, HarfBuzz, FreeType, Metal, Vulkan, or WebGPU pipelines.
+* **Ecosystem bindings:** C ABI enabled community and vendor bindings across Rust, Zig, C++, Swift, Go, Python, and `.NET`.
+* **Native macOS GPU ligatures:** Renders font ligatures directly inside the Metal shader path rather than falling back to slow CPU text shaping.
+
+```mermaid
+flowchart LR
+    Pty["PTY Byte Stream"] --> Reader["Read Thread (SIMD VT Parser)"]
+    Reader --> Grid["libghostty-vt State Machine"]
+    Grid --> Reflow["Scrollback Pages and Reflow"]
+    Grid --> Host["Host Render Thread (Metal / OpenGL / Wasm)"]
+    Input["Key / Mouse Events"] --> Writer["Write Thread (Kitty Keyboard)"]
+    Writer --> Pty
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Session density:** Upstream stress tests ran `10,000` active I/O-heavy `libghostty-vt` terminal sessions concurrently on a `4-core`, `8 GB` RAM Linux server.
+* **Adoption scale:** Powers JetBrains IDE integrated terminals across more than `12.5 million` active users (`vt-1.0+`).
+* **Frame target:** Targets `60 fps+` sustained under continuous animations and fast scrolling; macOS Metal pipeline avoids CPU ligature fallbacks.
+* **Throughput and idle RSS:** Exact cross-emulator `vttest` byte/s and per-window idle RSS numbers inside Sharbh `srx-pty` remain `Unmeasured` until Checkpoint `0B` side-by-side benchmarks against `alacritty_terminal`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** `libghostty-vt` is a pure in-memory VT state machine with zero direct shell spawning, filesystem reads, or network calls. Full Ghostty runs child shells with ambient host user privileges.
+* **CVEs and advisories:** No critical `libghostty-vt` `1.x` memory-corruption CVEs disclosed in NVD search as of `2026-12-20`. Review bundled C/C++ helpers (`simdutf`, Highway, Wuffs) explicitly through Sharbh's non-Cargo SBOM gate.
+* **Pre-1.0 ABI churn (pain point):** Early embedders absorbed repeated breaking C ABI shifts before `vt-1.0` froze opaque handle contracts.
+* **Cross-platform font metrics (pain point):** Matching CoreText on macOS against FreeType on Linux/FreeBSD triggered recurring Nerd Font sizing, CJK width, and DPI scaling bugs that drove the `1.2` font pipeline rewrite.
+* **Zig build integration (pain point):** Integrating a pinned Zig `0.17+` toolchain into Cargo, CMake, and distro packaging pipelines adds CI cache weight and contributor setup friction outside pure-Cargo builds.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **External toolchain requirement:** Compiling `libghostty-vt` from source requires a pinned Zig `0.17+` compiler alongside Cargo, breaking zero-setup pure-Rust builds.
+* **Non-Cargo transitive C/C++ code:** `simdutf`, Highway, and Wuffs sit outside `cargo-deny` inspection and require separate SBOM and license checks.
+* **Thread-affinity requirement:** Opaque `libghostty-vt` handles are not `Send`/`Sync`. Hosts must pin creation, writes, queries, and drop to one actor thread and exchange owned snapshots across threads.
+* **No session daemon or ADE surface:** Ghostty does not provide a crash-isolated multiplexer daemon, code editor, worktree orchestrator, or `Cedar` policy boundary.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Delivers a high-compliance MIT-licensed VT parsing, reflow, and formatting engine (`vt-1.0.2`) behind a stable semver C ABI validated across major IDEs and editors.
-* Accelerates VT/UTF-8 parsing using SIMD helpers (`simdutf`, Highway, Wuffs) and includes mature support for Kitty graphics and Kitty keyboard protocols.
+### What Makes Ghostty Effective Today
+
+* Delivers a battle-tested, `MIT`-licensed VT parser and reflow engine (`vt-1.1.0`) behind a stable semver C ABI proven across `12.5M+` JetBrains users and `10,000` concurrent server sessions.
+* Ships mature Kitty graphics, Kitty keyboard, `OSC 133`, and SIMD UTF-8 parsing with freestanding portability across desktop, mobile, and WebAssembly.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional ADR-gated `Foundation` behind `VtBackend`:** Sharbh defaults to pure-Rust `alacritty_terminal` inside `srx-pty` so offline Cargo-only builds succeed with zero Zig compiler. `libghostty-vt` compiles strictly as an optional feature-gated C-ABI FFI crate implementing the exact same internal `VtBackend` trait — letting Sharbh benchmark reflow, throughput, and memory footprint directly against `alacritty_terminal`.
-* **Strict actor confinement:** When enabled, `srx-pty` pins every `libghostty-vt` handle to a single actor thread (no borrowed pointers cross threads, no blocking writes or IPC inside parser callbacks), matching the safe ownership invariant verified in `opencode-pty`.
-* **Full SBOM & license auditing:** All bundled C/C++/Zig components (`simdutf`, Highway, Wuffs, Zig `0.17+`) pass through Sharbh's Section 17.2 `cargo-about` + non-Cargo SBOM gate before entering any optional release binary.
-* **Host-provided GPU rendering & persistence:** Sharbh supplies the unified GPU renderer (`gpui`/`rune`/`iced` ADR), `Ratatui` SSH fallback, crash-isolated session persistence, `OSC 133`/`7501`/`7577` agent telemetry, and `Cedar`-governed worktrees around the VT engine.
+
+* **Optional `Foundation` behind `VtBackend` (`srx-pty`):** Sharbh keeps pure-Rust `alacritty_terminal` as the default offline Cargo build backend and gates `libghostty-vt` behind an optional feature flag implementing the exact same `VtBackend` trait (`ADR-0002`, `FF-004`).
+* **Single-actor FFI confinement:** When enabled, `srx-pty` isolates every `libghostty-vt` handle on one dedicated actor thread with zero borrowed pointers crossing threads and zero blocking IPC inside parser callbacks.
+* **Non-Cargo SBOM enforcement:** Bundles `simdutf`, Highway, and Wuffs only after passing Sharbh's non-Cargo SBOM and license gate alongside `cargo-deny`.
+* **Full ADE layer above the VT core:** Wraps the VT engine with crash-isolated PTY persistence (`<15 MB` base RSS), `srx-ui` GPU rendering, `srx-editor`, CoW worktrees, and `Cedar`-enforced `srx-sandbox`. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * Mandatory pinned Zig `0.17+` toolchain on the default contributor build path.
-* Unaudited bundled C/C++ sub-dependencies bypassing `cargo-deny`.
-* Cross-thread FFI handle unsafety or blocking IPC inside VT parser callbacks.
-* Standalone terminal limitations (no persistent daemon, no editor, no sandbox/policy kernel).
+* Unaudited bundled C/C++ helper libraries bypassing supply-chain gates.
+* Cross-thread FFI handle unsafety or blocking writes inside VT callbacks.
+* App-bound PTY lifetimes without crash-surviving session persistence or policy enforcement.
+
+---
+
+## Primary Sources
+
+* [Ghostty GitHub Repository](https://github.com/ghostty-org/ghostty)
+* [Ghostty Official Documentation](https://ghostty.org/docs)
+* [Mitchell Hashimoto — libghostty-vt 1.0 Announcement](https://mitchellh.com)
+* [Ghostty Release Notes](https://ghostty.org/docs/install/release-notes)
 
 ---
 
 ## Cross-References
 
+* [Alacritty Dossier](../alacritty/README.md)
+* [WezTerm Dossier](../wezterm/README.md)
+* [Rex Dossier](../rex/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

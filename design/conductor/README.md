@@ -1,53 +1,122 @@
 # Conductor (Melty Labs)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** **Proprietary** *(acquired by Meta on November 4, 2026; team joined Meta Superintelligence Labs; Conductor Cloud shut down November 2026; local desktop wind-down scheduled through early 2027)*
-* **Language / Stack:** macOS-only desktop app (initially Tauri, later migrated to Electron), wrapping third-party CLI harnesses (Claude Code, Codex, Cursor, OpenCode) plus GitHub/Linear hooks; Swift / AVF VM isolation with `VirtioFS` and egress allowlists
+* **Source / Distribution:** [conductor.build](https://conductor.build) (Melty Inc.; acquired by Meta November 2026)
+* **Access & License:** **Proprietary / Closed-Source** *(Cloud shut down mid-November 2026; local macOS app scheduled to sunset early 2027)*
+* **Language / Stack:** Native **macOS** desktop client (Swift/web stack undisclosed) orchestrating external CLIs (`Claude Code`, `Codex`) over Git worktrees
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Conductor**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `undisclosed (proprietary)` | license `Proprietary` | status `ACQUIRED (Meta Nov 2026, sunsetting)` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Per-Task Worktrees & Diff-First Review
-* Automatically isolates each coding task inside a dedicated Git worktree on macOS and surfaces a centralized diff-first review pane per agent thread with GitHub PR and Linear ticket hooks.
-* Supports BYOS dispatch across external CLI coding agents so developers can supervise parallel sessions side by side.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Wraps external agent CLIs (`Claude Code`, `Codex`) inside managed worktree terminals. |
+| **TUI** | None | GUI-first orchestration workspace; no standalone SSH TUI. |
+| **Desktop GUI** | Native (macOS only) | Local macOS app receiving critical fixes only through early 2027 before phase-out. |
+| **IDE** | Partial | Unified diff viewer and PR review surface; not a full LSP code editor. |
+| **Web** | Retired | Conductor Cloud moved read-only mid-November 2026 and shut down shortly after Meta acquisition. |
+| **Mobile** | None | No first-party iOS or Android client. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-### Lightweight VM Isolation & Egress Allowlists
-* Pairs workspace isolation with Apple `Virtualization.framework` (AVF) VM boundaries using `VirtioFS` folder mounts and explicit network egress allowlists to contain untrusted agent actions.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Setup script hooks:** Projects configure per-worktree bootstrap commands (installing dependencies, copying `.env` files) that run automatically on workspace creation.
+* **BYO-subscription wrapping:** Launches user-authenticated local `Claude Code` and `Codex` binaries inside isolated branches instead of proxying LLM traffic.
+* **No public open protocol or SDK:** Orchestration state and cloud coordination schemas remain proprietary and closed.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed-source & active post-acquisition sunsetting:** Acquired by Meta on November 4, 2026; Conductor Cloud shut down the same month and third-party model/desktop maintenance is winding down through early 2027.
-* **macOS-only platform lock:** Zero Linux support excludes Linux desktops, CI boxes, and headless remote SSH workflows.
-* **Tauri-to-Electron regression in footprint:** Migrated from Tauri back to Electron for packaging/UI reasons, incurring Chromium memory overhead alongside VM guest RAM allocations.
-* **No open orchestration protocol or local merge queue:** Proprietary shell exposes no reusable crates, Task DAG IR, or sequential local Refinery merge queue.
+* **Git worktree-per-agent abstraction:** Creates a separate Git worktree and branch for every parallel agent task, preventing file overwrites and branch-switch lock collisions when 3–10 agents run at once.
+* **Agent-agnostic local supervision:** Before acquisition, Conductor differentiated itself by running competing vendor CLIs (`Claude Code` and `Codex`) side by side inside one review dashboard.
+* **Unified diff and PR dashboard:** Aggregates live terminal streams, changed-file trees, line-level diffs, and one-click GitHub pull request creation across all active worktrees.
+* **Lifecycle milestone (Nov 2026 Meta acquisition):** Meta acquired Melty Inc. (Charlie Holtz and Jackson de Campos) into *Meta Superintelligence Labs*. Conductor Cloud shut down mid-November 2026; the local macOS app enters maintenance-only mode through early 2027.
+* **Worktree lifecycle cleanup:** Pairs branch creation, workspace archiving, and worktree pruning into a single-click UI action to hide manual `git worktree` commands.
+
+```mermaid
+flowchart LR
+    User["Developer (macOS)"] --> Hub["Conductor Workspace Dashboard"]
+    Hub --> W1["Worktree A (Claude Code)"]
+    Hub --> W2["Worktree B (Codex)"]
+    Hub --> W3["Worktree C (Setup Script)"]
+    W1 --> Diff["Unified Diff and PR View"]
+    W2 --> Diff
+    W3 --> Diff
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Concurrency target:** Commonly used for `3` to `10` concurrent worktree agent runs on Apple Silicon Macs.
+* **Memory and startup latency:** Exact idle RSS and worktree clone timings are `Unmeasured` (proprietary closed binary; no published benchmark suite).
+* **Pricing shift:** Operated on BYO-subscription plus Pro/Cloud orchestration fees before the November 2026 wind-down.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Relies on whatever permissions the wrapped external CLIs (`Claude Code`, `Codex`) grant; does not enforce an independent `Cedar` policy engine, credential-injecting proxy, or microVM isolation layer around setup scripts and worktrees.
+* **CVEs and advisories:** No public NVD CVE records disclosed for Conductor as of `2026-12-20`.
+* **Vendor buyout and cloud shutdown (pain point):** Rapid shutdown of Conductor Cloud in November 2026 forced teams onto local-only workflows and exposed the fragility of closed hosted orchestration planes.
+* **Vendor lock-in uncertainty (pain point):** Integration into Meta Superintelligence Labs raised unresolved questions over whether future Meta tools will stay neutral across competing model vendors.
+* **macOS-only footprint (pain point):** Linux and Windows developers lacked native desktop parity.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed-source acquisition risk:** Sunsetting cloud and desktop apps leave zero OSS codebase for community maintenance or self-hosting.
+* **No local merge queue or blind verification:** Merges rely on GitHub PR review rather than a local sequential verify-before-merge `Refinery` queue or blind `srx-oracle` tests.
+* **macOS lock-in:** Excludes Linux, Windows, SSH TUI, Web, Mobile, Tablet, and TV.
+* **No full editor or indexing:** Diff-centric workspace requires dropping back to an external IDE for complex manual edits, LSP navigation, or debugging.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Clear diff-first per-worktree review UX and ticket-to-worktree linkage.
-* Demonstrates the security value of hardware-virtualized `VirtioFS` VM-per-workspace isolation paired with explicit outbound egress allowlists.
+### What Makes Conductor Effective Today
+
+* Popularized the clean, low-friction Git worktree-per-agent desktop UX paired with unified diffs and automatic workspace setup hooks.
+* Validated operator demand for vendor-neutral multi-agent supervision (running `Claude Code`, `Codex`, and others side by side).
 
 ### How Sharbh Outperforms or Uses It
-* **Cross-platform pure-Rust `SandboxProvider`:** Clean-room implements VM-per-workspace isolation and egress allowlists cross-platform across Linux (**Firecracker** microVMs over `/dev/kvm`, or Tier 2 **Landlock** + `seccompiler` + netns) and macOS (**`apple/containerization`** Linux-guest microVMs on Apple Silicon macOS 26+, or best-effort Seatbelt Tier 2 badged visibly for older macOS / native Xcode builds) — eliminating macOS-only lock-in.
-* **Host credential-injecting egress proxy & 3-tier egress lattice:** Enforces `Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay` in `srx-sandbox` + `cedar-policy` with pinned `(scheme, host, path_prefix)` allowlists, keeping bearer tokens out of guest environments entirely.
-* **Durable open-source ownership (`MIT OR Apache-2.0`):** Eliminates vendor-acquisition sunset risk (unlike Conductor Cloud's shutdown). Runs natively on `srxd <50 MB` idle RSS, `srx-vcs` APFS `clonefile` / Linux `FICLONE` CoW worktrees, Task DAG IR scheduling, and a sequential **Refinery** verify-before-merge queue.
+
+* **Open `MIT` pure-Rust ownership (`srx-vcs` + `srxd`):** Permanently removes vendor-acquisition and cloud-shutdown risk with zero mandatory SaaS control planes (`ADR-0002`, `ADR-0006`).
+* **Instant CoW worktrees & `Refinery` merge queue:** Replaces plain `git worktree` checkouts with `APFS clonefile` / Linux `FICLONE` snapshots tied to `jj` `ChangeId` stacks and sequential verify-before-merge queues (`FF-001`..`FF-010`).
+* **Uniform `Cedar` sandboxing:** Confines native `srx-agent` and optional BYO-subscription ACP CLIs inside `srx-sandbox` (`Tier1MicroVm` / `Tier2OsSandbox`) with host credential injection.
+* **Six-surface parity:** Ships macOS, Linux, Windows, TUI, Web, Mobile, Tablet, and TV with P2P `iroh` remote control. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary, closed-source SaaS/desktop lifecycle vulnerable to acquisition shutdowns.
-* macOS-only architecture excluding Linux developers, CI runners, and SSH/TUI sessions.
-* Electron Chromium memory overhead stacked on top of per-workspace guest VMs.
+
+* Proprietary hosted coordination layers that can shut down overnight after an acquisition.
+* macOS-only client distribution excluding Linux and Windows engineers.
+* Unsandboxed setup scripts and wrapped agent CLIs running with ambient host credentials.
+
+---
+
+## Primary Sources
+
+* [Conductor Official Site](https://conductor.build)
+* [TechTarget — Enterprise Impact of Conductor Acquisition](https://www.techtarget.com)
+* [MLQ.ai — Meta Acquires Conductor Coverage](https://mlq.ai)
+* [DEV Community — Conductor Cloud Sunset Summary](https://dev.to)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 2, 5, 18.1, 19)
+* [Superset / Paradev Dossier](../superset-paradev/README.md)
+* [Vibe Kanban Dossier](../vibe-kanban/README.md)
+* [Orca Dossier](../orca/README.md)
+* [Emdash Dossier](../emdash/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

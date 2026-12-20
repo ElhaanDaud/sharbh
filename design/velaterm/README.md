@@ -1,57 +1,119 @@
-# VelaTerm
+# VelaTerm (`vlinx-io/VelaTerm`)
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [vlinx-io/VelaTerm](https://github.com/vlinx-io/VelaTerm)
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Tauri 2 + Rust (`portable-pty`, `rusqlite`) + React/TS (`@xterm/xterm`)
+* **Language / Stack:** **Rust** + **Tauri 2** (optional Electron Linux shell) + **React 19** / TypeScript / Zustand + **xterm.js** + **SQLite** + embedded HTTPS web server
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **VelaTerm** (`vlinx-io/VelaTerm`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vlinx-io/VelaTerm` | SPDX `MIT` | release `v0.3.10` | stars `382` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-* **Hierarchical Session Tree:** Organizes projects, collections, groups, and nested PTY/agent sessions in a persistent sidebar backed by bundled SQLite (`rusqlite`) with live per-session agent status tracking.
-* **Cross-Session Agent IPC Primitives:** Exposes CLI verbs that let a running coding agent coordinate sibling and child sessions directly from the shell:
-  * `vspawn`: Spawns a standalone child session (optionally bound to an isolated git worktree and model choice).
-  * `vtell`: Sends messages, reports (`--report`), or steering directives (`--steer`) across sessions.
-  * `vsearch`: Executes full-text search across historical session transcripts.
-  * `vkb`: Integrates persistent project knowledge-base notes and code-graph context.
-* **Hybrid Desktop Shell:** Built with Tauri 2 + Rust backend (`portable-pty` and `rusqlite`) driving a React 19 / TypeScript / Zustand / Tailwind CSS v4 frontend using `@xterm/xterm` v6 and CodeMirror (with an `electron/main.cjs` fallback entry present in `package.json`). Includes browser and companion mobile access paths.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Bundled helper commands (`vopen`, `vrefer`, `vsearch`, `vstat`, `vtell`, `vkb`) bridge agents and sessions. |
+| **TUI** | None | Desktop WebView GUI + remote web/mobile wrappers; no standalone SSH TUI. |
+| **Desktop GUI** | Native (Webview) | Tauri 2 across macOS, Windows, and Linux (optional Electron shell for certain Linux setups). |
+| **IDE** | Partial | Inline diff review comments, Git PR panel, local symbol graph (`vkb`), and file previews. |
+| **Web** | Native | Embedded HTTPS web server provides remote browser access to active desktop sessions. |
+| **Mobile** | Companion | Mobile companion wrappers for iOS and Android connect over the embedded web server. |
+| **Tablet** | Companion | Responsive web/mobile wrapper layout. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Agent bridge tools:** Exposes `vkb` (local knowledge wiki and symbol graph), `vrefer` / `vsearch` (cross-session transcript lookup), `vtell` (inter-session messaging), `vflow` (plan/execute workflows), and `vcron` (scheduled tasks).
+* **Strict i18n gate:** English acts as canonical message source; missing translation keys fail type-checking.
+* **No-`rustfmt` repo rule:** Hand-formatted Rust avoids noisy formatting diffs across PRs.
+* **Orchestration bindings:** Added explicit Antigravity, Claude Code, Codex, OpenCode, Cline, Cursor, Copilot CLI, and Pi hooks (`v0.3.x`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Webview & `xterm.js` Rendering Overhead:** Even under Tauri 2 rather than bundled Electron, rendering high-throughput terminal streams and editors through a system webview + `@xterm/xterm` adds DOM/IPC serialization latency, inconsistent cross-platform WebKit/WebView2 behavior, and higher RSS than a native GPU text grid.
-* **PTY-Daemon Persistence Edge Cases:** Separating the backend PTY holder from the webview creates classic replay hazards: blind resize dimension mismatches between detached PTY and attached UI, alternate-screen buffer desynchronization during history replay, and IPC backpressure stalls under noisy builds. (Exact daemon process-isolation boundaries across all release modes could not be verified from public README excerpts alone.)
-* **Permissive Cross-Session IPC Boundary:** Spawning child agents and passing steering messages via CLI helpers without Z3-verifiable authorization or OS mount/network isolation allows a compromised or prompt-injected session to escalate privileges or read secrets from peer sessions.
-* **Dual-Stack Maintenance:** Pairing Rust backend crates with a React 19 + Zustand + CodeMirror frontend duplicates state management and build toolchains (Cargo + Node/npm).
+* **Hierarchical project and session tree:** Replaces flat terminal tabs with nested collections, project groups, isolated Git worktrees, and parent-child sub-sessions backed by SQLite transcripts.
+* **Async Rust PTY supervisor:** Confines process spawning, persistent PTYs, and agent-state detection inside async Rust tasks (zero blocking FS/network calls on UI threads).
+* **Official-hook agent state tracking:** Tracks `working`, `waiting`, and `finished` states across `9+` coding agents via official hooks rather than brittle raw stdout scraping.
+* **Cross-session memory (`vkb`):** Converts historical agent chats into a local searchable knowledge wiki paired with a symbol-indexing code graph (`v0.1.107+`).
+* **Built-in HTTPS remote access:** Serves encrypted browser and mobile views straight from the desktop process without mandatory SaaS relays.
+* **Machine resource metrics panel:** Displays live host resource usage alongside parallel agent sessions (`v0.1.106+`).
+
+```mermaid
+flowchart LR
+    Ui["React 19 + xterm.js (Tauri 2)"] --> Core["Async Rust Backend + PTY Manager"]
+    Web["Embedded HTTPS Server (Web / Mobile)"] --> Core
+    Core --> Db["SQLite Transcripts + vkb Wiki"]
+    Core --> Agents["Claude / Codex / OpenCode / Antigravity / Pi"]
+    Core --> Git["Worktree Tree + Inline Diff Comments"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release velocity:** `382` GitHub stars (`vlinx-io/VelaTerm`, `v0.3.10`, pushed `2026-12-20`; initial OSS release `v0.1.91` on `2026-07-09`).
+* **Multi-PTY strain note:** Users running `30+` concurrent agent PTYs report noticeable host CPU/memory pressure inside Tauri + `xterm.js` rendering loops. Exact idle RSS vs. Sharbh `srxd` (`<50 MB`) + `srx-pty` (`<15 MB`) remains `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Spawns external agent CLIs directly inside host PTYs with ambient user privileges. Exposes an embedded HTTPS web server and inter-agent messaging helpers (`vtell`/`vkb`) without `Cedar` capability policies or microVM isolation.
+* **CVEs and advisories:** No public NVD CVE assigned to `vlinx-io/VelaTerm` as of `2026-12-20`.
+* **Scaling `30+` PTYs (pain point):** Rendering dozens of live `xterm.js` instances inside a WebView stresses memory and frame budgets.
+* **Per-session proxy routing (pain point):** GitHub issues request cleaner environment-variable binding for local AI routers (LiteLLM / OmniRoute) per session.
+* **External session adoption (pain point):** Agents started outside VelaTerm's supervisor tree lack automatic state tracking and hook registration.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Tauri WebView + `xterm.js` ceiling:** Reaches browser DOM/WebView rendering overhead far earlier than native GPU terminal grids when running dozens of panes.
+* **No `Cedar` policy or OS sandbox:** Wrapped CLIs share host credentials, dotfiles, and network egress unrestrictedly.
+* **Knowledge wiki poisoning risk:** Indexing raw agent transcripts into shared `vkb` memory without `TrustRank` tagging risks propagating prompt injections across sessions.
+* **No blind verification oracle:** Lacks isolated `srx-oracle` holdout tests and sequential `Refinery` merge verification.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Proves the utility of treating multi-agent sessions as a durable, searchable project tree backed by SQLite rather than flat anonymous tabs.
-* Defines ergonomic, composable cross-session agent coordination verbs (`vspawn`, `vtell`, `vsearch`, `vkb`) that let planners delegate work to isolated worktree executors and query prior session transcripts.
-* Uses permissive MIT-licensed Rust crates (`portable-pty`, `rusqlite`) for PTY management and local persistence.
+### What Makes VelaTerm Effective Today
+
+* Proves hierarchical collection/project/worktree trees, cross-session transcript search (`vrefer`/`vsearch`), and inline diff comments dramatically improve multi-agent supervision.
+* Clean `MIT` Tauri 2 + Rust foundation with zero mandatory SaaS relay.
 
 ### How Sharbh Outperforms or Uses It
-* **Native GPU & TUI rendering:** Sharbh replaces Tauri/`@xterm/xterm`/CodeMirror with a single native pure-Rust UI layer (ADR-gated GPU frontend such as `gpui`/`rune`/`iced` plus `Ratatui` for SSH/CLI), eliminating webview IPC serialization and keeping terminal scrolling and editing under 16 ms frame budgets.
-* **Authoritative crash-isolated PTY core:** `srx-pty` owns each PTY inside an ordered single-actor loop (`portable-pty` + `alacritty_terminal`, optional `libghostty-vt` behind `VtBackend`), preventing blind-resize drift and alternate-screen desynchronization by emitting authoritative post-resize VT checkpoints before subsequent output bytes.
-* **Hardened cross-session IPC in `srxd`:** Clean-room replaces `vspawn`/`vtell`/`vsearch`/`vkb` with framed Unix-socket RPC on `srxd` backed by SQLite WAL (`srx-kernel.db`, `srx-index.db` FTS5). Every child spawn uses APFS `clonefile`/Linux `FICLONE` CoW worktrees, single-lease claiming (`UNIQUE WHERE released_at IS NULL`), transactional `idempotency_key + request_sha256` dedup, and `Cedar`-checked capability attenuation so child sessions cannot exceed their parent's `Sandbox × Egress` tier.
-* **Bounded RSS & zero Node toolchain:** `srxd` stays `<50 MB` idle RSS and `srx-pty` stays `<15 MB` base RSS, eliminating the webview process tree and `electron/main.cjs` split.
+
+* **Native GPU terminal (`srx-pty` + `srx-ui`):** Replaces `xterm.js` inside Tauri WebView with pure-Rust `gpui` rendering and crash-isolated `srx-pty` (`<15 MB` base RSS) surviving UI restarts (`ADR-0001`, `ADR-0002`, `FF-004`).
+* **`TrustRank` memory & `srx-dream`:** Tags cross-session knowledge items with provenance (`UserGlobal`, `RepoUnverified`, `ToolOutput`) to block indirect prompt-injection poisoning across sessions (`ADR-0003`).
+* **`iroh` P2P remote + `Cedar` sandbox:** Replaces embedded desktop HTTPS serving with end-to-end encrypted `iroh` QUIC pairing across Web, Mobile, Tablet, and TV while confining every session inside `srx-sandbox`. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Webview/DOM-based terminal emulation (`@xterm/xterm`) and browser-bound IPC backpressure during high-volume build output.
-* Dual Rust + React/TypeScript/Electron maintenance overhead and duplicate frontend/backend state trees.
-* Unbounded ambient cross-session CLI permissions lacking `Cedar` `forbid`-overrides-`permit` checks, peer-credential socket checks, or OS egress airlocks.
-* Clean-room boundary: concepts are independently reimplemented in pure Rust under `MIT OR Apache-2.0`.
+
+* `xterm.js` WebView rendering loops struggling at `30+` concurrent agent panes.
+* Unranked transcript-to-wiki memory indexing vulnerable to cross-session taint.
+* Unsandboxed agent sessions with no per-session egress proxy or `Cedar` policy gate.
+
+---
+
+## Primary Sources
+
+* [VelaTerm GitHub Repository](https://github.com/vlinx-io/VelaTerm)
+* [VelaTerm Releases (`v0.3.10`)](https://github.com/vlinx-io/VelaTerm/releases)
+* [VelaTerm Issues (Proxy Routing & Scaling)](https://github.com/vlinx-io/VelaTerm/issues)
+* [VelaTerm Overview (Miraheze)](https://miraheze.org)
 
 ---
 
 ## Cross-References
 
+* [Herdr Dossier](../herdr/README.md)
+* [Rex Dossier](../rex/README.md)
+* [Orca Dossier](../orca/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 1)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

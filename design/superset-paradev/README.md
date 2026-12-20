@@ -1,55 +1,120 @@
 # Superset / Paradev (`ParadevAI/Paradev`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** Open-source, **MIT** *(formerly `superset-sh/superset` under ELv2; renamed to Paradev in October 2026 and relicensed to MIT on November 4, 2026)*
-* **Language / Stack:** TypeScript monorepo (Bun, Turborepo), Electron desktop shell (macOS primary; experimental Linux AppImage; planned Windows), React + Vite, tRPC, Drizzle ORM + Neon / PostgreSQL (local dev uses Docker Postgres + Redis), TypeScript SDK (`@superset_sh/sdk`), CLI, and MCP server
+* **Source / Distribution:** [ParadevAI/Paradev](https://github.com/ParadevAI/Paradev) *(formerly `superset-sh/superset`; unrelated to Apache Superset BI)*
+* **Access & License:** Open-source, **MIT** *(relicensed Nov 2026; optional cloud sync and team services are commercial)*
+* **Language / Stack:** **TypeScript / Electron** desktop app + `paradev` / `superset` CLI + `@superset_sh/sdk` + built-in **MCP** server + dynamic port-routing browser preview
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Superset / Paradev** (`ParadevAI/Paradev`, formerly `superset-sh/superset`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ParadevAI/Paradev` | SPDX `MIT` | release `desktop-v2.0.21` | stars `17,566` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Crash-Resilient Decoupled Terminal Daemon
-* Orchestrates parallel CLI coding agents (Claude Code, Codex, OpenCode, Cursor Agent, Aider) in isolated Git worktrees while hosting live PTY processes inside a **decoupled terminal daemon over Unix domain sockets**.
-* Decoupling PTY ownership from the Electron renderer ensures active long-running agent sessions survive desktop UI crashes, reloads, and upgrades.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Ships `paradev` CLI (retains legacy `superset` alias) to manage workspaces, terminals, and hosts. |
+| **TUI** | None | Electron desktop GUI + automation CLI; no standalone SSH TUI. |
+| **Desktop GUI** | Native (Electron) | Cross-platform Electron workspace running parallel CLI agents inside isolated worktrees. |
+| **IDE** | Partial | Integrated file tree, Changes/Diff viewer, PR creation via `gh`, and preview browser; not a full LSP IDE. |
+| **Web** | Companion | Dynamic local port-routing previews run per worktree; optional cloud sync is commercial. |
+| **Mobile** | None | No native mobile IDE. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-### Worktree Port Forwarding & Review Surface
-* Provides a unified diff/review viewer per worktree, built-in local port forwarding so multiple parallel worktree dev servers do not collide on fixed ports, MCP integration, and one-click handoff to external IDEs.
-* Ships an SDK (`@superset_sh/sdk`), CLI, and MCP server for external scripting.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Legacy CLI alias:** Retains `superset` command alias alongside `paradev` after the rebrand from `superset-sh/superset`.
+* **Self-driving MCP + SDK:** Exposes a built-in MCP server and `@superset_sh/sdk` (TypeScript) so running coding agents spawn child workspaces and manage peer agents programmatically.
+* **BYO-subscription model:** Runs user-installed `Claude Code`, `Codex`, `OpenCode`, and `Gemini CLI` directly instead of proxying LLM traffic.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Heavy runtime and service dependency stack:** Combines Electron, Bun, React, tRPC, and Drizzle ORM targeting **PostgreSQL/Neon + Redis** (via Docker locally), creating substantial idle RAM consumption and offline/local-first friction compared to embedded SQLite.
-* **IPC congestion and native-addon fragility:** High-frequency terminal output streams saturate Electron/tRPC JSON serialization boundaries; Bun exhibits compatibility edge cases with native C++ addons (`node-pty`, SQLite bindings) during cross-platform packaging.
-* **Cross-platform gap:** macOS is primary while Linux relies on experimental AppImages and Windows remains planned.
-* **No local sequential merge queue or OS sandbox lattice:** Lacks a first-party Refinery verify-before-merge queue, `Cedar` authorization policy, or kernel-level `Landlock`/microVM isolation around spawned worktree agents.
+* **Git worktree-per-workspace isolation:** Spawns every parallel task inside its own dedicated Git worktree, branch, and terminal pane while sharing the underlying Git object database efficiently.
+* **Dynamic port routing for concurrent previews:** Assigns isolated preview routes for parallel local dev servers so multiple worktree instances run simultaneously without localhost port collisions inside the embedded browser pane.
+* **Unified review surface:** Combines file tree, live terminal panes, chat panel, inline Changes/Diff reviewer, commits, and GitHub (`gh`) PR submission inside one Electron shell.
+* **Programmatic multi-agent control (`MCP` + SDK):** Allows coordinator agents to spin up child workspaces and steer peer sessions via MCP tools and `@superset_sh/sdk`.
+* **Permissive core + commercial cloud:** Relicensed core desktop/CLI to `MIT` (Nov 2026), keeping individual local orchestration free while charging for optional hosted team/sync services.
+
+```mermaid
+flowchart LR
+    Ui["Paradev Electron UI (Files / Diff / Browser)"] --> Orch["Workspace Orchestrator (MIT)"]
+    Sdk["paradev CLI / MCP Server / @superset_sh/sdk"] --> Orch
+    Orch --> W1["Worktree 1 (Claude Code + Port A)"]
+    Orch --> W2["Worktree 2 (Codex + Port B)"]
+    Orch --> W3["Worktree 3 (OpenCode + Port C)"]
+    W1 --> Pr["Changes / Diff Viewer + gh PR"]
+    W2 --> Pr
+    W3 --> Pr
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `17,566` GitHub stars (`ParadevAI/Paradev`, `desktop-v2.0.21`, pushed `2026-12-20`).
+* **Electron RSS and port-router latency:** Exact idle RSS and multi-worktree spawn timings vs. Sharbh `srxd` + `srx-vcs` remain `Unmeasured` inside Sharbh's benchmark suite.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Launches external agent CLIs and dev servers directly in local Git worktrees with host user privileges. Omits `Cedar` capability policies, credential-injecting egress proxies, or microVM isolation.
+* **CVEs and advisories:** No major standalone NVD CVE disclosed for `ParadevAI/Paradev` as of `2026-12-20`.
+* **Electron + Chromium bloat (pain point):** Running Electron plus embedded preview browsers across parallel workspaces inflates idle RAM well beyond pure-Rust kernels.
+* **No local sequential merge queue (pain point):** Integrates through GitHub PRs (`gh`) rather than a local verify-before-merge `Refinery` queue or blind `srx-oracle` gate.
+* **CLI/brand rename churn (pain point):** Rebranding from `superset-sh/superset` to `ParadevAI/Paradev` creates alias and doc lookup friction.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Electron runtime footprint:** High baseline RAM and Node/npm supply-chain maintenance relative to pure-Rust `srxd` + `srx-ui`.
+* **Plain Git worktrees without CoW cloning:** Slower checkout and larger disk usage on monorepos than `APFS clonefile` / `FICLONE` CoW snapshots.
+* **No native code editor, LSP, or sandbox:** Relies on external CLIs and `gh` PR reviews with zero OS confinement or `Cedar` rules.
+* **Commercial cloud boundary:** Team sync and remote infrastructure remain proprietary add-ons.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Newly permissive MIT license (Nov 2026) validates the decoupled Unix-socket PTY daemon pattern so UI restarts never kill live agent terminals.
-* Solves a real multi-worktree developer friction point with built-in port forwarding and unified per-worktree diff inspection.
+### What Makes Superset / Paradev Effective Today
+
+* Dynamic per-worktree dev-server port routing removes one of the most annoying friction points of parallel web-app agent runs.
+* Permissive `MIT` relicensing plus clean MCP/`SDK` control planes let agents drive peer workspaces reliably.
 
 ### How Sharbh Outperforms or Uses It
-* **Single pure-Rust `srx-pty` daemon:** Replaces the Electron + Bun + `node-pty` + tRPC stack with a standalone pure-Rust `srx-pty` (`<15 MB` base RSS, `<50 ms` start, `portable-pty` + `alacritty_terminal`, `prepareHandover` causal-freeze handovers, N-1 `proto_minor` skew tolerance) communicating over compact framed Unix-socket RPC with `SO_PEERCRED`/`LOCAL_PEERCRED` and capability-token auth.
-* **Embedded SQLite WAL instead of Postgres/Neon + Redis:** Eliminates Docker Postgres and Redis dependencies entirely — all Task DAG IR state, single-lease claiming, worktree port-allocation leases, and `EventBus` messages live locally in `srx-kernel.db` with zero network or container prerequisites offline.
-* **Native macOS/Linux parity + host egress proxy:** Delivers uniform Linux and macOS support (plus `Ratatui` TUI over SSH), per-worktree port allocation integrated with the Resource Lease Broker, and `srx-sandbox` (`Landlock`/`seccomp`/microVM) confinement.
+
+* **Zero-Electron pure-Rust orchestrator (`srxd` + `srx-vcs` + `srx-ui`):** Replaces Electron with native `gpui` + `Ratatui` (`<50 MB` idle `srxd`), keeping embedded previews isolated inside lazy `v0.2.0` `srx-webview` (`ADR-0001`, `ADR-0002`, `FF-001`..`FF-008`).
+* **Instant CoW worktrees & scoped port leasing:** Uses `APFS clonefile` / `FICLONE` snapshots tied to `jj` `ChangeId` stacks plus `ResourceLeaseBroker` port/VRAM/CPU leases.
+* **Local `Refinery` + `Cedar` sandbox:** Adds sequential verify-before-merge queues, blind `srx-oracle` holdouts, and OS confinement with zero commercial sync lock-in. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Electron + Bun + tRPC serialization overhead and native-addon ABI rebuild issues.
-* Requiring Docker PostgreSQL/Neon and Redis for a local-first single-developer workspace.
-* macOS-centric desktop packaging with experimental Linux parity and zero fail-closed `Cedar` policy or blind holdout gating.
+
+* Heavy Electron desktop shell with embedded Chromium overhead per window.
+* Unsandboxed parallel agent CLIs and setup scripts sharing host credentials.
+* Commercial-only team sync lacking zero-SaaS `iroh` P2P collaboration.
+
+---
+
+## Primary Sources
+
+* [Paradev GitHub Repository](https://github.com/ParadevAI/Paradev)
+* [Paradev Releases (`desktop-v2.0.21`)](https://github.com/ParadevAI/Paradev/releases)
+* [OpenOrchestrators — Superset to Paradev Summary](https://openorchestrators.org)
+* [Paradev `@superset_sh/sdk` Overview](https://github.com/ParadevAI/Paradev)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 2, 18.1, 19)
-* Upstream status note: `ParadevAI/Paradev` operates as an active MIT multi-agent orchestrator (formerly `superset-sh/superset`).
+* [Conductor Dossier](../conductor/README.md)
+* [Vibe Kanban Dossier](../vibe-kanban/README.md)
+* [Orca Dossier](../orca/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 2)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

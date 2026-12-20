@@ -1,14 +1,41 @@
 # Orca (`stablyai/orca`)
 
 * **Category:** Track 2 — Multi-Agent Orchestrators & Worktree Control Planes
-* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/orca/` (`git@github.com:stablyai/orca.git`, commit `b7b7932d24177adf96a6442899034959602ab2e5`, version `1.4.214`) — *distinct from `VirtusLab/orca` and GNOME Orca*
+* **Source / Distribution:** [stablyai/orca](https://github.com/stablyai/orca)
+* **Source / Distribution:** [stablyai/orca](https://github.com/stablyai/orca)
+* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/orca/` (`git@github.com:stablyai/orca.git`, commit `b7b7932d24177adf96a6442899034959602ab2e5`, version `1.4.214`; live upstream release `v1.4.315`) — *distinct from `VirtusLab/orca` and GNOME Orca*
 * **Access & License:** Open-source, **MIT** (`LICENSE`: `Copyright (c) 2026 Lovecast Inc.`, d/b/a Stably AI; `cloud/` also covered by root `MIT`; private connector servers live in `stablyai/orca-cloud`)
 * **Language / Stack:** Electron `45.6.1`, Node `24`, Bun `1.5.0` AOT, React `19.3.1`, Monaco `0.55.1`, `@xterm/xterm` `6.1.0-beta.340` (`34,030` non-test TS/TSX files in `src/`), `30` `.rs` files and `80` C/Obj-C/Swift/Python/PowerShell files in `native/`, `mobile/` (React Native `0.88.2` / Expo `~58.1.3`), `cloud/` (relay, push, wake)
 * **Sharbh Verdict:** **Supersede** (clean-room reverse-engineer Orca's worktree, CoW clone, terminal handover, orchestration, and pairing mechanics inside pure-Rust `srxd` + `srx-pty` + `srx-ui` without Electron, Node, or 32 patched npm dependencies)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `stablyai/orca` | SPDX `MIT` | release `v1.4.315` | stars `197,486` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Orchestration CLI (`run-create`, `task-create`, `worker-start`, `dispatch`, `gate-create`); renamed `orca-ide` on Linux. |
+| **TUI** | None | Desktop/server-first orchestrator; no standalone SSH TUI. |
+| **Desktop GUI** | Native (Electron) | Electron `45.6.1` + React `19.3.1` + Monaco + `@xterm/xterm` across macOS, Linux, and Windows. |
+| **IDE** | Partial | Embedded Monaco editor, diff comments, and per-worktree Chromium preview; not a full LSP IDE. |
+| **Web** | Companion | Remote Orca Server (`RUNTIME_PROTOCOL_VERSION = 3`) and browser relay access. |
+| **Mobile** | Companion | `mobile/` React Native `0.88.2` / Expo `~58.1.3` with QR E2EE v2 pairing and push alerts. |
+| **Tablet** | Companion | Shares React Native/Expo mobile codebase. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Nested worker depth:** `src/shared/orchestration/workers/nested-worker-depth.ts` caps nested helper fan-out at depth `4` by default.
+* **Federated dispatch:** `--on <server>` routes workers onto paired Remote Orca Servers (`RUNTIME_PROTOCOL_VERSION = 3`).
+* **Linux binary collision:** Ships CLI alias `orca-ide` on Linux to avoid colliding with GNOME Orca (`/usr/bin/orca`).
+* **Hybrid `SKILL.md` stubs:** Checked-in stubs execute `orca skills get <topic>` dynamically against the live binary to prevent flag drift.
+
+---
+
+## Core Concepts and Technical Mechanisms
 
 ### Multi-Agent Worktree Isolation & CoW Cloning
 * Treats isolated Git worktrees as the primary workspace unit (separate from plain folder workspaces per `AGENTS.md`), pairing each with scoped terminals, browser tabs, diff comments, and card status (`todo | in-progress | in-review | completed`).
@@ -37,6 +64,32 @@
 * **Hybrid skills (`skills/*/SKILL.md`):** checked-in discovery stubs call `orca skills get <topic>` against the running binary to prevent CLI flag drift (using `orca-ide` on Linux to avoid GNOME Orca `/usr/bin/orca` collision).
 * **Dual-channel status (`src/main/agent-hooks/README.md`):** push HTTP hooks + `OSC 7501` PTY fallback.
 
+```mermaid
+flowchart LR
+    Ui["Electron 45 Desktop + Mobile (Expo)"] --> Daemon["TS DaemonServer (PROTOCOL_VERSION 75)"]
+    Daemon --> Pty["Rust orca-terminal-host (prepareHandover)"]
+    Daemon --> Watch["Rust orca-sidecar (50 ms coalesce)"]
+    Daemon --> Cow["C worktree-cow-clone (clonefile / FICLONE)"]
+    Daemon --> Cloud["Relay / E2EE v2 (pairing.e2ee-v2-aes256gcm.v1)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `197,486` GitHub stars (`stablyai/orca`, live release `v1.4.315`, pushed `2026-12-20`).
+* **Bundle/codebase scale:** `34,030` non-test TS/TSX files in `src/`, `30` `.rs` files, `80` C/Obj-C/Swift/Python/PowerShell native files, `32` `patchedDependencies` (`38` patch files), `2,041` lines of blocking-FS allowlists.
+* **macOS helper footprint:** `Orca Agents.app` adds `~124 MiB` solely for TCC attribution.
+* **Hibernation timers:** Idle agent PTY resume default `30 min`; daemon emulator suspend `60,000 ms` with `25 ms` yield pacer and `4 MiB`/PTY handover buffer.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Default chat permission mode is **Full access**. Prompt-based bot rules lack hard OS enforcement. Plugin `agent.tool.before` blocking works only for Claude Code on POSIX and fails open (`{}`) on timeout/error.
+* **CVEs and advisories:** No standalone NVD CVE assigned in local checkout audit (`v1.4.214`) as of `2026-12-20`. Audit flagged plaintext `0600` stdio MCP secret fallback files, `--value-stdin` touching disk briefly on Linux/Windows computer-use, and opt-out PostHog CI telemetry.
+* **User/builder pain points:** Linux Electron `--headless` segfaults (forcing Xvfb); Linux `/usr/bin/orca` collides with GNOME Orca; zero local merge queue (`Refinery`).
+
 ---
 
 ## Architectural Trade-offs & Limitations
@@ -57,7 +110,7 @@
 * Crash-surviving PTY handover (`prepareHandover` + `CMD_FENCED_WRITE` + lockless `link -> probe -> rename` socket ownership), `orca-sidecar` 50 ms coalesced watcher, Run/Task/Dispatch/Gate orchestration with `Settled`/`Ended`/`Destroyed` proof, dual-channel hooks + `OSC 7501`, and binary-queried hybrid `SKILL.md` discovery stubs.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **One pure-Rust daemon & terminal engine:** Collapses Orca's split JS `DaemonServer` (`@xterm/headless`) + Rust `orca-terminal-host` + ~124 MiB `Orca Agents.app` + `node-pty` into a single crash-isolated Rust `srx-pty` (`portable-pty` + `alacritty_terminal` / optional `libghostty-vt`) with `prepareHandover`, `CMD_FENCED_WRITE`, and lockless socket ownership — zero Electron, zero Node, zero 32 npm patches.
+* **One pure-Rust daemon & terminal engine:** Collapses Orca's split JS `DaemonServer` (`@xterm/headless`) + Rust `orca-terminal-host` + ~124 MiB `Orca Agents.app` + `node-pty` into a single crash-isolated Rust `srx-pty` (`portable-pty` + `alacritty_terminal` / optional `libghostty-vt`) with `prepareHandover`, `CMD_FENCED_WRITE`, and lockless socket ownership (`ADR-0002`, `FF-004`) — zero Electron, zero Node, zero 32 npm patches. Core Sharbh code stays `MIT`.
 * **Native local Refinery merge queue + Task DAG IR:** Goes beyond Orca's GitHub-only PR metadata with sequential verify-before-merge queues, single-active-lease SQLite claiming, and blind-holdout `srx-oracle` gating.
 * **Fail-closed `Cedar` policy instead of default Full Access:** Enforces capability, path, secret, and egress rules uniformly across all agents, OSes, SSH, and WSL via `cedar-policy` + host credential-injecting egress proxy (zero fail-open hooks, zero plaintext `0600` secret files).
 * **Pure-Rust cross-platform helpers & `iroh` pairing:** Replaces 6-language native stack (C/C++ addons/Swift/Python/151 KB PowerShell) with shared Rust crates (`srx-computer` in `v0.4.0`, `srx-webview` + `srx-bots` in `v0.2.0`) and uses `iroh` QUIC P2P + self-hostable `srx-relay` (`v0.1.0` `0E` pairing bridge + push) instead of private connector clouds.
@@ -69,6 +122,15 @@
 * Split JS-VT / Rust-PTY IPC hop across 75 protocol versions.
 * Default `Full access` agent permissions, fail-open POSIX-only tool hooks, and plaintext `0600` secret storage.
 * Dependency on private cloud connector repos or bundled PostHog telemetry.
+
+---
+
+## Primary Sources
+
+* [Orca GitHub Repository](https://github.com/stablyai/orca)
+* [Orca Releases (`v1.4.315`)](https://github.com/stablyai/orca/releases)
+* [Orca Orchestration CLI Docs](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/orchestration.mdx)
+* [Orca Bot Security Docs](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/bots/security.mdx)
 
 ---
 
