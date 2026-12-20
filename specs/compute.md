@@ -719,12 +719,12 @@ The sum `llm_ms + remote_compute_ms + queue_ms + human_wait_ms + local_tool_ms` 
 | :--- | :--- | :--- | :--- |
 | `tokio` | `MIT` | `srx-remote`, `srx-cluster`, `srx-telemetry` | Async runtime with `rustls` TLS only. |
 | `rustls` (`0.23.x`) | `Apache-2.0 OR ISC OR MIT` | Workspace-wide | CI blocks `openssl-sys`. |
-| `duckdb` | `MIT` | `srx-telemetry` query worker only | `httpfs` disabled; `bundled` feature-gated. |
+| `duckdb` | `MIT` | Cut from default workspace | External `duckdb` CLI (`Interop`) only; opt-in worker sets `memory_limit='64MB'`, `enable_external_access=false`, `lock_configuration=true`, zero `httpfs`/`libssl`. |
+| `russh` | `Apache-2.0` | `srx-remote` | `default-features = false, features = ["ring"]`; zero `~/.ssh/config`, zero agent forwarding. |
 | `cedar-policy` | `Apache-2.0` | `srx-cluster` local `PolicyEngine` | Deny-wins plus `@advice` check. |
-| `kube` / `k8s-openapi` | `Apache-2.0` | `srx-cluster` binary only | Blocked from core crates by `cargo tree`. |
-| `async-nats` | `Apache-2.0` | `srx-cluster` binary only | JetStream fencing with `idempotency_key`. |
-| `spiffe` | `Apache-2.0` | `srx-cluster` binary only | Cluster SVID identity edge only. |
-| `opentelemetry` / `opentelemetry-otlp` | `Apache-2.0` | `srx-telemetry` opt-in feature | Mapped via `semconv-genai-dev` string keys. |
+| `kube` / `k8s-openapi` | `Apache-2.0` | `srx-cluster` (`v0.4.0` `K8sJobTarget`) | `default-features = false`, `rustls-tls`, `ring`; pin `v1_32`. |
+| `async-nats` / `spiffe` | `Apache-2.0` | Deferred post-`v1.0.0` | Keep zero cluster deps in core crates via `cargo tree`. |
+| `opentelemetry-otlp` | `Apache-2.0` | `srx-telemetry` opt-in (`0.33.1`) | `grpc-tonic`, `tls-ring`, `tls-native-roots`; never `reqwest-client`. |
 
 ---
 
@@ -759,6 +759,19 @@ All tests run automatically in CI with zero live cloud credentials required. Rem
 | `TC-23` | `CMP-20` (`W-09`) | Call `DbIntrospect` with a `DROP TABLE` probe and a raw `postgres://` secret URL. | Returns live tables, columns, foreign keys, enums, and indexes on `RO` query; blocks DDL/DML and raw URLs. |
 | `TC-24` | `CMP-21` (`U-12`) | Simulate stale `SSH_AUTH_SOCK` after host sleep and normalize WSL2/Windows/Docker paths beside a `devcontainer` symlink. | Opener rebinds stale socket; normalized paths match target OS; external symlink stays unchanged. |
 | `TC-25` | `CMP-21` (`U-12`) | Launch standard-container GPU burst with `.git/`, `datasets/`, `target/`, and `node_modules/` present. | Sync omits all four excluded trees and emits zero vendor decorators. |
+| `TC-26` | `INV-CMP-01/05` | Poison `~/.ssh/config` with `ForwardAgent yes`, crash mid-VM launch, test cloud `404`/`503` reap. | `russh` ignores `~/.ssh/config`; `'provisioning'` `cloud_leases` + `ClientToken` + hard cloud TTL reap orphans. |
+| `TC-27` | `INV-CMP-07` | Race concurrent `spend_reservations` past `expires_ns` and daily cap. | `BEGIN IMMEDIATE` serializes check-and-reserve; expired holds release cleanly. |
+| `TC-28` | `INV-CMP-03/04` | Restore `cache_ledger` entry with `ENOENT`, path traversal, and mismatched `BLAKE3` pin. | Corrupt/traversal entries rejected; `TrustRank` partitions stay isolated. |
+| `TC-29` | `INV-CMP-02` | Simulate post-sleep TCP blackhole and rogue `/tmp` `SSH_AUTH_SOCK` symlink. | `O_NOFOLLOW`, `0700`/`0600`, and peer-UID check block rogue socket; clean rebind succeeds. |
+| `TC-30` | `INV-CMP-11` | Trigger `ENOSPC`, corrupt JSONL, and DuckDB `read_text`/OOM/timeout probe. | Two-Class telemetry keeps `srxd` unblocked; locked DuckDB rejects external file reads. |
+| `TC-31` | `INV-CMP-08/09` | Spoof X.509-SVID SPIFFE ID, inject NATS wildcard segment, replay stale `fence_token`. | Exact-ID mTLS check rejects spoof; wildcards and stale tokens fail closed. |
+
+### 5.2 Reconciled Compute, Cluster, Telemetry, and `srx-mcp` Decisions (`A1`)
+
+* **Hardened `srx-remote` (`v0.4.0`):** Use `russh 0.65.4` (`ring`) with short-lived `srx-remote-opener` acting strictly as a `Signer` over a `socketpair`. Ship scale-to-zero warm sidecars, CAS Merkle delta sync, compressed/decompressed `TransferCaps`, `srx compute @arm`, zero-TOFU `srx compute add-ssh`, decimal USD offline price catalog, Cost & TTL Preview Card, `--forward` into `PreviewProxy`, plain-English `exit 75` Hold Cards, zero-IAM/zero-IMDS cloud VMs, and `up_cmd`/`down_cmd` hooks.
+* **Slim `srx-cluster` (`v0.4.0`):** Ship one hardened `K8sJobTarget` (`automountServiceAccountToken: false`, `PodSecurity: restricted`, `RuntimeClass`, default-deny `NetworkPolicy`, `ResourceQuota`, `activeDeadlineSeconds`, exact-ID SPIFFE pinning, 4-state Offline FSM). Defer `async-nats`, `Argo`, `Tekton`, `kagent`, `Dolt`/`DoltgreSQL`, and `Neon` post-`v1.0.0`.
+* **Pure-Rust Two-Class `srx-telemetry` (`v0.4.0`):** Split Class A (lossless -> `srx-audit.db`) from Class B (`4096`-ring -> rotating JSONL + 1-min micro-rollups). Ship `srx diag top` (`<10 ms`, `<5 MB`), pointer-by-digest `srx.cas.ref`, and typed `W-11` `IncidentSummary`. Cut default C++ `libduckdb-sys` and `OpenInference`.
+* **`srx-mcp` trim:** Remove `DbIntrospect` from `srx-mcp` (use external DB MCPs). Set `rmcp` to `reqwest-tls-no-provider` + `ring`.
 
 ### 5.1 Property-Based and Determinism Targets
 
