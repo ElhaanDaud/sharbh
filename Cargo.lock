@@ -3676,6 +3676,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-oracle"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "rusqlite",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2",
+ "srx-proto",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "srx-policy"
 version = "0.1.0-alpha.2"
 dependencies = [
@@ -3867,6 +3881,21 @@ dependencies = [
  "srx-proto",
  "srx-sys",
  "thiserror",
+]
+
+[[package]]
+name = "srx-verify"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "srx-lint",
+ "srx-proto",
+ "srx-sys",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]

@@ -64,6 +64,11 @@ jobs:
           cargo run -p srx-relay -- serve --dry-run
           cargo run -p srx-relay -- bridge --dry-run
 
+      - name: Smoke-test srx-verify and srx-oracle self-tests
+        run: |
+          cargo run -p srx-verify -- --self-test
+          cargo run -p srx-oracle -- --self-test
+
       - name: Verify srx-mobile C11 8-symbol C-ABI harness
         if: matrix.os != 'windows-latest'
         shell: bash
@@ -92,7 +97,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive; do
+          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-verify srx-oracle; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
               MODES="--no-default-features"
             else
@@ -155,6 +160,18 @@ jobs:
               if [ "$pkg" = "srx-mobile" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|uniffi|cbindgen|rusqlite|srxd)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden mobile crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-verify" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|srxd)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-verify crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-oracle" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(tokio|rustls|srxd|srx-agent)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-oracle crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi

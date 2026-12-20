@@ -1,0 +1,28 @@
+[package]
+name = "srx-oracle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Isolated blind holdout barrier with O_RDONLY | O_NOFOLLOW custody, strict SQLite ledger, and crash recovery."
+
+[[bin]]
+name = "srx-oracle"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+rusqlite.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

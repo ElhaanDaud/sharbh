@@ -26,6 +26,8 @@ members = [
     "crates/srx-kit",
     "crates/srx-ui",
     "crates/srx-drive",
+    "crates/srx-verify",
+    "crates/srx-oracle",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -76,6 +78,8 @@ srx-mcp = { path = "crates/srx-mcp", version = "0.1.0-alpha.2" }
 srx-llm = { path = "crates/srx-llm", version = "0.1.0-alpha.2" }
 srx-kit = { path = "crates/srx-kit", version = "0.1.0-alpha.2" }
 srx-ui = { path = "crates/srx-ui", version = "0.1.0-alpha.2" }
+srx-verify = { path = "crates/srx-verify", version = "0.1.0-alpha.2" }
+srx-oracle = { path = "crates/srx-oracle", version = "0.1.0-alpha.2" }
 async-trait = "0.1"
 ropey = "1.6"
 unicode-segmentation = "1.12"

@@ -1,0 +1,27 @@
+[package]
+name = "srx-verify"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Risk-tiered verification lanes, epistemic subordination lattice, liveness controls, and supply-chain gates."
+
+[[bin]]
+name = "srx-verify"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-sys.workspace = true
+srx-lint.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+blake3 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+uuid.workspace = true
