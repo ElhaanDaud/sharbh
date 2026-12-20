@@ -1,0 +1,742 @@
+use crate::{backlog, dispatch, package, validate};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreKind {
+    Alpha,
+    Beta,
+    Rc,
+}
+
+impl PreKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Alpha => "alpha",
+            Self::Beta => "beta",
+            Self::Rc => "rc",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemVer {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+    pub pre: Option<(PreKind, u64)>,
+}
+
+impl std::fmt::Display for SemVer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.pre {
+            Some((kind, num)) => write!(
+                f,
+                "{}.{}.{}-{}.{}",
+                self.major,
+                self.minor,
+                self.patch,
+                kind.as_str(),
+                num
+            ),
+            None => write!(f, "{}.{}.{}", self.major, self.minor, self.patch),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BumpKind {
+    Alpha,
+    Beta,
+    Rc,
+    Graduate,
+    Patch,
+    Minor,
+    Major,
+}
+
+impl BumpKind {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "alpha" => Ok(Self::Alpha),
+            "beta" => Ok(Self::Beta),
+            "rc" => Ok(Self::Rc),
+            "graduate" => Ok(Self::Graduate),
+            "patch" => Ok(Self::Patch),
+            "minor" => Ok(Self::Minor),
+            "major" => Ok(Self::Major),
+            other => Err(format!(
+                "Unknown bump kind '{other}'. Use alpha, beta, rc, graduate, patch, minor, or major."
+            )),
+        }
+    }
+}
+
+pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
+    let trimmed = raw.trim();
+    let (core, pre) = match trimmed.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (trimmed, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    if parts.len() != 3 {
+        return Err(format!("Invalid SemVer '{trimmed}'."));
+    }
+    let major = parts[0]
+        .parse::<u64>()
+        .map_err(|_| format!("Invalid major version in '{trimmed}'."))?;
+    let minor = parts[1]
+        .parse::<u64>()
+        .map_err(|_| format!("Invalid minor version in '{trimmed}'."))?;
+    let patch = parts[2]
+        .parse::<u64>()
+        .map_err(|_| format!("Invalid patch version in '{trimmed}'."))?;
+    let pre = match pre {
+        None => None,
+        Some(p) => {
+            let (kind_str, num_str) = p
+                .split_once('.')
+                .ok_or_else(|| format!("Invalid prerelease '{p}' in '{trimmed}'."))?;
+            let kind = match kind_str {
+                "alpha" => PreKind::Alpha,
+                "beta" => PreKind::Beta,
+                "rc" => PreKind::Rc,
+                other => {
+                    return Err(format!(
+                        "Unsupported prerelease tag '{other}' in '{trimmed}'. Use alpha, beta, or rc."
+                    ));
+                }
+            };
+            let num = num_str
+                .parse::<u64>()
+                .map_err(|_| format!("Invalid prerelease number '{num_str}' in '{trimmed}'."))?;
+            if num == 0 {
+                return Err(format!("Prerelease number must be >= 1 in '{trimmed}'."));
+            }
+            Some((kind, num))
+        }
+    };
+    Ok(SemVer {
+        major,
+        minor,
+        patch,
+        pre,
+    })
+}
+
+pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
+    match bump {
+        BumpKind::Alpha => match current.pre {
+            Some((PreKind::Alpha, n)) => Ok(SemVer {
+                pre: Some((PreKind::Alpha, n + 1)),
+                ..current.clone()
+            }),
+            Some(_) => Err(format!(
+                "Cannot bump '{current}' back to alpha. Use beta, rc, or graduate."
+            )),
+            None => Ok(SemVer {
+                major: current.major,
+                minor: current.minor,
+                patch: current.patch + 1,
+                pre: Some((PreKind::Alpha, 1)),
+            }),
+        },
+        BumpKind::Beta => match current.pre {
+            Some((PreKind::Alpha, _)) => Ok(SemVer {
+                pre: Some((PreKind::Beta, 1)),
+                ..current.clone()
+            }),
+            Some((PreKind::Beta, n)) => Ok(SemVer {
+                pre: Some((PreKind::Beta, n + 1)),
+                ..current.clone()
+            }),
+            Some((PreKind::Rc, _)) => Err(format!(
+                "Cannot bump '{current}' back to beta. Use rc or graduate."
+            )),
+            None => Ok(SemVer {
+                major: current.major,
+                minor: current.minor,
+                patch: current.patch + 1,
+                pre: Some((PreKind::Beta, 1)),
+            }),
+        },
+        BumpKind::Rc => match current.pre {
+            Some((PreKind::Alpha | PreKind::Beta, _)) => Ok(SemVer {
+                pre: Some((PreKind::Rc, 1)),
+                ..current.clone()
+            }),
+            Some((PreKind::Rc, n)) => Ok(SemVer {
+                pre: Some((PreKind::Rc, n + 1)),
+                ..current.clone()
+            }),
+            None => Ok(SemVer {
+                major: current.major,
+                minor: current.minor,
+                patch: current.patch + 1,
+                pre: Some((PreKind::Rc, 1)),
+            }),
+        },
+        BumpKind::Graduate => match current.pre {
+            Some(_) => Ok(SemVer {
+                pre: None,
+                ..current.clone()
+            }),
+            None => Err(format!("Version '{current}' is already stable.")),
+        },
+        BumpKind::Patch => Ok(SemVer {
+            major: current.major,
+            minor: current.minor,
+            patch: current.patch + 1,
+            pre: None,
+        }),
+        BumpKind::Minor => Ok(SemVer {
+            major: current.major,
+            minor: current.minor + 1,
+            patch: 0,
+            pre: None,
+        }),
+        BumpKind::Major => Ok(SemVer {
+            major: current.major + 1,
+            minor: 0,
+            patch: 0,
+            pre: None,
+        }),
+    }
+}
+
+fn print_usage() {
+    println!("Usage: cargo xtask release <command> [args...]");
+    println!("Commands:");
+    println!("  status [--json]");
+    println!(
+        "  prepare <--bump <tier> | --version <semver>> [--dry-run] [--date YYYY-MM-DD] [--skip-verify]"
+    );
+    println!("Bumps: alpha, beta, rc, graduate, patch, minor, major");
+}
+
+pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let Some(cmd) = args.first().map(String::as_str) else {
+        print_usage();
+        return Err("Missing release subcommand.".to_owned());
+    };
+    let rest = &args[1..];
+    match cmd {
+        "help" | "-h" | "--help" => {
+            print_usage();
+            Ok(())
+        }
+        "status" => cmd_status(repo_root, rest),
+        "prepare" => cmd_prepare(repo_root, rest),
+        other => Err(format!("Unknown release subcommand '{other}'.")),
+    }
+}
+
+fn next_val<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(String::as_str)
+        .ok_or_else(|| format!("Missing value after {flag}."))
+}
+
+fn cmd_status(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other => return Err(format!("Unknown release status argument '{other}'.")),
+        }
+    }
+    let current_raw = dispatch::read_version(repo_root)?;
+    let current = parse_semver(&current_raw)?;
+    let latest_tag = latest_git_tag(repo_root).unwrap_or_else(|| "none".to_owned());
+    let fragments = count_changelog_fragments(repo_root);
+    let counts = backlog::load_all_items(repo_root)
+        .map(|items| backlog::compute_counts(&items))
+        .unwrap_or(backlog::BacklogCounts {
+            total_tasks: 0,
+            epics: 0,
+            backlog: 0,
+            todo: 0,
+            in_progress: 0,
+            in_review: 0,
+            blocked: 0,
+            done: 0,
+            cancelled: 0,
+        });
+
+    let next_ver = |b: BumpKind| bump_semver(&current, b).ok().map(|v| v.to_string());
+    if json {
+        let jopt = |v: Option<String>| match v {
+            Some(s) => format!("\"{s}\""),
+            None => "null".to_owned(),
+        };
+        println!(
+            "{{\"version\":\"{current}\",\"latest_tag\":\"{latest_tag}\",\"pending_fragments\":{fragments},\"backlog\":{{\"done\":{},\"in_progress\":{},\"todo\":{},\"backlog\":{}}},\"next\":{{\"alpha\":{},\"beta\":{},\"rc\":{},\"graduate\":{},\"patch\":{},\"minor\":{},\"major\":{}}}}}",
+            counts.done,
+            counts.in_progress,
+            counts.todo,
+            counts.backlog,
+            jopt(next_ver(BumpKind::Alpha)),
+            jopt(next_ver(BumpKind::Beta)),
+            jopt(next_ver(BumpKind::Rc)),
+            jopt(next_ver(BumpKind::Graduate)),
+            jopt(next_ver(BumpKind::Patch)),
+            jopt(next_ver(BumpKind::Minor)),
+            jopt(next_ver(BumpKind::Major)),
+        );
+    } else {
+        println!("Current version: {current}");
+        println!("Latest git tag:  {latest_tag}");
+        println!("Pending fragments (CHANGELOG.d/): {fragments}");
+        println!(
+            "Backlog tasks:   {} done, {} in_progress, {} todo, {} backlog",
+            counts.done, counts.in_progress, counts.todo, counts.backlog
+        );
+        println!("Next versions:");
+        for (label, b) in [
+            ("alpha", BumpKind::Alpha),
+            ("beta", BumpKind::Beta),
+            ("rc", BumpKind::Rc),
+            ("graduate", BumpKind::Graduate),
+            ("patch", BumpKind::Patch),
+            ("minor", BumpKind::Minor),
+            ("major", BumpKind::Major),
+        ] {
+            if let Some(v) = next_ver(b) {
+                println!("  {label:<10} {v}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let mut bump: Option<BumpKind> = None;
+    let mut explicit_version: Option<SemVer> = None;
+    let mut dry_run = false;
+    let mut date: Option<String> = None;
+    let mut skip_verify = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--bump" => bump = Some(BumpKind::parse(next_val(args, &mut i, "--bump")?)?),
+            "--version" => {
+                explicit_version = Some(parse_semver(next_val(args, &mut i, "--version")?)?)
+            }
+            "--dry-run" => dry_run = true,
+            "--date" => date = Some(next_val(args, &mut i, "--date")?.to_owned()),
+            "--skip-verify" => skip_verify = true,
+            other => return Err(format!("Unknown release prepare argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    let current = parse_semver(&dispatch::read_version(repo_root)?)?;
+    let target = match (bump, explicit_version) {
+        (Some(_), Some(_)) => {
+            return Err("Pass either --bump or --version, not both.".to_owned());
+        }
+        (Some(b), None) => bump_semver(&current, b)?,
+        (None, Some(v)) => v,
+        (None, None) => {
+            return Err(
+                "Usage: cargo xtask release prepare <--bump <tier> | --version <semver>> [--dry-run]"
+                    .to_owned(),
+            );
+        }
+    };
+    if target == current {
+        return Err(format!("Target version '{target}' equals current VERSION."));
+    }
+    let tag_name = format!("v{target}");
+    if git_tag_exists(repo_root, &tag_name) {
+        return Err(format!("Git tag '{tag_name}' already exists."));
+    }
+    let release_date = date.unwrap_or_else(utc_date_today);
+    if !is_valid_iso_date(&release_date) {
+        return Err(format!(
+            "Invalid date '{release_date}'. Expected YYYY-MM-DD."
+        ));
+    }
+
+    let target_str = target.to_string();
+    let standalone_manifests = find_standalone_manifests(repo_root);
+
+    if dry_run {
+        println!("DRY RUN: release prepare {current} -> {target_str} ({release_date})");
+        println!("Would update:");
+        println!("  - VERSION");
+        if repo_root.join("Cargo.toml").is_file() {
+            println!("  - Cargo.toml ([workspace.package] and local srx-* path deps)");
+        }
+        for m in &standalone_manifests {
+            let rel = m.strip_prefix(repo_root).unwrap_or(m);
+            println!("  - {}", rel.display());
+        }
+        if repo_root.join("CHANGELOG.md").is_file() {
+            println!("  - CHANGELOG.md (heading: ## [{target_str}] - {release_date})");
+        }
+        println!("  - Cargo.lock files via `cargo metadata`");
+        print_handoff_commands(&target_str);
+        return Ok(());
+    }
+
+    // 1. Update VERSION.
+    fs::write(repo_root.join("VERSION"), format!("{target_str}\n"))
+        .map_err(|e| format!("Cannot write VERSION: {e}"))?;
+
+    // 2. Update root Cargo.toml ([workspace.package] + local path deps).
+    let root_manifest = repo_root.join("Cargo.toml");
+    if root_manifest.is_file() {
+        let old = fs::read_to_string(&root_manifest)
+            .map_err(|e| format!("Cannot read Cargo.toml: {e}"))?;
+        let new = update_root_cargo_toml(&old, &target_str)?;
+        fs::write(&root_manifest, new).map_err(|e| format!("Cannot write Cargo.toml: {e}"))?;
+    }
+
+    // 3. Update standalone crate manifests (without version.workspace = true).
+    for manifest in &standalone_manifests {
+        let old = fs::read_to_string(manifest)
+            .map_err(|e| format!("Cannot read {}: {e}", manifest.display()))?;
+        let new = update_standalone_cargo_toml(&old, &target_str)?;
+        fs::write(manifest, new)
+            .map_err(|e| format!("Cannot write {}: {e}", manifest.display()))?;
+    }
+
+    // 4. Fold CHANGELOG.d/ fragments (if present) and cut release section in CHANGELOG.md.
+    if repo_root.join("CHANGELOG.d").is_dir()
+        && count_changelog_fragments(repo_root) > 0
+        && repo_root.join("crates/srx-flow/Cargo.toml").is_file()
+    {
+        dispatch::run_tool(
+            repo_root,
+            "srx-flow",
+            "crates/srx-flow",
+            &["fold-changelog".to_owned()],
+        )?;
+    }
+    let changelog_path = repo_root.join("CHANGELOG.md");
+    if changelog_path.is_file() {
+        let old = fs::read_to_string(&changelog_path)
+            .map_err(|e| format!("Cannot read CHANGELOG.md: {e}"))?;
+        let new = cut_changelog_release(&old, &target_str, &release_date)?;
+        fs::write(&changelog_path, new).map_err(|e| format!("Cannot write CHANGELOG.md: {e}"))?;
+    }
+
+    // 5. Refresh Cargo.lock files for root workspace and standalone crates.
+    if root_manifest.is_file() {
+        refresh_lockfile(repo_root, &root_manifest)?;
+    }
+    for manifest in &standalone_manifests {
+        refresh_lockfile(repo_root, manifest)?;
+    }
+
+    // 6. Run verification gates unless skipped (used by isolated unit tests).
+    if !skip_verify {
+        let _ = dispatch::run_tool_capture(
+            repo_root,
+            "srx-docgen",
+            "crates/srx-docgen",
+            &["sync".to_owned()],
+        )?;
+        if repo_root.join("plan").is_dir() {
+            let _ = backlog::sync_repo(repo_root)?;
+        }
+        dispatch::run_tool(
+            repo_root,
+            "srx-docgen",
+            "crates/srx-docgen",
+            &["check".to_owned()],
+        )?;
+        if repo_root.join("plan").is_dir() {
+            backlog::check_repo(repo_root)?;
+        }
+        validate::run(repo_root)?;
+        package::run(
+            repo_root,
+            &[
+                "--target".to_owned(),
+                "all".to_owned(),
+                "--dry-run".to_owned(),
+            ],
+        )?;
+    }
+
+    println!("OK: prepared release {current} -> {target_str} ({release_date})");
+    print_handoff_commands(&target_str);
+    Ok(())
+}
+
+fn print_handoff_commands(version: &str) {
+    println!();
+    println!("Guarded release handoff (confirm with maintainer before running):");
+    println!("  git commit -m \"chore(release): v{version}\"");
+    println!("  git tag -s v{version} -m \"Release v{version}\"");
+    println!("  git push origin HEAD:main && git push origin v{version}");
+}
+
+fn find_standalone_manifests(repo_root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let crates_dir = repo_root.join("crates");
+    let Ok(entries) = fs::read_dir(&crates_dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let manifest = entry.path().join("Cargo.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&manifest) else {
+            continue;
+        };
+        if has_standalone_package_version(&text) {
+            out.push(manifest);
+        }
+    }
+    out.sort();
+    out
+}
+
+fn has_standalone_package_version(text: &str) -> bool {
+    let mut in_package = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_package = trimmed == "[package]";
+            continue;
+        }
+        if !in_package {
+            continue;
+        }
+        if trimmed.starts_with("version.workspace") {
+            return false;
+        }
+        if let Some((k, _)) = trimmed.split_once('=')
+            && k.trim() == "version"
+        {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn update_root_cargo_toml(text: &str, new_version: &str) -> Result<String, String> {
+    let mut out = Vec::new();
+    let mut section = "";
+    let mut updated_ws_pkg = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            section = trimmed;
+            out.push(line.to_owned());
+            continue;
+        }
+        if section == "[workspace.package]"
+            && let Some((k, _)) = trimmed.split_once('=')
+            && k.trim() == "version"
+        {
+            out.push(format!("version = \"{new_version}\""));
+            updated_ws_pkg = true;
+            continue;
+        }
+        if section == "[workspace.dependencies]"
+            && trimmed.contains("path = \"crates/")
+            && trimmed.contains("version = \"")
+        {
+            out.push(replace_inline_version(line, new_version));
+            continue;
+        }
+        out.push(line.to_owned());
+    }
+    if !updated_ws_pkg {
+        return Err("Root Cargo.toml missing [workspace.package] version.".to_owned());
+    }
+    let mut joined = out.join("\n");
+    if text.ends_with('\n') {
+        joined.push('\n');
+    }
+    Ok(joined)
+}
+
+pub fn update_standalone_cargo_toml(text: &str, new_version: &str) -> Result<String, String> {
+    let mut out = Vec::new();
+    let mut in_package = false;
+    let mut updated = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_package = trimmed == "[package]";
+            out.push(line.to_owned());
+            continue;
+        }
+        if in_package
+            && !updated
+            && let Some((k, _)) = trimmed.split_once('=')
+            && k.trim() == "version"
+        {
+            out.push(format!("version = \"{new_version}\""));
+            updated = true;
+            continue;
+        }
+        out.push(line.to_owned());
+    }
+    if !updated {
+        return Err("Standalone Cargo.toml missing [package] version.".to_owned());
+    }
+    let mut joined = out.join("\n");
+    if text.ends_with('\n') {
+        joined.push('\n');
+    }
+    Ok(joined)
+}
+
+fn replace_inline_version(line: &str, new_version: &str) -> String {
+    let marker = "version = \"";
+    let Some(start) = line.find(marker) else {
+        return line.to_owned();
+    };
+    let val_start = start + marker.len();
+    let Some(end_rel) = line[val_start..].find('"') else {
+        return line.to_owned();
+    };
+    let mut out = String::with_capacity(line.len() + new_version.len());
+    out.push_str(&line[..val_start]);
+    out.push_str(new_version);
+    out.push_str(&line[val_start + end_rel..]);
+    out
+}
+
+pub fn cut_changelog_release(text: &str, version: &str, date: &str) -> Result<String, String> {
+    let marker = "## [Unreleased]";
+    let Some(pos) = text.find(marker) else {
+        return Err("CHANGELOG.md missing '## [Unreleased]' heading.".to_owned());
+    };
+    let after_heading = pos + marker.len();
+    let body_start = text[after_heading..]
+        .find('\n')
+        .map(|rel| after_heading + rel + 1)
+        .unwrap_or(text.len());
+    let next_section_rel = text[body_start..].find("\n## [");
+    let (unreleased_body, rest) = match next_section_rel {
+        Some(rel) => (
+            &text[body_start..body_start + rel],
+            &text[body_start + rel + 1..],
+        ),
+        None => (&text[body_start..], ""),
+    };
+    let trimmed_body = unreleased_body.trim();
+    let release_body = if trimmed_body.is_empty() {
+        format!("### Changed\n\n* Release v{version}.")
+    } else {
+        trimmed_body.to_owned()
+    };
+
+    let mut out = String::with_capacity(text.len() + 64);
+    out.push_str(&text[..body_start]);
+    out.push('\n');
+    out.push_str(&format!("## [{version}] - {date}\n\n"));
+    out.push_str(&release_body);
+    out.push('\n');
+    if !rest.is_empty() {
+        out.push('\n');
+        out.push_str(rest);
+    }
+    Ok(out)
+}
+
+fn refresh_lockfile(repo_root: &Path, manifest: &Path) -> Result<(), String> {
+    let output = Command::new("cargo")
+        .args(["metadata", "--manifest-path"])
+        .arg(manifest)
+        .args(["--format-version", "1"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| {
+            format!(
+                "Failed to run cargo metadata for {}: {e}",
+                manifest.display()
+            )
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "cargo metadata failed for {}: {}",
+            manifest.display(),
+            stderr.trim()
+        ));
+    }
+    Ok(())
+}
+
+fn latest_git_tag(repo_root: &Path) -> Option<String> {
+    let out = Command::new("git")
+        .args(["describe", "--tags", "--abbrev=0"])
+        .current_dir(repo_root)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let tag = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if tag.is_empty() { None } else { Some(tag) }
+}
+
+fn git_tag_exists(repo_root: &Path, tag: &str) -> bool {
+    let out = Command::new("git")
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/tags/{tag}"),
+        ])
+        .current_dir(repo_root)
+        .output();
+    matches!(out, Ok(o) if o.status.success())
+}
+
+fn count_changelog_fragments(repo_root: &Path) -> usize {
+    let dir = repo_root.join("CHANGELOG.d");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".md") && name != "README.md")
+        .count()
+}
+
+fn is_valid_iso_date(date: &str) -> bool {
+    let b = date.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && [0, 1, 2, 3, 5, 6, 8, 9]
+            .iter()
+            .all(|&idx| b[idx].is_ascii_digit())
+}
+
+/// Howard Hinnant's civil-from-days algorithm (UTC YYYY-MM-DD, zero external deps).
+fn utc_date_today() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = y + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}")
+}

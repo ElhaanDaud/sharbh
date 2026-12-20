@@ -1,4 +1,4 @@
-use srx_xtask::{dispatch, hook, package, validate};
+use srx_xtask::{backlog, dispatch, hook, package, release, validate};
 use std::env;
 use std::process::ExitCode;
 
@@ -12,6 +12,10 @@ fn print_usage() {
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
     println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
     println!("  scout [cmd] [args...]  Discover ADEs and audit build-grade product depth");
+    println!(
+        "  backlog <cmd> [args..] Manage Git-native plan/ backlog (next, pick, add, sync, check)"
+    );
+    println!("  release <cmd> [args..] Inspect or prepare guarded SemVer release");
     println!("  package [flags...]     Package targets in pure Rust");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
@@ -46,6 +50,8 @@ fn run() -> Result<(), String> {
         "design" => run_design(&repo_root, rest),
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
         "scout" => run_scout(&repo_root, rest),
+        "backlog" => backlog::run(&repo_root, rest),
+        "release" => release::run(&repo_root, rest),
         "package" => package::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),
         "validate" => validate::run(&repo_root),

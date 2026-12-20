@@ -109,6 +109,10 @@ fn pre_commit(repo_root: &Path) -> Result<(), String> {
             &["check".to_owned()],
         )?;
     }
+
+    if repo_root.join("plan").is_dir() {
+        crate::backlog::check_repo(repo_root)?;
+    }
     Ok(())
 }
 
