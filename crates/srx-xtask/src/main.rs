@@ -1,4 +1,4 @@
-use srx_xtask::{backlog, dispatch, hook, package, release, validate};
+use srx_xtask::{backlog, dispatch, hook, package, release, sn, validate};
 use std::env;
 use std::process::ExitCode;
 
@@ -20,6 +20,7 @@ fn print_usage() {
         "  release <cmd> [args..] Run release commands (status, doctor, prepare, dist, assemble, publish, notes)"
     );
     println!("  package [flags...]     Package targets in pure Rust");
+    println!("  sn <check|test|deny|probe|bench>  Run excluded Track B srx-sn checks");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
     println!("  install-hooks          Set core.hooksPath=.githooks");
@@ -56,6 +57,7 @@ fn run() -> Result<(), String> {
         "backlog" => backlog::run(&repo_root, rest),
         "release" => release::run(&repo_root, rest),
         "package" => package::run(&repo_root, rest),
+        "sn" => sn::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),
         "validate" => validate::run(&repo_root),
         "install-hooks" => hook::install_hooks(&repo_root),

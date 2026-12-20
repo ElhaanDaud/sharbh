@@ -1,0 +1,20 @@
+[package]
+name = "srx-sn"
+version = "0.1.0-alpha.2"
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+repository = "https://github.com/sarvex/sharbh"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Excluded Track B Wave 0 bootstrap compiler for Shulini (.sn), strict ISO C11 emitter, and edit-CAS harness."
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+await_holding_lock = "deny"
