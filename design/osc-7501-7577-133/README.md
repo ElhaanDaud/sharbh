@@ -1,59 +1,118 @@
-# OSC 7501 / 7577 / 133
+# OSC 7501 / 7577 / 133 (Terminal Lifecycle Protocols)
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
-* **Source / Distribution:** [FinalTerm / OSC 133](https://gitlab.freedesktop.org/Per_Bothner/specifications/-/blob/master/proposals/semantic-prompts.md)
-* **Access & License:** Open terminal escape specs (7501 Oct 2026)
-* **Language / Stack:** Terminal escape sequences
+* **Source / Distribution:** [FinalTerm / OSC 133 Semantic Prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/-/blob/master/proposals/semantic-prompts.md) | [OSC 7501 Program Status](https://otty.sh) | [OSC 7577 Resume Protocol](https://github.com/search?q=OSC+7577+terminal+resume)
+* **Access & License:** Public open terminal escape-sequence specifications (`OSC 133` FinalTerm; `OSC 7501` published October 2026; `OSC 7577` proposed terminal program resume protocol)
+* **Language / Stack:** In-band ANSI Operating System Command (`OSC`) PTY escape sequences parsed natively in pure Rust (`srx-proto` / `srx-pty`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **OSC 7501 / 7577 / 133**
+<!-- srx:research:start -->
+* **Verified Snapshot:** open specs `OSC 133` (semantic prompts) + `OSC 7501` (Oct 2026 status) + `OSC 7577` (resume protocol) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-This triad of Operating System Command (OSC) terminal escape sequences turns raw PTY byte streams into structured lifecycle metadata without screen scraping:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Shells (`zsh`, `bash`, `fish`, `nushell`) and agent CLIs emit OSC markers in-band on stdout. |
+| **TUI** | Full | Parsed natively by `srx-pty` and Ratatui clients for jump-to-prompt, block copy, and status badges. |
+| **Desktop GUI** | Full | Drives `srx-ui` pane badges (`working`, `blocked`, `idle`), progress bars, and session restore. |
+| **IDE** | Full | Powers integrated terminal prompt marks and agent attention counters inside Sharbh panes. |
+| **Web** | Full | Streamed seamlessly over WebTransport / WebSocket PTY mirrors to browser clients. |
+| **Mobile** | Partial | Surfacing compact `OSC 7501` attention badges (`blocked` / `done`) without rendering full scrollback. |
+| **Tablet** | Partial | Same structured state badges and command-output folding. |
+| **TV** | Indirect | Clean wallboard fleet status strips without fragile regex scraping. |
 
-* **OSC 7501 (Program Status Protocol, published Oct 2026 by Mitchell Hashimoto):** PTY-native agent status format: `ESC ] 7501 ; key=value:key=value ST` (or `BEL`), **max 4,096 bytes**. Keys include:
-  * `state`: `idle`, `working`, `blocked`, `done`, `error`, `clear`
-  * `kind`: `permission`, `question`, `auth`
-  * `progress`: `0`–`100`
-  * `id`: hierarchical slash-separated identifier (up to 8 segments)
-  * `app`, plus base64-encoded `title` and `msg`
-  * Capability query (`ESC ] 7501 ; ? ST`). Works across SSH, containers, and remote tmux/mux hops, and degrades safely in unsupported terminals. Automatically clears transient `working`/`blocked` states on shell prompt return (`OSC 133;A`) or process exit. Adopted by terminals (Ghostty, Otty, Rune) and tools (Claude Code, Terraform, Homebrew).
-* **OSC 7577:** Session/agent resume hooks allowing terminal multiplexers and persistent daemons to reconnect cleanly to agent conversations across restarts.
-* **OSC 133 (FinalTerm shell integration):** Marks shell prompt start (`A`), command input start (`B`), execution start (`C`), and command completion with exit code (`D`).
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **`OSC 133` (Semantic Prompts):** Marks prompt start (`133;A`), input start (`133;B`), command execution start (`133;C`), and command end with exit code (`133;D;<exit>`).
+* **`OSC 7501` (Program Status / Attention):** Emits structured application status, task completion, and attention flags for sidebar badges and desktop notifications (distinct from `Cedar` authorization!).
+* **`OSC 7577` (Terminal Program Resume Protocol):** Allows long-running TUIs and coding CLIs (`Neovim`, `lazygit`, `Claude Code`, `Codex`) to advertise a safe resume command and CWD so crashes or reboots respawn live sessions cleanly.
+* **Parser hardening cap:** Sharbh caps every OSC payload at `4,096` bytes, dropping oversized or malformed sequences immediately to prevent unbounded memory DoS.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Implemented directly inside the `vte` (`0.15.x`) `Perform` hook wrapped by `srx-pty` (`<15 MB` base RSS, surviving `srxd` restarts).
-* **Licensing & supply-chain posture:** Public open terminal specifications; formal license header of the OSC 7501 specification text itself is not separately declared beyond public documentation. No third-party code dependency required.
-* **Parser abuse & prompt-injection risk:** Malicious CLI output or untrusted build logs can emit oversized, malformed, invalid-UTF-8, or forged `OSC 7501` status banners trying to spoof `permission` prompts or stall terminal parsers.
-* **Legacy CLI gap:** Older CLI agents and scripts do not yet emit OSC 7501, requiring fallback status heuristics (or ACP for native/adapted agents).
-* **Verdict rationale:** Default PTY metadata protocol inside `srx-pty`.
+* **Structured PTY telemetry without screen scraping:** Replaces brittle glyph/spinner regex heuristics with explicit in-band state transitions directly from shells and compliant CLIs.
+* **Semantic command blocks:** Groups each command's prompt, input, stdout/stderr, and exit code into addressable blocks for copy, search, and jump navigation.
+* **Accessibility throttling (`AccessKit`):** Debounces rapid `OSC 7501` updates to `10-15 Hz` so screen readers never choke during high-volume build output.
+* **Display-only trust boundary:** Treats all in-band escape sequences from untrusted child processes strictly as untrusted UI metadata — never as policy approvals or prompt injections.
+
+```mermaid
+flowchart LR
+    Child["Shell / TUI / Agent CLI"] --> Stream["Raw PTY Byte Stream"]
+    Stream --> Parser["srx-proto OSC Parser (4096 B cap)"]
+    Parser --> O133["OSC 133: Prompt / Input / Output / Exit"]
+    Parser --> O7501["OSC 7501: Status Badge (10-15 Hz AccessKit)"]
+    Parser --> O7577["OSC 7577: Resume CWD + Command"]
+    O7501 --> Ui["UI Sidebar Badge ONLY (Never Auth!)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Parser memory bound:** Hard `4,096`-byte sequence cap eliminates unbounded buffer allocation DoS (`srx-proto` fuzz-verified in `DEF-001` tests).
+* **Screen-reader update rate:** Throttled to `10-15 Hz` for `AccessKit` accessibility surfaces.
+* **False-positive idle rate:** Structured `OSC 133`/`7501` transitions remove spinner-glyph guesswork for compliant tools (`Unmeasured` fallback rate for non-emitting legacy CLIs).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Escape-sequence injection risk:** Untrusted repo files (`cat evil.log`) can emit forged `OSC 7501` or `OSC 7577` sequences! Sharbh **never** executes `OSC 7577` resume commands blindly or lets `OSC 7501` approve `Cedar` checks.
+* **Unbounded OSC DoS:** Malformed terminators (`BEL`/`ST`) without byte caps stall or OOM naive parsers; `srx-proto` drops payloads `>4,096` bytes immediately.
+* **Inter-agent prompt spoofing:** Raw OSC strings must never inject text into another pane's agent prompt.
+* **Adoption fragmentation:** Legacy CLI tools that emit zero OSC markers still require optional graceful fallback heuristics.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **In-band untrusted channel:** Shares stdout bytes with arbitrary program output, forcing strict parser validation and display-only trust semantics.
+* **Evolving spec drafts:** `OSC 7501` (Oct 2026) and `OSC 7577` remain newer specs compared to mature `OSC 133`; keep parsers extensible behind clean Rust enums.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Replaces brittle regex/ANSI screen-scraping for tab badges, priority-sidebar inbox alerts, and blocked-agent detection.
-* Survives SSH tunnels, containers, and remote jump hosts automatically because metadata travels inline on the PTY byte stream.
+
+* Turns dumb character-grid PTYs into structured, navigable, accessibility-friendly command and agent sessions with zero sidecar sockets.
+* Cross-emulator adoption (`Ghostty`, `WezTerm`, `iTerm2`, `Alacritty`, `srx-pty`) keeps shell configs portable.
 
 ### How Sharbh Outperforms or Uses It
-* **Hardened, fuzz-tested 4,096-byte cap inside `srx-pty`:** Enforces the 4,096-byte ceiling strictly in the `vte` parser, validates UTF-8/base64 decoding with zero panics, and continuously fuzzes the parser via `cargo-fuzz` / `bolero`.
-* **Safe state-clearing & accessibility coalescing:** Pairs `OSC 7501` with `OSC 133;A` prompt return and process-exit watchers to clear stuck badges automatically. Coalesces PTY/log state updates for `accesskit` at **10–15 Hz** so screen readers never choke on high-volume output.
-* **UI badge ≠ authorization:** Treats `OSC 7501` purely as untrusted display/routing metadata (priority sidebar, notifications). It can never approve a `Cedar` policy check, raise autonomy, or inject instructions into another agent's prompt.
+
+* **First-party fuzz-tested `Foundation` parser (`srx-proto` + `srx-pty`):** Parses `OSC 133`, `7501`, and `7577` natively in safe pure Rust with a hard `4,096`-byte cap and `AccessKit` `10-15 Hz` throttling (`ADR-0001`, `ADR-0002`, `FF-PTY-001`).
+* **Strict display-only trust separation:** Marks all OSC metadata untrusted — never auto-executing `OSC 7577` strings without user confirmation and never letting `OSC 7501` bypass `Cedar` (`ADR-0004`, `ADR-0007`).
+* **Cross-surface structured sync:** Streams parsed events cleanly over `iroh` to CLI, TUI, Desktop, Web, Mobile, Tablet, and TV clients (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No unbounded OSC buffer allocations:** Caps sequences at 4,096 bytes and drops oversized payloads immediately.
-* **No screen-scraping fragility for compliant tools:** Uses structured `OSC 133`/`7501`/`7577` natively, falling back to heuristics only when a child tool emits none.
+
+* Never allocate unbounded buffers for unclosed OSC escape sequences.
+* Never treat in-band terminal escape sequences as trusted authorization signals or blind shell exec triggers.
+* Never rely solely on fragile screen scraping for tools supporting structured OSC lifecycle events.
+
+---
+
+## Primary Sources
+
+* [FinalTerm / OSC 133 Semantic Prompts Specification](https://gitlab.freedesktop.org/Per_Bothner/specifications/-/blob/master/proposals/semantic-prompts.md)
+* [Otty Terminal Protocol Notes (OSC 133 / 7501)](https://otty.sh)
+* [Ghostty / Terminal Resume Protocol Context](https://manig.dev)
+* [tmux Multiplexers Dossier](../tmux-mux/README.md)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16A, Section 17.1, Section 18.2, Section 19)
+* [tmux Multiplexers Dossier](../tmux-mux/README.md)
+* [AccessKit Dossier](../accesskit/README.md)
+* [VT ADR](../../adr/vt.md)
+* [PTY Specification](../../specs/pty.md)
+* [ADE Landscape Matrix](../landscape.md) (Sections 16A, 17.1, 18.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

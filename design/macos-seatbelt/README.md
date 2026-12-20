@@ -1,51 +1,114 @@
 # macOS Seatbelt
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Source / Distribution:** [Apple Sandbox Guide](https://developer.apple.com/documentation/security/app_sandbox)
-* **Access & License:** **Proprietary** macOS kernel facility (TrustedBSD MAC framework); **deprecated** by Apple with no un-entitled CLI replacement
-* **Language / Stack:** Scheme-like Sandbox Profile Language (SBPL) executed via `/usr/bin/sandbox-exec`
+* **Source / Distribution:** [Apple App Sandbox Docs](https://developer.apple.com/documentation/security/app_sandbox) | [apple/containerization](https://github.com/apple/containerization)
+* **Access & License:** **Proprietary** macOS kernel facility (TrustedBSD MAC framework); `sandbox-exec` and `sandbox_init` **deprecated** by Apple with no public un-entitled CLI replacement
+* **Language / Stack:** Scheme-like Sandbox Profile Language (`SBPL`) executed via `/usr/bin/sandbox-exec` on the host XNU kernel
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **macOS Seatbelt (`sandbox-exec`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** OS facility `macOS TrustedBSD MAC / sandbox-exec` (deprecated) + `apple/containerization` v1.0+ companion | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-macOS Seatbelt (`sandbox-exec`) applies Mandatory Access Control (MAC) rules written in SBPL to child processes directly on the host XNU kernel, with near-zero startup latency and no VM boot overhead.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `/usr/bin/sandbox-exec -f profile.sb <cmd>` confines child CLI subprocesses directly. |
+| **TUI** | Indirect | Wraps terminal tools and agent loops spawned from shells or daemons. |
+| **Desktop GUI** | Indirect | Native Mac App Store GUIs use entitled App Sandbox rather than `sandbox-exec`. |
+| **IDE** | Indirect | Used internally by CLI coding agents (Claude Code, Codex) for macOS subprocess confinement. |
+| **Web** | None | Kernel-local macOS facility only. |
+| **Mobile** | None | iOS uses separate platform-enforced sandboxes outside CLI control. |
+| **Tablet** | None | Same iPadOS platform restriction. |
+| **TV** | None | Not applicable. |
 
-* **Native macOS Subprocess Coverage:** Because processes run directly on the host macOS kernel, Seatbelt can confine native Apple toolchains (`xcodebuild`, `codesign`, Metal compilers, local `cargo` builds) that cannot execute inside Linux-guest `apple/containerization` microVMs.
-* **Filesystem & Socket Rules:** SBPL profiles restrict file reads/writes to explicit project/worktree subpaths and filter direct `network-outbound` socket calls.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Deprecation gap:** Apple deprecated `sandbox-exec` and `sandbox_init` in favor of entitled App Sandbox (GUI apps only), leaving CLI/daemon runtimes with no official non-deprecated replacement for host-native macOS binaries.
+* **Apple `containerization` boundary (`v1.0.0+`):** Apple's Swift container CLI spawns one lightweight VM per Linux container via Virtualization framework — it does **not** sandbox native macOS host binaries such as `xcodebuild`, `codesign`, or Metal compilers.
+* **SBPL rule scopes:** Supports `(deny default)`, `(allow file-read* ...)`, `(allow file-write* (subpath ...))`, and direct `(deny network-outbound)` socket rules.
+* **Known Mach/XPC gap:** SBPL cannot reliably block indirect network egress relayed through host Mach services or system daemons (`nsurlsessiond`, LaunchServices).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Indirect Mach/XPC egress gap:** Seatbelt SBPL profiles do **not** reliably prevent indirect network egress or data exfiltration performed via host Mach services, XPC helpers, or system daemons (`nsurlsessiond`, LaunchServices, etc.). Consequently, Seatbelt **cannot enforce strict `Airgap-Local` alone**.
-* **Deprecation & removal risk:** Apple deprecated `sandbox-exec` and `sandbox_init` without providing a public un-entitled replacement CLI for third-party developer tools.
-* **Shared XNU kernel & ambient env:** Does not scrub environment variables (API keys in inherited env remain readable), wraps only spawned subprocesses (not in-process code), and shares the host XNU kernel.
+* **Zero-VM-overhead MAC confinement:** Attaches SBPL policies to child processes directly on the XNU kernel with sub-millisecond startup latency.
+* **Native Apple toolchain support:** Confines host-only tools (`xcodebuild`, `codesign`, Metal, local `cargo` builds) that cannot execute inside Linux-guest microVMs.
+* **Path-scoped filesystem isolation:** Restricts read/write access to explicit project worktree and temp subpaths while blocking `~/.ssh` and `~/.aws`.
+* **Best-effort Tier 2 fallback:** Serves Intel Macs and `<=macOS 15` systems where hardware containerization microVMs are unavailable.
+
+```mermaid
+flowchart LR
+    Daemon["srx-sandbox (macOS Host)"] --> Scrub["Scrub Env Secrets + Block UDS Inheritance"]
+    Scrub --> Sb["/usr/bin/sandbox-exec (SBPL Profile)"]
+    Sb --> Tool["Native Toolchain (cargo / xcodebuild / codesign)"]
+    Tool --> Proxy["Host Egress Proxy (Pinned Allowlist)"]
+    Tool -. "Indirect Mach/XPC Gap" .-> Sys["System Daemons (nsurlsessiond)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Startup latency:** Sub-millisecond kernel profile attach compared to seconds for VM boot (`Unmeasured` exact p95 delta inside Sharbh CI).
+* **Airgap completeness:** **Incomplete standalone** — Mach/XPC indirect IPC paths allow host-mediated egress unless paired with proxy/network controls.
+* **Binary availability:** Present on current macOS releases; future removal risk requires runtime probing on every OS upgrade (`srx doctor`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Indirect Mach/XPC egress bypass:** Cannot enforce strict `Airgap-Local` isolation alone because system daemons proxy requests outside direct socket rules.
+* **Deprecation and removal risk:** Relying solely on deprecated `/usr/bin/sandbox-exec` risks abrupt breakage on future macOS major releases.
+* **Ambient environment secret leak:** Seatbelt does not scrub inherited env vars, leaving API keys visible unless cleared explicitly prior to spawn.
+* **`posix_spawn` and MAC edge cases:** Public security writeups highlight ongoing fragility in macOS CLI sandboxing relative to Linux `Landlock` + `seccomp` + user namespaces.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **macOS-only proprietary API:** Zero parity on Linux (`Landlock`/`seccomp`) or Windows.
+* **Subprocess-only scope:** Confines spawned commands rather than in-process library code.
+* **Shared XNU kernel:** Weaker isolation boundary than hardware-virtualized microVMs for untrusted `Dark Factory` automation.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Zero-VM-overhead filesystem write confinement for native macOS builds (`Xcode`, `codesign`, Metal) where Linux microVMs cannot run.
-* Remains the only widely available built-in subprocess guardrail on Intel Macs and `<=macOS 15` systems.
+
+* Near-zero startup overhead for constraining native macOS builds (`Xcode`, `codesign`, Metal) where Linux microVMs cannot execute.
+* Remains the only widely available built-in subprocess guardrail on Intel Macs and older macOS releases.
 
 ### How Sharbh Outperforms or Uses It
-* **Explicitly badged best-effort Tier 2 `Interop`:** Sharbh wraps `/usr/bin/sandbox-exec` behind `SandboxProvider` with an explicit capability flag marking it **incapable of strict `Airgap-Local` alone**. On Apple Silicon macOS 26+ for Linux-compatible workloads, `srx-sandbox` directs strict isolation runs to `apple/containerization` Tier 1 microVMs.
-* **Compensating layers inside `srx-sandbox`:** Before invoking `sandbox-exec`, Sharbh strips all long-lived bearer secrets from child environment variables, injects credentials only at the host-side egress proxy for pinned `(scheme, host, path_prefix)` allowlists, blocks IPC socket inheritance (`client`/`worker`/`admin` UDS sockets + per-launch capability tokens), and logs policy enforcement in `srx-audit.db`.
-* **Runtime deprecation detection:** `srx doctor` probes `/usr/bin/sandbox-exec` usability on every OS upgrade and fails closed with clear user guidance if Apple removes or restricts the binary in a future macOS release.
+
+* **Explicitly badged Tier 2 `Interop` (`srx-sandbox`):** Wraps `/usr/bin/sandbox-exec` behind `SandboxProvider` with a clear capability badge marking it **incapable of strict `Airgap-Local` alone** (`ADR-0001`, `ADR-0004`, `FF-SEC-001`).
+* **Compensating host hardening:** Strips long-lived bearer secrets before spawn, injects credentials solely inside the host egress proxy pinned to `(scheme, host, path_prefix)`, blocks UDS socket inheritance, and logs enforcement in `srx-audit.db` (`ADR-0005`, `ADR-0007`).
+* **Tier 1 escalation + `srx doctor` probe:** Routes Linux-compatible strict runs to `apple/containerization` microVMs on Apple Silicon and probes `sandbox-exec` availability on every OS upgrade (`ADR-0002`, `ADR-0003`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Claiming Seatbelt enforces airgapped zero-egress privacy despite Mach/XPC indirect IPC paths.
-* Inheriting host environment secrets into `sandbox-exec` child processes.
-* Relying on a deprecated proprietary macOS CLI as the sole isolation strategy for untrusted `Dark Factory` automation.
+
+* Never claim Seatbelt enforces airgapped zero-egress privacy alone despite Mach/XPC indirect paths.
+* Never inherit host API keys into `sandbox-exec` child environments.
+* Never rely on a deprecated proprietary macOS CLI as the sole isolation gate for untrusted automation.
+
+---
+
+## Primary Sources
+
+* [Apple App Sandbox Documentation](https://developer.apple.com/documentation/security/app_sandbox)
+* [apple/containerization Repository](https://github.com/apple/containerization)
+* [Sandbox Runtime Dossier](../sandbox-runtime/README.md)
 
 ---
 
 ## Cross-References
 
+* [Sandbox Runtime Dossier](../sandbox-runtime/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 5)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

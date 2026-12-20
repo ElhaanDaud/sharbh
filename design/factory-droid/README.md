@@ -1,45 +1,114 @@
 # Factory Droid (`droid`, Factory AI)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Source / Distribution:** [Factory Droid](https://factory.ai)
-* **Access & License:** **Proprietary** commercial software (Free/BYOK, Pro, Enterprise tiers; distinct from Factory SaaS cloud platform)
-* **Language / Stack:** Standalone CLI binary packaged via **Bun Single Executable Application (SEA)** (Linux requires `glibc`; Alpine/musl unsupported)
+* **Source / Distribution:** [Factory Droid](https://factory.com) | [Factory Droid CLI Docs](https://docs.factory.com)
+* **Access & License:** **Proprietary** commercial software (Free/BYOK, Pro `~$20`/mo, Enterprise tiers; distinct from Factory SaaS cloud platform tracked under `factory-saas`)
+* **Language / Stack:** Standalone CLI binary packaged via **Bun Single Executable Application (`SEA`)** (Linux requires `glibc`; Alpine/`musl` unsupported)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Factory Droid**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `factory.com` (`droid` CLI + `droid exec`, Bun SEA binary) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-* **Tiered autonomy flags (`--auto`):** Interactive TUI (`droid`) and headless CI runner (`droid exec`) enforce read-only defaults with explicit autonomy tiers: `--auto low` (edits), `--auto medium` (install/build/test/local commit), and `--auto high` (push/deploy).
-* **MCP scoping, Custom Droids, hooks & ACP:** Supports `AGENTS.md`, Markdown-defined scoped subagents (**Custom Droids**), lifecycle hooks (`SessionStart`, `SubagentStop`, `compact`), native **MCP** (`~/.factory/mcp.json`) with headless tool allowlisting (`--only-tools`), and **ACP** output (`droid exec --output-format acp` or community `droid-acp`).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `droid exec` supports headless automation, scripts, and CI/CD pipelines with tiered `--auto` flags. |
+| **TUI** | Full | Interactive `droid` terminal UI handles prompt reviews, tool approvals, and multi-agent "Missions". |
+| **Desktop GUI** | Indirect | Companion Factory desktop app tracked separately under `factory-saas`. |
+| **IDE** | Partial | Integrates with local editors through repo conventions and PR diffs. |
+| **Web** | Indirect | Cloud dashboards and Droid Computers live under `factory-saas`. |
+| **Mobile** | None | CLI/TUI only. |
+| **Tablet** | None | Not applicable. |
+| **TV** | None | Not applicable. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Tiered autonomy flags (`--auto`):** Read-only by default; `--auto low` allows edits, `--auto medium` permits install/build/test/local commit, and `--auto high` permits push/deploy.
+* **Custom extensibility commands:** Supports repository-scoped `/droids`, reusable `/skills`, MCP servers, and `AGENTS.md` instruction files.
+* **Bun SEA binary constraint:** Bundles JavaScript/TS runtime inside a standalone executable requiring `glibc` on Linux (`musl`/Alpine containers unsupported).
+* **BYOK free tier:** Allows running the local CLI against user-supplied API keys without upgrading to managed Factory SaaS tiers (`~$20`/mo Pro).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed source & `FACTORY_API_KEY` headless auth:** Proprietary binary prevents source auditing; headless CI automation requires Factory API authentication.
-* **Bun SEA `glibc`-only Linux binary:** Excludes musl/Alpine containers and retains Bun runtime overhead; underlying OS kernel sandbox primitives (`Landlock`/`bwrap`/Seatbelt) are not publicly verified.
+* **Explicit autonomy ladder:** Separates safe read-only exploration, local editing, local build/commit, and remote push/deploy behind explicit `--auto` flags instead of one binary "YOLO" switch.
+* **Headless CI parity (`droid exec`):** Shares identical tool definitions, `AGENTS.md` rules, and MCP configs between interactive TUI sessions and non-interactive CI runs.
+* **Multi-agent Missions:** Coordinates specialized sub-droids (`/droids`) inside one terminal workspace to tackle structured backlog tasks.
+
+```mermaid
+flowchart LR
+    User["Developer / CI Pipeline"] --> Cli["droid TUI / droid exec (Bun SEA, Proprietary)"]
+    Cli --> Tier{"--auto Autonomy Level"}
+    Tier --> Low["low: File Edits"]
+    Tier --> Med["medium: Build / Test / Local Commit"]
+    Tier --> High["high: Push / Deploy"]
+    Cli --> Ext["/droids + /skills + MCP + AGENTS.md"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Bun SEA binary footprint:** Single-file Bun executables carry larger disk and baseline RSS footprints than native Rust binaries (`Unmeasured` exact delta vs. `srx-agent` `<40 MB` target).
+* **Alpine/musl compatibility:** `0%` native compatibility on `musl`-based Linux containers due to `glibc` requirement.
+* **Pricing baseline:** Free tier supports BYOK; managed Pro tier sits around `$20`/mo (`factory.com` publishes live plans).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Closed-source proprietary CLI:** Prevents source auditing of tool executors, MCP clients, telemetry, and secret handling.
+* **`--auto high` blast radius:** Granting push/deploy autonomy without host-level `Cedar` policies and OS sandboxing risks destructive remote actions.
+* **No built-in `Landlock`/Seatbelt enforcement:** Autonomy flags restrict logical tool tiers rather than kernel-enforced filesystem/network boundaries.
+* **Linux `glibc` constraint:** Breaks minimal scratch/Alpine Docker CI images without glibc base layers.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Proprietary runtime boundary:** Cannot embed, modify, or redistribute inside `MIT` Sharbh packages.
+* **Bundled Bun runtime weight:** Heavier memory footprint and slower startup than pure Rust.
+* **No local worktree DAG or Refinery:** Relies on external Git/CI wrappers for sequential parallel-branch integration.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Clear, scriptable `--auto low|medium|high` autonomy tiers paired with `--only-tools` headless MCP scoping and native `AGENTS.md` + ACP support.
+
+* Clear tiered `--auto` autonomy ladder (`low` / `medium` / `high`) separates read-only, edit, local-commit, and remote-push risk cleanly.
+* Smooth parity between interactive TUI (`droid`) and headless CI runner (`droid exec`) with `AGENTS.md` support.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external CLI `Interop` only:** Invoked out of process via `droid exec --output-format acp` (or `droid-acp`) behind `srx-sandbox` and `AgentPolicyGate` — never bundled into Sharbh.
-* **Compiled `Cedar` autonomy axes:** Replaces flag-based `--auto` hints with Z3-analyzable `Cedar` policies crossing `Autonomy Mode` (`Manual | Pair/XP | Supervised Wave | Dark Factory`) × `Sandbox Tier` × `Egress Tier` plus hard OS-level confinement across both glibc and musl Linux targets.
+
+* **Optional BYO `Interop` only:** Invokes user-installed `droid` out-of-process behind `srx-sandbox`, `AgentPolicyGate`, and pinned host egress allowlists — zero proprietary binaries bundled (`ADR-0001`, `ADR-0004`, `ADR-0006`, `FF-AGT-003`).
+* **Kernel-backed autonomy tiers (`srx-agent`):** Clean-room mirrors tiered autonomy (`ReadOnly`, `Edit`, `LocalVerify`, `RemoteWrite`) enforced by real `Cedar` policies plus `Landlock`/`seccomp`/microVM sandboxes instead of JS CLI flags alone (`ADR-0002`, `ADR-0007`).
+* **Static pure-Rust portability:** Compiles natively on `glibc`, `musl`/Alpine, macOS, and Windows under `<40 MB` idle RSS (`ADR-0003`, `ADR-0005`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary, glibc-only Bun SEA executables requiring vendor API keys for headless runs.
-* CLI flag autonomy levels unbacked by verified OS kernel sandboxing or non-rewindable circuit breakers.
+
+* Never rely solely on CLI autonomy flags without OS-level sandbox and egress enforcement.
+* Never ship Bun SEA binaries that break on `musl`/Alpine Linux containers.
+* Never adopt a proprietary CLI as Sharbh's primary agent runtime.
+
+---
+
+## Primary Sources
+
+* [Factory Official Site](https://factory.com)
+* [Factory CLI Documentation](https://docs.factory.com)
+* [Factory SaaS Dossier](../factory-saas/README.md)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 4, 5, 19)
+* [Factory SaaS Dossier](../factory-saas/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 4)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

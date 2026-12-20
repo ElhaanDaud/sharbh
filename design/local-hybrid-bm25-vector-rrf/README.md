@@ -1,57 +1,120 @@
 # Local Hybrid BM25 + Vector + RRF
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
-* **Source / Distribution:** [SQLite FTS5](https://www.sqlite.org/fts5.html)
-* **Access & License:** **MIT / Apache-2.0**
-* **Language / Stack:** SQLite FTS5 (or `tantivy 0.27.x`) + `sqlite-vec` / `fastembed-rs`
+* **Source / Distribution:** [SQLite FTS5](https://www.sqlite.org/fts5.html) | [quickwit-oss/tantivy](https://github.com/quickwit-oss/tantivy) | [asg017/sqlite-vec](https://github.com/asg017/sqlite-vec)
+* **Access & License:** **MIT / Apache-2.0** (SQLite FTS5 Public Domain; `tantivy` `MIT`; `sqlite-vec` `MIT OR Apache-2.0`; `fastembed-rs` `Apache-2.0`)
+* **Language / Stack:** **Rust** (`SQLite FTS5` or `tantivy` `0.27.x` lexical BM25 + `sqlite-vec` / `fastembed-rs` dense embeddings + Reciprocal Rank Fusion `k=60`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Local Hybrid BM25 + Vector + RRF (`k=60`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** composite `SQLite FTS5 / tantivy 0.27.x + sqlite-vec / fastembed-rs + RRF (k=60)` | SPDX `MIT / Apache-2.0 / Public Domain` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-This retrieval pipeline combines lexical exact-match search and dense semantic search locally without external vector databases or cloud embedding APIs:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Library | Powers offline search commands (`srx search`, `srx index`) inside terminal workflows. |
+| **TUI** | Library | Drives low-latency interactive fuzzy/semantic pickers inside Ratatui TUI. |
+| **Desktop GUI** | Library | Embedded directly inside `srxd` powering instant `srx-ui` jump-to-symbol and doc search. |
+| **IDE** | Library | Supplies compact AST-chunked context slices to `srx-agent` without external MCP servers. |
+| **Web** | Partial | SQLite FTS5 and Tantivy segments can target `wasm32` selectively; embeddings remain native-first. |
+| **Mobile** | Library | Zero-daemon SQLite FTS5 fits tight mobile RAM limits gracefully. |
+| **Tablet** | Library | Same embedded SQLite FTS5 path. |
+| **TV** | None | Headless indexing pipeline only. |
 
-1. **AST-aware chunking (`tree-sitter`, `MIT`):** Splits source files along syntactic boundaries (functions, structs, traits, classes) carrying file path, symbol name, and byte/line metadata instead of blind fixed-line windows.
-2. **Lexical BM25 index:** Matches exact identifiers, error codes, hex constants, and API names using **SQLite FTS5** (public domain, bundled via `rusqlite`) by default, or optionally **`tantivy 0.27.x`** (`MIT`) if ADR benchmarks justify a separate inverted-index engine.
-3. **Dense vector KNN (`sqlite-vec` + `fastembed-rs`):** Generates embeddings locally via `fastembed-rs` (`v4.x`, `Apache-2.0`; `v3.x` `MIT`) backed by shared `ort` (`2.0.0-rc.12+`) without Python, and stores vectors in `sqlite-vec` (`MIT OR Apache-2.0`, `vec0` virtual tables; `v0.1.9` stable / `v0.1.10-alpha.x`). Brute-force SIMD scan handles typical local repo scales (`<100k` chunks) fast; IVF/DiskANN indexing remains evolving in alpha.
-4. **Reciprocal Rank Fusion (`RRF`, `k=60`):** Merges ranked lists using `score = sum(1 / (k + rank))`, eliminating fragile score-scale calibration between BM25 term weights and cosine similarity distances.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **RRF smoothing constant (`k=60`):** Fuses lexical rank $r_{bm25}(d)$ and vector rank $r_{vec}(d)$ via $1 / (60 + r_{bm25}) + 1 / (60 + r_{vec})$ without fragile score normalization or calibration datasets.
+* **AST-aware chunking (`tree-sitter`, `MIT`):** Splits code strictly along function, struct, trait, and impl boundaries with file path, symbol name, and byte spans instead of blind fixed-line windows.
+* **Zero-daemon single-file storage:** SQLite FTS5 + `sqlite-vec` keeps lexical and dense indexes inside one local WAL database with zero Qdrant, Chroma, or Postgres sidecar processes.
+* **High-scale Tantivy tier:** Switches optional large monorepo indexes to pure-Rust `tantivy` (`0.27.x`) for inverted-index throughput and segment compression.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Runs inside the lazy `srx-index` owning `srx-index.db` (single-writer SQLite partition, keeping `srxd` `<50 MB` idle RSS).
-* **Licensing & supply-chain posture:** Permissive components (`MIT`, `Apache-2.0`, public-domain FTS5). Track `sqlite-vec` C source and `onnxruntime` / downloaded embedding weights under Section 17.2 non-Cargo SBOM gates.
-* **`tantivy` `SIGBUS` hazard:** `tantivy` relies on `unsafe mmap` segments; deleting or truncating active index files from another process triggers `SIGBUS` crashes. Using SQLite FTS5 by default avoids `mmap` crash exposure and extra disk segment overhead.
-* **`sqlite-vec` alpha churn:** `0.1.10-alpha` warns of breaking storage-layout changes, so vector tables must remain rebuildable derived caches rather than authoritative storage.
-* **Local embedding latency:** Model downloads and CPU/GPU inference add initial indexing overhead on laptops, arbitrated via the Resource Lease Broker.
-* **Verdict rationale:** Default FTS5 inside `srx-index` (ADR vs `tantivy` `mmap` `SIGBUS` isolation); re-evaluate `sqlite-vec` past `0.1.10-alpha`.
+* **Lexical exact-match recall (BM25):** Catches exact identifiers, hex codes, error strings, crate names, and CLI flags that dense embeddings frequently blur.
+* **Dense semantic recall (vectors):** Retrieves conceptually related functions, ADRs, and comments even when query wording diverges from symbol names.
+* **Rank-invariant fusion (`RRF k=60`):** Combines disparate score scales robustly so top hits agreeing across both rankers float cleanly to the top.
+* **Incremental branch-aware invalidation:** Re-chunks and re-embeds only changed `tree-sitter` spans keyed by content hash to avoid full-repo rebuilds.
+
+```mermaid
+flowchart LR
+    Src["Source Files + Docs"] --> Chunk["tree-sitter AST Chunker"]
+    Chunk --> Bm25["BM25 Index (SQLite FTS5 / Tantivy)"]
+    Chunk --> Vec["Local Embeddings (fastembed-rs -> sqlite-vec)"]
+    Query["Agent / User Query"] --> Bm25
+    Query --> Vec
+    Bm25 --> Rrf["Reciprocal Rank Fusion (k = 60)"]
+    Vec --> Rrf
+    Rrf --> Slice["Top-K Ranked Spans + Byte Offsets"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Sidecar savings:** Eliminates external vector database daemons (`Qdrant`, `Weaviate`, `Milvus`, `Chroma`), keeping idle index memory minimal inside `srxd`.
+* **Hybrid recall vs. single-mode:** Standard IR literature (`Cormack et al.`) shows RRF `k=60` consistently beats standalone BM25 or standalone dense vector search on mixed code-plus-prose queries (`Unmeasured` exact Recall@10 inside Sharbh CI).
+* **Embedding throughput:** Local `fastembed-rs` CPU/Metal throughput per 1,000 AST chunks remains `Unmeasured` until Checkpoint `0C` benchmarks.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Zero cloud embedding egress:** Computes vectors strictly on-device, keeping private codebases completely offline (`Airgap-Local` safe).
+* **SQLite FTS5 query injection:** Raw user/agent query strings must be tokenized/escaped before passing to `MATCH` syntax to avoid parser errors or unexpected wildcard amplification.
+* **Stale index hallucination:** Returning deleted or superseded symbols from lagging indexes wastes agent turns unless keyed to worktree tree OIDs or file hashes.
+* **Memory spikes on bulk embedding:** Unbounded batch sizes during initial indexing compete with compilers unless throttled by the Resource Lease Broker.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Brute-force vector ceiling:** Flat `sqlite-vec` scans slow down past hundreds of thousands of high-dimensional chunks unless partitioned by repo/branch or upgraded to approximate indexes.
+* **Initial cold-index CPU cost:** Embedding a large monorepo on CPU takes noticeably longer than building BM25 alone; progressive lazy indexing mitigates UX lag.
+* **English-weighted embedding models:** Default small local models require careful evaluation on non-English comments or domain abbreviations.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Pure semantic search misses exact symbol names, stack-trace strings, and flags; pure BM25 misses conceptual queries. Combining both with `k=60` RRF improves recall across both failure modes without tuning cross-metric weights.
-* Runs 100% locally and offline inside `srx-index.db` with zero Python sidecars or hosted vector SaaS subscriptions.
+
+* Combines exact-identifier precision (BM25) with conceptual recall (dense vectors) using simple, calibration-free `RRF k=60`.
+* Runs 100% locally in a single SQLite file with zero external vector database daemons.
 
 ### How Sharbh Outperforms or Uses It
-* **Default SQLite FTS5 + rebuildable `sqlite-vec`:** Isolates indexing inside `srx-index` (`<30 MB` idle RSS) using `srx-index.db` separately from `srx-kernel.db`, `srx-audit.db`, and `srx-oracle.db`. Keeps `tantivy` behind an ADR gate until benchmarks outweigh `unsafe mmap` `SIGBUS` isolation costs.
-* **Shared ONNX adapter (`ort`):** Reuses a single pinned `srx-onnx` version across `fastembed-rs` and voice models so workers do not duplicate conflicting `onnxruntime` binaries.
-* **Code-aware tokenization & provenance:** Splits camelCase/snake_case/punctuation identifiers for BM25 precision, tags every indexed chunk with worktree/commit/hash metadata, and enforces `TrustRank × ActionRisk` non-amplification when retrieved snippets enter agent context.
-* **Clean-room persistent memory fusion:** Complements code chunks with structured session/knowledge-graph records (inspired by `vkb`/Beads) that carry file/commit invalidation rules so stale memories drop automatically as code evolves.
+
+* **First-party `Foundation` facade (`srx-index` + `srx-memory`):** Wraps `SQLite FTS5` / `tantivy` and `sqlite-vec` / `fastembed-rs` behind a clean Rust `HybridSearch` trait with content-hash incremental updates (`ADR-0001`, `ADR-0002`, `ADR-0003`, `FF-IDX-001`).
+* **AST + `SCIP` fusion:** Enriches RRF rankings with 1–2 hop `scip_edges` caller/impact graph context so agents receive both matching code spans and structural neighbors (`ADR-0005`, `ADR-0006`).
+* **Resource-governed + airgapped:** Throttles local embedding batches under the Resource Lease Broker (`Batch` priority) with zero cloud API egress (`ADR-0004`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No Python/FAISS/Chroma daemon sprawl:** Everything executes in native Rust + embedded SQLite/C inside a single lazy worker.
-* **No non-rebuildable alpha vector lock-in:** Treats `sqlite-vec` tables strictly as disposable derived indexes; schema upgrades trigger safe re-indexing rather than corrupting user data.
-* **No unauthenticated memory poisoning:** Untrusted repo files or external snippets retrieved via hybrid search never elevate agent permissions.
+
+* Never ship a mandatory cloud embedding API or heavyweight external vector DB daemon for solo repos.
+* Never chunk source files on blind fixed-line windows when `tree-sitter` AST spans preserve semantics cleanly.
+* Never return stale unverified index chunks without checking worktree hash alignment.
+
+---
+
+## Primary Sources
+
+* [SQLite FTS5 Documentation](https://www.sqlite.org/fts5.html)
+* [quickwit-oss/tantivy Repository (`MIT`)](https://github.com/quickwit-oss/tantivy)
+* [asg017/sqlite-vec Repository (`MIT OR Apache-2.0`)](https://github.com/asg017/sqlite-vec)
+* [fastembed-rs Dossier](../fastembed-rs/README.md)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16A, Section 17.1, Section 17.2)
+* [fastembed-rs Dossier](../fastembed-rs/README.md)
+* [Tree-sitter Dossier](../tree-sitter/README.md)
+* [SCIP Dossier](../scip/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
