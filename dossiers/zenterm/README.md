@@ -3,7 +3,7 @@
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
 * **Source / Distribution:** [praxis-labs-io/zen-term](https://github.com/praxis-labs-io/zen-term)
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Swift/AppKit (macOS-only) + Zig `libghostty-vt` C ABI
+* **Language / Stack:** Swift, AppKit, and SwiftUI (macOS Apple Silicon only) linking pinned Zig `libghostty` (`vendor/ghostty` submodule) C ABI
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **ZenTerm** (`praxis-labs-io/zen-term`)
 <!-- srx:research:start -->
@@ -14,41 +14,100 @@
 
 ## Core Concepts & Technical Mechanisms
 
-* **Directory-Bound Workspace Layouts:** Associates local project directories with saved pane and tab layouts using directional tiling rather than strictly creation-order splits, restoring the spatial working context whenever a user returns to a repo.
-* **Shell Drawers & Floating Tool Overlays:** Provides up to two slide-out shell drawers per tab alongside key-chord-bound floating command overlays so ad-hoc builds, logs, and git commands stay accessible without rearranging primary splits.
-* **Agent Pane Lifecycle & `zen` CLI:** Tracks dedicated panes for CLI coding agents (such as Claude Code and Codex) and exposes an internal `zen` CLI allowing agents and scripts to open workspaces, tabs, and git worktrees programmatically.
-* **Embedded `libghostty-vt` & Theme Portability:** Links Zig's `libghostty-vt` C ABI for VT parsing, grid state, font handling, and GPU rendering inside a native Swift/AppKit/SwiftUI shell. Reads standard Ghostty theme files to style both grid cells and window chrome consistently.
-* **Local-First Companion Ecosystem:** Operates locally with no accounts, analytics, or telemetry, paired with a Neovim navigation bridge (`zen-navigator.nvim`) and separate companion apps (`ZenOcto`, `ZenReview`, `ZenLinear`).
+ZenTerm (`v2.1.0`) is a macOS Apple Silicon developer terminal pairing Ghostty's `libghostty` core with directional tiling, hideable shell drawers, chord-triggered tool floats, and an agent-friendly `zen` CLI.
+
+* **Directional pane tiling:** Splits panes horizontally or vertically and navigates/moves focus spatially by direction rather than creation order.
+* **Two hideable shell drawers per tab:** Attaches persistent bottom and right-side collapsible shell drawers (keyboard-resizable) to each workspace tab for ad-hoc builds, logs, and git commands.
+* **Hotkey tool floats:** Pops configured CLI apps (`lazygit`, `lazydocker`, `btop`, dev servers) as floating overlay cards over the active layout via custom key chords.
+* **Directory-bound workspaces:** Pairs project folders with saved tiling layouts so returning to a repo restores spatial context automatically.
+* **Bundled `zen` CLI and agent setup:** Ships `zen` inside the app bundle (linkable at `/usr/local/bin/zen`), providing `zen setup claude`, `zen setup codex`, and skills teaching agents to spawn helper panes and wait on tasks.
+* **Pinned `libghostty` core:** Embeds `vendor/ghostty` via C ABI for VT parsing, font shaping, and Metal rendering while importing Ghostty theme files for cells and chrome.
+* **Zero-telemetry companion suite:** Runs account-free locally alongside `zen-navigator.nvim` and separate companion apps (`ZenOcto`, `ZenReview`, `ZenLinear`).
+* **Custom input routing:** Intercepts macOS chords cleanly before forwarding remaining sequences to `libghostty` so layout splits, drawers, and floating cards never collide with shell or `tmux` bindings.
+* **Persistent session layout recall:** Serializes workspace tab geometry, active drawer heights, and tool-float definitions locally without cloud sync accounts.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **macOS-Only Platform Lock:** Built in Swift/AppKit/SwiftUI with an Apple Silicon focus, leaving Linux developers without a native client.
-* **Fragmented Companion Tooling:** Review (`ZenReview`), issue tracking (`ZenLinear`), and auxiliary workflows (`ZenOcto`) ship as separate companion binaries rather than sharing a single daemon, state store, or authorization boundary.
-* **No Built-In Multi-Platform Persistence Daemon:** Lacks a cross-platform crash-isolated PTY daemon separating live child processes from GUI restarts across macOS and Linux, and omits formal `Cedar` policy enforcement, sandbox tiers, and holdout verification gates.
-* **Zig Build-Time Coupling:** Direct linking of `libghostty-vt` pins builds to an exact minor Zig compiler version outside the runtime C ABI stability guarantee.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Bundled `zen` CLI opens workspaces, tabs, panes, worktrees, and runs `zen setup claude` / `zen setup codex`. |
+| TUI | None | Native macOS GUI terminal emulator only; no SSH/headless TUI client. |
+| Desktop GUI | Full | Native Swift/AppKit/SwiftUI Apple Silicon application linking `libghostty`. |
+| IDE | Partial | Companion `zen-navigator.nvim` Neovim bridge for directional pane traversal. |
+| Web | None | No browser UI. |
+| Mobile | None | No mobile client. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **CLI agent installers:** `zen setup claude` and `zen setup codex` write agent skill packs enabling AI assistants to orchestrate background panes cleanly.
+* **Global CLI symlink:** Links the bundled executable to `/usr/local/bin/zen` for shell scripts and external orchestrators.
+* **Ghostty theme import:** Reads standard Ghostty theme config files directly to style both terminal grid cells and window chrome.
+* **Companion apps:** Splits review (`ZenReview`), issue tracking (`ZenLinear`), and auxiliary views (`ZenOcto`) into separate binaries outside the terminal process.
+* **Layout shortcuts:** Dedicated keyboard chords toggle bottom/right drawers independently and pop configured tool floats without mutating the underlying split tree.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["macOS / Linux Developer"] --> UI["srx-ui (taffy Tiling + 2 Drawers + Floats)"]
+  UI --> IPC["srxd Partitioned UDS (Cap Token + Peer Creds)"]
+  IPC --> Cedar["Cedar Policy Gate (forbid overrides permit)"]
+  Cedar --> PTY["srx-pty (Pure-Rust alacritty_terminal, under 15 MB)"]
+  PTY --> VCS["CoW Worktrees (clonefile / FICLONE)"]
+  UI --> Theme["Ghostty Theme Importer"]
+```
+
+* Implementing directional tiling, dual drawers, and tool floats in pure Rust (`taffy`) brings ZenTerm's ergonomics to both macOS and Linux inside one unified ADE daemon.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `51` GitHub stars, release `v2.1.0`, pushed `2026-12-19`, SPDX license `MIT` (`praxis-labs-io/zen-term`).
+* **Platform scope:** macOS Apple Silicon only; zero Linux or remote SSH terminal runtime.
+* **Benchmark note:** Sharbh contains no measured latency or RSS comparison between ZenTerm's `libghostty` shell and `srx-ui` + `srx-pty`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **macOS Apple Silicon lock-in:** Swift/AppKit/SwiftUI excludes Linux developers, headless CI boxes, and cross-platform teams.
+* **Fragmented companion binaries:** Splitting `ZenReview`, `ZenLinear`, and `ZenOcto` into separate executables breaks unified state, auth, and diff review flows.
+* **No persistent multi-platform PTY daemon:** Lacks crash-isolated cross-platform PTY persistence surviving GUI restarts, plus `Cedar` policies, sandboxes, and holdout verification.
+* **Pinned Zig toolchain:** Linking `vendor/ghostty` pins builds to an exact minor Zig compiler outside any stable C ABI guarantee.
+* **Unconstrained CLI pane control:** Letting coding agents call `zen` without `Cedar` capability tokens widens local shell-spawn risk.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Binds directional pane/tab layouts directly to project directories so switching repositories restores muscle-memory geometry.
-* Keeps ephemeral work out of the main tile tree via per-tab slide-out shell drawers and key-chord-bound floating overlays.
-* Integrates Ghostty theme files and exposes a clean local CLI (`zen`) for opening workspaces, tabs, and git worktrees with zero accounts or telemetry.
+* Thoughtful spatial UX pairing directory-bound directional tiling, two hideable per-tab shell drawers, and hotkey tool floats.
+* Clean Ghostty theme reuse and zero-telemetry local-first CLI setup (`zen setup claude`, `zen setup codex`).
 
 ### How Sharbh Outperforms or Uses It
-* **Cross-platform pure-Rust layout engine:** Sharbh implements directory-bound directional tiling, up to two slide-out drawers per workspace tab, and chord-bound floating overlays inside `srx-ui` (backed by MIT `taffy` flexbox/grid layout) on both macOS and Linux — with optional Ghostty theme file import.
-* **Unified ADE instead of companion apps:** Review, issue/Kanban tracking, diff inspection, worktree orchestration, and editor panes execute inside one coherent client attached to `srxd` (`<50 MB` idle RSS) and `srx-pty` (`<15 MB` base RSS), replacing separate companion executables.
-* **Hardened workspace control CLI:** Rather than an unconstrained terminal-opening CLI, Sharbh routes agent workspace, tab, and CoW worktree requests (`clonefile` / `FICLONE`) through `srxd` Unix sockets protected by peer credentials, capability tokens, and `Cedar` `forbid`-overrides-`permit` rules.
-* **Optional `libghostty-vt` backend:** Sharbh defaults to pure-Rust `alacritty_terminal` inside `srx-pty` (no Zig build requirement) while keeping `libghostty-vt` available behind an ADR-gated `VtBackend` trait for deployments that want it.
+* **Cross-platform pure-Rust layout:** Implements directory-bound directional tiling, two collapsible drawers per tab, and chord-bound floating overlays inside `srx-ui` (`taffy`) on both macOS and Linux with Ghostty theme import.
+* **Unified ADE instead of fragmented apps:** Unifies diffs, issue tracking, Kanban, worktree orchestration, and editor panes inside one daemon (`srxd` `<50 MB` idle, `srx-pty` `<15 MB` base).
+* **Policy-gated control CLI:** Routes agent workspace, tab, and CoW worktree commands through `srxd` Unix sockets validated by peer credentials, capability tokens, and `Cedar` `forbid`-overrides-`permit` rules.
+* **Zig-free default build:** Defaults `srx-pty` to pure-Rust `alacritty_terminal`, keeping optional `libghostty-vt` behind an ADR-gated `VtBackend` trait.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* macOS-only Swift/AppKit frontend locking out Linux workstations and CI/remote SSH environments.
-* Fragmentation across separate companion applications lacking a single SQLite WAL kernel, checkpoint hierarchy, or permission engine.
-* Mandatory pinned Zig toolchain dependency in the default build path.
-* Clean-room boundary: zero Swift or external source code copied; layout and drawer UX are independently authored in pure Rust.
+* No macOS-only Swift/AppKit lock-in excluding Linux workstations and SSH flows.
+* No fragmented companion apps lacking a single SQLite WAL kernel, checkpoints, or policy engine.
+* No mandatory pinned Zig compiler on the default build path.
+
+---
+
+## Primary Sources
+
+* [praxis-labs-io/zen-term GitHub repository](https://github.com/praxis-labs-io/zen-term)
+* [Ghostty terminal documentation](https://ghostty.org/docs)
 
 ---
 

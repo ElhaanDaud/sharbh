@@ -2,8 +2,8 @@
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Source / Distribution:** [anthropics/skills](https://github.com/anthropics/skills)
-* **Access & License:** Open standard, **Apache-2.0 / Open Spec** (Agentic AI Foundation / AAIF portable format)
-* **Language / Stack:** Portable directory bundle (`SKILL.md` with YAML frontmatter + optional `scripts/`, `references/`, `assets/`)
+* **Access & License:** Open standard, **Apache-2.0 / Open Spec** (stewarded under the Linux Foundation's Agentic AI Foundation, `AAIF`)
+* **Language / Stack:** Portable directory bundle (`SKILL.md` with YAML frontmatter plus optional `scripts/`, `references/`, and `assets/`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Agent Skills (`SKILL.md`)** (AAIF)
 <!-- srx:research:start -->
@@ -16,39 +16,35 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Indirect | Loaded as discovery stubs by CLI agents (`Claude Code`, `Codex CLI`, `Gemini CLI`). |
-| **TUI** | None | Renders inside host agent terminal interfaces. |
-| **Desktop GUI** | Indirect | Discovered inside desktop ADEs (`Cursor`, `Antigravity`, `srx-ui`). |
+| **CLI** | Indirect | Loaded as discovery stubs by CLI agents (`Claude Code`, `Codex CLI`, `Gemini CLI`) and synced by `cargo xtask flow agents render`. |
+| **TUI** | Partial | Skill invocation menus and slash-command pickers inside host agent terminal interfaces. |
+| **Desktop GUI** | Indirect | Discovered, reviewed, and pinned inside desktop ADEs (`Cursor`, `Antigravity`, `srx-ui`). |
 | **IDE** | Full | Primary portable format under `.agents/skills/` and compatible IDE skill loaders. |
-| **Web** | None | Open specification and repository bundle only. |
+| **Web** | Partial | Skill catalogs and public directory portals (`agentskills.io`). |
 | **Mobile** | None | No mobile runtime ships. |
 | **Tablet** | None | No tablet runtime ships. |
 | **TV** | None | No TV runtime ships. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Frontmatter contract:** Each `SKILL.md` starts with YAML `name` and `description` fields indexed at session startup.
-* **Companion directories:** Optional `scripts/`, `references/`, and `assets/` folders stay unloaded until an instruction references them directly.
-* **Portable root layout:** Installed inside `.agents/skills/<name>/SKILL.md` across AAIF-compatible coding runtimes.
+* **Directory layout contract:** Each skill lives at `.agents/skills/<skill-name>/SKILL.md` with optional `scripts/`, `references/`, and `assets/` siblings.
+* **Frontmatter constraints:** Validation rejects uppercase/underscore `name` values, names exceeding 64 characters, or descriptions exceeding 1,024 characters.
+* **Experimental tool allowlist:** `allowed-tools` declares pre-approved tool scopes (treated as advisory unless enforced mechanically by host policy engines).
+* **Ecosystem spec site:** Canonical format guidance lives at `agentskills.io` under AAIF multi-vendor governance.
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
-`SKILL.md` standardizes reusable procedural agent workflows as self-contained directories rather than monolithic system prompts. Its primary engineering mechanism is **three-tier progressive disclosure**:
+The Agent Skills open standard (`SKILL.md`, donated by Anthropic to the Linux Foundation's **AAIF**) packages reusable procedural workflows as self-contained directories rather than monolithic system prompts.
 
-| Tier | Loaded When | Token Budget | Contents |
-| :--- | :--- | :--- | :--- |
-| **Tier 1: Discovery Stub** | Session startup | ~50–100 tokens per skill | YAML frontmatter (`name`, `description`, trigger criteria) indexed for matching. |
-| **Tier 2: Instructions Body** | Skill triggered by task or user | On-demand (hundreds–few thousand tokens) | Full procedural Markdown instructions, checklists, and tool expectations. |
-| **Tier 3: Lazy Resources** | Explicitly referenced during execution | Zero until opened | Companion `scripts/`, `references/`, schemas, and static `assets/`. |
-
-This keeps idle prompt bloat bounded even when dozens of specialized skills are installed across a repository or organization.
-
-* **YAML frontmatter discovery:** Loads only `name` and `description` stubs into the boot index (`~50–100` tokens each).
-* **On-demand body injection:** Reads the full `SKILL.md` checklist only when a task or slash command matches the stub.
-* **Zero-cost lazy assets:** Defers `scripts/`, `references/`, and static `assets/` until explicitly referenced during execution.
-* **Multi-agent portability:** Shares one directory format across `Claude Code`, `Cursor`, `Codex`, `Gemini CLI`, and Sharbh `.agents/skills/`.
+* **Three-tier progressive disclosure:** Loads only lightweight discovery stubs at session boot, activating full Markdown bodies on trigger and opening companion scripts or docs lazily.
+* **Required YAML frontmatter:** Enforces `name` (max 64 chars, kebab-case lowercase/digits/hyphens, no reserved vendor names) and `description` (max 1,024 chars acting as the activation trigger).
+* **Optional frontmatter metadata:** Supports `license`, `compatibility` (max 500 chars), arbitrary `metadata` key-values, and experimental `allowed-tools` declarations.
+* **Level 1 (Discovery, ~50–100 tokens):** Indexes `name` and `description` across dozens or hundreds of installed skills with minimal baseline prompt cost.
+* **Level 2 (Activation, recommended under 500 lines):** Reads the full `SKILL.md` body into model context only when user intent matches the skill trigger.
+* **Level 3 (Execution, zero idle tokens):** Opens `references/`, `assets/`, or executes `scripts/` strictly on demand so script source stays out of context and only stdout enters the turn.
+* **Multi-agent portability:** Shares one directory format across `Claude Code`, `Cursor`, `Codex`, `Gemini CLI`, `GitHub Copilot`, and Sharbh `.agents/skills/`.
 * **Execution boundary gap:** Standard `SKILL.md` bundles omit cryptographic pinning, leaving mutable `scripts/` open to TOCTOU tampering.
 
 ```mermaid
@@ -89,9 +85,9 @@ flowchart LR
 
 ## Empirical Metrics and Benchmarks
 
-* **Adoption snapshot:** `209,999` GitHub stars (`anthropics/skills`, pushed `2026-12-17`).
-* **Prompt footprint:** Uses `~50–100` tokens per Tier 1 stub and `0` idle tokens for Tier 3 `references/` and `scripts/`.
-* **Trigger accuracy:** Exact false-positive activation rates across large overlapping skill catalogs remain `Unmeasured` inside Sharbh CI.
+* **Adoption snapshot:** `209,999` GitHub stars (`anthropics/skills`, pushed `2026-12-17`, AAIF open spec).
+* **Prompt footprint:** Uses `~50–100` tokens per Tier 1 stub and `0` idle tokens for Tier 3 `references/` and `scripts/`; recommended bodies stay under 500 lines.
+* **Trigger accuracy:** Exact false-positive activation rates across 50+ overlapping skills remain `Unmeasured` inside Sharbh CI.
 
 ---
 
@@ -99,48 +95,41 @@ flowchart LR
 
 * **Mutable `scripts/` TOCTOU:** Running scripts straight from editable workspace paths permits post-review tampering.
 * **Unpinned launcher risk:** Skills calling `npx` or `uvx` fetch unverified remote code outside lockfile pinning.
-* **Advisory prose ceiling:** Markdown checklists cannot enforce OS sandboxing or `Red -> Green` TDD under context pressure.
+* **Advisory prose ceiling:** Markdown checklists cannot enforce OS sandboxing or TDD ordering under context pressure.
 * **Description collisions (pain point):** Broad YAML descriptions cause wrong skills to activate or override each other.
-
----
-
-## Architectural Trade-offs & Limitations
-
-* **TOCTOU & supply-chain execution risk:** Skills bundle executable `scripts/` alongside Markdown instructions. Loading skills from mutable directories or running unpinned `npx`/`uvx` commands inside scripts exposes developer hosts to post-review tampering and prompt-injection escalation.
-* **Advisory prose only:** Markdown rules cannot mechanically enforce sandboxing, TDD red-green ordering, or worktree boundaries on their own; an agent can ignore or hallucinate compliance under context pressure.
-* **No native trust-rank tracking:** Standard `SKILL.md` specs do not distinguish verified repo-pinned skills from untrusted community downloads pasted into a workspace.
-* **Frontmatter collision/overshadowing:** Poorly written descriptions cause false-positive activation or conflicting instructions when multiple skills overlap.
+* **Unenforced `allowed-tools`:** Relying solely on frontmatter `allowed-tools` fails unless backed by kernel-level `Cedar` policy evaluation.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Minimal, portable, human-auditable directory convention supported across modern coding agents.
-* Three-tier progressive disclosure prevents prompt-window exhaustion and matches small local LLM context budgets.
+* Minimal, human-auditable open standard governed neutrally under AAIF and supported across major coding agents.
+* Three-tier progressive disclosure preserves scarce prompt context even in small local LLM windows.
 
 ### How Sharbh Outperforms or Uses It
-* **Default procedural playbook format (`Foundation`) inside `srx-agent`:**
-  * Loads YAML discovery stubs once at session boot into a bounded index; fetches `SKILL.md` body and `references/` lazily.
-  * **CAS-pinned immutable execution (no TOCTOU):** On install/trust, Sharbh hashes the full skill directory into content-addressed storage (CAS), verifies optional **Sigstore** bundles pinning `(OIDC issuer, subject, repo)`, and opens verified scripts via pinned file descriptors rather than re-reading mutable filesystem paths.
-  * **Capability-attenuated script execution:** `scripts/` never inherit host credentials or `srxd` sockets; they run inside `srx-sandbox` under `Cedar` `AgentPolicyGate` rules and explicit `TrustRank × ActionRisk` bounds.
-  * **Deterministic hook binding:** Skills can declare typed preconditions/postconditions compiled into Sharbh's Rust Task DAG IR so critical checks run mechanically rather than relying on LLM obedience.
+* **Default `Foundation` playbook format:** `srx-agent` indexes YAML discovery stubs once at session boot and fetches `SKILL.md` bodies and `references/` lazily.
+* **CAS-pinned immutable execution:** Hashes trusted skill bundles into `CAS`, verifies optional **Sigstore** bundles pinning `(OIDC issuer, subject, repo)`, and executes scripts via pinned file descriptors (zero TOCTOU).
+* **Capability-attenuated `scripts/`:** Runs scripts inside `srx-sandbox` with zero host API keys or `srxd` sockets, enforcing `Cedar` policies and explicit `TrustRank` bounds.
+* **Compiled precondition hooks:** Allows critical skill checks to compile into Rust `Task DAG IR` gates rather than relying solely on LLM obedience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never executes `scripts/` from unverified, mutable paths or unpinned `npx`/`uvx` launchers.
-* Never grants third-party skills ambient network egress or permission to bypass `srx-oracle` holdout isolation.
-* Never injects full bodies of unused skills into every turn's prompt context.
+* No execution of `scripts/` from mutable untrusted paths or unpinned `npx`/`uvx` launchers.
+* No ambient network egress or `srx-oracle` bypass permissions for third-party skills.
+* No full unused skill bodies dumped into baseline system prompts.
 
 ---
 
 ## Primary Sources
 
-* [anthropics/skills GitHub Repository](https://github.com/anthropics/skills)
+* [anthropics/skills GitHub repository](https://github.com/anthropics/skills)
+* [Agent Skills open specification (`agentskills.io`)](https://agentskills.io/)
+* [AAIF foundation governance announcement](https://aaif.io/)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../../design/landscape.md) (Section 7, Section 18.2)
+* [ADE Landscape Matrix](../../design/landscape.md) (Sections 7, 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)
