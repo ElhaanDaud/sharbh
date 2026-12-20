@@ -1,0 +1,25 @@
+[package]
+name = "srx-vcs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Lock-free gix reads, hardened git writes, CoW worktrees, PlainFolder guard, and Refinery queue."
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-sys.workspace = true
+srx-policy.workspace = true
+# Pin exact 0.71.0: gix >= 0.72 pulls banned zlib-rs unconditionally;
+# gix-features 0.41.x fixes RUSTSEC-2025-0021 and gix-date 0.9.x avoids RUSTSEC-2025-0140.
+gix = { version = "=0.71.0", default-features = false, features = ["revision", "index"] }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+blake3 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }

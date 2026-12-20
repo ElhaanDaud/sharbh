@@ -1,0 +1,165 @@
+use srx_proto::{ChangeId, ConfigLayer, IdempotencyKey, Oid, RepoHashAlgo};
+use srx_vcs::{
+    AuthorKind, BootstrapEntry, BootstrapLinkKind, DiffDecision, GixVcsReader, HardenedGitWriter,
+    InMemoryTasteDiffFeed, LocalRefineryQueue, PlainFolderGuard, RefBackend, RefineryItem,
+    RefineryQueue, RefineryState, SafeWorktreeBootstrapRunner, TasteDiffEvent, TasteDiffFeed,
+    VcsError, VcsReader, VcsWriter, WorkspaceKind, WorktreeBootstrapRunner, WorktreeBootstrapSpec,
+};
+use std::process::Command;
+
+fn temp_dir(label: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("srx-vcs-{label}-{}", std::process::id()))
+}
+
+#[test]
+fn gix_reader_and_hardened_writer_and_ghost_commit_and_cas()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("repo");
+    let wt_dir = temp_dir("wt");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&wt_dir);
+
+    let writer = HardenedGitWriter::new(dir.clone());
+    writer.init_repo(&dir, RepoHashAlgo::Sha1, false)?;
+    std::fs::write(dir.join("hello.txt"), b"sharbh\n")?;
+
+    let status = Command::new("git")
+        .current_dir(&dir)
+        .args(["add", "hello.txt"])
+        .status()?;
+    assert!(status.success());
+    let commit_status = Command::new("git")
+        .current_dir(&dir)
+        .args(["-c", "commit.gpgsign=false", "commit", "-m", "init"])
+        .status()?;
+    assert!(commit_status.success());
+
+    let reader = GixVcsReader::open(&dir)?;
+    assert_eq!(reader.repo_algo()?, RepoHashAlgo::Sha1);
+    assert_eq!(reader.ref_backend()?, RefBackend::Files);
+    let Some(head) = reader.resolve_ref("HEAD")? else {
+        panic!("expected HEAD commit oid");
+    };
+
+    let change_id = ChangeId([0xAB; 16]);
+    let ghost = writer.write_ghost_commit(&dir, &change_id, "cp1")?;
+    assert!(ghost.shadow_ref.contains("refs/sharbh/ghost/"));
+
+    let _strategy = writer.create_worktree(&change_id, &head, &wt_dir)?;
+    assert!(wt_dir.join("hello.txt").is_file());
+    writer.drop_worktree(&wt_dir)?;
+
+    let bad_old = Oid::from_slice(RepoHashAlgo::Sha1, &[0x11; 20]);
+    let cas_err = writer.update_ref_cas("refs/heads/nonexistent", bad_old.as_ref(), &head);
+    assert!(matches!(cas_err, Err(VcsError::RefCasConflict { .. })));
+
+    let removed = writer.garbage_collect_ghosts(&[])?;
+    assert_eq!(removed, 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&wt_dir);
+    Ok(())
+}
+
+#[test]
+fn plain_folder_and_worktreeinclude_security_guards() -> Result<(), Box<dyn std::error::Error>> {
+    let plain = temp_dir("plain");
+    let _ = std::fs::remove_dir_all(&plain);
+    std::fs::create_dir_all(&plain)?;
+    assert_eq!(
+        PlainFolderGuard::classify(&plain),
+        WorkspaceKind::PlainFolder
+    );
+    assert!(!PlainFolderGuard::allows_config_layer(
+        WorkspaceKind::PlainFolder,
+        ConfigLayer::TrustedRepoHead
+    ));
+    assert!(PlainFolderGuard::allows_config_layer(
+        WorkspaceKind::PlainFolder,
+        ConfigLayer::UserGlobal
+    ));
+
+    let runner = SafeWorktreeBootstrapRunner::new();
+    let Some(oid) = Oid::from_slice(RepoHashAlgo::Sha1, &[0; 20]) else {
+        panic!("valid sha1 oid");
+    };
+
+    let traversal = WorktreeBootstrapSpec {
+        head_oid: oid,
+        manifest_path: ".worktreeinclude".to_owned(),
+        entries: vec![BootstrapEntry {
+            relative_path: "../escape".to_owned(),
+            link_kind: BootstrapLinkKind::Copy,
+            sandbox_template: false,
+        }],
+    };
+    assert!(matches!(
+        runner.validate_spec(&traversal),
+        Err(VcsError::BootstrapPathRejected { .. })
+    ));
+
+    let secret = WorktreeBootstrapSpec {
+        head_oid: oid,
+        manifest_path: ".worktreeinclude".to_owned(),
+        entries: vec![BootstrapEntry {
+            relative_path: ".env".to_owned(),
+            link_kind: BootstrapLinkKind::Copy,
+            sandbox_template: false,
+        }],
+    };
+    assert!(matches!(
+        runner.validate_spec(&secret),
+        Err(VcsError::BootstrapSecretRejected { .. })
+    ));
+
+    let _ = std::fs::remove_dir_all(&plain);
+    Ok(())
+}
+
+#[test]
+fn refinery_queue_and_taste_diff_feed_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+    let q = LocalRefineryQueue::new();
+    let Some(oid) = Oid::from_slice(RepoHashAlgo::Sha1, &[2; 20]) else {
+        panic!("valid sha1 oid");
+    };
+    let id1 = q.enqueue(RefineryItem {
+        queue_id: 0,
+        idempotency_key: IdempotencyKey([1; 16]),
+        change_id: ChangeId([1; 16]),
+        head_oid: oid,
+        target_branch: "main".to_owned(),
+        required_lanes: vec!["Lane0".to_owned()],
+        state: RefineryState::Queued,
+    })?;
+    let id2 = q.enqueue(RefineryItem {
+        queue_id: 0,
+        idempotency_key: IdempotencyKey([2; 16]),
+        change_id: ChangeId([2; 16]),
+        head_oid: oid,
+        target_branch: "main".to_owned(),
+        required_lanes: vec!["Lane0".to_owned()],
+        state: RefineryState::Queued,
+    })?;
+    assert_eq!(id1, 1);
+    assert_eq!(id2, 2);
+    let Some(batch) = q.claim_batch(2)? else {
+        panic!("expected batch");
+    };
+    assert_eq!(batch.item_ids, vec![1, 2]);
+    q.record_batch_state(batch.batch_id, RefineryState::Landed)?;
+
+    let feed = InMemoryTasteDiffFeed::new();
+    feed.append(&TasteDiffEvent {
+        event_id: "ev-1".to_owned(),
+        change_id: ChangeId([1; 16]),
+        repo_id: "sharbh".to_owned(),
+        decision: DiffDecision::Accepted,
+        file_path: "src/lib.rs".to_owned(),
+        unified_hunk: "+ok".to_owned(),
+        reason_code: None,
+        reviewer_kind: AuthorKind::Human,
+        decided_ns: 100,
+    })?;
+    assert_eq!(feed.read_since(0, 10)?.len(), 1);
+    Ok(())
+}

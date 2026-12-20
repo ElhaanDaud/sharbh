@@ -1,0 +1,229 @@
+//! Normative `srx-vcs` traits and types aligned with `specs/collab.md` §2.1.
+
+use serde::{Deserialize, Serialize};
+use srx_proto::{ChangeId, IdempotencyKey, Oid, RepoHashAlgo};
+use std::path::Path;
+use thiserror::Error;
+
+/// Supported repository reference storage backends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RefBackend {
+    Files,
+    Reftable,
+}
+
+/// Strategy used to provision an isolated task worktree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorktreeStrategy {
+    Clonefile,
+    Ficlone,
+    RefsCow,
+    SparseCheckout,
+    StandardWorktree,
+}
+
+/// Link mode for one `.worktreeinclude` entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BootstrapLinkKind {
+    Copy,
+    Symlink,
+}
+
+/// Single entry in `.worktreeinclude`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BootstrapEntry {
+    pub relative_path: String,
+    pub link_kind: BootstrapLinkKind,
+    pub sandbox_template: bool,
+}
+
+/// Declarative worktree bootstrap manifest read from committed Git `HEAD`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeBootstrapSpec {
+    pub head_oid: Oid,
+    pub manifest_path: String,
+    pub entries: Vec<BootstrapEntry>,
+}
+
+/// Provenance author class for AI blame spans and diff decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AuthorKind {
+    Human,
+    Agent,
+    Mixed,
+}
+
+/// Line-level AI provenance record storing digests only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiBlameSpan {
+    pub change_id: ChangeId,
+    pub commit_oid: Oid,
+    pub file_path: String,
+    pub line_start: u32,
+    pub line_end: u32,
+    pub author_kind: AuthorKind,
+    pub model_id: Option<String>,
+    pub session_id: Option<[u8; 16]>,
+    pub turn_seq: Option<u32>,
+    pub prompt_digest: Option<[u8; 32]>,
+    pub patch_hash: [u8; 32],
+    pub verification_tier: Option<String>,
+}
+
+/// Shadow checkpoint commit stored outside main branch history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GhostCommit {
+    pub change_id: ChangeId,
+    pub checkpoint_id: String,
+    pub base_oid: Oid,
+    pub tree_oid: Oid,
+    pub shadow_ref: String,
+    pub created_ns: i64,
+}
+
+/// Lifecycle state for a `Refinery` merge-queue item or batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RefineryState {
+    Queued,
+    Batched,
+    Rebasing,
+    Verifying,
+    Bisecting,
+    ConflictWaiting,
+    ReadyToLand,
+    Landed,
+    Rejected,
+}
+
+/// Entry inside the sequential `Refinery` local merge queue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefineryItem {
+    pub queue_id: u64,
+    pub idempotency_key: IdempotencyKey,
+    pub change_id: ChangeId,
+    pub head_oid: Oid,
+    pub target_branch: String,
+    pub required_lanes: Vec<String>,
+    pub state: RefineryState,
+}
+
+/// Adaptive-batch `Refinery` execution record.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefineryBatch {
+    pub batch_id: u64,
+    pub item_ids: Vec<u64>,
+    pub head_oid: Oid,
+    pub bisect_depth: u8,
+    pub state: RefineryState,
+}
+
+/// Accepted or rejected diff decision kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiffDecision {
+    Accepted,
+    Rejected,
+    EditedBeforeAccept,
+}
+
+/// Accepted or rejected diff event emitted for `.srx/taste.md` extraction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TasteDiffEvent {
+    pub event_id: String,
+    pub change_id: ChangeId,
+    pub repo_id: String,
+    pub decision: DiffDecision,
+    pub file_path: String,
+    pub unified_hunk: String,
+    pub reason_code: Option<String>,
+    pub reviewer_kind: AuthorKind,
+    pub decided_ns: i64,
+}
+
+/// Read-only VCS backend implemented with `gix` (`default-features = false`).
+pub trait VcsReader: Send + Sync {
+    fn repo_algo(&self) -> Result<RepoHashAlgo, VcsError>;
+    fn ref_backend(&self) -> Result<RefBackend, VcsError>;
+    fn resolve_ref(&self, ref_name: &str) -> Result<Option<Oid>, VcsError>;
+    fn read_blob(&self, oid: &Oid, max_bytes: usize) -> Result<Vec<u8>, VcsError>;
+    fn diff_trees(&self, base: &Oid, head: &Oid) -> Result<Vec<u8>, VcsError>;
+    fn blame_ai(&self, path: &str, commit: &Oid) -> Result<Vec<AiBlameSpan>, VcsError>;
+}
+
+/// Out-of-process write authority implemented with hardened `git` calls.
+pub trait VcsWriter: Send + Sync {
+    fn init_repo(&self, path: &Path, algo: RepoHashAlgo, reftable: bool) -> Result<(), VcsError>;
+    fn probe_remote_algo(&self, remote_url: &str) -> Result<RepoHashAlgo, VcsError>;
+    fn create_worktree(
+        &self,
+        id: &ChangeId,
+        base: &Oid,
+        dst: &Path,
+    ) -> Result<WorktreeStrategy, VcsError>;
+    fn write_ghost_commit(
+        &self,
+        worktree: &Path,
+        change_id: &ChangeId,
+        checkpoint_id: &str,
+    ) -> Result<GhostCommit, VcsError>;
+    fn promote_ghost_commit(&self, ghost: &GhostCommit, branch: &str) -> Result<Oid, VcsError>;
+    fn garbage_collect_ghosts(&self, keep_ids: &[String]) -> Result<u64, VcsError>;
+    fn update_ref_cas(&self, ref_name: &str, old: Option<&Oid>, new: &Oid) -> Result<(), VcsError>;
+    fn drop_worktree(&self, path: &Path) -> Result<(), VcsError>;
+}
+
+/// Sequential or adaptive-batch local merge queue contract.
+pub trait RefineryQueue: Send + Sync {
+    fn enqueue(&self, item: RefineryItem) -> Result<u64, VcsError>;
+    fn step_next(&self) -> Result<Option<RefineryItem>, VcsError>;
+    fn claim_batch(&self, max_batch: usize) -> Result<Option<RefineryBatch>, VcsError>;
+    fn record_batch_state(&self, batch_id: u64, state: RefineryState) -> Result<(), VcsError>;
+    fn record_decision(&self, event: TasteDiffEvent) -> Result<(), VcsError>;
+}
+
+/// Append-only diff feed read by `srx-dream`.
+pub trait TasteDiffFeed: Send + Sync {
+    fn append(&self, event: &TasteDiffEvent) -> Result<(), VcsError>;
+    fn read_since(&self, cursor: u64, limit: usize) -> Result<Vec<TasteDiffEvent>, VcsError>;
+}
+
+/// Atomic `.worktreeinclude` runner executed inside `worktree add`.
+pub trait WorktreeBootstrapRunner: Send + Sync {
+    fn read_from_head(&self, head_oid: &Oid) -> Result<Option<WorktreeBootstrapSpec>, VcsError>;
+    fn validate_spec(&self, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError>;
+    fn apply_atomic(&self, worktree: &Path, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError>;
+}
+
+/// Structured error returned by `srx-vcs`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Error)]
+pub enum VcsError {
+    #[error("repository hash algorithm mismatch: expected {expected:?}, found {found:?}")]
+    HashAlgoMismatch {
+        expected: RepoHashAlgo,
+        found: RepoHashAlgo,
+    },
+    #[error("unsafe git configuration blocked: {key}")]
+    UnsafeConfigBlocked { key: String },
+    #[error("untrusted hook execution denied")]
+    HookExecutionDenied,
+    #[error("required external binary missing: {name}")]
+    BinaryMissing { name: String },
+    #[error("ref CAS conflict on {ref_name}")]
+    RefCasConflict { ref_name: String },
+    #[error("CoW worktree clone exhausted: {reason}")]
+    CowFallbackExhausted { reason: String },
+    #[error("bootstrap path rejected ({path}): {reason}")]
+    BootstrapPathRejected { path: String, reason: String },
+    #[error("bootstrap secret file rejected: {path}")]
+    BootstrapSecretRejected { path: String },
+    #[error("VCS subprocess failed (exit {exit_code}): {stderr_tail}")]
+    SubprocessFailed { exit_code: i32, stderr_tail: String },
+    #[error("VCS I/O error: {0}")]
+    Io(String),
+}
