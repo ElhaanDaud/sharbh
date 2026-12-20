@@ -1,7 +1,27 @@
 //! Normative SQLite pragmas and `user_version = 1` `STRICT` DDL (`specs/kernel.md` Sections 3.2 & 6.1).
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 use srx_kernel::KernelError;
+use std::path::Path;
+
+/// Opens a SQLite database file while rejecting a symlinked leaf file (`SQLITE_OPEN_NOFOLLOW`).
+/// Canonicalizes the parent directory first so OS symlinks such as macOS `/var -> /private/var` succeed.
+pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, rusqlite::Error> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    let resolved = match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    };
+    Connection::open_with_flags(&resolved, flags)
+}
 
 /// Active `srx-kernel.db` schema version for `v0.1.0`.
 pub const KERNEL_V1_USER_VERSION: u32 = 1;
@@ -12,18 +32,47 @@ pub fn apply_pragmas(
     cache_kib: u32,
     is_memory: bool,
 ) -> Result<(), KernelError> {
-    let mut sql = format!(
+    conn.execute_batch("PRAGMA busy_timeout = 5000;")
+        .map_err(|e| KernelError::Storage(format!("pragma setup failed: {e}")))?;
+    if !is_memory {
+        // SQLite can return SQLITE_BUSY during the initial DELETE -> WAL header transition
+        // across concurrent first-open connections regardless of busy_timeout.
+        let mut last_err = None;
+        for attempt in 0..100u32 {
+            match conn.execute_batch("PRAGMA journal_mode = WAL;") {
+                Ok(()) => {
+                    last_err = None;
+                    break;
+                }
+                Err(e) => {
+                    let is_busy = matches!(
+                        e,
+                        rusqlite::Error::SqliteFailure(ref err, _)
+                            if err.code == rusqlite::ErrorCode::DatabaseBusy
+                                || err.code == rusqlite::ErrorCode::DatabaseLocked
+                    );
+                    if is_busy && attempt < 99 {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                        last_err = Some(e);
+                        continue;
+                    }
+                    last_err = Some(e);
+                    break;
+                }
+            }
+        }
+        if let Some(e) = last_err {
+            return Err(KernelError::Storage(format!("pragma setup failed: {e}")));
+        }
+    }
+    let sql = format!(
         "PRAGMA foreign_keys = ON;\n\
-         PRAGMA busy_timeout = 5000;\n\
          PRAGMA temp_store = MEMORY;\n\
          PRAGMA cache_size = -{cache_kib};\n\
          PRAGMA mmap_size = 0;\n\
          PRAGMA trusted_schema = OFF;\n\
          PRAGMA synchronous = FULL;\n"
     );
-    if !is_memory {
-        sql.insert_str(0, "PRAGMA journal_mode = WAL;\n");
-    }
     conn.execute_batch(&sql)
         .map_err(|e| KernelError::Storage(format!("pragma setup failed: {e}")))
 }

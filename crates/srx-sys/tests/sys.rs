@@ -237,5 +237,33 @@ fn write_atomic_batch_under_validates_all_paths_before_writing() {
     ));
     assert!(!root.join("a/b.md").exists());
 
+    // Symlink in second target rejects the entire batch before writing the first file.
+    #[cfg(unix)]
+    {
+        let outside = temp_dir("batch-outside");
+        let target_secret = outside.join("secret.json");
+        if let Err(e) = fs::write(&target_secret, b"keep") {
+            panic!("write target secret failed: {e}");
+        }
+        let link_second = root.join("reports/link-second.json");
+        if let Err(e) = std::os::unix::fs::symlink(&target_secret, &link_second) {
+            panic!("symlink second failed: {e}");
+        }
+        let sym_batch = [
+            ("reports/not-written-on-symlink.md", b"nope".as_slice()),
+            ("reports/link-second.json", b"overwrite".as_slice()),
+        ];
+        assert!(matches!(
+            write_atomic_batch_under(&fs_impl, &confined, &sym_batch),
+            Err(SysError::PathTraversal(_))
+        ));
+        assert!(!root.join("reports/not-written-on-symlink.md").exists());
+        assert_eq!(
+            fs::read(&target_secret).unwrap_or_else(|e| panic!("read secret failed: {e}")),
+            b"keep"
+        );
+        let _ = fs::remove_dir_all(&outside);
+    }
+
     let _ = fs::remove_dir_all(&root);
 }

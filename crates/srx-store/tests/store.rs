@@ -620,3 +620,85 @@ fn report_outbox_relays_idempotently_from_kernel_to_audit_store() {
     assert_eq!(relay.drain_batch(10, 201), Ok(0));
     assert_eq!(audit.verify_chain(1, None), Ok(1));
 }
+
+#[test]
+fn concurrent_wal_outbox_and_audit_chain_remain_intact() {
+    let dir = std::env::temp_dir().join(format!(
+        "srx-store-wal-{}-{}",
+        std::process::id(),
+        Uuid::now_v7()
+    ));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let kernel_path = dir.join("srx-kernel.db");
+    let audit_path = dir.join("srx-audit.db");
+
+    // Open and write brand-new on-disk DBs concurrently across migration, enqueue, and append.
+    let shared_event_id = Uuid::now_v7();
+    let total_unique = 4usize * 5usize + 1usize; // 4 threads * 5 unique + 1 shared
+    let mut handles = Vec::new();
+    for worker in 0..4usize {
+        let kp = kernel_path.clone();
+        let ap = audit_path.clone();
+        handles.push(std::thread::spawn(move || -> Result<(), KernelError> {
+            let k = KernelStore::open(&kp)?;
+            let a = AuditStore::open(&ap, BreakerConfig::default())?;
+            let shared_entry = AuditOutboxEntry {
+                outbox_seq: OutboxSeq(0),
+                event_id: shared_event_id,
+                category: AuditCategory::PolicyDecision,
+                actor: "srx:cli".to_owned(),
+                payload_jcs: "{\"event\":\"shared\"}".to_owned(),
+                created_ns: 100,
+            };
+            let _ = k.enqueue_audit_outbox(&shared_entry)?;
+            let _ = a.append_idempotent(&shared_entry)?;
+            for idx in 0..5usize {
+                let entry = AuditOutboxEntry {
+                    outbox_seq: OutboxSeq(0),
+                    event_id: Uuid::now_v7(),
+                    category: AuditCategory::PolicyDecision,
+                    actor: "srx:cli".to_owned(),
+                    payload_jcs: format!("{{\"idx\":{idx},\"worker\":{worker}}}"),
+                    created_ns: 100 + (worker * 10 + idx) as i64,
+                };
+                let _ = k.enqueue_audit_outbox(&entry)?;
+                if idx % 2 == 0 {
+                    let _ = a.append_idempotent(&entry)?;
+                }
+            }
+            Ok(())
+        }));
+    }
+    for h in handles {
+        let res = h
+            .join()
+            .unwrap_or_else(|_| panic!("worker thread panicked"));
+        if let Err(e) = res {
+            panic!("concurrent WAL worker failed: {e}");
+        }
+    }
+
+    let kernel = KernelStore::open(&kernel_path).unwrap_or_else(|e| panic!("kernel reopen: {e}"));
+    let audit = AuditStore::open(&audit_path, BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("audit reopen: {e}"));
+    let relay = SqliteOutboxRelay::new(&kernel, &audit);
+    let _ = relay
+        .drain_batch(100, 999)
+        .unwrap_or_else(|e| panic!("drain failed: {e}"));
+    assert_eq!(relay.pending_count(), Ok(0));
+    assert_eq!(audit.verify_chain(1, None), Ok(total_unique as u64));
+
+    // Reusing an existing event_id with mismatched payload/actor fails closed.
+    let conflict_entry = AuditOutboxEntry {
+        outbox_seq: OutboxSeq(0),
+        event_id: shared_event_id,
+        category: AuditCategory::PolicyDecision,
+        actor: "srx:other".to_owned(),
+        payload_jcs: "{\"event\":\"tampered\"}".to_owned(),
+        created_ns: 101,
+    };
+    assert!(kernel.enqueue_audit_outbox(&conflict_entry).is_err());
+    assert!(audit.append_idempotent(&conflict_entry).is_err());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

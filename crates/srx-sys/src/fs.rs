@@ -364,8 +364,8 @@ impl OsFs for NativeFs {
     }
 }
 
-/// Validates every relative path upfront (rejecting traversal and duplicate targets)
-/// and atomically writes all files strictly beneath `root`.
+/// Validates each relative path before any write.
+/// Writes each file atomically under `root`. Earlier files stay written if a later write fails.
 pub fn write_atomic_batch_under(
     fs: &dyn OsFs,
     root: &ConfinedDir,
@@ -375,10 +375,50 @@ pub fn write_atomic_batch_under(
     for &(rel_path, _) in files {
         let parts = validate_rel_components(rel_path)?;
         let normalized = parts.join("/");
-        if !seen.insert(normalized) {
+        if !seen.insert(normalized.clone()) {
             return Err(SysError::PathTraversal(format!(
                 "duplicate batch target: {rel_path}"
             )));
+        }
+        let prefix = format!("{normalized}/");
+        if seen.iter().any(|existing| {
+            existing != &normalized
+                && (existing.starts_with(&prefix)
+                    || normalized.starts_with(&format!("{existing}/")))
+        }) {
+            return Err(SysError::PathTraversal(format!(
+                "batch target conflicts with parent or child path: {rel_path}"
+            )));
+        }
+        let mut cur = root.as_path().to_path_buf();
+        let last_idx = parts.len().saturating_sub(1);
+        for (idx, part) in parts.iter().enumerate() {
+            cur.push(part);
+            match std::fs::symlink_metadata(&cur) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() {
+                        return Err(SysError::PathTraversal(format!(
+                            "symlink rejected in batch path: {rel_path}"
+                        )));
+                    }
+                    if idx < last_idx && !meta.file_type().is_dir() {
+                        return Err(SysError::Io(format!(
+                            "parent component is not a directory: {rel_path}"
+                        )));
+                    }
+                    if idx == last_idx && meta.file_type().is_dir() {
+                        return Err(SysError::Io(format!(
+                            "batch target is a directory: {rel_path}"
+                        )));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(e) => {
+                    return Err(SysError::Io(format!(
+                        "cannot read metadata for {rel_path}: {e}"
+                    )));
+                }
+            }
         }
     }
     for &(rel_path, bytes) in files {

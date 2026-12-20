@@ -1,7 +1,7 @@
 //! Single-writer `srx-kernel.db` store implementing DAG, leases, ports, checkpoints, and `plan_exec_links`.
 
-use crate::ddl::{KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, apply_pragmas};
-use rusqlite::{Connection, OptionalExtension, params};
+use crate::ddl::{KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, apply_pragmas, open_db_nofollow};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
 use srx_kernel::{
     AuditOutboxEntry, ByteOffset, CampaignId, ChangeId, CheckpointCoordinator, CheckpointId,
@@ -39,7 +39,7 @@ pub struct KernelStore {
 impl KernelStore {
     /// Opens or initializes an on-disk `srx-kernel.db` file with `WAL` and `STRICT` tables.
     pub fn open(path: &Path) -> Result<Self, KernelError> {
-        let conn = Connection::open(path)
+        let conn = open_db_nofollow(path)
             .map_err(|e| KernelError::Storage(format!("open kernel db failed: {e}")))?;
         Self::init(conn, false)
     }
@@ -62,13 +62,36 @@ impl KernelStore {
             )));
         }
         if current_ver == 0 {
-            conn.execute_batch(&format!(
-                "BEGIN IMMEDIATE;\n{KERNEL_V1_DDL}\nPRAGMA user_version = {KERNEL_V1_USER_VERSION};\nCOMMIT;"
-            ))
-            .map_err(|e| {
-                let _ = conn.execute_batch("ROLLBACK;");
-                KernelError::Storage(format!("kernel v1 migration failed: {e}"))
-            })?;
+            conn.execute_batch("BEGIN IMMEDIATE;")
+                .map_err(|e| KernelError::Storage(format!("kernel init begin failed: {e}")))?;
+            let result = (|| -> Result<(), KernelError> {
+                let live_ver: u32 = conn
+                    .pragma_query_value(None, "user_version", |row| row.get(0))
+                    .map_err(|e| KernelError::Storage(format!("read user_version failed: {e}")))?;
+                if live_ver > KERNEL_V1_USER_VERSION {
+                    return Err(KernelError::Storage(format!(
+                        "unsupported future user_version {live_ver} (max {KERNEL_V1_USER_VERSION})"
+                    )));
+                }
+                if live_ver == 0 {
+                    conn.execute_batch(&format!(
+                        "{KERNEL_V1_DDL}\nPRAGMA user_version = {KERNEL_V1_USER_VERSION};"
+                    ))
+                    .map_err(|e| {
+                        KernelError::Storage(format!("kernel v1 migration failed: {e}"))
+                    })?;
+                }
+                Ok(())
+            })();
+            match result {
+                Ok(()) => conn
+                    .execute_batch("COMMIT;")
+                    .map_err(|e| KernelError::Storage(format!("kernel init commit failed: {e}")))?,
+                Err(e) => {
+                    let _ = conn.execute_batch("ROLLBACK;");
+                    return Err(e);
+                }
+            }
         }
         Ok(Self {
             conn: Mutex::new(conn),
@@ -146,29 +169,38 @@ impl KernelStore {
     ) -> Result<(), KernelError> {
         let conn = self.lock()?;
         conn.execute(
-            "UPDATE audit_outbox SET mirrored_ns = ?1 WHERE outbox_seq = ?2",
+            "UPDATE audit_outbox SET mirrored_ns = ?1 WHERE outbox_seq = ?2 AND mirrored_ns IS NULL",
             params![now_ns, outbox_seq.0 as i64],
         )
         .map_err(|e| KernelError::Storage(format!("mark outbox failed: {e}")))?;
         Ok(())
     }
 
-    /// Enqueues a caller-constructed `AuditOutboxEntry` (such as a `/report` receipt)
-    /// into `srx-kernel.db`'s `audit_outbox` idempotently by `event_id` and returns its `OutboxSeq`.
+    /// Enqueues an `AuditOutboxEntry` in `audit_outbox` inside `srx-kernel.db`.
+    /// Returns the existing `OutboxSeq` if `event_id` matches identical fields.
     pub fn enqueue_audit_outbox(&self, entry: &AuditOutboxEntry) -> Result<OutboxSeq, KernelError> {
         let mut conn = self.lock()?;
         let tx = conn
-            .transaction()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| KernelError::Storage(format!("begin outbox tx failed: {e}")))?;
-        let existing: Option<i64> = tx
+        let existing: Option<(i64, String, String, String)> = tx
             .query_row(
-                "SELECT outbox_seq FROM audit_outbox WHERE event_id = ?1",
+                "SELECT outbox_seq, category, actor, payload_jcs FROM audit_outbox WHERE event_id = ?1",
                 params![entry.event_id.as_bytes().as_slice()],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()
             .map_err(|e| KernelError::Storage(format!("query outbox event_id failed: {e}")))?;
-        if let Some(seq) = existing {
+        if let Some((seq, cat, actor, payload_jcs)) = existing {
+            if cat != audit_category_name(entry.category)
+                || actor != entry.actor
+                || payload_jcs != entry.payload_jcs
+            {
+                return Err(KernelError::Storage(format!(
+                    "outbox event_id conflict for {}",
+                    entry.event_id
+                )));
+            }
             tx.commit()
                 .map_err(|e| KernelError::Storage(format!("commit outbox tx failed: {e}")))?;
             return Ok(OutboxSeq(seq as u64));

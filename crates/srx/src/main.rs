@@ -1311,10 +1311,10 @@ pub(crate) fn parse_egress(raw: &str) -> Result<EgressTier, String> {
 }
 
 pub(crate) fn default_state_dir() -> PathBuf {
-    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME") {
+    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(xdg).join("srx/daemon");
     }
-    if let Some(home) = std::env::var_os("HOME") {
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(home).join(".local/state/srx/daemon");
     }
     std::env::temp_dir().join("srx-daemon")

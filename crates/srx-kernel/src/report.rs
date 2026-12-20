@@ -7,8 +7,10 @@ use srx_policy::{
     ReportPolicyError, SecretMatcher, authorize_report_submission, validate_report_draft,
 };
 use srx_proto::{
-    EgressTier, ReportDraft, ReportKind, ReportReceipt, ReportValidationResult, Sha256Digest,
+    EgressTier, ReportDraft, ReportKind, ReportReceipt, ReportSymptomKind, ReportValidationResult,
+    ScrubStatus, Sha256Digest,
 };
+use subtle::ConstantTimeEq as _;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -65,14 +67,78 @@ pub fn sha256_lower_hex(digest: &Sha256Digest) -> String {
     out
 }
 
+fn decode_hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Parses a 64-character ASCII hex SHA-256 string into a [`Sha256Digest`].
+/// Rejects wrong length, whitespace, prefixes (`0x`, `sha256:`), and non-hex bytes.
+pub fn parse_sha256_hex(raw: &str) -> Option<Sha256Digest> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 64 || !raw.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (idx, slot) in out.iter_mut().enumerate() {
+        let hi = decode_hex_nibble(bytes[idx * 2])?;
+        let lo = decode_hex_nibble(bytes[idx * 2 + 1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(Sha256Digest(out))
+}
+
+fn is_path_segment_continuation(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+}
+
+fn is_leading_path_char(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-' || byte == b'/' || byte == b'\\'
+}
+
+fn is_trivial_root(path: &str) -> bool {
+    path.len() <= 1 || (path.len() == 2 && path.as_bytes()[1] == b':')
+}
+
+fn trim_trailing_seps(raw: &str) -> &str {
+    raw.trim_end_matches(['/', '\\'])
+}
+
 fn redact_str(input: &str, pairs: &[(&str, &str)]) -> (String, u32) {
     let mut out = input.to_owned();
     let mut count: u32 = 0;
     for &(needle, replacement) in pairs {
-        if out.contains(needle) {
-            let hits = out.matches(needle).count() as u32;
-            out = out.replace(needle, replacement);
-            count = count.saturating_add(hits);
+        if needle.is_empty() || !out.contains(needle) {
+            continue;
+        }
+        let mut rebuilt = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        let mut changed = false;
+        while let Some(pos) = rest.find(needle) {
+            let after_idx = pos + needle.len();
+            let before_ok = pos == 0 || !is_leading_path_char(rest.as_bytes()[pos - 1]);
+            let after_ok = rest
+                .as_bytes()
+                .get(after_idx)
+                .is_none_or(|&b| !is_path_segment_continuation(b));
+            if before_ok && after_ok {
+                rebuilt.push_str(&rest[..pos]);
+                rebuilt.push_str(replacement);
+                rest = &rest[after_idx..];
+                count = count.saturating_add(1);
+                changed = true;
+            } else {
+                rebuilt.push_str(&rest[..after_idx]);
+                rest = &rest[after_idx..];
+            }
+        }
+        if changed {
+            rebuilt.push_str(rest);
+            out = rebuilt;
         }
     }
     (out, count)
@@ -82,17 +148,21 @@ fn redact_str(input: &str, pairs: &[(&str, &str)]) -> (String, u32) {
 /// Longest prefixes match first so `<REPO>` wins over `<HOME>` when the repository sits inside `$HOME`.
 pub fn redact_report_draft(draft: &ReportDraft, ctx: &PathRedactionContext) -> (ReportDraft, u32) {
     let mut pairs: Vec<(&str, &str)> = Vec::new();
-    if let Some(repo) = ctx.repo_root.as_deref()
-        && repo.len() > 1
+    if let Some(repo) = ctx.repo_root.as_deref().map(trim_trailing_seps)
+        && !is_trivial_root(repo)
     {
         pairs.push((repo, "<REPO>"));
     }
-    if let Some(home) = ctx.home_dir.as_deref()
-        && home.len() > 1
+    if let Some(home) = ctx.home_dir.as_deref().map(trim_trailing_seps)
+        && !is_trivial_root(home)
     {
         pairs.push((home, "<HOME>"));
     }
-    pairs.sort_by_key(|(needle, _)| std::cmp::Reverse(needle.len()));
+    pairs.sort_by(|(a, a_rep), (b, b_rep)| {
+        b.len()
+            .cmp(&a.len())
+            .then_with(|| u8::from(*a_rep != "<REPO>").cmp(&u8::from(*b_rep != "<REPO>")))
+    });
 
     let mut total: u32 = 0;
     let (title, n1) = redact_str(&draft.title, &pairs);
@@ -128,11 +198,7 @@ pub fn redact_report_draft(draft: &ReportDraft, ctx: &PathRedactionContext) -> (
 }
 
 fn digests_eq_ct(a: &Sha256Digest, b: &Sha256Digest) -> bool {
-    let mut diff: u8 = 0;
-    for (x, y) in a.0.iter().zip(b.0.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
+    bool::from(a.0.ct_eq(&b.0))
 }
 
 fn report_kind_label(kind: ReportKind) -> &'static str {
@@ -140,6 +206,73 @@ fn report_kind_label(kind: ReportKind) -> &'static str {
         ReportKind::Bug => "bug",
         ReportKind::Feature => "feature",
     }
+}
+
+fn symptom_kind_label(symptom: ReportSymptomKind) -> &'static str {
+    match symptom {
+        ReportSymptomKind::Crash => "crash",
+        ReportSymptomKind::WrongResult => "wrong_result",
+        ReportSymptomKind::Regression => "regression",
+        ReportSymptomKind::DocOrSpecDefect => "doc_or_spec_defect",
+        ReportSymptomKind::SecurityPolicy => "security_policy",
+    }
+}
+
+fn validate_audit_actor(actor: &str) -> Result<(), KernelError> {
+    if actor.is_empty()
+        || actor.len() > 64
+        || actor
+            .bytes()
+            .any(|b| !b.is_ascii_graphic() || b == b'/' || b == b'\\')
+    {
+        return Err(KernelError::PolicyDenied(
+            "audit actor must use 1-64 ASCII graphic characters without path separators".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_audit_bundle_filename(path: &str) -> Result<(), KernelError> {
+    if path.is_empty()
+        || path == "."
+        || path.len() > 128
+        || path.contains("..")
+        || path
+            .bytes()
+            .any(|b| !b.is_ascii_graphic() || b == b'/' || b == b'\\' || b == b':')
+    {
+        return Err(KernelError::PolicyDenied(
+            "offline_bundle_path must be 1-128 ASCII graphic characters without '.', '..', '/', '\\', or ':'"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_audit_issue_url(url: &str) -> Result<(), KernelError> {
+    let rest = url.strip_prefix("https://").ok_or_else(|| {
+        KernelError::PolicyDenied(
+            "issue_url must start with https:// and contain a non-empty host".into(),
+        )
+    })?;
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    let host = &rest[..host_end];
+    let lower = url.to_ascii_lowercase();
+    if host.is_empty()
+        || url.len() > 512
+        || url
+            .bytes()
+            .any(|b| !b.is_ascii_graphic() || b == b'@' || b == b'?' || b == b'#' || b == b'\\')
+        || lower.contains("%40")
+        || lower.contains("%3f")
+        || lower.contains("%23")
+    {
+        return Err(KernelError::PolicyDenied(
+            "issue_url must be https://<host>/... (<= 512 bytes) without userinfo, query, fragment, or backslash"
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Stateless pure control-plane coordinator for `/report` validation, export, and auditing.
@@ -190,6 +323,8 @@ impl ReportEngine {
         let json_val = json!({
             "kind": report_kind_label(sanitized.kind),
             "surface": format!("{:?}", sanitized.surface),
+            "symptom_kind": sanitized.symptom_kind.map(symptom_kind_label),
+            "crate_scope": sanitized.crate_scope,
             "title": sanitized.title,
             "labels": sanitized.labels,
             "body_sha256": hex,
@@ -222,6 +357,35 @@ impl ReportEngine {
         receipt: &ReportReceipt,
         now_ns: i64,
     ) -> Result<AuditOutboxEntry, KernelError> {
+        if validation.scrub_status != ScrubStatus::Clean {
+            return Err(KernelError::PolicyDenied(
+                "audit entry requires clean scrub_status. Run prepare or validate first.".into(),
+            ));
+        }
+        if draft.kind != receipt.kind {
+            return Err(KernelError::PolicyDenied(
+                "audit receipt kind does not match report draft kind".into(),
+            ));
+        }
+        if !digests_eq_ct(&draft.body_sha256(), &validation.body_sha256) {
+            return Err(KernelError::PolicyDenied(
+                "validated body_sha256 does not match report draft body. Run prepare or validate again."
+                    .into(),
+            ));
+        }
+        if !digests_eq_ct(&validation.body_sha256, &receipt.confirmed_body_sha256) {
+            return Err(KernelError::PolicyDenied(
+                "audit receipt digest does not match validated body_sha256. Pass the digest from prepare or validate."
+                    .into(),
+            ));
+        }
+        validate_audit_actor(actor)?;
+        if let Some(bundle_path) = receipt.offline_bundle_path.as_deref() {
+            validate_audit_bundle_filename(bundle_path)?;
+        }
+        if let Some(issue_url) = receipt.issue_url.as_deref() {
+            validate_audit_issue_url(issue_url)?;
+        }
         let hex = sha256_lower_hex(&validation.body_sha256);
         let payload = json!({
             "event": "report_handled",

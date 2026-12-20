@@ -1,7 +1,7 @@
 //! Append-only hash-chained `srx-audit.db` store and monotonic circuit breaker ledger.
 
-use crate::ddl::{AUDIT_V1_DDL, apply_pragmas};
-use rusqlite::{Connection, OptionalExtension, params};
+use crate::ddl::{AUDIT_V1_DDL, apply_pragmas, open_db_nofollow};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use srx_kernel::{
@@ -22,7 +22,7 @@ pub struct AuditStore {
 impl AuditStore {
     /// Opens or initializes an on-disk `srx-audit.db` file with append-only `ABORT` triggers.
     pub fn open(path: &Path, breaker_cfg: BreakerConfig) -> Result<Self, KernelError> {
-        let conn = Connection::open(path)
+        let conn = open_db_nofollow(path)
             .map_err(|e| KernelError::Storage(format!("open audit db failed: {e}")))?;
         Self::init(conn, false, breaker_cfg)
     }
@@ -49,13 +49,36 @@ impl AuditStore {
             )));
         }
         if current_ver == 0 {
-            conn.execute_batch(&format!(
-                "BEGIN IMMEDIATE;\n{AUDIT_V1_DDL}\nPRAGMA user_version = 1;\nCOMMIT;"
-            ))
-            .map_err(|e| {
-                let _ = conn.execute_batch("ROLLBACK;");
-                KernelError::Storage(format!("audit v1 migration failed: {e}"))
-            })?;
+            conn.execute_batch("BEGIN IMMEDIATE;")
+                .map_err(|e| KernelError::Storage(format!("audit init begin failed: {e}")))?;
+            let result = (|| -> Result<(), KernelError> {
+                let live_ver: u32 = conn
+                    .pragma_query_value(None, "user_version", |row| row.get(0))
+                    .map_err(|e| {
+                        KernelError::Storage(format!("read audit user_version failed: {e}"))
+                    })?;
+                if live_ver > 1 {
+                    return Err(KernelError::Storage(format!(
+                        "unsupported future audit user_version {live_ver}"
+                    )));
+                }
+                if live_ver == 0 {
+                    conn.execute_batch(&format!("{AUDIT_V1_DDL}\nPRAGMA user_version = 1;"))
+                        .map_err(|e| {
+                            KernelError::Storage(format!("audit v1 migration failed: {e}"))
+                        })?;
+                }
+                Ok(())
+            })();
+            match result {
+                Ok(()) => conn
+                    .execute_batch("COMMIT;")
+                    .map_err(|e| KernelError::Storage(format!("audit init commit failed: {e}")))?,
+                Err(e) => {
+                    let _ = conn.execute_batch("ROLLBACK;");
+                    return Err(e);
+                }
+            }
         }
         Ok(Self {
             conn: Mutex::new(conn),
@@ -249,8 +272,11 @@ type RawAuditRow = (i64, Vec<u8>, String, String, String, Vec<u8>, Vec<u8>, i64)
 
 impl AuditLedger for AuditStore {
     fn append_idempotent(&self, entry: &AuditOutboxEntry) -> Result<AuditEvent, KernelError> {
-        let conn = self.lock()?;
-        let existing: Option<RawAuditRow> = conn
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin audit tx failed: {e}")))?;
+        let existing: Option<RawAuditRow> = tx
             .query_row(
                 "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
                  FROM audit_events WHERE event_id = ?1",
@@ -261,10 +287,22 @@ impl AuditLedger for AuditStore {
             .map_err(|e| KernelError::Storage(format!("lookup audit_event: {e}")))?;
 
         if let Some((seq, eid, cat, actor, payload_jcs, prev_b, row_b, created_ns)) = existing {
+            let parsed_cat = parse_audit_category(&cat)?;
+            if parsed_cat != entry.category
+                || actor != entry.actor
+                || payload_jcs != entry.payload_jcs
+            {
+                return Err(KernelError::Storage(format!(
+                    "audit event_id conflict for {}",
+                    entry.event_id
+                )));
+            }
+            tx.commit()
+                .map_err(|e| KernelError::Storage(format!("commit audit tx failed: {e}")))?;
             return Ok(AuditEvent {
                 seq: seq as u64,
                 event_id: bytes_to_uuid(&eid)?,
-                category: parse_audit_category(&cat)?,
+                category: parsed_cat,
                 actor,
                 payload_jcs,
                 prev_row_hash: Sha256Digest(bytes_to_32(&prev_b)?),
@@ -273,7 +311,7 @@ impl AuditLedger for AuditStore {
             });
         }
 
-        let prev_hash = conn
+        let prev_hash = tx
             .query_row(
                 "SELECT row_hash FROM audit_events ORDER BY seq DESC LIMIT 1",
                 [],
@@ -295,7 +333,7 @@ impl AuditLedger for AuditStore {
         )?;
         let row_hash = compute_row_hash(&prev_hash, &row_jcs);
 
-        conn.execute(
+        tx.execute(
             "INSERT INTO audit_events (event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
@@ -310,7 +348,9 @@ impl AuditLedger for AuditStore {
         )
         .map_err(|e| KernelError::Storage(format!("insert audit_event: {e}")))?;
 
-        let seq = conn.last_insert_rowid() as u64;
+        let seq = tx.last_insert_rowid() as u64;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit audit tx failed: {e}")))?;
         Ok(AuditEvent {
             seq,
             event_id: entry.event_id,

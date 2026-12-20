@@ -3596,6 +3596,7 @@ dependencies = [
  "sha2",
  "srx-policy",
  "srx-proto",
+ "subtle",
  "thiserror",
  "toml",
  "toml_edit 0.22.27",

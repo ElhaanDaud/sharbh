@@ -558,6 +558,208 @@ fn report_security_invariants_fail_closed() -> Result<(), Box<dyn std::error::Er
 }
 
 #[test]
+fn report_default_event_id_is_idempotent_and_hardens_state_dir()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_kernel::{AuditLedger, BreakerConfig};
+    use srx_store::AuditStore;
+    use uuid::Uuid;
+
+    let base = std::env::temp_dir().join(format!(
+        "srx-report-hardening-{}-{}",
+        std::process::id(),
+        Uuid::now_v7()
+    ));
+    let out_dir = base.join("out");
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&base)?;
+
+    // Prepare draft and obtain body_sha256.
+    let prep = srx_cmd()
+        .args([
+            "report",
+            "prepare",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Retry test",
+            "--body",
+            "Deterministic idempotency body",
+            "--json",
+        ])
+        .output()?;
+    assert!(prep.status.success());
+    let prep_json: serde_json::Value = serde_json::from_slice(&prep.stdout)?;
+    let sha = prep_json["body_sha256"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+
+    // Missing state-dir/XDG_STATE_HOME/HOME fails closed (no /tmp fallback).
+    let no_state = srx_cmd()
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("HOME")
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Retry test",
+            "--body",
+            "Deterministic idempotency body",
+            "--confirm-sha256",
+            &sha,
+            "--offline-out",
+            &out_dir.display().to_string(),
+        ])
+        .output()?;
+    assert!(!no_state.status.success());
+
+    // Retry WITHOUT --event-id is idempotent and does not leak $USER into srx-audit.db.
+    let user_sentinel = "SECRET_OS_USERNAME_9876";
+    let f1 = srx_cmd()
+        .env("USER", user_sentinel)
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Retry test",
+            "--body",
+            "Deterministic idempotency body",
+            "--confirm-sha256",
+            &sha,
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        f1.status.success(),
+        "f1 stderr: {}",
+        String::from_utf8_lossy(&f1.stderr)
+    );
+    let j1: serde_json::Value = serde_json::from_slice(&f1.stdout)?;
+
+    let f2 = srx_cmd()
+        .env("USER", user_sentinel)
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Retry test",
+            "--body",
+            "Deterministic idempotency body",
+            "--confirm-sha256",
+            &sha,
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        f2.status.success(),
+        "f2 stderr: {}",
+        String::from_utf8_lossy(&f2.stderr)
+    );
+    let j2: serde_json::Value = serde_json::from_slice(&f2.stdout)?;
+    assert_eq!(j1["outbox_seq"], j2["outbox_seq"]);
+    assert_eq!(j1["audit_event_id"], j2["audit_event_id"]);
+    assert_eq!(j1["audit_drained"], 1);
+    assert_eq!(j2["audit_drained"], 0);
+    assert_eq!(j2["audit_head_seq"], 1);
+
+    let audit = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())?;
+    assert_eq!(audit.verify_chain(1, None)?, 1);
+    let raw_audit = std::fs::read(state_dir.join("srx-audit.db"))?;
+    assert!(
+        !raw_audit
+            .windows(user_sentinel.len())
+            .any(|w| w == user_sentinel.as_bytes()),
+        "$USER leaked into srx-audit.db"
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let state_mode = std::fs::metadata(&state_dir)?.permissions().mode() & 0o777;
+        assert_eq!(
+            state_mode, 0o700,
+            "expected state_dir 0o700, got {state_mode:o}"
+        );
+        for db in ["srx-kernel.db", "srx-audit.db"] {
+            let db_mode = std::fs::metadata(state_dir.join(db))?.permissions().mode() & 0o777;
+            assert_eq!(db_mode, 0o600, "expected {db} 0o600, got {db_mode:o}");
+        }
+
+        // Dangling symlink --offline-out rejected before creation.
+        let dangling = base.join("dangling-out");
+        std::os::unix::fs::symlink(base.join("does-not-exist"), &dangling)?;
+        let dangle_res = srx_cmd()
+            .args([
+                "report",
+                "file",
+                "--bug",
+                "--symptom",
+                "crash",
+                "--title",
+                "Retry test",
+                "--body",
+                "Deterministic idempotency body",
+                "--confirm-sha256",
+                &sha,
+                "--offline-out",
+                &dangling.display().to_string(),
+                "--state-dir",
+                &state_dir.display().to_string(),
+            ])
+            .output()?;
+        assert!(!dangle_res.status.success());
+
+        // Symlinked srx-audit.db inside --state-dir rejected.
+        let sym_state = base.join("sym-db-state");
+        std::fs::create_dir_all(&sym_state)?;
+        let decoy = base.join("decoy.db");
+        std::fs::write(&decoy, b"not-a-db")?;
+        std::os::unix::fs::symlink(&decoy, sym_state.join("srx-audit.db"))?;
+        let sym_db = srx_cmd()
+            .args([
+                "report",
+                "file",
+                "--bug",
+                "--symptom",
+                "crash",
+                "--title",
+                "Retry test",
+                "--body",
+                "Deterministic idempotency body",
+                "--confirm-sha256",
+                &sha,
+                "--offline-out",
+                &out_dir.display().to_string(),
+                "--state-dir",
+                &sym_state.display().to_string(),
+            ])
+            .output()?;
+        assert!(!sym_db.status.success());
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
 fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
 -> Result<(), Box<dyn std::error::Error>> {
     let base = std::env::temp_dir().join(format!("srx-theme-cli-{}", std::process::id()));

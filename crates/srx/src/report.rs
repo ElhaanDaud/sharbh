@@ -1,11 +1,13 @@
 //! Structured `srx report <prepare|validate|file>` CLI wired to `ReportEngine` and `AuditStore`.
 
-use crate::{default_state_dir, parse_egress, print_or_json};
+use crate::{parse_egress, print_or_json};
 use clap::{Args, Subcommand, ValueEnum};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use srx_kernel::{
     AuditLedger, BreakerConfig, ConfigResolver, DefaultConfigResolver, OutboxRelay, OutboxSeq,
-    PathRedactionContext, ReportEngine, sha256_lower_hex,
+    PathRedactionContext, ReportEngine, parse_sha256_hex as kernel_parse_sha256_hex,
+    sha256_lower_hex,
 };
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
@@ -15,17 +17,21 @@ use srx_proto::{
 use srx_sandbox::run_doctor_probes;
 use srx_store::{AuditStore, KernelStore, SqliteOutboxRelay};
 use srx_sys::{ConfinedDir, NativeFs, OsClock, OsFs, SystemClock, write_atomic_batch_under};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const MAX_DRAFT_JSON_BYTES: u64 = 131_072;
 const MAX_ACTOR_CHARS: usize = 64;
+const MAX_CRATE_SCOPE_CHARS: usize = 128;
+const MAX_LABEL_CHARS: usize = 64;
+const DEFAULT_CLI_ACTOR: &str = "srx:cli";
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ReportAction {
     /// Scrub secrets, redact local paths, and preview a report draft.
     Prepare(PrepareArgs),
-    /// Check report bounds, surface policy, and secret residue without scrubbing.
+    /// Check report bounds, surface policy, and secret residue without redaction.
     Validate(ValidateArgs),
     /// Confirm digest, export offline bundle, and record metadata-only audit entry.
     File(FileArgs),
@@ -167,7 +173,7 @@ pub(crate) struct FileArgs {
     draft: Option<PathBuf>,
     #[command(flatten)]
     inline: ReportDraftArgs,
-    /// Confirmed 64-character lowercase SHA-256 hex digest of rendered_body.
+    /// Confirmed 64-character ASCII hex SHA-256 digest of the redacted report body.
     #[arg(long)]
     confirm_sha256: Option<String>,
     /// Export directory for deterministic offline bundle files.
@@ -185,7 +191,7 @@ pub(crate) struct FileArgs {
     /// Explicit UUID for idempotent audit outbox retries.
     #[arg(long)]
     event_id: Option<String>,
-    /// Validate and preview output without writing files or SQLite rows.
+    /// Validate and preview output with zero file or SQLite writes.
     #[arg(long)]
     dry_run: bool,
     /// Print structured JSON output.
@@ -302,7 +308,7 @@ fn cmd_file(args: FileArgs) -> Result<(), String> {
     }
 
     let raw_confirm = args.confirm_sha256.as_deref().ok_or_else(|| {
-        "missing --confirm-sha256; run prepare or validate and pass the printed body_sha256"
+        "Missing --confirm-sha256. Run prepare or validate, then pass the printed body_sha256."
             .to_owned()
     })?;
     let confirmed_sha = parse_sha256_hex(raw_confirm)?;
@@ -339,8 +345,39 @@ fn cmd_file(args: FileArgs) -> Result<(), String> {
         return print_or_json(&out, args.json, &human);
     }
 
-    let state_dir = args.state_dir.unwrap_or_else(default_state_dir);
+    // Validate event_id, build audit entry, and open/validate DB stores before writing bundle files.
+    let event_id = match args.event_id.as_deref() {
+        Some(raw) => Uuid::parse_str(raw).map_err(|e| {
+            format!("Invalid --event-id UUID: {e}. Pass a valid UUID or omit --event-id.")
+        })?,
+        None => deterministic_event_id(
+            "offline",
+            sanitized.kind,
+            sanitized.surface,
+            &validated.body_sha256,
+            bundle.receipt.offline_bundle_path.as_deref().unwrap_or(""),
+        ),
+    };
+    let actor = resolve_actor(args.actor.as_deref());
+    let now_ns = SystemClock.now_ns();
+    let entry = ReportEngine::build_audit_entry(
+        OutboxSeq(0),
+        event_id,
+        &actor,
+        &sanitized,
+        &validated,
+        &bundle.receipt,
+        now_ns,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let state_dir = resolve_report_state_dir(args.state_dir)?;
     ensure_non_symlink_dir(&state_dir, true)?;
+    ensure_non_symlink_db_files(&state_dir)?;
+    let kernel = KernelStore::open(&state_dir.join("srx-kernel.db")).map_err(|e| e.to_string())?;
+    let audit = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())
+        .map_err(|e| e.to_string())?;
+    tighten_db_permissions(&state_dir)?;
 
     let export_dir = args
         .offline_out
@@ -354,26 +391,6 @@ fn cmd_file(args: FileArgs) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
-    let event_id = match args.event_id.as_deref() {
-        Some(raw) => Uuid::parse_str(raw).map_err(|e| format!("invalid --event-id UUID: {e}"))?,
-        None => Uuid::now_v7(),
-    };
-    let actor = resolve_actor(args.actor.as_deref());
-    let now_ns = SystemClock.now_ns();
-
-    let kernel = KernelStore::open(&state_dir.join("srx-kernel.db")).map_err(|e| e.to_string())?;
-    let audit = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())
-        .map_err(|e| e.to_string())?;
-    let entry = ReportEngine::build_audit_entry(
-        OutboxSeq(0),
-        event_id,
-        &actor,
-        &sanitized,
-        &validated,
-        &bundle.receipt,
-        now_ns,
-    )
-    .map_err(|e| e.to_string())?;
     let outbox_seq = kernel
         .enqueue_audit_outbox(&entry)
         .map_err(|e| e.to_string())?;
@@ -419,13 +436,67 @@ fn resolve_redaction_context(repo: Option<&Path>) -> PathRedactionContext {
     let repo_root = repo
         .map(Path::to_path_buf)
         .or_else(|| std::env::current_dir().ok())
-        .map(|p| p.to_string_lossy().into_owned())
-        .filter(|s| !s.is_empty());
-    let home_dir = std::env::var("HOME").ok().filter(|s| !s.is_empty());
+        .map(|p| p.to_string_lossy().trim_end_matches(['/', '\\']).to_owned())
+        .filter(|s| s.len() > 1);
+    let home_dir = std::env::var("HOME")
+        .ok()
+        .or_else(|| {
+            if cfg!(windows) {
+                std::env::var("USERPROFILE").ok()
+            } else {
+                None
+            }
+        })
+        .map(|s| s.trim_end_matches(['/', '\\']).to_owned())
+        .filter(|s| s.len() > 1);
     PathRedactionContext {
         repo_root,
         home_dir,
     }
+}
+
+fn resolve_report_state_dir(explicit: Option<PathBuf>) -> Result<PathBuf, String> {
+    if let Some(dir) = explicit {
+        if dir.as_os_str().is_empty() {
+            return Err(
+                "state directory cannot be empty. Pass a valid --state-dir path.".to_owned(),
+            );
+        }
+        return Ok(dir);
+    }
+    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(xdg).join("srx/daemon"));
+    }
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(home).join(".local/state/srx/daemon"));
+    }
+    Err(
+        "state directory is not configured. Set XDG_STATE_HOME, set HOME, or pass --state-dir <path>."
+            .to_owned(),
+    )
+}
+
+fn deterministic_event_id(
+    mode_tag: &str,
+    kind: ReportKind,
+    surface: SurfaceKind,
+    body_sha256: &Sha256Digest,
+    bundle_filename: &str,
+) -> Uuid {
+    let mut hasher = Sha256::new();
+    hasher.update(b"sharbh.report.audit.v1\0");
+    hasher.update(mode_tag.as_bytes());
+    hasher.update(b"\0");
+    hasher.update([kind as u8, surface as u8]);
+    hasher.update(body_sha256.0);
+    hasher.update(b"\0");
+    hasher.update(bundle_filename.as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes)
 }
 
 fn load_or_build_draft(
@@ -433,10 +504,38 @@ fn load_or_build_draft(
     inline: &ReportDraftArgs,
     default_bug_symptom: bool,
 ) -> Result<ReportDraft, String> {
-    if let Some(path) = draft_path {
-        return load_draft_json(path);
+    let draft = if let Some(path) = draft_path {
+        load_draft_json(path)?
+    } else {
+        build_draft_from_args(inline, default_bug_symptom, false)?
+    };
+    validate_draft_metadata_bounds(&draft)?;
+    Ok(draft)
+}
+
+fn validate_draft_metadata_bounds(draft: &ReportDraft) -> Result<(), String> {
+    if let Some(scope) = draft.crate_scope.as_deref()
+        && (scope.trim().is_empty()
+            || scope.contains('\n')
+            || scope.contains('\r')
+            || scope.chars().count() > MAX_CRATE_SCOPE_CHARS)
+    {
+        return Err(format!(
+            "crate-scope must be a single non-empty line up to {MAX_CRATE_SCOPE_CHARS} characters"
+        ));
     }
-    build_draft_from_args(inline, default_bug_symptom, false)
+    for label in &draft.labels {
+        if label.trim().is_empty()
+            || label.contains('\n')
+            || label.contains('\r')
+            || label.chars().count() > MAX_LABEL_CHARS
+        {
+            return Err(format!(
+                "label must be a single non-empty line up to {MAX_LABEL_CHARS} characters"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn load_draft_json(path: &Path) -> Result<ReportDraft, String> {
@@ -455,7 +554,7 @@ fn build_draft_from_args(
         .clone()
         .ok_or_else(|| "missing --title (or pass --draft <path>)".to_owned())?;
     let mut rendered_body = if let Some(body_file) = &args.body_file {
-        let bytes = read_confined_file(body_file, REPORT_BODY_MAX_CHARS as u64)?;
+        let bytes = read_confined_file(body_file, REPORT_BODY_MAX_CHARS as u64 * 4)?;
         String::from_utf8(bytes).map_err(|e| format!("body file must be valid UTF-8: {e}"))?
     } else {
         args.body.clone().unwrap_or_default()
@@ -490,7 +589,7 @@ fn build_draft_from_args(
         None => None,
     };
 
-    Ok(ReportDraft {
+    let draft = ReportDraft {
         schema_version: ProtoVersion::CURRENT,
         kind,
         surface: SurfaceKind::from(args.surface),
@@ -499,7 +598,9 @@ fn build_draft_from_args(
         rendered_body,
         crate_scope: args.crate_scope.clone(),
         labels: args.labels.clone(),
-    })
+    };
+    validate_draft_metadata_bounds(&draft)?;
+    Ok(draft)
 }
 
 fn format_diagnostics_section() -> String {
@@ -572,23 +673,129 @@ fn split_parent_and_name(path: &Path) -> Result<(&Path, &str), String> {
 }
 
 fn ensure_non_symlink_dir(dir: &Path, private_mode: bool) -> Result<(), String> {
-    if !dir.exists() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| format!("create directory {}: {e}", dir.display()))?;
-    }
-    let meta = std::fs::symlink_metadata(dir)
-        .map_err(|e| format!("stat directory {}: {e}", dir.display()))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-        return Err(format!("directory cannot be a symlink: {}", dir.display()));
+    match std::fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "Path must be a directory, not a symlink or file: {}",
+                    dir.display()
+                ));
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            let mut builder = std::fs::DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            if private_mode {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            builder
+                .create(dir)
+                .map_err(|err| format!("Cannot create directory {}: {err}", dir.display()))?;
+            let meta = std::fs::symlink_metadata(dir).map_err(|err| {
+                format!(
+                    "Cannot read metadata for directory {}: {err}",
+                    dir.display()
+                )
+            })?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "Path must be a directory, not a symlink or file: {}",
+                    dir.display()
+                ));
+            }
+        }
+        Err(e) => {
+            return Err(format!(
+                "Cannot read metadata for directory {}: {e}",
+                dir.display()
+            ));
+        }
     }
     #[cfg(unix)]
     if private_mode {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("set directory permissions {}: {e}", dir.display()))?;
+            .map_err(|e| format!("Cannot set directory permissions {}: {e}", dir.display()))?;
     }
     #[cfg(not(unix))]
     let _ = private_mode;
+    Ok(())
+}
+
+fn ensure_non_symlink_db_files(state_dir: &Path) -> Result<(), String> {
+    for name in [
+        "srx-kernel.db",
+        "srx-kernel.db-wal",
+        "srx-kernel.db-shm",
+        "srx-kernel.db-journal",
+        "srx-audit.db",
+        "srx-audit.db-wal",
+        "srx-audit.db-shm",
+        "srx-audit.db-journal",
+    ] {
+        let candidate = state_dir.join(name);
+        match std::fs::symlink_metadata(&candidate) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(format!(
+                        "Database file must be a regular non-symlink file: {}",
+                        candidate.display()
+                    ));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "Cannot read metadata for database file {}: {e}",
+                    candidate.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn tighten_db_permissions(state_dir: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    for name in [
+        "srx-kernel.db",
+        "srx-kernel.db-wal",
+        "srx-kernel.db-shm",
+        "srx-kernel.db-journal",
+        "srx-audit.db",
+        "srx-audit.db-wal",
+        "srx-audit.db-shm",
+        "srx-audit.db-journal",
+    ] {
+        let candidate = state_dir.join(name);
+        match std::fs::symlink_metadata(&candidate) {
+            Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
+                std::fs::set_permissions(&candidate, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| {
+                        format!(
+                            "Cannot set database permissions {}: {e}",
+                            candidate.display()
+                        )
+                    })?;
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "Cannot read metadata for database file {}: {e}",
+                    candidate.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn tighten_db_permissions(_state_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
@@ -617,28 +824,27 @@ fn write_confined_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn parse_sha256_hex(raw: &str) -> Result<Sha256Digest, String> {
-    let trimmed = raw.trim();
-    if trimmed.len() != 64 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("confirm-sha256 must be exactly 64 hex characters".to_owned());
-    }
-    let mut out = [0u8; 32];
-    for (idx, slot) in out.iter_mut().enumerate() {
-        let pair = &trimmed[idx * 2..idx * 2 + 2];
-        *slot =
-            u8::from_str_radix(pair, 16).map_err(|e| format!("invalid sha256 hex byte: {e}"))?;
-    }
-    Ok(Sha256Digest(out))
+    kernel_parse_sha256_hex(raw.trim()).ok_or_else(|| {
+        "Invalid --confirm-sha256 value. Pass the 64-character ASCII hex body_sha256 from prepare or validate."
+            .to_owned()
+    })
 }
 
 fn resolve_actor(explicit: Option<&str>) -> String {
-    let candidate = explicit
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .or_else(|| std::env::var("USER").ok().filter(|s| !s.trim().is_empty()))
-        .unwrap_or_else(|| "cli-operator".to_owned());
-    let (clean, _) = LinearSecretMatcher::new().redact(&candidate);
-    clean.chars().take(MAX_ACTOR_CHARS).collect()
+    let Some(candidate) = explicit.map(str::trim).filter(|s| !s.is_empty()) else {
+        return DEFAULT_CLI_ACTOR.to_owned();
+    };
+    let (clean, _) = LinearSecretMatcher::new().redact(candidate);
+    let sanitized: String = clean
+        .chars()
+        .filter(|c| c.is_ascii_graphic() && *c != '/' && *c != '\\')
+        .take(MAX_ACTOR_CHARS)
+        .collect();
+    if sanitized.is_empty() {
+        DEFAULT_CLI_ACTOR.to_owned()
+    } else {
+        sanitized
+    }
 }
 
 #[cfg(test)]
@@ -723,5 +929,75 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn deterministic_event_id_is_stable_and_v8() {
+        let d1 = Sha256Digest([0xaa; 32]);
+        let d2 = Sha256Digest([0xbb; 32]);
+        let id_a = deterministic_event_id(
+            "offline",
+            ReportKind::Bug,
+            SurfaceKind::Cli,
+            &d1,
+            "report-a.md",
+        );
+        let id_b = deterministic_event_id(
+            "offline",
+            ReportKind::Bug,
+            SurfaceKind::Cli,
+            &d1,
+            "report-a.md",
+        );
+        assert_eq!(id_a, id_b);
+        assert_eq!(id_a.get_version_num(), 8);
+        assert_eq!(id_a.get_variant(), uuid::Variant::RFC4122);
+        assert_ne!(
+            id_a,
+            deterministic_event_id(
+                "offline",
+                ReportKind::Feature,
+                SurfaceKind::Cli,
+                &d1,
+                "report-a.md"
+            )
+        );
+        assert_ne!(
+            id_a,
+            deterministic_event_id(
+                "offline",
+                ReportKind::Bug,
+                SurfaceKind::Tui,
+                &d1,
+                "report-a.md"
+            )
+        );
+        assert_ne!(
+            id_a,
+            deterministic_event_id(
+                "offline",
+                ReportKind::Bug,
+                SurfaceKind::Cli,
+                &d2,
+                "report-a.md"
+            )
+        );
+        assert_ne!(
+            id_a,
+            deterministic_event_id(
+                "offline",
+                ReportKind::Bug,
+                SurfaceKind::Cli,
+                &d1,
+                "report-b.md"
+            )
+        );
+    }
+
+    #[test]
+    fn resolve_actor_defaults_to_static_cli_actor() {
+        assert_eq!(resolve_actor(None), DEFAULT_CLI_ACTOR);
+        assert_eq!(resolve_actor(Some("   ")), DEFAULT_CLI_ACTOR);
+        assert_eq!(resolve_actor(Some("a/b\\c")), "abc");
     }
 }

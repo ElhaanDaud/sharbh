@@ -432,3 +432,178 @@ fn sync_readme_guarded_blocks_preserves_prose_fences_crlf_and_rejects_malformed_
         Err(KernelError::ConfigWeakenDenied(_))
     ));
 }
+
+#[test]
+fn report_hardening_hex_boundaries_bundle_fields_and_audit_guards() {
+    use srx_policy::LinearSecretMatcher;
+    use srx_proto::{ProtoVersion, ScrubStatus};
+    use uuid::Uuid;
+
+    // parse_sha256_hex round-trip, uppercase hex, and strict rejection.
+    let digest = Sha256Digest([0xab; 32]);
+    let lower = sha256_lower_hex(&digest);
+    assert_eq!(parse_sha256_hex(&lower), Some(digest));
+    assert_eq!(parse_sha256_hex(&lower.to_ascii_uppercase()), Some(digest));
+    for bad in [
+        "",
+        "abcd",
+        &lower[..63],
+        &format!("{lower}0"),
+        &format!("0x{}", &lower[..62]),
+        &format!(" {lower}"),
+        &format!("z{}", &lower[1..]),
+    ] {
+        assert_eq!(parse_sha256_hex(bad), None, "expected reject for {bad:?}");
+    }
+
+    // Trailing slash trimming and segment-boundary matching.
+    let ctx = PathRedactionContext {
+        repo_root: Some("/Users/alice/repo/".to_owned()),
+        home_dir: Some("/Users/alice/".to_owned()),
+    };
+    let draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::Cli,
+        symptom_kind: Some(ReportSymptomKind::Crash),
+        title: "Path test".to_owned(),
+        rendered_body:
+            "a=/Users/alice/repo/src/lib.rs b=/Users/alice/repo-other/main.rs c=/mnt/Users/alice/x"
+                .to_owned(),
+        crate_scope: Some("srx-kernel".to_owned()),
+        labels: vec!["bug".to_owned()],
+    };
+    let matcher = LinearSecretMatcher::new();
+    let (sanitized, validated) = ReportEngine::validate_and_redact(&draft, &ctx, &matcher)
+        .unwrap_or_else(|e| panic!("validate_and_redact failed: {e}"));
+    assert!(sanitized.rendered_body.contains("a=<REPO>/src/lib.rs"));
+    assert!(
+        sanitized
+            .rendered_body
+            .contains("b=<HOME>/repo-other/main.rs")
+    );
+    assert!(sanitized.rendered_body.contains("c=/mnt/Users/alice/x"));
+    assert!(!sanitized.rendered_body.contains("<REPO>-other"));
+
+    // Offline bundle JSON includes crate_scope and symptom_kind.
+    let bundle = ReportEngine::build_offline_bundle(&draft, &validated.body_sha256, &ctx, &matcher)
+        .unwrap_or_else(|e| panic!("bundle failed: {e}"));
+    let parsed: serde_json::Value =
+        serde_json::from_str(&bundle.json_jcs).unwrap_or_else(|e| panic!("json failed: {e}"));
+    assert_eq!(parsed["crate_scope"], "srx-kernel");
+    assert_eq!(parsed["symptom_kind"], "crash");
+
+    // INV-GUI-09 build_audit_entry guards.
+    let event_id = Uuid::now_v7();
+    let mut dirty = validated.clone();
+    dirty.scrub_status = ScrubStatus::SecretDetected;
+    assert!(matches!(
+        ReportEngine::build_audit_entry(
+            OutboxSeq(0),
+            event_id,
+            "srx:cli",
+            &sanitized,
+            &dirty,
+            &bundle.receipt,
+            10,
+        ),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    let mut wrong_digest = bundle.receipt.clone();
+    wrong_digest.confirmed_body_sha256 = Sha256Digest([0x11; 32]);
+    assert!(matches!(
+        ReportEngine::build_audit_entry(
+            OutboxSeq(0),
+            event_id,
+            "srx:cli",
+            &sanitized,
+            &validated,
+            &wrong_digest,
+            10,
+        ),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    for bad_path in ["/abs/report.md", "../report.md", "sub/report.md", ".", ""] {
+        let mut r = bundle.receipt.clone();
+        r.offline_bundle_path = Some(bad_path.to_owned());
+        assert!(
+            matches!(
+                ReportEngine::build_audit_entry(
+                    OutboxSeq(0),
+                    event_id,
+                    "srx:cli",
+                    &sanitized,
+                    &validated,
+                    &r,
+                    10,
+                ),
+                Err(KernelError::PolicyDenied(_))
+            ),
+            "expected reject for bundle path {bad_path:?}"
+        );
+    }
+
+    for bad_url in [
+        "http://example.com/issue/1",
+        "https://",
+        "https:///issue/1",
+        "https://user@example.com/issue/1",
+        "https://example.com/issue/1?tok=abc",
+        "https://example.com/issue/1#frag",
+        "https://example.com/%40user",
+        "https://example.com\\path",
+    ] {
+        let mut r = bundle.receipt.clone();
+        r.issue_url = Some(bad_url.to_owned());
+        assert!(
+            matches!(
+                ReportEngine::build_audit_entry(
+                    OutboxSeq(0),
+                    event_id,
+                    "srx:cli",
+                    &sanitized,
+                    &validated,
+                    &r,
+                    10,
+                ),
+                Err(KernelError::PolicyDenied(_))
+            ),
+            "expected reject for issue_url {bad_url:?}"
+        );
+    }
+
+    let mut wrong_kind = bundle.receipt.clone();
+    wrong_kind.kind = ReportKind::Feature;
+    assert!(matches!(
+        ReportEngine::build_audit_entry(
+            OutboxSeq(0),
+            event_id,
+            "srx:cli",
+            &sanitized,
+            &validated,
+            &wrong_kind,
+            10,
+        ),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    for bad_actor in ["", "bad/actor", "bad\\actor", "bad actor"] {
+        assert!(
+            matches!(
+                ReportEngine::build_audit_entry(
+                    OutboxSeq(0),
+                    event_id,
+                    bad_actor,
+                    &sanitized,
+                    &validated,
+                    &bundle.receipt,
+                    10,
+                ),
+                Err(KernelError::PolicyDenied(_))
+            ),
+            "expected reject for actor {bad_actor:?}"
+        );
+    }
+}
