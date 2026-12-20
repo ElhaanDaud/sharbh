@@ -106,7 +106,7 @@ flowchart LR
 * `cargo test -p srx-proto-sys -p srx-proto -p srx-policy -p srx-sys -p srx-kernel -p srx-store` passes on macOS, Linux, and Windows.
 * `cargo check --no-default-features -p srx-proto` passes with zero LLM, UI, SQLite, or K8s crates.
 * `srx-proto` encodes all unit `#[repr(u8)]` enums with `serde_repr`, unifies `PackedCell`/`PackedViewportFrameV1`, and exports `OwnedIpcHandle`, `SocketOwnershipProbe`, `ConfigLayer::OrgMdm`, `AgentMode`, `TabRef`, `ToolOutputEnvelope`, `PushEventKind`, and `EncryptedPushBox`.
-* `srx-kernel.db` creates all `41` `v0.1.0` tables at `PRAGMA user_version = 1` (including `orchestration_runs`, `run_mailbox`, `decision_gates`, `diff_annotations`, `local_automations`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, and `task_leases.target_host_id`) and passes `KRN-FF-01..08`.
+* `srx-kernel.db` creates all `46` `v0.1.0` tables at `PRAGMA user_version = 1` (including `orchestration_runs`, `run_mailbox`, `decision_gates`, `diff_annotations`, `local_automations`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`, and `task_leases.target_host_id`) and passes `KRN-FF-01..10`.
 * `srx-audit.db` creates all `7` append-only hash-chained tables with abort triggers and RFC 8785 `JCS` golden vectors.
 * `srx-policy` passes `WriteFile` protected-path denial tests and `K-INV-12` secret-matcher parity checks.
 

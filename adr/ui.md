@@ -35,7 +35,7 @@ Sharbh applies retained-mode region caching and automated render-count assertion
 * `gpui` omits built-in table and code-editor widgets. Sharbh builds `srx-editor` (`ropey` + `Tree-sitter`), `srx-kit` headless models, and `A11ySubtreeBuilder` extensions explicitly.
 * `gpui` uses CoreText (macOS), DirectWrite plus `unicode-bidi` (Windows), and `CosmicTextSystem` plus `swash` (Linux), not `parley`. It also pulls `naga`, `objc2`, and `xkbcommon`. CI tracks binary size and cold-start latency through `ADEMark`.
 * `gpui_platform_apple` pulls banned `MPL-2.0` `cbindgen` in `[build-dependencies]`. Sharbh patches `build.rs` to use a checked-in `scene.h` with `size_of` and `offset_of!` ABI tests.
-* In-process OS WebViews fail on Wayland and pull `LGPL` plus `openssl-sys`. `v0.2.0` ships zero embedded WebViews (native `tui_fallback` plus `PreviewProxy`); `v0.3.0` adds an optional out-of-process `srx-webview` helper.
+* In-process OS WebViews fail on Wayland and pull `LGPL` plus `openssl-sys`. `v0.1.0` ships zero embedded WebViews (native `tui_fallback` plus `PreviewProxy`); `v0.2.0` adds an optional out-of-process `srx-webview` helper.
 * Vulkan `lavapipe` raises frame latency on GPU-less virtual machines. Sharbh directs SSH and headless users to the `Ratatui` TUI baseline.
 
 ## First-Party Library and Fork Path

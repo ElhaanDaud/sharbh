@@ -186,6 +186,20 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 | `Degraded-Queued` | `cloud-off` | `◴` | `DQ` | `molten-amber` | `Offline queue mode` |
 | `Local-Full` | `hard-drive` | `▣` | `LF` | `emerald-seal` | `Local full mode` |
 
+### 5.1 Plan Task Status Glyphs ([features/plan.md](../features/plan.md))
+
+These glyphs stay distinct from `OSC 7501` agent lifecycle glyphs so cards display plan status and live agent state without collision.
+
+| Task Status | `Lucide` Icon (`ISC`) | BMP Unicode | ASCII Fallback | Token | `AccessKit` Label (ASD-STE100) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Backlog` | `inbox` | `☐` | `BKLG` | `muted-ash` | `Task status backlog` |
+| `Todo` | `circle-dashed` | `○` | `TODO` | `cloud-mist` | `Task status todo` |
+| `In Progress` | `loader` | `◔` | `WIP` | `storm-cobalt` | `Task status in progress` |
+| `In Review` | `git-pull-request` | `◩` | `REV` | `molten-amber` | `Task status in review` |
+| `Blocked` | `ban` | `⊘` | `BLK` | `crimson-fury` | `Task status blocked` |
+| `Done` | `check-square` | `☑` | `DONE` | `emerald-seal` | `Task status done` |
+| `Cancelled` | `x-square` | `☒` | `CANC` | `muted-ash` | `Task status cancelled` |
+
 ---
 
 ## 6. Iconography Rendering Pipeline

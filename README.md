@@ -178,7 +178,7 @@ Key security and storage invariants:
 * **Scoped credential proxy:** `ProxyMode::ScopedReverseProxy` is the default. It injects tokens only on pinned `(scheme, host, path_prefix)` routes while child tools (`cargo`, `git`, `npm`, `brew`, `go`, `uv`, `gh`) keep native OS TLS roots. Operators may enable `ProxyMode::OptInLocalCaMitm` explicitly.
 * **Action-scoped taint gates:** Untrusted external reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across **all egress tiers** (`AirgapLocal` included) without explicit approval or an action-scoped receipt. Pinned allowlisted LLM `NetworkRead` calls proceed.
 * **Honest OS limits:** macOS `Seatbelt` and Linux `<6.7` (`Landlock V1`) cannot enforce strict kernel airgap alone. `srx doctor` reports `EgressEnforcement::BestEffort` instead of silent downgrade.
-* **Isolated SQLite ledgers:** `srx-kernel.db` (`53` tables across `user_version = 1..4`), append-only hash-chained `srx-audit.db` (`7` tables), `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.1.0`. Encrypted `srx-collab.db` ships in `v0.4.0`. Full pre-code scope lives in [features/freeze.md](./features/freeze.md).
+* **Isolated SQLite ledgers:** `srx-kernel.db` (`54` tables across `user_version = 1..4`), append-only hash-chained `srx-audit.db` (`7` tables), `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.1.0`. Encrypted `srx-collab.db` ships in `v0.4.0`. Full pre-code scope lives in [features/freeze.md](./features/freeze.md) and [features/plan.md](./features/plan.md).
 
 ---
 
@@ -217,7 +217,7 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 <!-- srx:sync:start:readme_research_drawer -->
 * [design/INDEX.md](./design/INDEX.md) — Master index of 433 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
 * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`171 Supersede`, `60 Foundation`, `155 Interop`, `47 Disqualified`), crate audit, and threat model.
-* [features/README.md](./features/README.md) — 19 feature docs (`15` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
+* [features/README.md](./features/README.md) — 20 feature docs (`16` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
 * [research/README.md](./research/README.md) — 63 verified arXiv papers (`papers.json`, `references.bib`, and 8 topic briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
