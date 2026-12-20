@@ -67,12 +67,12 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * Follow SemVer (`MAJOR.MINOR.BUGFIX`) from `0.0.1` in `VERSION`.
 * Bump `MAJOR` for incompatible changes, `MINOR` for compatible features, and `BUGFIX` for compatible fixes or docs.
 * Sign release tags (`vMAJOR.MINOR.BUGFIX`) with SSH per `tag.gpgsign=true`.
-* Make small atomic commits. Group each commit around one logical change.
-* Use repo-local email `sarvex.jatasra@gmail.com` for Sharbh commits, disclosures, and community docs.
-* Keep `user.name`, `gpg.format=ssh`, `commit.gpgsign=true`, and `pull.rebase=true` from `~/.gitconfig`. Do not pass `--no-gpg-sign`.
-* Push verified commits periodically to `origin/main` after checks pass. Do not force-push `main`.
+* Make small atomic commits right after each verified milestone passes checks. Group each commit around one logical change.
+* Use repo-local name `Sarvex ☠ Jatasra` (`@sarvex`) and email `sarvex.jatasra@gmail.com` for Sharbh commits, disclosures, and community docs.
+* Keep `user.signingkey`, `gpg.format=ssh`, `commit.gpgsign=true`, and `pull.rebase=true` from `~/.gitconfig`. Do not pass `--no-gpg-sign`.
+* Push verified signed commits to `origin/main` after each logical batch passes checks. Do not force-push `main`.
 * Create a dedicated Git worktree under `~/Knowledge/worktrees/sharbh-<slug>` for each agent session or parallel task. Do not use `/tmp` or share the primary `main` working tree across concurrent sessions.
-* Verify `git config user.email` equals `sarvex.jatasra@gmail.com` inside every Sharbh worktree before each commit.
+* Verify `git config user.name` equals `Sarvex ☠ Jatasra` and `git config user.email` equals `sarvex.jatasra@gmail.com` inside every Sharbh worktree before each commit.
 * Run `.githooks/pre-commit` and workspace checks inside the dedicated worktree. Do not pass `--no-verify` or `--no-gpg-sign`.
 * Rebase verified atomic commits onto `origin/main` per `pull.rebase=true`, push periodically without force-push, and remove the worktree once pushed.
 * Direct maintainer commits use `commit.gpgsign=true`. Unattended parallel workers inside Refinery create unsigned local commits; one human SSH-signed wave commit promotes them onto `origin/main`.

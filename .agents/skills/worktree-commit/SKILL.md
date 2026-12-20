@@ -2,7 +2,7 @@
 name: worktree-commit
 description: >-
   Creates a dedicated Git worktree under ~/Knowledge/worktrees so work survives
-  restarts, verifies SSH-signed commit identity as sarvex.jatasra@gmail.com,
+  restarts, verifies SSH-signed commit identity as Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>,
   runs Sharbh pre-commit checks, commits atomic changes, rebases, pushes
   periodically to origin/main, and removes the worktree once pushed. Use when
   starting a parallel agent task or committing changes while other sessions
@@ -35,7 +35,7 @@ Run each Sharbh agent task in a dedicated Git worktree under `~/Knowledge/worktr
 2. Verify Git identity, SSH signing, and hooks inside the worktree:
 
    ```bash
-   git config user.name
+   git config user.name         # must equal Sarvex ☠ Jatasra
    git config user.email        # must equal sarvex.jatasra@gmail.com
    git config gpg.format        # must equal ssh
    git config commit.gpgsign    # must equal true
@@ -43,9 +43,10 @@ Run each Sharbh agent task in a dedicated Git worktree under `~/Knowledge/worktr
    git config core.hooksPath    # must equal .githooks
    ```
 
-   Do not edit `~/.gitconfig`. Set `user.email` repo-locally only if missing:
+   Do not edit `~/.gitconfig`. Set `user.name` and `user.email` repo-locally only if missing:
 
    ```bash
+   git config user.name "Sarvex ☠ Jatasra"
    git config user.email sarvex.jatasra@gmail.com
    ```
 
@@ -81,7 +82,7 @@ Run each Sharbh agent task in a dedicated Git worktree under `~/Knowledge/worktr
    git log -n 1 --format=fuller --show-signature
    ```
 
-   Confirm output shows `Good "git" signature` and `Author: Sarvex <sarvex.jatasra@gmail.com>`.
+   Confirm output shows `Good "git" signature` and `Author: Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>`.
 
 7. Remove the finished worktree after the push succeeds and prune stale metadata:
 
