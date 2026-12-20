@@ -50,6 +50,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.9.1` (verified `2026-12-18`, `17,884` stars):** Continues active `Apache-2.0 OR MIT` maintenance after repository transfer from `launchbadge/sqlx` to `transact-rs/sqlx`.
+* **Offline macro verification (`SQLX_OFFLINE=true`):** Compiles `query!` macros from checked-in `.sqlx/` JSON metadata with zero live database needed in CI.
+* **Checksummed plain-SQL migrations:** `sqlx::migrate!()` embeds versioned SQL scripts and tracks SHA-384 checksums inside `_sqlx_migrations`.
+* **Pure-Rust async wire drivers:** Pairs native PostgreSQL/MySQL drivers with `tokio` and `rustls` TLS alongside pooled SQLite workers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `SQLX_OFFLINE=true` | Environment | Builds `query!` macros from `.sqlx/` cache | Mandatory in offline CI builds |
+| `cargo sqlx prepare` | CLI (`sqlx-cli`) | Regenerates checked-in `.sqlx/` query metadata | Run only when external DB schemas change |
+| `sqlx::migrate!()` | Rust macro | Runs versioned SQL with SHA-384 checksums | Optional external Postgres/Dolt connector |
+| Feature `postgres` / `mysql` / `tls-rustls` | Cargo build | Selects async wire drivers and TLS backend | Excluded from core `<50 MB` `srxd` |
+| Parameter binding (`$1`, `?`) | Query API | Separates SQL text from user input values | Required; `format!()` SQL forbidden |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Core local stores bypass `sqlx`:** `srx-store` uses synchronous bundled `rusqlite` with dedicated writer threads for `srx-kernel.db` and `srx-audit.db` WAL guarantees.
+2. **Optional remote DB connector:** Teams connecting external Postgres, Neon, or Dolt databases opt into `sqlx` with `tls-rustls` outside `srxd`.
+3. **Offline CI compile:** Developers run `cargo sqlx prepare` after schema edits so CI compiles with `SQLX_OFFLINE=true` and zero database containers.
+4. **Checksummed migration audit:** `sqlx::migrate!()` rejects edited historical migrations via SHA-384 mismatch checks in `_sqlx_migrations`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `17,884` GitHub stars (`transact-rs/sqlx`, `v0.9.1`, pushed `2026-12-18`).
@@ -72,6 +102,70 @@ flowchart LR
 * **Not Sharbh's core `srx-store` engine:** Local ACID stores (`srx-kernel.db`, `srx-audit.db` hash chain, `srx-index.db`) use bundled **`rusqlite`** with dedicated writer threads for predictable `FULL`/`NORMAL` `WAL` sync semantics and zero async-macro overhead.
 * **Heavy feature graph:** Enabling `postgres` + `mysql` + `macros` + `tls-rustls` swells compile times outside optional DB-connector crates.
 * **Macro maintenance burden:** Keeping `.sqlx/` caches synchronized across parallel worktree PRs invites merge conflicts unless automated.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Compile-time checked raw SQL (`17,884` stars, `v0.9.1`); `Apache-2.0 OR MIT` pure-Rust drivers with `rustls`; `SQLX_OFFLINE=true` CI builds; SHA-384 checksummed migrations. |
+| **Weaknesses** | Heavy feature graph (`postgres`+`mysql`+`macros`) inflates compile times; `.sqlx/` metadata churn conflicts in parallel PRs; async channel overhead mismatches single-writer local SQLite. |
+| **Opportunities** | Clean optional connector for external Postgres, Neon, and Dolt databases without pulling heavyweight ORMs into Sharbh. |
+| **Threats** | `launchbadge` to `transact-rs` migration link drift; unsafe `format!()` SQL bypassing parameterization; historical TLS/SQLite dependency advisories. |
+
+### Strategic Takeaways
+
+* **SO:** Keep `sqlx` strictly for optional remote Postgres/MySQL/Dolt/Neon connectors while `srx-store` stays on bundled `rusqlite` (`ADR-0002`, `ADR-0007`).
+* **WO:** Enforce `SQLX_OFFLINE=true` in CI and regenerate `.sqlx/` atomically on schema PRs.
+* **ST:** Keep `sqlx` out of `<50 MB` `srxd` default builds and audit transitive TLS/SQLite crates via `cargo-audit`.
+* **WT:** Ban `format!()` string interpolation inside SQL queries through Tier 0 static checks.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `sqlx` (`v0.9.1`) | Alternatives (`rusqlite`, `diesel`, `sea-orm`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0 OR MIT`) | Same OSS terms; ORMs add DSL learning cost | Zero license fee; raw SQL clarity |
+| **Idle Footprint** | Higher compile/runtime graph than `rusqlite` | `rusqlite` minimal sync local footprint | `rusqlite` core; optional `sqlx` |
+| **Offline / Air-Gap** | Full via `SQLX_OFFLINE=true` + `.sqlx/` | `rusqlite` needs zero live DB | `AirgapLocal` bundled SQLite |
+| **Extensibility** | Postgres, MySQL, SQLite, `migrate!()` | `diesel` strong typed DSL; `sea-orm` async ORM | Optional remote DB `Interop` |
+| **Governance / License** | `Apache-2.0 OR MIT` (`transact-rs/sqlx`) | Permissive `MIT`/`Apache-2.0` | `MIT` core + `rusqlite` WAL |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Data Engineer** | Query Postgres/Dolt with compile-time safety | ORMs hide real SQL execution plans | Low; plain SQL survives migrations | Raw `query!` + `SQLX_OFFLINE=true` |
+| **Core ADE Maintainer** | Keep local audit WAL fast and deterministic | Async channel hops hurt single-writer SQLite | Low; split `rusqlite` vs. `sqlx` | Sync `rusqlite` in `srx-store` |
+| **Parallel Worktree Team** | Avoid merge conflicts on query metadata | `.sqlx/` JSON churn across branches | Low when scoped to connector crate | Isolated optional DB crate |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue DB server intercepts remote credentials | `tls-rustls` strict certificate verification | Misconfigured local dev TLS disable |
+| **Tampering** | Edited historical migration alters schema silently | `_sqlx_migrations` SHA-384 checksum check | Direct DBA manual table edit |
+| **Repudiation** | Untracked agent-issued DDL/DML writes | Route through `srx-audit.db` + policy gate | External CLI bypass |
+| **Information Disclosure** | SQL injection via `format!()` query strings | Bound parameters (`$1`, `?`) + lint gate | Developer bypasses `query!` macro |
+| **Denial of Service** | Unbounded pool or query exhausts DB connections | Bounded `Pool<DB>` caps and query timeouts | Expensive unindexed user query |
+| **Elevation of Privilege** | Over-privileged DB URL granted to agent | Least-privilege read/write roles + proxy | Shared superuser dev credentials |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stale `.sqlx/` breaks offline CI** | Medium | High | Connector crate compile | CI `SQLX_OFFLINE=true` failure | Run `cargo sqlx prepare` and commit |
+| **SQL injection via `format!()`** | Critical | Low | Remote database data | Tier 0 `ast-grep` / review gate | Convert to bound `$1`/`?` params |
+| **Historical migration checksum drift** | High | Low | Startup migration halt | `_sqlx_migrations` mismatch | Revert edit; add new migration |
+| **Async pool overhead on local WAL** | Medium | Medium | Slow audit-chain writes | Latency benchmark check | Keep core `srx-store` on `rusqlite` |
 
 ---
 

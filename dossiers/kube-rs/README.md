@@ -63,6 +63,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`5.3.0` (verified `2026-12-16`, `3,883` stars):** Advances the CNCF Sandbox `Apache-2.0` async Rust Kubernetes client and CRD controller runtime.
+* **Reflector and shutdown hardening:** Improves watch/reflector readiness gates, graceful shutdown before warm caches, and boxed `kube::Error` variants.
+* **`rustls` default TLS:** Enforces memory-safe pure-Rust TLS by default, keeping `openssl-tls` strictly opt-in and off Sharbh's build graph.
+* **Server-Side Apply & `tower` stack:** Supports typed `#[derive(CustomResource)]`, `Patch::Apply` with `field_manager`, and `tower::Layer` mTLS/tracing hooks.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Cargo features `["runtime", "derive", "rustls-tls"]` | Build config | Disables default OpenSSL; enables pure-Rust TLS | Enforced inside `srx-cluster/Cargo.toml` |
+| `KUBECONFIG` / `Config::infer()` | Discovery | Reads kubeconfig, in-cluster token, or exec plugin | Used only when `srx-cluster` spawns |
+| `Patch::Apply` + `field_manager` | Write mode | Server-Side Apply preserving GitOps ownership | Prevents clobbering `Argo CD` / `Flux` fields |
+| `store.wait_until_ready()` | Controller boot | Blocks reconcile until watch cache warms | Prevents false delete/recreate races |
+| CI `cargo tree` check | Workspace gate | Fails if `kube` or `k8s-openapi` enters `srxd` | Preserves `<50 MB` idle local `srxd` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-K8s solo workflow:** Developers run Sharbh locally with zero `kubeconfig`, `kind`, or `k3s` setup and zero `kube-rs` crates linked into `srxd`.
+2. **Cluster burst controller:** Enterprise fleets launch lazily spawned `srx-cluster`, authenticating via `SPIFFE` SVID mTLS `tower` layers.
+3. **Warm-cache reconciliation:** Controllers call `store.wait_until_ready()` before reconciling CRDs so cold restarts never trigger phantom deletes.
+4. **GitOps-safe patching:** `Patch::Apply` with explicit `field_manager` updates Sharbh-owned fields without fighting `Argo CD` or `Flux`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `3,883` GitHub stars, release `5.3.0`, pushed `2026-12-16`, SPDX license `Apache-2.0` (`kube-rs/kube`).
@@ -81,6 +111,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | CNCF Sandbox `Apache-2.0` async Rust client (`5.3.0`, `3,883` stars); default `rustls` TLS; typed CRD derives; `tower` middleware composes cleanly with `SPIFFE` mTLS and tracing. |
+| **Weaknesses** | `k8s-openapi` inflates compile time if leaked outside `srx-cluster`; eventual-consistency watch loops mismatch sub-second local task scheduling; broad RBAC widens blast radius. |
+| **Opportunities** | Replaces Go `client-go` sidecars and fragile `kubectl` stdout parsing inside Sharbh's optional cluster plane. |
+| **Threats** | Accidental `openssl-tls` feature drift breaking pure-Rust builds; cold-cache reconcile races issuing false deletes; compromised worker pods probing cluster API. |
+
+### Strategic Takeaways
+
+* **SO:** Isolate `kube-rs` inside lazily spawned `srx-cluster` behind Sharbh's 8 local-default kernel traits (`ADR-0002`, `ADR-0004`).
+* **WO:** Gate CI with `cargo tree` so `kube` and `k8s-openapi` never enter default `srxd` or desktop UI binaries.
+* **ST:** Enforce `SPIFFE` mTLS, attenuated delegation tokens, minimal namespaced RBAC, and `rustls`-only TLS.
+* **WT:** Require `store.wait_until_ready()` on boot and `Patch::Apply` with explicit `field_manager` on every write.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `kube-rs` (`5.3.0`) | Alternatives (Go `client-go`, `kubectl` shell-out) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free CNCF OSS (`Apache-2.0`); pure Rust | `client-go` adds Go sidecar; `kubectl` fragile | Single Rust cluster plane |
+| **Idle Footprint** | `0 MB` in solo `srxd` (lazy `srx-cluster`) | Sidecar always consumes RAM | `<50 MB` solo `srxd` preserved |
+| **Offline / Air-Gap** | Solo skips K8s entirely; cluster uses air-gap API | Requires cluster binary/sidecar | Zero K8s requirement locally |
+| **Extensibility** | Typed CRDs, `Reflector`, `tower` layers | `kubectl` relies on text parsing | Clean trait-wrapped `srx-cluster` |
+| **Governance / License** | CNCF Sandbox (`Apache-2.0`, `rustls`) | Go/OSS split runtime | `MIT` core + `rustls` CI gate |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Platform / SRE Engineer** | Reconcile remote burst workers via CRDs | Fragile `kubectl` stdout scraping in agents | Low; native K8s API + SSA | Typed `#[derive(CustomResource)]` |
+| **Solo Developer** | Build fast locally without Kubernetes | ADEs demanding Docker/k3s for local work | Zero; `srx-cluster` stays disabled | SQLite `srx-kernel.db` local default |
+| **Security Architect** | Constrain cluster controller RBAC and TLS | OpenSSL build drift and cluster-admin grants | Low; `rustls` + namespaced RBAC | `SPIFFE` mTLS + `cargo tree` gate |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue pod calls K8s controller endpoint | `SPIFFE` SVID mTLS via `tower` middleware | Compromised node workload cert |
+| **Tampering** | Controller overwrites GitOps-managed fields | Server-Side Apply with explicit `field_manager` | Manual `kubectl` force-conflicts |
+| **Repudiation** | Unrecorded pod exec or resource mutation | K8s audit log + `srx-audit.db` correlation | Short API-server audit retention |
+| **Information Disclosure** | Over-broad RBAC reads cluster `Secrets` | Namespaced least-privilege RBAC (no secret list) | Misconfigured enterprise binding |
+| **Denial of Service** | Unbounded watch churn saturates API server | `Reflector` / `Store` cache + backoff policy | Thundering herd on cluster reboot |
+| **Elevation of Privilege** | Compromised worker escapes to cluster admin | Dedicated `srx-oracle` namespace + scoped tokens | K8s API server zero-day |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Cold-cache reconcile issues false delete** | High | Medium | Active worker pods dropped | `store.wait_until_ready()` gate | Block writes until reflector syncs |
+| **`kube` crate leaks into `srxd`** | Medium | Low | Core build bloat | CI `cargo tree` check | Remove dep; keep in `srx-cluster` |
+| **`openssl-tls` feature re-enabled** | Medium | Low | Cross-compile / TLS policy break | CI feature-matrix check | Enforce `default-features = false` |
+| **GitOps field fight with Argo/Flux** | Medium | Medium | Config oscillation | SSA conflict response | Assign unique `field_manager` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -88,7 +182,7 @@ flowchart LR
 * Native `tower` middleware and default `rustls` TLS compose cleanly with `SPIFFE` mTLS identity and structured tracing without Go sidecars.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party trait wrapper (`Foundation`):** Wraps `kube-rs` inside lazily spawned **`srx-cluster`** behind Sharbh's 8 local-default kernel traits (`Principal`, `SandboxProvider`, `ClusterEventBus`, `WorkflowRunner`, `PolicyEngine`, `ArtifactSigner`, `DbBranchProvider`, `TelemetrySink`).
+* **First-party trait wrapper (`Foundation`, `ADR-0002`, `ADR-0004`):** Wraps `kube-rs` inside lazily spawned **`srx-cluster`** behind Sharbh's 8 local-default kernel traits (`Principal`, `SandboxProvider`, `ClusterEventBus`, `WorkflowRunner`, `PolicyEngine`, `ArtifactSigner`, `DbBranchProvider`, `TelemetrySink`).
 * **CI-enforced zero-K8s-tax core:** Automated `cargo tree` checks fail CI if `kube` or `k8s-openapi` ever enters default `srxd`, preserving `<50 MB` idle RSS and offline solo ergonomics.
 * **Hardened cluster edge:** Pairs `kube-rs` calls with `SPIFFE` SVID mTLS, attenuated delegation tokens, `rustls`-only TLS, and dedicated `srx-oracle` namespaces for blind holdout verification.
 * **Pure-Rust supply chain:** Pins exact crate revisions in `Cargo.lock` and checks license allowlist compliance (`Apache-2.0`) via `cargo-deny`.

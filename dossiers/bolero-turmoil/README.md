@@ -66,6 +66,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.7.2` (verified `2026-12-07`, `1,357` stars):** Advances single-threaded Tokio Deterministic Simulation Testing (`DST`) under `MIT` licensing alongside `camshaft/bolero`.
+* **Filesystem crash simulation (`unstable-fs`):** Adds `turmoil::fs::shim` to test storage durability and recovery across simulated hard crashes.
+* **Simulated network faults (`turmoil::net`):** Models TCP/UDP drops, latency bounds, DNS, `sim.partition()`, and `sim.repair()` inside one deterministic OS thread.
+* **Unified `bolero` harness:** Compiles one `check!`/`fuzz!` target across `libFuzzer`, `AFL++`, `honggfuzz`, and random engines (excluding `bolero-kani` CBMC).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `TURMOIL_SEED` | Environment | Fixes PRNG seed for exact async interleaving replay | Printed on every failing `srx-verify --dst` run |
+| `unstable-fs` feature | Cargo build | Enables `turmoil::fs::shim` crash simulation | Dev-only feature in `srx-verify` tests |
+| `#[cfg(feature = "turmoil")]` | Facade pattern | Swaps `tokio::net::*` for `turmoil::net::*` | Zero overhead in default production builds |
+| `cargo bolero test --engine` | CLI | Selects `libfuzzer`, `afl`, or `honggfuzz` | Excludes `kani` (`BSD-4-Clause` CBMC) |
+| `Builder::simulation_duration` | Rust API | Caps virtual simulation time horizon | Prevents runaway CI fault loops |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Deterministic local repro:** A developer hits a rare reconnect race; CI prints `TURMOIL_SEED` and replays the exact failure locally in milliseconds.
+2. **Partition and crash sweep:** `srx-verify` injects `sim.partition()`, packet loss, and abrupt host restarts across `srx-kernel` and `srx-collab` virtual nodes.
+3. **Storage durability check:** `turmoil::fs::shim` verifies Refinery merge-queue and WAL recovery without killing real OS processes.
+4. **Multi-thread complement:** Because `turmoil` is single-threaded, CI pairs DST runs with multi-threaded `loom`/stress tests.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `1,357` GitHub stars, release `v0.7.2`, pushed `2026-12-07`, license `MIT` (`tokio-rs/turmoil`).
@@ -84,6 +114,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Deterministic single-seed Tokio DST (`v0.7.2`, `1,357` stars, `MIT`); simulates network partitions, latency, DNS, and fs crashes with zero Docker; `bolero` unifies fuzz engines. |
+| **Weaknesses** | Single-threaded blind spot misses multi-core races and atomic ordering bugs; lacks native `UDS` simulation; `bolero-kani` pulls `BSD-4-Clause` `CBMC` expectations. |
+| **Opportunities** | Turns flaky `srx-kernel`, `srx-collab`, Refinery, and `LlmTransport` failover bugs into fast reproducible CI tests. |
+| **Threats** | Silent determinism leaks via `std::time::Instant::now()` or OS entropy; macOS friction on `AFL++`/`libFuzzer`; false confidence on multi-core deadlocks. |
+
+### Strategic Takeaways
+
+* **SO:** Gate `srx-kernel`, `srx-collab`, and `LlmTransport` state machines with deterministic `turmoil` seeds in CI (`ADR-0006`).
+* **WO:** Bridge `UDS`, clocks, and RNG behind traits so `srxd` local IPC simulates deterministically alongside TCP/HTTP.
+* **ST:** Exclude `bolero-kani` from default workspace features so `BSD-4-Clause` `CBMC` never touches `MIT` core builds.
+* **WT:** Pair single-threaded `turmoil` DST with multi-threaded stress and `loom` lanes for full concurrency coverage.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `bolero` / `turmoil` (`v0.7.2`) | Alternatives (Docker Chaos, `FoundationDB`-style custom DST, `proptest`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT`); zero cluster infra cost | Docker chaos slow and flaky; custom DST costly | Fast single-thread CI fault testing |
+| **Idle Footprint** | `0 MB` in production (`dev-dependencies`) | Docker requires multi-GB daemon | Zero bytes in release `srxd` |
+| **Offline / Air-Gap** | `100%` offline virtualized clock and net | Real net tests depend on sockets/CI | Seeded local replay anywhere |
+| **Extensibility** | Works with `tokio`, `tonic`, `axum`, `bolero` | `proptest` lacks async network sim | Combined `turmoil` + `proptest` + `loom` |
+| **Governance / License** | `MIT` (excluding `bolero-kani` / `CBMC`) | Custom internal code high upkeep | `MIT` core, zero `BSD-4-Clause` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Distributed Systems Engineer** | Repro rare partition and retry races | Flaky integration tests fail randomly | Low behind `net`/clock trait facades | Single `TURMOIL_SEED` instant replay |
+| **Storage / Refinery Maintainer** | Verify crash consistency on restarts | Killing real processes is slow and nondeterministic | Low via `turmoil::fs::shim` | Fast virtual crash tests in CI |
+| **License Compliance Owner** | Avoid `BSD-4-Clause` contamination | `bolero-kani` pulls `CBMC` expectations | Low; keep feature disabled | Strict Cargo feature boundary |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | N/A (in-memory single-thread simulation) | `Cargo.lock` pins crate versions | Compromised registry release |
+| **Tampering** | Determinism broken by `Instant::now()` / OS RNG | Trait-abstracted clock and entropy checks | Unaudited transitive crate syscall |
+| **Repudiation** | Flaky failure discarded without seed | Always print and archive `TURMOIL_SEED` | Unlogged manual local runs |
+| **Information Disclosure** | Simulated test accidentally touches real network | `turmoil::net` facade replaces sockets | Un-shimmed `UDS` or HTTP client |
+| **Denial of Service** | Unbounded virtual time horizon hangs CI | Explicit `Builder::simulation_duration` cap | High seed count slows nightly |
+| **Elevation of Privilege** | Test harness or `bolero-kani` leaks to prod | Dev-only deps + feature exclusion gate | Misconfigured CI feature flags |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Real `Instant::now()` breaks replay** | Medium | Medium | Nondeterministic CI failure | Dual-run identical-seed check | Route clocks through trait facade |
+| **Multi-core race escapes DST** | High | Medium | Production deadlock/data race | Multi-thread stress + `loom` lane | Add targeted concurrency test |
+| **`UDS` IPC bypassed in sim** | Medium | Medium | Untested `srxd` local IPC | Stream trait coverage audit | Bridge `UDS` via internal facade |
+| **Accidental `bolero-kani` enable** | Medium | Low | `BSD-4-Clause` policy breach | `cargo-deny` + feature gate | Disable feature immediately |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -92,7 +186,7 @@ flowchart LR
 * Requires zero Docker, Python, or external cluster services for local multi-node fault testing.
 
 ### How Sharbh Outperforms or Uses It
-* **Core `Foundation` in `srx-verify`:** Dev-dependency verifying `srx-kernel` lease recovery, `srx-collab` P2P retry state machines, Refinery merge-queue crash recovery, and `LlmTransport` failover ladders.
+* **Core `Foundation` in `srx-verify` (`ADR-0006`):** Dev-dependency verifying `srx-kernel` lease recovery, `srx-collab` P2P retry state machines, Refinery merge-queue crash recovery, and `LlmTransport` failover ladders.
 * **Trait-abstracted `UDS`, clocks, and entropy:** Wraps IPC streams (bridging `UDS` explicitly), clocks, and randomness behind first-party traits so transitive crates cannot leak `std::time::Instant` into simulation tests.
 * **Paired with `loom` and multi-thread stress lanes:** Compensates for `turmoil`'s single-thread model by pairing DST with multi-threaded stress tests and `proptest` / `tear`.
 * **Strict `bolero-kani` isolation:** Core workspace builds never pull `bolero-kani` or `BSD-4-Clause` `CBMC` expectations.

@@ -67,6 +67,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`0.9.6` tag / `1.x` crates (verified `2026-10-10`, `2,335` stars):** Sustains stable `proptest` property testing under `Apache-2.0` / `MIT OR Apache-2.0` alongside `rust-fuzz/cargo-fuzz`.
+* **Regression persistence (`proptest-regressions/`):** Saves minimal shrunk failing seeds automatically so future `cargo test` runs replay known bugs first.
+* **Composable strategy macros:** Expands `prop_compose!`, `prop_oneof!`, `string_regex`, and `prop_flat_map()` without newtype wrapper boilerplate.
+* **Dual-lane CI split:** Pairs stable macOS/Linux `proptest` with nightly Linux `cargo-fuzz` (`ASan`/`TSan`) for edge-coverage parser fuzzing.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `PROPTEST_CASES` | Environment | Sets randomized iterations per property test | Scaled higher inside CI nightlies |
+| `PROPTEST_MAX_SHRINK_ITERS` | Environment | Caps counterexample shrinking work | Prevents stalls on recursive AST strategies |
+| `PROPTEST_DISABLE_FAILURE_PERSISTENCE=1` | Environment | Blocks writes to `proptest-regressions/` | Set on read-only CI containers |
+| `cargo fuzz run --sanitizer=address\|thread` | CLI (nightly) | Runs LLVM `libFuzzer` with `ASan` or `TSan` | Nightly Linux `srx-verify` fuzz lane |
+| `[dev-dependencies]` / `fuzz/` | Cargo layout | Keeps test/fuzz crates out of release binaries | Strictly isolated from production `srxd` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Fast local property checks:** Developers run `cargo nextest` on stable macOS/Linux with `proptest` verifying VT, IPC, and state-machine invariants in milliseconds.
+2. **Shrunk regression commit:** When a property fails, `proptest` writes a minimal seed into `proptest-regressions/` that replays on every future PR.
+3. **Nightly coverage fuzzing:** Dedicated Linux CI runs `cargo-fuzz` (`ASan`/`TSan`) against `srx-pty`, `Cedar`, and diff hunk decoders.
+4. **Corpus graduation:** Every discovered fuzz crash becomes a permanent deterministic unit test runnable on stable Rust.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `2,335` GitHub stars, latest GitHub Release `0.9.6`, pushed `2026-10-10`, SPDX `Apache-2.0` (`proptest-rs/proptest`).
@@ -85,6 +115,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Zero-nightly stable `proptest` (`2,335` stars) with automatic shrinking and committed regression seeds; `cargo-fuzz` adds LLVM edge coverage with `ASan`/`TSan`; `MIT OR Apache-2.0` offline tooling. |
+| **Weaknesses** | `proptest` lacks edge-coverage feedback; no native async scheduler; macOS LLVM/linker friction on `cargo-fuzz`; GitHub release tag (`0.9.6`) lags `crates.io` `1.x`. |
+| **Opportunities** | Hammers `srx-pty` VT/OSC parsers, `srx-kernel` DAG/lease invariants, `Cedar` inputs, and diff hunk appliers before production release. |
+| **Threats** | Unbounded recursive strategies stalling CI shrinking; fuzz crates leaking into default binary features; missing multi-core concurrency bugs. |
+
+### Strategic Takeaways
+
+* **SO:** Run stable `proptest` in Tier 0/1 `cargo nextest` and nightly `cargo-fuzz` on Linux CI for complementary coverage.
+* **WO:** Pair `proptest` with `turmoil` and `loom` to cover async fault schedules and multi-core races separately.
+* **ST:** Keep all fuzz targets in `[dev-dependencies]` or isolated `fuzz/` workspaces with zero bytes in `srxd`.
+* **WT:** Cap recursive collection sizes and `PROPTEST_MAX_SHRINK_ITERS` so CI never times out during minimization.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `proptest` / `cargo-fuzz` | Alternatives (`quickcheck`, `bolero`/`turmoil`, manual unit tests) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`) | Unit tests cheap upfront, expensive bug escapes | Low CI cost; high parser reliability |
+| **Idle Footprint** | `0 MB` in production (`dev-dependencies` only) | Same dev-only isolation | Zero bytes in release `srxd` |
+| **Offline / Air-Gap** | `100%` offline after toolchain install | Same local execution | Offline CI + committed seeds |
+| **Extensibility** | Composable `Strategy` + `arbitrary` + `ASan`/`TSan` | `quickcheck` 1-to-1 trait; `turmoil` async DST | Dual lane: `proptest` + `cargo-fuzz` |
+| **Governance / License** | Permissive `MIT OR Apache-2.0` | `bolero-kani` adds external `BSD-4-Clause` CBMC | `MIT` core (`Cargo.lock` pinned) |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Parser Engineer (`srx-pty`)** | Catch malformed UTF-8 and CSI/OSC bombs | Example unit tests miss edge inputs | Low; standard `#[test]` + `fuzz/` | Shrunk seeds + `ASan` coverage |
+| **Core Kernel Developer** | Verify DAG, lease, and dedup invariants | `quickcheck` requires newtype wrappers | Low; composable `Strategy` objects | `proptest-regressions/` replay |
+| **CI Platform Engineer** | Run reliable checks on macOS and Linux | `libFuzzer` breaks on Apple LLVM | Low; split nightly Linux fuzz lane | Stable `cargo nextest` default |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | N/A (local dev-only verification tools) | `Cargo.lock` pins crate versions | Compromised registry crate update |
+| **Tampering** | Malicious seed file triggers huge alloc in test | Size bounds on `Strategy` and fuzz harness | Slow CI run from crafted seed |
+| **Repudiation** | Unrecorded failing fuzz seed lost on ephemeral CI | Commit minimized crash seeds into Git | Dropped unarchived nightly artifacts |
+| **Information Disclosure** | Unsanitized crash logs dump sensitive repo text | Synthetic generated inputs only | Developer pastes prod data as seed |
+| **Denial of Service** | Infinite shrink loop or memory bomb hangs CI | `PROPTEST_MAX_SHRINK_ITERS` + fuzz timeout | Long nightly CPU burn |
+| **Elevation of Privilege** | Fuzz/sanitizer binaries leak into release builds | Isolated `[dev-dependencies]` and `fuzz/` crates | Misconfigured Cargo workspace feature |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Nightly `libFuzzer` breaks on macOS** | Low | High | Local fuzz run | OS check in `srx-verify` | Run `proptest` locally; `cargo-fuzz` on Linux |
+| **Recursive shrink stalls CI** | Medium | Medium | Slow PR pipeline | CI job timeout | Cap depth + `PROPTEST_MAX_SHRINK_ITERS` |
+| **Unseen magic-byte parser branch** | High | Medium | Runtime panic on wire input | Nightly coverage report | Add targeted `cargo-fuzz` dictionary |
+| **Regression seed dirtying read-only CI** | Low | Medium | Failed CI filesystem write | Read-only check | Export `PROPTEST_DISABLE_FAILURE_PERSISTENCE=1` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -93,7 +187,7 @@ flowchart LR
 * Both operate completely offline with permissive `MIT`/`Apache-2.0` licensing inside Sharbh's Cargo allowlist.
 
 ### How Sharbh Outperforms or Uses It
-* **Mandatory `Foundation` in `srx-verify` and core crates:**
+* **Mandatory `Foundation` in `srx-verify` and core crates (`ADR-0006`):**
   * **`srx-pty`:** Fuzzes `OSC 133`/`7501`/`7577` and VT escape parsers against malformed UTF-8, truncated CSI sequences, and repeat-count bombs.
   * **`srx-kernel`:** Checks `EventBus`, worktree DAG transitions, lease broker state machines, and `idempotency_key` deduplication with `proptest` invariants.
   * **Policy/IPC parsers:** Fuzzes `Cedar` inputs, `JSON-RPC`/UDS envelopes, and diff hunk appliers.

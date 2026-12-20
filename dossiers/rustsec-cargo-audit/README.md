@@ -52,6 +52,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`platforms/v4.4.1` (verified `2026-12-17`, `2,018` stars):** Maintains the canonical `rustsec/rustsec` monorepo and `advisory-db` ecosystem synced to OSV and GHSA.
+* **`cargo audit update-db` (`v0.23.0`):** Splits local `advisory-db` Git updates into an explicit command supporting offline `--no-fetch` runs.
+* **Leaner dependency tree (`v0.23.0`):** Removes legacy `abscissa` framework dependencies from `cargo-audit` for simpler builds and smaller binaries.
+* **Malware and remediation hints:** Tracks removed compromised `crates.io` payloads and suggests patched non-vulnerable semver targets.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `cargo audit update-db` / `--no-fetch` | CLI | Updates or skips remote `advisory-db` Git fetch | Offline default inside `AirgapLocal` CI |
+| `deny.toml` (`cargo-deny`) | Repo root | Enforces license allowlist, bans, sources, advisories | Mandatory workspace gate (`MIT` core) |
+| `cargo-auditable` manifest | Build artifact | Embeds compressed dependency list inside binary | Used on release ELF/Mach-O/PE builds |
+| `advisory-db` local clone | Cache path | TOML + Markdown `RUSTSEC-YYYY-NNNN` entries | Mirrored into rebuildable `srx-advisory.db` |
+| `ignore` entries with rationale | `deny.toml` | Suppresses specific advisories when justified | Requires expiry date and maintainer note |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Pre-commit and CI scan:** `cargo-audit` and `cargo-deny` inspect `Cargo.lock` offline without executing untrusted `build.rs` scripts.
+2. **License and source check:** `deny.toml` rejects copyleft, source-available, and unapproved registry sources before merge.
+3. **Polyglot + C/C++ pairing:** `srx-verify` pairs `rustsec` with `osv-scanner` and non-Cargo SBOM checks covering `scanner.c` and `simdutf`.
+4. **Freshness check:** `srx-advisory.db` records local mirror timestamps so air-gapped teams spot stale advisory snapshots early.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `2,018` GitHub stars (`rustsec/rustsec`, pushed `2026-12-17`); canonical advisory source for the Rust ecosystem.
@@ -74,6 +104,70 @@ flowchart LR
 * **No call-graph reachability:** Reports version presence in `Cargo.lock`, even when vulnerable functions are unused at runtime.
 * **Manual Git DB freshness:** Air-gapped deployments must mirror `advisory-db` periodically into local caches (`srx-advisory.db`).
 * **Advisory latency:** Novel zero-days appear only after community or GHSA publication.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Canonical `MIT OR Apache-2.0` Rust vulnerability DB (`2,018` stars); offline `--no-fetch` scans; zero `build.rs` execution; syncs natively with OSV and GHSA; tracks `crates.io` malware. |
+| **Weaknesses** | Cargo-only blind spot misses C/C++/Zig vendored deps; no call-graph reachability analysis; `unmaintained` warnings create CI noise. |
+| **Opportunities** | Anchors Sharbh's offline `srx-advisory.db` alongside `osv-scanner` and `cargo-deny` for deterministic supply-chain gating. |
+| **Threats** | Build-tool vulnerabilities (`CVE-2026-5222` in Cargo sparse-registry URLs) escape lockfile-only scans; zero-day lag before publication. |
+
+### Strategic Takeaways
+
+* **SO:** Mirror `advisory-db` into `srx-advisory.db` with `cargo-audit --no-fetch` and `cargo-deny` for fast offline CI gates.
+* **WO:** Pair `rustsec` with `osv-scanner` and non-Cargo SBOM checks to close C/C++/Zig blind spots.
+* **ST:** Pin and audit `cargo`/`rustc` toolchain versions alongside `Cargo.lock` (`CVE-2026-5222` lesson).
+* **WT:** Require expiry dates and explicit rationale on every `deny.toml` `ignore` entry.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `rustsec` / `cargo-audit` | Alternatives (`osv-scanner`, `Trivy`, SaaS SCA) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`) | SaaS SCA bills per seat/repo | Zero license fee; CI-native |
+| **Idle Footprint** | `0 MB` in `srxd`; sub-second CLI scan | `Trivy` larger binary/DB cache | Offline `srx-verify` Tier 1 gate |
+| **Offline / Air-Gap** | Full via local Git `advisory-db` + `--no-fetch` | SaaS requires outbound repo uploads | `AirgapLocal` zero-egress default |
+| **Extensibility** | Rust crate + `cargo-deny` + `cargo-auditable` | `osv-scanner` adds polyglot/reachability | Combined `rustsec` + `osv-scanner` |
+| **Governance / License** | `MIT OR Apache-2.0` (community curated) | Proprietary SaaS scoring | `MIT` core + timestamped cache |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Maintainer** | Block known CVEs and copyleft crates in CI | `unmaintained` noise breaks strict builds | Low; standard `Cargo.lock` + `deny.toml` | Triaged expiry-tracked ignores |
+| **Air-Gapped Security Lead** | Audit Rust lockfiles with zero outbound leaks | SaaS SCA uploads private dependency trees | Low; Git mirror syncs offline | Local `srx-advisory.db` + freshness alert |
+| **Release Engineer** | Prove shipped binaries match audited graphs | Bundled C/C++ deps escape `Cargo.lock` | Low with `cargo-auditable` + SBOM | Dual Cargo + non-Cargo SBOM gate |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Compromised mirror serves fake `advisory-db` | Git TLS/commit signing on DB mirror updates | Compromised mirror maintainer key |
+| **Tampering** | Malicious PR adds silent `ignore` in `deny.toml` | Code-review gate + expiry/rationale check | Human reviewer misses broad ignore |
+| **Repudiation** | Unrecorded waiver hides vulnerable crate | Audit timestamp + author in `deny.toml` Git log | Stale local DB without check date |
+| **Information Disclosure** | Online lookup leaks private crate names | Offline `--no-fetch` mirror in `AirgapLocal` | Enabled fetch in misconfigured CI |
+| **Denial of Service** | Unbounded advisory clone stalls CI startup | Cached shallow mirror + `srx-advisory.db` | Slow first clone on poor links |
+| **Elevation of Privilege** | Typosquatted `crates.io` crate executes `build.rs` | Lockfile scan + malware advisory flags | Zero-day malicious publish |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stale local `advisory-db` hides new CVE** | High | Medium | Release pipeline blind spot | Freshness age warning in `srx-advisory.db` | Refresh mirror and rerun CI gate |
+| **Non-Cargo C/C++ CVE missed** | High | Medium | Bundled native libs | Non-Cargo SBOM + `osv-scanner` gate | Patch vendored source and rebuild |
+| **Cargo toolchain flaw (`CVE-2026-5222`)** | High | Low | Registry auth token leak | Toolchain version audit in CI | Upgrade `rustup` stable baseline |
+| **Permanent `ignore` rots in `deny.toml`** | Medium | Medium | Accepted risk outlives fix | Expiry date check in CI | Re-evaluate and remove ignore |
 
 ---
 
