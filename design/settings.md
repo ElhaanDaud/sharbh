@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Cross-References:** [Design Directory Index](./INDEX.md) | [Developer Journeys](./journeys.md) | [Sharbh Concept Brief](./sharbh.md) | [Sensible Defaults](../features/defaults.md) | [Security Spec](../specs/sandbox.md) | [Kernel Spec](../specs/kernel.md)
 
-This document synthesizes live-verified application settings, configuration precedence orders, fail-closed defaults, trust scopes, and keybindings across flagship ADE rivals, Wave 2 agents, terminals, and orchestrators, plus newly discovered 2026 peers. It maps every proven setting category to Sharbh's canonical `.srx/config.toml` contract.
+This document synthesizes live-verified application settings, configuration precedence orders, fail-closed defaults, trust scopes, and keybindings across all thirty-three Tier-1 ADE rivals, terminals, editors, orchestrators, and foundation protocols, plus newly discovered 2026 peers. It maps every proven setting category to Sharbh's canonical `.srx/config.toml` contract.
 
 ---
 
@@ -48,6 +48,11 @@ Untrusted repository files never relax sandbox boundaries, never execute hooks, 
 | **Warp** | `WARP.md`, `AGENTS.md`, execution profiles | Denylist -> Profile -> User -> Defaults | `warp agent profile list` | `always_ask` for live-process typing & child spawns |
 | **Zellij** | `config.kdl`, KDL layouts | CLI `--layout-string` -> `config.kdl` -> Defaults | `Ctrl+o` then `c` wizard | WASM manifest permission prompts |
 | **GitButler** | Tauri UI lanes, `but` CLI, forge settings | CLI -> Repo Lane State -> App Settings | `but oplog` | `FSL-1.1-MIT`; local user privileges |
+| **Gas Town / Beads** | Per-rig `settings/config.json`, Dolt DB, `.claude/settings.json`, `.github/hooks/gastown.json` | CLI (`gt`/`bd`) -> Rig Config -> Hook Defaults | `gt agents`, `bd show <id>` | None (host user privileges across `20`–`30` CLIs) |
+| **Hermes Agent** | `~/.hermes/config.yaml`, `MEMORY.md`, `USER.md` | CLI Flags -> Profile `-p` -> `config.yaml` -> Defaults | `hermes config show` | `--safe-mode`, `allow_admin_from` gateway guard |
+| **Alacritty** | `alacritty.toml`, `/etc/alacritty/alacritty.toml` | CLI `-o` -> User TOML -> System TOML -> Defaults | `alacritty msg get-config` | N/A (terminal emulator) |
+| **Jujutsu (`jj`)** | `~/.config/jj/config.toml` (`%APPDATA%\jj\config.toml`) | CLI -> Repo -> User TOML -> Defaults | `jj config list` | Immutable-commit guard on `jj git push` |
+| **RSCode** | `port/product.json` (`extensions.stores`), `VSCODE_SRC` | Runtime Flags -> Product Config -> Defaults | Build/patch inventory | Unsandboxed Bun `1.4.5` host; telemetry stubbed |
 | **Sharbh (`srx`)** | `~/.srx/config.toml`, `.srx/config.local.toml`, `.srx/config.toml` | Managed -> CLI -> Allowlisted Env -> User -> Trusted Repo Local -> Trusted Repo Shared -> Defaults | `srx config inspect` | Fail-closed OS + `Cedar` + signed trust receipt |
 
 ---
@@ -56,18 +61,18 @@ Untrusted repository files never relax sandbox boundaries, never execute hooks, 
 
 | # | Category | Observed Rival Controls | Canonical `.srx/config.toml` Key | Fail-Closed Default | Trust Scope | Owner Crate / Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | **OS Sandbox Mode** | Codex `sandbox_mode`; Antigravity `Request Review` / `Auto` / `Turbo`; Claude `bwrap`/`Seatbelt`; Gemini `tools.sandbox` (`docker`/`podman`/`runsc`) | `[sandbox].mode` | `"workspace-write"` (`network = false`) | `managed-lock` | `srx-sandbox` ([sandbox.md](../specs/sandbox.md)) |
-| 2 | **Tool Approval Policy** | Codex `approval_policy`; Zed `tool_permissions.default`; OpenCode `permissions[]`; Warp `always_allow`/`always_ask`; Goose `GOOSE_MODE`; Cline IDE toggles | `[policy].approval` | `"on-request"` (`deny > ask > allow`) | `managed-lock` | `srx-policy` ([security.md](../features/security.md)) |
-| 3 | **Network Egress & SSRF** | Cursor org domain allowlists; Claude `allowedHttpHookUrls`; OpenCode cross-site controls | `[sandbox.network].allow` | `[]` (`AirgapLocal` zero egress) | `managed-lock` | `srx-proxy` ([sandbox.md](../specs/sandbox.md)) |
-| 4 | **Untrusted Repo Hooks & Scripts** | Claude `allowManagedHooksOnly`; Conductor `conductor.json`; Paradev `.superset/config.json`; Kiro `.kiro/hooks/`; Gemini `BeforeTool` exit `2` | `[trust].allow_repo_hooks` | `false` (require signed trust grant) | `user-only` | `srx-kernel` ([kernel.md](../specs/kernel.md)) |
-| 5 | **MCP Server Budget & Trust** | Cursor `~40` tool cap; AiderDesk dual `mcp-servers.json`; Grok Build MCP auto-restart; Cline `cline_mcp_settings.json`; GitButler `but mcp serve` | `[mcp].max_active_tools` | `40` (untrusted repo MCP disabled) | `user-only` | `srx-mcp` ([sandbox.md](../specs/sandbox.md)) |
-| 6 | **Model Routing & Budgets** | Kepler task spend caps; Grok Build `[endpoints]`; Zed `agent.profiles.<id>.default_model`; Aider `architect`/`editor-model`; Goose `providers:` | `[llm].campaign_usd_cap` | `50.0` (local-first `AirgapLocal`) | `user-only` | `srx-llm` ([auth.md](../features/auth.md)) |
-| 7 | **Context Compaction & Cache** | OpenCode `compaction.buffer = "20%"`; Claude staleness telemetry; Codex append-only history; Aider `map-tokens`; Cline output truncation | `[agent].compact_buffer` | `"20%"` (monotonic prefix pinning) | `repo-safe` | `srx-agent` ([tokens.md](../features/tokens.md)) |
-| 8 | **Worktree Lifecycle & Ports** | Kepler `.worktreeinclude`; AiderDesk symlinks; Paradev `setup`/`run`/`teardown`; Vibe Kanban `DISABLE_WORKTREE_CLEANUP`; GitButler virtual lanes | `[worktree].isolation` | `"cow-clone"` (zero `.env` copy) | `user-only` | `srx-vcs` ([vcs.md](../features/vcs.md)) |
-| 9 | **Terminal, Clipboard & Shell** | Ghostty `clipboard-read = ask`, `clipboard-paste-protection = true`; Zellij `config.kdl` + unlock-first preset; WezTerm `wezterm.lua` mux domains | `[pty].clipboard_read` | `"ask"` (`paste_protection = true`) | `user-only` | `srx-pty` ([terminal.md](../features/terminal.md)) |
+| 1 | **OS Sandbox Mode** | Codex `sandbox_mode`; Antigravity `Request Review` / `Auto` / `Turbo`; Claude `bwrap`/`Seatbelt`; Gemini `tools.sandbox`; Firecracker `v1.19` `virtio-mmio` + `jailer` | `[sandbox].mode` | `"workspace-write"` (`network = false`) | `managed-lock` | `srx-sandbox` ([sandbox.md](../specs/sandbox.md)) |
+| 2 | **Tool Approval Policy** | Codex `approval_policy`; Zed `tool_permissions.default`; OpenCode `permissions[]`; Warp `always_allow`/`always_ask`; Goose `GOOSE_MODE`; Cedar `v4.16` `forbid`-overrides-`permit` | `[policy].approval` | `"on-request"` (`deny > ask > allow`) | `managed-lock` | `srx-policy` ([security.md](../features/security.md)) |
+| 3 | **Network Egress & SSRF** | Cursor org domain allowlists; Claude `allowedHttpHookUrls`; OpenCode cross-site controls; MCP `2026-07-28` `RFC 8707` `resource` binding | `[sandbox.network].allow` | `[]` (`AirgapLocal` zero egress) | `managed-lock` | `srx-proxy` ([sandbox.md](../specs/sandbox.md)) |
+| 4 | **Untrusted Repo Hooks & Scripts** | Claude `allowManagedHooksOnly`; Conductor `conductor.json`; Kiro `.kiro/hooks/`; Gemini `BeforeTool` exit `2`; Gas Town `gt`/`bd` hooks | `[trust].allow_repo_hooks` | `false` (require signed trust grant) | `user-only` | `srx-kernel` ([kernel.md](../specs/kernel.md)) |
+| 5 | **MCP Server Budget & Trust** | Cursor `~40` tool cap; AiderDesk `mcp-servers.json`; Cline `cline_mcp_settings.json`; GitButler `but mcp serve`; MCP `2026-07-28` `server/discover` | `[mcp].max_active_tools` | `40` (untrusted repo MCP disabled) | `user-only` | `srx-mcp` ([sandbox.md](../specs/sandbox.md)) |
+| 6 | **Model Routing & Budgets** | Kepler task spend caps; Grok Build `[endpoints]`; Aider `architect`/`editor-model`; Goose `providers:`; ACP `v2` Session Config Options | `[llm].campaign_usd_cap` | `50.0` (local-first `AirgapLocal`) | `user-only` | `srx-llm` ([auth.md](../features/auth.md)) |
+| 7 | **Context Compaction & Cache** | OpenCode `compaction.buffer = "20%"`; Aider `map-tokens`; Cline truncation; Hermes `MEMORY.md` `~2,200`-char cap & `--safe-mode` | `[agent].compact_buffer` | `"20%"` (monotonic prefix pinning) | `repo-safe` | `srx-agent` ([tokens.md](../features/tokens.md)) |
+| 8 | **Worktree Lifecycle & Ports** | Kepler `.worktreeinclude`; Paradev `setup`/`run`/`teardown`; Vibe Kanban `DISABLE_WORKTREE_CLEANUP`; Jujutsu `snapshot.max-new-file-size` + `git.colocate` | `[worktree].isolation` | `"cow-clone"` (zero `.env` copy) | `user-only` | `srx-vcs` ([vcs.md](../features/vcs.md)) |
+| 9 | **Terminal, Clipboard & Shell** | Ghostty `clipboard-read = ask`; Zellij `config.kdl` unlock-first; WezTerm `wezterm.lua`; Alacritty `alacritty.toml` + `msg get-config` | `[pty].clipboard_read` | `"ask"` (`paste_protection = true`) | `user-only` | `srx-pty` ([terminal.md](../features/terminal.md)) |
 | 10 | **Follow-Up Delivery Mode** | JetBrains Air `Queue` vs. `Send now`; OpenCode `steer` vs. `queue` inbox modes | `[agent].followup_mode` | `"queue"` (explicit `steer` opt-in) | `user-only` | `srxd` ([orchestration.md](../features/orchestration.md)) |
-| 11 | **Remote Control & Sleep** | Cursor `Keep this computer awake`; JetBrains Air `Agent Hosts` kill switch; Conductor QR; Zellij HTTPS web URLs; Orca E2EE v2 relay | `[remote].enabled` | `false` (`keep_awake = false`) | `user-only` | `srx-relay` ([collaboration.md](../features/collaboration.md)) |
-| 12 | **Rules, Skills & Profiles** | Windsurf `Always On`/`Glob`/`Model`/`Manual`; Zed `write`/`ask`/`minimal`; Antigravity `.agents/`; Kiro `inclusion:`; Goose `.goosehints`; Aider `read:` | `[rules].activation` | Declarative only (zero exec hooks) | `repo-safe` | `srx-flow` ([agent.md](../specs/agent.md)) |
+| 11 | **Remote Control & Sleep** | Cursor `Keep this computer awake`; JetBrains Air `Agent Hosts` kill switch; Zellij HTTPS URLs; Orca E2EE v2; Iroh `v1.7` PQ `ALPN` | `[remote].enabled` | `false` (`keep_awake = false`) | `user-only` | `srx-relay` ([collaboration.md](../features/collaboration.md)) |
+| 12 | **Rules, Skills & Profiles** | Windsurf rules; Zed profiles; Antigravity `.agents/`; Kiro `inclusion:`; Goose `.goosehints`; RSCode `extensions.stores` | `[rules].activation` | Declarative only (zero exec hooks) | `repo-safe` | `srx-flow` ([agent.md](../specs/agent.md)) |
 
 ---
 
@@ -88,6 +93,8 @@ Untrusted repository files never relax sandbox boundaries, never execute hooks, 
 | **Inline prompt edit / refine** | Warp `Cmd + E` / `Cmd + R`, `/conversations` | `Mod+E` / `Mod+R` | Opens inline prompt editor and history palette. |
 | **Mux config wizard / pin float** | Zellij `Ctrl+o` then `c`; `Ctrl+p` then `i` | `srx-tui` non-colliding leader | Keeps Neovim `Ctrl+o` free with unlock-first preset. |
 | **Keyboard Copy Mode / QuickSelect** | WezTerm `CTRL-SHIFT-X` (`h/j/k/l`, `v`, `y`), `QuickSelect` | `Ctrl+Shift+X` / hint overlay | Copies paths and errors without a mouse. |
+| **Vi scrollback motions** | Alacritty `Ctrl+Shift+Space`, `Y`, `{`/`}`, `*`/`#` | `Ctrl+Shift+Space` (Vi mode) | Disables IME automatically on X11. |
+| **Context compress / rollback** | Hermes `/compress`, `/rollback` (`--checkpoints`) | `/compact`, `/rewind` | Prunes prompt bloat or rolls back turn edits. |
 
 ---
 
