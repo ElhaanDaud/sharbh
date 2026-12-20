@@ -6,6 +6,9 @@
 * **Language / Stack:** Closed cloud analysis engine, Go CLI binary (`endorctl`), call-graph analyzers, MCP server
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Endor Labs** (`endorlabs.com`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `endorlabs.com` (`endorctl` + AURI MCP + Full-Stack Reachability) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -46,6 +49,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **False-positive filtering claim:** Public product reporting cites `90-95%` SCA noise reduction through function-level and container reachability analysis (`Unmeasured` independently inside Sharbh CI).
+* **Local vs. cloud graph latency:** Call-graph computation inside `endorctl` adds scan overhead versus lightweight lockfile checks (`Unmeasured`).
+* **Compliance adoption:** Targeted at regulated environments requiring reachability evidence (for example FedRAMP internet-reachability guidance).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Closed cloud analysis engine:** Reachability graphs, policy evaluations, and AURI MCP depend on Endor Labs SaaS tenants and commercial contracts.
+* **Uncertainty representation hazard:** Static reachability misses dynamic dispatch, reflection, or runtime loaders; presenting "unreachable" without explicit uncertainty risks hiding real CVEs.
+* **Go CLI binary boundary:** Proprietary `endorctl` binary cannot embed inside `MIT` Sharbh packages.
+* **Airgap constraint:** Full tenant workflows fail offline without enterprise cloud access.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Closed cloud dependency:** Call-graph storage, policy evaluation, **AURI** context, and threat intelligence require a commercial tenant.
@@ -79,6 +99,14 @@ flowchart LR
 * Never duplicates symbol index work across a separate proprietary CLI daemon and the core ADE index.
 * Never requires a cloud SaaS tenant for local call-graph reachability checks.
 * Never presents CVE triage to agents without explicit uncertainty state.
+
+---
+
+## Primary Sources
+
+* [Endor Labs Official Site](https://www.endorlabs.com)
+* [Endor Labs Full-Stack Reachability Docs](https://docs.endorlabs.com)
+* [OSV-Scanner Dossier](../osv-scanner/README.md)
 
 ---
 

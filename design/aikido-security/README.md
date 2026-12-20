@@ -6,6 +6,9 @@
 * **Language / Stack:** Closed cloud platform, Node/TypeScript MCP and IDE plugins, CLI scanner, package-manager wrapper
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Aikido Security** (`aikido.dev`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `aikido.dev` (AppSec SaaS + MCP + `SafeChain` `AGPL-3.0-or-later`) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -49,6 +52,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Noise reduction claims:** Vendor positions deduplication and reachability filtering to cut raw SAST/SCA alert queues (`Unmeasured` independently inside Sharbh CI).
+* **Inner-loop latency vs. `srx-verify`:** Cloud dashboard sync and multi-scanner orchestration run slower than `<200 ms` local `VerifyLane 0` (`Unmeasured`).
+* **Commercial pricing:** Tiered per-developer SaaS plans (`aikido.dev/pricing`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **`SafeChain` copyleft hazard:** Companion install-time firewall uses `AGPL-3.0-or-later` / commercial dual licensing — excluded from Sharbh's `MIT` Cargo graph.
+* **Cloud source and secret ingestion:** Consolidated SaaS posture requires granting vendor cloud access to repositories, cloud accounts, and findings.
+* **Closed proprietary core:** Core analyzers, deduplication rankings, and AutoFix prompts remain unauditable.
+* **Split workstation wrappers:** Wrapping `npm`/`yarn`/`pnpm`/`pip` externally adds supply-chain hook maintenance outside OS sandboxes.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Proprietary SaaS dependency:** Core triage state, risk scores, **AutoFix** orchestration, and team dashboards require vendor cloud access.
@@ -83,6 +103,14 @@ flowchart LR
 * Never floods developers with full-repo backlog alerts during incremental feature work.
 * Never accepts **AutoFix** code changes without local verification receipts.
 * Never splits secret and policy rules across separate IDE, CLI, and MCP engines.
+
+---
+
+## Primary Sources
+
+* [Aikido Security Official Site](https://www.aikido.dev)
+* [Aikido SafeChain Repository (`AGPL-3.0-or-later`)](https://github.com/AikidoSec/safe-chain)
+* [Aikido Pricing & Plans](https://www.aikido.dev/pricing)
 
 ---
 

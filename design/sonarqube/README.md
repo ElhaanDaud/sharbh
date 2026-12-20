@@ -6,6 +6,9 @@
 * **Language / Stack:** Java server runtime, Elasticsearch index, PostgreSQL database, multi-language analyzers, CLI scanners, IDE plugins, and MCP server.
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **SonarQube** (Community Build, Server, Cloud, SonarQube for IDE, MCP Server)
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `sonarsource.com` (Community `LGPL-3.0`, Server 2026.3+ MCP, Commercial `Proprietary`) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -48,6 +51,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Heavy server stack footprint:** Running JVM server + Elasticsearch + PostgreSQL requires gigabytes of RAM — far beyond Sharbh's `<50 MB` `srxd` idle daemon target (`Unmeasured` exact peak RSS).
+* **MCP server rollout:** Official SonarQube MCP server shipped natively starting with Server `2026.3` releases (`sonarsource.com`).
+* **Commercial tier split:** Interprocedural taint analysis and AI CodeFix require paid Developer/Enterprise/Data Center licenses.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **`LGPL-3.0` + `Proprietary` licensing:** Community Build carries `LGPL-3.0` copyleft; paid editions remain proprietary — both excluded from Sharbh's `MIT` core.
+* **Untrusted `sonar-project.properties` hazard:** Malicious repositories could specify attacker-controlled `sonar.host.url` or abuse tokens if scanners trust repo configs blindly.
+* **Exclusion-glob blind spot:** Overbroad `sonar.exclusions` patterns silently yield green quality gates without surfacing `CoverageGap` warnings.
+* **External LLM egress in AI CodeFix:** Commercial fix proposals transmit flagged code snippets to external model APIs.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Heavy runtime footprint:** Self-hosted servers require a JVM process, search cluster, and external relational database.
@@ -81,6 +101,14 @@ flowchart LR
 * Never incorporate `LGPL-3.0` SonarQube code or proprietary commercial analyzers into Sharbh crates (`MIT` only).
 * Never trust `sonar.host.url` or `sonar.token` directives from untrusted repositories.
 * Never let file exclusion globs produce a clean verification verdict without explicit `CoverageGap` attribution.
+
+---
+
+## Primary Sources
+
+* [SonarQube Official Site](https://www.sonarsource.com/products/sonarqube/)
+* [SonarQube Documentation & MCP Server](https://docs.sonarsource.com)
+* [SonarSource/sonarqube Repository (`LGPL-3.0`)](https://github.com/SonarSource/sonarqube)
 
 ---
 

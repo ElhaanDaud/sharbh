@@ -6,6 +6,9 @@
 * **Language / Stack:** Closed cloud analysis engine, Node/Python/Go CLI wrappers, local install firewall proxy, MCP server
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Socket** (`socket.dev`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `socket.dev` (Socket Firewall Enterprise + `socket-cli` `MIT` + `sfw-free` custom) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -49,6 +52,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Install-time interception:** Proxies `npm`, `pip`, and `cargo` metadata/tarball requests in real time before package install scripts execute (`Unmeasured` exact millisecond latency overhead inside Sharbh CI).
+* **Enterprise deployment scope:** *Socket Firewall Enterprise* adds configurable license/security policies and on-premise HTTPS proxy deployment (`socket.dev`).
+* **License split:** `socket-cli` carries `MIT`, while `sfw-free` carries custom non-OSI license terms.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Custom firewall license terms:** `sfw-free` restricts redistribution/embedding inside `MIT` open-source ADEs.
+* **Closed behavioral risk engine:** Detection heuristics for typosquatting, obfuscated install scripts, and exfiltration remain proprietary cloud SaaS.
+* **Proxy trust & cert pinning:** On-premise HTTPS proxy interception requires local CA management and strict loopback/egress isolation.
+* **Noisy denial UX risk:** Multi-screen security warnings without concise remediation reasons encourage developers to pass bypass flags.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Heuristic bypass gap:** Static behavioral rules miss delayed payloads, native binary blobs, or clever code obfuscation.
@@ -83,6 +103,14 @@ flowchart LR
 * Never grants build scripts default access to network sockets or developer secrets.
 * Never requires proprietary SaaS firewall terms for local endpoint isolation.
 * Never swallows policy denials behind noisy multi-screen logs or silent bypass flags.
+
+---
+
+## Primary Sources
+
+* [Socket Official Site](https://socket.dev)
+* [Socket Firewall Overview](https://socket.dev/features/firewall)
+* [SocketDev/socket-cli Repository (`MIT`)](https://github.com/SocketDev/socket-cli)
 
 ---
 

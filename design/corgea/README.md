@@ -6,6 +6,9 @@
 * **Language / Stack:** Cloud orchestration backend, Python/CLI client (`corgea-cli`), LLM triage and patch agents, and third-party SAST connectors.
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Corgea** (Platform, `corgea-cli`, AutoFix PRs, MCP Server)
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `corgea.com` (`corgea-cli` + `corgea mcp install` + AI pentest beta) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -45,6 +48,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Triage noise reduction:** Focuses on filtering benign third-party SAST alerts via LLM data-flow inspection (`Unmeasured` independently inside Sharbh CI).
+* **AutoFix PR turnaround:** Cloud triage + retry verification + PR round-trips take minutes versus local worktree edits (`Unmeasured`).
+* **AI pentesting status:** Expanded into AI-driven penetration testing (`beta`) and governance workbenches (`corgea.com`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Cloud source-code and finding egress:** Importing Semgrep/Snyk/GHAS alerts alongside repo source transmits sensitive vulnerability paths to Corgea cloud servers.
+* **Opaque LLM triage:** False-negative risk exists when closed LLM triage suppresses genuine data-flow bugs without formal proof or PoV repro checks.
+* **Closed proprietary CLI/MCP:** `corgea-cli` and hosted MCP tooling block source auditing or offline `Airgap-Local` use.
+* **External PR governance:** Triage suppressions live in vendor web dashboards instead of immutable `ChangeId` Git attestations.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Closed-source cloud analysis:** Code context and vulnerability records upload to a proprietary SaaS backend for triage and patch generation.
@@ -76,6 +96,14 @@ flowchart LR
 * Never upload private source trees or vulnerability inventories to a proprietary SaaS by default.
 * Never trap triage state or suppression audits inside a closed vendor web workbench.
 * Never copy Corgea prompts, proprietary triage logic, or closed CLI binaries; Sharbh builds clean-room code under `MIT`.
+
+---
+
+## Primary Sources
+
+* [Corgea Official Site](https://corgea.com)
+* [Corgea Documentation & MCP Setup](https://docs.corgea.com)
+* [Corgea Blog: AI AppSec Updates](https://corgea.com/blog)
 
 ---
 

@@ -6,6 +6,9 @@
 * **Language / Stack:** Closed cloud platform, Go CLI binary, eBPF Linux sensor, TypeScript IDE plugins, MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Wiz** (`wiz.io`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `wiz.io` (Google Cloud acquisition `2026-03-11`; CNAPP + Wiz Code + AI-SPM + MCP) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -49,6 +52,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Acquisition milestone:** Google Cloud completed the acquisition of Wiz on **March 11, 2026**, preserving the multi-cloud Wiz brand across AWS, Azure, GCP, and OCI.
+* **Cloud scan latency vs. local checks:** SaaS Security Graph correlation lags local `<200 ms` `VerifyLane 0` checks (`Unmeasured` independently inside Sharbh CI).
+* **Enterprise contract pricing:** Custom annual cloud-workload licensing (`Undisclosed` fixed public table).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Broad cloud read permissions:** Agentless Security Graph requires cross-account IAM read access across AWS/Azure/GCP/OCI, making tenant hardening critical.
+* **MCP token exposure risk:** Authenticated Wiz MCP queries must keep API tokens sealed in host egress proxies outside child agent environments.
+* **Untrusted webhook/SARIF inputs:** External findings arriving via `IncidentAlert` (`W-11`) or `SARIF 2.1.0` carry `UntrustedExternal` taint to prevent indirect prompt injection.
+* **Proprietary cloud-only lock-in:** Solo developers and offline repos cannot deploy Wiz locally under `Airgap-Local` egress policies.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Multi-cloud SaaS requirement:** Cross-account IAM graphs, snapshot scans, and threat feeds require external cloud API access and vendor infrastructure.
@@ -83,6 +103,14 @@ flowchart LR
 * Never trusts external webhook alerts or `SARIF 2.1.0` text fields as privileged agent instructions.
 * Never sends local repository secrets or raw API tokens through MCP proxy logs.
 * Never locks solo developer checks behind enterprise cloud tenant contracts.
+
+---
+
+## Primary Sources
+
+* [Wiz Official Site](https://www.wiz.io)
+* [Wiz Code Overview](https://www.wiz.io/platform/wiz-code)
+* [SARIF 2.1.0 OASIS Specification](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html)
 
 ---
 
