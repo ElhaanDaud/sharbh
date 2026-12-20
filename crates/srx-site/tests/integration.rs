@@ -273,7 +273,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
     assert!(!web_home.contains("Sharbh — Sharbh"));
     assert!(web_home.contains("theme-obsidian"));
     assert!(web_home.contains("theme-parchment"));
-    assert!(web_home.contains("wb-panel-1"));
+    assert!(web_home.contains("ade-pane-1"));
     assert!(!web_home.contains("style=\""));
 
     for rel in [
@@ -310,10 +310,124 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
     let gh_game = fs::read_to_string(gh_out.join("games/cedar/index.html"))
         .unwrap_or_else(|e| panic!("read gh cedar game failed: {e}"));
     assert!(gh_game.contains("hud-pip"));
+    assert!(gh_game.contains("cedar-shield-svg"));
     assert!(
         gh_game.find("class=\"score-banner\"").unwrap_or(0)
             > gh_game.rfind("class=\"round-card\"").unwrap_or(usize::MAX)
     );
+
+    let _ = fs::remove_dir_all(&web_out);
+    let _ = fs::remove_dir_all(&gh_out);
+}
+
+#[test]
+fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
+    let root = repo_root();
+    let web_out = temp_dir("nextgen-web");
+    let gh_out = temp_dir("nextgen-gh");
+
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("website build failed: {e}"));
+
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root,
+        out: gh_out.clone(),
+        origin: "https://sarvex.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
+
+    let css = fs::read_to_string(web_out.join("assets/site.css"))
+        .unwrap_or_else(|e| panic!("read site.css failed: {e}"));
+    for needle in [
+        "@view-transition",
+        "@property --srx-beam",
+        "--srx-info-ink",
+        "@counter-style srx-cedar-rank",
+        "srx-tok",
+        "--srx-syn-kw",
+        "cvd-safe",
+    ] {
+        assert!(css.contains(needle), "site.css missing '{needle}'");
+    }
+
+    let web_home = fs::read_to_string(web_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read web home failed: {e}"));
+    for needle in [
+        "surface-flagship",
+        "id=\"quick-jump\"",
+        "id=\"theme-drawer\"",
+        "forge-beam",
+        "micro-pg",
+        "stack-stage",
+        "topo-svg",
+    ] {
+        assert!(web_home.contains(needle), "web home missing '{needle}'");
+    }
+
+    let tok_game = fs::read_to_string(web_out.join("games/tokens/index.html"))
+        .unwrap_or_else(|e| panic!("read tokens game failed: {e}"));
+    assert!(tok_game.contains("tok-sim"));
+    assert!(tok_game.contains("stage-6"));
+
+    let lat_game = fs::read_to_string(web_out.join("games/lattice/index.html"))
+        .unwrap_or_else(|e| panic!("read lattice game failed: {e}"));
+    assert!(lat_game.contains("trishula-svg"));
+    assert!(lat_game.contains("cedar-alarm"));
+
+    let undo_game = fs::read_to_string(web_out.join("games/undo/index.html"))
+        .unwrap_or_else(|e| panic!("read undo game failed: {e}"));
+    assert!(undo_game.contains("dag-svg"));
+
+    let sandbox_doc = fs::read_to_string(web_out.join("docs/specs/sandbox/index.html"))
+        .unwrap_or_else(|e| panic!("read sandbox spec failed: {e}"));
+    assert!(sandbox_doc.contains("nav-group"));
+    assert!(
+        sandbox_doc.contains("syn-kw")
+            || sandbox_doc.contains("syn-prop")
+            || sandbox_doc.contains("code-frame")
+    );
+
+    let gh_home = fs::read_to_string(gh_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read gh home failed: {e}"));
+    assert!(gh_home.contains("surface-telemetry"));
+    assert!(gh_home.contains("heatmap-svg"));
+
+    // Assert zero nested <svg> tags across generated HTML.
+    let mut tree = Vec::new();
+    collect_tree(&web_out, &web_out, &mut tree);
+    for (rel, bytes) in tree {
+        if rel.ends_with(".html") {
+            let text = String::from_utf8_lossy(&bytes);
+            let mut depth = 0i32;
+            let mut rest = text.as_ref();
+            while let Some(pos) = rest.find('<') {
+                rest = &rest[pos + 1..];
+                if rest.starts_with("svg")
+                    && rest
+                        .chars()
+                        .nth(3)
+                        .is_some_and(|c| c.is_whitespace() || c == '>')
+                {
+                    depth += 1;
+                    assert!(depth <= 1, "nested <svg> detected in {rel}");
+                } else if rest.starts_with("/svg>") {
+                    depth -= 1;
+                }
+            }
+        }
+    }
 
     let _ = fs::remove_dir_all(&web_out);
     let _ = fs::remove_dir_all(&gh_out);

@@ -1,9 +1,13 @@
 use crate::cli::{BuildMode, SiteTarget};
+use crate::diagrams::{
+    render_hero_crest_svg, render_ipc_topology_svg, render_subtrack_heatmap_svg,
+    render_verdict_bar_svg,
+};
 use crate::error::SiteError;
 use crate::ingest::{DocPage, SUBTRACK_DEFS, SiteData, ToolRow};
 use crate::learn::{
-    PERSONA_TRACKS, render_drill, render_game_cards, render_games_arcade, render_learn_hub,
-    render_persona_track, render_play_hub,
+    PERSONA_TRACKS, render_drill, render_game_cards, render_games_arcade,
+    render_home_micro_playground, render_learn_hub, render_persona_track, render_play_hub,
 };
 use crate::markdown::{html_escape, render_markdown_doc};
 use crate::theme::icon;
@@ -217,6 +221,11 @@ fn page_shell(
         data,
         git_sha,
     } = *ctx;
+    let p = doc_prefix_for(target);
+    let body_cls = match target {
+        SiteTarget::Website => "surface-flagship",
+        SiteTarget::GhPages => "surface-telemetry",
+    };
     let nav_items: &[(&str, &str)] = match target {
         SiteTarget::Website => &[
             ("/docs/", "Docs"),
@@ -237,7 +246,7 @@ fn page_shell(
         ],
     };
     let cross_link = match target {
-        SiteTarget::GhPages => ("https://sharbh.dev/", "Website"),
+        SiteTarget::GhPages => ("https://sharbh.dev/", "Forge"),
         SiteTarget::Website => ("https://sarvex.github.io/sharbh/", "GH Pages"),
     };
     let pill_text = if data.release_manifest.is_some() {
@@ -288,13 +297,18 @@ fn page_shell(
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-twilight\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-oled\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-hc-dark\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-hc-light\">\n";
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-hc-light\">\
+<input class=\"theme-radio\" type=\"checkbox\" id=\"cvd-safe\">\
+<input class=\"theme-radio\" type=\"checkbox\" id=\"no-aura\">\n";
 
-    let theme_picker = format!(
-        "<details class=\"theme-picker\">\
-<summary aria-label=\"Switch Theme\">{} <span>Theme</span></summary>\
-<div class=\"theme-panel\" role=\"radiogroup\" aria-label=\"Color Theme\">\
-<div class=\"theme-panel-title\">7 Polarity Themes</div>\
+    let mut embers = String::new();
+    for _ in 0..14 {
+        embers.push_str("<span class=\"ember\" aria-hidden=\"true\"></span>");
+    }
+
+    let theme_drawer = format!(
+        "<div id=\"theme-drawer\" class=\"theme-drawer\" popover=\"auto\">\
+<div class=\"pop-head\"><strong>{} Theme Studio</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"theme-drawer\" popovertargetaction=\"hide\">Esc</button></div>\
 <label class=\"theme-opt\" for=\"theme-obsidian\"><span class=\"theme-dot theme-dot--obsidian\"></span>Forged Obsidian</label>\
 <label class=\"theme-opt\" for=\"theme-light\"><span class=\"theme-dot theme-dot--light\"></span>Crisp Light</label>\
 <label class=\"theme-opt\" for=\"theme-parchment\"><span class=\"theme-dot theme-dot--parchment\"></span>Parchment</label>\
@@ -302,8 +316,128 @@ fn page_shell(
 <label class=\"theme-opt\" for=\"theme-oled\"><span class=\"theme-dot theme-dot--oled\"></span>OLED Black</label>\
 <label class=\"theme-opt\" for=\"theme-hc-dark\"><span class=\"theme-dot theme-dot--hc-dark\"></span>HC Dark</label>\
 <label class=\"theme-opt\" for=\"theme-hc-light\"><span class=\"theme-dot theme-dot--hc-light\"></span>HC Light</label>\
-</div></details>",
-        icon("palette")
+<div class=\"theme-divider\">\
+<label class=\"theme-opt\" for=\"cvd-safe\">{} CVD-Safe Overlay</label>\
+<label class=\"theme-opt\" for=\"no-aura\">{} Pause Ambient Embers</label>\
+</div>\
+<p class=\"muted\">Live session preview · 0 B JS</p>\
+</div>\n",
+        icon("palette"),
+        icon("shield"),
+        icon("sun-moon")
+    );
+
+    let qj_links: Vec<(&str, String, &str)> = vec![
+        ("Docs Hub", resolver.href("/docs/"), "Hub"),
+        ("Games Arcade", resolver.href("/games/"), "Game"),
+        ("Cedar Gatekeeper", resolver.href("/games/cedar/"), "Game"),
+        ("Token Golf", resolver.href("/games/tokens/"), "Game"),
+        ("Trishula Lattice", resolver.href("/games/lattice/"), "Game"),
+        ("CAS /undo", resolver.href("/games/undo/"), "Game"),
+        (
+            "Kernel Spec",
+            resolver.href(&format!("{}/kernel/", p.specs)),
+            "Spec",
+        ),
+        (
+            "Sandbox Spec",
+            resolver.href(&format!("{}/sandbox/", p.specs)),
+            "Spec",
+        ),
+        (
+            "Collab Spec",
+            resolver.href(&format!("{}/collab/", p.specs)),
+            "Spec",
+        ),
+        (
+            "PTY Spec",
+            resolver.href(&format!("{}/pty/", p.specs)),
+            "Spec",
+        ),
+        (
+            "ADR-0001 UI",
+            resolver.href(&format!("{}/0001-ui/", p.adr)),
+            "ADR",
+        ),
+        (
+            "ADR-0007 Sandbox",
+            resolver.href(&format!("{}/0007-sandbox/", p.adr)),
+            "ADR",
+        ),
+        (
+            "Architecture",
+            resolver.href(&format!("{}/architecture/", p.guides)),
+            "Guide",
+        ),
+        (
+            "Design System",
+            resolver.href(&format!("{}/design-system/", p.guides)),
+            "Guide",
+        ),
+    ];
+    let mut qj_html = String::new();
+    for (lbl, url, cat) in qj_links {
+        qj_html.push_str(&format!(
+            "<a class=\"qj-link\" href=\"{url}\"><span>{lbl}</span><span class=\"qj-cat\">{cat}</span></a>"
+        ));
+    }
+    let quick_jump = format!(
+        "<div id=\"quick-jump\" class=\"quick-jump\" popover=\"auto\">\
+<div class=\"pop-head\"><strong>{} Quick Jump</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"quick-jump\" popovertargetaction=\"hide\">Esc</button></div>\
+<p class=\"muted\">Jump to core docs and games, or use browser find on <a href=\"{}\">Docs Hub</a>.</p>\
+<div class=\"qj-grid\">{qj_html}</div>\
+</div>\n",
+        icon("search"),
+        resolver.href("/docs/")
+    );
+
+    let footer_tools = match target {
+        SiteTarget::Website => resolver.href("/tools/"),
+        SiteTarget::GhPages => resolver.href("/audit/"),
+    };
+    let footer_html = format!(
+        "<footer class=\"site-footer\">\
+<div class=\"footer-cols\">\
+<div class=\"footer-col\"><h4>Platform</h4><ul>\
+<li><a href=\"{}\">Home</a></li>\
+<li><a href=\"{}\">Docs Hub</a></li>\
+<li><a href=\"{}\">Games Arcade</a></li>\
+<li><a href=\"{footer_tools}\">Tool Explorer</a></li>\
+</ul></div>\
+<div class=\"footer-col\"><h4>Specifications</h4><ul>\
+<li><a href=\"{}\">Crate Specs</a></li>\
+<li><a href=\"{}\">Accepted ADRs</a></li>\
+<li><a href=\"{}\">Feature Specs</a></li>\
+<li><a href=\"{}\">Research Briefs</a></li>\
+</ul></div>\
+<div class=\"footer-col\"><h4>Guides</h4><ul>\
+<li><a href=\"{}\">Architecture</a></li>\
+<li><a href=\"{}\">Design System</a></li>\
+<li><a href=\"{}\">Iconography</a></li>\
+<li><a href=\"{}\">AGENTS.md</a></li>\
+</ul></div>\
+<div class=\"footer-col\"><h4>Origins</h4><ul>\
+<li><a href=\"https://sharbh.dev/\">sharbh.dev</a></li>\
+<li><a href=\"https://sarvex.github.io/sharbh/\">sarvex.github.io/sharbh</a></li>\
+<li><a href=\"https://github.com/sarvex/sharbh\">GitHub Source</a></li>\
+</ul></div>\
+</div>\
+<div class=\"footer-bottom\"><div class=\"footer-inner\">\
+<span><strong>SHARBH</strong> &middot; MIT License &middot; NOTICE &middot; ASD-STE100 Issue 9</span>\
+<span class=\"nowrap\">0 B JS &middot; 0 B WASM &middot; Zero Trackers &middot; Commit <code>{}</code></span>\
+</div></div></footer>\n",
+        resolver.href("/"),
+        resolver.href("/docs/"),
+        resolver.href("/games/"),
+        resolver.href(&format!("{}/", p.specs)),
+        resolver.href(&format!("{}/", p.adr)),
+        resolver.href(&format!("{}/", p.features)),
+        resolver.href(&format!("{}/", p.research)),
+        resolver.href(&format!("{}/architecture/", p.guides)),
+        resolver.href(&format!("{}/design-system/", p.guides)),
+        resolver.href(&format!("{}/iconography/", p.guides)),
+        resolver.href(&format!("{}/agents/", p.guides)),
+        html_escape(&short_sha),
     );
 
     format!(
@@ -320,26 +454,25 @@ fn page_shell(
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
 </head>\n\
-<body>\n\
+<body class=\"{body_cls}\">\n\
 {theme_radios}\
-<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
+<div class=\"page-backdrop\" aria-hidden=\"true\">{embers}</div>\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>SHARBH</span><span class=\"{pill_class}\">{}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
-{theme_picker}\n\
+<button type=\"button\" class=\"nav-btn\" popovertarget=\"quick-jump\" accesskey=\"k\">{} <span class=\"nav-pill-hide\">Jump</span><span class=\"kbd-chip nav-pill-hide\">K</span></button>\n\
+<button type=\"button\" class=\"nav-btn\" popovertarget=\"theme-drawer\" aria-label=\"Theme Studio\">{} <span class=\"nav-pill-hide\">Theme</span></button>\n\
 <a class=\"nav-ext-link nav-pill-hide\" href=\"{}\">{} {}</a>\n\
 <a class=\"nav-icon-btn\" href=\"https://github.com/sarvex/sharbh\" aria-label=\"GitHub Repository\">{}</a>\n\
 <details class=\"nav-drawer\"><summary>Menu</summary><nav class=\"nav-drawer-panel\" aria-label=\"Mobile\">{drawer_links}</nav></details>\n\
-</div></div></header>\n\
+</div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
+{theme_drawer}{quick_jump}\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
 </div></main>\n\
-<footer class=\"site-footer\"><div class=\"footer-inner\">\n\
-<span><strong>SHARBH</strong> &middot; MIT License &middot; NOTICE &middot; ASD-STE100 Issue 9</span>\n\
-<span class=\"nowrap\">0 B JS &middot; 0 B WASM &middot; Zero Trackers &middot; Commit <code>{}</code></span>\n\
-</div></footer>\n\
+{footer_html}\
 </body>\n\
 </html>\n",
         html_escape(&page_title),
@@ -356,11 +489,12 @@ fn page_shell(
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&pill_text),
+        icon("search"),
+        icon("palette"),
         cross_link.0,
         cross_link.1,
         icon("external-link"),
         icon("github"),
-        html_escape(&short_sha),
     )
 }
 
@@ -373,6 +507,18 @@ fn themed_svg_pair(resolver: &UrlResolver, stem: &str, alt: &str, w: u32, h: u32
         resolver.asset(&format!("brand/{stem}-light.svg")),
         html_escape(alt),
     )
+}
+
+fn render_living_terminal_cinema() -> &'static str {
+    "<input class=\"stage-cb\" type=\"checkbox\" id=\"term-pause\">\
+<div class=\"term-cinema\">\
+<span class=\"tc-line tc-l1\"><span class=\"syn-fn\">$ srx</span> verify --lane 0 --oracle holdout --cas #14 <span class=\"prompt-cursor\"></span></span>\
+<span class=\"tc-line tc-l2\">[cedar] policy check: read ~/.ssh/id_ed25519 (0.18 ms)</span>\
+<span class=\"tc-line tc-l3\">[BLOCK] FORBID HostSecrets · zero bytes leaked · audit #42</span>\
+<span class=\"tc-line tc-l4\">[srx-oracle] turn #15 failed holdout test → invoking /undo #14</span>\
+<span class=\"tc-line tc-l5\">[RESTORED] CAS #14 atomic (files + memory) · 1.4 ms · 11 MB RSS</span>\
+</div>\
+<div class=\"term-controls\"><span>Pure-CSS 14s terminal cinema · 0 B JS</span><label class=\"pause-btn\" for=\"term-pause\">Pause / Resume</label></div>"
 }
 
 fn render_doc_sidebar(
@@ -393,8 +539,14 @@ fn render_doc_sidebar(
         if docs.is_empty() {
             continue;
         }
+        let open_attr = if active_route.starts_with(&format!("{base}/")) {
+            " open"
+        } else {
+            ""
+        };
         s.push_str(&format!(
-            "<div class=\"sidebar-group-title\">{heading}</div>\n<ul class=\"doc-nav-list\">\n"
+            "<details class=\"nav-group\"{open_attr}><summary><span>{heading}</span><span>{}</span></summary>\n<ul class=\"doc-nav-list\">\n",
+            docs.len()
         ));
         for d in *docs {
             let route = format!("{base}/{}/", d.slug);
@@ -409,7 +561,7 @@ fn render_doc_sidebar(
                 html_escape(&d.title)
             ));
         }
-        s.push_str("</ul>\n");
+        s.push_str("</ul></details>\n");
     }
     s.push_str("</aside>\n");
     s
@@ -436,7 +588,6 @@ fn emit_doc_section(
             route_map,
         );
         let sidebar = render_doc_sidebar(data, p, resolver, &route);
-
         let mut toc_html = String::new();
         if !rendered.toc.is_empty() {
             toc_html.push_str(
@@ -457,7 +608,6 @@ fn emit_doc_section(
             }
             toc_html.push_str("</ul>\n</aside>\n");
         }
-
         let mut pager =
             String::from("<nav class=\"doc-pager\" aria-label=\"Document pagination\">");
         if idx > 0 {
@@ -481,22 +631,15 @@ fn emit_doc_section(
             pager.push_str("<span></span>");
         }
         pager.push_str("</nav>\n");
-
         let body = format!(
             "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Docs</a> / <a href=\"{}\">{group_label}</a> / {}</p>\n\
-<div class=\"doc-layout\">\n\
-{sidebar}\
+<div class=\"doc-layout\">\n{sidebar}\
 <article class=\"doc-article\">\n\
 <div class=\"doc-meta-bar\">\
 <span class=\"status-pill status-pill--accent\">{group_label}</span>\
 <span>{} min read</span>\
 <span>Source: <a href=\"https://github.com/sarvex/sharbh/blob/main/{}\"><code>{}</code></a></span>\
-</div>\n\
-{}\n\
-{pager}\
-</article>\n\
-{toc_html}\
-</div>\n",
+</div>\n{}\n{pager}</article>\n{toc_html}</div>\n",
             resolver.href("/"),
             resolver.href("/docs/"),
             resolver.href(&format!("{section_base}/")),
@@ -523,68 +666,41 @@ fn render_docs_hub(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> St
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Docs</p>\n\
 <div class=\"eyebrow\">{} FULL IN-SITE DOCUMENTATION &middot; {total_docs} RENDERED PAGES</div>\n\
 <h1>Sharbh Documentation Hub</h1>\n\
-<p class=\"lead\">Read every guide, crate specification, Architecture Decision Record, feature specification, and research brief directly in-site with sticky navigation and table of contents.</p>\n",
+<p class=\"lead\">Filter by role lens below. Every guide, crate spec, ADR, feature spec, and research brief renders in-site with syntax highlighting, compiled Mermaid SVGs, and TOC sidebars.</p>\n\
+<input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-all\" checked>\
+<input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-intern\">\
+<input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-dev\">\
+<input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-arch\">\
+<input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-pm\">\
+<div class=\"filter-bar\">\
+<label class=\"filter-pill\" for=\"rl-all\">All ({total_docs})</label>\
+<label class=\"filter-pill\" for=\"rl-intern\">Intern</label>\
+<label class=\"filter-pill\" for=\"rl-dev\">Developer</label>\
+<label class=\"filter-pill\" for=\"rl-arch\">Architect</label>\
+<label class=\"filter-pill\" for=\"rl-pm\">Product Manager</label>\
+</div>\n<div class=\"grid grid-3 docs-lens-grid spotlight-grid\">\n",
         resolver.href("/"),
         icon("book-open")
     );
-
-    let sections: &[(&str, &str, &str, &str, &[DocPage])] = &[
-        (
-            "Core Architecture Guides",
-            p.guides,
-            "compass",
-            "Concept brief, architecture, renderer, roadmap, design system, and workspace rules.",
-            &data.guide_docs,
-        ),
-        (
-            "Normative Crate Specifications",
-            p.specs,
-            "cpu",
-            "Security invariants, kernel contracts, wire protocol, PTY, sandbox, and surfaces.",
-            &data.specs_docs,
-        ),
-        (
-            "Architecture Decision Records",
-            p.adr,
-            "file-text",
-            "Accepted decisions covering UI, CRDTs, search, buffer, VT, transport, sandbox, and microVMs.",
-            &data.adr_docs,
-        ),
-        (
-            "Feature Specifications",
-            p.features,
-            "layers",
-            "Editor, terminal, orchestration, tokens, VCS checkpoints, verification, voice, and auth.",
-            &data.feature_docs,
-        ),
-        (
-            "Academic Research Briefs",
-            p.research,
-            "sparkles",
-            "Verified domain briefs backed by the research catalog and BibTeX references.",
-            &data.research_briefs,
-        ),
+    let sections: &[(&str, &str, &str, &[DocPage])] = &[
+        ("Guide", p.guides, "intern dev arch pm", &data.guide_docs),
+        ("Spec", p.specs, "dev arch", &data.specs_docs),
+        ("ADR", p.adr, "arch dev", &data.adr_docs),
+        ("Feature", p.features, "dev pm intern", &data.feature_docs),
+        ("Research", p.research, "arch pm", &data.research_briefs),
     ];
-
-    for (heading, base, ic, desc, docs) in sections {
-        s.push_str(&format!(
-            "<div class=\"section-head\"><div><div class=\"eyebrow\">{} {} DOCS</div><h2>{heading}</h2><p class=\"muted\">{desc}</p></div><a class=\"btn\" href=\"{}\">Section Index {}</a></div>\n<div class=\"grid grid-3\">\n",
-            icon(ic),
-            docs.len(),
-            resolver.href(&format!("{base}/")),
-            icon("arrow-right")
-        ));
+    for (badge, base, roles, docs) in sections {
         for d in *docs {
             s.push_str(&format!(
-                "<a class=\"card-link\" href=\"{}\"><div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read Doc {}</span></a>\n",
+                "<a class=\"card-link\" data-roles=\"{roles}\" href=\"{}\"><div><div class=\"eyebrow\">{badge}</div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read Doc {}</span></a>\n",
                 resolver.href(&format!("{base}/{}/", d.slug)),
                 html_escape(&d.title),
                 html_escape(&d.summary),
                 icon("arrow-right")
             ));
         }
-        s.push_str("</div>\n");
     }
+    s.push_str("</div>\n");
     s
 }
 
@@ -640,74 +756,73 @@ fn build_gh_pages(
         pages.insert(route.to_owned(), page_shell(&ctx, route, title, desc, body));
     };
 
-    // Verdict proportional SVG widths (0..=1000, pure SVG attributes, zero inline style)
-    let total = data.facts.dossiers.total.max(1) as f64;
-    let w_sup = ((data.facts.dossiers.supersede as f64 / total) * 1000.0).round() as u32;
-    let w_fnd = ((data.facts.dossiers.foundation as f64 / total) * 1000.0).round() as u32;
-    let w_int = ((data.facts.dossiers.interop as f64 / total) * 1000.0).round() as u32;
-    let x_fnd = w_sup;
-    let x_int = x_fnd + w_fnd;
-    let x_dis = x_int + w_int;
-    let w_dis = 1000u32.saturating_sub(x_dis);
-
     let total_docs = data.guide_docs.len()
         + data.specs_docs.len()
         + data.adr_docs.len()
         + data.feature_docs.len()
         + data.research_briefs.len();
+    let verdict_svg = render_verdict_bar_svg(
+        data.facts.dossiers.supersede,
+        data.facts.dossiers.foundation,
+        data.facts.dossiers.interop,
+        data.facts.dossiers.disqualified,
+    );
+    let heatmap_svg = render_subtrack_heatmap_svg(&data.tools, "/audit", &|r| resolver.href(r));
+    let short_sha: String = git_sha.chars().take(7).collect();
 
     let home = format!(
         "<section class=\"hero-split\">\n\
-<div class=\"rise stagger-1\">\n\
+<div>\n\
 <div class=\"hero-pills\">\
-<span class=\"status-pill status-pill--accent\"><span class=\"beacon-dot\"></span>v{} Engineering Corpus</span>\
-<span class=\"status-pill status-pill--info\">0 B JS &middot; 0 B WASM</span>\
+<span class=\"status-pill status-pill--accent\"><span class=\"beacon-dot\"></span>Telemetry Deck · v{}</span>\
+<span class=\"status-pill\">Commit {short_sha}</span>\
+<span class=\"status-pill status-pill--info\">{}</span>\
 </div>\n\
-<h1><span class=\"gradient-text\">Sharbh Engineering &amp; Research Docs</span></h1>\n\
-<p class=\"lead\">Canonical repository documentation site hosting all <strong>{total_docs} rendered docs</strong>, {} verified papers, clean-room audit of {} tools, and interactive learning games.</p>\n\
-<div class=\"btn-row\">\n\
-<a class=\"btn btn-primary\" href=\"{}\">{} Browse All Docs {}</a>\n\
-<a class=\"btn\" href=\"{}\">{} Explore {}-Tool Audit</a>\n\
-<a class=\"btn\" href=\"{}\">{} Play Games</a>\n\
-</div>\n\
-<div class=\"kpi-strip\">\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{total_docs}</span><span class=\"kpi-label\">Rendered Docs</span></div>\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{}</span><span class=\"kpi-label\">Tool Dossiers</span></div>\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{}</span><span class=\"kpi-label\">Papers</span></div>\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{}</span><span class=\"kpi-label\">Runtime Crates</span></div>\n\
+<h1 class=\"clip-title\"><span class=\"gradient-text\">Engineering &amp; Specification Deck</span></h1>\n\
+<p class=\"lead\">Canonical Sharbh repository corpus: <strong>{total_docs} syntax-highlighted docs</strong>, {} verified papers, {}-tool clean-room audit, and <code>/llms.txt</code>.</p>\n\
+<div class=\"btn-row\">\
+<a class=\"btn btn-primary\" href=\"{}\">{} Browse {total_docs} Docs {}</a>\
+<a class=\"btn\" href=\"{}\">{} Audit ({})</a>\
+<a class=\"btn\" href=\"{}\"><code>/llms.txt</code></a>\
 </div>\n\
 </div>\n\
-<div class=\"media-frame rise stagger-2\">\n\
-{}\n\
-<div class=\"media-caption\"><span>srx doctor · srx-verify · /context</span><span>Design Preview v{}</span></div>\n\
+<div class=\"forge-beam\"><div class=\"ade-stage\">{}</div></div>\n\
+</section>\n\
+<section class=\"telemetry-rail\"><div class=\"rail-grid\">\
+<div class=\"rail-cell\"><span class=\"rail-num\">{total_docs}</span><span class=\"rail-lbl\">Rendered Docs</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Tool Dossiers</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Verified Papers</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Crate Partition</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Specs + ADRs</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">0 B</span><span class=\"rail-lbl\">JS / WASM</span></div>\
+</div></section>\n\
+<section class=\"verdict-card reveal-card\">\n\
+<div class=\"eyebrow\">{} CLEAN-ROOM VERDICT DISTRIBUTION</div>\n\
+<h3>{} Analyzed Tools Across Four Verdict Tiers</h3>\n\
+{verdict_svg}\n\
+<div class=\"verdict-legend\">\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--sup\"></span><strong>{}</strong> Supersede</a>\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--fnd\"></span><strong>{}</strong> Foundation</a>\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--int\"></span><strong>{}</strong> Interop</a>\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--dis\"></span><strong>{}</strong> Disqualified</a>\
 </div>\n\
 </section>\n\
 <section class=\"verdict-card reveal-card\">\n\
-<div class=\"eyebrow\">{} CLEAN-ROOM VERDICT DISTRIBUTION</div>\n\
-<h3>{} Analyzed Tools Across Four Canonical Verdict Tiers</h3>\n\
-<svg class=\"verdict-bar-svg\" viewBox=\"0 0 1000 22\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Tool verdict distribution\">\
-<rect x=\"0\" y=\"0\" width=\"{w_sup}\" height=\"22\" fill=\"#F59E0B\"/>\
-<rect x=\"{x_fnd}\" y=\"0\" width=\"{w_fnd}\" height=\"22\" fill=\"#60A5FA\"/>\
-<rect x=\"{x_int}\" y=\"0\" width=\"{w_int}\" height=\"22\" fill=\"#34D399\"/>\
-<rect x=\"{x_dis}\" y=\"0\" width=\"{w_dis}\" height=\"22\" fill=\"#FB7185\"/>\
-</svg>\n\
-<div class=\"verdict-legend\">\n\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--sup\"></span><strong>{}</strong> Supersede</a>\n\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--fnd\"></span><strong>{}</strong> Foundation</a>\n\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--int\"></span><strong>{}</strong> Interop</a>\n\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--dis\"></span><strong>{}</strong> Disqualified</a>\n\
-</div>\n\
+<div class=\"eyebrow\">CLICKABLE 20-SUBTRACK HEATMAP</div>\n\
+<h3>Click Any Track Row to Inspect Filtered Dossiers</h3>\n\
+<div class=\"diagram-wrap\">{heatmap_svg}</div>\n\
 </section>\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">DOCUMENTATION INDEX</div><h2>Explore Every Specification In-Site</h2></div><a class=\"btn\" href=\"{}\">Open Docs Hub {}</a></div>\n\
-<div class=\"grid grid-3 reveal-card\">\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip\">{}</div><h3>Core Guides ({})</h3><p>Architecture, concept brief, renderer, roadmap, design system, and rules.</p></div><span class=\"card-foot\">Read Guides {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--info\">{}</div><h3>Crate Specs ({})</h3><p>Normative invariants for kernel, proto, PTY, sandbox, agent, and collab.</p></div><span class=\"card-foot\">Read Specs {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip\">{}</div><h3>Accepted ADRs ({})</h3><p>Architecture decisions covering UI, CRDTs, search, VT, transport, and microVMs.</p></div><span class=\"card-foot\">Read ADRs {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--ok\">{}</div><h3>Feature Specs ({})</h3><p>Detailed specs across terminal, editor, tokens, VCS, voice, and auth.</p></div><span class=\"card-foot\">Read Features {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--info\">{}</div><h3>Research ({} Papers)</h3><p>{} domain briefs plus pure-CSS domain filter and BibTeX export.</p></div><span class=\"card-foot\">Browse Research {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--danger\">{}</div><h3>Interactive Games (4)</h3><p>Cedar Gatekeeper, Token Golf, Trishula Lattice, and CAS /undo recovery.</p></div><span class=\"card-foot\">Play Arcade {}</span></a>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SPECIFICATION INDEX</div><h2>Explore Every Section In-Site</h2></div><a class=\"btn\" href=\"{}\">Open Docs Hub {}</a></div>\n\
+<div class=\"grid grid-3 spotlight-grid reveal-card\">\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip\">{}</div><h3>Core Guides ({})</h3><p>Architecture, concept brief, renderer, roadmap, and design system.</p></div><span class=\"card-foot\">Read Guides {}</span></a>\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--info\">{}</div><h3>Crate Specs ({})</h3><p>Normative kernel, proto, PTY, sandbox, agent, and collab specs.</p></div><span class=\"card-foot\">Read Specs {}</span></a>\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip\">{}</div><h3>Accepted ADRs ({})</h3><p>UI, CRDTs, search, VT, transport, sandbox, and microVMs.</p></div><span class=\"card-foot\">Read ADRs {}</span></a>\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--ok\">{}</div><h3>Feature Specs ({})</h3><p>Terminal, editor, tokens, VCS, voice, and auth specs.</p></div><span class=\"card-foot\">Read Features {}</span></a>\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--info\">{}</div><h3>Research ({} Papers)</h3><p>{} domain briefs plus pure-CSS filter and BibTeX export.</p></div><span class=\"card-foot\">Browse Research {}</span></a>\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--danger\">{}</div><h3>Interactive Games (4)</h3><p>Cedar Gatekeeper, Token Golf, Trishula Lattice, and CAS /undo.</p></div><span class=\"card-foot\">Launch Arcade {}</span></a>\
 </div>\n",
         html_escape(&data.facts.version),
+        html_escape(&data.facts.roadmap.partition_label()),
         data.catalog.papers.len(),
         data.facts.dossiers.total,
         resolver.href("/docs/"),
@@ -716,19 +831,12 @@ fn build_gh_pages(
         resolver.href("/audit/"),
         icon("search"),
         data.facts.dossiers.total,
-        resolver.href("/games/"),
-        icon("gamepad-2"),
+        resolver.href("/llms.txt"),
+        render_living_terminal_cinema(),
         data.facts.dossiers.total,
         data.catalog.papers.len(),
         data.facts.roadmap.total,
-        themed_svg_pair(
-            resolver,
-            "terminal",
-            "Sharbh terminal workflow preview: srx doctor, srx-verify, srx-oracle, and /context",
-            880,
-            410
-        ),
-        html_escape(&data.facts.version),
+        data.specs_docs.len() + data.adr_docs.len(),
         icon("shield"),
         data.facts.dossiers.total,
         resolver.href("/audit/verdict/supersede/"),
@@ -760,7 +868,7 @@ fn build_gh_pages(
         resolver.href("/research/"),
         icon("sparkles"),
         data.catalog.papers.len(),
-        data.catalog.domains.len(),
+        data.research_briefs.len(),
         icon("arrow-right"),
         resolver.href("/games/"),
         icon("gamepad-2"),
@@ -769,11 +877,9 @@ fn build_gh_pages(
     insert(
         "/",
         "Engineering Docs",
-        "Sharbh repository specifications, ADRs, research, audit index, and interactive games.",
+        "Sharbh engineering telemetry deck, specs, ADRs, research, audit, and games.",
         &home,
     );
-
-    // /docs/ hub + section indexes + full rendered pages
     insert(
         "/docs/",
         "Documentation Hub",
@@ -783,10 +889,10 @@ fn build_gh_pages(
     insert(
         "/guides/",
         "Core Guides",
-        "Core architecture, concept brief, renderer, roadmap, and design system guides.",
+        "Core architecture guides.",
         &render_doc_index_table(
             "Core Architecture Guides",
-            "Essential system overview, architecture, roadmap, brand system, and rules.",
+            "Essential overview, architecture, roadmap, brand system, and rules.",
             &data.guide_docs,
             p.guides,
             resolver,
@@ -798,7 +904,7 @@ fn build_gh_pages(
         "Normative Rust crate specifications.",
         &render_doc_index_table(
             "Normative Crate Specifications",
-            "Security invariants, kernel design, protocol contracts, and surface specifications.",
+            "Security invariants, kernel design, protocol contracts, and surfaces.",
             &data.specs_docs,
             p.specs,
             resolver,
@@ -807,7 +913,7 @@ fn build_gh_pages(
     insert(
         "/adr/",
         "ADRs",
-        "Accepted Sharbh Architecture Decision Records.",
+        "Accepted Sharbh ADRs.",
         &render_doc_index_table(
             "Architecture Decision Records",
             "All accepted architectural decisions with rationale and trade-offs.",
@@ -819,22 +925,21 @@ fn build_gh_pages(
     insert(
         "/features/",
         "Feature Specs",
-        "Sharbh feature and subsystem specifications.",
+        "Sharbh feature specs.",
         &render_doc_index_table(
             "Feature Specifications",
-            "Complete subsystem specs across terminal, editor, tokens, VCS, voice, and collaboration.",
+            "Complete subsystem specs across terminal, editor, tokens, VCS, and voice.",
             &data.feature_docs,
             p.features,
             resolver,
         ),
     );
 
-    // /research/ with domain brief cards + pure-CSS paper filter
     let mut res_body = format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Docs</a> / Research</p>\n\
 <h1>Verified Research Catalog ({} Papers, {} Domain Briefs)</h1>\n\
-<p class=\"lead\">Read full domain briefs in-site below, download <a href=\"{}\"><code>references.bib</code></a>, or filter verified papers with pure CSS (0 B JS).</p>\n\
-<div class=\"grid grid-3\">\n",
+<p class=\"lead\">Read full domain briefs in-site below, download <a href=\"{}\"><code>references.bib</code></a>, or filter verified papers with pure CSS.</p>\n\
+<div class=\"grid grid-3 spotlight-grid\">\n",
         resolver.href("/"),
         resolver.href("/docs/"),
         data.catalog.papers.len(),
@@ -850,9 +955,7 @@ fn build_gh_pages(
             icon("arrow-right")
         ));
     }
-    res_body.push_str("</div>\n<h2>Verified Paper Catalog</h2>\n");
-    res_body
-        .push_str("<input class=\"filter-input\" type=\"radio\" name=\"d\" id=\"d-all\" checked>");
+    res_body.push_str("</div>\n<h2>Verified Paper Catalog</h2>\n<input class=\"filter-input\" type=\"radio\" name=\"d\" id=\"d-all\" checked>");
     for dom in &data.catalog.domains {
         res_body.push_str(&format!(
             "<input class=\"filter-input\" type=\"radio\" name=\"d\" id=\"d-{}\">",
@@ -905,7 +1008,6 @@ fn build_gh_pages(
         static_files.insert("research/references.bib".to_owned(), bib);
     }
 
-    // /audit/ + 24 static facets
     let audit_body = render_tool_explorer(
         data,
         resolver,
@@ -920,13 +1022,12 @@ fn build_gh_pages(
         &audit_body,
     );
 
-    // /games/ arcade + 4 games
     let href_fn = |r: &str| resolver.href(r);
     let prefix = format!("<a href=\"{}\">Home</a> / ", resolver.href("/"));
     insert(
         "/games/",
         "Interactive Games",
-        "Four pure-HTML/CSS Sharbh learning games.",
+        "Four pure-HTML/CSS Sharbh simulators.",
         &render_games_arcade(&data.scenarios, &href_fn, "/games", &prefix),
     );
     for sc in &data.scenarios {
@@ -939,14 +1040,12 @@ fn build_gh_pages(
         );
     }
 
-    // /reference/
     let ref_body = format!(
         "<h1>Repository Reference and Governance</h1>\n<ul>\n\
-<li><a href=\"{}\">AGENTS.md (in-site)</a> — Workspace rules, verdict taxonomy, and ASD-STE100 standard.</li>\n\
-<li><a href=\"{}\">Brand Design System (in-site)</a> — 7 polarity themes, CVD floors, and typography.</li>\n\
-<li><a href=\"https://github.com/sarvex/sharbh/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a> — Contributor workflow and signed commit policy.</li>\n\
-<li><a href=\"https://github.com/sarvex/sharbh/blob/main/SECURITY.md\">SECURITY.md</a> — Vulnerability disclosure policy.</li>\n\
-<li><a href=\"https://github.com/sarvex/sharbh/blob/main/scripts/README.md\">scripts/README.md</a> — Pure-Rust <code>cargo xtask</code> automation guide.</li>\n\
+<li><a href=\"{}\">AGENTS.md (in-site)</a> — Workspace rules and ASD-STE100 standard.</li>\n\
+<li><a href=\"{}\">Brand Design System (in-site)</a> — 7 polarity themes and CVD floors.</li>\n\
+<li><a href=\"https://github.com/sarvex/sharbh/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a> — Signed commit policy.</li>\n\
+<li><a href=\"https://github.com/sarvex/sharbh/blob/main/SECURITY.md\">SECURITY.md</a> — Disclosure policy.</li>\n\
 </ul>\n",
         resolver.href("/guides/agents/"),
         resolver.href("/guides/design-system/")
@@ -954,11 +1053,10 @@ fn build_gh_pages(
     insert(
         "/reference/",
         "Reference",
-        "Governance, security, and packaging reference.",
+        "Governance and security reference.",
         &ref_body,
     );
 
-    // /llms.txt
     let mut llms = format!(
         "# Sharbh\n\n> Local-first pure-Rust Agentic Development Environment (ADE). Version: {}.\n\n## Normative Specs\n",
         data.facts.version
@@ -982,7 +1080,7 @@ fn build_gh_pages(
     static_files.insert("llms.txt".to_owned(), llms);
 
     let not_found = format!(
-        "<h1>404 — Page Not Found</h1>\n<p>Return to <a href=\"{}\">Engineering Home</a>, <a href=\"{}\">Docs Hub</a>, <a href=\"{}\">Games</a>, or <a href=\"https://sharbh.dev/\">sharbh.dev</a>.</p>\n",
+        "<h1>404 — Page Not Found</h1>\n<p>Return to <a href=\"{}\">Telemetry Home</a>, <a href=\"{}\">Docs Hub</a>, or <a href=\"{}\">Games</a>.</p>\n",
         resolver.href("/"),
         resolver.href("/docs/"),
         resolver.href("/games/")
@@ -1047,7 +1145,6 @@ fn build_gh_pages(
         &data.research_briefs,
         pages,
     );
-
     insert_facet_pages(
         data,
         SiteTarget::GhPages,
@@ -1056,7 +1153,6 @@ fn build_gh_pages(
         "/audit",
         pages,
     );
-
     Ok(())
 }
 
@@ -1086,6 +1182,12 @@ fn build_website(
         + data.feature_docs.len()
         + data.research_briefs.len();
     let total_rounds: usize = data.scenarios.iter().map(|s| s.rounds.len()).sum();
+    let verdict_svg = render_verdict_bar_svg(
+        data.facts.dossiers.supersede,
+        data.facts.dossiers.foundation,
+        data.facts.dossiers.interop,
+        data.facts.dossiers.disqualified,
+    );
 
     let pre_code_badge = if data.release_manifest.is_none() {
         "<span class=\"status-pill status-pill--warn\">Target Budget · Pre-Code</span>"
@@ -1095,170 +1197,155 @@ fn build_website(
 
     let home = format!(
         "<section class=\"hero-split\">\n\
-<div class=\"rise stagger-1\">\n\
-<div class=\"hero-pills\">\
-<span class=\"status-pill status-pill--accent\"><span class=\"beacon-dot\"></span>Pure Rust &middot; 0 B JS &middot; 0 B WASM</span>\
-{pre_code_badge}\
+<div>\n\
+<div class=\"hero-crest-row\">{}\
+<div class=\"hero-pills\"><span class=\"status-pill status-pill--accent\"><span class=\"beacon-dot\"></span>Pure Rust ADE</span>{pre_code_badge}</div>\
 </div>\n\
-<h1>Forge Code at <span class=\"gradient-text\">Zero Trust</span></h1>\n\
-<p class=\"lead\">One memory-safe Rust Agentic Development Environment combining a terminal multiplexer, GPU editor, OS sandbox, and policy-bound agent runtime across six native surfaces.</p>\n\
-<div class=\"btn-row\">\n\
-<a class=\"btn btn-primary\" href=\"{}\">{} Play {total_rounds} Game Rounds {}</a>\n\
-<a class=\"btn\" href=\"{}\">{} Read {total_docs} Docs</a>\n\
-<a class=\"btn\" href=\"{}\">{} Explore {} Tools</a>\n\
+<h1 class=\"clip-title\">Forge Code at <span class=\"gradient-text\">Zero Trust</span></h1>\n\
+<p class=\"lead\">One memory-safe Rust workspace combining a terminal multiplexer, GPU editor, OS sandbox, and policy-bound agent runtime across six native surfaces.</p>\n\
+<div class=\"btn-row\">\
+<a class=\"btn btn-primary\" href=\"#live-playground\">{} Try Live Containment {}</a>\
+<a class=\"btn\" href=\"{}\">{} Read {total_docs} Docs</a>\
+<a class=\"btn\" href=\"{}\">{} Play {total_rounds} Rounds</a>\
 </div>\n\
-<div class=\"kpi-strip\">\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{}</span><span class=\"kpi-label\">Analyzed Tools</span></div>\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{}</span><span class=\"kpi-label\">Runtime Crates</span></div>\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">{}</span><span class=\"kpi-label\">Verified Papers</span></div>\n\
-<div class=\"kpi-box\"><span class=\"kpi-num\">0 B</span><span class=\"kpi-label\">JavaScript</span></div>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\"><span class=\"syn-fn\">cargo</span> xtask site check <span class=\"syn-prop\">--verify-target</span> website</span></span></code></pre></div>\n\
 </div>\n\
-</div>\n\
-<div class=\"media-frame rise stagger-2\">\n\
-<img src=\"{}\" alt=\"Sharbh flagship forged obsidian and burnished gold emblem artwork\" width=\"1280\" height=\"720\">\n\
-<div class=\"media-caption\"><span>Forged Obsidian &amp; Burnished Gold</span><span>7 Live CSS Themes &uarr;</span></div>\n\
-</div>\n\
-</section>\n\
-<section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">INTERACTIVE WORKBENCH PREVIEW</div><h2>Inspect the Pure-Rust Architecture</h2><p class=\"muted\">Switch tabs below with zero JavaScript to explore terminal verification, Trishula containment, target budgets, and platform topology.</p></div></div>\n\
-<div class=\"workbench\">\n\
+<div class=\"forge-beam\"><div class=\"ade-stage\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-2\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-3\">\
-<input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-4\">\
-<div class=\"wb-tabs\">\
-<label class=\"wb-tab\" for=\"wb-1\">{} Terminal &amp; Verify</label>\
-<label class=\"wb-tab\" for=\"wb-2\">{} Trishula Containment</label>\
-<label class=\"wb-tab\" for=\"wb-3\">{} Target Budgets</label>\
-<label class=\"wb-tab\" for=\"wb-4\">{} Platform Topology</label>\
-</div>\n\
-<div class=\"wb-panels\">\n\
-<div class=\"wb-panel wb-panel-1\">\
-{}\
-<div class=\"live-prompt\"><span class=\"muted\">$</span><span>srx verify --lane 0 --oracle holdout --cas-checkpoint #14</span><span class=\"prompt-cursor\" aria-hidden=\"true\"></span></div>\
-</div>\n\
-<div class=\"wb-panel wb-panel-2\">\
-<div class=\"grid grid-2\">\
-<img src=\"{}\" alt=\"Sharbh Trishula containment artwork\" width=\"1280\" height=\"720\" loading=\"lazy\">\
-<div><h3>Three Independent Safety Axes</h3><p>Sharbh isolates every agent turn across Autonomy, Sandbox Isolation (Tier 1 microVM / Tier 2 OS LSM / Tier 3 worktree), and Egress (Airgap-Local / LAN-Mesh / Internet-Relay).</p>\
-<div class=\"grid\">\
-<div class=\"card\"><strong>Fail-Closed Cedar Policy</strong><p class=\"muted\">Zero host secrets enter agent sandboxes. Untrusted repo configs never relax host rules.</p></div>\
-<div class=\"card\"><strong>Opaque Blind Relay</strong><p class=\"muted\">srx-relay splices inner-E2EE ciphertext without reading workspace content.</p></div>\
-</div></div></div></div>\n\
-<div class=\"wb-panel wb-panel-3\">\
-{}\
-<div class=\"bar-list\">\
-<div class=\"bar-row\"><span>srx-pty idle RSS</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--ok bar-w-18\"></div></div><span class=\"bar-num\">11 MB</span></div>\
-<div class=\"bar-row\"><span>srxd daemon RSS</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--gold bar-w-26\"></div></div><span class=\"bar-num\">38 MB</span></div>\
-<div class=\"bar-row\"><span>Base prompt budget</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--info bar-w-44\"></div></div><span class=\"bar-num\">842 tok</span></div>\
-<div class=\"bar-row\"><span>Electron baseline</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--gold bar-w-78\"></div></div><span class=\"bar-num\">420+ MB</span></div>\
-</div></div>\n\
-<div class=\"wb-panel wb-panel-4\">\
-{}\
-<p class=\"muted\">All six native surfaces communicate with user-owned <code>srxd</code> over typed IPC. Unauthenticated static web origins never touch <code>srxd</code> or mount <code>/r/</code>.</p>\
-</div>\n\
-</div></div></section>\n\
-<section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} HANDS-ON SIMULATORS</div><h2>Interactive Learning Games</h2><p class=\"muted\">Live CSS score counter and glowing HUD progress pips — zero JavaScript, zero cookies, instant feedback.</p></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\n\
+<div class=\"ade-topbar\">\
+<div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div>\
+<div class=\"ade-tabs\">\
+<label class=\"ade-tab\" for=\"wb-1\">Live Terminal</label>\
+<label class=\"ade-tab\" for=\"wb-2\">Trishula</label>\
+<label class=\"ade-tab\" for=\"wb-3\">Budgets</label>\
+</div></div>\
+<div class=\"ade-panes\">\
+<div class=\"ade-pane ade-pane-1\">{}</div>\
+<div class=\"ade-pane ade-pane-2\">{}</div>\
+<div class=\"ade-pane ade-pane-3\">{}</div>\
+</div></div></div>\n\
+</section>\n\
+<section class=\"telemetry-rail\"><div class=\"rail-grid\">\
+<div class=\"rail-cell\"><span class=\"rail-num\">11 MB</span><span class=\"rail-lbl\">PTY Idle RSS</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">38 MB</span><span class=\"rail-lbl\">srxd Daemon</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">842 tok</span><span class=\"rail-lbl\">Base Prompt</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Audited Tools</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Runtime Crates</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">0 B</span><span class=\"rail-lbl\">JS / WASM</span></div>\
+</div></section>\n\
+<section id=\"live-playground\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} 10-SECOND SUPERPOWER DEMO</div><h2>Feel Sharbh Without Leaving the Page</h2><p class=\"muted\">Test fail-closed Cedar blocking, 6-stage token compression, and atomic <code>/undo</code> — zero JavaScript.</p></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\n\
 {}\n\
 </section>\n\
+<section class=\"stack-stage reveal-card\">\n\
+<div>\
+<div class=\"eyebrow\">SCROLL-DRIVEN 3D ARCHITECTURE</div>\
+<h2>Four Isolated Planes, One Daemon</h2>\
+<p class=\"lead\">As you scroll, Sharbh separates into its four sovereign containment layers — keeping untrusted tool execution isolated from your host credentials and workspace history.</p>\
+<div class=\"game-meta\"><span class=\"status-pill status-pill--accent\">Plane 4 · 6 Surfaces</span><span class=\"status-pill status-pill--info\">Plane 3 · Blind E2EE Relay</span><span class=\"status-pill status-pill--warn\">Plane 2 · srxd + CAS</span><span class=\"status-pill status-pill--ok\">Plane 1 · Tier 1–3 LSM</span></div>\
+</div>\
+<div class=\"stack-scene\"><div class=\"stack-iso\">\
+<div class=\"stack-layer stack-l1\"><span class=\"stack-tag\">PLANE 01 · SANDBOX</span><span class=\"stack-title\">MicroVM · OS LSM · CoW Worktree</span></div>\
+<div class=\"stack-layer stack-l2\"><span class=\"stack-tag\">PLANE 02 · KERNEL</span><span class=\"stack-title\">srxd · Cedar Gate · CAS /undo</span></div>\
+<div class=\"stack-layer stack-l3\"><span class=\"stack-tag\">PLANE 03 · TRANSPORT</span><span class=\"stack-title\">Typed IPC · srx-relay (E2EE)</span></div>\
+<div class=\"stack-layer stack-l4\"><span class=\"stack-tag\">PLANE 04 · SURFACES</span><span class=\"stack-title\">CLI · TUI · GUI · Web · Mobile · TV</span></div>\
+</div></div>\n\
+</section>\n\
 <section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} COMPLETE DOCUMENTATION</div><h2>Read Every Spec, ADR, and Role Track In-Site</h2></div><a class=\"btn\" href=\"{}\">Open Docs Hub {}</a></div>\n\
-<div class=\"grid grid-4\">\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--info\">{}</div><h3>Crate Specs ({})</h3><p class=\"muted\">Kernel, proto, PTY, sandbox, agent, and collab invariants.</p></div><span class=\"card-foot\">Browse Specs {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip\">{}</div><h3>ADRs ({})</h3><p class=\"muted\">Eight accepted pure-Rust architecture decisions.</p></div><span class=\"card-foot\">Browse ADRs {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--ok\">{}</div><h3>Features ({})</h3><p class=\"muted\">Editor, terminal, tokens, VCS, voice, and verification.</p></div><span class=\"card-foot\">Browse Features {}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--danger\">{}</div><h3>Research ({})</h3><p class=\"muted\">{} verified papers and domain briefs.</p></div><span class=\"card-foot\">Browse Briefs {}</span></a>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} LIVE IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\n\
+<div class=\"topo-wrap\">{}</div>\n\
+</section>\n\
+<section class=\"reveal-card\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">TRUE-SCALE TELEMETRY</div><h2>38× Memory Efficiency at Real Ratio</h2></div></div>\n\
+<div class=\"bento-12\">\
+<div class=\"card span-7\">\
+<div class=\"eyebrow\">TARGET IDLE MEMORY RATIO (TRUE SCALE)</div>\
+<div class=\"bar-list\">\
+<div class=\"bar-row\"><span>srx-pty (2.6%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--ok bar-w-3\"></div></div><span class=\"bar-num\">11 MB</span></div>\
+<div class=\"bar-row\"><span>srxd kernel (9.0%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--gold bar-w-9\"></div></div><span class=\"bar-num\">38 MB</span></div>\
+<div class=\"bar-row\"><span>Electron ADE (100%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--danger bar-w-100\"></div></div><span class=\"bar-num\">420+ MB</span></div>\
+</div></div>\
+<div class=\"card span-5\">\
+<div class=\"eyebrow\">CLEAN-ROOM AUDIT ({} TOOLS)</div>\
+{verdict_svg}\
+<div class=\"verdict-legend\">\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--sup\"></span><strong>{}</strong> Sup</a>\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--fnd\"></span><strong>{}</strong> Fnd</a>\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--int\"></span><strong>{}</strong> Int</a>\
+<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--dis\"></span><strong>{}</strong> Dis</a>\
+</div></div>\
 </div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SIX NATIVE SURFACES</div><h2>One Daemon, Every Screen</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\n\
-<div class=\"grid grid-3\">\n\
-<div class=\"card\"><div class=\"icon-chip\">{}</div><h3>CLI</h3><p>Headless automation, policy checks, and structured JSON output.</p></div>\n\
-<div class=\"card\"><div class=\"icon-chip\">{}</div><h3>TUI</h3><p>Persistent workspace sessions over SSH and local PTYs.</p></div>\n\
-<div class=\"card\"><div class=\"icon-chip icon-chip--info\">{}</div><h3>Desktop GUI</h3><p>Native GPU editor and terminal multiplexer.</p></div>\n\
-<div class=\"card\"><div class=\"icon-chip icon-chip--ok\">{}</div><h3>Web (v0.3.0)</h3><p>Origin-isolated browser workspace on <code>app.sharbh.dev</code>.</p></div>\n\
-<div class=\"card\"><div class=\"icon-chip\">{}</div><h3>Mobile and Tablet</h3><p>Diff review and approval handoff over single-use QR pairing.</p></div>\n\
-<div class=\"card\"><div class=\"icon-chip icon-chip--danger\">{}</div><h3>TV Kiosk</h3><p>Read-only ambient build and agent status wallboard.</p></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">MYTHOS &amp; BRAND ARTWORK</div><h2>Forged Obsidian, Burnished Gold &amp; Cold Verification</h2></div><a class=\"btn\" href=\"{}\">Brand Kit {}</a></div>\n\
+<div class=\"grid grid-2\">\
+<div class=\"media-frame\"><img src=\"{}\" alt=\"Sharbh flagship forged obsidian and burnished gold artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
+<div class=\"media-frame\"><img src=\"{}\" alt=\"Sharbh Trishula containment artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
 </div>\n\
+</section>\n\
+<section class=\"reveal-card\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} HANDS-ON SIMULATORS</div><h2>Interactive Games Arcade</h2></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\n\
+{}\n\
 </section>\n\
 <h2 id=\"key-terms\">Key Terms</h2>\n\
-<div class=\"grid grid-2 reveal-card\">\n\
-<div class=\"card\"><h3>ADE</h3><p>Agentic Development Environment combining editor, terminal, sandbox, and agent policy.</p></div>\n\
-<div class=\"card\"><h3>CAS and HolisticCheckpoint</h3><p>Content-Addressable Storage snapshots that revert files and agent state together via <code>/undo</code>.</p></div>\n\
-<div class=\"card\"><h3>Trishula Axes</h3><p>Independent Autonomy, Sandbox (Tier 1–3), and Egress (Airgap-Local, LAN/VPN-Mesh, Internet-Relay) controls.</p></div>\n\
-<div class=\"card\"><h3>srxd and srx-relay</h3><p><code>srxd</code> is the local workspace daemon. <code>srx-relay</code> splices opaque inner-E2EE ciphertext without reading payloads.</p></div>\n\
+<div class=\"grid grid-2 reveal-card\">\
+<div class=\"card\"><h3>ADE</h3><p>Agentic Development Environment combining editor, terminal, sandbox, and agent policy.</p></div>\
+<div class=\"card\"><h3>CAS and HolisticCheckpoint</h3><p>Content-Addressable Storage snapshots that revert files and agent state together via <code>/undo</code>.</p></div>\
+<div class=\"card\"><h3>Trishula Axes</h3><p>Independent Autonomy, Sandbox (Tier 1–3), and Egress (Airgap-Local, LAN/VPN-Mesh, Internet-Relay) controls.</p></div>\
+<div class=\"card\"><h3>srxd and srx-relay</h3><p><code>srxd</code> is the local workspace daemon. <code>srx-relay</code> splices opaque inner-E2EE ciphertext without reading payloads.</p></div>\
 </div>\n",
-        resolver.href("/games/"),
-        icon("gamepad-2"),
+        render_hero_crest_svg(),
+        icon("zap"),
         icon("arrow-right"),
         resolver.href("/docs/"),
         icon("book-open"),
-        resolver.href("/tools/"),
-        icon("search"),
-        data.facts.dossiers.total,
-        data.facts.dossiers.total,
-        data.facts.roadmap.total,
-        data.catalog.papers.len(),
-        resolver.asset("brand/hero.jpg"),
-        icon("terminal"),
-        icon("shield"),
-        icon("zap"),
-        icon("layers"),
-        themed_svg_pair(
-            resolver,
-            "terminal",
-            "Sharbh terminal workflow preview: srx doctor, srx-verify, srx-oracle, and /context",
-            880,
-            410
-        ),
-        resolver.asset("brand/containment.jpg"),
-        themed_svg_pair(
-            resolver,
-            "budgets",
-            "Sharbh target resource and prompt budget comparison chart",
-            880,
-            356
-        ),
+        resolver.href("/games/"),
+        icon("gamepad-2"),
+        render_living_terminal_cinema(),
         themed_svg_pair(
             resolver,
             "topology",
-            "Sharbh srxd kernel, six native surfaces, and three web origins",
+            "Sharbh srxd kernel and six native surfaces topology",
             880,
             410
         ),
+        themed_svg_pair(
+            resolver,
+            "budgets",
+            "Sharbh target resource and prompt budget chart",
+            880,
+            356
+        ),
+        data.facts.dossiers.total,
+        data.facts.roadmap.total,
+        icon("sparkles"),
+        resolver.href("/games/"),
+        icon("arrow-right"),
+        render_home_micro_playground(&|r| resolver.href(r)),
+        icon("cpu"),
+        resolver.href("/surfaces/"),
+        icon("arrow-right"),
+        render_ipc_topology_svg(),
+        data.facts.dossiers.total,
+        resolver.href("/tools/verdict/supersede/"),
+        data.facts.dossiers.supersede,
+        resolver.href("/tools/verdict/foundation/"),
+        data.facts.dossiers.foundation,
+        resolver.href("/tools/verdict/interop/"),
+        data.facts.dossiers.interop,
+        resolver.href("/tools/verdict/disqualified/"),
+        data.facts.dossiers.disqualified,
+        resolver.href("/brand/"),
+        icon("arrow-right"),
+        resolver.asset("brand/hero.jpg"),
+        resolver.asset("brand/containment.jpg"),
         icon("gamepad-2"),
         resolver.href("/games/"),
         icon("arrow-right"),
         render_game_cards(&data.scenarios, &|r| resolver.href(r), "/games"),
-        icon("book-open"),
-        resolver.href("/docs/"),
-        icon("arrow-right"),
-        resolver.href(&format!("{}/", p.specs)),
-        icon("cpu"),
-        data.specs_docs.len(),
-        icon("arrow-right"),
-        resolver.href(&format!("{}/", p.adr)),
-        icon("file-text"),
-        data.adr_docs.len(),
-        icon("arrow-right"),
-        resolver.href(&format!("{}/", p.features)),
-        icon("layers"),
-        data.feature_docs.len(),
-        icon("arrow-right"),
-        resolver.href(&format!("{}/", p.research)),
-        icon("sparkles"),
-        data.research_briefs.len(),
-        data.catalog.papers.len(),
-        icon("arrow-right"),
-        resolver.href("/surfaces/"),
-        icon("arrow-right"),
-        icon("terminal"),
-        icon("layers"),
-        icon("cpu"),
-        icon("lock"),
-        icon("shield"),
-        icon("sparkles"),
     );
     insert(
         "/",
@@ -1267,7 +1354,6 @@ fn build_website(
         &home,
     );
 
-    // /docs/ hub + section indexes + full rendered pages
     insert(
         "/docs/",
         "Documentation Hub",
@@ -1277,10 +1363,10 @@ fn build_website(
     insert(
         &format!("{}/", p.guides),
         "Core Guides",
-        "Core Sharbh guides and design system documentation.",
+        "Core Sharbh guides.",
         &render_doc_index_table(
             "Core Architecture Guides",
-            "Essential overview, architecture, renderer, roadmap, brand system, and workspace rules.",
+            "Essential overview, architecture, renderer, roadmap, brand system, and rules.",
             &data.guide_docs,
             p.guides,
             resolver,
@@ -1289,10 +1375,10 @@ fn build_website(
     insert(
         &format!("{}/", p.specs),
         "Crate Specs",
-        "Normative Rust crate specifications.",
+        "Normative Rust crate specs.",
         &render_doc_index_table(
             "Normative Crate Specifications",
-            "Security invariants, kernel design, protocol contracts, and surface specifications.",
+            "Security invariants, kernel design, protocol contracts, and surfaces.",
             &data.specs_docs,
             p.specs,
             resolver,
@@ -1301,7 +1387,7 @@ fn build_website(
     insert(
         &format!("{}/", p.adr),
         "ADRs",
-        "Accepted Sharbh Architecture Decision Records.",
+        "Accepted Sharbh ADRs.",
         &render_doc_index_table(
             "Architecture Decision Records",
             "All accepted architectural decisions with rationale and trade-offs.",
@@ -1313,10 +1399,10 @@ fn build_website(
     insert(
         &format!("{}/", p.features),
         "Feature Specs",
-        "Sharbh feature and subsystem specifications.",
+        "Sharbh feature specs.",
         &render_doc_index_table(
             "Feature Specifications",
-            "Subsystem specs across terminal, editor, tokens, VCS, voice, and collaboration.",
+            "Subsystem specs across terminal, editor, tokens, VCS, voice, and collab.",
             &data.feature_docs,
             p.features,
             resolver,
@@ -1325,7 +1411,7 @@ fn build_website(
     insert(
         &format!("{}/", p.research),
         "Research Briefs",
-        "Verified academic domain briefs.",
+        "Verified domain briefs.",
         &render_doc_index_table(
             "Research Domain Briefs",
             "Twelve verified domain briefs backing Sharbh design decisions.",
@@ -1335,13 +1421,12 @@ fn build_website(
         ),
     );
 
-    // /games/ arcade + 4 games
     let href_fn = |r: &str| resolver.href(r);
     let games_bc = format!("<a href=\"{}\">Home</a> / ", resolver.href("/"));
     insert(
         "/games/",
         "Interactive Games",
-        "Pure-HTML/CSS interactive Sharbh learning games.",
+        "Pure-HTML/CSS interactive Sharbh simulators.",
         &render_games_arcade(&data.scenarios, &href_fn, "/games", &games_bc),
     );
     for sc in &data.scenarios {
@@ -1354,10 +1439,10 @@ fn build_website(
         );
     }
 
-    // /surfaces/
     let surfaces_body = format!(
         "<h1>Six Native Surfaces and Security Boundary</h1>\n\
 <p class=\"lead\">Every surface speaks to user-owned <code>srxd</code> over typed IPC. Unauthenticated static websites never connect to <code>srxd</code> or mount <code>/r/</code>.</p>\n\
+<div class=\"topo-wrap\">{}</div>\n\
 <div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Surface</th><th>Transport</th><th>Isolation</th></tr></thead><tbody>\n\
 <tr><td>CLI and TUI</td><td>Local UDS / Named Pipe</td><td>OS user boundary</td></tr>\n\
@@ -1366,6 +1451,7 @@ fn build_website(
 <tr><td>Mobile and Tablet</td><td>iroh QUIC / blind relay</td><td>Single-use QR pairing</td></tr>\n\
 <tr><td>TV Kiosk</td><td>Read-only LAN stream</td><td>Zero write authority</td></tr>\n\
 </tbody></table></div>\n",
+        render_ipc_topology_svg(),
         resolver.href(&format!("{}/surfaces/", p.specs)),
         icon("arrow-right")
     );
@@ -1376,13 +1462,12 @@ fn build_website(
         &surfaces_body,
     );
 
-    // /tools/ + 24 static facets
     let tools_body = render_tool_explorer(
         data,
         resolver,
         "/tools",
         "Tool Verdict Explorer",
-        "Filter analyzed tools by verdict tier or sub-track with pure CSS. Use browser Cmd+F to search visible rows.",
+        "Filter analyzed tools by verdict tier or sub-track with pure CSS.",
     );
     insert(
         "/tools/",
@@ -1391,7 +1476,6 @@ fn build_website(
         &tools_body,
     );
 
-    // /matrix/
     let matrix_doc = render_markdown_doc(
         &data.matrix_md,
         &resolver.base_path,
@@ -1407,8 +1491,6 @@ fn build_website(
             matrix_doc.html
         ),
     );
-
-    // /roadmap/
     let roadmap_doc = render_markdown_doc(
         &data.roadmap_md,
         &resolver.base_path,
@@ -1425,10 +1507,9 @@ fn build_website(
         ),
     );
 
-    // /downloads/
     let downloads_body = match &data.release_manifest {
         None => format!(
-            "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>Pre-GA Status:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate here automatically when a signed release manifest publishes to GitHub Releases.</div>\n<p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
+            "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>Pre-GA Status:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n<p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
             html_escape(&data.facts.version),
             resolver.href("/roadmap/"),
             icon("arrow-right")
@@ -1464,22 +1545,19 @@ fn build_website(
         &downloads_body,
     );
 
-    // /brand/
     let brand_body = render_brand_page(resolver, &p);
     insert(
         "/brand/",
         "Brand Kit",
-        "Sharbh Forged Obsidian & Burnished Gold tokens, iconography, and visual asset gallery.",
+        "Sharbh Forged Obsidian & Burnished Gold tokens and visual asset gallery.",
         &brand_body,
     );
 
-    // /learn/ + persona tracks + /learn/play/ compatibility aliases
-    let learn_hub = render_learn_hub(&data.scenarios, &href_fn, "/games");
     insert(
         "/learn/",
         "Learn Sharbh",
         "Role-based onboarding tracks and interactive pure-HTML/CSS games.",
-        &learn_hub,
+        &render_learn_hub(&data.scenarios, &href_fn, "/games"),
     );
     for track in PERSONA_TRACKS {
         let html = render_persona_track(track, &data.scenarios, &route_map, &href_fn, "/games");
@@ -1490,12 +1568,11 @@ fn build_website(
             &html,
         );
     }
-    let play_hub = render_play_hub(&data.scenarios, &href_fn, "/learn/play");
     insert(
         "/learn/play/",
         "Interactive Drills",
         "Pure-HTML/CSS Sharbh learning drills.",
-        &play_hub,
+        &render_play_hub(&data.scenarios, &href_fn, "/learn/play"),
     );
     for sc in &data.scenarios {
         let html = render_drill(sc, &data.scenarios, &route_map, &href_fn, "/learn/play");
@@ -1566,7 +1643,6 @@ fn build_website(
         &data.research_briefs,
         pages,
     );
-
     insert_facet_pages(
         data,
         SiteTarget::Website,
@@ -1575,7 +1651,6 @@ fn build_website(
         "/tools",
         pages,
     );
-
     Ok(())
 }
 
@@ -1598,7 +1673,6 @@ fn render_tool_explorer(
 <div class=\"card\"><span class=\"status-pill status-pill--warn\">Interop</span><p class=\"muted\">Optional external target only.</p></div>\n\
 <div class=\"card\"><span class=\"status-pill status-pill--danger\">Disqualified</span><p class=\"muted\">Excluded from code/runtime linkage.</p></div>\n\
 </div>\n");
-
     s.push_str("<input class=\"filter-input\" type=\"radio\" name=\"v\" id=\"v-all\" checked>");
     for id in ["sup", "fnd", "int", "dis"] {
         s.push_str(&format!(
@@ -1606,14 +1680,13 @@ fn render_tool_explorer(
         ));
     }
     s.push_str(
-        "<div class=\"filter-bar\">\n\
-<label class=\"filter-pill\" for=\"v-all\">All</label>\n\
-<label class=\"filter-pill\" for=\"v-sup\">Supersede</label>\n\
-<label class=\"filter-pill\" for=\"v-fnd\">Foundation</label>\n\
-<label class=\"filter-pill\" for=\"v-int\">Interop</label>\n\
-<label class=\"filter-pill\" for=\"v-dis\">Disqualified</label>\n</div>\n",
+        "<div class=\"filter-bar\">\
+<label class=\"filter-pill\" for=\"v-all\">All</label>\
+<label class=\"filter-pill\" for=\"v-sup\">Supersede</label>\
+<label class=\"filter-pill\" for=\"v-fnd\">Foundation</label>\
+<label class=\"filter-pill\" for=\"v-int\">Interop</label>\
+<label class=\"filter-pill\" for=\"v-dis\">Disqualified</label></div>\n",
     );
-
     s.push_str("<input class=\"filter-input\" type=\"radio\" name=\"t\" id=\"t-all\" checked>");
     for (id, _) in SUBTRACK_DEFS {
         s.push_str(&format!(
@@ -1629,7 +1702,6 @@ fn render_tool_explorer(
     }
     s.push_str("</div>\n");
     s.push_str(&render_tools_table(&data.tools));
-
     s.push_str("<h2>Static Facet Permalinks</h2>\n<div class=\"filter-bar\">");
     for tier in ["supersede", "foundation", "interop", "disqualified"] {
         s.push_str(&format!(
@@ -1821,18 +1893,14 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
             "Secondary captions",
         ),
     ];
-
     let mut s = format!(
         "<div class=\"eyebrow\">{} DESIGN SYSTEM &amp; VISUAL GALLERY</div>\n\
-<h1>Brand Kit &amp; 7-Theme Tokens</h1>\n\
-<p class=\"lead\">Forged Obsidian &amp; Burnished Gold paired with all seven polarity themes from <code>brand/tokens.toml</code>. Use the <strong>Theme</strong> switcher in the header to test every theme live with zero JavaScript.</p>\n\
-<div class=\"btn-row\">\
-<a class=\"btn btn-primary\" href=\"{}\">Read Design System Spec {}</a>\
-<a class=\"btn\" href=\"{}\">Read Iconography Spec {}</a>\
-</div>\n\
-<input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\n\
-<label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\n\
-<div class=\"brand-preview-box\"><strong>Sharbh Preview Card</strong><p>Primary CTA contrast passes WCAG AA/AAA in both dark and light modes.</p><span class=\"preview-cta\">Explore Tools</span></div>\n\
+<h1>Brand Kit &amp; 7-Theme Studio</h1>\n\
+<p class=\"lead\">Open the <strong>Theme</strong> drawer in the header to test all seven polarity themes plus the live CVD-Safe overlay from <code>brand/tokens.toml</code>.</p>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a></div>\n\
+<input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\
+<label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\
+<div class=\"brand-preview-box\"><strong>Sharbh Preview Card</strong><p>Primary CTA contrast passes WCAG AA/AAA in both modes.</p><span class=\"preview-cta\">Explore Tools</span></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Token</th><th>CSS Variable</th><th>Dark</th><th>Light</th><th>Role</th></tr></thead><tbody>\n",
         icon("palette"),
         resolver.href(&format!("{}/design-system/", p.guides)),

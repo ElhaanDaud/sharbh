@@ -1,5 +1,8 @@
+use crate::diagrams::render_mermaid_flowchart_svg;
+use crate::highlight::{highlight_code, parse_info_string};
 use crate::ingest::strip_front_matter;
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use crate::theme::icon;
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use srx_docgen::check::slugify;
 use std::collections::{BTreeMap, HashMap};
 
@@ -68,6 +71,10 @@ pub fn render_markdown_doc(
     let mut img_alt = String::new();
     let mut pending_blockquote = false;
     let mut blockquote_open = false;
+    let mut in_link = false;
+    let mut in_code_block = false;
+    let mut code_info = String::new();
+    let mut code_buf = String::new();
 
     for event in parser {
         match event {
@@ -94,8 +101,19 @@ pub fn render_markdown_doc(
                         text: heading_text.trim().to_owned(),
                     });
                 }
+                let anchor_link = if matches!(
+                    level,
+                    HeadingLevel::H2 | HeadingLevel::H3 | HeadingLevel::H4
+                ) {
+                    format!(
+                        " <a class=\"h-anchor\" href=\"#{}\" aria-label=\"Permalink\">#</a>",
+                        html_escape(&final_slug)
+                    )
+                } else {
+                    String::new()
+                };
                 out.push_str(&format!(
-                    "<{tag} id=\"{}\">{}</{tag}>\n",
+                    "<{tag} id=\"{}\">{}{anchor_link}</{tag}>\n",
                     html_escape(&final_slug),
                     heading_html
                 ));
@@ -187,14 +205,43 @@ pub fn render_markdown_doc(
             Event::End(TagEnd::Strikethrough) => {
                 push_target(&mut out, &mut heading_html, in_heading, "</del>")
             }
-            Event::Start(Tag::CodeBlock(_)) => out.push_str("<pre><code>"),
-            Event::End(TagEnd::CodeBlock) => out.push_str("</code></pre>\n"),
+            Event::Start(Tag::CodeBlock(kind)) => {
+                in_code_block = true;
+                code_buf.clear();
+                code_info = match kind {
+                    CodeBlockKind::Fenced(info) => info.to_string(),
+                    CodeBlockKind::Indented => String::new(),
+                };
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                in_code_block = false;
+                let (lang, _) = parse_info_string(&code_info);
+                if lang.eq_ignore_ascii_case("mermaid") {
+                    if let Some(svg) = render_mermaid_flowchart_svg(&code_buf) {
+                        out.push_str(&format!(
+                            "<div class=\"diagram-wrap mermaid-svg\">{svg}</div>\n"
+                        ));
+                    } else {
+                        out.push_str(&format!(
+                            "<details class=\"mermaid-block\"><summary>{} Mermaid Diagram Source</summary><pre><code>{}</code></pre></details>\n",
+                            icon("layers"),
+                            html_escape(&code_buf)
+                        ));
+                    }
+                } else {
+                    out.push_str(&highlight_code(&code_info, &code_buf));
+                }
+                code_info.clear();
+                code_buf.clear();
+            }
             Event::Start(Tag::Link { dest_url, .. }) => {
+                in_link = true;
                 let safe = sanitize_href(&dest_url, source_dir, base_path, route_map);
                 let chunk = format!("<a href=\"{}\">", html_escape(&safe));
                 push_target(&mut out, &mut heading_html, in_heading, &chunk);
             }
             Event::End(TagEnd::Link) => {
+                in_link = false;
                 push_target(&mut out, &mut heading_html, in_heading, "</a>")
             }
             Event::Start(Tag::Image { dest_url, .. }) => {
@@ -214,21 +261,30 @@ pub fn render_markdown_doc(
                     if in_heading.is_some() {
                         heading_text.push_str(&code);
                     }
-                    let chunk = format!("<code>{}</code>", html_escape(&code));
+                    let chunk = if in_heading.is_none() && !in_link {
+                        render_inline_code_or_chip(&code, base_path, route_map)
+                    } else {
+                        format!("<code>{}</code>", html_escape(&code))
+                    };
                     push_target(&mut out, &mut heading_html, in_heading, &chunk);
                 }
             }
             Event::Text(text) => {
+                if in_code_block {
+                    code_buf.push_str(&text);
+                    continue;
+                }
                 if in_image {
                     img_alt.push_str(&text);
                     continue;
                 }
                 if pending_blockquote {
                     pending_blockquote = false;
-                    if let Some((cls, label, rest)) = parse_gfm_alert(&text) {
+                    if let Some((cls, label, ic_name, rest)) = parse_gfm_alert(&text) {
                         blockquote_open = true;
                         out.push_str(&format!(
-                            "<div class=\"alert alert-{cls}\"><strong>{label}:</strong> {}",
+                            "<div class=\"alert alert-{cls}\"><span class=\"alert-head\">{} <strong>{label}:</strong></span> {}",
+                            icon(ic_name),
                             html_escape(rest)
                         ));
                         continue;
@@ -292,17 +348,91 @@ fn heading_tag(level: HeadingLevel) -> &'static str {
     }
 }
 
-fn parse_gfm_alert(text: &str) -> Option<(&'static str, &'static str, &str)> {
+fn render_inline_code_or_chip(
+    code: &str,
+    base_path: &str,
+    route_map: &BTreeMap<String, String>,
+) -> String {
+    let trimmed = code.trim();
+    let bp = base_path.trim_end_matches('/');
+    let join_local = |route: &str| {
+        if bp.is_empty() {
+            route.to_owned()
+        } else {
+            format!("{bp}{route}")
+        }
+    };
+    if let Some(rest) = trimmed.strip_prefix("ADR-")
+        && rest.len() == 4
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        let needle = format!("adr/{rest}-");
+        if let Some((_, local_route)) = route_map.iter().find(|(k, _)| k.starts_with(&needle)) {
+            return format!(
+                "<a class=\"sem-chip chip--adr\" href=\"{}\">{}</a>",
+                html_escape(&join_local(local_route)),
+                html_escape(trimmed)
+            );
+        }
+        return format!(
+            "<span class=\"sem-chip chip--adr\">{}</span>",
+            html_escape(trimmed)
+        );
+    }
+    if trimmed.starts_with("INV-")
+        && trimmed.len() >= 8
+        && trimmed.len() <= 20
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+    {
+        return format!(
+            "<span class=\"sem-chip chip--inv\">{}</span>",
+            html_escape(trimmed)
+        );
+    }
+    if trimmed.starts_with("VER-")
+        && trimmed.len() >= 8
+        && trimmed.len() <= 20
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+    {
+        return format!(
+            "<span class=\"sem-chip chip--ver\">{}</span>",
+            html_escape(trimmed)
+        );
+    }
+    if let Some(num) = trimmed.strip_prefix("FF-")
+        && num.len() == 3
+        && num.chars().all(|c| c.is_ascii_digit())
+    {
+        if let Some(local_route) = route_map.get("features/matrix.md") {
+            return format!(
+                "<a class=\"sem-chip chip--ff\" href=\"{}\">{}</a>",
+                html_escape(&join_local(local_route)),
+                html_escape(trimmed)
+            );
+        }
+        return format!(
+            "<span class=\"sem-chip chip--ff\">{}</span>",
+            html_escape(trimmed)
+        );
+    }
+    format!("<code>{}</code>", html_escape(code))
+}
+
+fn parse_gfm_alert(text: &str) -> Option<(&'static str, &'static str, &'static str, &str)> {
     let trimmed = text.trim_start();
-    for (marker, cls, label) in [
-        ("[!NOTE]", "note", "Note"),
-        ("[!TIP]", "tip", "Tip"),
-        ("[!IMPORTANT]", "important", "Important"),
-        ("[!WARNING]", "warning", "Warning"),
-        ("[!CAUTION]", "caution", "Caution"),
+    for (marker, cls, label, ic) in [
+        ("[!NOTE]", "note", "Note", "sparkles"),
+        ("[!TIP]", "tip", "Tip", "check"),
+        ("[!IMPORTANT]", "important", "Important", "zap"),
+        ("[!WARNING]", "warning", "Warning", "shield-alert"),
+        ("[!CAUTION]", "caution", "Caution", "shield-alert"),
     ] {
         if let Some(rest) = trimmed.strip_prefix(marker) {
-            return Some((cls, label, rest.trim_start()));
+            return Some((cls, label, ic, rest.trim_start()));
         }
     }
     None

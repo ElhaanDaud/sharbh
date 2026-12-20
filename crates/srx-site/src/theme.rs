@@ -1,13 +1,23 @@
 use crate::error::SiteError;
+use srx_docgen::tokens::{BrandTokens, ThemeResolved};
 use std::fs;
 use std::path::Path;
 
 pub const SITE_CSS: &str = include_str!("../assets/tokens.css");
 
-pub fn write_theme_and_assets(repo_root: &Path, out_dir: &Path) -> Result<(), SiteError> {
+pub fn write_theme_and_assets(
+    repo_root: &Path,
+    out_dir: &Path,
+    tokens: Option<&BrandTokens>,
+) -> Result<(), SiteError> {
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
-    fs::write(assets_dir.join("site.css"), SITE_CSS)?;
+    let mut css = String::from(SITE_CSS);
+    if let Some(bt) = tokens {
+        css.push('\n');
+        css.push_str(&emit_dynamic_token_css(bt));
+    }
+    fs::write(assets_dir.join("site.css"), css)?;
 
     let brand_src = repo_root.join("brand/assets");
     let brand_dst = assets_dir.join("brand");
@@ -24,6 +34,83 @@ pub fn write_theme_and_assets(repo_root: &Path, out_dir: &Path) -> Result<(), Si
         }
     }
     Ok(())
+}
+
+fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
+    let mut out =
+        String::from("/* --- Dynamic syntax & CVD tokens from brand/tokens.toml --- */\n");
+    let theme_map: &[(&str, &str)] = &[
+        ("dark", ":root"),
+        ("light", ":root:has(#theme-light:checked)"),
+        ("parchment", ":root:has(#theme-parchment:checked)"),
+        ("twilight", ":root:has(#theme-twilight:checked)"),
+        ("oled", ":root:has(#theme-oled:checked)"),
+        ("hc-dark", ":root:has(#theme-hc-dark:checked)"),
+        ("hc-light", ":root:has(#theme-hc-light:checked)"),
+    ];
+    for (slug, selector) in theme_map {
+        if let Some(theme) = bt.themes.get(*slug) {
+            emit_syntax_block(&mut out, selector, theme);
+        }
+    }
+    for (slug, _) in theme_map {
+        let cvd_sel = if *slug == "dark" {
+            ":root:has(#cvd-safe:checked)".to_owned()
+        } else {
+            format!(":root:has(#theme-{slug}:checked):has(#cvd-safe:checked)")
+        };
+        if let Some(theme) = bt.themes.get(*slug) {
+            emit_cvd_block(&mut out, &cvd_sel, theme);
+        }
+    }
+    out
+}
+
+fn emit_syntax_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
+    let pairs: &[(&str, &str)] = &[
+        ("keyword", "--srx-syn-kw"),
+        ("type", "--srx-syn-ty"),
+        ("function", "--srx-syn-fn"),
+        ("string", "--srx-syn-str"),
+        ("number", "--srx-syn-num"),
+        ("comment", "--srx-syn-cmt"),
+        ("macro", "--srx-syn-mac"),
+        ("property", "--srx-syn-prop"),
+        ("operator", "--srx-syn-op"),
+    ];
+    let mut body = String::new();
+    for (key, var) in pairs {
+        if let Some(c) = theme.syntax.get(*key) {
+            body.push_str(&format!("  {var}: {};\n", c.rgb.to_hex()));
+        }
+    }
+    if let Some(c) = theme.diff.get("add_fg") {
+        body.push_str(&format!("  --srx-diff-add: {};\n", c.rgb.to_hex()));
+    }
+    if let Some(c) = theme.diff.get("del_fg") {
+        body.push_str(&format!("  --srx-diff-del: {};\n", c.rgb.to_hex()));
+    }
+    if !body.is_empty() {
+        out.push_str(&format!("{selector} {{\n{body}}}\n"));
+    }
+}
+
+fn emit_cvd_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
+    let pairs: &[(&str, &str)] = &[
+        ("status_pass", "--srx-ok"),
+        ("status_warn", "--srx-warn"),
+        ("status_fail", "--srx-danger"),
+        ("status_info", "--srx-info"),
+    ];
+    let mut body = String::new();
+    for (key, var) in pairs {
+        if let Some(c) = theme.cvd_overrides.get(*key) {
+            body.push_str(&format!("  {var}: {};\n", c.rgb.to_hex()));
+        }
+    }
+    if !body.is_empty() {
+        out.push_str(&format!("{selector} {{\n{body}}}\n"));
+    }
 }
 
 /// Vendored Lucide v0.511.0 (ISC) minimal inline SVG icons.

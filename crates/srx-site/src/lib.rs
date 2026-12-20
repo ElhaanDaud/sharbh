@@ -1,5 +1,7 @@
 pub mod cli;
+pub mod diagrams;
 pub mod error;
+pub mod highlight;
 pub mod ingest;
 pub mod learn;
 pub mod manifest;
@@ -33,7 +35,8 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     }
     fs::create_dir_all(&opts.out)?;
 
-    write_theme_and_assets(&opts.repo, &opts.out)?;
+    let tokens_ref = data.facts.tokens.as_ref().and_then(|r| r.as_ref().ok());
+    write_theme_and_assets(&opts.repo, &opts.out, tokens_ref)?;
     let resolver = UrlResolver::new(&opts.origin, &opts.base_path);
     let git_sha = resolve_git_sha(&opts.repo);
     let route_count = emit_site(
