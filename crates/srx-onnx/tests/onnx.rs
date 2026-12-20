@@ -83,3 +83,70 @@ fn offline_embedder_unavailable_and_hash384_unit_norm() {
     let norm_sq: f32 = vec.iter().map(|v| v * v).sum();
     assert!((norm_sq - 1.0).abs() < 1e-5);
 }
+
+#[test]
+fn special_bits_cache_dir_options_and_rel_path_hardening() {
+    let guard = OnnxRuntimeGuard::new();
+    for bad_mode in [0o4700, 0o2700, 0o1700] {
+        assert_eq!(
+            guard.validate_cache_dir_mode(bad_mode),
+            Err(OnnxError::InsecureCacheDir(bad_mode))
+        );
+    }
+
+    assert!(OnnxSessionOptions::default().validate().is_ok());
+    assert!(matches!(
+        OnnxSessionOptions {
+            enable_cpu_mem_arena: true,
+            intra_op_threads: 2,
+        }
+        .validate(),
+        Err(OnnxError::InvalidSessionOptions(_))
+    ));
+    assert!(matches!(
+        OnnxSessionOptions {
+            enable_cpu_mem_arena: false,
+            intra_op_threads: 0,
+        }
+        .validate(),
+        Err(OnnxError::InvalidSessionOptions(_))
+    ));
+
+    let dir = temp_dir("cache-dir");
+    let digest = [0u8; 32];
+    assert!(matches!(
+        guard.verify_artifact_sha256(&dir, "", &digest),
+        Err(OnnxError::ConfinedIo(_))
+    ));
+    assert!(matches!(
+        guard.verify_artifact_sha256(&dir, "bad\nmodel.onnx", &digest),
+        Err(OnnxError::ConfinedIo(_))
+    ));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod 755: {e}"));
+        assert!(matches!(
+            guard.verify_cache_dir(&dir),
+            Err(OnnxError::InsecureCacheDir(0o755))
+        ));
+
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+            .unwrap_or_else(|e| panic!("chmod 700: {e}"));
+        assert!(guard.verify_cache_dir(&dir).is_ok());
+
+        let link = temp_dir("cache-link-parent").join("link");
+        std::os::unix::fs::symlink(&dir, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(matches!(
+            guard.verify_cache_dir(&link),
+            Err(OnnxError::ConfinedIo(_))
+        ));
+        if let Some(parent) = link.parent() {
+            let _ = fs::remove_dir_all(parent);
+        }
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

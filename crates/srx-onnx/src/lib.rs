@@ -71,6 +71,23 @@ pub struct OnnxSessionOptions {
     pub intra_op_threads: u16,
 }
 
+impl OnnxSessionOptions {
+    /// Validates safe ONNX session options enforcing disabled CPU memory arena and >= 1 thread.
+    pub fn validate(&self) -> Result<(), OnnxError> {
+        if self.enable_cpu_mem_arena {
+            return Err(OnnxError::InvalidSessionOptions(
+                "enable_cpu_mem_arena must be false".to_owned(),
+            ));
+        }
+        if self.intra_op_threads == 0 {
+            return Err(OnnxError::InvalidSessionOptions(
+                "intra_op_threads must be at least 1".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl Default for OnnxSessionOptions {
     fn default() -> Self {
         Self {
@@ -93,6 +110,8 @@ pub enum OnnxError {
     WeightsMissing { model_id: &'static str },
     #[error("confined model IO failed: {0}")]
     ConfinedIo(String),
+    #[error("invalid ONNX session options: {0}")]
+    InvalidSessionOptions(String),
 }
 
 /// Enforces `ORT_DYLIB_PATH` rejection, `0o700` cache dirs, and `O_NOFOLLOW` SHA-256 verification.
@@ -113,11 +132,28 @@ impl OnnxRuntimeGuard {
         Ok(())
     }
 
-    /// Verifies that a Unix model cache directory uses strict `0o700` permissions.
+    /// Verifies that a Unix model cache directory uses strict `0o700` permissions (no special bits).
     pub fn validate_cache_dir_mode(&self, mode: u32) -> Result<(), OnnxError> {
-        let perms = mode & 0o777;
+        let perms = mode & 0o7777;
         if perms != REQUIRED_MODEL_DIR_MODE {
             return Err(OnnxError::InsecureCacheDir(perms));
+        }
+        Ok(())
+    }
+
+    /// Verifies that `cache_root` is a real directory (not a symlink) with strict `0o700` mode on Unix.
+    pub fn verify_cache_dir(&self, cache_root: &Path) -> Result<(), OnnxError> {
+        let meta = std::fs::symlink_metadata(cache_root)
+            .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(OnnxError::ConfinedIo(
+                "cache root must be a non-symlink directory".to_owned(),
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            self.validate_cache_dir_mode(meta.permissions().mode())?;
         }
         Ok(())
     }
@@ -129,6 +165,11 @@ impl OnnxRuntimeGuard {
         rel_path: &str,
         expected_sha256: &[u8; 32],
     ) -> Result<[u8; 32], OnnxError> {
+        if rel_path.trim().is_empty() || rel_path.chars().any(char::is_control) {
+            return Err(OnnxError::ConfinedIo(
+                "rel_path must be non-empty and free of control characters".to_owned(),
+            ));
+        }
         let root =
             ConfinedDir::open(cache_root).map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
         let fs = NativeFs;
@@ -136,7 +177,11 @@ impl OnnxRuntimeGuard {
             .read_capped_under(&root, rel_path, MAX_ONNX_ARTIFACT_BYTES)
             .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
         let actual = compute_sha256(&bytes);
-        if &actual != expected_sha256 {
+        let diff = actual
+            .iter()
+            .zip(expected_sha256.iter())
+            .fold(0u8, |acc, (&a, &b)| acc | (a ^ b));
+        if diff != 0 {
             return Err(OnnxError::DigestMismatch {
                 rel_path: rel_path.to_owned(),
             });
@@ -236,11 +281,11 @@ fn hash_embed_384(text: &str) -> Vec<f32> {
         vec[0] = 1.0_f32;
         return vec;
     }
-    let norm_sq: f32 = vec.iter().map(|v| v * v).sum();
-    if norm_sq > f32::EPSILON {
-        let inv = 1.0_f32 / norm_sq.sqrt();
+    let norm_sq: f64 = vec.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    let norm = norm_sq.sqrt();
+    if norm.is_finite() && norm > f64::from(f32::MIN_POSITIVE) {
         for v in &mut vec {
-            *v *= inv;
+            *v = (f64::from(*v) / norm) as f32;
         }
     } else {
         vec[0] = 1.0_f32;
