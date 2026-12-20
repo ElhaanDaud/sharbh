@@ -1,0 +1,151 @@
+use srx_xtask::{dispatch, hook, package, validate};
+use std::env;
+use std::process::ExitCode;
+
+fn print_usage() {
+    println!("Usage: cargo xtask <command> [args...]");
+    println!("Commands:");
+    println!("  docs <sync|check|stats|deferred-check|install-hooks> [args...]");
+    println!("  track <args...>        Delegate to srx-track");
+    println!("  flow <args...>         Delegate to srx-flow");
+    println!("  research <args...>     Delegate to srx-research");
+    println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
+    println!("  package [flags...]     Package targets in pure Rust");
+    println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
+    println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
+    println!("  install-hooks          Set core.hooksPath=.githooks");
+    println!("  install-tools          Build and install srx tool binaries into ~/.local/bin");
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some(cmd) = args.first().map(String::as_str) else {
+        print_usage();
+        return Err("Missing command.".to_owned());
+    };
+    if matches!(cmd, "help" | "-h" | "--help") {
+        print_usage();
+        return Ok(());
+    }
+
+    let repo_root = dispatch::find_repo_root()?;
+    let rest = &args[1..];
+    match cmd {
+        "docs" => {
+            if rest.first().map(String::as_str) == Some("install-hooks") {
+                hook::install_hooks(&repo_root)
+            } else {
+                dispatch::run_tool(&repo_root, "srx-docgen", "crates/srx-docgen", rest)
+            }
+        }
+        "track" => dispatch::run_tool(&repo_root, "srx-track", "crates/srx-track", rest),
+        "flow" => dispatch::run_tool(&repo_root, "srx-flow", "crates/srx-flow", rest),
+        "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
+        "design" => run_design(&repo_root, rest),
+        "package" => package::run(&repo_root, rest),
+        "hook" => hook::run(&repo_root, rest),
+        "validate" => validate::run(&repo_root),
+        "install-hooks" => hook::install_hooks(&repo_root),
+        "install-tools" => dispatch::install_tools(&repo_root),
+        other => {
+            print_usage();
+            Err(format!("Unknown command '{other}'."))
+        }
+    }
+}
+
+fn run_design(repo_root: &std::path::Path, args: &[String]) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("audit");
+    let tail = if args.is_empty() { &[] } else { &args[1..] };
+    match cmd {
+        "sync" => {
+            let mut refresh_args = vec!["refresh".to_owned(), "--write".to_owned()];
+            refresh_args.extend(tail.iter().cloned());
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &refresh_args,
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-docgen",
+                "crates/srx-docgen",
+                &["sync".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["scan".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["render".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-docgen",
+                "crates/srx-docgen",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["check".to_owned()],
+            )?;
+            println!("---");
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["audit".to_owned()],
+            )?;
+            println!("--- Top 10 queued dossiers ---");
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["queue".to_owned(), "--limit".to_owned(), "10".to_owned()],
+            )
+        }
+        "audit" | "queue" | "refresh" | "discover" | "scaffold" | "check" => {
+            let mut pass = vec![cmd.to_owned()];
+            pass.extend(tail.iter().cloned());
+            dispatch::run_tool(repo_root, "srx-dossier", "crates/srx-dossier", &pass)
+        }
+        "-h" | "--help" | "help" => {
+            println!(
+                "Usage: cargo xtask design [sync|audit|queue|refresh|discover|scaffold|check] [options]"
+            );
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["--help".to_owned()],
+            )
+        }
+        other => Err(format!(
+            "Unknown design subcommand '{other}'. Use sync|audit|queue|refresh|discover|scaffold|check."
+        )),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("ERROR: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}

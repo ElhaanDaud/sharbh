@@ -1,0 +1,19 @@
+[package]
+name = "srx-xtask"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+repository = "https://github.com/sarvex/sharbh"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Zero-dependency pure-Rust automation, hook, validation, and packaging runner for Sharbh."
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

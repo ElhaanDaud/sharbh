@@ -1,0 +1,267 @@
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::SystemTime;
+
+pub const TOOL_CRATES: &[(&str, &str)] = &[
+    ("srx-xtask", "crates/srx-xtask"),
+    ("srx-docgen", "crates/srx-docgen"),
+    ("srx-track", "crates/srx-track"),
+    ("srx-flow", "crates/srx-flow"),
+    ("srx-research", "crates/srx-research"),
+    ("srx-dossier", "crates/srx-dossier"),
+];
+
+pub fn find_repo_root() -> Result<PathBuf, String> {
+    if let Ok(cwd) = env::current_dir()
+        && let Some(root) = walk_for_root(&cwd)
+    {
+        return Ok(root);
+    }
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    if let Some(root) = manifest_dir.parent().and_then(Path::parent)
+        && root.join("VERSION").is_file()
+        && root.join("Cargo.toml").is_file()
+    {
+        return Ok(root.to_path_buf());
+    }
+    Err("Cannot locate Sharbh repository root (missing VERSION and Cargo.toml).".to_owned())
+}
+
+fn walk_for_root(start: &Path) -> Option<PathBuf> {
+    let mut cur = Some(start);
+    while let Some(dir) = cur {
+        if dir.join("VERSION").is_file() && dir.join("Cargo.toml").is_file() {
+            return Some(dir.to_path_buf());
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
+pub fn read_version(repo_root: &Path) -> Result<String, String> {
+    let path = repo_root.join("VERSION");
+    let raw =
+        fs::read_to_string(&path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(format!("VERSION file {} is empty.", path.display()));
+    }
+    Ok(trimmed.to_owned())
+}
+
+pub fn command_exists(name: &str) -> bool {
+    let Some(path_var) = env::var_os("PATH") else {
+        return false;
+    };
+    for dir in env::split_paths(&path_var) {
+        let candidate = dir.join(name);
+        if is_executable_file(&candidate) {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            let with_exe = dir.join(format!("{name}.exe"));
+            if is_executable_file(&with_exe) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
+    if !is_executable_file(bin) {
+        return false;
+    }
+    let Ok(bin_mtime) = fs::metadata(bin).and_then(|m| m.modified()) else {
+        return false;
+    };
+    let manifest = crate_dir.join("Cargo.toml");
+    let Ok(manifest_mtime) = fs::metadata(&manifest).and_then(|m| m.modified()) else {
+        return false;
+    };
+    if manifest_mtime > bin_mtime {
+        return false;
+    }
+    let src_dir = crate_dir.join("src");
+    !(src_dir.is_dir() && has_newer_rs(&src_dir, bin_mtime))
+}
+
+fn has_newer_rs(dir: &Path, bin_mtime: SystemTime) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return true;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if has_newer_rs(&path, bin_mtime) {
+                return true;
+            }
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            let Ok(mtime) = fs::metadata(&path).and_then(|m| m.modified()) else {
+                return true;
+            };
+            if mtime > bin_mtime {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn resolve_prebuilt(bin_name: &str, crate_dir: &Path) -> Option<PathBuf> {
+    if env::var("SRX_NO_PREBUILT").ok().as_deref() == Some("1") {
+        return None;
+    }
+    let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"))?;
+    let home_path = PathBuf::from(home);
+    let exe_name = if cfg!(windows) && !bin_name.ends_with(".exe") {
+        format!("{bin_name}.exe")
+    } else {
+        bin_name.to_owned()
+    };
+    for rel in [".local/bin", ".cargo/bin"] {
+        let candidate = home_path.join(rel).join(&exe_name);
+        if prebuilt_is_fresh(&candidate, crate_dir) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn build_tool_command(
+    repo_root: &Path,
+    bin_name: &str,
+    crate_rel: &str,
+    args: &[String],
+) -> Command {
+    let crate_dir = repo_root.join(crate_rel);
+    if let Some(bin) = resolve_prebuilt(bin_name, &crate_dir) {
+        let mut cmd = Command::new(bin);
+        cmd.args(args).current_dir(repo_root);
+        cmd
+    } else {
+        let mut cmd = Command::new("cargo");
+        cmd.arg("run")
+            .arg("--quiet")
+            .arg("--manifest-path")
+            .arg(crate_dir.join("Cargo.toml"))
+            .arg("--")
+            .args(args)
+            .current_dir(repo_root);
+        cmd
+    }
+}
+
+pub fn run_tool(
+    repo_root: &Path,
+    bin_name: &str,
+    crate_rel: &str,
+    args: &[String],
+) -> Result<(), String> {
+    let mut cmd = build_tool_command(repo_root, bin_name, crate_rel, args);
+    cmd.stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    let status = cmd
+        .status()
+        .map_err(|e| format!("Failed to start {bin_name}: {e}"))?;
+    if !status.success() {
+        let code = status.code().unwrap_or(1);
+        return Err(format!("{bin_name} exited with code {code}."));
+    }
+    Ok(())
+}
+
+pub fn run_tool_capture(
+    repo_root: &Path,
+    bin_name: &str,
+    crate_rel: &str,
+    args: &[String],
+) -> Result<String, String> {
+    let mut cmd = build_tool_command(repo_root, bin_name, crate_rel, args);
+    let output = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("Failed to start {bin_name}: {e}"))?;
+    if !output.status.success() {
+        let code = output.status.code().unwrap_or(1);
+        return Err(format!("{bin_name} exited with code {code}."));
+    }
+    String::from_utf8(output.stdout)
+        .map_err(|e| format!("{bin_name} produced non-UTF-8 stdout: {e}"))
+}
+
+pub fn install_tools(repo_root: &Path) -> Result<(), String> {
+    let home = env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .ok_or_else(|| "HOME or USERPROFILE is not set.".to_owned())?;
+    let install_dir = PathBuf::from(home).join(".local").join("bin");
+    fs::create_dir_all(&install_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", install_dir.display()))?;
+
+    for (bin_name, crate_rel) in TOOL_CRATES {
+        let crate_dir = repo_root.join(crate_rel);
+        let manifest = crate_dir.join("Cargo.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        let status = Command::new("cargo")
+            .args(["build", "--release", "--manifest-path"])
+            .arg(&manifest)
+            .current_dir(repo_root)
+            .status()
+            .map_err(|e| format!("Failed to build {bin_name}: {e}"))?;
+        if !status.success() {
+            return Err(format!("Build failed for {bin_name}."));
+        }
+        let exe_name = if cfg!(windows) {
+            format!("{bin_name}.exe")
+        } else {
+            (*bin_name).to_owned()
+        };
+        let src = crate_dir.join("target").join("release").join(&exe_name);
+        let dst = install_dir.join(&exe_name);
+        let tmp = install_dir.join(format!(".{exe_name}.tmp.{}", std::process::id()));
+        fs::copy(&src, &tmp)
+            .map_err(|e| format!("Cannot copy {} to {}: {e}", src.display(), tmp.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))
+                .map_err(|e| format!("Cannot set mode 0755 on {}: {e}", tmp.display()))?;
+        }
+        fs::rename(&tmp, &dst).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!(
+                "Cannot replace {} with {}: {e}",
+                dst.display(),
+                tmp.display()
+            )
+        })?;
+        println!("Installed {}", dst.display());
+    }
+    Ok(())
+}
