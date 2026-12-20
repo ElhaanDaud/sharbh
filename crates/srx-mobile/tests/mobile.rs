@@ -333,3 +333,202 @@ fn ver_surf_52_56_61_push_box_echo_and_offline_drafts() {
     );
     let _unused_change_id: Option<ChangeId> = None;
 }
+
+#[test]
+fn mobile_hardening_receipt_decision_pairing_hints_replay_and_ffi_bounds() {
+    // Decision field tampering invalidates P-256 signature.
+    let rng = SystemRandom::new();
+    let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+        .unwrap_or_else(|_| panic!("generate P-256 key"));
+    let kp = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
+        .unwrap_or_else(|_| panic!("parse P-256 key"));
+    let mut receipt = ApprovalReceipt {
+        receipt_id: [1u8; 16],
+        host_node_id: [2u8; 32],
+        device_id: [3u8; 16],
+        session_id: SessionId([4u8; 16]),
+        request_id: [5u8; 16],
+        challenge_nonce: [6u8; 32],
+        card_display_digest: Sha256Digest([7u8; 32]),
+        action_digest: ContentDigest([8u8; 32]),
+        decision: ApprovalDecision::AllowForSession {
+            grant_scope: "read".to_owned(),
+            ttl_s: 60,
+        },
+        expires_ns: 9_000_000_000,
+        signature: HardwareSig::EcdsaP256Der(Vec::new()),
+    };
+    let digest = approval_receipt_digest(&receipt);
+    let sig = kp
+        .sign(&rng, &digest)
+        .unwrap_or_else(|_| panic!("sign receipt"));
+    receipt.signature = HardwareSig::EcdsaP256Der(sig.as_ref().to_vec());
+    let mut guard = PairingGuard::new();
+    assert!(
+        ApprovalVerifier::verify_receipt(&guard, &receipt, kp.public_key().as_ref(), 1_000).is_ok()
+    );
+    let mut flipped = receipt.clone();
+    flipped.decision = ApprovalDecision::Deny;
+    assert_eq!(
+        ApprovalVerifier::verify_receipt(&guard, &flipped, kp.public_key().as_ref(), 1_000),
+        Err(MobileError::InvalidSignature)
+    );
+    let mut extended = receipt;
+    extended.decision = ApprovalDecision::AllowForSession {
+        grant_scope: "read".to_owned(),
+        ttl_s: 3600,
+    };
+    assert_eq!(
+        ApprovalVerifier::verify_receipt(&guard, &extended, kp.public_key().as_ref(), 1_000),
+        Err(MobileError::InvalidSignature)
+    );
+
+    // Tampering PairingTicket relay_hint fails signature verification.
+    let host = SigningKey::from_bytes(&[12u8; 32]);
+    let now_ns = 1_000_000_000i64;
+    let mut ticket = PairingTicket {
+        ticket_id: [1u8; 16],
+        host_node_id: host.verifying_key().to_bytes(),
+        intended_surface: SurfaceKind::Mobile,
+        max_role: PeerRole::Operator,
+        lan_hint: None,
+        relay_hint: Some("wss://relay.internal".to_owned()),
+        nonce: [9u8; 32],
+        expires_ns: now_ns + 60_000_000_000,
+        host_sig: [0u8; 64],
+    };
+    ticket.host_sig = host.sign(&pairing_ticket_signing_bytes(&ticket)).to_bytes();
+    let mut tampered = ticket;
+    tampered.relay_hint = Some("wss://evil.example".to_owned());
+    assert_eq!(
+        guard.accept_ticket(&tampered, now_ns),
+        Err(MobileError::InvalidSignature)
+    );
+
+    // Blank prompt_options and empty/zero signatures fail closed.
+    let blank_opt = MobileApprovalCard {
+        request_id: [1u8; 16],
+        scope_summary: "Push".to_owned(),
+        impacted_files: 1,
+        impacted_symbols: 1,
+        prompt_options: vec!["   ".to_owned()],
+        risk_badge: "High".to_owned(),
+        reversible: false,
+    };
+    assert_eq!(
+        ApprovalVerifier::validate_card(&blank_opt),
+        Err(MobileError::BlastRadiusMissing)
+    );
+    let card = MobileApprovalCard {
+        prompt_options: vec!["Approve".to_owned()],
+        ..blank_opt
+    };
+    let empty_p256 = BiometricAssertion {
+        device_id: [7u8; 16],
+        action_digest: [0u8; 32],
+        expires_ns: now_ns + 10_000_000_000,
+        signature: HardwareSig::EcdsaP256Der(Vec::new()),
+    };
+    assert_eq!(
+        ApprovalVerifier::authorize_action(&guard, &card, Some(&empty_p256), true, false, now_ns),
+        Err(MobileError::InvalidSignature)
+    );
+    let zero_ed = BiometricAssertion {
+        signature: HardwareSig::Ed25519([0u8; 64]),
+        ..empty_p256
+    };
+    assert_eq!(
+        ApprovalVerifier::authorize_action(&guard, &card, Some(&zero_ed), true, false, now_ns),
+        Err(MobileError::InvalidSignature)
+    );
+
+    // PushBoxDecryptor rejects version != 1 and replayed dismissed box_id.
+    let sender = SigningKey::from_bytes(&[13u8; 32]);
+    let aead_key = [17u8; 32];
+    let mut push_box = EncryptedPushBox {
+        version: 2,
+        box_id: [44u8; 16],
+        device_id: [2u8; 16],
+        sender_node_id: sender.verifying_key().to_bytes(),
+        sender_ephemeral_x25519: [0u8; 32],
+        nonce: [3u8; 12],
+        expires_ns: 9_000_000_000,
+        ciphertext: Vec::new(),
+        ed25519_sig: [0u8; 64],
+    };
+    let mut decryptor = PushBoxDecryptor::new();
+    assert_eq!(
+        decryptor.decrypt(&push_box, &aead_key),
+        Err(MobileError::InvalidSignature)
+    );
+    push_box.version = 1;
+    let mut aad = Vec::new();
+    aad.push(push_box.version);
+    aad.extend_from_slice(&push_box.box_id);
+    aad.extend_from_slice(&push_box.sender_node_id);
+    aad.extend_from_slice(&push_box.device_id);
+    aad.extend_from_slice(&push_box.expires_ns.to_le_bytes());
+    let mut plain = vec![PushEventKind::Clear as u8];
+    plain.extend_from_slice(b"clear");
+    let unbound =
+        UnboundKey::new(&CHACHA20_POLY1305, &aead_key).unwrap_or_else(|_| panic!("unbound key"));
+    let key = LessSafeKey::new(unbound);
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(push_box.nonce),
+        Aad::from(&aad),
+        &mut plain,
+    )
+    .unwrap_or_else(|_| panic!("seal"));
+    push_box.ciphertext = plain;
+    let mut signed = aad;
+    signed.extend_from_slice(&push_box.ciphertext);
+    push_box.ed25519_sig = sender.sign(&signed).to_bytes();
+    assert!(decryptor.decrypt(&push_box, &aead_key).is_ok());
+    assert_eq!(
+        decryptor.decrypt(&push_box, &aead_key),
+        Err(MobileError::NonceReplayed)
+    );
+
+    // TV focus stepping never overflows on u8::MAX or panics on 0.
+    let mut tv = TvFocusController::new(
+        TvSafeArea {
+            resolution: TvResolution::P1080,
+            overscan_margin_pct: 5,
+        },
+        255,
+        255,
+    );
+    tv.focus_col = 255;
+    tv.focus_row = 255;
+    assert!(tv.step(DpadDirection::Right).is_ok());
+    assert!(tv.step(DpadDirection::Down).is_ok());
+    let mut tv_zero = TvFocusController::new(
+        TvSafeArea {
+            resolution: TvResolution::P1080,
+            overscan_margin_pct: 5,
+        },
+        0,
+        0,
+    );
+    assert!(tv_zero.step(DpadDirection::Right).is_ok());
+
+    // FFI rejects oversize frames and zero-initializes output pointers on error.
+    let handle = srx_mobile_create();
+    let mut out_ptr: *mut u8 = std::ptr::dangling_mut::<u8>();
+    let mut out_len: usize = 999;
+    // SAFETY: Valid stack locals for output pointers; pointer unused when len rejected before slice creation.
+    #[allow(unsafe_code)]
+    let rc = unsafe {
+        srx_mobile_send_frame(
+            handle,
+            [0u8; 1].as_ptr(),
+            srx_mobile::ffi::MAX_FFI_FRAME_BYTES + 1,
+            &mut out_ptr,
+            &mut out_len,
+        )
+    };
+    assert_eq!(rc, srx_mobile::SRX_MOBILE_ERR_INVALID_ARG);
+    assert!(out_ptr.is_null());
+    assert_eq!(out_len, 0);
+    assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+}

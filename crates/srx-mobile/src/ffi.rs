@@ -16,6 +16,16 @@ pub const SRX_MOBILE_ERR_INVALID_ARG: i32 = -2;
 pub const SRX_MOBILE_ERR_DECODE: i32 = -3;
 pub const SRX_MOBILE_ERR_INTERNAL: i32 = -4;
 pub const SRX_MOBILE_ERR_PANIC: i32 = -5;
+/// Hard ceiling on inbound C-ABI `postcard` frame sizes (`1 MiB`).
+pub const MAX_FFI_FRAME_BYTES: usize = 1_048_576;
+const MAX_PENDING_EVENTS: usize = 1_024;
+
+fn push_event_bounded(events: &mut VecDeque<MobileEvent>, ev: MobileEvent) {
+    if events.len() >= MAX_PENDING_EVENTS {
+        let _ = events.pop_front();
+    }
+    events.push_back(ev);
+}
 
 struct MobileSession {
     drafts: OfflineDraftQueue,
@@ -42,7 +52,12 @@ fn registry() -> &'static Mutex<BTreeMap<u64, MobileSession>> {
 
 fn next_handle() -> u64 {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-    NEXT_ID.fetch_add(1, Ordering::SeqCst)
+    loop {
+        let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+        if id != 0 {
+            return id;
+        }
+    }
 }
 
 #[allow(unsafe_code)]
@@ -126,10 +141,18 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
     out_len: *mut usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
+        if out_ptr.is_null() || out_len.is_null() {
+            return SRX_MOBILE_ERR_INVALID_ARG;
+        }
+        // SAFETY: Checked non-null output pointers above.
+        unsafe {
+            *out_ptr = ptr::null_mut();
+            *out_len = 0;
+        }
         if handle == 0 {
             return SRX_MOBILE_ERR_INVALID_HANDLE;
         }
-        if (len > 0 && ptr.is_null()) || out_ptr.is_null() || out_len.is_null() {
+        if (len > 0 && ptr.is_null()) || len > MAX_FFI_FRAME_BYTES {
             return SRX_MOBILE_ERR_INVALID_ARG;
         }
         let bytes = if len == 0 {
@@ -138,23 +161,20 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
             // SAFETY: Caller contract guarantees valid readable slice for `len` bytes.
             unsafe { std::slice::from_raw_parts(ptr, len) }
         };
-        let req: MobileRequest = match postcard::from_bytes(bytes) {
-            Ok(r) => r,
-            Err(e) => {
-                if let Ok(mut map) = registry().lock()
-                    && let Some(session) = map.get_mut(&handle)
-                {
-                    session.last_error = Some(format!("decode failed: {e}"));
-                }
-                return SRX_MOBILE_ERR_DECODE;
-            }
-        };
 
         let Ok(mut map) = registry().lock() else {
             return SRX_MOBILE_ERR_INTERNAL;
         };
         let Some(session) = map.get_mut(&handle) else {
             return SRX_MOBILE_ERR_INVALID_HANDLE;
+        };
+
+        let req: MobileRequest = match postcard::from_bytes(bytes) {
+            Ok(r) => r,
+            Err(e) => {
+                session.last_error = Some(format!("decode failed: {e}"));
+                return SRX_MOBILE_ERR_DECODE;
+            }
         };
 
         let resp_res = match req {
@@ -167,9 +187,12 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
             }
             MobileRequest::PresentApprovalCard { card } => ApprovalVerifier::validate_card(&card)
                 .map(|()| {
-                    session.events.push_back(MobileEvent::ApprovalReady {
-                        request_id: card.request_id,
-                    });
+                    push_event_bounded(
+                        &mut session.events,
+                        MobileEvent::ApprovalReady {
+                            request_id: card.request_id,
+                        },
+                    );
                     MobileResponse::ApprovalCardAccepted {
                         request_id: card.request_id,
                     }
@@ -219,11 +242,16 @@ pub unsafe extern "C" fn srx_mobile_poll_event(
     out_len: *mut usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if handle == 0 {
-            return SRX_MOBILE_ERR_INVALID_HANDLE;
-        }
         if out_ptr.is_null() || out_len.is_null() {
             return SRX_MOBILE_ERR_INVALID_ARG;
+        }
+        // SAFETY: Checked non-null output pointers above.
+        unsafe {
+            *out_ptr = ptr::null_mut();
+            *out_len = 0;
+        }
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
         }
         let Ok(mut map) = registry().lock() else {
             return SRX_MOBILE_ERR_INTERNAL;
@@ -232,8 +260,6 @@ pub unsafe extern "C" fn srx_mobile_poll_event(
             return SRX_MOBILE_ERR_INVALID_HANDLE;
         };
         let Some(ev) = session.events.pop_front() else {
-            // SAFETY: Checked non-null output pointers above.
-            unsafe { write_out_buf(Vec::new(), out_ptr, out_len) };
             return SRX_MOBILE_OK;
         };
         match postcard::to_allocvec(&ev) {
@@ -273,15 +299,16 @@ pub extern "C" fn srx_mobile_lifecycle(handle: u64, phase: u8) -> i32 {
             LifecyclePhase::SuspendNow => {
                 session.drafts.clear();
                 session.events.clear();
-                session.events.push_back(MobileEvent::SuspendedCleanly);
+                push_event_bounded(&mut session.events, MobileEvent::SuspendedCleanly);
             }
             LifecyclePhase::NetworkChange => {
-                session.events.push_back(MobileEvent::NetworkResetRequired);
+                push_event_bounded(&mut session.events, MobileEvent::NetworkResetRequired);
             }
             LifecyclePhase::Foreground | LifecyclePhase::BackgroundGrace => {
-                session
-                    .events
-                    .push_back(MobileEvent::LifecycleChanged { phase: parsed });
+                push_event_bounded(
+                    &mut session.events,
+                    MobileEvent::LifecycleChanged { phase: parsed },
+                );
             }
         }
         SRX_MOBILE_OK
@@ -301,11 +328,16 @@ pub unsafe extern "C" fn srx_mobile_last_error(
     out_len: *mut usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if handle == 0 {
-            return SRX_MOBILE_ERR_INVALID_HANDLE;
-        }
         if out_ptr.is_null() || out_len.is_null() {
             return SRX_MOBILE_ERR_INVALID_ARG;
+        }
+        // SAFETY: Checked non-null output pointers above.
+        unsafe {
+            *out_ptr = ptr::null_mut();
+            *out_len = 0;
+        }
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
         }
         let Ok(map) = registry().lock() else {
             return SRX_MOBILE_ERR_INTERNAL;
@@ -334,7 +366,7 @@ pub unsafe extern "C" fn srx_mobile_last_error(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        if ptr.is_null() || len == 0 {
+        if ptr.is_null() || len == 0 || len > isize::MAX as usize {
             return;
         }
         // SAFETY: Caller contract guarantees `(ptr, len)` came from `Box<[u8]>::into_raw`.

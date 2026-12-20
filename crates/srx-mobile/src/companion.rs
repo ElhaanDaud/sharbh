@@ -9,6 +9,10 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::IdempotencyKey;
 use std::collections::{BTreeSet, VecDeque};
+use zeroize::Zeroize;
+
+/// Hard upper bound for queued offline drafts per session.
+pub const MAX_OFFLINE_DRAFTS: usize = 1_024;
 
 /// Decrypts `<= 2,600 B` E2E push boxes and tracks signed `Clear` dismissals (`VER-SURF-56`).
 #[derive(Debug, Default)]
@@ -28,6 +32,12 @@ impl PushBoxDecryptor {
         push_box: &EncryptedPushBox,
         aead_key: &[u8; 32],
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
+        if push_box.version != 1 {
+            return Err(MobileError::InvalidSignature);
+        }
+        if self.dismissed_boxes.contains(&push_box.box_id) {
+            return Err(MobileError::NonceReplayed);
+        }
         let encoded =
             postcard::to_allocvec(push_box).map_err(|e| MobileError::Codec(e.to_string()))?;
         if encoded.len() > MAX_PUSH_BOX_BYTES {
@@ -56,29 +66,38 @@ impl PushBoxDecryptor {
             .map_err(|_| MobileError::InvalidSignature)?;
         let key = LessSafeKey::new(unbound);
         let mut buf = push_box.ciphertext.clone();
-        let plain = key
-            .open_in_place(
-                Nonce::assume_unique_for_key(push_box.nonce),
-                Aad::from(&aad),
-                &mut buf,
-            )
-            .map_err(|_| MobileError::InvalidSignature)?;
+        let plain = match key.open_in_place(
+            Nonce::assume_unique_for_key(push_box.nonce),
+            Aad::from(&aad),
+            &mut buf,
+        ) {
+            Ok(p) => p,
+            Err(_) => {
+                buf.zeroize();
+                return Err(MobileError::InvalidSignature);
+            }
+        };
 
-        let Some((&kind_byte, payload)) = plain.split_first() else {
-            return Err(MobileError::Codec("empty push box plaintext".to_owned()));
-        };
-        let kind = match kind_byte {
-            1 => PushEventKind::Permission,
-            2 => PushEventKind::Form,
-            3 => PushEventKind::Turn,
-            4 => PushEventKind::Plugin,
-            5 => PushEventKind::Clear,
-            _ => return Err(MobileError::Codec("unknown PushEventKind".to_owned())),
-        };
+        let result = (|| -> Result<(PushEventKind, Vec<u8>), MobileError> {
+            let Some((&kind_byte, payload)) = plain.split_first() else {
+                return Err(MobileError::Codec("empty push box plaintext".to_owned()));
+            };
+            let kind = match kind_byte {
+                1 => PushEventKind::Permission,
+                2 => PushEventKind::Form,
+                3 => PushEventKind::Turn,
+                4 => PushEventKind::Plugin,
+                5 => PushEventKind::Clear,
+                _ => return Err(MobileError::Codec("unknown PushEventKind".to_owned())),
+            };
+            Ok((kind, payload.to_vec()))
+        })();
+        buf.zeroize();
+        let (kind, out_payload) = result?;
         if kind == PushEventKind::Clear {
             self.dismissed_boxes.insert(push_box.box_id);
         }
-        Ok((kind, payload.to_vec()))
+        Ok((kind, out_payload))
     }
 
     /// Returns `true` when `box_id` was dismissed by a signed `Clear` event.
@@ -158,6 +177,9 @@ impl OfflineDraftQueue {
         ) {
             return Err(MobileError::SecretBlocked);
         }
+        if !self.seen_keys.contains(&idempotency_key.0) && self.queue.len() >= MAX_OFFLINE_DRAFTS {
+            return Err(MobileError::Codec("offline draft queue full".to_owned()));
+        }
         if !self.seen_keys.insert(idempotency_key.0) {
             return Ok(self.queue.len());
         }
@@ -182,6 +204,9 @@ impl OfflineDraftQueue {
 
     /// Clears queued draft text on memory pressure or suspension.
     pub fn clear(&mut self) {
+        for draft in &mut self.queue {
+            draft.body.zeroize();
+        }
         self.queue.clear();
     }
 }
@@ -241,9 +266,19 @@ impl TvFocusController {
     pub fn step(&mut self, dir: DpadDirection) -> Result<u64, MobileError> {
         match dir {
             DpadDirection::Left => self.focus_col = self.focus_col.saturating_sub(1),
-            DpadDirection::Right => self.focus_col = (self.focus_col + 1).min(self.cols - 1),
+            DpadDirection::Right => {
+                self.focus_col = self
+                    .focus_col
+                    .saturating_add(1)
+                    .min(self.cols.saturating_sub(1));
+            }
             DpadDirection::Up => self.focus_row = self.focus_row.saturating_sub(1),
-            DpadDirection::Down => self.focus_row = (self.focus_row + 1).min(self.rows - 1),
+            DpadDirection::Down => {
+                self.focus_row = self
+                    .focus_row
+                    .saturating_add(1)
+                    .min(self.rows.saturating_sub(1));
+            }
             DpadDirection::Select | DpadDirection::Back => {}
         }
         Ok(u64::from(self.focus_row) * u64::from(self.cols) + u64::from(self.focus_col))

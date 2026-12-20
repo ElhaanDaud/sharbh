@@ -1,8 +1,8 @@
 //! Pairing ticket validation, device revocation, and P-256/Ed25519 biometric verification.
 
 use crate::{
-    ApprovalReceipt, BiometricAssertion, HardwareSig, MobileApprovalCard, MobileError,
-    PairingTicket, ProtoVersion,
+    ApprovalDecision, ApprovalReceipt, BiometricAssertion, HardwareSig, MobileApprovalCard,
+    MobileError, PairingTicket, ProtoVersion,
 };
 use ed25519_dalek::{Signature as EdSignature, Verifier as _, VerifyingKey as EdVerifyingKey};
 use ring::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
@@ -12,19 +12,64 @@ use std::collections::BTreeSet;
 /// Maximum QR pairing ticket lifetime (`120 s`, `INV-SURF-07`).
 pub const MAX_PAIRING_TTL_NS: i64 = 120 * 1_000_000_000;
 
-/// Canonical signing payload for a [`PairingTicket`].
+/// Canonical signing payload for a [`PairingTicket`] (shared with `srx-relay`).
 pub fn pairing_ticket_signing_bytes(ticket: &PairingTicket) -> Vec<u8> {
-    let mut out = Vec::with_capacity(16 + 32 + 1 + 1 + 32 + 8);
+    let mut out = Vec::with_capacity(11 + 16 + 32 + 1 + 1 + 32 + 8 + 16);
+    out.extend_from_slice(b"srx.pair.v1");
     out.extend_from_slice(&ticket.ticket_id);
     out.extend_from_slice(&ticket.host_node_id);
     out.push(ticket.intended_surface as u8);
     out.push(ticket.max_role as u8);
+    push_opt_str(&mut out, ticket.lan_hint.as_deref());
+    push_opt_str(&mut out, ticket.relay_hint.as_deref());
     out.extend_from_slice(&ticket.nonce);
     out.extend_from_slice(&ticket.expires_ns.to_le_bytes());
     out
 }
 
-/// Canonical digest signed by `ApprovalReceipt` (`SHA-256("srx.bio.v1" || fields)`).
+fn push_opt_str(out: &mut Vec<u8>, value: Option<&str>) {
+    match value {
+        None => out.push(0),
+        Some(s) => {
+            let bytes = s.as_bytes();
+            out.push(1);
+            out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(bytes);
+        }
+    }
+}
+
+fn hash_len_prefixed(hasher: &mut Sha256, value: &str) {
+    let bytes = value.as_bytes();
+    hasher.update((bytes.len() as u32).to_le_bytes());
+    hasher.update(bytes);
+}
+
+fn hash_decision(hasher: &mut Sha256, decision: &ApprovalDecision) {
+    match decision {
+        ApprovalDecision::ApproveOnce => hasher.update([0u8]),
+        ApprovalDecision::AllowForSession { grant_scope, ttl_s } => {
+            hasher.update([1u8]);
+            hash_len_prefixed(hasher, grant_scope);
+            hasher.update(ttl_s.to_le_bytes());
+        }
+        ApprovalDecision::Deny => hasher.update([2u8]),
+        ApprovalDecision::DenyWithSteer { note } => {
+            hasher.update([3u8]);
+            hash_len_prefixed(hasher, note);
+        }
+        ApprovalDecision::DeferToDesktop => hasher.update([4u8]),
+        ApprovalDecision::SelectOption { option_idx } => {
+            hasher.update([5u8, *option_idx]);
+        }
+        ApprovalDecision::WaiveAvailabilityHold { reason } => {
+            hasher.update([6u8]);
+            hash_len_prefixed(hasher, reason);
+        }
+    }
+}
+
+/// Canonical digest signed by `ApprovalReceipt` (`SHA-256("srx.bio.v1" || fields || decision)`).
 pub fn approval_receipt_digest(receipt: &ApprovalReceipt) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(b"srx.bio.v1");
@@ -36,6 +81,7 @@ pub fn approval_receipt_digest(receipt: &ApprovalReceipt) -> [u8; 32] {
     hasher.update(receipt.challenge_nonce);
     hasher.update(receipt.card_display_digest.0);
     hasher.update(receipt.action_digest.0);
+    hash_decision(&mut hasher, &receipt.decision);
     hasher.update(receipt.expires_ns.to_le_bytes());
     let digest = hasher.finalize();
     let mut out = [0u8; 32];
@@ -99,6 +145,7 @@ impl ApprovalVerifier {
     pub fn validate_card(card: &MobileApprovalCard) -> Result<(), MobileError> {
         if card.scope_summary.trim().is_empty()
             || card.prompt_options.is_empty()
+            || card.prompt_options.iter().any(|opt| opt.trim().is_empty())
             || card.risk_badge.trim().is_empty()
         {
             return Err(MobileError::BlastRadiusMissing);
@@ -130,6 +177,13 @@ impl ApprovalVerifier {
             if proof.expires_ns <= now_ns {
                 return Err(MobileError::PairingExpired);
             }
+            let invalid_sig = match &proof.signature {
+                HardwareSig::EcdsaP256Der(der) => der.is_empty(),
+                HardwareSig::Ed25519(sig) => sig.iter().all(|&b| b == 0),
+            };
+            if invalid_sig {
+                return Err(MobileError::InvalidSignature);
+            }
         }
         Ok(())
     }
@@ -146,6 +200,9 @@ impl ApprovalVerifier {
         }
         if receipt.expires_ns <= now_ns {
             return Err(MobileError::PairingExpired);
+        }
+        if device_pubkey.is_empty() {
+            return Err(MobileError::InvalidSignature);
         }
         let digest = approval_receipt_digest(receipt);
         match &receipt.signature {
