@@ -2,8 +2,8 @@
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 * **Source / Distribution:** [upstash/context7](https://github.com/upstash/context7)
-* **Access & License:** Client / CLI / MCP wrapper **MIT**; hosted documentation index backend **Proprietary** (Upstash SaaS)
-* **Language / Stack:** TypeScript / **Node.js** MCP client calling remote Upstash API
+* **Access & License:** **Mixed** — client, CLI, and MCP wrapper (`@upstash/context7-mcp`) are **`MIT`**; hosted documentation index backend is **Proprietary** (**Upstash SaaS**)
+* **Language / Stack:** **TypeScript / Node.js** MCP client (`stdio` / `HTTP`) querying Upstash's remote documentation API
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Context7** (`upstash/context7`)
 <!-- srx:research:start -->
@@ -14,30 +14,98 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Context7 injects version-specific library documentation and code snippets directly into coding-agent prompts via MCP, reducing hallucinated deprecated APIs.
+Context7 (`upstash/context7`) is an Upstash MCP server that injects up-to-date, version-specific library documentation and code snippets directly into coding-agent prompts, cutting hallucinated deprecated APIs.
+
+* **Two core MCP tools:** Exposes `resolve-library-id` and `get-library-docs` (aliased as `query-docs` in some client builds) over MCP.
+* **`resolve-library-id` lookup:** Accepts required `libraryName` (e.g., `Next.js`) and `query` parameters to return exact Context7 IDs (`/owner/repo` or `/owner/repo/version`).
+* **`get-library-docs` retrieval:** Takes `context7CompatibleLibraryID` / `libraryId`, optional `topic` (e.g., `"routing"`, `"hooks"`), and `tokens` budget.
+* **Token-budget floor (`1000`–`5000`):** Defaults `tokens` to `5000` and clamps values below `1000` automatically up to `1000`.
+* **Dual transport (`--transport`):** Supports local `stdio` (default via `npx -y @upstash/context7-mcp`) and remote `HTTP` endpoints.
+* **CLI auth precedence:** `--api-key <KEY>` overrides `CONTEXT7_API_KEY`; the server does not auto-parse `.env` files.
+* **Corporate proxy awareness:** Detects standard `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, and `http_proxy` environment variables automatically.
+* **Client-wide compatibility:** Drop-in `.mcp.json` / `.cursor/mcp.json` support across Cursor, Windsurf, Claude Code, and VS Code.
+* **Thin MIT wrapper design:** Keeps local JS code minimal while offloading crawling, chunking, ranking, and version storage to Upstash's remote index.
+* **Metadata-egress trade-off:** Every `resolve-library-id` call reveals which libraries, versions, and engineering queries a developer works on to Upstash SaaS.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Offline / `Airgap-Local` hazard:** Despite the **MIT** client wrapper license, Context7 **requires outbound access to Upstash's proprietary hosted index backend**. It stops working offline and exposes which dependencies/versions a developer is querying.
-* **Prompt-injection surface:** Fetched third-party documentation enters model context and requires low `TrustRank` handling.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Wrapper (`npx`) | Launches `@upstash/context7-mcp` stdio/HTTP MCP server via Node.js. |
+| TUI | Not shipped | No interactive terminal UI. |
+| Desktop GUI | Not shipped | No desktop app. |
+| IDE | MCP target | Plugs into Cursor, Windsurf, Claude Code, and VS Code via MCP JSON config. |
+| Web | SaaS backend | Upstash hosted docs catalog (`context7.com`); no IDE workspace. |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **CLI flags:** `--api-key <KEY>` (precedence over env var) and `--transport <stdio|http>`.
+* **Environment variables:** `CONTEXT7_API_KEY` (explicit shell/MCP `env` block required; no `.env` autoload), `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`.
+* **Default token clamp:** `tokens` defaults to `5000` with minimum floor `1000`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Agent["Sharbh srx-agent (Internet-Relay Only)"] --> Gate["AgentPolicyGate (Low TrustRank Tag)"]
+    Gate --> Proxy["Host Egress Proxy (Sealed CONTEXT7_API_KEY)"]
+    Proxy --> MCP["@upstash/context7-mcp (MIT Wrapper v4.9.15)"]
+    MCP --> Tool1["resolve-library-id / get-library-docs"]
+    Tool1 --> SaaS["Upstash Proprietary Hosted Docs Index"]
+    Airgap["Airgap-Local Mode"] -. "Blocked (Use Local rustdoc / CARGO_HOME)" .-> Gate
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** `@upstash/context7-mcp@4.9.15` holds `66,705` GitHub stars with active commits pushed `2026-12-18`.
+* **Token defaults:** `get-library-docs` caps output at `5,000` tokens by default with a `1,000`-token minimum floor.
+* **Measured runtime benchmarks:** Upstream publishes no reproducible API-hallucination reduction percentages or p95 network latency percentiles across languages (`unmeasured` offline fallback parity).
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Offline / `Airgap-Local` failure:** Despite the `MIT` client wrapper license, Context7 requires outbound HTTPS to Upstash's proprietary hosted index—dead offline.
+* **Dependency & query telemetry leakage:** Reveals internal crate/library names, target versions, and topic queries to an external SaaS provider.
+* **Prompt-injection surface:** Third-party scraped documentation injected verbatim into prompts carries indirect prompt-injection risk if not tagged low `TrustRank`.
+* **MIT-wrapper licensing illusion:** Teams frequently assume the `MIT` GitHub badge implies a self-hostable open-source documentation backend.
+* **Node.js `npx` supply-chain churn:** Unpinned `npx -y @upstash/context7-mcp` pulls execute fresh remote JS code outside pinned SBOM checks.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Keeps coding agents aligned with current library APIs across rapidly moving frameworks.
+
+* High-signal versioned docs lookup with tight `tokens` ceilings (`1,000`–`5,000`) keeping coding agents aligned with fast-moving frameworks.
 
 ### How Sharbh Outperforms or Uses It
-* **Opt-in remote MCP server only (`Interop`):** Blocked under `Airgap-Local` egress mode; when enabled explicitly under `Internet-Relay`, requests traverse Sharbh's host egress proxy and returned snippets carry low `TrustRank` so docs cannot trigger privileged tool calls.
-* **Offline-first complement:** Local doc indexing (`rustdoc`, local crate sources in `CARGO_HOME`, vendored docs inside `srx-index.db`) handles offline Rust/repo documentation with zero network egress.
+
+* **Opt-in remote MCP `Interop`:** Blocked completely under `Airgap-Local`; when enabled explicitly under `Internet-Relay`, pinned versions run through Sharbh's host egress proxy (`CONTEXT7_API_KEY` sealed on host) and tag all returned snippets low `TrustRank`.
+* **Zero-egress local doc indexing:** `srx-index.db` indexes local `rustdoc`, `CARGO_HOME` crate sources, and vendored repo docs offline with zero SaaS dependency or metadata leaks.
+* **Zero implicit `npx` pulls:** Pins versions and checksums explicitly inside user-global config.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never assumes an MIT MCP client wrapper means the underlying service is open-source or offline-capable.
+
+* Treating an `MIT` MCP client wrapper as proof of an open-source, offline-capable backend.
+* Granting externally fetched third-party documentation high `TrustRank` capable of invoking privileged tools.
 
 ---
+
+## Primary Sources
+
+* [upstash/context7 GitHub repository](https://github.com/upstash/context7)
+* [Context7 official website and docs](https://context7.com/docs)
+* [Upstash Context7 announcement blog](https://upstash.com/blog/context7-llmtxt-cursor)
 
 ## Cross-References
 
