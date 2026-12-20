@@ -175,5 +175,7 @@ All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md
 | `/triage` | Review pending `srx-track` items and open issues | `track.sh pending`, `issue fetch` |
 | `/review` | Perform cold, blind-by-attestation review against invariants | Read-only diff inspection |
 | `/report` | Draft, redact, preview (`body_sha256`), and file bug/feature reports | `report schema`, `report prepare`, `report validate`, `report file` |
+| `/ship` | Pick a `plan/` feature, implement with extensive tests, and run a guarded release | `backlog next`, `backlog pick`, `backlog sync`, `release prepare` |
 
 These front-doors and `report` helpers graduate into `srx`, `srx-kit`, and `srx-agent` (`ForgeProvider`) at Checkpoint `0C` / `v0.1.0`.
+The standard Git-native feature backlog lives under `plan/` (`plan/epics/*.md`, `plan/tasks/*.md`, and generated `plan/README.md`) per [features/plan.md](../features/plan.md).

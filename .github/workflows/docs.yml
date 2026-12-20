@@ -83,6 +83,9 @@ jobs:
       - name: Check rendered canonical agent instructions
         run: SRX_NO_PREBUILT=1 cargo xtask flow agents check
 
+      - name: Check feature backlog
+        run: SRX_NO_PREBUILT=1 cargo xtask backlog check
+
       - name: Dry-run packaging orchestrator
         run: cargo xtask package --target all --dry-run
 

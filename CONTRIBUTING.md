@@ -17,16 +17,16 @@ Read these files first:
 ## Contribution Workflow
 
 1. Fork the repository and create a branch from `main`.
-2. Enable the repository pre-commit hook with `./scripts/docs.sh install-hooks`.
+2. Enable the repository pre-commit hook with `cargo xtask install-hooks`.
 3. Group each commit around one logical change.
 4. Sign every commit with SSH or GPG and include a `Signed-off-by:` DCO line.
 5. Follow ASD-STE100 Issue 9 rules in all docs, ADRs, specs, UI labels, and error text.
-6. Run `./scripts/docs.sh check` before pull requests (`.githooks/pre-commit` syncs guarded blocks automatically).
+6. Run `cargo xtask docs check` before pull requests (`.githooks/pre-commit` syncs guarded blocks automatically).
 7. Open a pull request using the template in `.github/PULL_REQUEST_TEMPLATE.md`.
 
 ## Development Front-Doors and Bug/Feature Reports
 
-Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). Seven command templates live under `.agents/doors/*.md`:
+Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). Eight command templates live under `.agents/doors/*.md`:
 
 * `/start` — Verify local setup and create a persistent worktree.
 * `/fix` — Fetch, classify, fix, verify, and close GitHub issues.
@@ -35,9 +35,11 @@ Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/s
 * `/triage` — Review pending tracker items and open issues.
 * `/review` — Run a cold review against Sharbh license, safety, and style rules.
 * `/report` — Draft, redact, preview, and file a bug report or feature proposal.
+* `/ship` — Pick a `plan/` backlog feature, test it, and run a guarded release.
 
-Run `./scripts/flow.sh agents render` (alias: `doors render`) after edits under `.agents/`.
-Run `./scripts/flow.sh agents check` to verify rendered rules, doors, and hooks.
+Run `cargo xtask flow agents render` (alias: `doors render`) after edits under `.agents/`.
+Run `cargo xtask flow agents check` to verify rendered rules, doors, and hooks.
+Run `cargo xtask backlog next` to inspect the next ready feature under `plan/`.
 
 ## Mandatory Standards
 
