@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 pub const MAX_META_SLICE_BYTES: usize = 8 * 1024;
+pub const MAX_PLAN_DOC_BYTES: usize = 256 * 1024;
 pub const MAX_MERMAID_NODES: usize = 40;
 pub const MAX_MERMAID_BYTES: usize = 32 * 1024;
 pub const MAX_TITLE_BYTES: usize = 256;
@@ -259,14 +260,22 @@ fn validate_ext_key_and_value(
                 ));
             }
             for item in items {
-                if let toml::Value::Table(map) = item {
-                    for (ck, cv) in map {
-                        *key_count += 1;
-                        if *key_count > MAX_EXT_KEYS {
-                            return Err(KernelError::PlanInvalid("ext exceeds 32 keys cap".into()));
+                match item {
+                    toml::Value::Table(map) => {
+                        for (ck, cv) in map {
+                            *key_count += 1;
+                            if *key_count > MAX_EXT_KEYS {
+                                return Err(KernelError::PlanInvalid(
+                                    "ext exceeds 32 keys cap".into(),
+                                ));
+                            }
+                            validate_ext_key_and_value(ck, cv, depth + 1, key_count)?;
                         }
-                        validate_ext_key_and_value(ck, cv, depth + 1, key_count)?;
                     }
+                    toml::Value::Array(_) => {
+                        validate_ext_key_and_value(key, item, depth + 1, key_count)?;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -365,9 +374,9 @@ fn escape_md_cell(raw: &str) -> String {
         .replace('|', "\\|")
         .replace('[', "\\[")
         .replace(']', "\\]")
+        .replace('`', "\\`")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
-        .replace("<!--", "&lt;!--")
         .replace(['\r', '\n'], " ")
 }
 
@@ -458,6 +467,324 @@ fn tarjan_nontrivial_sccs(
     cyclic
 }
 
+const CANONICAL_PLAN_BLOCKS: &[&str] = &["summary", "dag", "kanban", "epics"];
+
+/// Derives deterministic, deduplicated `PlanEdge`s (`from = blocker`, `to = dependent`).
+/// Skips unresolved keys (so `validate_graph` emits `PLAN_UNRESOLVED_EDGE`) and avoids
+/// false self-loops caused only by duplicate UUIDs across distinct keys.
+pub fn build_plan_edges(items: &[PlanItemSummary]) -> Vec<PlanEdge> {
+    let mut by_key: BTreeMap<&str, Vec<PlanItemId>> = BTreeMap::new();
+    for item in items {
+        let entry = by_key.entry(item.key.as_str()).or_default();
+        if !entry.contains(&item.id) {
+            entry.push(item.id);
+        }
+    }
+    for ids in by_key.values_mut() {
+        ids.sort();
+    }
+
+    let mut edges: BTreeSet<(PlanItemId, PlanItemId)> = BTreeSet::new();
+    for item in items {
+        for dep_key in &item.depends_on {
+            let Some(dep_ids) = by_key.get(dep_key.as_str()) else {
+                continue;
+            };
+            for &dep_id in dep_ids {
+                if dep_key != &item.key && dep_id == item.id {
+                    continue;
+                }
+                edges.insert((dep_id, item.id));
+            }
+        }
+    }
+
+    edges
+        .into_iter()
+        .map(|(from, to)| PlanEdge {
+            from,
+            to,
+            cycle_conflict: false,
+        })
+        .collect()
+}
+
+fn render_readme_block_map(
+    items: &[PlanItemSummary],
+    edges: &[PlanEdge],
+) -> BTreeMap<&'static str, String> {
+    let sorted_items: BTreeMap<&str, &PlanItemSummary> =
+        items.iter().map(|i| (i.key.as_str(), i)).collect();
+    let id_to_key: BTreeMap<PlanItemId, &str> =
+        items.iter().map(|i| (i.id, i.key.as_str())).collect();
+
+    let mut blocks = BTreeMap::new();
+    blocks.insert("summary", format!("Total items: {}\n", sorted_items.len()));
+
+    const MERMAID_FOOTER_RESERVE: usize = 96;
+    let mut dag = String::from("```mermaid\nflowchart TD\n");
+    let mut included = BTreeSet::new();
+    let mut truncated = false;
+    for (key, item) in &sorted_items {
+        if included.len() >= MAX_MERMAID_NODES {
+            truncated = true;
+            break;
+        }
+        let nid = mermaid_node_id(key);
+        let label = sanitize_mermaid_label(&item.title);
+        let line = format!("    {nid}[\"{} {label}\"]\n", status_tag(item.git_status));
+        if dag.len() + line.len() + MERMAID_FOOTER_RESERVE > MAX_MERMAID_BYTES {
+            truncated = true;
+            break;
+        }
+        dag.push_str(&line);
+        included.insert(item.id);
+    }
+
+    let mut sorted_edges: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for edge in edges {
+        if included.contains(&edge.from)
+            && included.contains(&edge.to)
+            && let (Some(&fk), Some(&tk)) = (id_to_key.get(&edge.from), id_to_key.get(&edge.to))
+        {
+            sorted_edges.insert((fk, tk));
+        }
+    }
+    for (fk, tk) in sorted_edges {
+        let line = format!("    {} --> {}\n", mermaid_node_id(fk), mermaid_node_id(tk));
+        if dag.len() + line.len() + MERMAID_FOOTER_RESERVE > MAX_MERMAID_BYTES {
+            truncated = true;
+            break;
+        }
+        dag.push_str(&line);
+    }
+    dag.push_str("```\n");
+    if truncated {
+        dag.push_str("Diagram truncated at 40 nodes or 32 KiB.\n");
+    }
+    blocks.insert("dag", dag);
+
+    let mut kanban = String::from("| Key | Status | Title |\n| :--- | :--- | :--- |\n");
+    for (key, item) in &sorted_items {
+        kanban.push_str(&format!(
+            "| `{key}` | `{}` | {} |\n",
+            status_tag(item.git_status),
+            escape_md_cell(&item.title)
+        ));
+    }
+    blocks.insert("kanban", kanban);
+
+    let mut epics: BTreeMap<&str, usize> = BTreeMap::new();
+    for item in sorted_items.values() {
+        if let Some(ep) = item.epic.as_deref() {
+            *epics.entry(ep).or_insert(0) += 1;
+        }
+    }
+    let mut epics_body = String::new();
+    for (ep, count) in epics {
+        epics_body.push_str(&format!("- `{}`: {count} item(s)\n", escape_md_cell(ep)));
+    }
+    blocks.insert("epics", epics_body);
+
+    blocks
+}
+
+fn parse_fence_open(line: &str) -> Option<(u8, usize)> {
+    if line.starts_with('\t') {
+        return None;
+    }
+    let lead_spaces = line.bytes().take_while(|&b| b == b' ').count();
+    if lead_spaces > 3 {
+        return None;
+    }
+    let rest = &line.as_bytes()[lead_spaces..];
+    let ch = *rest.first()?;
+    if ch != b'`' && ch != b'~' {
+        return None;
+    }
+    let count = rest.iter().take_while(|&&b| b == ch).count();
+    if count < 3 {
+        return None;
+    }
+    // CommonMark forbids backticks in info strings for backtick fences.
+    if ch == b'`' && rest[count..].contains(&b'`') {
+        return None;
+    }
+    Some((ch, count))
+}
+
+fn is_fence_close(line: &str, ch: u8, open_len: usize) -> bool {
+    if line.starts_with('\t') {
+        return false;
+    }
+    let lead_spaces = line.bytes().take_while(|&b| b == b' ').count();
+    if lead_spaces > 3 {
+        return false;
+    }
+    let rest = &line.as_bytes()[lead_spaces..];
+    let count = rest.iter().take_while(|&&b| b == ch).count();
+    if count < open_len {
+        return false;
+    }
+    rest[count..].iter().all(|&b| b == b' ' || b == b'\t')
+}
+
+fn parse_plan_marker<'a>(line: &'a str, kind: &str) -> Option<&'a str> {
+    if line.starts_with('\t') {
+        return None;
+    }
+    let lead_spaces = line.bytes().take_while(|&b| b == b' ').count();
+    if lead_spaces > 3 {
+        return None;
+    }
+    let trimmed = line.trim();
+    let prefix = if kind == "start" {
+        "<!-- srx:plan:start:"
+    } else {
+        "<!-- srx:plan:end:"
+    };
+    let rest = trimmed.strip_prefix(prefix)?;
+    let id = rest.strip_suffix(" -->")?;
+    if id.is_empty() || id.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(id)
+}
+
+/// Updates guarded `<!-- srx:plan:start:* -->` blocks in `plan/README.md`.
+/// Keeps user prose, line endings, and fenced code examples unchanged.
+pub fn sync_readme_guarded_blocks(
+    existing: Option<&str>,
+    items: &[PlanItemSummary],
+    edges: &[PlanEdge],
+) -> Result<String, KernelError> {
+    let blocks = render_readme_block_map(items, edges);
+    let Some(text) = existing else {
+        let mut out = String::from("# Sharbh Plan\n\n");
+        out.push_str(&default_readme_from_blocks(&blocks));
+        if out.len() > MAX_PLAN_DOC_BYTES {
+            return Err(KernelError::PlanInvalid(
+                "plan/README.md exceeds 256 KiB cap".into(),
+            ));
+        }
+        return Ok(out);
+    };
+    if text.len() > MAX_PLAN_DOC_BYTES {
+        return Err(KernelError::PlanInvalid(
+            "plan/README.md exceeds 256 KiB cap".into(),
+        ));
+    }
+
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let had_trailing_nl = text.ends_with('\n');
+    let mut fence: Option<(u8, usize)> = None;
+    let mut open_block: Option<&'static str> = None;
+    let mut seen: BTreeSet<&'static str> = BTreeSet::new();
+    let mut out_lines: Vec<String> = Vec::new();
+
+    for raw_line in text.lines() {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        if open_block.is_none() {
+            if let Some((fch, flen)) = fence {
+                out_lines.push(line.to_owned());
+                if is_fence_close(line, fch, flen) {
+                    fence = None;
+                }
+                continue;
+            }
+            if let Some(open) = parse_fence_open(line) {
+                fence = Some(open);
+                out_lines.push(line.to_owned());
+                continue;
+            }
+        }
+
+        if let Some(start_id) = parse_plan_marker(line, "start") {
+            let Some(&canon) = CANONICAL_PLAN_BLOCKS.iter().find(|&&c| c == start_id) else {
+                return Err(KernelError::PlanInvalid(format!(
+                    "unknown plan marker `{start_id}`; valid IDs: summary, dag, kanban, epics"
+                )));
+            };
+            if open_block.is_some() {
+                return Err(KernelError::PlanInvalid(format!(
+                    "nested plan marker `{start_id}` inside open block"
+                )));
+            }
+            if !seen.insert(canon) {
+                return Err(KernelError::PlanInvalid(format!(
+                    "duplicate plan marker `{start_id}`"
+                )));
+            }
+            open_block = Some(canon);
+            out_lines.push(line.to_owned());
+            continue;
+        }
+
+        if let Some(end_id) = parse_plan_marker(line, "end") {
+            let Some(active) = open_block.take() else {
+                return Err(KernelError::PlanInvalid(format!(
+                    "unmatched closing plan marker `{end_id}`"
+                )));
+            };
+            if active != end_id {
+                return Err(KernelError::PlanInvalid(format!(
+                    "mismatched plan marker: expected `{active}`, found `{end_id}`"
+                )));
+            }
+            if let Some(body) = blocks.get(active) {
+                for body_line in body.lines() {
+                    out_lines.push(body_line.to_owned());
+                }
+            }
+            out_lines.push(line.to_owned());
+            continue;
+        }
+
+        if open_block.is_none() {
+            out_lines.push(line.to_owned());
+        }
+    }
+
+    if let Some(unclosed) = open_block {
+        return Err(KernelError::PlanInvalid(format!(
+            "unclosed guarded plan block `{unclosed}`"
+        )));
+    }
+    for &req in CANONICAL_PLAN_BLOCKS {
+        if !seen.contains(req) {
+            return Err(KernelError::PlanInvalid(format!(
+                "missing guarded block `{req}` (expected <!-- srx:plan:start:{req} --> and <!-- srx:plan:end:{req} -->)"
+            )));
+        }
+    }
+
+    let mut out = out_lines.join(eol);
+    if had_trailing_nl {
+        out.push_str(eol);
+    }
+    if out.len() > MAX_PLAN_DOC_BYTES {
+        return Err(KernelError::PlanInvalid(
+            "plan/README.md exceeds 256 KiB cap".into(),
+        ));
+    }
+    Ok(out)
+}
+
+fn default_readme_from_blocks(blocks: &BTreeMap<&'static str, String>) -> String {
+    let mut out = String::new();
+    for (idx, &id) in CANONICAL_PLAN_BLOCKS.iter().enumerate() {
+        out.push_str(&format!("<!-- srx:plan:start:{id} -->\n"));
+        if let Some(body) = blocks.get(id) {
+            out.push_str(body);
+        }
+        out.push_str(&format!("<!-- srx:plan:end:{id} -->\n"));
+        if idx + 1 < CANONICAL_PLAN_BLOCKS.len() {
+            out.push('\n');
+        }
+    }
+    out
+}
+
 impl PlanEngine for DefaultPlanEngine {
     fn parse_meta_slice(
         &self,
@@ -497,6 +824,11 @@ impl PlanEngine for DefaultPlanEngine {
         }
         if meta.depends_on.len() > MAX_DEPENDS_ON {
             return Err(KernelError::PlanInvalid("depends_on exceeds cap 64".into()));
+        }
+        if let Some(ref ep) = meta.epic
+            && !is_valid_plan_key(ep)
+        {
+            return Err(KernelError::PlanInvalid(format!("invalid epic key `{ep}`")));
         }
         check_ext_limits(&meta.ext)?;
 
@@ -588,87 +920,8 @@ impl PlanEngine for DefaultPlanEngine {
         items: &[PlanItemSummary],
         edges: &[PlanEdge],
     ) -> Result<String, KernelError> {
-        let sorted_items: BTreeMap<&str, &PlanItemSummary> =
-            items.iter().map(|i| (i.key.as_str(), i)).collect();
-        let id_to_key: BTreeMap<PlanItemId, &str> =
-            items.iter().map(|i| (i.id, i.key.as_str())).collect();
-
-        let mut out = String::new();
-        out.push_str("<!-- srx:plan:start:summary -->\n");
-        out.push_str(&format!("Total items: {}\n", sorted_items.len()));
-        out.push_str("<!-- srx:plan:end:summary -->\n\n");
-
-        out.push_str("<!-- srx:plan:start:dag -->\n");
-        let mut dag = String::from("```mermaid\nflowchart TD\n");
-        let mut included = BTreeSet::new();
-        let mut truncated = false;
-        for (key, item) in &sorted_items {
-            if included.len() >= MAX_MERMAID_NODES {
-                truncated = true;
-                break;
-            }
-            let nid = mermaid_node_id(key);
-            let label = sanitize_mermaid_label(&item.title);
-            let line = format!("    {nid}[\"{} {label}\"]\n", status_tag(item.git_status));
-            if dag.len() + line.len() > MAX_MERMAID_BYTES {
-                truncated = true;
-                break;
-            }
-            dag.push_str(&line);
-            included.insert(item.id);
-        }
-
-        let mut sorted_edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-        for edge in edges {
-            if included.contains(&edge.from)
-                && included.contains(&edge.to)
-                && let (Some(&fk), Some(&tk)) = (id_to_key.get(&edge.from), id_to_key.get(&edge.to))
-            {
-                sorted_edges.insert((fk, tk));
-            }
-        }
-        for (fk, tk) in sorted_edges {
-            let line = format!("    {} --> {}\n", mermaid_node_id(fk), mermaid_node_id(tk));
-            if dag.len() + line.len() > MAX_MERMAID_BYTES {
-                truncated = true;
-                break;
-            }
-            dag.push_str(&line);
-        }
-        dag.push_str("```\n");
-        if truncated {
-            dag.push_str(
-                "Diagram truncated at 40 nodes or 32 KiB. Run `srx plan dag` for full output.\n",
-            );
-        }
-        out.push_str(&dag);
-        out.push_str("<!-- srx:plan:end:dag -->\n\n");
-
-        out.push_str("<!-- srx:plan:start:kanban -->\n");
-        out.push_str("| Key | Status | Title |\n");
-        out.push_str("| :--- | :--- | :--- |\n");
-        for (key, item) in &sorted_items {
-            out.push_str(&format!(
-                "| `{key}` | `{}` | {} |\n",
-                status_tag(item.git_status),
-                escape_md_cell(&item.title)
-            ));
-        }
-        out.push_str("<!-- srx:plan:end:kanban -->\n\n");
-
-        out.push_str("<!-- srx:plan:start:epics -->\n");
-        let mut epics: BTreeMap<&str, usize> = BTreeMap::new();
-        for item in sorted_items.values() {
-            if let Some(ep) = item.epic.as_deref() {
-                *epics.entry(ep).or_insert(0) += 1;
-            }
-        }
-        for (ep, count) in epics {
-            out.push_str(&format!("- `{ep}`: {count} item(s)\n"));
-        }
-        out.push_str("<!-- srx:plan:end:epics -->\n");
-
-        Ok(out)
+        let blocks = render_readme_block_map(items, edges);
+        Ok(default_readme_from_blocks(&blocks))
     }
 
     fn apply_plan_op(

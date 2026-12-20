@@ -11,18 +11,22 @@ use srx_icons::theme::{
     detect_output_capability, format_safety_capsule_line,
 };
 use srx_icons::{DefaultIconRegistry, IconMode, IconRegistry};
-use srx_kernel::{ConfigResolver, DefaultConfigResolver, DefaultPlanEngine, PlanEngine};
+use srx_kernel::{
+    ConfigResolver, DefaultConfigResolver, DefaultPlanEngine, KernelError, MAX_PLAN_DOC_BYTES,
+    PlanEngine, build_plan_edges, sync_readme_guarded_blocks,
+};
 use srx_policy::{
     CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyEngine, PolicyRequest,
     SecretMatcher,
 };
 use srx_proto::{
-    ActionRisk, AgentMode, AutonomyMode, EgressTier, PlanItemSummary, SandboxTier, SessionId,
-    SurfaceKind, TrustRank,
+    ActionRisk, AgentMode, AutonomyMode, EgressTier, PlanDiagnostic, PlanItemSummary, PlanKind,
+    SandboxTier, SessionId, SurfaceKind, TrustRank,
 };
 use srx_sandbox::{LocalSandboxProvider, run_doctor_probes};
-use srx_sys::{ConfinedDir, NativeFs, OsFs};
-use std::io::IsTerminal;
+use srx_sys::{AdvisoryFileLock, ConfinedDir, FileLock, NativeFs, OsFs, SysError};
+use std::collections::BTreeSet;
+use std::io::{ErrorKind, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -174,24 +178,35 @@ enum PolicyAction {
 
 #[derive(Debug, Subcommand)]
 enum PlanAction {
-    /// List plan items scanned through root-confined I/O.
+    /// List plan items under the repository root.
     List {
         #[arg(long, default_value = ".")]
         repo: PathBuf,
         #[arg(long)]
         json: bool,
     },
-    /// Validate dependency DAG acyclicity under plan/.
+    /// Validate plan items and dependency graph under plan/.
     Check {
         #[arg(long, default_value = ".")]
         repo: PathBuf,
         #[arg(long)]
         json: bool,
     },
-    /// Render a Mermaid flowchart for items under plan/.
+    /// Print guarded Markdown blocks and Mermaid graph for plan/.
     Graph {
         #[arg(long, default_value = ".")]
         repo: PathBuf,
+    },
+    /// Update guarded blocks in plan/README.md safely inside the repository root.
+    Sync {
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        #[arg(long, conflicts_with = "check")]
+        dry_run: bool,
+        #[arg(long, conflicts_with = "dry_run")]
+        check: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -214,7 +229,7 @@ enum ReportKind {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(msg) => {
             eprintln!("ERROR: {msg}");
             ExitCode::FAILURE
@@ -395,7 +410,7 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
     })
 }
 
-fn run(cli: Cli) -> Result<(), String> {
+fn run(cli: Cli) -> Result<ExitCode, String> {
     let repo_hint = match &cli.command {
         Commands::Config {
             action: ConfigAction::Show { repo, .. },
@@ -409,14 +424,26 @@ fn run(cli: Cli) -> Result<(), String> {
         repo_hint,
     );
     match cli.command {
-        Commands::Doctor { json, sarif } => cmd_doctor(json, sarif, &theme_ctx),
-        Commands::Daemon { action } => cmd_daemon(action),
-        Commands::Config { action } => cmd_config(action, &theme_ctx),
-        Commands::Policy { action } => cmd_policy(action, &theme_ctx),
+        Commands::Doctor { json, sarif } => {
+            cmd_doctor(json, sarif, &theme_ctx)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Daemon { action } => {
+            cmd_daemon(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Config { action } => {
+            cmd_config(action, &theme_ctx)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Policy { action } => {
+            cmd_policy(action, &theme_ctx)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Plan { action } => cmd_plan(action),
         Commands::ShellInit { shell } => {
             print!("{}", shell_init_script(shell));
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
         Commands::Surface {
             tui,
@@ -424,13 +451,19 @@ fn run(cli: Cli) -> Result<(), String> {
             web,
             kiosk_tv,
             json,
-        } => cmd_surface(tui, ui, web, kiosk_tv, json),
+        } => {
+            cmd_surface(tui, ui, web, kiosk_tv, json)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Report {
             title,
             kind,
             body,
             json,
-        } => cmd_report(&title, kind, &body, json),
+        } => {
+            cmd_report(&title, kind, &body, json)?;
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 
@@ -760,10 +793,57 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
     }
 }
 
-fn cmd_plan(action: PlanAction) -> Result<(), String> {
+struct PlanLockGuard<'a> {
+    locker: &'a AdvisoryFileLock,
+    path: String,
+}
+
+impl Drop for PlanLockGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.locker.unlock(&self.path);
+    }
+}
+
+fn cmd_plan(action: PlanAction) -> Result<ExitCode, String> {
+    let json = matches!(
+        action,
+        PlanAction::List { json: true, .. }
+            | PlanAction::Check { json: true, .. }
+            | PlanAction::Sync { json: true, .. }
+    );
+    match cmd_plan_inner(action) {
+        Ok(code) => Ok(code),
+        Err(msg) if json => {
+            let out = serde_json::json!({
+                "ok": false,
+                "error": msg,
+                "diagnostics": [],
+            });
+            print_or_json(&out, true, "")?;
+            Ok(ExitCode::FAILURE)
+        }
+        Err(msg) => Err(msg),
+    }
+}
+
+fn cmd_plan_inner(action: PlanAction) -> Result<ExitCode, String> {
     match action {
         PlanAction::List { repo, json } => {
-            let items = load_plan_items(&repo)?;
+            let root = ConfinedDir::open(&repo).map_err(|e| e.to_string())?;
+            let (items, diagnostics) = load_plan_workspace(&root)?;
+            if !diagnostics.is_empty() {
+                if json {
+                    let out = serde_json::json!({
+                        "ok": false,
+                        "item_count": items.len(),
+                        "diagnostics": diagnostics,
+                    });
+                    print_or_json(&out, true, "")?;
+                } else {
+                    print_plan_diagnostics(&diagnostics);
+                }
+                return Ok(ExitCode::FAILURE);
+            }
             if json {
                 println!(
                     "{}",
@@ -774,73 +854,394 @@ fn cmd_plan(action: PlanAction) -> Result<(), String> {
                     println!("{} {:?} {}", item.key, item.git_status, item.title);
                 }
             }
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
         PlanAction::Check { repo, json } => {
-            let items = load_plan_items(&repo)?;
-            let diags = DefaultPlanEngine.validate_graph(&items, &[]);
-            if !diags.is_empty() {
-                if json {
-                    let out = serde_json::json!({
-                        "ok": false,
-                        "item_count": items.len(),
-                        "diagnostics": diags.len(),
-                        "errors": diags,
-                    });
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?
-                    );
-                }
-                return Err(format!("plan check found {} diagnostic(s)", diags.len()));
-            }
+            let root = ConfinedDir::open(&repo).map_err(|e| e.to_string())?;
+            let (items, mut diagnostics) = load_plan_workspace(&root)?;
+            let edges = build_plan_edges(&items);
+            diagnostics.extend(DefaultPlanEngine.validate_graph(&items, &edges));
+            sort_plan_diagnostics(&mut diagnostics);
+            let ok = diagnostics.is_empty();
             let out = serde_json::json!({
-                "ok": true,
+                "ok": ok,
                 "item_count": items.len(),
-                "diagnostics": diags.len(),
+                "edge_count": edges.len(),
+                "diagnostics": diagnostics,
             });
-            print_or_json(
-                &out,
-                json,
-                &format!("OK: {} plan item(s) checked.", items.len()),
-            )
+            if json {
+                print_or_json(&out, true, "")?;
+            } else if ok {
+                println!("OK: {} plan item(s) checked.", items.len());
+            } else {
+                print_plan_diagnostics(&diagnostics);
+                eprintln!(
+                    "FAIL: {} diagnostic(s) across {} plan item(s).",
+                    diagnostics.len(),
+                    items.len()
+                );
+            }
+            Ok(if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
         }
         PlanAction::Graph { repo } => {
-            let items = load_plan_items(&repo)?;
-            let engine = DefaultPlanEngine;
-            let rendered = engine
-                .render_readme_blocks(&items, &[])
+            let root = ConfinedDir::open(&repo).map_err(|e| e.to_string())?;
+            let (items, mut diagnostics) = load_plan_workspace(&root)?;
+            let edges = build_plan_edges(&items);
+            diagnostics.extend(DefaultPlanEngine.validate_graph(&items, &edges));
+            sort_plan_diagnostics(&mut diagnostics);
+            if !diagnostics.is_empty() {
+                print_plan_diagnostics(&diagnostics);
+                return Ok(ExitCode::FAILURE);
+            }
+            let rendered = DefaultPlanEngine
+                .render_readme_blocks(&items, &edges)
                 .map_err(|e| e.to_string())?;
             print!("{rendered}");
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
+        PlanAction::Sync {
+            repo,
+            dry_run,
+            check,
+            json,
+        } => cmd_plan_sync(&repo, dry_run, check, json),
     }
 }
 
-fn load_plan_items(repo: &Path) -> Result<Vec<PlanItemSummary>, String> {
-    let tasks_dir = repo.join("plan").join("tasks");
-    if !tasks_dir.is_dir() {
-        return Ok(Vec::new());
-    }
+fn cmd_plan_sync(repo: &Path, dry_run: bool, check: bool, json: bool) -> Result<ExitCode, String> {
     let root = ConfinedDir::open(repo).map_err(|e| e.to_string())?;
+    let plan_dir = root.as_path().join("plan");
+    let plan_meta = std::fs::symlink_metadata(&plan_dir).map_err(|e| {
+        format!("plan/ directory unavailable: {e}. Create plan/ or pass --repo <path>.")
+    })?;
+    if plan_meta.file_type().is_symlink() || !plan_meta.file_type().is_dir() {
+        return Err("plan/ must be a non-symlink directory inside repository root.".to_owned());
+    }
+
+    let locker = AdvisoryFileLock::new();
+    let _lock_guard = if !dry_run && !check {
+        let lp = plan_lock_path(root.as_path());
+        let acquired = locker
+            .try_lock_exclusive(&lp)
+            .map_err(|e| format!("Failed to acquire plan lock: {e}"))?;
+        if !acquired {
+            return Err(format!(
+                "Another process holds the plan lock: {lp}. Retry after it finishes."
+            ));
+        }
+        Some(PlanLockGuard {
+            locker: &locker,
+            path: lp,
+        })
+    } else {
+        None
+    };
+
+    run_plan_sync_locked(&root, dry_run, check, json)
+}
+
+fn run_plan_sync_locked(
+    root: &ConfinedDir,
+    dry_run: bool,
+    check: bool,
+    json: bool,
+) -> Result<ExitCode, String> {
+    let (items, mut diagnostics) = load_plan_workspace(root)?;
+    let edges = build_plan_edges(&items);
+    diagnostics.extend(DefaultPlanEngine.validate_graph(&items, &edges));
+    sort_plan_diagnostics(&mut diagnostics);
+    if !diagnostics.is_empty() {
+        if json {
+            let out = serde_json::json!({
+                "ok": false,
+                "changed": false,
+                "checked": check,
+                "dry_run": dry_run,
+                "path": "plan/README.md",
+                "item_count": items.len(),
+                "diagnostics": diagnostics,
+            });
+            print_or_json(&out, true, "")?;
+        } else {
+            print_plan_diagnostics(&diagnostics);
+        }
+        return Ok(ExitCode::FAILURE);
+    }
+
+    let fs = NativeFs;
+    let readme_abs = root.as_path().join("plan/README.md");
+    let existing = match std::fs::symlink_metadata(&readme_abs) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(
+                    "plan/README.md must be a regular non-symlink file. Replace it with a normal file."
+                        .to_owned(),
+                );
+            }
+            let bytes = fs
+                .read_capped_under(root, "plan/README.md", MAX_PLAN_DOC_BYTES as u64 + 1)
+                .map_err(|e| e.to_string())?;
+            if bytes.len() > MAX_PLAN_DOC_BYTES {
+                return Err(
+                    "plan/README.md exceeds 256 KiB cap. Reduce document size to 256 KiB or less."
+                        .to_owned(),
+                );
+            }
+            let text = String::from_utf8(bytes).map_err(|e| {
+                format!("plan/README.md is not valid UTF-8: {e}. Save it as UTF-8.")
+            })?;
+            Some(text)
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("Failed to read metadata for plan/README.md: {e}")),
+    };
+
+    let synced = sync_readme_guarded_blocks(existing.as_deref(), &items, &edges)
+        .map_err(|e| e.to_string())?;
+    let changed = existing.as_deref() != Some(synced.as_str());
+
+    if check {
+        let ok = !changed;
+        let out = serde_json::json!({
+            "ok": ok,
+            "changed": changed,
+            "checked": true,
+            "path": "plan/README.md",
+            "item_count": items.len(),
+        });
+        if json {
+            print_or_json(&out, true, "")?;
+        } else if ok {
+            println!("OK: plan/README.md is up to date.");
+        } else {
+            eprintln!("FAIL: plan/README.md is out of date. Run `srx plan sync`.");
+        }
+        return Ok(if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+
+    if dry_run {
+        let out = serde_json::json!({
+            "ok": true,
+            "changed": changed,
+            "dry_run": true,
+            "path": "plan/README.md",
+            "item_count": items.len(),
+        });
+        let human = if changed {
+            "DRY RUN: plan/README.md requires an update."
+        } else {
+            "DRY RUN: plan/README.md is up to date."
+        };
+        print_or_json(&out, json, human)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if changed {
+        fs.write_atomic_under(root, "plan/README.md", synced.as_bytes())
+            .map_err(|e| e.to_string())?;
+    }
+    let out = serde_json::json!({
+        "ok": true,
+        "changed": changed,
+        "path": "plan/README.md",
+        "item_count": items.len(),
+    });
+    let human = if changed {
+        "OK: updated plan/README.md."
+    } else {
+        "OK: plan/README.md is up to date."
+    };
+    print_or_json(&out, json, human)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn plan_lock_path(canonical_repo: &Path) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(canonical_repo.to_string_lossy().as_bytes());
+    let digest = hasher.finalize();
+    let repo_hash: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    let dir = if let Some(xdg) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
+        PathBuf::from(xdg).join("srx/default")
+    } else if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(xdg).join("srx/default")
+    } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(home).join(".local/state/srx/default")
+    } else {
+        canonical_repo.join(".git/srx-locks")
+    };
+    dir.join(format!("{repo_hash}.plan.lock"))
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn sort_plan_diagnostics(diagnostics: &mut [PlanDiagnostic]) {
+    diagnostics.sort_by(|a, b| {
+        a.key_or_path
+            .cmp(&b.key_or_path)
+            .then_with(|| a.code.cmp(&b.code))
+            .then_with(|| a.message.cmp(&b.message))
+    });
+}
+
+fn print_plan_diagnostics(diagnostics: &[PlanDiagnostic]) {
+    for d in diagnostics {
+        eprintln!("[{}] {}: {}", d.code, d.key_or_path, d.message);
+    }
+}
+
+fn load_plan_workspace(
+    root: &ConfinedDir,
+) -> Result<(Vec<PlanItemSummary>, Vec<PlanDiagnostic>), String> {
+    let plan_dir = root.as_path().join("plan");
+    match std::fs::symlink_metadata(&plan_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(
+                    "plan/ must be a non-symlink directory inside repository root.".to_owned(),
+                );
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok((Vec::new(), Vec::new())),
+        Err(e) => return Err(format!("Failed to read metadata for plan/: {e}")),
+    }
+
     let fs = NativeFs;
     let engine = DefaultPlanEngine;
     let mut items = Vec::new();
-    let entries = std::fs::read_dir(&tasks_dir).map_err(|e| e.to_string())?;
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let fname = entry.file_name().to_string_lossy().into_owned();
-        if let Some(key) = fname.strip_suffix(".md") {
-            let rel = format!("plan/tasks/{fname}");
-            let bytes = fs
-                .read_capped_under(&root, &rel, 64 * 1024)
-                .map_err(|e| e.to_string())?;
-            if let Ok(item) = engine.parse_meta_slice(key, &bytes) {
-                items.push(item);
+    let mut diagnostics = Vec::new();
+
+    for (subdir_rel, expect_epic) in [("plan/epics", true), ("plan/tasks", false)] {
+        let subdir_path = root.as_path().join(subdir_rel);
+        match std::fs::symlink_metadata(&subdir_path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(format!(
+                        "{subdir_rel}/ must be a non-symlink directory inside repository root."
+                    ));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("Failed to read metadata for {subdir_rel}/: {e}")),
+        }
+
+        let mut names = BTreeSet::new();
+        for entry in std::fs::read_dir(&subdir_path).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let fname = entry.file_name().into_string().map_err(|_| {
+                format!(
+                    "Found non-UTF-8 filename in {subdir_rel}/. Rename it with UTF-8 characters."
+                )
+            })?;
+            if fname.ends_with(".md") {
+                names.insert(fname);
+            }
+        }
+
+        for fname in names {
+            let Some(key) = fname.strip_suffix(".md") else {
+                continue;
+            };
+            let rel = format!("{subdir_rel}/{fname}");
+            let entry_path = subdir_path.join(&fname);
+            if let Ok(meta) = std::fs::symlink_metadata(&entry_path) {
+                if meta.file_type().is_symlink() {
+                    return Err(format!(
+                        "path escaped allowed root: symlink rejected at {rel}"
+                    ));
+                }
+                if !meta.file_type().is_file() {
+                    diagnostics.push(PlanDiagnostic {
+                        key_or_path: rel,
+                        code: "PLAN_PARSE_ERROR".to_owned(),
+                        line: 1,
+                        col: 1,
+                        message: "Plan entry must be a regular file.".to_owned(),
+                    });
+                    continue;
+                }
+            }
+            let bytes = match fs.read_capped_under(root, &rel, MAX_PLAN_DOC_BYTES as u64 + 1) {
+                Ok(b) => b,
+                Err(SysError::PathTraversal(msg)) => {
+                    return Err(format!("path escaped allowed root: {msg}"));
+                }
+                Err(e) => {
+                    diagnostics.push(PlanDiagnostic {
+                        key_or_path: rel,
+                        code: "PLAN_PARSE_ERROR".to_owned(),
+                        line: 1,
+                        col: 1,
+                        message: e.to_string(),
+                    });
+                    continue;
+                }
+            };
+            if bytes.len() > MAX_PLAN_DOC_BYTES {
+                diagnostics.push(PlanDiagnostic {
+                    key_or_path: rel,
+                    code: "PLAN_OVERSIZED".to_owned(),
+                    line: 1,
+                    col: 1,
+                    message: "Plan document exceeds 256 KiB cap. Reduce size to 256 KiB or less."
+                        .to_owned(),
+                });
+                continue;
+            }
+            match engine.parse_meta_slice(key, &bytes) {
+                Ok(item) => {
+                    if expect_epic && item.kind != PlanKind::Epic {
+                        diagnostics.push(PlanDiagnostic {
+                            key_or_path: rel,
+                            code: "PLAN_KIND_MISMATCH".to_owned(),
+                            line: 1,
+                            col: 1,
+                            message: "Files under plan/epics/ must use kind = \"epic\".".to_owned(),
+                        });
+                    } else if !expect_epic && item.kind == PlanKind::Epic {
+                        diagnostics.push(PlanDiagnostic {
+                            key_or_path: rel,
+                            code: "PLAN_KIND_MISMATCH".to_owned(),
+                            line: 1,
+                            col: 1,
+                            message: "Store epic files under plan/epics/, not plan/tasks/."
+                                .to_owned(),
+                        });
+                    }
+                    items.push(item);
+                }
+                Err(KernelError::ConfigWeakenDenied(msg)) => {
+                    diagnostics.push(PlanDiagnostic {
+                        key_or_path: rel,
+                        code: "PLAN_CONFIG_WEAKEN_DENIED".to_owned(),
+                        line: 1,
+                        col: 1,
+                        message: msg,
+                    });
+                }
+                Err(e) => {
+                    diagnostics.push(PlanDiagnostic {
+                        key_or_path: rel,
+                        code: "PLAN_PARSE_ERROR".to_owned(),
+                        line: 1,
+                        col: 1,
+                        message: e.to_string(),
+                    });
+                }
             }
         }
     }
-    Ok(items)
+
+    items.sort_by(|a, b| a.key.cmp(&b.key));
+    sort_plan_diagnostics(&mut diagnostics);
+    Ok((items, diagnostics))
 }
 
 fn cmd_surface(tui: bool, ui: bool, web: bool, kiosk_tv: bool, json: bool) -> Result<(), String> {

@@ -315,3 +315,120 @@ fn inv_surf_02_repo_layer_rejects_chrome_style_and_motion_relaxation() {
         assert!(cli_ok.is_ok(), "expected cli layer to permit {payload}");
     }
 }
+
+fn make_plan_item(
+    id_byte: u8,
+    key: &str,
+    title: &str,
+    deps: &[&str],
+) -> srx_proto::PlanItemSummary {
+    use srx_proto::{
+        PlanItemId, PlanItemSummary, PlanKind, PlanPriority, PlanStatus, Sha256Digest,
+    };
+    PlanItemSummary {
+        schema_version: 1,
+        id: PlanItemId([id_byte; 16]),
+        key: key.to_owned(),
+        kind: PlanKind::Task,
+        title: title.to_owned(),
+        git_status: PlanStatus::Todo,
+        priority: PlanPriority::P1,
+        epic: Some("e-core".to_owned()),
+        depends_on: deps.iter().map(|d| (*d).to_owned()).collect(),
+        labels: Vec::new(),
+        frontmatter_sha256: Sha256Digest([id_byte; 32]),
+        content_blake3: ContentDigest([id_byte; 32]),
+    }
+}
+
+#[test]
+fn build_plan_edges_resolves_blocker_to_dependent_and_detects_cycles() {
+    let a = make_plan_item(1, "t-a", "Task A", &[]);
+    let b = make_plan_item(2, "t-b", "Task B", &["t-a", "t-a", "t-missing"]);
+    let items = vec![a.clone(), b.clone()];
+    let edges = build_plan_edges(&items);
+    assert_eq!(edges.len(), 1);
+    assert_eq!(edges[0].from, a.id);
+    assert_eq!(edges[0].to, b.id);
+
+    let diags = DefaultPlanEngine.validate_graph(&items, &edges);
+    assert_eq!(diags.len(), 1);
+    assert_eq!(diags[0].code, "PLAN_UNRESOLVED_EDGE");
+
+    // Real self-loop is preserved and flagged as PLAN_CYCLE.
+    let s = make_plan_item(3, "t-self", "Self", &["t-self"]);
+    let self_edges = build_plan_edges(std::slice::from_ref(&s));
+    assert_eq!(self_edges.len(), 1);
+    let self_diags = DefaultPlanEngine.validate_graph(&[s], &self_edges);
+    assert!(self_diags.iter().any(|d| d.code == "PLAN_CYCLE"));
+
+    // Duplicate UUID across distinct keys does not produce a spurious self-loop edge.
+    let d1 = make_plan_item(9, "t-d1", "Dup 1", &[]);
+    let d2 = make_plan_item(9, "t-d2", "Dup 2", &["t-d1"]);
+    let dup_edges = build_plan_edges(&[d1, d2]);
+    assert!(
+        dup_edges.is_empty(),
+        "unexpected spurious edge: {dup_edges:?}"
+    );
+}
+
+#[test]
+fn sync_readme_guarded_blocks_preserves_prose_fences_crlf_and_rejects_malformed_markers() {
+    let a = make_plan_item(1, "t-a", "Task A", &[]);
+    let b = make_plan_item(2, "t-b", "Task B", &["t-a"]);
+    let items = vec![a, b];
+    let edges = build_plan_edges(&items);
+
+    // Creation from None produces all 4 blocks and real edges.
+    let created = sync_readme_guarded_blocks(None, &items, &edges)
+        .unwrap_or_else(|e| panic!("sync None failed: {e}"));
+    assert!(created.contains("n_t_a --> n_t_b"));
+    assert!(created.contains("Total items: 2"));
+
+    // Preserves custom prose, tilde/4-backtick fenced literal markers, and CRLF line endings.
+    let crlf_template = "# Custom\r\n\r\n````markdown\r\n<!-- srx:plan:start:dag -->\r\nfake\r\n<!-- srx:plan:end:dag -->\r\n````\r\n\r\n~~~md\r\n<!-- srx:plan:start:summary -->\r\n~~~\r\n\r\n<!-- srx:plan:start:summary -->\r\nstale\r\n<!-- srx:plan:end:summary -->\r\n\r\n<!-- srx:plan:start:dag -->\r\n```mermaid\r\nbroken fence\r\n<!-- srx:plan:end:dag -->\r\n\r\n<!-- srx:plan:start:kanban -->\r\n<!-- srx:plan:end:kanban -->\r\n\r\n<!-- srx:plan:start:epics -->\r\n<!-- srx:plan:end:epics -->\r\n";
+    let synced = sync_readme_guarded_blocks(Some(crlf_template), &items, &edges)
+        .unwrap_or_else(|e| panic!("sync Some failed: {e}"));
+    assert!(synced.contains("# Custom\r\n"));
+    assert!(synced.contains("fake\r\n"));
+    assert!(synced.contains("Total items: 2\r\n"));
+    assert!(synced.contains("n_t_a --> n_t_b\r\n"));
+    assert!(!synced.contains("stale"));
+    assert!(!synced.contains("broken fence"));
+
+    // Byte-idempotent on second pass.
+    let synced2 = sync_readme_guarded_blocks(Some(&synced), &items, &edges)
+        .unwrap_or_else(|e| panic!("sync idempotency failed: {e}"));
+    assert_eq!(synced, synced2);
+
+    // Malformed markers fail closed.
+    let malformed_cases = [
+        "<!-- srx:plan:start:unknown -->\n<!-- srx:plan:end:unknown -->\n",
+        "<!-- srx:plan:start:summary -->\nunclosed\n",
+        "<!-- srx:plan:end:summary -->\n",
+        "<!-- srx:plan:start:summary -->\n<!-- srx:plan:end:dag -->\n",
+        "<!-- srx:plan:start:summary -->\n<!-- srx:plan:end:summary -->\n<!-- srx:plan:start:summary -->\n<!-- srx:plan:end:summary -->\n",
+        "<!-- srx:plan:start:summary -->\n<!-- srx:plan:end:summary -->\n", // missing dag/kanban/epics
+    ];
+    for case in malformed_cases {
+        assert!(
+            sync_readme_guarded_blocks(Some(case), &items, &edges).is_err(),
+            "expected error for malformed case: {case:?}"
+        );
+    }
+
+    // Epic key with marker breakout is rejected by parse_meta_slice.
+    let bad_epic = b"<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01948b2a-7c3d-7e80-9a1b-000000000099\"\nkey = \"t-bad-epic\"\nkind = \"task\"\ntitle = \"Bad Epic\"\nstatus = \"todo\"\npriority = \"p1\"\nepic = \"e-x\\n<!-- srx:plan:end:epics -->\"\n```\n";
+    assert!(
+        DefaultPlanEngine
+            .parse_meta_slice("t-bad-epic", bad_epic)
+            .is_err()
+    );
+
+    // Nested array [ext] config-weaken bypass is rejected.
+    let nested_ext = b"<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01948b2a-7c3d-7e80-9a1b-000000000098\"\nkey = \"t-nested\"\nkind = \"task\"\ntitle = \"Nested\"\nstatus = \"todo\"\npriority = \"p1\"\n\n[ext]\nitems = [[{ sandbox = \"off\" }]]\n```\n";
+    assert!(matches!(
+        DefaultPlanEngine.parse_meta_slice("t-nested", nested_ext),
+        Err(KernelError::ConfigWeakenDenied(_))
+    ));
+}

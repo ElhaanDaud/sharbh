@@ -253,3 +253,426 @@ fn protected_path_policy_and_report_title_redaction() -> Result<(), Box<dyn std:
     assert!(title.contains("<HOME>"));
     Ok(())
 }
+
+fn unique_plan_dir(tag: &str) -> std::path::PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir =
+        std::env::temp_dir().join(format!("srx-plan-cli-{tag}-{}-{nanos}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn plan_doc(id: &str, key: &str, kind: &str, title: &str, deps: &[&str], extra: &str) -> String {
+    let deps_line = if deps.is_empty() {
+        String::new()
+    } else {
+        let joined: Vec<String> = deps.iter().map(|d| format!("\"{d}\"")).collect();
+        format!("depends_on = [{}]\n", joined.join(", "))
+    };
+    format!(
+        "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"{id}\"\nkey = \"{key}\"\nkind = \"{kind}\"\ntitle = \"{title}\"\nstatus = \"todo\"\npriority = \"p1\"\n{deps_line}{extra}```\n\n# {title}\n"
+    )
+}
+
+#[test]
+fn plan_check_graph_sync_happy_path_and_fence_preservation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let repo = unique_plan_dir("happy");
+    std::fs::create_dir_all(repo.join("plan/epics"))?;
+    std::fs::create_dir_all(repo.join("plan/tasks"))?;
+
+    std::fs::write(
+        repo.join("plan/epics/e-core.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000001",
+            "e-core",
+            "epic",
+            "Core Epic",
+            &[],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/tasks/t-alpha.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000002",
+            "t-alpha",
+            "task",
+            "Alpha Task",
+            &[],
+            "epic = \"e-core\"\n",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/tasks/t-beta.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000003",
+            "t-beta",
+            "task",
+            "Beta Task",
+            &["t-alpha"],
+            "epic = \"e-core\"\n",
+        ),
+    )?;
+
+    let check = srx_cmd()
+        .args(["plan", "check", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(
+        check.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let check_json: serde_json::Value = serde_json::from_slice(&check.stdout)?;
+    assert_eq!(check_json["ok"], true);
+    assert_eq!(check_json["item_count"], 3);
+    assert_eq!(check_json["edge_count"], 1);
+
+    let graph = srx_cmd()
+        .args(["plan", "graph", "--repo", &repo.to_string_lossy()])
+        .output()?;
+    assert!(graph.status.success());
+    let graph_txt = String::from_utf8_lossy(&graph.stdout);
+    assert!(
+        graph_txt.contains("n_t_alpha --> n_t_beta"),
+        "expected blocker->dependent edge in graph: {graph_txt}"
+    );
+
+    // Dry-run does not create plan/README.md.
+    let dry = srx_cmd()
+        .args([
+            "plan",
+            "sync",
+            "--repo",
+            &repo.to_string_lossy(),
+            "--dry-run",
+            "--json",
+        ])
+        .output()?;
+    assert!(dry.status.success());
+    let dry_json: serde_json::Value = serde_json::from_slice(&dry.stdout)?;
+    assert_eq!(dry_json["changed"], true);
+    assert_eq!(dry_json["dry_run"], true);
+    assert!(!repo.join("plan/README.md").exists());
+
+    // Real sync creates plan/README.md; second sync is idempotent.
+    let s1 = srx_cmd()
+        .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(s1.status.success());
+    let s1_json: serde_json::Value = serde_json::from_slice(&s1.stdout)?;
+    assert_eq!(s1_json["changed"], true);
+
+    let s2 = srx_cmd()
+        .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(s2.status.success());
+    let s2_json: serde_json::Value = serde_json::from_slice(&s2.stdout)?;
+    assert_eq!(s2_json["changed"], false);
+
+    // Check passes on clean README.
+    let chk_ok = srx_cmd()
+        .args([
+            "plan",
+            "sync",
+            "--repo",
+            &repo.to_string_lossy(),
+            "--check",
+            "--json",
+        ])
+        .output()?;
+    assert!(chk_ok.status.success());
+
+    // Preserve user prose and fenced literal markers while detecting & fixing drift.
+    let readme_path = repo.join("plan/README.md");
+    let current = std::fs::read_to_string(&readme_path)?;
+    let custom = format!(
+        "Custom intro\n\n~~~markdown\n<!-- srx:plan:start:dag -->\nliteral example\n<!-- srx:plan:end:dag -->\n~~~\n\n{}",
+        current.replace("Total items: 3", "Total items: 999")
+    );
+    std::fs::write(&readme_path, custom)?;
+    let chk_bad = srx_cmd()
+        .args([
+            "plan",
+            "sync",
+            "--repo",
+            &repo.to_string_lossy(),
+            "--check",
+            "--json",
+        ])
+        .output()?;
+    assert!(!chk_bad.status.success());
+    let bad_json: serde_json::Value = serde_json::from_slice(&chk_bad.stdout)?;
+    assert_eq!(bad_json["ok"], false);
+    assert_eq!(bad_json["changed"], true);
+
+    let fix = srx_cmd()
+        .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(fix.status.success());
+    let fixed = std::fs::read_to_string(&readme_path)?;
+    assert!(fixed.contains("Custom intro"));
+    assert!(fixed.contains("literal example"));
+    assert!(fixed.contains("Total items: 3"));
+
+    let _ = std::fs::remove_dir_all(&repo);
+    Ok(())
+}
+
+#[test]
+fn plan_check_detects_cycles_self_loop_unresolved_dups_and_kind_mismatch()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Multi-node cycle + self-loop blocks sync.
+    let repo = unique_plan_dir("cycles");
+    std::fs::create_dir_all(repo.join("plan/epics"))?;
+    std::fs::create_dir_all(repo.join("plan/tasks"))?;
+    std::fs::write(
+        repo.join("plan/tasks/t-ca.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000010",
+            "t-ca",
+            "task",
+            "Cycle A",
+            &["t-cb"],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/tasks/t-cb.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000011",
+            "t-cb",
+            "task",
+            "Cycle B",
+            &["t-ca"],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/tasks/t-self.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000012",
+            "t-self",
+            "task",
+            "Self Loop",
+            &["t-self"],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/tasks/t-miss.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000013",
+            "t-miss",
+            "task",
+            "Missing Edge",
+            &["t-ghost"],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/epics/t-wrong.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000014",
+            "t-wrong",
+            "task",
+            "Task In Epics",
+            &[],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/epics/e-dup.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000015",
+            "e-dup",
+            "epic",
+            "Dup Epic",
+            &[],
+            "",
+        ),
+    )?;
+    std::fs::write(
+        repo.join("plan/tasks/e-dup.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000015",
+            "e-dup",
+            "task",
+            "Dup Task",
+            &[],
+            "",
+        ),
+    )?;
+
+    let out = srx_cmd()
+        .args(["plan", "check", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(!out.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(json["ok"], false);
+    let codes: Vec<&str> = json["diagnostics"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|d| d["code"].as_str())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    for expected in [
+        "PLAN_CYCLE",
+        "PLAN_UNRESOLVED_EDGE",
+        "PLAN_KIND_MISMATCH",
+        "PLAN_DUPLICATE_KEY",
+        "PLAN_DUPLICATE_ID",
+    ] {
+        assert!(codes.contains(&expected), "missing {expected} in {codes:?}");
+    }
+
+    let sync = srx_cmd()
+        .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(!sync.status.success());
+    assert!(!repo.join("plan/README.md").exists());
+
+    let _ = std::fs::remove_dir_all(&repo);
+    Ok(())
+}
+
+#[test]
+fn plan_security_bounds_forbidden_ext_oversize_and_symlinks()
+-> Result<(), Box<dyn std::error::Error>> {
+    let repo = unique_plan_dir("sec");
+    let outside = unique_plan_dir("outside");
+    std::fs::create_dir_all(repo.join("plan/tasks"))?;
+    std::fs::create_dir_all(&outside)?;
+
+    std::fs::write(
+        repo.join("plan/tasks/t-weaken.md"),
+        plan_doc(
+            "01948b2a-7c3d-7e80-9a1b-000000000020",
+            "t-weaken",
+            "task",
+            "Bad Ext",
+            &[],
+            "\n[ext]\nsandbox = \"off\"\n",
+        ),
+    )?;
+    let big_body = "x".repeat(260 * 1024);
+    std::fs::write(
+        repo.join("plan/tasks/t-big.md"),
+        format!(
+            "{}\n{big_body}\n",
+            plan_doc(
+                "01948b2a-7c3d-7e80-9a1b-000000000021",
+                "t-big",
+                "task",
+                "Big",
+                &[],
+                "",
+            )
+        ),
+    )?;
+
+    let out = srx_cmd()
+        .args(["plan", "check", "--repo", &repo.to_string_lossy(), "--json"])
+        .output()?;
+    assert!(!out.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    let codes: Vec<&str> = json["diagnostics"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|d| d["code"].as_str())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    assert!(codes.contains(&"PLAN_CONFIG_WEAKEN_DENIED"), "{codes:?}");
+    assert!(codes.contains(&"PLAN_OVERSIZED"), "{codes:?}");
+
+    #[cfg(unix)]
+    {
+        // Symlinked task file escapes root -> rejected.
+        let secret = outside.join("secret.md");
+        std::fs::write(
+            &secret,
+            plan_doc(
+                "01948b2a-7c3d-7e80-9a1b-000000000022",
+                "t-evil",
+                "task",
+                "Evil",
+                &[],
+                "",
+            ),
+        )?;
+        let _ = std::fs::remove_file(repo.join("plan/tasks/t-weaken.md"));
+        let _ = std::fs::remove_file(repo.join("plan/tasks/t-big.md"));
+        std::os::unix::fs::symlink(&secret, repo.join("plan/tasks/t-evil.md"))?;
+        let sym_file = srx_cmd()
+            .args(["plan", "check", "--repo", &repo.to_string_lossy()])
+            .output()?;
+        assert!(!sym_file.status.success());
+
+        // Symlinked plan/README.md rejected by sync with JSON error envelope.
+        let _ = std::fs::remove_file(repo.join("plan/tasks/t-evil.md"));
+        std::os::unix::fs::symlink(&secret, repo.join("plan/README.md"))?;
+        let sym_readme = srx_cmd()
+            .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
+            .output()?;
+        assert!(!sym_readme.status.success());
+        let sym_readme_json: serde_json::Value = serde_json::from_slice(&sym_readme.stdout)?;
+        assert_eq!(sym_readme_json["ok"], false);
+
+        // Symlinked plan/tasks directory rejected by check.
+        let _ = std::fs::remove_file(repo.join("plan/README.md"));
+        let _ = std::fs::remove_dir_all(repo.join("plan/tasks"));
+        std::os::unix::fs::symlink(&outside, repo.join("plan/tasks"))?;
+        let sym_dir = srx_cmd()
+            .args(["plan", "check", "--repo", &repo.to_string_lossy()])
+            .output()?;
+        assert!(!sym_dir.status.success());
+
+        // Symlinked plan/ directory itself rejected by check.
+        let _ = std::fs::remove_dir_all(repo.join("plan"));
+        std::os::unix::fs::symlink(&outside, repo.join("plan"))?;
+        let sym_plan = srx_cmd()
+            .args(["plan", "check", "--repo", &repo.to_string_lossy()])
+            .output()?;
+        assert!(!sym_plan.status.success());
+    }
+
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&outside);
+    Ok(())
+}
+
+#[test]
+fn plan_check_passes_on_live_sharbh_repo() -> Result<(), Box<dyn std::error::Error>> {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let out = srx_cmd()
+        .args([
+            "plan",
+            "check",
+            "--repo",
+            &repo_root.to_string_lossy(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        out.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(json["ok"], true);
+    assert!(json["item_count"].as_u64().unwrap_or(0) >= 14);
+    assert!(json["edge_count"].as_u64().unwrap_or(0) >= 1);
+    Ok(())
+}
