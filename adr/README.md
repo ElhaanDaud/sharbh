@@ -20,12 +20,12 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | ADR | Gate | Status | Chosen Stack | License | Unlocked Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | `gpui` (`0.2.x–0.3.x`) behind UDS RPC | `Apache-2.0` | Desktop client and `AccessKit` |
-| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `loro` (Eg-walker) | `MIT OR Apache-2.0` | `DeltaDB` and `srx-collab` |
-| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`) | `MIT` / Public Domain | `srx-index` |
+| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `loro 1.20.0` (Eg-walker) | `MIT` | `ChangeId` provenance and `srx-collab` |
+| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`, `srx-index-sys`) | `MIT` / Public Domain | `srx-index` (`ort = "=2.0.0-rc.15"`) |
 | [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srx-editor` |
-| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `Apache-2.0` | `srx-pty` `VtBackend` |
-| [ADR-0006](./transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
-| [ADR-0007](./sandbox.md) | PTC and Extension Boundary | **Accepted** | `WASI 0.3` + opt `psychoscript` | `Apache-2.0 WITH LLVM-exception` / `MIT` | `srx-wasm` and PTC |
+| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` + `srx-pty-sys` | `Apache-2.0` / `MIT` | `srx-pty` `VtBackendFactory` |
+| [ADR-0006](./transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + patched `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
+| [ADR-0007](./sandbox.md) | Extension and Policy Boundary | **Accepted** | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `Apache-2.0 WITH LLVM-exception` | `srx-wasm` (`psychoscript` cut) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -49,7 +49,7 @@ flowchart LR
     ADR4["ADR-0004: ropey 1.6.x"] --> S4["srx-editor"]
     ADR5["ADR-0005: alacritty_terminal"] --> S5["srx-pty"]
     ADR6["ADR-0006: opencode-ai"] --> S6["srx-agent + srx-llm"]
-    ADR7["ADR-0007: WASI 0.3 + psychoscript"] --> S7["srx-wasm + PTC"]
+    ADR7["ADR-0007: WASI 0.3 AOT (v0.4.0)"] --> S7["srx-wasm + Cedar/cvc5"]
 ```
 
 ## Cross-References

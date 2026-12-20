@@ -12,9 +12,9 @@ Two backends qualify: pure-Rust `alacritty_terminal 0.26.x` and C/Zig `libghostt
 
 ## Decision
 
-Sharbh adopts pure-Rust **`alacritty_terminal 0.26.x`** (`Apache-2.0`) as the default `VtBackend` inside `srx-pty`.
+Sharbh adopts pure-Rust **`alacritty_terminal 0.26.x`** (`Apache-2.0`) as the default `VtBackend` inside `srx-pty`. It supersedes `portable-pty 0.9.0` with the clean-room `srx-pty-sys` FFI leaf (`rustix 1.1.6`, `windows-sys 0.61.2`).
 
-Sharbh also defines an optional, default-off Cargo feature for **`libghostty-vt 1.0.2`** behind the same `VtBackend` trait. Sharbh caps `OSC` metadata parsing at 4,096 bytes and fuzzes parsers with `cargo-fuzz`. Code never holds `FairMutex<Term>` across a Tokio `.await`.
+Sharbh passes `VtBackendFactory: Send + 'static` into the actor thread and intercepts inline Kitty `t=d` and `OSC 1337` images in `vte 0.15`. It defers optional `--features ghostty-vt` (`libghostty-vt 1.0.2`) until a Kitty gap blocks `srx-ui`. Sharbh caps `OSC` metadata parsing at 4,096 bytes and fuzzes parsers with `cargo-fuzz`. Code never holds `FairMutex<Term>` across a Tokio `.await`.
 
 ## Consequences
 

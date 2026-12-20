@@ -14,7 +14,7 @@ Two local backends qualify: bundled SQLite FTS5 and `tantivy 0.27.x`.
 
 Sharbh adopts **bundled SQLite FTS5** inside rebuildable `srx-index.db` behind an internal `SearchIndex` trait.
 
-`srx-index` fuses FTS5 BM25 results with `sqlite-vec` / `fastembed-rs` embeddings via Reciprocal Rank Fusion (`k=60`). It stamps `index_schema_version` and `sqlite-vec` version metadata so upgrades drop and rebuild `srx-index.db` cleanly.
+`srx-index` drops `fastembed-rs` and runs `bge-small-en-v1.5` INT8 directly over `srx-onnx` (`ort = "=2.0.0-rc.15"`), degrading to FTS5 without weights. It isolates `sqlite-vec` (`=0.1.7` / `=0.1.10-alpha.4`) inside `Once`-guarded `srx-index-sys`. Canonical `imported_transcript_manifests` and `memory_facts` live in `srx-kernel.db` (pure CQRS) with explicit Rust FTS5 writes and pre-RRF Abstention floors.
 
 ## Consequences
 

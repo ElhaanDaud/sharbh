@@ -44,8 +44,9 @@ If `gpui` blocks editor widgets, accessibility, or software rendering, Sharbh ma
 * Add retained-mode partial-damage rendering across scrolled panes and diff views.
 * Add a pure-CPU `cpu-boot` fallback renderer for headless Linux hosts and virtual machines.
 * Build the dev/CI-only `srx-drive` harness over ephemeral `0600` UDS (`0x0E00..0x0EFF`, never TCP/WebSocket).
-* Support adaptive narrow layouts under `768 px` for split panes and side drawers.
-* Explore a WebGPU `wasm32` thin-client build that speaks the same framed RPC schema.
+* Support adaptive narrow layouts under `768 px` for split panes and side drawers (`srx-kit::breakpoints` and `srx-kit::tv`).
+* Ship hybrid DOM + Canvas2D PTY `srx-web` (`<= 2 MB` gzip core, lazy `WebGPU` island) over isolated `srx web serve`.
+* Include rescued UX/DX ergonomics: single-file inline hunk edit (`i`), unfocused secret-free OS notifications + Dock badge, `File -> New Window`, `Zeta2` + `Cmd+I`, `OSC 133` command blocks, and native `Cmd+Shift+V` Markdown/Image viewer.
 
 ## Alternatives Rejected
 

@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, `srx-web`, `srx-mobile`, `srx-tablet`, `srx-tv`, `srx-icons`
+* **Owners:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, `srx-web`, `srx-mobile`, `srx-icons`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0004](../adr/buffer.md)
 * **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Iconography](../design/ICONOGRAPHY.md)
 
@@ -36,10 +36,10 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- |
 | **CLI and TUI** | `srx`, `srx-tui` | Pure Rust + `Ratatui` (`MIT`) | Scriptable CI JSON/SARIF, SSH sessions, Unix PTY/ConPTY attach, DAG view, issue triage. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
 | **GUI Desktop** | `srx-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/ui.md)) + `srx-kit` | Morphing `ThreadFirst <-> IdeFull`, editor, SHM GPU PTY, stacked diff review, `ChangeId` provenance, native `tui_fallback` `MCP Apps`. | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`); Metal, DirectX, Vulkan; built-in `AccessKit` (`0 ms` typing / `10–15 Hz` streams). |
-| **Web Thin Client** | `srx-web` | Rust `wasm32` (WebGPU / Canvas2D) | Browser access to self-hosted or local `srxd`, docs, boards, diffs, and terminal attach. | Zero SaaS lock-in; ephemeral tokens only (no `localStorage` secrets). |
-| **Mobile (Phone)** | `srx-mobile` | `srx-mobile` Rust FFI (iOS/Android) | One-hand `Cedar` approvals, `OSC 7501` DAG status, diff glance, voice coding, issue triage, A/V calls. | Under `600 px` portrait; `iroh` QUIC E2EE + QR pairing. |
-| **Tablet** | `srx-tablet` | `srx-mobile` + `srx-editor` FFI | Adaptive split panes, stylus ink on docs/canvas, PTY attach, hardware keyboard parity, live review. | `768 px` and wider; live session handoff to desktop. |
-| **TV (10-Foot)** | `srx-tv` | `srx-mobile` + `srx-tv` FFI (tvOS, Android TV, Kiosk) | War-room Task DAG wallboard, `OSC 7501` status tiles, diff cinema, Codemaps, Kanban boards, multi-party A/V rooms. | `1080p`/`4K`, `5%` overscan safe area, D-pad/Siri Remote focus ring, read-only kiosk `Cedar` role. |
+| **Web Thin Client** | `srx-web` | Rust `wasm32` (DOM + Canvas2D PTY; optional `WebGPU` island) | Browser access to `srx web serve`, docs, boards, diffs, and terminal attach. | `<= 2 MB` gzip core (`<8 MB` CI cap); Worker WebCrypto P-256 PoP; zero storage secrets. |
+| **Mobile (Phone)** | `srx-mobile` | Unified `libsrx_mobile.{a,so}` (8-symbol `srx_mobile.h` C-ABI) | One-hand hardware P-256 `Cedar` approvals, `OSC 7501` status, diff glance, voice PTT. | Under `600 px`; `<= 12 MiB` zero-secret iOS NSE; `iroh 1.7` + QR pairing. |
+| **Tablet** | `srx-mobile` + `srx-kit::breakpoints` | Universal iOS/iPadOS + Adaptive Android shells | Adaptive split panes, hardware keyboard parity, native Scribble (vector ink `v0.4.0`). | `768 px` and wider; `120 ms` resize debounce; zero duplicate staticlib. |
+| **TV (10-Foot)** | `srx-kit::tv` + `srx-ui --kiosk-tv` + `srx-web?mode=tv` | Kiosk, Web, Android TV Leanback (Apple tvOS gated `rustc >= 1.95.0`) | Read-only `TvSanitizedView` wallboard, 3 D-pad layouts, OLED shift, opaque claim QR. | `1080p`/`4K`, `5%` overscan, `<= 2 Hz` redraws, `STALE` after `60 s` offline. |
 
 ---
 
@@ -88,7 +88,7 @@ Sharbh builds all six interfaces for macOS, Windows, Linux, web, mobile, tablet,
 | [scripts/linux.sh](../scripts/linux.sh) | GUI Desktop (`Linux` `x86_64`/`aarch64`, Vulkan) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` |
 | [scripts/windows.ps1](../scripts/windows.ps1) | GUI Desktop (`Windows` native, DirectX) | `.msi`, `.msix`, `.zip`, `winget`/`scoop` manifests |
 | [scripts/windows.sh](../scripts/windows.sh) | GUI Desktop (`Windows` POSIX wrapper) | `pwsh` delegation or `cargo-xwin` `.zip` |
-| [scripts/web.sh](../scripts/web.sh) | Web (`wasm32`, WebGPU) | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` |
-| [scripts/mobile.sh](../scripts/mobile.sh) | Mobile (`iOS`, `Android` phone) | XCFramework, `.ipa`, `.apk`, `.aab` |
-| [scripts/tablet.sh](../scripts/tablet.sh) | Tablet (`iPadOS`, `Android` tablet) | Adaptive `768 px+` `.ipa`, `.aab`, `.apk` |
-| [scripts/tv.sh](../scripts/tv.sh) | TV (`tvOS`, `Android TV`, Linux/Web kiosk) | 10-foot `.ipa`, Leanback `.aab`/`.apk`, kiosk `.tar.gz` |
+| [scripts/web.sh](../scripts/web.sh) | Web (`wasm32`, DOM + Canvas2D PTY) | `sharbh-web-v<VERSION>.tar.gz` (`<8 MB`), `srx web serve` `Containerfile` |
+| [scripts/mobile.sh](../scripts/mobile.sh) | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF Android `cdylib` tar |
+| [scripts/relay.sh](../scripts/relay.sh) | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` |
+| [scripts/tv.sh](../scripts/tv.sh) | TV (`Android TV`, Kiosk, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback `jniLibs` tar |

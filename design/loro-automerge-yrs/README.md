@@ -1,7 +1,7 @@
 # loro / automerge / yrs
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
-* **Access & License:** `loro` **MIT OR Apache-2.0**; `automerge`/`yrs` **MIT**
+* **Access & License:** `loro` **MIT**; `automerge`/`yrs` **MIT**
 * **Language / Stack:** **Rust**
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`loro` / `automerge` / `yrs`**
@@ -12,7 +12,7 @@
 
 These three Rust CRDT libraries provide conflict-free replicated data types for multiplayer text buffers, shared chat/review threads, structured document state, and offline-first undo/time-travel without central locking:
 
-* **`loro` (`MIT OR Apache-2.0`):** Implements Fugue/Eg-walker-inspired list/text CRDTs, movable trees, maps, and built-in version frontiers/shallow snapshots suited to operation-level edit history and time-travel provenance.
+* **`loro` (`MIT`):** Implements Fugue/Eg-walker-inspired list/text CRDTs, movable trees, maps, and built-in version frontiers/shallow snapshots suited to operation-level edit history and time-travel provenance.
 * **`automerge` (`MIT`):** Mature columnar binary document format with compact sync protocol (`bloom`-like state exchange), change-history inspection, and wide JS/Rust ecosystem bindings. Note: **`iroh-automerge` is an example repository, not a published `crates.io` dependency**.
 * **`yrs` (`MIT`):** Rust port of Yjs binary encoding (`Y.Doc`, `Y.Text`, `Y.Map`, awareness protocol) providing broad wire compatibility with existing browser editors and collaborative tooling.
 
@@ -21,7 +21,7 @@ These three Rust CRDT libraries provide conflict-free replicated data types for 
 ## Architectural Trade-offs & Limitations
 
 * **Stack & runtime profile:** Pure **Rust** crates hosted inside `srx-collab` and (for operation-level provenance metadata) `srx-vcs`.
-* **Licensing & supply-chain posture:** All three are permissive (`loro` **MIT OR Apache-2.0**; `automerge` and `yrs` **MIT**), compatible with Sharbh's core.
+* **Licensing & supply-chain posture:** All three are permissive (`loro`, `automerge`, and `yrs` are **MIT**), compatible with Sharbh's core.
 * **Schema & memory bloat risk:** Keeping full CRDT operation logs forever in hot editor buffers causes memory growth on large codebases and stalls sub-16 ms keystrokes if coupled directly to remote RPCs (the classic `xi-editor` async bottleneck).
 * **No triple-CRDT dependency:** Shipping two or three CRDT engines simultaneously fragments sync wire formats, doubles binary size, and splits `DeltaDB`-style provenance schemas.
 * **Verdict rationale:** Select **one** engine via ADR before freezing `DeltaDB` provenance and collaboration sync schemas.

@@ -39,7 +39,7 @@ flowchart LR
     V4["4. Terminals, Mux, Power Editors"] --> Pty["srx-pty, srx-tui, srx-editor"]
     V5["5. Security, Privacy, Local LLMs"] --> Sec["srx-policy, srx-sandbox, srx-llm"]
     V6["6. Verification and Full-Stack Loops"] --> Ver["srx-verify, srx-oracle, srx-debug"]
-    V7["7. Cross-Device, Collab, Voice"] --> Edge["srx-collab, srx-voice, srx-mobile, srx-tv"]
+    V7["7. Cross-Device, Collab, Voice"] --> Edge["srx-collab, srx-voice, srx-mobile, srx-kit"]
     V8["8. Standards, Surveys, Anti-Features"] --> Core["srx-proto, srx-telemetry, srx-lint"]
     UI --> Gate["Gap Register (16 Partial / 12 Upgrades, 18 Net-New / 14 Gaps)"]
     Agent --> Gate
@@ -181,8 +181,8 @@ Status key: `Covered (Native)` (specified in Sharbh), `Partial (Upgrade)` (found
 | :--- | :--- | :--- | :--- | :--- |
 | Push approvals and `AskUserQuestion` parity | Agents stall away from desk; structured prompts render blank on phones | [S67](#7-verified-source-index) | `Partial (Upgrade)` | `srx-mobile`, `srx-collab` |
 | Mobile diff with scope contract and blast radius | Missing file trees breed muscle-memory rubber-stamping | [S68](#7-verified-source-index) | `Partial (Upgrade)` | `srx-mobile`, `srx-ui` |
-| Native tablet split panes and hardware keys | Scaled phone UI breaks iPad travel coding workflows | [S69](#7-verified-source-index) | `Covered (Native)` | `srx-tablet` ([surfaces.md](../specs/surfaces.md)) |
-| One-scan QR pairing over E2EE relay | Manual SSH keys and port forwarding block mobile adoption | [S70](#7-verified-source-index) | `Covered (Native)` | `srx-collab` (`iroh`, `srx-tv`) |
+| Native tablet split panes and hardware keys | Scaled phone UI breaks iPad travel coding workflows | [S69](#7-verified-source-index) | `Covered (Native)` | `srx-mobile` + `srx-kit::breakpoints` ([surfaces.md](../specs/surfaces.md)) |
+| One-scan QR pairing over E2EE relay | Manual SSH keys and port forwarding block mobile adoption | [S70](#7-verified-source-index) | `Covered (Native)` | `srx-collab` (`iroh 1.7`, `srx-kit::tv`) |
 | Roaming-resilient sessions (Wi-Fi to LTE) | Hand-stitched Tailscale + Mosh + tmux setups break on sleep | [S71](#7-verified-source-index) | `Covered (Native)` | `srx-pty`, `srx-collab` |
 | Multiplayer human + agent rooms + self-host relay | Closed hosted relays expose code; single-player AI lacks shared rooms | [S72](#7-verified-source-index) | `Covered (Native)` | `srx-collab`, `srx-relay` |
 | On-device push-to-talk dictation | Cloud voice tools exfiltrate audio and active window context | [S73](#7-verified-source-index) | `Covered (Native)` | `srx-voice` (`Silero`, `Parakeet`) |

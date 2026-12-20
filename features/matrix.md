@@ -77,7 +77,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | Local-CA credential-injecting proxy | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
 | SSRF CIDR block + DNS rebinding pin | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
 | Untrusted-read taint egress forbid | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./security.md)) |
-| `WASI 0.3` + confined `psychoscript` PTC | `Native` | `Partial` (`WASM`) | `None` | `Partial` (`psychoscript`) | `None` | `None` | `None` | `srx-wasm` (`ADR-0007`) |
+| `WASI 0.3` AOT extensions (`v0.4.0`, `psychoscript` cut) | `Native` | `Partial` (`WASM`) | `None` | `None` | `None` | `None` | `None` | `srx-wasm` (`ADR-0007`) |
 
 ### 1.7 Verification, Blind Holdouts, and Formal Proofs
 
@@ -181,7 +181,7 @@ Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party ad
 | BitTorrent v2 (`BEP 52`) blob swarm | `Native` (`BlobSwarm`) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-collab` ([spec](./collaboration.md)) |
 | `BEP 27` `private=1` swarm isolation | `Native` (no public DHT) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-sandbox` ([spec](./collaboration.md)) |
 | Blind-TLS port-443 SNI fallback relay | `Native` (`srx-collab` + OS keyring) | `None` | `Cloud` | `Native` (`opentunnel`) | `None` | `Cloud` | `Cloud` | `srx-collab` ([spec](./surfaces.md)) |
-| TV 10-foot wallboard and A/V room (tvOS / Android TV / Kiosk) | `Native` (`srx-tv`, D-pad + kiosk) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-tv` ([spec](./surfaces.md)) |
+| TV 10-foot wallboard (Kiosk / Web / Android TV; tvOS `>= 1.95.0`) | `Native` (`srx-kit::tv`, D-pad + kiosk) | `None` | `None` | `None` | `None` | `None` | `None` | `srx-kit::tv` ([spec](./surfaces.md)) |
 
 ### 1.17 Hosting Mega-Workspaces and Software Factories
 
@@ -331,8 +331,8 @@ Dossiers: [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/
 | `srx-llm` | `<50 MB` manager + VRAM lease | `opencode-ai` (38 providers), `sticky-cache` auth pool, local LLMs, `llguidance` | `Tier 0` + `tear-pbt` |
 | `srx-verify` | `<40 MB` idle | `srx-lint`, `ast-grep-core`, `Z3`, DST, `sigstore`, proof bridges | `Tier 0`–`Tier 2` |
 | `srx-voice` | `10–15 MB` VAD (`1.5–2 GB` active) | `Silero VAD`, on-demand `Parakeet INT8`, `Non-Reversible` confirm gate | `Tier 0` + latency bench |
-| `srx-collab` | `<40 MB` idle | `iroh` QUIC, `loro` docs/issues/boards, `BlobSwarm` (`librqbit`/`mtorrent`), `webrtc-rs` | `Tier 1` (`turmoil`) |
-| `srx-wasm` | `<25 MB` idle | `WASI 0.3` (`wasmtime 48.0.x`), confined `psychoscript` PTC | `Tier 1` + sandbox test |
+| `srx-collab` | `<40 MB` idle | `iroh 1.7` QUIC, `loro 1.20` (`MIT`), `iroh-blobs` + `librqbit 9.1`, `webrtc`/`str0m` | `Tier 1` (`turmoil`) |
+| `srx-wasm` | `<25 MB` idle (`v0.4.0`) | `WASI 0.3` (`wasmtime >= 48.0.12` AOT `.cwasm`; `psychoscript` cut) | `Tier 1` + sandbox test |
 | `srx-cluster` | `<50 MB` idle (not spawned offline) | 9 local-default traits, `kube-rs`, `async-nats`, `SPIFFE`, `kagent` CRDs | CI `cargo tree` wall |
 | `srx-ui` / `srx-tui` | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`) / `<30 MB` TUI | `ThreadFirst <-> IdeFull`, `srx-kit`, `srx-drive` UDS, `PackedViewportFrameV1`, `srx-editor`, built-in `AccessKit`, `ICONOGRAPHY` | `VER-SURF-01..36` |
 | `srx-web` / `srx-mobile` | Browser `wasm32` / FFI app | WebGPU thin client, iOS/Android phone and tablet split-pane + stylus | `390`/`768`/`1440 px` tests |

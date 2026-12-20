@@ -2,7 +2,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-19
-* **Scope:** `DeltaDB` provenance store and `srx-collab` sync schema
+* **Scope:** `ChangeId` provenance, single-writer per-peer COB refs, and `srx-collab` sync schema
 
 ## Context
 
@@ -12,15 +12,15 @@ Three permissive Rust engines qualify: `loro`, `automerge`, and `yrs`.
 
 ## Decision
 
-Sharbh adopts **`loro`** (`MIT OR Apache-2.0`) as its single CRDT engine behind an internal `CrdtStore` trait.
+Sharbh adopts **`loro 1.20.0`** (`MIT` only) as its single CRDT engine behind an internal `CrdtStore` trait inside `srx-collab`.
 
-`loro` implements the Eg-walker algorithm documented in [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1). `srx-collab` syncs `loro` deltas over `iroh` QUIC P2P streams and encrypted offline mailboxes. `srx-vcs` stores `loro` shallow snapshots keyed by immutable `ChangeId`.
+`loro` implements the Eg-walker algorithm documented in [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1). `srx-collab` syncs `loro` deltas over `iroh 1.7` QUIC streams and demand-pages at most `8` hot docs (`30 s` eviction). It uses compensating inverse ops on `HolisticCheckpoint` rollback and stores single-writer per-peer COB refs under `refs/sharbh/peers/<node_id>/cob`.
 
 ## Consequences
 
 ### Positive
 
-* `MIT OR Apache-2.0` matches Sharbh's exact workspace license.
+* `MIT` matches Sharbh's exact workspace license (`LICENSE`).
 * Native movable trees, lists, maps, and rich text cover both editors and workspace trees.
 * Shallow snapshots cut memory and disk growth for long-lived repositories.
 * One CRDT schema covers both `DeltaDB` provenance and multiplayer collaboration rooms.
@@ -33,7 +33,7 @@ Sharbh adopts **`loro`** (`MIT OR Apache-2.0`) as its single CRDT engine behind 
 
 ## First-Party Library and Fork Path
 
-If `loro` breaks wire compatibility, stalls, or exceeds RSS limits, Sharbh may fork `MIT OR Apache-2.0` `loro` with attribution. Sharbh may also build a clean-room pure-Rust `srx-crdt` crate from Eg-walker ([`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)) and `ESBT` ([`2607.28101v1`](https://arxiv.org/abs/2607.28101v1)).
+If `loro` breaks wire compatibility, stalls, or exceeds RSS limits, Sharbh may fork `MIT` `loro` with attribution. Sharbh may also build a clean-room pure-Rust `srx-crdt` crate from Eg-walker ([`2409.14252v1`](https://arxiv.org/abs/2409.14252v1)) and `ESBT` ([`2607.28101v1`](https://arxiv.org/abs/2607.28101v1)).
 
 ## Future Enhancements
 

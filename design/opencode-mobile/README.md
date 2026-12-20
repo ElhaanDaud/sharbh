@@ -42,7 +42,7 @@
 * **Built-in `iroh` QUIC P2P + blind-TLS port-443 fallback:** Sharbh uses direct `iroh` NAT hole-punching and encrypted offline mailboxes first. When firewalls block UDP, `srx-collab` falls back to a native pure-Rust blind-TLS port-443 SNI relay.
 * **OS-keyring keys and zero CT-log leaks:** Tunnel credentials stay inside the OS keyring with zero plaintext PEM files. Raw Ed25519 NodeIDs avoid public CT-log exposure and external Cloudflare/Bun relay dependencies.
 * **Scope-attenuated signed delegation tokens & `Cedar` policy:** Paired mobile devices receive distinct `Srx::Peer { device_id, revoked }` identities with explicit `Cedar` permissions (e.g., read diffs + approve safe edits, while requiring hardware biometric/step-up confirmation for `Tier 3`, `egress` expansion, or merge overrides).
-* **Single Rust core library via UniFFI (`srx-proto` + `srx-collab`):** Shares protocol types, diff models, CRDT state, and cryptographic verification across SwiftUI and Jetpack Compose without hand-maintaining duplicate API parsers.
+* **Single Rust core library via pure `extern "C"` C-ABI (`srx-proto` + `srx-collab`):** Exports the frozen 8-symbol `srx_mobile.h` `postcard` C-ABI (`libsrx_mobile.{a,so}`, zero banned `MPL-2.0` `UniFFI`) with hardware P-256 `BiometricAssertion` across SwiftUI and Jetpack Compose without duplicate API parsers.
 * **Unified remote supervision + multiplayer room:** Combines blocked-agent approvals, `ChangeId` provenance review, voice dictation notes, and `livekit` audio/video calls inside one companion experience.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

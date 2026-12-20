@@ -4,7 +4,7 @@
 * **Date:** 2026-12-19
 * **Phase:** Full Vision Induction (release slicing deferred)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Owners:** `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-agent`, `srx-collab`, `srx-tv`
+* **Owners:** `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-agent`, `srx-collab`, `srx-kit`
 * **ADRs:** [ADR Index](../adr/README.md)
 * **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Security](./security.md) | [Editor](./editor.md) | [Tokens](./tokens.md) | [Orchestration](./orchestration.md) | [Frontier](./frontier.md) | [Workspace Rules](../AGENTS.md)
 
@@ -29,7 +29,7 @@ flowchart TD
 | Subsystem | Built-In Default | Why It Wins | Explicit Override |
 | :--- | :--- | :--- | :--- |
 | **Autonomy × Sandbox × Egress** | `Pair/XP` × `Tier 2` (Landlock/seccomp or Seatbelt) × `Airgap-Local` (pinned proxy if key set) | Safe out of the box; rejects `Full Access` without read-only prompt spam. | `Shift+Tab` cycle or `Cedar` policy |
-| **Surface auto-select** | `srx-ui` on desktop; `srx-tui` over SSH or headless; `srx-tv` read-only kiosk on TVs | Zero display crashes over SSH; fast `<30 MB` TUI fallback. | `--tui`, `--ui`, `--web`, `--kiosk-tv` |
+| **Surface auto-select** | `srx-ui` on desktop; `srx-tui` over SSH or headless; `srx-ui --kiosk-tv` / `srx-kit::tv` on TVs | Zero display crashes over SSH; fast `<30 MB` TUI fallback. | `--tui`, `--ui`, `--web`, `--kiosk-tv` |
 | **Editor keys and layout** | Standard CUA keys plus morphing 3-pane layout; Vim and Helix one toggle away | Zero barrier on first launch; fast modal switch with `SPC` leader HUD. | `.srx/config.toml` or palette |
 | **Token budget and context** | `<1k` minimal prompt, `50–100` `SKILL.md` stubs, Stage 1–6 lossless `CAS` ON | Cuts `19.5K–120K+` hello tax from turn one with `read_cas_span` recovery. | `tokens.mode = minimal|full` |
 | **Auth and model routing** | OS-keyring vault, `sticky-cache` pin, local engine auto-detect, Lead-Worker ON | Zero plaintext keys on disk; keeps KV-cache hits and survives HTTP `429`. | `srx auth login` or user config |

@@ -13,7 +13,7 @@
 `librqbit` and `mtorrent` provide permissive pure-Rust BitTorrent swarming for distributing large files without cloud object storage or Git LFS fees.
 
 * **`librqbit` (`Apache-2.0`):** Modular zero-`unsafe` Rust core covering bencode, peer wire protocol, Kademlia DHT, async disk I/O, and streaming reads.
-* **`mtorrent` (`Apache-2.0`):** Lightweight Rust engine implementing `BEP 52` BitTorrent v2 (`SHA-256` Merkle-tree piece hashing), hybrid torrents, uTP, IPv4/IPv6, and PEX.
+* **`mtorrent` (`Apache-2.0`):** Lightweight Rust engine that supports BitTorrent v1 only (not `BEP 52`). Sharbh drops `mtorrent` and pairs `iroh-blobs 0.105` (private swarms) with `librqbit 9.1` (`rust-tls`).
 * **Verified chunk integrity:** Every downloaded block checks against its `SHA-256` Merkle root before writing to local `CAS`.
 * **LAN and peer offloading:** Team laptops, build nodes, and CI runners seed large blobs directly to each other with zero egress charges.
 
@@ -36,9 +36,9 @@
 
 ### How Sharbh Outperforms or Uses It
 
-* **`BlobSwarm` trait wrapper:** Sharbh wraps `librqbit` or `mtorrent` inside `srx-collab` behind one `BlobSwarm` trait. Git commits store only `<2 KB` `.torrent` pointer files inside `.srx/blobs/`.
-* **Strict `BEP 27` privacy gate:** Private team manifests always set `private=1`, hard-disabling public DHT (`BEP 5`) and public PEX.
-* **`Egress Tier` alignment:** Under `Airgap-Local`, `BlobSwarm` restricts discovery strictly to loopback and LAN (`BEP 14`). Under `LAN/VPN-Mesh`, peers discover through authenticated `iroh` or WireGuard meshes.
+* **`BlobSwarm` trait wrapper:** Sharbh wraps `iroh-blobs 0.105` (private teams) and `librqbit 9.1` (`rust-tls`, zero `openssl-sys`) inside `srx-collab` with a clean-room `BEP 52` v2 pointer validator.
+* **Strict `BEP 27` privacy gate:** Private team manifests always set `private=1`, hard-disabling public DHT (`BEP 5`), PEX (`BEP 11`), LSD (`BEP 14`), UPnP, and WebSeeds (`BEP 19`).
+* **`Egress Tier` alignment:** Under `AirgapLocal`, `BlobSwarm` restricts traffic to loopback only (`BEP 14` hard-disabled). Under `LanVpnMesh`, peers use authenticated `iroh-blobs` or WireGuard meshes.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

@@ -14,7 +14,7 @@ Candidates include `opencode-ai` (`MIT`), `genai` (`MIT OR Apache-2.0`), `Goose`
 
 Sharbh builds a **first-party pure-Rust agent loop** inside `srx-agent`. Sharbh adopts **`opencode-ai`** (`MIT`, `packages/ai-rs/`) as the single **`LlmTransport`** backend inside `srx-llm`.
 
-`srx-llm` calls `.no_auth()` and routes traffic strictly through Sharbh's host local-CA credential-injecting egress proxy. Sharbh forbids `.from_env()` secret reads inside sandboxed workers and blocks `openssl-sys` via `cargo tree`.
+`srx-llm` patches `opencode-ai` `.no_auth()` to block ambient credential reads, disables `rustls-ring`/`websocket`, and supplies Sharbh's local-CA transport. It routes traffic strictly through the two-tier `srx-proxy` (`--broker` sole OS Keyring holder with `oo7` on Linux, `--session` stripping `x-srx-*`). It bundles the 38-provider `models.dev` snapshot and maps HTTP `529` to `Cooldown`. It exposes `LlmTransport::stream(..., cancel)` with `idempotency_key` and keeps `v0.1.0` `srx-llm` lean (`<25 MB` RSS), isolating `mistral.rs` + `llguidance` in optional `srx-llm-local`.
 
 ## Consequences
 
@@ -38,7 +38,7 @@ If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh m
 ## Future Enhancements
 
 * Add deterministic multi-provider rate-limit and outage fallback chains inside `srx-llm`.
-* Pin prompt-cache prefixes and precompute background compaction at a `60k`-token lead.
+* Pin prompt-cache prefixes (frozen Zone 0 `tools[]`) and use proportional compaction `clamp(round(effective * 0.20), 4_096, 60_000)`.
 * Route intents across local (`mistral.rs`, `llama-server`, `mlx-lm`, `Exo`) and remote APIs by cost-per-clean-task.
 * Pair native `CAS` tool-output compaction (`read_cas_span`) with `<1k`-token minimal prompts to cut `ADEMark` token tax.
 * Add speculative draft-conditioned `llguidance` decoding informed by [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2).
