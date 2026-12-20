@@ -54,6 +54,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **2026 Rebrand (`superset-sh/superset` -> `ParadevAI/Paradev`):** Relicensed core desktop and CLI to `MIT` (Nov 2026) while preserving the `superset` CLI alias and `.superset/config.json` path for backwards compatibility.
+* **`desktop-v2.0.21` (Dec 2026):** Followed the `v2.0` architectural rewrite with real-time **Paradev Cloud** workspaces, expanded automation trigger details, multi-agent session improvements, and iOS/Android companion apps included on Pro/Team plans.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Workspace config (`.superset/config.json` / `.paradev/config.json`):** Declares lifecycle command arrays:
+  * `setup`: runs on new worktree creation (for example `./.superset/setup.sh`).
+  * `teardown`: runs when archiving or deleting a worktree (for example `./.superset/teardown.sh`).
+  * `run`: launches dev servers automatically surfaced inside Paradev's port manager and embedded preview browser.
+* **Local contributor script:** `./.superset/setup.local.sh` isolates app identity, ports, and Postgres/Redis instances across parallel dev worktrees.
+* **Mobile sync:** Links iOS/iPadOS and Android companion apps (Pro/Team tiers) for live monitoring, diff inspection, voice dictation, screenshot attachments, and PR merging.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Automated workspace bootstrap:** Developer creates a workspace; Paradev spawns a linked Git worktree and runs `.superset/config.json` `setup` scripts.
+2. **Collision-free parallel previews:** Paradev runs `run` commands with dynamic port routing so multiple frontend/API worktrees open live previews simultaneously.
+3. **Agent-spawns-agent:** Coordinator agents invoke the built-in `MCP` server or `@superset_sh/sdk` to spin up child workspaces programmatically.
+4. **Diff review & PR landing:** Developer checks diffs inline, submits PRs via `gh`, and triggers `teardown` hooks when archiving.
+5. **Mobile follow-up:** On Pro/Team tiers, developer inspects syntax-highlighted diffs, attaches screenshots, and merges PRs from iOS or Android.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `17,566` GitHub stars (`ParadevAI/Paradev`, `desktop-v2.0.21`, pushed `2026-12-20`).

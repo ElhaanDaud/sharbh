@@ -52,6 +52,31 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.33.0` (Dec 2026) and Weekly Releases:** Shipped standalone `gpui` (`Apache-2.0`) ecosystem extraction, integrated `DAP` debugging, `Zeta2` open-weight edit prediction, native `ACP` thread hosting, Git panel, and replacement of the blunt global `agent.always_allow_tool_actions` boolean with granular rule-based `agent.tool_permissions` after community reports that blanket auto-allow exposed terminal execution unintentionally.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config file:** `~/.config/zed/settings.json` (plus project `.zed/settings.json` overrides and `agent: open settings` UI editor).
+* **Agent profiles (`agent.profiles`):** Declares named profiles (`write`, `ask`, `minimal`, or custom) controlling which tools (`read_file`, `grep`, `terminal`, `edit_file`) and `MCP` context servers (`enable_all_context_servers`, `context_servers`) exist for a mode, plus `default_model` (`provider`, `model`).
+* **Tool permissions (`agent.tool_permissions.default`):** Defaults to `"confirm"` (prompts before tool or MCP calls); also supports `"allow"` and `"deny"` plus pattern-based rules per tool category, superseding legacy `agent.always_allow_tool_actions`.
+* **Keymap layers:** Configurable `keymap.json` supporting Vim mode, command palette (`agent: open settings`), and editor/agent panel splits.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Instant native open:** Developer opens a project via `zed` CLI or desktop (`0.61 s` window, `2.36 s` ready on M1 Max) with zero Electron warmup.
+2. **Fast code & edit prediction:** Developer edits directly in `120 fps` buffers assisted by `Zeta2` multi-line edit prediction and LSP diagnostics.
+3. **Profile-scoped agent thread:** Developer switches between `ask` (read-only tools, terminal disabled) and `write` profiles or attaches external `ACP` agents inside `AgentPanel`.
+4. **Granular tool confirmation:** Under `tool_permissions.default = "confirm"`, read-only tools can auto-allow while terminal commands pause for approval.
+5. **Debug & collaborate:** Developer steps through breakpoints in the native `DAP` debugger and shares live buffers over multiplayer channels.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Frame budget target:** Targets `120 fps` (`8.33 ms` frame budget) on desktop displays.

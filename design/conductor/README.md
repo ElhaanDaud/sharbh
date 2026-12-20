@@ -53,6 +53,32 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **2026 Local & Voice Updates:** Promoted **Remote Control** out of experimental status with iOS QR pairing, enabled **Voice Mode** (`Option + V`) by default on Apple Silicon using on-device speech-to-text, and shipped **Ship it** automated PR creation/CI-fix/merge loops.
+* **Meta Acquisition (Nov 2026):** Meta acquired Melty Inc.; Conductor Cloud shut down mid-November 2026 while local macOS Conductor remains in maintenance-only mode ahead of its early 2027 sunset.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Workspace storage:** Creates linked worktrees at `~/conductor/workspaces/<repo-name>/<workspace-name>`.
+* **`conductor.json` automation:** Defines per-project setup scripts (for example installing dependencies, provisioning isolated backends, copying `.env` files, or configuring MCP servers) executed inside each new worktree.
+* **Remote Control (`Settings -> Remote control`):** Enables QR-code linking to the Conductor iOS companion app to prompt and monitor local macOS workspaces remotely.
+* **Keybindings:** `Option + V` activates on-device Voice Mode on Apple Silicon Macs.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Workspace creation:** Developer opens a repo and spawns a new task workspace; Conductor creates a linked Git worktree and executes `conductor.json` setup scripts.
+2. **Parallel agent runs:** Developer runs `3–10` concurrent `Claude Code` or `Codex` sessions side by side, steering with `Option + V` voice dictation when needed.
+3. **Unified review:** Developer inspects changed-file trees, line diffs, and terminal output from one dashboard.
+4. **Ship it & archive:** Developer triggers `Ship it` to open the PR, handle CI/review loops, merge back, and archive the worktree cleanly.
+5. **Mobile check-in:** Developer scans the Remote Control QR code to supervise active local macOS runs from iOS.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Concurrency target:** Commonly used for `3` to `10` concurrent worktree agent runs on Apple Silicon Macs.

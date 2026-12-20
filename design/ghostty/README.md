@@ -55,6 +55,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Ghostty `1.1`:** Added `copy_url_to_clipboard`, `quick-terminal-space-behavior`, and selection clipboard refinements post-`1.0`.
+* **Ghostty `1.2`:** Rewrote the Linux GTK 4 frontend, brought native Quick Terminal support to Linux via Wayland `wlr-layer-shell`, added command palette, expanded SSH shell-integration terminfo wrapping, and reworked font rendering pipelines.
+* **Ghostty `1.3` / `libghostty-vt` `vt-1.1.0` (2026):** Focused on deep performance tuning, plugged memory leaks triggered by heavy coding-agent output streams (such as Claude Code), fixed titlebar tabs and font glyph edge cases, and stabilized `vt-1.x` semver C ABI guarantees.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config file:** `~/.config/ghostty/config.ghostty` (also reads legacy `~/.config/ghostty/config`), plain `key = value` syntax.
+* **Live reload:** `Cmd + Shift + ,` on macOS or `ghostty +reload` on Linux/CLI reloads configuration without restarting active shells.
+* **Shell integration:** `shell-integration = detect` injects prompt-aware marks (`OSC 133`), `jump_to_prompt`, working-directory inheritance across splits, and automatic `ssh`/`sudo` terminfo wrapping for `bash`, `elvish`, `fish`, `nushell`, and `zsh`.
+* **Clipboard security:** `clipboard-read = ask` (values: `allow`, `deny`, `ask`), `clipboard-write = allow`, and `clipboard-paste-protection = true`.
+* **Quick Terminal:** `quick-terminal-position` (`top`/`bottom`/`left`/`right`/`center`), `quick-terminal-size`, `quick-terminal-screen = mouse`, `quick-terminal-autohide = true`. Requires explicit global keybind, for example `keybind = global:ctrl+grave_accent=toggle_quick_terminal`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Instant global summon:** Developer presses the global Quick Terminal hotkey to drop down a GPU-accelerated shell over any app.
+2. **Prompt-aware navigation:** Automatic shell integration marks prompts with `OSC 133`, letting users jump between command blocks and open splits in the current working directory.
+3. **Heavy agent output stability:** Multi-threaded read/write/render pipeline and `1.3` memory-leak fixes keep interactive typing smooth during long agent log streams.
+4. **Safe clipboard handling:** Default `clipboard-read = ask` and `clipboard-paste-protection = true` prevent untrusted TUI programs or pastes from silently reading secrets or running injected newlines.
+5. **Config validation:** Developer edits `config.ghostty`, checks errors via `ghostty +validate-config`, and hot-reloads in place.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Session density:** Upstream stress tests ran `10,000` active I/O-heavy `libghostty-vt` terminal sessions concurrently on a `4-core`, `8 GB` RAM Linux server.

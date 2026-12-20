@@ -79,6 +79,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.6.x` (through `v2.6.6`, Dec 2026):** Shipped unified model picker (favorites, recents, full catalog), persistent desktop terminals surviving server restarts, experimental interactive HTML/static artifact publishing, `experimental.media_blob` lazy attachment loading, percentage-based compaction buffer (`"buffer": "20%"`), consolidated `AIError` boundaries, stricter cross-site fetch controls, and background subagent management.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config files & JSON schemas:**
+  * Global config: `~/.config/opencode/opencode.json` (JSON/JSONC, `$schema: "https://opencode.ai/config.json"`).
+  * Project config: `<repo>/opencode.json` overrides global settings.
+  * CLI/TUI config: separated into `~/.config/opencode/cli.json` (`$schema: "https://opencode.ai/v2/cli.json"`).
+* **Ordered `permissions` array:** Replaces legacy maps with sequential last-matching-rule-wins entries `{ action, resource, effect }` (`allow`, `deny`, `ask`). Top-level `policies` enforce binary guardrails (for example blocking `provider.use`).
+* **Custom `agents`:** Defined inline in `opencode.json` or as Markdown frontmatter under `~/.config/opencode/agents/<name>.md` and `.opencode/agents/<name>.md` (`description`, `mode`, `system`, `permissions`).
+* **Compaction config:** `"compaction": { "buffer": "20%" }` (or `keep.tokens`) scales compaction thresholds automatically across model context lengths; background precompute runs `PRECOMPUTE_LEAD = 60_000` tokens ahead.
+* **Keybinds:** Customizable prompt send/newline shortcuts (for example `Mod+Enter` send, `Enter` newline) across desktop GUI and TUI settings.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Multi-surface session start:** Developer launches `opencode` (TUI), `OpenCode Desktop` (`Rune`), or `wasm32` web UI backed by the event-sourced SQLite daemon.
+2. **Inbox steering:** Developer submits prompts as `steer` (injected at next safe step boundary) or `queue` (run sequentially when idle).
+3. **Rule-gated tool execution:** Ordered `permissions` rules allow safe commands (`git status *`), prompt on general shell, and deny destructive commands (`git push *`).
+4. **Two-phase revert & crash recovery:** Developer previews edits via shadow-Git `stage` snapshots (reversible with `clear`) before `commit` truncates history; crashed runs resume from write-ahead execution claims.
+5. **Context compaction & artifacts:** Background compaction summarizes old turns without stalling active typing; agents publish interactive HTML artifacts inline.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Single-encode SSE fan-out:** Recorded median for `50` concurrent clients dropped from `553.9 ms` to `12.4 ms` (`specs/v2/event-stream-architecture.md`).
