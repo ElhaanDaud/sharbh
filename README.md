@@ -26,7 +26,7 @@
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 7 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [364-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, and Mobile/Relay ORCA-core ADE (`25` crates; `9` CLI+TUI binaries, `11` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [433-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
 
 <p align="center">
@@ -50,7 +50,7 @@ All Sharbh numbers below are **pre-code CI exit budgets**, not released measurem
 | **Prompt overhead** | `19.5K–120K+` idle tokens per turn | `<1k`-token base prompt and hash-backed log spans (`CAS`) | `v0.1.0` |
 | **Secret safety** | API keys and SSH sockets in child env | Zero keys in child env; host proxy injects scoped tokens | `v0.1.0` |
 | **Edit rollback** | Manual `git checkout` or lost history | Per-turn `CAS` snapshots and `/undo` rollback | `v0.1.0` |
-| **Checks and proofs** | Agents read tests or ignore failures | Isolated hidden holdouts (`srx-oracle`) and 3 check lanes | `v0.2.0` |
+| **Checks and proofs** | Agents read tests or ignore failures | Isolated hidden holdouts (`srx-oracle`) and 3 check lanes | `v0.1.0` |
 
 ---
 
@@ -75,9 +75,9 @@ srx-lint README.md            # Check prose against Simplified Technical English
 
 What `v0.1.0` delivers and intentionally caps:
 
-* **ORCA-core + Mobile (`0A`–`0E`):** Ships CoW worktrees (`srx-vcs`), unified orchestration (`Run`/`Task`/`Dispatch`/`Mailbox`/`DecisionGate`), `HashAnchoredAnnotation` diff review, GitHub + read-only Linear/Jira views, Markdown/Image/PDF-metadata previews, `srx-mobile`, and `srx-relay bridge`.
+* **ORCA-core + Mobile + Verify/Index (`0A`–`0F`):** Ships CoW worktrees (`srx-vcs`), unified orchestration (`Run`/`Task`/`Dispatch`/`Mailbox`/`DecisionGate`), and `HashAnchoredAnnotation` diff review. Adds GitHub + read-only Linear/Jira views, Markdown/Image/PDF-metadata previews, `srx-mobile`, `srx-relay bridge`, `srx-index`, `srx-verify` (`VerifyLane 0/1/2` + `cvc5`), and `srx-oracle`.
 * **Audited RSCode reuse (`Apache-2.0`):** Ports `diff`, native `TokenStore` (zero `wasmtime`), `search` matchers, `pixeldiff` (`srx-drive`), and `PartView`/keybinding/contextkey patterns (`srx-kit`) with `NOTICE` attribution. Bans `onig`, `OFL-1.1` fonts, `exthost`, and `storage`.
-* **Autonomy cap:** Only `Manual`, `PairXp`, and gated `SupervisedWave` run in `v0.1.0`. `DarkFactory` and `Ship` verdicts wait for `srx-verify` and `srx-oracle` in `v0.2.0`.
+* **Autonomy gate:** `0A`–`0E` cap at `Manual`, `PairXp`, and gated `SupervisedWave`. `v0.1.0` GA (`0F`) unlocks `srx-verify`, `srx-oracle`, and `Ship` verdicts; `DarkFactory` stays opt-in.
 * **Three-tier BYO CLI interop:** `srx-agent` leads under `NativeCedar`. API-key CLIs use `ByoProxyInjected` (`ToolGate: OsSandboxOnly`). OAuth CLIs require explicit `ByoOAuthEscrow`. `FencedSessionPivot` switches between Chat-UI and interactive `srx-pty`.
 
 ---
@@ -103,12 +103,12 @@ flowchart TD
     subgraph Helpers["Isolated OS Peers and Helpers"]
         Pty["srx-pty: Session Mux + ConPTY (v0.1.0)"]
         Proxy["srx-proxy and srx-jail (v0.1.0)"]
-        Oracle["srx-oracle: Hidden Tests (v0.2.0)"]
+        Oracle["srx-oracle: Hidden Tests (v0.1.0)"]
     end
 
     subgraph Workers["Lazy Disposable Workers"]
-        W1["v0.1.0: agent, llm, vcs, mcp, lint, relay"]
-        W2["v0.2.0: index, verify, webview, bots, design"]
+        W1["v0.1.0: agent, llm, vcs, mcp, lint, relay, index, verify"]
+        W2["v0.2.0: webview, bots, design, dream"]
         W3["v0.3-0.4: collab, voice, computer, wasm, cluster"]
     end
 
@@ -133,8 +133,8 @@ A host **Resource Lease Broker** tracks CPU RSS, GPU VRAM, codec slots, and prio
 | `srx-agent`, `srx-llm` | `<40 MB` / `<25 MB` idle | `v0.1.0` | Native `CAS` compaction; local models lease VRAM. |
 | `srx-ui`, `srx-tui` | `<= 180 MiB` PSS / `<30 MB` | `v0.1.0` | `gpui` desktop (`<= 250 MiB` `VmRSS`); SSH/CLI client. |
 | `srx-relay`, `srx-mobile` | `<25 MB` (`0 MB` idle) / `<80–140 MB` | `v0.1.0` | Lazy `srx-relay bridge` + push; iOS/Android `libsrx_mobile.{a,so}`. |
-| `srx-oracle`, `srx-verify`, `srx-index` | `<30 MB` / `<40 MB` / `<30 MB` | `v0.2.0` | Hidden holdouts; `VerifyLane 0/1/2` + `cvc5`; LRU LSP pool. |
-| `srx-webview`, `srx-bots` | Lazy (`0 MB`) / `<30 MB` | `v0.2.0` | Out-of-process browser/PDF (`srx-design`); self-hosted webhooks. |
+| `srx-oracle`, `srx-verify`, `srx-index` | `<30 MB` / `<40 MB` / `<30 MB` | `v0.1.0` | Hidden holdouts; `VerifyLane 0/1/2` + `cvc5`; LRU LSP pool. |
+| `srx-webview`, `srx-bots`, `srx-dream` | Lazy (`0 MB`) / `<30 MB` / Lazy | `v0.2.0` | Out-of-process browser/PDF (`srx-design`); self-hosted webhooks. |
 | `srx-collab`, `srx-web` | `<40 MB` / `<8 MB` gzip | `v0.3.0` | `loro`, `iroh`, `BEP 52` COBs/A-V; DOM + Canvas2D PTY client. |
 | `srx-voice`, `srx-computer` | `10–15 MB` VAD / Lazy (`0 MB`) | `v0.4.0` | `Parakeet` wakes on speech; pure-Rust 3-OS AX + emulator pane. |
 | `srx-wasm`, `srx-cluster` | `<25 MB` / `<50 MB` idle | `v0.4.0` | AOT `WASI 0.3`; K8s crates stay walled inside `srx-cluster`. |
@@ -144,7 +144,7 @@ Full budget details live in [design/architecture.md](./design/architecture.md).
 </details>
 
 <details>
-<summary><strong>Accepted Architecture Decisions (7 ADRs)</strong></summary>
+<summary><strong>Accepted Architecture Decisions (8 ADRs)</strong></summary>
 
 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):
 
@@ -177,20 +177,20 @@ Key security and storage invariants:
 * **Scoped credential proxy:** `ProxyMode::ScopedReverseProxy` is the default. It injects tokens only on pinned `(scheme, host, path_prefix)` routes while child tools (`cargo`, `git`, `npm`, `brew`, `go`, `uv`, `gh`) keep native OS TLS roots. Operators may enable `ProxyMode::OptInLocalCaMitm` explicitly.
 * **Action-scoped taint gates:** Untrusted external reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across **all egress tiers** (`AirgapLocal` included) without explicit approval or an action-scoped receipt. Pinned allowlisted LLM `NetworkRead` calls proceed.
 * **Honest OS limits:** macOS `Seatbelt` and Linux `<6.7` (`Landlock V1`) cannot enforce strict kernel airgap alone. `srx doctor` reports `EgressEnforcement::BestEffort` instead of silent downgrade.
-* **Isolated SQLite ledgers:** `srx-kernel.db` (`54` tables across `user_version = 1..4`) and append-only hash-chained `srx-audit.db` (`7` tables) ship in `v0.1.0`. `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.2.0`; encrypted `srx-collab.db` ships in `v0.4.0`. Full pre-code scope lives in [features/freeze.md](./features/freeze.md).
+* **Isolated SQLite ledgers:** `srx-kernel.db` (`53` tables across `user_version = 1..4`), append-only hash-chained `srx-audit.db` (`7` tables), `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.1.0`. Encrypted `srx-collab.db` ships in `v0.4.0`. Full pre-code scope lives in [features/freeze.md](./features/freeze.md).
 
 ---
 
 ## Roadmap
 
 <!-- srx:sync:start:readme_roadmap_summary -->
-All `44` crates map across four releases (`25 + 9 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).
+All `44` crates map across four releases (`30 + 4 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).
 <!-- srx:sync:end:readme_roadmap_summary -->
 
 | Release | Crates | Scope | Platforms |
 | :--- | ---: | :--- | :--- |
-| **`v0.1.0`** *(Next)* | `25` | 3-OS ORCA-core Desktop + TUI + Mobile/Relay (`0A`–`0E`): `srxd`, `srx-pty` (ConPTY + Job Objects), `srx-ui` (`gpui`), `srx-editor`, `srx-kit`, `srx-vcs` (CoW worktrees), `srx-mcp`, `srx-mobile`, `srx-relay`. | macOS, Linux, Windows, iOS, Android |
-| **`v0.2.0`** | `+9` (`34`) | `srx-index`, `srx-onnx`, `srx-verify` (`VerifyLane 0/1/2` + `cvc5`), `srx-oracle`, `srx-dream`, lazy `srx-webview`, `srx-design`, pure-Rust `srx-bots`. | macOS, Linux, Windows |
+| **`v0.1.0`** *(Next)* | `30` | 3-OS ORCA-core Desktop + TUI + Mobile/Relay + Verify/Index (`0A`–`0F`): `srxd`, `srx-pty`, `srx-ui`, `srx-editor`, `srx-kit`, `srx-vcs`, `srx-mcp`, `srx-mobile`, `srx-relay`, `srx-index`, `srx-verify` (`cvc5`), `srx-oracle`. | macOS, Linux, Windows, iOS, Android |
+| **`v0.2.0`** | `+4` (`34`) | Lazy `srx-webview`, `srx-design`, pure-Rust `srx-bots`, and `srx-dream`. | macOS, Linux, Windows |
 | **`v0.3.0`** | `+2` (`36`) | Team `srx-collab` (`loro 1.20` CRDT docs/Kanban, `SSHSIG` COBs, `BEP 52` `librqbit`, A/V) and `srx-web` (`wasm32` DOM + Canvas2D PTY). | Web + P2P teams |
 | **`v0.4.0`** | `+8` (`44`) | `srx-voice` (`Parakeet`/`Kokoro`), `srx-computer` (3-OS AX + emulators), `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-wasm`, `srx-wit`. | Voice, AX, SSH, optional K8s |
 | **`v1.0.0`** | `44` frozen | Frozen `1.0` wire and SQLite schemas, `10M` fuzz runs, Miri, `72 h` soak, CycloneDX SBOM, and `sigstore` attestations. | All supported targets |
@@ -214,8 +214,8 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 <summary><strong>Research, Competitive Audit, and Brand Assets</strong></summary>
 
 <!-- srx:sync:start:readme_research_drawer -->
-* [design/INDEX.md](./design/INDEX.md) — Master index of 364 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
-* [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`115 Supersede`, `59 Foundation`, `145 Interop`, `45 Disqualified`), crate audit, and threat model.
+* [design/INDEX.md](./design/INDEX.md) — Master index of 433 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
+* [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`171 Supersede`, `60 Foundation`, `155 Interop`, `47 Disqualified`), crate audit, and threat model.
 * [features/README.md](./features/README.md) — 19 feature docs (`15` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
 * [research/README.md](./research/README.md) — 63 verified arXiv papers (`papers.json`, `references.bib`, and 8 topic briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.

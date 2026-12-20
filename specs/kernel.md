@@ -1298,17 +1298,6 @@ CREATE TABLE sync_queue (
 
 CREATE INDEX idx_sync_queue_state ON sync_queue (state, created_ns);
 
--- Programmatic Tool Calling checkpoints (deferred v0.4.0; specs/sandbox.md).
-CREATE TABLE ptc_checkpoints (
-    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
-    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
-    pending_call_id BLOB NULL CHECK (pending_call_id IS NULL OR length(pending_call_id) = 16),
-    engine_version TEXT NOT NULL,
-    state_bytes BLOB NOT NULL,
-    hmac_tag BLOB NOT NULL CHECK (length(hmac_tag) = 32),
-    created_ns INTEGER NOT NULL
-) STRICT;
-
 -- Generalized atomic spend reservations covering LLM and remote compute legs.
 CREATE TABLE spend_reservations (
     leg_id TEXT PRIMARY KEY,
@@ -1685,7 +1674,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`: `41` active tables, including `project_groups`, `multi_repo_projects`, `workspace_env_refs`, and `activity_events`), `2` (`v0.2.0`: `7` tables — `refinery_queue`, `taste_diff_events`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `bot_triggers`, `bot_memory_index`), `3` (`v0.3.0`: `1` table — `sync_queue`), and `4` (`v0.4.0`: `5` tables — `cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, `ptc_checkpoints`, plus `srx-collab.db`). Total: `54` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `61` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..4`. Version `1` (`v0.1.0`) holds `45` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`). Version `2` (`v0.2.0`) adds `3` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Total: `53` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `60` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
@@ -1722,7 +1711,7 @@ On startup, `srxd` executes these steps in order:
 * **`K-INV-16` (Lossy telemetry backpressure):** Telemetry emission never blocks kernel transactions or fills heap memory. Dropped spans increment `dropped_spans_total` and keep `srxd` under `50 MB` RSS.
 * **`K-INV-17` (Authoritative approval receipt, `U-08`):** Once `srxd` verifies an operator Ed25519 `ApprovalReceipt`, backend classifiers MUST NOT override or re-block that exact `(request_id, action_digest)` before `expires_ns`. Expired, tampered, or mismatched receipts fail closed.
 * **`K-INV-18` (Orphan MCP and worktree hygiene, `V-KRN-REAP-01`):** Place every `stdio` `srx-mcp` child inside its session cgroup v2 leaf, PGID, or Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`). On `SIGKILL` or `srxd` restart, reap orphans within `2 s` and release stale `worktree_ports`. Verify PID `start_time_ns` before signaling. `srx clean` (`v0.2.0`) offers trash-first removal of abandoned unleased staging dirs.
-* **Additive `v0.2.0` tables (`user_version = 2`):** Reserve TTL-leased advisory `file_edit_intents` (zero pessimistic locks, zero shared mutable agent memory) and read-only `SafeOutput` automation staging (`gh-aw` pattern) for `v0.2.0`, keeping `user_version = 1` frozen.
+* **Additive `v0.2.0` tables (`user_version = 2`):** Reserve TTL-leased advisory `file_edit_intents` for `v0.2.0` (zero pessimistic locks, zero shared mutable agent memory). Reserve read-only `SafeOutput` automation staging (`gh-aw` pattern), keeping `user_version = 1` frozen.
 
 ### 4.2 Failure Mode Matrix
 

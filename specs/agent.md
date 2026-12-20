@@ -191,7 +191,7 @@ Merkle SHA-256 directory hashes skip unchanged subtrees on branch switches and w
 
 `Auto-Wiki` generates deterministic Markdown pages backed by Git refs under `refs/sharbh/wiki/<branch-slug>`. Every generated symbol link binds to a `ChangeId` and `SCIP` symbol ID.
 
-`srx-index` runs `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) directly over the single workspace `srx-onnx` pin (`ort = "=2.0.0-rc.15"`, `default-features = false`, `api-24`, `load-dynamic`) from an operator-owned `0700` offline cache directory verified with `O_NOFOLLOW` SHA-256. Ignore untrusted `ORT_DYLIB_PATH`. Do not use `fastembed-rs`, `parakeet-rs`, or `sherpa-onnx`. `srx-voice` (`v0.4.0`) executes audio models over the same `srx-onnx` boundary.
+`srx-index` runs `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) directly over the single workspace `srx-onnx` pin (`ort = "=2.0.0-rc.15"`, `default-features = false`, `api-24`, `load-dynamic`). Models load from an operator-owned `0700` offline cache directory verified with `O_NOFOLLOW` SHA-256. Ignore untrusted `ORT_DYLIB_PATH`. Do not use `fastembed-rs`, `parakeet-rs`, or `sherpa-onnx`. `srx-voice` (`v0.4.0`) executes audio models over the same `srx-onnx` boundary.
 
 ### `v0.1.0` BYO CLI Interop, `FencedSessionPivot`, and `v0.2.0` `srx-bots`
 
@@ -859,7 +859,7 @@ If `index_schema_version`, `sqlite_vec_version`, `embedding_model`, or `embeddin
 
 ### 3.2 `srx-agent` Durable Tables (Canonical DDL in `specs/kernel.md`)
 
-Mutable agent tables (`session_inbox`, `instruction_blob`, `instruction_state`, `ptc_checkpoints`, `debug_probes`) have their single canonical `STRICT` DDL inside [kernel.md](./kernel.md) Section 3.2.1. Do not maintain duplicate SQL copies here. Note: `instruction_blob` Zstd sync stays cut for `v0.1.0` per Section 5.1.
+Mutable agent tables (`session_inbox`, `instruction_blob`, `instruction_state`, `debug_probes`) have their single canonical `STRICT` DDL inside [kernel.md](./kernel.md) Section 3.2.1. Do not maintain duplicate SQL copies here. Note: `instruction_blob` Zstd sync stays cut for `v0.1.0` per Section 5.1.
 
 ### 3.3 Wire Protocols (`ACP v2`, `MCP`, `cacheRetention`, VRAM Lease)
 
@@ -1111,7 +1111,7 @@ pub trait ForgeProvider: Send + Sync + 'static {
 
 * **Crate-wall rule:** Execute all HTTPS forge and tracker requests strictly inside `srx-agent` through `srx-proxy`. Keep `srx-vcs` free of HTTP and TLS dependencies.
 * **`v0.1.0` scope:** GitHub PRs, diff review, Actions status, and read-only Linear/Jira fetch.
-* **`v0.2.0` scope:** GitHub Projects v2 and Stacks "Merge through", GitLab (`GITLAB_HOST`, child pipelines), Bitbucket Cloud, Azure DevOps (`7.1 -> 6.1 -> 5.1`), origin-pinned Gitea, and bidirectional Linear/Jira (`ADF <-> Markdown` without raw HTML).
+* **`v0.2.0` scope:** GitHub Projects v2 and Stacks "Merge through", GitLab (`GITLAB_HOST`, child pipelines), Bitbucket Cloud, and Azure DevOps (`7.1 -> 6.1 -> 5.1`). Adds origin-pinned Gitea and bidirectional Linear/Jira (`ADF <-> Markdown` without raw HTML).
 
 ### 6.5 `srx-bots` Self-Hosted Runtime (`v0.2.0`)
 

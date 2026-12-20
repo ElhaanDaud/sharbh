@@ -27,7 +27,8 @@
 | Desktop GUI Stack `/egm-brainstorm` | 7 Goldfish lenses + `srx-kit`/`srx-drive` + WCAG/IME/SHM | Complete | Added `wasm32`-clean `srx-kit`, `srx-drive`, `cbindgen` patch, `PackedViewportFrameV1`, `INV-GUI-01..12`, and `VER-SURF-26..36`. |
 | 4-Wave + GUI UX/DX `/egm-brainstorm` | 33 fresh Goldfish lenses across all subsystems (`A1`–`A4`) | Complete | Historical slice: `41` crates (`16 + 12 + 5 + 8`). Added `srx-pty-sys`, `srx-index-sys`, `srx-jail`, `features/voice.md`, `scripts/relay.sh`, `ort = "=2.0.0-rc.15"`, `loro 1.20` (`MIT`), and `VER-SURF-37..52`. |
 | ORCA-Core 3-OS Desktop + Mobile `/egm-brainstorm` | 7 fresh Goldfish lenses (`orca/` + `rscode/` + `specs/` + `adr/`) | Complete | Re-sliced to `44` crates (`25 + 9 + 2 + 8`). Pulled `srx-mobile` + `srx-relay` (`0E`) into `v0.1.0`; added `srx-webview`, `srx-bots`, `srx-computer`; moved `srx-voice` to `v0.4.0`. Locked RSCode `Apache-2.0` allowlist/bans, 3-tier BYO CLI security, `FencedSessionPivot`, and Windows `v0.1.0` parity. |
-| Full Feature Freeze (`ORCA + RSCode + OpenCode v2.6.4`) | 4 source-level audits + `features/freeze.md` + 6 expanded specs | Pending cold `/egm-review` | Locked `FF-001`–`FF-120` plus `26` refused anti-features in [freeze.md](../features/freeze.md). Expanded `srx-webview`, `srx-design`, `srx-computer`, `srx-bots`, `srx-relay`, `srx-remote`, `ForgeProvider`, RSCode perf gates, and `srx-kernel.db` (`54` tables across `user_version = 1..4`). |
+| Full Feature Freeze (`ORCA + RSCode + OpenCode v2.6.4`) | 4 source-level audits + `features/freeze.md` + 6 expanded specs | Pending cold `/egm-review` | Locked `FF-001`–`FF-120` plus `26` refused anti-features in [freeze.md](../features/freeze.md). Expanded `srx-webview`, `srx-design`, `srx-computer`, `srx-bots`, `srx-relay`, `srx-remote`, `ForgeProvider`, RSCode perf gates, and `srx-kernel.db` (`53` tables across `user_version = 1..4`). |
+| `v0.1.0` Essentials Promotion (`0F`) + Stale Audit | `roadmap.md` + `specs/` + `scripts/` + `srx-docgen` | Complete | Re-sliced to `44` crates (`30 + 4 + 2 + 8`). Promoted `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, and `srx-oracle` into `v0.1.0` Checkpoint `0F` (`14` desktop binaries; `16` in `v0.2.0`). Fixed `Q4` (`cvc5`), `Q6` (`0E`), SQLite freeze list, removed dead `ptc_checkpoints`, and aligned `srx-track` to `0.0.1`. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -60,14 +61,14 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **363** dossiers (7 manual source-level audits and 356 track dossiers) in [INDEX.md](./INDEX.md):
+Across **433** dossiers (7 manual source-level audits and 426 track dossiers) in [INDEX.md](./INDEX.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
-| **`Supersede`** | 114 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
-| **`Foundation`** | 59 | Reuse permissive Rust crates (including optional `z3`/`z3-sys`, `harper-core`, `rustsec`, and OSV 1.x schema) and open specs. |
-| **`Interop`** | 145 | Invoke optional external targets (`git` CLI, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, `Wiz`, `SonarQube`, `Trivy`, `Opengrep`, `Gitleaks`, `Checkov`, `Falco`, cluster runners, `ACP` escape hatches). |
-| **`Disqualified`** | 45 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
+| **`Supersede`** | 171 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
+| **`Foundation`** | 60 | Reuse permissive Rust crates, open specs (`DESIGN.md`, `MCP`, `ACP`, `LSP`, `SCIP`), and `harper-core` / `rustsec` / OSV 1.x schemas. |
+| **`Interop`** | 155 | Invoke optional external targets (`git` CLI, `nvx`, `microsandbox`, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, `Wiz`, `SonarQube`, `gh-aw`, cluster runners, `ACP` escape hatches). |
+| **`Disqualified`** | 47 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
 
 ### Evidence from 3 Checked-Out Workspace Repositories
 

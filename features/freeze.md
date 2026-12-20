@@ -44,7 +44,7 @@ flowchart LR
 | `FF-013` | Isolated profile roots and workspace switcher | ORCA `src/main/orca-profiles`, `src/cli/profiles` | `srx-kernel`, `srx-store`, `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Namespace DBs, sockets (`sun_path <= 104 B`), locks, and keyring slots by 8-hex `profile_hash`. Reject traversal names. |
 | `FF-014` | Preflight checks and environment doctor | ORCA `src/main/preflight`, `src/main/environment-doctor`, `src/cli/diagnostics` | `srx-sys`, `srx` | `v0.1.0` | Supersede. Report OS sandbox tier, daemon health, tool versions, and disk space. Do not mutate host state. |
 | `FF-015` | Native OS Copy-on-Write worktree clones | ORCA `native/worktree-cow-clone` | `srx-vcs`, `srx-sys` | `v0.1.0` | Supersede. Use APFS `clonefile`, Linux `FICLONE`, and Windows Dev Drive ReFS CoW with fallback copy. Never hardlink writable files. |
-| `FF-016` | Durable crash-safe SQLite storage with hash-chained audit DB | ORCA `src/main/sqlite`; OpenCode `packages/effect-drizzle-sqlite` | `srx-store` | `v0.1.0` | Foundation (`rusqlite`, `WAL`, `STRICT`). Split mutable `srx-kernel.db` (`54` tables across `user_version = 1..4`) from `7`-table `srx-audit.db`. |
+| `FF-016` | Durable crash-safe SQLite storage with hash-chained audit DB | ORCA `src/main/sqlite`; OpenCode `packages/effect-drizzle-sqlite` | `srx-store` | `v0.1.0` | Foundation (`rusqlite`, `WAL`, `STRICT`). Split mutable `srx-kernel.db` (`53` tables across `user_version = 1..4`) from `7`-table `srx-audit.db`. |
 | `FF-017` | Trigram and hybrid semantic code index | RSCode `docs/files-and-search.md`; ORCA `src/main/ripgrep` | `srx-index`, `srx-index-sys`, `srx-onnx` | `v0.2.0` | Supersede + Foundation (`ort = "=2.0.0-rc.15"`). Respect `.gitignore`, unload ONNX via `ResourceLeaseBroker`, and never index `.env` files. |
 | `FF-018` | Ephemeral artifact store and quota eviction | ORCA `src/main/artifacts`, `src/cli/artifacts`, `src/cli/screenshots` | `srx-store`, `srx-kernel` | `v0.1.0` | Supersede. Address artifacts by BLAKE3 digest and evict oldest unpinned entries past workspace quota. |
 
@@ -210,7 +210,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-115` | OTLP local telemetry and SARIF diagnostics | Sharbh `specs/compute.md` | `srx-telemetry` | `v0.4.0` | Foundation (OTLP, SARIF). Local-first pure-Rust rollups. Zero phone-home telemetry by default. |
 | `FF-116` | Sandboxed WASM plugin host and WIT contracts (`WASI 0.3`) | OpenCode `packages/plugin`, `packages/plugins`; ORCA `src/main/plugins` | `srx-wasm`, `srx-wit` | `v0.4.0` | Foundation (`wasmtime`) + Supersede. Enforce capability imports, fuel caps, and signed manifests. |
 | `FF-118` | Cross-host `host-oauth` PKCE broker | ORCA `src/main/host-oauth` | `srx-sandbox`, `srx-remote` | `v0.4.0` | Supersede. Run PKCE `S256` inside `srx-proxy --broker` loopback listener (zero HTTP in `srx-store`). |
-| `FF-120` | `cache_ledger` and `ptc_checkpoints` (`user_version = 4`) | Sharbh `specs/kernel.md` | `srx-store`, `srx-remote`, `srx-wasm` | `v0.4.0` | Supersede. Track cache digests and WASM checkpoints in `srx-kernel.db` (`user_version = 4`). |
+| `FF-120` | `cache_ledger` (`user_version = 4`) | Sharbh `specs/kernel.md` | `srx-store`, `srx-remote` | `v0.4.0` | Supersede. Track cache digests in `srx-kernel.db` (`user_version = 4`). |
 | `FF-122` | Federated `--on <server>` dispatch execution (`task_leases.target_host_id`) | ORCA `src/cli/dispatch` | `srx-store`, `srx-remote` | `v0.4.0` | Supersede. Reserve nullable `target_host_id` column in `user_version = 1`; activate execution in `v0.4.0`. |
 
 ---
@@ -224,7 +224,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
 | `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.3.0` / `v0.4.0` |
 
-Full `44`-crate partition (`25 + 9 + 2 + 8 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
+Full `44`-crate partition (`30 + 4 + 2 + 8 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
 
 ---
 
