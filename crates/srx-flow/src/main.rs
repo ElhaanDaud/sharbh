@@ -1,13 +1,21 @@
+use srx_flow::doors::{RUNTIME_COUNT, check_doors, list_doors, render_doors};
 use srx_flow::fragment::fold_changelog_fragments;
 use srx_flow::guard::{
     check_commit_env, check_pre_push, check_ref_transaction, eval_hook_guard, format_guard_output,
     run_doctor,
 };
+use srx_flow::issue::{
+    CommentMode, ci_status, claim_issue, close_issue, comment_issue, fetch_issues,
+};
 use srx_flow::queue::{
     check_dependency_lane, enqueue, promote_manifest, status_summary, step_queue,
 };
+use srx_flow::report::{
+    file_report, prepare_report, report_schema, validate_report, validated_to_json,
+};
 use srx_flow::worktree::{cleanup_worktree, list_worktrees, start_worktree, sweep_worktrees};
 use std::env;
+use std::fs;
 use std::io::{self, Read as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -28,6 +36,30 @@ fn print_help() {
     println!("  srx-flow fold-changelog [--dry-run] [--repo <path>]");
     println!("  srx-flow check-deps [--base <ref>] [--require-deny] [--repo <path>]");
     println!("  srx-flow promote [--json] [--repo <path>]");
+    println!("  srx-flow doors <render|check|list> [--dry-run] [--repo <path>]");
+    println!(
+        "  srx-flow report prepare <bug|feature> [--surface <name>] [--crate <name>] [--repo <path>]"
+    );
+    println!("  srx-flow report schema <bug|feature>");
+    println!("  srx-flow report validate [--file <path>] [--dry-run] [--json] [--repo <path>]");
+    println!(
+        "  srx-flow report file [--file <path>] --confirm-body-sha256 <64-hex> [--target-repo <owner/name>] [--offline-out <path>] [--repo <path>]"
+    );
+    println!(
+        "  srx-flow issue fetch [--issue <n>]... [--label <name>]... [--target-repo <owner/name>] [--json] [--repo <path>]"
+    );
+    println!(
+        "  srx-flow issue claim <n> [--assignee <login>] [--reclaim] [--target-repo <owner/name>] [--repo <path>]"
+    );
+    println!(
+        "  srx-flow issue comment <n> --body <text> [--clarify|--blocked|--decision] [--target-repo <owner/name>] [--repo <path>]"
+    );
+    println!(
+        "  srx-flow issue ci-status [--commit <ref>] [--target-repo <owner/name>] [--repo <path>]"
+    );
+    println!(
+        "  srx-flow issue close <n> --class <class> --summary <text> [--commit <ref>] [--target-repo <owner/name>] [--repo <path>]"
+    );
     println!(
         "  srx-flow hook-guard [--runtime antigravity|generic] [--target <path>] [--session <id>] [--guard-primary] [--repo <path>]"
     );
@@ -326,6 +358,9 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
             println!("{}", promote_manifest(&repo, json)?);
             Ok(ExitCode::SUCCESS)
         }
+        "doors" => dispatch_doors(args),
+        "report" => dispatch_report(args),
+        "issue" => dispatch_issue(args),
         "hook-guard" => {
             let mut repo = default_repo()?;
             let mut runtime = "antigravity".to_owned();
@@ -421,5 +456,372 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         other => Err(format!("unknown subcommand: {other}")),
+    }
+}
+
+fn read_input_json(file: Option<&PathBuf>) -> Result<String, String> {
+    if let Some(path) = file {
+        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))
+    } else {
+        let mut buf = String::new();
+        io::stdin()
+            .read_to_string(&mut buf)
+            .map_err(|e| format!("failed to read stdin: {e}"))?;
+        Ok(buf)
+    }
+}
+
+fn dispatch_doors(args: &[String]) -> Result<ExitCode, String> {
+    let sub = args
+        .first()
+        .ok_or_else(|| "missing doors subcommand: render, check, or list".to_owned())?;
+    let mut repo = default_repo()?;
+    let mut dry_run = false;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    match sub.as_str() {
+        "render" => {
+            let touched = render_doors(&repo, dry_run)?;
+            let verb = if dry_run { "would update" } else { "updated" };
+            for rel in &touched {
+                println!("{rel}");
+            }
+            println!(
+                "OK: doors render {verb} {} file(s) across {RUNTIME_COUNT} runtimes",
+                touched.len()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "check" => {
+            let violations = check_doors(&repo)?;
+            if violations.is_empty() {
+                let count = list_doors(&repo)?.len();
+                println!("OK: {count} doors synced across {RUNTIME_COUNT} runtimes");
+                Ok(ExitCode::SUCCESS)
+            } else {
+                for v in &violations {
+                    eprintln!("FAIL [DOOR_DRIFT]: {v}");
+                }
+                Err(format!(
+                    "{} door validation error(s) found",
+                    violations.len()
+                ))
+            }
+        }
+        "list" => {
+            for (stem, desc, bytes) in list_doors(&repo)? {
+                println!("{stem} ({bytes} B): {desc}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(format!("unknown doors subcommand: {other}")),
+    }
+}
+
+fn dispatch_report(args: &[String]) -> Result<ExitCode, String> {
+    let sub = args.first().ok_or_else(|| {
+        "missing report subcommand: schema, prepare, validate, or file".to_owned()
+    })?;
+    let rest = &args[1..];
+    match sub.as_str() {
+        "schema" => {
+            let kind = rest
+                .first()
+                .ok_or_else(|| "missing report kind: bug or feature".to_owned())?;
+            if rest.len() > 1 {
+                return Err(format!("unknown argument: {}", rest[1]));
+            }
+            print!("{}", report_schema(kind)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        "prepare" => {
+            let mut repo = default_repo()?;
+            let mut kind: Option<String> = None;
+            let mut surface: Option<String> = None;
+            let mut crate_scope: Option<String> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--surface" => surface = Some(next_val(rest, &mut i, "--surface")?.to_owned()),
+                    "--crate" => crate_scope = Some(next_val(rest, &mut i, "--crate")?.to_owned()),
+                    other if other.starts_with("--") => {
+                        return Err(format!("unknown argument: {other}"));
+                    }
+                    pos => kind = Some(pos.to_owned()),
+                }
+                i += 1;
+            }
+            let k = kind.ok_or_else(|| "missing report kind: bug or feature".to_owned())?;
+            print!(
+                "{}",
+                prepare_report(&repo, &k, surface.as_deref(), crate_scope.as_deref())?
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "validate" => {
+            let mut repo = default_repo()?;
+            let mut file: Option<PathBuf> = None;
+            let mut as_json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--file" => file = Some(PathBuf::from(next_val(rest, &mut i, "--file")?)),
+                    "--dry-run" => {}
+                    "--json" => as_json = true,
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            let raw = read_input_json(file.as_ref())?;
+            let validated = validate_report(&repo, &raw)?;
+            if as_json {
+                print!("{}", validated_to_json(&validated));
+            } else {
+                println!(
+                    "OK: valid {} report title=\"{}\" redactions={} body_sha256={}",
+                    validated.kind, validated.title, validated.redactions, validated.body_sha256
+                );
+                for w in &validated.warnings {
+                    eprintln!("WARN: {w}");
+                }
+                println!("\n{}", validated.rendered_body);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "file" => {
+            let mut repo = default_repo()?;
+            let mut file: Option<PathBuf> = None;
+            let mut confirm_sha: Option<String> = None;
+            let mut target_repo: Option<String> = None;
+            let mut offline_out: Option<PathBuf> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--file" => file = Some(PathBuf::from(next_val(rest, &mut i, "--file")?)),
+                    "--confirm-body-sha256" => {
+                        confirm_sha =
+                            Some(next_val(rest, &mut i, "--confirm-body-sha256")?.to_owned());
+                    }
+                    "--target-repo" => {
+                        target_repo = Some(next_val(rest, &mut i, "--target-repo")?.to_owned());
+                    }
+                    "--offline-out" => {
+                        offline_out = Some(PathBuf::from(next_val(rest, &mut i, "--offline-out")?));
+                    }
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            let sha = confirm_sha.ok_or_else(|| {
+                "missing --confirm-body-sha256 <64-hex>. Run `srx-flow report validate --dry-run --json` first."
+                    .to_owned()
+            })?;
+            let raw = read_input_json(file.as_ref())?;
+            let out = file_report(
+                &repo,
+                &raw,
+                &sha,
+                target_repo.as_deref(),
+                offline_out.as_deref(),
+            )?;
+            println!("{out}");
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(format!("unknown report subcommand: {other}")),
+    }
+}
+
+fn dispatch_issue(args: &[String]) -> Result<ExitCode, String> {
+    let sub = args.first().ok_or_else(|| {
+        "missing issue subcommand: fetch, claim, comment, ci-status, or close".to_owned()
+    })?;
+    let rest = &args[1..];
+    match sub.as_str() {
+        "fetch" => {
+            let mut repo = default_repo()?;
+            let mut target_repo: Option<String> = None;
+            let mut issue_nums = Vec::new();
+            let mut labels = Vec::new();
+            let mut as_json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--target-repo" => {
+                        target_repo = Some(next_val(rest, &mut i, "--target-repo")?.to_owned());
+                    }
+                    "--issue" => {
+                        let raw = next_val(rest, &mut i, "--issue")?;
+                        let n = raw
+                            .parse::<u64>()
+                            .map_err(|_| format!("invalid --issue number: {raw}"))?;
+                        issue_nums.push(n);
+                    }
+                    "--label" => labels.push(next_val(rest, &mut i, "--label")?.to_owned()),
+                    "--json" => as_json = true,
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            println!(
+                "{}",
+                fetch_issues(&repo, target_repo.as_deref(), &issue_nums, &labels, as_json)?
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "claim" => {
+            let mut repo = default_repo()?;
+            let mut target_repo: Option<String> = None;
+            let mut assignee: Option<String> = None;
+            let mut reclaim = false;
+            let mut num: Option<u64> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--target-repo" => {
+                        target_repo = Some(next_val(rest, &mut i, "--target-repo")?.to_owned());
+                    }
+                    "--assignee" => {
+                        assignee = Some(next_val(rest, &mut i, "--assignee")?.to_owned());
+                    }
+                    "--reclaim" => reclaim = true,
+                    other if other.starts_with("--") => {
+                        return Err(format!("unknown argument: {other}"));
+                    }
+                    pos => {
+                        num = Some(
+                            pos.parse::<u64>()
+                                .map_err(|_| format!("invalid issue number: {pos}"))?,
+                        );
+                    }
+                }
+                i += 1;
+            }
+            let n = num.ok_or_else(|| "missing <issue-number>".to_owned())?;
+            println!(
+                "{}",
+                claim_issue(
+                    &repo,
+                    target_repo.as_deref(),
+                    n,
+                    assignee.as_deref(),
+                    reclaim
+                )?
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "comment" => {
+            let mut repo = default_repo()?;
+            let mut target_repo: Option<String> = None;
+            let mut body: Option<String> = None;
+            let mut mode = CommentMode::Plain;
+            let mut num: Option<u64> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--target-repo" => {
+                        target_repo = Some(next_val(rest, &mut i, "--target-repo")?.to_owned());
+                    }
+                    "--body" => body = Some(next_val(rest, &mut i, "--body")?.to_owned()),
+                    "--clarify" => mode = CommentMode::Clarify,
+                    "--blocked" => mode = CommentMode::Blocked,
+                    "--decision" => mode = CommentMode::Decision,
+                    other if other.starts_with("--") => {
+                        return Err(format!("unknown argument: {other}"));
+                    }
+                    pos => {
+                        num = Some(
+                            pos.parse::<u64>()
+                                .map_err(|_| format!("invalid issue number: {pos}"))?,
+                        );
+                    }
+                }
+                i += 1;
+            }
+            let n = num.ok_or_else(|| "missing <issue-number>".to_owned())?;
+            let b = body.ok_or_else(|| "missing --body <text>".to_owned())?;
+            println!(
+                "{}",
+                comment_issue(&repo, target_repo.as_deref(), n, &b, mode)?
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "ci-status" => {
+            let mut repo = default_repo()?;
+            let mut target_repo: Option<String> = None;
+            let mut commit = "HEAD".to_owned();
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--target-repo" => {
+                        target_repo = Some(next_val(rest, &mut i, "--target-repo")?.to_owned());
+                    }
+                    "--commit" => commit = next_val(rest, &mut i, "--commit")?.to_owned(),
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            let status = ci_status(&repo, target_repo.as_deref(), &commit)?;
+            println!(
+                "commit={} on_origin_main={} state={} runs={}",
+                &status.commit[..status.commit.len().min(12)],
+                status.on_origin_main,
+                status.state.as_str(),
+                status.runs_checked
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "close" => {
+            let mut repo = default_repo()?;
+            let mut target_repo: Option<String> = None;
+            let mut class: Option<String> = None;
+            let mut summary: Option<String> = None;
+            let mut commit: Option<String> = None;
+            let mut num: Option<u64> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(rest, &mut i, "--repo")?),
+                    "--target-repo" => {
+                        target_repo = Some(next_val(rest, &mut i, "--target-repo")?.to_owned());
+                    }
+                    "--class" => class = Some(next_val(rest, &mut i, "--class")?.to_owned()),
+                    "--summary" => summary = Some(next_val(rest, &mut i, "--summary")?.to_owned()),
+                    "--commit" => commit = Some(next_val(rest, &mut i, "--commit")?.to_owned()),
+                    other if other.starts_with("--") => {
+                        return Err(format!("unknown argument: {other}"));
+                    }
+                    pos => {
+                        num = Some(
+                            pos.parse::<u64>()
+                                .map_err(|_| format!("invalid issue number: {pos}"))?,
+                        );
+                    }
+                }
+                i += 1;
+            }
+            let n = num.ok_or_else(|| "missing <issue-number>".to_owned())?;
+            let c = class.ok_or_else(|| "missing --class <class>".to_owned())?;
+            let s = summary.ok_or_else(|| "missing --summary <text>".to_owned())?;
+            println!(
+                "{}",
+                close_issue(&repo, target_repo.as_deref(), n, &c, &s, commit.as_deref())?
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(format!("unknown issue subcommand: {other}")),
     }
 }

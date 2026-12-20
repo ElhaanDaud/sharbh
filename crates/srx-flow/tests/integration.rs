@@ -1,13 +1,20 @@
+use srx_flow::doors::{DOOR_SOURCES_DIR, GENERATED_MARKER, check_doors, render_doors};
 use srx_flow::fragment::{CHANGELOG_DIR, fold_changelog_fragments};
 use srx_flow::guard::{
     GuardDecision, check_commit_env_with, check_pre_push, check_ref_transaction, escape_json_str,
     eval_hook_guard, format_guard_output, redact_secrets,
 };
+use srx_flow::issue::{CommentMode, parse_github_remote, prepare_comment_body};
+use srx_flow::json::parse_json;
 use srx_flow::lock::FlowLock;
 use srx_flow::queue::{
     BisectOutcome, EVENTS_FILE_NAME, FailureAttribution, QueueRow, REFINERY_TARGET_DIR_NAME,
     STAGE_WORKTREE_NAME, VERIFIED_REF, bisect_batch, build_env_for_stage, check_dependency_lane,
     promote_manifest, status_summary, step_queue, touches_dependency_manifests,
+};
+use srx_flow::report::{
+    file_report, prepare_report, redact_local_paths, report_schema, scan_secret_residue,
+    validate_report,
 };
 use srx_flow::worktree::{
     META_FILE_NAME, cleanup_worktree, common_git_dir, list_worktrees, start_worktree,
@@ -685,5 +692,214 @@ fn check_deps_detects_cargo_manifest_changes() -> TestResult {
     let skip_msg = check_dependency_lane(&fix.repo, &base_oid, false)
         .map_err(|a| format!("unexpected failure: {a}"))?;
     assert!(skip_msg.contains("skipped"));
+    Ok(())
+}
+
+#[test]
+fn json_rejects_duplicate_keys() -> TestResult {
+    let ok = parse_json("{\"a\":1,\"b\":[true,\"ok\"]}")?;
+    assert_eq!(ok.get_i64("a"), Some(1));
+    assert!(parse_json("{\"dup\":1,\"dup\":2}").is_err());
+    assert!(parse_json("{\"nested\":{\"x\":1,\"x\":2}}").is_err());
+    Ok(())
+}
+
+#[test]
+fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult {
+    let fix = TempGitFixture::new("doors")?;
+    let src_dir = fix.repo.join(DOOR_SOURCES_DIR);
+    fs::create_dir_all(&src_dir)?;
+
+    // Hand-authored skill must remain untouched.
+    let hand_dir = fix.repo.join(".agents/skills/worktree-commit");
+    fs::create_dir_all(&hand_dir)?;
+    let hand_skill = hand_dir.join("SKILL.md");
+    fs::write(&hand_skill, "# Hand Authored\n")?;
+
+    fs::write(
+        src_dir.join("alpha.md"),
+        "---\ndescription: Run alpha checks.\nmanual: true\n---\n\nRun check for $ARGUMENTS.\n",
+    )?;
+
+    let touched = render_doors(&fix.repo, false)?;
+    assert_eq!(touched.len(), 6);
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    // Verify runtime-specific argument substitution and Codex policy.
+    let skill = fs::read_to_string(fix.repo.join(".agents/skills/alpha/SKILL.md"))?;
+    assert!(skill.contains("disable-model-invocation: true"));
+    assert!(skill.contains("<argument>"));
+    assert!(skill.contains(GENERATED_MARKER));
+    let policy = fs::read_to_string(fix.repo.join(".agents/skills/alpha/agents/openai.yaml"))?;
+    assert!(policy.contains("allow_implicit_invocation: false"));
+    let gemini = fs::read_to_string(fix.repo.join(".gemini/commands/alpha.toml"))?;
+    assert!(gemini.contains("{{args}}"));
+    let cursor = fs::read_to_string(fix.repo.join(".cursor/commands/alpha.md"))?;
+    assert!(cursor.contains("<argument>"));
+    let claude = fs::read_to_string(fix.repo.join(".claude/commands/alpha.md"))?;
+    assert!(claude.contains("$ARGUMENTS"));
+
+    // Drift detection catches manual edits.
+    fs::write(fix.repo.join(".claude/commands/alpha.md"), "drifted\n")?;
+    assert!(!check_doors(&fix.repo)?.is_empty());
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    // Orphan detection flags stale generated files, while ignoring hand-authored skill.
+    let stale_cmd = fix.repo.join(".cursor/commands/stale.md");
+    fs::write(&stale_cmd, "stale\n")?;
+    let stale_skill_dir = fix.repo.join(".agents/skills/old-door");
+    fs::create_dir_all(&stale_skill_dir)?;
+    fs::write(
+        stale_skill_dir.join("SKILL.md"),
+        format!("old\n{GENERATED_MARKER}\n"),
+    )?;
+    let issues = check_doors(&fix.repo)?;
+    assert!(issues.iter().any(|i| i.contains("stale.md")));
+    assert!(issues.iter().any(|i| i.contains("old-door")));
+    assert!(!issues.iter().any(|i| i.contains("worktree-commit")));
+
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(!stale_cmd.exists());
+    assert!(!stale_skill_dir.exists());
+    assert_eq!(fs::read_to_string(&hand_skill)?, "# Hand Authored\n");
+
+    // Reject oversized doors and forbidden tokens.
+    let big = format!(
+        "---\ndescription: Too large.\n---\n\n{}\n",
+        "x".repeat(3600)
+    );
+    fs::write(src_dir.join("big.md"), big)?;
+    assert!(render_doors(&fix.repo, true).is_err());
+    fs::remove_file(src_dir.join("big.md"))?;
+
+    fs::write(
+        src_dir.join("bad.md"),
+        "---\ndescription: Uses forbidden tool.\n---\n\nRun uv run foo.\n",
+    )?;
+    assert!(render_doors(&fix.repo, true).is_err());
+    fs::remove_file(src_dir.join("bad.md"))?;
+
+    fs::write(
+        src_dir.join("ste.md"),
+        "---\ndescription: Ensure clean state.\n---\n\nLeverage tools.\n",
+    )?;
+    assert!(render_doors(&fix.repo, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn report_prepare_validate_secret_scan_and_offline_file() -> TestResult {
+    let fix = TempGitFixture::new("report")?;
+    fs::write(fix.repo.join("VERSION"), "0.0.1\n")?;
+
+    let bug_schema = report_schema("bug")?;
+    assert!(bug_schema.len() <= 2048);
+    let feat_schema = report_schema("feature")?;
+    assert!(feat_schema.len() <= 2048);
+
+    // Unmodified skeleton fails due to TODO placeholders.
+    let bug_skel = prepare_report(&fix.repo, "bug", Some("cli"), Some("srx-flow"))?;
+    assert!(validate_report(&fix.repo, &bug_skel).is_err());
+
+    // Valid bug report with repo path gets redacted cleanly.
+    let repo_str = fix.repo.to_string_lossy().into_owned();
+    let (redacted, count) =
+        redact_local_paths(&format!("error in {repo_str}/src/main.rs"), &fix.repo);
+    assert!(count >= 1);
+    assert!(redacted.contains("<REPO>/src/main.rs"));
+
+    let valid_bug = format!(
+        r#"{{
+  "schema": "sharbh.report/v1",
+  "title": "Sample parser defect",
+  "surface": "cli",
+  "symptom_kind": "wrong-result",
+  "os": "macos aarch64",
+  "version": "0.0.1",
+  "git_head": "abc123456789",
+  "crate": "srx-flow",
+  "steps": ["Run command in {}", "Observe wrong exit code"],
+  "expected": "Exit code 0",
+  "actual": "Exit code 1",
+  "diagnostics": "trace in {}/out.log"
+}}"#,
+        escape_json_str(&repo_str),
+        escape_json_str(&repo_str)
+    );
+    let validated = validate_report(&fix.repo, &valid_bug)?;
+    assert_eq!(validated.kind, "bug");
+    assert!(validated.redactions >= 2);
+    assert!(validated.rendered_body.contains("<REPO>/out.log"));
+    assert_eq!(validated.body_sha256.len(), 64);
+
+    // Secret scanner catches PEM, ghp_, sk-, and private email.
+    assert!(!scan_secret_residue("-----BEGIN OPENSSH PRIVATE KEY-----").is_empty());
+    assert!(!scan_secret_residue("token ghp_1234567890abcdef123456").is_empty());
+    assert!(!scan_secret_residue("key sk-123456789012345678901234").is_empty());
+    assert!(!scan_secret_residue("contact alice@company.internal").is_empty());
+    assert!(scan_secret_residue("contact sarvex.jatasra@gmail.com or user@example.com").is_empty());
+
+    let leaky_bug = valid_bug.replace("Exit code 1", "token ghp_supersecretvalue");
+    assert!(validate_report(&fix.repo, &leaky_bug).is_err());
+
+    // Digest mismatch fails closed.
+    let out_dir = fix.base.join("offline-out");
+    assert!(file_report(&fix.repo, &valid_bug, "0000", None, Some(&out_dir)).is_err());
+
+    // Matching digest writes offline sanitized bundle with zero network.
+    let filed = file_report(
+        &fix.repo,
+        &valid_bug,
+        &validated.body_sha256,
+        None,
+        Some(&out_dir),
+    )?;
+    assert!(filed.contains("offline sanitized bundle"));
+    let short = &validated.body_sha256[..12];
+    assert!(out_dir.join(format!("report-{short}.md")).is_file());
+    assert!(out_dir.join(format!("report-{short}.json")).is_file());
+
+    // Feature report roundtrip.
+    let feat_json = r#"{
+  "schema": "sharbh.feature/v1",
+  "title": "Add JSON schema check",
+  "surface": "cli",
+  "target_release": "v0.1.0",
+  "problem": "Manual checks miss drift.",
+  "proposal": "Add pure-Rust validator in srx-flow.",
+  "license_impact": "Zero new crates (MIT std-only).",
+  "acceptance_criteria": ["Exits 0 on valid input", "Exits non-zero on invalid input"]
+}"#;
+    let feat = validate_report(&fix.repo, feat_json)?;
+    assert_eq!(feat.kind, "feature");
+    assert!(feat.title.starts_with("[feature]:"));
+    assert_eq!(feat.labels, vec!["enhancement".to_owned()]);
+    Ok(())
+}
+
+#[test]
+fn issue_repo_url_parsing_and_secret_scan_on_comment() -> TestResult {
+    assert_eq!(
+        parse_github_remote("git@github.com:sarvex/sharbh.git")?,
+        "sarvex/sharbh"
+    );
+    assert_eq!(
+        parse_github_remote("https://github.com/sarvex/sharbh.git")?,
+        "sarvex/sharbh"
+    );
+    assert_eq!(
+        parse_github_remote("ssh://git@github.com/sarvex/sharbh")?,
+        "sarvex/sharbh"
+    );
+    assert!(parse_github_remote("https://gitlab.com/group/repo.git").is_err());
+
+    assert_eq!(
+        prepare_comment_body("Keep fail-closed default.", CommentMode::Decision)?,
+        "Decision: Keep fail-closed default."
+    );
+    assert!(
+        prepare_comment_body("Use key sk-ant-api03-1234567890abcdef", CommentMode::Plain).is_err()
+    );
     Ok(())
 }

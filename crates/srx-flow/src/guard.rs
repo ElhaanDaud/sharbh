@@ -330,7 +330,7 @@ pub fn run_doctor(repo: &Path) -> String {
     let ts = now_epoch_secs();
     lines.push(format!("srx-flow doctor (epoch={ts})"));
 
-    for tool in ["git", "cargo", "sccache"] {
+    for tool in ["git", "cargo", "sccache", "gh"] {
         let status = Command::new(tool)
             .arg("--version")
             .output()
@@ -347,6 +347,12 @@ pub fn run_doctor(repo: &Path) -> String {
             Some(ver) => lines.push(format!("  [ok] {tool}: {ver}")),
             None if tool == "sccache" => {
                 lines.push("  [info] sccache: not installed (optional Interop cache)".to_owned());
+            }
+            None if tool == "gh" => {
+                lines.push(
+                    "  [info] gh: not installed (optional for GitHub issue/report filing)"
+                        .to_owned(),
+                );
             }
             None => lines.push(format!("  [missing] {tool}: not found on PATH")),
         }
@@ -386,6 +392,19 @@ pub fn run_doctor(repo: &Path) -> String {
         let holder =
             crate::lock::FlowLock::try_read_holder(&common).unwrap_or_else(|| "none".to_owned());
         lines.push(format!("  [lock] {holder}"));
+    }
+
+    match crate::doors::check_doors(repo) {
+        Ok(issues) if issues.is_empty() => {
+            let count = crate::doors::list_doors(repo).map(|d| d.len()).unwrap_or(0);
+            lines.push(format!("  [ok] doors: {count} synced"));
+        }
+        Ok(issues) => {
+            lines.push(format!("  [warn] doors: {} drift issue(s)", issues.len()));
+        }
+        Err(_) => {
+            lines.push("  [info] doors: templates/doors not found".to_owned());
+        }
     }
 
     lines.join("\n")

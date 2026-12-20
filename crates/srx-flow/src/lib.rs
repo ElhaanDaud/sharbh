@@ -1,5 +1,9 @@
+pub mod doors;
 pub mod fragment;
 pub mod guard;
+pub mod issue;
+pub mod json;
 pub mod lock;
 pub mod queue;
+pub mod report;
 pub mod worktree;
