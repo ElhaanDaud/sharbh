@@ -18,6 +18,11 @@ Letta applies an **OS-inspired virtual memory hierarchy** to stateful LLM agents
 | **Recall Memory** | Page cache / history log | Searchable chronological transcript of prior messages and tool events outside the live window. |
 | **Archival Memory** | Disk / database | Long-term semantic vector + keyword store written and queried explicitly via memory-search tools. |
 
+### Surfaces and Agent Harness Update
+
+* **`Letta Code` CLI and harness:** Upstream added `Letta Code` as the active CLI and agent harness surface.
+* **Archived `lettabot`:** `Letta Code` replaced the archived `lettabot` surface for local terminal code tasks.
+
 ---
 
 ## Architectural Trade-offs & Limitations

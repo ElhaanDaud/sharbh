@@ -1,0 +1,87 @@
+# Operations Monitors, Model Routers, and MCP Control Planes
+
+* **Category:** Section 9. Observability, Tracing, Evals, and MCP/LLM Gateways (Domain A)
+* **Access & License:** Mixed `Apache-2.0` and unverified entries in harvest metadata
+* **Language / Stack:** Go, Python, TypeScript, and shell-based proxies, tmux coordinators, and usage monitors
+* **Sharbh Verdict:** **Supersede**
+* **Scope:** 9 repositories for agent mailboxes, quota dashboards, model routers, and MCP gateways
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `ccusage`, routers, and gateways expose local CLI commands or proxy flags. |
+| **TUI** | Partial | Usage Monitor ships a live terminal dashboard. Cyclops targets tmux panes. |
+| **Desktop GUI** | Partial | Cyclops includes an optional workspace UI for team oversight. |
+| **IDE** | None | None of these tools embeds a code editor, AST index, or diff workspace. |
+| **Web** | Partial | Self-hosted gateways expose HTTP admin APIs or status views. |
+| **Mobile** | None | No entry ships a native iOS or Android client. |
+| **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
+| **TV** | None | No entry ships a 10-foot monitor interface. |
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+This group collects nine operational tools that route model requests, monitor subscription burn rates, mediate agent mailboxes, and enforce MCP policies.
+
+| Tool | Repository | License | Stack | Distinct Mechanism | Sources |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Cyclops** | `cyclops-team/cyclops` | Unverified (not in harvest) | tmux, CLI, UI | Coordinates tmux agents via a durable FIFO mailbox with human-composer guardrails. | `awesome-agent-orchestrators.md` |
+| **Claude Code Usage Monitor** | `maciek-roboblog/claude-code-usage-monitor` | Unverified (not in harvest) | CLI, TUI | Tracks live token burn rate and forecasts cap exhaustion in a terminal view. | `awesome-ade.md` |
+| **Weave Router** | `weave-os/router` | `Apache-2.0` | Go | Proxies Anthropic, OpenAI, and Gemini APIs and picks models via a local embedder. | `awesome-cli-coding-agents.md`, `topic-agentic-coding.json` (6,523 stars) |
+| **HarnessRouter** | `harnessrouter/harnessrouter` | `Apache-2.0` | Python | Exposes Codex, Claude Code, Hermes, PI, and DSH behind one session and stream API. | `topic-coding-agent.json` (4,708 stars) |
+| **Claudexor** | `razzant/claudexor` | Unverified (not in harvest) | CLI | Rotates one coding thread across harnesses, quota profiles, Best-of-N runs, and reviews. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `awesome-opencode.md` |
+| **claude-code-router** | `musistudio/claude-code-router` | Unverified (not in harvest) | TypeScript | Routes Claude Code requests to arbitrary backends with per-task rules and cost caps. | `awesome-ade.md`, `awesome-cli-coding-agents.md` |
+| **Gram** | `speakeasy-api/gram` | Unverified (not in harvest) | Gateway | Runs an MCP control plane with identity-based tool access, action policies, and logs. | `awesome-agent-orchestrators.md` |
+| **Unified AI System** | `happy520ai/unified-ai-system` | Unverified (not in harvest) | Gateway | Adds virtual-key budgets, response cache, and hash-chained logs in front of LLM APIs. | `awesome-agent-orchestrators.md` |
+| **ccusage** | `ccusage/ccusage` | Unverified (not in harvest) | TypeScript, CLI | Parses local session logs into daily, monthly, and per-session cost reports. | `awesome-ade.md`, `awesome-claude-code.md` |
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Separate proxy hops:** External routers and gateways add extra processes, ports, TLS setup, and failure modes outside the host daemon.
+* **Vendor CLI fragility:** Wrappers around external CLIs with tmux mailboxes or profile rotation break when vendors rename flags or change auth rules.
+* **Split telemetry silos:** Usage dashboards read post-hoc JSONL logs rather than live token, latency, and policy events inside the execution loop.
+* **Partial policy enforcement:** Stand-alone gateways inspect API payloads without OS sandbox visibility into local file writes or shell commands.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes These Tools Effective Today
+
+* **Fail-closed mailbox guards:** Cyclops prevents automated notifications from damage to an active human prompt buffer.
+* **Cost-aware model routing:** Weave Router and `claude-code-router` match request difficulty to cheaper or local models.
+* **Governed MCP and burn alerts:** Gram enforces per-action identity policy. Usage Monitor and `ccusage` give early quota warnings.
+
+### How Sharbh Outperforms and Replaces Them in Pure Rust
+
+* **Native router inside `srx-route`:** Sharbh embeds Anthropic, OpenAI, Gemini, and local model routing directly inside `srxd` with zero extra proxy hop.
+* **Live budget ledger:** `srx-ledger` tracks virtual-key budgets, burn-rate forecasts, and hash-chained audit events in real time for every turn.
+* **Cedar-backed MCP gate:** `srx-policy` enforces identity and per-action rules uniformly across MCP tools, shell calls, and file edits.
+* **Guarded native mailbox:** `srx-ipc` delivers typed FIFO agent messages without tmux keystroke injection or composer races.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Zero multi-process proxy sprawl with mismatched JSONL parsers and separate admin servers.
+* Zero brittle tmux screen scrapes to coordinate agents across panes.
+* Zero credential or quota-rotation hacks that violate provider session boundaries.
+* Zero unverified gateway code inside the Sharbh trust boundary.
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../landscape.md) (Section 9)
+* [LiteLLM Dossier](../litellm/README.md)
+* [OpenRouter Dossier](../openrouter/README.md)
+* [Portkey Gateway Dossier](../portkey-gateway/README.md)
+* [AgentGateway Dossier](../agentgateway/README.md)
+* [Bifrost Dossier](../bifrost/README.md)
+* [Cedar Policy Dossier](../cedar-policy/README.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
+* [Design Directory Index](../INDEX.md)

@@ -1,0 +1,109 @@
+# Terminal Multiplexers and Session Daemons
+
+* **Category:** Section 1. Agentic Terminals, Multiplexers and Persistent Session Daemons
+* **Cluster Scope:** 29 terminal multiplexers, session daemons, and agent-aware terminal frontends
+* **Access & License:** Mixed permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
+* **Language / Stack:** Rust, Go, TypeScript, Zig, and native macOS shells over `tmux` or custom PTY daemons
+* **Sharbh Verdict:** **Supersede**
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Most tools expose session launch, attach, status, or JSON control commands. |
+| **TUI** | Strong | Terminal tools dominate this cluster via `tmux` wrappers or native split panes. |
+| **Desktop GUI** | Partial | Several entries add native macOS, cross-platform, or web-wrapped desktop clients. |
+| **IDE** | None | No entry provides a full rope-based code editor with LSP and DAP diagnostics. |
+| **Web** | Partial | A subset serves browser dashboards or PWA views over local daemon sockets. |
+| **Mobile** | Partial | Companion phone apps and push alerts cover remote approvals on select tools. |
+| **Tablet** | Minimal | Only `mixpeek/amux` and responsive web grids mention iPad or tablet views. |
+| **TV** | None | No entry provides a 10-foot wallboard status display. |
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+This cluster groups 29 tools that supervise multiple terminal coding agents in parallel. Every entry informs the clean-room `srx-pty` daemon and `srx-ui` multiplexer design.
+
+| Tool | Repository | License | Stack | Distinct Mechanism | Sources |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **agent-deck** | `asheshgoplani/agent-deck` | Unstated | TUI | Single TUI tracks live status and resume state across four agent CLIs. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-agentic-ides.md`, `awesome-cli-coding-agents.md` |
+| **agent-manager** | `yoanwai/agent-manager` | Unstated | TUI / `tmux` | Runs unmodified CLIs in optional worktrees and sends diff line comments back. | `awesome-ade.md`, `awesome-cli-coding-agents.md`, `awesome-opencode.md` |
+| **ccmanager** | `kbwo/ccmanager` | Unstated | TUI | Copies active session state into new Git worktrees on switch. | `awesome-ade.md` |
+| **amux (andyrewlee)** | `andyrewlee/amux` | `MIT` | Go | Minimal TUI starts parallel coding agents inside separate Git worktrees. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `topic-git-worktree-agent.json` |
+| **amux (mixpeek)** | `mixpeek/amux` | Unstated | Web / Native / `tmux` | Pairs `tmux` sessions with a task board, schedules, and Apple clients. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
+| **repomon** | `alihamzaazam/repomon` | Unstated | Rust / `tmux` | Supervises fleets across many repositories with phone-side approvals. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
+| **MulmoTerminal** | `receptron/mulmoterminal` | `MIT` | TypeScript / `tmux` | Serves a browser PTY grid with per-cell worktrees and separate attention states. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `topic-agentic-coding.json`, `topic-git-worktree-agent.json` |
+| **flowmux** | `grouzen/flowmux` | `MIT` | Rust | Starts multiple coding agents from one terminal dashboard. | `topic-git-worktree-agent.json` |
+| **dsh-tui** | `ccch1mneyyy/dsh-tui` | `MIT` | TypeScript | Provides a mouse-enabled TUI plugin for DSH via single npm install. | `topic-coding-agent.json` |
+| **Roamgate** | `powerfooi/roamgate` | `MIT` | Rust | Delivers a browser and PWA client for Herdr with mobile diff review. | `awesome-agent-orchestrators.md`, `topic-git-worktree-agent.json` |
+| **Open Walnut** | `evanzhang008/open-walnut` | Unstated | Web / Daemon | Runs per-host daemons that survive SSH drops and show per-session file diffs. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `awesome-opencode.md` |
+| **termote** | `alisharjeell/termote` | Unstated | Rust / HTML | Provides a multi-pane workspace with one-click remote access from a phone. | `topic-ade.json` |
+| **Calyx** | `yuuichieguchi/calyx` | Unstated | macOS / `libghostty` | Adds an approval inbox, attention sidebar, and in-terminal diff review. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `awesome-opencode.md` |
+| **Sikemux** | `nodelike/sikemux` | `MIT` (stated) | Rust | Runs five agent CLIs with per-chat worktrees, browser tabs, and mobile apps. | `awesome-agent-orchestrators.md` |
+| **Verde** | `jonathanriche/verde` | `MIT` (stated) | Zig | Combines parallel agent panes with built-in terminal and browser views. | `awesome-agent-orchestrators.md` |
+| **Prowl** | `onevcat/prowl` | Unstated | macOS | Shows vertical tabs, a live session canvas, and a command palette. | `awesome-agent-orchestrators.md`, `awesome-agentic-ides.md` |
+| **cornercase-terminal** | `usecornercase/cornercase-terminal` | `Apache-2.0` | Rust | Multiplexes projects, Git worktrees, and coding agents with mouse control. | `topic-git-worktree-agent.json` |
+| **termloop** | `feritzcan2/termloop` | `NOASSERTION` | Rust | Lets agents ask peer agents for review and pass task context over worktrees. | `topic-git-worktree-agent.json` |
+| **agent-session-manager** | `izll/agent-session-manager` | Unstated | TUI / `tmux` | Groups live `tmux` sessions with fork, diff review, and mobile push alerts. | `awesome-agent-orchestrators.md` |
+| **agent-of-empires** | `agent-of-empires/agent-of-empires` | Unstated | TUI / Web | Mirrors TUI sessions into a paired web view for phone access. | `awesome-agent-orchestrators.md`, `awesome-agentic-ides.md`, `awesome-cli-agents.md` |
+| **agent-console** | `buhuipao/agent-console` | Unstated | Rust | Discovers sessions from provider transcripts and resumes native agent UIs. | `awesome-agent-orchestrators.md` |
+| **agterm** | `umputun/agterm` | Unstated | macOS | Provides named workspaces, live status dashboards, and a scriptable control API. | `awesome-agent-orchestrators.md` |
+| **pando** | `xseman/pando` | Unstated | Go | Keeps per-worktree agents alive across TUI restarts with inline diff review. | `awesome-agent-orchestrators.md` |
+| **pohunek** | `zajca/pohunek` | Unstated | Rust | Exposes a JSON CLI over NetBird or Tailscale for cross-host agent control. | `awesome-agent-orchestrators.md` |
+| **Rove** | `sma1lboy/rove` | `MIT` | TypeScript | Links a Kanban board to detached worktree sessions and a `rove api` dispatcher. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `topic-git-worktree-agent.json` |
+| **Termio** | `termio-sh/termio` | Unstated | Daemon / SSH | Reads agent hook events to mark attention states across local and VPS hosts. | `awesome-agent-orchestrators.md` |
+| **tuios** | `gaurav-gosain/tuios` | Unstated | TUI / Daemon | Tiles panes across nine workspaces with remote daemon attach and agent states. | `awesome-agent-orchestrators.md` |
+| **termany** | `thinkany-ai/termany` | Unstated | Terminal | Tags pane state from active jobs and tracks diffs, ports, and token cost. | `awesome-agent-orchestrators.md` |
+| **thurbox** | `thurbeen/thurbox` | Unstated | TUI | Pairs SSH sessions with inter-session messages and a native review view. | `awesome-agent-orchestrators.md` |
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Fragile `tmux` coupling:** Many entries delegate persistence to external `tmux` servers. Escape-sequence drift and shell prompt heuristics cause false idle states.
+* **No verified license on half the cluster:** Fourteen of 29 entries omit clear SPDX licenses in harvest metadata. Sharbh cannot reuse unverified code.
+* **Narrow security boundary:** None of these multiplexers enforce default-deny `Cedar` policies, OS-level file confinement, or secret redaction per pane.
+* **Fragmented surface coverage:** Most tools cover either SSH TUI or macOS GUI, not desktop, web, mobile, tablet, and TV together.
+* **No blind verification or merge queue:** Diff review panels inspect text changes without deterministic holdout tests or conflict-safe merge trains.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes This Cluster Effective Today
+
+* Per-session attention states (`working`, `blocked`, `idle`) reduce operator fatigue across large fleets.
+* Detached daemons keep long agent runs alive after SSH disconnects, laptop sleep, or UI crashes.
+* Transcript discovery (`agent-console`), diff-line comments (`agent-manager`), and approval inboxes (`Calyx`) speed daily supervision.
+
+### How Sharbh Outperforms and Replaces It in Pure Rust
+
+* **First-party `srx-pty` daemon:** Replaces `tmux` with an `MIT` Rust daemon under `15 MB` base RSS and zero external runtime.
+* **Structured lifecycle events:** Tracks exact `OSC 133`, `OSC 7501`, and `ACP v2` state transitions instead of fragile prompt scraping.
+* **CoW worktrees and policy:** Gives each pane an instant CoW checkout inside a fail-closed `Cedar` and OS sandbox.
+* **Unified six-surface attach:** Reaches the same live session from CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV via `iroh` P2P.
+* **Clean-room license hygiene:** Ships auditable `MIT` Rust code with zero dependency on unstated or custom-licensed repositories.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* External `tmux` server requirements or shell-wrapper hacks for session persistence.
+* Platform lock-in to macOS-only AppKit or single-OS terminal libraries.
+* Unauthenticated local sockets or remote relays without end-to-end encryption.
+* Review views detached from `ChangeId` stacked diffs and blind `srx-oracle` proofs.
+
+---
+
+## Cross-References
+
+* [Canario Dossier](../canario/README.md)
+* [cmux Dossier](../cmux/README.md)
+* [dmux Dossier](../dmux/README.md)
+* [Zellij Dossier](../zellij/README.md)
+* [PTY Specification](../../specs/pty.md)
+* [VT ADR](../../adr/vt.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 1)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
+* [Design Directory Index](../INDEX.md)

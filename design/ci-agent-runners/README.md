@@ -1,0 +1,79 @@
+# CI Agent Runners and Event-Driven Cloud Actions
+
+* **Category:** Section 12. CI/CD, Build, Monorepo, and Release Automation (Domain D)
+* **Access & License:** Official vendor Actions and AWS sample code (exact licenses unverified in harvest metadata)
+* **Language / Stack:** GitHub Actions YAML, TypeScript, Node.js, AWS Lambda, and EC2 worker orchestration
+* **Sharbh Verdict:** **Interop**
+* **Scope:** 4 external CI/CD runner repositories triggered by GitHub events, schedules, or PR mentions
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Actions invoke headless `claude`, `codex`, or `gemini` CLIs inside CI jobs. |
+| **TUI** | None | Headless CI runners provide no interactive terminal interface. |
+| **Desktop GUI** | None | No entry ships a native desktop workspace. |
+| **IDE** | None | No entry ships an integrated editor; feedback returns via PR comments. |
+| **Web** | Partial | Users interact through GitHub issues, PR threads, check logs, and Actions UI. |
+| **Mobile** | None | Access relies on the generic GitHub mobile web or app client. |
+| **Tablet** | None | No entry ships a dedicated tablet authoring interface. |
+| **TV** | None | No entry ships a 10-foot monitor interface. |
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+This group covers four official or reference CI runners that execute coding agents on remote GitHub Actions runners or AWS workers. Sharbh treats these as optional `Interop` targets rather than its primary execution runtime.
+
+| Tool | Repository | License | Stack | Distinct Mechanism | Sources |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **claude-code-action** | `anthropics/claude-code-action` | Unverified (not in harvest) | GitHub Actions, TypeScript | Detects whether to answer, review, or implement; authenticates via Anthropic API, Bedrock, Vertex, or Foundry. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-claude-code.md` |
+| **codex-action** | `openai/codex-action` | Unverified (not in harvest) | GitHub Actions, TypeScript | Runs Codex CLI headlessly under `drop-sudo`, unprivileged-user, or read-only sandbox modes. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
+| **run-gemini-cli** | `google-github-actions/run-gemini-cli` | Unverified (not in harvest) | GitHub Actions, TypeScript | Triggers on events, schedules, or PR mentions such as `@gemini-cli /review` and `/triage`. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
+| **remote-swe-agents** | `aws-samples/remote-swe-agents` | Unverified (not in harvest) | AWS Lambda, EC2 | Runs a serverless Lambda control plane that spawns one EC2 worker per issue or PR session. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **CI-host lock-in:** Three runners bind workflow triggers, secrets, and review threads tightly to GitHub Actions and GitHub PR events.
+* **Cloud bill and startup lag:** Per-session EC2 workers and cold GitHub runners add minutes of latency and variable compute cost.
+* **Secret exposure risks:** CI jobs that receive model keys, write tokens, and untrusted PR diffs demand strict sandbox tiers and prompt-injection defenses.
+* **Opaque artifact provenance:** Comment replies rarely link findings to cryptographic proof packets, `ChangeId`, or reproducible local test hashes.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes These Runners Effective Today
+
+* **Explicit sandbox tiers:** `codex-action` offers `drop-sudo`, unprivileged-user, and read-only modes tailored to CI risk levels.
+* **Zero-local-setup triggers:** Teams can invoke `@review` or `/triage` directly from issue threads without local tooling installs.
+* **Enterprise cloud auth:** Support for Bedrock, Vertex, Foundry, and dedicated EC2 workers fits regulated cloud accounts.
+
+### How Sharbh Outperforms or Uses Them as Interop
+
+* **Optional CI target:** Sharbh triggers or ingests `SARIF 2.1.0` reports from external CI Actions only when teams request remote forge interop.
+* **Portable `srx run --ci` core:** Sharbh executes identical headless verification and patch loops on local machines, self-hosted Rust workers, or remote K8s runners.
+* **Unified sandbox policy:** `srx-sandbox` enforces OS isolation (`Landlock`, `Seatbelt`, microVM) and `Cedar` rules identically in local and CI runs.
+* **Signed evidence output:** Every Sharbh CI job emits `ChangeId`, `EvidenceTier`, and signed `SARIF 2.1.0` artifacts instead of advisory prose alone.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Zero GitHub-only trigger lock-in; Sharbh works identically with local diffs, `jj` revisions, GitLab, and self-hosted forges.
+* Zero mandatory cloud Lambda or EC2 control planes for everyday agent review tasks.
+* Zero unverified license assumptions before bundling third-party Action code.
+* Zero write-privileged agent execution on untrusted external pull requests.
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../landscape.md) (Section 12)
+* [GitHub Copilot Coding Agent Dossier](../github-copilot-coding-agent/README.md)
+* [Argo Workflows and Tekton Dossier](../argo-workflows-tekton/README.md)
+* [Buildkite Dossier](../buildkite/README.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
+* [Design Directory Index](../INDEX.md)

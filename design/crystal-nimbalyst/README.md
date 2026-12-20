@@ -1,17 +1,17 @@
-# Crystal / Nimbalyst (`stravu/crystal`)
+# Crystal (`stravu/crystal`, deprecated)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** Open-source, **MIT** *(`stravu/crystal` officially deprecated February 2026 and succeeded by Nimbalyst; optional Nimbalyst cloud-sync/enterprise terms unverified)*
+* **Access & License:** Open-source, **MIT** *(upstream deprecated `stravu/crystal` in February 2026; active MIT `nimbalyst/nimbalyst` moved to a standalone dossier)*
 * **Language / Stack:** TypeScript monorepo, Electron desktop shell, React + Jotai, Monaco Editor, Lexical rich-text/markdown editor, Excalidraw extension, local PGLite (Postgres in WASM) or SQLite, `node-pty` terminal/SDK wrapping
 * **Sharbh Verdict:** **Disqualified**
-* **Source Entry:** **Crystal / Nimbalyst**
+* **Source Entry:** **Crystal** (`stravu/crystal`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
 * Isolated parallel AI coding sessions (Claude Code, Codex CLI) inside separate Git worktrees.
-* Successor **Nimbalyst** layers session kanban boards and multi-editor views combining code (Monaco), rich Markdown (Lexical), and diagrams (Excalidraw).
+* **Scope note:** This dossier covers deprecated `stravu/crystal` only. Active MIT `nimbalyst/nimbalyst` (2,209★, 6 lists) moved to [Nimbalyst](../nimbalyst/README.md).
 
 ---
 
@@ -41,5 +41,6 @@
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Sections 2, 19)
+* [Nimbalyst (`nimbalyst/nimbalyst`)](../nimbalyst/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

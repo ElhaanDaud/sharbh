@@ -1,10 +1,13 @@
-# Claude Flow (`ruflo`)
+# Claude Flow (`ruvnet/ruflo`, formerly `ruvnet/claude-flow`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Access & License:** Open-source, **MIT** *(renamed/graduated from `ruvnet/claude-flow` to `ruvnet/ruflo`)*
 * **Language / Stack:** TypeScript / **Node.js**
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Claude Flow (`ruflo`)** (`ruvnet/ruflo`)
+* **Rename Alias:** `ruvnet/ruflo` (formerly `ruvnet/claude-flow`)
+
+> **Rename notice:** Upstream renamed `ruvnet/claude-flow` to `ruvnet/ruflo`. Both names refer to the same repository.
 
 ---
 
@@ -38,5 +41,6 @@ Claude Flow (`ruflo`) layers multi-agent swarm topologies, vector memory, and MC
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Section 7)
+* Upstream rename alias: `ruvnet/ruflo` (formerly `ruvnet/claude-flow`)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -21,6 +21,8 @@
 
 ### Surfaces and Unofficial / Power-User Variations
 * **Desktop, Web, IDE, and mobile surfaces:** The Codex Desktop App runs on macOS and Windows as a multi-agent command center. It shares `~/.codex/config.toml` precedence with the CLI. Companion surfaces include ChatGPT Web/Cloud, IDE extensions (VS Code, Cursor, Windsurf), and mobile continuity.
+* **Desktop and app parity:** The desktop app shares `~/.codex/config.toml`, sandbox modes, and approval rules with CLI and CI.
+* **Headless CI runner:** `openai/codex-action` runs Codex tasks inside CI workflows. See [CI Agent Runners](../ci-agent-runners/README.md).
 * **Verified `[features]` flags (`config.toml`):** `multi_agent` enables parallel threads with `max_threads` and `max_depth` limits. `ghost_commit` records shadow checkpoints and keeps Git history clean.
 * **Memory and steer flags:** `memories` enables persistent memory across sessions. `steer` activates mid-turn Enter steer input by default.
 * **Deprecated `js_repl` removal:** Upstream deprecated and removed `js_repl` for security reasons. This decision confirms ADR-0007 for `WASI 0.3` sandboxed execution.
@@ -59,5 +61,6 @@
 
 * [ADE Landscape Matrix](../landscape.md) (Sections 4, 5, 18.1, 18.2, 19)
 * [OpenAI Codex App Dossier](../openai-codex-app/README.md)
+* [CI Agent Runners (`openai/codex-action`)](../ci-agent-runners/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

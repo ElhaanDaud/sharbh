@@ -1,16 +1,29 @@
-# GitHub Copilot CLI
+# GitHub Copilot CLI (`github/copilot-cli`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Access & License:** **Proprietary**
 * **Language / Stack:** Node.js / standalone binary
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **GitHub Copilot CLI**
+* **Source Entry:** **GitHub Copilot CLI** (`github/copilot-cli`)
 
 ---
 
 ## Core Concepts & Technical Mechanisms
 
 * Terminal-based, worktree-aware coding agent integrated with GitHub Copilot subscriptions, repositories, and PR workflows.
+
+### Surface Audit
+
+| Surface | Status | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Supported | Official `github/copilot-cli` terminal agent in local Git worktrees. |
+| **TUI** | Supported | Interactive terminal prompt, diff view, and approval controls. |
+| **Desktop GUI** | Absent | No standalone desktop app for Copilot CLI. |
+| **IDE** | Separate | VS Code, JetBrains, Xcode, and Visual Studio use Copilot extensions. |
+| **Web** | Separate | GitHub web offers Copilot Agent HQ cloud tasks. |
+| **Mobile** | Separate | GitHub Mobile exposes cloud task review, not local CLI. |
+| **Tablet** | Absent | No dedicated tablet client exists for Copilot CLI. |
+| **TV** | Absent | No TV client exists. |
 
 ---
 
@@ -39,5 +52,6 @@
 
 * [ADE Landscape Matrix](../landscape.md) (Sections 2, 4, 19)
 * [GitHub Agent HQ Dossier](../github-agent-hq/README.md)
+* [GitHub Agentic Workflows (`gh-aw`)](../gh-aw/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

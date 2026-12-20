@@ -57,6 +57,8 @@
 ## Cross-References
 
 * [OpenCode Core](../opencode/README.md)
+* [OpenChamber](../openchamber/README.md)
+* [CodeNomad](../codenomad/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
 * [OpenTunnel](../opentunnel/README.md)

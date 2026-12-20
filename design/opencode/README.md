@@ -49,6 +49,7 @@
 * **Mobile:** [OpenCode Mobile](../opencode-mobile/README.md) supplies iOS and Android apps with voice calls.
 * **Remote Tunnel:** [OpenTunnel](../opentunnel/README.md) links remote devices via `@opentunnel/client@0.6.2`.
 * **Community Plugins:** Unofficial plugins add [OmO](../omo/README.md) multi-agent workflows and external auth rotators.
+* **2026 ecosystem clients:** [OpenChamber](../openchamber/README.md) and [CodeNomad](../codenomad/README.md) target OpenCode as external UI clients. The `v2.6.4` checkout has no LSP runtime.
 
 ---
 
@@ -92,6 +93,8 @@
 
 * [ADE Landscape Matrix](../landscape.md) (Sections 4, 8B, 17.1)
 * [OpenCode Desktop](../opencode-desktop/README.md)
+* [OpenChamber](../openchamber/README.md)
+* [CodeNomad](../codenomad/README.md)
 * [Anomaly Rune UI Framework](../opencode-rune/README.md)
 * [OpenCode Mobile](../opencode-mobile/README.md)
 * [OpenTunnel](../opentunnel/README.md)

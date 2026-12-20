@@ -49,5 +49,6 @@
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Section 1)
+* [Canario](../canario/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

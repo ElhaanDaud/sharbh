@@ -34,6 +34,7 @@
 * **Node.js + React browser UI footprint:** Requires Node.js (>=20) and a React frontend (`npx vibe-kanban`), consuming browser renderer RAM and exposing a local HTTP/WebSocket surface rather than an authenticated Unix-socket desktop/TUI shell.
 * **Worktree bootstrap gaps & single-user schema:** Isolated worktrees miss `.env`, `node_modules`, and gitignored configs without manual setup hooks; the data model assumes a single local developer with no RBAC, multi-lease claiming, or cryptographic audit trail.
 * **No `git2` SHA-256 / `reftable` parity:** Using `git2` (`libgit2`) inherits C FFI build coupling and lags `git`/`jj` CLI semantics on Git 3.0 `reftable` and SHA-256 repositories.
+* **Upstream status (April 2026):** Upstream moved `BloopAI/vibe-kanban` to rest and maintenance mode in April 2026. Do not rely on active upstream updates.
 
 ---
 
@@ -46,7 +47,7 @@
 ### How Sharbh Outperforms or Uses It
 * **Native Rust UI + single `srxd`:** Replaces the Node.js/React/Axum HTTP stack with in-process `srx-ui` (GPU desktop candidate or `Ratatui` TUI baseline) speaking authenticated Unix-socket RPC (`SO_PEERCRED` / `LOCAL_PEERCRED` + per-launch capability tokens) to `srxd` (`<50 MB` idle RSS).
 * **Open executor plane instead of hardcoded `crates/executors`:** Primary execution runs natively in pure-Rust `srx-agent`; optional third-party CLIs attach dynamically over stdio **ACP** without recompiling the daemon.
-* **Checksums, single-lease claiming, and `srx-vcs`:** Preserves the metadata-vs-log split using checksummed flat-disk log spilling alongside single-writer WAL `srx-kernel.db` (`idempotency_key` + `request_sha256`, `UNIQUE WHERE released_at IS NULL` single-lease claiming, Task DAG IR) and a separate append-only `srx-audit.db`. Replaces `git2` write paths with `git`/`jj` CLI (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path) and `gix 0.80` read paths supporting Git 3.0 (`Repo<Sha1>`/`Repo<Sha256>`) and APFS `clonefile` / Linux `FICLONE` CoW worktrees.
+* **Checksums, single-lease rules, and `srx-vcs`:** Keeps the metadata and log split. Writes checksummed logs to flat disk files. Stores task DAG IR and single-lease locks in WAL `srx-kernel.db`. Enforces `idempotency_key`, `request_sha256`, and `UNIQUE WHERE released_at IS NULL` rules. Stores events in append-only `srx-audit.db`. Replaces `git2` writes with `git`/`jj` CLI (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path). Uses `gix 0.90/0.91` (`default-features=false`) for Git 3.0 read paths (`Repo<Sha1>`, `Repo<Sha256>`). Uses APFS `clonefile` and Linux `FICLONE` for CoW worktrees.
 * **Refinery merge queue & `Cedar` policy:** Adds sequential verify-before-merge gating, `srx-oracle` blind holdouts, OS sandboxing (`Landlock`/`seccomp`/microVM), and host credential-injecting egress proxies.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

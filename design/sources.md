@@ -1,0 +1,113 @@
+# Curated List Coverage Ledger (`design/sources.md`)
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-20
+* **Version:** `0.0.1`
+* **Status:** Active Coverage Ledger
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Cross-References:** [Design Directory Index](./INDEX.md) | [Landscape Matrix](./landscape.md) | [Sharbh Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Workspace Rules](../AGENTS.md)
+
+This ledger tracks Sharbh's two-pass, index-first harvest across **22 live primary sources** (15 awesome lists and 7 GitHub topic APIs) collected on 2026-12-20. Every repository from Tier-1 sources resolves to one mutually exclusive state: `Standalone`, `Cluster`, `Alias`, or `Out-of-Scope` (`Deferred = 0`).
+
+---
+
+## 1. Source Coverage Matrix (22 Harvested Sources)
+
+| # | Source | Tier | Type | Total Repos | Standalone / Covered / Alias | Cluster / Deferred Note | Status |
+| ---: | :--- | :--- | :--- | ---: | ---: | :--- | :--- |
+| 1 | `kyrolabs/awesome-ade` | **Tier 1** | Awesome List | `110` | `55` standalone/prior + `12` alias + `5` slug | `38` routed to verdict-homogeneous clusters (`Deferred = 0`) | **100.0%** |
+| 2 | `andyrewlee/awesome-agent-orchestrators` | **Tier 1** | Awesome List | `451` | `44` standalone/prior + `1` alias + `2` slug | `132` in clusters; `272` unenriched tail entries deferred (`0` fabricated) | **39.7% audited** |
+| 3 | `topic:agentic-development-environment` | **Tier 1** | GitHub Topic | `61` | `1` standalone/prior + `3` alias | `57` routed to verdict-homogeneous clusters (`Deferred = 0`) | **100.0%** |
+| 4 | `bradAGI/awesome-cli-coding-agents` | Tier 2 | Awesome List | `505` | Multi-list consensus + Rust/Zig peers | High-signal entries promoted; tail indexed in clusters | **Triaged** |
+| 5 | `hesreallyhim/awesome-claude-code` | Tier 2 | Awesome List | `245` | `crit`, `plannotator`, `orcareplay`, `ccusage`, `agent-guardrails` | `skill-catalogs`, `planning-harnesses` | **Triaged** |
+| 6 | `awesome-opencode/awesome-opencode` | Tier 2 | Awesome List | `200` | `codenomad`, `openchamber`, `crit`, `plannotator`, `deja-vu` | `worktree-ades`, `tmux-mux`, `copyleft-audit-tools` | **Triaged** |
+| 7 | `kagnlp/Awesome-Agentic-Security` | Tier 2 | Awesome List | `128` | `swe-agent` alias + Track 6 overlap | `security-benchmarks` (`20` eval/pentest entries) | **Triaged** |
+| 8 | `punkpeye/awesome-mcp-clients` | Tier 2 | Awesome List | `79` | Existing MCP/ADE clients | `rust-cli-agents`, `worktree-ades` | **Triaged** |
+| 9 | `EthicalML/awesome-production-agentic-systems` | Tier 2 | Awesome List | `78` | `acp`, `agentapi`, `manifest`, SDK aliases | `web-agent-sdks`, `cloud-sandboxes` | **Triaged** |
+| 10 | `jangtrinh/awesome-ai-design` | Tier 2 | Awesome List | `59` | `opendesign`, `design-md`, `onlook`, `impeccable` | `ai-design-tools`, `design-bridges`, `copyleft-audit-tools` | **Triaged** |
+| 11 | `phamquiluan/awesome-cli-agents` | Tier 2 | Awesome List | `52` | `jcode`, `codewhale`, `abtop`, `rust-cli-agents` | `tmux-mux`, `ai-design-tools` | **Triaged** |
+| 12 | `filipecalegario/awesome-vibe-coding` | Tier 2 | Awesome List | `48` | `taskmaster` alias, `web-agent-sdks` | `planning-harnesses`, `rust-cli-agents` | **Triaged** |
+| 13 | `collabnix/awesome-ai-coding-agents` | Tier 2 | Awesome List | `36` | Existing IDE/SDK overlap | `ci-agent-runners`, `web-agent-sdks` | **Triaged** |
+| 14 | `ahmadyan/awesome-agentic-ides` | Tier 2 | Awesome List | `33` | `herdr`, `codenomad`, `parallel-code`, `nimbalyst`, `emdash`, `paseo`, `happy`, `sculptor` | `worktree-ades`, `copyleft-ades` | **Triaged** |
+| 15 | `BNLNPPS/awesome-terminals-ai` | Tier 2 | Awesome List | `22` | Existing Track 1 terminals | `tmux-mux`, `gpui-rust-ades` | **Triaged** |
+| 16 | `sorrycc/awesome-code-agents` | Tier 2 | Awesome List | `10` | `opencode`, `codex-cli`, `github-copilot-cli`, `open-swe` | `fleet-swarms` | **Triaged** |
+| 17 | `topic:ai-coding-agent` | Tier 2 | GitHub Topic | `100` | `jcode`, `abtop`, `codewhale` | `rust-cli-agents`, `gpui-rust-ades`, `worktree-ades` | **Triaged** |
+| 18 | `topic:coding-agent` | Tier 2 | GitHub Topic | `99` | `freehand`, `tokeneconomizer`, `tty7`, `codewhale`, `jcode` | `rust-cli-agents`, `copyleft-ades`, `agent-guardrails` | **Triaged** |
+| 19 | `topic:git-worktree` (`+agent`) | Tier 2 | GitHub Topic | `98` | `worktrunk`, `claude-bulkhead`, `hadron` | `worktree-ades`, `worktree-plumbing`, `gpui-rust-ades` | **Triaged** |
+| 20 | `topic:agentic-coding` | Tier 2 | GitHub Topic | `97` | `nvx`, `lean-ctx`, `crit`, `foremerge` | `copyleft-audit-tools`, `planning-harnesses` | **Triaged** |
+| 21 | `topic:agent-orchestrator` | Tier 2 | GitHub Topic | `92` | `dsh-super-agent` | `fleet-swarms`, `worktree-ades`, `cloud-sandboxes` | **Triaged** |
+| 22 | `topic:ai-design` (`DESIGN.md` query) | Tier 2 | GitHub Topic | `47` | `opendesign`, `design-md`, `impeccable`, `onlook` | `ai-design-tools`, `copyleft-audit-tools`, `SPAM` dropped | **Triaged** |
+
+**Grand union:** `2,114` unique product repositories across `22` sources (`~105` matched prior dossiers). This rerun triaged `~2,009` remaining repos via `50` standalone dossiers, `19` verdict-homogeneous clusters, `15` alias rows (`18` repo slugs), and hygiene exclusions.
+
+---
+
+## 2. Promotion Rubric and Verdict-Homogeneity Rule
+
+A repository receives a standalone `design/<slug>/README.md` dossier only when it passes three gatekeepers and at least one novelty trigger:
+
+1. **Gatekeeper 1 (Non-Duplicate):** Not already audited or aliased inside `design/INDEX.md`.
+2. **Gatekeeper 2 (Active In-Domain Software):** Not archived, not a book/course/guide, and not an unrelated vertical app.
+3. **Gatekeeper 3 (Non-Isomorphic Architecture):** Not another identical Electron, Tauri, or `tmux` wrapper around external CLIs.
+4. **Novelty Triggers:** (A) Novel technical mechanism. (B) Official vendor or open-spec boundary (`ADR-0008`, `DESIGN.md`, `gh-aw`, `sandbox-runtime`). (C) Credible native Rust, Zig, `GPUI`, or `libghostty` benchmark peer.
+
+**Verdict-Homogeneity Rule:** Every grouped cluster dossier holds **exactly one canonical verdict** (`Supersede`, `Foundation`, `Interop`, or `Disqualified`) so `srx-docgen` counts stay exact. Copyleft, source-available, and archived repositories live inside dedicated `Disqualified` clusters (`copyleft-ades`, `copyleft-audit-tools`).
+
+---
+
+## 3. Repository Alias and Lineage Map
+
+Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossiers to prevent duplicate files:
+
+| Harvested Repository | Canonical Dossier | Note |
+| :--- | :--- | :--- |
+| `swe-agent/swe-agent` | [mini-swe-agent](./mini-swe-agent/README.md) | Track 2 legacy monolith + minimal sibling |
+| `langchain-ai/langgraph` | [langgraph-deepagents-dbos](./langgraph-deepagents-dbos/README.md) | Track 8B grouped SDK dossier |
+| `openai/openai-agents-python`, `openai/openai-agents-js` | [cross-lang-agent-sdks](./cross-lang-agent-sdks/README.md) | Track 8B cross-language SDKs |
+| `huggingface/smolagents`, `pydantic/pydantic-ai`, `strands-agents/harness-sdk` | [cross-lang-agent-sdks](./cross-lang-agent-sdks/README.md) | Track 8B cross-language SDKs |
+| `eyaltoledano/claude-task-master` | [taskmaster](./taskmaster/README.md) | Track 7 (`Disqualified`, Commons Clause) |
+| `agentsmd/agents.md` | [agents-md](./agents-md/README.md) | Track 7 open convention |
+| `github/copilot-cli` | [github-copilot-cli](./github-copilot-cli/README.md) | Track 4 vendor CLI (`Interop`) |
+| `agentclientprotocol/agent-client-protocol` | [acp](./acp/README.md) | Track 16A open protocol |
+| `modelcontextprotocol/modelcontextprotocol`, `modelcontextprotocol/servers` | [mcp](./mcp/README.md) | Track 16A open protocol |
+| `ruvnet/ruflo` | [claude-flow](./claude-flow/README.md) | Renamed from `ruvnet/claude-flow` |
+| `njbrake/agent-of-empires` | [tmux-mux](./tmux-mux/README.md) | Org transfer to `agent-of-empires/agent-of-empires` |
+| `api-evangelist/emdash` | [emdash](./emdash/README.md) | Third-party API profile of `generalaction/emdash` |
+| `alisharjeell/termotebackend` | [gpui-rust-ades](./gpui-rust-ades/README.md) | Backend sibling of `alisharjeell/termote` |
+| `anthropics/skills` | [agent-skills](./agent-skills/README.md) | Track 7 open standard (also linked in `skill-catalogs`) |
+| `stravu/crystal` | [crystal-nimbalyst](./crystal-nimbalyst/README.md) | Deprecated Crystal; active Nimbalyst moved to [nimbalyst](./nimbalyst/README.md) |
+
+---
+
+## 4. Hygiene Exclusion Ledger
+
+Excluded noise repositories receive zero dossier prose and do not alter catalog verdict counts:
+
+| Repository | Code | Reason |
+| :--- | :--- | :--- |
+| `bojieli/ai-agent-book` | `BOOK` | Educational book repository, not an ADE runtime |
+| `shanraisshan/claude-code-best-practice` | `GUIDE` | Static HTML best-practice guide |
+| `ykdojo/claude-code-tips` | `GUIDE` | Tip collection and scripts (`NOASSERTION`) |
+| `datatalksclub/ai-dev-tools-zoomcamp` | `COURSE` | Cohort curriculum repository |
+| `panaversity/learn-agentic-ai` | `COURSE` | Learning notebooks and Dapr course |
+| `liyupi/code-nav` | `GUIDE` | Community learning roadmap index |
+| `trycompai/crm` | `NON_ADE` | Business CRM application |
+| `dingtalk-real-ai/dingtalk-workspace-cli` | `NON_ADE` | Enterprise chat suite CLI |
+| `mixelpixx/kicad-mcp-server` | `NON_ADE` | PCB CAD MCP server |
+| `nocobase/nocobase` | `NON_ADE` | Low-code business platform (`NOASSERTION`) |
+| `deepnote/deepnote` | `NON_ADE` | Data notebook IDE |
+| `marionettejs/marionette` | `NON_ADE` | JS frontend UI framework |
+| `dromara/liteflow` | `NON_ADE` | Java rule engine |
+| `simplexai-labs/linger` | `NON_ADE` | Consumer PC assistant (`NOASSERTION`) |
+| `cirosantilli/china-dictatorship` | `SPAM` | Off-topic content inside `topic:ai-design` |
+| `kyrolabs/awesome-agents`, `kyrolabs/awesome-langchain`, `awesome-*` | `LIST` | Meta index repositories |
+
+---
+
+## 5. Rerun Protocol
+
+1. Fetch raw Markdown from all awesome lists and JSON from GitHub topic APIs.
+2. Deduplicate repository slugs against Section 3 (`Alias`) and Section 4 (`Hygiene Exclusion Ledger`).
+3. Verify root `LICENSE` files directly before assigning any verdict or promoting `-` entries.
+4. Classify each novel repository using Section 2 into a standalone dossier or verdict-homogeneous cluster.
+5. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` to confirm zero drift and zero broken links.

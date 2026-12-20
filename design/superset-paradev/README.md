@@ -50,5 +50,6 @@
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Sections 2, 18.1, 19)
+* Upstream status note: `ParadevAI/Paradev` operates as an active MIT multi-agent orchestrator (formerly `superset-sh/superset`).
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -52,5 +52,7 @@ OpenPencil is a local-first vector design canvas with native `.fig` binary read/
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Section 11)
+* [OpenDesign](../opendesign/README.md)
+* [DESIGN.md](../design-md/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,0 +1,102 @@
+# AI Design Tools, Token Extractors, and Motion Skills
+
+* **Category:** Section 11. Design-to-Code, Frontend, Mobile, and Game-Engine Surfaces (Domain C)
+* **Access & License:** Primarily `MIT` and `Apache-2.0`; unverified reference entry (`video-talkcraft`). `PolyForm Shield` `design-os-studio` moved to `copyleft-audit-tools`.
+* **Language / Stack:** Rust, TypeScript, JavaScript, Python, HTML, CSS, and Shell across desktop canvases, browser extensions, MCP servers, and agent skills
+* **Sharbh Verdict:** **Supersede**
+* **Scope:** 27 repositories for UI canvases, diagram generators, token extractors, motion skills, game studios, and simulator workspaces
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Token extractors (`design-extract`, `dembrandt`) and video builders run from CLI. |
+| **TUI** | None | Design canvases and visual critique skills do not ship terminal UIs. |
+| **Desktop GUI** | Partial | OP Studio, DESIGN:OS Studio, OhMyGame, and Chord ship desktop apps. |
+| **IDE** | Partial | Most skill packs load inside Claude Code, Codex, Cursor, Copilot, or Windsurf. |
+| **Web** | Partial | Open CoDesign, Diagram Design, HTML Video, and component registries emit web views. |
+| **Mobile** | Partial | Apple Design Skill, Uizze, and Chord target iOS or cross-platform mobile UI checks. |
+| **Tablet** | None | No entry ships a dedicated iPadOS or Android tablet authoring app. |
+| **TV** | None | No entry ships a 10-foot monitor interface. |
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+This group tracks twenty-seven AI design canvases, design-token extractors, diagram generators, motion skills, and specialized studio tools. Sharbh rebuilds their clean-room capabilities natively in Rust.
+
+| Tool | Repository | License | Stack | Distinct Mechanism | Sources |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Open CoDesign** | `opencoworkai/open-codesign` | `MIT` | TypeScript | Converts prompts to prototypes, slides, and PDFs with BYOK multi-model support (sibling to OpenDesign). | `topic-ai-design.json` (8,363 stars) |
+| **OP Studio** | `zseven-w/op-studio` | `MIT` | Rust | Runs a live vector design canvas with concurrent agent teams and design-as-code output. | `topic-ai-design.json` (7,671 stars) |
+| **Diagram Design** | `cathrynlavery/diagram-design` | `MIT` | HTML, SVG | Draws 52 diagram types as standalone HTML and SVG files matched to site colors and fonts. | `awesome-ai-design.md`, `awesome-claude-code.md`, `awesome-cli-agents.md`, `topic-ai-design.json` (83,070 stars) |
+| **Hallmark** | `nutlope/hallmark` | `MIT` | CSS, HTML | Picks themes from a 50-item catalog, builds pages, and checks output in a real browser. | `awesome-ai-design.md`, `topic-ai-design.json` (71,541 stars) |
+| **UI UX Pro Max** | `nextlevelbuilder/ui-ux-pro-max-skill` | `MIT` | Markdown, Skills | Provides searchable UI styles, color palettes, font pairs, and UX rules for agents. | `awesome-ai-design.md`, `awesome-cli-agents.md` |
+| **Huashu Design** | `alchaincyf/huashu-design` | `MIT` | HTML, Markdown | Produces web mockups, app screenshots, PPTX slides, and infographics from 92 style samples. | `topic-ai-design.json` (32,565 stars) |
+| **Video Shotcraft** | `vincentwei1021/video-shotcraft` | `Apache-2.0` | TypeScript, Remotion | Combines 124 shot recipes, 150 motion previews, beat sync, and CapCut CN export. | `topic-ai-design.json` (28,010 stars) |
+| **Creative Tim UI** | `creativetimofficial/ui` | `MIT` | TypeScript, MCP | Supplies open components, blocks, and registry MCP feeds for UI code workflows. | `topic-ai-design.json` (12,190 stars) |
+| **Anti-Slop** | `miqdadbadjuber/anti-slop` | `MIT` | Python, Markdown | Adds rule sets that filter generic AI-style layouts, prose, and code patterns. | `topic-ai-coding-agent.json` (11,663 stars) |
+| **Logo Design Skill** | `kaankiziltug/logo-design-skill` | `MIT` | HTML, SVG | Guides brief-to-SVG logo work with an SVG audit script and 1,400+ reference marks. | `awesome-ai-design.md`, `topic-ai-design.json` (9,678 stars) |
+| **Apple Design Skill** | `dickwu/apple-design-skill` | `MIT` | JavaScript | Reviews UI layouts against Apple HIG rules across Flutter, Tauri, Electron, and React Native. | `topic-ai-design.json` (8,978 stars) |
+| **Interface Design** | `dammyjay93/interface-design` | `MIT` | Shell, Markdown | Tracks UI craft rules, design memory, and consistency checks inside Claude Code. | `topic-ai-design.json` (6,167 stars) |
+| **Design Extract** | `manavarya09/design-extract` | `MIT` | JavaScript, MCP | Extracts DTCG tokens from live sites and emits SwiftUI, Compose, Flutter, Tailwind, and Figma data. | `topic-ai-design.json` (5,366 stars) |
+| **Dembrandt** | `dembrandt/dembrandt` | `MIT` | TypeScript, MCP | Extracts `DESIGN.md`, tokens, shadcn/ui, and Tailwind themes from URLs via CLI and MCP. | `topic-ai-design.json` (4,335 stars) |
+| **HTML Video** | `nexu-io/html-video` | `Apache-2.0` | HTML, CSS | Renders HTML and CSS templates to local MP4 video with pluggable engines and 21 templates. | `topic-ai-design.json`, `topic-coding-agent.json` (5,038 stars) |
+| **MG Styles 15** | `vincentwei1021/mg-styles-15` | `MIT` | Python, Code | Collects 15 code-authored motion design styles with prompts and full source examples. | `topic-ai-design.json` (4,990 stars) |
+| **Motion Design Skill** | `lottiefiles/motion-design-skill` | `MIT` | Markdown | Documents timing, easing, and UI choreography rules for CSS, Framer Motion, GSAP, and Lottie. | `awesome-ai-design.md`, `topic-ai-design.json` (4,774 stars) |
+| **Oil UI** | `oil-oil/oil-ui` | `MIT` | Python, Markdown | Explores distinct UI directions side by side and refines screens from real screenshots. | `topic-ai-design.json` (4,740 stars) |
+| **UX UI Agent Skills** | `plugin87/ux-ui-agent-skills` | `MIT` | JavaScript | Bundles DTCG tokens, WCAG 2.2 checks, 2,144 design systems, 26 skills, and 52 build gates. | `topic-ai-design.json` (3,338 stars) |
+| **DESIGN.md Chrome** | `bergside/design-md-chrome` | `MIT` | JavaScript | Runs a browser extension that extracts page styles into `DESIGN.md` and TypeUI skills. | `topic-ai-design.json` (3,281 stars) |
+| **Nothing Design Skill** | `dominikmartn/nothing-design-skill` | `MIT` | Markdown | Encodes monochrome, typographic, industrial UI rules inspired by Nothing design style. | `topic-ai-design.json` (2,964 stars) |
+| **Video Talkcraft** | `vincentwei1021/video-talkcraft` | Unverified (`NOASSERTION`) | HTML, Remotion | Syncs voiceover words to 109 motion recipes and Remotion camera moves. Reference only. | `topic-ai-design.json` (2,901 stars) |
+| **Uizze** | `uizze/uizze` | `MIT` and `Apache-2.0` (freemium MCP) | Markdown, MCP | Combines web and iOS UI review skills with an optional MCP feed of app screens and icons. | `awesome-ai-design.md`, `awesome-opencode.md` |
+| **Craft** | `diego3g/craft` | `MIT` | Markdown, MCP | Writes briefs, lists screen states, draws via canvas MCP tools or HTML, and critiques results. | `awesome-ai-design.md` (523 stars in desc) |
+| **OhMyGame** | `whitetowerai/ohmygame` | `Apache-2.0` | TypeScript | Provides a BYOK game canvas studio for solo AI game creation workflows. | `topic-ai-coding-agent.json` (6,547 stars) |
+| **Chord** | `pistifeju/chord` | `MIT` | Rust | Runs parallel agents in Git worktrees beside an embedded iOS Simulator window. | `topic-git-worktree-agent.json` (28 stars) |
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Fragmented skill silos:** Teams stitch together dozens of prompt packs, browser extensions, and Node scripts with no shared token schema or undo graph.
+* **Unverified reference entry:** `video-talkcraft` lacks a clear harvest license and stays read-only. `design-os-studio` (`PolyForm Shield`) sits in [copyleft-audit-tools](../copyleft-audit-tools/README.md).
+* **Weak deterministic verification:** Many design skills ask models to judge screenshots rather than execute WCAG 2.2, SVG validity, contrast, and token build gates.
+* **Browser and Electron overhead:** Remotion, Node registries, and Electron previews consume high memory compared to a GPU-native Rust canvas and headless renderer.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes These Tools Effective Today
+
+* **Design-as-code canvases:** OP Studio and Open CoDesign show how structured vector trees let humans and agents edit the same live surface.
+* **Executable quality gates:** UX UI Agent Skills (52 gates) and Hallmark browser checks prove build-time checks beat subjective prompt advice.
+* **Portable DTCG tokens:** Design Extract and Dembrandt turn real sites into reusable W3C token formats that ground generated UI.
+
+### How Sharbh Outperforms and Replaces Them in Pure Rust
+
+* **Native `srx-design` canvas:** Sharbh delivers an `MIT` GPU-accelerated vector and token canvas with concurrent agent edits and shared undo history.
+* **Deterministic design gates:** `srx-verify` checks DTCG schemas, WCAG 2.2 contrast ratios, SVG structure, and screenshot diffs before merge.
+* **First-party diagram and media output:** `srx-media` emits standalone SVG diagrams, Mermaid charts, and HTML-to-frame previews without heavy Node stacks.
+* **Integrated simulator panes:** `srx-ui` docks live web previews and external simulator panes beside worktree-scoped agent terminals, inspired by Chord.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Zero copied code, prompts, or assets from unverified (`video-talkcraft`) or disqualified repositories.
+* Zero reliance on dozens of disconnected prompt packs that lack shared DTCG validation.
+* Zero unverified claims about UI accessibility or responsiveness without automated layout gates.
+* Zero mandatory cloud freemium MCP catalogs for core fonts, icons, or screen templates.
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../landscape.md) (Section 11)
+* [OpenPencil Dossier](../openpencil/README.md)
+* [Pencil.dev Dossier](../pencil-dev/README.md)
+* [Iconography Standard](../ICONOGRAPHY.md)
+* [Sharbh GUI Architecture](../gui.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
+* [Design Directory Index](../INDEX.md)

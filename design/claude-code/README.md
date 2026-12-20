@@ -61,5 +61,8 @@
 
 * [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1, 18.2, 19)
 * [Claude Desktop / Cowork Dossier](../claude-desktop-cowork/README.md)
+* [Sandbox Runtime](../sandbox-runtime/README.md)
+* [CI Agent Runners (`claude-code-action`)](../ci-agent-runners/README.md)
+* [Skill Catalogs (`anthropics/skills`)](../skill-catalogs/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
