@@ -117,9 +117,12 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
         let has_workspace_lints = has_workspace_lints_table(&content);
 
         if UNSAFE_DENY_ALLOWLIST.contains(&crate_name.as_str()) {
-            if has_unsafe_allow || has_unsafe_warn || (!has_unsafe_deny && !has_unsafe_forbid) {
+            if has_unsafe_allow
+                || has_unsafe_warn
+                || (!has_workspace_lints && !has_unsafe_deny && !has_unsafe_forbid)
+            {
                 errors.push(format!(
-                    "FFI crate 'crates/{crate_name}/Cargo.toml' must set `unsafe_code = \"deny\"` or `\"forbid\"`."
+                    "FFI crate 'crates/{crate_name}/Cargo.toml' must inherit `[lints] workspace = true` or set `unsafe_code = \"deny\"` or `\"forbid\"`."
                 ));
             }
         } else {
