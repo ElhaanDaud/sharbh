@@ -409,3 +409,52 @@ fn checkpoint_non_rewind_env_refs_ports_and_plan_exec_links() {
         Ok(Some("Reverted".into()))
     );
 }
+
+#[test]
+fn report_audit_entry_appends_and_verifies_hash_chain() {
+    use srx_proto::ProtoVersion;
+
+    let audit = AuditStore::open_in_memory(BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("audit: {e}"));
+    let matcher = LinearSecretMatcher::new();
+    let ctx = PathRedactionContext {
+        repo_root: Some("/Users/dev/sharbh".to_owned()),
+        home_dir: Some("/Users/dev".to_owned()),
+    };
+    let draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Feature,
+        surface: SurfaceKind::Tui,
+        symptom_kind: None,
+        title: "[feature]: private-draft-title".to_owned(),
+        rendered_body: "body with /Users/dev/sharbh/Cargo.toml".to_owned(),
+        crate_scope: Some("srx-store".to_owned()),
+        labels: vec!["enhancement".to_owned()],
+    };
+    let (sanitized, validated) = ReportEngine::validate_and_redact(&draft, &ctx, &matcher)
+        .unwrap_or_else(|e| panic!("validate: {e}"));
+    let bundle = ReportEngine::build_offline_bundle(&draft, &validated.body_sha256, &ctx, &matcher)
+        .unwrap_or_else(|e| panic!("bundle: {e}"));
+    let entry = ReportEngine::build_audit_entry(
+        OutboxSeq(1),
+        Uuid::now_v7(),
+        "sarvex",
+        &sanitized,
+        &validated,
+        &bundle.receipt,
+        100,
+    )
+    .unwrap_or_else(|e| panic!("entry: {e}"));
+
+    let ev1 = audit
+        .append_idempotent(&entry)
+        .unwrap_or_else(|e| panic!("append1: {e}"));
+    let ev2 = audit
+        .append_idempotent(&entry)
+        .unwrap_or_else(|e| panic!("append2: {e}"));
+    assert_eq!(ev1.seq, ev2.seq);
+    assert_eq!(ev1.row_hash, ev2.row_hash);
+    assert!(!ev1.payload_jcs.contains("private-draft-title"));
+    assert!(!ev1.payload_jcs.contains("Cargo.toml"));
+    assert_eq!(audit.verify_chain(1, None), Ok(1));
+}
