@@ -1,25 +1,26 @@
 <div align="center">
 
-<img src="./design/assets/icon.jpg" alt="Sharbh obsidian-titanium Trishula, crescent moon, and golden wing-blade app icon" width="64" />
+<img src="./brand/assets/mark.svg" alt="Sharbh minimalist geometric mark: Trishula, crescent moon, and golden wing blades" width="76" />
 
 <h1>SHARBH</h1>
 
-<p>Local-first pure-Rust runtime for isolated code agents. One immutable kernel governs eight lazy worker domains.</p>
+<p>Local-first pure-Rust runtime for isolated code agents. One immutable kernel governs six native surfaces and eight lazy worker domains.</p>
 
 <p>
+  <a href="https://github.com/sarvex/sharbh/actions/workflows/docs.yml"><img alt="Docs Check CI" src="https://github.com/sarvex/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
   <a href="./VERSION"><img alt="Status 0.0.1 Pre-Code" src="https://img.shields.io/badge/Status-0.0.1_Pre--Code-0EA5E9?style=flat-square" /></a>
-  <a href="./design/roadmap.md"><img alt="Next v0.1.0 Desktop, TUI, and Mobile" src="https://img.shields.io/badge/Next-v0.1.0_Desktop_%2B_Mobile-475569?style=flat-square" /></a>
   <a href="./specs/README.md"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" /></a>
 </p>
 
 <p>
+  <a href="#explore-today">Explore Today</a> ·
   <a href="#why-sharbh">Why Sharbh</a> ·
-  <a href="#planned-v010-workflow">v0.1.0 Preview</a> ·
+  <a href="#six-native-surfaces">Surfaces</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#security-model">Security</a> ·
   <a href="#roadmap">Roadmap</a> ·
-  <a href="#documentation">Docs</a>
+  <a href="#why-the-name-sharbh">Why the Name?</a>
 </p>
 
 </div>
@@ -30,20 +31,52 @@
 <!-- srx:sync:end:readme_status -->
 
 <p align="center">
-  <img src="./design/assets/hero.jpg" alt="Sharbh: Winged lion-headed Sharabheshwara with a Trishula, crescent moon, and cobra under a cosmic mandala" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/terminal-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/assets/terminal-light.svg" />
+    <img alt="Sharbh v0.1.0 terminal workflow preview showing srx doctor, srx-verify, srx-oracle, and /context" src="./brand/assets/terminal-dark.svg" width="100%" />
+  </picture>
 </p>
 
-<p align="center"><sub>Sharabha, Shiva's eight-legged avatar, stopped Narasimha's unchecked fury. Sharbh applies that order to autonomous code agents.</sub></p>
+<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — pre-code design target (<code>VERSION 0.0.1</code>).</sub></p>
+
+---
+
+## Explore Today
+
+Clone the repository and use the live research catalog, normative specs, and pure-Rust doc checker right now.
+
+| Resource | What You Get Today |
+| :--- | :--- |
+| [ADE Tool Audit](./design/INDEX.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
+| [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
+| [63 Verified arXiv Papers](./research/README.md) | Indexed citations (`papers.json`, `references.bib`) and eight focused topic briefs. |
+| [9 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
+
+```bash
+git clone https://github.com/sarvex/sharbh.git && cd sharbh
+./scripts/docs.sh check                                    # Verify links, counts, and style rules
+cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
+./scripts/package.sh --target all --dry-run                # Preview cross-platform package steps
+```
 
 ---
 
 ## Why Sharbh
 
-Most code-agent tools wrap Electron shells, expose API keys to child processes, and send huge idle prompts. Sharbh ships a zero-config, local-first runtime in pure Rust with fail-closed defaults and no local Docker requirement.
+Most code-agent tools wrap Electron shells, pass API keys into child processes, and send large idle prompts every turn. Sharbh builds a zero-config, local-first runtime in pure Rust with fail-closed defaults and zero local Docker requirement.
 
-All Sharbh numbers below are **pre-code CI exit budgets**, not released measurements:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/budgets-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/assets/budgets-light.svg" />
+    <img alt="Sharbh resource and prompt budgets bar chart comparing pre-code CI exit budgets against common baselines" src="./brand/assets/budgets-dark.svg" width="100%" />
+  </picture>
+</p>
 
-| Dimension | Common Desktop Tools | Sharbh Target | Release |
+All Sharbh figures below are **pre-code CI exit budgets**, not released measurements:
+
+| Dimension | Common Code-Agent Tools | Sharbh Target | Release |
 | :--- | :--- | :--- | :--- |
 | **Idle memory** | `741–2,397 MiB` RAM (Electron shells) | `<50 MB` `srxd`, `<15 MB` `srx-pty`, `<30 MB` `srx-tui` | `v0.1.0` |
 | **Desktop memory** | Multi-process Chromium and Node runtimes | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` at `1440p`) | `v0.1.0` |
@@ -54,9 +87,23 @@ All Sharbh numbers below are **pre-code CI exit budgets**, not released measurem
 
 ---
 
-## Planned v0.1.0 Workflow
+## Six Native Surfaces
 
-**Design preview only — these commands do not exist yet (`VERSION 0.0.1`).** Target platforms for `v0.1.0` are macOS, Linux, Windows (hardened ConPTY and Job Objects), iOS, and Android (`srx-mobile` + `srx-relay`).
+Every surface connects to the same resident `srxd` kernel over authenticated IPC or encrypted relay.
+
+| Surface | Stack | Release | Role |
+| :--- | :--- | :--- | :--- |
+| **Desktop** | `gpui` (Metal, Vulkan, DirectX) | `v0.1.0` | Multi-pane editor, diff review, terminal, and agent workspace. |
+| **Terminal** | `ratatui` over `srx-pty` | `v0.1.0` | Low-RSS client for local shells, tmux replacement, and SSH hosts. |
+| **Mobile & Tablet** | `libsrx_mobile` + `srx-relay` | `v0.1.0` | Encrypted iOS and Android companion approvals and session handoff. |
+| **CLI & Daemon** | `srx` + `srxd` | `v0.1.0` | Scriptable automation, policy checks, audit export, and headless CI. |
+| **Web** | `wasm32` DOM + Canvas2D PTY | `v0.3.0` | Thin browser client (`<= 2.0 MiB` gzip core) with optional WebGPU shard. |
+| **TV Kiosk** | `srx-tv` (10-foot read-only UI) | `v0.3.0` | D-pad wallboard (`<= 2 Hz` redraw) with phone step-up approvals. |
+
+<details>
+<summary><strong>Planned <code>v0.1.0</code> CLI Preview and Core Capabilities</strong></summary>
+
+**Design preview only — these commands do not exist yet (`VERSION 0.0.1`).** Target platforms for `v0.1.0` are macOS, Linux, Windows (ConPTY and Job Objects), iOS, and Android.
 
 ```bash
 # Planned v0.1.0 workflow (not yet runnable; no install package exists)
@@ -73,18 +120,20 @@ srx --tui                     # Start local TUI on SSH or headless hosts
 srx-lint README.md            # Check prose against Simplified Technical English
 ```
 
-What `v0.1.0` delivers and intentionally caps:
+Core `v0.1.0` scope and guardrails:
 
-* **ORCA-core + Mobile + Verify/Index (`0A`–`0F`):** Ships CoW worktrees (`srx-vcs`), unified orchestration (`Run`/`Task`/`Dispatch`/`Mailbox`/`DecisionGate`), and `HashAnchoredAnnotation` diff review. Adds GitHub + read-only Linear/Jira views, Markdown/Image/PDF-metadata previews, `srx-mobile`, `srx-relay bridge`, `srx-index`, `srx-verify` (`VerifyLane 0/1/2` + `cvc5`), and `srx-oracle`.
-* **Audited RSCode reuse (`Apache-2.0`):** Ports `diff`, native `TokenStore` (zero `wasmtime`), `search` matchers, `pixeldiff` (`srx-drive`), and `PartView`/keybinding/contextkey patterns (`srx-kit`) with `NOTICE` attribution. Bans `onig`, `OFL-1.1` fonts, `exthost`, and `storage`.
-* **Autonomy gate:** `0A`–`0E` cap at `Manual`, `PairXp`, and gated `SupervisedWave`. `v0.1.0` GA (`0F`) unlocks `srx-verify`, `srx-oracle`, and `Ship` verdicts; `DarkFactory` stays opt-in.
-* **Three-tier BYO CLI interop:** `srx-agent` leads under `NativeCedar`. API-key CLIs use `ByoProxyInjected` (`ToolGate: OsSandboxOnly`). OAuth CLIs require explicit `ByoOAuthEscrow`. `FencedSessionPivot` switches between Chat-UI and interactive `srx-pty`.
+* **Worktrees, orchestration, and review:** Ships copy-on-write worktrees (`srx-vcs`), unified task DAG orchestration, hash-anchored diff comments, GitHub plus read-only Linear/Jira views, Markdown/Image/PDF-metadata previews, and code indexing (`srx-index`).
+* **Independent verification:** Runs three check lanes (`srx-verify` with `cvc5` policy proofs) and isolated hidden holdout tests (`srx-oracle`) before `Ship` verdicts.
+* **Autonomy caps:** Default startup stays at `Manual` or `PairXp` (`SupervisedWave` with gates); `DarkFactory` requires explicit opt-in.
+* **Optional external CLI interop:** First-party `srx-agent` runs under native Cedar checks. Optional API-key CLIs run behind scoped proxy injection (`OsSandboxOnly`), and OAuth CLIs require explicit opt-in escrow. Full details live in [design/roadmap.md](./design/roadmap.md) and [specs/README.md](./specs/README.md).
+
+</details>
 
 ---
 
 ## Architecture
 
-One resident Rust daemon (`srxd`) owns policy checks, task state, and audit logs. Terminal sessions (`srx-pty`) survive daemon restarts, and worker processes start only on demand.
+One resident Rust daemon (`srxd`) owns policy checks, task state, and hash-chained audit logs. Terminal sessions (`srx-pty`) survive daemon restarts, and worker processes start only on demand.
 
 ```mermaid
 flowchart TD
@@ -173,12 +222,12 @@ Three orthogonal axes compile into [Cedar](https://www.cedarpolicy.com/) as the 
 | **Sandbox** | `Tier 1` (microVM) · `Tier 2` (OS jail) · `Tier 3` (worktree) | `Tier 3` receives zero sockets or tokens; same-UID risk recorded. |
 | **Egress** | `AirgapLocal` · `LanVpnMesh` · `InternetRelay` | Default `AirgapLocal`; tainted inputs block high-risk calls in all tiers. |
 
-Key security and storage invariants:
+Key security invariants:
 
-* **Scoped credential proxy:** `ProxyMode::ScopedReverseProxy` is the default. It injects tokens only on pinned `(scheme, host, path_prefix)` routes while child tools (`cargo`, `git`, `npm`, `brew`, `go`, `uv`, `gh`) keep native OS TLS roots. Operators may enable `ProxyMode::OptInLocalCaMitm` explicitly.
-* **Action-scoped taint gates:** Untrusted external reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across **all egress tiers** (`AirgapLocal` included) without explicit approval or an action-scoped receipt. Pinned allowlisted LLM `NetworkRead` calls proceed.
-* **Honest OS limits:** macOS `Seatbelt` and Linux `<6.7` (`Landlock V1`) cannot enforce strict kernel airgap alone. `srx doctor` reports `EgressEnforcement::BestEffort` instead of silent downgrade.
-* **Isolated SQLite ledgers:** `srx-kernel.db` (`54` tables across `user_version = 1..4`), append-only hash-chained `srx-audit.db` (`7` tables), `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.1.0`. Encrypted `srx-collab.db` ships in `v0.4.0`. Full pre-code scope lives in [features/freeze.md](./features/freeze.md) and [features/plan.md](./features/plan.md).
+* **Scoped credential proxy:** `ScopedReverseProxy` is the default. It injects tokens only on pinned routes while child tools keep native OS TLS roots. Operators may enable local-CA MITM explicitly.
+* **Action-scoped taint gates:** Untrusted reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across every egress tier without explicit approval.
+* **Honest OS sandbox limits:** macOS `Seatbelt` and older Linux kernels cannot enforce strict kernel airgap alone. `srx doctor` reports `BestEffort` instead of silent downgrade.
+* **Hash-chained local audit ledgers:** Isolated SQLite databases separate kernel state, append-only hash-chained audit logs, search indexes, and rebuildable caches. Details live in [specs/sandbox.md](./specs/sandbox.md) and [features/freeze.md](./features/freeze.md).
 
 ---
 
@@ -190,17 +239,27 @@ All `44` crates map across four releases (`30 + 4 + 2 + 8 = 44`). Sharbh self-ho
 
 | Release | Crates | Scope | Platforms |
 | :--- | ---: | :--- | :--- |
-| **`v0.1.0`** *(Next)* | `30` | 3-OS ORCA-core Desktop + TUI + Mobile/Relay + Verify/Index (`0A`–`0F`): `srxd`, `srx-pty`, `srx-ui`, `srx-editor`, `srx-kit`, `srx-vcs`, `srx-mcp`, `srx-mobile`, `srx-relay`, `srx-index`, `srx-verify` (`cvc5`), `srx-oracle`. | macOS, Linux, Windows, iOS, Android |
-| **`v0.2.0`** | `+4` (`34`) | Lazy `srx-webview`, `srx-design`, pure-Rust `srx-bots`, and `srx-dream`. | macOS, Linux, Windows |
-| **`v0.3.0`** | `+2` (`36`) | Team `srx-collab` (`loro 1.20` CRDT docs/Kanban, `SSHSIG` COBs, `BEP 52` `librqbit`, A/V) and `srx-web` (`wasm32` DOM + Canvas2D PTY). | Web + P2P teams |
-| **`v0.4.0`** | `+8` (`44`) | `srx-voice` (`Parakeet`/`Kokoro`), `srx-computer` (3-OS AX + emulators), `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-wasm`, `srx-wit`. | Voice, AX, SSH, optional K8s |
-| **`v1.0.0`** | `44` frozen | Frozen `1.0` wire and SQLite schemas, `10M` fuzz runs, Miri, `72 h` soak, CycloneDX SBOM, and `sigstore` attestations. | All supported targets |
+| **`v0.1.0`** *(Next)* | `30` | Desktop, TUI, Mobile/Relay, Verify (`cvc5`), Oracle, and Index core. | macOS, Linux, Windows, iOS, Android |
+| **`v0.2.0`** | `+4` (`34`) | Out-of-process WebView, design preview, webhook bots, and dream consolidation. | macOS, Linux, Windows |
+| **`v0.3.0`** | `+2` (`36`) | CRDT team collaboration (`loro`, `iroh`, `BEP 52`) and thin Web/TV client. | Web, TV, and P2P teams |
+| **`v0.4.0`** | `+8` (`44`) | Local voice, 3-OS accessibility automation, remote compute, optional K8s, and `WASI 0.3`. | Voice, AX, SSH, optional K8s |
+| **`v1.0.0`** | `44` frozen | Frozen wire and SQLite schemas, `10M` fuzz runs, Miri, `72 h` soak, SBOM, and `sigstore`. | All supported targets |
 
-Full exit gates live in [design/roadmap.md](./design/roadmap.md).
+Full exit gates and per-crate milestones live in [design/roadmap.md](./design/roadmap.md).
 
 ---
 
-## Documentation
+## Why the Name Sharbh?
+
+<p align="center">
+  <img src="./brand/assets/hero.jpg" alt="Sharbh: Winged lion-headed Sharabheshwara with a Trishula, crescent moon, and cobra under a cosmic mandala" width="100%" />
+</p>
+
+In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-legged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
+
+---
+
+## Documentation, Community, and License
 
 | Document | Contents |
 | :--- | :--- |
@@ -212,7 +271,7 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |
 
 <details>
-<summary><strong>Research, Competitive Audit, and Brand Assets</strong></summary>
+<summary><strong>Research, Competitive Audit, and Packaging Index</strong></summary>
 
 <!-- srx:sync:start:readme_research_drawer -->
 * [design/INDEX.md](./design/INDEX.md) — Master index of 449 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
@@ -220,19 +279,15 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 * [features/README.md](./features/README.md) — 20 feature docs (`16` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
 * [research/README.md](./research/README.md) — 63 verified arXiv papers (`papers.json`, `references.bib`, and 8 topic briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
-* [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
+* [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
 * [scripts/README.md](./scripts/README.md) — 13 automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->
 
 </details>
 
----
-
-## Follow, Contribute, and License
-
 * **Follow `v0.1.0-alpha.1`:** Star or Watch this repository, and track [Releases](https://github.com/sarvex/sharbh/releases).
-* **Review or file feedback:** Open a structured issue via [GitHub Issues](https://github.com/sarvex/sharbh/issues/new/choose). Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before pull requests.
+* **Contribute and report issues:** Open an issue via [GitHub Issues](https://github.com/sarvex/sharbh/issues/new/choose). Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before pull requests.
 * **Security:** Report vulnerabilities privately via [SECURITY.md](./SECURITY.md) or `sarvex.jatasra@gmail.com`.
-* **License:** Clean-room `MIT` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE)). Permitted Cargo licenses include `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`, scoped `ring` (`MIT AND ISC AND OpenSSL`), scoped `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`), and transitive `Unicode-3.0` data tables. See [AGENTS.md](./AGENTS.md) for full rules.
+* **License:** Clean-room `MIT` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE)). See [AGENTS.md](./AGENTS.md) for the strict Cargo license allowlist.
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [SUPPORT.md](./SUPPORT.md) · [CHANGELOG.md](./CHANGELOG.md).
-* **Docs standard:** All Sharbh docs follow Simplified Technical English (`ASD-STE100 Issue 9`) with zero bundled copyrighted dictionary files.
+* **Writing standard:** All Sharbh documentation follows Simplified Technical English (`ASD-STE100 Issue 9`) with zero bundled copyrighted dictionary files.
