@@ -2,8 +2,8 @@
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 * **Source / Distribution:** [meta/buck2](https://github.com/meta/buck2)
-* **Access & License:** **MIT OR Apache-2.0**
-* **Language / Stack:** **Rust** core build engine + **`starlark-rust`** Starlark interpreter (rule DSL separated from core)
+* **Access & License:** Open-source, **MIT OR Apache-2.0** (GitHub API reports `Apache-2.0`)
+* **Language / Stack:** Pure Rust build engine (`buck2`) + `starlark-rust` DSL + `superconsole` TUI + gRPC `REAPI` / `CAS` / `BwoB`
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Buck2** (`meta/buck2`)
 <!-- srx:research:start -->
@@ -14,39 +14,102 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Buck2 is Meta's hermetic, incremental monorepo build system rewritten in Rust, separating a language-agnostic execution engine from Starlark build rules.
+Buck2 (`meta/buck2`) is Meta's ground-up, pure-Rust successor to Java-based Buck1. It decouples a language-agnostic hermetic execution engine from `Starlark` build rules while adopting the Bazel Remote Execution API (`REAPI`) natively.
 
-* **Native Rust Core + `starlark-rust`:** Delivers lower memory overhead and lower-latency graph evaluation (avoiding JVM startup) while maintaining deterministic, side-effect-free Starlark configuration files.
-* **REAPI & Build Without the Bytes (BwoB):** Implements a native gRPC Remote Execution API (**REAPI**) client with **Build Without the Bytes (BwoB)**, keeping intermediate build artifacts as remote Content-Addressable Storage (CAS) digests rather than materializing gigabytes of unused outputs onto local disk — reducing local disk I/O across parallel agent worktrees.
-* **C++ / Rust / Python / Mobile Support:** Supports Rust workspaces (e.g., via Reindeer for Cargo dependencies), C++, Python, and mobile builds.
+* **Native Rust core (zero JVM):** Rewrites incremental graph evaluation in Rust, eliminating JVM startup latency and garbage-collection stalls (Meta reported ~2x faster internal builds than Buck1).
+* **`starlark-rust` DSL engine:** Separates all language logic (`Rust`, `C++`, `Python`, `Go`, `Kotlin`, `OCaml`, `Erlang`, `Swift`) out of the core into deterministic, immutable `Starlark` rules.
+* **Standalone reusable crates:** Publishes core pieces such as `starlark-rust` and `superconsole` independently on `crates.io` under permissive terms.
+* **Native `REAPI` client:** Speaks the standard gRPC Remote Execution API compatible with `Buildbarn`, `BuildBuddy`, `EngFlow`, and `NativeLink`.
+* **Build Without the Bytes (`BwoB`):** Keeps intermediate build artifacts as remote `CAS` digests instead of materializing gigabytes onto local SSDs across parallel agent worktrees.
+* **Strict hermeticity:** Seals build actions from ambient host state so cached and remote executions produce reproducible outputs.
+* **Virtual filesystem integration:** Integrates with filesystem watchers and virtualized checkouts (`EdenFS`-style) to handle massive multi-million-file monorepos.
+* **Cargo bridge (`Reindeer`):** Generates `BUCK` build definitions from `Cargo.toml` dependencies so Rust workspaces opt into Buck2 graphs incrementally.
+* **Dynamic polyglot linking:** Composes mixed-language graphs cleanly (for example Python depending on OCaml depending on Rust) inside one execution DAG.
+* **Dual permissive licensing:** Ships under `MIT OR Apache-2.0`, matching permissive Rust ecosystem rules cleanly.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Smaller Polyglot Rule Ecosystem:** Outside Rust, C++, Python, and mobile, Buck2's public rule ecosystem is smaller than Bazel's.
-* **Manifest Duplication (`BUCK` vs `Cargo.toml`):** Standard Rust repositories must generate or maintain `BUCK` files (via Reindeer or similar tooling) alongside `Cargo.toml`, adding adoption friction for solo or smaller workspaces.
-* **External REAPI Server Dependency:** Full remote execution and BwoB disk-I/O savings require operating or connecting to an external REAPI/CAS backend (such as NativeLink, Buildbarn, BuildBuddy, or EngFlow).
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | `buck2` daemon/client CLI (`build`, `test`, `run`, `query`, `uquery`, `cquery`, `bxl`). |
+| TUI | Partial | Live progress rendering powered by the `superconsole` Rust crate. |
+| Desktop GUI | None | No standalone desktop GUI. |
+| IDE | Partial | Community/Meta `BSP` and `rust-project.json` generation integrate with `rust-analyzer`, VS Code, and IntelliJ. |
+| Web | Partial | External Build Event/trace viewers; no bundled web server in CLI. |
+| Mobile | None | Builds iOS/Android targets; no mobile client app. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Rolling release channel:** Upstream tags rolling `latest` releases (`pushed 2026-12-20`) rather than slow annual major cuts; pin exact binary digests in CI.
+* **Introspection (`bxl`):** Buck2 Extension Language (`bxl`) lets scripts inspect configured graphs, generate `rust-project.json`, and query build dependencies programmatically.
+* **Remote backends:** Connects via `.buckconfig` to external `REAPI` servers (`NativeLink`, `Buildbarn`, `BuildBuddy`, `EngFlow`) for remote caching and `BwoB` disk savings.
+* **Daemon lifecycle:** Long-lived `buck2` background daemon persists graph state per repo—must be isolated carefully from `srxd`'s `<50 MB` idle control plane.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Repo["Monorepo (BUCK + Starlark Rules)"] --> CLI["buck2 CLI (Out-of-Process)"]
+  CLI --> Daemon["buck2 Daemon (Rust Core + starlark-rust)"]
+  Daemon --> Local["Local Sandboxed Action"]
+  Daemon --> REAPI["gRPC REAPI / CAS (BwoB Digests)"]
+  REAPI --> Farm["NativeLink / Buildbarn / BuildBuddy"]
+  Proxy["Sharbh Host Egress Proxy"] --> REAPI
+```
+
+* Keeping `buck2`'s monorepo daemon out-of-process preserves `BwoB` savings for large teams without bloating `srxd` or requiring `BUCK` files on standard Cargo repos.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `4,569` GitHub stars, rolling tag `latest`, pushed `2026-12-20`, SPDX `Apache-2.0` (`MIT OR Apache-2.0`).
+* **Internal speedup claim:** Meta published roughly 2x faster build completion versus Java Buck1; Sharbh has not run a local Rust workspace benchmark comparing `buck2` (`Reindeer`) against `cargo` + `sccache`.
+* **Disk savings design:** `BwoB` avoids duplicating intermediate artifacts across parallel agent worktrees when paired with remote `CAS` servers.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Smaller public rule ecosystem:** Outside `Rust`, `C++`, `Python`, and mobile, Buck2 trails Bazel's broad third-party community rule sets.
+* **Manifest duplication (`BUCK` vs `Cargo.toml`):** Standard Cargo workspaces must run `Reindeer` or maintain parallel `BUCK` files, adding onboarding friction.
+* **External `REAPI` server cost:** Full remote execution and `BwoB` require operating or subscribing to external `CAS`/`REAPI` infrastructure.
+* **Remote `CAS` poisoning risk:** Letting untrusted worker sandboxes hold direct remote-cache write credentials risks poisoning shared team builds.
+* **Daemon memory footprint:** Large monorepo graphs grow Buck2's resident daemon RAM well above Sharbh's `<50 MB` solo control plane.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Dual-licensed `MIT OR Apache-2.0` pure-Rust build engine delivering hermetic incremental graphs without JVM startup cost.
-* Native REAPI + BwoB reduces local SSD wear and disk duplication when running many parallel agent worktrees against shared build graphs.
-* Separation between Rust engine internals and Starlark rules via `starlark-rust`.
+* Pure-Rust `MIT OR Apache-2.0` hermetic build engine with zero JVM startup overhead.
+* Native `REAPI` + `BwoB` minimizes local SSD wear across parallel agent worktrees.
+* Modular reusable crates (`starlark-rust`, `superconsole`) cleanly separate engine internals from build rules.
 
 ### How Sharbh Outperforms or Uses It
-* **Out-of-process `Interop` build daemon bridge:** For polyglot or REAPI-enabled workspaces that already adopt Buck2, Sharbh drives the external `buck2` daemon over CLI/gRPC inside `srx-verify` and Refinery — keeping Buck2's daemon lifecycle and cache state outside `srxd`.
-* **Optional Cargo-first default:** Standard Rust repos stay zero-config on `cargo` + `sccache` + `cargo-nextest` (+ `cargo test --doc`) without forcing users to migrate to `BUCK` files.
-* **Policy-gated remote execution:** Outbound REAPI/CAS traffic passes through Sharbh's host egress proxy and `Cedar` policies so untrusted workers cannot poison shared remote CAS/AC entries.
-* **Reference for future caching:** Sharbh keeps `starlark-rust` and BwoB/REAPI protocol patterns available as permissively licensed (`MIT OR Apache-2.0`) references should future distributed worker tiers need remote digest-only artifacts.
+* **Out-of-process `Interop` bridge:** Drives external `buck2` daemons over CLI/gRPC inside `srx-verify` and Refinery for existing Buck2 monorepos—keeping daemon state outside `srxd`.
+* **Zero-config Cargo default:** Everyday Rust repositories stay on `cargo` + `sccache` + `cargo-nextest` (+ `cargo test --doc`) with zero `BUCK` migration required.
+* **Policy-gated `REAPI` egress:** Routes remote `CAS`/`AC` calls through Sharbh's host egress proxy and `Cedar` policies blocking unauthorized cache writes from workers.
+* **Reference for distributed caching:** Retains `starlark-rust` and `BwoB`/`REAPI` patterns as permissive references if future distributed worker tiers need digest-only caches.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Requiring `BUCK` file migrations for everyday `Cargo.toml` repositories.
-* Embedding a monolithic monorepo build daemon inside Sharbh's `<50 MB` idle control plane.
-* Exposing unauthenticated remote CAS write access directly from disposable agent sandboxes.
+* No forced `BUCK` file migration on ordinary `Cargo.toml` workspaces.
+* No monorepo build daemon embedded inside `<50 MB` idle `srxd`.
+* No unauthenticated remote `CAS` write credentials injected into disposable agent sandboxes.
+
+---
+
+## Primary Sources
+
+* [meta/buck2 GitHub repository](https://github.com/meta/buck2)
+* [Buck2 official documentation](https://buck2.build/)
+* [Meta Engineering: Buck2 open-source overview](https://engineering.fb.com/2023/04/06/open-source/buck2-open-source-large-scale-build-system/)
 
 ---
 
