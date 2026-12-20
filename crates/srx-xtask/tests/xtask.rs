@@ -91,6 +91,7 @@ fn web_dep_and_alignment_and_rustc_parsers_work() {
     assert!(has_forbidden_web_deps("srx-web v0.0.1\nwgpu v24.0.0\n"));
     assert!(has_forbidden_web_deps("naga v24.0.0\n"));
     assert!(has_forbidden_web_deps("vello v0.4.0\n"));
+    assert!(has_forbidden_web_deps("tree-sitter v0.25.0\n"));
     assert!(!has_forbidden_web_deps("srx-web v0.0.1\nweb-sys v0.3.77\n"));
 
     assert!(has_16k_elf_alignment("  LOAD 0x000000 0x000000 0x4000\n"));
@@ -679,4 +680,50 @@ fn enriched_path_env_contains_valid_entries() {
     assert!(!entries.is_empty());
     let cargo_bin = srx_xtask::dispatch::resolved_cargo_program();
     assert!(!cargo_bin.as_os_str().is_empty());
+}
+
+#[test]
+fn validate_rejects_benches_scripts_cleanroom_assets_and_unsafe_drift() {
+    let dir = temp_dir("validate-gates");
+    seed_valid_repo(&dir);
+    let _ = fs::create_dir_all(dir.join("benches"));
+    let _ = fs::create_dir_all(dir.join("crates/srx-demo"));
+    let _ = fs::create_dir_all(dir.join("crates/srx-mobile"));
+    let _ = fs::write(
+        dir.join("Cargo.toml"),
+        "[workspace]\n[workspace.package]\nedition = \"2024\"\nrust-version = \"1.92.0\"\nlicense = \"MIT\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
+    );
+    let _ = fs::write(
+        dir.join("crates/srx-demo/Cargo.toml"),
+        "[package]\nname = \"srx-demo\"\n[lints]\nworkspace = true\n",
+    );
+    let _ = fs::write(
+        dir.join("crates/srx-mobile/Cargo.toml"),
+        "[package]\nname = \"srx-mobile\"\n[lints.rust]\nunsafe_code = \"deny\"\n",
+    );
+    assert!(validate::run(&dir).is_ok());
+
+    let _ = fs::write(dir.join("benches/run.sh"), "#!/bin/sh\n");
+    assert!(validate::run(&dir).is_err());
+    let _ = fs::remove_file(dir.join("benches/run.sh"));
+
+    let _ = fs::write(dir.join("paper.pdf"), b"%PDF-1.4");
+    assert!(validate::run(&dir).is_err());
+    let _ = fs::remove_file(dir.join("paper.pdf"));
+
+    let _ = fs::write(dir.join("font.ttf"), b"font");
+    assert!(validate::run(&dir).is_err());
+    let _ = fs::remove_file(dir.join("font.ttf"));
+
+    let _ = fs::write(dir.join("font.woff2"), b"font");
+    assert!(validate::run(&dir).is_err());
+    let _ = fs::remove_file(dir.join("font.woff2"));
+
+    let _ = fs::write(
+        dir.join("crates/srx-demo/Cargo.toml"),
+        "[package]\nname = \"srx-demo\"\n[lints.rust]\nunsafe_code = \"allow\"\n",
+    );
+    assert!(validate::run(&dir).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
 }

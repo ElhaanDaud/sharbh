@@ -5,6 +5,8 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     check_no_shell_scripts(repo_root, &mut errors);
     check_toml_files(repo_root, &mut errors);
+    check_workspace_hygiene(repo_root, &mut errors);
+    check_cleanroom_assets(repo_root, &mut errors);
     check_wxs_manifest(repo_root, &mut errors);
     check_brand_svgs(repo_root, &mut errors);
     check_git_hooks(repo_root, &mut errors);
@@ -15,28 +17,32 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         }
         return Err(format!("Validation failed with {} error(s).", errors.len()));
     }
-    println!("OK: pure-Rust layout, TOML configs, WiX manifest, brand SVGs, and hooks validated.");
+    println!(
+        "OK: pure-Rust layout, TOML configs, workspace hygiene, clean-room assets, WiX manifest, brand SVGs, and hooks validated."
+    );
     Ok(())
 }
 
 fn check_no_shell_scripts(repo_root: &Path, errors: &mut Vec<String>) {
-    let scripts_dir = repo_root.join("scripts");
-    if !scripts_dir.is_dir() {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(&scripts_dir) else {
-        errors.push(format!("Cannot read {}", scripts_dir.display()));
-        return;
-    };
     let mut forbidden = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
+    for dir_name in ["scripts", "benches"] {
+        let dir = repo_root.join(dir_name);
+        if !dir.is_dir() {
             continue;
         }
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name.ends_with(".sh") || name.ends_with(".bash") || name.ends_with(".ps1") {
-            forbidden.push(format!("scripts/{name}"));
+        let Ok(entries) = fs::read_dir(&dir) else {
+            errors.push(format!("Cannot read {}", dir.display()));
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.ends_with(".sh") || name.ends_with(".bash") || name.ends_with(".ps1") {
+                forbidden.push(format!("{dir_name}/{name}"));
+            }
         }
     }
     forbidden.sort();
@@ -44,6 +50,199 @@ fn check_no_shell_scripts(repo_root: &Path, errors: &mut Vec<String>) {
         errors.push(format!(
             "Forbidden shell or PowerShell script '{rel}'. Use pure Rust in crates/srx-xtask."
         ));
+    }
+}
+
+fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
+    let root_manifest = repo_root.join("Cargo.toml");
+    if root_manifest.is_file()
+        && let Ok(content) = fs::read_to_string(&root_manifest)
+        && content.contains("[workspace]")
+    {
+        for required in [
+            "edition = \"2024\"",
+            "rust-version = \"1.92.0\"",
+            "license = \"MIT\"",
+            "unsafe_code = \"forbid\"",
+        ] {
+            if !content.contains(required) {
+                errors.push(format!(
+                    "Root Cargo.toml must declare `{required}` (P-01/P-11)."
+                ));
+            }
+        }
+    }
+
+    let crates_dir = repo_root.join("crates");
+    if !crates_dir.is_dir() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&crates_dir) else {
+        errors.push(format!("Cannot read {}", crates_dir.display()));
+        return;
+    };
+    const UNSAFE_DENY_ALLOWLIST: &[&str] = &[
+        "srx-proto-sys",
+        "srx-pty-sys",
+        "srx-sandbox-sys",
+        "srx-mobile",
+    ];
+    let mut crate_dirs = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() && path.join("Cargo.toml").is_file() {
+            crate_dirs.push(path);
+        }
+    }
+    crate_dirs.sort();
+    for dir in crate_dirs {
+        let crate_name = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_owned();
+        let manifest_path = dir.join("Cargo.toml");
+        let Ok(content) = fs::read_to_string(&manifest_path) else {
+            errors.push(format!("Cannot read crates/{crate_name}/Cargo.toml."));
+            continue;
+        };
+        let normalized = content.replace(' ', "");
+        let has_unsafe_allow = normalized.contains("unsafe_code=\"allow\"");
+        let has_unsafe_warn = normalized.contains("unsafe_code=\"warn\"");
+        let has_unsafe_deny = normalized.contains("unsafe_code=\"deny\"");
+        let has_unsafe_forbid = normalized.contains("unsafe_code=\"forbid\"");
+        let has_workspace_lints = has_workspace_lints_table(&content);
+
+        if UNSAFE_DENY_ALLOWLIST.contains(&crate_name.as_str()) {
+            if has_unsafe_allow || has_unsafe_warn || (!has_unsafe_deny && !has_unsafe_forbid) {
+                errors.push(format!(
+                    "FFI crate 'crates/{crate_name}/Cargo.toml' must set `unsafe_code = \"deny\"` or `\"forbid\"`."
+                ));
+            }
+        } else {
+            if has_unsafe_allow || has_unsafe_warn || has_unsafe_deny {
+                errors.push(format!(
+                    "Crate 'crates/{crate_name}/Cargo.toml' must not weaken `unsafe_code` (expected workspace forbid)."
+                ));
+            }
+            if !has_workspace_lints && !has_unsafe_forbid {
+                errors.push(format!(
+                    "Crate 'crates/{crate_name}/Cargo.toml' must inherit `[lints] workspace = true` or declare `unsafe_code = \"forbid\"`."
+                ));
+            }
+        }
+    }
+}
+
+fn has_workspace_lints_table(toml: &str) -> bool {
+    let mut in_lints = false;
+    for raw in toml.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_lints = line == "[lints]";
+            continue;
+        }
+        if in_lints && line.replace(' ', "") == "workspace=true" {
+            return true;
+        }
+    }
+    false
+}
+
+fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
+    const SKIP_DIRS: &[&str] = &[
+        ".git",
+        "target",
+        "dist",
+        ".srx",
+        "opencode",
+        "orca",
+        "rscode",
+        "mycelium",
+        "trinity",
+        "yantra",
+        "node_modules",
+    ];
+    const BANNED_EXTS: &[&str] = &["pdf", "ttf", "otf", "woff", "woff2"];
+    let mut banned_files = Vec::new();
+    walk_cleanroom_files(
+        repo_root,
+        repo_root,
+        SKIP_DIRS,
+        BANNED_EXTS,
+        &mut banned_files,
+    );
+    banned_files.sort();
+    for rel in banned_files {
+        errors.push(format!(
+            "Forbidden binary asset '{rel}' (PDF/font files are excluded from Git under P-01/P-06)."
+        ));
+    }
+
+    let deny_path = repo_root.join("deny.toml");
+    if deny_path.is_file()
+        && let Ok(content) = fs::read_to_string(&deny_path)
+        && content.contains("[bans]")
+    {
+        if !content.contains("unknown-git = \"deny\"") {
+            errors.push("deny.toml must enforce `unknown-git = \"deny\"` (P-01).".to_owned());
+        }
+        for crate_name in [
+            "openssl-sys",
+            "native-tls",
+            "onig",
+            "uniffi",
+            "cbindgen",
+            "zlib-rs",
+            "mupdf",
+            "espeak-rs",
+            "gtk4-sys",
+            "webkit2gtk-sys",
+            "fltk-sys",
+        ] {
+            let needle = format!("crate = \"{crate_name}\"");
+            if !content.contains(&needle) {
+                errors.push(format!("deny.toml [bans] must deny `{crate_name}` (P-01)."));
+            }
+        }
+    }
+}
+
+fn walk_cleanroom_files(
+    repo_root: &Path,
+    dir: &Path,
+    skip_dirs: &[&str],
+    banned_exts: &[&str],
+    out: &mut Vec<String>,
+) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        if file_type.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if skip_dirs.contains(&name) {
+                continue;
+            }
+            walk_cleanroom_files(repo_root, &path, skip_dirs, banned_exts, out);
+        } else if file_type.is_file()
+            && let Some(ext) = path.extension().and_then(|e| e.to_str())
+            && banned_exts.contains(&ext.to_ascii_lowercase().as_str())
+        {
+            let rel = path
+                .strip_prefix(repo_root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(rel);
+        }
     }
 }
 

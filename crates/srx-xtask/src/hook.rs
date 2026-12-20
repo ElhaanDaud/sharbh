@@ -108,6 +108,12 @@ fn pre_commit(repo_root: &Path) -> Result<(), String> {
             "crates/srx-research",
             &["check".to_owned()],
         )?;
+        run_tool(
+            repo_root,
+            "srx-research",
+            "crates/srx-research",
+            &["audit-citations".to_owned()],
+        )?;
     }
 
     if repo_root.join("plan").is_dir() {

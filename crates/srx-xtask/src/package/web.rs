@@ -17,6 +17,7 @@ pub fn has_forbidden_web_deps(cargo_tree_output: &str) -> bool {
         trimmed.starts_with("wgpu ")
             || trimmed.starts_with("naga ")
             || trimmed.starts_with("vello ")
+            || trimmed.starts_with("tree-sitter ")
     })
 }
 
@@ -24,7 +25,7 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     if opts.dry_run {
         println!("[web v{version}] Dry-run plan:");
         println!(
-            "  - Assert zero excluded GPU compilers (wgpu, naga, vello) via cargo tree --prefix none -p srx-web --target wasm32-unknown-unknown -e normal"
+            "  - Assert zero excluded GPU/C deps (wgpu, naga, vello, tree-sitter) via cargo tree --prefix none -p srx-web --target wasm32-unknown-unknown -e normal"
         );
         println!("  - cargo build --release --target wasm32-unknown-unknown -p srx-web");
         println!(
@@ -84,7 +85,7 @@ pub fn package_web(
         return Err("cargo tree failed for srx-web.".to_owned());
     }
     if has_forbidden_web_deps(&String::from_utf8_lossy(&tree_out.stdout)) {
-        return Err("srx-web must not depend on wgpu, naga, or vello.".to_owned());
+        return Err("srx-web must not depend on wgpu, naga, vello, or tree-sitter.".to_owned());
     }
 
     let stage = if let Some(custom) = stage_dir {
