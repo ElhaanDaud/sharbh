@@ -5,14 +5,14 @@ use srx_proto::{ChangeId, IdempotencyKey, Oid, RepoHashAlgo};
 use std::path::Path;
 use thiserror::Error;
 
-/// Supported repository reference storage backends.
+/// Supported storage backends for repository references.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RefBackend {
     Files,
     Reftable,
 }
 
-/// Strategy used to provision an isolated task worktree.
+/// Strategy that creates an isolated task worktree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorktreeStrategy {
     Clonefile,
@@ -38,7 +38,7 @@ pub struct BootstrapEntry {
     pub sandbox_template: bool,
 }
 
-/// Declarative worktree bootstrap manifest read from committed Git `HEAD`.
+/// Declarative bootstrap manifest for worktrees, read from committed Git `HEAD`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorktreeBootstrapSpec {
@@ -55,7 +55,7 @@ pub enum AuthorKind {
     Mixed,
 }
 
-/// Line-level AI provenance record storing digests only.
+/// Line-level AI provenance record that stores digests only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AiBlameSpan {
@@ -73,7 +73,7 @@ pub struct AiBlameSpan {
     pub verification_tier: Option<String>,
 }
 
-/// Shadow checkpoint commit stored outside main branch history.
+/// Shadow checkpoint commit that stays outside main branch history.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GhostCommit {
@@ -131,7 +131,7 @@ pub enum DiffDecision {
     EditedBeforeAccept,
 }
 
-/// Accepted or rejected diff event emitted for `.srx/taste.md` extraction.
+/// Accepted or rejected diff event for `.srx/taste.md` extraction.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TasteDiffEvent {
@@ -146,7 +146,7 @@ pub struct TasteDiffEvent {
     pub decided_ns: i64,
 }
 
-/// Read-only VCS backend implemented with `gix` (`default-features = false`).
+/// Read-only VCS backend that uses `gix` (`default-features = false`).
 pub trait VcsReader: Send + Sync {
     fn repo_algo(&self) -> Result<RepoHashAlgo, VcsError>;
     fn ref_backend(&self) -> Result<RefBackend, VcsError>;
@@ -156,7 +156,7 @@ pub trait VcsReader: Send + Sync {
     fn blame_ai(&self, path: &str, commit: &Oid) -> Result<Vec<AiBlameSpan>, VcsError>;
 }
 
-/// Out-of-process write authority implemented with hardened `git` calls.
+/// Out-of-process write authority that uses hardened `git` calls.
 pub trait VcsWriter: Send + Sync {
     fn init_repo(&self, path: &Path, algo: RepoHashAlgo, reftable: bool) -> Result<(), VcsError>;
     fn probe_remote_algo(&self, remote_url: &str) -> Result<RepoHashAlgo, VcsError>;
@@ -178,7 +178,7 @@ pub trait VcsWriter: Send + Sync {
     fn drop_worktree(&self, path: &Path) -> Result<(), VcsError>;
 }
 
-/// Sequential or adaptive-batch local merge queue contract.
+/// Contract for a sequential or adaptive-batch local merge queue.
 pub trait RefineryQueue: Send + Sync {
     fn enqueue(&self, item: RefineryItem) -> Result<u64, VcsError>;
     fn step_next(&self) -> Result<Option<RefineryItem>, VcsError>;
@@ -187,23 +187,23 @@ pub trait RefineryQueue: Send + Sync {
     fn record_decision(&self, event: TasteDiffEvent) -> Result<(), VcsError>;
 }
 
-/// Append-only diff feed read by `srx-dream`.
+/// Append-only diff feed that `srx-dream` reads.
 pub trait TasteDiffFeed: Send + Sync {
     fn append(&self, event: &TasteDiffEvent) -> Result<(), VcsError>;
     fn read_since(&self, cursor: u64, limit: usize) -> Result<Vec<TasteDiffEvent>, VcsError>;
 }
 
-/// Atomic `.worktreeinclude` runner executed inside `worktree add`.
+/// Atomic `.worktreeinclude` runner that runs inside `worktree add`.
 pub trait WorktreeBootstrapRunner: Send + Sync {
     fn read_from_head(&self, head_oid: &Oid) -> Result<Option<WorktreeBootstrapSpec>, VcsError>;
     fn validate_spec(&self, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError>;
     fn apply_atomic(&self, worktree: &Path, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError>;
 }
 
-/// Structured error returned by `srx-vcs`.
+/// Structured error that `srx-vcs` returns.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Error)]
 pub enum VcsError {
-    #[error("repository hash algorithm mismatch: expected {expected:?}, found {found:?}")]
+    #[error("hash algorithm mismatch for repository: expected {expected:?}, found {found:?}")]
     HashAlgoMismatch {
         expected: RepoHashAlgo,
         found: RepoHashAlgo,

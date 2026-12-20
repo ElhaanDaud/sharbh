@@ -5,7 +5,7 @@ id = "01a293eb-aaf9-7d4f-98a2-692fecf3b6dc"
 key = "t-crate-srx-vcs"
 kind = "task"
 title = "Implement srx-vcs with gix reads, CoW worktrees, and ghost commits"
-status = "todo"
+status = "done"
 priority = "p0"
 epic = "e-cp0c-selfhost"
 depends_on = ["t-cp0b-sandbox-pty"]
@@ -23,15 +23,15 @@ spec = "specs/collab.md"
 
 ## Scope
 
-Implement the pure-Rust change for this backlog item.
+Implement hardened `srx-vcs` reads, isolated `ghost-odb`, CoW worktrees, `.worktreeinclude` bootstrap, AI blame, and `RefineryQueue`.
 
 ## Acceptance Criteria
 
-* Satisfy linked specification invariants with fail-closed defaults.
-* Keep the Cargo license allowlist and crate isolation walls green.
+* Meet linked specification invariants with fail-closed defaults.
+* Pass the Cargo license allowlist and crate isolation checks.
 
 ## Extensive Verification Plan
 
 * Add unit tests for core logic, boundary inputs, and error paths.
-* Add integration tests for happy paths, idempotency, and security checks.
+* Add integration tests for normal paths, idempotency, and security checks.
 * Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace`.

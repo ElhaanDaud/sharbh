@@ -25,12 +25,34 @@ fn gix_reader_and_hardened_writer_and_ghost_commit_and_cas()
 
     let status = Command::new("git")
         .current_dir(&dir)
-        .args(["add", "hello.txt"])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args(["-c", "core.hooksPath=", "add", "hello.txt"])
         .status()?;
     assert!(status.success());
     let commit_status = Command::new("git")
         .current_dir(&dir)
-        .args(["-c", "commit.gpgsign=false", "commit", "-m", "init"])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args([
+            "-c",
+            "core.hooksPath=",
+            "-c",
+            "user.name=Sharbh Test",
+            "-c",
+            "user.email=test@sharbh.local",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            "init",
+        ])
         .status()?;
     assert!(commit_status.success());
 
@@ -175,14 +197,36 @@ fn git_flag_injection_ref_traversal_gc_exact_match_and_symlink_bootstrap_rejecte
     assert!(
         Command::new("git")
             .current_dir(&dir)
-            .args(["add", "seed.txt"])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" }
+            )
+            .args(["-c", "core.hooksPath=", "add", "seed.txt"])
             .status()?
             .success()
     );
     assert!(
         Command::new("git")
             .current_dir(&dir)
-            .args(["-c", "commit.gpgsign=false", "commit", "-m", "seed"])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" }
+            )
+            .args([
+                "-c",
+                "core.hooksPath=",
+                "-c",
+                "user.name=Sharbh Test",
+                "-c",
+                "user.email=test@sharbh.local",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-m",
+                "seed",
+            ])
             .status()?
             .success()
     );

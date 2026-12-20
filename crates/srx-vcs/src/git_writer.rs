@@ -1,75 +1,368 @@
-//! Hardened out-of-process `git` writer enforcing zero untrusted hooks and CoW worktrees.
+//! Hardened out-of-process `git` writer with isolated `ghost-odb` and CoW worktrees.
 
-use crate::gix_reader::oid_to_hex;
-use crate::{GhostCommit, VcsError, VcsWriter, WorktreeStrategy};
+use crate::audit::{ConfigAudit, ConfigAuditReport};
+use crate::cow::{
+    CowProbeError, CowStrategyBackend, NativeCowStrategyBackend, StagingCleanup,
+    StagingCleanupReport, WorktreeProvisionOptions, clear_dir_except_git, remove_tree_clear_ro,
+};
+use crate::ghost::{
+    GhostGcReport, GhostLedgerEntry, GhostOdbConfig, GhostOdbManager, GhostRollbackReport,
+};
+use crate::gix_reader::{probe_ref_backend, probe_repo_algo};
+use crate::refinery::MergeTreeOutcome;
+use crate::runner::{
+    HardenedGitRunner, oid_to_hex, parse_oid_hex, stderr_tail, validate_no_flag_prefix,
+    validate_ref_name, validate_remote_url, validate_single_segment, zero_oid_hex,
+};
+use crate::schema::validate_canonical_oid;
+use crate::{
+    GhostCommit, SafeWorktreeBootstrapRunner, VcsError, VcsWriter, WorktreeBootstrapRunner,
+    WorktreeStrategy,
+};
 use srx_proto::{ChangeId, Oid, RepoHashAlgo};
 use srx_sys::{CowClone, NativeCowClone};
+use std::collections::BTreeSet;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Out-of-process `git` write adapter with `fsmonitor=false` and `hooksPath=/dev/null`.
+static STAGING_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Out-of-process `git` write adapter with hardened environment, `ghost-odb`, and CoW worktrees.
 pub struct HardenedGitWriter {
     repo_root: PathBuf,
+    runner: HardenedGitRunner,
+    ghost_config: GhostOdbConfig,
+    cow_backend: Arc<dyn CowStrategyBackend>,
+    bootstrap_runner: Option<Arc<dyn WorktreeBootstrapRunner>>,
 }
 
 impl HardenedGitWriter {
     /// Creates a hardened writer bound to `repo_root`.
     pub fn new(repo_root: PathBuf) -> Self {
-        Self { repo_root }
+        let ghost_config = GhostOdbConfig::default_for_repo(&repo_root);
+        Self {
+            repo_root,
+            runner: HardenedGitRunner::new(),
+            ghost_config,
+            cow_backend: Arc::new(NativeCowStrategyBackend),
+            bootstrap_runner: None,
+        }
     }
 
-    fn run_git(&self, cwd: &Path, args: &[&str]) -> Result<String, VcsError> {
-        let out = Command::new("git")
-            .current_dir(cwd)
-            .args([
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "protocol.file.allow=user",
-                "-c",
-                "core.hooksPath=/dev/null",
-                "-c",
-                "commit.gpgsign=false",
-            ])
-            .args(args)
-            .output()
-            .map_err(|e| VcsError::BinaryMissing {
-                name: format!("git: {e}"),
-            })?;
-        if !out.status.success() {
-            return Err(VcsError::SubprocessFailed {
-                exit_code: out.status.code().unwrap_or(-1),
-                stderr_tail: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+    /// Overrides the isolated `0700` `ghost-odb` configuration (`VCS-11`).
+    pub fn with_ghost_odb(mut self, config: GhostOdbConfig) -> Self {
+        self.ghost_config = config;
+        self
+    }
+
+    /// Injects a custom [`CowStrategyBackend`] for fault-injection tests (`VCS-03`).
+    pub fn with_cow_backend(mut self, backend: Arc<dyn CowStrategyBackend>) -> Self {
+        self.cow_backend = backend;
+        self
+    }
+
+    /// Attaches a `.worktreeinclude` [`WorktreeBootstrapRunner`] (`W-01`, `VCS-07`).
+    pub fn with_bootstrap_runner(mut self, runner: Arc<dyn WorktreeBootstrapRunner>) -> Self {
+        self.bootstrap_runner = Some(runner);
+        self
+    }
+
+    /// Overrides the underlying [`HardenedGitRunner`].
+    pub fn with_runner(mut self, runner: HardenedGitRunner) -> Self {
+        self.runner = runner;
+        self
+    }
+
+    /// Returns the active [`GhostOdbConfig`].
+    pub fn ghost_odb_config(&self) -> &GhostOdbConfig {
+        &self.ghost_config
+    }
+
+    /// Audits repository-local `.git/config` for unsafe hooks or execution keys (`VCS-02`).
+    pub fn audit_repo_config(&self) -> Result<ConfigAuditReport, VcsError> {
+        ConfigAudit::audit_repo(&self.repo_root)
+    }
+
+    /// Calculates the current tree OID of the worktree inside `ghost-odb`. Does not modify main `.git`.
+    pub fn snapshot_worktree_tree_oid(&self, worktree: &Path) -> Result<Oid, VcsError> {
+        self.enforce_repo_clean()?;
+        let algo = probe_repo_algo(&self.runner, worktree)?;
+        let ref_backend = probe_ref_backend(&self.runner, worktree)?;
+        self.ghost_manager()
+            .snapshot_worktree_tree_oid(worktree, algo, ref_backend)
+    }
+
+    /// Verifies `expected_tree_oid` before it reverts `worktree` to `ghost` (`FF-004`).
+    pub fn rollback_to_ghost(
+        &self,
+        worktree: &Path,
+        ghost: &GhostCommit,
+        expected_tree_oid: &Oid,
+    ) -> Result<GhostRollbackReport, VcsError> {
+        self.enforce_repo_clean()?;
+        let algo = probe_repo_algo(&self.runner, worktree)?;
+        let ref_backend = probe_ref_backend(&self.runner, worktree)?;
+        self.ghost_manager().rollback_to_ghost(
+            worktree,
+            algo,
+            ref_backend,
+            ghost,
+            expected_tree_oid,
+        )
+    }
+
+    /// Runs startup garbage collection over `Preparing` and `RollingBack` ghost rows (`VCS-04`).
+    pub fn recover_ghost_odb_on_startup(&self) -> Result<GhostGcReport, VcsError> {
+        self.ghost_manager().recover_on_startup()
+    }
+
+    /// Records a durable ghost phase row to test crash recovery (`VCS-04`).
+    pub fn record_ghost_phase_for_recovery(&self, entry: GhostLedgerEntry) -> Result<(), VcsError> {
+        self.ghost_manager().record_phase(entry)
+    }
+
+    /// Runs cross-algorithm guarded `git merge-tree --write-tree` for speculative batches.
+    pub fn merge_tree_check(&self, base: &Oid, head: &Oid) -> Result<MergeTreeOutcome, VcsError> {
+        self.enforce_repo_clean()?;
+        let algo = probe_repo_algo(&self.runner, &self.repo_root)?;
+        validate_canonical_oid(base)?;
+        validate_canonical_oid(head)?;
+        if base.algo != algo {
+            return Err(VcsError::HashAlgoMismatch {
+                expected: algo,
+                found: base.algo,
             });
         }
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        if head.algo != algo {
+            return Err(VcsError::HashAlgoMismatch {
+                expected: algo,
+                found: head.algo,
+            });
+        }
+        let base_hex = oid_to_hex(base);
+        let head_hex = oid_to_hex(head);
+        let (code, stdout, stderr) = self.runner.run_status(
+            &self.repo_root,
+            &["merge-tree", "--write-tree", &base_hex, &head_hex],
+            &[],
+        )?;
+        let out_str = String::from_utf8_lossy(&stdout);
+        let mut lines = out_str.lines();
+        let first_oid = lines
+            .next()
+            .map(str::trim)
+            .and_then(|s| parse_oid_hex(s).ok());
+        if code == 0 {
+            let tree_oid =
+                first_oid.ok_or_else(|| VcsError::Io("missing merge-tree OID".to_owned()))?;
+            return Ok(MergeTreeOutcome::Clean { tree_oid });
+        }
+        if code == 1 {
+            let mut paths = BTreeSet::new();
+            for line in lines {
+                let trimmed = line.trim();
+                if let Some((_, path)) = trimmed.split_once('\t') {
+                    paths.insert(path.to_owned());
+                } else if trimmed.starts_with("CONFLICT") {
+                    paths.insert(trimmed.to_owned());
+                }
+            }
+            return Ok(MergeTreeOutcome::Conflict {
+                tree_oid: first_oid,
+                conflicting_paths: paths.into_iter().collect(),
+            });
+        }
+        Err(VcsError::SubprocessFailed {
+            exit_code: code,
+            stderr_tail: stderr_tail(&stderr),
+        })
     }
 
-    fn parse_oid_hex(hex: &str) -> Result<Oid, VcsError> {
-        let algo = match hex.len() {
-            40 => RepoHashAlgo::Sha1,
-            64 => RepoHashAlgo::Sha256,
-            other => {
-                return Err(VcsError::Io(format!("unexpected OID hex length {other}")));
-            }
-        };
-        let mut raw = Vec::with_capacity(hex.len() / 2);
-        let b = hex.as_bytes();
-        let mut i = 0;
-        while i + 1 < b.len() {
-            let hi = hex_nibble(b[i]).ok_or_else(|| VcsError::Io("invalid OID hex".to_owned()))?;
-            let lo =
-                hex_nibble(b[i + 1]).ok_or_else(|| VcsError::Io("invalid OID hex".to_owned()))?;
-            raw.push((hi << 4) | lo);
-            i += 2;
+    /// Creates an isolated worktree inside `.staging/` with CoW fallback and optional `.worktreeinclude`.
+    pub fn create_worktree_with_options(
+        &self,
+        id: &ChangeId,
+        base: &Oid,
+        dst: &Path,
+        opts: &WorktreeProvisionOptions,
+    ) -> Result<WorktreeStrategy, VcsError> {
+        self.enforce_repo_clean()?;
+        let repo_algo = probe_repo_algo(&self.runner, &self.repo_root)?;
+        validate_canonical_oid(base)?;
+        if base.algo != repo_algo {
+            return Err(VcsError::HashAlgoMismatch {
+                expected: repo_algo,
+                found: base.algo,
+            });
         }
-        Oid::from_slice(algo, &raw).ok_or_else(|| VcsError::Io("invalid OID bytes".to_owned()))
+        let dst_str = dst.to_string_lossy().into_owned();
+        validate_no_flag_prefix(&dst_str, "worktree_dst")?;
+        if let Ok(meta) = fs::symlink_metadata(dst)
+            && meta.file_type().is_symlink()
+        {
+            return Err(VcsError::CowFallbackExhausted {
+                reason: "destination worktree path is a symlink".to_owned(),
+            });
+        }
+
+        let staging_root = opts.staging_root.clone().unwrap_or_else(|| {
+            dst.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."))
+                .join(".staging")
+        });
+        if let Ok(smeta) = fs::symlink_metadata(&staging_root)
+            && smeta.file_type().is_symlink()
+        {
+            return Err(VcsError::CowFallbackExhausted {
+                reason: "staging root is a symlink".to_owned(),
+            });
+        }
+        fs::create_dir_all(&staging_root).map_err(|e| VcsError::CowFallbackExhausted {
+            reason: e.to_string(),
+        })?;
+
+        let seq = STAGING_SEQ.fetch_add(1, Ordering::Relaxed);
+        let change_hex: String = id.0.iter().map(|b| format!("{b:02x}")).collect();
+        let staged_dir = staging_root.join(format!("{change_hex}-{}-{seq}", std::process::id()));
+        let staged_str = staged_dir.to_string_lossy().into_owned();
+        let base_hex = oid_to_hex(base);
+
+        let mut moved_to_dst = false;
+        let provision_res: Result<WorktreeStrategy, VcsError> = (|| {
+            let _ = self.runner.run(
+                &self.repo_root,
+                &[
+                    "worktree",
+                    "add",
+                    "--no-checkout",
+                    "--detach",
+                    "--",
+                    &staged_str,
+                    &base_hex,
+                ],
+                &[],
+            )?;
+
+            let strategy = match self.cow_backend.clone_cow(&self.repo_root, &staged_dir) {
+                Ok(strat) => {
+                    // Scrub any dirty, untracked, or secret files copied from the source tree.
+                    let _ = self
+                        .runner
+                        .run(&staged_dir, &["reset", "--mixed", &base_hex], &[])?;
+                    let _ = self.runner.run(&staged_dir, &["clean", "-fdx"], &[])?;
+                    let _ =
+                        self.runner
+                            .run(&staged_dir, &["checkout", "--force", "--", "."], &[])?;
+                    strat
+                }
+                Err(fail)
+                    if matches!(
+                        fail.kind,
+                        CowProbeError::CrossDevice | CowProbeError::Unsupported
+                    ) =>
+                {
+                    clear_dir_except_git(&staged_dir)?;
+                    if !opts.sparse_paths.is_empty() {
+                        let mut sparse_args = vec!["sparse-checkout", "set", "--no-cone", "--"];
+                        for p in &opts.sparse_paths {
+                            validate_no_flag_prefix(p, "sparse_path")?;
+                            sparse_args.push(p.as_str());
+                        }
+                        let _ = self.runner.run(&staged_dir, &sparse_args, &[])?;
+                        let _ = self.runner.run(
+                            &staged_dir,
+                            &["checkout", "--detach", &base_hex],
+                            &[],
+                        )?;
+                        WorktreeStrategy::SparseCheckout
+                    } else {
+                        let _ = self.runner.run(
+                            &staged_dir,
+                            &["checkout", "--detach", &base_hex],
+                            &[],
+                        )?;
+                        WorktreeStrategy::StandardWorktree
+                    }
+                }
+                Err(fail) => {
+                    return Err(VcsError::CowFallbackExhausted {
+                        reason: format!("{:?}: {}", fail.kind, fail.detail),
+                    });
+                }
+            };
+
+            if opts.apply_worktreeinclude {
+                let default_runner = SafeWorktreeBootstrapRunner::for_repo(self.repo_root.clone());
+                let runner: &dyn WorktreeBootstrapRunner = match &self.bootstrap_runner {
+                    Some(custom) => custom.as_ref(),
+                    None => &default_runner,
+                };
+                if let Some(spec) = runner.read_from_head(base)? {
+                    runner.apply_atomic(&staged_dir, &spec)?;
+                }
+            }
+
+            if let Some(parent) = dst.parent().filter(|p| !p.as_os_str().is_empty()) {
+                fs::create_dir_all(parent).map_err(|e| VcsError::CowFallbackExhausted {
+                    reason: e.to_string(),
+                })?;
+            }
+            let (move_code, _, _) = self.runner.run_status(
+                &self.repo_root,
+                &["worktree", "move", "--", &staged_str, &dst_str],
+                &[],
+            )?;
+            if move_code != 0 {
+                fs::rename(&staged_dir, dst).map_err(|e| VcsError::CowFallbackExhausted {
+                    reason: format!("rename staged worktree failed: {e}"),
+                })?;
+                moved_to_dst = true;
+                let _ = self.runner.run(
+                    &self.repo_root,
+                    &["worktree", "repair", "--", &dst_str],
+                    &[],
+                )?;
+            }
+            Ok(strategy)
+        })();
+
+        if provision_res.is_err() {
+            let mut cleanup = StagingCleanupReport::default();
+            if moved_to_dst {
+                let _ = remove_tree_clear_ro(dst, &mut cleanup);
+            } else {
+                let _ = remove_tree_clear_ro(&staged_dir, &mut cleanup);
+            }
+            let _ = self.runner.run_status(
+                &self.repo_root,
+                &["worktree", "prune", "--expire=now"],
+                &[],
+            );
+        }
+        provision_res
+    }
+
+    /// Sweeps an orphaned `.staging/` directory and prunes stale worktrees (`VCS-08`).
+    pub fn cleanup_staging(&self, staging_root: &Path) -> Result<StagingCleanupReport, VcsError> {
+        StagingCleanup::sweep(staging_root, Some(&self.repo_root), &self.runner)
+    }
+
+    fn ghost_manager(&self) -> GhostOdbManager {
+        GhostOdbManager::new(self.ghost_config.clone(), self.runner.clone())
+    }
+
+    fn enforce_repo_clean(&self) -> Result<(), VcsError> {
+        let report = ConfigAudit::audit_repo(&self.repo_root)?;
+        ConfigAudit::enforce_clean(&report)
     }
 }
 
 impl VcsWriter for HardenedGitWriter {
     fn init_repo(&self, path: &Path, algo: RepoHashAlgo, reftable: bool) -> Result<(), VcsError> {
-        std::fs::create_dir_all(path).map_err(|e| VcsError::Io(e.to_string()))?;
+        fs::create_dir_all(path).map_err(|e| VcsError::Io(e.to_string()))?;
         let obj_fmt = match algo {
             RepoHashAlgo::Sha1 => "--object-format=sha1",
             RepoHashAlgo::Sha256 => "--object-format=sha256",
@@ -78,50 +371,63 @@ impl VcsWriter for HardenedGitWriter {
         if reftable {
             args.push("--ref-format=reftable");
         }
-        let _ = self.run_git(path, &args)?;
-        let _ = self.run_git(path, &["config", "user.name", "Sharbh Test"])?;
-        let _ = self.run_git(path, &["config", "user.email", "test@sharbh.local"])?;
+        let _ = self.runner.run(path, &args, &[])?;
         Ok(())
     }
 
     fn probe_remote_algo(&self, remote_url: &str) -> Result<RepoHashAlgo, VcsError> {
-        validate_no_flag_prefix(remote_url, "remote_url")?;
-        let out = self.run_git(
-            &self.repo_root,
+        validate_remote_url(remote_url)?;
+        let scratch = create_private_scratch_dir()?;
+        let res = self.runner.run_status(
+            &scratch,
             &["ls-remote", "--symref", "--", remote_url, "HEAD"],
-        )?;
-        let first = out.split_whitespace().next().unwrap_or("");
-        if first.len() == 64 {
-            Ok(RepoHashAlgo::Sha256)
-        } else {
-            Ok(RepoHashAlgo::Sha1)
+            &[("GIT_TRACE_PACKET", "2")],
+        );
+        let _ = fs::remove_dir_all(&scratch);
+        let (code, stdout, stderr) = res?;
+        if code != 0 {
+            return Err(VcsError::SubprocessFailed {
+                exit_code: code,
+                stderr_tail: stderr_tail(&stderr),
+            });
         }
+        let packet_trace = String::from_utf8_lossy(&stderr);
+        for line in packet_trace.lines() {
+            let after_pkt = line
+                .split_once("ls-remote<")
+                .or_else(|| line.split_once("git<"))
+                .map(|(_, rest)| rest.trim());
+            if let Some(payload) = after_pkt
+                && payload
+                    .split(|c: char| c.is_ascii_whitespace() || c == '\0')
+                    .any(|tok| tok == "object-format=sha256")
+            {
+                return Ok(RepoHashAlgo::Sha256);
+            }
+        }
+        let out_str = String::from_utf8_lossy(&stdout);
+        for line in out_str.lines() {
+            let token = line.split_whitespace().next().unwrap_or("");
+            if token == "ref:" || token.is_empty() {
+                continue;
+            }
+            if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Ok(RepoHashAlgo::Sha256);
+            }
+            if token.len() == 40 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Ok(RepoHashAlgo::Sha1);
+            }
+        }
+        Ok(RepoHashAlgo::Sha1)
     }
 
     fn create_worktree(
         &self,
-        _id: &ChangeId,
+        id: &ChangeId,
         base: &Oid,
         dst: &Path,
     ) -> Result<WorktreeStrategy, VcsError> {
-        let base_hex = oid_to_hex(base);
-        let dst_str = dst.to_string_lossy().into_owned();
-        validate_no_flag_prefix(&dst_str, "worktree_dst")?;
-        let _ = self.run_git(
-            &self.repo_root,
-            &["worktree", "add", "--detach", "--", &dst_str, &base_hex],
-        )?;
-        let strategy = if cfg!(target_os = "macos") {
-            WorktreeStrategy::Clonefile
-        } else if cfg!(target_os = "linux") {
-            WorktreeStrategy::Ficlone
-        } else if cfg!(target_os = "windows") {
-            WorktreeStrategy::RefsCow
-        } else {
-            WorktreeStrategy::StandardWorktree
-        };
-        let _ = NativeCowClone;
-        Ok(strategy)
+        self.create_worktree_with_options(id, base, dst, &WorktreeProvisionOptions::default())
     }
 
     fn write_ghost_commit(
@@ -130,123 +436,128 @@ impl VcsWriter for HardenedGitWriter {
         change_id: &ChangeId,
         checkpoint_id: &str,
     ) -> Result<GhostCommit, VcsError> {
-        validate_ref_segment(checkpoint_id, "checkpoint_id")?;
-        let head_hex = self.run_git(worktree, &["rev-parse", "HEAD"])?;
-        let base_oid = Self::parse_oid_hex(&head_hex)?;
-        let tree_hex = self.run_git(worktree, &["rev-parse", "HEAD^{tree}"])?;
-        let tree_oid = Self::parse_oid_hex(&tree_hex)?;
-        let change_hex = change_id
-            .0
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
-        let shadow_ref = format!("refs/sharbh/ghost/{change_hex}/{checkpoint_id}");
-        let msg = format!("sharbh ghost checkpoint {checkpoint_id}");
-        let commit_hex = self.run_git(
+        self.enforce_repo_clean()?;
+        let algo = probe_repo_algo(&self.runner, worktree)?;
+        let ref_backend = probe_ref_backend(&self.runner, worktree)?;
+        self.ghost_manager().write_ghost_commit(
             worktree,
-            &["commit-tree", &tree_hex, "-p", &head_hex, "-m", &msg],
-        )?;
-        let _ = self.run_git(worktree, &["update-ref", &shadow_ref, &commit_hex])?;
-        let created_ns = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as i64)
-            .unwrap_or(0);
-        Ok(GhostCommit {
-            change_id: *change_id,
-            checkpoint_id: checkpoint_id.to_owned(),
-            base_oid,
-            tree_oid,
-            shadow_ref,
-            created_ns,
-        })
+            algo,
+            ref_backend,
+            change_id,
+            checkpoint_id,
+        )
     }
 
     fn promote_ghost_commit(&self, ghost: &GhostCommit, branch: &str) -> Result<Oid, VcsError> {
-        validate_ref_segment(branch, "branch")?;
-        let oid_hex = self.run_git(&self.repo_root, &["rev-parse", &ghost.shadow_ref])?;
+        self.enforce_repo_clean()?;
+        validate_single_segment(&ghost.checkpoint_id, "checkpoint_id")?;
+        validate_ref_name(branch, "branch")?;
+        let algo = probe_repo_algo(&self.runner, &self.repo_root)?;
         let ref_name = format!("refs/heads/{branch}");
-        let _ = self.run_git(&self.repo_root, &["update-ref", &ref_name, &oid_hex])?;
-        Self::parse_oid_hex(&oid_hex)
+        let (code, stdout, _) = self.runner.run_status(
+            &self.repo_root,
+            &[
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                "--",
+                &ref_name,
+            ],
+            &[],
+        )?;
+        let mut existing_old: Option<Oid> = None;
+        if code == 0 {
+            let text = String::from_utf8_lossy(&stdout);
+            for line in text.lines() {
+                if let Some((found_name, hex)) = line.trim().split_once(' ')
+                    && found_name == ref_name
+                {
+                    existing_old = parse_oid_hex(hex.trim()).ok();
+                    break;
+                }
+            }
+        }
+        // Require fast-forward from ghost.base_oid before importing objects into the main repository.
+        if let Some(tip) = existing_old
+            && tip != ghost.base_oid
+        {
+            return Err(VcsError::RefCasConflict { ref_name });
+        }
+        let commit_oid = self
+            .ghost_manager()
+            .fetch_into_main(&self.repo_root, algo, ghost)?;
+        self.update_ref_cas(&ref_name, existing_old.as_ref(), &commit_oid)?;
+        Ok(commit_oid)
     }
 
     fn garbage_collect_ghosts(&self, keep_ids: &[String]) -> Result<u64, VcsError> {
-        let listing = self.run_git(
-            &self.repo_root,
-            &["for-each-ref", "--format=%(refname)", "refs/sharbh/ghost/"],
-        )?;
-        let mut removed = 0u64;
-        for line in listing.lines() {
-            let r = line.trim();
-            if r.is_empty() {
-                continue;
-            }
-            let keep = r
-                .rsplit('/')
-                .next()
-                .is_some_and(|leaf| keep_ids.iter().any(|k| k == leaf));
-            if !keep {
-                let _ = self.run_git(&self.repo_root, &["update-ref", "-d", r])?;
-                removed += 1;
-            }
-        }
-        Ok(removed)
+        self.ghost_manager().garbage_collect(keep_ids)
     }
 
     fn update_ref_cas(&self, ref_name: &str, old: Option<&Oid>, new: &Oid) -> Result<(), VcsError> {
-        validate_ref_segment(ref_name, "ref_name")?;
+        self.enforce_repo_clean()?;
+        validate_ref_name(ref_name, "ref_name")?;
+        validate_canonical_oid(new)?;
+        let repo_algo = probe_repo_algo(&self.runner, &self.repo_root)?;
+        if new.algo != repo_algo {
+            return Err(VcsError::HashAlgoMismatch {
+                expected: repo_algo,
+                found: new.algo,
+            });
+        }
+        if let Some(old_oid) = old {
+            validate_canonical_oid(old_oid)?;
+            if old_oid.algo != repo_algo {
+                return Err(VcsError::HashAlgoMismatch {
+                    expected: repo_algo,
+                    found: old_oid.algo,
+                });
+            }
+        }
         let new_hex = oid_to_hex(new);
-        let old_hex = old
-            .map(oid_to_hex)
-            .unwrap_or_else(|| "0000000000000000000000000000000000000000".to_owned());
-        match self.run_git(
+        let old_hex = match old {
+            Some(oid) => oid_to_hex(oid),
+            None => zero_oid_hex(repo_algo).to_owned(),
+        };
+        let (code, _, stderr) = self.runner.run_status(
             &self.repo_root,
             &["update-ref", ref_name, &new_hex, &old_hex],
-        ) {
-            Ok(_) => Ok(()),
-            Err(_) => Err(VcsError::RefCasConflict {
-                ref_name: ref_name.to_owned(),
-            }),
+            &[],
+        )?;
+        if code == 0 {
+            return Ok(());
         }
+        let err = stderr_tail(&stderr);
+        let lower = err.to_ascii_lowercase();
+        if lower.contains("cannot lock ref")
+            || lower.contains("expected")
+            || lower.contains("is at")
+            || lower.contains("does not match")
+            || (lower.contains("unable to create") && lower.contains(".lock"))
+        {
+            return Err(VcsError::RefCasConflict {
+                ref_name: ref_name.to_owned(),
+            });
+        }
+        Err(VcsError::SubprocessFailed {
+            exit_code: code,
+            stderr_tail: err,
+        })
     }
 
     fn drop_worktree(&self, path: &Path) -> Result<(), VcsError> {
+        self.enforce_repo_clean()?;
         let path_str = path.to_string_lossy().into_owned();
         validate_no_flag_prefix(&path_str, "worktree_path")?;
-        let _ = self.run_git(
+        let _ = self.runner.run(
             &self.repo_root,
             &["worktree", "remove", "--force", "--", &path_str],
+            &[],
         )?;
         Ok(())
     }
 }
 
-fn validate_no_flag_prefix(val: &str, label: &str) -> Result<(), VcsError> {
-    if val.is_empty() || val.starts_with('-') || val.chars().any(char::is_control) {
-        return Err(VcsError::Io(format!("unsafe git argument for {label}")));
-    }
-    Ok(())
-}
-
-fn validate_ref_segment(val: &str, label: &str) -> Result<(), VcsError> {
-    if val.is_empty()
-        || val.starts_with('-')
-        || val.starts_with('.')
-        || val.ends_with('.')
-        || val.starts_with('/')
-        || val.ends_with('/')
-        || val.ends_with(".lock")
-        || val.contains("..")
-        || val.contains("@{")
-        || val.contains([
-            '\0', ' ', '\t', '\r', '\n', '~', '^', ':', '?', '*', '[', '\\',
-        ])
-    {
-        return Err(VcsError::Io(format!("invalid git ref for {label}")));
-    }
-    Ok(())
-}
-
-/// Convenience helper invoking `srx-sys::NativeCowClone` for file-level CoW copies.
+/// Helper that calls `srx-sys::NativeCowClone` for safe recursive copies.
 pub fn clone_worktree_cow(src: &Path, dst: &Path) -> Result<(), VcsError> {
     NativeCowClone
         .clone_tree(&src.to_string_lossy(), &dst.to_string_lossy())
@@ -255,11 +566,35 @@ pub fn clone_worktree_cow(src: &Path, dst: &Path) -> Result<(), VcsError> {
         })
 }
 
-const fn hex_nibble(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
+fn create_private_scratch_dir() -> Result<PathBuf, VcsError> {
+    for _ in 0..8 {
+        let seq = STAGING_SEQ.fetch_add(1, Ordering::Relaxed);
+        let now_ns = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!(
+            "srx-vcs-probe-{}-{seq}-{now_ns:x}",
+            std::process::id()
+        ));
+        let res = {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                fs::DirBuilder::new().mode(0o700).create(&path)
+            }
+            #[cfg(not(unix))]
+            {
+                fs::create_dir(&path)
+            }
+        };
+        match res {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(VcsError::Io(format!("create scratch dir failed: {e}"))),
+        }
     }
+    Err(VcsError::Io(
+        "unable to create unique scratch dir".to_owned(),
+    ))
 }
