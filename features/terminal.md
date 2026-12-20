@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owner:** `srx-pty`
 * **ADRs:** [ADR-0005](../adr/0005-vt.md)
-* **References:** [Feature Matrix](./matrix.md) | [RTK](../design/rtk/README.md) | [Orca](../design/orca/README.md) | [Canario](../design/canario/README.md) | [Token Optimization](./tokens.md)
+* **References:** [Feature Matrix](./matrix.md) | [RTK](../dossiers/rtk/README.md) | [Orca](../dossiers/orca/README.md) | [Canario](../dossiers/canario/README.md) | [Token Optimization](./tokens.md)
 
 `srx-pty` provides persistent, low-RSS terminal sessions that survive daemon restarts and live upgrades.
 

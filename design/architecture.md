@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Approved
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Core Principles](../principles/README.md) | [Concept Brief](./sharbh.md) | [Specs Index](../specs/README.md) | [ADR Index](../adr/README.md) | [Wishlist](../features/wishlist.md) | [Design Index](./INDEX.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Core Principles](../principles/README.md) | [Concept Brief](./sharbh.md) | [Specs Index](../specs/README.md) | [ADR Index](../adr/README.md) | [Wishlist](../features/wishlist.md) | [Design Index](../dossiers/README.md) | [Workspace Rules](../AGENTS.md)
 
 --------------------------------------------------------------------------------
 
@@ -39,7 +39,7 @@ One resident daemon (`srxd`) coordinates crash-isolated OS peers (`srx-pty`, `sr
 
 ## The Problem
 
-Audits of 433 dossiers ([INDEX.md](./INDEX.md)), three checked-out repositories (`opencode`, `rscode`, `orca`), and 84 demands ([wishlist.md](../features/wishlist.md)) show eight failures:
+Audits of 433 dossiers ([INDEX.md](../dossiers/README.md)), three checked-out repositories (`opencode`, `rscode`, `orca`), and 84 demands ([wishlist.md](../features/wishlist.md)) show eight failures:
 
 * **Memory and runtime bloat:** Electron shells use `741–2,397 MiB` idle RAM (`rscode`, Rust plus Bun extension host, uses `234 MiB`). Forks carry `15–32` patched npm dependencies.
 * **Background token waste:** Uncompacted schemas for MCP tools and system prompts send `19.5K–120K+` idle tokens per turn before user input.
@@ -336,7 +336,7 @@ Each rationale states concrete technical, license, or scope trade-offs grounded 
 * **H. `Vec<String>` buffer over `ropey` (`ADR-0004`):** Rejected because `Vec<String>` causes high allocation churn and `20 MB` cutoffs (`rscode`). `ropey 1.6.x` handles `100 MB+` files ([adr/0004-buffer.md](../adr/0004-buffer.md)).
 * **I. Global mutable shared agent memory:** Rejected because parallel writers cause races, stale reads, and `409`-conflict loops ([wishlist.md](../features/wishlist.md)).
 * **J. UI, CRDT, VT, and transport defaults:** `ADR-0001` defers `iced`/`floem`/`rune` behind `gpui`. `ADR-0002` replaces custom CRDTs with `loro`. `ADR-0005` uses `alacritty_terminal` and optional `libghostty-vt`. `ADR-0006` selects `opencode-ai` over `LiteLLM` (2026 CVEs).
-* **K. Disqualified external projects:** Excluded projects include `LiteLLM` (2026 CVEs), `CodeQL` (OSI-only CI), and `DoltgreSQL` (no C extensions). Copyleft or `BlueOak` exclusions include `Smithery`, `Renovate`, `bacon`, `unsloth_cli`, `Piper TTS`, `espeak-ng`, and `ste_checker`. Note: `agentgateway` (`Apache-2.0`, binary-only) is **optional `Interop`**, not disqualified ([agentgateway dossier](./agentgateway/README.md)).
+* **K. Disqualified external projects:** Excluded projects include `LiteLLM` (2026 CVEs), `CodeQL` (OSI-only CI), and `DoltgreSQL` (no C extensions). Copyleft or `BlueOak` exclusions include `Smithery`, `Renovate`, `bacon`, `unsloth_cli`, `Piper TTS`, `espeak-ng`, and `ste_checker`. Note: `agentgateway` (`Apache-2.0`, binary-only) is **optional `Interop`**, not disqualified ([agentgateway dossier](../dossiers/agentgateway/README.md)).
 * **L. Dual `MIT OR Apache-2.0` root license:** Rejected to keep one root `LICENSE` (`MIT`) matching [AGENTS.md](../AGENTS.md) and simple contributor terms, trading off Apache-2.0's explicit patent clause.
 * **M. Python monolith core:** Rejected because large Python trees suffer dependency cycles, GIL contention, slow startup, and non-constant-time crypto paths.
 

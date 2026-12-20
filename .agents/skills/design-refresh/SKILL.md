@@ -1,16 +1,16 @@
 ---
 name: design-refresh
 description: >-
-  Audits research depth across ./design/, ranks shallow dossiers, refreshes
+  Audits research depth across ./dossiers/, ranks shallow dossiers, refreshes
   live upstream GitHub metadata, discovers emerging tools from
-  design/sources.md, scaffolds new dossiers, and runs unified docs/tracker
+  dossiers/sources.md, scaffolds new dossiers, and runs unified docs/tracker
   sync via cargo xtask design. Use when updating, refreshing, or deepening
-  tool dossiers in ./design/.
+  tool dossiers in ./dossiers/.
 ---
 
 # Design Dossier Refresh Workflow
 
-Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the single front-door to inspect, refresh, and validate `./design/`.
+Use `cargo xtask design` (alias `cargo xtask dossiers`, `crates/srx-dossier`, zero external crates) as the single front-door to inspect, refresh, and validate `./dossiers/`.
 
 ## Core Commands
 
@@ -37,7 +37,7 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
    cargo xtask design refresh --slug warp --write
    ```
 
-4. Discover emerging uncataloged tools from `design/sources.md`:
+4. Discover emerging uncataloged tools from `dossiers/sources.md`:
 
    ```bash
    cargo xtask design discover --limit 30
@@ -50,7 +50,7 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
    cargo xtask design scaffold <slug> --verdict Supersede --github <owner/repo>
    ```
 
-6. Run unified sync and verification across `design/`, `srx-docgen`, and `srx-track`:
+6. Run unified sync and verification across `dossiers/`, `srx-docgen`, and `srx-track`:
 
    ```bash
    cargo xtask design sync --offline
@@ -60,7 +60,7 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
 
 ## Build-Grade and Strategic Analysis Standard (17 Sections)
 
-Every upgraded dossier in `design/<slug>/README.md` includes:
+Every upgraded dossier in `dossiers/<slug>/README.md` includes:
 
 1. Top metadata block with clickable `https://` source URL and `<!-- srx:research:start -->` ... `<!-- srx:research:end -->`.
 2. `## Surface Audit` covering all 8 surfaces (`CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, `TV`) plus hidden flags, env vars, and wrappers.
@@ -78,11 +78,11 @@ Every upgraded dossier in `design/<slug>/README.md` includes:
 14. `## Failure-Mode and Effects Analysis (FMEA)` listing concrete failure modes, severity, likelihood, blast radius, detection, and recovery.
 15. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
 16. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
-17. `## Cross-References` linking peer dossiers, `../landscape.md`, `../sharbh.md`, and `../INDEX.md`.
+17. `## Cross-References` linking peer dossiers, `../../design/landscape.md`, `../../design/sharbh.md`, and `../README.md`.
 
 ## Rules
 
 * Follow ASD-STE100 Issue 9 style in all prose.
-* Never use `<!-- srx:sync:start:* -->` inside `design/*/README.md`.
+* Never use `<!-- srx:sync:start:* -->` inside `dossiers/*/README.md`.
 * Never invent commit SHAs, versions, CVEs, flags, or benchmarks. Mark `Unmeasured` or `Undisclosed` where data does not exist.
 * Keep Sharbh core license stated as `MIT`, never `MIT OR Apache-2.0`.

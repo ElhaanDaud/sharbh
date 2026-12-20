@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Active Synthesis Reference
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Cross-References:** [Design Directory Index](./INDEX.md) | [Developer Journeys](./journeys.md) | [Sharbh Concept Brief](./sharbh.md) | [Sensible Defaults](../features/defaults.md) | [Security Spec](../specs/sandbox.md) | [Kernel Spec](../specs/kernel.md)
+* **Cross-References:** [Design Directory Index](../dossiers/README.md) | [Developer Journeys](./journeys.md) | [Sharbh Concept Brief](./sharbh.md) | [Sensible Defaults](../features/defaults.md) | [Security Spec](../specs/sandbox.md) | [Kernel Spec](../specs/kernel.md)
 
 This document synthesizes live-verified application settings, configuration precedence orders, fail-closed defaults, trust scopes, and keybindings across all thirty-three Tier-1 ADE rivals, terminals, editors, orchestrators, and foundation protocols, plus newly discovered 2026 peers. It maps every proven setting category to Sharbh's canonical `.srx/config.toml` contract.
 
@@ -148,4 +148,4 @@ Untrusted repository files never relax sandbox boundaries, never execute hooks, 
 * [End-to-End Developer Journeys](./journeys.md)
 * [ADE Landscape Matrix](./landscape.md)
 * [Sharbh Sensible Defaults](../features/defaults.md)
-* [Design Directory Index](./INDEX.md)
+* [Design Directory Index](../dossiers/README.md)

@@ -1,0 +1,119 @@
+# Claude Flow (`ruvnet/ruflo`, formerly `ruvnet/claude-flow`)
+
+* **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [ruvnet/ruflo](https://github.com/ruvnet/ruflo)
+* **Access & License:** Open-source, **`MIT`** (renamed from `ruvnet/claude-flow` to `ruvnet/ruflo`)
+* **Language / Stack:** **TypeScript / Node.js** meta-orchestrator (`AgentDB` / `RuVector`, `SONA`, WASM `Agent Booster`, MCP tools, hooks)
+* **Sharbh Verdict:** **Disqualified**
+* **Source Entry:** **Claude Flow (`ruflo`)** (`ruvnet/ruflo`)
+* **Rename Alias:** `ruvnet/ruflo` (formerly `ruvnet/claude-flow`)
+
+> **Rename notice:** Upstream renamed `ruvnet/claude-flow` to `ruvnet/ruflo`. Both names refer to the same repository.
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ruvnet/ruflo` | SPDX `MIT` | release `v3.88.0` | stars `84,782` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Core Concepts & Technical Mechanisms
+
+Ruflo (formerly `claude-flow`) is a Node.js multi-agent meta-harness wrapping external CLI agents such as `Claude Code` and `Codex` with hierarchical swarm topologies, vector memory, lifecycle hooks, and hundreds of MCP tools.
+
+* **Hive Mind & swarm topologies:** Orchestrates `54+` to `100+` specialized agent personas (architects, coders, reviewers, testers, docs leads) in hierarchical, mesh, or pipeline swarms.
+* **Supervising "Queen" router:** Coordinates task decomposition, consensus passes, and stream-JSON data chaining across peer agents.
+* **Dense MCP tool surface:** Exposes hundreds of native MCP tools, endpoints, and plugins bridging local files, databases, search, and external services.
+* **Typed policy hooks (`CLAUDE.md`):** Interprets `CLAUDE.md` and `CLAUDE.local.md` as execution policies enforced through lifecycle hooks and `Context Autopilot` compaction guards.
+* **`AgentDB` / `RuVector` memory:** Pairs `HNSW` vector indices (with PostgreSQL backends) to retrieve project decisions and session context across runs.
+* **`SONA` adaptive routing:** Tracks execution outcomes to adjust agent selection heuristics dynamically over time.
+* **WASM `Agent Booster` modules:** Offloads lightweight local transformations and preprocessing from LLM calls to reduce token spend.
+* **Tiered model delegation:** Routes simple subtasks to cheaper local/small models while reserving frontier models for architecture and synthesis.
+* **CLI bootstrap (`npx ruflo@latest init`):** Initializes project configs, hooks, and MCP servers over Node.js (alongside legacy `npx claude-flow`).
+* **Frequent rebrand & v3 churn:** Evolved rapidly from `claude-flow` to `ruflo` (`v3.88.0`), carrying heavy marketing claims and rapid breaking API turnover.
+
+---
+
+## Surface Audit
+
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Primary | Node.js CLI (`npx ruflo@latest init`, legacy `npx claude-flow`). |
+| TUI | Partial | Terminal status output and interactive session hooks over host CLIs. |
+| Desktop GUI | Not shipped | Relies on external IDE/terminal hosts. |
+| IDE | Plugin / MCP | Integrates into `Claude Code`, `Codex`, and MCP-capable editors. |
+| Web | Not shipped | No standalone hosted cloud IDE workspace. |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Entrypoints:** `npx ruflo@latest init` replaces legacy `npx claude-flow`; `CLAUDE.md` and `CLAUDE.local.md` govern typed hook rules.
+* **Memory backends:** Optional PostgreSQL/`RuVector` configuration enables persistent HNSW vector recall across sessions.
+* **Community wrappers:** Ships as an installable plugin across `Claude Code` and `Codex` ecosystems with extensive custom hook packs.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    User["Developer Prompt"] --> CLI["ruflo Node.js Meta-Harness (v3.88.0)"]
+    CLI --> Hooks["Lifecycle Hooks (CLAUDE.md Policy)"]
+    CLI --> Queen["Queen Coordinator (Mesh / Hierarchy Swarm)"]
+    Queen --> Agents["54+ Specialized Agent Personas"]
+    Queen --> MCP["Hundreds of Native MCP Tools"]
+    Queen --> Mem["AgentDB / RuVector (HNSW / Postgres) + SONA"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** `v3.88.0` holds `84,782` GitHub stars with daily-active commits pushed `2026-12-20`.
+* **Claimed token reduction:** Upstream claims `75%`–`80%` token savings via `Agent Booster` WASM transforms and tiered routing; no independent reproducible SWE-bench harness verifies those claims (`unmeasured` net savings vs. swarm prompt overhead).
+* **Swarm sprawl:** Advertises `54+`–`100+` agent types and hundreds of MCP tools, creating substantial prompt-schema overhead when loaded broadly.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Redundant meta-orchestration layer:** Rebuilds worktrees, memory, hooks, MCP routing, and task planning inside Node.js—duplicating capabilities Sharbh implements natively in pure Rust.
+* **Swarm token burn & latency:** Hierarchical "Queen" + peer-to-peer chat swarms multiply round-trip calls, latency, and debugging complexity without deterministic completion proofs.
+* **Rebrand and churn risk:** Rapid rebranding (`claude-flow` -> `ruflo`) and high release velocity (`v3.88.0`) create fragile automation contracts.
+* **Heavy external DB/Node tax:** Optional `PostgreSQL` + `HNSW` vector stacks and Node runtime dependencies undermine local zero-daemon simplicity.
+* **MCP tool-schema bloat:** Exposing hundreds of MCP tools saturates context windows and increases wrong-tool selection rates.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes It Effective Today
+
+* Popularized lifecycle hooks turning `CLAUDE.md` policy rules into runtime checkpoints and explored local WASM transforms to trim redundant LLM edits.
+
+### How Sharbh Outperforms or Uses It
+
+* **Verdict: `Disqualified`:** Sharbh rejects `ruvnet/ruflo` to avoid stacking a heavy Node.js swarm meta-orchestrator atop its `MIT` pure-Rust ADE.
+* **Deterministic wave DAGs:** `srx-kernel` runs lean, fresh-context micro-workers over transactional SQLite leases (`srx-kernel.db`) with `5` hard circuit breakers and CoW worktrees (`srx-vcs`).
+* **Progressive MCP disclosure:** `srx-mcp` surfaces minimal `50`–`100` token tool stubs per role rather than dumping hundreds of tool schemas into context.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Wrapping a pure-Rust daemon inside a Node.js swarm meta-orchestrator.
+* Running unverified multi-persona chat swarms that burn tokens without oracle-gated progress.
+* Loading hundreds of MCP tool schemas simultaneously or requiring Postgres for solo local memory.
+
+---
+
+## Primary Sources
+
+* [ruvnet/ruflo GitHub repository (formerly claude-flow)](https://github.com/ruvnet/ruflo)
+* [Ruflo / Claude Flow documentation and releases](https://github.com/ruvnet/ruflo/releases)
+* [Model Context Protocol specification](https://modelcontextprotocol.io)
+
+## Cross-References
+
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 7)
+* Upstream rename alias: `ruvnet/ruflo` (formerly `ruvnet/claude-flow`)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)

@@ -67,7 +67,7 @@ pub fn collect_dossier_paths(design_dir: &Path) -> Result<Vec<PathBuf>, String> 
 
 pub fn audit_repo(root: &Path) -> Result<Vec<DossierAudit>, String> {
     let submodules = parse_gitmodules(&root.join(".gitmodules"));
-    let paths = collect_dossier_paths(&root.join("design"))?;
+    let paths = collect_dossier_paths(&root.join("dossiers"))?;
     let mut audits = Vec::with_capacity(paths.len());
     for path in paths {
         let Some(slug) = path
@@ -80,7 +80,7 @@ pub fn audit_repo(root: &Path) -> Result<Vec<DossierAudit>, String> {
         };
         let text = fs::read_to_string(&path)
             .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-        let rel = format!("design/{slug}/README.md");
+        let rel = format!("dossiers/{slug}/README.md");
         audits.push(audit_dossier_text(&slug, &rel, &text, &submodules));
     }
     Ok(audits)
@@ -565,7 +565,7 @@ pub fn check_dossiers_with_options(
     require_frameworks_tier1: bool,
 ) -> Result<Vec<CheckViolation>, String> {
     let submodules = parse_gitmodules(&root.join(".gitmodules"));
-    let paths = collect_dossier_paths(&root.join("design"))?;
+    let paths = collect_dossier_paths(&root.join("dossiers"))?;
     let mut violations = Vec::new();
 
     for path in paths {
@@ -577,7 +577,7 @@ pub fn check_dossiers_with_options(
         else {
             continue;
         };
-        let rel = format!("design/{slug}/README.md");
+        let rel = format!("dossiers/{slug}/README.md");
         let text = fs::read_to_string(&path)
             .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
         let lines: Vec<&str> = text.lines().collect();

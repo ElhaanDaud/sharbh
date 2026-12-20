@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Draft
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Master Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GUI & Web Renderer](./renderer.md) | [Dedicated Design System](./brand.md) | [Design Index](./INDEX.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Master Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GUI & Web Renderer](./renderer.md) | [Dedicated Design System](./brand.md) | [Design Index](../dossiers/README.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md)
 
 *Sync note:* Unregistered `srx:sync` markers stay omitted until `srx-docgen` adds sync IDs for this document (same rule as [renderer.md](./renderer.md)).
 
@@ -30,7 +30,7 @@ Sharbh needs a path beyond current desktop footprints and Rust authoring overhea
 1. **GUI lifetime and observer friction in Rust:** Cyclic widget trees push Rust UIs toward `Rc<RefCell<...>>` or `Entity<T>` graphs and observer leaks (`VER-SURF-26`, `50` `ThreadFirst` <-> `IdeFull` mode morphs). Incremental UI rebuilds (`<= 5 s` target, `5–10 s` warning, `> 10 s` hard fail in [renderer.md](./renderer.md)) delay agent iteration.
 2. **Hardware and power floor mismatch:** Desktop `srx-ui` budgets `<= 180 MiB` idle `PSS` (Proportional Set Size; `> 250 MiB` `VmRSS` Resident Set Size hard fail) and relies on Metal, Vulkan, DirectX, or Mesa `Lavapipe`. That footprint fails a `512 MiB` Linux ARM SBC (`<= 32 MiB` idle `VmRSS` target) and cannot emit static no-MMU binaries for `RP2350` (`520 KiB` SRAM).
 3. **Hypothesis — `7B`–`14B` local LLM friction on Rust:** Small local models may spend extra tokens and retries on explicit lifetimes, macros, separate sync/async function types, and multi-page errors. Gate `G2` tests this hypothesis against a harness-matched Rust baseline.
-4. **Divergent external experimental languages:** [blood/README.md](./blood/README.md), [fire/README.md](./fire/README.md), and [rattle/README.md](./rattle/README.md) explore effects, AST hashing, and contracts as `Interop` targets. None co-designs syntax, capability seams, and a Misery Floor UI for Sharbh. `anthropics/rattle` is an x86-64 research preview with unaudited folder-specific license exceptions.
+4. **Divergent external experimental languages:** [blood/README.md](../dossiers/blood/README.md), [fire/README.md](../dossiers/fire/README.md), and [rattle/README.md](../dossiers/rattle/README.md) explore effects, AST hashing, and contracts as `Interop` targets. None co-designs syntax, capability seams, and a Misery Floor UI for Sharbh. `anthropics/rattle` is an x86-64 research preview with unaudited folder-specific license exceptions.
 5. **Full-rewrite stall risk:** Stopping Track A (`gpui 0.3.x` Checkpoint `0D`, the `srx-ui` gate milestone) to build a compiler and desktop GUI (`2–4` person-years estimated in [renderer.md](./renderer.md)) leaves Sharbh without a shippable product.
 
 ---
@@ -460,11 +460,11 @@ Root [Cargo.toml](../Cargo.toml) holds **`30` active runtime members + `7` exclu
 
 * [Workspace Rules](../AGENTS.md) and [Canonical Agent Rules](../.agents/rules/sharbh.md)
 * [Cargo Workspace](../Cargo.toml) and [Supply-Chain Policy](../deny.toml)
-* [Design Index](./INDEX.md) and [Release Roadmap](./roadmap.md)
+* [Design Index](../dossiers/README.md) and [Release Roadmap](./roadmap.md)
 * [ADR Index](../adr/README.md), [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md), [ADR-0006](../adr/0006-transport.md), and [ADR-0007](../adr/0007-sandbox.md)
 * [GUI & Web Renderer Design](./renderer.md)
 * [Dedicated Design System](./brand.md), [Brand Tokens](../brand/tokens.toml), and [Iconography Spec](../brand/ICONOGRAPHY.md)
-* [Blood Dossier](./blood/README.md), [Fire Dossier](./fire/README.md), and [Rattle Dossier](./rattle/README.md)
+* [Blood Dossier](../dossiers/blood/README.md), [Fire Dossier](../dossiers/fire/README.md), and [Rattle Dossier](../dossiers/rattle/README.md)
 
 ---
 
@@ -527,9 +527,9 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 * **`design/renderer.md`:** Replace `native-treesitter` with `native-ts` (lines `202, 237, 303, 334`). Replace `0.1.0-alpha.1` with `0.1.0-alpha.2` (line `339`). Replace `./scripts/docs.sh check` with `cargo xtask docs check` (line `32`) and `./scripts/docs.sh sync` with `cargo xtask docs sync` (line `104`). Note stale `scripts/web.sh` and `scripts/tv.sh` at lines `35` and `237`. Distinguish Wave 2 `srx-sbc` (`.sn`) from the conditional `Phase B2` Rust fallback.
 * **`design/brand.md`:** Update stale `0.1.0-alpha.1` strings at lines `36, 168, 359, 401`. Document planned Wave 2 `tokens.sn` emission (after `G0`, `G2`, and `G14` pass). *(Leave `crates/srx-icons/Cargo.toml` `default = ["svg-assets"]`, `serde.workspace = true`, `src/glyphs.rs`, and `src/palette.rs` to a separate Track A change.)*
 * **`design/architecture.md`:** Replace stale `Z3` in `VerifyLane 1` (line `291`) with `cvc5` per `deny.toml:68`.
-* **`design/blood/README.md`:** Update `1.88.0` to `1.92.0+` (lines `29, 46`). Update line `43` to note `psychoscript` removal per `ADR-0007`. Link `adr/0009-shulini.md`.
-* **`design/rattle/README.md`:** Update `1.88.0` to `1.92.0+` (line `42`). Link `adr/0009-shulini.md`.
-* **`design/INDEX.md`:** Update line `36` from `Eight Frozen` to `Nine Frozen` (`ADR-0001` through `ADR-0009`). Line `31` updates with this review.
+* **`dossiers/blood/README.md`:** Update `1.88.0` to `1.92.0+` (lines `29, 46`). Update line `43` to note `psychoscript` removal per `ADR-0007`. Link `adr/0009-shulini.md`.
+* **`dossiers/rattle/README.md`:** Update `1.88.0` to `1.92.0+` (line `42`). Link `adr/0009-shulini.md`.
+* **`dossiers/README.md`:** Update line `36` from `Eight Frozen` to `Nine Frozen` (`ADR-0001` through `ADR-0009`). Line `31` updates with this review.
 * **`features/freeze.md`:** Under the freeze summary after line `10`, list `crates/srx-sn` and future `srx-sbc`/`srx-gui` as excluded Track B packages outside the `44`-crate Track A runtime freeze. Note `srx-pqc-sys` status separately in `adr/0010-pqc.md`.
 
 **Phase 1 Exit Gate:** `SRX_NO_PREBUILT=1 cargo xtask docs sync`, `SRX_NO_PREBUILT=1 cargo xtask docs check`, `SRX_NO_PREBUILT=1 cargo xtask validate`, and `SRX_NO_PREBUILT=1 cargo xtask flow agents check` all exit `0`.

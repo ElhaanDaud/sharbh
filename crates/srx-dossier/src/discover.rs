@@ -42,7 +42,7 @@ pub struct ParsedSources {
 }
 
 pub fn discover_repo(root: &Path, offline: bool, limit: usize) -> Result<DiscoverReport, String> {
-    let sources_path = root.join("design/sources.md");
+    let sources_path = root.join("dossiers/sources.md");
     let sources_text = fs::read_to_string(&sources_path)
         .map_err(|e| format!("failed to read {}: {e}", sources_path.display()))?;
 
@@ -226,10 +226,10 @@ pub fn parse_sources_md(root: &Path, text: &str) -> Result<ParsedSources, String
                 if let Some(target_cell) = cols.get(2)
                     && let Some(link) = extract_relative_md_link(target_cell)
                 {
-                    let target = root.join("design").join(&link);
+                    let target = root.join("dossiers").join(&link);
                     if !target.is_file() {
                         broken_links.push(format!(
-                            "design/sources.md:{}: missing alias target {link}",
+                            "dossiers/sources.md:{}: missing alias target {link}",
                             idx + 1
                         ));
                     }
@@ -259,7 +259,7 @@ pub fn parse_sources_md(root: &Path, text: &str) -> Result<ParsedSources, String
 
 fn collect_cataloged_repos(root: &Path) -> Result<HashSet<String>, String> {
     let mut set = HashSet::new();
-    for path in collect_dossier_paths(&root.join("design"))? {
+    for path in collect_dossier_paths(&root.join("dossiers"))? {
         if let Ok(text) = fs::read_to_string(&path) {
             for repo in extract_all_github_repos(&text) {
                 set.insert(repo.to_ascii_lowercase());

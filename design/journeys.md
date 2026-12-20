@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Active Synthesis Reference
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Cross-References:** [Design Directory Index](./INDEX.md) | [Cross-ADE Settings Matrix](./settings.md) | [Parallel Workflows](./workflows.md) | [Sharbh Concept Brief](./sharbh.md) | [Roadmap](./roadmap.md)
+* **Cross-References:** [Design Directory Index](../dossiers/README.md) | [Cross-ADE Settings Matrix](./settings.md) | [Parallel Workflows](./workflows.md) | [Sharbh Concept Brief](./sharbh.md) | [Roadmap](./roadmap.md)
 
 This document breaks down twelve daily developer workflows observed across all thirty-three Tier-1 ADEs, terminals, editors, orchestrators, and foundation protocols (`Cursor`, `Claude Code`, `Codex CLI/App`, `Windsurf/Devin Desktop`, `Google Antigravity 2.0`, `Zed`, `Ghostty`, `Conductor`, `Superset/Paradev`, `OpenCode v2.6`, `JetBrains Air`, `GitKraken Kepler`, `Agentastic`, `Verdent`, `Grok Build`, `AiderDesk`, `Kiro`, `Cline`, `Gemini CLI`, `Goose`, `Aider`, `Vibe Kanban`, `Warp`, `Zellij`, `WezTerm`, `Orca`, `VelaTerm`, `GitButler`, `Gas Town/Beads`, `Hermes Agent`, `Rex`, `Alacritty`, `RSCode`, `Jujutsu`, `MCP`, `ACP`, `Cedar`, `Iroh`, and `Firecracker`). Each journey records step flow, latency target, rival strengths, release-note pain points, and Sharbh's build gap.
 
@@ -125,4 +125,4 @@ flowchart LR
 * [ADE Landscape Matrix](./landscape.md)
 * [Feature Freeze Ledger](../features/freeze.md)
 * [Academic Research Catalog](../research/README.md)
-* [Design Directory Index](./INDEX.md)
+* [Design Directory Index](../dossiers/README.md)

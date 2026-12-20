@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Approved (Reviewed via EGM Stages 5–9)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [GUI Audit](./gui.md) | [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [GUI Audit](./gui.md) | [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -279,14 +279,14 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
   * Update `UiStateStore` (`L378-385`) to add `split_ratios: Vec<f32>`. Cross-reference `specs/proto.md` for `TransferManifest` (`L376`, `L1111`).
   * Record the proposed `1x`-DPI extension to `VER-SURF-36` (`L1088`) and `MAX_SEQLOCK_RETRIES = 4` for `PackedViewportFrameV1`.
 
-##### 3. [gui.md](./gui.md), [landscape.md](./landscape.md), [architecture.md](./architecture.md), [roadmap.md](./roadmap.md), [scripts/README.md](../scripts/README.md), and [INDEX.md](./INDEX.md) (Modify)
+##### 3. [gui.md](./gui.md), [landscape.md](./landscape.md), [architecture.md](./architecture.md), [roadmap.md](./roadmap.md), [scripts/README.md](../scripts/README.md), and [INDEX.md](../dossiers/README.md) (Modify)
 * **Type / Scope:** Design Banner, Glossary Mirror, Web Size-Limit Documents, and Index Status.
 * **Proposed Changes:**
   * Set [gui.md](./gui.md) `L6` to `* **Status:** Superseded by [renderer.md](./renderer.md)`.
   * Correct [landscape.md](./landscape.md) `L650` to replace `parley` and `a11y widgets` with `CoreText / DirectWrite / CosmicTextSystem + swash` and `built-in AccessKit`.
   * Mirror Appendix A.2 `TN`s into [landscape.md](./landscape.md) Section 20 (`L840-937`).
   * Update `< 8 MB` Web notes in [architecture.md](./architecture.md) (`L392`), [roadmap.md](./roadmap.md) (`L160`), and [scripts/README.md](../scripts/README.md) (`L57`) to `<= 2.0 MiB`.
-  * Update the description at [INDEX.md](./INDEX.md) `L26` once approved. Keep [roadmap.md](./roadmap.md) at `30 + 4 + 2 + 8 = 44` crates.
+  * Update the description at [INDEX.md](../dossiers/README.md) `L26` once approved. Keep [roadmap.md](./roadmap.md) at `30 + 4 + 2 + 8 = 44` crates.
 
 ##### 4. `deny.toml`, `NOTICE`, and `.srx/ste-glossary.toml` (Modify — landed in `11fd9ed`; listed in [architecture.md](./architecture.md) `L403`, `L407`)
 * **Type / Scope:** Kickoff Configuration and Attribution Files (already present on `main`).

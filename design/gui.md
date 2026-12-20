@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Superseded by [renderer.md](./renderer.md)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](../dossiers/README.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -351,7 +351,7 @@ Wire structured metadata-only telemetry into `srx-telemetry` (JSONL) and `.srxca
 ### 6.1 Isolated Benchmark Workspaces and Statistical Protocol
 
 * **Workspace isolation:** Place each candidate in a standalone `benches/gui/<crate>/Cargo.toml` workspace with a pinned `Cargo.lock`. Do not add 29 GUI crates into root `Cargo.toml`.
-* **Harness reuse:** Drive every candidate through `srx-drive` over ephemeral `0600` UDS / Named Pipe (`0x0E00..0x0EFF`, never TCP or WebSocket per `INV-GUI-10`) and ported `rscode/pixeldiff`. Keep external `ADEMark` (`Interop`) separate without trademark misuse ([ademark](../design/ademark/README.md)).
+* **Harness reuse:** Drive every candidate through `srx-drive` over ephemeral `0600` UDS / Named Pipe (`0x0E00..0x0EFF`, never TCP or WebSocket per `INV-GUI-10`) and ported `rscode/pixeldiff`. Keep external `ADEMark` (`Interop`) separate without trademark misuse ([ademark](../dossiers/ademark/README.md)).
 * **Deterministic fixtures:** Bundle a pinned `MIT`/`Apache-2.0`/`CC0-1.0` test font set (zero `OFL-1.1` fonts) and a virtual clock (`VER-SURF-28`, `VER-SURF-49`).
 * **Statistical rigor:** Execute `N >= 5` independent launches per startup run (cold shader cache and warm `PipelineCache` separately). Capture `N >= 1,000` frames for steady-state runs and `10,000` frames for soak runs. Report `median`, `p95`, `p99`, and `IQR`. Discard runs with idle coefficient of variation `> 10%` or thermal throttling.
 * **Cross-OS memory accounting:** Record macOS `phys_footprint` (`task_vm_info`), Linux `PSS` (`/proc/<pid>/smaps_rollup`) and `VmRSS`, Windows `PrivateWorkingSet`, and `wgpu::Device::generate_report()` at `t=5 s`, `t=90 s`, and peak load.
@@ -417,14 +417,14 @@ No normative files change during this brainstorm. Carry these exact deltas into 
 * [Master Architecture](./architecture.md)
 * [Release Roadmap](./roadmap.md)
 * [ADE Landscape Matrix](./landscape.md)
-* [Design Directory Index](./INDEX.md)
+* [Design Directory Index](../dossiers/README.md)
 * [Iconography Standard](../brand/ICONOGRAPHY.md)
 * [Surfaces Feature Spec](../features/surfaces.md)
 * [Surfaces Crate Spec](../specs/surfaces.md)
-* [Zed Dossier](./zed/README.md)
-* [Rune Dossier](./opencode-rune/README.md)
-* [RSCode Dossier](./rscode/README.md)
-* [Lapce and Floem Dossier](./lapce-floem/README.md)
-* [AccessKit Dossier](./accesskit/README.md)
-* [ADEMark Dossier](./ademark/README.md)
+* [Zed Dossier](../dossiers/zed/README.md)
+* [Rune Dossier](../dossiers/opencode-rune/README.md)
+* [RSCode Dossier](../dossiers/rscode/README.md)
+* [Lapce and Floem Dossier](../dossiers/lapce-floem/README.md)
+* [AccessKit Dossier](../dossiers/accesskit/README.md)
+* [ADEMark Dossier](../dossiers/ademark/README.md)
 * [Workspace Rules](../AGENTS.md)

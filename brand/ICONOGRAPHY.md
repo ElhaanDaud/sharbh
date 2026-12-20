@@ -6,7 +6,7 @@
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Design System](./DESIGN.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md)
-* **References:** [Design Index](../design/INDEX.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design Index](../dossiers/README.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 

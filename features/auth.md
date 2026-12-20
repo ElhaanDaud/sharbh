@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-sandbox` host credential proxy, `srx-llm`, `srxd`
 * **ADRs:** [ADR-0006](../adr/0006-transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [OpenCode Auth Plugins](../design/opencode-auth-plugins/README.md) | [OmO](../design/omo/README.md) | [Bifrost](../design/bifrost/README.md) | [CLIProxyAPI](../design/cliproxyapi/README.md) | [Portkey](../design/portkey-gateway/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [OpenCode Auth Plugins](../dossiers/opencode-auth-plugins/README.md) | [OmO](../dossiers/omo/README.md) | [Bifrost](../dossiers/bifrost/README.md) | [CLIProxyAPI](../dossiers/cliproxyapi/README.md) | [Portkey](../dossiers/portkey-gateway/README.md)
 
 Sharbh combines sealed multi-account credential pools, cache-aware failover, and intent fallback ladders inside pure Rust.
 

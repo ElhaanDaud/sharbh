@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Approved (EGM Stages 5-9 reviewed and reconciled)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI & Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Verify Spec](../specs/verify.md) | [Sensible Defaults](../features/defaults.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI & Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Verify Spec](../specs/verify.md) | [Sensible Defaults](../features/defaults.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -442,8 +442,8 @@ flowchart TD
 14. **`specs/surfaces.md` and `features/defaults.md` (`[Modify]`)**
     * Remove repo-local `[icons].theme`, style, `reduced_motion` relaxation, and `nerd-font` opt-in rights (`surfaces.md:915,934-937,1026`, `defaults.md:41,49`). Add `UserGlobal`/`OrgMdm`/`Cli`-only `[theme]` (with `auto_hc`), `[fonts]`, and `SRX_THEME`. Amend `surfaces.md:1248` for 7 polarity themes + `cvd_safe`. Note `MermaidThemeTokens` (`504-510`) migration from `ColorToken` to `ThemeSpec` fields (`GlyphSpec::color: ColorToken` preserved). Define `pub struct UiTelemetryEvent` in Section `2.2` (enum-only or `"custom"` `font_profile`). Add `VER-SURF-63..66` to Section `6.6` after `VER-SURF-62`.
 
-15. **`NOTICE`, `AGENTS.md`, `design/INDEX.md`, `README.md`, `SUPPORT.md` (`[Modify]`)**
-    * Add `Lucide` (`ISC`) attribution line to `NOTICE` (add `Go` `BSD-3-Clause` in Stage 3). Add `brand/DESIGN.md`, `brand/tokens.toml`, `brand/generated/`, and `brand/fonts/` to `AGENTS.md` §3. Link `brand/DESIGN.md` in `design/INDEX.md` and `SUPPORT.md`. Replace `#0EA5E9` with `#0369A1` (`README.md:11`) and `srx-tv` with `srx-kit::tv` (`README.md:101`).
+15. **`NOTICE`, `AGENTS.md`, `dossiers/README.md`, `README.md`, `SUPPORT.md` (`[Modify]`)**
+    * Add `Lucide` (`ISC`) attribution line to `NOTICE` (add `Go` `BSD-3-Clause` in Stage 3). Add `brand/DESIGN.md`, `brand/tokens.toml`, `brand/generated/`, and `brand/fonts/` to `AGENTS.md` §3. Link `brand/DESIGN.md` in `dossiers/README.md` and `SUPPORT.md`. Replace `#0EA5E9` with `#0369A1` (`README.md:11`) and `srx-tv` with `srx-kit::tv` (`README.md:101`).
 
 #### Stage 2 (Checkpoint `0B` / `0C` — Leaf Tokens, CLI, and TUI)
 

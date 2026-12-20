@@ -24,13 +24,15 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 
 ## 3. Design and Dossier Conventions (`design/`)
 
-* **Single-word naming:** Prefer single-word names for files, folders, modules, and identifiers. Keep standard ecosystem names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`) and sequential 4-digit ADR names (`adr/NNNN-<slug>.md`, matching `# ADR-NNNN: <Title>`).
+* **Single-word naming:** Prefer single-word names for files, folders, modules, and identifiers. Keep standard ecosystem names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`dossiers/<tool-slug>/README.md`) and sequential 4-digit ADR names (`adr/NNNN-<slug>.md`, matching `# ADR-NNNN: <Title>`).
 * **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`.
 * **Full surface and feature audits:** Audit each tool across `CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, and `TV`. Include hidden flags and community wrappers.
-* Store generated design Markdown files inside `design/`:
+* Store Sharbh technical design Markdown files inside `design/` and external tool dossiers inside `dossiers/`:
+  * Design index: `design/README.md`
   * Landscape matrix: `design/landscape.md`
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
-  * Per-tool dossiers: `design/<tool-slug>/README.md`
+  * Per-tool dossiers: `dossiers/<tool-slug>/README.md`
+  * Dossier catalog and sources ledger: `dossiers/README.md` and `dossiers/sources.md`
   * Core principles: `principles/README.md` (`P-01`–`P-15`, single-word lowercase files `principles/<slug>.md`; non-normative brainstorm ledger in `design/principles.md`). Precedence: `Rank 1` Hard Boundary (`P-01`–`P-03`) > `Rank 2` Epistemic Integrity (`P-04`–`P-06`) > `Rank 3` Runtime Architecture (`P-07`–`P-13`, incl. `language`, `toolkit`, `inference`) > `Rank 4` Human Experience (`P-14`–`P-15`).
   * Architecture Decision Records: `adr/README.md`
   * Technical design stays in `design/`; graphics and brand design live in `brand/` (`brand/DESIGN.md`, `brand/tokens.toml`, `brand/ICONOGRAPHY.md`, `brand/generated/`, `brand/fonts/`, and `brand/assets/`).
@@ -38,7 +40,6 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, `features/freeze.md`, `features/ledger.yaml`, and `features/unified.md`
   * Parallel workflow brief: `design/workflows.md`
   * Normative crate specifications: `specs/README.md`
-  * Master index: `design/INDEX.md`
   * Packaging scripts: `scripts/README.md`
 * Use `## How Sharbh Surpasses or Uses This` in every per-tool dossier. Do not use `## Sharbh Integration Strategy`. Document these three subsections:
   1. What makes the tool effective today.
@@ -58,7 +59,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
 * **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
 * **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srx/ste-glossary.toml` (mirrored in Section 20 of `design/landscape.md` until `.srx/ste-glossary.toml` lands).
-* **Standardized doc headers and auto-sync:** Add `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9` to each authored doc. This covers `design/*.md`, `brand/*.md`, `specs/*.md`, `adr/*.md`, `principles/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `cargo xtask docs sync`, `cargo xtask docs check` (`srx-docgen`, zero external crates), and `cargo xtask research check` (`srx-research`, zero external crates). Enable `.githooks/pre-commit` with `cargo xtask install-hooks` so commits update and verify docs automatically. In parallel Refinery worker mode, worker `pre-commit` hooks run per-file checks only and Refinery runs `cargo xtask docs sync` once per batch.
+* **Standardized doc headers and auto-sync:** Add `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9` to each authored doc. This covers `design/*.md`, `dossiers/*.md`, `brand/*.md`, `specs/*.md`, `adr/*.md`, `principles/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `cargo xtask docs sync`, `cargo xtask docs check` (`srx-docgen`, zero external crates), and `cargo xtask research check` (`srx-research`, zero external crates). Enable `.githooks/pre-commit` with `cargo xtask install-hooks` so commits update and verify docs automatically. In parallel Refinery worker mode, worker `pre-commit` hooks run per-file checks only and Refinery runs `cargo xtask docs sync` once per batch.
 * **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
 * **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
 

@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Features Index](./README.md) | [Feature Freeze](./freeze.md) | [Unified Matrix](./unified.md) | [Wishlist](./wishlist.md) | [README](../README.md) | [Design Matrix](../design/landscape.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md)
+* **References:** [Features Index](./README.md) | [Feature Freeze](./freeze.md) | [Unified Matrix](./unified.md) | [Wishlist](./wishlist.md) | [README](../README.md) | [Design Matrix](../design/landscape.md) | [Design Index](../dossiers/README.md) | [ADR Index](../adr/README.md)
 
 Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party add-on), `Partial` (limited scope), `Cloud` (hosted service required), `External` (separate runtime or CLI), and `None` (absent).
 
@@ -299,7 +299,7 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, and `OpenCode v2
 
 This matrix compares keyboard-first ergonomics across Sharbh and seven reference editors. Sharbh copies zero `GPL-3.0` Emacs/Elisp code and zero proprietary source.
 
-Dossiers: [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/neovim/README.md) | [LazyVim](../design/lazyvim/README.md) | [Doom Emacs](../design/doom-emacs/README.md)
+Dossiers: [Sublime Text](../dossiers/sublime-text/README.md) | [Neovim](../dossiers/neovim/README.md) | [LazyVim](../dossiers/lazyvim/README.md) | [Doom Emacs](../dossiers/doom-emacs/README.md)
 
 | Capability | Sharbh (Pure Rust) | Sublime Text | Neovim | LazyVim | Doom Emacs | Helix | Zed / RSCode | Cursor / Windsurf |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

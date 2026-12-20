@@ -120,7 +120,7 @@ fn bare_arxiv_linkifier() {
 fn dossier_and_wishlist_extraction_and_idempotent_approval() -> TestResult {
     let repo = TempRepo::new("idempotent")?;
     repo.write(
-        "design/alpha/README.md",
+        "dossiers/alpha/README.md",
         r#"# Alpha Tool (`acme/alpha`)
 
 * **Category:** Track 1 — Terminals
@@ -149,7 +149,7 @@ fn dossier_and_wishlist_extraction_and_idempotent_approval() -> TestResult {
 "#,
     )?;
     repo.write(
-        "design/proseonly/README.md",
+        "dossiers/proseonly/README.md",
         r#"# Prose Tool
 
 * **Category:** Section 8B. Agent SDKs
@@ -238,12 +238,12 @@ Prose Tool provides typed multi-agent workflow graphs in Rust without external b
     )?;
 
     // Append a new bullet to alpha dossier and re-scan incrementally.
-    let updated_dossier = fs::read_to_string(repo.path.join("design/alpha/README.md"))?
+    let updated_dossier = fs::read_to_string(repo.path.join("dossiers/alpha/README.md"))?
         .replace(
             "* **Live tab previews:** Shows hover thumbnails for background builds.",
             "* **Live tab previews:** Shows hover thumbnails for background builds.\n* **Punycode safety card:** Warns on lookalike international URLs.",
         );
-    repo.write("design/alpha/README.md", &updated_dossier)?;
+    repo.write("dossiers/alpha/README.md", &updated_dossier)?;
 
     let (ledger2, report2, is_boot2) = scan_repo(&repo.path)?;
     assert!(!is_boot2);
@@ -326,7 +326,7 @@ fn offline_submodule_poll_detects_feat_and_fix_commits() -> TestResult {
         "[submodule \"orca\"]\n  path = orca\n  url = git@github.com:stablyai/orca.git\n",
     )?;
     repo.write(
-        "design/orca/README.md",
+        "dossiers/orca/README.md",
         "# Orca\n\n* **Category:** Track 2\n* **Access & License:** MIT\n* **Sharbh Verdict:** **Supersede**\n\n## Core Concepts & Technical Mechanisms\n\n* **Worktree isolation:** Isolates agents.\n",
     )?;
 
@@ -371,7 +371,7 @@ fn real_repo_dossier_coverage_smoke_test() -> TestResult {
         .parent()
         .and_then(Path::parent)
         .ok_or("could not resolve workspace root")?;
-    let dossiers = collect_dossier_paths(&root.join("design"))?;
+    let dossiers = collect_dossier_paths(&root.join("dossiers"))?;
     assert!(
         dossiers.len() >= 360,
         "expected >= 360 dossiers, got {}",
@@ -394,7 +394,7 @@ fn real_repo_dossier_coverage_smoke_test() -> TestResult {
 fn disqualified_dossier_features_enter_as_clean_room_pending_candidates() -> TestResult {
     let repo = TempRepo::new("disqualified-cleanroom")?;
     repo.write(
-        "design/copyleft-example/README.md",
+        "dossiers/copyleft-example/README.md",
         "# Copyleft Example\n\n* **Category:** Track 2\n* **Access & License:** AGPL-3.0\n* **Sharbh Verdict:** **Disqualified**\n\n## Core Concepts and Technical Mechanisms\n\n* **Hash-chained logs:** Records offline-verifiable context history for replay.\n",
     )?;
     let mut ledger = Ledger::new();
@@ -462,7 +462,7 @@ fn yaml_roundtrip_preserves_special_strings_and_nested_ledger() -> TestResult {
 
     let repo = TempRepo::new("yaml-ledger-rt")?;
     repo.write(
-        "design/demo-tool/README.md",
+        "dossiers/demo-tool/README.md",
         "# Demo Tool\n\n* **Category:** Track 1\n* **Access & License:** MIT\n* **Sharbh Verdict:** **Supersede**\n\n## Core Concepts and Technical Mechanisms\n\n* **Quoted \"feature\":** Handles https://example.com/a:b cleanly.\n",
     )?;
     let mut ledger = Ledger::new();

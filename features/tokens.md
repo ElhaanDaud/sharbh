@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-agent`, `srx-pty`, `srx-index`, `srx-llm`
 * **ADRs:** [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [Headroom](../design/headroom/README.md) | [RTK](../design/rtk/README.md) | [Context Mode](../design/context-mode/README.md) | [Caveman](../design/caveman/README.md) | [LLMLingua](../design/llmlingua/README.md) | [Repomix](../design/repomix/README.md) | [Code2Prompt](../design/code2prompt/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [Headroom](../dossiers/headroom/README.md) | [RTK](../dossiers/rtk/README.md) | [Context Mode](../dossiers/context-mode/README.md) | [Caveman](../dossiers/caveman/README.md) | [LLMLingua](../dossiers/llmlingua/README.md) | [Repomix](../dossiers/repomix/README.md) | [Code2Prompt](../dossiers/code2prompt/README.md)
 
 Sharbh cuts input and output token waste inside pure Rust. It replaces separate Node.js, Python, and CLI proxy chains with one policy-aware pipeline.
 

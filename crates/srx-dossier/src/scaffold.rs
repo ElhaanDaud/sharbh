@@ -34,7 +34,7 @@ pub fn scaffold_dossier(root: &Path, opts: &ScaffoldOptions) -> Result<PathBuf, 
         ));
     }
 
-    let dir = root.join("design").join(&opts.slug);
+    let dir = root.join("dossiers").join(&opts.slug);
     let path = dir.join("README.md");
     if path.exists() {
         return Err(format!("dossier already exists: {}", path.display()));
@@ -253,9 +253,9 @@ flowchart LR
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md)
-* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
-* [Design Directory Index](../INDEX.md)
+* [ADE Landscape Matrix](../../design/landscape.md)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Dossier Catalog Index](../README.md)
 "#,
         title = title,
         track = opts.track,

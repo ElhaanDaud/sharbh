@@ -292,7 +292,7 @@ fn render_readme(catalog: &Catalog, version: &str) -> String {
         out,
         "* [Normative Specifications Index](../specs/README.md)"
     );
-    let _ = writeln!(out, "* [Design Directory Index](../design/INDEX.md)");
+    let _ = writeln!(out, "* [Dossier Catalog Index](../dossiers/README.md)");
     out
 }
 

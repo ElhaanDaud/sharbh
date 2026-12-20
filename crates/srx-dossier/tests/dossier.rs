@@ -37,7 +37,7 @@ fn scores_stub_vs_deep_dossier() {
 ## Core Concepts
 * Basic tool.
 "#;
-    let stub_audit = audit_dossier_text("stub", "design/stub/README.md", stub, &empty_subs);
+    let stub_audit = audit_dossier_text("stub", "dossiers/stub/README.md", stub, &empty_subs);
     assert!(
         stub_audit.score < 35,
         "expected stub score < 35, got {}",
@@ -154,7 +154,7 @@ flowchart LR
     for i in 0..20 {
         deep.push_str(&format!("\n* Additional verified note `{i}`."));
     }
-    let baseline_only = audit_dossier_text("warp", "design/warp/README.md", &deep, &empty_subs);
+    let baseline_only = audit_dossier_text("warp", "dossiers/warp/README.md", &deep, &empty_subs);
     assert!(
         baseline_only.score <= 80,
         "expected baseline without frameworks <= 80, got {}",
@@ -217,7 +217,7 @@ flowchart LR
 | **Queue overflow** | Medium | Medium | Drop counter | Re-sync viewport |
 "#,
     );
-    let deep_audit = audit_dossier_text("warp", "design/warp/README.md", &deep, &empty_subs);
+    let deep_audit = audit_dossier_text("warp", "dossiers/warp/README.md", &deep, &empty_subs);
     assert!(
         deep_audit.score >= 95,
         "expected deep strategic score >= 95, got {} (issues: {:?})",
@@ -244,7 +244,7 @@ fn detects_banned_ste_terms_and_bad_core_license() {
 ## Core Concepts
 * This tool helps users leverage and utilize buffers inside an open `MIT OR Apache-2.0` ADE.
 "#;
-    let audit = audit_dossier_text("bad", "design/bad/README.md", bad, &empty_subs);
+    let audit = audit_dossier_text("bad", "dossiers/bad/README.md", bad, &empty_subs);
     assert_eq!(audit.breakdown.sharbh_mapping, 0);
     assert!(
         audit.issues.iter().any(|i| i.contains("banned STE-100")
@@ -299,8 +299,8 @@ fn queue_prioritizes_tier1_and_lowest_scores() {
     let empty_subs = BTreeMap::new();
     let stub = "# X\n* **Sharbh Verdict:** **Interop**\n---\n## Core Concepts\n* Hi\n";
     let t1_mid = "# Warp\n* **Source / Distribution:** https://github.com/warpdotdev/warp\n* **Access & License:** Split\n* **Sharbh Verdict:** **Supersede**\n---\n## Core Concepts\n* Block terminal\n";
-    let a1 = audit_dossier_text("other", "design/other/README.md", stub, &empty_subs);
-    let a2 = audit_dossier_text("warp", "design/warp/README.md", t1_mid, &empty_subs);
+    let a1 = audit_dossier_text("other", "dossiers/other/README.md", stub, &empty_subs);
+    let a2 = audit_dossier_text("warp", "dossiers/warp/README.md", t1_mid, &empty_subs);
     let all = vec![a1, a2];
     let q = build_queue(&all, TierFilter::All, None, 10);
     assert_eq!(q[0].slug, "warp");
@@ -313,7 +313,7 @@ fn queue_prioritizes_tier1_and_lowest_scores() {
 fn offline_submodule_refresh_and_check() {
     let root = temp_dir("sub");
     let sub_dir = root.join("demo");
-    let design_dir = root.join("design/demo");
+    let design_dir = root.join("dossiers/demo");
     let _ = fs::create_dir_all(&sub_dir);
     let _ = fs::create_dir_all(&design_dir);
 
@@ -395,8 +395,8 @@ fn offline_submodule_refresh_and_check() {
 #[test]
 fn scaffold_and_sources_parser_work() {
     let root = temp_dir("scaffold");
-    let _ = fs::create_dir_all(root.join("design/existing"));
-    let _ = fs::write(root.join("design/existing/README.md"), "# Existing\n");
+    let _ = fs::create_dir_all(root.join("dossiers/existing"));
+    let _ = fs::write(root.join("dossiers/existing/README.md"), "# Existing\n");
 
     let created = scaffold_dossier(
         &root,
@@ -410,7 +410,7 @@ fn scaffold_and_sources_parser_work() {
         },
     );
     assert!(created.is_ok());
-    let content = fs::read_to_string(root.join("design/new-tool/README.md")).unwrap_or_default();
+    let content = fs::read_to_string(root.join("dossiers/new-tool/README.md")).unwrap_or_default();
     assert!(content.contains("https://github.com/org/new-tool"));
     assert!(content.contains("## Surface Audit"));
     assert!(content.contains("## Primary Sources"));
@@ -555,7 +555,7 @@ flowchart LR
     for i in 0..35 {
         padded.push_str(&format!("\n* Note `{i}`."));
     }
-    let a_miss = audit_dossier_text("base", "design/base/README.md", &padded, &empty_subs);
+    let a_miss = audit_dossier_text("base", "dossiers/base/README.md", &padded, &empty_subs);
     assert!(!a_miss.has_release_notes);
     assert!(!a_miss.has_settings_schema);
     assert!(!a_miss.has_workflow_analysis);
@@ -576,7 +576,12 @@ flowchart LR
 * Cold start -> edit -> review -> land.
 "#,
     );
-    let a_prod = audit_dossier_text("prod", "design/prod/README.md", &product_only, &empty_subs);
+    let a_prod = audit_dossier_text(
+        "prod",
+        "dossiers/prod/README.md",
+        &product_only,
+        &empty_subs,
+    );
     assert!(a_prod.has_release_notes);
     assert!(a_prod.has_settings_schema);
     assert!(a_prod.has_workflow_analysis);
@@ -623,7 +628,7 @@ flowchart LR
 | **Drift** | Medium | Low | Hash verify | Restore |
 "#,
     );
-    let a_full = audit_dossier_text("full", "design/full/README.md", &full, &empty_subs);
+    let a_full = audit_dossier_text("full", "dossiers/full/README.md", &full, &empty_subs);
     assert_eq!(a_full.score, 100, "issues={:?}", a_full.issues);
     assert!(a_full.is_build_grade());
     assert!(a_full.is_strategic_grade());
@@ -676,7 +681,7 @@ fn rejects_empty_framework_headings_without_substance() {
 ## Failure-Mode and Effects Analysis (FMEA)
 * No table here.
 "#;
-    let audit = audit_dossier_text("fake", "design/fake/README.md", fake, &empty_subs);
+    let audit = audit_dossier_text("fake", "dossiers/fake/README.md", fake, &empty_subs);
     assert!(!audit.has_swot);
     assert!(!audit.has_stride);
     assert!(!audit.has_competitive_tco);

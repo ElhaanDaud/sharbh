@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-vcs`, `srxd`
 * **ADRs:** [ADR-0002](../adr/0002-crdt.md)
-* **References:** [Feature Matrix](./matrix.md) | [Orca](../design/orca/README.md) | [Code2Prompt](../design/code2prompt/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [Orca](../dossiers/orca/README.md) | [Code2Prompt](../dossiers/code2prompt/README.md)
 
 `srx-vcs` prepares Sharbh for Git 3.0 (`SHA-1` and `SHA-256`), fast Copy-on-Write worktrees, and atomic multi-state checkpoints.
 

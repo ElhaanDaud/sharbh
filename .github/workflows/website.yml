@@ -8,6 +8,7 @@ on:
       - "VERSION"
       - "CHANGELOG.md"
       - "design/**"
+      - "dossiers/**"
       - "specs/**"
       - "adr/**"
       - "features/**"

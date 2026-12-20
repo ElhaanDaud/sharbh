@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-proto`, `srx-proto-sys`, `srx-wit`
 * **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/0004-buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/0006-transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/0007-sandbox.md)
-* **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Compute Spec](../features/compute.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [Terminal Spec](../features/terminal.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [WASM/WASI Dossier](../design/wasm-wasi/README.md)
+* **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Compute Spec](../features/compute.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [Terminal Spec](../features/terminal.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [WASM/WASI Dossier](../dossiers/wasm-wasi/README.md)
 
 This document defines the wire protocol, typed contracts, peer authentication, and `WASI 0.3` WIT interfaces for `srx-proto` and `srx-wit`.
 

@@ -205,7 +205,7 @@ Platform boundaries respect existing crate safety rules:
 ### 5. Contracts, Grammars, and Workflows (No Bespoke DSL)
 
 * **Reuse existing `GrammarValidator`:** `crates/srx-llm/src/guard.rs` already validates `GrammarConstraint` payloads via `serde_json`. Sharbh pairs `serde::DeserializeOwned` + `schemars::JsonSchema` + a blanket `SrxContract` trait (inside `srx-agent`, with no proc-macro crate) with engine-native GBNF (`llama-server`) or `llguidance` (`srx-llm-local`). Decoding stays split-envelope: a capped reasoning prefix precedes the constrained tool-call payload delimiter, and `AgentPolicyGate` stays outside decoding.
-* **Defer custom repair:** Writing a custom `SAP` JSON repair parser and flipping `design/baml/README.md` to `Supersede` are deferred until Phase 1 measurements show `GrammarValidator` plus engine grammars miss `>= 99.5%` valid tool-call JSON.
+* **Defer custom repair:** Writing a custom `SAP` JSON repair parser and flipping `dossiers/baml/README.md` to `Supersede` are deferred until Phase 1 measurements show `GrammarValidator` plus engine grammars miss `>= 99.5%` valid tool-call JSON.
 * **Workflows and policy:** Fallback ladders stay in passive tighten-only `.srx/config.toml` (`schema_version = 1`). Authorization stays in `Cedar` (`VerifyLane::Lane1` `cvc5`). Agent DAGs compile into [srx-kernel::dag](../crates/srx-kernel/src/dag.rs). Dynamic plugins stay on the `v0.4.0` `WASI 0.3` roadmap.
 
 ### 6. Observability, Local Guards, and Operator CLI
@@ -257,7 +257,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 
 ### Alternative G: Linking `llama.cpp` via C++ FFI (`llama-cpp-2`)
 * **Pros:** Avoids loopback HTTP framing overhead.
-* **Cons:** Breaks `#![forbid(unsafe_code)]`, pulls C++/GPU toolchains into Rust builds, and lets C++ faults abort `srx-llm` ([design/llama-cpp/README.md](./llama-cpp/README.md)).
+* **Cons:** Breaks `#![forbid(unsafe_code)]`, pulls C++/GPU toolchains into Rust builds, and lets C++ faults abort `srx-llm` ([dossiers/llama-cpp/README.md](../dossiers/llama-cpp/README.md)).
 * **Disposition:** Rejected. `llama-server` remains out-of-process (`Interop`).
 
 ### Retained Baseline Option
@@ -309,13 +309,13 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 * [Normative Agent Specification (`specs/agent.md`)](../specs/agent.md)
 * [Normative Kernel Specification (`specs/kernel.md`)](../specs/kernel.md)
 * [Normative Verification Specification (`specs/verify.md`)](../specs/verify.md)
-* [`mistral.rs` Dossier](./mistral-rs/README.md) | [`llama.cpp` Dossier](./llama-cpp/README.md) | [`Ollama` Dossier](./ollama/README.md) | [`BAML` Dossier](./baml/README.md)
+* [`mistral.rs` Dossier](../dossiers/mistral-rs/README.md) | [`llama.cpp` Dossier](../dossiers/llama-cpp/README.md) | [`Ollama` Dossier](../dossiers/ollama/README.md) | [`BAML` Dossier](../dossiers/baml/README.md)
 
 ## Future Improvements
 
 * **Conditional Phase 2 enhancements (triggered only by Phase 1 benchmarks):**
-  * `HeaderFitPredictor` (`fit.rs`), `design/llmfit/README.md`, and `$XDG_CACHE_HOME/sharbh/llm-calibration.json` (`serde_json`, no YAML crate) if `file_size_bytes * 1.25 + kv_estimate` misses headroom bounds.
-  * Minimal `sap.rs` and `design/baml/README.md` flip to `Supersede` if `GrammarValidator` + engine grammars miss `>= 99.5%` valid tool-call JSON.
+  * `HeaderFitPredictor` (`fit.rs`), `dossiers/llmfit/README.md`, and `$XDG_CACHE_HOME/sharbh/llm-calibration.json` (`serde_json`, no YAML crate) if `file_size_bytes * 1.25 + kv_estimate` misses headroom bounds.
+  * Minimal `sap.rs` and `dossiers/baml/README.md` flip to `Supersede` if `GrammarValidator` + engine grammars miss `>= 99.5%` valid tool-call JSON.
   * `BufferNgramDrafter` (or dedicated AST hint IPC from `srx-editor`) if `llama-server --lookup` misses `<= 250 ms` `EditPredict` TTFT.
   * Second priority control channel if `stdin`/`stdout` pipe cancel latency exceeds `50 ms` under `16 MiB` prompt load.
   * Unix `SCM_RIGHTS` single-file GGUF FD fast path if subpath confinement shows measurable overhead.

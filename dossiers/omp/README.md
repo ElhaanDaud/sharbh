@@ -1,0 +1,143 @@
+# OMP / Oh-My-Pi (`can1357/oh-my-pi`)
+
+* **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi)
+* **Access & License:** Open-source, **MIT** (`cargo-deny` enforced)
+* **Language / Stack:** ~80k LOC **Rust** core + TypeScript / **Bun** harness (Stencil Labs; evolved from Mario Zechner's `Pi` framework); 60+ LLM providers
+* **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **OMP / Oh-My-Pi** (`can1357/oh-my-pi`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `can1357/oh-my-pi` | SPDX `MIT` | release `v19.8.6` | stars `41,511` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Primary terminal coding agent wrapping `~80k` LOC Rust core + TypeScript/Bun harness. |
+| **TUI** | Full | Batteries-included terminal IDE with `31+` built-in tools and subagent worktrees. |
+| **Desktop GUI** | None | Terminal-first IDE; no standalone desktop GUI ships. |
+| **IDE** | Partial | Integrates LSP semantic edits, DAP debugging (`dlv`, `debugpy`, `lldb-dap`), and browser tools inside TUI. |
+| **Web** | None | Terminal workflow only. |
+| **Mobile** | None | No native mobile app ships. |
+| **Tablet** | None | No tablet layout ships. |
+| **TV** | None | No TV display surface ships. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Content-hash edits (`hashline`):** Emits short line hashes on reads so edits fail closed if concurrent writes mutate target files.
+* **Multi-provider catalog:** Routes across `60+` LLM providers with `cargo-deny` enforcing `MIT` compliance in the Rust workspace.
+* **Memory backends:** Connects optional external memory engines such as `Hindsight` alongside persistent Python and Bun kernels.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+### Hash-Anchored Edits (`hashline`)
+* Replaces brittle whole-file rewrites and line-number search/replace blocks with **content-hash line anchors** emitted alongside file reads.
+* Models address target lines by explicit short content hash rather than fragile line numbers; edits fail closed if files mutate concurrently, cutting edit output tokens by up to `~61%`.
+
+### Integrated LSP and DAP Tooling
+* **LSP-wired editing:** Exposes semantic go-to-definition, references, diagnostics, and symbol renames (`workspace/willRenameFiles`) across re-exports and aliased imports.
+* **DAP debugger hooks:** Integrates `dlv`, `debugpy`, and `lldb-dap`/`lldb` so agents attach, set breakpoints, step execution, and inspect stack frames.
+
+### Subagents and Persistent Execution Kernels
+* Spawns isolated subagents in separate Git worktrees returning schema-validated results to the parent.
+* Runs persistent Python and Bun execution kernels capable of calling back into agent tools across turns.
+
+```mermaid
+flowchart LR
+    Tui["OMP TUI (TS / Bun Harness)"] --> Core["~80k LOC Rust Core (MIT)"]
+    Core --> Hash["hashline Content-Hash Edits"]
+    Core --> Lsp["LSP (workspace/willRenameFiles)"]
+    Core --> Dap["DAP (dlv / debugpy / lldb-dap)"]
+    Core --> Sub["Worktree Subagents + Python / Bun Kernels"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v19.8.6` (`pushed 2026-12-20`, `41,511` stars, `MIT`):** Evolved Mario Zechner's `Pi` into a batteries-included terminal IDE combining `~80k` LOC Rust core, `60+` LLM providers, `31+` built-in tools, `hashline` edits, LSP/DAP tooling, and `Hindsight` memory.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Mechanism / Tool | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Edit format** | `hashline` content-hash anchors | Fails closed on concurrent file writes (`~61%` token cut) | `BufferRev` / CAS edits (`srx-agent`) |
+| **LSP tools** | `workspace/willRenameFiles`, diagnostics | Semantic rename and reference updates | LRU-evicted `srx-index` LSP |
+| **DAP adapters** | `dlv`, `debugpy`, `lldb-dap` | Breakpoints, stack frames, variable eval | Central `srx-index` DAP |
+| **Subagent & kernels** | Worktree subagents + Python/Bun kernels | Schema-validated results; persistent REPL state | Sandboxed `WASI 0.3` / `psychoscript` |
+| **License check** | `cargo-deny` | Enforces `MIT` Rust workspace compliance | Sharbh `deny.toml` allowlist |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch and read:** Developer starts OMP TUI; file reads attach compact `hashline` content hashes to each line.
+2. **Fail-closed edit and rename:** Agent patches lines by content hash and runs LSP `workspace/willRenameFiles` to propagate imports cleanly.
+3. **Live debugging:** On hangs or segfaults, agent attaches `dlv`, `debugpy`, or `lldb-dap` to inspect stack frames and variables.
+4. **Parallel subagents:** Parent delegates subtasks into isolated Git worktrees and collects schema-validated results.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `41,511` GitHub stars (`can1357/oh-my-pi`, release `v19.8.6`, pushed `2026-12-20`).
+* **Edit output savings:** Reported `hashline` benchmarks cut edit output token volume by up to `~61%`; exact Sharbh head-to-head idle RSS vs. `<40 MB` `srx-agent` remains `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Persistent kernel blast radius:** Stateful Python/Bun kernels with tool callbacks expand prompt-injection risk without OS sandboxing and `Cedar` policies.
+* **RAM pressure (pain point):** Per-worktree LSP/DAP servers (`400 MB`–`2 GB` each) saturate 16 GB laptops without centralized LRU eviction.
+* **Hybrid runtime weight (pain point):** Keeping orchestration in Bun/TS beside an `80k` LOC Rust core adds cross-FFI and GC overhead.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Hybrid TS/Bun + Rust split:** Keeping the outer agent loop and tool host in TypeScript on Bun retains JS runtime memory overhead, cross-FFI serialization, and Bun toolchain coupling alongside the `~80k` LOC Rust core.
+* **LSP/DAP RAM pressure under parallel worktrees:** Launching full language servers (400 MB–2 GB each) and debug adapters per subagent worktree quickly saturates 16 GB laptops without a centralized LRU/Resource Lease Broker.
+* **Unconfined persistent kernels:** Persistent stateful kernels with direct callback access expand the blast radius of prompt injection unless tightly boxed inside OS namespaces/microVMs and `Cedar` capability policies.
+* **Single-agent harness scope:** Lacks a unified desktop/TUI IDE shell, Task DAG IR, sequential Refinery merge queue, Git 3.0 `ChangeId` provenance, and blind holdout `srx-oracle`.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes It Effective Today
+* **Hash-anchored edits** cut output tokens and stop malformed-diff retries while failing closed against stale concurrent writes.
+* First-class **LSP** semantic editing and **DAP** live debugging move coding agents from blind text manipulation to compiler- and runtime-grounded engineering.
+
+### How Sharbh Outperforms or Uses It
+* **100% pure-Rust implementation with zero TS/Bun runtime:** Reimplements hash-anchored edits (`BufferRev` / content-hash CAS), LSP semantic edit tools, and DAP debugging hooks natively inside `srx-agent` and `srx-index` — eliminating the hybrid Bun/TS split and keeping idle `srx-agent` RSS under `<40 MB`.
+* **LRU-bounded LSP/DAP + Resource Lease Broker:** Manages heavy per-worktree language servers and debuggers centrally inside `srx-index` (`<30 MB` idle, explicit LRU eviction and memory accounting in `srx diag top`) instead of duplicating unbounded LSP/DAP trees across subagents.
+* **Sandboxed PTC replacing ambient persistent kernels:** Offers multi-step tool chaining inside confined `psychoscript` / `WASI 0.3` (`wasmtime 48.0` LTS, `fuel`/memory caps, default-deny WIT) and OS-isolated `srx-sandbox` processes behind `Cedar` policies and `TrustRank × ActionRisk` memory non-amplification.
+* **Full ADE integration:** Shares the same `ropey` + Tree-sitter + SCIP index, `srx-pty` terminal daemon, Task DAG IR, **Refinery** merge queue, and `srx-oracle` blind holdouts across both interactive editing and autonomous waves.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+* Carrying a Bun/TypeScript orchestration runtime in front of an 80k LOC Rust core.
+* Spawning unmanaged per-worktree LSP/DAP processes with no host-wide RAM/LRU broker.
+* Ambient-privilege persistent REPL kernels lacking `fuel`/memory limits, `Cedar` deny-wins policies, or OS egress tiers.
+
+---
+
+## Primary Sources
+
+* [can1357/oh-my-pi GitHub Repository](https://github.com/can1357/oh-my-pi)
+* [OMP Releases (`v19.8.6`)](https://github.com/can1357/oh-my-pi/releases)
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../../design/landscape.md) (Sections 4, 18.1, 18.2, 19)
+* [Pi Dossier](../pi/README.md)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)

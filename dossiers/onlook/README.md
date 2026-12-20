@@ -1,0 +1,140 @@
+# Onlook
+
+* **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** `https://github.com/onlook-dev/onlook` (~28,396 stars; desktop visual code editor)
+* **Access & License:** **Open Source** (`Apache-2.0`)
+* **Language / Stack:** **Electron**, **React**, **TypeScript**, **Vite**, and **Tailwind CSS** AST pre-processor
+* **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `onlook-dev/onlook` | SPDX `Apache-2.0` | release `v2.0.2` | stars `28,397` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | None | Desktop-first workflow with no standalone headless CLI. |
+| **TUI** | None | No terminal interface. |
+| **Desktop GUI** | Full (Electron) | Infinite visual canvas attaches to local React, Next.js, or Vite apps. |
+| **IDE** | Partial | Visual style inspector writes AST edits directly to local JSX/TSX files. |
+| **Web** | Partial | Cloud and web-hosted workspace support targets React and Tailwind repos. |
+| **Mobile** | None | No native iOS or Android editor. |
+| **Tablet** | None | No dedicated tablet app. |
+| **TV** | None | No wallboard view. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Config auto-discovery:** Reads standard `tailwind.config.js`, `tailwind.config.ts`, `postcss.config.js`, and CSS-first Tailwind v4 files without custom CLI preprocessor flags.
+* **Supported dev servers:** Attaches its infinite viewport canvas directly to local React, Next.js, and Vite projects.
+* **No headless CLI:** Primary authoring occurs inside the Electron visual canvas and web-hosted workspace.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Code as truth:** Onlook opens real local React, Next.js, and Vite projects instead of mockups. Visual edits update actual source files on disk.
+* **DOM-to-AST write-back:** Compiler pre-processors tag rendered DOM nodes with source locations. Direct selection, resize, or restyle actions rewrite the exact JSX/TSX AST node.
+* **Tailwind inspector:** Visual controls map directly to Tailwind CSS classes and `shadcn/ui` variants. Designers modify spacing, typography, and colors with immediate diff output.
+* **Infinite canvas:** Multiple live app viewports appear side by side on a zoomable canvas. Teams compare responsive layouts inside one window.
+* **AI-assisted tweaks:** Natural language prompts apply scoped edits to selected components. Results land as standard Git diffs for normal review.
+* **Standard Tailwind/PostCSS parsing:** Inspects tokens directly from `tailwind.config.ts` and `postcss.config.js` so visual controls write idiomatic utility classes back to JSX/TSX.
+
+```mermaid
+flowchart LR
+    Canvas["Infinite Canvas (Electron, v2.0.2)"] --> View["Live React / Next.js / Vite Viewport"]
+    View --> Map["DOM-to-AST Source Map"]
+    Map --> Insp["Tailwind Inspector + Scoped AI Prompt"]
+    Insp --> Diff["Direct JSX/TSX Git Diff"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v2.0.2` (`pushed 2026-12-19`, `28,397` stars, `Apache-2.0`):** Active Electron and web-hosted visual canvas targeting React, Next.js, Vite, `shadcn/ui`, and Tailwind CSS v4 with direct JSX/TSX AST write-back.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Surface | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Tailwind config** | `tailwind.config.js`, `tailwind.config.ts` | Loads theme tokens and plugins | Framework-neutral `srx-design` |
+| **CSS-first config** | Tailwind v4 CSS / `postcss.config.js` | Standard PostCSS pipeline | Native `tree-sitter` write-back |
+| **Viewport canvas** | Zoomable infinite canvas | Side-by-side responsive live apps | Unified `srx-ui` preview pane |
+| **AI component edits** | Scoped prompt on selected DOM node | Emits standard Git diffs | CoW worktrees + `ChangeId` diffs |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Open live app:** Developer loads a local React, Next.js, or Vite project inside Onlook's Electron canvas.
+2. **Compare viewports:** Designer inspects responsive frames side by side with `tailwind.config.ts` tokens active.
+3. **Edit or prompt:** Visual controls or scoped AI prompts modify Tailwind classes and `shadcn/ui` variants directly.
+4. **Review source diff:** Changes write back to exact JSX/TSX AST spans as standard Git diffs.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption snapshot:** `28,397` GitHub stars (`onlook-dev/onlook`, release `v2.0.2`, pushed `2026-12-19`).
+* **Runtime footprint:** Electron Chromium plus live JS dev server RSS versus unified `srx-ui` / `srxd` remains `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Electron RAM cost (pain point):** Bundles Chromium alongside live Node.js dev servers per project.
+* **Framework lock-in (pain point):** Full AST write-back centers on React, Next.js, Vite, and Tailwind.
+* **Bundler friction:** Source-location pre-processors can conflict with custom build pipelines.
+* **Missing agent safety:** Lacks CoW worktrees, `Cedar` gates, and `srx-oracle` verification for AI edits.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Electron RAM footprint:** Embedded Chromium plus live dev servers consume large memory budgets per project.
+* **React/Tailwind lock-in:** Pre-processor instrumentation centers on React, Next.js, Vite, and Tailwind. Non-React stacks lack full AST write-back.
+* **Instrumentation invasiveness:** Source-location transforms require build plugin hooks that can clash with custom bundler configs.
+* **Single-agent scope:** Onlook lacks parallel CoW worktrees, crash-isolated PTY daemons, `Cedar` sandboxes, and blind `srx-oracle` proofs.
+* **No non-desktop surfaces:** Teams lack SSH TUI, Mobile, Tablet, or TV controls.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes Onlook Effective Today
+
+* Eliminates design-to-code handoff via direct edits to live React and Tailwind apps.
+* Maps rendered DOM nodes back to exact JSX/TSX AST spans for clean Git diffs.
+* Pairs familiar visual controls with scoped component AI prompts.
+
+### How Sharbh Outperforms and Replaces It in Pure Rust
+
+* **`tree-sitter` AST write-back:** `srx-design` performs source-location mapping and deterministic AST edits in pure Rust without fragile bundler plugins.
+* **Framework-neutral design layer:** Native Rust grammars extend visual inspection beyond React/Tailwind to HTML, Svelte, Vue, CSS, and native Sharbh layouts.
+* **Low-RSS live preview:** `srx-ui` shares one `srxd` process with `srx-editor` and `ChangeId` stacked diffs instead of standalone Electron.
+* **Isolated visual experiments:** CoW worktrees let agents and designers test parallel layout variants safely before merge.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Heavy Electron desktop shells tied to one web framework ecosystem.
+* Invasive build-plugin transforms that alter user bundler pipelines.
+* Visual editors detached from multi-agent orchestration, sandboxes, and verification gates.
+
+---
+
+## Primary Sources
+
+* [onlook-dev/onlook GitHub Repository](https://github.com/onlook-dev/onlook)
+* [Onlook Releases (`v2.0.2`)](https://github.com/onlook-dev/onlook/releases)
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 11)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)

@@ -17,7 +17,8 @@ fn temp_repo(name: &str) -> PathBuf {
 
 fn seed_minimal_repo(root: &Path) {
     for sub in [
-        "design/tool-a",
+        "design",
+        "dossiers/tool-a",
         "specs",
         "adr",
         "features",
@@ -38,7 +39,7 @@ fn seed_minimal_repo(root: &Path) {
     )
     .ok();
     fs::write(
-        root.join("design/tool-a/README.md"),
+        root.join("dossiers/tool-a/README.md"),
         "# Tool A\n\n* **Sharbh Verdict:** **Supersede**\n",
     )
     .ok();
@@ -124,8 +125,8 @@ fn check_catches_all_violation_codes() {
     let _ = sync_repo(&dir);
 
     // Missing dossier verdict.
-    fs::create_dir_all(dir.join("design/bad-tool")).ok();
-    fs::write(dir.join("design/bad-tool/README.md"), "# Bad Tool\n").ok();
+    fs::create_dir_all(dir.join("dossiers/bad-tool")).ok();
+    fs::write(dir.join("dossiers/bad-tool/README.md"), "# Bad Tool\n").ok();
 
     // Crate version drift.
     fs::create_dir_all(dir.join("crates/srx-bad")).ok();

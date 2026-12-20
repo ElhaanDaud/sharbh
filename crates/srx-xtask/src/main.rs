@@ -9,6 +9,7 @@ fn print_usage() {
     println!("  track <args...>        Delegate to srx-track");
     println!("  flow <args...>         Delegate to srx-flow");
     println!("  research <args...>     Delegate to srx-research");
+    println!("  dossiers [cmd] [args..] Delegate to srx-dossier (alias: design)");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
     println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
     println!("  scout [cmd] [args...]  Discover ADEs and audit build-grade product depth");
@@ -49,7 +50,7 @@ fn run() -> Result<(), String> {
         "track" => dispatch::run_tool(&repo_root, "srx-track", "crates/srx-track", rest),
         "flow" => dispatch::run_tool(&repo_root, "srx-flow", "crates/srx-flow", rest),
         "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
-        "design" => run_design(&repo_root, rest),
+        "dossiers" | "design" => run_design(&repo_root, rest),
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
         "scout" => run_scout(&repo_root, rest),
         "backlog" => backlog::run(&repo_root, rest),

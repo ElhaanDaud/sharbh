@@ -56,6 +56,6 @@ Re-open this decision for `srx-search` or an isolated `tantivy` worker if FTS5 p
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [`adebench` Memory Dossier](../design/adebench-memory/README.md)
+* [`adebench` Memory Dossier](../dossiers/adebench-memory/README.md)
 * [Memory and Indexing Brief](../research/memory.md)
 * [ADE Landscape Matrix](../design/landscape.md)

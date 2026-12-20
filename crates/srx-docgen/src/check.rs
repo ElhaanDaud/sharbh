@@ -58,7 +58,8 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "MAINTAINERS.md",
     "CONDUCT.md",
     "DEFERRED.md",
-    "design/INDEX.md",
+    "design/README.md",
+    "dossiers/README.md",
     "adr/README.md",
     "specs/README.md",
     "features/README.md",
@@ -70,6 +71,7 @@ const STYLE_STRICT_DOCS: &[&str] = &[
 
 const HEADER_DIRS: &[&str] = &[
     "design",
+    "dossiers",
     "brand",
     "specs",
     "adr",

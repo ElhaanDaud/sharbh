@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-ui`, `srx-kit`, `srx-tui`, `srx-editor`, `srx-icons`, `srx-index`
 * **ADRs:** [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md)
-* **References:** [Feature Matrix](./matrix.md) | [Iconography](../brand/ICONOGRAPHY.md) | [RSCode](../design/rscode/README.md) | [Rune](../design/opencode-rune/README.md) | [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/neovim/README.md) | [LazyVim](../design/lazyvim/README.md) | [Doom Emacs](../design/doom-emacs/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [Iconography](../brand/ICONOGRAPHY.md) | [RSCode](../dossiers/rscode/README.md) | [Rune](../dossiers/opencode-rune/README.md) | [Sublime Text](../dossiers/sublime-text/README.md) | [Neovim](../dossiers/neovim/README.md) | [LazyVim](../dossiers/lazyvim/README.md) | [Doom Emacs](../dossiers/doom-emacs/README.md)
 
 Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI terminal client over one framed Unix-socket RPC.
 

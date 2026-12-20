@@ -5,7 +5,11 @@
 * **Date:** 2026-12-21
 * **Status:** Resolved (Audited with `/egm-review` and `/egm-resolve`; Ready for Phase 1)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Canonical Agents](../.agents/README.md) | [Orchestration Feature Specification](../features/orchestration.md) | [Plan Feature Specification](../features/plan.md) | [Feature Freeze](../features/freeze.md) | [Agent Specification](../specs/agent.md) | [Kernel Specification](../specs/kernel.md) | [Sandbox Specification](../specs/sandbox.md) | [Proto Specification](../specs/proto.md) | [OmO Dossier](./omo/README.md) | [Workflows](./workflows.md)
+<<<<<<< HEAD
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Canonical Agents](../.agents/README.md) | [Orchestration Feature Specification](../features/orchestration.md) | [Plan Feature Specification](../features/plan.md) | [Feature Freeze](../features/freeze.md) | [Agent Specification](../specs/agent.md) | [Kernel Specification](../specs/kernel.md) | [Sandbox Specification](../specs/sandbox.md) | [Proto Specification](../specs/proto.md) | [OmO Dossier](../dossiers/omo/README.md) | [Workflows](./workflows.md)
+=======
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Canonical Agents](../.agents/README.md) | [Orchestration Spec](../features/orchestration.md) | [Plan Spec](../features/plan.md) | [Feature Freeze](../features/freeze.md) | [Agent Spec](../specs/agent.md) | [Kernel Spec](../specs/kernel.md) | [Sandbox Spec](../specs/sandbox.md) | [Proto Spec](../specs/proto.md) | [OmO Dossier](../dossiers/omo/README.md) | [Workflows](./workflows.md)
+>>>>>>> 77c9498 (refactor(dossiers): separate 458 tool dossiers from design/ into dossiers/)
 
 ---
 
@@ -55,19 +59,27 @@ This engineering specification uses internal terms that do not appear in `PUBLIC
 
 Sharbh developers and end users face five operational gaps today:
 
+<<<<<<< HEAD
 1. **No read-only swarm planning door in the development workflow:** Developers have nine doors (`start`, `fix`, `land`, `promote`, `triage`, `review`, `report`, `scout`, `ship`). They lack dedicated read-only doors for parallel research scouts, interactive ideation, and codebase maps across the Core 6 harnesses.
 2. **External orchestrators carry license and runtime defects:** `OmO` (`oh-my-openagent`) uses `SUL-1.0` and runs on TypeScript and Bun without OS sandboxes. It splits routing across 13 personas (`Sisyphus`, `Atlas`, `Sisyphus-Junior`, `Prometheus`, `Metis`, `Momus`, `Hephaestus`, `Oracle`, `Explore`, `Librarian`, `Multimodal-Looker`, `Frontend-UI-UX-Engineer`, `Kibitzer`). `oh-my-opencode-slim` (`MIT`) lowers role count, yet keeps Bun overhead, zero OS confinement, zero `Cedar` policies, and no durable spend limits.
 3. **Uncontrolled multi-agent spend and prompt-injection exposure:** Five uncached scouts at `150,000` input tokens each (for example, `` `$3.00` `` to `` `$12.00` `` per million tokens) can exceed `` `$5.00` `` `TaskUsdCap`. External web content enters at `TrustRank::UntrustedExternal` (`0`). Without Lane-C quarantine and human declassification, it risks taint escalation into `plan/**` (`RepoUnverified = 1`).
 4. **Control-plane gaps in current specifications:** `baseline.cedar` Invariant `9` blocks disk and plan writes in `Plan` and `Explore` mode. It does not block write MCP tools, arbitrary tool calls, or non-LLM secret injection. `PlanOp::CreateTask` lacks DAG metadata and `CAS` body digest fields for atomic proposals. `GoalLoopGuard` and `LoopThrashGuard` live only in memory and reset across restarts.
 5. **Skill budget overflow and eight documentation contradictions:** `.agents/skills/` holds `12` skills, which exceeds `PromptAssembler`'s `MAX_INLINE_SKILL_STUBS = 8` cap. Eight contradictions span repository documents:
-   * `design/omo/README.md` omits 6 of the 13 `OmO` agents and uses stale `MIT OR Apache-2.0` text instead of `MIT`.
-   * `design/omo/README.md:47` and `features/orchestration.md:35` write `released_at` instead of `released_ns`.
+   * `dossiers/omo/README.md` omits 6 of the 13 `OmO` agents and uses stale `MIT OR Apache-2.0` text instead of `MIT`.
+   * `dossiers/omo/README.md:47` and `features/orchestration.md:35` write `released_at` instead of `released_ns`.
    * `design/sharbh.md:92` disagrees with the hybrid phased scope (`A3`) and two-stage default (`B2`).
    * `design/roadmap.md:50, 73, 145-148, 195` conflicts with Checkpoint `0F` `srx-index` and the frozen `7`-table `srx-audit.db`.
    * `.agents/README.md` and `design/workflows.md` hardcode `9` doors instead of `12`.
    * `features/matrix.md` references legacy `./scripts/track.sh` and stale `MIT OR Apache-2.0` text.
    * `features/freeze.md` omits reconciliation between `FF-017` (`srx-index` `v0.2.0`) and `0F`, and between `FF-023` (`/goal`) and `/loop`.
    * `specs/agent.md:891` and `specs/agent.md:914` disagree on the canonical `Auto-Wiki` Git reference prefix.
+=======
+1. **No read-only swarm planning door in the dev workflow:** Developers have nine doors (`start`, `fix`, `land`, `promote`, `triage`, `review`, `report`, `scout`, `ship`), yet lack dedicated read-only doors to run parallel research scouts, interactive ideation, and codebase mapping across the Core 6 harnesses.
+2. **External orchestrators carry unacceptable license and runtime trade-offs:** `OmO` (`oh-my-openagent`) uses `SUL-1.0` (commercial redistribution barred), runs on TypeScript/Bun without OS sandboxing, and splits routing across 13 overlapping mythological personas (`Sisyphus`, `Atlas`, `Sisyphus-Junior`, `Prometheus`, `Metis`, `Momus`, `Hephaestus`, `Oracle`, `Explore`, `Librarian`, `Multimodal-Looker`, `Frontend-UI-UX-Engineer`, `Kibitzer`). `oh-my-opencode-slim` (`MIT`) compresses those roles cleanly, yet still inherits Bun/TypeScript overhead, zero `Landlock`/`Seatbelt`/`AppContainer` confinement, zero `Cedar` policies, and no persistent spend breakers or taint isolation.
+3. **Uncontrolled multi-agent spend and prompt-injection exposure:** Uncached multi-scout planning can burn `$2.50` to `$9.00` per run, breaching the `$5.00` `TaskUsdCap` before code edits begin. External web research enters at `TrustRank::UntrustedExternal` (`0`) and risks taint escalation into `plan/**` (`RepoUnverified = 1`) without Lane-C quarantine and human declassification.
+4. **Control-plane gaps in existing specifications:** `baseline.cedar` Invariant 9 blocks disk and plan writes in `Plan` and `Explore` mode, yet does not block write MCP tools, tool invocations, or egress. `PlanOp::CreateTask` lacks DAG metadata and body fields for atomic batch proposals. `GoalLoopGuard` and `LoopThrashGuard` live only in memory and reset across fresh contexts or daemon restarts.
+5. **Skill budget overflow and documentation drift:** `.agents/skills/` already holds 12 skills, which exceeds `PromptAssembler`'s `MAX_INLINE_SKILL_STUBS = 8` cap. Existing docs also carry eight contradictions across `dossiers/omo/README.md`, `design/sharbh.md`, `features/orchestration.md`, `features/matrix.md`, `.agents/README.md`, `design/workflows.md`, `features/freeze.md`, `design/roadmap.md`, and `specs/agent.md`.
+>>>>>>> 77c9498 (refactor(dossiers): separate 458 tool dossiers from design/ into dossiers/)
 
 This design fixes those gaps with a clean-room `MIT` lifecycle and six functional roles plus two opt-in roles. Frozen crate and table counts do not change.
 
@@ -75,6 +87,7 @@ This design fixes those gaps with a clean-room `MIT` lifecycle and six functiona
 
 ## Goals
 
+<<<<<<< HEAD
 * Deliver three read-only development workflow doors (`hyperplan`, `brainstorm`, `map`) across the Core 6 harnesses at `<= 3,500 B` per door with zero drift under `cargo xtask flow agents check`.
 * Preserve the planned `44`-crate workspace (`30` active `v0.1.0` crates at `0F`), `46` `v0.1.0` kernel tables (`54` cumulative), and `7`-table `srx-audit.db` (`14` triggers). Keep `ProtoVersion {1, 0}`, four-value `AgentMode`, and four-value `dag_edges.kind` unchanged.
 * Exclude manual slash commands (`disable-model-invocation: true`) from `Zone 0` inline stubs so `PromptAssembler` stays at `<= 8` inline stubs and `< 1,000` startup tokens.
@@ -83,7 +96,19 @@ This design fixes those gaps with a clean-room `MIT` lifecycle and six functiona
 * Enforce fail-closed read-only planning (`Cedar` Invariant `9b`), atomic `PlanProposalBatch` (`rpc_kind::PLAN_PROPOSE`, `0x0133`), single-hop Lane-C extraction, `K-INV-12` secret scrub, and `DeclassificationReceipt` before `plan/**` writes.
 * Enforce deterministic `Bucket D` checks for unified `/loop` (`v0.2.0`), durable spend and iteration caps in `srx-audit.db` and `srx-kernel.db`, and offline `AirgapLocal` execution with `AvailabilityHold`.
 * Support generic `ConfigLayer::UserGlobal` `[aliases]` and named `ModelIntent` presets in `~/.config/srx/config.toml` with zero `SUL-1.0` rival mnemonics in repository files.
-* Expand `design/omo/README.md` to all 13 `OmO` agents and add `design/oh-my-opencode-slim/README.md` as an `MIT` clean-room dossier.
+* Expand `dossiers/omo/README.md` to all 13 `OmO` agents and add `design/oh-my-opencode-slim/README.md` as an `MIT` clean-room dossier.
+=======
+* Deliver three read-only dev workflow doors (`hyperplan`, `brainstorm`, `map`) projected across all Core 6 harnesses with `<= 3,500 B` per door and zero drift under `cargo xtask flow agents check`.
+* Keep the frozen `44`-crate workspace, `54`-table `srx-kernel.db`, `7`-table / `14`-trigger `srx-audit.db`, `ProtoVersion {1, 0}`, four-value `AgentMode`, and four-value `dag_edges.kind` unchanged.
+* Exclude manual slash commands (`disable-model-invocation: true`) from Zone 0 inline skill stubs so `PromptAssembler` stays within `<= 8` inline stubs and `< 1,000` hello-tax tokens.
+* Default `/hyperplan` to a two-stage blind-only pipeline (parallel scouts followed by blind cold-context audit), matching `features/orchestration.md:39`. Gate the two-round Debate-to-Artifact Firewall behind opt-in `--council` in `v0.2.0` once evals prove net defect reduction per dollar.
+* Compress `OmO`'s 13 mythological personas into six built-in functional runtime role profiles (`Session Root / Conductor`, `Planner`, `Scout` [Local and Lane-C External], `Auditor`, `Builder` [Quick and Deep], `Advisory Sidecar`) plus two disabled-by-default opt-ins (`Observer` and `v0.2.0` `Council` seats) consuming `0` Zone 0 tokens when off.
+* Enforce fail-closed read-only planning (`Cedar` Invariant 9 tightened for write MCP/tool/egress), atomic `PlanProposalBatch` (`rpc_kind::PLAN_PROPOSE`, `0x0133`), single-hop Lane-C web extraction (`TrustRank::UntrustedExternal`), `K-INV-12` secret scrubbing, and `DeclassificationReceipt` before `plan/**` writes.
+* Guarantee deterministic `Bucket D` verification for unified `/loop` (merging `FF-023` `/goal` in `v0.2.0`), non-rewindable spend/attempt/round caps in `srx-audit.db` and `srx-kernel.db`, and full offline `AirgapLocal` operation with `AvailabilityHold`.
+* Support strictly generic `ConfigLayer::UserGlobal` `[aliases]` and named `ModelIntent` presets in `~/.config/srx/config.toml` with zero `SUL-1.0` rival mnemonics in repository code or documentation.
+* Integrate five zero-LLM pure-Rust OR swarm intelligence primitives (`F1`: Bounded Stigmergy, RCPSP Critical-Path Scheduling, Quorum Sensing plus Contract-Net affinity, Tabu Search Anti-Cycle Memory, and ABC Abandonment plus UCB1 routing) in `v0.2.0` using existing frozen tables.
+* Update `dossiers/omo/README.md` with all 13 `OmO` agents and add `dossiers/oh-my-opencode-slim/README.md` as an `MIT` clean-room dossier.
+>>>>>>> 77c9498 (refactor(dossiers): separate 458 tool dossiers from design/ into dossiers/)
 
 ---
 
@@ -401,10 +426,17 @@ File-level plans for `v0.2.0` wait until `v0.1.0` ships and `--council` benchmar
 * [agent.md](../specs/agent.md) — `srx-agent` prompt budget, `ModelIntent`, `RotationStrategy`, `GoalLoopGuard`, and `LoopThrashGuard`.
 * [kernel.md](../specs/kernel.md) — frozen `46` `v0.1.0` (`54` cumulative) `srx-kernel.db` tables, `7`-table `srx-audit.db`, `spend_reservations`, and `K-INV-13`.
 * [sandbox.md](../specs/sandbox.md) — `Cedar` invariants, Lane-C taint rules, `srx-proxy`, and `AirgapLocal` egress tiers.
+<<<<<<< HEAD
 * [proto.md](../specs/proto.md) — frozen `ProtoVersion {1, 0}`, `CapFlags`, and `codec.rs` TLV rules.
-* [omo/README.md](./omo/README.md) — `OmO` (`SUL-1.0`) clean-room `Supersede` dossier.
+* [omo/README.md](../dossiers/omo/README.md) — `OmO` (`SUL-1.0`) clean-room `Supersede` dossier.
 * [workflows.md](./workflows.md) — parallel Refinery workflow and `srx-flow` graduation map.
 * [oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) — `MIT` reference for `6+2` role compression, `Observer`, `codemap.md`, `/interview`, and `/preset`.
+=======
+* [proto.md](../specs/proto.md) — frozen `ProtoVersion {1, 0}`, `CapFlags`, and `RpcEnvelope::ext_bytes` TLV rules.
+* [omo/README.md](../dossiers/omo/README.md) — `OmO` (`SUL-1.0`) clean-room `Supersede` dossier.
+* [workflows.md](./workflows.md) — parallel Refinery workflow and `srx-flow` 1-to-1 graduation map.
+* [oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) — `MIT` reference for 6+2 functional role compression, dynamic `councillor-*` seats, `Observer`, `codemap.md`, `/interview`, and `/preset`.
+>>>>>>> 77c9498 (refactor(dossiers): separate 458 tool dossiers from design/ into dossiers/)
 
 ---
 
@@ -465,13 +497,23 @@ Scope covers **Phase 1 (`v0.0.1`)** and **Phase 2 (`v0.1.0`)** only. `v0.2.0` in
 * **Type and Scope:** Canonical Development Plane documentation and graduation map.
 * **Proposed Changes:** Replace the hardcoded 9-door table in `.agents/README.md` with `<!-- srx:sync:start:agent_doors_summary -->` (`12` doors). Update door count and graduation rows in `design/workflows.md`, and keep its separate 4-column table intact.
 
+<<<<<<< HEAD
 ##### 11. `design/oh-my-opencode-slim/README.md` (Create)
 * **Type and Scope:** 12-section clean-room `MIT` `Supersede` dossier.
 * **Proposed Changes:** Document `alvinunreal/oh-my-opencode-slim`: `6+2` role compression, dynamic `councillor-*` seats, `Observer`, `codemap.md`, `/interview`, `/preset`, `_modelArray` fallbacks, and Rust `oh-my-opencode-companion` monitor under `## How Sharbh Surpasses or Uses This`.
 
-##### 12. `design/omo/README.md`, `design/sharbh.md`, `design/roadmap.md`, `design/INDEX.md`, and Synced Docs (Modify)
+##### 12. `dossiers/omo/README.md`, `design/sharbh.md`, `design/roadmap.md`, `dossiers/README.md`, and Synced Docs (Modify)
 * **Type and Scope:** Design dossiers, concept brief, roadmap, index, and generated outputs (`README.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `design/landscape.md`).
-* **Proposed Changes:** Expand `design/omo/README.md` to all 13 `OmO` agents, fix `released_at` to `released_ns` at line `47`, and align license strings to `MIT`. Reconcile `design/sharbh.md:92` with `A3` and `B2`. Reconcile `design/roadmap.md:50, 73, 145-148, 195` with `0F` `srx-index` and `46`/`7` tables. Run `cargo xtask docs sync` for generated outputs.
+* **Proposed Changes:** Expand `dossiers/omo/README.md` to all 13 `OmO` agents, fix `released_at` to `released_ns` at line `47`, and align license strings to `MIT`. Reconcile `design/sharbh.md:92` with `A3` and `B2`. Reconcile `design/roadmap.md:50, 73, 145-148, 195` with `0F` `srx-index` and `46`/`7` tables. Run `cargo xtask docs sync` for generated outputs.
+=======
+##### 11. `dossiers/oh-my-opencode-slim/README.md` (Create)
+* **Type / Scope:** 12-section clean-room `MIT` `Supersede` dossier.
+* **Proposed Changes:** Document `alvinunreal/oh-my-opencode-slim`: 6+2 role compression, dynamic `councillor-*` seats, `Observer`, `codemap.md`, `/interview`, `/preset`, `_modelArray` fallback chains, and Rust `oh-my-opencode-companion` monitor, following Sharbh's `## How Sharbh Surpasses or Uses This` structure.
+
+##### 12. `dossiers/omo/README.md`, `design/sharbh.md`, `design/roadmap.md`, and `dossiers/README.md` (Modify)
+* **Type / Scope:** Design dossiers, concept brief, release roadmap, and master index.
+* **Proposed Changes:** Expand `dossiers/omo/README.md` to document all 13 `OmO` agents (`Sisyphus`, `Hephaestus`, `Sisyphus-Junior`, `Atlas`, `Prometheus`, `Metis`, `Momus`, `Oracle`, `Explore`, `Librarian`, `Multimodal-Looker`, `Frontend-UI-UX-Engineer`, `Kibitzer`) and align stale `MIT OR Apache-2.0` strings to `MIT`. Reconcile `design/sharbh.md:92` with `A3`/`B2`, reconcile `design/roadmap.md:50, 73, 145-148, 195` (`0F` `srx-index` and frozen `7`-table `srx-audit.db`), and sync `FF-*` bounds in `dossiers/README.md`.
+>>>>>>> 77c9498 (refactor(dossiers): separate 458 tool dossiers from design/ into dossiers/)
 
 ##### 13. `features/orchestration.md`, `features/plan.md`, `features/freeze.md`, `features/matrix.md`, `features/README.md`, `features/ledger.yaml`, and `features/unified.md` (Modify)
 * **Type and Scope:** Product capability specifications and freeze ledger.

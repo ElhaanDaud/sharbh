@@ -231,4 +231,4 @@ The catalog tracks **16** rejected entries in [catalog.yaml](./catalog.yaml) so 
 * [Sharbh Concept Brief](../design/sharbh.md)
 * [ADR Index](../adr/README.md)
 * [Normative Specifications Index](../specs/README.md)
-* [Design Directory Index](../design/INDEX.md)
+* [Dossier Catalog Index](../dossiers/README.md)

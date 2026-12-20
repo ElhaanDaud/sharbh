@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Core Principles](../principles/README.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](./INDEX.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Core Principles](../principles/README.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](../dossiers/README.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -61,7 +61,7 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **450** dossiers (7 manual source-level audits and 443 track dossiers) in [INDEX.md](./INDEX.md):
+Across **450** dossiers (7 manual source-level audits and 443 track dossiers) in [INDEX.md](../dossiers/README.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
@@ -87,7 +87,7 @@ Across **450** dossiers (7 manual source-level audits and 443 track dossiers) in
 
 ### `OmO` / `oh-my-openagent` (`SUL-1.0`) and `senpi` (`MIT`)
 
-`OmO` ([dossier](./omo/README.md)) uses `SUL-1.0`, which bars commercial redistribution. Sharbh treats it as a clean-room `Supersede` target with zero copied code or prompts.
+`OmO` ([dossier](../dossiers/omo/README.md)) uses `SUL-1.0`, which bars commercial redistribution. Sharbh treats it as a clean-room `Supersede` target with zero copied code or prompts.
 
 Sharbh reimplements its orchestration patterns in pure Rust. It maps `ultrawork`/`mass ulw` into `srx-kernel` Task DAG IR. It drives `Herdr`-style DAG views via `OSC 7501` and `AdeSpanEvent`. It routes model fallbacks inside `srx-llm`. It replaces `/hyperplan` with `Apache-2.0` EGM cold review. It runs a read-only `Kibitzer`-style sidecar under `TrustRank` rules.
 
@@ -271,7 +271,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 
 | Force | Rating | Market Evidence | Sharbh Counter-Measure |
 | :--- | :--- | :--- | :--- |
-| **Threat of New Entrants** | High | Low barrier for thin Electron, TypeScript, or Python agent wrappers; 458 tools already cataloged in `design/INDEX.md`. | Build a deep pure-Rust kernel moat (`srx-pty`, `srx-oracle`, `Cedar`+Z3, four-DB SQLite split, six unified client surfaces) that thin wrappers cannot match. |
+| **Threat of New Entrants** | High | Low barrier for thin Electron, TypeScript, or Python agent wrappers; 458 tools already cataloged in `dossiers/README.md`. | Build a deep pure-Rust kernel moat (`srx-pty`, `srx-oracle`, `Cedar`+Z3, four-DB SQLite split, six unified client surfaces) that thin wrappers cannot match. |
 | **Bargaining Power of Buyers** | High | Developers switch editors rapidly, expect free local tiers, and reject opaque SaaS lock-in or surprise token bills. | Keep core `MIT`, zero mandatory accounts, zero default telemetry, local-first `AirgapLocal`, and transparent BYOK or local model routing. |
 | **Bargaining Power of Suppliers** | High | Frontier coding quality concentrates in a small set of closed model vendors (Anthropic, OpenAI, Google) controlling pricing and rate limits. | Abstract model access behind `srx-llm` (`opencode-ai`, `genai`, `mistral.rs`, `llama-server`, `mlx-lm`), monotonic KV-cache reuse, and local LoRA distillation. |
 | **Threat of Substitutes** | High | Classic editors (`Neovim`, `Zed`, `VS Code`), standalone CLIs (`Codex`, `Claude Code`), and cloud sandboxes solve subsets of the workflow. | Unify terminal, editor, worktree DAG, `Refinery` queue, and blind oracle into one `<50 MB` daemon while preserving `ACP`/`MCP` escape hatches. |
@@ -289,7 +289,7 @@ Note: Exact commercial seat pricing fluctuates frequently and is marked `Undiscl
 | **Cursor** | `Unmeasured` (Electron/`Code - OSS` fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled index & agents | Proprietary | Prompt-era CVEs (`CurXecute`, `DuneSlide`); dotfile/sandbox fixes added | `IDE`, `CLI`, `TUI`, `Web`, `iOS` beta |
 | **Claude Code** | `Unmeasured` (Bun binary + optional Node ACP) | Commercial Anthropic API / subscription (`Undisclosed`) | Requires Anthropic cloud API | Proprietary (`claude-agent-acp` `Apache-2.0`) | Shell-only `bwrap`/`Seatbelt`; native tools/MCP outside kernel wrapper | `CLI`, `TUI`, `Desktop`, `IDE`, `Web`, `Mobile` |
 | **Codex CLI** | `Unmeasured` (pure Rust `codex-rs`) | OSS CLI; OpenAI API / ChatGPT tiers (`Undisclosed`) | Primary flow targets OpenAI API | `Apache-2.0` CLI | `bwrap`+`Landlock`/`Seatbelt`; `CVE-2026-19592` hardened via `--trust` | `CLI`, `TUI`, `Desktop`, `IDE`, `Web` |
-| **Windsurf** | `Unmeasured` (Electron IDE fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled Cascade/indexing | Proprietary | See [windsurf dossier](./windsurf/README.md) | `IDE`, `Desktop` |
+| **Windsurf** | `Unmeasured` (Electron IDE fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled Cascade/indexing | Proprietary | See [windsurf dossier](../dossiers/windsurf/README.md) | `IDE`, `Desktop` |
 | **Zed** | `176 MiB` footprint / `228 MiB` RSS (90 s M1 Max ref) | OSS editor; optional hosted AI/collab tiers (`Undisclosed`) | Local editor works offline | `GPL-3.0` / `AGPL-3.0` components (`Disqualified` for core link) | High-speed Rust GPU editor; limited multi-worktree factory | `Desktop GUI`, `IDE` |
 | **Orca** | Electron `45.6.1` + `~124 MiB` macOS helper | `MIT` client; private `orca-cloud` connectors | Local worktrees; cloud relay optional | `MIT` (`orca-cloud` private) | Default Full Access chat mode; fail-open POSIX-only Claude hook | `CLI`, `Desktop GUI`, `Web`, `Mobile`/`Tablet` |
 | **OpenCode** | `Unmeasured` (TS/Bun server + 4 Rust workspaces) | `MIT` core; BYOK 38 providers | Works with local model endpoints | `MIT` | Lattice policy (does not sandbox plugins); no LSP runtime in `v2.6.4` | `CLI`, `TUI`, `Desktop GUI`, `Web`, `Mobile` |

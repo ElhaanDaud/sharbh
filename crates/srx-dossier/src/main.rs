@@ -336,7 +336,7 @@ fn cmd_discover(args: &[String]) -> Result<(), String> {
     }
     if !report.broken_links.is_empty() {
         return Err(format!(
-            "{} broken alias link(s) in design/sources.md",
+            "{} broken alias link(s) in dossiers/sources.md",
             report.broken_links.len()
         ));
     }

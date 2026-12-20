@@ -13,7 +13,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
     let out = match id {
         "readme_status" => format!(
             "> [!NOTE]\n\
-             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {p_count} core principles, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
+             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {p_count} core principles, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./dossiers/README.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
             p_count = facts.principles.len(),
             total_d = d.total,
             papers = facts.paper_count,
@@ -28,7 +28,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
         ),
         "readme_research_drawer" => format!(
             "* [principles/README.md](./principles/README.md) — {p_count} normative core principles (`P-01`–`P-{p_count:02}`), conflict precedence, and literature backing.\n\
-             * [design/INDEX.md](./design/INDEX.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
+             * [dossiers/README.md](./dossiers/README.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
              * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`{sup} Supersede`, `{fnd} Foundation`, `{intp} Interop`, `{dis} Disqualified`), crate audit, and threat model.\n\
              * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).\n\
              * [research/README.md](./research/README.md) — {papers} verified academic papers (`catalog.yaml`, `papers.yaml`, `references.bib`, and {briefs} domain briefs).\n\
@@ -52,7 +52,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             "* [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.\n\
              * [principles/README.md](./principles/README.md) for all {p_count} normative core principles and conflict precedence.\n\
              * [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all {adr_count} accepted ADRs.\n\
-             * [design/INDEX.md](./design/INDEX.md) for all {total_d} cataloged tool dossiers.\n\
+             * [dossiers/README.md](./dossiers/README.md) for all {total_d} cataloged tool dossiers.\n\
              * [specs/README.md](./specs/README.md) for all {specs} normative crate specifications ({total_r} planned crates).\n\
              * [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.",
             p_count = facts.principles.len(),
@@ -70,7 +70,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
-             * **Dossier catalog ({total_d} tools):** [design/INDEX.md](./design/INDEX.md)\n\
+             * **Dossier catalog ({total_d} tools):** [dossiers/README.md](./dossiers/README.md)\n\
              * **Research literature ({papers} papers):** [research/README.md](./research/README.md)",
             p_count = facts.principles.len(),
             total_r = r.total,

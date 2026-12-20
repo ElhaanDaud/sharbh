@@ -160,7 +160,7 @@ fn extract_quoted_items(s: &str, out: &mut Vec<String>) {
 }
 
 fn scan_dossiers(root: &Path) -> io::Result<DossierStats> {
-    let design_dir = root.join("design");
+    let design_dir = root.join("dossiers");
     let mut paths: Vec<PathBuf> = Vec::new();
     if design_dir.is_dir() {
         for entry in fs::read_dir(&design_dir)? {

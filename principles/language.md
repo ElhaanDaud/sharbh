@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Precedence:** Rank 3 — Runtime Architecture
 * **Scope:** Single stable host toolchain, out-of-process polyglot verified language `Interop`, proof caching, and post-`v1.0.0` guest-only language gate.
-* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [Rattle Dossier](../design/rattle/README.md) | [Landscape Section 8D](../design/landscape.md)
+* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [Rattle Dossier](../dossiers/rattle/README.md) | [Landscape Section 8D](../design/landscape.md)
 
 ---
 
@@ -68,4 +68,4 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [design/rattle/README.md](../design/rattle/README.md) · [design/blood/README.md](../design/blood/README.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [specs/verify.md](../specs/verify.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [dossiers/rattle/README.md](../dossiers/rattle/README.md) · [dossiers/blood/README.md](../dossiers/blood/README.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [specs/verify.md](../specs/verify.md)

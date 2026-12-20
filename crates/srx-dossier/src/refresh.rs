@@ -62,7 +62,7 @@ pub fn refresh_repo(root: &Path, opts: &RefreshOptions) -> Result<RefreshReport,
     let cache_path = root.join(CACHE_REL_PATH);
     let mut cache = DossierCache::load(&cache_path);
     let submodules = parse_gitmodules(&root.join(".gitmodules"));
-    let paths = collect_dossier_paths(&root.join("design"))?;
+    let paths = collect_dossier_paths(&root.join("dossiers"))?;
 
     let transport = if opts.offline {
         None

@@ -1,0 +1,35 @@
+# Sharbh Technical Design Index
+
+* **Author:** Sarvex
+* **Version:** `0.1.0-alpha.2`
+* **Status:** Active Design Index
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **References:** [Dossier Catalog](../dossiers/README.md) | [Core Principles](../principles/README.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Features Index](../features/README.md) | [Workspace Rules](../AGENTS.md)
+
+This directory contains Sharbh architecture and technical design documents. External tool, crate, and protocol dossiers live in [dossiers/README.md](../dossiers/README.md).
+
+## Technical Design Documents
+
+| Document | Role |
+| :--- | :--- |
+| [sharbh.md](./sharbh.md) | Concept brief, SWOT, Porter's Five Forces, TCO, JTBD, STRIDE, FMEA, and TRIZ resolutions. |
+| [architecture.md](./architecture.md) | Master system architecture, CUJs, NFRs, and crate topology. |
+| [roadmap.md](./roadmap.md) | Release roadmap (`v0.1.0` through `v1.0.0`), crate partition, and exit gates. |
+| [landscape.md](./landscape.md) | 16-track verdict matrix, crate audit, STRIDE threat model, and category SWOT matrix. |
+| [principles.md](./principles.md) | Core principles EGM brainstorm brief and review ledgers. |
+| [gui.md](./gui.md) | Rust GUI stack audit and benchmark specification. |
+| [renderer.md](./renderer.md) | GPU renderer architecture and `StranglerSeam` plan. |
+| [brand.md](./brand.md) | Design-token system specification backing `brand/`. |
+| [portal.md](./portal.md) | Three-surface web platform design (`sarvex.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`). |
+| [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |
+| [journeys.md](./journeys.md) | End-to-end developer workflow and journey analysis. |
+| [workflows.md](./workflows.md) | Parallel agentic workflow brief and Refinery rules. |
+| [inference.md](./inference.md) | Local-first hybrid inference architecture design. |
+| [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
+
+## Related Directories
+
+* [dossiers/README.md](../dossiers/README.md) — Catalog of all analyzed external tool, crate, and protocol dossiers.
+* [dossiers/sources.md](../dossiers/sources.md) — Primary source coverage ledger, alias map, and hygiene exclusions.
+* [brand/DESIGN.md](../brand/DESIGN.md) — Visual design tokens, OKLCH themes, typography, and Safety Capsule rules.
+* [research/README.md](../research/README.md) — Verified academic literature catalog and 12 domain briefs.

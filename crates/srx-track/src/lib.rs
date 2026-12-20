@@ -174,9 +174,9 @@ pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> 
     let ledger = Ledger::load_from_path(&ledger_path)?;
     let version = read_version(root)?;
 
-    // 1. Verify every design/*/README.md dossier is registered.
+    // 1. Verify every dossiers/*/README.md dossier is registered.
     let registered: HashSet<&str> = ledger.sources.iter().map(|s| s.slug.as_str()).collect();
-    for path in collect_dossier_paths(&root.join("design"))? {
+    for path in collect_dossier_paths(&root.join("dossiers"))? {
         if let Some(slug) = path
             .parent()
             .and_then(|p| p.file_name())
@@ -185,7 +185,7 @@ pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> 
         {
             violations.push(CheckViolation {
                 code: "MISSING_DOSSIER",
-                message: format!("design/{slug}/README.md is not registered in {LEDGER_REL_PATH}"),
+                message: format!("dossiers/{slug}/README.md is not registered in {LEDGER_REL_PATH}"),
             });
         }
     }

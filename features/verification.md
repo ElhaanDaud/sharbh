@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-verify`, `srx-oracle`, `srxd`
 * **ADRs:** [ADR-0003](../adr/0003-search.md)
-* **References:** [Feature Matrix](./matrix.md) | [ASD-STE100 Linters](../design/asd-ste100-linters/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [ASD-STE100 Linters](../dossiers/asd-ste100-linters/README.md)
 
 Sharbh separates code generation from proof and holdout evaluation so autonomous agents cannot game tests or hide failures.
 

@@ -1,5 +1,5 @@
 name: Tool Dossier Request
-description: Request a new tool, crate, or protocol dossier under design/.
+description: Request a new tool, crate, or protocol dossier under dossiers/.
 title: "[dossier]: "
 labels: ["research"]
 body:

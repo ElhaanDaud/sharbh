@@ -67,6 +67,7 @@ const REPO_PREFIX_DENYLIST: &[&str] = &[
     "scripts",
     "features",
     "design",
+    "dossiers",
     "specs",
     "adr",
     "research",
@@ -211,8 +212,8 @@ pub fn scan_into_ledger(
     let submodules = parse_gitmodules(&root.join(".gitmodules"));
     let baseline = parse_matrix_baseline(&root.join("features/matrix.md"));
 
-    // 1. Scan all design/*/README.md dossiers.
-    let dossier_paths = collect_dossier_paths(&root.join("design"))?;
+    // 1. Scan all dossiers/*/README.md dossiers.
+    let dossier_paths = collect_dossier_paths(&root.join("dossiers"))?;
     for path in dossier_paths {
         let Some(slug) = path
             .parent()
@@ -462,7 +463,7 @@ fn parse_dossier(
     } else {
         PollTier::None
     };
-    let dossier_path = format!("design/{slug}/README.md");
+    let dossier_path = format!("dossiers/{slug}/README.md");
     let source = SourceEntry {
         slug: slug.to_owned(),
         name: name.clone(),

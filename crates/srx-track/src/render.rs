@@ -43,12 +43,12 @@ pub fn render_unified_markdown(ledger: &Ledger, version: &str) -> String {
     );
     let _ = writeln!(
         out,
-        "* **References:** [Feature Matrix](./matrix.md) | [Features Index](./README.md) | [Wishlist](./wishlist.md) | [Design Index](../design/INDEX.md) | [Normative Specs](../specs/README.md)"
+        "* **References:** [Feature Matrix](./matrix.md) | [Features Index](./README.md) | [Wishlist](./wishlist.md) | [Dossier Index](../dossiers/README.md) | [Normative Specs](../specs/README.md)"
     );
     let _ = writeln!(out);
     let _ = writeln!(
         out,
-        "This matrix tracks every feature, pain point, feature request, and anti-feature from all analyzed `design/` dossiers, `features/wishlist.md`, and upstream polls."
+        "This matrix tracks every feature, pain point, feature request, and anti-feature from all analyzed `dossiers/` files, `features/wishlist.md`, and upstream polls."
     );
     let _ = writeln!(
         out,
@@ -133,7 +133,7 @@ fn render_dashboard(out: &mut String, ledger: &Ledger) {
     let _ = writeln!(out, "| :--- | ---: |");
     let _ = writeln!(
         out,
-        "| Total `design/` dossiers | {} |",
+        "| Total `dossiers/` entries | {} |",
         ledger.sources.len()
     );
     let _ = writeln!(out, "| Sources with GitHub `owner/repo` | {with_repo} |");
@@ -497,7 +497,7 @@ fn render_source_coverage(out: &mut String, ledger: &Ledger) {
     let _ = writeln!(out);
     let _ = writeln!(
         out,
-        "Every analyzed dossier in `design/` has one row below with live counts from `features/ledger.yaml`."
+        "Every analyzed dossier in `dossiers/` has one row below with live counts from `features/ledger.yaml`."
     );
     let _ = writeln!(out);
 
@@ -543,7 +543,7 @@ fn render_source_coverage(out: &mut String, ledger: &Ledger) {
         };
         let _ = writeln!(
             out,
-            "| [{}](../design/{}/README.md) | `{}` | {} | `{}` | {} | {} | {} | {} | {} |",
+            "| [{}](../dossiers/{}/README.md) | `{}` | {} | `{}` | {} | {} | {} | {} | {} |",
             s.slug,
             s.slug,
             s.verdict,
@@ -565,7 +565,7 @@ fn format_source_link(it: &TrackedItem, source_map: &HashMap<&str, &SourceEntry>
     }
     if source_map.contains_key(it.source_slug.as_str()) {
         format!(
-            "[{}](../design/{}/README.md)",
+            "[{}](../dossiers/{}/README.md)",
             it.source_slug, it.source_slug
         )
     } else {

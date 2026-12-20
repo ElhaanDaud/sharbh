@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Implemented (Phases 0–2A live; Phase 2B signed release manifest and Phase 3 v0.3.0 app.sharbh.dev staged)
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -215,7 +215,7 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 
 | Route | Phase 1 (`--mode slim`) | Phase 2 (`--mode full`, post-`0C`) | Source Truth |
 | :--- | :--- | :--- | :--- |
-| `/` | Engineering overview, synced counts, quick links, `Website` link (`https://sharbh.dev/`). | Same. | `README.md`, `design/INDEX.md`, `srx-docgen` |
+| `/` | Engineering overview, synced counts, quick links, `Website` link (`https://sharbh.dev/`). | Same. | `README.md`, `dossiers/README.md`, `srx-docgen` |
 | `/specs/` | Index table of `9` crate specs linked to GitHub source. | Adds rendered `/specs/<slug>/` HTML pages. | `specs/*.md` |
 | `/adr/` | Status table of `8` accepted ADRs linked to GitHub source. | Adds rendered `/adr/<slug>/` HTML pages. | `adr/*.md` |
 | `/features/` | Index of `20` feature docs (`16` subsystem) linked to GitHub source. | Adds rendered `/features/<slug>/` HTML pages. | `features/*.md` |
@@ -369,7 +369,7 @@ Existing repository files use relative Markdown links; new files use exact repos
 #### Phase 0: Pre-Build Hygiene (`0.1.0-alpha.1`)
 
 ##### 1. [features/matrix.md](../features/matrix.md) (Modify)
-* Update line 12 from `` `FF-001`–`FF-120` `` to `` `FF-001`–`FF-131` `` to match [features/freeze.md](../features/freeze.md) and [design/INDEX.md](./INDEX.md).
+* Update line 12 from `` `FF-001`–`FF-120` `` to `` `FF-001`–`FF-131` `` to match [features/freeze.md](../features/freeze.md) and [dossiers/README.md](../dossiers/README.md).
 
 ##### 2. [.gitignore](../.gitignore) (Modify)
 * Add `/dist/` to ignore `dist/gh-pages/`, `dist/website/`, `dist/site-a/`, `dist/site-b/`, and dry-run packages.
@@ -478,8 +478,8 @@ Existing repository files use relative Markdown links; new files use exact repos
 * Deploy `dist/website` with `cloudflare/wrangler-action@v3` (`wrangler pages deploy dist/website --project-name sharbh-web`) using `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 * Verify HTTP `200` on `/`, `/tools/`, `/learn/`, `/learn/play/cedar/`, `/matrix/`, `/brand/`, and `git_sha` in `/build-manifest.json`.
 
-##### 19. [design/INDEX.md](./INDEX.md), [design/roadmap.md](./roadmap.md), [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md), and [scripts/README.md](../scripts/README.md) (Modify)
-* Update `design/portal.md` status text in [design/INDEX.md](./INDEX.md).
+##### 19. [dossiers/README.md](../dossiers/README.md), [design/roadmap.md](./roadmap.md), [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md), and [scripts/README.md](../scripts/README.md) (Modify)
+* Update `design/portal.md` status text in [dossiers/README.md](../dossiers/README.md).
 * List all seven standalone tooling crates (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) in [design/roadmap.md](./roadmap.md).
 * Register `topology-dark.svg` and `topology-light.svg` (`880x410`) in [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 3.
 * Document `cargo xtask site` in [scripts/README.md](../scripts/README.md), then run `cargo xtask docs sync`.

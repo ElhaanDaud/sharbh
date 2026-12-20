@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Approved (ORCA-core Desktop + TUI + Mobile re-slice)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Cross-References:** [architecture.md](./architecture.md) | [sharbh.md](./sharbh.md) | [INDEX.md](./INDEX.md) | [features/freeze.md](../features/freeze.md) | [features/plan.md](../features/plan.md) | [orca/README.md](./orca/README.md) | [rscode/README.md](./rscode/README.md) | [specs/README.md](../specs/README.md) | [adr/README.md](../adr/README.md) | [AGENTS.md](../AGENTS.md)
+* **Cross-References:** [architecture.md](./architecture.md) | [sharbh.md](./sharbh.md) | [INDEX.md](../dossiers/README.md) | [features/freeze.md](../features/freeze.md) | [features/plan.md](../features/plan.md) | [orca/README.md](../dossiers/orca/README.md) | [rscode/README.md](../dossiers/rscode/README.md) | [specs/README.md](../specs/README.md) | [adr/README.md](../adr/README.md) | [AGENTS.md](../AGENTS.md)
 
 ---
 

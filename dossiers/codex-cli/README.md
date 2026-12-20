@@ -1,0 +1,156 @@
+# Codex CLI (`openai/codex`)
+
+* **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [openai/codex](https://github.com/openai/codex) | [openai.com/codex](https://openai.com/codex/)
+* **Access & License:** Open-source, **Apache-2.0** (hosted OpenAI API/ChatGPT subscription terms are proprietary)
+* **Language / Stack:** **Rust** (`codex-rs` workspace, `Ratatui` TUI, `tokio`, `codex-app-server` JSON-RPC 2.0, `bwrap`+`Landlock` / `Seatbelt`)
+* **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `openai/codex` | SPDX `Apache-2.0` | release `rust-v0.179.0` | stars `139,250` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Interactive and headless (`codex exec`) pure-Rust binary with pre-built static ARM64/x86_64 builds. |
+| **TUI** | Full | `Ratatui` terminal UI with Vim-style navigation, text-yank motions, and streaming diffs. |
+| **Desktop GUI** | Companion | Proprietary OpenAI Codex Desktop App connects via `codex-app-server` JSON-RPC 2.0. |
+| **IDE** | Companion | VS Code and IDE extensions attach to the same `codex-app-server` backend over stdio/sockets. |
+| **Web** | Companion | Codex Cloud executes asynchronous tasks remotely; cloud threads reconnect from `rust-v0.179.x`. |
+| **Mobile** | None | No native mobile client in `openai/codex`. |
+| **Tablet** | None | No native tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Trust and sandbox flags:** `--trust` gates project-level config loading in `codex exec`; `sandbox_mode` selects `read-only`, `workspace-write`, or `danger-full-access`.
+* **App-server mode:** `codex app-server` exposes bidirectional JSON-RPC 2.0 over `stdio`, Unix sockets, or WebSockets to decouple client UIs from `codex-core`.
+* **Voice session sleep handling:** `rust-v0.179.x` prevents macOS and Linux system sleep automatically during active voice sessions.
+* **Model defaults:** Routes standard coding loops to GPT-6.1 *Sol* and reserves heavier reasoning tasks for GPT-6 *Astra*.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Pure-Rust rewrite (`codex-rs`):** Replaced the original Node/TypeScript CLI prototype with a multi-crate Rust workspace separating `Ratatui` presentation, `codex-core` orchestration, model SSE streaming, and OS sandboxing.
+* **Monotonic context invariance:** Organizes execution into `Thread -> Session -> Turn -> Step` scopes and keeps prompt history strictly append-only to preserve provider KV-cache prefixes across multi-turn coding loops.
+* **Two-axis safety model:** Separates **sandbox boundaries** (what OS resources the child command can touch) from **approval policy** (when the user must confirm actions). Retrying a failed sandboxed command without restrictions triggers a mandatory secondary approval prompt.
+* **Native OS kernel confinement:** Confines Linux execution with **Bubblewrap (`bwrap`)** namespaces plus **Landlock LSM**, and confines macOS execution with Apple **Seatbelt (`.sbpl`)** profiles — zero Docker daemon required.
+* **Bidirectional `codex-app-server`:** Unifies CLI, VS Code, and desktop frontends over one JSON-RPC 2.0 wire protocol so every surface shares identical turn semantics, approvals, and tool execution.
+* **Native MCP client:** Connects to external stdio and HTTP MCP servers with OAuth credential handling and subprocess isolation.
+* **Project instructions (`AGENTS.md`):** Reads hierarchical `AGENTS.md` files alongside repository trust gates before loading project hooks or MCP configs.
+
+```mermaid
+flowchart LR
+    Tui["Ratatui TUI / codex exec"] --> Core["codex-core (Thread / Turn / Step)"]
+    Ide["VS Code / Codex App"] --> Rpc["codex-app-server (JSON-RPC 2.0)"]
+    Rpc --> Core
+    Core --> Llm["SSE Model Client (Append-Only Cache)"]
+    Core --> Box["OS Sandbox (bwrap + Landlock / Seatbelt)"]
+    Core --> Mcp["MCP Subprocess Client"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`rust-v0.179.0` (Dec 2026):** Added `Ctrl+X` then `o` shortcut to toggle sidebars, improved multi-line transcript expansion and Vim-style transcript navigation, reconnected Codex Cloud threads cleanly, prevented macOS/Linux system sleep during voice sessions, and enforced explicit secondary approval before retrying a failed command outside the sandbox.
+* **Schema cleanup (2026):** Replaced legacy `on-failure` approval alias with `on-request` and phased out obsolete `untrusted` config keys with strict validator errors.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config file precedence:** User `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on Windows) plus trusted repository `.codex/config.toml` (loaded only after explicit trust or `--trust` in `codex exec`).
+* **`sandbox_mode` (technical OS boundary):**
+  * `read-only`: blocks disk writes; `network_access = false` by default.
+  * `workspace-write` (recommended default): permits writes strictly inside workspace and temp dirs; `[sandbox_workspace_write]` configures `network_access = false` and `writable_roots = []`.
+  * `external-sandbox`: delegates isolation to an outer container or VM.
+  * `danger-full-access`: disables OS confinement (ephemeral containers/CI only).
+* **`approval_policy` (human confirmation gate, independent from `sandbox_mode`):**
+  * `on-request` (default): runs sandbox-allowed actions automatically, prompts on out-of-bounds or network requests.
+  * `never`: disables prompts; out-of-bounds actions fail closed under sandbox limits.
+  * `granular`: prompts on selected categories while rejecting others.
+* **Keybindings:** `Ctrl+X` then `o` hides/shows TUI sidebars; Vim motions navigate and yank transcript lines.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Trusted repo launch:** Developer launches `codex` inside a repository (or `codex exec --trust` in CI) so `.codex/config.toml` and `AGENTS.md` load safely.
+2. **Everyday edit loop:** Under `workspace-write` + `on-request`, Codex runs tests and edits inside the repo without noisy confirmations while pausing on network or out-of-bounds calls.
+3. **Escalation safety check:** When a command fails inside the sandbox, retrying unsandboxed forces a separate explicit human approval.
+4. **Transcript inspection:** Developer navigates multi-line tool traces with Vim keys and toggles sidebars via `Ctrl+X o`.
+5. **Surface hand-off:** Developer attaches VS Code or Codex Desktop App to `codex app-server` or reconnects Codex Cloud threads.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **KV-cache efficiency:** Append-only monotonic history design targets `97%+` prompt KV-cache hit rates across multi-turn tool sessions.
+* **Adoption and velocity:** `139,250` GitHub stars (`openai/codex`, `rust-v0.179.0`, pushed `2026-12-20`).
+* **Idle RSS and cold start:** Exact idle RSS and `exec` startup latency vs. Sharbh `srxd` + `srx-agent` remain `Unmeasured` inside Sharbh's CI harness until Checkpoint `0B`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Strong OS-level confinement for agent shell commands (`bwrap` + `Landlock` on Linux, `Seatbelt` `.sbpl` on macOS). Default modes separate `read-only` from `workspace-write` and `danger-full-access`.
+* **Disclosed CVE (`CVE-2026-19592`):** Git metadata collection executed repository-local `core.fsmonitor` helper hooks outside the command sandbox with user privileges. Mitigated by requiring explicit `--trust` before loading project configs in `codex exec` and hardening Git monitoring calls.
+* **MCP server evolution (pain point):** Shifted away from running the CLI itself as a nested MCP server daemon toward direct subprocess invocation after OAuth and credential race bugs.
+* **Single-session scope (pain point):** Focuses on one interactive thread per CLI invocation rather than a local multi-worktree Task DAG orchestrator, `Refinery` merge queue, or blind `srx-oracle` verification harness.
+* **Vendor model alignment (pain point):** Defaults and prompt tuning optimize for OpenAI endpoints; local quantized inference routing (`llama-server`, `mlx-lm`, `mistral.rs`) is secondary.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **No multi-worktree DAG or merge queue:** Leaves parallel CoW worktree lifecycle, single-lease claiming, and sequential verify-before-merge queues to external orchestrators.
+* **No formal policy engine:** Relies on three coarse `sandbox_mode` presets plus interactive prompts instead of Z3-analyzable `Cedar` policies and host credential-injecting egress proxies.
+* **Git helper blind spot lesson:** Shows that *every* subprocess (including metadata readers like `git status`) must run inside the sandbox or strip executable repo hooks (`core.fsmonitor`).
+* **No blind holdout oracle:** Self-checks run inside the same workspace where the agent writes code.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes Codex CLI Effective Today
+
+* Proves a pure-Rust `Ratatui` coding CLI paired with `bwrap`/`Landlock` + `Seatbelt` confinement delivers fast startup and practical zero-Docker sandboxing.
+* Demonstrates append-only monotonic context ordering for `97%+` prompt-cache efficiency and clean `app-server` JSON-RPC decoupling.
+
+### How Sharbh Outperforms or Uses It
+
+* **Pure-Rust `srx-agent` + `Cedar` policy (`ADR-0003`, `ADR-0006`):** Preserves monotonic cache-safe compaction and `Landlock`/`Seatbelt` confinement while adding Z3-analyzable `Cedar` rules, `Tier1MicroVm` option, and a host credential-injecting egress proxy across *every* tool, MCP server, and Git helper (blocking `CVE-2026-19592`-class `core.fsmonitor` escapes).
+* **Full ADE + multi-worktree factory:** Adds `srx-editor`, `srx-vcs` CoW worktrees, `srx-kernel` Task DAG IR, `Refinery` merge queue, and blind `srx-oracle` verification.
+* **Vendor-neutral local-first routing:** Routes freely across local weights (`srx-llm` over `mistral.rs`, `llama-server`, `mlx-lm`) or any BYOK API with optional `ByoProxyInjected` ACP interop for existing Codex subscriptions. Core Sharbh code stays `MIT`.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Unconfined auxiliary Git metadata readers trusting repository `.git/config` hooks (`core.fsmonitor`).
+* Coarse 3-mode sandbox presets instead of fine-grained `Cedar` capability policies.
+* Single-thread CLI scope lacking native worktree orchestration and blind holdouts.
+
+---
+
+## Primary Sources
+
+* [OpenAI Codex GitHub Repository](https://github.com/openai/codex)
+* [OpenAI Codex Product Page](https://openai.com/codex/)
+* [OpenAI Codex App-Server Guide](https://developers.openai.com)
+* [NVD — CVE-2026-19592](https://nvd.nist.gov/vuln/detail/CVE-2026-19592)
+
+---
+
+## Cross-References
+
+* [Claude Code Dossier](../claude-code/README.md)
+* [Gemini CLI Dossier](../gemini-cli/README.md)
+* [Goose Dossier](../goose/README.md)
+* [OpenCode Dossier](../opencode/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 4)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)

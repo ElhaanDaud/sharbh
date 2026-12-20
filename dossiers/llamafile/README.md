@@ -1,0 +1,119 @@
+# Llamafile
+
+* **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [mozilla-ai/llamafile](https://github.com/mozilla-ai/llamafile) *(renamed from `Mozilla-Ocho/llamafile`)*
+* **Access & License:** Open-source, **Apache-2.0** (GitHub API reports `NOASSERTION` due to mixed repo notices; `llama.cpp`/`whisper.cpp` deltas **MIT**; bundled model weights carry separate creator licenses)
+* **Language / Stack:** C/C++, `Cosmopolitan Libc` (`APE` single-file format), `llama.cpp`, `whisper.cpp` (`whisperfile`), `GGUF` weights, built-in HTTP server/chat UI
+* **Sharbh Verdict:** **Interop**
+* **Source Entry:** **Llamafile** (`Mozilla-Ocho/llamafile`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mozilla-ai/llamafile` | SPDX `NOASSERTION` | release `0.10.7` | stars `26,939` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Core Concepts & Technical Mechanisms
+
+Llamafile (`0.10.7`), created by Justine Tunney and maintained under Mozilla.ai, collapses `llama.cpp` (or `whisper.cpp` via `whisperfile`) together with quantized `GGUF` weights into a single zip-backed Actually Portable Executable (`APE`) built with `Cosmopolitan Libc`.
+
+* **Single-file cross-OS distribution:** Runs the same binary natively across Linux, macOS, Windows, FreeBSD, OpenBSD, and NetBSD on `x86_64` and `aarch64` with zero Python or CUDA toolkit installation.
+* **`Cosmopolitan Libc` `APE` format:** Combines multi-platform executable headers with a `zipalign`-aligned embedded filesystem carrying runtime assets and optional `GGUF` weights.
+* **Aligned `v0.10.x` `llama.cpp` tracking:** Restructured `v0.10.x` builds to follow upstream `llama.cpp` closely, reducing lag behind new model architectures and quantization schemes.
+* **Built-in Web UI and OpenAI API:** Starts a local HTTP server (commonly `http://localhost:8080`) serving both a browser chat UI and OpenAI-compatible `/v1/chat/completions` endpoints.
+* **Automatic hardware detection:** Attempts GPU acceleration across `Metal`, `CUDA`, `ROCm`, and `Vulkan` and falls back to CPU SIMD execution when GPUs are absent.
+* **Sibling `whisperfile` packager:** Applies the same `APE` packaging pattern to `whisper.cpp` for standalone local speech-to-text distribution.
+* **Weight-license separation:** Software wrapper is `Apache-2.0` (`MIT` deltas on `llama.cpp`), while embedded model checkpoints retain separate upstream weight licenses (`Meta Llama`, `Apache-2.0`, `MIT`, or research-only terms).
+* **Air-gapped handoff artifact:** Works well for packaging one merged fine-tuned `GGUF` model into a portable offline demo or archival bundle.
+* **Zero runtime install prerequisites:** End users run `chmod +x` (or rename `.exe` on Windows) instead of debugging Python virtual environments.
+* **Separate from primary runtime:** Bundling engine code inside every model file duplicates `llama.cpp` per checkpoint rather than sharing one updateable daemon.
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Single executable supports `--server`, `--cli`, `--prompt`, `-m <model.gguf>`, and GPU flags. |
+| TUI | Partial | Interactive terminal chat mode inside the CLI binary; no persistent multiplexer TUI. |
+| Desktop GUI | None | No native desktop app; opens a local browser UI automatically on launch. |
+| IDE | None | Integrates indirectly via OpenAI-compatible HTTP endpoint (`localhost:8080`). |
+| Web | Full | Embedded browser chat UI served straight from the local `APE` executable. |
+| Mobile | None | Targets desktop/server OSes (`macOS`, `Linux`, `Windows`, `BSD`). |
+| Tablet | None | No tablet app. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **macOS `Metal` DSO compilation:** First run compiles a local Metal dynamic library via Xcode Command Line Tools (`xcode-select --install`), cached under `$TMPDIR/.llamafile` or `$HOME/.llamafile`.
+* **macOS Gatekeeper and `zsh` quirks:** Unsigned `APE` files trigger Gatekeeper prompts; older `zsh` builds require wrapping execution in `sh -c './model.llamafile'`.
+* **Windows 4 GB PE cap:** Windows executable limits cap single-file bundled `.exe` Llamafiles around 4 GB; larger models load via external `-m weights.gguf`.
+* **SPDX `NOASSERTION` check:** GitHub API reports `NOASSERTION` because the repo mixes `Apache-2.0` wrapper code and `MIT` upstream deltas; verify bundled model weight licenses independently.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  File["Single APE File (model.llamafile)"] --> Cosmo["Cosmopolitan Libc Loader"]
+  Cosmo --> Engine["Embedded llama.cpp / whisper.cpp Engine"]
+  File --> GGUF["Embedded zipalign GGUF Weights"]
+  GGUF --> Engine
+  Engine --> HW["Metal (DSO) / CUDA / ROCm / Vulkan / CPU"]
+  Engine --> Server["HTTP OpenAI API + Local Browser UI (:8080)"]
+```
+
+* Bundling engine plus weights maximizes portability for single demos, but duplicates runtime maintenance and forfeits centralized GPU lease arbitration inside an ADE.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `26,939` GitHub stars, release `0.10.7`, pushed `2026-12-17`, GitHub API SPDX `NOASSERTION` (`Apache-2.0` wrapper / `MIT` deltas).
+* **Size limit:** Windows PE format enforces a 4 GB single-file executable limit, blocking bundled 7B+ Q4/Q8 models without external `-m` weights.
+* **Benchmark note:** Sharbh contains no local token-per-second benchmark comparing Llamafile `0.10.7` against standalone `llama-server` or `mistral.rs`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Apple Silicon bootstrap friction:** Requiring Xcode Command Line Tools on first run to compile a Metal DSO breaks zero-install UX on clean macOS machines.
+* **Per-model engine duplication:** Updating `llama.cpp` for a CVE or new architecture requires rebuilding or re-downloading every bundled Llamafile rather than upgrading one shared runtime.
+* **No Resource Lease Broker control:** Standalone Llamafile servers manage GPU VRAM independently outside `srxd`'s unified memory arbitration.
+* **Gatekeeper / shell friction:** Unsigned `APE` executables trigger OS security warnings and shell-exec quirks on macOS and enterprise endpoint monitors.
+* **Bundled weight license risk:** Shipping a single file blurs software licensing (`Apache-2.0`/`MIT`) with embedded weight terms unless manifests record both explicitly.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes It Effective Today
+* Frictionless single-file `APE` packaging combining engine and `GGUF` weights across Linux, macOS, Windows, and BSDs (`x86_64`/`aarch64`).
+* Clean archival/export format for sharing merged fine-tuned demos or air-gapped evaluation handoffs.
+* Updated `v0.10.x` architecture reduces drift from upstream `llama.cpp`.
+
+### How Sharbh Outperforms or Uses It
+* **Optional export/packaging `Interop` only:** Offered strictly as an optional export format after `Unsloth`, `Axolotl`, or `TRL` distillation produces a `GGUF` artifact—never as Sharbh's daily inference engine.
+* **Shared `llama.cpp` / `mistral.rs` runtime:** `srx-llm` loads standalone `GGUF` files directly into one lease-managed engine binary, avoiding duplicate runtimes, first-run Xcode DSO compilation, and Gatekeeper prompts.
+* **Dual license provenance:** Export manifests record base-model weight license, training lineage, and `SHA-256` checksums separately from the software wrapper.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+* No Xcode Command Line Tools requirement on first launch just to enable Apple Silicon Metal acceleration.
+* No inference engine binary duplicated inside every downloaded model file.
+* No conflated software vs model-weight licensing metadata.
+
+---
+
+## Primary Sources
+
+* [mozilla-ai/llamafile GitHub repository](https://github.com/mozilla-ai/llamafile)
+* [Mozilla.ai Llamafile project page](https://www.mozilla.ai/)
+* [mozilla-ai/llamafile releases (0.10.7)](https://github.com/mozilla-ai/llamafile/releases)
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 15)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)

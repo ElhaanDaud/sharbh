@@ -61,6 +61,6 @@ Remove `psychoscript` (or replace it with `srx-ptc`) if it incurs an unpatched s
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [`psychoscript` Dossier](../design/psychoscript/README.md)
+* [`psychoscript` Dossier](../dossiers/psychoscript/README.md)
 * [Security Research Brief](../research/security.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

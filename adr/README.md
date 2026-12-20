@@ -77,6 +77,6 @@ flowchart LR
 * [Normative Specifications Index](../specs/README.md)
 * [Sharbh Concept Brief](../design/sharbh.md)
 * [ADE Landscape Matrix](../design/landscape.md)
-* [Design Directory Index](../design/INDEX.md)
+* [Design Directory Index](../dossiers/README.md)
 * [arXiv Research Index](../research/README.md)
 * [Root README](../README.md)

@@ -62,8 +62,8 @@ Revisit crate-level `Foundation` linkage if `microsoft/nvx` reaches stable `1.0`
 
 * [ADR Index](./README.md)
 * [Security Research Brief](../research/security.md)
-* [`nvx` Dossier](../design/nvx/README.md)
-* [`microsandbox` Dossier](../design/microsandbox/README.md)
+* [`nvx` Dossier](../dossiers/nvx/README.md)
+* [`microsandbox` Dossier](../dossiers/microsandbox/README.md)
 * [Sandbox Normative Specification](../specs/sandbox.md)
-* [Firecracker Dossier](../design/firecracker/README.md)
-* [Apple Containerization Dossier](../design/apple-containerization/README.md)
+* [Firecracker Dossier](../dossiers/firecracker/README.md)
+* [Apple Containerization Dossier](../dossiers/apple-containerization/README.md)
