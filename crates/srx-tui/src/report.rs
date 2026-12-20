@@ -175,6 +175,10 @@ impl ReportComposerModal {
                 Err(e) => {
                     let detail = e.to_string();
                     self.last_error = Some(detail.clone());
+                    self.preview_markdown = None;
+                    self.preview_sha256 = None;
+                    self.confirmed_sha256 = None;
+                    self.last_bundle = None;
                     return Err(TuiError::ReportRejected { detail });
                 }
             };
@@ -184,6 +188,8 @@ impl ReportComposerModal {
             sanitized.title, sanitized.rendered_body
         ));
         self.preview_sha256 = Some(validated.body_sha256);
+        self.confirmed_sha256 = None;
+        self.last_bundle = None;
         self.path_redaction_count = validated.redaction_count;
         self.warnings = validated.warnings;
         self.last_error = None;

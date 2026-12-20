@@ -174,9 +174,9 @@ fn run_interactive(opts: &CliOptions) -> io::Result<()> {
                     }
                 }
                 (KeyCode::Esc, _) => {
-                    if app.report_modal.is_some() {
+                    if app.approval_modal.is_none() && app.report_modal.is_some() {
                         app.close_report_composer();
-                    } else {
+                    } else if app.approval_modal.is_none() {
                         let _ = app.composer.tap_escape();
                     }
                 }

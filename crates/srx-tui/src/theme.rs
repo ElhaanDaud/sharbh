@@ -103,6 +103,8 @@ pub fn validate_theme_json(raw: &str) -> Result<ThemeSchemaDocument, TuiError> {
     }
     let slug_ok = !doc.slug.is_empty()
         && doc.slug.len() <= 32
+        && !doc.slug.starts_with('-')
+        && !doc.slug.ends_with('-')
         && doc
             .slug
             .bytes()
@@ -114,8 +116,7 @@ pub fn validate_theme_json(raw: &str) -> Result<ThemeSchemaDocument, TuiError> {
     }
     if doc.name.trim().is_empty()
         || doc.name.chars().count() > 64
-        || doc.name.contains('\n')
-        || doc.name.contains('\r')
+        || doc.name.chars().any(char::is_control)
     {
         return Err(TuiError::InvalidThemeSchema {
             detail: "theme name must be non-empty single-line text (max 64 chars)".to_owned(),

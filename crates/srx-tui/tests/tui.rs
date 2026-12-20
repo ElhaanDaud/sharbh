@@ -634,3 +634,73 @@ fn json_theme_schema_validator_enforces_strict_data_and_wcag_contrast() {
     );
     assert!(srx_tui::validate_theme_json(&oversize).is_err());
 }
+
+#[test]
+fn tui_hardening_theme_control_chars_and_strict_report_invalidation() {
+    use srx_kernel::PathRedactionContext;
+    use srx_policy::LinearSecretMatcher;
+    use srx_proto::ReportKind;
+
+    let base_theme = r##"{
+        "schema_version": 1,
+        "slug": "forged-obsidian",
+        "name": "Forged Obsidian",
+        "is_dark": true,
+        "cvd_safe": true,
+        "colors": {
+            "bg": "#0F1117",
+            "fg": "#F5F7FA",
+            "accent": "#4DA3FF",
+            "border": "#2A2F3A",
+            "status_pass": "#3FB950",
+            "status_warn": "#D29922",
+            "status_fail": "#F85149"
+        }
+    }"##;
+    for bad_slug in ["-bad", "bad-"] {
+        let doc = base_theme.replace("forged-obsidian", bad_slug);
+        assert!(
+            srx_tui::validate_theme_json(&doc).is_err(),
+            "expected invalid slug: {bad_slug}"
+        );
+    }
+    let esc_name = base_theme.replace("Forged Obsidian", "Dark\\u001b[31m");
+    assert!(srx_tui::validate_theme_json(&esc_name).is_err());
+
+    let ctx = PathRedactionContext {
+        repo_root: Some("/work/sharbh".to_owned()),
+        home_dir: Some("/Users/alice".to_owned()),
+    };
+    let matcher = LinearSecretMatcher::new();
+    let mut modal = srx_tui::ReportComposerModal::open(ReportKind::Bug, ctx);
+    modal.set_title("Issue");
+    modal.set_body("Clean body");
+    let sha = modal
+        .prepare_preview(&matcher)
+        .unwrap_or_else(|e| panic!("prepare: {e}"));
+    modal
+        .confirm_digest(&sha)
+        .unwrap_or_else(|e| panic!("confirm: {e}"));
+    assert!(modal.confirmed_sha256.is_some());
+
+    // validate_strict clears prior confirmation on success.
+    let _ = modal
+        .validate_strict(&matcher)
+        .unwrap_or_else(|e| panic!("strict ok: {e}"));
+    assert!(modal.confirmed_sha256.is_none());
+    assert!(modal.last_bundle.is_none());
+
+    // Re-confirm, then inject a secret and confirm validate_strict clears preview and confirmation.
+    let sha2 = modal
+        .prepare_preview(&matcher)
+        .unwrap_or_else(|e| panic!("prepare2: {e}"));
+    modal
+        .confirm_digest(&sha2)
+        .unwrap_or_else(|e| panic!("confirm2: {e}"));
+    modal.body = "token=ghp_1234567890abcdefghij1234567890123456".to_owned();
+    assert!(modal.validate_strict(&matcher).is_err());
+    assert!(modal.preview_markdown.is_none());
+    assert!(modal.preview_sha256.is_none());
+    assert!(modal.confirmed_sha256.is_none());
+    assert!(modal.last_bundle.is_none());
+}
