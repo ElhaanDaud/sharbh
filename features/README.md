@@ -8,7 +8,7 @@
 * **References:** [Feature Matrix](./matrix.md) | [Normative Specs](../specs/README.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
 
 <!-- srx:sync:start:features_index_summary -->
-* **Version:** `0.0.1` | **Feature Docs:** 19 (`15` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, `wishlist.md`) | **Planned Crates:** `44` (`25 + 9 + 2 + 8 = 44`)
+* **Version:** `0.0.1` | **Feature Docs:** 19 (`15` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, `wishlist.md`) | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`)
 <!-- srx:sync:end:features_index_summary -->
 
 This folder defines every Sharbh product capability. Each specification maps user-facing features to pure-Rust binaries, frozen ADRs, security boundaries, and verification lanes.

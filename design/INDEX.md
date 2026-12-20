@@ -7,10 +7,10 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 364 (7 manual source-level audits + 357 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 115 | `Foundation`: 59 | `Interop`: 145 | `Disqualified`: 45
-* **Roadmap Partition:** `25 + 9 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 9 crate specs | 7 ADRs | 19 feature docs (15 subsystem) | 63 arXiv papers
+* **Total Tool Dossiers:** 433 (7 manual source-level audits + 426 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 171 | `Foundation`: 60 | `Interop`: 155 | `Disqualified`: 47
+* **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
+* **Core Artifacts:** 9 crate specs | 8 ADRs | 19 feature docs (15 subsystem) | 63 arXiv papers
 <!-- srx:sync:end:design_index_stats -->
 
 ---
@@ -23,8 +23,9 @@
 | [architecture.md](./architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
 | [roadmap.md](./roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`25 + 9 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay `v0.1.0`, exit gates, and pre-kickoff freeze) |
 | [gui.md](./gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
+| [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
-| [adr/README.md](../adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
+| [adr/README.md](../adr/README.md) | Eight Frozen Architecture Decision Records (ADR-0001 through ADR-0008, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
 | [ICONOGRAPHY.md](./ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
 | [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`19` feature docs including `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
@@ -75,6 +76,24 @@
 
 ---
 
+## Tier-1 Reference Bench and Quick Jump
+
+| Developer Need | Reference Dossiers |
+| :--- | :--- |
+| Persistent terminal daemon and `OSC 7501` | [Herdr](./herdr/README.md), [Orca](./orca/README.md), [opencode-pty](./opencode-pty/README.md), [tty7](./tty7/README.md) |
+| Terminal safety, PiP, and image peek | [Canario](./canario/README.md), [Ghostty](./ghostty/README.md), [tmux-mux](./tmux-mux/README.md) |
+| Multi-agent worktrees and minimal shell | [OpenChamber](./openchamber/README.md), [T3 Code](./t3code/README.md), [Emdash](./emdash/README.md), [Nimbalyst](./nimbalyst/README.md), [Worktrunk](./worktrunk/README.md) |
+| Pure-Rust / `GPUI` native peers | [Codewhale](./codewhale/README.md), [jcode](./jcode/README.md), [Hadron](./hadron/README.md), [Ghostex](./ghostex/README.md), [CodeNomad](./codenomad/README.md), [gpui-rust-ades](./gpui-rust-ades/README.md) |
+| Windows/Linux `Tier1MicroVm` and sandboxes | [nvx](./nvx/README.md), [microsandbox](./microsandbox/README.md), [sandbox-runtime](./sandbox-runtime/README.md), [Greywall](./greywall/README.md), [Firecracker](./firecracker/README.md) |
+| Plan, spec, diff, and HTML inline review | [Crit](./crit/README.md), [Plannotator](./plannotator/README.md), [CodeRabbit](./coderabbit/README.md) |
+| `DESIGN.md` and anti-slop UI verification | [OpenDesign](./opendesign/README.md), [DESIGN.md](./design-md/README.md), [Onlook](./onlook/README.md), [Impeccable](./impeccable/README.md), [OpenPencil](./openpencil/README.md) |
+| Replay, admission ladder, and fleet radar | [OrcaReplay](./orcareplay/README.md), [dsh-super-agent](./dsh-super-agent/README.md), [abtop](./abtop/README.md), [foremerge](./foremerge/README.md), [gh-aw](./gh-aw/README.md) |
+| Minimal frontier loop and cost control | [Freehand](./freehand/README.md), [TokenEconomizer](./tokeneconomizer/README.md), [LeanCTX](./lean-ctx/README.md), [RTK](./rtk/README.md) |
+| Remote E2EE mobile and web steering | [Happy](./happy/README.md), [Paseo](./paseo/README.md), [VibeTunnel](./vibetunnel/README.md), [Omnara](./omnara/README.md), [opencode-mobile](./opencode-mobile/README.md) |
+| Copyleft, source-available, and archived quarantine | [copyleft-ades](./copyleft-ades/README.md), [copyleft-audit-tools](./copyleft-audit-tools/README.md) |
+
+---
+
 ## All 16 Research Tracks
 
 ### 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
@@ -88,6 +107,7 @@
 | ZenTerm | [zenterm](./zenterm/README.md) | Open-source, **MIT** | **Supersede** |
 | Zellij | [zellij](./zellij/README.md) | Open-source, **MIT** | **Supersede** |
 | Rio | [rio](./rio/README.md) | Open-source, **MIT** | **Supersede** |
+| Canario | [canario](./canario/README.md) | **Proprietary / Closed-Source** (free macOS binary; closed Aug 2026) | **Supersede** |
 | opencode-pty | [opencode-pty](./opencode-pty/README.md) | Open-source, **MIT** | **Supersede** |
 | Contour | [contour](./contour/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | mprocs | [mprocs](./mprocs/README.md) | Open-source, **MIT** | **Supersede** |
@@ -101,13 +121,19 @@
 | Claude Squad | [claude-squad](./claude-squad/README.md) | Open-source, **AGPL-3.0** | **Supersede** |
 | Tabby | [tabby](./tabby/README.md) | Open-source, **MIT** | **Disqualified** |
 | Extraterm | [extraterm](./extraterm/README.md) | Open-source, **MIT** | **Disqualified** |
+| Raijin | [raijin](./raijin/README.md) | Source-visible *(license unverified / `NOASSERTION`)* | **Supersede** |
+| Herdr | [herdr](./herdr/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| VibeTunnel | [vibetunnel](./vibetunnel/README.md) | Open-source, **MIT** | **Supersede** |
+| tty7 | [tty7](./tty7/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Ghostex | [ghostex](./ghostex/README.md) | Open-source, **MIT** | **Supersede** |
+| tmux & TUI Mux Cluster (29 repos) | [tmux-mux](./tmux-mux/README.md) | Mixed open-source *(grouped cluster)* | **Supersede** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 
 | Tool / Surface | Dossier | License | Verdict |
 | :--- | :--- | :--- | :--- |
 | agtx | [agtx](./agtx/README.md) | Open-source, **Apache-2.0** | **Foundation** |
-| Vibe Kanban | [vibe-kanban](./vibe-kanban/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Vibe Kanban | [vibe-kanban](./vibe-kanban/README.md) | Open-source, **Apache-2.0** *(resting Apr 2026)* | **Supersede** |
 | OpenKodo | [openkodo](./openkodo/README.md) | Desktop **MIT**; gateway **Commercial** (`api.openkodo.dev`) | **Supersede** |
 | Kodo | [kodo](./kodo/README.md) | Open-source, **MIT** | **Supersede** |
 | Orca | [orca](./orca/README.md) | Open-source, **MIT** *(distinct from `VirtusLab/orca` & GNOME Orca; `stablyai/orca-cloud` private)* | **Supersede** |
@@ -124,6 +150,24 @@
 | Claude Desktop / Cowork | [claude-desktop-cowork](./claude-desktop-cowork/README.md) | **Proprietary** *(Dispatch retired Dec 2026)* | **Supersede** |
 | Kodu AI | [kodu-ai](./kodu-ai/README.md) | **MIT** *(VS Code extension)* | **Disqualified** |
 | Kodo IDE | [kodo-ide](./kodo-ide/README.md) | **Proprietary** / .NET | **Disqualified** |
+| Parallel Code | [parallel-code](./parallel-code/README.md) | Open-source, **MIT** | **Supersede** |
+| Orchestrator.inc | [orchestrator-inc](./orchestrator-inc/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Tempest | [tempest](./tempest/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Sculptor | [sculptor](./sculptor/README.md) | Open-source, **MIT** | **Supersede** |
+| CLI Agent Orchestrator (CAO) | [aws-cao](./aws-cao/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Worktree ADE Cluster (57 repos) | [worktree-ades](./worktree-ades/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| Fleet Swarms & Loops Cluster (46 repos) | [fleet-swarms](./fleet-swarms/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| OpenChamber | [openchamber](./openchamber/README.md) | Open-source, **MIT** | **Supersede** |
+| Nimbalyst | [nimbalyst](./nimbalyst/README.md) | Open-source, **MIT** | **Supersede** |
+| Emdash | [emdash](./emdash/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Paseo | [paseo](./paseo/README.md) | Open-source, **Apache-2.0** *(relicensed from AGPL-3.0)* | **Supersede** |
+| Happy & Happier | [happy](./happy/README.md) | Open-source, **MIT** | **Supersede** |
+| T3 Code | [t3code](./t3code/README.md) | Open-source, **MIT** | **Supersede** |
+| CodeNomad | [codenomad](./codenomad/README.md) | Open-source, **MIT** | **Supersede** |
+| Hadron | [hadron](./hadron/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Omnara | [omnara](./omnara/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Rust & GPUI ADE Cluster (31 repos) | [gpui-rust-ades](./gpui-rust-ades/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| Copyleft & Archived ADEs (32 repos) | [copyleft-ades](./copyleft-ades/README.md) | **AGPL-3.0 / GPL-3.0 / LGPL / MPL / FSL / BSL / Archived** | **Disqualified** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -155,6 +199,9 @@
 | Neovim | [neovim](./neovim/README.md) | Open-source, **Apache-2.0** *(plus legacy Vim charityware)* | **Supersede** |
 | LazyVim | [lazyvim](./lazyvim/README.md) | Open-source, **Apache-2.0** *(Lua distro on `lazy.nvim`)* | **Supersede** |
 | Doom Emacs | [doom-emacs](./doom-emacs/README.md) | **MIT** framework atop GNU Emacs (**GPL-3.0-or-later**, clean-room only) | **Supersede** |
+| Athas | [athas](./athas/README.md) | Open-source, **AGPL-3.0** *(clean-room only)* | **Supersede** |
+| Fletch | [fletch](./fletch/README.md) | Open-source, **AGPL-3.0** *(beta; clean-room only)* | **Supersede** |
+| Spatial Canvas IDEs Cluster (5 repos) | [canvas-ides](./canvas-ides/README.md) | Mixed *(grouped cluster)* | **Supersede** |
 
 ### 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 
@@ -184,6 +231,11 @@
 | Zhipu GLM-5 Harnesses | [glm-5](./glm-5/README.md) | Weights mostly **MIT** *(verify per release)*; API **Commercial** | **Interop** |
 | Crush | [crush](./crush/README.md) | Source-available **FSL-1.1-MIT** (2-yr non-compete) | **Disqualified** |
 | RA.Aid | [ra-aid](./ra-aid/README.md) | Open-source, **Apache-2.0** *(stagnant mid-2025)* | **Disqualified** |
+| Ante | [ante](./ante/README.md) | Split: **Apache-2.0** source; **`BINARY-TERMS.md`** binaries | **Supersede** |
+| Rust & Next-Gen CLI Agents Cluster (16 repos) | [rust-cli-agents](./rust-cli-agents/README.md) | Mixed *(grouped cluster; `zerostack` GPL-3.0)* | **Supersede** |
+| Codewhale | [codewhale](./codewhale/README.md) | Open-source, **MIT** | **Supersede** |
+| jcode | [jcode](./jcode/README.md) | Open-source, **MIT** | **Supersede** |
+| Freehand | [freehand](./freehand/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -208,6 +260,11 @@
 | v0 / Bolt.new / Lovable | [v0-bolt-lovable](./v0-bolt-lovable/README.md) | **Proprietary** SaaS | **Supersede** |
 | Google Jules | [google-jules](./google-jules/README.md) | **Proprietary** *(shutdown Dec 31, 2026)* | **Disqualified** |
 | Firebase Studio | [firebase-studio](./firebase-studio/README.md) | **Proprietary** *(shutdown Mar 22, 2027)* | **Disqualified** |
+| Cloud & Container Sandboxes Cluster (13 repos) | [cloud-sandboxes](./cloud-sandboxes/README.md) | Mixed open-source *(grouped cluster)* | **Interop** |
+| nvx | [nvx](./nvx/README.md) | Open-source, **MIT** *(guest kernel external GPL-2.0)* | **Interop** |
+| microsandbox | [microsandbox](./microsandbox/README.md) | Open-source, **Apache-2.0** *(libkrunfw external GPL-2.0)* | **Interop** |
+| sandbox-runtime | [sandbox-runtime](./sandbox-runtime/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Greywall | [greywall](./greywall/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
 
@@ -245,6 +302,13 @@
 | Falco | [falco](./falco/README.md) | **`Apache-2.0`** (CNCF Graduated) | **Interop** |
 | Enterprise AppSec & CNAPP | [enterprise-appsec-cnapp](./enterprise-appsec-cnapp/README.md) | **Proprietary** commercial suites | **Interop** |
 | TruffleHog | [trufflehog](./trufflehog/README.md) | **`AGPL-3.0`** *(pre-v3 `GPL-2.0`; Ent. commercial)* | **Disqualified** |
+| claude-bulkhead | [claude-bulkhead](./claude-bulkhead/README.md) | Open-source, **MIT** | **Supersede** |
+| Agent Guardrails Cluster (4 repos) | [agent-guardrails](./agent-guardrails/README.md) | Open-source *(grouped cluster)* | **Supersede** |
+| Security & Pentest Benchmarks Cluster (20 repos) | [security-benchmarks](./security-benchmarks/README.md) | Mixed research/open-source *(grouped cluster)* | **Interop** |
+| Crit | [crit](./crit/README.md) | Open-source, **MIT** | **Supersede** |
+| Plannotator | [plannotator](./plannotator/README.md) | Open-source, **MIT** | **Supersede** |
+| dsh-super-agent | [dsh-super-agent](./dsh-super-agent/README.md) | Open-source, **MIT** | **Supersede** |
+| Copyleft Audit & Design Cluster (11 repos) | [copyleft-audit-tools](./copyleft-audit-tools/README.md) | **AGPL-3.0 / Custom / CC-BY-4.0 / CC-BY-SA / Archived** | **Disqualified** |
 
 ### 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 
@@ -273,9 +337,12 @@
 | Repomix | [repomix](./repomix/README.md) | **`MIT`** | **Supersede** |
 | Code2Prompt | [code2prompt](./code2prompt/README.md) | **`MIT`** | **Supersede** |
 | Taskmaster | [taskmaster](./taskmaster/README.md) | **Commons Clause** | **Disqualified** |
-| Claude Flow | [claude-flow](./claude-flow/README.md) | **MIT** | **Disqualified** |
+| Claude Flow (`ruflo`) | [claude-flow](./claude-flow/README.md) | **MIT** | **Disqualified** |
 | MetaGPT / ChatDev | [metagpt-chatdev](./metagpt-chatdev/README.md) | **Apache-2.0** | **Disqualified** |
 | Cosine | [cosine](./cosine/README.md) | **Proprietary** | **Disqualified** |
+| Planning Harnesses Cluster (15 repos) | [planning-harnesses](./planning-harnesses/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| Skill & Template Catalogs Cluster (9 repos) | [skill-catalogs](./skill-catalogs/README.md) | Mixed *(grouped cluster)* | **Interop** |
+| LeanCTX | [lean-ctx](./lean-ctx/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 8A. Local LLM Inference Engines
 
@@ -307,6 +374,7 @@
 | Restate | [restate](./restate/README.md) | **BSL-1.1** | **Disqualified** |
 | Claude Agent SDK | [claude-agent-sdk](./claude-agent-sdk/README.md) | **Proprietary** bundled binary | **Disqualified** |
 | MS Agent Framework / CrewAI / Mastra | [ms-crewai-mastra](./ms-crewai-mastra/README.md) | **MIT** *(commercial `ee/` tiers)* | **Disqualified** |
+| Web & Edge Agent SDKs Cluster (12 repos) | [web-agent-sdks](./web-agent-sdks/README.md) | Mixed open-source *(grouped cluster)* | **Supersede** |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 
@@ -333,6 +401,9 @@
 | getzep/zep CE | [zep-ce](./zep-ce/README.md) | **Apache-2.0** *(deprecated)* | **Disqualified** |
 | Skyvern | [skyvern](./skyvern/README.md) | **AGPL-3.0** | **Supersede** |
 | Anthropic Computer Use / OpenAI CUA | [vendor-cua](./vendor-cua/README.md) | **Proprietary** | **Supersede** |
+| deja-vu | [deja-vu](./deja-vu/README.md) | Open-source, **MIT** | **Supersede** |
+| Steel Browser | [steel-browser](./steel-browser/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Cua | [cua](./cua/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -368,6 +439,12 @@
 | Braintrust | [braintrust](./braintrust/README.md) | **Proprietary** SaaS | **Disqualified** |
 | Smithery | [smithery](./smithery/README.md) | CLI **AGPL-3.0**; proxy shut down *(Arcade.dev acq. Aug 2026)* | **Disqualified** |
 | Glama | [glama](./glama/README.md) | **Proprietary** SaaS | **Disqualified** |
+| Manifest | [manifest](./manifest/README.md) | Open-source, **MIT** | **Supersede** |
+| AgentAPI | [agentapi](./agentapi/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Ops & Model Routers Cluster (9 repos) | [ops-routers](./ops-routers/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| OrcaReplay | [orcareplay](./orcareplay/README.md) | Open-source, **Apache-2.0** code / `CC-BY-4.0` spec | **Supersede** |
+| abtop | [abtop](./abtop/README.md) | Open-source, **MIT** | **Supersede** |
+| TokenEconomizer | [tokeneconomizer](./tokeneconomizer/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -410,6 +487,12 @@
 | Isocast | [isocast](./isocast/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Fiend | [fiend](./fiend/README.md) | Open-source *(verify repo license file)* | **Interop** |
 | Baku | [baku](./baku/README.md) | Open-source, **`GPL-3.0-or-later`** | **Interop** |
+| AI Design Skills & Canvases Cluster (27 repos) | [ai-design-tools](./ai-design-tools/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| Figma & Design Bridges Cluster (4 repos) | [design-bridges](./design-bridges/README.md) | Mixed *(grouped cluster)* | **Interop** |
+| OpenDesign | [opendesign](./opendesign/README.md) | Open-source, **Apache-2.0** *(MIT sibling `open-codesign`)* | **Supersede** |
+| DESIGN.md | [design-md](./design-md/README.md) | Open standard, **Apache-2.0** | **Foundation** |
+| Onlook | [onlook](./onlook/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Impeccable | [impeccable](./impeccable/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 
@@ -431,6 +514,8 @@
 | Earthly | [earthly](./earthly/README.md) | **MPL-2.0** *(sunset Jul 16, 2025)* | **Disqualified** |
 | Renovate | [renovate](./renovate/README.md) | **AGPL-3.0** | **Disqualified** |
 | bacon | [bacon](./bacon/README.md) | **AGPL-3.0** | **Disqualified** |
+| CI Agent Actions Cluster (4 repos) | [ci-agent-runners](./ci-agent-runners/README.md) | Mixed open-source *(grouped cluster)* | **Interop** |
+| GitHub Agentic Workflows | [gh-aw](./gh-aw/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -516,6 +601,10 @@
 | GitButler | [gitbutler](./gitbutler/README.md) | Source-available **`FSL-1.1-MIT`** | **Supersede** |
 | Graphite | [graphite](./graphite/README.md) | **Proprietary** (Cursor acq.) | **Supersede** |
 | Nightmail | [nightmail](./nightmail/README.md) | Open-source, **MIT** | **Disqualified** |
+| Serena | [serena](./serena/README.md) | Open-source, **MIT** | **Supersede** |
+| Worktree & Graph Plumbing Cluster (11 repos) | [worktree-plumbing](./worktree-plumbing/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| Worktrunk | [worktrunk](./worktrunk/README.md) | Open-source, **MIT OR Apache-2.0** | **Supersede** |
+| foremerge | [foremerge](./foremerge/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
 

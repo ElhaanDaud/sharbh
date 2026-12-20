@@ -144,7 +144,7 @@ flowchart LR
 
 * Ships `srx-index`, `srx-index-sys`, `srx-onnx` (`ort = "=2.0.0-rc.15"`), `srx-verify` (`cedar-policy-symcc` + `cvc5`), and `srx-oracle`.
 * `srx-verify` runs warm `VerifyLane::Lane0` in `<200 ms` (`<40 MB` idle RSS). `srx-index` scores `55/55` target on `adebench`.
-* Desktop packagers (`macos.sh`, `linux.sh`, `windows.sh`, `windows.ps1`) bundle all `14` `v0.1.0` desktop runtime binaries across `3` isolated Cargo builds (adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle`; excludes `srx-drive`).
+* Desktop packagers (`macos.sh`, `linux.sh`, `windows.sh`, `windows.ps1`) bundle all `14` `v0.1.0` runtime binaries across `3` Cargo builds. This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle` while excluding `srx-drive`.
 * `cargo llvm-cov --branch` reaches `>= 75%` on `srx-proto`, `srx-policy`, `srx-kernel`, and `srx-store`. `cargo deny check licenses bans sources` passes.
 
 ### `v0.2.0` Browser, Design, Bots and Dream (+4 = 34 Crates)
