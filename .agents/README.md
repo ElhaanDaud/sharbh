@@ -10,14 +10,15 @@ Do not edit generated files under `AGENTS.md`, `.claude/`, `.gemini/`, `.opencod
 | :--- | :--- |
 | [rules/sharbh.md](./rules/sharbh.md) | Canonical workspace rules, license allowlist, ASD-STE100 standard, and Git workflow. |
 | [doors/](./doors/) | Seven front-door command templates (`start`, `fix`, `land`, `promote`, `triage`, `review`, `report`). |
-| [skills/](./skills/) | Hand-authored skills (`worktree-commit/`, `research/`) and generated door skills. |
+| [skills/](./skills/) | Hand-authored skills (`worktree-commit/`, `research/`, `design-refresh/`) and generated door skills. |
 | [hooks.json](./hooks.json) | Canonical Antigravity `PreToolUse` hook config (best-effort UX hygiene). |
 
 ## Projected Runtime Files
 
 Run `./scripts/flow.sh agents render` (alias: `./scripts/flow.sh doors render`) to project changes across all Core 6 runtimes:
 
-* **Rules:** `AGENTS.md`, `.claude/rules/sharbh.md`, `.cursor/rules/sharbh.mdc`.
+* **Rules:** `AGENTS.md`, `GEMINI.md`, `.claude/rules/sharbh.md`, `.cursor/rules/sharbh.mdc`.
+* **Skills:** `.claude/skills/<skill>/SKILL.md` (mirrored from hand-authored `.agents/skills/`).
 * **Doors:** `.agents/skills/<door>/SKILL.md`, `.agents/skills/<door>/agents/openai.yaml`, `.claude/commands/<door>.md`, `.gemini/commands/<door>.toml`, `.opencode/commands/<door>.md`, `.cursor/commands/<door>.md`.
 * **Hooks:** `.claude/settings.json`, `.gemini/settings.json`, `.codex/hooks.json`, `.cursor/hooks.json`.
 

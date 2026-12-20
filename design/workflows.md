@@ -161,7 +161,8 @@ Hard entry gates before implementing `crates/srx-flow`:
 
 All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). `srx-flow agents render` (alias: `doors render`) generates and `srx-flow agents check` verifies drift across the Core 6 agent runtimes:
 
-* **Rules:** `AGENTS.md`, `.claude/rules/sharbh.md`, and `.cursor/rules/sharbh.mdc`.
+* **Rules:** `AGENTS.md`, `GEMINI.md`, `.claude/rules/sharbh.md`, and `.cursor/rules/sharbh.mdc`.
+* **Skills:** `.claude/skills/<skill>/SKILL.md` (mirrored from hand-authored `.agents/skills/`).
 * **Doors:** `.agents/skills/<door>/SKILL.md`, `.agents/skills/<door>/agents/openai.yaml`, `.claude/commands/<door>.md`, `.gemini/commands/<door>.toml`, `.opencode/commands/<door>.md`, and `.cursor/commands/<door>.md`.
 * **Hooks:** `.claude/settings.json`, `.gemini/settings.json`, `.codex/hooks.json`, and `.cursor/hooks.json`.
 
