@@ -105,7 +105,7 @@ pub const MAX_HANDSHAKE_FRAME_BYTES: usize = 4 * 1024;
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 /// Socket plane selector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum SocketPlane {
     Client = 1,
@@ -242,7 +242,7 @@ impl ByteSpan {
 use serde::{Deserialize, Serialize};
 
 /// Git object hash algorithm tag.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum RepoHashAlgo {
     Sha1 = 1,
@@ -561,7 +561,7 @@ pub trait PeerAuthenticator: Send + Sync {
 use serde::{Deserialize, Serialize};
 
 /// Session autonomy axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum AutonomyMode {
     Manual = 0,
@@ -571,7 +571,7 @@ pub enum AutonomyMode {
 }
 
 /// OS sandbox isolation axis (distinct from VerifyLane).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum SandboxTier {
     Tier1MicroVm = 1,
@@ -580,7 +580,7 @@ pub enum SandboxTier {
 }
 
 /// Outbound network egress axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum EgressTier {
     AirgapLocal = 0,
@@ -589,7 +589,7 @@ pub enum EgressTier {
 }
 
 /// Verification execution lane (distinct from SandboxTier).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum VerifyLane {
     /// Under 200 ms: cargo check, ast-grep-core, srx-lint.
@@ -601,7 +601,7 @@ pub enum VerifyLane {
 }
 
 /// Source trust lattice (ascending trust).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum TrustRank {
     UntrustedExternal = 0,
@@ -612,7 +612,7 @@ pub enum TrustRank {
 }
 
 /// Tool or action risk classification (ascending risk).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum ActionRisk {
     ReadOnly = 0,
@@ -656,7 +656,7 @@ pub struct SessionTierOverride {
 use serde::{Deserialize, Serialize};
 
 /// Bucket separation between deterministic and probabilistic checks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum Bucket {
     /// Deterministic proof, AST, crypto, ledger, or replay check.
@@ -666,7 +666,7 @@ pub enum Bucket {
 }
 
 /// Ascending evidence strength tier (0 weakest, 4 strongest).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum EvidenceTier {
     /// No check ran yet.
@@ -682,7 +682,7 @@ pub enum EvidenceTier {
 }
 
 /// Ordered finding severity and assurance rank (0 strongest, 5 weakest).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum AssuranceRank {
     /// Rank 0: reproduced exploit or PoC (blocking eligible).
@@ -700,7 +700,7 @@ pub enum AssuranceRank {
 }
 
 /// Closed disposition lattice ordered from strictest to weakest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum Disposition {
     Block = 0,
@@ -710,7 +710,7 @@ pub enum Disposition {
 }
 
 /// Structured reason for an Unknown verdict (unified superset).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum UnknownReason {
     TimedOut = 1,
@@ -841,7 +841,7 @@ Mapping table from `VerificationStatus` to `Verdict`:
 use serde::{Deserialize, Serialize};
 
 /// Active-span duration bucket for receipt and telemetry accounting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum SpanBucket {
     Llm = 1,
@@ -881,7 +881,7 @@ pub struct AdeSpanEvent {
 use serde::{Deserialize, Serialize};
 
 /// Active VT parser backend identifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum VtBackendKind {
     AlacrittyTerminal = 1,
@@ -1077,30 +1077,78 @@ pub struct McpAppManifest {
     pub fallback_schema_ver: u16,
 }
 
-/// Canonical zero-copy PTY viewport cell (double-slot atomic seqlock SHM).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Fixed 16-byte GPU terminal cell inside `PackedViewportFrameV1` (canonical across `srx-proto` and `srx-pty`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackedCell {
-    pub codepoint: u32,
-    pub fg_rgba: u32,
-    pub bg_rgba: u32,
-    pub attrs: u16,
-    pub width: u8,
-    pub reserved: u8,
+    pub codepoint_or_pool_idx: u32,
+    pub fg: u32,
+    pub bg: u32,
+    pub attrs_flags: u32,
 }
 
-/// Header for PackedViewportFrameV1 shared-memory buffer (Linux F_SEAL_SEAL, macOS IOSurface).
+/// Canonical double-buffered SHM viewport header (`ring_kind = 1`).
+/// Unix passes sealed FDs (`memfd_create` + `F_SEAL_SEAL` / `shm_open` / `IOSurface`) via `SCM_RIGHTS`.
+/// Windows uses `CreateFileMappingW` + `DuplicateHandle(FILE_MAP_READ)` into the verified client PID.
+#[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackedViewportFrameV1 {
     pub magic: u32,
-    pub format_ver: u16,
-    pub slot_index: u8,
+    pub version: u16,
+    pub cols: u16,
+    pub rows: u16,
+    pub cursor_col: u16,
+    pub cursor_row: u16,
+    pub cursor_style: u8,
     pub flags: u8,
-    pub generation: u64,
-    pub cols: u32,
-    pub rows: u32,
-    pub cell_offset: u32,
-    pub cell_count: u32,
-    pub seq_id: SeqId,
+    pub active_slot_gen: u64,
+    pub sync_frame_gen: u64,
+    pub palette_gen: u32,
+    pub grapheme_pool_off: u32,
+    pub image_count: u32,
+    pub dirty_row_bitmap_len: u32,
+}
+
+/// Cross-platform opaque IPC handle replacing Unix-only `OwnedFd` in shared traits.
+#[cfg(unix)]
+pub type OwnedIpcHandle = std::os::fd::OwnedFd;
+#[cfg(windows)]
+pub type OwnedIpcHandle = std::os::windows::io::OwnedHandle;
+
+/// Cross-platform socket or pipe ownership probe replacing Unix-only `OwnedDirRef { dev, ino }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SocketOwnershipProbe {
+    UnixDir { dev: u64, ino: u64 },
+    WindowsPipe { instance_id: u64, owner_sid_sha256: [u8; 32] },
+}
+
+/// Three-tier execution badge for native vs external BYO CLI agents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum ByoExecutionTier {
+    /// Default `srx-agent`: full per-tool `Cedar` gate and zero ambient secrets.
+    NativeCedar = 1,
+    /// API-key CLI confined in `srx-sandbox` behind loopback `ScopedReverseProxy`.
+    ByoProxyInjected = 2,
+    /// Explicit operator opt-in for OAuth subscription CLI inside `srx-sandbox`.
+    ByoOAuthEscrow = 3,
+}
+
+/// Workspace isolation mode (`PlainFolder` disables `TrustedRepoHead` permanently).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum WorkspaceKind {
+    GitWorktree = 1,
+    PlainFolder = 2,
+}
+
+/// Worker process lifecycle state (distinct from task DAG `Settled` outcome).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum WorkerLifecycle {
+    Active = 1,
+    EndedResumable = 2,
+    DestroyedConfirmed = 3,
 }
 
 /// Canonical incident alert payload emitted by telemetry and webhook ingestion.
@@ -1205,7 +1253,7 @@ pub trait ArtifactSigner: Send + Sync {
 use serde::{Deserialize, Serialize};
 
 /// Route class for compute dispatch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum ComputeClass {
     Build = 1,
@@ -1217,7 +1265,7 @@ pub enum ComputeClass {
 }
 
 /// Target kind for compute execution.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum TargetKind {
     Local = 1,
@@ -1278,7 +1326,7 @@ pub struct ComputeReceipt {
 use serde::{Deserialize, Serialize};
 
 /// Scrub status gate for trace distillation exports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum ScrubStatus {
     Clean = 1,

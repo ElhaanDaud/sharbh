@@ -190,7 +190,14 @@ Merkle SHA-256 directory hashes skip unchanged subtrees on branch switches and w
 
 `Auto-Wiki` generates deterministic Markdown pages backed by Git refs under `refs/sharbh/docs/*`. Every generated symbol link binds to a `ChangeId` and `SCIP` symbol ID.
 
-`srx-index` uses `fastembed-rs` (`v4.x`, `Apache-2.0`) with default embedding model `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) from a SHA-256-verified offline cache directory. All `ort` callers share one workspace pin inside `srx-onnx`. Pin an exact Cargo version such as `=2.0.0-rc.12` or an audited stable release. Do not use trailing `+` build-metadata syntax. Enable `default-features = false`, explicit `api-*`, `load-dynamic`, and `ORT_DYLIB_PATH`. To prevent symbol collisions, `srx-voice` runs STT/VAD-only `sherpa-onnx` in a separate worker process or links the same `ORT_DYLIB_PATH` library.
+`srx-index` runs `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) directly over the single workspace `srx-onnx` pin (`ort = "=2.0.0-rc.15"`, `default-features = false`, `api-24`, `load-dynamic`, `ORT_DYLIB_PATH`) from a SHA-256-verified offline cache directory. Do not use `fastembed-rs` or `parakeet-rs`. To prevent symbol collisions, `srx-voice` (`v0.4.0`) runs STT/VAD-only `sherpa-onnx` in a separate worker process or links the same `ORT_DYLIB_PATH` library.
+
+### `v0.1.0` BYO CLI Interop, `FencedSessionPivot`, and `v0.2.0` `srx-bots`
+
+* **Three-tier execution (`ByoExecutionTier`):** Native `srx-agent` leads under `NativeCedar`. API-key external CLIs run under `ByoProxyInjected` (ephemeral nonce + loopback `*_BASE_URL` -> `ScopedReverseProxy`, badged `ToolGate: OsSandboxOnly`). OAuth CLIs require explicit per-session `ByoOAuthEscrow`.
+* **`FencedSessionPivot`:** Native `srx-agent` pairs an event-sourced Chat-UI with live attachable `srx-pty` tool panes. BYO CLIs run structured `stream-json` or `ACP v2` streams in Chat-UI, capture `provider_session_id`, and pivot at turn boundaries (`CMD_FENCED_WRITE` idle fence) to interactive `srx-pty --resume <id>`.
+* **Issue trackers (`IssueTrackerProvider`):** `v0.1.0` ships full GitHub integration plus read-only Linear and Jira views tagged `TrustRank::UntrustedExternal` (PAT in OS keyring -> `ScopedReverseProxy`).
+* **Self-hosted bots (`srx-bots`, `v0.2.0`):** Isolates Slack, Linear, and GitHub webhook triggers and bridges with zero private cloud. Operator `~/.config/srx/bots/<id>/SOUL.md` ranks `UserGlobal`; `.srx/bots/` at `HEAD` ranks `RepoUnverified`; bot-written `MEMORY.md` ranks `ToolOutput` (or `UntrustedExternal` for webhook-derived entries).
 
 `srx-index` tracks active language servers inside an LRU eviction table. When combined LSP RSS exceeds the configured ceiling (`400 MB` default minimum to `2 GB` maximum), it stops the least-recently-used idle server.
 
@@ -769,7 +776,7 @@ pub enum DebugError {
 
 ### 3.1 `srx-index.db` Schema (SQLite FTS5 + `sqlite-vec`)
 
-All timestamps in `srx-index.db` use UTC Unix nanoseconds (`*_ns INTEGER NOT NULL`). The default embedding model is `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) loaded offline through `fastembed-rs` (`v4.x`, `Apache-2.0`) and the single workspace `srx-onnx` pin.
+All timestamps in `srx-index.db` use UTC Unix nanoseconds (`*_ns INTEGER NOT NULL`). The default embedding model is `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) loaded offline directly through the single workspace `srx-onnx` pin (`ort = "=2.0.0-rc.15"`, zero `fastembed-rs`).
 
 ```sql
 CREATE TABLE IF NOT EXISTS index_meta (

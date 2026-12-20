@@ -231,7 +231,7 @@ This rule enforces that `@advice("require_approval")` overrides bare `permit`, a
 
 ```rust
 use std::collections::BTreeMap;
-use std::os::fd::OwnedFd;
+use srx_proto::OwnedIpcHandle;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -380,7 +380,7 @@ pub trait PreviewProxy: Send + Sync {
 pub trait KdfHelper: Send + Sync {
     fn derive_key(
         &self,
-        passphrase_fd: OwnedFd,
+        passphrase_handle: OwnedIpcHandle,
         salt: &[u8; 32],
         memory_kib: u32,
         iterations: u32,
@@ -423,8 +423,19 @@ pub enum SandboxError {
 | `SandboxTier 2` | Linux `5.13–6.6` | `Landlock` `ABI::V1` + `seccompiler` | `false` | Lacks Landlock TCP rules; requires `netns` + proxy or `SandboxTier 1`. |
 | `SandboxTier 2` | Linux (unprivileged userns) | `bubblewrap` (`bwrap`) | `true` (with `--unshare-net` + proxy) | Mount, PID, IPC, and network namespace isolation. |
 | `SandboxTier 2` | macOS (`<=15`, Intel, native Xcode/Metal) | `/usr/bin/sandbox-exec` (Seatbelt, `Interop`) | `false` | Mach/XPC indirect IPC bypasses SBPL; deprecated by Apple. |
-| `SandboxTier 2` | Windows `10/11` | Windows Job Objects + AppContainer/restricted token | `false` | Kills full child tree on exit; enforces CPU, RAM, and UI limits. |
+| `SandboxTier 2` | Windows `10/11` | Windows Job Objects + AppContainer/restricted token + Credential Manager | `false` | Kills full child tree on exit; enforces CPU, RAM, and UI limits; one-time `UserGlobal` `BestEffort` ack. |
 | `SandboxTier 3` | All OS | Worktree-only process wrapper | `false` | Zero inherited sockets or tokens; logs residual risk in `srx-audit.db`. |
+
+`v0.1.0` enforces three explicit `ByoExecutionTier` modes for native and external CLI agents:
+
+* **`NativeCedar` (default, `srx-agent`):** Full per-tool `Cedar` gate, zero ambient secrets, `ScopedReverseProxy`, and `FileTurnCheckpoint`.
+* **`ByoProxyInjected` (API-key CLIs):** Runs inside `srx-sandbox` with an ephemeral single-session nonce and loopback `*_BASE_URL` pointing at `ScopedReverseProxy`. UI displays `ToolGate: OsSandboxOnly`. `PreToolUse` hooks act strictly as best-effort UX pause and observability, never as fail-closed `Cedar`.
+* **`ByoOAuthEscrow` (explicit opt-in):** Operator opts in per session for OAuth subscription CLIs inside `srx-sandbox` (still OS-confined worktree, protected-path mounts, and `srx-audit.db` receipt). Zero modes default to Full Access.
+
+Additional trust rules:
+
+* **`PlainFolder` workspaces:** Disable `TrustedRepoHead` permanently (`BuiltIn < UserGlobal < Cli` only; zero `.srx/` or `.mcp/` auto-load).
+* **Issue and bot taint ranks:** External GitHub, Linear, and Jira bodies carry `TrustRank::UntrustedExternal`. For `v0.2.0` `srx-bots`, `~/.config/srx/bots/<id>/SOUL.md` ranks `UserGlobal`, `.srx/bots/` at `HEAD` ranks `RepoUnverified`, and bot-written `MEMORY.md` ranks `ToolOutput` (or `UntrustedExternal` when derived from webhooks).
 
 When `can_enforce_airgap_alone == false` without a verified `netns` or proxy wrapper, `SandboxProvider::spawn` surfaces `EgressEnforcement::BestEffort` and requires explicit operator acknowledgment (never silent downgrade). Strict airgap-required profiles fail closed with `SandboxError::InsufficientAirgap`.
 
@@ -443,7 +454,7 @@ When `can_enforce_airgap_alone == false` without a verified `netns` or proxy wra
 Per [ADR-0007](../adr/sandbox.md), `srx-wasm` hosts both `ExtensionRuntime` and optional `PtcRuntime` in disposable OS-confined workers. `srx-agent` invokes `PtcRuntime` over IPC and stores `toBytes` checkpoints in `srx-kernel.db`.
 
 ```rust
-use std::os::fd::OwnedFd;
+use srx_proto::OwnedIpcHandle;
 use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -477,7 +488,7 @@ pub struct ExtensionCall {
 
 /// Durable polyglot extension runtime backed by WASI 0.3 (wasmtime 48.0.x LTS).
 pub trait ExtensionRuntime: Send + Sync {
-    fn verify_and_load_cas(&self, cas_fd: OwnedFd, pin: &SigstorePin) -> Result<String, WasmError>;
+    fn verify_and_load_cas(&self, cas_handle: OwnedIpcHandle, pin: &SigstorePin) -> Result<String, WasmError>;
     fn invoke(&self, call: &ExtensionCall) -> Result<Vec<u8>, WasmError>;
     fn unload(&self, extension_id: &str) -> Result<(), WasmError>;
 }

@@ -144,36 +144,8 @@ pub struct VtSnapshot {
     pub truncated_before: Option<ByteOffset>,
 }
 
-/// Fixed 16-byte GPU terminal cell inside `PackedViewportFrameV1`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct PackedCell {
-    pub codepoint_or_pool_idx: u32,
-    pub fg: u32,
-    pub bg: u32,
-    pub attrs_flags: u32,
-}
-
-/// Double-buffered SHM viewport header (`ring_kind = 1`).
-/// `srx-pty` writes; `srxd` brokers the FD via `SCM_RIGHTS`; `srx-ui` maps `PROT_READ` only.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PackedViewportFrameV1 {
-    pub magic: u32,
-    pub version: u16,
-    pub cols: u16,
-    pub rows: u16,
-    pub cursor_col: u16,
-    pub cursor_row: u16,
-    pub cursor_style: u8,
-    pub flags: u8,
-    pub active_slot_gen: u64,
-    pub sync_frame_gen: u64,
-    pub palette_gen: u32,
-    pub grapheme_pool_off: u32,
-    pub image_count: u32,
-    pub dirty_row_bitmap_len: u32,
-}
+/// Re-export canonical `PackedCell` and `PackedViewportFrameV1` from `srx-proto` to prevent wire drift.
+pub use srx_proto::{PackedCell, PackedViewportFrameV1, SocketOwnershipProbe};
 
 /// Clean-room trait abstracting alacritty_terminal and optional libghostty-vt.
 ///
@@ -305,22 +277,23 @@ pub enum FencedWriteOutcome {
 ```rust
 /// Trait for platform-specific PTY creation and supervised child reaping.
 pub trait PtySupervisor: Send + Sync + 'static {
-    /// Verifies that the control socket path passes APFS/POSIX link() probes.
-    fn probe_socket_link(&self, dir_fd: &OwnedDirRef) -> Result<(), PtyError>;
+    /// Verifies lockless socket ownership (APFS/POSIX `link()` probe or Windows `FILE_FLAG_FIRST_PIPE_INSTANCE` + SDDL).
+    fn probe_socket_ownership(&self, probe: &SocketOwnershipProbe) -> Result<(), PtyError>;
 
-    /// Reaps the full child process group with zero surviving orphans.
+    /// Reaps the full child process group (POSIX pgid or Windows nested `KILL_ON_JOB_CLOSE` Job Object).
     fn terminate_group(&self, session_id: SessionId, grace_ms: u64) -> Result<ChildExitStatus, PtyError>;
 
-    /// Reads the deepest foreground process group ID attached to the PTY.
+    /// Reads the deepest foreground process group ID (POSIX `tcgetpgrp()` or Windows `JobObjectBasicProcessIdList`).
     fn foreground_pgid(&self, session_id: SessionId) -> Result<u32, PtyError>;
 }
 
-/// Opaque directory handle opened without symlink traversal.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OwnedDirRef {
-    pub dev: u64,
-    pub ino: u64,
-}
+/// Windows `v0.1.0` parity rules for `srx-pty-sys`:
+/// * Optional `conpty.dll` + `OpenConsole.exe` (`MIT`) load strictly via `LoadLibraryExW(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | SYSTEM32)`.
+/// * Inbox `kernel32.dll` ConPTY serves as fallback.
+/// * `.cmd`/`.bat` argument validation rejects `CR`, `LF`, `NUL`, `"`, and `%` (CVE-2024-24576).
+/// * Host Job Object omits `KILL_ON_JOB_CLOSE` so `srxd` restarts preserve shells; nested per-session Jobs set it for `200 ms` reaping.
+/// * `FencedSessionPivot` waits for a turn boundary (`CMD_FENCED_WRITE` idle fence) to switch between `stream-json`/`ACP v2` and `srx-pty --resume <id>`.
+/// * Dual-channel status prefers `hooks > OSC 7501`, falling back to `OSC 7501` after 2 minutes of hook silence.
 
 /// Structured error codes returned across srx-pty IPC.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, thiserror::Error)]

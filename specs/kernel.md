@@ -861,10 +861,14 @@ CREATE TABLE idempotency_keys (
 CREATE INDEX idx_idempotency_expires ON idempotency_keys (expires_ns);
 
 -- Single-active lease exclusivity enforced directly by SQLite.
+-- Unified ORCA Dispatch proof: (task_id, lease_id, fencing_token) settles worker_done.
 CREATE TABLE task_leases (
     lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
     task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
     worker_id BLOB NOT NULL CHECK (length(worker_id) = 16),
+    parent_dispatch_id BLOB NULL CHECK (parent_dispatch_id IS NULL OR length(parent_dispatch_id) = 16),
+    nesting_depth INTEGER NOT NULL DEFAULT 0 CHECK (nesting_depth BETWEEN 0 AND 4),
+    worker_lifecycle TEXT NOT NULL DEFAULT 'Active' CHECK (worker_lifecycle IN ('Active','EndedResumable','DestroyedConfirmed')),
     generation INTEGER NOT NULL,
     fencing_token INTEGER NOT NULL UNIQUE,
     acquired_ns INTEGER NOT NULL,
@@ -1181,7 +1185,83 @@ CREATE TABLE ai_blame_spans (
 CREATE INDEX idx_ai_blame_file_oid ON ai_blame_spans (file_path, oid_algo, oid_bytes);
 CREATE INDEX idx_ai_blame_change ON ai_blame_spans (change_id);
 
--- Non-checkpointed v0.2.0 thread rail and shared pin-order tables (user_version = 2; excluded from HolisticCheckpoint rewind).
+-- Unified ORCA-core orchestration, review, and local automation tables (user_version = 1).
+CREATE TABLE orchestration_runs (
+    run_id BLOB PRIMARY KEY CHECK (length(run_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    workspace_kind TEXT NOT NULL CHECK (workspace_kind IN ('GitWorktree','PlainFolder')),
+    card_status TEXT NOT NULL DEFAULT 'todo' CHECK (card_status IN ('todo','in_progress','in_review','completed')),
+    coordinator_session_id BLOB NOT NULL REFERENCES sessions(session_id),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE run_mailbox (
+    msg_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id BLOB NOT NULL REFERENCES orchestration_runs(run_id),
+    recipient_selector TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    envelope_bytes BLOB NOT NULL,
+    delivered_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE decision_gates (
+    gate_id BLOB PRIMARY KEY CHECK (length(gate_id) = 16),
+    run_id BLOB NOT NULL REFERENCES orchestration_runs(run_id),
+    task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    prompt_text TEXT NOT NULL,
+    resolution_json TEXT NULL,
+    resolved_by TEXT NULL,
+    resolved_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE diff_annotations (
+    annotation_id BLOB PRIMARY KEY CHECK (length(annotation_id) = 16),
+    file_path TEXT NOT NULL,
+    base_oid BLOB NOT NULL CHECK (length(base_oid) = 32),
+    line_start INTEGER NOT NULL CHECK (line_start >= 1),
+    line_end INTEGER NOT NULL CHECK (line_end >= line_start),
+    line_blake3_prefix BLOB NOT NULL CHECK (length(line_blake3_prefix) = 8),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    body TEXT NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE local_automations (
+    automation_id BLOB PRIMARY KEY CHECK (length(automation_id) = 16),
+    repo_root TEXT NOT NULL,
+    cron_expr TEXT NOT NULL,
+    prompt_text TEXT NOT NULL,
+    autonomy_mode INTEGER NOT NULL DEFAULT 1,
+    egress_tier INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    last_run_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+-- Self-hosted bot trigger and trust-ranked memory tables (v0.2.0, user_version = 2).
+CREATE TABLE bot_triggers (
+    trigger_id BLOB PRIMARY KEY CHECK (length(trigger_id) = 16),
+    bot_id TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('webhook','schedule','slack','linear','github')),
+    filter_expr TEXT NOT NULL,
+    autonomy_mode INTEGER NOT NULL DEFAULT 1,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE bot_memory_index (
+    entry_id BLOB PRIMARY KEY CHECK (length(entry_id) = 16),
+    bot_id TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    content_sha256 BLOB NOT NULL CHECK (length(content_sha256) = 32),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+-- Non-checkpointed v0.1.0 thread rail and shared pin-order tables (user_version = 1; excluded from HolisticCheckpoint rewind).
 CREATE TABLE workspace_threads (
     thread_id BLOB PRIMARY KEY CHECK (length(thread_id) = 16),
     workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
@@ -1649,7 +1729,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`), `2` (`v0.2.0`), `3` (`v0.3.0`), and `4` (`v0.4.0`). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`: `37` active tables), `2` (`v0.2.0`: `7` tables — `refinery_queue`, `taste_diff_events`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `bot_triggers`, `bot_memory_index`), `3` (`v0.3.0`: `1` table — `sync_queue`, plus `srx-collab.db`), and `4` (`v0.4.0`: `5` tables — `cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, `ptc_checkpoints`). Total: `50` tables. Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.

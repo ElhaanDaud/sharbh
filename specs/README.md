@@ -19,9 +19,9 @@ This folder holds nine normative pure-Rust crate specifications for Sharbh. Each
 | [sandbox.md](./sandbox.md) | `srx-sandbox`, `srx-sandbox-sys`, `srx-policy`, `srx-wasm` (`v0.4.0`) | `ADR-0007` | Three control axes, `Cedar` (4 presets, 8 invariants), `srx-jail`, OS confinement, `ScopedReverseProxy`, flat `PreviewProxy`, deferred `WASI 0.3`. |
 | [pty.md](./pty.md) | `srx-pty`, `srx-pty-sys`, `srx-oracle` | `ADR-0005`, `ADR-0007` | Persistent mux, clean-room `srx-pty-sys`, `VtBackendFactory`, hardened `OSC`, two-stage `srx-oracle`. |
 | [compute.md](./compute.md) | `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-mcp` | `ADR-0006`, `ADR-0007` | `russh` SSH pools, TTL VMs, slim `K8sJobTarget`, pure-Rust Two-Class telemetry, `srx-mcp` (`rmcp`, zero `DbIntrospect`). |
-| [agent.md](./agent.md) | `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug` | `ADR-0003`, `ADR-0006`, `ADR-0007` | Agent loop, 3-zone prompt, two-tier `srx-proxy`, pure CQRS `srx-index.db`, `srx-onnx` (`ort = "=2.0.0-rc.15"`), staged `/taste`, opt-in `/debug`. |
-| [collab.md](./collab.md) | `srx-vcs`, `srx-collab`, `srx-voice`, `srx-relay` | `ADR-0001`, `ADR-0002`, `ADR-0003` | Git 3.0 (`gix 0.90/0.91`), `loro 1.20` (`MIT`), per-peer COBs, `iroh 1.7` + `librqbit 9.1`, `srx-vad`/`srx-speech`, `loqui-g2p`. |
-| [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-design`, `srx-icons` | `ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007` | Six surfaces via unified `srx-mobile` + `srx-kit::{breakpoints,tv}`, DOM+Canvas2D `srx-web`, `gpui`, `Ratatui`, `Lucide`. |
+| [agent.md](./agent.md) | `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug`, `srx-bots` (`v0.2.0`) | `ADR-0003`, `ADR-0006`, `ADR-0007` | Agent loop, 3-tier BYO CLI interop, `FencedSessionPivot`, two-tier `srx-proxy`, pure CQRS `srx-index.db`, `srx-onnx` (`ort = "=2.0.0-rc.15"`), staged `/taste`, opt-in `/debug`, pure-Rust `srx-bots`. |
+| [collab.md](./collab.md) | `srx-vcs`, `srx-collab`, `srx-voice` (`v0.4.0`), `srx-relay` (`v0.1.0` `0E`) | `ADR-0001`, `ADR-0002`, `ADR-0003` | Git 3.0 (`gix 0.90/0.91` `default-features = false`), Windows ReFS CoW, lazy `srx-relay bridge` + push, `loro 1.20` (`MIT`), per-peer COBs, `iroh 1.7` + `librqbit 9.1`, `srx-vad`/`srx-speech`, `loqui-g2p`. |
+| [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-mobile` (`v0.1.0` `0E`), `srx-webview` (`v0.2.0`), `srx-design` (`v0.2.0`), `srx-web` (`v0.3.0`), `srx-computer` (`v0.4.0`), `srx-icons` | `ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007` | Six surfaces via unified `srx-mobile` + `srx-kit::{breakpoints,tv}`, `v0.1.0` 3-OS Desktop + Mobile GA, audited RSCode `Apache-2.0` ports, lazy `srx-webview`, `srx-computer` AX/UIAutomation/AT-SPI, DOM+Canvas2D `srx-web`, `gpui`, `Ratatui`, `Lucide`. |
 | [verify.md](./verify.md) | `srx-verify`, `srx-lint`, CI gates | `ADR-0003`, `ADR-0004`, `ADR-0007` | `VerifyLane 0/1/2`, `Bucket D`/`N`, `AssuranceRank`, `harper-core` STE-100 lint, `DEFERRED.md`, SBOM, `sigstore`. |
 
 ---
@@ -38,18 +38,20 @@ flowchart TD
     Sandbox["srx-sandbox facade, srx-sandbox-sys (srx-jail, srx-proxy)"]
     Wasm["srx-wasm (v0.4.0 WASI 0.3 AOT)"]
     Pty["srx-pty, srx-pty-sys, srx-oracle (OS Peers)"]
-    Vcs["srx-vcs (gix 0.90/0.91 + Git 3.0)"]
+    Vcs["srx-vcs (gix 0.90/0.91 default-features=false + Git 3.0)"]
     Collab["srx-collab (iroh 1.7, loro 1.20 MIT, librqbit 9.1)"]
     Relay["srx-relay (iroh-relay 1.4.2, v0.4.0 blind mailboxes)"]
-    Voice["srx-voice (srx-vad + disposable srx-speech)"]
+    Voice["srx-voice (v0.4.0 srx-vad + disposable srx-speech)"]
     Mcp["srx-mcp (rmcp 3.15.x)"]
     Onnx["srx-onnx (single ort =2.0.0-rc.15 pin)"]
-    Agent["srx-agent, srx-dream, srx-debug"]
+    Agent["srx-agent, srx-dream, srx-debug, srx-bots (v0.2.0)"]
     IndexLlm["srx-index, srx-index-sys, srx-llm"]
     Compute["srx-remote, srx-cluster (K8s Wall), srx-telemetry"]
     Lint["srx-lint (pure leaf, harper-core)"]
     Verify["srx-verify (Lane 0, 1, 2 + cvc5)"]
-    Libs["Shared Libs: srx-editor, srx-kit (breakpoints, tv), srx-icons, srx-design (v0.4.0)"]
+    Webview["srx-webview (v0.2.0 out-of-process browser wall)"]
+    Computer["srx-computer (v0.4.0 3-OS AX/UIAutomation/AT-SPI)"]
+    Libs["Shared Libs: srx-editor, srx-kit (breakpoints, tv), srx-icons, srx-design (v0.2.0)"]
     Drive["srx-drive (dev/CI UDS harness, excluded from release)"]
     Apps["6 Surfaces (5 Crates): srx, srx-tui, srx-ui, srx-web, srx-mobile"]
 
@@ -95,6 +97,10 @@ flowchart TD
     Verify -.->|"IPC"| Sandbox
     Verify -.->|"IPC"| Pty
     Libs --> Proto
+    Webview --> Proto
+    Webview -.->|"IPC"| Daemon
+    Computer --> Proto
+    Computer -.->|"IPC"| Daemon
     Drive --> Proto
     Drive --> Libs
     Apps --> Proto
@@ -103,7 +109,7 @@ flowchart TD
     Apps -.->|"IPC"| Compute
 ```
 
-Note: `srxd` links only the `srx-sandbox` supervisor facade (`srx-proxy` and `srx-jail` deps stay behind `required-features` bin flags). `wasmtime`, `argon2`, `rustls`, and `Firecracker` never enter `cargo tree -p srxd --no-default-features`. Only opt-in `srx-editor` uses `srx-lint`; `srx-design` (`v0.4.0`) stays desktop-only and invokes `srx-debug` over `srx-proto` IPC. Dashed arrows denote IPC; solid arrows denote Cargo edges.
+Note: `srxd` links only the `srx-sandbox` supervisor facade (`srx-proxy` and `srx-jail` deps stay behind `required-features` bin flags). `wasmtime`, `argon2`, `rustls`, and `Firecracker` never enter `cargo tree -p srxd --no-default-features`. `srx-webview` (`v0.2.0`) keeps `libwebkit*`, `libgtk*`, and `WebView2` completely outside `srx-ui`. `srx-bots` (`v0.2.0`) isolates webhooks and bridges. `srx-computer` (`v0.4.0`) isolates 3-OS accessibility APIs. Only opt-in `srx-editor` uses `srx-lint`; `srx-design` (`v0.2.0`) invokes `srx-webview` and `srx-debug` over `srx-proto` IPC. Dashed arrows denote IPC; solid arrows denote Cargo edges.
 
 ---
 
@@ -159,6 +165,9 @@ Wave 2 ran seven cold-context EGM Goldfish auditors against all nine specificati
 | `OpenClaw` | External agent orchestrator (`MIT`, optional `Interop` target). |
 | `SandboxTier 1/2/3` | OS confinement axis (`Tier1MicroVm`, `Tier2OsSandbox`, `Tier3WorktreeOnly`). |
 | `VerifyLane 0/1/2` | Risk-tiered verification latency lanes (`Lane0` `<200 ms`, `Lane1` seconds, `Lane2` async). |
+| `ByoExecutionTier` | Three-tier execution badge for native vs external CLI agents (`NativeCedar`, `ByoProxyInjected`, `ByoOAuthEscrow`). |
+| `FencedSessionPivot` | Turn-boundary switch between structured `stream-json`/`ACP v2` Chat-UI and interactive `srx-pty --resume <id>`. |
+| `HashAnchoredAnnotation` | Inline diff comment bound to `(file_path, base_oid, line_start..=line_end, line_blake3_prefix, trust_rank)`. |
 
 ---
 
@@ -179,3 +188,5 @@ Security, sandbox, egress, and budget keys follow the canonical `ConfigLayer` la
 | `$XDG_STATE_HOME/srx/captures/*.srxcap` | [surfaces.md](./surfaces.md) | Opt-in metadata-only UI capture (`0600`, `50 MiB` cap) | Never in `.srx/` |
 | `srx-relay.toml` | [collab.md](./collab.md) | Self-hosted `srx-relay` quotas, SNI tags, and TTL caps (`config_version = 1`) | Operator-owned (`0600`) |
 | `.srx/voice-vocab.toml` (at `HEAD`) | [collab.md](./collab.md) | Local domain terms and phonetic aliases (`<= 512` active terms) | Additive local terms only |
+| `~/.config/srx/bots/<id>/SOUL.md` | [agent.md](./agent.md) | Operator-authored bot persona (`v0.2.0`, `TrustRank::UserGlobal`) | Operator-owned (`0600`) |
+| `.srx/bots/` (at `HEAD`) | [agent.md](./agent.md) | Repo bot recipes (`v0.2.0`, `TrustRank::RepoUnverified`) | Tighten-only; cannot raise egress |
