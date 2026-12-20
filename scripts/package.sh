@@ -20,7 +20,7 @@ DRY_RUN=0
 
 usage() {
   cat <<EOF
-Usage: package.sh [--target all|cli|macos|linux|windows|web|mobile|tablet|tv] [--out <dir>] [--dry-run]
+Usage: package.sh [--target all|cli|macos|linux|windows|web|mobile|tablet|tv|relay] [--out <dir>] [--dry-run]
 EOF
 }
 
@@ -79,10 +79,14 @@ case "$TARGET" in
     run_target windows
     run_target web
     run_target mobile
-    run_target tablet
     run_target tv
+    run_target relay
     ;;
-  cli|macos|linux|windows|web|mobile|tablet|tv)
+  tablet)
+    echo "NOTE: 'tablet' is merged into Universal 'mobile' packaging."
+    run_target mobile
+    ;;
+  cli|macos|linux|windows|web|mobile|tv|relay)
     run_target "$TARGET"
     ;;
   *)
@@ -104,10 +108,19 @@ fi
 mkdir -p "$OUT_DIR"
 (
   cd "$OUT_DIR"
+  : > SHA256SUMS
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum -- * > SHA256SUMS
+    for f in *; do
+      [ -f "$f" ] || continue
+      case "$f" in SHA256SUMS|SHA256SUMS.sig) continue ;; esac
+      sha256sum -- "$f" >> SHA256SUMS
+    done
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 -- * > SHA256SUMS
+    for f in *; do
+      [ -f "$f" ] || continue
+      case "$f" in SHA256SUMS|SHA256SUMS.sig) continue ;; esac
+      shasum -a 256 -- "$f" >> SHA256SUMS
+    done
   else
     echo "ERROR: Neither sha256sum nor shasum found." >&2
     exit 1

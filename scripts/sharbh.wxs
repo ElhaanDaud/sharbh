@@ -1,0 +1,69 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Sharbh"
+      Manufacturer="Sarvex Jatasra"
+      Version="$(var.Version)"
+      UpgradeCode="9F5A7B2E-4C1D-4E8B-9A3C-7D6E5F4A3B2C"
+      Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Sharbh is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Sharbh" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- 13 v0.2.0 desktop runtime binaries (excludes dev/CI srx-drive.exe and v0.4.0 srx-wasm.exe). -->
+    <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
+      <Component Id="CompSrxd" Guid="*">
+        <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxProxy" Guid="*">
+        <File Id="FileSrxProxy" Source="$(var.SourceDir)\srx-proxy.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxJail" Guid="*">
+        <File Id="FileSrxJail" Source="$(var.SourceDir)\srx-jail.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxUi" Guid="*">
+        <File Id="FileSrxUi" Source="$(var.SourceDir)\srx-ui.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxPty" Guid="*">
+        <File Id="FileSrxPty" Source="$(var.SourceDir)\srx-pty.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrx" Guid="*">
+        <File Id="FileSrx" Source="$(var.SourceDir)\srx.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxTui" Guid="*">
+        <File Id="FileSrxTui" Source="$(var.SourceDir)\srx-tui.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxAgent" Guid="*">
+        <File Id="FileSrxAgent" Source="$(var.SourceDir)\srx-agent.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxLlm" Guid="*">
+        <File Id="FileSrxLlm" Source="$(var.SourceDir)\srx-llm.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxIndex" Guid="*">
+        <File Id="FileSrxIndex" Source="$(var.SourceDir)\srx-index.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxVerify" Guid="*">
+        <File Id="FileSrxVerify" Source="$(var.SourceDir)\srx-verify.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxOracle" Guid="*">
+        <File Id="FileSrxOracle" Source="$(var.SourceDir)\srx-oracle.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxLint" Guid="*">
+        <File Id="FileSrxLint" Source="$(var.SourceDir)\srx-lint.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompDocs" Guid="*">
+        <File Id="FileLicense" Source="$(var.SourceDir)\LICENSE" KeyPath="yes" />
+        <File Id="FileNotice" Source="$(var.SourceDir)\NOTICE" />
+        <File Id="FileReadme" Source="$(var.SourceDir)\README.md" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="Sharbh Runtime" Level="1">
+      <ComponentGroupRef Id="SharbhRuntimeFiles" />
+    </Feature>
+  </Package>
+</Wix>

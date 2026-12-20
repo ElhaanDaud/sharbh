@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Package Sharbh CLI (srx) and Ratatui TUI (srx-tui) for macOS, Linux, and Windows.
+# Package Sharbh v0.1.0 CLI and TUI runtime set (9 binaries across 3 isolated Cargo passes)
+# for macOS, Linux, and Windows.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -18,17 +19,22 @@ while [ "$#" -gt 0 ]; do
 done
 
 TRIPLES="aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc"
+V01_BINS="srxd srx-proxy srx-jail srx-pty srx-llm srx-agent srx-lint srx srx-tui"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "[cli v$VERSION] Dry-run plan:"
+  echo "[cli v$VERSION] Dry-run plan (9 binaries across 3 isolated Cargo passes):"
   for t in $TRIPLES; do
+    echo "  - Target $t:"
+    echo "      Pass 1: cargo build --release --target $t -p srxd --no-default-features"
+    echo "      Pass 2: cargo build --release --target $t -p srx-sandbox --bins --features proxy,jail"
+    echo "      Pass 3: cargo build --release --target $t -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui"
     case "$t" in
-      *windows*) echo "  - cargo build --release --target $t -p srx -p srx-tui -> $OUT_DIR/sharbh-cli-v$VERSION-$t.zip" ;;
-      *) echo "  - cargo build --release --target $t -p srx -p srx-tui -> $OUT_DIR/sharbh-cli-v$VERSION-$t.tar.gz" ;;
+      *windows*) echo "      Archive ($V01_BINS) -> $OUT_DIR/sharbh-cli-v$VERSION-$t.zip" ;;
+      *) echo "      Archive ($V01_BINS) -> $OUT_DIR/sharbh-cli-v$VERSION-$t.tar.gz" ;;
     esac
   done
-  echo "  - Emit Homebrew formula template -> $OUT_DIR/sharbh.rb"
-  echo "  - Emit Scoop manifest template -> $OUT_DIR/sharbh.json"
+  echo "  - Emit Homebrew formula template (9 binaries) -> $OUT_DIR/sharbh.rb"
+  echo "  - Emit Scoop manifest template (9 binaries) -> $OUT_DIR/sharbh.json"
   exit 0
 fi
 
@@ -41,18 +47,28 @@ command -v cargo >/dev/null 2>&1 || { echo "ERROR: cargo not found." >&2; exit 1
 mkdir -p "$OUT_DIR"
 
 for t in $TRIPLES; do
-  cargo build --release --target "$t" -p srx -p srx-tui
+  # Pass 1: immutable daemon without sandbox proxy/kdf feature unification.
+  cargo build --release --target "$t" -p srxd --no-default-features
+  # Pass 2: isolated proxy and Argon2id KDF helper binaries.
+  cargo build --release --target "$t" -p srx-sandbox --bins --features proxy,jail
+  # Pass 3: remaining v0.1.0 CLI, TUI, PTY, LLM, agent, and lint binaries.
+  cargo build --release --target "$t" -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui
+
   stage="$OUT_DIR/stage-cli-$t"
   rm -rf "$stage"
   mkdir -p "$stage"
   cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/NOTICE" "$REPO_ROOT/README.md" "$stage/"
   case "$t" in
     *windows*)
-      cp "$REPO_ROOT/target/$t/release/srx.exe" "$REPO_ROOT/target/$t/release/srx-tui.exe" "$stage/"
+      for b in $V01_BINS; do
+        cp "$REPO_ROOT/target/$t/release/$b.exe" "$stage/"
+      done
       (cd "$stage" && zip -r "$OUT_DIR/sharbh-cli-v$VERSION-$t.zip" .)
       ;;
     *)
-      cp "$REPO_ROOT/target/$t/release/srx" "$REPO_ROOT/target/$t/release/srx-tui" "$stage/"
+      for b in $V01_BINS; do
+        cp "$REPO_ROOT/target/$t/release/$b" "$stage/"
+      done
       tar -czf "$OUT_DIR/sharbh-cli-v$VERSION-$t.tar.gz" -C "$stage" .
       ;;
   esac
@@ -67,7 +83,7 @@ class Sharbh < Formula
   license "MIT"
   url "https://github.com/sarvex/sharbh/releases/download/v$VERSION/sharbh-cli-v$VERSION-aarch64-apple-darwin.tar.gz"
   def install
-    bin.install "srx", "srx-tui"
+    bin.install "srxd", "srx-proxy", "srx-jail", "srx-pty", "srx-llm", "srx-agent", "srx-lint", "srx", "srx-tui"
   end
 end
 EOF
@@ -81,7 +97,7 @@ cat > "$OUT_DIR/sharbh.json" <<EOF
   "architecture": {
     "64bit": {
       "url": "https://github.com/sarvex/sharbh/releases/download/v$VERSION/sharbh-cli-v$VERSION-x86_64-pc-windows-msvc.zip",
-      "bin": ["srx.exe", "srx-tui.exe"]
+      "bin": ["srxd.exe", "srx-proxy.exe", "srx-jail.exe", "srx-pty.exe", "srx-llm.exe", "srx-agent.exe", "srx-lint.exe", "srx.exe", "srx-tui.exe"]
     }
   }
 }

@@ -21,18 +21,18 @@ flowchart LR
     Orch --> Mac["macos.sh (.app, .dmg, .pkg)"]
     Orch --> Lin["linux.sh (.deb, .rpm, .AppImage, .tar.zst)"]
     Orch --> Win["windows.sh / windows.ps1 (.msi, .msix, .zip)"]
-    Orch --> Web["web.sh (wasm32 + Containerfile)"]
-    Orch --> Mob["mobile.sh (iOS .ipa, Android .apk/.aab)"]
-    Orch --> Tab["tablet.sh (iPadOS .ipa, Android Tablet .aab)"]
-    Orch --> Tv["tv.sh (tvOS .ipa, Android TV .aab, Kiosk)"]
+    Orch --> Web["web.sh (wasm32 + srx web serve Containerfile)"]
+    Orch --> Mob["mobile.sh (Universal iOS/iPadOS + Android Phone/Tablet)"]
+    Orch --> Tv["tv.sh (Kiosk, Android TV, gated tvOS)"]
+    Orch --> Rel["relay.sh (srx-relay + Containerfile.relay)"]
     Cli --> Out["dist/v0.0.1/ + SHA256SUMS + Optional SSHSIG"]
     Mac --> Out
     Lin --> Out
     Win --> Out
     Web --> Out
     Mob --> Out
-    Tab --> Out
     Tv --> Out
+    Rel --> Out
 ```
 
 ---
@@ -45,12 +45,12 @@ flowchart LR
 | [cli.sh](./cli.sh) | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest | `cargo`, `tar`, `zip` |
 | [macos.sh](./macos.sh) | GUI Desktop (`macOS` Universal) | `Sharbh.app`, `.dmg`, `.pkg` | `cargo`, `lipo`, `sips`, `iconutil`, `hdiutil`, `pkgbuild` |
 | [linux.sh](./linux.sh) | GUI Desktop (`Linux` `x86_64`/`aarch64`) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` | `cargo`, `cargo-deb`, `cargo-generate-rpm`, `appimagetool`, `zstd` |
-| [windows.ps1](./windows.ps1) | GUI Desktop (`Windows` native) | `.msi`, `.msix`, `.zip`, `winget`/`scoop` manifests | PowerShell 7+, `cargo`, WiX v4, `makeappx`, optional `signtool` |
+| [windows.ps1](./windows.ps1) | GUI Desktop (`Windows` native) | `.msi` ([sharbh.wxs](./sharbh.wxs)), `.msix`, `.zip`, `winget` v1.6.0 | PowerShell 7+, `cargo`, WiX v4, `makeappx`, optional `signtool` |
 | [windows.sh](./windows.sh) | GUI Desktop (`Windows` POSIX wrapper) | Delegates to `pwsh` or runs `cargo-xwin` + `.zip` | `pwsh` or `cargo-xwin`, `zip` |
-| [web.sh](./web.sh) | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, optional `wasm-opt` |
-| [mobile.sh](./mobile.sh) | Mobile (`iOS`, `Android` phone) | XCFramework, `.ipa`, `.apk`, `.aab` | `cargo-ndk`, `xcodebuild` (macOS), Android SDK |
-| [tablet.sh](./tablet.sh) | Tablet (`iPadOS`, `Android` tablet) | Adaptive `768 px+` `.ipa`, `.aab`, `.apk` | `cargo-ndk`, `xcodebuild` (macOS), Android SDK |
-| [tv.sh](./tv.sh) | TV (`tvOS`, `Android TV`, Linux/Web kiosk) | 10-foot `.ipa`, Leanback `.aab`/`.apk`, kiosk `.tar.gz` | `cargo-ndk`, `xcodebuild` (macOS), Android SDK, `tar` |
+| [web.sh](./web.sh) | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz` (`<8 MB`), `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, `wasm-opt` (`>= 119`) |
+| [mobile.sh](./mobile.sh) | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF `cdylib` tar | `cargo-ndk` (`-P 26`), `xcodebuild` (macOS), `zip`, `llvm-readelf` |
+| [tv.sh](./tv.sh) | TV (Kiosk, `Android TV`, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback tar | `cargo-ndk`, `xcodebuild` (macOS), `wasm-bindgen`, `tar` |
+| [relay.sh](./relay.sh) | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` | `cargo`, `tar` |
 
 ---
 
@@ -86,8 +86,9 @@ SHARBH_SIGNING_KEY="$HOME/.ssh/id_ed25519" ./scripts/package.sh --target all --o
 
 ## Packaging Invariants
 
-* **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,kdf`, and GUI/worker binaries in separate commands to block feature unification.
-* **`v0.2.0` binary set:** Bundle all `14` runtime binaries on desktop targets. Exclude `srx-drive` from every release bundle.
+* **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,jail`, and GUI/worker binaries separately to block feature unification.
+* **`v0.2.0` binary set:** Bundle all `13` runtime binaries on desktop targets. Exclude `srx-drive` and deferred `v0.4.0` `srx-wasm`.
 * **macOS signing:** Use inside-out codesign with `--timestamp` and transparent RGBA `.icns`. Never pass `--deep`.
 * **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*` in `srx-ui`.
-* **Windows packaging:** Ship WiX v4 per-user `.msi` and schema-valid `winget` v1.6 manifests in `v0.2.0`. Add thin-launcher DLL split in `v0.4.0`.
+* **Windows packaging:** Ship WiX v4 per-user `.msi` (`sharbh.wxs`) and schema-valid `winget` v1.6.0 manifests in `v0.2.0`. Add thin-launcher DLL split in `v0.4.0`.
+* **Regular-file checksums:** Archive `.xcframework` and `jniLibs` directories before hashing regular files inside `SHA256SUMS`.
