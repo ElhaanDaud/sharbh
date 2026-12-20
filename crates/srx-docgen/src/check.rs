@@ -16,7 +16,7 @@ pub struct Violation {
 }
 
 const SKIP_DIRS: &[&str] = &[
-    ".git", "target", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra", "plan",
+    ".git", "target", "dist", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra", "plan",
 ];
 
 const PUBLIC_DOCS: &[&str] = &[
@@ -665,6 +665,12 @@ fn is_inside_doi_prefix(prefix: &str) -> bool {
         .next()
         .unwrap_or("");
     token.starts_with("10.") || token.starts_with("https://doi.org/10.")
+}
+
+pub fn check_public_jargon_text(rel: &str, text: &str) -> Vec<Violation> {
+    let mut out = Vec::new();
+    check_public_jargon(rel, text, &mut out);
+    out
 }
 
 fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {

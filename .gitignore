@@ -37,3 +37,6 @@ rustc-ice-*.txt
 
 # srx-dossier GitHub API ETag cache (local only)
 .srx/dossier-cache.json
+
+# Generated static portal and packaging outputs
+/dist/

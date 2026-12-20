@@ -384,3 +384,12 @@ fn deferred_register_tracks_open_rows_and_blocks_regression() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn public_jargon_text_helper_flags_prose_and_skips_fences() {
+    let sample = "Drafted with EGM\n```\nEGM inside fence\n```\n";
+    let violations = srx_docgen::check::check_public_jargon_text("index.html", sample);
+    assert_eq!(violations.len(), 1, "expected 1 violation: {violations:?}");
+    assert_eq!(violations[0].code, "PUBLIC_JARGON");
+    assert_eq!(violations[0].line, 1);
+}
