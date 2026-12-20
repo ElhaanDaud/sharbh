@@ -697,7 +697,10 @@ fn parse_key_and_val(line: &str, line_no: usize) -> Result<(String, &str), Token
     }
 
     let Some((k, v)) = trimmed.split_once('=') else {
-        return Err(err(line_no, format!("expected `key = value`, got `{trimmed}`")));
+        return Err(err(
+            line_no,
+            format!("expected `key = value`, got `{trimmed}`"),
+        ));
     };
     let key = k.trim();
     if key.contains('.') {
@@ -751,19 +754,28 @@ fn parse_value(raw: &str, line_no: usize) -> Result<TomlVal, TokenError> {
         }
         let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
         if parts.len() != 3 {
-            return Err(err(line_no, "numeric array must have exactly 3 finite floats"));
+            return Err(err(
+                line_no,
+                "numeric array must have exactly 3 finite floats",
+            ));
         }
         let mut nums = [0.0_f64; 3];
         for (i, part) in parts.iter().enumerate() {
             let lower = part.to_ascii_lowercase();
             if lower.contains("nan") || lower.contains("inf") {
-                return Err(err(line_no, format!("non-finite float `{part}` is forbidden")));
+                return Err(err(
+                    line_no,
+                    format!("non-finite float `{part}` is forbidden"),
+                ));
             }
             let val = part
                 .parse::<f64>()
                 .map_err(|_| err(line_no, format!("invalid float `{part}`")))?;
             if !val.is_finite() {
-                return Err(err(line_no, format!("non-finite float `{part}` is forbidden")));
+                return Err(err(
+                    line_no,
+                    format!("non-finite float `{part}` is forbidden"),
+                ));
             }
             nums[i] = val;
         }
@@ -771,10 +783,19 @@ fn parse_value(raw: &str, line_no: usize) -> Result<TomlVal, TokenError> {
     }
     // Reject dates/times (e.g. 2026-12-20 or 12:00:00).
     if s.contains(':') || (s.len() >= 8 && s.bytes().filter(|&b| b == b'-').count() >= 2) {
-        return Err(err(line_no, format!("date or time value `{s}` is forbidden")));
+        return Err(err(
+            line_no,
+            format!("date or time value `{s}` is forbidden"),
+        ));
     }
     let lower = s.to_ascii_lowercase();
-    if lower == "nan" || lower == "inf" || lower == "+inf" || lower == "-inf" || lower == "+nan" || lower == "-nan" {
+    if lower == "nan"
+        || lower == "inf"
+        || lower == "+inf"
+        || lower == "-inf"
+        || lower == "+nan"
+        || lower == "-nan"
+    {
         return Err(err(line_no, format!("non-finite float `{s}` is forbidden")));
     }
     if s.contains('.') || s.contains('e') || s.contains('E') {
@@ -859,7 +880,10 @@ fn parse_raw_tables(text: &str) -> Result<RawTables, Vec<TokenError>> {
 
         if line.starts_with('[') && line.ends_with(']') && !line.contains('=') {
             if line.starts_with("[[") || line.ends_with("]]") {
-                errors.push(err(line_no, "array tables `[[...]]` are not allowed in brand/tokens.toml"));
+                errors.push(err(
+                    line_no,
+                    "array tables `[[...]]` are not allowed in brand/tokens.toml",
+                ));
                 continue;
             }
             let section = line[1..line.len() - 1].trim();
@@ -872,7 +896,10 @@ fn parse_raw_tables(text: &str) -> Result<RawTables, Vec<TokenError>> {
                 continue;
             }
             if !seen_sections.insert(section.to_owned()) {
-                errors.push(err(line_no, format!("duplicate table header `[{section}]`")));
+                errors.push(err(
+                    line_no,
+                    format!("duplicate table header `[{section}]`"),
+                ));
                 continue;
             }
             current_section = section.to_owned();
@@ -970,7 +997,10 @@ fn get_int(
     match table.get(key) {
         Some(TomlVal::Int(i, _)) => Some(*i),
         Some(other) => {
-            errors.push(err(other.line(), format!("`{section}.{key}` must be an integer")));
+            errors.push(err(
+                other.line(),
+                format!("`{section}.{key}` must be an integer"),
+            ));
             None
         }
         None => {
@@ -990,7 +1020,10 @@ fn get_float(
         Some(TomlVal::Float(f, _)) => Some(*f),
         Some(TomlVal::Int(i, _)) => Some(*i as f64),
         Some(other) => {
-            errors.push(err(other.line(), format!("`{section}.{key}` must be a number")));
+            errors.push(err(
+                other.line(),
+                format!("`{section}.{key}` must be a number"),
+            ));
             None
         }
         None => {
@@ -1009,7 +1042,10 @@ fn get_bool(
     match table.get(key) {
         Some(TomlVal::Bool(b, _)) => Some(*b),
         Some(other) => {
-            errors.push(err(other.line(), format!("`{section}.{key}` must be a boolean")));
+            errors.push(err(
+                other.line(),
+                format!("`{section}.{key}` must be a boolean"),
+            ));
             None
         }
         None => {
@@ -1062,7 +1098,9 @@ fn resolve_color_ref(
     if !raw.starts_with('@') {
         return Err(err(
             line,
-            format!("color must be `#RRGGBB`, `@ramp.<hue>.<step>`, or `@anchor.<name>`, got `{raw}`"),
+            format!(
+                "color must be `#RRGGBB`, `@ramp.<hue>.<step>`, or `@anchor.<name>`, got `{raw}`"
+            ),
         ));
     }
     if !visited.insert(raw.to_owned()) {
@@ -1141,7 +1179,10 @@ fn validate_section_names(tables: &RawTables, errors: &mut Vec<TokenError>) {
             }
             if let Some((slug, sub)) = rest.split_once('.')
                 && POLARITY_THEMES.contains(&slug)
-                && matches!(sub, "chrome" | "safety_capsule" | "diff" | "ansi" | "syntax")
+                && matches!(
+                    sub,
+                    "chrome" | "safety_capsule" | "diff" | "ansi" | "syntax"
+                )
             {
                 continue;
             }
@@ -1160,11 +1201,16 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
     validate_section_names(&tables, &mut errors);
 
     // Root table
-    let root = tables.get("").ok_or_else(|| vec![err(1, "missing root table")])?;
+    let root = tables
+        .get("")
+        .ok_or_else(|| vec![err(1, "missing root table")])?;
     check_allowed_keys("", root, &["schema_version"], &mut errors);
     let schema_version = get_int("", root, "schema_version", &mut errors).unwrap_or(0);
     if schema_version != 1 {
-        errors.push(err(1, format!("schema_version must be 1, got {schema_version}")));
+        errors.push(err(
+            1,
+            format!("schema_version must be 1, got {schema_version}"),
+        ));
     }
 
     // [meta] and [meta.deprecated_aliases]
@@ -1209,11 +1255,17 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             match v {
                 TomlVal::Str(target, l) => {
                     if !POLARITY_THEMES.contains(&target.as_str()) {
-                        errors.push(err(*l, format!("deprecated alias `{k}` targets unknown theme `{target}`")));
+                        errors.push(err(
+                            *l,
+                            format!("deprecated alias `{k}` targets unknown theme `{target}`"),
+                        ));
                     }
                     deprecated_aliases.insert(k.clone(), target.clone());
                 }
-                other => errors.push(err(other.line(), format!("deprecated alias `{k}` must be a string"))),
+                other => errors.push(err(
+                    other.line(),
+                    format!("deprecated alias `{k}` must be a string"),
+                )),
             }
         }
     }
@@ -1226,7 +1278,10 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
                 TomlVal::Float3(arr, l) => {
                     anchors_oklch.insert(k.clone(), (*arr, *l));
                 }
-                other => errors.push(err(other.line(), format!("anchor `{k}` must be `[L, C, H]`"))),
+                other => errors.push(err(
+                    other.line(),
+                    format!("anchor `{k}` must be `[L, C, H]`"),
+                )),
             }
         }
     }
@@ -1246,7 +1301,10 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
                     }
                     None => errors.push(err(*l, format!("invalid hex `{s}` for anchor `{k}`"))),
                 },
-                other => errors.push(err(other.line(), format!("hex anchor `{k}` must be `#RRGGBB`"))),
+                other => errors.push(err(
+                    other.line(),
+                    format!("hex anchor `{k}` must be `#RRGGBB`"),
+                )),
             }
         }
     }
@@ -1309,34 +1367,49 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             .map(|(s, _)| s)
             .unwrap_or_default();
         if !matches!(polarity.as_str(), "dark" | "light") {
-            errors.push(err(1, format!("{base_sec}.polarity must be `dark` or `light`")));
+            errors.push(err(
+                1,
+                format!("{base_sec}.polarity must be `dark` or `light`"),
+            ));
         }
-        let contrast_floor = get_float(&base_sec, base_tbl, "contrast_floor", &mut errors).unwrap_or(4.5);
-        let graphics_floor = get_float(&base_sec, base_tbl, "graphics_floor", &mut errors).unwrap_or(3.0);
-        let disabled_floor = get_float(&base_sec, base_tbl, "disabled_floor", &mut errors).unwrap_or(3.0);
+        let contrast_floor =
+            get_float(&base_sec, base_tbl, "contrast_floor", &mut errors).unwrap_or(4.5);
+        let graphics_floor =
+            get_float(&base_sec, base_tbl, "graphics_floor", &mut errors).unwrap_or(3.0);
+        let disabled_floor =
+            get_float(&base_sec, base_tbl, "disabled_floor", &mut errors).unwrap_or(3.0);
         let focus_ring_floor =
             get_float(&base_sec, base_tbl, "focus_ring_floor", &mut errors).unwrap_or(3.0);
         let ink_max_l = get_float(&base_sec, base_tbl, "ink_max_l", &mut errors).unwrap_or(1.0);
 
-        let resolve_color_map =
-            |section: &str, keys: &[&str], errors: &mut Vec<TokenError>| -> BTreeMap<String, ResolvedColor> {
-                let mut out = BTreeMap::new();
-                let Some(tbl) = require_table(&tables, section, errors) else {
-                    return out;
-                };
-                for k in keys {
-                    if let Some((raw, l)) = get_str(section, tbl, k, errors) {
-                        let mut visited = HashSet::new();
-                        match resolve_color_ref(&raw, l, &anchors_oklch, &anchors_hex, &ramps, &mut visited) {
-                            Ok(rc) => {
-                                out.insert((*k).to_owned(), rc);
-                            }
-                            Err(e) => errors.push(e),
+        let resolve_color_map = |section: &str,
+                                 keys: &[&str],
+                                 errors: &mut Vec<TokenError>|
+         -> BTreeMap<String, ResolvedColor> {
+            let mut out = BTreeMap::new();
+            let Some(tbl) = require_table(&tables, section, errors) else {
+                return out;
+            };
+            for k in keys {
+                if let Some((raw, l)) = get_str(section, tbl, k, errors) {
+                    let mut visited = HashSet::new();
+                    match resolve_color_ref(
+                        &raw,
+                        l,
+                        &anchors_oklch,
+                        &anchors_hex,
+                        &ramps,
+                        &mut visited,
+                    ) {
+                        Ok(rc) => {
+                            out.insert((*k).to_owned(), rc);
                         }
+                        Err(e) => errors.push(e),
                     }
                 }
-                out
-            };
+            }
+            out
+        };
 
         let chrome_sec = format!("themes.{slug}.chrome");
         if let Some(tbl) = tables.get(&chrome_sec) {
@@ -1362,11 +1435,13 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             let mut allowed = Vec::from(SAFETY_COLOR_KEYS);
             allowed.extend_from_slice(&["safety_locked", "modal_scrim_min_alpha", "outer_halo_px"]);
             check_allowed_keys(&safety_sec, tbl, &allowed, &mut errors);
-            safety_locked = get_bool(&safety_sec, tbl, "safety_locked", &mut errors).unwrap_or(false);
+            safety_locked =
+                get_bool(&safety_sec, tbl, "safety_locked", &mut errors).unwrap_or(false);
             if !safety_locked {
                 errors.push(err(1, format!("{safety_sec}.safety_locked must be true")));
             }
-            let scrim_f = get_float(&safety_sec, tbl, "modal_scrim_min_alpha", &mut errors).unwrap_or(0.55);
+            let scrim_f =
+                get_float(&safety_sec, tbl, "modal_scrim_min_alpha", &mut errors).unwrap_or(0.55);
             modal_scrim_min_alpha = ((scrim_f.clamp(0.0, 1.0) * 255.0) + 0.5).floor() as u8;
             let halo_i = get_int(&safety_sec, tbl, "outer_halo_px", &mut errors).unwrap_or(2);
             outer_halo_px = halo_i.clamp(0, 255) as u8;
@@ -1421,7 +1496,14 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             for k in CVD_OVERRIDE_KEYS {
                 if let Some(TomlVal::Str(raw, l)) = tbl.get(*k) {
                     let mut visited = HashSet::new();
-                    match resolve_color_ref(raw, *l, &anchors_oklch, &anchors_hex, &ramps, &mut visited) {
+                    match resolve_color_ref(
+                        raw,
+                        *l,
+                        &anchors_oklch,
+                        &anchors_hex,
+                        &ramps,
+                        &mut visited,
+                    ) {
                         Ok(rc) => {
                             cvd_overrides.insert((*k).to_owned(), rc);
                         }
@@ -1464,7 +1546,14 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             check_allowed_keys(
                 section,
                 tbl,
-                &["source", "spdx", "ui_family", "mono_family", "sans_stack", "mono_stack"],
+                &[
+                    "source",
+                    "spdx",
+                    "ui_family",
+                    "mono_family",
+                    "sans_stack",
+                    "mono_stack",
+                ],
                 &mut errors,
             );
             let source = get_str(section, tbl, "source", &mut errors)
@@ -1473,7 +1562,10 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             let spdx = match tbl.get("spdx") {
                 Some(TomlVal::Str(s, _)) => Some(s.clone()),
                 Some(other) => {
-                    errors.push(err(other.line(), format!("{section}.spdx must be a string")));
+                    errors.push(err(
+                        other.line(),
+                        format!("{section}.spdx must be a string"),
+                    ));
                     None
                 }
                 None => None,
@@ -1484,8 +1576,10 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
             let mono_family = get_str(section, tbl, "mono_family", &mut errors)
                 .map(|(s, _)| s)
                 .unwrap_or_default();
-            let sans_stack = get_str_array(section, tbl, "sans_stack", &mut errors).unwrap_or_default();
-            let mono_stack = get_str_array(section, tbl, "mono_stack", &mut errors).unwrap_or_default();
+            let sans_stack =
+                get_str_array(section, tbl, "sans_stack", &mut errors).unwrap_or_default();
+            let mono_stack =
+                get_str_array(section, tbl, "mono_stack", &mut errors).unwrap_or_default();
             font_profiles.insert(
                 slug.to_owned(),
                 FontProfile {
@@ -1502,7 +1596,10 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
     }
     for req in ["system-native", "sharbh-go"] {
         if !font_profiles.contains_key(req) {
-            errors.push(err(1, format!("missing required typography profile `{req}`")));
+            errors.push(err(
+                1,
+                format!("missing required typography profile `{req}`"),
+            ));
         }
     }
 
@@ -1514,17 +1611,18 @@ pub fn parse_tokens_toml(text: &str) -> Result<BrandTokens, Vec<TokenError>> {
         })
         .unwrap_or(4);
 
-    let (radius_sm_px, radius_md_px, radius_lg_px) = match require_table(&tables, "radii", &mut errors) {
-        Some(t) => {
-            check_allowed_keys("radii", t, &["sm_px", "md_px", "lg_px"], &mut errors);
-            (
-                get_int("radii", t, "sm_px", &mut errors).unwrap_or(4),
-                get_int("radii", t, "md_px", &mut errors).unwrap_or(6),
-                get_int("radii", t, "lg_px", &mut errors).unwrap_or(10),
-            )
-        }
-        None => (4, 6, 10),
-    };
+    let (radius_sm_px, radius_md_px, radius_lg_px) =
+        match require_table(&tables, "radii", &mut errors) {
+            Some(t) => {
+                check_allowed_keys("radii", t, &["sm_px", "md_px", "lg_px"], &mut errors);
+                (
+                    get_int("radii", t, "sm_px", &mut errors).unwrap_or(4),
+                    get_int("radii", t, "md_px", &mut errors).unwrap_or(6),
+                    get_int("radii", t, "lg_px", &mut errors).unwrap_or(10),
+                )
+            }
+            None => (4, 6, 10),
+        };
 
     let (reduced_motion_ms, transition_fast_ms, transition_normal_ms, max_flash_hz) =
         match require_table(&tables, "motion", &mut errors) {
@@ -1648,7 +1746,10 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
                     line: bg_canvas.line,
                     severity: Severity::Error,
                     code: "TOKEN_CONTRAST",
-                    message: format!("oled bg_canvas must be #000000, got {}", bg_canvas.rgb.to_hex()),
+                    message: format!(
+                        "oled bg_canvas must be #000000, got {}",
+                        bg_canvas.rgb.to_hex()
+                    ),
                 });
             }
             for fg_key in ["fg_primary", "fg_secondary", "fg_muted"] {
@@ -1683,37 +1784,120 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
             }
         }
         if let (Some(fg), Some(bg)) = (t.chrome.get("fg_inverse"), t.chrome.get("fg_primary")) {
-            check_pair(&mut diags, slug, "fg_inverse", fg, "fg_primary", bg.rgb, t.contrast_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "fg_inverse",
+                fg,
+                "fg_primary",
+                bg.rgb,
+                t.contrast_floor,
+            );
         }
-        if let (Some(fg), Some(bg)) = (t.chrome.get("accent_on_primary"), t.chrome.get("accent_primary")) {
-            check_pair(&mut diags, slug, "accent_on_primary", fg, "accent_primary", bg.rgb, t.contrast_floor);
+        if let (Some(fg), Some(bg)) = (
+            t.chrome.get("accent_on_primary"),
+            t.chrome.get("accent_primary"),
+        ) {
+            check_pair(
+                &mut diags,
+                slug,
+                "accent_on_primary",
+                fg,
+                "accent_primary",
+                bg.rgb,
+                t.contrast_floor,
+            );
         }
         if let Some(fg) = t.chrome.get("fg_disabled") {
-            check_pair(&mut diags, slug, "fg_disabled", fg, "bg_canvas", bg_canvas.rgb, t.disabled_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "fg_disabled",
+                fg,
+                "bg_canvas",
+                bg_canvas.rgb,
+                t.disabled_floor,
+            );
         }
         for key in ["border_subtle", "border_default"] {
             if let Some(border) = t.chrome.get(key) {
-                check_pair(&mut diags, slug, key, border, "bg_canvas", bg_canvas.rgb, t.graphics_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    key,
+                    border,
+                    "bg_canvas",
+                    bg_canvas.rgb,
+                    t.graphics_floor,
+                );
             }
         }
         if let Some(fr) = t.chrome.get("focus_ring") {
-            check_pair(&mut diags, slug, "focus_ring", fr, "bg_canvas", bg_canvas.rgb, t.focus_ring_floor);
-            check_pair(&mut diags, slug, "focus_ring", fr, "bg_elevated", bg_elevated.rgb, t.focus_ring_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "focus_ring",
+                fr,
+                "bg_canvas",
+                bg_canvas.rgb,
+                t.focus_ring_floor,
+            );
+            check_pair(
+                &mut diags,
+                slug,
+                "focus_ring",
+                fr,
+                "bg_elevated",
+                bg_elevated.rgb,
+                t.focus_ring_floor,
+            );
         }
         for key in ["status_pass", "status_warn", "status_fail", "status_info"] {
             if let Some(fg) = t.chrome.get(key) {
-                check_pair(&mut diags, slug, key, fg, "bg_canvas", bg_canvas.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    key,
+                    fg,
+                    "bg_canvas",
+                    bg_canvas.rgb,
+                    t.contrast_floor,
+                );
             }
         }
         if let Some(mbg) = t.chrome.get("mermaid_bg") {
             if let Some(mfg) = t.chrome.get("mermaid_fg") {
-                check_pair(&mut diags, slug, "mermaid_fg", mfg, "mermaid_bg", mbg.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    "mermaid_fg",
+                    mfg,
+                    "mermaid_bg",
+                    mbg.rgb,
+                    t.contrast_floor,
+                );
             }
             if let Some(medge) = t.chrome.get("mermaid_edge") {
-                check_pair(&mut diags, slug, "mermaid_edge", medge, "mermaid_bg", mbg.rgb, t.graphics_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    "mermaid_edge",
+                    medge,
+                    "mermaid_bg",
+                    mbg.rgb,
+                    t.graphics_floor,
+                );
             }
             if let Some(macc) = t.chrome.get("mermaid_accent") {
-                check_pair(&mut diags, slug, "mermaid_accent", macc, "mermaid_bg", mbg.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    "mermaid_accent",
+                    macc,
+                    "mermaid_bg",
+                    mbg.rgb,
+                    t.contrast_floor,
+                );
             }
         }
 
@@ -1724,7 +1908,15 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
             t.chrome.get("fg_primary"),
         ) {
             let comp = blend_srgb(hover.rgb, *alpha, bg_canvas.rgb);
-            check_pair(&mut diags, slug, "fg_primary", fg, "blend(bg_hover,bg_canvas)", comp, t.contrast_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "fg_primary",
+                fg,
+                "blend(bg_hover,bg_canvas)",
+                comp,
+                t.contrast_floor,
+            );
         }
         if let (Some(sel), Some(alpha), Some(fg)) = (
             t.chrome.get("bg_selection"),
@@ -1732,23 +1924,55 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
             t.chrome.get("fg_primary"),
         ) {
             let comp = blend_srgb(sel.rgb, *alpha, bg_canvas.rgb);
-            check_pair(&mut diags, slug, "fg_primary", fg, "blend(bg_selection,bg_canvas)", comp, t.contrast_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "fg_primary",
+                fg,
+                "blend(bg_selection,bg_canvas)",
+                comp,
+                t.contrast_floor,
+            );
         }
 
         // Syntax roles on bg_canvas
         for key in SYNTAX_KEYS {
             if let Some(fg) = t.syntax.get(*key) {
-                check_pair(&mut diags, slug, key, fg, "bg_canvas", bg_canvas.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    key,
+                    fg,
+                    "bg_canvas",
+                    bg_canvas.rgb,
+                    t.contrast_floor,
+                );
             }
         }
 
         // ANSI 0..=15 + terminal fg on terminal_bg
         if let Some(term_bg) = t.ansi.get("terminal_bg") {
             if let Some(term_fg) = t.ansi.get("terminal_fg") {
-                check_pair(&mut diags, slug, "terminal_fg", term_fg, "terminal_bg", term_bg.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    "terminal_fg",
+                    term_fg,
+                    "terminal_bg",
+                    term_bg.rgb,
+                    t.contrast_floor,
+                );
             }
             if let (Some(cbg), Some(cfg)) = (t.ansi.get("cursor_bg"), t.ansi.get("cursor_fg")) {
-                check_pair(&mut diags, slug, "cursor_fg", cfg, "cursor_bg", cbg.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    "cursor_fg",
+                    cfg,
+                    "cursor_bg",
+                    cbg.rgb,
+                    t.contrast_floor,
+                );
             }
             // Check ANSI 1..=15 foregrounds; check color_0 against elevated or canvas unless terminal_bg equals color_0.
             for idx in 0..=15u8 {
@@ -1757,7 +1981,15 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
                     if idx == 0 && col.rgb == term_bg.rgb {
                         continue;
                     }
-                    check_pair(&mut diags, slug, &key, col, "terminal_bg", term_bg.rgb, t.contrast_floor);
+                    check_pair(
+                        &mut diags,
+                        slug,
+                        &key,
+                        col,
+                        "terminal_bg",
+                        term_bg.rgb,
+                        t.contrast_floor,
+                    );
                 }
             }
             // Check quantized ANSI-256 foreground on quantized terminal_bg.
@@ -1793,7 +2025,15 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
                 t.diff.get(&fg_key),
             ) {
                 let comp = blend_srgb(dbg.rgb, *da, bg_canvas.rgb);
-                check_pair(&mut diags, slug, &fg_key, dfg, &format!("blend({bg_key})"), comp, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    &fg_key,
+                    dfg,
+                    &format!("blend({bg_key})"),
+                    comp,
+                    t.contrast_floor,
+                );
             }
         }
 
@@ -1811,22 +2051,59 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
             ("tv_readonly_fg", "tv_readonly_bg", "tv_readonly_border"),
         ];
         for (fg_k, bg_k, br_k) in capsule_triples {
-            if let (Some(fg), Some(bg), Some(br)) = (t.safety.get(fg_k), t.safety.get(bg_k), t.safety.get(br_k)) {
+            if let (Some(fg), Some(bg), Some(br)) =
+                (t.safety.get(fg_k), t.safety.get(bg_k), t.safety.get(br_k))
+            {
                 check_pair(&mut diags, slug, fg_k, fg, bg_k, bg.rgb, t.contrast_floor);
                 check_pair(&mut diags, slug, br_k, br, bg_k, bg.rgb, t.graphics_floor);
             }
         }
-        if let (Some(nr), Some(bg)) = (t.safety.get("cedar_non_reversible"), t.safety.get("cedar_bg")) {
-            check_pair(&mut diags, slug, "cedar_non_reversible", nr, "cedar_bg", bg.rgb, t.contrast_floor);
+        if let (Some(nr), Some(bg)) = (
+            t.safety.get("cedar_non_reversible"),
+            t.safety.get("cedar_bg"),
+        ) {
+            check_pair(
+                &mut diags,
+                slug,
+                "cedar_non_reversible",
+                nr,
+                "cedar_bg",
+                bg.rgb,
+                t.contrast_floor,
+            );
         }
         if let (Some(deny), Some(bg)) = (t.safety.get("cedar_deny"), t.safety.get("cedar_bg")) {
-            check_pair(&mut diags, slug, "cedar_deny", deny, "cedar_bg", bg.rgb, t.contrast_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "cedar_deny",
+                deny,
+                "cedar_bg",
+                bg.rgb,
+                t.contrast_floor,
+            );
         }
         if let (Some(allow), Some(bg)) = (t.safety.get("cedar_allow"), t.safety.get("cedar_bg")) {
-            check_pair(&mut diags, slug, "cedar_allow", allow, "cedar_bg", bg.rgb, t.contrast_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "cedar_allow",
+                allow,
+                "cedar_bg",
+                bg.rgb,
+                t.contrast_floor,
+            );
         }
         if let Some(fr) = t.safety.get("focus_ring_fg") {
-            check_pair(&mut diags, slug, "safety.focus_ring_fg", fr, "bg_canvas", bg_canvas.rgb, t.focus_ring_floor);
+            check_pair(
+                &mut diags,
+                slug,
+                "safety.focus_ring_fg",
+                fr,
+                "bg_canvas",
+                bg_canvas.rgb,
+                t.focus_ring_floor,
+            );
         }
 
         // CVD audit — base theme (advisory warnings)
@@ -1855,7 +2132,8 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
         }
 
         // CVD audit — Safety Capsule pairs (hard error!)
-        if let (Some(allow), Some(deny)) = (t.safety.get("cedar_allow"), t.safety.get("cedar_deny")) {
+        if let (Some(allow), Some(deny)) = (t.safety.get("cedar_allow"), t.safety.get("cedar_deny"))
+        {
             for (cvd_name, kind) in cvd_kinds {
                 let de = cvd_delta_e_ok(allow.rgb, deny.rgb, kind);
                 if de < tokens.min_delta_e_ok {
@@ -1874,13 +2152,34 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
         }
 
         // CVD-safe materialized overlay checks (hard errors for contrast + CVD!)
-        let eff_pass = t.cvd_overrides.get("status_pass").or_else(|| t.chrome.get("status_pass"));
-        let eff_fail = t.cvd_overrides.get("status_fail").or_else(|| t.chrome.get("status_fail"));
-        let eff_warn = t.cvd_overrides.get("status_warn").or_else(|| t.chrome.get("status_warn"));
-        let eff_info = t.cvd_overrides.get("status_info").or_else(|| t.chrome.get("status_info"));
-        let eff_add = t.cvd_overrides.get("diff_add_fg").or_else(|| t.diff.get("add_fg"));
-        let eff_del = t.cvd_overrides.get("diff_del_fg").or_else(|| t.diff.get("del_fg"));
-        let eff_chg = t.cvd_overrides.get("diff_change_fg").or_else(|| t.diff.get("change_fg"));
+        let eff_pass = t
+            .cvd_overrides
+            .get("status_pass")
+            .or_else(|| t.chrome.get("status_pass"));
+        let eff_fail = t
+            .cvd_overrides
+            .get("status_fail")
+            .or_else(|| t.chrome.get("status_fail"));
+        let eff_warn = t
+            .cvd_overrides
+            .get("status_warn")
+            .or_else(|| t.chrome.get("status_warn"));
+        let eff_info = t
+            .cvd_overrides
+            .get("status_info")
+            .or_else(|| t.chrome.get("status_info"));
+        let eff_add = t
+            .cvd_overrides
+            .get("diff_add_fg")
+            .or_else(|| t.diff.get("add_fg"));
+        let eff_del = t
+            .cvd_overrides
+            .get("diff_del_fg")
+            .or_else(|| t.diff.get("del_fg"));
+        let eff_chg = t
+            .cvd_overrides
+            .get("diff_change_fg")
+            .or_else(|| t.diff.get("change_fg"));
 
         for (name, col_opt) in [
             ("cvd.status_pass", eff_pass),
@@ -1889,17 +2188,40 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
             ("cvd.status_info", eff_info),
         ] {
             if let Some(col) = col_opt {
-                check_pair(&mut diags, slug, name, col, "bg_canvas", bg_canvas.rgb, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    name,
+                    col,
+                    "bg_canvas",
+                    bg_canvas.rgb,
+                    t.contrast_floor,
+                );
             }
         }
         for (name, col_opt, bg_k, a_k) in [
             ("cvd.diff_add_fg", eff_add, "add_bg", "add_bg_alpha"),
             ("cvd.diff_del_fg", eff_del, "del_bg", "del_bg_alpha"),
-            ("cvd.diff_change_fg", eff_chg, "change_bg", "change_bg_alpha"),
+            (
+                "cvd.diff_change_fg",
+                eff_chg,
+                "change_bg",
+                "change_bg_alpha",
+            ),
         ] {
-            if let (Some(col), Some(dbg), Some(da)) = (col_opt, t.diff.get(bg_k), t.diff_alpha.get(a_k)) {
+            if let (Some(col), Some(dbg), Some(da)) =
+                (col_opt, t.diff.get(bg_k), t.diff_alpha.get(a_k))
+            {
                 let comp = blend_srgb(dbg.rgb, *da, bg_canvas.rgb);
-                check_pair(&mut diags, slug, name, col, &format!("blend({bg_k})"), comp, t.contrast_floor);
+                check_pair(
+                    &mut diags,
+                    slug,
+                    name,
+                    col,
+                    &format!("blend({bg_k})"),
+                    comp,
+                    t.contrast_floor,
+                );
             }
         }
 
@@ -1994,16 +2316,46 @@ impl BrandTokens {
 
     pub fn render_palette_table(&self) -> String {
         let rows = [
-            ("obsidian-slate", "Primary canvas, crest background, and desktop surface."),
-            ("deep-void", "Recessed panel, terminal frame, and status bar surface."),
-            ("forged-rust", "Primary brand accent, lion mane, and active selection."),
-            ("molten-amber", "Golden wings, warning state, and approval wait."),
-            ("luminous-gold", "Wing highlights, active focus ring, and `Tier 1` accent."),
-            ("crimson-fury", "`Fail`, `Blocked`, `Non-Reversible`, and breaker open (`#DC2626` for `>= 3:1` fills only)."),
-            ("storm-cobalt", "`Thinking`, `Running Tool`, network activity, and cluster burst."),
-            ("emerald-seal", "`Pass`, `Completed`, `Local-Full`, and airgap seal."),
-            ("silver-crescent", "Primary ink, crescent moon, and Trishula steel."),
-            ("muted-ash", "Secondary labels, `Skipped`, `Idle`, and inactive glyphs."),
+            (
+                "obsidian-slate",
+                "Primary canvas, crest background, and desktop surface.",
+            ),
+            (
+                "deep-void",
+                "Recessed panel, terminal frame, and status bar surface.",
+            ),
+            (
+                "forged-rust",
+                "Primary brand accent, lion mane, and active selection.",
+            ),
+            (
+                "molten-amber",
+                "Golden wings, warning state, and approval wait.",
+            ),
+            (
+                "luminous-gold",
+                "Wing highlights, active focus ring, and `Tier 1` accent.",
+            ),
+            (
+                "crimson-fury",
+                "`Fail`, `Blocked`, `Non-Reversible`, and breaker open (`#DC2626` for `>= 3:1` fills only).",
+            ),
+            (
+                "storm-cobalt",
+                "`Thinking`, `Running Tool`, network activity, and cluster burst.",
+            ),
+            (
+                "emerald-seal",
+                "`Pass`, `Completed`, `Local-Full`, and airgap seal.",
+            ),
+            (
+                "silver-crescent",
+                "Primary ink, crescent moon, and Trishula steel.",
+            ),
+            (
+                "muted-ash",
+                "Secondary labels, `Skipped`, `Idle`, and inactive glyphs.",
+            ),
         ];
         let mut out = String::from(
             "| Token Name | Dark Hex | Light Hex | Semantic Role |\n| :--- | :--- | :--- | :--- |",
@@ -2019,7 +2371,10 @@ impl BrandTokens {
                 .get(&format!("{name}-light"))
                 .map(|(c, _)| c.to_hex())
                 .unwrap_or_default();
-            let _ = write!(out, "\n| `{name}` | `{dark_hex}` | `{light_hex}` | {role} |");
+            let _ = write!(
+                out,
+                "\n| `{name}` | `{dark_hex}` | `{light_hex}` | {role} |"
+            );
         }
         out
     }
@@ -2037,9 +2392,21 @@ impl BrandTokens {
             } else {
                 "Curated"
             };
-            let bg = t.chrome.get("bg_canvas").map(|c| c.rgb.to_hex()).unwrap_or_default();
-            let fg = t.chrome.get("fg_primary").map(|c| c.rgb.to_hex()).unwrap_or_default();
-            let acc = t.chrome.get("accent_primary").map(|c| c.rgb.to_hex()).unwrap_or_default();
+            let bg = t
+                .chrome
+                .get("bg_canvas")
+                .map(|c| c.rgb.to_hex())
+                .unwrap_or_default();
+            let fg = t
+                .chrome
+                .get("fg_primary")
+                .map(|c| c.rgb.to_hex())
+                .unwrap_or_default();
+            let acc = t
+                .chrome
+                .get("accent_primary")
+                .map(|c| c.rgb.to_hex())
+                .unwrap_or_default();
             let _ = write!(
                 out,
                 "\n| `{slug}` | {class} | `{}` | `>= {:.1}:1` | `>= {:.1}:1` | `{bg}` | `{fg}` | `{acc}` |",
@@ -2067,10 +2434,7 @@ impl BrandTokens {
     pub fn sync_svg_palette_blocks(&self, svg_text: &str) -> (String, bool) {
         let mut out = svg_text.to_owned();
         let mut changed = false;
-        for (marker, theme_slug) in [
-            ("svg_palette_dark", "dark"),
-            ("svg_palette_light", "light"),
-        ] {
+        for (marker, theme_slug) in [("svg_palette_dark", "dark"), ("svg_palette_light", "light")] {
             let start_tag = format!("/* srx:sync:start:{marker} */");
             let end_tag = format!("/* srx:sync:end:{marker} */");
             let Some(start_pos) = out.find(&start_tag) else {
@@ -2586,7 +2950,10 @@ impl ThemeResolver {
         let _ = writeln!(
             out,
             "pub const MOTION: MotionSpec = MotionSpec {{ reduced_motion_ms: {}, transition_fast_ms: {}, transition_normal_ms: {}, max_flash_hz: {} }};\n",
-            self.reduced_motion_ms, self.transition_fast_ms, self.transition_normal_ms, self.max_flash_hz
+            self.reduced_motion_ms,
+            self.transition_fast_ms,
+            self.transition_normal_ms,
+            self.max_flash_hz
         );
 
         // Helper closures to format Rgba8 literals
@@ -2601,53 +2968,82 @@ impl ThemeResolver {
                 continue;
             };
             let ident = slug.replace('-', "_").to_ascii_uppercase();
-            let c_get = |k: &str| t.chrome.get(k).map(|c| c.rgb).unwrap_or(Rgb8 { r: 0, g: 0, b: 0 });
-            let ca_get = |k: &str| t.chrome_alpha.get(k).copied().unwrap_or(1.0);
-            let s_get = |k: &str| t.safety.get(k).map(|c| c.rgb).unwrap_or(Rgb8 { r: 0, g: 0, b: 0 });
-            let d_get = |k: &str| t.diff.get(k).map(|c| c.rgb).unwrap_or(Rgb8 { r: 0, g: 0, b: 0 });
-            let da_get = |k: &str| t.diff_alpha.get(k).copied().unwrap_or(1.0);
-            let a_get = |k: &str| t.ansi.get(k).map(|c| c.rgb).unwrap_or(Rgb8 { r: 0, g: 0, b: 0 });
-            let ar_get = |k: &str| t.ansi_roles.get(k).copied().unwrap_or(-1) as i8;
-            let sy_get = |k: &str| t.syntax.get(k).map(|c| c.rgb).unwrap_or(Rgb8 { r: 0, g: 0, b: 0 });
-
-            let write_chrome = |out: &mut String, name: &str, ov: &BTreeMap<String, ResolvedColor>| {
-                let ov_get = |k: &str| ov.get(k).map(|c| c.rgb).unwrap_or_else(|| c_get(k));
-                let _ = writeln!(out, "static {name}: ChromeTokens = ChromeTokens {{");
-                for k in [
-                    "bg_canvas",
-                    "bg_recessed",
-                    "bg_elevated",
-                    "bg_overlay",
-                ] {
-                    let _ = writeln!(out, "    {k}: {},", fmt_rgb(ov_get(k)));
-                }
-                let _ = writeln!(out, "    bg_hover: {},", fmt_rgba(c_get("bg_hover"), ca_get("bg_hover_alpha")));
-                let _ = writeln!(out, "    bg_selection: {},", fmt_rgba(c_get("bg_selection"), ca_get("bg_selection_alpha")));
-                for k in [
-                    "fg_primary",
-                    "fg_secondary",
-                    "fg_muted",
-                    "fg_inverse",
-                    "fg_disabled",
-                    "border_subtle",
-                    "border_default",
-                    "focus_ring",
-                    "focus_ring_outer",
-                    "accent_primary",
-                    "accent_on_primary",
-                    "status_pass",
-                    "status_warn",
-                    "status_fail",
-                    "status_info",
-                    "mermaid_bg",
-                    "mermaid_fg",
-                    "mermaid_edge",
-                    "mermaid_accent",
-                ] {
-                    let _ = writeln!(out, "    {k}: {},", fmt_rgb(ov_get(k)));
-                }
-                out.push_str("};\n\n");
+            let c_get = |k: &str| {
+                t.chrome
+                    .get(k)
+                    .map(|c| c.rgb)
+                    .unwrap_or(Rgb8 { r: 0, g: 0, b: 0 })
             };
+            let ca_get = |k: &str| t.chrome_alpha.get(k).copied().unwrap_or(1.0);
+            let s_get = |k: &str| {
+                t.safety
+                    .get(k)
+                    .map(|c| c.rgb)
+                    .unwrap_or(Rgb8 { r: 0, g: 0, b: 0 })
+            };
+            let d_get = |k: &str| {
+                t.diff
+                    .get(k)
+                    .map(|c| c.rgb)
+                    .unwrap_or(Rgb8 { r: 0, g: 0, b: 0 })
+            };
+            let da_get = |k: &str| t.diff_alpha.get(k).copied().unwrap_or(1.0);
+            let a_get = |k: &str| {
+                t.ansi
+                    .get(k)
+                    .map(|c| c.rgb)
+                    .unwrap_or(Rgb8 { r: 0, g: 0, b: 0 })
+            };
+            let ar_get = |k: &str| t.ansi_roles.get(k).copied().unwrap_or(-1) as i8;
+            let sy_get = |k: &str| {
+                t.syntax
+                    .get(k)
+                    .map(|c| c.rgb)
+                    .unwrap_or(Rgb8 { r: 0, g: 0, b: 0 })
+            };
+
+            let write_chrome =
+                |out: &mut String, name: &str, ov: &BTreeMap<String, ResolvedColor>| {
+                    let ov_get = |k: &str| ov.get(k).map(|c| c.rgb).unwrap_or_else(|| c_get(k));
+                    let _ = writeln!(out, "static {name}: ChromeTokens = ChromeTokens {{");
+                    for k in ["bg_canvas", "bg_recessed", "bg_elevated", "bg_overlay"] {
+                        let _ = writeln!(out, "    {k}: {},", fmt_rgb(ov_get(k)));
+                    }
+                    let _ = writeln!(
+                        out,
+                        "    bg_hover: {},",
+                        fmt_rgba(c_get("bg_hover"), ca_get("bg_hover_alpha"))
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    bg_selection: {},",
+                        fmt_rgba(c_get("bg_selection"), ca_get("bg_selection_alpha"))
+                    );
+                    for k in [
+                        "fg_primary",
+                        "fg_secondary",
+                        "fg_muted",
+                        "fg_inverse",
+                        "fg_disabled",
+                        "border_subtle",
+                        "border_default",
+                        "focus_ring",
+                        "focus_ring_outer",
+                        "accent_primary",
+                        "accent_on_primary",
+                        "status_pass",
+                        "status_warn",
+                        "status_fail",
+                        "status_info",
+                        "mermaid_bg",
+                        "mermaid_fg",
+                        "mermaid_edge",
+                        "mermaid_accent",
+                    ] {
+                        let _ = writeln!(out, "    {k}: {},", fmt_rgb(ov_get(k)));
+                    }
+                    out.push_str("};\n\n");
+                };
 
             let empty_ov = BTreeMap::new();
             let base_chrome_name = format!("CHROME_{ident}");
@@ -2668,7 +3064,10 @@ impl ThemeResolver {
             let halo = s_get("outer_halo");
             let halo_px = t.outer_halo_px;
             let scrim = t.modal_scrim_min_alpha;
-            let _ = writeln!(out, "static {safety_name}: SafetyCapsuleSet = SafetyCapsuleSet {{");
+            let _ = writeln!(
+                out,
+                "static {safety_name}: SafetyCapsuleSet = SafetyCapsuleSet {{"
+            );
             for (field, p) in [
                 ("cedar", "cedar"),
                 ("tainted", "tainted"),
@@ -2690,40 +3089,106 @@ impl ThemeResolver {
                     fmt_rgb(halo),
                 );
                 if field == "cedar" {
-                    let _ = writeln!(out, "    cedar_non_reversible: {},", fmt_rgb(s_get("cedar_non_reversible")));
+                    let _ = writeln!(
+                        out,
+                        "    cedar_non_reversible: {},",
+                        fmt_rgb(s_get("cedar_non_reversible"))
+                    );
                     let _ = writeln!(out, "    cedar_deny: {},", fmt_rgb(s_get("cedar_deny")));
                     let _ = writeln!(out, "    cedar_allow: {},", fmt_rgb(s_get("cedar_allow")));
                 }
             }
-            let _ = writeln!(out, "    focus_ring_fg: {},", fmt_rgb(s_get("focus_ring_fg")));
-            let _ = writeln!(out, "    focus_ring_border: {},", fmt_rgb(s_get("focus_ring_border")));
+            let _ = writeln!(
+                out,
+                "    focus_ring_fg: {},",
+                fmt_rgb(s_get("focus_ring_fg"))
+            );
+            let _ = writeln!(
+                out,
+                "    focus_ring_border: {},",
+                fmt_rgb(s_get("focus_ring_border"))
+            );
             out.push_str("};\n\n");
 
-            let write_diff = |out: &mut String, name: &str, ov: &BTreeMap<String, ResolvedColor>| {
-                let add_fg = ov.get("diff_add_fg").map(|c| c.rgb).unwrap_or_else(|| d_get("add_fg"));
-                let del_fg = ov.get("diff_del_fg").map(|c| c.rgb).unwrap_or_else(|| d_get("del_fg"));
-                let chg_fg = ov.get("diff_change_fg").map(|c| c.rgb).unwrap_or_else(|| d_get("change_fg"));
-                let _ = writeln!(out, "static {name}: DiffTokens = DiffTokens {{");
-                let _ = writeln!(out, "    add_bg: {},", fmt_rgba(d_get("add_bg"), da_get("add_bg_alpha")));
-                let _ = writeln!(out, "    add_fg: {},", fmt_rgb(add_fg));
-                let _ = writeln!(out, "    add_word_bg: {},", fmt_rgba(d_get("add_word_bg"), da_get("add_word_bg_alpha")));
-                let _ = writeln!(out, "    add_gutter: {},", fmt_rgb(d_get("add_gutter")));
-                let _ = writeln!(out, "    del_bg: {},", fmt_rgba(d_get("del_bg"), da_get("del_bg_alpha")));
-                let _ = writeln!(out, "    del_fg: {},", fmt_rgb(del_fg));
-                let _ = writeln!(out, "    del_word_bg: {},", fmt_rgba(d_get("del_word_bg"), da_get("del_word_bg_alpha")));
-                let _ = writeln!(out, "    del_gutter: {},", fmt_rgb(d_get("del_gutter")));
-                let _ = writeln!(out, "    change_bg: {},", fmt_rgba(d_get("change_bg"), da_get("change_bg_alpha")));
-                let _ = writeln!(out, "    change_fg: {},", fmt_rgb(chg_fg));
-                let _ = writeln!(out, "    change_word_bg: {},", fmt_rgba(d_get("change_word_bg"), da_get("change_word_bg_alpha")));
-                let _ = writeln!(out, "    change_gutter: {},", fmt_rgb(d_get("change_gutter")));
-                let _ = writeln!(out, "    conflict_bg: {},", fmt_rgba(d_get("conflict_bg"), da_get("conflict_bg_alpha")));
-                let _ = writeln!(out, "    conflict_fg: {},", fmt_rgb(d_get("conflict_fg")));
-                let _ = writeln!(out, "    conflict_word_bg: {},", fmt_rgba(d_get("conflict_word_bg"), da_get("conflict_word_bg_alpha")));
-                let _ = writeln!(out, "    conflict_gutter: {},", fmt_rgb(d_get("conflict_gutter")));
-                let _ = writeln!(out, "    hunk_bg: {},", fmt_rgba(d_get("hunk_bg"), da_get("hunk_bg_alpha")));
-                let _ = writeln!(out, "    hunk_fg: {},", fmt_rgb(d_get("hunk_fg")));
-                out.push_str("};\n\n");
-            };
+            let write_diff =
+                |out: &mut String, name: &str, ov: &BTreeMap<String, ResolvedColor>| {
+                    let add_fg = ov
+                        .get("diff_add_fg")
+                        .map(|c| c.rgb)
+                        .unwrap_or_else(|| d_get("add_fg"));
+                    let del_fg = ov
+                        .get("diff_del_fg")
+                        .map(|c| c.rgb)
+                        .unwrap_or_else(|| d_get("del_fg"));
+                    let chg_fg = ov
+                        .get("diff_change_fg")
+                        .map(|c| c.rgb)
+                        .unwrap_or_else(|| d_get("change_fg"));
+                    let _ = writeln!(out, "static {name}: DiffTokens = DiffTokens {{");
+                    let _ = writeln!(
+                        out,
+                        "    add_bg: {},",
+                        fmt_rgba(d_get("add_bg"), da_get("add_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    add_fg: {},", fmt_rgb(add_fg));
+                    let _ = writeln!(
+                        out,
+                        "    add_word_bg: {},",
+                        fmt_rgba(d_get("add_word_bg"), da_get("add_word_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    add_gutter: {},", fmt_rgb(d_get("add_gutter")));
+                    let _ = writeln!(
+                        out,
+                        "    del_bg: {},",
+                        fmt_rgba(d_get("del_bg"), da_get("del_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    del_fg: {},", fmt_rgb(del_fg));
+                    let _ = writeln!(
+                        out,
+                        "    del_word_bg: {},",
+                        fmt_rgba(d_get("del_word_bg"), da_get("del_word_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    del_gutter: {},", fmt_rgb(d_get("del_gutter")));
+                    let _ = writeln!(
+                        out,
+                        "    change_bg: {},",
+                        fmt_rgba(d_get("change_bg"), da_get("change_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    change_fg: {},", fmt_rgb(chg_fg));
+                    let _ = writeln!(
+                        out,
+                        "    change_word_bg: {},",
+                        fmt_rgba(d_get("change_word_bg"), da_get("change_word_bg_alpha"))
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    change_gutter: {},",
+                        fmt_rgb(d_get("change_gutter"))
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    conflict_bg: {},",
+                        fmt_rgba(d_get("conflict_bg"), da_get("conflict_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    conflict_fg: {},", fmt_rgb(d_get("conflict_fg")));
+                    let _ = writeln!(
+                        out,
+                        "    conflict_word_bg: {},",
+                        fmt_rgba(d_get("conflict_word_bg"), da_get("conflict_word_bg_alpha"))
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    conflict_gutter: {},",
+                        fmt_rgb(d_get("conflict_gutter"))
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    hunk_bg: {},",
+                        fmt_rgba(d_get("hunk_bg"), da_get("hunk_bg_alpha"))
+                    );
+                    let _ = writeln!(out, "    hunk_fg: {},", fmt_rgb(d_get("hunk_fg")));
+                    out.push_str("};\n\n");
+                };
 
             let base_diff_name = format!("DIFF_{ident}");
             write_diff(&mut out, &base_diff_name, &empty_ov);

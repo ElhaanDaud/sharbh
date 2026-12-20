@@ -468,8 +468,13 @@ fn principles_validation_sync_and_style_exemption() {
     )
     .ok();
     fs::write(
+        dir.join("DEFERRED.md"),
+        "# Deferred\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n| ID | Spec Ref | Enforced By | Rationale |\n| :--- | :--- | :--- | :--- |\n| `DEF-001` | `specs/proto.md` | `tests/ok.rs` | Closed. |\n",
+    )
+    .ok();
+    fs::write(
         dir.join("principles/cleanroom.md"),
-        "# P-01: Clean Room\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Rank 1 — Hard Boundary\n* **Scope:** MIT core boundary.\n\n## 6. Evidence Base\n\n### 6.2 Counter-Evidence and Limits\n\n| Paper | Note |\n| :--- | :--- |\n| [`p`](https://doi.org/10.1/a) | Merge what you can, fork what you can't |\n",
+        "# P-01: Clean Room\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Rank 1 — Hard Boundary\n* **Scope:** MIT core boundary.\n\n## 1. Normative Rule\n\nKeep core code MIT.\n\n## 2. Mechanism and Current Bindings\n\nUse `deny.toml`.\n\n## 3. Enforcement Gates\n\n| Gate | Status | Owner / Check |\n| :--- | :--- | :--- |\n| SPDX allowlist | Live | `deny.toml` (`DEF-001`) |\n\n## 4. Refused Anti-Patterns\n\n* No copyleft in core.\n\n## 5. Trade-Offs and Conflict Precedence\n\nRank 1 beats Rank 2.\n\n## 6. Evidence Base\n\n### 6.1 Supporting Literature\n\n| Paper | Note |\n| :--- | :--- |\n| [`s`](https://doi.org/10.1/s) | Supports clean-room boundary. |\n\n### 6.2 Counter-Evidence and Limits\n\n| Paper | Note |\n| :--- | :--- |\n| [`p`](https://doi.org/10.1/a) | Merge what you can, fork what you can't |\n\n## 7. Cross-References\n\nSee [principles/README.md](./README.md).\n",
     )
     .ok();
 
@@ -485,10 +490,10 @@ fn principles_validation_sync_and_style_exemption() {
         "unexpected violations on valid principle: {v_ok:?}"
     );
 
-    // Bad filename, missing Rank precedence, numbering gap, and forbidden prose outside §6.
+    // Bad filename, missing Rank precedence, numbering gap, missing sections/evidence, unknown DEF, and forbidden prose outside §6.
     fs::write(
         dir.join("principles/bad-name.md"),
-        "# P-03: Bad\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Tier 1\n\nWe utilize this.\n",
+        "# P-03: Bad\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Tier 1\n\nWe utilize this (`DEF-999`).\n",
     )
     .ok();
     let (_f, v_bad) = check_all(&dir).unwrap_or_else(|e| panic!("check bad failed: {e}"));
@@ -498,7 +503,43 @@ fn principles_validation_sync_and_style_exemption() {
     assert!(
         v_bad
             .iter()
+            .any(|v| v.code == "PRINCIPLE_SECTION" && v.file == "principles/bad-name.md")
+    );
+    assert!(
+        v_bad
+            .iter()
+            .any(|v| v.code == "PRINCIPLE_DEFERRED_REF" && v.file == "principles/bad-name.md")
+    );
+    assert!(
+        v_bad
+            .iter()
             .any(|v| v.code == "FORBIDDEN_STYLE" && v.file == "principles/bad-name.md")
+    );
+    let _ = fs::remove_file(dir.join("principles/bad-name.md"));
+
+    // Non-monotonic rank order and missing counter-evidence row.
+    fs::write(
+        dir.join("principles/confinement.md"),
+        "# P-02: Confinement\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Rank 2 — Epistemic Integrity\n* **Scope:** Test.\n\n## 1. Normative Rule\n\nRule.\n\n## 2. Mechanism and Current Bindings\n\nMech.\n\n## 3. Enforcement Gates\n\n| Gate | Status | Owner / Check |\n| :--- | :--- | :--- |\n| Check | Live | `tests` |\n\n## 4. Refused Anti-Patterns\n\n* None.\n\n## 5. Trade-Offs and Conflict Precedence\n\nNone.\n\n## 6. Evidence Base\n\n### 6.1 Supporting Literature\n\n| Paper | Note |\n| :--- | :--- |\n| [`a`](https://doi.org/10.1/b) | Ok. |\n\n### 6.2 Counter-Evidence and Limits\n\nNone yet.\n\n## 7. Cross-References\n\nNone.\n",
+    )
+    .ok();
+    fs::write(
+        dir.join("principles/consent.md"),
+        "# P-03: Consent\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Rank 1 — Hard Boundary\n* **Scope:** Test.\n\n## 1. Normative Rule\n\nRule.\n\n## 2. Mechanism and Current Bindings\n\nMech.\n\n## 3. Enforcement Gates\n\n| Gate | Status | Owner / Check |\n| :--- | :--- | :--- |\n| Check | Live | `tests` |\n\n## 4. Refused Anti-Patterns\n\n* None.\n\n## 5. Trade-Offs and Conflict Precedence\n\nNone.\n\n## 6. Evidence Base\n\n### 6.1 Supporting Literature\n\n| Paper | Note |\n| :--- | :--- |\n| [`a`](https://doi.org/10.1/c) | Ok. |\n\n### 6.2 Counter-Evidence and Limits\n\n| Paper | Note |\n| :--- | :--- |\n| [`b`](https://doi.org/10.1/d) | Ok. |\n\n## 7. Cross-References\n\nNone.\n",
+    )
+    .ok();
+    let (_f, v_rank) = check_all(&dir).unwrap_or_else(|e| panic!("check rank failed: {e}"));
+    assert!(
+        v_rank
+            .iter()
+            .any(|v| v.code == "PRINCIPLE_RANK_ORDER" && v.file == "principles/consent.md"),
+        "expected PRINCIPLE_RANK_ORDER: {v_rank:?}"
+    );
+    assert!(
+        v_rank
+            .iter()
+            .any(|v| v.code == "PRINCIPLE_EVIDENCE" && v.file == "principles/confinement.md"),
+        "expected PRINCIPLE_EVIDENCE: {v_rank:?}"
     );
 
     let _ = fs::remove_dir_all(&dir);

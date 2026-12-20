@@ -96,7 +96,8 @@ pub fn sha256_bytes(input: &[u8]) -> [u8; 32] {
         let mut w = [0u32; 64];
         for (i, slot) in w.iter_mut().enumerate().take(16) {
             let off = i * 4;
-            *slot = u32::from_be_bytes([block[off], block[off + 1], block[off + 2], block[off + 3]]);
+            *slot =
+                u32::from_be_bytes([block[off], block[off + 1], block[off + 2], block[off + 3]]);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);

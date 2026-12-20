@@ -141,17 +141,32 @@ fn machado_cvd_and_ansi256_quantizer_behave_deterministically() {
 #[test]
 fn strict_toml_subset_rejects_forbidden_constructs() {
     let cases = [
-        ("inline-table", "schema_version = 1\n[meta]\nfoo = { a = 1 }\n"),
         (
-            "duplicate-key",
-            "schema_version = 1\nschema_version = 1\n",
+            "inline-table",
+            "schema_version = 1\n[meta]\nfoo = { a = 1 }\n",
         ),
+        ("duplicate-key", "schema_version = 1\nschema_version = 1\n"),
         ("duplicate-table", "schema_version = 1\n[meta]\n[meta]\n"),
-        ("unknown-section", "schema_version = 1\n[bogus]\nkey = \"val\"\n"),
-        ("unquoted-hex", "schema_version = 1\n[anchors.hex]\na = #EA580C\n"),
-        ("nan-float", "schema_version = 1\n[ramps.rust]\n\"500\" = [NaN, 0.1, 40.0]\n"),
-        ("inf-float", "schema_version = 1\n[ramps.rust]\n\"500\" = [inf, 0.1, 40.0]\n"),
-        ("multiline-str", "schema_version = 1\n[meta]\nx = \"\"\"hi\"\"\"\n"),
+        (
+            "unknown-section",
+            "schema_version = 1\n[bogus]\nkey = \"val\"\n",
+        ),
+        (
+            "unquoted-hex",
+            "schema_version = 1\n[anchors.hex]\na = #EA580C\n",
+        ),
+        (
+            "nan-float",
+            "schema_version = 1\n[ramps.rust]\n\"500\" = [NaN, 0.1, 40.0]\n",
+        ),
+        (
+            "inf-float",
+            "schema_version = 1\n[ramps.rust]\n\"500\" = [inf, 0.1, 40.0]\n",
+        ),
+        (
+            "multiline-str",
+            "schema_version = 1\n[meta]\nx = \"\"\"hi\"\"\"\n",
+        ),
         ("dotted-key", "schema_version = 1\n[meta]\na.b = \"c\"\n"),
         ("date-value", "schema_version = 1\n[meta]\nd = 2026-12-20\n"),
     ];
@@ -182,7 +197,10 @@ fn frontmatter_skipping_preserves_one_based_line_numbers() {
     let broken = violations.iter().find(|v| v.code == "BROKEN_LINK");
     assert!(broken.is_some(), "expected BROKEN_LINK: {violations:?}");
     let line = broken.map(|v| v.line).unwrap_or(0);
-    assert_eq!(line, 12, "expected 1-based line 12 after 4-line front matter");
+    assert_eq!(
+        line, 12,
+        "expected 1-based line 12 after 4-line front matter"
+    );
 
     // Version sync must preserve front matter intact.
     let _ = sync_repo(&dir);
@@ -223,5 +241,8 @@ fn live_brand_tokens_validate_and_generated_rs_compiles() {
         .status()
         .unwrap_or_else(|e| panic!("rustc failed to spawn: {e}"));
     let _ = fs::remove_dir_all(&out_dir);
-    assert!(status.success(), "generated brand/generated/tokens.rs failed rustc check");
+    assert!(
+        status.success(),
+        "generated brand/generated/tokens.rs failed rustc check"
+    );
 }

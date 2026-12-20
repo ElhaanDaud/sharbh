@@ -105,6 +105,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     // 1b4. Enforce single-word principle filenames, sequential P-NN IDs, and Rank precedence.
     check_principle_numbering(facts, &mut violations);
 
+    // 1b5. Enforce principle mandatory sections, gate statuses, evidence rows, and DEF refs.
+    check_principles_structure(root, facts, &mut violations)?;
+
     // 1c. Load project STE-100 glossary (falls back to built-in defaults on error).
     let glossary = match crate::glossary::load_glossary(root) {
         Ok(g) => g,
@@ -213,7 +216,8 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
             "brand/generated/tokens.rs".to_owned(),
             1,
             "GENERATED_DRIFT",
-            "brand/generated/tokens.rs is stale or missing. Run `cargo xtask docs sync`.".to_owned(),
+            "brand/generated/tokens.rs is stale or missing. Run `cargo xtask docs sync`."
+                .to_owned(),
         )),
     }
 
@@ -347,7 +351,8 @@ fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<(
             rel,
             1,
             "SHELL_SCRIPT_FORBIDDEN",
-            "Remove shell or PowerShell script from scripts/. Use pure Rust in crates/srx-xtask.".to_owned(),
+            "Remove shell or PowerShell script from scripts/. Use pure Rust in crates/srx-xtask."
+                .to_owned(),
         ));
     }
     Ok(())
@@ -450,8 +455,24 @@ fn parse_principle_id_number(id: &str) -> Option<u32> {
     Some(num)
 }
 
+fn parse_principle_rank(precedence: &str) -> Option<u8> {
+    let prec = precedence.trim();
+    let rest = prec.strip_prefix("Rank ")?;
+    let first = rest.as_bytes().first()?;
+    if !matches!(first, b'1'..=b'4') {
+        return None;
+    }
+    if let Some(next) = rest.as_bytes().get(1)
+        && next.is_ascii_alphanumeric()
+    {
+        return None;
+    }
+    Some(first - b'0')
+}
+
 fn check_principle_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
     let mut seen: HashMap<u32, String> = HashMap::new();
+    let mut ordered: Vec<(u32, u8, String, String)> = Vec::new();
     for principle in &facts.principles {
         let rel = format!("principles/{}", principle.filename);
         if !is_single_word_md_filename(&principle.filename) {
@@ -465,7 +486,8 @@ fn check_principle_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
                 ),
             ));
         }
-        if let Some(num) = parse_principle_id_number(&principle.id) {
+        let parsed_id = parse_principle_id_number(&principle.id);
+        if let Some(num) = parsed_id {
             if let Some(prev) = seen.insert(num, principle.filename.clone()) {
                 out.push(Violation::error(
                     rel.clone(),
@@ -489,13 +511,10 @@ fn check_principle_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
             ));
         }
         let prec = principle.precedence.trim();
-        let valid_rank = prec.starts_with("Rank 1")
-            || prec.starts_with("Rank 2")
-            || prec.starts_with("Rank 3")
-            || prec.starts_with("Rank 4");
-        if !valid_rank {
+        let parsed_rank = parse_principle_rank(prec);
+        if parsed_rank.is_none() {
             out.push(Violation::error(
-                rel,
+                rel.clone(),
                 1,
                 "PRINCIPLE_PRECEDENCE",
                 format!(
@@ -503,6 +522,9 @@ fn check_principle_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
                     principle.id
                 ),
             ));
+        }
+        if let (Some(num), Some(rank)) = (parsed_id, parsed_rank) {
+            ordered.push((num, rank, rel, principle.id.clone()));
         }
     }
     if !seen.is_empty() {
@@ -519,6 +541,239 @@ fn check_principle_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
             }
         }
     }
+    ordered.sort_by_key(|(num, _, _, _)| *num);
+    let mut prev: Option<(u8, String)> = None;
+    for (_num, rank, rel, id) in ordered {
+        if let Some((prev_rank, prev_id)) = &prev
+            && *prev_rank > rank
+        {
+            out.push(Violation::error(
+                rel,
+                1,
+                "PRINCIPLE_RANK_ORDER",
+                format!(
+                    "Principle `{id}` (Rank {rank}) cannot follow `{prev_id}` (Rank {prev_rank}); ranks must stay monotonic."
+                ),
+            ));
+        }
+        prev = Some((rank, id));
+    }
+}
+
+fn check_principles_structure(
+    root: &Path,
+    facts: &RepoFacts,
+    out: &mut Vec<Violation>,
+) -> io::Result<()> {
+    if facts.principles.is_empty() {
+        return Ok(());
+    }
+    const REQUIRED_HEADINGS: &[&str] = &[
+        "## 1. Normative Rule",
+        "## 2. Mechanism and Current Bindings",
+        "## 3. Enforcement Gates",
+        "## 4. Refused Anti-Patterns",
+        "## 5. Trade-Offs and Conflict Precedence",
+        "## 6. Evidence Base",
+        "### 6.1 Supporting Literature",
+        "### 6.2 Counter-Evidence and Limits",
+        "## 7. Cross-References",
+    ];
+
+    let deferred_path = root.join("DEFERRED.md");
+    let valid_defs: Option<HashSet<String>> = if deferred_path.is_file() {
+        let text = fs::read_to_string(&deferred_path)?;
+        Some(extract_deferred_table_ids(&text))
+    } else {
+        None
+    };
+
+    for principle in &facts.principles {
+        let rel = format!("principles/{}", principle.filename);
+        let path = root.join(&rel);
+        if !path.is_file() {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+
+        let mut in_fence = false;
+        let mut fence_marker = String::new();
+        let mut headings: HashSet<String> = HashSet::new();
+        let mut current_section = "";
+        let mut gate_valid_rows = 0usize;
+        let mut sup_cited_rows = 0usize;
+        let mut counter_cited_rows = 0usize;
+
+        for (idx, line) in text.lines().enumerate() {
+            let line_no = idx + 1;
+            if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
+                continue;
+            }
+            let trimmed = line.trim();
+            if trimmed.starts_with('#') {
+                headings.insert(trimmed.to_owned());
+                if trimmed == "## 3. Enforcement Gates" {
+                    current_section = "gates";
+                } else if trimmed == "### 6.1 Supporting Literature" {
+                    current_section = "sup";
+                } else if trimmed == "### 6.2 Counter-Evidence and Limits" {
+                    current_section = "counter";
+                } else if trimmed.starts_with("## ") || trimmed.starts_with("### ") {
+                    current_section = "";
+                }
+                continue;
+            }
+            if !trimmed.starts_with('|') {
+                continue;
+            }
+            match current_section {
+                "gates" => {
+                    let cells: Vec<&str> = trimmed
+                        .trim_matches('|')
+                        .split('|')
+                        .map(str::trim)
+                        .collect();
+                    if cells.len() < 2 {
+                        continue;
+                    }
+                    let c0 = cells[0];
+                    let c1 = cells[1];
+                    if c0 == "Gate" || c0.chars().all(|ch| ch == '-' || ch == ':' || ch == ' ') {
+                        continue;
+                    }
+                    if c1.starts_with("Live")
+                        || c1.starts_with("Deferred (")
+                        || c1.starts_with("Planned (")
+                    {
+                        gate_valid_rows += 1;
+                    } else {
+                        out.push(Violation::error(
+                            rel.clone(),
+                            line_no,
+                            "PRINCIPLE_GATE",
+                            format!(
+                                "Enforcement gate status `{c1}` must start with `Live`, `Deferred (`, or `Planned (`."
+                            ),
+                        ));
+                    }
+                }
+                "sup" if trimmed.starts_with("| [") => {
+                    sup_cited_rows += 1;
+                }
+                "counter" if trimmed.starts_with("| [") => {
+                    counter_cited_rows += 1;
+                }
+                _ => {}
+            }
+        }
+
+        for req in REQUIRED_HEADINGS {
+            if !headings.contains(*req) {
+                out.push(Violation::error(
+                    rel.clone(),
+                    1,
+                    "PRINCIPLE_SECTION",
+                    format!("Missing required heading `{req}`."),
+                ));
+            }
+        }
+        if headings.contains("## 3. Enforcement Gates") && gate_valid_rows == 0 {
+            out.push(Violation::error(
+                rel.clone(),
+                1,
+                "PRINCIPLE_GATE",
+                "Section `## 3. Enforcement Gates` must contain at least one `Live`, `Deferred (`, or `Planned (` row.".to_owned(),
+            ));
+        }
+        if headings.contains("### 6.1 Supporting Literature") && sup_cited_rows == 0 {
+            out.push(Violation::error(
+                rel.clone(),
+                1,
+                "PRINCIPLE_EVIDENCE",
+                "Section `### 6.1 Supporting Literature` must cite at least one paper row starting with `| [`.".to_owned(),
+            ));
+        }
+        if headings.contains("### 6.2 Counter-Evidence and Limits") && counter_cited_rows == 0 {
+            out.push(Violation::error(
+                rel.clone(),
+                1,
+                "PRINCIPLE_EVIDENCE",
+                "Section `### 6.2 Counter-Evidence and Limits` must cite at least one paper row starting with `| [`.".to_owned(),
+            ));
+        }
+
+        if let Some(ref defs) = valid_defs {
+            for (line_no, def_id) in extract_def_refs(&text) {
+                if !defs.contains(&def_id) {
+                    out.push(Violation::error(
+                        rel.clone(),
+                        line_no,
+                        "PRINCIPLE_DEFERRED_REF",
+                        format!(
+                            "Unknown deferred entry `{def_id}` (not present in `DEFERRED.md`)."
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn extract_deferred_table_ids(text: &str) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
+    for line in text.lines() {
+        if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
+            continue;
+        }
+        let trimmed = line.trim();
+        if !trimmed.starts_with('|') {
+            continue;
+        }
+        let first = trimmed
+            .trim_matches('|')
+            .split('|')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .trim_matches('`')
+            .trim();
+        if is_def_id(first) {
+            ids.insert(first.to_owned());
+        }
+    }
+    ids
+}
+
+fn extract_def_refs(text: &str) -> Vec<(usize, String)> {
+    let mut refs = Vec::new();
+    for (idx, line) in text.lines().enumerate() {
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        while i + 7 <= bytes.len() {
+            if &bytes[i..i + 4] == b"DEF-" && bytes[i + 4..i + 7].iter().all(|b| b.is_ascii_digit())
+            {
+                let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+                let next_ok = i + 7 == bytes.len() || !bytes[i + 7].is_ascii_alphanumeric();
+                if prev_ok && next_ok {
+                    refs.push((idx + 1, line[i..i + 7].to_owned()));
+                    i += 7;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+    }
+    refs
+}
+
+fn is_def_id(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("DEF-") else {
+        return false;
+    };
+    rest.len() == 3 && rest.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) -> io::Result<()> {
@@ -561,9 +816,7 @@ fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) ->
                         rel.clone(),
                         idx + 1,
                         "CRATE_VERSION_DRIFT",
-                        format!(
-                            "Crate version `{found}` does not match VERSION (`{version}`)."
-                        ),
+                        format!("Crate version `{found}` does not match VERSION (`{version}`)."),
                     ));
                 }
                 break;
@@ -732,8 +985,7 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
                 rel.to_owned(),
                 line_no,
                 "HEADER_STALE",
-                "Remove stale `Full Vision Induction (release slicing deferred)` phase."
-                    .to_owned(),
+                "Remove stale `Full Vision Induction (release slicing deferred)` phase.".to_owned(),
             ));
         }
         if line.contains("MIT OR Apache-2.0") && line.contains("core") {
@@ -969,8 +1221,7 @@ fn check_bare_arxiv(rel: &str, text: &str, out: &mut Vec<Violation>) {
                 rel.to_owned(),
                 skipped + idx + 1,
                 "BARE_ARXIV_ID",
-                "Write arXiv IDs as clickable links to `https://arxiv.org/abs/<id>`."
-                    .to_owned(),
+                "Write arXiv IDs as clickable links to `https://arxiv.org/abs/<id>`.".to_owned(),
             ));
         }
     }
