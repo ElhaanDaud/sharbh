@@ -89,8 +89,8 @@ pub fn compute_line_diff(old: &str, new: &str) -> DiffReport {
     let mut old_idx = prefix;
     let mut new_idx = prefix;
     let mut cur_lines: Vec<DiffLine> = Vec::new();
-    let mut cur_old_start = (old_idx + 1) as u32;
-    let mut cur_new_start = (new_idx + 1) as u32;
+    let mut cur_old_start = u32::try_from(old_idx.saturating_add(1)).unwrap_or(u32::MAX);
+    let mut cur_new_start = u32::try_from(new_idx.saturating_add(1)).unwrap_or(u32::MAX);
     let mut cur_old_count = 0u32;
     let mut cur_new_count = 0u32;
 
@@ -113,11 +113,11 @@ pub fn compute_line_diff(old: &str, new: &str) -> DiffReport {
             }
             DiffOp::Delete => {
                 if cur_lines.is_empty() {
-                    cur_old_start = (old_idx + 1) as u32;
-                    cur_new_start = (new_idx + 1) as u32;
+                    cur_old_start = u32::try_from(old_idx.saturating_add(1)).unwrap_or(u32::MAX);
+                    cur_new_start = u32::try_from(new_idx.saturating_add(1)).unwrap_or(u32::MAX);
                 }
                 let text = old_lines[old_idx];
-                let line_no = (old_idx + 1) as u32;
+                let line_no = u32::try_from(old_idx.saturating_add(1)).unwrap_or(u32::MAX);
                 deleted_map.entry(text).or_default().push(line_no);
                 cur_lines.push(DiffLine {
                     op: DiffOp::Delete,
@@ -126,16 +126,16 @@ pub fn compute_line_diff(old: &str, new: &str) -> DiffReport {
                     text: text.to_owned(),
                 });
                 old_idx += 1;
-                cur_old_count += 1;
-                deleted_lines += 1;
+                cur_old_count = cur_old_count.saturating_add(1);
+                deleted_lines = deleted_lines.saturating_add(1);
             }
             DiffOp::Insert => {
                 if cur_lines.is_empty() {
-                    cur_old_start = (old_idx + 1) as u32;
-                    cur_new_start = (new_idx + 1) as u32;
+                    cur_old_start = u32::try_from(old_idx.saturating_add(1)).unwrap_or(u32::MAX);
+                    cur_new_start = u32::try_from(new_idx.saturating_add(1)).unwrap_or(u32::MAX);
                 }
                 let text = new_lines[new_idx];
-                let line_no = (new_idx + 1) as u32;
+                let line_no = u32::try_from(new_idx.saturating_add(1)).unwrap_or(u32::MAX);
                 inserted_list.push((line_no, text));
                 cur_lines.push(DiffLine {
                     op: DiffOp::Insert,
@@ -144,8 +144,8 @@ pub fn compute_line_diff(old: &str, new: &str) -> DiffReport {
                     text: text.to_owned(),
                 });
                 new_idx += 1;
-                cur_new_count += 1;
-                added_lines += 1;
+                cur_new_count = cur_new_count.saturating_add(1);
+                added_lines = added_lines.saturating_add(1);
             }
         }
     }
@@ -251,22 +251,27 @@ fn detect_moved_blocks(
             i += 1;
             continue;
         };
+        if old_candidates.len() > 64 {
+            i += 1;
+            continue;
+        }
         let mut best_old = 0u32;
         let mut best_len = 0u32;
         for &old_start in old_candidates {
             let mut len = 1u32;
-            while i + (len as usize) < inserted_list.len() {
+            while i.saturating_add(len as usize) < inserted_list.len() {
                 let (next_new, next_text) = inserted_list[i + (len as usize)];
-                if next_new != new_start + len {
+                if next_new != new_start.saturating_add(len) {
                     break;
                 }
+                let target_old = old_start.saturating_add(len);
                 let matches_old = deleted_map
                     .get(next_text)
-                    .is_some_and(|olds| olds.contains(&(old_start + len)));
+                    .is_some_and(|olds| olds.binary_search(&target_old).is_ok());
                 if !matches_old {
                     break;
                 }
-                len += 1;
+                len = len.saturating_add(1);
             }
             if len > best_len {
                 best_len = len;
@@ -325,14 +330,19 @@ pub fn reanchor_annotation(
         return AnnotationAnchorStatus::Orphaned;
     }
     let lines = split_lines_no_trailing_empty(new_text);
-    let span_len = (annotation.line_end - annotation.line_start + 1) as usize;
+    let span_len_u64 = u64::from(annotation.line_end) - u64::from(annotation.line_start) + 1;
+    let Ok(span_len) = usize::try_from(span_len_u64) else {
+        return AnnotationAnchorStatus::Orphaned;
+    };
     if span_len > lines.len() {
         return AnnotationAnchorStatus::Orphaned;
     }
 
     let exact_start = (annotation.line_start - 1) as usize;
-    if exact_start + span_len <= lines.len() {
-        let joined = lines[exact_start..exact_start + span_len].join("\n");
+    if let Some(exact_end) = exact_start.checked_add(span_len)
+        && exact_end <= lines.len()
+    {
+        let joined = lines[exact_start..exact_end].join("\n");
         if compute_line_blake3_prefix(&joined) == annotation.line_blake3_prefix {
             return AnnotationAnchorStatus::Exact;
         }
@@ -344,11 +354,13 @@ pub fn reanchor_annotation(
         }
         let joined = lines[start_idx..start_idx + span_len].join("\n");
         if compute_line_blake3_prefix(&joined) == annotation.line_blake3_prefix {
-            let new_start = (start_idx + 1) as u32;
-            return AnnotationAnchorStatus::Relocated {
-                new_start,
-                new_end: new_start + (span_len as u32) - 1,
+            let Ok(new_start) = u32::try_from(start_idx.saturating_add(1)) else {
+                return AnnotationAnchorStatus::Orphaned;
             };
+            let Ok(new_end) = u32::try_from(start_idx.saturating_add(span_len)) else {
+                return AnnotationAnchorStatus::Orphaned;
+            };
+            return AnnotationAnchorStatus::Relocated { new_start, new_end };
         }
     }
 

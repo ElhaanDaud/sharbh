@@ -39,76 +39,112 @@ impl GlobPattern {
     }
 }
 
-fn glob_match(pat: &[u8], text: &[u8]) -> bool {
-    let (mut pi, mut ti) = (0usize, 0usize);
-    let mut star_pi: Option<usize> = None;
-    let mut star_ti: usize = 0;
-
-    while ti < text.len() {
-        if pi + 1 < pat.len() && pat[pi] == b'*' && pat[pi + 1] == b'*' {
-            // Double-star matches across '/' path separators.
-            while pi < pat.len() && pat[pi] == b'*' {
-                pi += 1;
-            }
-            if pi < pat.len() && pat[pi] == b'/' {
-                pi += 1;
-            }
-            if pi == pat.len() {
-                return true;
-            }
-            for k in ti..=text.len() {
-                if glob_match(&pat[pi..], &text[k..]) {
-                    return true;
-                }
-            }
-            return false;
-        } else if pi < pat.len() && pat[pi] == b'*' {
-            star_pi = Some(pi);
-            star_ti = ti;
-            pi += 1;
-        } else if pi < pat.len() && pat[pi] == b'?' && text[ti] != b'/' {
-            pi += 1;
-            ti += 1;
-        } else if pi < pat.len() && pat[pi] == b'[' {
-            if let Some((end, ok)) = match_char_class(&pat[pi + 1..], text[ti])
-                && ok
-            {
-                pi += 1 + end + 1;
-                ti += 1;
-                continue;
-            }
-            if let Some(sp) = star_pi {
-                if text[star_ti] == b'/' {
-                    return false;
-                }
-                star_ti += 1;
-                ti = star_ti;
-                pi = sp + 1;
-            } else {
-                return false;
-            }
-        } else if pi < pat.len() && pat[pi] == text[ti] {
-            pi += 1;
-            ti += 1;
-        } else if let Some(sp) = star_pi {
-            if text[star_ti] == b'/' {
-                return false;
-            }
-            star_ti += 1;
-            ti = star_ti;
-            pi = sp + 1;
-        } else {
-            return false;
-        }
-    }
-
-    while pi < pat.len() && pat[pi] == b'*' {
-        pi += 1;
-    }
-    pi == pat.len()
+enum GlobToken<'a> {
+    DoubleStarSlash,
+    DoubleStar,
+    Star,
+    AnyNonSlash,
+    Class { neg: bool, chars: &'a [u8] },
+    Literal(u8),
 }
 
-fn match_char_class(rest: &[u8], ch: u8) -> Option<(usize, bool)> {
+fn tokenize_glob(pat: &[u8]) -> Vec<GlobToken<'_>> {
+    let mut tokens = Vec::new();
+    let mut i = 0usize;
+    while i < pat.len() {
+        if i + 1 < pat.len() && pat[i] == b'*' && pat[i + 1] == b'*' {
+            while i < pat.len() && pat[i] == b'*' {
+                i += 1;
+            }
+            if i < pat.len() && pat[i] == b'/' {
+                i += 1;
+                tokens.push(GlobToken::DoubleStarSlash);
+            } else {
+                tokens.push(GlobToken::DoubleStar);
+            }
+        } else if pat[i] == b'*' {
+            i += 1;
+            if !matches!(tokens.last(), Some(GlobToken::Star | GlobToken::DoubleStar)) {
+                tokens.push(GlobToken::Star);
+            }
+        } else if pat[i] == b'?' {
+            i += 1;
+            tokens.push(GlobToken::AnyNonSlash);
+        } else if pat[i] == b'[' {
+            if let Some((close, neg, chars)) = parse_char_class(&pat[i + 1..]) {
+                tokens.push(GlobToken::Class { neg, chars });
+                i += 1 + close + 1;
+            } else {
+                tokens.push(GlobToken::Literal(b'['));
+                i += 1;
+            }
+        } else {
+            tokens.push(GlobToken::Literal(pat[i]));
+            i += 1;
+        }
+    }
+    tokens
+}
+
+fn glob_match(pat: &[u8], text: &[u8]) -> bool {
+    let tokens = tokenize_glob(pat);
+    let m = text.len();
+    let mut prev = vec![false; m + 1];
+    let mut cur = vec![false; m + 1];
+    prev[0] = true;
+
+    for tok in &tokens {
+        cur.fill(false);
+        match *tok {
+            GlobToken::DoubleStar => {
+                cur[0] = prev[0];
+                for j in 1..=m {
+                    cur[j] = prev[j] || cur[j - 1];
+                }
+            }
+            GlobToken::DoubleStarSlash => {
+                let mut seen_prev = prev[0];
+                cur[0] = prev[0];
+                for j in 1..=m {
+                    if prev[j] {
+                        seen_prev = true;
+                        cur[j] = true;
+                    } else if text[j - 1] == b'/' && seen_prev {
+                        cur[j] = true;
+                    }
+                }
+            }
+            GlobToken::Star => {
+                cur[0] = prev[0];
+                for j in 1..=m {
+                    cur[j] = prev[j] || (text[j - 1] != b'/' && cur[j - 1]);
+                }
+            }
+            GlobToken::AnyNonSlash => {
+                for j in 1..=m {
+                    cur[j] = text[j - 1] != b'/' && prev[j - 1];
+                }
+            }
+            GlobToken::Class { neg, chars } => {
+                for j in 1..=m {
+                    cur[j] = text[j - 1] != b'/'
+                        && prev[j - 1]
+                        && char_class_matches(neg, chars, text[j - 1]);
+                }
+            }
+            GlobToken::Literal(b) => {
+                for j in 1..=m {
+                    cur[j] = text[j - 1] == b && prev[j - 1];
+                }
+            }
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+
+    prev[m]
+}
+
+fn parse_char_class(rest: &[u8]) -> Option<(usize, bool, &[u8])> {
     let close = rest.iter().position(|&b| b == b']')?;
     let body = &rest[..close];
     if body.is_empty() {
@@ -119,6 +155,10 @@ fn match_char_class(rest: &[u8], ch: u8) -> Option<(usize, bool)> {
     } else {
         (false, body)
     };
+    Some((close, neg, chars))
+}
+
+fn char_class_matches(neg: bool, chars: &[u8], ch: u8) -> bool {
     let mut found = false;
     let mut i = 0usize;
     while i < chars.len() {
@@ -134,7 +174,7 @@ fn match_char_class(rest: &[u8], ch: u8) -> Option<(usize, bool)> {
             i += 1;
         }
     }
-    Some((close, if neg { !found } else { found }))
+    if neg { !found } else { found }
 }
 
 /// Fuzzy match score and matched character indices for `Goto Anything`.
@@ -186,13 +226,14 @@ pub fn score_fuzzy(query: &str, candidate: &str) -> Option<FuzzyMatch> {
         if c_chars[idx] == qc {
             bonus += 1;
         }
-        score += bonus;
+        score = score.saturating_add(bonus);
         prev_match = Some(idx);
         indices.push(idx);
     }
 
     // Prefer shorter candidates on ties.
-    score -= (c_chars.len() as i32) / 16;
+    let len_penalty = i32::try_from(c_chars.len() / 16).unwrap_or(i32::MAX);
+    score = score.saturating_sub(len_penalty);
     Some(FuzzyMatch { score, indices })
 }
 
@@ -249,9 +290,18 @@ pub fn search_buffer(
         };
         let mut offset = 0usize;
         while let Some(pos) = haystack[offset..].find(&needle_cmp) {
-            let abs_start = byte_base + (offset + pos) as u64;
-            let abs_end = abs_start + query.needle.len() as u64;
-            if query.case_sensitive || line.len() == haystack.len() {
+            let start_in_line = offset + pos;
+            let end_in_line = start_in_line.saturating_add(query.needle.len());
+            let exact_valid = query.case_sensitive
+                || (line.is_ascii() && query.needle.is_ascii())
+                || (line.len() == haystack.len()
+                    && end_in_line <= line.len()
+                    && line.is_char_boundary(start_in_line)
+                    && line.is_char_boundary(end_in_line)
+                    && line[start_in_line..end_in_line].to_lowercase() == needle_cmp);
+            if exact_valid {
+                let abs_start = byte_base.saturating_add(start_in_line as u64);
+                let abs_end = byte_base.saturating_add(end_in_line as u64);
                 matches.push(SearchMatch {
                     line: line_no,
                     range: ByteOffset(abs_start)..ByteOffset(abs_end),
@@ -261,7 +311,8 @@ pub fn search_buffer(
                 // Non-length-preserving Unicode case folding: anchor safely to line span.
                 matches.push(SearchMatch {
                     line: line_no,
-                    range: ByteOffset(byte_base)..ByteOffset(byte_base + line.len() as u64),
+                    range: ByteOffset(byte_base)
+                        ..ByteOffset(byte_base.saturating_add(line.len() as u64)),
                     preview: line.to_owned(),
                 });
             }

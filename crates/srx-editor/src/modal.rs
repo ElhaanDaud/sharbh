@@ -315,7 +315,11 @@ impl ModalEngine for DefaultModalEngine {
             return all.into_iter().filter(|e| !e.chord.contains(' ')).collect();
         }
         all.into_iter()
-            .filter(|e| e.chord.starts_with(trimmed) && e.chord != trimmed)
+            .filter(|e| {
+                e.chord
+                    .strip_prefix(trimmed)
+                    .is_some_and(|rest| rest.starts_with(' '))
+            })
             .collect()
     }
 

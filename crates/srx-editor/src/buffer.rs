@@ -48,6 +48,8 @@ pub enum BufferError {
     OverlappingEdits,
     #[error("buffer is read-only")]
     ReadOnlyBuffer,
+    #[error("checkpoint digest mismatch")]
+    CorruptCheckpoint,
 }
 
 /// Line ending format preserved on save (`FF-124`).
@@ -243,13 +245,17 @@ impl RopeBuffer {
         })
     }
 
-    /// Restores the buffer to a previously captured checkpoint.
+    /// Restores the buffer to a previously captured checkpoint after verifying its BLAKE3 digest.
     pub fn restore_checkpoint(
         &mut self,
         checkpoint: &FileTurnCheckpoint,
     ) -> Result<BufferRev, BufferError> {
         if self.read_only {
             return Err(BufferError::ReadOnlyBuffer);
+        }
+        let actual_digest = *blake3::hash(checkpoint.snapshot.as_bytes()).as_bytes();
+        if actual_digest != checkpoint.content_digest {
+            return Err(BufferError::CorruptCheckpoint);
         }
         self.rope = Rope::from_str(&checkpoint.snapshot);
         self.rev = BufferRev(self.rev.0.saturating_add(1));
@@ -270,13 +276,20 @@ impl RopeBuffer {
             return Ok(total);
         }
         let start_byte = self.char_to_byte(ch)?;
-        let window_end_char = ch.0.saturating_add(64).min(total.0);
-        let end_byte = self.char_to_byte(CharOffset(window_end_char))?;
-        let slice = self.slice_utf8(start_byte..end_byte)?;
-        let step_chars = slice
-            .graphemes(true)
-            .next()
-            .map_or(1u64, |g| g.chars().count() as u64);
+        let mut step_chars = 1u64;
+        for window in [64u64, 256, 1024] {
+            let window_end_char = ch.0.saturating_add(window).min(total.0);
+            let end_byte = self.char_to_byte(CharOffset(window_end_char))?;
+            let slice = self.slice_utf8(start_byte..end_byte)?;
+            let count = slice
+                .graphemes(true)
+                .next()
+                .map_or(1u64, |g| g.chars().count() as u64);
+            step_chars = count;
+            if window_end_char == total.0 || ch.0.saturating_add(count) < window_end_char {
+                break;
+            }
+        }
         Ok(CharOffset(ch.0.saturating_add(step_chars).min(total.0)))
     }
 
@@ -293,13 +306,20 @@ impl RopeBuffer {
             return Ok(CharOffset(0));
         }
         let end_byte = self.char_to_byte(ch)?;
-        let window_start_char = ch.0.saturating_sub(64);
-        let start_byte = self.char_to_byte(CharOffset(window_start_char))?;
-        let slice = self.slice_utf8(start_byte..end_byte)?;
-        let step_chars = slice
-            .graphemes(true)
-            .next_back()
-            .map_or(1u64, |g| g.chars().count() as u64);
+        let mut step_chars = 1u64;
+        for window in [64u64, 256, 1024] {
+            let window_start_char = ch.0.saturating_sub(window);
+            let start_byte = self.char_to_byte(CharOffset(window_start_char))?;
+            let slice = self.slice_utf8(start_byte..end_byte)?;
+            let count = slice
+                .graphemes(true)
+                .next_back()
+                .map_or(1u64, |g| g.chars().count() as u64);
+            step_chars = count;
+            if window_start_char == 0 || ch.0.saturating_sub(count) > window_start_char {
+                break;
+            }
+        }
         Ok(CharOffset(ch.0.saturating_sub(step_chars)))
     }
 

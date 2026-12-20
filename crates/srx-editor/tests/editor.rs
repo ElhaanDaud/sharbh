@@ -436,3 +436,138 @@ fn fenwick_height_diff_reanchor_tokens_search_and_bom_hostsync() {
     assert!(enc_buf.flush_host_sync());
     assert!(!enc_buf.host_sync().dirty_since_query);
 }
+
+#[test]
+fn editor_hardening_glob_redos_checkpoint_digest_unicode_search_and_diff_bounds() {
+    // Adversarial glob pattern completes quickly without exponential backtracking.
+    let deep = "a/".repeat(40) + "end";
+    let start = std::time::Instant::now();
+    assert!(!GlobPattern::new("**/**/**/**/**/**/z").matches(&deep));
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "glob match took too long: {:?}",
+        start.elapsed()
+    );
+    assert!(GlobPattern::new("crates/**/src/*.rs").matches("crates/src/lib.rs"));
+    assert!(GlobPattern::new("crates/**/src/*.rs").matches("crates/a/b/src/lib.rs"));
+    assert!(!GlobPattern::new("[!a]").matches("/"));
+
+    // Tampered checkpoint digest is rejected without mutating buffer.
+    let mut buf = RopeBuffer::from_str("original");
+    let mut cp = buf
+        .checkpoint()
+        .unwrap_or_else(|e| panic!("checkpoint: {e}"));
+    cp.snapshot = "tampered".to_owned();
+    assert_eq!(
+        buf.restore_checkpoint(&cp),
+        Err(BufferError::CorruptCheckpoint)
+    );
+    assert_eq!(
+        buf.slice_utf8(ByteOffset(0)..buf.len_bytes())
+            .ok()
+            .as_deref(),
+        Some("original")
+    );
+
+    // Non-ASCII case-insensitive search emits valid UTF-8 byte ranges accepted by slice_utf8.
+    let ubuf = RopeBuffer::from_str("prefix İ suffix K end");
+    for needle in ["i", "İ", "k", "K"] {
+        let hits = search_buffer(&ubuf, &SearchQuery::literal(needle))
+            .unwrap_or_else(|e| panic!("search {needle}: {e}"));
+        for hit in hits {
+            assert!(
+                ubuf.slice_utf8(hit.range).is_ok(),
+                "invalid UTF-8 slice for needle {needle}"
+            );
+        }
+    }
+
+    // reanchor_annotation handles line_end = u32::MAX without overflow.
+    let ann = HashAnchoredAnnotation {
+        annotation_id: [3u8; 16],
+        file_path: "src/lib.rs".into(),
+        base_oid: Oid::from_slice(RepoHashAlgo::Sha256, &[4u8; 32])
+            .unwrap_or_else(|| panic!("valid sha256 oid")),
+        line_start: 1,
+        line_end: u32::MAX,
+        line_blake3_prefix: [0u8; 8],
+        trust_rank: TrustRank::OperatorSigned,
+        body: "overflow check".into(),
+    };
+    assert_eq!(
+        reanchor_annotation(&ann, "line1\nline2"),
+        AnnotationAnchorStatus::Orphaned
+    );
+
+    // Repeated lines complete quickly in compute_line_diff.
+    let old_rep = "\n".repeat(500) + "a\n";
+    let new_rep = "b\n".to_owned() + &"\n".repeat(500);
+    let diff_start = std::time::Instant::now();
+    let _rep = compute_line_diff(&old_rep, &new_rep);
+    assert!(
+        diff_start.elapsed() < Duration::from_secs(1),
+        "compute_line_diff took too long: {:?}",
+        diff_start.elapsed()
+    );
+
+    // TokenStore::apply_edit ignores inverted ranges without corrupting rev or spans.
+    let mut store = TokenStore::new();
+    store.apply_tokens(
+        BufferRev(1),
+        TokenQuality::TreeSitter,
+        &[TokenSpan {
+            range: ByteOffset(4)..ByteOffset(8),
+            scope_id: 5,
+            quality: TokenQuality::TreeSitter,
+        }],
+    );
+    store.apply_edit(
+        BufferRev(2),
+        &TextEdit {
+            range: ByteOffset(6)..ByteOffset(2),
+            replacement: "bad".into(),
+        },
+    );
+    assert_eq!(store.rev(), BufferRev(1));
+    assert_eq!(store.tokens().len(), 1);
+    assert_eq!(store.tokens()[0].range, ByteOffset(4)..ByteOffset(8));
+
+    // TokenStore::tokenize_with_budget ignores out-of-bounds spans from fallback highlighters.
+    struct BadHighlighter;
+    impl SyntaxFallback for BadHighlighter {
+        fn supports_extension(&self, _ext: &str) -> bool {
+            true
+        }
+        fn highlight_line(
+            &self,
+            _line_idx: u64,
+            _text: &str,
+            _max_line_bytes: usize,
+        ) -> Vec<(std::ops::Range<ByteOffset>, String)> {
+            vec![(ByteOffset(0)..ByteOffset(999), "bogus".into())]
+        }
+    }
+    let mirror = MirrorText {
+        rev: BufferRev(5),
+        text: "abc".into(),
+    };
+    let processed = store.tokenize_with_budget(
+        &mirror,
+        &BadHighlighter,
+        0,
+        4_096,
+        Duration::from_millis(10),
+    );
+    assert_eq!(processed, 1);
+    assert_eq!(store.rev(), BufferRev(5));
+    assert_eq!(store.tokens().len(), 1);
+
+    // Leader HUD matches sub-chords strictly on token boundaries.
+    let modal = DefaultModalEngine::new();
+    assert_eq!(modal.leader_hud("w").len(), 1);
+    assert_eq!(
+        modal.leader_hud("w").first().map(|e| e.chord.as_str()),
+        Some("w m")
+    );
+    assert!(modal.leader_hud("wo").is_empty());
+}

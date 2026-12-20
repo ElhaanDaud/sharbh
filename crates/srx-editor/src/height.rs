@@ -95,11 +95,7 @@ impl HeightIndex for FenwickHeightIndex {
         // Binary lift to find the largest prefix whose sum is <= y_px.
         let mut idx = 0usize;
         let mut remaining = y_px;
-        let mut step = if n.is_power_of_two() {
-            n
-        } else {
-            n.next_power_of_two() >> 1
-        };
+        let mut step = 1usize << (usize::BITS - 1 - n.leading_zeros());
         while step > 0 {
             let next = idx + step;
             if next <= n && self.bit[next] <= remaining {

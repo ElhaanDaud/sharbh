@@ -187,6 +187,9 @@ impl TokenStore {
     pub fn apply_edit(&mut self, new_rev: BufferRev, edit: &TextEdit) {
         let start = edit.range.start.0;
         let old_end = edit.range.end.0;
+        if old_end < start {
+            return;
+        }
         let new_len = edit.replacement.len() as u64;
         let old_len = old_end.saturating_sub(start);
 
@@ -240,9 +243,12 @@ impl TokenStore {
                 }
                 let spans = highlighter.highlight_line(line_no, line, max_line_bytes);
                 for (range, _scope) in spans {
+                    if range.start.0 >= range.end.0 || range.end.0 > line_len {
+                        continue;
+                    }
                     batch.push(TokenSpan {
-                        range: ByteOffset(byte_cursor + range.start.0)
-                            ..ByteOffset(byte_cursor + range.end.0),
+                        range: ByteOffset(byte_cursor.saturating_add(range.start.0))
+                            ..ByteOffset(byte_cursor.saturating_add(range.end.0)),
                         scope_id: 1,
                         quality: TokenQuality::Heuristic,
                     });
@@ -254,6 +260,8 @@ impl TokenStore {
 
         if !batch.is_empty() {
             self.apply_tokens(mirror.rev, TokenQuality::Heuristic, &batch);
+        } else if processed > 0 {
+            self.rev = mirror.rev;
         }
         processed
     }
