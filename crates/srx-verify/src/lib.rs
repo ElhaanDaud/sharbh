@@ -8,9 +8,13 @@ pub mod gates;
 pub mod lattice;
 pub mod types;
 
-pub use engine::{SteLintBackend, VerifyCache, VerifyScheduler, hash_confined_tree_sha384};
+pub use engine::{
+    MAX_VERIFY_CACHE_ENTRIES, MAX_VERIFY_PATHS, SteLintBackend, VerifyCache, VerifyScheduler,
+    hash_confined_tree_sha384, is_valid_rfc3339_utc,
+};
 pub use gates::{
-    RulePromotionTracker, evaluate_assertion_balance, evaluate_diff_scope, verify_trust_root,
+    MAX_PROMOTION_SIGNATURES, RulePromotionTracker, evaluate_assertion_balance,
+    evaluate_diff_scope, verify_trust_root,
 };
 pub use lattice::{
     compute_disposition, enforce_bucket_cap, is_transient_unknown, verify_override_allowed,

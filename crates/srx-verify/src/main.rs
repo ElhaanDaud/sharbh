@@ -52,8 +52,9 @@ fn run_self_test() -> Result<String, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("--help" | "-h") | None => {
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    match arg_refs.as_slice() {
+        [] | ["--help" | "-h"] => {
             println!("srx-verify - Risk-tiered verification worker for Sharbh");
             println!();
             println!("USAGE:");
@@ -62,11 +63,11 @@ fn main() -> ExitCode {
             println!("  srx-verify --version");
             ExitCode::SUCCESS
         }
-        Some("--version" | "-V") => {
+        ["--version" | "-V"] => {
             println!("srx-verify {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Some("--self-test") => match run_self_test() {
+        ["--self-test"] => match run_self_test() {
             Ok(line) => {
                 println!("{line}");
                 ExitCode::SUCCESS
@@ -76,8 +77,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Some(other) => {
-            eprintln!("ERROR: unknown argument: {other}");
+        _ => {
+            eprintln!("ERROR: invalid arguments: {}", args.join(" "));
             ExitCode::FAILURE
         }
     }

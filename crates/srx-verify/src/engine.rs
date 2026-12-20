@@ -13,22 +13,95 @@ use srx_proto::{
     VerificationStatus, VerifyLane,
 };
 use srx_sys::{ConfinedDir, NativeFs, OsFs};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
 use uuid::Uuid;
 
 const MAX_VERIFY_FILE_BYTES: u64 = 256 * 1024;
+/// Maximum cached deterministic reports held inside [`VerifyCache`].
+pub const MAX_VERIFY_CACHE_ENTRIES: usize = 4_096;
+/// Maximum number of paths accepted by [`hash_confined_tree_sha384`].
+pub const MAX_VERIFY_PATHS: usize = 16_384;
 
-/// In-memory content-addressed cache rejecting transient `Unknown` statuses.
-#[derive(Debug, Default)]
+/// Strictly validates an RFC 3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SS(.frac)?Z`).
+pub fn is_valid_rfc3339_utc(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() < 20 || b[b.len() - 1] != b'Z' {
+        return false;
+    }
+    if b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
+        return false;
+    }
+    let parse_digits = |slice: &[u8]| -> Option<u32> {
+        let mut val = 0u32;
+        for &ch in slice {
+            if !ch.is_ascii_digit() {
+                return None;
+            }
+            val = val.checked_mul(10)?.checked_add(u32::from(ch - b'0'))?;
+        }
+        Some(val)
+    };
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
+        parse_digits(&b[0..4]),
+        parse_digits(&b[5..7]),
+        parse_digits(&b[8..10]),
+        parse_digits(&b[11..13]),
+        parse_digits(&b[14..16]),
+        parse_digits(&b[17..19]),
+    ) else {
+        return false;
+    };
+    if b.len() > 20 {
+        if b[19] != b'.' {
+            return false;
+        }
+        let frac = &b[20..b.len() - 1];
+        if frac.is_empty() || frac.len() > 9 || !frac.iter().all(u8::is_ascii_digit) {
+            return false;
+        }
+    }
+    if !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 60 {
+        return false;
+    }
+    let is_leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=max_day).contains(&day)
+}
+
+/// Bounded in-memory content-addressed cache rejecting non-deterministic and transient reports.
+#[derive(Debug)]
 pub struct VerifyCache {
     entries: HashMap<CacheKey, VerifyReport>,
+    order: VecDeque<CacheKey>,
+    max_entries: usize,
+}
+
+impl Default for VerifyCache {
+    fn default() -> Self {
+        Self::with_capacity(MAX_VERIFY_CACHE_ENTRIES)
+    }
 }
 
 impl VerifyCache {
-    /// Creates an empty verification cache.
+    /// Creates an empty verification cache with [`MAX_VERIFY_CACHE_ENTRIES`] capacity.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates a bounded verification cache clamped to at least one entry.
+    pub fn with_capacity(max_entries: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+            max_entries: max_entries.max(1),
+        }
     }
 
     /// Looks up a cached deterministic report by [`CacheKey`].
@@ -36,10 +109,36 @@ impl VerifyCache {
         self.entries.get(key)
     }
 
-    /// Inserts a report only if its status is non-transient and `read_only_verified` holds.
+    /// Inserts a report only when deterministic, non-transient, read-only, and tree-intact.
     pub fn insert(&mut self, report: VerifyReport) -> bool {
-        if is_transient_unknown(&report.envelope.status) || !report.envelope.read_only_verified {
+        if report.envelope.bucket != Bucket::Deterministic
+            || is_transient_unknown(&report.envelope.status)
+            || !report.envelope.read_only_verified
+            || report.envelope.pre_tree_sha384 != report.envelope.post_tree_sha384
+            || matches!(
+                report.envelope.verdict,
+                Verdict::Unknown {
+                    reason: UnknownReason::TimedOut
+                        | UnknownReason::ResourceExhausted
+                        | UnknownReason::Cancelled
+                        | UnknownReason::AvailabilityHold
+                        | UnknownReason::InternalError
+                        | UnknownReason::DetectorInert
+                        | UnknownReason::TreeMutated
+                }
+            )
+        {
             return false;
+        }
+        if !self.entries.contains_key(&report.cache_key) {
+            while self.entries.len() >= self.max_entries {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.entries.remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+            self.order.push_back(report.cache_key.clone());
         }
         self.entries.insert(report.cache_key.clone(), report);
         true
@@ -61,6 +160,13 @@ pub fn hash_confined_tree_sha384(
     root: &Path,
     rel_paths: &[String],
 ) -> Result<Sha384Digest, VerifyError> {
+    if rel_paths.len() > MAX_VERIFY_PATHS {
+        return Err(VerifyError::InvalidInput(format!(
+            "changed_paths count {} exceeds cap {}",
+            rel_paths.len(),
+            MAX_VERIFY_PATHS
+        )));
+    }
     let confined =
         ConfinedDir::open(root).map_err(|e| VerifyError::SandboxViolation(e.to_string()))?;
     let fs = NativeFs;
@@ -106,9 +212,9 @@ impl VerifyScheduler {
         lane_config_sha256: [u8; 32],
         now_ns: i64,
     ) -> Result<VerifyReport, VerifyError> {
-        if req.eval_utc.is_empty() || !req.eval_utc.ends_with('Z') {
+        if !is_valid_rfc3339_utc(&req.eval_utc) {
             return Err(VerifyError::InvalidInput(
-                "eval_utc must be a non-empty RFC 3339 UTC timestamp ending in Z".to_owned(),
+                "eval_utc must be a valid RFC 3339 UTC timestamp ending in Z".to_owned(),
             ));
         }
 
@@ -177,6 +283,14 @@ impl VerifyScheduler {
 
         let mut report = backend.execute(req)?;
         let post_sha = hash_confined_tree_sha384(root, &req.changed_paths)?;
+        report.lane = backend.lane();
+        report.envelope.bucket = backend.bucket();
+        report.envelope.verifier_id = backend.tool_id().to_owned();
+        report.envelope.tool_version = backend.tool_version().to_owned();
+        report.envelope.change_id = req.change_id;
+        report.envelope.tree_oid = req.tree_oid;
+        report.envelope.eval_utc = req.eval_utc.clone();
+        report.envelope.verdict = report.envelope.status.to_verdict();
         report.cache_key = cache_key;
         report.recorded_ns = now_ns;
         report.envelope.pre_tree_sha384 = pre_sha;
@@ -204,9 +318,21 @@ impl VerifyScheduler {
         );
         report.envelope.tier = capped_tier;
         report.assurance_rank = capped_rank;
-        if report.envelope.bucket == Bucket::NonDeterministic
-            && report.disposition > Disposition::Hold
-        {
+        for finding in &mut report.findings {
+            finding.bucket = backend.bucket();
+            let (f_tier, f_rank) = enforce_bucket_cap(
+                backend.bucket(),
+                finding.evidence_tier,
+                finding.assurance_rank,
+            );
+            finding.evidence_tier = f_tier;
+            finding.assurance_rank = f_rank;
+        }
+        if backend.bucket() == Bucket::NonDeterministic {
+            report.disposition = Disposition::Hold;
+        } else if matches!(report.envelope.verdict, Verdict::Fail) {
+            report.disposition = Disposition::Block;
+        } else if !report.envelope.is_pass() && report.disposition > Disposition::Hold {
             report.disposition = Disposition::Hold;
         }
 
@@ -289,8 +415,14 @@ impl VerifierBackend for SteLintBackend {
         let mut has_error = false;
         let mut digest_hasher = blake3::Hasher::new();
 
-        for rel in &req.changed_paths {
-            if !rel.ends_with(".md") {
+        let mut sorted_paths = req.changed_paths.clone();
+        sorted_paths.sort();
+        sorted_paths.dedup();
+        for rel in &sorted_paths {
+            if !Path::new(rel)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+            {
                 continue;
             }
             let bytes = fs
@@ -299,7 +431,10 @@ impl VerifierBackend for SteLintBackend {
             let text = std::str::from_utf8(&bytes)
                 .map_err(|e| VerifyError::InvalidInput(format!("{rel}: invalid UTF-8: {e}")))?;
             digest_hasher.update(rel.as_bytes());
+            digest_hasher.update(&[0u8]);
+            digest_hasher.update(&(bytes.len() as u64).to_le_bytes());
             digest_hasher.update(&bytes);
+            digest_hasher.update(&[0u8]);
             let diags = self
                 .linter
                 .lint_document(rel, text, &self.glossary, &ext)

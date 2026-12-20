@@ -10,7 +10,10 @@ use srx_proto::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Pure-Rust glob matcher supporting `*`, `?`, and `**` path segments.
+/// Maximum distinct rejection signatures tracked by [`RulePromotionTracker`].
+pub const MAX_PROMOTION_SIGNATURES: usize = 4_096;
+
+/// Pure-Rust glob matcher supporting `*`, `?`, and `**` path segments in iterative O(P*T) time.
 pub fn glob_matches(pattern: &str, path: &str) -> bool {
     let pat_parts: Vec<&str> = pattern.split('/').collect();
     let path_parts: Vec<&str> = path.split('/').collect();
@@ -18,20 +21,75 @@ pub fn glob_matches(pattern: &str, path: &str) -> bool {
 }
 
 fn glob_parts_match(pat: &[&str], path: &[&str]) -> bool {
-    if pat.is_empty() {
-        return path.is_empty();
-    }
-    if pat[0] == "**" {
-        if glob_parts_match(&pat[1..], path) {
-            return true;
+    let t_len = path.len();
+    let mut prev = vec![false; t_len + 1];
+    let mut curr = vec![false; t_len + 1];
+    prev[0] = true;
+    for pat_seg in pat {
+        if *pat_seg == "**" {
+            curr[0] = prev[0];
+            for ti in 1..=t_len {
+                curr[ti] = prev[ti] || curr[ti - 1];
+            }
+        } else {
+            curr[0] = false;
+            let pat_bytes = pat_seg.as_bytes();
+            for ti in 1..=t_len {
+                curr[ti] = prev[ti - 1] && segment_matches(pat_bytes, path[ti - 1].as_bytes());
+            }
         }
-        return !path.is_empty() && glob_parts_match(pat, &path[1..]);
+        std::mem::swap(&mut prev, &mut curr);
     }
-    if path.is_empty() {
-        return false;
+    prev[t_len]
+}
+
+fn normalize_scope_path(raw: &str) -> Result<String, ()> {
+    if raw.is_empty()
+        || raw.chars().any(char::is_control)
+        || raw.starts_with('/')
+        || raw.starts_with('\\')
+    {
+        return Err(());
     }
-    segment_matches(pat[0].as_bytes(), path[0].as_bytes())
-        && glob_parts_match(&pat[1..], &path[1..])
+    let replaced = raw.replace('\\', "/");
+    let mut segments = Vec::new();
+    for seg in replaced.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return Err(());
+        }
+        segments.push(seg);
+    }
+    if segments.is_empty() {
+        return Err(());
+    }
+    Ok(segments.join("/"))
+}
+
+fn normalize_glob_pattern(raw: &str) -> String {
+    let replaced = raw.replace('\\', "/");
+    let mut segments = Vec::new();
+    for seg in replaced.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        segments.push(seg);
+    }
+    segments.join("/")
+}
+
+fn normalize_protected_path(raw: &str) -> String {
+    let replaced = raw.replace('\\', "/");
+    let mut segments = Vec::new();
+    for seg in replaced.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        segments.push(seg);
+    }
+    segments.join("/")
 }
 
 fn segment_matches(pat: &[u8], txt: &[u8]) -> bool {
@@ -66,25 +124,30 @@ pub fn evaluate_diff_scope(
     changed_lines: u32,
     now_ns: i64,
 ) -> DiffScopeVerdict {
-    let changed_files = changed_paths.len() as u32;
+    let changed_files = u32::try_from(changed_paths.len()).unwrap_or(u32::MAX);
     let mut matched_forbidden = Vec::new();
     let mut matched_protected = Vec::new();
 
     for path in changed_paths {
-        let normalized = path.trim_start_matches("./");
+        let Ok(normalized) = normalize_scope_path(path) else {
+            matched_forbidden.push(format!("{path} (invalid-path)"));
+            continue;
+        };
         for glob in &ceiling.forbidden_globs {
-            if glob_matches(glob, normalized) {
+            let norm_glob = normalize_glob_pattern(glob);
+            if glob_matches(&norm_glob, &normalized) {
                 matched_forbidden.push(format!("{normalized} ({glob})"));
             }
         }
         for protected in &ceiling.protected_paths {
-            let pnorm = protected.trim_start_matches("./").trim_end_matches('/');
-            if normalized == pnorm
+            let pnorm = normalize_protected_path(protected);
+            if pnorm.is_empty()
+                || normalized == pnorm
                 || normalized
-                    .strip_prefix(pnorm)
+                    .strip_prefix(&pnorm)
                     .is_some_and(|rest| rest.starts_with('/'))
             {
-                matched_protected.push(normalized.to_owned());
+                matched_protected.push(normalized.clone());
             }
         }
     }
@@ -197,23 +260,41 @@ impl RulePromotionTracker {
         signature: &str,
         expected_code: &str,
     ) -> Option<FixturePair> {
+        if signature.trim().is_empty() {
+            return None;
+        }
+        if !self.counts.contains_key(signature) && self.counts.len() >= MAX_PROMOTION_SIGNATURES {
+            return None;
+        }
         let count = self.counts.entry(signature.to_owned()).or_insert(0);
         *count = count.saturating_add(1);
         if *count == self.threshold {
-            let slug = signature
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() {
-                        c.to_ascii_lowercase()
-                    } else {
-                        '-'
-                    }
-                })
-                .collect::<String>();
+            let mut slug = String::new();
+            let mut prev_dash = true;
+            for c in signature.chars() {
+                if c.is_ascii_alphanumeric() {
+                    slug.push(c.to_ascii_lowercase());
+                    prev_dash = false;
+                } else if !prev_dash {
+                    slug.push('-');
+                    prev_dash = true;
+                }
+            }
+            if slug.len() > 64 {
+                slug.truncate(64);
+            }
+            let trimmed = slug.trim_matches('-');
+            let safe_slug = if trimmed.is_empty() {
+                let h = blake3::hash(signature.as_bytes());
+                let b = h.as_bytes();
+                format!("sig-{:02x}{:02x}{:02x}{:02x}", b[0], b[1], b[2], b[3])
+            } else {
+                trimmed.to_owned()
+            };
             Some(FixturePair {
-                rule_id: format!("PROMOTED-{}", slug.trim_matches('-').to_ascii_uppercase()),
-                planted_positive_path: format!("fixtures/{slug}/planted_positive.txt"),
-                clean_twin_path: format!("fixtures/{slug}/clean_twin.txt"),
+                rule_id: format!("PROMOTED-{}", safe_slug.to_ascii_uppercase()),
+                planted_positive_path: format!("fixtures/{safe_slug}/planted_positive.txt"),
+                clean_twin_path: format!("fixtures/{safe_slug}/clean_twin.txt"),
                 expected_code: expected_code.to_owned(),
             })
         } else {
@@ -240,30 +321,69 @@ pub fn verify_trust_root(
             got: root.version,
         });
     }
+    if root.quorum_m == 0 {
+        return Err(SupplyChainError::SodViolation(
+            "quorum_m must be at least 1".to_owned(),
+        ));
+    }
+    if root.not_before_ns > root.expires_ns {
+        return Err(SupplyChainError::ExpiredTrustRoot(format!(
+            "inverted validity window {}..={}",
+            root.not_before_ns, root.expires_ns
+        )));
+    }
     if now_ns < root.not_before_ns || now_ns > root.expires_ns {
         return Err(SupplyChainError::ExpiredTrustRoot(format!(
             "now_ns={now_ns} outside {}..={}",
             root.not_before_ns, root.expires_ns
         )));
     }
-    let known: BTreeSet<&str> = root.signers.iter().map(|s| s.key_id.as_str()).collect();
+    let mut known: BTreeMap<&str, &str> = BTreeMap::new();
+    for signer in &root.signers {
+        if signer.key_id.trim().is_empty()
+            || signer.principal_nfc.trim().is_empty()
+            || signer.public_key_bytes.is_empty()
+        {
+            return Err(SupplyChainError::SignatureInvalid(
+                "signer entry has empty key_id, principal_nfc, or public_key_bytes".to_owned(),
+            ));
+        }
+        if known
+            .insert(signer.key_id.as_str(), signer.principal_nfc.as_str())
+            .is_some()
+        {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate signer key_id {}",
+                signer.key_id
+            )));
+        }
+    }
     let mut valid_signers: BTreeSet<&str> = BTreeSet::new();
+    let mut valid_principals: BTreeSet<&str> = BTreeSet::new();
     for key_id in active_signer_key_ids {
         if root.revoked_key_ids.contains(key_id) {
             return Err(SupplyChainError::RevokedSigner(key_id.clone()));
         }
-        if !known.contains(key_id.as_str()) {
+        let Some(&principal) = known.get(key_id.as_str()) else {
             return Err(SupplyChainError::SignatureInvalid(format!(
                 "unknown signer key {key_id}"
             )));
-        }
+        };
         valid_signers.insert(key_id.as_str());
+        valid_principals.insert(principal);
     }
     if valid_signers.len() < usize::from(root.quorum_m) {
         return Err(SupplyChainError::SodViolation(format!(
             "quorum requires {} distinct signers, got {}",
             root.quorum_m,
             valid_signers.len()
+        )));
+    }
+    if valid_principals.len() < usize::from(root.quorum_m) {
+        return Err(SupplyChainError::SodViolation(format!(
+            "quorum requires {} distinct principals, got {}",
+            root.quorum_m,
+            valid_principals.len()
         )));
     }
     Ok(())

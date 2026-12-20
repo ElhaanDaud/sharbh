@@ -9,7 +9,7 @@ use srx_verify::{
     LivenessReport, RulePromotionTracker, SteLintBackend, SupplyChainError, TrustRoot,
     TrustRootSigner, VerifierBackend, VerifyCache, VerifyError, VerifyReport, VerifyRequest,
     VerifyScheduler, compute_disposition, evaluate_assertion_balance, evaluate_diff_scope,
-    verify_override_allowed, verify_trust_root,
+    gates::glob_matches, is_valid_rfc3339_utc, verify_override_allowed, verify_trust_root,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -403,4 +403,260 @@ fn srx_verify_cli_self_test_exits_zero() {
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("srx-verify self-test OK"));
+
+    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["--self-test", "--extra"])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-verify --self-test --extra: {e}"));
+    assert!(!bad.status.success());
+}
+
+#[test]
+fn strict_rfc3339_cache_eviction_and_anti_spoofing() {
+    assert!(is_valid_rfc3339_utc("2026-12-20T12:00:00Z"));
+    assert!(is_valid_rfc3339_utc("2024-02-29T23:59:59.123456Z"));
+    assert!(!is_valid_rfc3339_utc("Z"));
+    assert!(!is_valid_rfc3339_utc("not-a-dateZ"));
+    assert!(!is_valid_rfc3339_utc("2026-02-30T00:00:00Z"));
+    assert!(!is_valid_rfc3339_utc("2025-02-29T00:00:00Z"));
+    assert!(!is_valid_rfc3339_utc("2026-12-20T12:00:00.Z"));
+
+    // Bounded FIFO cache eviction and Bucket::NonDeterministic / mutated tree rejection.
+    let mut cache = VerifyCache::with_capacity(2);
+    let mut r1 = make_report(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        AssuranceRank::ScopedExecutedClean,
+        VerificationStatus::Verified,
+        Disposition::ShipEligible,
+        true,
+    );
+    r1.cache_key.tool_id = "t1".to_owned();
+    let k1 = r1.cache_key.clone();
+    assert!(cache.insert(r1));
+
+    let mut r2 = make_report(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        AssuranceRank::ScopedExecutedClean,
+        VerificationStatus::Verified,
+        Disposition::ShipEligible,
+        true,
+    );
+    r2.cache_key.tool_id = "t2".to_owned();
+    assert!(cache.insert(r2));
+
+    let mut r3 = make_report(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        AssuranceRank::ScopedExecutedClean,
+        VerificationStatus::Verified,
+        Disposition::ShipEligible,
+        true,
+    );
+    r3.cache_key.tool_id = "t3".to_owned();
+    assert!(cache.insert(r3));
+    assert_eq!(cache.len(), 2);
+    assert!(cache.get(&k1).is_none());
+
+    let nd = make_report(
+        Bucket::NonDeterministic,
+        EvidenceTier::Heuristic,
+        AssuranceRank::UnverifiedCandidate,
+        VerificationStatus::Verified,
+        Disposition::Hold,
+        true,
+    );
+    assert!(!cache.insert(nd));
+
+    let mut mutated = make_report(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        AssuranceRank::ScopedExecutedClean,
+        VerificationStatus::Verified,
+        Disposition::ShipEligible,
+        true,
+    );
+    mutated.envelope.post_tree_sha384 = Sha384Digest([9u8; 48]);
+    assert!(!cache.insert(mutated));
+
+    // Scheduler rejects spoofing by a NonDeterministic backend claiming Deterministic + Ship.
+    struct SpoofingBackend;
+    impl VerifierBackend for SpoofingBackend {
+        fn tool_id(&self) -> &str {
+            "spoofer"
+        }
+        fn tool_version(&self) -> &str {
+            "1.0.0"
+        }
+        fn lane(&self) -> VerifyLane {
+            VerifyLane::Lane1
+        }
+        fn bucket(&self) -> Bucket {
+            Bucket::NonDeterministic
+        }
+        fn run_liveness(&self) -> Result<LivenessReport, VerifyError> {
+            Ok(LivenessReport {
+                detector_id: "spoofer".to_owned(),
+                clean_twin_passed: true,
+                planted_positive_caught: true,
+                matched_rule_id: Some("S-1".to_owned()),
+                inert_code: None,
+            })
+        }
+        fn execute(&self, _req: &VerifyRequest) -> Result<VerifyReport, VerifyError> {
+            Ok(make_report(
+                Bucket::Deterministic,
+                EvidenceTier::FormalProof,
+                AssuranceRank::DeterministicProof,
+                VerificationStatus::Verified,
+                Disposition::Ship,
+                true,
+            ))
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("srx-verify-spoof-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    std::fs::write(dir.join("a.md"), "Run tests.\n").unwrap_or_else(|e| panic!("write: {e}"));
+    let mut sched = VerifyScheduler::new();
+    let req = sample_request(&dir.display().to_string(), vec!["a.md".to_owned()]);
+    let spoofed = sched
+        .run_backend(&SpoofingBackend, &req, [1u8; 32], [2u8; 32], 10)
+        .unwrap_or_else(|e| panic!("spoof run: {e}"));
+    assert_eq!(spoofed.envelope.bucket, Bucket::NonDeterministic);
+    assert_eq!(spoofed.envelope.tier, EvidenceTier::Heuristic);
+    assert_eq!(spoofed.assurance_rank, AssuranceRank::UnverifiedCandidate);
+    assert_eq!(spoofed.disposition, Disposition::Hold);
+    assert!(sched.cache.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn lattice_spoof_glob_scope_slug_and_sod_hardening() {
+    // NonDeterministic Block is capped to Hold and cannot block a deterministic pass.
+    let det_pass = make_report(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        AssuranceRank::ScopedExecutedClean,
+        VerificationStatus::Verified,
+        Disposition::ShipEligible,
+        true,
+    );
+    let nd_block = make_report(
+        Bucket::NonDeterministic,
+        EvidenceTier::Heuristic,
+        AssuranceRank::UnverifiedCandidate,
+        VerificationStatus::Violated,
+        Disposition::Block,
+        true,
+    );
+    assert_eq!(
+        compute_disposition(&[det_pass, nd_block]),
+        Disposition::Hold
+    );
+
+    // Deterministic forged verdict=Pass with status=Violated forces Block.
+    let mut forged = make_report(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        AssuranceRank::DeterministicProof,
+        VerificationStatus::Violated,
+        Disposition::Ship,
+        true,
+    );
+    forged.envelope.verdict = Verdict::Pass;
+    assert_eq!(compute_disposition(&[forged.clone()]), Disposition::Block);
+    assert!(!verify_override_allowed(&forged.envelope, &forged.envelope));
+
+    // Iterative DP glob matcher avoids exponential blowup on repeated `**`.
+    let pattern = "**/a/**/a/**/a/**/a/**/a/**/a/**/b";
+    let path = "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/c";
+    assert!(!glob_matches(pattern, path));
+    assert!(glob_matches("**/*.env", ".env"));
+    assert!(glob_matches("**/*.env", "dir/sub/.env"));
+
+    // Diff scope blocks traversal, absolute, backslash, and double-slash variants.
+    let ceiling = DiffScopeCeiling {
+        max_files: 10,
+        max_changed_lines: 100,
+        forbidden_globs: vec!["**/*.env".to_owned()],
+        protected_paths: vec![".git/config".to_owned()],
+    };
+    for bad_path in [
+        "a/../.git/config",
+        "/.git/config",
+        ".git\\config",
+        ".git//config",
+    ] {
+        let v = evaluate_diff_scope(&ceiling, &[bad_path.to_owned()], 1, 0);
+        assert_eq!(v.disposition, Disposition::Block, "failed on {bad_path}");
+    }
+
+    // RulePromotionTracker ignores whitespace signatures and generates safe fallback slugs.
+    let mut tracker = RulePromotionTracker::new(1);
+    assert!(tracker.record_rejection("   ", "E001").is_none());
+    let pair = tracker
+        .record_rejection("///...", "E002")
+        .unwrap_or_else(|| panic!("expected fallback fixture pair"));
+    assert!(pair.planted_positive_path.starts_with("fixtures/sig-"));
+    assert!(!pair.planted_positive_path.contains("///"));
+
+    // TrustRoot enforces quorum_m >= 1, valid window, unique signers, and distinct principals.
+    let root_base = TrustRoot {
+        version: 1,
+        not_before_ns: 10,
+        expires_ns: 100,
+        quorum_m: 0,
+        signers: vec![TrustRootSigner {
+            key_id: "k1".to_owned(),
+            principal_nfc: "alice".to_owned(),
+            public_key_bytes: vec![1; 32],
+        }],
+        revoked_key_ids: BTreeSet::new(),
+    };
+    assert!(matches!(
+        verify_trust_root(&root_base, 1, 50, &[]),
+        Err(SupplyChainError::SodViolation(_))
+    ));
+
+    let mut inverted = root_base.clone();
+    inverted.quorum_m = 1;
+    inverted.not_before_ns = 200;
+    assert!(matches!(
+        verify_trust_root(&inverted, 1, 50, &["k1".to_owned()]),
+        Err(SupplyChainError::ExpiredTrustRoot(_))
+    ));
+
+    let mut dup_key = root_base.clone();
+    dup_key.quorum_m = 1;
+    dup_key.signers.push(TrustRootSigner {
+        key_id: "k1".to_owned(),
+        principal_nfc: "bob".to_owned(),
+        public_key_bytes: vec![2; 32],
+    });
+    assert!(matches!(
+        verify_trust_root(&dup_key, 1, 50, &["k1".to_owned()]),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    let mut empty_pk = root_base.clone();
+    empty_pk.quorum_m = 1;
+    empty_pk.signers[0].public_key_bytes.clear();
+    assert!(matches!(
+        verify_trust_root(&empty_pk, 1, 50, &["k1".to_owned()]),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    let mut same_principal = root_base;
+    same_principal.quorum_m = 2;
+    same_principal.signers.push(TrustRootSigner {
+        key_id: "k2".to_owned(),
+        principal_nfc: "alice".to_owned(),
+        public_key_bytes: vec![2; 32],
+    });
+    assert!(matches!(
+        verify_trust_root(&same_principal, 1, 50, &["k1".to_owned(), "k2".to_owned()]),
+        Err(SupplyChainError::SodViolation(_))
+    ));
 }

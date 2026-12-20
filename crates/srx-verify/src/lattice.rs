@@ -78,13 +78,22 @@ pub fn compute_disposition(reports: &[VerifyReport]) -> Disposition {
 
         let effective = match report.envelope.bucket {
             Bucket::Deterministic => {
+                let derived = report.envelope.status.to_verdict();
                 if matches!(report.envelope.verdict, Verdict::Fail)
+                    || matches!(derived, Verdict::Fail)
                     || matches!(
                         report.envelope.verdict,
                         Verdict::Unknown {
                             reason: UnknownReason::DetectorInert | UnknownReason::TreeMutated
                         }
                     )
+                    || matches!(
+                        derived,
+                        Verdict::Unknown {
+                            reason: UnknownReason::DetectorInert | UnknownReason::TreeMutated
+                        }
+                    )
+                    || report.envelope.pre_tree_sha384 != report.envelope.post_tree_sha384
                     || report.disposition == Disposition::Block
                 {
                     Disposition::Block
@@ -97,7 +106,14 @@ pub fn compute_disposition(reports: &[VerifyReport]) -> Disposition {
             }
             Bucket::NonDeterministic => {
                 let _ = capped_rank;
-                report.disposition.min(Disposition::Hold)
+                if report.disposition == Disposition::Block
+                    || !report.envelope.is_pass()
+                    || report.disposition == Disposition::Hold
+                {
+                    Disposition::Hold
+                } else {
+                    Disposition::ShipEligible
+                }
             }
         };
 
@@ -115,5 +131,18 @@ pub fn compute_disposition(reports: &[VerifyReport]) -> Disposition {
 
 /// Returns true only when `next` satisfies epistemic override rules over `prior`.
 pub fn verify_override_allowed(prior: &VerificationEnvelope, next: &VerificationEnvelope) -> bool {
-    next.may_override(prior)
+    let mut norm_prior = prior.clone();
+    norm_prior.verdict = prior.status.to_verdict();
+    norm_prior.tier =
+        enforce_bucket_cap(prior.bucket, prior.tier, AssuranceRank::DeterministicProof).0;
+
+    let mut norm_next = next.clone();
+    norm_next.verdict = next.status.to_verdict();
+    norm_next.tier =
+        enforce_bucket_cap(next.bucket, next.tier, AssuranceRank::DeterministicProof).0;
+
+    if next.verdict != norm_next.verdict {
+        return false;
+    }
+    norm_next.may_override(&norm_prior)
 }
