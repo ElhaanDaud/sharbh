@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-ui`, `srx-kit`, `srx-tui`, `srx-editor`, `srx-icons`, `srx-index`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0004](../adr/buffer.md)
-* **References:** [Feature Matrix](./matrix.md) | [Iconography](../design/ICONOGRAPHY.md) | [RSCode](../design/rscode/README.md) | [Rune](../design/opencode-rune/README.md) | [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/neovim/README.md) | [LazyVim](../design/lazyvim/README.md) | [Doom Emacs](../design/doom-emacs/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [Iconography](../brand/ICONOGRAPHY.md) | [RSCode](../design/rscode/README.md) | [Rune](../design/opencode-rune/README.md) | [Sublime Text](../design/sublime-text/README.md) | [Neovim](../design/neovim/README.md) | [LazyVim](../design/lazyvim/README.md) | [Doom Emacs](../design/doom-emacs/README.md)
 
 Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI terminal client over one framed Unix-socket RPC.
 
@@ -22,7 +22,7 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 * **Previews and diff review (`v0.1.0`):** Ship Markdown, Image, Code/Diff, and PDF metadata + system-viewer previews (visual PDF moves to `v0.2.0` `srx-webview`). Generalize `HashAnchoredAnnotation` across plans, Markdown specs, code diffs, and HTML previews.
 * **Arbor-minimal default shell:** Start `ThreadFirst` with only the Worktree Rail, Active Thread/Terminal, and collapsed Diff Drawer. Reveal secondary panes only on demand.
 * **Incremental language intelligence:** Maintain `Tree-sitter` ASTs, `SCIP` symbol indexes, and LRU-evicted `LSP` children (`400 MB–2 GB`) inside `srx-index`.
-* **Standardized iconography:** Embed `Lucide` (`ISC`), first-party Sharbh SVGs, and monochrome tray marks via `srx-icons` per [ICONOGRAPHY.md](../design/ICONOGRAPHY.md). Support BMP Unicode and strict ASCII fallbacks in `Ratatui`.
+* **Standardized iconography:** Embed `Lucide` (`ISC`), first-party Sharbh SVGs, and monochrome tray marks via `srx-icons` per [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md). Support BMP Unicode and strict ASCII fallbacks in `Ratatui`.
 * **Accessibility:** Use built-in `gpui` `AccessKit` (`macos`, `unix`, `windows` UIA) with `0 ms` flush for focus and typing, and `10–15 Hz` coalescing for streams. Never encode status by color alone.
 
 ---

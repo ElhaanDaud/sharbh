@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, `srx-web`, `srx-mobile`, `srx-icons`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0004](../adr/buffer.md)
-* **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Iconography](../design/ICONOGRAPHY.md)
+* **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Editor](./editor.md) | [Collaboration](./collaboration.md) | [Iconography](../brand/ICONOGRAPHY.md)
 
 Sharbh ships six first-party interfaces over one immutable `srxd`, one framed `srx-proto` RPC schema, and one `ICONOGRAPHY` token system. It supports macOS (Metal), Windows (DirectX), Linux (Vulkan), Web, Mobile, Tablet, and TV (10-foot UI). It uses ConPTY on Windows and Unix PTY on macOS and Linux.
 

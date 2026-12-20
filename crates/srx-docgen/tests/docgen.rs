@@ -217,7 +217,10 @@ fn plan_files_skip_fenced_markers_and_header_version_sync() {
         "plan doc version must not be overwritten: {after_text}"
     );
     let (_facts, violations) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
-    assert!(violations.is_empty(), "unexpected violations: {violations:?}");
+    assert!(
+        violations.is_empty(),
+        "unexpected violations: {violations:?}"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

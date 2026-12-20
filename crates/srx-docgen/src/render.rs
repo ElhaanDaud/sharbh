@@ -31,7 +31,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).\n\
              * [research/README.md](./research/README.md) — {papers} verified arXiv papers (`papers.json`, `references.bib`, and {briefs} topic briefs).\n\
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
-             * [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
+             * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
              * [scripts/README.md](./scripts/README.md) — {scnt} automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).",
             total_d = d.total,
             sup = d.supersede,
@@ -61,7 +61,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Feature matrix and specs ({fdoc} docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)\n\
              * **Architecture decisions ({adr_count} ADRs):** [adr/README.md](./adr/README.md)\n\
              * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)\n\
-             * **Brand and UI iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md)\n\
+             * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [design/INDEX.md](./design/INDEX.md)\n\
              * **Research literature ({papers} papers):** [research/README.md](./research/README.md)",
             total_r = r.total,
@@ -260,16 +260,16 @@ pub fn parse_marker_id(trimmed: &str, prefix: &str) -> Option<String> {
 
 fn update_fence_marker(line: &str, in_fence: &mut bool, marker: &mut String) -> bool {
     let trimmed = line.trim_start();
-    if let Some(ch) = ['`', '~'].into_iter().find(|c| {
-        trimmed.starts_with(&c.to_string().repeat(3))
-    }) {
+    if let Some(ch) = ['`', '~']
+        .into_iter()
+        .find(|c| trimmed.starts_with(&c.to_string().repeat(3)))
+    {
         let count = trimmed.chars().take_while(|&c| c == ch).count();
         if !*in_fence {
             *in_fence = true;
             *marker = ch.to_string().repeat(count);
             return true;
-        } else if trimmed.starts_with(marker.as_str())
-            && trimmed[marker.len()..].trim().is_empty()
+        } else if trimmed.starts_with(marker.as_str()) && trimmed[marker.len()..].trim().is_empty()
         {
             *in_fence = false;
             marker.clear();

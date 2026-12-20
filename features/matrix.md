@@ -130,7 +130,7 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, and `OpenCode v2
 | Always-ready `10–15 MB` `Silero VAD` | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-voice` ([spec](./collaboration.md)) |
 | On-demand local `Parakeet INT8` STT | `Native` | `None` | `Cloud` | `Partial` (`hex`) | `None` | `Cloud` / `Plugin` | `Cloud` | `srx-voice` ([spec](./collaboration.md)) |
 | Voice `Non-Reversible` confirm gate | `Native` | `None` | `None` | `None` | `None` | `None` | `None` | `srx-voice` ([spec](./collaboration.md)) |
-| Live mic and VAD `ICONOGRAPHY` badges | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `None` | `srx-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
+| Live mic and VAD `ICONOGRAPHY` badges | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `None` | `srx-ui` ([ICONOGRAPHY](../brand/ICONOGRAPHY.md)) |
 
 ### 1.12 Skills, Specs, ASD-STE100, and Benchmarks
 
@@ -167,9 +167,9 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, and `OpenCode v2
 
 | Feature | Sharbh (Pure Rust) | Zed / RSCode | Cursor / Windsurf | OpenCode + OmO | Orca | Claude Code / Codex | Warp / Wave | Sharbh Owner and Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `Lucide` (`ISC`) + monochrome mark | `Native` | `Native` | `Native` | `Partial` | `Partial` | `None` | `Native` | `srx-icons` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
-| BMP Unicode + ASCII TUI fallbacks | `Native` | `None` | `None` | `Partial` | `None` | `Partial` | `None` | `srx-tui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
-| Never color-only status glyphs | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `Partial` | `srx-ui` ([ICONOGRAPHY](../design/ICONOGRAPHY.md)) |
+| `Lucide` (`ISC`) + monochrome mark | `Native` | `Native` | `Native` | `Partial` | `Partial` | `None` | `Native` | `srx-icons` ([ICONOGRAPHY](../brand/ICONOGRAPHY.md)) |
+| BMP Unicode + ASCII TUI fallbacks | `Native` | `None` | `None` | `Partial` | `None` | `Partial` | `None` | `srx-tui` ([ICONOGRAPHY](../brand/ICONOGRAPHY.md)) |
+| Never color-only status glyphs | `Native` | `Partial` | `Partial` | `None` | `None` | `None` | `Partial` | `srx-ui` ([ICONOGRAPHY](../brand/ICONOGRAPHY.md)) |
 | Under `50 MB` daemon / `<250 MB` UI | `Native` | `Native` (`234 MiB`) | `None` (`741–2,397 MiB`) | `Partial` | `None` (Electron) | `Partial` | `Partial` | Resource Lease Broker ([spec](./orchestration.md)) |
 
 ### 1.16 Six Interfaces and Zero-Subscription Git + BitTorrent v2 Suite

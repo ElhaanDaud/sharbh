@@ -22,7 +22,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "  - cargo build --release --target wasm32-unknown-unknown -p srx-web"
   echo "  - Bundle via trunk or wasm-bindgen + wasm-opt -Oz (Binaryen >= 119 flags)"
   echo "  - Enforce < 8,388,608 B gzip hard cap (<= 2.5 MB warning target)"
-  echo "  - Include index.html (if present), LICENSE, NOTICE, and design/assets/{mark.svg,mono.svg,icon.jpg}"
+  echo "  - Include index.html (if present), LICENSE, NOTICE, and brand/assets/{mark.svg,mono.svg,icon.jpg}"
   echo "  - Emit $OUT_DIR/sharbh-web-v$VERSION.tar.gz and runnable srx web serve $OUT_DIR/Containerfile"
   exit 0
 fi
@@ -59,7 +59,7 @@ if [ -f "$REPO_ROOT/crates/srx-web/index.html" ]; then
   cp "$REPO_ROOT/crates/srx-web/index.html" "$stage/"
 fi
 cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/NOTICE" "$stage/"
-cp "$REPO_ROOT/design/assets/mark.svg" "$REPO_ROOT/design/assets/mono.svg" "$REPO_ROOT/design/assets/icon.jpg" "$stage/assets/"
+cp "$REPO_ROOT/brand/assets/mark.svg" "$REPO_ROOT/brand/assets/mono.svg" "$REPO_ROOT/brand/assets/icon.jpg" "$stage/assets/"
 tar -czf "$OUT_DIR/sharbh-web-v$VERSION.tar.gz" -C "$stage" .
 
 archive_bytes="$(wc -c < "$OUT_DIR/sharbh-web-v$VERSION.tar.gz" | tr -d ' ')"

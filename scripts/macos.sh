@@ -29,7 +29,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "  - Pass 2 (arm64 + x86_64): cargo build --release -p srx-sandbox --bins --features proxy,jail"
   echo "  - Pass 3 (arm64 + x86_64): cargo build --release -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay"
   echo "  - Combine with lipo -> universal binaries ($DESKTOP_BINS)"
-  echo "  - Generate Sharbh.icns from design/assets/icon.jpg via sips -s format png + iconutil"
+  echo "  - Generate Sharbh.icns from brand/assets/icon.jpg via sips -s format png + iconutil"
   echo "  - Assemble $APP_DIR with Info.plist CFBundleShortVersionString=$VERSION"
   echo "  - Optional inside-out codesign --options runtime --timestamp (no --deep; APPLE_SIGN_IDENTITY) and notarytool (APPLE_NOTARY_PROFILE)"
   echo "  - Build $DMG_PATH via hdiutil"
@@ -72,9 +72,9 @@ ICONSET="$OUT_DIR/Sharbh.iconset"
 rm -rf "$ICONSET"
 mkdir -p "$ICONSET"
 for sz in 16 32 128 256 512; do
-  sips -s format png -z "$sz" "$sz" "$REPO_ROOT/design/assets/icon.jpg" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+  sips -s format png -z "$sz" "$sz" "$REPO_ROOT/brand/assets/icon.jpg" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
   dbl=$((sz * 2))
-  sips -s format png -z "$dbl" "$dbl" "$REPO_ROOT/design/assets/icon.jpg" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+  sips -s format png -z "$dbl" "$dbl" "$REPO_ROOT/brand/assets/icon.jpg" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/Sharbh.icns"
 rm -rf "$ICONSET"

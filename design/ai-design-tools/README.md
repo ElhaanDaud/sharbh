@@ -96,7 +96,7 @@ This group tracks twenty-seven AI design canvases, design-token extractors, diag
 * [ADE Landscape Matrix](../landscape.md) (Section 11)
 * [OpenPencil Dossier](../openpencil/README.md)
 * [Pencil.dev Dossier](../pencil-dev/README.md)
-* [Iconography Standard](../ICONOGRAPHY.md)
+* [Iconography Standard](../../brand/ICONOGRAPHY.md)
 * [Sharbh GUI Architecture](../gui.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

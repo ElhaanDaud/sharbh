@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-collab`, `srx-voice`, `srx-vcs`, `srx-index`
 * **ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)
-* **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Radicle](../design/radicle/README.md) | [rqbit / mtorrent](../design/rqbit-mtorrent/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [OpenTunnel](../design/opentunnel/README.md) | [Iconography](../design/ICONOGRAPHY.md)
+* **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Radicle](../design/radicle/README.md) | [rqbit / mtorrent](../design/rqbit-mtorrent/README.md) | [git-bug](../design/git-bug/README.md) | [git-appraise](../design/git-appraise/README.md) | [OpenTunnel](../design/opentunnel/README.md) | [Iconography](../brand/ICONOGRAPHY.md)
 
 Sharbh replaces paid tools such as Notion, Linear, Jira, Confluence, Slack, Discord, Zoom, Git LFS, and Drive. It uses Git, `loro` CRDTs, `iroh` QUIC, and BitTorrent v2 (`BEP 52`).
 

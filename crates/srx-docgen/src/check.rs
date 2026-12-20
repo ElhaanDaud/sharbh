@@ -43,7 +43,7 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "scripts/README.md",
 ];
 
-const HEADER_DIRS: &[&str] = &["design", "specs", "adr", "features", "research"];
+const HEADER_DIRS: &[&str] = &["design", "brand", "specs", "adr", "features", "research"];
 
 pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> {
     let mut violations = Vec::new();

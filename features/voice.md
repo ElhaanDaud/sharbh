@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-voice`, `srx-onnx`, `srx-index`, `srx-icons`
-* **References:** [Feature Matrix](./matrix.md) | [Collaboration](./collaboration.md) | [Surfaces](./surfaces.md) | [Collab Spec](../specs/collab.md) | [Agent Spec](../specs/agent.md) | [Iconography](../design/ICONOGRAPHY.md)
+* **References:** [Feature Matrix](./matrix.md) | [Collaboration](./collaboration.md) | [Surfaces](./surfaces.md) | [Collab Spec](../specs/collab.md) | [Agent Spec](../specs/agent.md) | [Iconography](../brand/ICONOGRAPHY.md)
 
 Sharbh runs local push-to-talk dictation and concise audio briefings with zero cloud audio uploads. It uses zero `GPL-3.0` `espeak-ng` binaries.
 
@@ -33,7 +33,7 @@ flowchart LR
 
 * **Default activation:** Bind push-to-talk to `Hold Fn` (macOS) or `Hold RightAlt` (Linux and Windows). Restrict bare `Space` strictly to the focused `VoiceConsole` modal.
 * **Idle microphone privacy:** Keep the microphone closed at `0 MB` until activation. Close the microphone handle automatically after `5 min` of silence.
-* **Four status glyphs:** Never show `mic-off` while `Silero VAD` captures audio. Map all four states in [ICONOGRAPHY.md](../design/ICONOGRAPHY.md): `Voice Off` (`mic-off`), `Voice VAD Standby` (`ear` / `audio-waveform`), `Voice Waking Model` (`loader-circle`), and `Voice Mic Live` (`mic`).
+* **Four status glyphs:** Never show `mic-off` while `Silero VAD` captures audio. Map all four states in [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md): `Voice Off` (`mic-off`), `Voice VAD Standby` (`ear` / `audio-waveform`), `Voice Waking Model` (`loader-circle`), and `Voice Mic Live` (`mic`).
 * **Hands-free opt-in:** Keep `VadHandsFree` opt-in for drafts only. Apply OS acoustic echo cancellation during TTS playback or audio calls.
 
 ---

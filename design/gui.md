@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Brainstorm (Pre-ADR-0001 Revision)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADR-0001 UI Framework](../adr/ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Iconography Standard](./ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [ADR-0001 UI Framework](../adr/ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](./INDEX.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](../features/surfaces.md) | [Surfaces Crate Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -418,7 +418,7 @@ No normative files change during this brainstorm. Carry these exact deltas into 
 * [Release Roadmap](./roadmap.md)
 * [ADE Landscape Matrix](./landscape.md)
 * [Design Directory Index](./INDEX.md)
-* [Iconography Standard](./ICONOGRAPHY.md)
+* [Iconography Standard](../brand/ICONOGRAPHY.md)
 * [Surfaces Feature Spec](../features/surfaces.md)
 * [Surfaces Crate Spec](../specs/surfaces.md)
 * [Zed Dossier](./zed/README.md)

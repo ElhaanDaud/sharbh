@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Features Index](./README.md) | [Feature Freeze](./freeze.md) | [Collaboration Spec](./collaboration.md) | [Normative Specs](../specs/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [Release Roadmap](../design/roadmap.md)
+* **References:** [Features Index](./README.md) | [Feature Freeze](./freeze.md) | [Collaboration Spec](./collaboration.md) | [Normative Specs](../specs/README.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Release Roadmap](../design/roadmap.md)
 
 This specification defines Sharbh's Git-native project management system inside the frozen `44`-crate architecture (zero `45`th crate).
 Teams and agents manage work items as plain-text Markdown files under `plan/`.

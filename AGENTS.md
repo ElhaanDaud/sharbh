@@ -31,7 +31,8 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
   * Per-tool dossiers: `design/<tool-slug>/README.md`
   * Architecture Decision Records: `adr/README.md`
-  * Iconography standard: `design/ICONOGRAPHY.md`
+  * Technical design stays in `design/`; graphics and brand design live in `brand/` (`brand/ICONOGRAPHY.md` and `brand/assets/`).
+  * Iconography standard: `brand/ICONOGRAPHY.md`
   * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, and `features/freeze.md`
   * Normative crate specifications: `specs/README.md`
   * Master index: `design/INDEX.md`
@@ -52,7 +53,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
 * **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
 * **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srx/ste-glossary.toml` (mirrored in Section 20 of `design/landscape.md` until `.srx/ste-glossary.toml` lands).
-* **Standardized doc headers and auto-sync:** Add `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9` to each authored doc. This covers `design/*.md`, `specs/*.md`, `adr/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` (`srx-docgen`, zero external crates). Enable `.githooks/pre-commit` with `./scripts/docs.sh install-hooks` so commits update and verify docs automatically.
+* **Standardized doc headers and auto-sync:** Add `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9` to each authored doc. This covers `design/*.md`, `brand/*.md`, `specs/*.md`, `adr/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` (`srx-docgen`, zero external crates). Enable `.githooks/pre-commit` with `./scripts/docs.sh install-hooks` so commits update and verify docs automatically.
 * **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
 * **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
 

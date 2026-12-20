@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design Index](../design/INDEX.md) | [Concept Brief](../design/sharbh.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 
@@ -59,7 +59,7 @@ Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet 
 
 ## 3. Brand Asset Suite and Sizing Contract
 
-Store all official brand assets in `design/assets/`. Do not link external image hosts for core brand marks.
+Store all official brand assets in `brand/assets/`. Do not link external image hosts for core brand marks.
 
 | Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
 | :--- | :--- | :--- | :--- |
@@ -69,6 +69,10 @@ Store all official brand assets in `design/assets/`. Do not link external image 
 | `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
 | `./assets/mark.svg` | SVG, `256×256` | Minimalist geometric vector mark (Trishula, crescent, swept wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
 | `./assets/mono.svg` | SVG, `256×256` | Monochrome `currentColor` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
+| `./assets/terminal-dark.svg` | SVG, `880×410` | `README.md` dark-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/terminal-light.svg` | SVG, `880×410` | `README.md` light-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| `./assets/budgets-dark.svg` | SVG, `880×356` | `README.md` dark-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/budgets-light.svg` | SVG, `880×356` | `README.md` light-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: light`. |
 
 ### Monochrome Tray Variant
 
@@ -206,7 +210,7 @@ These glyphs stay distinct from `OSC 7501` agent lifecycle glyphs so cards displ
 
 ```mermaid
 flowchart LR
-    Spec["design/ICONOGRAPHY.md (Canonical Spec)"] --> Lib["Lucide Icons (ISC License)"]
+    Spec["brand/ICONOGRAPHY.md (Canonical Spec)"] --> Lib["Lucide Icons (ISC License)"]
     Spec --> Custom["First-Party Sharbh SVGs (24x24 Grid)"]
     Spec --> Glyphs["TUI Unicode and ASCII Tables"]
     Lib --> Crate["srx-icons Crate (Build-Time Embed)"]

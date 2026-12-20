@@ -31,7 +31,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
     echo "      Verify native ldd excludes libwebkit*, libgtk*, libssl* and GLIBC <= 2.35"
     echo "      cargo deb -> $OUT_DIR/sharbh-v$VERSION-$t.deb"
     echo "      cargo generate-rpm -> $OUT_DIR/sharbh-v$VERSION-$t.rpm"
-    echo "      appimagetool (with design/assets/mark.svg + sharbh.desktop) -> $OUT_DIR/Sharbh-v$VERSION-$t.AppImage"
+    echo "      appimagetool (with brand/assets/mark.svg + sharbh.desktop) -> $OUT_DIR/Sharbh-v$VERSION-$t.AppImage"
     echo "      tar --zstd ($DESKTOP_BINS) -> $OUT_DIR/sharbh-v$VERSION-$t.tar.zst"
   done
   exit 0
@@ -89,8 +89,8 @@ for t in $TARGETS; do
     cargo generate-rpm --target "$t" --output "$OUT_DIR/sharbh-v$VERSION-$t.rpm"
   fi
 
-  cp "$REPO_ROOT/design/assets/mark.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/sharbh.svg"
-  cp "$REPO_ROOT/design/assets/mark.svg" "$APPDIR/sharbh.svg"
+  cp "$REPO_ROOT/brand/assets/mark.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/sharbh.svg"
+  cp "$REPO_ROOT/brand/assets/mark.svg" "$APPDIR/sharbh.svg"
   cat > "$APPDIR/sharbh.desktop" <<EOF
 [Desktop Entry]
 Name=Sharbh
