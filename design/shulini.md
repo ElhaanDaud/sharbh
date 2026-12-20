@@ -77,7 +77,7 @@ Sharbh needs a path beyond current desktop footprints and Rust authoring overhea
 * **OQ-3 (Closed in `2a974dc` — Wing Spelling Standardization):** `brand/ICONOGRAPHY.md:33` standardized to `Shulini` (matching `adr/0009-shulini.md` and `.srx/ste-glossary.toml`).
 * **OQ-4 (Closed — `llguidance` Dependency Audit):** Verified `MIT` / `Foundation` (`v1.11.0`) in [llguidance Dossier](../dossiers/llguidance/README.md). Remains strictly optional (`srx-llm --features local-infer`); root `Cargo.toml` defers adding it until Wave 0 `G2` optional-mask testing checks MSRV `1.92.0+` and `p95 <= 50 ms` ([specs/sn.md](../specs/sn.md) §7).
 * **OQ-5 (Native Emitters vs. Permanent ISO C11):** After Wave 3, evaluate whether four direct native emitters (`ARM64`, `x86-64`, `Thumb-2`, `RV32IMAC`) justify their maintenance cost over permanent cross-compiled ISO C11.
-* **OQ-6 (`rustls` Hybrid KEM Provider — Separate Track A PQC ADR):** [deny.toml](../deny.toml) bans `aws-lc-rs` and `aws-lc-sys`. `rustls 0.23` with `ring` lacks `X25519MLKEM768`. The Track A PQC ADR must choose either a custom `rustls::crypto::CryptoProvider` (`ring` + `libcrux-ml-kem`, `Apache-2.0`) or a scoped `pq-tls` exception.
+* **OQ-6 (Closed — `rustls` Hybrid KEM Provider):** Resolved in [ADR-0010](../adr/0010-pqc.md): keep `aws-lc-rs` and `aws-lc-sys` banned in [deny.toml](../deny.toml) and wire a custom `rustls::crypto::CryptoProvider` combining `ring` with `libcrux-ml-kem` (`Apache-2.0`) for `RFC 10024` `X25519MLKEM768`.
 * **OQ-7 (Draft OIDs, `X-Wing`, and `RP2350` Isolation):** Before freezing `version: 2` manifests or `sn-base::crypto` vectors, pin the exact `draft-ietf-lamps-pq-composite-sigs` (`MLDSA65-Ed25519`) OID and `X-Wing` draft/label revision. Also decide whether `RP2350` `McuStaticVault` uses TrustZone/MPU (Cortex-M33) and PMP (`Hazard3` `RV32IMAC`), or records a scoped waiver with any constant-time `RV32IMAC` kernel gap.
 
 ---
@@ -205,7 +205,7 @@ flowchart TD
 
 ### 4. First-Class Post-Quantum Cryptography (PQC) Architecture (`G17`)
 
-`Shulini` enforces PQC safety through types, effect rows, and isolated external archives. Track A runtime PQC changes (`srx-policy`, `srx-sandbox`, `srx-relay`, `srx-pqc-sys`) live in a **separate Track A PQC ADR** (`adr/0010-pqc.md`, TBD) so Track B never couples into Track A. Track A wire and framing details below are summarized inputs pending extraction to that ADR.
+`Shulini` enforces PQC safety through types, effect rows, and isolated external archives. Track A runtime PQC changes (`srx-policy`, `srx-sandbox`, `srx-relay`, `srx-pqc-sys`) live in [ADR-0010](../adr/0010-pqc.md) so Track B never couples into Track A.
 
 * **Layering (`sn-base::crypto` vs. `srx-pqc-sys`):**
   * Pure, `no_std`, zero-alloc `sn-base::crypto` (`#![forbid(unsafe_code)]`) defines `DomainTag`, `Aad`, `KeyHandle`, `Secret<T>`, 6 core verbs (`kem_encap`, `kem_decap`, `sign`, `verify`, `seal`, `open`), plus `keygen`, `wrap`, and `unwrap` (`9` verbs total). Its summary fits in `<= 260` tokens; canonical byte-size tables live in future `specs/sn.md`.
@@ -266,7 +266,7 @@ Root [Cargo.toml](../Cargo.toml) holds **`30` active runtime members + `7` exclu
 | **Wave 0** | **New Track B (excluded):** `srx-sn` (Rust `Stage 1`, C11 only), throwaway `<= 300 LOC` Pi + `RP2350` probes, `G2` harness | Outside root `Cargo.toml`; planned `adr/0009-shulini.md` amends `ADR-0001`/`0004`/`0006`/`0007` | `G0`, `G1`, `G2`, `G4`, `G5`, `G9`, `G11`, `G14`, `G15` |
 | **Wave 1** | **Pure leaves:** `srx-lint` (`G3` canary), `srx-icons` (align separately to `brand.md` zero-dep default), non-crypto `srx-proto` structs. **Retained Rust host tools (all `7` excluded):** `srx-docgen` (pre-commit owner), `srx-xtask` (host runner through Wave 3), `srx-dossier`, `srx-track`, `srx-research`, `srx-site`, `srx-flow`. **Retained Rust leaf:** `srx-proto` crypto/`subtle`/`zeroize` (`CapabilityToken`/`ReconnectSecret` pattern in `crates/srx-proto/src/auth.rs`) | Host tools never run on SBC or `RP2350`; `srx-proto` crypto never enters C11; `G16` additive-only schemas | `G3`, `G9`, `G15`, `G16` |
 | **Wave 2** | **New Track B:** `srx-sbc` (KMS/DRM `.sn` client; `srx-gui` reserved for future desktop replacement). **Migrated:** `srx-editor` (`ropey`/`tree-sitter` behind `FoundationBridge`), `srx-kit`, `srx-tui`, `srx-agent`, `srx-mcp`, `srx-llm`, `srx-vcs`, `srx` CLI. **Retained Track A:** `srx-ui` (`gpui`), `srx-drive` (CI harness), `srx-verify`, `srx-oracle`, `srx-index-sys`, `srx-onnx`, `srx-index` (`0F` crates default to Track A Rust unless a later ADR assigns one to Track B) | `SRX_GUI_BACKEND=gpui\|srx-sbc`; `tokens.sn` generated outside pre-commit; `G16` `N-1` decoders | `G4`, `G6`, `G7`, `G12`, `G13`, `G16` |
-| **Wave 3** | **App runtime (after pre-`G8` audit):** `srx-kernel`, `srx-pty`, `srx-relay`, `srx-store`, `srx-sandbox`, `srxd`, `srx-mobile`. **Retained `Foundation`:** `srx-policy` (`cedar-policy`), `srx-proto-sys`, `srx-pty-sys`, `srx-sandbox-sys`, `srx-sys`, `rusqlite`, `rustls`, `ring`, `iroh`, `tokio` | `SyscallLeaf` + `FoundationBridge` stay audited Rust/C; separate Track A PQC ADR (`adr/0010-pqc.md`, TBD) owns `srx-pqc-sys` | `G7`, `G12`, `G16`, `G17.1`–`G17.7` |
+| **Wave 3** | **App runtime (after pre-`G8` audit):** `srx-kernel`, `srx-pty`, `srx-relay`, `srx-store`, `srx-sandbox`, `srxd`, `srx-mobile`. **Retained `Foundation`:** `srx-policy` (`cedar-policy`), `srx-proto-sys`, `srx-pty-sys`, `srx-sandbox-sys`, `srx-sys`, `rusqlite`, `rustls`, `ring`, `iroh`, `tokio` | `SyscallLeaf` + `FoundationBridge` stay audited Rust/C; [ADR-0010](../adr/0010-pqc.md) owns `srx-pqc-sys` | `G7`, `G12`, `G16`, `G17.1`–`G17.7` |
 | **Wave 4** | **Self-host & optional exits:** `Stage 2a == Stage 2b` `srx-sn` on 3 OSes; optional native emitters (`OQ-5`); optional `srx-policy` / syscall-leaf replacement after external audit | Individual external audit + fuzzing + CVE SLA per TCB (Trusted Computing Base) crate; `Foundation` crypto stays unless ADR overrides | `G5`, `G8`, `G11`, `G17.1`–`G17.7` |
 | **Planned `14` Runtime Crates** | **`v0.2.0` (`4`):** `srx-collab`, `srx-design`, `srx-debug`, `srx-bots`. **`v0.3.0` (`2`):** `srx-web`, `srx-webview`. **`v0.4.0` (`8`):** `srx-wasm` (`sn-host` + `G10`), `srx-wit`, `srx-voice`, `srx-dream`, `srx-computer`, `srx-remote`, `srx-cluster`, `srx-telemetry` (per [roadmap.md](./roadmap.md)) | Default to Track A Rust unless an ADR assigns a crate to Track B after Wave 2 | `G10` (for `srx-wasm` at `v0.4.0`) |
 
@@ -301,7 +301,7 @@ Root [Cargo.toml](../Cargo.toml) holds **`30` active runtime members + `7` exclu
 | **G17.3** | 3 / 4 | External `.a` archive built `-fno-lto`; `0` inlined crypto or erased `zeroize` in **pre-strip** `objdump`; executable sections match stripped artifact byte-for-byte; `0` residual secret bytes after drop, `Draining` cancel, or C11 trap. |
 | **G17.4** | 3 / 4 | `RP2350`: mutually exclusive `<= 24 KiB` `CryptoArena` inside `<= 256 KiB` SRAM, `<= 64 KiB` Flash per ISA, `0` `SLH-DSA` sign symbols, latency (ms) and energy (mJ) logged, `100%` fail-closed TRNG fault, `1 h` soak. |
 | **G17.5** | 3 / 4 | `100%` reject of stripped/downgraded composite suites, `0` caller nonces, `V1 -> V2` `TOFU` pin blocks downgrade replay to `version: 1`. |
-| **G17.6** | 3 / 4 | `SN-INV-01` compile-fail tests pass; static `! {Pqc*}` and host `Cedar`/`WIT` gates fail closed; `cargo deny` passes on `srx-pqc-sys` when Track A ADR (`adr/0010-pqc.md`, TBD) adds it. |
+| **G17.6** | 3 / 4 | `SN-INV-01` compile-fail tests pass; static `! {Pqc*}` and host `Cedar`/`WIT` gates fail closed; `cargo deny` passes on `srx-pqc-sys` under [ADR-0010](../adr/0010-pqc.md). |
 | **G17.7** | 3 / 4 | `1,280 B` and `1,500 B` MTU multi-segment / multi-record `ClientHello` tests pass; `0` canary leaks in `OTLP`, `.srxcap`, or `srx doctor`. |
 
 ---
@@ -461,7 +461,7 @@ Root [Cargo.toml](../Cargo.toml) holds **`30` active runtime members + `7` exclu
 * [Workspace Rules](../AGENTS.md) and [Canonical Agent Rules](../.agents/rules/sharbh.md)
 * [Cargo Workspace](../Cargo.toml) and [Supply-Chain Policy](../deny.toml)
 * [Design Index](../dossiers/README.md) and [Release Roadmap](./roadmap.md)
-* [ADR Index](../adr/README.md), [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md), and [ADR-0009](../adr/0009-shulini.md)
+* [ADR Index](../adr/README.md), [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md), [ADR-0009](../adr/0009-shulini.md), and [ADR-0010](../adr/0010-pqc.md)
 * [Shulini Compiler Spec](../specs/sn.md)
 * [GUI & Web Renderer Design](./renderer.md)
 * [Dedicated Design System](./brand.md), [Brand Tokens](../brand/tokens.toml), and [Iconography Spec](../brand/ICONOGRAPHY.md)
@@ -480,7 +480,7 @@ Root [Cargo.toml](../Cargo.toml) holds **`30` active runtime members + `7` exclu
 
 ## Detailed Implementation Plan
 
-This plan covers **governance alignment, documentation-drift cleanup, and Wave 0 Track B start** in three sequential phases. Each phase leaves the repository buildable and testable. Track A runtime PQC changes move to a separate Track A PQC ADR (`adr/0010-pqc.md`, TBD). This plan excludes Track A production source code.
+This plan covers **governance alignment, documentation-drift cleanup, and Wave 0 Track B start** in three sequential phases. Each phase leaves the repository buildable and testable. Track A runtime PQC changes live in [ADR-0010](../adr/0010-pqc.md). This plan excludes Track A production source code.
 
 ### Phase 1: Governance, ADR, Glossary, Rules, and Documentation Drift
 
@@ -588,9 +588,9 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 ### Prerequisite: Separate Track A PQC ADR (Out of Scope)
 
-#### 11. `adr/0010-pqc.md` (TBD — Outside Wave 0–1 Track B Commits)
+#### 11. [adr/0010-pqc.md](../adr/0010-pqc.md) (Accepted — Outside Wave 0–1 Track B Commits)
 
-Write a standalone Track A PQC ADR that covers:
+Authoritative Track A PQC ADR covering:
 
 * `OQ-6` resolution (`ring` + `libcrux-ml-kem` custom `CryptoProvider` or scoped `pq-tls` exception).
 * External non-LTO `srx-pqc-sys` archive (`.a`, `-fno-lto`, `embed-bitcode=no`), its `cargo deny` check, and its `features/freeze.md` entry.

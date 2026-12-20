@@ -8,7 +8,7 @@
 
 This ledger locks the Sharbh feature scope across `ORCA`, `RSCode`, and `OpenCode v2.6.4`.
 All items map onto the `44`-crate roadmap without a `45`th crate.
-Excluded Track B packages (`crates/srx-sn` and future `srx-sbc` or `srx-gui`, [ADR-0009](../adr/0009-shulini.md)) sit outside the `44`-crate Track A runtime freeze. Track A `srx-pqc-sys` status lives in the separate Track A PQC ADR (`adr/0010-pqc.md`, TBD).
+Excluded Track B packages (`crates/srx-sn` and future `srx-sbc` or `srx-gui`, [ADR-0009](../adr/0009-shulini.md)) sit outside the `44`-crate Track A runtime freeze. Track A `srx-pqc-sys` stays an external pre-linked archive outside the `44`-crate freeze under [ADR-0010](../adr/0010-pqc.md).
 Each row lists source lineage, owner crates, milestone, reuse posture, and security rules.
 The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 

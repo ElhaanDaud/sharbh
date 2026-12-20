@@ -30,7 +30,7 @@ Sharbh authorizes a two-track architecture defined in [design/shulini.md](../des
    * If `G2` fails (trails harness-matched constrained Rust), pause `Shulini` syntax work and keep the winning harness on Rust.
    * If `G14` fails (`> 32 MiB` RSS or `> 5%` CPU on Pi Zero 2 W), archive `srx-sbc` and keep `srx-tui`.
    * Pause Track B if any gate slips two review cycles.
-8. **Deferred Track A PQC ADR:** `OQ-6` (`rustls` hybrid KEM provider under `deny.toml` bans) and Track A runtime PQC changes (`srx-pqc-sys`, `srx-policy`, `srx-relay`, `srx-sandbox`) belong to a separate Track A PQC ADR (`adr/0010-pqc.md`, TBD).
+8. **Track A PQC ADR:** `OQ-6` (`rustls` hybrid KEM provider under `deny.toml` bans) and Track A runtime PQC changes (`srx-pqc-sys`, `srx-policy`, `srx-relay`, `srx-sandbox`) live in [ADR-0010: Track A PQC](./0010-pqc.md).
 
 ## Consequences
 
@@ -54,7 +54,7 @@ Track B develops `srx-sn` and `srx-sbc` cleanly under `MIT` inside Sharbh. Audit
 ## Future Enhancements
 
 * Evaluate permanent cross-compiled ISO C11 compared with four direct native emitters (`ARM64`, `x86-64`, `Thumb-2`, `RV32IMAC`) after Wave 3 (`OQ-5`).
-* Split `specs/sn.md`, the `Pratyangira`/`srx-sbc` UI RFC, and `adr/0010-pqc.md` (TBD) into standalone documents.
+* Split `specs/sn.md` (done), the `Pratyangira`/`srx-sbc` UI RFC, and [ADR-0010: Track A PQC](./0010-pqc.md) (done) into standalone documents.
 * Add SLSA/`sigstore` provenance for `Stage 2a == Stage 2b` bootstrap artifacts in Wave 4.
 
 ## Alternatives Rejected
@@ -76,4 +76,5 @@ Archive Track B and revert excluded `crates/srx-sn` if `G2` and `G14` fail their
 * [ADR-0004: Text Buffer Line](./0004-buffer.md)
 * [ADR-0006: Agent Runtime and LLM Transport](./0006-transport.md)
 * [ADR-0007: PTC and Extension Boundary](./0007-sandbox.md)
+* [ADR-0010: Track A PQC Trust Plane](./0010-pqc.md)
 * [Two-Track Architecture Design](../design/shulini.md)

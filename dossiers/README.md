@@ -10,7 +10,7 @@
 * **Total Tool Dossiers:** 459 (7 manual source-level audits + 452 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 194 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 15 principles | 10 crate specs | 9 ADRs | 20 feature docs (16 subsystem) | 144 papers
+* **Core Artifacts:** 15 principles | 10 crate specs | 10 ADRs | 20 feature docs (16 subsystem) | 144 papers
 <!-- srx:sync:end:design_index_stats -->
 
 ---
@@ -35,7 +35,7 @@
 | [settings.md](../design/settings.md) | Cross-ADE Application Settings, Precedence, Fail-Closed Defaults, and Keybindings Matrix (`-> .srx/config.toml`) |
 | [journeys.md](../design/journeys.md) | End-to-End Developer Workflow and Journey Analysis (12 canonical daily developer workflows and build gaps) |
 | [landscape.md](../design/landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
-| [adr/README.md](../adr/README.md) | Nine Frozen Architecture Decision Records (ADR-0001 through ADR-0009, Accepted) |
+| [adr/README.md](../adr/README.md) | Ten Frozen Architecture Decision Records (ADR-0001 through ADR-0010, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
 | [../brand/DESIGN.md](../brand/DESIGN.md) | Canonical Sharbh visual design system (`brand/tokens.toml`, 7 polarity themes + `cvd_safe`, typography, motion, and Safety Capsule rules) |
 | [../brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
