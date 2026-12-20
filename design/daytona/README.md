@@ -2,8 +2,8 @@
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 * **Source / Distribution:** [daytonaio/daytona](https://github.com/daytonaio/daytona)
-* **Access & License:** **Major June 2026 pivot:** legacy `daytonaio/daytona` **archived & frozen** (`Apache-2.0`); **Daytona 2.0 server/runtime Proprietary**; client SDKs (Python/TS/Go) **Apache-2.0**
-* **Language / Stack:** Closed microVM server (Firecracker, gVisor, etc.) behind proprietary control plane + `Apache-2.0` SDKs *(internal v2 control-plane language unverified)*
+* **Access & License:** **Major June 2026 pivot** — legacy `daytonaio/daytona` **archived & frozen** (`Apache-2.0`); **Daytona 2.0 server/runtime Proprietary**; client SDKs (Python/TS/Go) **`Apache-2.0`**
+* **Language / Stack:** Closed remote microVM server (**Firecracker** / gVisor) behind proprietary control plane + `Apache-2.0` Python/TS/Go SDKs
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Daytona**
 <!-- srx:research:start -->
@@ -14,33 +14,97 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Daytona pivoted in June 2026 from an open-source self-hosted workspace platform into a closed-source managed sandbox service citing AI-assisted vulnerability scanning of open-source isolation code.
+Daytona launched as an open-source self-hosted development environment manager before pivoting in **June 2026** into a closed-source managed sandbox service (**Daytona 2.0**) targeting AI-generated code execution.
 
-* **Managed Hardened MicroVMs:** Daytona 2.0 exposes Firecracker/gVisor-backed sandboxes tailored to AI agent workloads through CLI tooling and `Apache-2.0` Python/TypeScript/Go client SDKs.
+* **June 2026 closed-source pivot:** Froze and archived `daytonaio/daytona` (`v0.190.0`, pushed `2026-07-24`) while moving active server development to a private proprietary repository.
+* **Stated pivot rationale:** Cited AI-assisted vulnerability scanning risks against public open-source isolation code as the driver for closing the server runtime.
+* **Daytona 2.0 microVM shift:** Transitioned managed sandboxes from legacy container-centric workspaces toward `Firecracker`/gVisor-backed microVM isolation.
+* **Permissive client SDKs:** Continues distributing `Apache-2.0` client SDKs (Python, TypeScript, Go) targeting the proprietary remote control plane.
+* **Breaking `0.x` to `2.0` SDK migration:** Teams pinned to legacy open-source `0.x` SDK APIs had to rewrite callers or freeze self-hosted branches when moving to Daytona 2.0.
+* **Elastic agent sandboxes:** Provisioned ephemeral remote execution environments with snapshot/restore, file APIs, and command streaming for untrusted LLM code.
+* **Legacy Codespaces-style workspace model:** Original `v0.x` CLI managed Docker/devcontainer workspaces across SSH targets and cloud providers.
+* **Control-plane separation:** Separates developer-facing SDK APIs from closed-source hypervisor scheduling, billing, and multi-tenant networking.
+* **Managed enterprise SaaS:** Targets teams offloading microVM patching, image caching, and egress enforcement to a commercial vendor.
+* **Local self-hosting deprecation:** Dropped parity guarantees for local-first macOS and Linux self-hosted server deployments after archival.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Closed-source server & frozen legacy repo:** Archived `daytonaio/daytona` receives no security patches, and local-first macOS/Linux self-hosting parity is no longer supported upstream.
-* **Sudden license/governance pivot:** Illustrates supply-chain risk when a core local runtime depends on a VC-backed vendor server that can close source overnight.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Supported (v2 SaaS) / Archived (v1) | Legacy `daytona` OSS CLI frozen at `v0.190.0`; new CLI targets proprietary Daytona 2.0 cloud. |
+| TUI | Not shipped | No interactive terminal UI. |
+| Desktop GUI | Not shipped | No native desktop app. |
+| IDE | Indirect (SSH / remote) | Legacy devcontainer remote workflow; Daytona 2.0 focuses on headless agent SDK sandboxes. |
+| Web | Supported (SaaS) | Proprietary Daytona 2.0 dashboard for sandboxes, keys, and billing. |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **SDK auth & targeting:** Client SDKs read API keys and server URL overrides (`DAYTONA_API_KEY`, `DAYTONA_API_URL`) pointing at managed or dedicated regions.
+* **Legacy pinning:** Self-hosted holdouts must pin `0.x` Python/TS/Go SDK releases matching archived `v0.190.0` server tags.
+* **Community wrappers:** Agent frameworks wrap Daytona SDKs as remote sandbox execution tools alongside E2B, Modal, and Northflank.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Agent["Sharbh Optional Remote SandboxProvider"] --> SDK["Apache-2.0 Client SDK (Python / TS / Go)"]
+    SDK --> CP["Proprietary Daytona 2.0 Control Plane"]
+    CP --> VM["Managed Firecracker / gVisor MicroVMs"]
+    Legacy["Archived daytonaio/daytona v0.190.0"] -. "Frozen (No Patches)" .-> Old["Legacy Self-Hosted Docker"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption & archival baseline:** Reached `71,096` GitHub stars before archival (`v0.190.0`, final push `2026-07-24`).
+* **Measured runtime benchmarks:** Daytona 2.0's proprietary control plane publishes no independently reproducible cold-start latency or RSS benchmarks in the public repo (`unmeasured` third-party local parity).
+* **Maintenance break:** Legacy open-source server receives `0` upstream security patches following the June 2026 freeze.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Unpatched archived server:** Self-hosting `daytonaio/daytona` exposes operators to unfixed vulnerabilities inside isolation and daemon code.
+* **Rug-pull governance risk:** Demonstrates the operational hazard of anchoring a core local ADE runtime to a VC-backed server that closes source overnight.
+* **Breaking SDK transition:** Migration from `0.x` self-hosted workflows to Daytona 2.0 broke automation scripts and removed offline self-host parity.
+* **Zero auditability on v2 hypervisor layer:** Enterprise security teams cannot inspect Daytona 2.0's closed server source or scheduling isolation internals.
+* **Cloud egress dependency:** Running tests inside Daytona 2.0 requires streaming code and build artifacts to a third-party SaaS platform.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides permissive `Apache-2.0` client SDKs targeting fast managed remote microVMs for users with existing Daytona accounts.
+
+* Offers permissive `Apache-2.0` client SDKs for teams already paying for managed remote Firecracker/gVisor microVMs.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional remote SDK `Interop` only:** Sharbh supports Daytona solely as an opt-in remote `SandboxProvider` target for users bringing Daytona accounts—never embedding or relying on the archived legacy server.
-* **Local-first OSS guarantees:** Sharbh keeps local isolation on maintained `MIT OR Apache-2.0` / open primitives (`landlock`, `seccompiler`, `Firecracker`, `apple/containerization`), immune to closed-source SaaS pivots.
+
+* **Verdict: `Interop` (optional remote target only):** Sharbh treats Daytona strictly as an opt-in remote `SandboxProvider` target for users bringing existing Daytona accounts—never bundling or relying on the archived legacy server.
+* **Open local-first isolation:** Default Sharbh sandboxing runs natively on maintained open primitives (`landlock`, `seccompiler`, `Firecracker`, and `apple/containerization`) immune to closed-source SaaS pivots.
+* **Zero vendor lock-in:** Swapping between local microVMs, Kubernetes runners, and optional remote sandboxes requires no rewrite of agent tasks or `srx-kernel.db` DAGs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Unpatched archived server code (`daytonaio/daytona`).
-* Relying on a closed-source proprietary SaaS server for baseline local sandboxing.
+
+* Embedding archived, unpatched server binaries (`daytonaio/daytona`).
+* Coupling default local developer isolation to a closed-source SaaS control plane.
 
 ---
+
+## Primary Sources
+
+* [daytonaio/daytona GitHub repository (archived)](https://github.com/daytonaio/daytona)
+* [Daytona official documentation](https://www.daytona.io/docs)
+* [Daytona Python SDK package on PyPI](https://pypi.org/project/daytona-sdk/)
+* [Northflank comparison of Daytona 2.0 microVM sandboxes](https://northflank.com)
 
 ## Cross-References
 
