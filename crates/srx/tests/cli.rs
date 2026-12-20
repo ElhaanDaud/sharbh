@@ -784,8 +784,42 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
     assert!(out.status.success());
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout)?;
     assert_eq!(doc["theme"]["theme_id"], "patra-light");
+    assert_eq!(doc["theme"]["theme_family"], "patra");
+    assert_eq!(doc["theme"]["theme_source"], "cli_flag");
+    assert_eq!(doc["theme"]["polarity"], "light");
+    assert_eq!(doc["theme"]["capsule_variant"], "light");
     assert_eq!(doc["theme"]["cvd_safe"], true);
     assert_eq!(doc["theme"]["safety_capsule_lock_enforced"], true);
+
+    // `srx theme list`, `current`, `preview`, and unknown-slug suggestion.
+    let list_out = srx_cmd()
+        .env("XDG_CONFIG_HOME", &xdg)
+        .current_dir(&repo)
+        .args(["theme", "list", "--json"])
+        .output()?;
+    assert!(list_out.status.success());
+    let list_doc: serde_json::Value = serde_json::from_slice(&list_out.stdout)?;
+    assert_eq!(list_doc["theme_count"], 22);
+
+    let prev_out = srx_cmd()
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("NO_COLOR", "1")
+        .current_dir(&repo)
+        .args(["theme", "preview", "shulni"])
+        .output()?;
+    assert!(prev_out.status.success());
+    let prev_txt = String::from_utf8_lossy(&prev_out.stdout);
+    assert!(prev_txt.contains("Shulni (.sn) specimen:"));
+    assert!(!prev_txt.contains('\x1b'));
+
+    let bad_prev = srx_cmd()
+        .env("XDG_CONFIG_HOME", &xdg)
+        .current_dir(&repo)
+        .args(["theme", "preview", "shulny"])
+        .output()?;
+    assert!(!bad_prev.status.success());
+    let bad_err = String::from_utf8_lossy(&bad_prev.stderr);
+    assert!(bad_err.contains("Did you mean"));
 
     // Unknown SRX_THEME falls back cleanly.
     let fb = srx_cmd()

@@ -11,7 +11,10 @@ use srx_icons::theme::{
     AnsiColor, AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, Rgba8, ThemeResolver,
     ThemeSpec, detect_output_capability,
 };
+use srx_kernel::parse_style_config_layers;
 use std::env;
+use std::fs;
+use std::path::PathBuf;
 
 /// Maximum accepted byte length for a data-only JSON theme document (`FF-064`).
 pub const MAX_THEME_JSON_BYTES: usize = 65_536;
@@ -210,7 +213,21 @@ pub fn safety_badge_style(spec: &ThemeSpec, critical: bool, cap: OutputCapabilit
     }
 }
 
-/// Resolves theme, terminal output capability, and icon mode from CLI flags and environment.
+fn user_config_path() -> Option<PathBuf> {
+    if let Ok(xdg) = env::var("XDG_CONFIG_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("srx/config.toml"));
+    }
+    if let Ok(home) = env::var("HOME")
+        && !home.is_empty()
+    {
+        return Some(PathBuf::from(home).join(".config/srx/config.toml"));
+    }
+    None
+}
+
+/// Resolves theme, terminal output capability, and icon mode from CLI flags, user config, and environment.
 pub fn detect_runtime_theme(
     cli_theme: Option<&str>,
     cli_cvd_safe: Option<bool>,
@@ -220,15 +237,22 @@ pub fn detect_runtime_theme(
     let term = env::var("TERM").ok();
     let colorterm = env::var("COLORTERM").ok();
     let env_srx_theme = env::var("SRX_THEME").ok().filter(|s| !s.is_empty());
+    let user_raw = user_config_path().and_then(|p| fs::read_to_string(p).ok());
+    let style_cfg = parse_style_config_layers(None, user_raw.as_deref(), None);
 
     let output_cap = detect_output_capability(no_color, term.as_deref(), colorterm.as_deref());
     let icon_mode = IconMode::resolve(ascii_icons, term.as_deref(), no_color, false);
     let resolved = ThemeResolver::resolve(ResolveInput {
-        auto_hc: true,
+        org_mdm_locked: style_cfg.org_mdm_locked.as_deref(),
+        org_mdm_locked_cvd_safe: style_cfg.org_mdm_locked_cvd_safe,
+        org_mdm_locked_auto_hc: style_cfg.org_mdm_locked_auto_hc,
+        auto_hc: style_cfg.auto_hc,
         cli_theme,
         env_srx_theme: env_srx_theme.as_deref(),
+        user_global: style_cfg.user_global_theme.as_deref(),
+        org_mdm_default: style_cfg.org_mdm_default.as_deref(),
         os_prefers_dark: Some(true),
-        explicit_cvd_safe: cli_cvd_safe,
+        explicit_cvd_safe: cli_cvd_safe.or(style_cfg.user_cvd_safe),
         ..ResolveInput::default()
     });
     (resolved, output_cap, icon_mode)

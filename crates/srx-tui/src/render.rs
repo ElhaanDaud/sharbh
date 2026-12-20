@@ -142,12 +142,20 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .constraints([Constraint::Min(20), Constraint::Length(24)])
         .split(area);
 
-    let status = format!(
-        "Sharbh TUI | Mode: {} | Active: {} | Theme: {}",
-        app.composer.mode.label(),
-        app.active_pane.title(),
-        theme_header_label(app),
-    );
+    let status = if cols[0].width < 68 {
+        format!(
+            "Sharbh | {} | {}",
+            app.active_pane.title(),
+            theme_header_label(app),
+        )
+    } else {
+        format!(
+            "Sharbh TUI | Mode: {} | Active: {} | Theme: {}",
+            app.composer.mode.label(),
+            app.active_pane.title(),
+            theme_header_label(app),
+        )
+    };
     let bar = Paragraph::new(status).block(Block::default().borders(Borders::ALL));
     frame.render_widget(bar, cols[0]);
 

@@ -10,18 +10,16 @@ mod report;
 use clap::{Parser, Subcommand, ValueEnum};
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{
-    AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256, ThemeResolver,
-    detect_output_capability, format_safety_capsule_line,
+    AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256, ThemeFamily,
+    ThemeId, ThemeResolver, detect_output_capability, format_ansi_fg, format_safety_capsule_line,
+    spec_for,
 };
 use srx_icons::{DefaultIconRegistry, IconMode, IconRegistry};
 use srx_kernel::{
     ConfigResolver, DefaultConfigResolver, DefaultPlanEngine, KernelError, MAX_PLAN_DOC_BYTES,
-    PlanEngine, build_plan_edges, sync_readme_guarded_blocks,
+    PlanEngine, build_plan_edges, parse_style_config_layers, sync_readme_guarded_blocks,
 };
-use srx_policy::{
-    CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyEngine, PolicyRequest,
-    SecretMatcher,
-};
+use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, PlanDiagnostic, PlanItemSummary, PlanKind,
     SandboxTier, SessionId, SurfaceKind, TrustRank,
@@ -40,7 +38,7 @@ use std::process::ExitCode;
     about = "Scriptable CLI for Sharbh diagnostics, policy checks, config, and plans."
 )]
 struct Cli {
-    /// Override active built-in theme slug (e.g. dark, light, hc-dark, parchment, oled).
+    /// Override active built-in theme slug (e.g. sharbh-dark, patra-light, shulni, prangri, hc-dark).
     #[arg(long, global = true)]
     theme: Option<String>,
     /// Explicitly enable or disable CVD-safe signal colors.
@@ -150,6 +148,27 @@ enum Commands {
         #[command(subcommand)]
         action: orca_cli::PairAction,
     },
+    /// List, inspect, or preview built-in Sharbh Trinity themes.
+    Theme {
+        #[command(subcommand)]
+        action: ThemeAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ThemeAction {
+    /// List all 10 symmetric families and 2 high-contrast baselines.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the currently resolved theme, source, and telemetry.
+    Current {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Preview one theme with a Shulni (.sn) code specimen and ANSI swatches.
+    Preview { slug: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -285,30 +304,21 @@ struct CliThemeContext {
     rejected_repo_style_keys: Vec<String>,
 }
 
-fn load_toml_file(path: &Path) -> Option<toml::Value> {
+fn read_capped_utf8(path: &Path, max_bytes: u64) -> Option<String> {
     use std::io::Read;
-    const MAX_USER_CFG_BYTES: u64 = 256 * 1024;
     let file = std::fs::File::open(path).ok()?;
     let mut buf = Vec::new();
-    file.take(MAX_USER_CFG_BYTES + 1)
-        .read_to_end(&mut buf)
-        .ok()?;
-    if (buf.len() as u64) > MAX_USER_CFG_BYTES {
+    file.take(max_bytes + 1).read_to_end(&mut buf).ok()?;
+    if (buf.len() as u64) > max_bytes {
         return None;
     }
-    let raw = std::str::from_utf8(&buf).ok()?;
-    toml::from_str::<toml::Value>(raw).ok()
+    String::from_utf8(buf).ok()
 }
 
-fn load_confined_repo_toml(
-    repo_root: &Path,
-    rel_path: &str,
-    max_bytes: u64,
-) -> Option<toml::Value> {
+fn read_confined_repo_utf8(repo_root: &Path, rel_path: &str, max_bytes: u64) -> Option<String> {
     let dir = ConfinedDir::open(repo_root).ok()?;
     let bytes = NativeFs.read_capped_under(&dir, rel_path, max_bytes).ok()?;
-    let raw = std::str::from_utf8(&bytes).ok()?;
-    toml::from_str::<toml::Value>(raw).ok()
+    String::from_utf8(bytes).ok()
 }
 
 fn user_config_path() -> Option<PathBuf> {
@@ -336,85 +346,25 @@ fn resolve_cli_theme(
     let colorterm = std::env::var("COLORTERM").ok();
     let env_srx_theme = std::env::var("SRX_THEME").ok().filter(|s| !s.is_empty());
 
-    let mut user_global_theme: Option<String> = None;
-    let mut user_cvd_safe: Option<bool> = None;
-    let mut auto_hc = true;
-    let mut legacy_icons_theme_warning = false;
-    let mut font_profile = "system-native".to_owned();
-
-    if let Some(cfg_path) = user_config_path()
-        && let Some(val) = load_toml_file(&cfg_path)
-    {
-        if let Some(theme_tbl) = val.get("theme").and_then(toml::Value::as_table) {
-            if let Some(s) = theme_tbl.get("theme").and_then(toml::Value::as_str) {
-                user_global_theme = Some(s.to_owned());
-            }
-            if let Some(b) = theme_tbl.get("cvd_safe").and_then(toml::Value::as_bool) {
-                user_cvd_safe = Some(b);
-            }
-            if let Some(b) = theme_tbl.get("auto_hc").and_then(toml::Value::as_bool) {
-                auto_hc = b;
-            }
-        }
-        if user_global_theme.is_none()
-            && let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table)
-            && let Some(legacy) = icons_tbl.get("theme").and_then(toml::Value::as_str)
-        {
-            user_global_theme = Some(legacy.to_owned());
-            legacy_icons_theme_warning = true;
-        }
-        if let Some(fonts_tbl) = val.get("fonts").and_then(toml::Value::as_table)
-            && let Some(raw_profile) = fonts_tbl.get("font_profile").and_then(toml::Value::as_str)
-        {
-            font_profile = match raw_profile {
-                "system-native" => "system-native".to_owned(),
-                "sharbh-go" => "sharbh-go".to_owned(),
-                _ => "custom".to_owned(),
-            };
-        }
-    }
-
-    let mut rejected_repo_style_keys = Vec::new();
+    let user_raw = user_config_path().and_then(|p| read_capped_utf8(&p, 256 * 1024));
     let repo_root = repo_dir
         .map(Path::to_path_buf)
         .or_else(|| std::env::current_dir().ok());
-    if let Some(root) = repo_root
-        && let Some(val) = load_confined_repo_toml(&root, ".srx/config.toml", 64 * 1024)
-    {
-        let scrubber = LinearSecretMatcher::new();
-        let mut push_rejected = |key: &str| {
-            let (clean, _) = scrubber.redact(key);
-            rejected_repo_style_keys.push(clean);
-        };
-        if val.get("theme").is_some() {
-            push_rejected("theme");
-        }
-        if val.get("fonts").is_some() {
-            push_rejected("fonts");
-        }
-        if let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table) {
-            if icons_tbl.contains_key("theme") {
-                push_rejected("icons.theme");
-            }
-            if icons_tbl.get("mode").and_then(toml::Value::as_str) == Some("nerd-font") {
-                push_rejected("icons.mode");
-            }
-            if icons_tbl
-                .get("reduced_motion")
-                .and_then(toml::Value::as_str)
-                == Some("never")
-            {
-                push_rejected("icons.reduced_motion");
-            }
-        }
-    }
+    let repo_raw = repo_root
+        .as_deref()
+        .and_then(|r| read_confined_repo_utf8(r, ".srx/config.toml", 64 * 1024));
+    let style_cfg = parse_style_config_layers(None, user_raw.as_deref(), repo_raw.as_deref());
 
-    let explicit_cvd_safe = cli_cvd_safe.or(user_cvd_safe);
+    let explicit_cvd_safe = cli_cvd_safe.or(style_cfg.user_cvd_safe);
     let resolved = ThemeResolver::resolve(ResolveInput {
-        auto_hc,
+        org_mdm_locked: style_cfg.org_mdm_locked.as_deref(),
+        org_mdm_locked_cvd_safe: style_cfg.org_mdm_locked_cvd_safe,
+        org_mdm_locked_auto_hc: style_cfg.org_mdm_locked_auto_hc,
+        auto_hc: style_cfg.auto_hc,
         cli_theme,
         env_srx_theme: env_srx_theme.as_deref(),
-        user_global: user_global_theme.as_deref(),
+        user_global: style_cfg.user_global_theme.as_deref(),
+        org_mdm_default: style_cfg.org_mdm_default.as_deref(),
         os_prefers_dark: Some(true),
         explicit_cvd_safe,
         ..ResolveInput::default()
@@ -426,15 +376,21 @@ fn resolve_cli_theme(
         resolved,
         output_cap,
         icon_mode,
-        font_profile,
-        legacy_icons_theme_warning,
-        rejected_repo_style_keys,
+        font_profile: style_cfg.font_profile,
+        legacy_icons_theme_warning: style_cfg.legacy_icons_theme_warning,
+        rejected_repo_style_keys: style_cfg.rejected_repo_style_keys,
     }
 }
 
 fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
     serde_json::json!({
         "theme_id": ctx.resolved.selection.id.slug(),
+        "theme_family": ctx.resolved.family.map(ThemeFamily::slug),
+        "theme_source": ctx.resolved.source.as_str(),
+        "polarity": ctx.resolved.polarity.as_str(),
+        "auto_polarity": ctx.resolved.auto_polarity,
+        "capsule_variant": ctx.resolved.capsule_variant.as_str(),
+        "alias_resolved_from": ctx.resolved.alias_resolved_from,
         "cvd_safe": ctx.resolved.selection.cvd_safe,
         "output_capability": format!("{:?}", ctx.output_cap),
         "tokens_schema_sha256": TOKENS_SCHEMA_SHA256,
@@ -530,6 +486,183 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         }
         Commands::Report { action } => {
             report::cmd_report(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Theme { action } => cmd_theme(action, &theme_ctx),
+    }
+}
+
+fn closest_theme_slug(query: &str) -> &'static str {
+    let q = query.to_ascii_lowercase();
+    ThemeId::ALL
+        .iter()
+        .map(|id| id.slug())
+        .min_by_key(|cand| edit_distance(&q, cand))
+        .unwrap_or("sharbh-dark")
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let ab: Vec<char> = a.chars().collect();
+    let bb: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=bb.len()).collect();
+    let mut curr = vec![0usize; bb.len() + 1];
+    for (i, ca) in ab.iter().enumerate() {
+        curr[0] = i + 1;
+        for (j, cb) in bb.iter().enumerate() {
+            let cost = usize::from(ca != cb);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+        }
+        prev.clone_from_slice(&curr);
+    }
+    prev[bb.len()]
+}
+
+fn cmd_theme(action: ThemeAction, ctx: &CliThemeContext) -> Result<ExitCode, String> {
+    match action {
+        ThemeAction::List { json } => {
+            if json {
+                let families: Vec<_> = ThemeFamily::ALL
+                    .iter()
+                    .map(|f| {
+                        serde_json::json!({
+                            "family": f.slug(),
+                            "dark": f.dark_theme().slug(),
+                            "light": f.light_theme().slug(),
+                        })
+                    })
+                    .collect();
+                let doc = serde_json::json!({
+                    "families": families,
+                    "hc_baselines": ["hc-dark", "hc-light"],
+                    "theme_count": ThemeId::ALL.len(),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Sharbh Trinity Theme Families (10 symmetric + 2 HC baselines = 22):");
+                for fam in ThemeFamily::ALL {
+                    println!(
+                        "  {:8}  dark={:<14}  light={}",
+                        fam.slug(),
+                        fam.dark_theme().slug(),
+                        fam.light_theme().slug()
+                    );
+                }
+                println!("  hc        dark=hc-dark         light=hc-light");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        ThemeAction::Current { json } => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&theme_telemetry_json(ctx))
+                        .map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Active theme: {}", ctx.resolved.selection.id.slug());
+                println!("  source:      {}", ctx.resolved.source.as_str());
+                println!("  polarity:    {}", ctx.resolved.polarity.as_str());
+                println!("  cvd_safe:    {}", ctx.resolved.selection.cvd_safe);
+                println!("  capsule:     {}", ctx.resolved.capsule_variant.as_str());
+                println!("  capability:  {:?}", ctx.output_cap);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        ThemeAction::Preview { slug } => {
+            let (id_opt, is_dep, _is_cvd, _is_auto, alias) =
+                ThemeResolver::parse_slug_detailed(&slug, true);
+            let Some(id) = id_opt else {
+                let suggestion = closest_theme_slug(&slug);
+                return Err(format!(
+                    "Unknown theme slug '{slug}'. Did you mean '{suggestion}'?"
+                ));
+            };
+            let spec = spec_for(id, ctx.resolved.selection.cvd_safe);
+            let cap = ctx.output_cap;
+            println!(
+                "Theme Preview: {} (polarity={}, capsule={})",
+                id.slug(),
+                id.polarity().as_str(),
+                id.capsule_variant().as_str()
+            );
+            if is_dep {
+                println!("Note: '{slug}' is a deprecated alias for '{}'.", id.slug());
+            } else if let Some(target) = alias {
+                println!("Alias: '{slug}' -> '{target}'.");
+            }
+            println!("Output fidelity: {cap:?}");
+            let reset = if cap == OutputCapability::NoColor {
+                ""
+            } else {
+                "\x1b[0m"
+            };
+            let swatches = [
+                ("pass", spec.ansi().role_pass, spec.chrome().status_pass),
+                ("warn", spec.ansi().role_warn, spec.chrome().status_warn),
+                ("fail", spec.ansi().role_fail, spec.chrome().status_fail),
+                ("info", spec.ansi().role_info, spec.chrome().status_info),
+            ];
+            print!("Swatches:");
+            for (name, role, rgb) in swatches {
+                let idx256 = spec.ansi().palette256_indices[role.max(0) as usize];
+                let seq = if cap == OutputCapability::NoColor {
+                    String::new()
+                } else {
+                    format_ansi_fg(AnsiTokens::project_role(role, rgb, idx256, cap))
+                };
+                print!(" {seq}[{name}]{reset}");
+            }
+            println!();
+            let kw = if cap == OutputCapability::NoColor {
+                String::new()
+            } else {
+                format_ansi_fg(AnsiTokens::project_role(
+                    spec.ansi().role_accent,
+                    spec.syntax().keyword,
+                    spec.ansi().palette256_indices[spec.ansi().role_accent.max(0) as usize],
+                    cap,
+                ))
+            };
+            let ty = if cap == OutputCapability::NoColor {
+                String::new()
+            } else {
+                format_ansi_fg(AnsiTokens::project_role(
+                    spec.ansi().role_warn,
+                    spec.syntax().type_name,
+                    spec.ansi().palette256_indices[spec.ansi().role_warn.max(0) as usize],
+                    cap,
+                ))
+            };
+            let fn_c = if cap == OutputCapability::NoColor {
+                String::new()
+            } else {
+                format_ansi_fg(AnsiTokens::project_role(
+                    spec.ansi().role_info,
+                    spec.syntax().function,
+                    spec.ansi().palette256_indices[spec.ansi().role_info.max(0) as usize],
+                    cap,
+                ))
+            };
+            let st = if cap == OutputCapability::NoColor {
+                String::new()
+            } else {
+                format_ansi_fg(AnsiTokens::project_role(
+                    spec.ansi().role_pass,
+                    spec.syntax().string,
+                    spec.ansi().palette256_indices[spec.ansi().role_pass.max(0) as usize],
+                    cap,
+                ))
+            };
+            println!("Shulni (.sn) specimen:");
+            println!(
+                "  {kw}fn{reset} {fn_c}seal_wing{reset}(wing: {ty}WingId{reset}) -> {ty}Receipt{reset} {{"
+            );
+            println!("    {kw}let{reset} label = {st}\"sharbh-trinity\"{reset};");
+            println!("    {fn_c}verify_capsule{reset}(wing, label)");
+            println!("  }}");
             Ok(ExitCode::SUCCESS)
         }
     }

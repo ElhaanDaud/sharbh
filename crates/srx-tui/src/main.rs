@@ -114,7 +114,7 @@ fn print_help() {
     println!("FLAGS:");
     println!("  --mini              Start in compact single-pane mode for 80x24 SSH sessions");
     println!(
-        "  --theme <slug>      Set theme (dark, light, hc-dark, hc-light, parchment, twilight, oled, system)"
+        "  --theme <slug>      Set theme (10 families x dark/light + hc-dark/hc-light, aliases, or system)"
     );
     println!("  --cvd-safe          Enable CVD-safe signal colors");
     println!("  --ascii-icons       Force ASCII-only status icons");

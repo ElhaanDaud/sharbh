@@ -113,6 +113,18 @@ impl ConfigResolver for DefaultConfigResolver {
                 "false".into(),
                 ConfigLayer::BuiltIn,
             ),
+            ("theme.theme".into(), "system".into(), ConfigLayer::BuiltIn),
+            (
+                "theme.cvd_safe".into(),
+                "false".into(),
+                ConfigLayer::BuiltIn,
+            ),
+            ("theme.auto_hc".into(), "true".into(), ConfigLayer::BuiltIn),
+            (
+                "fonts.font_profile".into(),
+                "system-native".into(),
+                ConfigLayer::BuiltIn,
+            ),
         ]
     }
 }
@@ -122,6 +134,20 @@ fn apply_layer(
     raw_json: &str,
     repo_tighten_only: bool,
 ) -> Result<(), KernelError> {
+    if repo_tighten_only
+        && let Ok(serde_json::Value::Object(map)) =
+            serde_json::from_str::<serde_json::Value>(raw_json)
+    {
+        for key in map.keys() {
+            if key == "theme"
+                || key == "fonts"
+                || key.starts_with("theme.")
+                || key.starts_with("fonts.")
+            {
+                return Err(KernelError::ConfigWeakenDenied(key.clone()));
+            }
+        }
+    }
     let parsed: PartialConfig = serde_json::from_str(raw_json)
         .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed config layer: {e}")))?;
 
@@ -216,6 +242,148 @@ fn apply_layer(
     }
 
     Ok(())
+}
+
+/// Shared parsed style configuration across `OrgMdm`, `UserGlobal`, and untrusted repo layers (`INV-SURF-02`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StyleConfig {
+    pub org_mdm_locked: Option<String>,
+    pub org_mdm_locked_cvd_safe: Option<bool>,
+    pub org_mdm_locked_auto_hc: Option<bool>,
+    pub org_mdm_default: Option<String>,
+    pub user_global_theme: Option<String>,
+    pub user_cvd_safe: Option<bool>,
+    pub auto_hc: bool,
+    pub font_profile: String,
+    pub legacy_icons_theme_warning: bool,
+    pub rejected_repo_style_keys: Vec<String>,
+}
+
+impl Default for StyleConfig {
+    fn default() -> Self {
+        Self {
+            org_mdm_locked: None,
+            org_mdm_locked_cvd_safe: None,
+            org_mdm_locked_auto_hc: None,
+            org_mdm_default: None,
+            user_global_theme: None,
+            user_cvd_safe: None,
+            auto_hc: true,
+            font_profile: "system-native".to_owned(),
+            legacy_icons_theme_warning: false,
+            rejected_repo_style_keys: Vec::new(),
+        }
+    }
+}
+
+/// Parses `OrgMdm`, `UserGlobal`, and untrusted repo TOML layers into a [`StyleConfig`].
+///
+/// Repo style keys are always rejected and scrubbed with [`LinearSecretMatcher`].
+/// Legacy `[icons].theme` is suppressed whenever `[theme]` contains any key.
+pub fn parse_style_config_layers(
+    org_mdm_toml: Option<&str>,
+    user_global_toml: Option<&str>,
+    repo_toml: Option<&str>,
+) -> StyleConfig {
+    let mut cfg = StyleConfig::default();
+
+    if let Some(raw) = org_mdm_toml
+        && let Ok(val) = toml::from_str::<toml::Value>(raw)
+        && let Some(theme_tbl) = val.get("theme").and_then(toml::Value::as_table)
+    {
+        if let Some(s) = theme_tbl.get("locked").and_then(toml::Value::as_str) {
+            cfg.org_mdm_locked = Some(s.to_owned());
+        }
+        if let Some(b) = theme_tbl
+            .get("locked_cvd_safe")
+            .and_then(toml::Value::as_bool)
+        {
+            cfg.org_mdm_locked_cvd_safe = Some(b);
+        }
+        if let Some(b) = theme_tbl
+            .get("locked_auto_hc")
+            .and_then(toml::Value::as_bool)
+        {
+            cfg.org_mdm_locked_auto_hc = Some(b);
+        }
+        if let Some(s) = theme_tbl.get("theme").and_then(toml::Value::as_str) {
+            cfg.org_mdm_default = Some(s.to_owned());
+        }
+    }
+
+    if let Some(raw) = user_global_toml
+        && let Ok(val) = toml::from_str::<toml::Value>(raw)
+    {
+        let mut has_theme_table_entry = false;
+        if let Some(theme_tbl) = val.get("theme").and_then(toml::Value::as_table) {
+            has_theme_table_entry = !theme_tbl.is_empty();
+            if let Some(s) = theme_tbl.get("theme").and_then(toml::Value::as_str) {
+                cfg.user_global_theme = Some(s.to_owned());
+            }
+            if let Some(b) = theme_tbl.get("cvd_safe").and_then(toml::Value::as_bool) {
+                cfg.user_cvd_safe = Some(b);
+            }
+            if let Some(b) = theme_tbl.get("auto_hc").and_then(toml::Value::as_bool) {
+                cfg.auto_hc = b;
+            }
+        }
+        if !has_theme_table_entry
+            && let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table)
+            && let Some(legacy) = icons_tbl.get("theme").and_then(toml::Value::as_str)
+        {
+            cfg.user_global_theme = Some(legacy.to_owned());
+            cfg.legacy_icons_theme_warning = true;
+        }
+        if let Some(fonts_tbl) = val.get("fonts").and_then(toml::Value::as_table)
+            && let Some(raw_profile) = fonts_tbl.get("font_profile").and_then(toml::Value::as_str)
+        {
+            cfg.font_profile = match raw_profile {
+                "system-native" => "system-native".to_owned(),
+                "sharbh-go" => "sharbh-go".to_owned(),
+                _ => "custom".to_owned(),
+            };
+        }
+    }
+
+    if let Some(raw) = repo_toml
+        && let Ok(val) = toml::from_str::<toml::Value>(raw)
+    {
+        let scrubber = LinearSecretMatcher::new();
+        let mut push_rejected = |key: &str| {
+            let (clean, _) = scrubber.redact(key);
+            if !cfg.rejected_repo_style_keys.contains(&clean) {
+                cfg.rejected_repo_style_keys.push(clean);
+            }
+        };
+        if let Some(root_tbl) = val.as_table() {
+            for k in root_tbl.keys() {
+                if k == "theme"
+                    || k.starts_with("theme.")
+                    || k == "fonts"
+                    || k.starts_with("fonts.")
+                {
+                    push_rejected(k);
+                }
+            }
+        }
+        if let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table) {
+            if icons_tbl.contains_key("theme") {
+                push_rejected("icons.theme");
+            }
+            if icons_tbl.get("mode").and_then(toml::Value::as_str) == Some("nerd-font") {
+                push_rejected("icons.mode");
+            }
+            if icons_tbl
+                .get("reduced_motion")
+                .and_then(toml::Value::as_str)
+                == Some("never")
+            {
+                push_rejected("icons.reduced_motion");
+            }
+        }
+    }
+
+    cfg
 }
 
 /// Validates a `workspace_env_refs` entry so zero plaintext secrets enter SQLite (`KRN-FF-01`).

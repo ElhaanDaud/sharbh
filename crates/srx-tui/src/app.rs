@@ -394,6 +394,7 @@ pub struct TuiApp {
     pub context_overlay: ContextAuditOverlay,
     pub sparkline: Option<ResourceSparkline>,
     pub theme: ResolvedTheme,
+    pub os_prefers_dark: bool,
     pub output_cap: OutputCapability,
     pub icon_mode: IconMode,
     secrets: LinearSecretMatcher,
@@ -435,6 +436,7 @@ impl TuiApp {
                 source: "srx diag top",
             }),
             theme,
+            os_prefers_dark: true,
             output_cap: OutputCapability::TrueColor,
             icon_mode: IconMode::BmpUnicode,
             secrets: LinearSecretMatcher::new(),
@@ -459,7 +461,7 @@ impl TuiApp {
         self.theme = ThemeResolver::resolve(ResolveInput {
             auto_hc: true,
             cli_theme: Some(slug),
-            os_prefers_dark: Some(self.theme.selection.id.is_dark()),
+            os_prefers_dark: Some(self.os_prefers_dark),
             explicit_cvd_safe: cvd_safe,
             ..ResolveInput::default()
         });

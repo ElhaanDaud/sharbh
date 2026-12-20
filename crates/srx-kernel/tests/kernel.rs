@@ -116,6 +116,38 @@ fn config_resolver_enforces_tighten_only_and_env_ref_blocks_secrets() {
     assert!(validate_workspace_env_ref("keychain", "srx.github.token").is_ok());
     assert!(validate_workspace_env_ref("keychain", "sk-proj-secret123").is_err());
     assert!(validate_workspace_env_ref("plaintext", "foo").is_err());
+
+    // Dotted theme.* and fonts.* keys are rejected from untrusted repo configs.
+    for key in ["theme.theme", "theme.cvd_safe", "fonts.font_profile"] {
+        let payload = format!("{{\"{key}\":\"override\"}}");
+        assert!(
+            matches!(
+                resolver.resolve(None, None, Some(&payload), None, true),
+                Err(KernelError::ConfigWeakenDenied(_))
+            ),
+            "expected dotted key {key} to be rejected"
+        );
+    }
+
+    // Shared StyleConfig loader suppresses legacy [icons].theme whenever [theme] has any key.
+    let suppressed = parse_style_config_layers(
+        Some("[theme]\nlocked_cvd_safe = true\n"),
+        Some("[theme]\ncvd_safe = false\n\n[icons]\ntheme = \"high-contrast-dark\"\n"),
+        Some("[theme]\ntheme = \"light\"\n[fonts]\nfont_profile = \"sharbh-go\"\n"),
+    );
+    assert_eq!(suppressed.org_mdm_locked_cvd_safe, Some(true));
+    assert_eq!(suppressed.user_global_theme, None);
+    assert!(!suppressed.legacy_icons_theme_warning);
+    assert!(
+        suppressed
+            .rejected_repo_style_keys
+            .contains(&"theme".to_owned())
+    );
+    assert!(
+        suppressed
+            .rejected_repo_style_keys
+            .contains(&"fonts".to_owned())
+    );
 }
 
 #[test]
