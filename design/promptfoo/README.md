@@ -69,6 +69,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`0.128.0` (`pushed 2026-12-20`, `28,643` stars, `MIT`, acquired by OpenAI on March 9, 2026):** Shifts default OpenAI routing to `/v1/responses`, changes OpenCode and Docker npm integrations to opt-in, integrates `ModelAudit` `0.3.0` plus `SARIF` baselines, and expands `Claude Managed Agents` fixtures.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag / Env Var | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Eval spec** | `promptfooconfig.yaml` | Defines prompts, datasets, providers, assertions | Pinned external CI fixture |
+| **Core CLI** | `promptfoo eval`, `redteam`, `view`, `cache` | Runs matrices, 50+ probes, and local web UI | Out-of-process `Interop` only |
+| **Cache & output** | `--no-cache`, `--cache`, `--env-file`, `--output` | Exports `json`, `yaml`, `html`, or `csv` | Reproducible CI artifacts |
+| **Telemetry opt-out** | `PROMPTFOO_DISABLE_TELEMETRY=1` | Disables outbound telemetry pings | Mandatory under `AirgapLocal` |
+| **Model artifact scan** | `ModelAudit` `0.3.0` + `SARIF` | Emits baseline findings for CI gates | Unified `srx-verify` ingest |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Author matrix spec:** Developer writes `promptfooconfig.yaml` targeting local `mistral.rs` or approved cloud endpoints.
+2. **Run offline evals:** CI runs `PROMPTFOO_DISABLE_TELEMETRY=1 promptfoo eval` (or `redteam`) using a pinned binary version.
+3. **Inspect output diffs:** Developer opens `promptfoo view` locally to compare assertion passes and token spend.
+4. **Gate merge:** Pull requests block on non-zero exit codes and `ModelAudit` `SARIF` baseline regressions.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `28,643` GitHub stars, release `0.128.0`, pushed `2026-12-20`, license `MIT`.

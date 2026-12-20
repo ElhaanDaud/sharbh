@@ -64,6 +64,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.35.0` (`pushed 2026-12-20`, `99,175` stars, `Apache-2.0`):** Advances the V1 engine for Hopper/Blackwell and AMD `MI355X`, optimizes PagedAttention prefix caching, and removes legacy `lm-format-enforcer` in favor of `auto`, `xgrammar`, and `guidance` (`llguidance`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Endpoint | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Server startup** | `vllm serve <model>` | OpenAI-compatible HTTP server | `LAN/VPN-Mesh` `LlmTransport` |
+| **Structured backend** | `--structured-outputs-config.backend` | `auto`, `xgrammar`, `guidance` (`lm-format-enforcer` removed) | Constrained tool-call decoding |
+| **Parallelism & context** | `--tensor-parallel-size`, `--max-model-len`, `--gpu-memory-utilization` | Scales KV blocks across cluster GPUs | Team burst pool capacity |
+| **Prefix caching** | `--enable-prefix-caching` | Shares static system/repo-map KV blocks | Monotonic prompt prefix pinning |
+| **Auth & telemetry** | `--api-key`, `/metrics` | Bearer auth and Prometheus scrape endpoint | Host egress proxy secret injection |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch cluster node:** Operator runs `vllm serve` on multi-GPU Linux hardware with `--enable-prefix-caching` and `--api-key`.
+2. **Route burst traffic:** Sharbh sends team requests over `LlmTransport` through the host egress proxy.
+3. **Constrain outputs:** Requests apply `response_format` JSON schemas backed by `xgrammar` or `llguidance`.
+4. **Watch KV saturation:** Operator tracks queue depth and KV block utilization through `/metrics`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v0.35.0` holds `99,175` GitHub stars with daily commits pushed `2026-12-20`.

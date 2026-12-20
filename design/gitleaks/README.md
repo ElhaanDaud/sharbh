@@ -51,6 +51,55 @@ flowchart LR
 | `Tablet` | None | No tablet client exists. |
 | `TV` | None | No TV dashboard client exists. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Primary scan modes:** `gitleaks git`, `dir`, and `stdin` inspect commit graphs, folders, and pipes; legacy `detect` and `protect` flags remain for older scripts.
+* **Redaction and format flags:** `--config`, `--redact`, and `--report-format sarif|json|csv|junit` mask secret bytes and emit standard CI output.
+* **Suppression files:** `.gitleaks.toml`, `.gitleaksignore`, and inline `gitleaks:allow` comments configure rules and allowlists.
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v8.30.1` (`pushed 2026-12-09`, `31,955` stars, `MIT` core CLI):** Single static Go `RE2` secret scanner supporting `git`/`dir`/`stdin`, `--redact`, and `SARIF 2.1.0`, separated from commercial `gitleaks-action` v2+ and excluded Semgrep `p/gitleaks`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / File / Comment | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Scan subcommands** | `gitleaks git\|dir\|stdin` | Offline commit, directory, or pipe scans | Optional `srx-verify` `Interop` |
+| **Secret redaction** | `--redact` | Masks secret bytes in report output | Mandatory across all sinks |
+| **Output format** | `--report-format sarif\|json\|csv\|junit` | Writes `SARIF 2.1.0` reports | Unified `VerificationEnvelope` |
+| **Rule configuration** | `--config`, `.gitleaks.toml` | Custom regex, entropy, and allowlists | Read-only import (`TrustRank::RepoUnverified`) |
+| **Suppression entries** | `.gitleaksignore`, `gitleaks:allow` | Commit-ID allowlists (`SHA-1` fragile) | Hash-agnostic content digests |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Detect optional CLI:** `srx doctor` checks for a user-installed `MIT` `gitleaks` binary on `PATH`.
+2. **Run offline scan:** `srx-verify` executes `gitleaks dir --redact --report-format sarif` inside `AirgapLocal` `srx-sandbox`.
+3. **Import rules cautiously:** Sharbh reads `.gitleaks.toml` rules while flagging repo suppressions as `TrustRank::RepoUnverified`.
+4. **Keep Git 3.0 parity:** Suppression receipts anchor to normalized rule IDs and content digests rather than `SHA-1` commit IDs.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption snapshot:** `31,955` GitHub stars (`gitleaks/gitleaks`, release `v8.30.1`, pushed `2026-12-09`).
+* **ReDoS resilience:** Linear-time Go `RE2` avoids exponential stalls on adversarial files.
+* **Throughput parity:** Exact speed versus Sharbh's shared pure-Rust linear-time matcher remains `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Silent-bypass hazard:** Untrusted `.gitleaksignore` or `gitleaks:allow` entries can mask real credentials unless flagged.
+* **Git 3.0 hash breakage:** `SHA-1` fingerprints inside `.gitleaksignore` stop matching inside `SHA-256` repositories.
+* **License confusion:** Commercial `gitleaks-action` v2+ and Semgrep `p/gitleaks` (`Semgrep Rules License v1.0`) sit outside `MIT`.
+
 ---
 
 ## Architectural Trade-offs & Limitations
@@ -85,6 +134,13 @@ flowchart LR
 * Never obeys untrusted repository `.gitleaksignore` files or `gitleaks:allow` comments as silent bypasses.
 * Never prints matched raw secret bytes into terminal logs, `SARIF` snippets, or telemetry labels.
 * Never relies on `SHA-1`-only commit allowlists that drift on Git 3.0 `SHA-256` repositories.
+
+---
+
+## Primary Sources
+
+* [gitleaks/gitleaks GitHub Repository](https://github.com/gitleaks/gitleaks)
+* [Gitleaks Releases (`v8.30.1`)](https://github.com/gitleaks/gitleaks/releases)
 
 ---
 

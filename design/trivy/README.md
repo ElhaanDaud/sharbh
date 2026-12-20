@@ -45,6 +45,55 @@ flowchart LR
 | `Tablet` | None. | Sharbh displays grouped container and IaC findings in the tablet layout. |
 | `TV` | None. | Sharbh shows `VerifyLane 2` pass or fail status on TV dashboards. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Primary scan targets:** `trivy image`, `fs`, `repo`, `config`, `sbom`, and `plugin` cover containers, trees, IaC, and SBOMs.
+* **Airgap and output flags:** `--format sarif|json|cyclonedx|spdx-json`, `--skip-db-update`, and `--offline-scan` keep CI deterministic offline.
+* **MCP server modes:** `trivy-mcp` exposes scan commands over `stdio`, streamable HTTP, and SSE transports.
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v0.77.0` (`pushed 2026-12-18`, `41,225` stars, `Apache-2.0` binary plus separate DB terms):** Active Go security scanner pairing multi-target CVE/IaC/secret checks, `SARIF 2.1.0` reports, and `trivy-mcp` with external `trivy-db`, `trivy-java-db`, and `trivy-checks` registries.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Flag / Artifact | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Scan subcommands** | `trivy image\|fs\|repo\|config\|sbom` | Scans containers, filesystems, Git, and IaC | Out-of-process `VerifyLane 2` |
+| **Report format** | `--format sarif\|json\|cyclonedx\|spdx-json` | Emits `SARIF 2.1.0` or SBOM output | Unified `VerificationEnvelope` |
+| **Offline control** | `--offline-scan`, `--skip-db-update` | Blocks HTTPS `trivy-db` pulls | Enforced inside `AirgapLocal` |
+| **MCP transports** | `trivy-mcp` (`stdio`, HTTP, SSE) | Exposes scan actions over MCP | Non-loopback HTTP/SSE blocked |
+| **External DB feeds** | `trivy-db`, `trivy-java-db`, `trivy-checks` | Separate distribution terms | Never bundled in Sharbh archives |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Discover binary:** `srx doctor` finds a user-installed `trivy` binary on `PATH`.
+2. **Run sandboxed scan:** `VerifyLane 2` invokes `trivy fs --format sarif --offline-scan` inside `srx-sandbox`.
+3. **Ingest findings:** Sharbh parses `SARIF 2.1.0` into `VerificationEnvelope` alongside native `Lane 0` RustSec checks.
+4. **Surface diagnostics:** `srx-editor` maps line findings cleanly inside the buffer and diff drawer.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption snapshot:** `41,225` GitHub stars (`aquasecurity/trivy`, release `v0.77.0`, pushed `2026-12-18`).
+* **Artifact footprint:** Go binary plus local DB caches consume hundreds of megabytes outside Sharbh's core archive.
+* **Scan latency:** Exact `VerifyLane 2` scan duration on monorepos remains `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Database license split:** Separate distribution terms govern `trivy-db`, `trivy-java-db`, and `trivy-checks`.
+* **Silent egress risk:** Default runs pull HTTPS database updates unless `--skip-db-update` or `--offline-scan` is set.
+* **MCP listener exposure:** Unconfined `trivy-mcp` HTTP or SSE modes widen local attack surfaces.
+
 ---
 
 ## Architectural Trade-offs & Limitations
@@ -78,6 +127,14 @@ flowchart LR
 * Sharbh refuses to bundle `trivy` binaries or redistribute `trivy-db`, `trivy-java-db`, and `trivy-checks` archives.
 * Sharbh refuses silent HTTPS database downloads inside `AirgapLocal` workspaces.
 * Sharbh refuses to run container or IaC scans inside `VerifyLane 0` edit loops.
+
+---
+
+## Primary Sources
+
+* [aquasecurity/trivy GitHub Repository](https://github.com/aquasecurity/trivy)
+* [Trivy Releases (`v0.77.0`)](https://github.com/aquasecurity/trivy/releases)
+* [Trivy Official Documentation](https://trivy.dev/docs/)
 
 ---
 

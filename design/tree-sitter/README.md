@@ -54,6 +54,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.27.3` (`pushed 2026-12-20`, `27,809` stars, `MIT`):** Delivers query dialects (`v0.26+`–`v0.27+`), streamlined CLI build pipelines (removing legacy `--build` and `--emit=lib`), and reverse cursor traversal plus terminal error-node bounds hardening.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | CLI / API / Config | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **CLI subcommands** | `tree-sitter generate`, `test`, `query`, `parse` | Builds grammars and runs corpus tests | Pure-Rust build-time integration |
+| **Query dialects** | Language query inheritance (`v0.26+`–`v0.27+`) | Shares base highlight/tag definitions | Reduced grammar duplication |
+| **Viewport cursor** | `QueryCursor` byte/point range bounds | Restricts matches to visible lines | Sub-16 ms `srx-editor` frames |
+| **Zero-copy input** | Rust `Input` chunk callback | Streams `ropey` slices without full copy | Direct `srx-editor` buffer binding |
+| **Grammar linkage** | Static native C11 grammars | Dynamic `wasmtime-c-api` banned in editor | Sandboxed static compilation |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Stream buffer edits:** `srx-editor` feeds `ropey` edit deltas (`start_byte`, `old_end_byte`, `new_end_byte`, points) into the C11 parser.
+2. **Reuse subtrees:** Tree-sitter shifts unchanged spans and reparses only local edited subtrees in sub-millisecond time.
+3. **Highlight viewport:** Range-bounded `QueryCursor` evaluates highlights and folds strictly across visible rows.
+4. **Extract symbols:** Tag queries populate repo-map definitions and references inside `srx-index`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and cadence:** `27,809` GitHub stars (`tree-sitter/tree-sitter`, `v0.27.3`, pushed `2026-12-20`).

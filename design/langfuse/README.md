@@ -68,6 +68,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v4.101.0` (`pushed 2026-12-20`, `38,844` stars, `MIT` core plus commercial `ee/`):** Follows the January 2026 ClickHouse acquisition with ClickHouse 25.12+ dual OLTP/OLAP analytics, `/api/public/otel` v4 ingestion (`x-langfuse-ingestion-version=4`), and Next.js/BullMQ async evaluators.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Env Var / Header / Path | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Project keys** | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | `pk-lf-...` and `sk-lf-...` credentials | Host-sealed egress proxy secrets |
+| **Deployment URL** | `LANGFUSE_BASE_URL` | Cloud region or self-hosted URL | Denied under `AirgapLocal` |
+| **OTLP endpoint** | `OTEL_EXPORTER_OTLP_ENDPOINT` | `${LANGFUSE_BASE_URL}/api/public/otel` | `srx-telemetry` opt-in exporter |
+| **OTLP headers** | `OTEL_EXPORTER_OTLP_HEADERS` | `Authorization=Bearer`, `langfuse-project-id`, `x-langfuse-ingestion-version=4` | Metadata-only scrubbed spans |
+| **Enterprise modules** | `/ee/` license key | Paid governance features outside `MIT` | Built-in `MIT` `srx-policy` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Configure endpoint:** Operator sets `LANGFUSE_BASE_URL` and `OTEL_EXPORTER_OTLP_ENDPOINT` pointing to self-hosted `/api/public/otel`.
+2. **Set v4 headers:** Operator configures `OTEL_EXPORTER_OTLP_HEADERS` with bearer secret, project ID, and `x-langfuse-ingestion-version=4`.
+3. **Export scrubbed spans:** `srx-telemetry` sends redacted metadata-only `gen_ai.*` spans through the `Cedar`-gated egress proxy.
+4. **Analyze and eval:** Teams inspect traces and run async LLM-as-a-judge comparisons in the Next.js web UI.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `38,844` GitHub stars, release `v4.101.0`, pushed `2026-12-20`, GitHub API SPDX `NOASSERTION` (`MIT` core + commercial `/ee/`).
