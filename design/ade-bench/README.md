@@ -1,60 +1,117 @@
 # ADE-bench (`dbt-labs/ade-bench`)
 
-* **Category:** Track 8C — Memory, QA/Browser, SRE, and Evaluation Harnesses (cross-references Track 10 Domain B)
-* **Source Repository:** `https://github.com/dbt-labs/ade-bench`
-* **Access & License:** Open-source, **`Apache-2.0`**
-* **Language / Stack:** Python harness (`ade run`) with Docker / Docker Compose sandboxes, `dbt` projects, `DuckDB`, and `Snowflake` backends.
-* **Sharbh Verdict:** **`Interop`**
+* **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses (cross-references Section 10 Domain B)
+* **Source / Distribution:** [dbt-labs/ade-bench](https://github.com/dbt-labs/ade-bench)
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** Python CLI (`ade run`), `Docker` / `Docker Compose` sandboxes, real `dbt` projects, `DuckDB` and `Snowflake` backends
+* **Sharbh Verdict:** **Interop**
+* **Source Entry:** **`ade-bench`** (`dbt-labs/ade-bench`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `dbt-labs/ade-bench` | SPDX `Apache-2.0` | release `databases` | stars `129` | pushed `2026-09-30` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Overview
+## Core Concepts & Technical Mechanisms
 
-ADE-bench is an open-source analytics and data-engineering benchmark by dbt Labs and Benn Stancil. It adapts Terminal-bench concepts to real `dbt` projects, layered SQL warehouses, and semantic layers. It tests agents on messy tickets instead of isolated text-to-SQL prompts.
+ADE-bench (`dbt-labs/ade-bench`), created by Benn Stancil in collaboration with `dbt Labs`, is an `Apache-2.0` analytics and data-engineering benchmark adapting `Terminal-Bench`-style sandboxing to layered `dbt` projects and SQL warehouses.
 
-### Core Capabilities
-
-* **Isolated container environments:** Runs each task inside a temporary Docker sandbox with real `dbt` project layouts and data engines (`DuckDB` or `Snowflake`).
-* **Ticket-shaped prompts:** Tests debugging broken models, SQL refactors, schema errors, and semantic-layer changes under vague user requests.
-* **Deterministic test grading:** Marks a task as pass only when all underlying `dbt` tests and warehouse assertions pass after agent edits.
-* **Context-protocol measurement:** Evaluates how much `MCP` servers (`dbt-mcp`) and agent skills improve task completion over raw prompts.
+* **Full layered `dbt` repositories:** Evaluates agents inside multi-layer `dbt` projects (staging, intermediate, marts, macros, third-party packages, configs) rather than isolated one-line SQL prompts.
+* **`DuckDB` and `Snowflake` targets:** Supports zero-cost local `DuckDB` files alongside cloud `Snowflake` warehouses for realistic analytics coverage.
+* **`Docker Compose` task isolation:** Runs every evaluation task inside a fresh disposable container preventing state leaks across benchmark trials.
+* **Realistic friction setup (`setup.sh`):** Injects pre-execution defects such as deleted intermediate models, altered upstream schemas, or subtle semantic bugs before the agent runs.
+* **Ticket-shaped prompts:** Tests whether agents inspect data lineage, resolve ambiguity, and modify dependent models under messy real-world requests.
+* **Deterministic `dbt test` grading:** Grades solutions by executing real `dbt` tests and comparing result-table outputs against expected data invariants instead of LLM judges.
+* **`MCP` and skill ablation:** Measures lift from `dbt-mcp` servers and custom agent skills versus raw prompt baselines.
+* **Modular `ade` CLI:** Drives task selection, container setup, model/agent execution, and pass/fail scoring reproducibly.
+* **Distinct from `adebench-memory`:** Separate project from `adecubed/adebench`, which grades deterministic agent memory recall rather than analytics engineering.
+* **Domain-B evaluation role:** Complements `Terminal-Bench` and `SWE-bench` with real warehouse transformation tasks.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## Surface Audit
 
-* **Container dependency:** Requires Docker / Docker Compose and external Python tooling (`ade run`).
-* **Domain specificity:** Targets `dbt` and warehouse analytics engineering rather than general Rust compilation, terminals, or UI work.
-* **Cloud warehouse cost:** Local runs use `DuckDB`, but full Snowflake scenarios need external cloud credentials and budget.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Python `ade` CLI (`ade run`) managing `Docker Compose` sandboxes, task setup, and `dbt test` grading. |
+| TUI | None | Batch stdout progress logs and summary tables. |
+| Desktop GUI | None | No desktop app. |
+| IDE | None | External CI/eval suite only; no IDE extension. |
+| Web | None | No built-in web service or dashboard. |
+| Mobile | None | No mobile client. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Local vs cloud warehouse flags:** Tasks run offline locally on `DuckDB` or target `Snowflake` when cloud warehouse credentials are supplied.
+* **Task setup scripts:** Each benchmark scenario bundles a `setup.sh` mutating seed data or model files deterministically before invoking the agent harness.
+* **`MCP` harness integration:** Supports attaching `dbt-mcp` servers or custom data-agent configs to compare raw vs tool-augmented completion rates.
+* **Container prerequisite:** Requires `Docker` / `Docker Compose` and Python tooling installed outside Sharbh's native runtime.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  CLI["ade run CLI (Python, Apache-2.0)"] --> Box["Docker Compose Sandbox"]
+  Setup["setup.sh (Broken Models / Schema Drift)"] --> Box
+  Box --> DBT["dbt Project + DuckDB or Snowflake"]
+  DBT --> Agent["Agent Under Test (+ Optional dbt-mcp)"]
+  Agent --> Test["dbt test + Result-Table Invariants"]
+  Test --> Score["Deterministic Pass / Fail Report"]
+```
+
+* Grading finished warehouse tables via real `dbt test` runs eliminates noisy LLM-judge variance while testing full multi-file lineage reasoning.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `129` GitHub stars, release tag `databases`, pushed `2026-09-30`, license `Apache-2.0`.
+* **Cost split:** `DuckDB` tasks execute locally with zero warehouse spend; full `Snowflake` tasks require external cloud credentials and compute budgets.
+* **Benchmark note:** Sharbh contains no committed `ade-bench` pass-rate table for `srx-agent` yet.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Docker and Python weight:** Requires `Docker Compose` and Python tooling outside Sharbh's pure-Rust workspace—unsuitable inside desktop binaries.
+* **Narrow domain scope:** Covers `dbt` and SQL warehouse engineering only, missing Rust compilation, PTY multiplexing, UI latency, and security policies.
+* **Cloud warehouse billing risk:** Running `Snowflake` eval matrices can burn cloud credits unless tightly scoped to `DuckDB` smoke sets in routine CI.
+* **Credential exposure:** Passing static `Snowflake` keys into agent containers risks leakage without short-lived host proxy tokens.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-
-* Replaces subjective LLM judges with deterministic `dbt test` and warehouse assertion grading.
-* Mirrors real data-team workflows with multi-file `dbt` graphs, macros, and ambiguous tickets.
-* Pairs directly with `Apache-2.0` `dbt-mcp` and local `DuckDB` databases for reproducible offline runs.
+* Replaces subjective LLM grading with deterministic `dbt test` and result-table assertions.
+* Tests authentic analytics workflows spanning multi-file DAGs, macros, lineage, and ambiguous tickets.
+* Pairs cleanly with local `DuckDB` and `Apache-2.0` `dbt-mcp` for reproducible offline runs.
 
 ### How Sharbh Outperforms or Uses It
-
-* **Out-of-process Domain B evaluation (`Interop`):** Sharbh runs ADE-bench from CI or `srx-verify` Tier 2 evals to verify Domain B workflows (`duckdb`, `dbt-mcp`, and `DbBranchProvider`).
-* **Local-first storage isolation:** Sharbh pairs `ade-bench` `DuckDB` tasks with read-only analytical connections and worktree database branching (`HolisticCheckpoint`).
-* **Zero Python in core:** Sharbh invokes `dbt-labs/ade-bench` strictly as an external test harness, keeping Python and Docker out of Sharbh's `<50 MB` idle daemon.
+* **Out-of-process Domain B eval (`Interop`):** Invokes `ade-bench` strictly from CI or `srx-verify` Tier 2 evals covering `duckdb`, `dbt-mcp`, and `DbBranchProvider`.
+* **Zero Python/Docker in core:** Keeps Python and `Docker Compose` completely outside Sharbh's `<50 MB` idle pure-Rust `srxd`.
+* **Proxy-isolated warehouse creds:** Routes any `Snowflake` eval calls through short-lived host proxy credentials rather than plaintext worker env vars.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-
-* **Mandatory Docker daemon for daily work:** Solo Sharbh users run local `DuckDB` checks without Docker.
-* **Subjective grading:** Sharbh keeps ADE-bench's deterministic `Bucket D` test rule across all evaluation suites.
-* **Coupled credential handling:** Snowflake eval runs use short-lived proxy credentials, never plaintext environment keys.
+* No mandatory `Docker` daemon for daily local `DuckDB` development.
+* No subjective LLM-judge scoring replacing deterministic test assertions.
+* No plaintext cloud warehouse secrets exposed inside agent containers.
 
 ---
 
-## References
+## Primary Sources
+
+* [dbt-labs/ade-bench GitHub repository](https://github.com/dbt-labs/ade-bench)
+* [dbt Labs ADE-bench announcement](https://www.getdbt.com/)
+* [Apache License 2.0 specification](https://www.apache.org/licenses/LICENSE-2.0)
+
+---
+
+## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md)
 * [dbt OSS Dossier](../dbt-oss/README.md)
