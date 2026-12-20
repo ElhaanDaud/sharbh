@@ -40,7 +40,7 @@ flowchart LR
 | `Refinery` | Single-writer merge queue that batches, regenerates aggregates, verifies, and bisects worktrees. |
 | `Tier1MicroVm` | Hardware microVM sandbox (`apple/containerization`, `Firecracker`, or `nvx` per `ADR-0008`). |
 | `AirgapLocal` | Default offline startup mode with zero outbound cloud LLM traffic (`specs/sandbox.md`). |
-| `srx-docgen` / `srx-track` | Standalone `std`-only dev tools syncing docs and tracking features (`features/ledger.json`, `features/unified.md`). |
+| `srx-docgen` / `srx-track` | Standalone `std`-only dev tools syncing docs and tracking features (`features/ledger.yaml`, `features/unified.md`). |
 | `PortLeaseRegistry` | Canonical trait over SQLite table `worktree_ports` (`W-02`, `specs/kernel.md`). |
 | `ApprovalReceipt` | Signed, nonce-bound receipt pairing `BLAKE3` `ContentDigest` and `Sha256Digest` (`specs/proto.md`). |
 
@@ -53,7 +53,7 @@ flowchart LR
 2. **Single-writer adaptive Refinery (`B = 1..max_batch`) with clean lock design:**
    Replace any `5` vs. `6` dual-mode switch with one single-writer queue guarded by one permanent lock file via `std::fs::File::lock` (MSRV `1.92.0+`, stabilized in Rust `1.89.0`; never unlink the lock file). Start `v0.0.1` at `max_batch = 1` (serial FIFO) and enable `max_batch > 1` with recursive bisection only when queue wait latency warrants it. Keep lock scope short (queue/tip mutation); run builds and verification speculatively outside the tip lock when scaling beyond one slot. Record `FailureAttribution` (`CodeDefect`, `SpecDefect`, `OracleDefect`, `SandboxFault`, `ToolchainFault`) and `UnknownReason` on every run so bisection halts instead of blaming valid commits for `429`/`529` or `ENOSPC` faults.
 3. **Two-tier hook checks, security honesty, and `cargo run` removal:**
-   * Classify `.agents/hooks.json` (`Create`; Antigravity runtime) and client-side git hooks as **best-effort UX hygiene**, never fail-closed `Cedar` security boundaries (`specs/sandbox.md:442`). Enforce real custody through worker OS confinement (`srx-sandbox` / separate UID) and remote branch rulesets. Emit properly escaped JSON per runtime (`antigravity` uses `exit 0` with JSON deny; other runtimes use stderr and `exit 2`). Every denial message uses ASD-STE100 text naming the violated check, offending path or variable, and recovery command.
+   * Classify `.agents/hooks.yaml` (`Create`; Antigravity runtime) and client-side git hooks as **best-effort UX hygiene**, never fail-closed `Cedar` security boundaries (`specs/sandbox.md:442`). Enforce real custody through worker OS confinement (`srx-sandbox` / separate UID) and remote branch rulesets. Emit properly escaped JSON per runtime (`antigravity` uses `exit 0` with JSON deny; other runtimes use stderr and `exit 2`). Every denial message uses ASD-STE100 text naming the violated check, offending path or variable, and recovery command.
    * Split `pre-commit` into two scopes to prevent commit deadlock: worker `pre-commit` runs **local per-file checks only** (headers, links, ASD-STE100, fragment format; zero `git add`). Refinery runs **global aggregate sync and cross-file validation** (`srx-docgen sync/check`, `srx-track render/check`) once per batch.
    * Remove `cargo run` from `.githooks/pre-commit`, `scripts/docs.sh`, and `scripts/track.sh` hot paths. Install `srx-flow`, `srx-docgen`, and `srx-track` via `cargo install --path <dir> --locked --root ~/.local` (dropping any custom self-updater in `v0.0.1`). Keep POSIX `.githooks/*` shims across macOS, Linux, and Git for Windows (`sh.exe`) with LF line endings via `.gitattributes`.
    * Drop `XDG_CONFIG_HOME`, `GIT_CONFIG_NOSYSTEM`, and `GIT_CONFIG_GLOBAL` from any blanket dev-commit ban because they break desktop dotfiles, CI tests, and `specs/collab.md` (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null` on Unix or `NUL` on Windows). Invert identity enforcement to cryptographic `SSHSIG` verification (`allowed_signers`) at `origin/main` while Refinery normalizes batch-tip authorship.
@@ -86,7 +86,7 @@ flowchart LR
 
 ### Required Spec and Doc Reconciliations
 
-* **`AGENTS.md`:** Section 3 (register `features/ledger.json`, `features/unified.md`), Section 4 (`pre-commit` check-only worker mode vs. Refinery sync), and Section 6 (unsigned worker commits vs. human SSH-signed `origin/main` promotions).
+* **`AGENTS.md`:** Section 3 (register `features/ledger.yaml`, `features/unified.md`), Section 4 (`pre-commit` check-only worker mode vs. Refinery sync), and Section 6 (unsigned worker commits vs. human SSH-signed `origin/main` promotions).
 * **`.agents/skills/worktree-commit/SKILL.md`:** Align per-commit signing vs. Refinery wave promotion wording.
 * **`specs/collab.md`:** Add `RefineryState::{Batched, Bisecting, ConflictWaiting}` to enum (`:238-245`; `ConflictWaiting` is already cited at `:815,859`), add batch methods to `RefineryQueue` (`:292-296`, currently single-item `step_next`), preserve `RefineryItem.{head_oid, required_lanes}` (`:231,233`), and keep full `specs/collab.md:676-682,859` `git` hardening (`GIT_CONFIG_GLOBAL=NUL`, `GIT_TERMINAL_PROMPT=0`, `-c core.fsmonitor=false`, `-c protocol.file.allow=user`, `gix-config` exec-key inspection).
 * **`specs/kernel.md`:** Reconcile `refinery_queue` DDL (`:1250-1257`, `user_version = 1` pre-freeze or `user_version = 2` post-`0A`) with `oid_algo` + SHA-1 zero-pad `CHECK` (`VCS-14`), `state CHECK`, `batch_id`, `bisect_depth`, `worktree_slug`, `updated_ns`, and `K-INV-08` macOS/Windows oracle note. Update `ADR-0001`–`0007` header to include `ADR-0008`.
@@ -159,7 +159,7 @@ Hard entry gates before implementing `crates/srx-flow`:
 
 ## Canonical Agent Instructions and Front-Doors (`v0.0.1`)
 
-All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). `srx-flow agents render` (alias: `doors render`) generates and `srx-flow agents check` verifies drift across the Core 6 agent runtimes:
+All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.yaml`). `srx-flow agents render` (alias: `doors render`) generates and `srx-flow agents check` verifies drift across the Core 6 agent runtimes:
 
 * **Rules:** `AGENTS.md`, `GEMINI.md`, `.claude/rules/sharbh.md`, and `.cursor/rules/sharbh.mdc`.
 * **Skills:** `.claude/skills/<skill>/SKILL.md` (mirrored from hand-authored `.agents/skills/`).

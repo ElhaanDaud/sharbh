@@ -4,7 +4,7 @@ description: >-
   Run Sharbh academic research sweeps with pure-Rust srx-research. Checks
   source-class TTL freshness, queries arXiv, CrossRef, OpenAlex, and IETF RFCs,
   records PRISMA-S receipts, caches full-text PDFs outside Git, updates
-  research/catalog.json, and renders verified domain briefs.
+  research/catalog.yaml, and renders verified domain briefs.
 ---
 
 # Sharbh Academic Research Skill
@@ -50,7 +50,7 @@ Follow [research/protocol.md](../../../research/protocol.md) for all literature 
    cargo xtask research stop-eval --batches 10:3,10:1,10:0 --axes foundational=1,recent=2,threat=1
    ```
 
-6. Record the sweep window in `research/catalog.json`, then regenerate and verify all views:
+6. Record the sweep window in `research/catalog.yaml`, then regenerate and verify all views:
 
    ```bash
    cargo xtask research record-sweep --from <YYYY-MM-DD> --to <YYYY-MM-DD> --battery full|targeted|seed --domains all --hits <n> --admitted <n> --rejected <n> --notes "<notes>"

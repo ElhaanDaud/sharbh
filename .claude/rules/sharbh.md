@@ -34,7 +34,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Architecture Decision Records: `adr/README.md`
   * Technical design stays in `design/`; graphics and brand design live in `brand/` (`brand/DESIGN.md`, `brand/tokens.toml`, `brand/ICONOGRAPHY.md`, `brand/generated/`, `brand/fonts/`, and `brand/assets/`).
   * Iconography standard: `brand/ICONOGRAPHY.md`
-  * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, `features/freeze.md`, `features/ledger.json`, and `features/unified.md`
+  * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, `features/freeze.md`, `features/ledger.yaml`, and `features/unified.md`
   * Parallel workflow brief: `design/workflows.md`
   * Normative crate specifications: `specs/README.md`
   * Master index: `design/INDEX.md`
@@ -45,7 +45,8 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   3. Structural weaknesses that Sharbh refuses to inherit.
 * Write all design documents in ASD-STE100 Issue 9 style. Follow Section 4.
 * Use GitHub-compatible Mermaid diagrams (`flowchart TD` or `flowchart LR`). Do not use ASCII diagrams. Quote node labels that hold punctuation. Do not put HTML tags or angle brackets inside labels.
-* Store verified literature records (`research/catalog.json`), protocol rules (`research/protocol.md`), PRISMA-S receipts (`research/receipts.jsonl`), BibTeX, and 12 domain briefs in `research/`. Do not edit generated views by hand; run `cargo xtask research sync` and `cargo xtask research check`. Do not commit copyrighted third-party PDF files (keep local full-text cache in gitignored `.srx/research-cache/`). Write every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/<id>`. Do not write plain arXiv IDs.
+* **Data format preference (YAML over JSON):** Prefer YAML (`.yaml`) over JSON (`.json`) for human-readable configs, manifests, and repository data ledgers (`features/ledger.yaml`, `research/catalog.yaml`, `research/papers.yaml`, `.agents/hooks.yaml`). Keep JSON only where external wire protocols, canonical hashing, or third-party CLI runtimes mandate it (RFC 8785 `JCS`, `JSON-RPC`/`MCP`/`ACP`, `JSONL` append logs, and rendered `.claude/settings.json`, `.codex/hooks.json`, `.cursor/hooks.json`, `.gemini/settings.json`).
+* Store verified literature records (`research/catalog.yaml`), protocol rules (`research/protocol.md`), PRISMA-S receipts (`research/receipts.jsonl`), BibTeX, and 12 domain briefs in `research/`. Do not edit generated views by hand; run `cargo xtask research sync` and `cargo xtask research check`. Do not commit copyrighted third-party PDF files (keep local full-text cache in gitignored `.srx/research-cache/`). Write every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/<id>`. Do not write plain arXiv IDs.
 
 ## 4. ASD-STE100 (Simplified Technical English, Issue 9) Writing Standard
 
@@ -77,4 +78,4 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * Run `.githooks/pre-commit` and workspace checks inside the dedicated worktree. Do not pass `--no-verify` or `--no-gpg-sign`.
 * Rebase verified atomic commits onto `origin/main` per `pull.rebase=true`, push periodically without force-push, and remove the worktree once pushed.
 * Direct maintainer commits use `commit.gpgsign=true`. Unattended parallel workers inside Refinery create unsigned local commits; one human SSH-signed wave commit promotes them onto `origin/main`.
-* Keep all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). Render across the Core 6 agent runtimes with `cargo xtask flow agents render` (or `doors render`), and verify zero drift with `cargo xtask flow agents check`.
+* Keep all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.yaml`). Render across the Core 6 agent runtimes with `cargo xtask flow agents render` (or `doors render`), and verify zero drift with `cargo xtask flow agents check`.

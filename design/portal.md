@@ -15,7 +15,7 @@ Sharbh is a local-first, pure-Rust Agentic Development Environment (`ADE`). An `
 
 This document specifies the **Sharbh Unified Web Platform** across three separate surfaces. All site generator code is pure Rust with zero JavaScript and zero WebAssembly in Phases 1 and 2:
 
-1. **GitHub Pages Engineering and Research Site (`https://sarvex.github.io/sharbh/` — `0 B` WASM, `0 B` JS):** Permanent repository documentation site built by `crates/srx-site` (`--target gh-pages`) and deployed by `.github/workflows/pages.yml`. Publishes engineering indexes for crate specs, Architecture Decision Records (`ADRs`), feature specs, verified academic papers (`research/catalog.json`), the clean-room tool audit (`/audit/`), and `/llms.txt`.
+1. **GitHub Pages Engineering and Research Site (`https://sarvex.github.io/sharbh/` — `0 B` WASM, `0 B` JS):** Permanent repository documentation site built by `crates/srx-site` (`--target gh-pages`) and deployed by `.github/workflows/pages.yml`. Publishes engineering indexes for crate specs, Architecture Decision Records (`ADRs`), feature specs, verified academic papers (`research/catalog.yaml`), the clean-room tool audit (`/audit/`), and `/llms.txt`.
 2. **Dedicated Product Website (`https://sharbh.dev/` — `0 B` WASM, `0 B` JS):** Independent product website built by `crates/srx-site` (`--target website`) and deployed by `.github/workflows/website.yml` to Cloudflare Pages with strict HTTP `_headers` (`script-src 'none'; connect-src 'none'`). Publishes the product overview, pure-CSS tool filter over all analyzed tools, cross-ADE matrix, role tracks (`/learn/{intern,developer,architect,manager}/`), four pure-HTML/CSS interactive learning drills (`/learn/play/{cedar,tokens,lattice,undo}/`), brand kit, and signed `/downloads/` when release manifests publish.
 3. **Origin-Isolated Live Web Workspace (`https://app.sharbh.dev/` — `v0.3.0`):** Separate origin (`COOP`, `COEP`, strict `CSP`, zero `ServiceWorker`, zero browser-storage secrets per `INV-SURF-06`) that hosts `srx-web` ([renderer.md](./renderer.md)), live kernel labs, and opaque `/r/<slug>` peer links. This document defines only the cross-origin handoff boundary to `app.sharbh.dev`; normative `srx-web` and `srx-relay` internals live in [renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/collab.md](../specs/collab.md).
 
@@ -44,11 +44,11 @@ This document specifies the **Sharbh Unified Web Platform** across three separat
 
 Raw Markdown on GitHub leaves five concrete user, learning, and security gaps for Sharbh:
 
-1. **Unfiltered research corpus:** Sharbh maintains `450` clean-room tool dossiers, tracked ledger items in `features/ledger.json`, `9` crate specs, `8` ADRs, `20` feature docs, and `124` verified papers across `12` domain briefs. GitHub visitors cannot filter tools by verdict or track, or compare dark and light brand tokens side by side.
+1. **Unfiltered research corpus:** Sharbh maintains `450` clean-room tool dossiers, tracked ledger items in `features/ledger.yaml`, `9` crate specs, `8` ADRs, `20` feature docs, and `124` verified papers across `12` domain briefs. GitHub visitors cannot filter tools by verdict or track, or compare dark and light brand tokens side by side.
 2. **No role-based onboarding or interactive drills:** Interns, Developers, Architects, and Product Managers need different reading paths. Raw specs provide no guided exercises for Cedar policies, prompt budgets, Trishula postures, or CAS `/undo` recovery.
 3. **Pre-GA engineering bandwidth and JS supply-chain risk:** Runtime crate work has priority through Checkpoint `0C`. A Node/npm frontend, hand-written JavaScript, or premature `wasm32` + Binaryen CI stack diverts build time and expands supply-chain risk.
 4. **Origin and security header conflict (`INV-SURF-06`):** GitHub Pages cannot send `COOP`, `COEP`, or `CSP frame-ancestors` headers. Mixing static documentation and authenticated `srx-web` sessions on one origin exposes workspace sessions to XSS.
-5. **Documentation drift without automated sync:** Manual website edits diverge whenever `srx-track` updates `features/ledger.json`, contributors add dossiers or papers, or releases publish.
+5. **Documentation drift without automated sync:** Manual website edits diverge whenever `srx-track` updates `features/ledger.yaml`, contributors add dossiers or papers, or releases publish.
 
 ---
 
@@ -219,7 +219,7 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 | `/adr/` | Status table of `8` accepted ADRs linked to GitHub source. | Adds rendered `/adr/<slug>/` HTML pages. | `adr/*.md` |
 | `/features/` | Index of `20` feature docs (`16` subsystem) linked to GitHub source. | Adds rendered `/features/<slug>/` HTML pages. | `features/*.md` |
 | `/research/` | Pure-CSS domain-filterable index of `124` papers, `12` brief summaries, and `references.bib`. | Adds rendered `/research/<domain>/` briefs. | `srx-research::Catalog`, `research/references.bib` |
-| `/audit/` | `450`-tool clean-room audit index + `24` static `/audit/verdict/<tier>/` and `/audit/track/<id>/` pages (`4` verdicts + `20` sub-tracks `1–7`, `8A–8D`, `9–15`, `16A–16B`). | Adds rendered `/audit/<slug>/` dossier HTML pages (sole canonical dossier route). | `srx-docgen`, `features/ledger.json` |
+| `/audit/` | `450`-tool clean-room audit index + `24` static `/audit/verdict/<tier>/` and `/audit/track/<id>/` pages (`4` verdicts + `20` sub-tracks `1–7`, `8A–8D`, `9–15`, `16A–16B`). | Adds rendered `/audit/<slug>/` dossier HTML pages (sole canonical dossier route). | `srx-docgen`, `features/ledger.yaml` |
 | `/reference/` | Contributor, governance, security, and script reference links. | Same. | `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `scripts/README.md` |
 | `/llms.txt`, `/sitemap.xml`, `/robots.txt`, `/404.html`, `/build-manifest.json` | Emitted in Phase 1 (so `pages.yml` HTTP `200` checks pass). | Adds normative-only `/llms-full.txt` (excludes competitor dossiers) and `/rss.xml` (from `CHANGELOG.md`). | Curated index, normative docs, `CHANGELOG.md` |
 
@@ -229,7 +229,7 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 | :--- | :--- | :--- | :--- |
 | `/` | Product overview, `Target Budget — v0.1.0 Pre-Code` SVG (`<picture>`), six surfaces, Trishula summary, `topology-{dark,light}.svg`, `44`-crate strip. | Clears pre-code badges when `--release-manifest` is supplied. | `README.md`, `design/sharbh.md`, `brand/assets/*` |
 | `/surfaces/` | Six native surfaces, `srxd` isolation boundary, links to `sarvex.github.io/sharbh/specs/` and `/adr/`. | Same. | `design/architecture.md`, `design/renderer.md` |
-| `/tools/` | Pure-CSS radio-pill Verdict/Track filter over `450`-row table (`Cmd+F` searches visible rows) + `24` static `/tools/verdict/<tier>/` and `/tools/track/<id>/` pages; pinned 4-tier verdict legend. | Links rows to `/audit/<slug>/` on GitHub Pages (with GitHub fallback). | `srx-docgen`, `features/ledger.json` |
+| `/tools/` | Pure-CSS radio-pill Verdict/Track filter over `450`-row table (`Cmd+F` searches visible rows) + `24` static `/tools/verdict/<tier>/` and `/tools/track/<id>/` pages; pinned 4-tier verdict legend. | Links rows to `/audit/<slug>/` on GitHub Pages (with GitHub fallback). | `srx-docgen`, `features/ledger.yaml` |
 | `/matrix/` | Sticky-first-column scrollable tables (`106` rows across `3` matrices: capability, token-saving, auth-rotation). | Same. | `features/matrix.md` |
 | `/roadmap/` and `/downloads/` | `44`-crate milestone timeline; pre-GA `/downloads/` card when `--release-manifest` is absent. | Signed OS download cards (`SHA256SUMS` + `ssh-keygen -Y verify`) linked to GitHub Releases. | `design/roadmap.md`, verified `--release-manifest` |
 | `/brand/` | Side-by-side dark/light 10-token swatches + pure-CSS `:has(:checked)` preview toggle, `brand/assets/*` downloads, `Lucide` (`ISC`) icon grid. | Migrates token source to `brand/tokens.toml` once [brand.md](./brand.md) lands. | `brand/ICONOGRAPHY.md`, `brand/assets/*` |
@@ -401,8 +401,8 @@ Existing repository files use relative Markdown links; new files use exact repos
 
 ##### 7. `crates/srx-site/src/ingest.rs` (Create)
 * Call `srx_docgen::scan::scan_repo(root)` for `RepoFacts`.
-* Load `features/ledger.json` via `srx_track::model::Ledger::load_from_path`.
-* Load `research/catalog.json` via `srx_research::model::Catalog::load`.
+* Load `features/ledger.yaml` via `srx_track::model::Ledger::load_from_path`.
+* Load `research/catalog.yaml` via `srx_research::model::Catalog::load`.
 * Parse `crates/srx-site/scenarios/{cedar,tokens,lattice,undo}.json` via `srx_track::json::JsonValue`.
 * Read `VERSION`, [README.md](../README.md), [features/matrix.md](../features/matrix.md), [design/roadmap.md](./roadmap.md), and optional `--release-manifest`.
 * Return `SiteError::ParityMismatch` if `facts.dossiers.total != ledger.sources.len()` or verdict totals diverge.

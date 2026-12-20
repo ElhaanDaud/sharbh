@@ -50,11 +50,11 @@ flowchart LR
 | `cargo xtask docs` | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
 | `cargo xtask design` | Design dossier front-door | Research depth audit, refresh queue, metadata snapshots | `cargo`, `srx-dossier` (zero external crates), optional `gh`/`curl` |
 | `cargo xtask site` | Pure-HTML/CSS static portal | `dist/gh-pages` (`.nojekyll`) and `dist/website` (`_headers`) with `0 B` JS/WASM | `cargo`, `srx-site` |
-| `cargo xtask track` | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
+| `cargo xtask track` | Feature and pain-point tracker | `features/ledger.yaml`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
 | `cargo xtask flow` | Worktrees, Refinery queue, doors, reports | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, 6 runtime doors | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache`/`gh` |
 | `cargo xtask backlog` | Git-native `plan/` feature backlog | `plan/epics/*.md`, `plan/tasks/*.md`, synced `plan/README.md` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release` | Guarded SemVer release helper | Updated `VERSION`, `Cargo.toml`, `CHANGELOG.md`, lockfiles, dry-run report | `cargo`, `git`, `srx-xtask` (zero external crates) |
-| `cargo xtask research` | Academic research engine | `research/catalog.json`, `receipts.jsonl`, 12 domain briefs, BibTeX | `cargo`, `srx-research` (zero external crates), `curl`, optional `pdftotext` |
+| `cargo xtask research` | Academic research engine | `research/catalog.yaml`, `receipts.jsonl`, 12 domain briefs, BibTeX | `cargo`, `srx-research` (zero external crates), `curl`, optional `pdftotext` |
 | `cargo xtask validate` | Pure-Rust repository check | Rejects `.sh`/`.ps1` under `scripts/`; checks TOML, WiX, SVGs, hooks | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask install-hooks` | Git hook setup | Configures `core.hooksPath=.githooks` and sets mode `0755` | `git`, `cargo` |
 | `cargo xtask install-tools` | Local tool install | Builds and installs `srx-*` release binaries into `~/.local/bin` | `cargo` |

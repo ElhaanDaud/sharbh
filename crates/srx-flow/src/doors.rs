@@ -6,7 +6,8 @@ use std::path::Path;
 
 pub const DOOR_SOURCES_DIR: &str = ".agents/doors";
 pub const CANONICAL_RULE_PATH: &str = ".agents/rules/sharbh.md";
-pub const CANONICAL_HOOKS_PATH: &str = ".agents/hooks.json";
+pub const CANONICAL_HOOKS_PATH: &str = ".agents/hooks.yaml";
+pub const LEGACY_HOOKS_PATH: &str = ".agents/hooks.json";
 pub const LEGACY_DOOR_SOURCES_DIR: &str = "templates/doors";
 pub const MAX_DOOR_BYTES: usize = 3500;
 pub const GENERATED_MARKER: &str = "<!-- srx:door:generated -->";
@@ -530,12 +531,23 @@ fn render_hand_authored_skills(
 fn render_hooks(repo: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     let hooks_path = repo.join(CANONICAL_HOOKS_PATH);
-    if !hooks_path.is_file() {
-        return Ok(out);
+    if hooks_path.is_file() {
+        let raw = fs::read_to_string(&hooks_path)
+            .map_err(|e| format!("failed to read {}: {e}", hooks_path.display()))?;
+        if raw.trim().is_empty() || !raw.contains("PreToolUse:") || !raw.contains("command:") {
+            return Err(format!(
+                "{CANONICAL_HOOKS_PATH}: expected YAML hook definition with PreToolUse and command entries"
+            ));
+        }
+    } else {
+        let legacy_path = repo.join(LEGACY_HOOKS_PATH);
+        if !legacy_path.is_file() {
+            return Ok(out);
+        }
+        let raw = fs::read_to_string(&legacy_path)
+            .map_err(|e| format!("failed to read {}: {e}", legacy_path.display()))?;
+        let _ = parse_json(&raw).map_err(|e| format!("{LEGACY_HOOKS_PATH}: invalid JSON: {e}"))?;
     }
-    let raw = fs::read_to_string(&hooks_path)
-        .map_err(|e| format!("failed to read {}: {e}", hooks_path.display()))?;
-    let _ = parse_json(&raw).map_err(|e| format!("{CANONICAL_HOOKS_PATH}: invalid JSON: {e}"))?;
     out.insert(
         ".claude/settings.json".to_owned(),
         CLAUDE_SETTINGS_JSON.to_owned(),

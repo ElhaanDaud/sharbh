@@ -728,7 +728,10 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     fs::create_dir_all(rules_path.parent().ok_or("no rule parent")?)?;
     fs::write(&rules_path, "# Canonical Rules\n\nFollow MIT rules.\n")?;
     let hooks_path = fix.repo.join(CANONICAL_HOOKS_PATH);
-    fs::write(&hooks_path, "{\"sharbh-flow\":{\"PreToolUse\":[]}}\n")?;
+    fs::write(
+        &hooks_path,
+        "sharbh-flow:\n  PreToolUse:\n    - matcher: \"run_command\"\n      hooks:\n        - type: command\n          command: \"./scripts/flow.sh hook-guard\"\n",
+    )?;
 
     fs::write(
         src_dir.join("alpha.md"),

@@ -26,7 +26,7 @@ Read these files first:
 
 ## Development Front-Doors and Bug/Feature Reports
 
-Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). Nine command templates live under `.agents/doors/*.md`:
+Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.yaml`). Nine command templates live under `.agents/doors/*.md`:
 
 * `/start` — Verify local setup and create a persistent worktree.
 * `/fix` — Fetch, classify, fix, verify, and close GitHub issues.

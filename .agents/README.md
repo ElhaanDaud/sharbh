@@ -11,7 +11,7 @@ Do not edit generated files under `AGENTS.md`, `.claude/`, `.gemini/`, `.opencod
 | [rules/sharbh.md](./rules/sharbh.md) | Canonical workspace rules, license allowlist, ASD-STE100 standard, and Git workflow. |
 | [doors/](./doors/) | Nine front-door command templates (`start`, `fix`, `land`, `promote`, `triage`, `review`, `report`, `scout`, `ship`). |
 | [skills/](./skills/) | Hand-authored skills (`worktree-commit/`, `research/`, `design-refresh/`) and generated door skills. |
-| [hooks.json](./hooks.json) | Canonical Antigravity `PreToolUse` hook config (best-effort UX hygiene). |
+| [hooks.yaml](./hooks.yaml) | Canonical Antigravity `PreToolUse` hook config (best-effort UX hygiene). |
 
 All nine front-doors invoke parallel cold EGM Goldfish subagents (`egm-*`, compiled by `egm-synthesizer`) with zero prior reasoning shared. Deterministic `Bucket D` checks govern heuristic `Bucket N` findings (max disposition `Hold`). Offline `AirgapLocal` runs log `AvailabilityHold` explicitly.
 
