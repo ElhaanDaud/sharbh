@@ -22,7 +22,7 @@ Every Sharbh daemon, worker, CLI, GUI, TUI, and extension imports these shared t
 
 ```mermaid
 flowchart LR
-    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"] --> Proto["srx-proto (Framing, Envelopes, Peer Auth, Offset Types)"]
+    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile (Universal and TV)"] --> Proto["srx-proto (Framing, Envelopes, Peer Auth, Offset Types)"]
     Workers["Workers: srx-pty, srx-agent, srx-verify, srx-oracle, srx-remote"] --> Proto
     Daemon["srxd (Immutable Control Plane)"] --> Proto
     Proto --> Uds["Unix Domain Socket (client, worker, admin) or Named Pipe"]
@@ -60,7 +60,7 @@ flowchart LR
 | Databases and search | `rusqlite`, `libsqlite3-sys`, `duckdb`, `tantivy`, `sqlite-vec` | `cargo tree -p srx-proto` |
 | Copyleft or source-available | Any crate outside the `AGENTS.md` allowlist | `cargo-deny check licenses` |
 
-Allowed runtime dependencies in `srx-proto`: `serde`, `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `sha2`, `hmac`, `crc32fast`, `crc32c`, `subtle` (`BSD-3-Clause`), and `zeroize`. Platform wrappers stay optional (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; modules `types` and `codec` compile under `no_std` + `alloc` for `wasm32` clients and guest adapters. Module `ipc` (`rustix`, `windows-sys`, `LocalIpcTransport`) requires `std`.
+Allowed runtime dependencies in `srx-proto`: `serde`, `serde_repr` (`MIT OR Apache-2.0`), `postcard`, `bytes`, `thiserror`, `bitflags`, `blake3`, `sha2`, `hmac`, `crc32fast`, `crc32c`, `subtle` (`BSD-3-Clause`), and `zeroize`. Platform wrappers stay optional (`rustix` on Unix, `windows-sys` on Windows). Feature flag `std` stays default-on; modules `types` and `codec` compile under `no_std` + `alloc` for `wasm32` clients and guest adapters. Module `ipc` (`rustix`, `windows-sys`, `LocalIpcTransport`) requires `std`. All unit `#[repr(u8)]` enums derive `serde_repr::Serialize_repr` and `Deserialize_repr` because `postcard` ignores `#[repr(u8)]` alone. All cross-target wire fields use fixed-width `u32` or `u64`, never `usize`.
 
 ### 1.3 Clean-Room Provenance
 
@@ -325,13 +325,34 @@ pub struct ContentDigest(pub [u8; 32]);
 pub struct Sha384Digest(pub [u8; 48]);
 
 /// Normalized child process exit state for PTY supervision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[repr(u8)]
+/// Explicit wire codec encodes `(tag: u8, code: i32)` for deterministic cross-target framing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChildExitStatus {
-    Running = 0,
-    Exited(i32) = 1,
-    Signaled(i32) = 2,
-    Reaped = 3,
+    Running,
+    Exited(i32),
+    Signaled(i32),
+    Reaped,
+}
+
+impl ChildExitStatus {
+    pub const fn to_wire(self) -> (u8, i32) {
+        match self {
+            Self::Running => (0, 0),
+            Self::Exited(code) => (1, code),
+            Self::Signaled(sig) => (2, sig),
+            Self::Reaped => (3, 0),
+        }
+    }
+
+    pub const fn from_wire(tag: u8, code: i32) -> Option<Self> {
+        match tag {
+            0 => Some(Self::Running),
+            1 => Some(Self::Exited(code)),
+            2 => Some(Self::Signaled(code)),
+            3 => Some(Self::Reaped),
+            _ => None,
+        }
+    }
 }
 ```
 
@@ -868,7 +889,7 @@ pub enum VtBackendKind {
 }
 
 /// Durable reconnect descriptor emitted by srxd and srx-pty.
-/// Reserved for PTY reconnect; /teleport uses TransferManifest in srx-collab.
+/// Reserved for PTY reconnect; /teleport uses canonical TransferManifest in srx-proto.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionManifest {
@@ -877,9 +898,300 @@ pub struct SessionManifest {
     pub shim_pid: u32,
     pub ctl_sock: String,
     pub vt_backend: VtBackendKind,
+    pub vt_blob_format_ver: u16,
     pub last_seq_id: SeqId,
-    pub child_exit_status: ChildExitStatus,
+    pub child_exit_status: (u8, i32),
     pub proto_version: ProtoVersion,
+}
+
+/// Canonical SHA-256 digest newtype shared across crates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct Sha256Digest(pub [u8; 32]);
+
+/// Canonical opaque resource lease identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct LeaseId(pub [u8; 16]);
+
+/// Cross-platform owned IPC handle (Unix FD or Windows Handle).
+#[derive(Debug)]
+pub struct OwnedIpcHandle(pub u64);
+
+/// Canonical client surface identifier. Cluster nodes use a separate PeerRole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum SurfaceKind {
+    Cli = 1,
+    Tui = 2,
+    DesktopGui = 3,
+    Web = 4,
+    Mobile = 5,
+    Tablet = 6,
+    TvKiosk = 7,
+}
+
+/// Paired peer role bound immutably at pairing time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum PeerRole {
+    Operator = 1,
+    Collaborator = 2,
+    Observer = 3,
+    KioskViewer = 4,
+    ClusterNode = 5,
+}
+
+/// Hardware-backed biometric or enclave signature envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum HardwareSig {
+    /// Mandatory default for Apple Secure Enclave and Android StrongBox (secp256r1).
+    EcdsaP256Der(Vec<u8>),
+    /// Desktop software or hardware Ed25519 key (never claims mobile enclave custody).
+    Ed25519([u8; 64]),
+}
+
+/// Canonical approval decision enum across Desktop, Web, Mobile, and Tablet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ApprovalDecision {
+    ApproveOnce,
+    AllowForSession { grant_scope: String, ttl_s: u32 },
+    Deny,
+    DenyWithSteer { note: String },
+    DeferToDesktop,
+    SelectOption { option_idx: u8 },
+}
+
+/// Canonical approval prompt payload pushed by srxd.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalCard {
+    pub request_id: [u8; 16],
+    pub session_id: SessionId,
+    pub worktree_label: String,
+    pub agent_label: String,
+    pub action_digest: ContentDigest,
+    pub challenge_nonce: [u8; 32],
+    pub card_display_digest: Sha256Digest,
+    pub determining_policy_ids: Vec<String>,
+    pub scope_summary: String,
+    pub command_preview: String,
+    pub diff_hunks: Vec<String>,
+    pub impacted_file_count: u32,
+    pub impacted_symbol_count: u32,
+    pub top_impacted_paths: Vec<String>,
+    pub action_risk: u8,
+    pub reversible: bool,
+    pub tainted: bool,
+    pub session_scope_eligible: bool,
+    pub prompt_options: Vec<String>,
+    pub arming_deadzone_ms: u32,
+    pub expires_ns: i64,
+}
+
+/// Signed human approval receipt verified before Cedar evaluation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalReceipt {
+    pub receipt_id: [u8; 16],
+    pub host_node_id: [u8; 32],
+    pub device_id: [u8; 16],
+    pub session_id: SessionId,
+    pub request_id: [u8; 16],
+    pub challenge_nonce: [u8; 32],
+    pub card_display_digest: Sha256Digest,
+    pub action_digest: ContentDigest,
+    pub decision: ApprovalDecision,
+    pub expires_ns: i64,
+    /// Signs SHA-256("srx.bio.v1" || canonical receipt fields).
+    pub signature: HardwareSig,
+}
+
+/// Unified signed handoff and teleport manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferManifest {
+    pub schema_ver: u16,
+    pub manifest_id: [u8; 16],
+    pub transfer_nonce: [u8; 32],
+    pub fencing_epoch: u64,
+    pub session_id: SessionId,
+    pub source_node_id: [u8; 32],
+    pub target_node_id: [u8; 32],
+    pub source_surface: SurfaceKind,
+    pub target_surface: SurfaceKind,
+    pub repo_id: String,
+    pub change_id: ChangeId,
+    pub ghost_commit_oid: Option<Oid>,
+    pub state_bundle_digest: Option<ContentDigest>,
+    pub crdt_version: Vec<u8>,
+    pub pty_last_seq_id: SeqId,
+    pub autonomy_mode: u8,
+    pub sandbox_tier: u8,
+    pub egress_tier: u8,
+    pub tainted_by_untrusted_read: bool,
+    pub viewport_char_offset: Option<CharOffset>,
+    pub viewport_buffer_rev: Option<BufferRev>,
+    pub expires_ns: i64,
+    pub signature: Vec<u8>,
+    pub ext_bytes: Vec<u8>,
+}
+
+/// Canonical QR pairing ticket (45-60 s TTL, never shown on public TV walls).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairingTicket {
+    pub ticket_id: [u8; 16],
+    pub host_node_id: [u8; 32],
+    pub intended_surface: SurfaceKind,
+    pub max_role: PeerRole,
+    pub lan_hint: Option<String>,
+    pub relay_hint: Option<String>,
+    pub nonce: [u8; 32],
+    pub expires_ns: i64,
+    pub host_sig: [u8; 64],
+}
+
+/// Opaque single-use TV step-up claim pointer (zero authority without paired Operator key).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepUpChallenge {
+    pub host_id_prefix: [u8; 8],
+    pub request_id: [u8; 16],
+    pub challenge_id: [u8; 16],
+    pub match_code: String,
+    pub expires_ns: i64,
+}
+
+/// Canonical MCP App widget manifest shared across all hosts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpAppManifest {
+    pub mcp_server_id: String,
+    pub widget_uri: String,
+    pub title: String,
+    pub max_payload_bytes: u32,
+    pub requires_iframe: bool,
+    pub fallback_schema_ver: u16,
+}
+
+/// Canonical zero-copy PTY viewport cell (double-slot atomic seqlock SHM).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackedCell {
+    pub codepoint: u32,
+    pub fg_rgba: u32,
+    pub bg_rgba: u32,
+    pub attrs: u16,
+    pub width: u8,
+    pub reserved: u8,
+}
+
+/// Header for PackedViewportFrameV1 shared-memory buffer (Linux F_SEAL_SEAL, macOS IOSurface).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackedViewportFrameV1 {
+    pub magic: u32,
+    pub format_ver: u16,
+    pub slot_index: u8,
+    pub flags: u8,
+    pub generation: u64,
+    pub cols: u32,
+    pub rows: u32,
+    pub cell_offset: u32,
+    pub cell_count: u32,
+    pub seq_id: SeqId,
+}
+
+/// Canonical incident alert payload emitted by telemetry and webhook ingestion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IncidentAlert {
+    pub alert_id: [u8; 16],
+    pub source_system: String,
+    pub severity: u8,
+    pub service_name: String,
+    pub fingerprint: Sha256Digest,
+    pub summary_redacted: String,
+    pub cas_ref: Option<ContentDigest>,
+    pub received_ns: i64,
+}
+
+/// Canonical offline conflict policy for external non-CRDT forge sync_queue entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum ConflictPolicy {
+    Ours = 1,
+    Theirs = 2,
+    BranchIsolate = 3,
+    PromptHuman = 4,
+}
+
+/// Canonical offline mutation kind stored in sync_queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum OfflineMutationKind {
+    IssueComment = 1,
+    ReviewComment = 2,
+    DocPatch = 3,
+    SafeApprovalDecision = 4,
+    ForgeMetadata = 5,
+}
+
+/// Canonical resource grant issued by srxd ResourceLeaseBroker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceGrant {
+    pub grant_id: LeaseId,
+    pub owner_worker: String,
+    pub cpu_mb: u32,
+    pub vram_mb: u32,
+    pub priority: u8,
+    pub expires_ns: i64,
+}
+
+/// Canonical voice vocabulary packet exported by srx-index for active dictation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceVocab {
+    pub terms: Vec<String>,
+    pub aliases: Vec<(String, String)>,
+    pub max_terms: u32,
+}
+
+/// Canonical filtered DevTools capture summary emitted by srx-debug.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DevToolsCaptureSummary {
+    pub capture_id: [u8; 16],
+    pub console_error_count: u32,
+    pub network_failure_count: u32,
+    pub cas_ref: Option<ContentDigest>,
+    pub captured_ns: i64,
+}
+
+/// Canonical config precedence layer lattice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum ConfigLayer {
+    BuiltIn = 0,
+    UserGlobal = 1,
+    TrustedRepoHead = 2,
+    Cli = 3,
+}
+
+/// Shared local-default trait boundary aliases re-exported for cross-crate uniformity.
+pub trait Principal: Send + Sync {
+    fn principal_id(&self) -> &str;
+    fn peer_role(&self) -> PeerRole;
+}
+
+pub trait TelemetrySink: Send + Sync {
+    fn emit_redacted(&self, event_name: &str, cas_ref: Option<ContentDigest>);
+}
+
+pub trait ArtifactSigner: Send + Sync {
+    fn sign_digest(&self, namespace: &str, digest: &[u8]) -> Result<Vec<u8>, ProtoError>;
 }
 ```
 
@@ -1067,36 +1379,46 @@ Capability bits in `client_caps` and `session_caps`:
 * Bit `4`: `CAP_MULTIBUFFER_DIFF_V1` (diff stream, annotations, and `UndoToast`)
 * Bit `5`: `CAP_MCP_APPS_HOST_V1` (`ui://` widget bridge)
 * Bit `6`: `CAP_DRIVE_CONTROL_V1` (valid on opt-in `--drive-sock` only; `srxd` rejects it)
+* Bit `7`: `CAP_COLLAB_PRESENCE_V1` (room presence and cursor-follow)
+* Bit `8`: `CAP_VOICE_DRAFT_V1` (push-to-talk draft transcript streaming)
+* Bit `9`: `CAP_MOBILE_APPROVAL_V1` (hardware P-256 `ApprovalReceipt` submission)
+* Bit `10`: `CAP_STYLUS_MARKUP_V1` (CRDT/AST `SemanticAnchor` ink batches)
+* Bit `11`: `CAP_WEB_SHARE_READONLY_V1` (zero-URL-secret `/r/<slug>` guest views)
+* Bit `12`: `CAP_TV_WALLBOARD_V1` (read-only `TvSanitizedView` stream)
+* Bit `13`: `CAP_PIN_ORDER_V1` (`srx:pins:v1` cross-surface pin sync)
+* Bit `14`: `CAP_WEB_TRANSPORT_V1` (HTTP/3 `WebTransport` with `WSS` fallback)
 
 `RpcEnvelope::ext_bytes` TLV layout:
 
 * Repeated entries encode `(tag: u16 LE, flags: u8, len: u32 LE, value: [u8; len])`.
 * Bit `0` (`0x01`) sets `MUST_UNDERSTAND`. Unknown tags with bit `0 == 0` skip safely. Unknown tags with bit `0 == 1` return `ProtoError::UnsupportedExtension(tag)` (`Reject` code `1014`).
+* Trace context propagates optional `trace_id` (`16 B`) and `span_id` (`8 B`) in a non-critical TLV entry across all surfaces.
 
 Partitioned `RpcEnvelope::kind: u16` ranges:
 
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
-| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` existing `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM` |
+| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER` |
 | `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox | `srxd` operational RPCs |
-| `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
+| `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
 | `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span` |
-| `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410` `PROVENANCE_LOOKUP_FILE`; `0x0411` `PROVENANCE_GET_CHANGE` |
-| `0x0500..=0x05FF` | Editor, diff review, annotations | `0x0501` `DIFF_OPEN_MULTIBUFFER`; `0x0502` `DIFF_HUNK_CHUNK`; `0x0503` `DIFF_ANNOTATION_EVENT`; `0x0504` `DIFF_DECISION_APPLY`; `0x0505` `DIFF_RESTORE_TOAST` |
-| `0x0600..=0x06FF` | Thread rail, pin order, subagents | `0x0601` `THREAD_RAIL_SNAPSHOT`; `0x0602` `THREAD_RAIL_DELTA`; `0x0603` `THREAD_PIN_MUTATE`; `0x0604` `THREAD_PIN_APPLY_REMOTE` |
-| `0x0700..=0x07FF` | PTY viewport data plane | `0x0701` `PTY_SUBSCRIBE_VIEWPORT`; `0x0702` `PTY_VIEWPORT_DELTA`; `0x0703` `PTY_VIEWPORT_REBIND`; `0x0704` `PTY_STDIN_WAIT_PROMPT` |
+| `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410..=0x0411` `PROVENANCE_*`; `0x0412..=0x0414` `VCS_TIMELINE_*`; `0x0420..=0x0421` `VCS_STACK_*`; `0x0430..=0x0431` `REFINERY_*` |
+| `0x0500..=0x05FF` | Editor, diff review, annotations | `0x0501..=0x0505` `DIFF_*` |
+| `0x0600..=0x06FF` | Thread rail, pin order, subagents | `0x0601..=0x0604` `THREAD_*` |
+| `0x0700..=0x07FF` | PTY viewport data plane | `0x0701..=0x0704` `PTY_*` |
 | `0x0800..=0x08FF` | Index, search, SCIP/LSP, `CodeGraph` | `srx-index` queries |
 | `0x0900..=0x09FF` | Verify and oracle | `srx-verify` and `srx-oracle` |
-| `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest` | `srx-collab` and `srx-voice` (`v0.3.0`) |
-| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug | `v0.4.0` workers |
+| `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest` | `0x0A01..=0x0A06` `COLLAB_*`; `0x0A20..=0x0A24` `VOICE_*` |
+| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug, dream | `0x0BE0..=0x0BEF` `srx-dream` (`/taste`, `v0.4.0`) |
 | `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
+| `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*` |
 | `0x0E00..=0x0EFF` | `srx-drive` headless test control | `--drive-sock` only; `srxd` rejects this range |
 
-`N-1` skew contract:
+Split version skew contract:
 
-* Same `proto_major` with `|peer.minor - local.minor| <= 1` negotiates the lower `minor`.
-* `RpcEnvelope` wraps baseline `major.0` bytes in `body_bytes` and places minor extensions in `ext_bytes`. A `1.0` decoder skips `ext_bytes` safely without positional `postcard` decode errors.
-* `|peer.minor - local.minor| >= 2` returns `ProtoError::VersionMismatch` immediately. Silent `N-2` fallback is forbidden.
+* Hold `ProtoVersion { major: 1, minor: 0 }` across `v0.1.0..=v0.4.0`. Add compatible fields inside `ext_bytes` TLV.
+* **Local UDS and Named Pipe workers (`N-1`):** Same `proto_major` with `|peer.minor - local.minor| <= 1` negotiates the lower `minor`. `|peer.minor - local.minor| >= 2` returns `ProtoError::VersionMismatch`.
+* **Remote App Store and MDM surfaces (`N-4` `CompatMode`):** Mobile, tablet, and TV clients within `|peer.minor - local.minor| <= 4` stay active for core approval, status, and revocation RPCs.
 * Any `proto_major` mismatch closes the connection and emits a drain-or-restart operator notice.
 
 ### 3.4 FD Passing and `SCM_RIGHTS` Ring Buffers

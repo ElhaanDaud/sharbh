@@ -46,7 +46,7 @@ flowchart LR
 | `VerifyLane` | Budget | Mode | Tools and Linkage | Verdict Class |
 | :--- | :--- | :--- | :--- | :--- |
 | `Lane0` | `<200 ms` | Sync per edit | `cargo check --message-format=json`, `ast-grep-core` (`0.51.x`, `MIT`), `srx-lint` (`harper-core`, `Apache-2.0`), targeted `cargo-nextest` (`Interop`), applicable `Rattle` (`Interop`) | `Foundation` / `Supersede` / `Interop` |
-| `Lane1` | Seconds | Sync pre-Refinery | `proptest` (`1.12.0`), `bolero` (`0.13.x`), `turmoil`, `tear` (`tear-pbt`), `Miri` (`Interop` CLI), `Z3` (`0.25.x` / `z3-sys 0.14.x`, `Foundation`), `Kani` (optional user `Interop` CLI) | `Foundation` / `Interop` |
+| `Lane1` | Seconds | Sync pre-Refinery | `proptest` (`1.12.0`), `bolero` (`0.13.x`), `turmoil`, `tear` (`tear-pbt`), `Miri` (`Interop` CLI), `cedar-policy-symcc` (`0.8.0+`, `Apache-2.0`) + external `cvc5` (`BSD-3-Clause`, `Interop` CLI), `Kani` (optional user `Interop` CLI) | `Foundation` / `Interop` |
 | `Lane2` | Minutes+ | Async merge or `srx-cluster` burst | `Verus` (`Interop` CLI), `Lean 4` / `Pantograph` (`Interop` LSP/REPL), `VVAH` (`Interop` CLI), `Strix` (`Interop` CLI), `cargo-fuzz` (`Foundation` dev) | `Foundation` / `Interop` |
 
 The lane scheduler follows these rules:
@@ -54,7 +54,7 @@ The lane scheduler follows these rules:
 1. `VerifyLane::Lane0` runs on every agent edit before review. `srx-verify` caches deterministic `Verified`, `Violated`, `CounterexampleFound`, and non-transient `Unknown` results by `(tree_hash, tool_version, rule_pack_hash, lane_config_hash)`. It excludes transient `Unknown` statuses from permanent `verify_cache`.
 2. `VerifyLane::Lane1` runs before Refinery enqueue. `proptest` checks pure data invariants. `turmoil` checks Tokio TCP and filesystem faults (with trait-wrapped UDS shims). `tear` checks SSE/provider model sequences and emits compact `tpbt1_` or `tpbt2_` replay tokens.
 3. `Miri` runs out-of-process via `cargo +nightly miri` on `unsafe` leaf crates only. It executes Stacked Borrows as the default check and records `-Zmiri-tree-borrows` as advisory output.
-4. `Z3` links behind an optional feature flag in `srx-verify`. It uses system `libz3` by default or opt-in `vendored` (never deprecated `bundled`). Offline profiles forbid `gh-release`.
+4. `cedar-policy-symcc 0.8.0+` runs inside `srx-verify` `VerifyLane::Lane1` against external **`cvc5` (`1.3.1+`, `BSD-3-Clause`, `Interop`)**, not `z3`. Any optional `Z3` check runs out-of-process behind a feature flag. Offline profiles forbid `gh-release`.
 5. `Kani` runs as a user-installed external CLI only. Sharbh never links `bolero-kani` or redistributes `BSD-4-Clause` `CBMC`.
 6. `VerifyLane::Lane2` runs asynchronously under Resource Lease Broker budgets. `Verus` checks synchronous Rust leaf crates in isolated `rust-toolchain.toml` directories (compare VeruSteer [`2610.29755v1`](https://arxiv.org/abs/2610.29755v1)). `Lean 4` and `Pantograph` run out-of-process over stdio/LSP pipes. Model-checker tests adopt hardened cross-checks (compare [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1)).
 7. `VVAH` runs with `--stop-after s9` or `--mode report-only` inside a sandbox. `Strix` runs inside a `SandboxTier 1` microVM or `SandboxTier 2` namespace sandbox with `AirgapLocal` egress.
@@ -730,8 +730,10 @@ Allow only these SPDX identifiers in `Cargo.lock`:
 * `CC0-1.0`
 * `Apache-2.0 WITH LLVM-exception`
 * `Unicode-3.0` (crate-scoped `[[licenses.exceptions]]` for transitive data-table crates only, with `NOTICE` attribution; never global `allow`, never first-party code)
+* `ring` (`[[licenses.clarify]]` + crate-scoped `[[licenses.exceptions]]` for `MIT AND ISC AND OpenSSL`; never globally allow `OpenSSL`)
+* `CDLA-Permissive-2.0` (crate-scoped exception strictly when `webpki-roots >= 0.26.11` arrives transitively via `iroh` or `rustls-platform-verifier`)
 
-Explicitly ban: `GPL-*`, `LGPL-*`, `AGPL-*`, `MPL-*`, `EPL-*`, `BSD-4-Clause`, `SUL-1.0`, `FSL-*`, `BSL-*`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`, `BlueOak-1.0.0`, and `openssl-sys`. Forbid `bolero-kani` in workspace feature checks. Forbid `z3-sys/gh-release` in offline build profiles.
+Ban these licenses: `GPL-*`, `LGPL-*`, `AGPL-*`, `MPL-*`, `EPL-*`, `BSD-4-Clause`, `SUL-1.0`, `FSL-*`, `BSL-*`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`, and `BlueOak-1.0.0`. Also ban these crates in default builds: `openssl-sys`, `native-tls`, `aws-lc-rs`, `aws-lc-sys`, `audio_thread_priority`, `espeak-rs`, `espeak-ng-sys`, and `openmls`. Forbid `bolero-kani` in workspace feature checks. Forbid `z3-sys/gh-release` in offline build profiles.
 
 Audit mixed-license crates per sub-crate: `sigstore-rs` carries `Apache-2.0`, `BSD-3-Clause` (`sigstore-sign`), and `MIT`.
 
@@ -744,15 +746,16 @@ CI generates Apache-2.0 `NOTICE` bundles via `cargo-about`. It also emits a Cycl
 | `tree-sitter-*` | C grammars | Per-grammar SPDX check in SBOM |
 | `sqlite-vec` | C extension | Version stamp + SPDX check |
 | `libsqlite3-sys` | Bundled SQLite C | Public domain / `MIT` wrapper check |
-| `ring` | C / asm under `rustls` | Verify default TLS crypto provider; ban `openssl-sys` |
-| `libduckdb-sys` | DuckDB C++ | Feature-isolated `bundled` flag check |
+| `ring` | C / asm under `rustls` | Crate-scoped `[[licenses.clarify]]`; default TLS crypto provider; ban `openssl-sys` and `aws-lc-rs` |
+| `libduckdb-sys` | DuckDB C++ | Cut from default workspace; opt-in external `duckdb` CLI (`Interop`) only |
 | `whisper.cpp` / GGML | C++ static lib | `Unlicense` / `MIT` attribution check |
-| `aws-lc-rs` | Optional C / asm | Audited when enabled; default remains `ring` |
-| `libghostty-vt` | Zig `0.17+` + C ABI | Audit bundled `simdutf`, Highway, Wuffs |
-| `webrtc-sys-build` | `libwebrtc` + BoringSSL | `Apache-2.0` (`webrtc-sys-build`), `BSD-3-Clause` (`libwebrtc`), `ISC` (BoringSSL); default-off feature `collab-livekit`, pin via `LK_CUSTOM_WEBRTC` |
-| `sherpa-onnx` | C++ / prebuilt archive | Inspect symbol table for zero `GPL-3.0` `espeak-ng` linkage |
-| `onnxruntime` | Prebuilt / linked lib | Single `ort = "=2.0.0-rc.12"` workspace pin (`srx-onnx`) |
-| `libz3` | C++ library | System `libz3` or `vendored`; never `gh-release` offline |
+| `Lucide` + web assets | Static SVGs | `ISC` license tag + `AccessKit` label + SRI digest in SBOM |
+| `rustls-platform-verifier` AAR | Android Java/Kotlin | Vendored AAR digest + ProGuard keep rule in SBOM |
+| `libghostty-vt` | Zig `0.17+` + C ABI | Deferred optional; audit bundled `simdutf`, Highway, Wuffs |
+| `webrtc-sys-build` | `libwebrtc` + BoringSSL | Isolated `srx-av-livekit` binary (`v0.4.0`); `LK_CUSTOM_WEBRTC` with `proprietary_codecs=false` (zero static `LGPL-2.1` FFmpeg) |
+| `loqui-g2p` + symbol scan | Pure Rust G2P | Replaces `espeak-ng` and default `sherpa-onnx`; `nm`/`otool`/`readelf` scan checks zero `espeak-ng` linkage |
+| `onnxruntime` | Prebuilt / linked lib | Single `ort = "=2.0.0-rc.15"` workspace pin (`srx-onnx`) |
+| `cvc5` | External SMT solver | `BSD-3-Clause` `Interop` binary invoked by `cedar-policy-symcc` inside `srx-verify` |
 
 #### Gate 3: External Binary, Weight, and Attestation Policy
 

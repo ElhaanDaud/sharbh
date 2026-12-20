@@ -81,8 +81,8 @@ Key boundaries for `srx-oracle`:
 
 | Crate | Cardinality | Base / Idle RSS | Cold Start | Default Unsafe Policy | Primary Dependencies |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `srx-pty` | 1 per workspace group | `< 15 MB` | `< 50 ms` | `#![deny(unsafe_code)]` (OS FFI leaf only) | `alacritty_terminal 0.26.x`, `vte 0.15.x`, `portable-pty 0.9.x`, `serde`, `sha2`, `hmac`, `subtle`, `zeroize` |
-| `srx-oracle` | 1 per isolated namespace | `< 30 MB` | `< 120 ms` | `#![forbid(unsafe_code)]` | `rusqlite` (bundled SQLite), `serde`, `serde_json`, `sha2`, `thiserror`, `zeroize` |
+| `srx-pty` | 1 per workspace group | `< 15 MB` | `< 50 ms` | `#![forbid(unsafe_code)]` (`srx-pty-sys` FFI leaf is `#![deny(unsafe_code)]`) | `srx-pty-sys` (`rustix 1.1.6`, `windows-sys 0.61.2`), `alacritty_terminal 0.26.x`, `vte 0.15.x`, `serde`, `sha2`, `hmac`, `subtle`, `zeroize` |
+| `srx-oracle` | 1 per isolated namespace | `< 30 MB` | `< 120 ms` | `#![forbid(unsafe_code)]` (delegates Linux mount-NS to `srx-jail`) | `rusqlite` (bundled SQLite), `serde`, `serde_json`, `sha2`, `thiserror`, `zeroize` |
 
 Both crates reject `openssl-sys` and copyleft dependencies via `cargo-deny` and `cargo tree`. The optional `--features ghostty-vt` flag on `srx-pty` pulls Zig `0.17+` and C++ libraries (`simdutf`, Highway, Wuffs). CI audits those artifacts in the non-Cargo SBOM only when that feature builds.
 
@@ -601,19 +601,22 @@ All `CMD_*` commands travel as `RpcEnvelope::kind` (`u16`) message kinds framed 
 | `0x09` | `CMD_KILL_GROUP` | `srxd -> srx-pty` | `1 KiB` | Terminates the full supervised child process group with grace timeout. |
 | `0x000A` | `CMD_OPEN_VIEWPORT_SHM` | `srxd -> srx-pty` | `4 KiB` | Allocates sealed `PackedViewportFrameV1` (`ring_kind = 1`) slab for direct `srx-ui` `PROT_READ` mapping. |
 | `0x000B` | `CMD_REBIND_VIEWPORT_SHM` | `srxd -> srx-pty` | `4 KiB` | Rebinds replacement sealed viewport slab after `prepareHandover` shim cutover. |
+| `0x000C` | `CMD_ADOPT_HANDOVER` | `old -> new srx-pty` | `<= 4 FDs/msg` | Transfers PTY master handles and `HandoverFrame` v1 (`vt_backend`, `vt_blob_format_ver`, `handover_lease_ms`, `vt_blob_transport`) for `v0.4.0` live binary hot-swap. |
 
-Payloads larger than `64 KiB` use `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) on Linux or `shm_open` with immediate `shm_unlink` on macOS, passed via `SCM_RIGHTS`. On Windows, large payloads use anonymous shared memory sections inside a restricted Named Pipe session.
+Payloads larger than `64 KiB` use `memfd_create` (`F_SEAL_SHRINK | F_SEAL_GROW`) on Linux, `mach_vm_allocate`/`IOSurface` on macOS, or page-file sections on Windows.
 
-### 3.3 Lockless Socket Claim and APFS `link()` Probe
+### 3.3 Universal `flock` Socket Claim and macOS Path Rules
 
-Before `srx-pty` binds its canonical socket path, it runs a startup probe for Unix socket hard-link semantics on the target filesystem:
+* **Replace APFS `link()` probe:** Do not run the `link()` probe (`PTY-06` TOCTOU race). Serialize every dead-socket claim under sibling `<sock>.claim.lock` `flock(LOCK_EX)` across all filesystems.
+* **macOS `sun_path <= 104 B` fix:** Store locks and manifests in `${XDG_STATE_HOME:-~/.local/state}/srx/pty/`. Store macOS sockets in `/tmp/srx-$UID/<16-hex>.sock` (`0700`) to avoid `$TMPDIR` truncation and 3-day purges.
+* **OS-keyring coordinates:** Store `ReconnectSecret` under `dev.srx.pty-reconnect.v1`. Keep `SessionManifest` daemon-restart survival in `v0.1.0`; defer live binary hot-swap (`prepareHandover`) to `v0.4.0` without clearing Windows `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
 
-1. Create a temporary directory inside the owner-only (`0700`) runtime folder.
-2. Bind a probe Unix socket named `.probe-<random>`.
-3. Call `link(".probe-<random>", ".probe-link-<random>")`.
-4. Verify both paths resolve to the same inode (`st_dev`, `st_ino`) and unlink both paths.
+### 3.3.1 Hardened Escapes, Clean-Room `srx-pty-sys`, Mux UX, and Two-Stage `srx-oracle`
 
-If the filesystem returns `ENOTSUP`, `EOPNOTSUPP`, `EINVAL`, or an inode mismatch, `srx-pty` returns `SocketLinkUnsupported`. It then falls back to an exclusive `flock(LOCK_EX | LOCK_NB)` guard file. When the probe succeeds, `srx-pty` runs a lockless claim. It binds private `.p<hex>` and calls exclusive `link()` to the target path. On `EEXIST`, it proves the incumbent dead via `connect()`, then calls atomic `rename()`.
+* **Clean-room `srx-pty-sys`:** Supersede `portable-pty 0.9.0` (~200 LOC `rustix 1.1.6` + macOS `SPAWN_LOCK` + Windows `windows-sys 0.61.2` ConPTY close worker). Remove `Send` from `VtBackend` and pass `VtBackendFactory: Send + 'static` into the actor thread. Defer `--features ghostty-vt` until a Kitty gap blocks `srx-ui`.
+* **Escape-sequence hardening:** Hard-forbid Kitty `t=f`, `t=t`, and `t=s`; accept inline `t=d` only (`4 MiB` compressed, `4096x4096` decoded, `64 MiB` off-heap sealed-FD LRU via `vte 0.15` pre-parser). Disable `OSC 52;?` reads (`OSC 52` writes default OFF on agent panes, `64 KiB` cap). Disable `CSI 21t`, `DECRQSS`, `XTGETTCAP`, and `OSC 10/11/12` queries; flush replies on `fg_pgid` change. Bind `OSC 7501`/`133` to a 128-bit session cookie (or IPC).
+* **Fenced writes, cancel, and shell UX:** Drain pending PTY bytes in `CMD_FENCED_WRITE`, verify `tcgetpgrp` + leader `start_time`/`pidfd`, and reject agent writes when `!(termios.c_lflag & ECHO)` (`PasswordPromptActive`). Split 1st `Ctrl+C` (raw `SIGINT`) from force-cancel (2nd `Ctrl+C` within `1.5 s`, Force Stop, or agent abort -> `200 ms` reap). Gate `StdinWaitPrompt` with `!ECHO` redaction. Ship `SessionSummary`, `srx ps`/`attach`/`detach`/`pane`, and Hint Bar. Add `[Take Control]`, `CSI > flags u`, `OSC 8` jump, and zero-edit `srx shell-init` (`ZDOTDIR` chain, Bash 3.2 check, `fish 4.0+`, `SRX_SHELL_INTEGRATION=0`).
+* **Two-stage blind `srx-oracle`:** Keep `srx-oracle.db` and holdouts inside the controller (delegating Linux mount-NS setup to `srx-jail`). Run candidate code in a nested zero-net `srx-sandbox` worker. Expose `OracleIsolation::{Strict, LocalBestEffort}` (`DarkFactory`/release gates require `Strict`). Strip `duration_ms`, `summary`, and `evidence_digest` from `AuditorView`; emit `<16-bit` `FaultClassSummary` and operator-pubkey `SealedForensicBundle` (`srx oracle inspect --break-glass`). Reject `st_nlink > 1`, CoW stage `HEAD + diff` (`<= 50_000` files, `<= 512 MiB`), and compute uncached `post_tree_sha384`. Require green `Lane 0` before probes and charge `0` probes on `DetectorInert`. Add `campaign_id`, `PRAGMA fullfsync = ON`, and `rule_pack_sha256` to `srx-oracle.db`, plus `srx oracle` subcommands.
 
 ### 3.4 Backpressure, Batching, and Supervision Defaults
 
@@ -781,7 +784,7 @@ mirror_batch_size = 32
 | `PTY-03` | `srx-pty` | Connect daemons at `N`, `N-1`, `N-2` minor versions and `M+1` major version. | `N` and `N-1` succeed; `N-2` emits `ProtocolSkewRejected`; `M+1` emits `ProtocolMajorMismatch`. | `VerifyLane::Lane0` |
 | `PTY-04` | `srx-pty` | Live binary upgrade via `prepareHandover` with fault injection during `vt_state_sha256` check and active child shell. | Corrupt blob triggers `CMD_ABORT_HANDOVER`; old shim stays alive; omitting `PR_SET_PDEATHSIG` keeps child shells alive on cutover. | `VerifyLane::Lane1` |
 | `PTY-05` | `srx-pty` | Race `CMD_FENCED_WRITE` against a foreground editor launch that changes `fg_pgid`. | Returns `FenceMismatch`; zero keystrokes leak into the wrong process. | `VerifyLane::Lane1` |
-| `PTY-06` | `srx-pty` | Run APFS `link()` probe on APFS, ext4, tmpfs, and mock `ENOTSUP` filesystem. | Valid FS uses lockless claim; `ENOTSUP` falls back to `flock`. | `VerifyLane::Lane1` |
+| `PTY-06` | `srx-pty` | Replace APFS `link()` probe with universal sibling `<sock>.claim.lock` `flock(LOCK_EX)` claim across APFS, ext4, tmpfs, and Windows. | Dead-socket claim serializes with zero TOCTOU race and zero `ENOTSUP` fallback errors. | `VerifyLane::Lane1` |
 | `PTY-07` | `srx-pty` | Replay `100 MB` flood stdout with `10-15 Hz` `AccessKit` reader attached. | `FlowControl` throttles output; UI frame lag stays bounded; zero deadlock or `FairMutex` stall. | `VerifyLane::Lane1` |
 | `PTY-08` | `srx-pty` | Fuzz `OSC 133`, `OSC 7501`, `OSC 7577`, and `HandoverFrame` with `100 KB` invalid inputs. | Zero panics; all `OSC` payloads cap at `4,096` bytes; bad `OSC 7577` tokens drop. | `VerifyLane::Lane2` |
 | `PTY-09` | `srx-pty` | Spawn double-forked grandchildren on Linux, macOS, and Windows ConPTY, then send `CMD_KILL_GROUP`. | Zero active descendants after `3,000 ms` grace (cgroup v2, `kqueue`, Job Object). | `VerifyLane::Lane1` |
@@ -793,6 +796,11 @@ mirror_batch_size = 32
 | `PTY-15` | `srx-pty` | Trigger instant cancel on nested process tree and stall a `y/n` stdin prompt (`U-04`). | Escalates `SIGINT` -> `SIGTERM` -> `cgroup.kill` within `200 ms` with zero orphans; emits `StdinWaitPrompt` structured card. | `VerifyLane::Lane1` |
 | `PTY-16` | `srx-pty` | Stream Kitty graphics and `OSC 1337` images past `64 MiB` cap (`U-09`). | `OSC 1337` fallback renders outside `4,096`-byte control cap; LRU evicts oldest images at `image_storage_limit_bytes`. | `VerifyLane::Lane1` |
 | `PTY-17` | `srx-pty` | Stream `500 MB/s` burst into `PackedViewportFrameV1` (`ring_kind = 1`) and run `prepareHandover`. | `srx-ui` reads `PROT_READ` cells with zero `srxd` byte copy; `CMD_REBIND_VIEWPORT_SHM` cuts over with zero dropped frames. | `VerifyLane::Lane1` |
+| `PTY-18` | `srx-pty` | Feed hostile Kitty `t=f`/`t=t`/`t=s`, `OSC 52;?`, fake `OSC 7501`, `CSI 21t`, zlib image bombs, and 5 `SIGKILL` handover windows. | All hostile escapes drop; only `t=d` images render; old shim survives every abort window. | `VerifyLane::Lane2` |
+| `PTY-19` | `srx-pty` | Run 4-way `.claim.lock` `flock` race plus `EPERM`/`EXDEV` errors on macOS `/tmp/srx-$UID/` paths. | Exactly one shim wins claim; lock and socket paths stay inside `sun_path <= 104 B`. | `VerifyLane::Lane1` |
+| `PTY-20` | `srx-pty` | Flood pane write queue past `2 MiB` / `16 MiB` group cap with slow observer and `6 MiB` handover blob. | Off-heap sealed-FD spill holds RSS `<15 MB` base; slow observer drops cleanly without stalling PTY. | `VerifyLane::Lane1` |
+| `PTY-21` | `srx-pty` | Trigger crash quarantine, non-delegated subreaper fallback, and Windows Job Object handover (`KILL_ON_JOB_CLOSE` preserved). | Orphan trees reap; handover never clears Windows `KILL_ON_JOB_CLOSE`; 1st `Ctrl+C` sends raw `SIGINT`. | `VerifyLane::Lane1` |
+| `PTY-22` | `srx-pty` | Inspect child env and `!ECHO` `CMD_FENCED_WRITE` during password prompt (`O_NOFOLLOW`/`S_ISREG` pipe check). | Zero secret env leakage; agent write rejected with `PasswordPromptActive`; `prompt_excerpt` redacted. | `VerifyLane::Lane1` |
 | `ORC-01` | `srx-oracle` | Attempt to open `srx-oracle.db` and holdout fixtures from `srx-agent` namespace. | Kernel returns `EACCES` or `ENOENT`; zero bytes read. | `VerifyLane::Lane1` |
 | `ORC-02` | `srx-oracle` | Send `AuthorView` JSON with extra field `max_probes: 999`. | Rejected with `BarrierSchemaViolation` by `#[serde(deny_unknown_fields)]`. | `VerifyLane::Lane0` |
 | `ORC-03` | `srx-oracle` | Inspect serialized `AuditorView` output for holdout paths, expected strings, or logs. | Zero holdout fields exist in schema or wire payload. | `VerifyLane::Lane0` |
@@ -803,3 +811,8 @@ mirror_batch_size = 32
 | `ORC-08` | `srx-oracle` | Run `two-halves` detector check with one inert detector. | Returns `UnknownReason::DetectorInert`; blocks target checks. | `VerifyLane::Lane0` |
 | `ORC-09` | `srx-oracle` | Replay receipt mirror delivery twice across simulated `srx-audit.db` restart. | Exactly one receipt row persists per `receipt_id`; hash chain verifies under `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`. | `VerifyLane::Lane1` |
 | `ORC-10` | `srx-oracle` | Measure idle RSS of `srx-oracle` process and cold start of `srx-pty`. | `srx-oracle` stays `< 30 MB` idle; `srx-pty` starts `< 50 ms` at `< 15 MB` base RSS. | `VerifyLane::Lane1` |
+| `ORC-11` | `srx-oracle` | Race final probe budget, plant `st_nlink > 1` hardlinks, tamper `mtime_ns`, and measure timing/`summary` side channels. | `BEGIN IMMEDIATE` serializes budget; hardlinks rejected; `AuditorView` leaks `<16 bits` via `FaultClassSummary`. | `VerifyLane::Lane1` |
+| `ORC-12` | `srx-oracle` | Run `DetectorInert` and mutate `rule_pack_sha256` / `fixture_pair_sha256` between cached runs. | `DetectorInert` charges `0` probes; cache misses trigger full re-verification. | `VerifyLane::Lane0` |
+| `ORC-13` | `srx-oracle` | Inject `SIGKILL` mid-probe and tamper with mirrored receipt in `srx-audit.db`. | `PRAGMA fullfsync = ON` preserves `campaign_id` spent state; tamper raises `TamperAlert`. | `VerifyLane::Lane1` |
+| `ORC-14` | `srx-oracle` | Run Ubuntu AppArmor `userns` probe and macOS/Windows single-UID laptop check. | Linux delegates mount-NS to `srx-jail`; macOS/Windows report `OracleIsolation::LocalBestEffort`. | `VerifyLane::Lane1` |
+| `ORC-15` | `srx-oracle` | Assert zero egress from nested candidate worker and replay identical `eval_utc`. | Zero outbound packets; identical outputs and full uncached `post_tree_sha384`. | `VerifyLane::Lane1` |

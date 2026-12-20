@@ -70,7 +70,7 @@ Note: OS peer-credential socket calls (`SO_PEERCRED`, `LOCAL_PEERCRED`, `LOCAL_P
 
 ```mermaid
 flowchart TD
-    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"] --> ClientSock["client.sock (UDS + FD token)"]
+    Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile (Universal and TV)"] --> ClientSock["client.sock (UDS + FD token)"]
     Workers["Lazy Workers: agent, index, llm, verify, wasm, collab, voice, cluster"] --> WorkerSock["Anonymous socketpair FD (Worker plane)"]
     Admin["Operator Admin CLI"] --> AdminSock["admin.sock (UDS + peer cred)"]
 
@@ -927,6 +927,7 @@ CREATE TABLE inbox_events (
     tainted_external INTEGER NOT NULL CHECK (tainted_external IN (0, 1)),
     payload_sha256 BLOB NOT NULL CHECK (length(payload_sha256) = 32),
     payload_ref TEXT NOT NULL,
+    incident_alert_json TEXT NULL,
     disposition TEXT NOT NULL CHECK (disposition IN ('Accepted','AwaitingApproval','Denied','Deduplicated','Expired')),
     expires_ns INTEGER NOT NULL,
     received_ns INTEGER NOT NULL
@@ -956,11 +957,13 @@ CREATE TABLE cache_ledger (
 
 CREATE TABLE cloud_leases (
     lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
+    client_token TEXT NOT NULL UNIQUE,
     provider TEXT NOT NULL,
-    instance_id TEXT NOT NULL,
+    instance_id TEXT NULL,
     region TEXT NOT NULL,
     spend_cap_micro_usd INTEGER NOT NULL CHECK (spend_cap_micro_usd >= 0),
-    state TEXT NOT NULL CHECK (state IN ('active','reaping','terminated')),
+    state TEXT NOT NULL CHECK (state IN ('provisioning','active','reaping','terminated')),
+    reap_attempts INTEGER NOT NULL DEFAULT 0 CHECK (reap_attempts >= 0),
     started_ns INTEGER NOT NULL,
     expires_ns INTEGER NOT NULL
 ) STRICT;
@@ -983,14 +986,150 @@ CREATE TABLE rolling_clean_window (
 ) STRICT;
 
 -- Agent durable tables (canonical behavior in specs/agent.md; UTC *_ns timestamps).
+CREATE TABLE sessions (
+    session_id BLOB PRIMARY KEY CHECK (length(session_id) = 16),
+    repo_id TEXT NOT NULL,
+    autonomy_mode TEXT NOT NULL,
+    sandbox_tier TEXT NOT NULL,
+    egress_tier TEXT NOT NULL,
+    tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0, 1)),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE session_nodes (
+    node_id BLOB PRIMARY KEY CHECK (length(node_id) = 16),
+    session_id BLOB NOT NULL REFERENCES sessions(session_id),
+    parent_node_id BLOB NULL REFERENCES session_nodes(node_id),
+    turn_index INTEGER NOT NULL CHECK (turn_index >= 0),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0, 1)),
+    payload_cas BLOB NOT NULL CHECK (length(payload_cas) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE file_turn_checkpoints (
+    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    turn_index INTEGER NOT NULL CHECK (turn_index >= 0),
+    file_path TEXT NOT NULL,
+    pre_image_cas BLOB NOT NULL CHECK (length(pre_image_cas) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE cas_pins (
+    digest BLOB NOT NULL CHECK (length(digest) = 32),
+    owner_kind TEXT NOT NULL,
+    owner_id BLOB NOT NULL CHECK (length(owner_id) = 16),
+    pinned_ns INTEGER NOT NULL,
+    PRIMARY KEY (digest, owner_kind, owner_id)
+) STRICT;
+
+CREATE TABLE pre_compress_snapshots (
+    snapshot_id BLOB PRIMARY KEY CHECK (length(snapshot_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    cas_digest BLOB NOT NULL CHECK (length(cas_digest) = 32),
+    invariants_json TEXT NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE llm_accounts (
+    account_id BLOB PRIMARY KEY CHECK (length(account_id) = 16),
+    provider TEXT NOT NULL,
+    handle_label TEXT NOT NULL,
+    auth_kind TEXT NOT NULL,
+    token_epoch INTEGER NOT NULL DEFAULT 0 CHECK (token_epoch >= 0),
+    status TEXT NOT NULL CHECK (status IN ('healthy','cooldown','quarantined')),
+    cooldown_until_ns INTEGER NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE llm_prefix_pins (
+    prefix_hash BLOB PRIMARY KEY CHECK (length(prefix_hash) = 32),
+    account_id BLOB NOT NULL REFERENCES llm_accounts(account_id),
+    pinned_ns INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE tool_exec_journal (
+    exec_id BLOB PRIMARY KEY CHECK (length(exec_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    tool_name TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('dispatched','completed','aborted','unknown')),
+    cas_result BLOB NULL CHECK (cas_result IS NULL OR length(cas_result) = 32),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+-- Pure CQRS canonical tables (rebuilt into disposable srx-index.db).
+CREATE TABLE imported_transcript_manifests (
+    manifest_id BLOB PRIMARY KEY CHECK (length(manifest_id) = 16),
+    source_tool TEXT NOT NULL,
+    cas_digest BLOB NOT NULL CHECK (length(cas_digest) = 32),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank = 0),
+    imported_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE memory_facts (
+    fact_id BLOB PRIMARY KEY CHECK (length(fact_id) = 16),
+    repo_id TEXT NOT NULL,
+    fact_text TEXT NOT NULL,
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    valid_from_ns INTEGER NOT NULL,
+    valid_to_ns INTEGER NULL,
+    retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE debug_hypotheses (
+    hypothesis_id BLOB PRIMARY KEY CHECK (length(hypothesis_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    statement TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open','confirmed','refuted')),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE worktree_ops (
+    op_id BLOB PRIMARY KEY CHECK (length(op_id) = 16),
+    worktree_path TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('staging','bootstrapping','committing','active','aborted')),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+-- Non-rewindable device pairing, revocation, and approval nonce tables (excluded from HolisticCheckpoint snapshots).
+CREATE TABLE paired_devices (
+    device_id BLOB PRIMARY KEY CHECK (length(device_id) = 16),
+    node_id BLOB NOT NULL UNIQUE CHECK (length(node_id) = 32),
+    bio_p256_spki BLOB NULL,
+    surface_kind INTEGER NOT NULL,
+    role INTEGER NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+    revoked_ns INTEGER NULL,
+    paired_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE pairing_nonces (
+    nonce BLOB PRIMARY KEY CHECK (length(nonce) = 32),
+    expires_ns INTEGER NOT NULL,
+    consumed_ns INTEGER NULL
+) STRICT;
+
+CREATE TABLE approval_nonces (
+    nonce BLOB PRIMARY KEY CHECK (length(nonce) = 32),
+    request_id BLOB NOT NULL CHECK (length(request_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    expires_ns INTEGER NOT NULL,
+    consumed_ns INTEGER NULL
+) STRICT;
+
 CREATE TABLE session_inbox (
     inbox_id INTEGER PRIMARY KEY,
     session_id BLOB NOT NULL CHECK (length(session_id) = 16),
     mode TEXT NOT NULL CHECK (mode IN ('steer','queue')),
     payload_json TEXT NOT NULL,
     trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
-    consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1)),
-    enqueued_ns INTEGER NOT NULL
+    enqueued_ns INTEGER NOT NULL,
+    consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1))
 ) STRICT;
 
 CREATE TABLE instruction_blob (
@@ -1068,7 +1207,8 @@ CREATE TABLE ghost_commits (
     tree_oid BLOB NOT NULL CHECK (length(tree_oid) = 32),
     shadow_ref TEXT NOT NULL,
     phase TEXT NOT NULL CHECK (phase IN ('Preparing','Committed','RollingBack','Reverted','Degraded')),
-    updated_ns INTEGER NOT NULL
+    updated_ns INTEGER NOT NULL,
+    CHECK (oid_algo = 2 OR substr(tree_oid, 21, 12) = zeroblob(12))
 ) STRICT;
 
 CREATE TABLE refinery_queue (
@@ -1081,7 +1221,8 @@ CREATE TABLE refinery_queue (
 ) STRICT;
 
 CREATE TABLE taste_diff_events (
-    event_id BLOB PRIMARY KEY CHECK (length(event_id) = 16),
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
     change_id BLOB NOT NULL CHECK (length(change_id) = 16),
     decision TEXT NOT NULL,
     file_path TEXT NOT NULL,
@@ -1121,22 +1262,31 @@ CREATE TABLE sync_queue (
 
 CREATE INDEX idx_sync_queue_state ON sync_queue (state, created_ns);
 
--- Programmatic Tool Calling checkpoints (specs/sandbox.md, specs/agent.md).
+-- Programmatic Tool Calling checkpoints (deferred v0.4.0; specs/sandbox.md).
 CREATE TABLE ptc_checkpoints (
     checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
     session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    pending_call_id BLOB NULL CHECK (pending_call_id IS NULL OR length(pending_call_id) = 16),
+    engine_version TEXT NOT NULL,
     state_bytes BLOB NOT NULL,
+    hmac_tag BLOB NOT NULL CHECK (length(hmac_tag) = 32),
     created_ns INTEGER NOT NULL
 ) STRICT;
 
--- Atomic remote-compute spend reservations (specs/compute.md).
+-- Generalized atomic spend reservations covering LLM and remote compute legs.
 CREATE TABLE spend_reservations (
     leg_id TEXT PRIMARY KEY,
+    reservation_kind TEXT NOT NULL CHECK (reservation_kind IN ('llm','compute')),
+    campaign_id BLOB NULL CHECK (campaign_id IS NULL OR length(campaign_id) = 16),
+    task_id BLOB NULL CHECK (task_id IS NULL OR length(task_id) = 16),
+    session_id BLOB NULL CHECK (session_id IS NULL OR length(session_id) = 16),
     request_id TEXT NOT NULL,
     target_id TEXT NOT NULL,
     reserved_micro_usd INTEGER NOT NULL CHECK (reserved_micro_usd >= 0),
     settled_micro_usd INTEGER NULL,
+    settled_estimated INTEGER NOT NULL DEFAULT 0 CHECK (settled_estimated IN (0, 1)),
     state TEXT NOT NULL CHECK (state IN ('reserved', 'settled', 'released')),
+    expires_ns INTEGER NOT NULL,
     created_ns INTEGER NOT NULL,
     updated_ns INTEGER NOT NULL
 ) STRICT;
@@ -1147,10 +1297,12 @@ CREATE TABLE spend_reservations (
 ```sql
 CREATE TABLE audit_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
     category TEXT NOT NULL,
     actor TEXT NOT NULL,
     payload_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
     created_ns INTEGER NOT NULL
@@ -1168,6 +1320,7 @@ END;
 
 CREATE TABLE breaker_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
     scope_id TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN (
@@ -1178,6 +1331,7 @@ CREATE TABLE breaker_events (
     threshold_value REAL NOT NULL,
     sample_count INTEGER NOT NULL CHECK (sample_count >= 0),
     delta_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
     created_ns INTEGER NOT NULL
@@ -1195,10 +1349,12 @@ END;
 
 CREATE TABLE oracle_receipts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     receipt_id BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
     campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
     suite_id TEXT NOT NULL,
     verdict_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
     created_ns INTEGER NOT NULL
@@ -1216,9 +1372,11 @@ END;
 
 CREATE TABLE attestations (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     attestation_id BLOB NOT NULL UNIQUE CHECK (length(attestation_id) = 16),
     subject_digest BLOB NOT NULL CHECK (length(subject_digest) = 32),
     dsse_envelope_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
     created_ns INTEGER NOT NULL
@@ -1236,11 +1394,13 @@ END;
 
 CREATE TABLE tombstones (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     tombstone_id BLOB NOT NULL UNIQUE CHECK (length(tombstone_id) = 16),
     target_table TEXT NOT NULL,
     target_event_id BLOB NOT NULL CHECK (length(target_event_id) = 16),
     reason TEXT NOT NULL,
     actor TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
     created_ns INTEGER NOT NULL
@@ -1258,8 +1418,10 @@ END;
 
 CREATE TABLE compute_receipts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     receipt_id BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
-    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    idempotency_key BLOB NOT NULL CHECK (length(idempotency_key) = 16),
+    leg_id TEXT NOT NULL DEFAULT 'primary',
     request_digest BLOB NOT NULL CHECK (length(request_digest) = 32),
     change_id BLOB NOT NULL CHECK (length(change_id) = 16),
     class TEXT NOT NULL,
@@ -1270,7 +1432,7 @@ CREATE TABLE compute_receipts (
     input_digest BLOB NOT NULL CHECK (length(input_digest) = 32),
     output_digest BLOB NULL CHECK (output_digest IS NULL OR length(output_digest) = 32),
     exit_code INTEGER NULL,
-    availability_hold TEXT NULL,
+    availability_hold INTEGER NOT NULL DEFAULT 0 CHECK (availability_hold IN (0, 1)),
     duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
     llm_ms INTEGER NOT NULL CHECK (llm_ms >= 0),
     remote_compute_ms INTEGER NOT NULL CHECK (remote_compute_ms >= 0),
@@ -1278,9 +1440,11 @@ CREATE TABLE compute_receipts (
     human_wait_ms INTEGER NOT NULL CHECK (human_wait_ms >= 0),
     local_tool_ms INTEGER NOT NULL CHECK (local_tool_ms >= 0),
     cost_micro_usd INTEGER NOT NULL CHECK (cost_micro_usd >= 0),
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
-    created_ns INTEGER NOT NULL
+    created_ns INTEGER NOT NULL,
+    UNIQUE (idempotency_key, leg_id)
 ) STRICT;
 
 CREATE TRIGGER trg_compute_receipt_no_update BEFORE UPDATE ON compute_receipts
@@ -1297,6 +1461,7 @@ CREATE INDEX idx_compute_receipts_change_id ON compute_receipts (change_id);
 
 CREATE TABLE verify_receipts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
     envelope_id BLOB NOT NULL UNIQUE CHECK (length(envelope_id) = 16),
     change_id BLOB NOT NULL CHECK (length(change_id) = 16),
     lane TEXT NOT NULL,
@@ -1310,6 +1475,7 @@ CREATE TABLE verify_receipts (
     read_only_ok INTEGER NOT NULL CHECK (read_only_ok IN (0, 1)),
     pre_tree_sha384 BLOB NOT NULL CHECK (length(pre_tree_sha384) = 48),
     post_tree_sha384 BLOB NOT NULL CHECK (length(post_tree_sha384) = 48),
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
     prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
     row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
     created_ns INTEGER NOT NULL
@@ -1413,7 +1579,7 @@ flowchart TD
     Check -->|"Nominal"| Fit{"Fits Budget?"}
     Fit -->|"Yes"| Grant["Issue ResourceGrant + TTL"]
     Fit -->|"No"| Age["Queue + Batch Aging Timer"]
-    Check -->|"Elevated or Critical"| Evict["Evict Lowest Rank: 1 index/LSP, 2 llm, 3 verify, 4 wasm"]
+    Check -->|"Elevated or Critical"| Evict["Evict Lowest Rank: 1 index/LSP, 2 voice/collab, 3 llm, 4 verify, 5 wasm"]
     Evict --> Soft["Send 5 s Soft Unload Ack (GPU Workers)"]
     Soft --> Force["Force Kill on Timeout"]
     Age -->|"Wait 30 s or more"| Promote["Promote Batch +1 Level (Cap: Foreground)"]
@@ -1424,8 +1590,12 @@ flowchart TD
 * **macOS pressure input:** Subscribe to `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE` (`WARNING` is `Elevated`; `CRITICAL` is `Critical`) and `memorystatus` levels.
 * **Batch aging rule:** Promote a queued `Batch` request to `Foreground` after `30 s` of queue wait. Never promote `Batch` above `Foreground`, so `Interactive` latency stays protected.
 * **Nested slot donation:** When `srx-agent` spawns `srx-llm` or `srx-verify`, set `parent_grant_id` to donate parent quota. Attach a finite `ttl_ns` (default `60 s`) so a crashed child releases the slot back to its parent.
-* **Soft unload:** Send a `5 s` soft unload message before `SIGKILL` to GPU workers so model weights flush before exit.
-* **Eviction order:** (1) idle `srx-index` and LRU LSP children, (2) idle `srx-llm`, (3) paused `srx-verify`, (4) idle `srx-wasm`. `srxd` is never evicted.
+* **Soft unload and `GrantState`:** Use `GrantState::{Active, Revoking, Released}` (`500 ms` `Critical`, `5 s` `Nominal`). A worker exit due to `WorkerExitReason::BrokerEvicted` records zero crash strikes.
+* **Topology accounting:** Track `Unified` (Apple Silicon / AMD APU) vs `Discrete` VRAM pools separately.
+* **Eviction order:** Evict in order: (1) idle `srx-index` and LSP, (2) idle `srx-voice` and `srx-collab`, (3) idle `srx-llm`, (4) `srx-verify`, (5) `srx-wasm`. `srxd` is never evicted.
+* **Dual-priority `srx-audit.db` writer:** Group-commit low-risk allow rows every `10 ms` or `64` rows for `>10,000` rows/s sustained. Flush forbids, mutations, receipts, and revocations with immediate `FULL` sync.
+* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, and `approval_nonces`.
+* **Encrypted collaboration store (`srx-collab.db`):** Owned exclusively by `srx-collab` (`v0.4.0`) to persist OS-keyring-encrypted MLS ratchet trees, consumed watermarks, and `mailbox_pending`.
 
 ### 3.7 Proactive Always-On Inbox (`KAIROS`-Class)
 
@@ -1454,7 +1624,8 @@ Precedence order from highest to lowest: `Cli` (`3`), `TrustedRepoHead` (`2`), `
 | `breakers.*` | Frozen table in Section 3.5 | Tighten only | Cannot raise caps or lower `rolling_clean_rate_min` |
 | `telemetry.otlp.enabled` | `false` | **Forbidden** | Reject with `ConfigWeakenDenied` |
 | `hooks.fail_closed` | `true` | **Forbidden** | Reject with `ConfigWeakenDenied` |
-| `style.*`, `editor.*`, `ste.glossary` | Standard CUA, `.srx/ste-glossary.toml` | Yes | Style values only |
+| `config_version` | `1` | **Forbidden** | Future config tables warn and stay inactive |
+| `style.*`, `editor.*`, `ste.glossary`, `relay.*` | Standard CUA, `.srx/ste-glossary.toml`, `srx-relay.toml` | Yes | Style and user-global relay keys only |
 
 Untrusted repositories ignore `.srx/config.toml` security keys. A repository becomes `TrustedRepoHead` only after explicit operator approval or a verified signature digest bound to the repo path and committed Git `HEAD`.
 
@@ -1478,7 +1649,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Apply monotonic migrations inside one transaction per version bump. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`), `2` (`v0.2.0`), `3` (`v0.3.0`), and `4` (`v0.4.0`). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
