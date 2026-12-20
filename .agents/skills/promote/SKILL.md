@@ -1,6 +1,6 @@
 ---
 name: promote
-description: "Promote a verified Refinery wave to origin/main with one human SSH signature."
+description: "Run a cold EGM wave audit and promote a verified Refinery wave to origin/main."
 disable-model-invocation: true
 ---
 
@@ -10,16 +10,15 @@ Arguments: `<argument>` (optional `--max-batch <n>`, `--max-bisect-depth <n>`, `
 2. Run `cargo xtask flow step --max-batch <n> --max-bisect-depth <d>` to advance `refinery/verified` and fold `CHANGELOG.d/` fragments.
    Stop if attribution reports `CodeDefect`, `ToolchainFault`, or `ConflictWaiting`.
 3. Run `cargo xtask flow promote` to print the deterministic wave manifest (`verified_ref`, `head_oid`, `tree_oid`, and commit list).
-4. Run full batch gates on the verified tip:
-   - `cargo xtask docs sync` and `cargo xtask docs check`
-   - `cargo xtask docs deferred-check --base-ref origin/main`
-   - `cargo xtask track check`
-   - `cargo xtask flow agents check`
-   - `cargo xtask validate`
+4. Run full `Bucket D` batch gates on the verified tip:
+   - `cargo xtask docs sync`, `cargo xtask docs check`, `cargo xtask docs deferred-check --base-ref origin/main`
+   - `cargo xtask track check`, `cargo xtask backlog check`, `cargo xtask flow agents check`, `cargo xtask validate`
    - `cargo test` for touched crates.
-5. Stop under `--dry-run`. Otherwise ask the human maintainer to confirm the printed `tree_oid` and commit list.
-6. Create one SSH-signed wave commit bound to the approved tree and push linearly to `origin/main`. Never force-push.
-7. Run `cargo xtask flow sweep` to remove clean merged worktrees past their idle age.
-8. Report promoted commit SHA, `tree_oid`, constituent commits, and sweep count.
+5. Run a cold EGM wave audit in parallel (`egm-design`, `egm-codebase-details`, `egm-zoom-out`, `egm-implementation-readiness` compiled by `egm-synthesizer`) on `git diff origin/main..refinery/verified`.
+   Flag cross-branch interaction bugs, schema or dependency drift, and invariant regressions.
+   `Bucket D` governs `Bucket N`. Log `AirgapLocal` `AvailabilityHold` explicitly if offline.
+6. Stop under `--dry-run`. Otherwise present the manifest and EGM wave summary to the human maintainer to confirm `tree_oid` and the commit list.
+7. Create one SSH-signed wave commit bound to the approved tree and push linearly to `origin/main`. Never force-push.
+8. Run `cargo xtask flow sweep` to remove clean merged worktrees past idle age. Report promoted SHA, `tree_oid`, constituent commits, sweep count, and EGM status.
 
 <!-- srx:door:generated -->

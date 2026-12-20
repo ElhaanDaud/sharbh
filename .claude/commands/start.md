@@ -1,5 +1,5 @@
 ---
-description: "Start a dedicated Sharbh worktree and verify local git configuration."
+description: "Start a dedicated Sharbh worktree with a cold EGM kickoff review."
 ---
 
 Arguments: `$ARGUMENTS` (`<slug>` and optional `--branch`, `--base <ref>`, `--owner <id>`).
@@ -11,7 +11,11 @@ Arguments: `$ARGUMENTS` (`<slug>` and optional `--branch`, `--base <ref>`, `--ow
    - `git config user.email` equals `sarvex.jatasra@gmail.com`.
    - `git config core.hooksPath` equals `.githooks`.
    - `git config gpg.format` equals `ssh` and `git config commit.gpgsign` equals `true` for maintainer commits.
-5. List the exact files this task owns before editing. Do not edit files outside that scope.
-6. Report the worktree path, branch state, and base commit SHA.
+5. List the exact files this task owns and linked `specs/` or `adr/` contracts. Do not edit files outside that scope.
+6. Run a cold EGM kickoff check in parallel (blind-by-attestation, zero prior reasoning shared):
+   - `egm-implementation-readiness`: verify entry prerequisites, concrete test targets, and unambiguous scope.
+   - `egm-zoom-out`: flag scope creep, duplicate helpers, and cross-session file overlap.
+   If subagents are unavailable offline under `AirgapLocal`, log `AvailabilityHold` (`Skipped` advisory) explicitly.
+7. Resolve any kickoff blocker before editing. Report the worktree path, branch state, base SHA, and EGM kickoff status.
 
 <!-- srx:door:generated -->

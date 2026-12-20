@@ -166,16 +166,16 @@ All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md
 * **Doors:** `.agents/skills/<door>/SKILL.md`, `.agents/skills/<door>/agents/openai.yaml`, `.claude/commands/<door>.md`, `.gemini/commands/<door>.toml`, `.opencode/commands/<door>.md`, and `.cursor/commands/<door>.md`.
 * **Hooks:** `.claude/settings.json`, `.gemini/settings.json`, `.codex/hooks.json`, and `.cursor/hooks.json`.
 
-| Door | Purpose | Primary `srx-flow` Helpers |
-| :--- | :--- | :--- |
-| `/start` | Verify host config and create a persistent worktree | `doctor`, `start` |
-| `/fix` | Fetch, classify, claim, fix, verify, and close issues | `issue fetch`, `issue claim`, `issue comment`, `issue ci-status`, `issue close` |
-| `/land` | Verify changes, commit atomically, enqueue or push, clean up | `doors check`, `enqueue`, `step`, `cleanup` |
-| `/promote` | Advance `refinery/verified` and promote one SSH-signed wave | `status`, `step`, `promote`, `sweep` |
-| `/triage` | Review pending `srx-track` items and open issues | `track.sh pending`, `issue fetch` |
-| `/review` | Perform cold, blind-by-attestation review against invariants | Read-only diff inspection |
-| `/report` | Draft, redact, preview (`body_sha256`), and file bug/feature reports | `report schema`, `report prepare`, `report validate`, `report file` |
-| `/ship` | Pick a `plan/` feature, implement with extensive tests, and run a guarded release | `backlog next`, `backlog pick`, `backlog sync`, `release prepare` |
+| Door | Purpose | EGM Goldfish Lenses | Primary `srx-flow` / `xtask` Helpers |
+| :--- | :--- | :--- | :--- |
+| `/start` | Verify host config and create a persistent worktree | `implementation-readiness`, `zoom-out` | `doctor`, `start` |
+| `/fix` | Fetch, classify, claim, fix, verify, and close issues | Pre: `codebase-details`, `design`; Post: +`readiness`, `style`, `synthesizer` | `issue fetch`, `claim`, `comment`, `ci-status`, `close` |
+| `/land` | Verify changes, commit atomically, enqueue or push, clean up | `codebase-details`, `design`, `style`, `synthesizer` | `agents check`, `enqueue`, `step`, `cleanup` |
+| `/promote` | Advance `refinery/verified` and promote one SSH-signed wave | `design`, `codebase-details`, `zoom-out`, `readiness`, `synthesizer` | `status`, `step`, `promote`, `sweep` |
+| `/triage` | Review pending `srx-track`, `plan/`, and open issues | `zoom-out`, `design`, `codebase-details`, `synthesizer` | `track pending`, `backlog list`, `issue fetch` |
+| `/review` | Perform cold blind-by-attestation review against invariants | 4-to-8-lens swarm + `synthesizer` | Read-only diff inspection |
+| `/report` | Draft, redact, preview (`body_sha256`), and file reports | `comprehension`, `codebase-details`, `style` | `report schema`, `prepare`, `validate`, `file` |
+| `/ship` | Pick a `plan/` feature, test extensively, and run a guarded release | Wave 1: 4 lenses; Wave 2: 4 lenses + `synthesizer` | `backlog next`, `pick`, `sync`, `release prepare` |
 
 These front-doors and `report` helpers graduate into `srx`, `srx-kit`, and `srx-agent` (`ForgeProvider`) at Checkpoint `0C` / `v0.1.0`.
 The standard Git-native feature backlog lives under `plan/` (`plan/epics/*.md`, `plan/tasks/*.md`, and generated `plan/README.md`) per [features/plan.md](../features/plan.md).
