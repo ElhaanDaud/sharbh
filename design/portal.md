@@ -1,4 +1,4 @@
-# Sharbh Unified Web Platform Design (`sharbh.dev` and `app.sharbh.dev`)
+# Sharbh Unified Web Platform Design (`sarvex.github.io/sharbh`, `sharbh.dev`, and `app.sharbh.dev`)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
@@ -11,18 +11,19 @@
 
 ## Overview
 
-Sharbh is a local-first, pure-Rust Agentic Development Environment (`ADE`). An `ADE` combines a code editor, terminal multiplexer, OS sandbox, and policy-bound agent runtime in one workspace. This document defines the formal design for the **Sharbh Unified Web Platform** across two isolated browser origins under one brand, written `100%` in Rust with **zero authored JavaScript** and full continuous automation:
+Sharbh is a local-first, pure-Rust Agentic Development Environment (`ADE`). An `ADE` combines a code editor, terminal multiplexer, OS sandbox, and policy-bound agent runtime in one workspace. This document defines the formal design for the **Sharbh Unified Web Platform** across three strictly separated surfaces under one brand, written `100%` in Rust with **zero authored JavaScript** and full continuous automation:
 
-1. **Public Static Portal & Learning Hub (`sharbh.dev` — `100%` Pure Rust, Zero Authored JS):** Built by a standalone pure-Rust repository tooling workspace (`crates/srx-site`, `MIT`, Edition `2024`) with two members: the native static site generator (`srx-site`, importing zero-dependency `srx-docgen` and `srx-track` as path libraries) and a single-threaded `wasm32-unknown-unknown` client (`srx-site-wasm`) powering interactive search on `/tools/` and domain learning games on `/learn/play/*`. It ships with zero Node/npm, zero hand-written `.js` files (using only the machine-generated `wasm-bindgen` loader shim required by browsers to instantiate WebAssembly), zero trackers, zero cookies, zero external CDNs, and `100%` static HTML/CSS fallback.
-2. **Origin-Isolated Live Web Workspace (`app.sharbh.dev` — `v0.3.0`):** A separate, header-hardened origin (`COOP`, `COEP`, strict `CSP`, zero `ServiceWorker`, zero browser-storage secrets per `INV-SURF-06`) that hosts the `<= 2.0 MiB` gzip `wasm32` `srx-web` client ([renderer.md](./renderer.md)), live kernel-backed interactive labs, and opaque `/r/<slug>` peer review links. Users pair to their own local or self-hosted `srxd` over inner-E2EE `WebTransport`/`WSS` through a blind `srx-relay` bridge.
+1. **GitHub Pages Engineering & Research Site (`https://sarvex.github.io/sharbh/` — `0 B` WASM, `0 B` JS):** Permanent repository documentation site built by `crates/srx-site --target gh-pages` and deployed by `.github/workflows/pages.yml`. Publishes canonical engineering specs (`9` crate specs, `8` ADRs, `20` feature docs, `95`-paper `research/catalog.json` with `12` domain briefs, `449`-tool audit index, `/llms.txt`, and normative-only `/llms-full.txt`).
+2. **Dedicated Product Website (`https://sharbh.dev/` — `100%` Pure Rust, Zero Authored JS):** Independent product portal built by `crates/srx-site --target website` and deployed by `.github/workflows/website.yml` to Cloudflare Pages with full custom HTTP `_headers`. Publishes the ADE showcase, interactive `449`-tool and matrix explorer, `/learn/{intern,developer,architect,manager}/` onboarding hub, four pure-Rust `wasm32` learning micro-games (`/learn/play/{cedar,tokens,lattice,undo}/`, single-threaded `srx-site-wasm` `<= 250 KB` gzip, SRI-pinned, loaded only on `/tools/` and `/learn/play/*`), brand kit, and signed `/downloads/` (`v0.1.0+`). It ships with zero Node/npm, zero hand-written `.js` files (using only the machine-generated `wasm-bindgen` loader shim required by browsers to instantiate WebAssembly), zero trackers, zero cookies, zero external CDNs, and `100%` static HTML/CSS fallback.
+3. **Origin-Isolated Live Web Workspace (`https://app.sharbh.dev/` — `v0.3.0`):** Separate header-hardened origin (`COOP`, `COEP`, strict `CSP`, zero `ServiceWorker`, zero browser-storage secrets per `INV-SURF-06`) that hosts the `<= 2.0 MiB` gzip `wasm32` `srx-web` client ([renderer.md](./renderer.md)), live kernel-backed interactive labs, and opaque `/r/<slug>` peer review links. Users pair to their own local or self-hosted `srxd` over inner-E2EE `WebTransport`/`WSS` through a blind `srx-relay` bridge.
 
 ### Phased Rollout Summary
 
 | Phase | Milestone | Origin Scope | Deliverable |
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | Pre-Build Hygiene (`v0.0.1`) | Repository canonical files | Fix remaining stale line in `features/matrix.md:12` (`FF-001–FF-120` -> `FF-001–FF-131`), add `/dist/` to `.gitignore`, add `"dist"` to `srx-docgen` `SKIP_DIRS`, and add `Lucide` (`ISC`) attribution to `NOTICE`. |
-| **Phase 1** | Pure-Rust Portal, Persona Tracks, Micro-Games & Automation (`v0.0.1`) | `sarvex.github.io/sharbh` -> `sharbh.dev` | `crates/srx-site` + single-threaded `crates/srx-site/wasm` (`<= 250 KB` gzip), `scripts/site.sh`, `.github/workflows/pages.yml`, `watch.yml`/`docs.yml` automation, curated overview/architecture/roadmap/brand pages, `449`-tool Verdict Explorer, matrix, `63`-paper index, curated `/learn/{intern,developer,architect,manager}/` tracks, four `/learn/play/*` Rust `wasm32` micro-games (`cedar`, `tokens`, `lattice`, `undo`) with static `<details>` fallbacks, and static dark/light flagship SVGs. |
-| **Phase 2** | Signed Release Hub, Exhaustive Persona Handbooks & Full Corpus (`v0.1.0–v0.2.0`) | `sharbh.dev` | Automated `scripts/package.sh` `releases/v<VERSION>.json` manifest activating multi-OS `SHA256SUMS` + `SSHSIG` downloads (linked to GitHub Releases), post-Checkpoint `0C` exhaustive persona handbooks (`learn/{intern,developer,architect,manager}.md`), full-corpus HTML pages (`/tools/<slug>/`, `/specs/<slug>/`, `/adr/<slug>/`, `/features/<slug>/`, `/llms.txt`, `/llms-full.txt`), and shared `v0.2.0` `srx-kit` Sugiyama SVGs. |
+| **Phase 1** | Separate GitHub Pages, Pure-Rust Website, Persona Tracks, Micro-Games & Automation (`v0.0.1`) | `sarvex.github.io/sharbh` (GitHub Pages) + `sharbh.dev` (Cloudflare Pages) | `crates/srx-site` (`--target gh-pages` and `--target website`) + single-threaded `crates/srx-site/wasm` (`<= 250 KB` gzip), `scripts/site.sh`, `.github/workflows/pages.yml`, `.github/workflows/website.yml`, `watch.yml`/`docs.yml` automation, `.nojekyll`, `95`-paper `research/catalog.json` (`12` briefs), `449`-tool explorer, `/learn/{intern,developer,architect,manager}/` tracks, four `/learn/play/*` Rust `wasm32` micro-games (`cedar`, `tokens`, `lattice`, `undo`) with static `<details>` fallbacks, and static dark/light flagship SVGs. |
+| **Phase 2** | Signed Release Hub, Exhaustive Persona Handbooks & Full Corpus (`v0.1.0–v0.2.0`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Automated `scripts/package.sh` `releases/v<VERSION>.json` manifest activating multi-OS `SHA256SUMS` + `SSHSIG` downloads on `sharbh.dev` (linked to GitHub Releases), post-Checkpoint `0C` exhaustive persona handbooks (`learn/{intern,developer,architect,manager}.md`), full-corpus HTML on GitHub Pages (`/audit/<slug>/`, `/specs/<slug>/`, `/adr/<slug>/`, `/features/<slug>/`, `/llms.txt`, `/llms-full.txt`), and shared `v0.2.0` `srx-kit` Sugiyama SVGs. |
 | **Phase 3** | Live Web Workspace & Kernel Labs (`v0.3.0`) | `app.sharbh.dev` + self-hosted `srx web serve` | Header-hardened `srx-web` (`<= 2.0 MiB` gzip `leptos` + Canvas2D + direct `web-sys` WebGPU), zero-RP `PairingTicket` (`srx pair <code>` + QR) + Worker P-256 PoP, inner-E2EE `WebTransport`/`WSS` via blind `srx-relay`, opaque `/r/<slug>` links, live kernel-backed interactive labs, and scrubbed `.srxcap` diagnostics. |
 
 ---
@@ -31,7 +32,7 @@ Sharbh is a local-first, pure-Rust Agentic Development Environment (`ADE`). An `
 
 GitHub renders raw Markdown files, but it fails six concrete user, learning, and security needs for Sharbh:
 
-1. **Unsearchable high-value research corpus:** Sharbh already ships `449` clean-room tool dossiers, a cross-ADE feature and token-budget matrix, `9` crate specs, `8` ADRs, and `63` arXiv papers at `v0.0.1`. Visitors on GitHub cannot run instant Rust-backed filtering across `449` tools by verdict, track, or license, or inspect dark/light brand tokens side by side.
+1. **Unsearchable high-value research corpus:** Sharbh already ships `449` clean-room tool dossiers, a cross-ADE feature and token-budget matrix, `9` crate specs, `8` ADRs, and `95` verified papers (`12` domain briefs) at `v0.0.1`. Visitors on GitHub cannot run instant Rust-backed filtering across `449` tools by verdict, track, or license, or inspect dark/light brand tokens side by side.
 2. **Missing role-based onboarding and interactive learning:** Interns, Developers, Architects, and Product Managers approach Sharbh with different mental models. Reading raw specifications without role-sequenced tracks or hands-on practice (such as testing Cedar policies, trimming prompt budgets, or recovering with CAS `/undo`) creates a steep learning wall.
 3. **Pre-code opportunity cost and drift risk:** Zero of the `30` `v0.1.0` runtime crates exist yet. A bespoke `480`-page static site compiler, custom Mermaid layout engine, or Node/npm frontend would steal bandwidth from Checkpoint `0A`–`0C`, introduce JavaScript supply-chain risk, and drift out of sync as dossiers, specs, and features evolve unless every update triggers automated verification and rebuilds.
 4. **Origin and header isolation conflict (`INV-SURF-06`):** Users want a hosted browser workspace to pair with `srxd` and work from any machine (`v0.3.0`). GitHub Pages cannot emit `COOP`, `COEP`, or `CSP frame-ancestors` headers, and `ServiceWorker` shims violate the `srx-web` ban in [specs/surfaces.md](../specs/surfaces.md). Hosting rendered Markdown pages and authenticated `srx-web` on one origin also exposes workspace sessions to XSS.
@@ -62,7 +63,7 @@ GitHub renders raw Markdown files, but it fails six concrete user, learning, and
 * Deliver curated role-based onboarding (`/learn/{intern,developer,architect,manager}/`) at `v0.0.1`, expanding into exhaustive standalone persona handbooks (`learn/{intern,developer,architect,manager}.md`) after Checkpoint `0C`.
 * Deliver four pure-Rust `wasm32` interactive learning micro-games (`/learn/play/{cedar,tokens,lattice,undo}/`) backed by `spec_ref`-verified scenario packs and full static `<details>/<summary>` no-WASM quiz fallbacks.
 * Wire continuous automation across `docs.yml`, `watch.yml`, `pages.yml`, and `scripts/package.sh` so every repository change automatically validates and updates the live website.
-* Enforce strict two-origin separation: static + single-threaded read-only WASM `sharbh.dev` vs. header-hardened authenticated `app.sharbh.dev` (`COOP`, `COEP`, `CSP`, zero `ServiceWorker`, `INV-SURF-06`), with `100%` self-hosted parity (`srx web serve`, `srx-relay serve`) and loopback `AirgapLocal`.
+* Enforce strict three-surface separation: `0 B` WASM/JS `sarvex.github.io/sharbh` GitHub Pages, dedicated `sharbh.dev` website (with read-only `srx-site-wasm` strictly on `/tools/` and `/learn/play/*`), and header-hardened authenticated `app.sharbh.dev` (`COOP`, `COEP`, `CSP`, zero `ServiceWorker`, `INV-SURF-06`), with `100%` self-hosted parity (`srx web serve`, `srx-relay serve`) and loopback `AirgapLocal`.
 
 ---
 
@@ -153,30 +154,36 @@ No open questions block Phase 1–3 drafting. Two post-`v0.3.0` workstreams are 
 > [!NOTE]
 > Live repository checks against `main` (`e076ec2`, `11fd9ed`, `39dc6a6`) confirm that `features/ledger.json` (`449` sources, `6,588` items), root `deny.toml`, `.srx/ste-glossary.toml`, `rust-toolchain.toml`, `README.md`, `brand/ICONOGRAPHY.md`, `design/INDEX.md`, `design/roadmap.md`, and `specs/surfaces.md` are already reconciled. Phase 0 hygiene narrows to `features/matrix.md:12` (`FF-001–FF-120` -> `FF-001–FF-131`), `.gitignore` (`/dist/`), `srx-docgen` `SKIP_DIRS` (`"dist"`), and `NOTICE` (`Lucide` `ISC`).
 
-### 1. Two-Origin System Topology and Continuous Change Automation
+### 1. Three-Surface System Topology and Continuous Change Automation
 
 ```mermaid
 flowchart TD
     subgraph Repo["Repository Canonical Truth"]
         Docgen["crates/srx-docgen (Zero-Dep Scanner & Rules)"]
         Track["crates/srx-track (Zero-Dep Ledger & JSON)"]
+        Research["research/catalog.json (95 Papers, 12 Briefs)"]
         Brand["brand/ICONOGRAPHY.md + brand/assets/*"]
-        Content["README, matrix, papers, learn/*.md, scenarios/*.json, VERSION"]
+        Content["README, matrix, learn/*.md, scenarios/*.json, VERSION"]
     end
 
     subgraph Auto["Automated CI & Update Pipeline"]
         Watch["watch.yml (Weekly Upstream Poll to PR)"]
         DocsCI["docs.yml (PR Check: fmt, clippy, deny, site.sh check)"]
-        Site["crates/srx-site (SSG) + srx-site-wasm (Single-Thread wasm32)"]
-        PagesCI["pages.yml (Auto Build + Atomic Deploy on push: main)"]
+        Site["crates/srx-site (SSG: gh-pages + website) + srx-site-wasm"]
+        PagesCI["pages.yml (GitHub Actions deploy-pages)"]
+        WebsiteCI["website.yml (Cloudflare Pages + _headers)"]
     end
 
-    subgraph Origin1["Origin 1: sharbh.dev (100% Pure Rust, Zero Authored JS, Zero Trackers)"]
-        Static["Static Pages (/, /architecture/, /brand/, /learn/persona/: 0 B WASM)"]
-        WasmRoutes["Interactive Routes (/tools/, /learn/play/*: max 250 KB WASM + No-WASM Fallback)"]
+    subgraph GhPages["Surface 1: sarvex.github.io/sharbh (GitHub Pages, 0 B WASM, 0 B JS)"]
+        DocsSite["Repo Docs, 9 Specs, 8 ADRs, 95 Papers, Audit, llms.txt"]
     end
 
-    subgraph Origin2["Origin 2: app.sharbh.dev (v0.3.0, COOP/COEP/CSP, INV-SURF-06)"]
+    subgraph Website["Surface 2: sharbh.dev (Cloudflare Pages, Pure Rust, Zero Authored JS)"]
+        WebStatic["Showcase, Learn Tracks, Brand, Downloads (0 B WASM)"]
+        WebWasmRoutes["Explorer and Play Games (max 250 KB WASM + HTML Fallback)"]
+    end
+
+    subgraph Origin3["Surface 3: app.sharbh.dev (v0.3.0, COOP/COEP/CSP, INV-SURF-06)"]
         Edge["srx web serve / TLS HTTP3 Edge"]
         WebWasm["srx-web (max 2.0 MiB leptos + Canvas2D + web-sys WebGPU)"]
         Worker["Dedicated Worker (WebCrypto P-256 PoP + Inner E2EE)"]
@@ -191,13 +198,17 @@ flowchart TD
     Watch -->|"PR on upstream changes"| DocsCI
     Docgen --> Site
     Track --> Site
+    Research --> Site
     Brand --> Site
     Content --> Site
     Site --> DocsCI
     DocsCI --> PagesCI
-    PagesCI --> Static
-    PagesCI --> WasmRoutes
-    Static -.->|"Pair Machine CTA (v0.3.0+)"| Edge
+    DocsCI --> WebsiteCI
+    PagesCI --> DocsSite
+    WebsiteCI --> WebStatic
+    WebsiteCI --> WebWasmRoutes
+    WebStatic -.->|"Docs Link"| DocsSite
+    WebStatic -.->|"Pair Machine CTA (v0.3.0+)"| Edge
     Edge --> WebWasm
     WebWasm --> Worker
     Worker -->|"Inner E2EE over WebTransport / WSS"| Relay
@@ -219,8 +230,8 @@ flowchart TD
 
 | Component / Module | Responsibility |
 | :--- | :--- |
-| `crates/srx-site/src/cli.rs` | Parses `build`, `check`, and `serve` subcommands (`--repo`, `--out`, `--origin`, `--base-path`, `--verify-base-path`, `--mode slim\|full`, `--skip-wasm-build`, `--port`). |
-| `crates/srx-site/src/ingest.rs` | Calls `srx_docgen::scan::scan_repo`, loads `features/ledger.json` via `srx_track::model::Ledger`, parses `research/papers.json` and `scenarios/*.json` via `srx_track::json::JsonValue`, and fails closed if `dossiers.total != ledger.sources.len()` or verdict counts diverge. |
+| `crates/srx-site/src/cli.rs` | Parses `build`, `check`, and `serve` subcommands (`--target gh-pages\|website`, `--repo`, `--out`, `--origin`, `--base-path`, `--verify-target`, `--mode slim\|full`, `--skip-wasm-build`, `--port`). |
+| `crates/srx-site/src/ingest.rs` | Calls `srx_docgen::scan::scan_repo`, loads `features/ledger.json` via `srx_track::model::Ledger`, parses `research/catalog.json` (`95` papers, `12` briefs) and `scenarios/*.json` via `srx_track::json::JsonValue`, and fails closed if `dossiers.total != ledger.sources.len()` or verdict counts diverge. |
 | `crates/srx-site/src/markdown.rs` | Renders GFM via `pulldown-cmark` with fail-closed HTML allowlist sanitizer (`<picture>`, `<source>`, local `<img>`, `<details>`, `<summary>`, `<sub>`), GFM Alert transform (`[!NOTE]`, `[!IMPORTANT]`, `[!WARNING]`), external `shields.io` badge replacement, GitHub heading slug disambiguation (`-1`, `-2`), and sticky-first-column horizontal scroll table wrappers. |
 | `crates/srx-site/src/theme.rs` | Parses Section 2 of `brand/ICONOGRAPHY.md` into `:root` and `@media (prefers-color-scheme: dark\|light)` CSS variables, validates WCAG AA contrast, bundles vendored `Lucide` (`ISC`) SVG paths, and copies `brand/assets/*`. |
 | `crates/srx-site/src/learn.rs` | Generates `/learn/` hub, four curated `/learn/{intern,developer,architect,manager}/` reading tracks (ingesting `learn/*.md` handbooks in Phase 2), validates every scenario's `spec_ref` file + heading anchor against the live repository, and emits `/learn/play/<game>/` pages with static `<details>/<summary>` no-WASM quiz fallbacks plus SRI-pinned `srx-site-wasm` mount containers. |
@@ -230,31 +241,52 @@ flowchart TD
 | `crates/srx-site/wasm/src/{lib,explorer,games}.rs` | Pure-Rust `wasm32` UI modules: `explorer.rs` parses `explorer.json` via `srx_track::json::JsonValue` and updates DOM via `createElement`/`textContent` with query-param state; `games.rs` runs deterministic state machines for `cedar`, `tokens`, `lattice`, and `undo` from build-embedded or fetched `scenarios/*.json` with ephemeral in-memory score state. |
 
 ```text
-srx-site build --repo . --out dist/site --origin https://sarvex.github.io --base-path /sharbh [--mode slim|full]
-srx-site check --repo . --verify-base-path /sharbh --verify-base-path /
-srx-site serve --dir dist/site --port 4173
+srx-site build --target gh-pages --repo . --out dist/gh-pages --origin https://sarvex.github.io --base-path /sharbh [--mode slim|full]
+srx-site build --target website  --repo . --out dist/website  --origin https://sharbh.dev --base-path / [--mode slim|full]
+srx-site check --repo . --verify-target gh-pages --verify-target website
+srx-site serve --dir dist/website --port 4173
 ```
 
-### 3. Canonical URL Taxonomy and Route-Scoped WASM Isolation
+### 3. Canonical URL Taxonomy and Three-Surface Content Split
 
-All routes use directory-prefixed trailing-slash paths (`<route>/index.html`) so GitHub Pages and Cloudflare Pages resolve identically and six repeated basenames (`security.md`, `orchestration.md`, `verification.md`, `surfaces.md`, `compute.md`, `sandbox.md`) never collide:
+Each surface owns distinct `<link rel="canonical">` URLs so GitHub Pages and `sharbh.dev` never compete as duplicate content. Cross-surface links connect both sites cleanly (`sharbh.dev` header links `Docs` to `https://sarvex.github.io/sharbh/`; `sarvex.github.io/sharbh/` header links `Website` to `https://sharbh.dev/`). All routes use directory-prefixed trailing-slash paths (`<route>/index.html`) so six repeated basenames (`security.md`, `orchestration.md`, `verification.md`, `surfaces.md`, `compute.md`, `sandbox.md`) never collide:
 
-| Route | Phase | Client Runtime | Source Truth | Role |
-| :--- | :---: | :---: | :--- | :--- |
-| `/` | Phase 1 | `0 B` WASM / `0 B` JS | `VERSION`, `README.md`, `design/sharbh.md` | Honest `v0.0.1` product overview, `VERSION`-gated CTAs, `Target Budget` SVGs. |
-| `/architecture/` | Phase 1 | `0 B` WASM / `0 B` JS | `design/architecture.md`, `design/renderer.md` | Six surfaces, `srxd` isolation, security model, GitHub spec/ADR links. |
-| `/tools/` | Phase 1 | `srx-site-wasm` (`<= 250 KB`) + HTML fallback | `srx-docgen` + `features/ledger.json` | Interactive `449`-tool Verdict Explorer with pinned 4-tier verdict legend. |
-| `/tools/verdict/<tier>/` & `/tools/track/<id>/` | Phase 1 | `0 B` WASM / `0 B` JS | `features/ledger.json` | `20` static pre-rendered no-WASM facet pages (`4` verdicts + `16` tracks). |
-| `/matrix/` | Phase 1 | `0 B` WASM / `0 B` JS | `features/matrix.md` | Responsive cross-ADE capability, token-budget, and auth-rotation matrix. |
-| `/roadmap/` & `/downloads/` | Phase 1–2 | `0 B` WASM / `0 B` JS | `design/roadmap.md`, `VERSION`, `releases/v*.json` | `30 + 4 + 2 + 8 = 44` roadmap; `v0.1.0+` signed `SHA256SUMS`/`SSHSIG` hub. |
-| `/research/` | Phase 1 | `0 B` WASM / `0 B` JS | `research/papers.json`, `research/references.bib` | `63`-paper catalog with downloadable BibTeX and GitHub brief links. |
-| `/brand/` | Phase 1 | `0 B` WASM / `0 B` JS | `brand/ICONOGRAPHY.md`, `brand/assets/*` | Dark/light token swatches, iconography rules, and downloadable marks. |
-| `/learn/` & `/learn/{intern,developer,architect,manager}/` | Phase 1–2 | `0 B` WASM / `0 B` JS | Curated tracks (`v0.0.1`); `learn/*.md` (post-`0C`) | Role-tailored onboarding tracks expanding into exhaustive persona handbooks. |
-| `/learn/play/` & `/learn/play/{cedar,tokens,lattice,undo}/` | Phase 1–2 | `srx-site-wasm` (`<= 250 KB`) + `<details>` quiz | `crates/srx-site/scenarios/*.json` | Four pure-Rust interactive learning micro-games; live labs on `app.sharbh.dev` at `v0.3.0`. |
-| `/tools/<slug>/`, `/specs/<slug>/`, `/adr/<slug>/`, `/features/<slug>/` | Phase 2 (Post-`0C`) | `0 B` WASM / `0 B` JS | Full repository Markdown corpus | Full HTML corpus pages enabled via `--mode full` after Checkpoint `0C`. |
-| `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, `/rss.xml` | Phase 1–2 | Static text/XML | Curated index + normative docs + `CHANGELOG.md` | `/llms-full.txt` includes normative Sharbh docs only (excludes `449` competitor dossiers). |
+| Surface | Route | Phase | Client Runtime | Source Truth | Role |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `sharbh.dev` | `/` | Phase 1 | `0 B` WASM / `0 B` JS | `VERSION`, `README.md`, `design/sharbh.md` | Honest `v0.0.1` product showcase, `VERSION`-gated CTAs, `Target Budget` SVGs. |
+| `sharbh.dev` | `/architecture/` | Phase 1 | `0 B` WASM / `0 B` JS | `design/architecture.md`, `design/renderer.md` | Six surfaces, `srxd` isolation, security model, links to GitHub Pages specs/ADRs. |
+| `sharbh.dev` | `/tools/` | Phase 1 | `srx-site-wasm` (`<= 250 KB`) + HTML fallback | `srx-docgen` + `features/ledger.json` | Interactive `449`-tool Verdict Explorer with pinned 4-tier verdict legend. |
+| `sharbh.dev` | `/tools/verdict/<tier>/` & `/tools/track/<id>/` | Phase 1 | `0 B` WASM / `0 B` JS | `features/ledger.json` | `20` static pre-rendered no-WASM facet pages (`4` verdicts + `16` tracks). |
+| `sharbh.dev` | `/matrix/` | Phase 1 | `0 B` WASM / `0 B` JS | `features/matrix.md` | Responsive cross-ADE capability, token-budget, and auth-rotation matrix. |
+| `sharbh.dev` | `/roadmap/` & `/downloads/` | Phase 1–2 | `0 B` WASM / `0 B` JS | `design/roadmap.md`, `VERSION`, `releases/v*.json` | `30 + 4 + 2 + 8 = 44` roadmap; `v0.1.0+` signed `SHA256SUMS`/`SSHSIG` hub. |
+| `sharbh.dev` | `/brand/` | Phase 1 | `0 B` WASM / `0 B` JS | `brand/ICONOGRAPHY.md`, `brand/assets/*` | Dark/light token swatches, iconography rules, and downloadable marks. |
+| `sharbh.dev` | `/learn/` & `/learn/{intern,developer,architect,manager}/` | Phase 1–2 | `0 B` WASM / `0 B` JS | Curated tracks (`v0.0.1`); `learn/*.md` (post-`0C`) | Role-tailored onboarding tracks expanding into exhaustive persona handbooks. |
+| `sharbh.dev` | `/learn/play/` & `/learn/play/{cedar,tokens,lattice,undo}/` | Phase 1–2 | `srx-site-wasm` (`<= 250 KB`) + `<details>` quiz | `crates/srx-site/scenarios/*.json` | Four pure-Rust interactive learning micro-games; live labs on `app.sharbh.dev` at `v0.3.0`. |
+| `sarvex.github.io/sharbh` | `/`, `/architecture/` | Phase 1 | `0 B` WASM / `0 B` JS | `README.md`, `design/INDEX.md`, `design/architecture.md` | Engineering docs landing page, crate DAG overview, and quick links to specs/ADRs. |
+| `sarvex.github.io/sharbh` | `/specs/`, `/adr/`, `/features/` | Phase 1–2 | `0 B` WASM / `0 B` JS | `specs/*.md`, `adr/*.md`, `features/*.md` | `9` normative crate specs, `8` ADRs, and `20` feature docs (`16` subsystem). |
+| `sarvex.github.io/sharbh` | `/research/` | Phase 1 | `0 B` WASM / `0 B` JS | `research/catalog.json`, `research/references.bib` | `95`-paper catalog with `12` domain briefs and downloadable BibTeX. |
+| `sarvex.github.io/sharbh` | `/audit/`, `/audit/verdict/<tier>/`, `/audit/track/<id>/` | Phase 1–2 | `0 B` WASM / `0 B` JS | `design/*/README.md` + `features/ledger.json` | Clean-room `449`-tool repository audit index (and full dossier pages in `--mode full`). |
+| `sarvex.github.io/sharbh` | `/reference/` | Phase 1 | `0 B` WASM / `0 B` JS | `scripts/README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md` | Contributor rules, governance, security disclosure, and packaging scripts. |
+| `sarvex.github.io/sharbh` | `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, `/rss.xml` | Phase 1–2 | Static text/XML | Curated index + normative docs + `CHANGELOG.md` | `/llms-full.txt` includes normative Sharbh docs only (excludes `449` competitor dossiers). |
 
-* **Origin reservation & domain cutover:** `/r/` is reserved exclusively for `app.sharbh.dev` and banned on `sharbh.dev`. Moving from `sarvex.github.io/sharbh/*` to Cloudflare Pages on `sharbh.dev/*` keeps a GitHub Pages redirect stub active during transition so old subpath bookmarks redirect cleanly to `https://sharbh.dev/<path>`.
+* **Origin reservation:** `/r/` is reserved exclusively for `app.sharbh.dev` and banned on both `sharbh.dev` and `sarvex.github.io/sharbh`.
+
+### 3b. GitHub Pages Setup, Edge Headers, and Operational Runbook
+
+* **Repository enablement (`sarvex/sharbh`):** Set `Settings -> Pages -> Build and deployment -> Source: GitHub Actions` (never legacy `gh-pages` branch). Configure and verify via CLI:
+
+```text
+gh api -X PUT /repos/sarvex/sharbh/pages -f build_type=workflow
+gh api /repos/sarvex/sharbh/pages --jq '{status, html_url, build_type, https_enforced}'
+```
+
+* **Environment protection:** Restrict the `github-pages` GitHub Actions environment deployment branch policy strictly to `main` so pull requests and forks never publish to `sarvex.github.io/sharbh/`.
+* **`.nojekyll` emission:** `crates/srx-site --target gh-pages` writes an empty `dist/gh-pages/.nojekyll` file at archive root so GitHub Pages skips Jekyll processing and serves literal directories and underscore-prefixed files unchanged.
+* **GitHub Pages quota guards:** Stay strictly inside GitHub Pages limits: `<= 1 GB` site size (target `< 25 MB` for `dist/gh-pages`), `<= 100 GB/month` soft bandwidth (zero binary installers hosted on Pages), and `<= 10 deploys/hour` (`concurrency: { group: pages, cancel-in-progress: false }` plus path filters on `push: [main]` matching `README.md`, `VERSION`, `CHANGELOG.md`, `design/**`, `specs/**`, `adr/**`, `features/**`, `research/**`, `brand/**`, `learn/**`, `crates/srx-site/**`, `scripts/site.sh`, and `.github/workflows/pages.yml`).
+* **`.github/workflows/pages.yml` contract (two jobs):**
+  1. **`build` job (`ubuntu-latest`, `permissions: { contents: read }`):** Checkout repository, install stable Rust (`dtolnay/rust-toolchain@stable`), restore Cargo cache keyed on `crates/srx-site/Cargo.lock`, run `./scripts/site.sh build --target gh-pages --origin https://sarvex.github.io --base-path /sharbh --out dist/gh-pages`, run `./scripts/site.sh check --target gh-pages`, assert `dist/gh-pages/.nojekyll` exists and artifact size `< 25 MB`, and upload via `actions/upload-pages-artifact@v3`.
+  2. **`deploy` job (`needs: build`, `environment: { name: github-pages, url: page_url }`, `permissions: { pages: write, id-token: write }`):** Publish via `actions/deploy-pages@v4`, then run synthetic HTTP `200` checks against `/sharbh/`, `/sharbh/specs/`, `/sharbh/adr/`, `/sharbh/research/`, `/sharbh/audit/`, `/sharbh/llms.txt`, and assert `/sharbh/build-manifest.json` reports `git_sha == github.sha`.
+* **`.github/workflows/website.yml` contract (Dedicated `sharbh.dev` on Cloudflare Pages):** Runs on `push: [main]` (with matching path filters) and `workflow_dispatch`. Installs `wasm32-unknown-unknown`, pinned `wasm-bindgen-cli`, and `wasm-opt`; builds `dist/website` via `./scripts/site.sh build --target website --origin https://sharbh.dev --base-path / --out dist/website`; emits Cloudflare Pages `_headers` (strict `script-src 'none'` on static pages, `script-src 'self' 'wasm-unsafe-eval'` strictly on `/tools/*` and `/learn/play/*`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cache-Control: public, max-age=31536000, immutable` on hashed `/assets/*`); runs `./scripts/site.sh check --target website`; and deploys to Cloudflare Pages bound to `sharbh.dev` with DNS `CNAME`/`ALIAS` and HTTPS enforced.
 
 ### 4. Persona Learning Hub, Pure-Rust Micro-Games, and Explorer Schema
 
@@ -277,7 +309,7 @@ All routes use directory-prefixed trailing-slash paths (`<route>/index.html`) so
   "schema_version": 1,
   "game": "cedar",
   "personas": ["developer", "architect"],
-  "spec_ref": "specs/sandbox.md#cedar-policy-engine",
+  "spec_ref": "specs/sandbox.md#4-security-privacy-and-failure-invariants",
   "rounds": [
     {
       "id": "cedar-01",
@@ -313,16 +345,94 @@ All routes use directory-prefixed trailing-slash paths (`<route>/index.html`) so
 ```
 
 * **Diagram strategy:** Phase 1 embeds static dark/light SVGs from `brand/assets/` inside `<picture>` tags (`prefers-color-scheme: dark|light`) with accessible `<title>`/`<desc>` text and embedded `Target Budget — v0.1.0 Pre-Code` pills driven by `VERSION == "0.0.1"`. Phase 2 (`v0.2.0`) links `srx-kit`'s pure-Rust Tarjan SCC + Sugiyama + orthogonal DAG layout engine (`specs/surfaces.md` Section 6.7) to render inline Mermaid diagrams via CSS token custom properties (`>= 4.5:1` contrast) with zero node overlaps.
-* **Build observability (`build-manifest.json`):** Every build writes `dist/site/build-manifest.json` recording `schema_version`, `git_sha`, `version`, `mode`, `origin`, `base_path`, `route_count`, `dossier_count`, `ledger_source_count`, `persona_track_count`, `scenario_count`, `tracked_js_file_count`, `search_index_raw_bytes`, `search_index_gzip_bytes`, `wasm_gzip_bytes`, `wasm_sri_sha384`, `external_asset_count`, and `broken_link_count`.
+* **Build observability (`build-manifest.json`):** Every build writes `dist/<target>/build-manifest.json` recording `schema_version`, `target`, `git_sha`, `version`, `mode`, `origin`, `base_path`, `route_count`, `dossier_count`, `ledger_source_count`, `paper_count`, `persona_track_count`, `scenario_count`, `tracked_js_file_count`, `search_index_raw_bytes`, `search_index_gzip_bytes`, `wasm_gzip_bytes`, `wasm_sri_sha384`, `external_asset_count`, and `broken_link_count`.
+
+### 4b. Complete Page-by-Page Wireframe and Content Specification
+
+#### Shared Layout Shell (Both Surfaces)
+* **Sticky top header (`60 px` height):** Left slot renders `mark.svg` (`28 px`), `SHARBH` wordmark, and `VERSION` status pill (`v0.0.1 — Specs & Research`). Center slot shows at most `5` primary navigation links. Right slot shows the cross-surface link (`Docs` on `sharbh.dev`; `Website` on `sarvex.github.io/sharbh/`) and a GitHub repository icon link. Below `768 px`, navigation collapses into a zero-JS `<details class="nav-drawer"><summary>` menu.
+* **Accessibility shell:** Skip-to-content link, semantic `<header>`, `<nav aria-label="Primary">`, `<nav aria-label="Breadcrumb">`, `<main id="content">`, and compact `<footer>` (`MIT License`, `NOTICE`, `ASD-STE100 Issue 9`, build commit SHA, zero trackers).
+
+#### Dedicated Product Website (`sharbh.dev`) Page Blueprints
+
+| Route | Ordered Sections and Interactive Components | Primary CTA |
+| :--- | :--- | :--- |
+| `/` | 1. Hero (`hero.jpg` inside dark frame, plain-English ADE pitch, `v0.0.1` honesty pill). 2. `Target Budget — v0.1.0 Pre-Code` comparison (`budgets-{dark,light}.svg` in `<picture>`). 3. Six Native Surfaces card grid. 4. Three-Axis Trishula Security summary (`Autonomy`, `Sandbox`, `Egress`). 5. `topology-{dark,light}.svg` diagram. 6. `30 + 4 + 2 + 8 = 44` roadmap strip. | `Explore 449 Tools` (`/tools/`) and `Start Learning` (`/learn/`) |
+| `/architecture/` | 1. Kernel & IPC boundary overview (`srxd`, `srx-proto`). 2. Six-surface matrix. 3. Local-first `AirgapLocal` vs. `srx-relay` summary. 4. Cross-links to `sarvex.github.io/sharbh/specs/` and `/adr/`. | `Read Specs on GitHub Pages` |
+| `/tools/` | 1. Pinned 4-tier verdict legend (`Supersede`, `Foundation`, `Interop`, `Disqualified`) with icons. 2. `srx-site-wasm` filter bar (verdict pills, track dropdown, free-text search, `?verdict=&track=&q=` permalink sync). 3. `449`-row responsive table linking each row to GitHub dossier. 4. Static links to `/tools/verdict/*` and `/tools/track/*`. | Filter & open dossier |
+| `/matrix/` | 1. Sticky-first-column scrollable cross-ADE feature matrix (`106` rows). 2. Token-saving comparison table. 3. Auth-rotation matrix. | Inspect row comparison |
+| `/roadmap/` & `/downloads/` | 1. Milestone timeline (`v0.1.0`–`v1.0.0`, `30 + 4 + 2 + 8 = 44` crates, Checkpoint `0C` self-hosting gate). 2. Honest `v0.0.1` pre-code card auto-switching to signed OS download cards (`SHA256SUMS` + `ssh-keygen -Y verify`) in `v0.1.0+`. | `Watch v0.1.0` / Download (`v0.1.0+`) |
+| `/brand/` | 1. Sharabheshwara symbolic rules & prohibitions. 2. Interactive 10-token dark/light swatch grid. 3. `brand/assets/*` sizing cards & downloads. 4. `Lucide` (`ISC`) icon grid contract & TUI fallback glyphs. | Download SVG/JPG assets |
+| `/learn/` & `/learn/<persona>/` | 1. Four-persona selector cards (`Intern`, `Developer`, `Architect`, `Product Manager`). 2. Ordered reading syllabus (`Step 1`–`Step 4`) with estimated read times and direct game links. 3. Phase 2 exhaustive handbook chapters (`learn/*.md`). | `Play Micro-Games` (`/learn/play/`) |
+| `/learn/play/` & `/learn/play/<game>/` | 1. Four game cards with persona tags & `spec_ref` links. 2. Pure-Rust `srx-site-wasm` interactive arena (keyboard `1`–`3` shortcuts, progress meter, ephemeral score, instant rationale). 3. Static `<details>/<summary>` quiz fallback. | Complete rounds & inspect `spec_ref` |
+| `/404.html` | Rooted-asset not-found card with links to `/`, `/tools/`, `/learn/`, and GitHub Pages docs. | `Return Home` |
+
+#### GitHub Pages (`sarvex.github.io/sharbh/`) Page Blueprints
+
+| Route | Ordered Sections and Content | Primary CTA |
+| :--- | :--- | :--- |
+| `/` | Engineering overview, synced repo counts (`449` dossiers, `44` crates, `9` specs, `8` ADRs, `95` papers), quick-jump cards, and `Website` link (`https://sharbh.dev/`). | `Open Crate Specs` (`/specs/`) |
+| `/specs/` | Dependency overview + index table for all `9` normative crate specs (`kernel`, `proto`, `pty`, `sandbox`, `agent`, `compute`, `collab`, `surfaces`, `verify`). | Read spec |
+| `/adr/` | Status table for all `8` accepted ADRs (`buffer`, `crdt`, `microvm`, `sandbox`, `search`, `transport`, `ui`, `vt`) with cross-links. | Read ADR |
+| `/features/` | Index of `20` feature documents (`16` subsystem specs, `freeze.md`, `matrix.md`, `unified.md`, `wishlist.md`). | Read feature doc |
+| `/research/` | Filterable static index of `95` verified papers from `research/catalog.json`, `12` domain brief cards, and downloadable `references.bib`. | Download `references.bib` |
+| `/audit/` | `449`-tool clean-room repository audit index with static `/audit/verdict/<tier>/` and `/audit/track/<id>/` pages (plus individual dossier HTML pages in `--mode full`). | Browse verdict tier |
+| `/reference/` | Governance, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, and `scripts/README.md` packaging reference. | Open source on GitHub |
+| `/llms.txt` & `/llms-full.txt` | Curated AI index + normative-only concatenated corpus (excluding `449` third-party competitor dossiers). | Fetch raw text |
+
+### 4c. CSS Design System and Responsive Token Contract (`src/theme.rs`)
+
+`src/theme.rs` parses Section 2 of [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) at build time into `:root` custom properties under `@media (prefers-color-scheme: dark)` and `@media (prefers-color-scheme: light)`:
+
+| Brand Token | CSS Custom Property | Dark Hex | Light Hex | Usage |
+| :--- | :--- | :---: | :---: | :--- |
+| `obsidian-slate` | `--srx-bg` | `#0D1117` | `#FFFFFF` | Page canvas and card surface. |
+| `deep-void` | `--srx-panel` | `#070A0F` | `#F6F8FA` | Header, code blocks, table headers, recessed panels. |
+| `forged-rust` | `--srx-accent` | `#EA580C` | `#C2410C` | Primary CTA, active nav underline, `Supersede` accent. |
+| `molten-amber` | `--srx-warn` | `#F59E0B` | `#B45309` | Warnings, approval wait, `Interop` accent. |
+| `luminous-gold` | `--srx-focus` | `#FDE68A` | `#92400E` | Keyboard focus ring (`2 px solid`, `>= 7:1` contrast). |
+| `crimson-fury` | `--srx-danger` | `#F87171` | `#B91C1C` | `Fail`, `Blocked`, `Disqualified` badge text/border. |
+| `storm-cobalt` | `--srx-info` | `#38BDF8` | `#0369A1` | Info alerts, active links, `Foundation` accent. |
+| `emerald-seal` | `--srx-ok` | `#16A34A` | `#15803D` | `Pass`, `Local-Full`, `AirgapLocal` badge. |
+| `silver-crescent` | `--srx-ink` | `#F8FAFC` | `#0F172A` | Primary body text and headings. |
+| `muted-ash` | `--srx-muted` | `#94A3B8` | `#475569` | Secondary captions, timestamps, inactive glyphs. |
+| *(derived chrome)* | `--srx-border` | `#30363D` | `#D0D7DE` | Card outlines, table dividers, input borders. |
+
+* **Typography:** Body uses `system-ui, -apple-system, sans-serif` (`16 px`, `line-height: 1.6`, max prose width `68 ch`); code uses `ui-monospace, SFMono-Regular, monospace` (`14 px`); headings scale with `clamp()` (`h1` `2rem–3rem`, `h2` `1.5rem–2rem`).
+* **Responsive grid breakpoints:** `390 px` (single-column stacked cards, drawer nav), `768 px` (2-column cards, visible nav), `1024 px` (3-column grids, sticky TOC sidebar on docs), `1440 px` (centered max container with `24 px` gutters). Wide tables wrap in `<div class="table-scroll" tabindex="0">` with `position: sticky; left: 0` on column 1.
+* **Non-color encoding & motion:** Verdict and game badges pair a `16 px` `Lucide` (`ISC`) inline SVG icon + `1 px` semantic border + short uppercase text label. Animations respect `@media (prefers-reduced-motion: reduce)` by disabling transitions.
+
+### 4d. Detailed Persona Syllabi and Micro-Game Round Blueprints
+
+#### Persona Reading Tracks (`/learn/<persona>/`)
+
+| Slug | Target Role | Read Time | Ordered Readings (`v0.0.1`) | Assigned Games | Phase 2 Handbook (`post-0C`) |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| `intern` | New contributor / student | `20 min` | 1. `/` Overview. 2. Plain-English Glossary. 3. `brand/ICONOGRAPHY.md`. 4. `/tools/` Verdict Legend. | `undo`, `lattice` | `learn/intern.md` |
+| `developer` | Application / systems engineer | `30 min` | 1. `/` Overview. 2. `features/tokens.md`. 3. `features/vcs.md`. 4. `specs/sandbox.md`. | `cedar`, `tokens`, `undo` | `learn/developer.md` |
+| `architect` | Staff / principal systems architect | `45 min` | 1. `design/architecture.md`. 2. `adr/README.md` (`8` ADRs). 3. `specs/kernel.md` & `proto.md`. 4. `specs/collab.md`. | `cedar`, `lattice` | `learn/architect.md` |
+| `manager` | Product / engineering manager | `20 min` | 1. `/` Overview & Budgets. 2. `/matrix/`. 3. `/roadmap/`. 4. `AGENTS.md` License Allowlist. | `tokens`, `lattice` | `learn/manager.md` |
+
+#### Micro-Game Blueprints (`/learn/play/<game>/`)
+
+| Game Slug | Personas | Rounds | Player Mechanic | Ephemeral Scoring Rule | Verified `spec_ref` Anchor |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| `cedar` | `developer`, `architect` | `8` | Classify agent tool calls as `Allow`, `Deny`, or `Require Approval`. | `+1` per exact posture; `0` secret-leak tolerance summary at end. | `specs/sandbox.md#4-security-privacy-and-failure-invariants` |
+| `tokens` | `developer`, `manager` | `6` | Toggle context-reduction moves (`CAS span`, `tool defer`, `summary`) to shrink a `42K`-token prompt below `1k`. | Target `<= 1,000` tokens (`par = 3` moves); shows exact token delta per round. | `features/tokens.md#1-six-stage-compression-pipeline` |
+| `lattice` | `architect`, `intern` | `6` | Assign minimal safe `(Autonomy x Sandbox x Egress)` posture to engineering tasks. | `+2` exact minimal posture, `+1` safe-but-stricter, `0` over-privileged. | `specs/collab.md#4-security-privacy-and-failure-invariants` |
+| `undo` | `intern`, `developer` | `6` | Select recovery step (`HolisticCheckpoint`, `/undo`, `CAS restore`) after simulated bad agent edits. | `+1` per clean recovery with zero lost human edits. | `features/vcs.md#1-core-mechanisms` |
+
+All four games render the full round list as static `<details><summary>` quiz cards when WebAssembly is disabled, ensuring identical educational content with zero client execution.
 
 ### 5. End-to-End Change-Driven Update Automation
 
-Every Sharbh change flows automatically into `sharbh.dev` with zero manual site sync:
+Every Sharbh change flows automatically into both `sarvex.github.io/sharbh/` and `sharbh.dev` with zero manual site sync:
 
-1. **PR Gate (`.github/workflows/docs.yml`):** Any PR editing `design/`, `features/`, `specs/`, `adr/`, `research/`, `brand/`, `learn/`, `VERSION`, or `crates/srx-site/` runs `srx-docgen check`, `./scripts/track.sh check`, `cargo fmt`/`clippy`/`test`/`cargo-deny` on `crates/srx-site` and `crates/srx-site/wasm`, and `./scripts/site.sh check` (enforcing dossier/ledger parity, persona-track target validity, scenario `spec_ref` anchor freshness, `0` tracked `.js` files, dual base-path links, and gzip byte caps).
-2. **Upstream Competitor Watch (`.github/workflows/watch.yml`):** Weekly cron (`0 6 * * 1`) runs `./scripts/track.sh scan`, `poll`, `render`, `check`, plus `./scripts/site.sh check` before opening/updating the ledger PR. Merging that PR immediately updates `/tools/` and `/matrix/` on `sharbh.dev`.
-3. **Automatic Main-Branch Deployment (`.github/workflows/pages.yml`):** Every `push: [main]` (and manual `workflow_dispatch`) deterministically compiles `srx-site` + `srx-site-wasm`, verifies via `./scripts/site.sh check`, deploys atomically (`cancel-in-progress: false`), and executes a post-deploy synthetic HTTP `200` check on `/`, `/tools/`, `/learn/`, `/learn/play/cedar/`, `/matrix/`, `/brand/`, and `/build-manifest.json`.
-4. **Release Self-Activation (Phase 2, `scripts/package.sh`):** Tagging `v0.1.0+` emits `releases/v<VERSION>.json` alongside `SHA256SUMS` and `SHA256SUMS.sig`. Merging updates `/downloads/` with verified GitHub Release links and switches `VERSION`-gated badges/CTAs automatically (zero installers staged inside GitHub Pages).
+1. **PR Gate (`.github/workflows/docs.yml`):** Any PR editing `design/`, `features/`, `specs/`, `adr/`, `research/`, `brand/`, `learn/`, `VERSION`, or `crates/srx-site/` runs `srx-docgen check`, `./scripts/track.sh check`, `cargo fmt`/`clippy`/`test`/`cargo-deny` on `crates/srx-site` and `crates/srx-site/wasm`, and `./scripts/site.sh check --verify-target gh-pages --verify-target website` (enforcing dossier/ledger parity, persona-track target validity, scenario `spec_ref` anchor freshness, `0` tracked `.js` files, `.nojekyll` on `gh-pages`, `_headers` on `website`, and gzip byte caps).
+2. **Upstream Competitor Watch (`.github/workflows/watch.yml`):** Weekly cron (`0 6 * * 1`) runs `./scripts/track.sh scan`, `poll`, `render`, `check`, plus `./scripts/site.sh check` before opening/updating the ledger PR. Merging that PR immediately updates `/audit/` on GitHub Pages and `/tools/` + `/matrix/` on `sharbh.dev`.
+3. **Automatic GitHub Pages Deployment (`.github/workflows/pages.yml`):** Every `push: [main]` matching docs/research paths (and manual `workflow_dispatch`) builds `--target gh-pages`, verifies `.nojekyll` and `< 25 MB`, deploys atomically (`cancel-in-progress: false`, `environment: github-pages`), and asserts HTTP `200` on `/sharbh/`, `/sharbh/specs/`, `/sharbh/adr/`, `/sharbh/research/`, `/sharbh/audit/`, `/sharbh/llms.txt`, and `git_sha` in `/sharbh/build-manifest.json`.
+4. **Automatic Dedicated Website Deployment (`.github/workflows/website.yml`):** Every `push: [main]` matching website/content paths (and manual `workflow_dispatch`) builds `--target website` + `srx-site-wasm`, emits Cloudflare `_headers`, verifies `./scripts/site.sh check --verify-target website`, deploys to Cloudflare Pages (`sharbh.dev`), and verifies HTTP `200` on `/`, `/tools/`, `/learn/`, `/learn/play/cedar/`, `/matrix/`, `/brand/`, and `/build-manifest.json`.
+5. **Release Self-Activation (Phase 2, `scripts/package.sh`):** Tagging `v0.1.0+` emits `releases/v<VERSION>.json` alongside `SHA256SUMS` and `SHA256SUMS.sig`. Merging triggers `website.yml` to update `/downloads/` with verified GitHub Release links and switches `VERSION`-gated badges/CTAs automatically (zero installers staged inside GitHub Pages or Cloudflare Pages).
 
 ### 6. Phase 3 Origin-Isolated Web Workspace (`app.sharbh.dev`, `v0.3.0`)
 
@@ -399,7 +509,7 @@ flowchart LR
 
 * **Pros:** One domain name or earlier live browser workspace availability.
 * **Cons:** Single-origin `/app` exposes authenticated `srx-web` to Markdown XSS and `COOP`/`COEP` coupling; pulling `srx-web` into `v0.1.0` threatens the `30`-crate desktop/TUI/mobile/relay schedule; a managed-cloud-only model violates local-first `AirgapLocal` and introduces bare-metal `Firecracker` abuse economics before `v1.0.0`.
-* **Reason for Rejection:** Rejected by author: keep two-origin separation (`sharbh.dev` + `app.sharbh.dev`), preserve the `v0.3.0` `srx-web` schedule, keep user-owned `srxd` as the default compute plane, and defer optional managed cloud microVMs + third `*.sharbh-preview.net` origin to a post-`v0.3.0` RFC.
+* **Reason for Rejection:** Rejected by author: keep three-surface separation (`sarvex.github.io/sharbh` + `sharbh.dev` + `app.sharbh.dev`), preserve the `v0.3.0` `srx-web` schedule, keep user-owned `srxd` as the default compute plane, and defer optional managed cloud microVMs + fourth `*.sharbh-preview.net` origin to a post-`v0.3.0` RFC.
 
 ---
 
@@ -487,7 +597,7 @@ All changes follow a strict phased sequence. Existing repository files use relat
 
 #### 7. `crates/srx-site/src/ingest.rs` (Create)
 * **Type / Scope:** Canonical repository ingestion and parity gate.
-* **Proposed Changes:** Call `srx_docgen::scan::scan_repo(root)`, load `features/ledger.json` via `srx_track::model::Ledger::load_from_path`, parse `research/papers.json` and `scenarios/*.json` via `srx_track::json::JsonValue`, and read `VERSION`, `README.md`, `features/matrix.md`, `design/roadmap.md`, and `brand/ICONOGRAPHY.md`. Return `SiteError::ParityMismatch` if `facts.dossiers.total != ledger.sources.len()` or verdict totals diverge.
+* **Proposed Changes:** Call `srx_docgen::scan::scan_repo(root)`, load `features/ledger.json` via `srx_track::model::Ledger::load_from_path`, parse `research/catalog.json` (`95` papers, `12` domain briefs) and `scenarios/*.json` via `srx_track::json::JsonValue`, and read `VERSION`, `README.md`, `features/matrix.md`, `design/roadmap.md`, and `brand/ICONOGRAPHY.md`. Return `SiteError::ParityMismatch` if `facts.dossiers.total != ledger.sources.len()` or verdict totals diverge.
 
 #### 8. `crates/srx-site/src/markdown.rs` (Create)
 * **Type / Scope:** Safe GFM Markdown-to-HTML pipeline.
@@ -519,7 +629,7 @@ All changes follow a strict phased sequence. Existing repository files use relat
 
 #### 15. `brand/assets/topology-dark.svg` and `brand/assets/topology-light.svg` (Create)
 * **Type / Scope:** Flagship dark/light architecture diagrams.
-* **Proposed Changes:** Author first-party dark/light SVG diagrams depicting Sharbh's `srxd` kernel, six native surfaces, and two-origin web platform using [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) tokens (`>= 4.5:1` text contrast, `<title>`/`<desc>` accessibility tags).
+* **Proposed Changes:** Author first-party dark/light SVG diagrams depicting Sharbh's `srxd` kernel, six native surfaces, and three-surface web platform using [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) tokens (`>= 4.5:1` text contrast, `<title>`/`<desc>` accessibility tags).
 
 #### 16. `scripts/site.sh` (Create)
 * **Type / Scope:** Shell wrapper script (parallel to `scripts/docs.sh`, `scripts/track.sh`, and `scripts/flow.sh`).
@@ -530,8 +640,12 @@ All changes follow a strict phased sequence. Existing repository files use relat
 * **Proposed Changes:** In `docs.yml`, install `wasm32-unknown-unknown` + `wasm-bindgen-cli` + `wasm-opt`, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `./scripts/site.sh check`, and `cargo-deny-action@v2` (`--config deny.toml`) for `crates/srx-site/Cargo.toml`. In `watch.yml`, add `./scripts/site.sh check` after `./scripts/track.sh check` so weekly upstream PRs pre-verify explorer parity and site builds. Keep `.githooks/pre-commit` untouched.
 
 #### 18. `.github/workflows/pages.yml` (Create)
-* **Type / Scope:** Automated GitHub Pages rebuild and atomic deploy workflow.
-* **Proposed Changes:** Trigger on every `push: [main]` and `workflow_dispatch` with `permissions: { contents: read, pages: write, id-token: write }` and `concurrency: { group: pages, cancel-in-progress: false }`. Build `dist/site` via `./scripts/site.sh build --origin https://sarvex.github.io --base-path /sharbh --out dist/site`, run `./scripts/site.sh check`, deploy via `actions/upload-pages-artifact` + `actions/deploy-pages`, and execute post-deploy synthetic HTTP `200` checks on `/`, `/tools/`, `/learn/`, `/learn/play/cedar/`, `/matrix/`, `/brand/`, and `/build-manifest.json`.
+* **Type / Scope:** Automated GitHub Pages (`sarvex.github.io/sharbh/`) build and atomic deploy workflow.
+* **Proposed Changes:** Two jobs (`build` + `deploy`, `environment: github-pages` restricted to `main`) triggered on `push: [main]` with path filters and `workflow_dispatch`, `concurrency: { group: pages, cancel-in-progress: false }`. Build `dist/gh-pages` via `./scripts/site.sh build --target gh-pages --origin https://sarvex.github.io --base-path /sharbh --out dist/gh-pages`, run `./scripts/site.sh check --verify-target gh-pages`, verify `.nojekyll` and `< 25 MB` artifact size, deploy via `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4`, and run synthetic HTTP `200` checks on `/sharbh/`, `/sharbh/specs/`, `/sharbh/adr/`, `/sharbh/research/`, `/sharbh/audit/`, `/sharbh/llms.txt`, and `git_sha` in `/sharbh/build-manifest.json`.
+
+#### 18b. `.github/workflows/website.yml` (Create)
+* **Type / Scope:** Automated dedicated product website (`sharbh.dev` on Cloudflare Pages) deploy workflow.
+* **Proposed Changes:** Trigger on `push: [main]` with path filters and `workflow_dispatch`, `concurrency: { group: website, cancel-in-progress: false }`. Build `srx-site-wasm` (`wasm32-unknown-unknown` + pinned `wasm-bindgen-cli` + `wasm-opt -Oz`) and `dist/website` via `./scripts/site.sh build --target website --origin https://sharbh.dev --base-path / --out dist/website`, emit Cloudflare `_headers`, verify `./scripts/site.sh check --verify-target website`, deploy to Cloudflare Pages (`sharbh.dev`), and run synthetic HTTP `200` checks on `/`, `/tools/`, `/learn/`, `/learn/play/cedar/`, `/matrix/`, `/brand/`, and `/build-manifest.json`.
 
 #### 19. [design/INDEX.md](./INDEX.md), [design/roadmap.md](./roadmap.md), [scripts/README.md](../scripts/README.md), and [README.md](../README.md) (Modify)
 * **Type / Scope:** Master documentation and sync alignment.
@@ -581,8 +695,11 @@ All changes follow a strict phased sequence. Existing repository files use relat
 * **Supply Chain and License Audit:**
   * `cargo deny --manifest-path crates/srx-site/Cargo.toml check --config deny.toml licenses advisories bans sources`
   * Confirm `crates/srx-docgen/Cargo.toml` and `crates/srx-track/Cargo.toml` retain zero external `[dependencies]`.
-* **Portal Build, Dual Base-Path, Freshness, Byte-Budget, and Determinism Gates:**
-  * `./scripts/site.sh check` (runs both `--base-path /sharbh` and `--base-path /`, verifies `0` tracked `.js` files, `0` broken links, `0` stale persona-track or scenario `spec_ref` anchors, `0` external asset URLs, `0` XSS vectors, `0 B` WASM tags on static core routes, `449`-dossier parity, valid SHA-384 SRI hashes, `explorer.json <= 150 KB` gzip / `<= 600 KB` raw, and `srx-site-wasm` total `<= 250 KB` gzip).
+* **GitHub Pages Configuration Check (`sarvex/sharbh`):**
+  * `gh api -X PUT /repos/sarvex/sharbh/pages -f build_type=workflow` (enable once per repo).
+  * `gh api /repos/sarvex/sharbh/pages --jq '{status, html_url, build_type, https_enforced}'` (confirm `build_type=workflow` and `https_enforced=true`).
+* **Portal Build, Dual-Target, Freshness, Byte-Budget, and Determinism Gates:**
+  * `./scripts/site.sh check --verify-target gh-pages --verify-target website` (verifies `0` tracked `.js` files, `0` broken links, `0` stale persona-track or scenario `spec_ref` anchors, `0` external asset URLs, `0` XSS vectors, `.nojekyll` + `0 B` WASM + `< 25 MB` on `dist/gh-pages`, `_headers` + `0 B` WASM tags on static `website` routes, `449`-dossier parity, valid SHA-384 SRI hashes, `explorer.json <= 150 KB` gzip / `<= 600 KB` raw, and `srx-site-wasm` total `<= 250 KB` gzip).
   * Build twice into separate output directories (`dist/site-a` and `dist/site-b`) and verify identical sorted SHA-256 file trees and identical `build-manifest.json`.
 * **Repository Hygiene and Shell Checks:**
   * `./scripts/docs.sh check`
