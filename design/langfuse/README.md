@@ -2,8 +2,8 @@
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
 * **Source / Distribution:** [langfuse/langfuse](https://github.com/langfuse/langfuse)
-* **Access & License:** **MIT** core + commercial `ee/` *(acquired by ClickHouse in January 2026)*
-* **Language / Stack:** TypeScript monorepo (Turborepo): `web` (Next.js App Router, React, tRPC, REST), `worker` (Node.js/Express, BullMQ), `packages/shared` (Zod); data stores: PostgreSQL (Prisma), ClickHouse (modern releases such as 25.12+), Redis/Valkey, S3-compatible object storage
+* **Access & License:** Open-core **MIT** core + commercial `/ee/` modules *(acquired by ClickHouse in January 2026; GitHub API returns `NOASSERTION`)*
+* **Language / Stack:** TypeScript monorepo (`Turborepo`): `web` (`Next.js` App Router, `React`, `tRPC`), `worker` (`Node.js`/`Express`, `BullMQ`), `PostgreSQL` (`Prisma`), `ClickHouse`, `Redis`/`Valkey`, `S3` object storage
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Langfuse**
 <!-- srx:research:start -->
@@ -14,39 +14,102 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Langfuse is an open-core LLM observability, prompt management, and evaluation platform built around dual OLTP/OLAP storage.
+Langfuse (`v4.101.0`) is a widely adopted open-core LLM observability, prompt-management, and evaluation platform built around dual `PostgreSQL` + `ClickHouse` storage. Following its January 2026 acquisition by `ClickHouse`, maintainers kept core self-hosting under `MIT`.
 
-* **Dual storage architecture:** Uses ClickHouse for high-throughput trace, span, and observation analytics alongside PostgreSQL (via Prisma) for transactional metadata, prompt versions, and datasets, coordinated with Redis/Valkey queues (BullMQ) and S3 object storage.
-* **OTLP ingestion:** Exposes `/api/public/otel` for OpenTelemetry trace ingestion, enabling external runtimes to stream `gen_ai.*` spans without a vendor-specific SDK.
-* **Async evaluations:** Runs LLM-as-a-judge evaluators, dataset experiments, and prompt-version comparisons in the Node.js worker tier.
-* **Open-core boundary:** Core features are `MIT`, while commercial Enterprise Edition modules reside under `/ee/`, `/web/src/ee/`, `/worker/src/ee/`, and `/packages/shared/src/server/ee/` requiring a paid license key. Following the January 2026 ClickHouse acquisition, maintainers stated the `MIT` core and self-hosting remain open.
+* **Dual OLTP/OLAP storage:** Pairs `ClickHouse` (high-cardinality trace/span/score analytics at billion-event scale) with `PostgreSQL` (`Prisma` transactional metadata, prompt versions, datasets).
+* **Async worker tier:** Processes LLM-as-a-judge evaluations, ingestion queues, and dataset experiments inside `Node.js`/`Express` workers backed by `Redis`/`Valkey` (`BullMQ`).
+* **`S3`-compatible blob storage:** Offloads raw multimodal attachments, large payloads, and export batches to S3-compatible object storage.
+* **`OTLP` ingestion endpoint (`/api/public/otel`):** Accepts standard `OpenTelemetry` (`OTLP`) traces and `gen_ai.*` spans without forcing proprietary client SDKs.
+* **Nested agent trace waterfalls:** Tracks multi-step agent loops, RAG retrievals, tool calls, latency breakdowns, and granular token costs.
+* **Centralized prompt management:** Versions, tests, and rolls out prompt templates outside hardcoded application source code.
+* **Datasets and experiments:** Converts failing production traces into regression datasets for side-by-side model/prompt comparisons.
+* **AI gateway and cost dashboards:** Tracks usage volume, spend budgets, latency quantiles, and alerts across providers.
+* **Open-core `/ee/` boundary:** Core observability ships `MIT` with zero usage caps; enterprise governance lives under `/ee/`, `/web/src/ee/`, `/worker/src/ee/`, and `/packages/shared/src/server/ee/` gated by license keys.
+* **Large community adoption:** Commands `38,844` GitHub stars and rapid daily releases (`v4.101.0`, pushed `2026-12-20`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Heavy multi-service footprint:** Operating Next.js web, Node worker, PostgreSQL, ClickHouse, Redis/Valkey, and S3-compatible storage makes Langfuse impractical to bundle or run inside a local-first single-binary desktop/CLI ADE.
-* **No first-party Rust SDK:** Rust clients must rely on generic OTLP exporters (`tracing-opentelemetry` / `opentelemetry-otlp`) or community OpenAPI-generated crates (`langfuse-client-base`).
-* **Commercial `ee/` split and acquisition watch:** Enterprise governance code sits outside `MIT`, and post-acquisition alignment with ClickHouse is a long-term roadmap dependency for hosted/enterprise tiers.
-* **Egress risk if pointed at cloud:** Sending raw prompt/span bodies to hosted Langfuse violates zero-egress local-first requirements unless explicitly opted into with redaction enabled.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Partial | Self-hosted deployment via `Docker Compose` / Helm charts; client SDKs run inside app processes. |
+| TUI | None | Logs only; visual tracing runs in the `Next.js` web dashboard. |
+| Desktop GUI | None | No native desktop app. |
+| IDE | None | Integrates indirectly through `OTLP` or prompt APIs. |
+| Web | Full | `Next.js` + `React` + `tRPC` observability, prompt, eval, and dashboard UI. |
+| Mobile | None | No mobile client. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **`OTLP` exporter endpoint:** Point standard `OTEL_EXPORTER_OTLP_ENDPOINT` at `<host>/api/public/otel` with Basic auth headers carrying public/secret keys.
+* **Multi-service env wiring:** Self-hosting requires coordinating `DATABASE_URL` (`PostgreSQL`), `CLICKHOUSE_URL`, `REDIS_HOST` (`Redis`/`Valkey`), and `S3` bucket credentials.
+* **Rust client gap:** No official first-party Rust SDK exists; Rust services export via `tracing-opentelemetry` / `opentelemetry-otlp` or community OpenAPI crates (`langfuse-client-base`).
+* **SPDX `NOASSERTION` reason:** GitHub API returns `NOASSERTION` because `MIT` core code coexists with commercial `/ee/` directories in one monorepo.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  App["Agents / Sharbh srx-telemetry (Redacted OTLP)"] --> OTel["/api/public/otel Endpoint"]
+  OTel --> Web["Langfuse Web (Next.js / tRPC, MIT + /ee/)"]
+  Web --> Queue["Redis / Valkey (BullMQ)"]
+  Queue --> Worker["Node.js Worker (LLM Evals / Ingestion)"]
+  Worker --> CH["ClickHouse (Traces / Spans / Scores)"]
+  Web --> PG["PostgreSQL (Prisma Metadata / Prompts)"]
+  Worker --> S3["S3 Object Storage (Large Payloads)"]
+```
+
+* Separating five backing services works well for shared team cloud observability, yet far exceeds single-user laptop budgets.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `38,844` GitHub stars, release `v4.101.0`, pushed `2026-12-20`, GitHub API SPDX `NOASSERTION` (`MIT` core + commercial `/ee/`).
+* **Infrastructure weight:** Requires running `Next.js`, `Node.js` worker, `PostgreSQL`, `ClickHouse`, `Redis`/`Valkey`, and `S3` storage—five+ services far heavier than local `SQLite`/`DuckDB`.
+* **Benchmark note:** Sharbh contains no measured ingestion-throughput comparison between Langfuse `v4.101.0` and `srx-telemetry` + `duckdb`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Heavy five-service stack:** Unfeasible to bundle or require inside a single-binary, local-first desktop/CLI ADE.
+* **No official Rust SDK:** Forces Rust hosts onto generic `OTLP` exporters or community OpenAPI wrappers.
+* **Commercial `/ee/` and acquisition watch:** Enterprise governance code sits outside `MIT`; post-acquisition alignment with `ClickHouse` Cloud shapes future hosted roadmap priorities.
+* **Prompt-capture egress risk:** Forwarding raw source code or prompt bodies to hosted Langfuse leaks sensitive IP unless redacted and explicitly opted in.
+* **Operational upgrade burden:** Coordinating schema migrations across both `PostgreSQL` and `ClickHouse` raises self-hosting complexity.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Mature web UI and ClickHouse-backed OLAP queries for teams operating shared multi-user trace archives, prompt registries, and async evaluation pipelines.
-* Standard `/api/public/otel` endpoint allows clean decoupling via OpenTelemetry rather than proprietary client libraries.
+* Mature web UI and `ClickHouse`-backed OLAP speed for multi-user teams storing billions of traces, prompts, and evaluations.
+* Standard `/api/public/otel` endpoint enables clean wire decoupling via `OpenTelemetry`.
+* `MIT` core self-hosting includes tracing, prompts, evals, and datasets without artificial usage caps.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Teams with an existing self-hosted Langfuse stack can configure `srx-telemetry` to export redacted `gen_ai.*` OTLP spans to `/api/public/otel` across Sharbh's host egress proxy and `Cedar` policy gate.
-* **Local-first telemetry without 5 external daemons:** Solo developers get zero-daemon local tracing, token/cost tracking, and analytical querying inside Sharbh using local JSONL/SQLite plus `duckdb` inside `srx-index` — fitting inside a fraction of Langfuse's memory footprint.
-* **Prompt-capture privacy by default:** Sharbh emits metadata-only spans unless content capture is explicitly enabled, applying regex and exact-secret scrubbing before any bytes leave the host.
+* **Optional out-of-process `Interop` only:** Teams with self-hosted Langfuse configure `srx-telemetry` to export redacted `gen_ai.*` `OTLP` spans to `/api/public/otel` through Sharbh's host egress proxy and `Cedar` policy gate.
+* **Zero-daemon local telemetry:** Solo developers inspect traces, token spend, and SQL analytics locally using `JSONL`/`SQLite` + in-process `duckdb` inside `srx-index`—zero external daemons.
+* **Metadata-only default privacy:** Emits metadata-only spans unless content capture is enabled explicitly, scrubbing secrets before any bytes leave the host.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never bundles PostgreSQL, ClickHouse, Redis/Valkey, MinIO/S3, or Node.js servers into the core ADE runtime.
-* Never depends on proprietary `/ee/` directories or vendor-specific Rust SDK wrappers.
-* Keeps all local diagnostics, cost circuit breakers, and trace inspection fully operational offline when Langfuse is absent.
+* No `PostgreSQL`, `ClickHouse`, `Redis`/`Valkey`, `S3`, or `Node.js` servers bundled inside Sharbh's core ADE.
+* No dependency on proprietary `/ee/` modules or vendor-specific Rust SDKs.
+* Local diagnostics, cost breakers, and trace queries stay 100% offline when Langfuse is absent.
+
+---
+
+## Primary Sources
+
+* [langfuse/langfuse GitHub repository](https://github.com/langfuse/langfuse)
+* [Langfuse OpenTelemetry documentation](https://langfuse.com/docs/opentelemetry/get-started)
+* [ClickHouse and Langfuse architecture overview](https://clickhouse.com/)
 
 ---
 
