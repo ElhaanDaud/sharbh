@@ -91,6 +91,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     // 1b2. Enforce pure-Rust tooling (no shell or PowerShell scripts under scripts/).
     check_no_shell_scripts(root, &mut violations)?;
 
+    // 1b3. Enforce sequential 4-digit ADR filename and heading numbering.
+    check_adr_numbering(facts, &mut violations);
+
     // 1c. Load project STE-100 glossary (falls back to built-in defaults on error).
     let glossary = match crate::glossary::load_glossary(root) {
         Ok(g) => g,
@@ -334,6 +337,84 @@ fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<(
         ));
     }
     Ok(())
+}
+
+fn parse_adr_filename_number(filename: &str) -> Option<(String, u32)> {
+    let stem = filename.strip_suffix(".md")?;
+    let bytes = stem.as_bytes();
+    if bytes.len() < 6 || bytes[4] != b'-' {
+        return None;
+    }
+    let prefix = &stem[..4];
+    if !prefix.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let slug = &stem[5..];
+    if slug.is_empty()
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return None;
+    }
+    let num = prefix.parse::<u32>().ok()?;
+    if num == 0 {
+        return None;
+    }
+    Some((prefix.to_owned(), num))
+}
+
+fn check_adr_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
+    let mut seen: HashMap<u32, String> = HashMap::new();
+    for adr in &facts.adrs {
+        let rel = format!("adr/{}", adr.filename);
+        let Some((prefix, num)) = parse_adr_filename_number(&adr.filename) else {
+            out.push(Violation::error(
+                rel,
+                1,
+                "ADR_NUMBERING",
+                format!(
+                    "ADR filename `{}` must match `NNNN-<slug>.md` with 4 digits >= 0001.",
+                    adr.filename
+                ),
+            ));
+            continue;
+        };
+        let expected_id = format!("ADR-{prefix}");
+        if adr.id != expected_id {
+            out.push(Violation::error(
+                rel.clone(),
+                1,
+                "ADR_NUMBERING",
+                format!(
+                    "ADR heading ID `{}` does not match filename prefix `{expected_id}`.",
+                    adr.id
+                ),
+            ));
+        }
+        if let Some(prev) = seen.insert(num, adr.filename.clone()) {
+            out.push(Violation::error(
+                rel,
+                1,
+                "ADR_NUMBERING",
+                format!("Duplicate ADR number `{prefix}` (also used by `{prev}`)."),
+            ));
+        }
+    }
+    if !seen.is_empty() {
+        let mut nums: Vec<u32> = seen.keys().copied().collect();
+        nums.sort();
+        for expected in 1..=(nums.len() as u32) {
+            if !seen.contains_key(&expected) {
+                out.push(Violation::error(
+                    "adr/README.md".to_owned(),
+                    1,
+                    "ADR_NUMBERING",
+                    format!("ADR numbering gap: missing `ADR-{expected:04}`."),
+                ));
+            }
+        }
+    }
 }
 
 fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) -> io::Result<()> {

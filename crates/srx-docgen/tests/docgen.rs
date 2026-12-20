@@ -48,7 +48,7 @@ fn seed_minimal_repo(root: &Path) {
     )
     .ok();
     fs::write(
-        root.join("adr/ui.md"),
+        root.join("adr/0001-ui.md"),
         "# ADR-0001: UI\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Accepted\n* **Scope:** Desktop\n* **Standard:** ASD-STE100 Issue 9\n",
     )
     .ok();
@@ -392,4 +392,67 @@ fn public_jargon_text_helper_flags_prose_and_skips_fences() {
     assert_eq!(violations.len(), 1, "expected 1 violation: {violations:?}");
     assert_eq!(violations[0].code, "PUBLIC_JARGON");
     assert_eq!(violations[0].line, 1);
+}
+
+#[test]
+fn adr_numbering_rejects_unnumbered_mismatched_and_gapped_adrs() {
+    let dir = temp_repo("adr-numbering");
+    seed_minimal_repo(&dir);
+    let _ = sync_repo(&dir);
+
+    // 1. Unnumbered ADR filename emits ADR_NUMBERING.
+    fs::write(
+        dir.join("adr/unnumbered.md"),
+        "# ADR-0002: Unnumbered\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Accepted\n* **Standard:** ASD-STE100 Issue 9\n",
+    )
+    .ok();
+    let (_f, v1) = check_all(&dir).unwrap_or_else(|e| panic!("check1 failed: {e}"));
+    assert!(
+        v1.iter()
+            .any(|v| v.code == "ADR_NUMBERING" && v.file == "adr/unnumbered.md"),
+        "expected ADR_NUMBERING for unnumbered file: {v1:?}"
+    );
+    let _ = fs::remove_file(dir.join("adr/unnumbered.md"));
+
+    // 2. Heading/filename mismatch emits ADR_NUMBERING.
+    fs::write(
+        dir.join("adr/0002-crdt.md"),
+        "# ADR-0003: CRDT Engine\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Accepted\n* **Standard:** ASD-STE100 Issue 9\n",
+    )
+    .ok();
+    let (_f, v2) = check_all(&dir).unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(
+        v2.iter()
+            .any(|v| v.code == "ADR_NUMBERING" && v.message.contains("does not match")),
+        "expected ADR_NUMBERING mismatch: {v2:?}"
+    );
+    let _ = fs::remove_file(dir.join("adr/0002-crdt.md"));
+
+    // 3. Numbering gap emits ADR_NUMBERING.
+    fs::write(
+        dir.join("adr/0003-search.md"),
+        "# ADR-0003: Local Search\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Accepted\n* **Standard:** ASD-STE100 Issue 9\n",
+    )
+    .ok();
+    let (_f, v3) = check_all(&dir).unwrap_or_else(|e| panic!("check3 failed: {e}"));
+    assert!(
+        v3.iter()
+            .any(|v| v.code == "ADR_NUMBERING" && v.message.contains("missing `ADR-0002`")),
+        "expected ADR_NUMBERING gap: {v3:?}"
+    );
+    let _ = fs::remove_file(dir.join("adr/0003-search.md"));
+
+    // 4. Contiguous 0001 + 0002 passes with zero ADR_NUMBERING violations.
+    fs::write(
+        dir.join("adr/0002-crdt.md"),
+        "# ADR-0002: CRDT Engine\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Accepted\n* **Standard:** ASD-STE100 Issue 9\n",
+    )
+    .ok();
+    let (_f, v4) = check_all(&dir).unwrap_or_else(|e| panic!("check4 failed: {e}"));
+    assert!(
+        !v4.iter().any(|v| v.code == "ADR_NUMBERING"),
+        "unexpected ADR_NUMBERING violation on contiguous ADRs: {v4:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
 }
