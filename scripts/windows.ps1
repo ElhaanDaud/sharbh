@@ -22,20 +22,21 @@ $Targets = if ($Arch -eq "all") {
   @("x86_64-pc-windows-msvc")
 }
 
-# 11 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
+# 14 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
 $DesktopBins = @(
   "srxd.exe", "srx-proxy.exe", "srx-jail.exe",
   "srx-ui.exe", "srx-pty.exe", "srx.exe", "srx-tui.exe",
-  "srx-agent.exe", "srx-llm.exe", "srx-lint.exe", "srx-relay.exe"
+  "srx-agent.exe", "srx-llm.exe", "srx-index.exe",
+  "srx-verify.exe", "srx-oracle.exe", "srx-lint.exe", "srx-relay.exe"
 )
 
 if ($DryRun) {
-  Write-Host "[windows v$Version] Dry-run plan (3 isolated builds, 11 v0.1.0 binaries, excluding srx-drive; v0.2.0 expands to 16):"
+  Write-Host "[windows v$Version] Dry-run plan (3 isolated builds, 14 v0.1.0 binaries, excluding srx-drive; v0.2.0 expands to 16):"
   foreach ($t in $Targets) {
     Write-Host "  - Target ${t}:"
     Write-Host "      Pass 1: cargo build --release --target $t -p srxd --no-default-features"
     Write-Host "      Pass 2: cargo build --release --target $t -p srx-sandbox --bins --features proxy,jail"
-    Write-Host "      Pass 3: cargo build --release --target $t -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-lint -p srx-relay"
+    Write-Host "      Pass 3: cargo build --release --target $t -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay"
     Write-Host "      Package portable zip -> $OutDir\sharbh-v$Version-$t.zip"
     Write-Host "      Package MSI (WiX v4 per-user, scripts/sharbh.wxs) -> $OutDir\sharbh-v$Version-$t.msi"
     Write-Host "      Package MSIX (makeappx) -> $OutDir\sharbh-v$Version-$t.msix"
@@ -57,8 +58,8 @@ foreach ($t in $Targets) {
   cargo build --release --target $t -p srxd --no-default-features
   # Pass 2: isolated proxy and single-threaded jail trampoline binaries.
   cargo build --release --target $t -p srx-sandbox --bins --features proxy,jail
-  # Pass 3: GUI desktop, relay, and v0.1.0 runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
-  cargo build --release --target $t -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-lint -p srx-relay
+  # Pass 3: GUI desktop, relay, verify, index, oracle, and v0.1.0 runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
+  cargo build --release --target $t -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay
 
   $Stage = Join-Path $OutDir "stage-$t"
   if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }

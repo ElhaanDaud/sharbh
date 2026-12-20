@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Package Sharbh GUI and daemon for Linux (x86_64 and aarch64): .deb, .rpm, .AppImage, .tar.zst.
-# Bundles all 11 v0.1.0 desktop binaries across 3 isolated Cargo passes (excludes srx-drive; v0.2.0 expands to 16).
+# Bundles all 14 v0.1.0 desktop binaries across 3 isolated Cargo passes (excludes srx-drive; v0.2.0 expands to 16).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -19,15 +19,15 @@ while [ "$#" -gt 0 ]; do
 done
 
 TARGETS="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
-DESKTOP_BINS="srxd srx-proxy srx-jail srx-ui srx-pty srx srx-tui srx-agent srx-llm srx-lint srx-relay"
+DESKTOP_BINS="srxd srx-proxy srx-jail srx-ui srx-pty srx srx-tui srx-agent srx-llm srx-index srx-verify srx-oracle srx-lint srx-relay"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "[linux v$VERSION] Dry-run plan (3 isolated builds, 11 v0.1.0 binaries, excluding srx-drive; v0.2.0 expands to 16):"
+  echo "[linux v$VERSION] Dry-run plan (3 isolated builds, 14 v0.1.0 binaries, excluding srx-drive; v0.2.0 expands to 16):"
   for t in $TARGETS; do
     echo "  - Target $t:"
     echo "      Pass 1: cargo build --release --target $t -p srxd --no-default-features"
     echo "      Pass 2: cargo build --release --target $t -p srx-sandbox --bins --features proxy,jail"
-    echo "      Pass 3: cargo build --release --target $t -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-lint -p srx-relay"
+    echo "      Pass 3: cargo build --release --target $t -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay"
     echo "      Verify native ldd excludes libwebkit*, libgtk*, libssl* and GLIBC <= 2.35"
     echo "      cargo deb -> $OUT_DIR/sharbh-v$VERSION-$t.deb"
     echo "      cargo generate-rpm -> $OUT_DIR/sharbh-v$VERSION-$t.rpm"
@@ -55,8 +55,8 @@ for t in $TARGETS; do
   cargo build --release --target "$t" -p srxd --no-default-features
   # Pass 2: isolated proxy and single-threaded jail trampoline binaries.
   cargo build --release --target "$t" -p srx-sandbox --bins --features proxy,jail
-  # Pass 3: GUI desktop, relay, and v0.1.0 runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
-  cargo build --release --target "$t" -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-lint -p srx-relay
+  # Pass 3: GUI desktop, relay, verify, index, oracle, and v0.1.0 runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
+  cargo build --release --target "$t" -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay
 
   APPDIR="$OUT_DIR/Sharbh-$t.AppDir"
   rm -rf "$APPDIR"

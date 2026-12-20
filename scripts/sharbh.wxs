@@ -14,7 +14,7 @@
       </Directory>
     </StandardDirectory>
 
-    <!-- 11 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 16). -->
+    <!-- 14 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 16). -->
     <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
       <Component Id="CompSrxd" Guid="*">
         <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" KeyPath="yes" />
@@ -42,6 +42,15 @@
       </Component>
       <Component Id="CompSrxLlm" Guid="*">
         <File Id="FileSrxLlm" Source="$(var.SourceDir)\srx-llm.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxIndex" Guid="*">
+        <File Id="FileSrxIndex" Source="$(var.SourceDir)\srx-index.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxVerify" Guid="*">
+        <File Id="FileSrxVerify" Source="$(var.SourceDir)\srx-verify.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxOracle" Guid="*">
+        <File Id="FileSrxOracle" Source="$(var.SourceDir)\srx-oracle.exe" KeyPath="yes" />
       </Component>
       <Component Id="CompSrxLint" Guid="*">
         <File Id="FileSrxLint" Source="$(var.SourceDir)\srx-lint.exe" KeyPath="yes" />

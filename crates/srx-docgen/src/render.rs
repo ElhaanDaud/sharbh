@@ -13,7 +13,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
     let out = match id {
         "readme_status" => format!(
             "> [!NOTE]\n\
-             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} arXiv papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, and Mobile/Relay ORCA-core ADE (`{v010}` crates; `9` CLI+TUI binaries, `11` desktop binaries, `srx-mobile`, and `srx-relay`).",
+             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} arXiv papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
             total_d = d.total,
             papers = facts.paper_count,
             specs = facts.spec_count,

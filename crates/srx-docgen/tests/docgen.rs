@@ -117,6 +117,14 @@ fn check_catches_all_violation_codes() {
     fs::create_dir_all(dir.join("design/bad-tool")).ok();
     fs::write(dir.join("design/bad-tool/README.md"), "# Bad Tool\n").ok();
 
+    // Crate version drift.
+    fs::create_dir_all(dir.join("crates/srx-bad")).ok();
+    fs::write(
+        dir.join("crates/srx-bad/Cargo.toml"),
+        "[package]\nname = \"srx-bad\"\nversion = \"9.9.9\"\n",
+    )
+    .ok();
+
     // Header missing & stale.
     fs::write(
         dir.join("specs/bad.md"),
@@ -144,6 +152,7 @@ fn check_catches_all_violation_codes() {
     let codes: Vec<&str> = violations.iter().map(|v| v.code).collect();
     for expected in [
         "DOSSIER_VERDICT",
+        "CRATE_VERSION_DRIFT",
         "HEADER_MISSING",
         "HEADER_STALE",
         "BROKEN_LINK",

@@ -60,6 +60,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
         });
     }
 
+    // 1b. Standalone crate manifest version parity with VERSION.
+    check_crate_versions(root, &facts.version, &mut violations)?;
+
     // 2. Check all authored markdown files for sync blocks, headers, links, Mermaid, arXiv, style.
     let all_md = collect_markdown_files(root)?;
     for path in all_md {
@@ -96,6 +99,58 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
     violations.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.line.cmp(&b.line)));
     Ok(violations)
+}
+
+fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) -> io::Result<()> {
+    let crates_dir = root.join("crates");
+    if !crates_dir.is_dir() {
+        return Ok(());
+    }
+    let mut manifests = Vec::new();
+    for entry in fs::read_dir(&crates_dir)? {
+        let entry = entry?;
+        let manifest = entry.path().join("Cargo.toml");
+        if manifest.is_file() {
+            manifests.push(manifest);
+        }
+    }
+    manifests.sort();
+
+    for manifest in manifests {
+        let rel = rel_path(root, &manifest);
+        let text = fs::read_to_string(&manifest)?;
+        let mut in_package = false;
+        for (idx, line) in text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                in_package = trimmed == "[package]";
+                continue;
+            }
+            if !in_package {
+                continue;
+            }
+            if trimmed.starts_with("version.workspace") {
+                break;
+            }
+            if let Some((_, rhs)) = trimmed.split_once('=')
+                && trimmed.split('=').next().map(str::trim) == Some("version")
+            {
+                let found = rhs.trim().trim_matches('"');
+                if found != version {
+                    out.push(Violation {
+                        file: rel.clone(),
+                        line: idx + 1,
+                        code: "CRATE_VERSION_DRIFT",
+                        message: format!(
+                            "Crate version `{found}` does not match VERSION (`{version}`)."
+                        ),
+                    });
+                }
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn collect_markdown_files(root: &Path) -> io::Result<Vec<PathBuf>> {
