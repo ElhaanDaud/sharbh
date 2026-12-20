@@ -10,6 +10,7 @@ fn print_usage() {
     println!("  flow <args...>         Delegate to srx-flow");
     println!("  research <args...>     Delegate to srx-research");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
+    println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
     println!("  package [flags...]     Package targets in pure Rust");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
@@ -42,6 +43,7 @@ fn run() -> Result<(), String> {
         "flow" => dispatch::run_tool(&repo_root, "srx-flow", "crates/srx-flow", rest),
         "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
         "design" => run_design(&repo_root, rest),
+        "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
         "package" => package::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),
         "validate" => validate::run(&repo_root),

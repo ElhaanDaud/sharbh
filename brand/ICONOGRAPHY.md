@@ -71,6 +71,8 @@ Store all official brand assets in `brand/assets/`. Do not link external image h
 | `./assets/terminal-light.svg` | SVG, `880×410` | `README.md` light-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: light`. |
 | `./assets/budgets-dark.svg` | SVG, `880×356` | `README.md` dark-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
 | `./assets/budgets-light.svg` | SVG, `880×356` | `README.md` light-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| `./assets/topology-dark.svg` | SVG, `880×410` | `sharbh.dev` dark-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/topology-light.svg` | SVG, `880×410` | `sharbh.dev` light-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: light`. |
 
 ### Monochrome Tray Variant
 

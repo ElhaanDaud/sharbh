@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "kind": "single_choice",
+  "game": "undo",
+  "title": "CAS Checkpoint and /undo Time-Travel",
+  "subtitle": "Recover a workspace cleanly after unintended agent edits without losing human work.",
+  "personas": ["intern", "developer"],
+  "spec_ref": "features/vcs.md#1-core-mechanisms",
+  "rounds": [
+    {
+      "id": "undo-01",
+      "prompt": "An agent rewrites three files incorrectly during a turn, while your earlier manual edit sits saved before the turn.",
+      "choices": ["Run rm -rf on the repository", "Invoke /undo to restore the pre-turn HolisticCheckpoint", "Manually retype all three files"],
+      "answer_index": 1,
+      "explanation": "A HolisticCheckpoint captures the pre-turn snapshot so /undo restores only the agent turn cleanly."
+    },
+    {
+      "id": "undo-02",
+      "prompt": "Why does Sharbh pair file snapshots with agent state inside a HolisticCheckpoint?",
+      "choices": ["To make folders larger", "To restore files and conversation state together atomically", "To bypass Git history"],
+      "answer_index": 1,
+      "explanation": "Atomic two-phase snapshots stop files and agent context from drifting apart after rollback."
+    },
+    {
+      "id": "undo-03",
+      "prompt": "An unintended edit happened two agent turns ago. Which action inspects what changed first?",
+      "choices": ["Inspect the CAS diff between checkpoints", "Force-push main to reset history", "Delete .srx/ metadata"],
+      "answer_index": 0,
+      "explanation": "Comparing CAS snapshots lets you verify exact file deltas before restoring."
+    },
+    {
+      "id": "undo-04",
+      "prompt": "You rolled back a bad turn and now want to try an alternate prompt from the same baseline.",
+      "choices": ["Overwrite the baseline snapshot", "Branch a new isolated task from that checkpoint", "Edit generated build artifacts"],
+      "answer_index": 1,
+      "explanation": "Content-addressable snapshots are immutable, so branching reuses them without losing either attempt."
+    },
+    {
+      "id": "undo-05",
+      "prompt": "Two parallel workers touch separate tasks simultaneously. How do they avoid overwriting each other?",
+      "choices": ["Share one dirty working directory", "Use dedicated Git worktrees per task", "Disable version control"],
+      "answer_index": 1,
+      "explanation": "Each worker runs in an isolated worktree so file edits and checkpoints stay separate."
+    },
+    {
+      "id": "undo-06",
+      "prompt": "A process crashes mid-write while updating files. What keeps the repository recoverable?",
+      "choices": ["Unchecked in-place overwrites", "Two-phase checkpoint commit before and after the turn", "Skipping backups for speed"],
+      "answer_index": 1,
+      "explanation": "Two-phase commits record a durable CAS snapshot before changes apply."
+    }
+  ]
+}

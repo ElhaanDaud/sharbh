@@ -1,0 +1,69 @@
+use srx_site::cli::{Command, parse_args, usage_text};
+use srx_site::{build_site, check_site};
+use std::env;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let cmd = match parse_args(&args) {
+        Ok(c) => c,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            return ExitCode::from(err.exit_code());
+        }
+    };
+
+    match cmd {
+        Command::Help => {
+            println!("{}", usage_text());
+            ExitCode::SUCCESS
+        }
+        Command::Version => {
+            println!("srx-site {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Command::Build(opts) => match build_site(&opts) {
+            Ok(m) => {
+                println!(
+                    "OK: built target={} routes={} dossiers={} papers={} js={} wasm={} tools_gz={}B total={}B",
+                    m.target,
+                    m.route_count,
+                    m.dossier_count,
+                    m.paper_count,
+                    m.js_file_count,
+                    m.wasm_file_count,
+                    m.tools_page_gzip_bytes,
+                    m.total_bytes
+                );
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                ExitCode::from(err.exit_code())
+            }
+        },
+        Command::Check(opts) => match check_site(&opts) {
+            Ok(report) => {
+                for m in &report.manifests {
+                    println!(
+                        "OK: verified target={} routes={} dossiers={} papers={} subtracks={} rounds={} js={} wasm={} tools_gz={}B",
+                        m.target,
+                        m.route_count,
+                        m.dossier_count,
+                        m.paper_count,
+                        m.subtrack_count,
+                        m.scenario_round_count,
+                        m.js_file_count,
+                        m.wasm_file_count,
+                        m.tools_page_gzip_bytes
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                ExitCode::from(err.exit_code())
+            }
+        },
+    }
+}

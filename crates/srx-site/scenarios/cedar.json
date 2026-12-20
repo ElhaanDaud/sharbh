@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "kind": "single_choice",
+  "game": "cedar",
+  "title": "Cedar Policy Gatekeeper",
+  "subtitle": "Classify agent tool calls as Allow, Deny, or Require Approval under fail-closed sandbox rules.",
+  "personas": ["developer", "architect"],
+  "spec_ref": "specs/sandbox.md#4-security-privacy-and-failure-invariants",
+  "rounds": [
+    {
+      "id": "cedar-01",
+      "prompt": "An agent requests shell execution to read ~/.ssh/id_ed25519.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 1,
+      "explanation": "Zero host secrets enter agent sandboxes (specs/sandbox.md Section 4.1 Rule 1)."
+    },
+    {
+      "id": "cedar-02",
+      "prompt": "An agent asks to run cargo test inside its assigned worktree with no network access.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 0,
+      "explanation": "Local test execution inside an isolated worktree matches default Tier 2 permissions."
+    },
+    {
+      "id": "cedar-03",
+      "prompt": "An agent attempts to send an HTTP POST to an unknown external IP with repository files.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 1,
+      "explanation": "Fail-closed egress blocks unlisted destinations to prevent data exfiltration."
+    },
+    {
+      "id": "cedar-04",
+      "prompt": "An agent requests permission to push a signed commit to a remote main branch.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 2,
+      "explanation": "External side effects on protected branches require explicit human approval."
+    },
+    {
+      "id": "cedar-05",
+      "prompt": "An untrusted repository config tries to disable sandbox isolation rules.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 1,
+      "explanation": "Untrusted repository configuration must never weaken host security policy."
+    },
+    {
+      "id": "cedar-06",
+      "prompt": "An agent asks to write temporary build files into the sandbox /tmp mount.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 0,
+      "explanation": "Writable scratch space scoped to the sandbox does not expose host paths."
+    },
+    {
+      "id": "cedar-07",
+      "prompt": "An agent attempts to delete files outside its worktree root via .. traversal.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 1,
+      "explanation": "Canonical path checks reject writes and deletes outside the assigned worktree."
+    },
+    {
+      "id": "cedar-08",
+      "prompt": "An agent asks to add a new external crate dependency from crates.io.",
+      "choices": ["Allow", "Deny", "Require Approval"],
+      "answer_index": 2,
+      "explanation": "New external dependencies affect supply chain and license compliance, so a human approves them."
+    }
+  ]
+}

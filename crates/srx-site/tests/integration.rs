@@ -1,0 +1,202 @@
+use srx_site::cli::{BuildMode, BuildOptions, CheckOptions, SiteTarget};
+use srx_site::error::SiteError;
+use srx_site::ingest::{normalize_subtrack, parse_scenario};
+use srx_site::markdown::render_markdown;
+use srx_site::{build_site, check_site};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn repo_root() -> PathBuf {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+        .unwrap_or(manifest_dir)
+}
+
+fn temp_dir(label: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("srx-site-test-{label}-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    dir
+}
+
+fn collect_tree(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_tree(&path, base, out);
+        } else if path.is_file() {
+            let rel = path
+                .strip_prefix(base)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let bytes = fs::read(&path).unwrap_or_default();
+            out.push((rel, bytes));
+        }
+    }
+}
+
+#[test]
+fn live_repo_dual_target_check_passes() {
+    let root = repo_root();
+    let report = check_site(&CheckOptions {
+        repo: root,
+        verify_targets: vec![SiteTarget::GhPages, SiteTarget::Website],
+        mode: BuildMode::Slim,
+        out: None,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("check_site failed: {e}"));
+
+    assert_eq!(report.manifests.len(), 2);
+    for m in &report.manifests {
+        assert_eq!(m.js_file_count, 0);
+        assert_eq!(m.wasm_file_count, 0);
+        assert_eq!(m.broken_link_count, 0);
+        assert_eq!(m.subtrack_count, 20);
+        assert_eq!(m.scenario_round_count, 26);
+        assert_eq!(m.dossier_count, m.ledger_source_count);
+    }
+}
+
+#[test]
+fn website_build_is_deterministic_bit_for_bit() {
+    let root = repo_root();
+    let dir_a = temp_dir("det-a");
+    let dir_b = temp_dir("det-b");
+
+    let m_a = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: dir_a.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("build A failed: {e}"));
+    let m_b = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: dir_b.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("build B failed: {e}"));
+
+    assert_eq!(m_a.to_json_string(), m_b.to_json_string());
+
+    let mut tree_a = Vec::new();
+    let mut tree_b = Vec::new();
+    collect_tree(&dir_a, &dir_a, &mut tree_a);
+    collect_tree(&dir_b, &dir_b, &mut tree_b);
+    tree_a.sort_by(|x, y| x.0.cmp(&y.0));
+    tree_b.sort_by(|x, y| x.0.cmp(&y.0));
+    assert_eq!(tree_a.len(), tree_b.len());
+    for ((ra, ba), (rb, bb)) in tree_a.iter().zip(tree_b.iter()) {
+        assert_eq!(ra, rb);
+        assert_eq!(ba, bb, "byte mismatch in {ra}");
+    }
+
+    let _ = fs::remove_dir_all(&dir_a);
+    let _ = fs::remove_dir_all(&dir_b);
+}
+
+#[test]
+fn markdown_escapes_xss_and_replaces_shields() {
+    let md = "Hello <script>alert(1)</script> [bad](javascript:alert(2)) ![CI](https://img.shields.io/badge/ci-green) ![mark](brand/assets/mark.svg)";
+    let html = render_markdown(md, "/sharbh");
+    assert!(!html.to_ascii_lowercase().contains("<script>"));
+    assert!(html.contains("&lt;script&gt;"));
+    assert!(!html.to_ascii_lowercase().contains("javascript:"));
+    assert!(!html.contains("img.shields.io"));
+    assert!(html.contains("badge-pill"));
+    assert!(html.contains("/sharbh/assets/brand/mark.svg"));
+}
+
+#[test]
+fn subtrack_normalizer_maps_all_track_variants() {
+    assert_eq!(normalize_subtrack("Section 8B. Rust Agent SDKs").0, "8b");
+    assert_eq!(normalize_subtrack("Track 8C — Memory, QA").0, "8c");
+    assert_eq!(normalize_subtrack("Section 8D. AI Languages").0, "8d");
+    assert_eq!(normalize_subtrack("Section 8A. Local LLM Engines").0, "8a");
+    assert_eq!(normalize_subtrack("Section 16B. CNCF").0, "16b");
+    assert_eq!(normalize_subtrack("Track 16A — Collab").0, "16a");
+    assert_eq!(normalize_subtrack("Section 1. Terminals").0, "1");
+    assert_eq!(normalize_subtrack("Track 14 — Formal Verification").0, "14");
+}
+
+#[test]
+fn scenario_parser_rejects_bad_answer_index() {
+    let bad = r#"{"schema_version":1,"kind":"single_choice","game":"x","title":"T","subtitle":"S","personas":["intern"],"spec_ref":"README.md","rounds":[{"id":"r1","prompt":"P","choices":["A"],"answer_index":2,"explanation":"E"}]}"#;
+    let err = parse_scenario("bad.json", bad);
+    assert!(matches!(err, Err(SiteError::InvalidManifest(_))));
+}
+
+#[test]
+fn release_manifest_activates_downloads_page() {
+    let root = repo_root();
+    let dir = temp_dir("release");
+    let manifest_path = dir.join("release.json");
+    let _ = fs::create_dir_all(&dir);
+    let sample = r#"{"schema_version":1,"version":"0.1.0","tag":"v0.1.0","published_at":"2026-12-20","artifacts":[{"os":"Linux","arch":"x86_64","filename":"sharbh-linux.tar.gz","bytes":1024,"sha256":"abc123","url":"https://github.com/sarvex/sharbh/releases/download/v0.1.0/sharbh-linux.tar.gz"}]}"#;
+    fs::write(&manifest_path, sample).unwrap_or_else(|e| panic!("write failed: {e}"));
+
+    let out = dir.join("site");
+    let m = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: Some(manifest_path),
+    })
+    .unwrap_or_else(|e| panic!("build with manifest failed: {e}"));
+
+    assert!(m.release_manifest_sha256.is_some());
+    let dl_html = fs::read_to_string(out.join("downloads/index.html"))
+        .unwrap_or_else(|e| panic!("read downloads failed: {e}"));
+    assert!(dl_html.contains("sharbh-linux.tar.gz"));
+    let home_html = fs::read_to_string(out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read home failed: {e}"));
+    assert!(home_html.contains("Signed Release Active"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn gh_pages_404_uses_rooted_base_path_assets() {
+    let root = repo_root();
+    let out = temp_dir("gh404");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sarvex.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
+
+    let html =
+        fs::read_to_string(out.join("404.html")).unwrap_or_else(|e| panic!("read 404 failed: {e}"));
+    assert!(html.contains("/sharbh/assets/site.css"));
+    assert!(out.join(".nojekyll").is_file());
+    assert!(out.join("llms.txt").is_file());
+
+    let _ = fs::remove_dir_all(&out);
+}

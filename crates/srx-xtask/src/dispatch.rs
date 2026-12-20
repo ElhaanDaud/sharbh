@@ -11,6 +11,7 @@ pub const TOOL_CRATES: &[(&str, &str)] = &[
     ("srx-flow", "crates/srx-flow"),
     ("srx-research", "crates/srx-research"),
     ("srx-dossier", "crates/srx-dossier"),
+    ("srx-site", "crates/srx-site"),
 ];
 
 pub fn find_repo_root() -> Result<PathBuf, String> {

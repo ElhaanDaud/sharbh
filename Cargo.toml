@@ -21,6 +21,7 @@ exclude = [
     "crates/srx-dossier",
     "crates/srx-flow",
     "crates/srx-research",
+    "crates/srx-site",
     "crates/srx-track",
     "crates/srx-xtask",
     "opencode",

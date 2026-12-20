@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "kind": "single_choice",
+  "game": "lattice",
+  "title": "Three-Axis Sandbox and Egress Lattice",
+  "subtitle": "Pick the minimal safe Trishula posture (Autonomy, Sandbox, Egress) for each task.",
+  "personas": ["architect", "intern"],
+  "spec_ref": "specs/collab.md#4-security-privacy-and-failure-invariants",
+  "rounds": [
+    {
+      "id": "lattice-01",
+      "prompt": "A developer edits local notes containing private company plans with no remote tools needed.",
+      "choices": ["Airgap-Local + Tier 2 OS LSM", "Internet-Relay + Tier 3 worktree", "Unbounded egress + no sandbox"],
+      "answer_index": 0,
+      "explanation": "Airgap-Local keeps relay sockets closed and isolates files with OS sandbox rules."
+    },
+    {
+      "id": "lattice-02",
+      "prompt": "An agent executes untrusted fuzz inputs from an external pull request.",
+      "choices": ["Tier 3 worktree only + Internet-Relay", "Tier 1 microVM + Airgap-Local", "No sandbox + LAN/VPN-Mesh"],
+      "answer_index": 1,
+      "explanation": "Untrusted code execution belongs inside a Tier 1 microVM with zero outbound network access."
+    },
+    {
+      "id": "lattice-03",
+      "prompt": "A developer pairs a phone on the same office VPN to review a local diff.",
+      "choices": ["LAN/VPN-Mesh + read-only approval", "Public unauthenticated HTTP server", "Disable all authentication"],
+      "answer_index": 0,
+      "explanation": "LAN/VPN-Mesh allows direct encrypted peer pairing without sending traffic through a public relay."
+    },
+    {
+      "id": "lattice-04",
+      "prompt": "An engineer travels and connects to a home workstation over an untrusted hotel network.",
+      "choices": ["Open raw daemon port to the internet", "Internet-Relay with inner E2EE ciphertext", "Disable TLS verification"],
+      "answer_index": 1,
+      "explanation": "srx-relay splices opaque inner-E2EE ciphertext so the relay never reads workspace data."
+    },
+    {
+      "id": "lattice-05",
+      "prompt": "A new intern runs a guided refactor in a non-sensitive sample repository.",
+      "choices": ["Dark Factory + unbounded egress", "Pair/XP + Tier 2 OS LSM + Airgap-Local", "No sandbox + auto-merge main"],
+      "answer_index": 1,
+      "explanation": "Pair/XP keeps human review in the loop while Tier 2 OS isolation bounds local side effects."
+    },
+    {
+      "id": "lattice-06",
+      "prompt": "An Airgap-Local operator needs a browser view of a local workspace.",
+      "choices": ["Connect to hosted app.sharbh.dev", "Use loopback srx web serve on 127.0.0.1", "Upload the repo to a public CDN"],
+      "answer_index": 1,
+      "explanation": "Airgap-Local keeps external relay sockets closed and serves locally over 127.0.0.1."
+    }
+  ]
+}
