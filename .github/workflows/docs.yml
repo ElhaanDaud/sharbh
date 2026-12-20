@@ -11,6 +11,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -53,6 +55,14 @@ jobs:
       - name: Check documentation sync and standards
         run: cargo run --quiet --manifest-path crates/srx-docgen/Cargo.toml -- check
 
+      - name: Check DEFERRED.md open-row regression gate
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ./scripts/docs.sh deferred-check --base-ref "origin/${{ github.base_ref }}"
+          else
+            ./scripts/docs.sh deferred-check --base-ref HEAD~1
+          fi
+
       - name: Check unified feature matrix
         run: ./scripts/track.sh check
 
@@ -67,6 +77,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check srx-docgen against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
