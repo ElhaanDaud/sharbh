@@ -15,9 +15,9 @@ workspace = true
 srx-proto.workspace = true
 srx-sys.workspace = true
 srx-policy.workspace = true
-# Pin exact 0.71.0: gix >= 0.72 pulls banned zlib-rs unconditionally;
-# gix-features 0.41.x fixes RUSTSEC-2025-0021 and gix-date 0.9.x avoids RUSTSEC-2025-0140.
-gix = { version = "=0.71.0", default-features = false, features = ["revision", "index"] }
+# gix 0.90 (MSRV 1.88) resolves all 15 gix/gix-* Dependabot advisories
+# and uses the crate-scoped zlib-rs Zlib exception in deny.toml.
+gix = { version = "0.90", default-features = false, features = ["revision", "index", "sha1"] }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 sha2 = { workspace = true, features = ["std"] }
