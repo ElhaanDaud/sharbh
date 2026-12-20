@@ -13,3 +13,13 @@
   url = git@github.com:stablyai/orca.git
   branch = main
   update = merge
+[submodule "shulni"]
+  path = shulni
+  url = git@github.com:sarvex/shulni.git
+  branch = main
+  update = merge
+[submodule "prangri"]
+  path = prangri
+  url = git@github.com:sarvex/prangri.git
+  branch = main
+  update = merge
