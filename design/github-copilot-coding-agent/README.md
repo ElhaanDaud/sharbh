@@ -31,15 +31,18 @@
 * **Human CI approval gate:** Requires explicit human approval before downstream CI workflows execute on agent-authored commits.
 * **Environment bootstrap (`.github/copilot-setup-steps.yml`):** Prepares toolchains and repository dependencies before the agent starts executing tasks.
 * **Custom host option (`copilotd`):** Supports routing jobs onto registered Linux hosts or self-hosted/larger Actions runners beyond default Ubuntu VMs.
+* **Co-authored audit metadata:** Attaches explicit agent co-author trailers and runner log links to every generated commit for enterprise compliance reviews.
+* **Repository instruction pickup:** Reads `.github/copilot-instructions.md` and `AGENTS.md` files automatically while isolating agent secrets from production deployment environments.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **Ephemeral Actions runner isolation:** Spawns a fresh GitHub Actions runner per task and destroys the compute instance immediately after completion.
-* **Firewall allowlist + audit trail:** Confines outbound network traffic via configurable firewall allowlists and records co-authored commit attribution.
-* **Existing CI governance reuse:** Inherits repository branch protections, required reviewers, CODEOWNERS, and CodeQL rules directly.
-* **Draft-PR feedback loop:** Posts iterative commits onto one draft PR so human reviewers comment inline and steer follow-up revisions.
+* **Ephemeral Actions runner isolation:** Spawns a fresh GitHub Actions runner (`ubuntu-latest`, larger, self-hosted, or Windows) per task and destroys the compute instance immediately after completion.
+* **Firewall allowlist + audit trail:** Confines outbound network traffic via configurable firewall allowlists (`copilot-setup-steps.yml`) and records co-authored commit attribution.
+* **Existing CI governance reuse:** Inherits repository branch protections, required reviewers, `CODEOWNERS`, and `CodeQL` rules directly without external RBAC sync.
+* **Draft-PR feedback loop:** Posts iterative commits onto one `copilot/*` draft PR so human reviewers comment inline and steer follow-up revisions.
+* **Custom runner bridge (`copilotd`):** Routes specialized jobs onto registered Linux hosts when default hosted Actions images lack GPU or internal-network access.
 
 ```mermaid
 flowchart LR
