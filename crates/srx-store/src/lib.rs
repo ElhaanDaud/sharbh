@@ -1,0 +1,14 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Single-writer SQLite WAL storage adapters for `srx-kernel.db` and `srx-audit.db`.
+
+mod audit_db;
+mod ddl;
+mod kernel_db;
+mod outbox;
+
+pub use audit_db::AuditStore;
+pub use ddl::{AUDIT_V1_DDL, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION};
+pub use kernel_db::{KernelStore, PlanExecLinkRecord};
+pub use outbox::SqliteOutboxRelay;

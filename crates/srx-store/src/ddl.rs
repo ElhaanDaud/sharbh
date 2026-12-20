@@ -1,0 +1,751 @@
+//! Normative SQLite pragmas and `user_version = 1` `STRICT` DDL (`specs/kernel.md` Sections 3.2 & 6.1).
+
+use rusqlite::Connection;
+use srx_kernel::KernelError;
+
+/// Active `srx-kernel.db` schema version for `v0.1.0`.
+pub const KERNEL_V1_USER_VERSION: u32 = 1;
+
+/// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.
+pub fn apply_pragmas(
+    conn: &Connection,
+    cache_kib: u32,
+    is_memory: bool,
+) -> Result<(), KernelError> {
+    let mut sql = format!(
+        "PRAGMA foreign_keys = ON;\n\
+         PRAGMA busy_timeout = 5000;\n\
+         PRAGMA temp_store = MEMORY;\n\
+         PRAGMA cache_size = -{cache_kib};\n\
+         PRAGMA mmap_size = 0;\n\
+         PRAGMA trusted_schema = OFF;\n\
+         PRAGMA synchronous = FULL;\n"
+    );
+    if !is_memory {
+        sql.insert_str(0, "PRAGMA journal_mode = WAL;\n");
+    }
+    conn.execute_batch(&sql)
+        .map_err(|e| KernelError::Storage(format!("pragma setup failed: {e}")))
+}
+
+/// Exact 46 `user_version = 1` `STRICT` tables for `srx-kernel.db`.
+pub const KERNEL_V1_DDL: &str = r#"
+CREATE TABLE schema_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE dag_nodes (
+    task_id BLOB PRIMARY KEY CHECK (length(task_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN (
+        'Pending','Ready','Leased','Succeeded','Failed','Quarantined','Cancelled','Skipped'
+    )),
+    generation INTEGER NOT NULL CHECK (generation >= 1),
+    attempt INTEGER NOT NULL DEFAULT 0 CHECK (attempt >= 0),
+    rework_of BLOB NULL REFERENCES dag_nodes(task_id),
+    max_generations INTEGER NOT NULL CHECK (max_generations >= 1),
+    max_attempts_per_generation INTEGER NOT NULL CHECK (max_attempts_per_generation >= 1),
+    priority INTEGER NOT NULL CHECK (priority IN (1, 2, 3)),
+    payload_sha256 BLOB NOT NULL CHECK (length(payload_sha256) = 32),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_dag_nodes_campaign_state ON dag_nodes (campaign_id, state, priority DESC, created_ns ASC);
+
+CREATE TABLE dag_edges (
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    from_task BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    to_task BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    kind TEXT NOT NULL CHECK (kind IN ('DependsOn','BlocksMerge','ReworkOf','TriggeredBy')),
+    created_ns INTEGER NOT NULL,
+    PRIMARY KEY (from_task, to_task, kind),
+    CHECK (from_task <> to_task)
+) STRICT;
+
+CREATE TABLE idempotency_keys (
+    idempotency_key BLOB PRIMARY KEY CHECK (length(idempotency_key) = 16),
+    request_sha256 BLOB NOT NULL CHECK (length(request_sha256) = 32),
+    task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    generation INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_idempotency_expires ON idempotency_keys (expires_ns);
+
+CREATE TABLE task_leases (
+    lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
+    task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    worker_id BLOB NOT NULL CHECK (length(worker_id) = 16),
+    parent_dispatch_id BLOB NULL CHECK (parent_dispatch_id IS NULL OR length(parent_dispatch_id) = 16),
+    nesting_depth INTEGER NOT NULL DEFAULT 0 CHECK (nesting_depth BETWEEN 0 AND 4),
+    worker_lifecycle TEXT NOT NULL DEFAULT 'Active' CHECK (worker_lifecycle IN ('Active','EndedResumable','DestroyedConfirmed')),
+    target_host_id TEXT NULL,
+    generation INTEGER NOT NULL,
+    fencing_token INTEGER NOT NULL UNIQUE,
+    acquired_ns INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL,
+    heartbeat_ns INTEGER NOT NULL,
+    released_ns INTEGER NULL
+) STRICT;
+
+CREATE UNIQUE INDEX uq_task_leases_active
+    ON task_leases (task_id)
+    WHERE released_ns IS NULL;
+
+CREATE TABLE worker_health (
+    worker_id BLOB PRIMARY KEY CHECK (length(worker_id) = 16),
+    role TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('Idle','Active','Backoff','Quarantined','Evicted')),
+    crash_timestamps_json TEXT NOT NULL,
+    backoff_step INTEGER NOT NULL DEFAULT 0 CHECK (backoff_step BETWEEN 0 AND 3),
+    next_eligible_ns INTEGER NOT NULL DEFAULT 0,
+    quarantine_reason TEXT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE holistic_checkpoints (
+    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
+    parent_checkpoint_id BLOB NULL REFERENCES holistic_checkpoints(checkpoint_id),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    oid_algo INTEGER NOT NULL CHECK (oid_algo IN (1, 2)),
+    worktree_oid BLOB NOT NULL CHECK (length(worktree_oid) = 32),
+    session_log_offset INTEGER NOT NULL CHECK (session_log_offset >= 0),
+    sqlite_snapshot_id TEXT NOT NULL,
+    db_branch_json TEXT NULL,
+    effect_class TEXT NOT NULL CHECK (effect_class IN ('Reversible','NonReversible')),
+    phase TEXT NOT NULL CHECK (phase IN ('Preparing','Committed','RollingBack','Reverted','Degraded')),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_checkpoints_phase ON holistic_checkpoints (phase, updated_ns);
+
+CREATE TABLE audit_outbox (
+    outbox_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
+    category TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    payload_jcs TEXT NOT NULL,
+    created_ns INTEGER NOT NULL,
+    mirrored_ns INTEGER NULL
+) STRICT;
+
+CREATE INDEX idx_outbox_unmirrored ON audit_outbox (mirrored_ns, outbox_seq) WHERE mirrored_ns IS NULL;
+
+CREATE TABLE inbox_events (
+    event_id BLOB PRIMARY KEY CHECK (length(event_id) = 16),
+    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    source TEXT NOT NULL CHECK (source IN ('ScheduledBrief','Webhook','McpPush','VcsEvent','LocalTimer')),
+    sender_id TEXT NOT NULL,
+    tainted_external INTEGER NOT NULL CHECK (tainted_external IN (0, 1)),
+    payload_sha256 BLOB NOT NULL CHECK (length(payload_sha256) = 32),
+    payload_ref TEXT NOT NULL,
+    incident_alert_json TEXT NULL,
+    disposition TEXT NOT NULL CHECK (disposition IN ('Accepted','AwaitingApproval','Denied','Deduplicated','Expired')),
+    expires_ns INTEGER NOT NULL,
+    received_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE resource_grants (
+    grant_id BLOB PRIMARY KEY CHECK (length(grant_id) = 16),
+    holder_id BLOB NOT NULL CHECK (length(holder_id) = 16),
+    effective_priority INTEGER NOT NULL CHECK (effective_priority IN (1, 2, 3)),
+    cpu_rss_bytes INTEGER NOT NULL CHECK (cpu_rss_bytes >= 0),
+    gpu_vram_bytes INTEGER NOT NULL CHECK (gpu_vram_bytes >= 0),
+    codec_slots INTEGER NOT NULL CHECK (codec_slots >= 0),
+    parent_grant_id BLOB NULL REFERENCES resource_grants(grant_id),
+    expires_ns INTEGER NOT NULL,
+    soft_unload_sent_ns INTEGER NULL
+) STRICT;
+
+CREATE TABLE rule_rejection_counts (
+    signature_sha256 BLOB PRIMARY KEY CHECK (length(signature_sha256) = 32),
+    rule_hint TEXT NOT NULL,
+    occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1),
+    promoted_rule_id TEXT NULL,
+    last_seen_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE rolling_clean_window (
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    task_id BLOB NOT NULL CHECK (length(task_id) = 16),
+    clean INTEGER NOT NULL CHECK (clean IN (0, 1)),
+    completed_ns INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, task_id)
+) STRICT;
+
+CREATE TABLE sessions (
+    session_id BLOB PRIMARY KEY CHECK (length(session_id) = 16),
+    parent_session_id BLOB NULL CHECK (parent_session_id IS NULL OR length(parent_session_id) = 16),
+    project_id BLOB NULL CHECK (project_id IS NULL OR length(project_id) = 16),
+    repo_id TEXT NOT NULL,
+    autonomy_mode TEXT NOT NULL,
+    agent_mode TEXT NOT NULL DEFAULT 'Build' CHECK (agent_mode IN ('Build','Plan','General','Explore')),
+    sandbox_tier TEXT NOT NULL,
+    egress_tier TEXT NOT NULL,
+    tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0, 1)),
+    archived_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE session_nodes (
+    node_id BLOB PRIMARY KEY CHECK (length(node_id) = 16),
+    session_id BLOB NOT NULL REFERENCES sessions(session_id),
+    parent_node_id BLOB NULL REFERENCES session_nodes(node_id),
+    turn_index INTEGER NOT NULL CHECK (turn_index >= 0),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0, 1)),
+    payload_cas BLOB NOT NULL CHECK (length(payload_cas) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE file_turn_checkpoints (
+    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    turn_index INTEGER NOT NULL CHECK (turn_index >= 0),
+    file_path TEXT NOT NULL,
+    pre_image_cas BLOB NOT NULL CHECK (length(pre_image_cas) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE cas_pins (
+    digest BLOB NOT NULL CHECK (length(digest) = 32),
+    owner_kind TEXT NOT NULL,
+    owner_id BLOB NOT NULL CHECK (length(owner_id) = 16),
+    pinned_ns INTEGER NOT NULL,
+    PRIMARY KEY (digest, owner_kind, owner_id)
+) STRICT;
+
+CREATE TABLE pre_compress_snapshots (
+    snapshot_id BLOB PRIMARY KEY CHECK (length(snapshot_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    cas_digest BLOB NOT NULL CHECK (length(cas_digest) = 32),
+    invariants_json TEXT NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE llm_accounts (
+    account_id BLOB PRIMARY KEY CHECK (length(account_id) = 16),
+    provider TEXT NOT NULL,
+    handle_label TEXT NOT NULL,
+    auth_kind TEXT NOT NULL,
+    token_epoch INTEGER NOT NULL DEFAULT 0 CHECK (token_epoch >= 0),
+    status TEXT NOT NULL CHECK (status IN ('healthy','cooldown','auth_expired','quarantined')),
+    cooldown_until_ns INTEGER NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE llm_prefix_pins (
+    prefix_hash BLOB PRIMARY KEY CHECK (length(prefix_hash) = 32),
+    account_id BLOB NOT NULL REFERENCES llm_accounts(account_id),
+    pinned_ns INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE tool_exec_journal (
+    exec_id BLOB PRIMARY KEY CHECK (length(exec_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    tool_name TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('dispatched','completed','aborted','unknown')),
+    cas_result BLOB NULL CHECK (cas_result IS NULL OR length(cas_result) = 32),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE imported_transcript_manifests (
+    manifest_id BLOB PRIMARY KEY CHECK (length(manifest_id) = 16),
+    source_tool TEXT NOT NULL,
+    cas_digest BLOB NOT NULL CHECK (length(cas_digest) = 32),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank = 0),
+    imported_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE memory_facts (
+    fact_id BLOB PRIMARY KEY CHECK (length(fact_id) = 16),
+    repo_id TEXT NOT NULL,
+    fact_text TEXT NOT NULL,
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    valid_from_ns INTEGER NOT NULL,
+    valid_to_ns INTEGER NULL,
+    retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE worktree_ops (
+    op_id BLOB PRIMARY KEY CHECK (length(op_id) = 16),
+    worktree_path TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('staging','bootstrapping','committing','active','aborted')),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE paired_devices (
+    device_id BLOB PRIMARY KEY CHECK (length(device_id) = 16),
+    node_id BLOB NOT NULL UNIQUE CHECK (length(node_id) = 32),
+    bio_p256_spki BLOB NULL,
+    surface_kind INTEGER NOT NULL,
+    role INTEGER NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+    revoked_ns INTEGER NULL,
+    paired_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE pairing_nonces (
+    nonce BLOB PRIMARY KEY CHECK (length(nonce) = 32),
+    expires_ns INTEGER NOT NULL,
+    consumed_ns INTEGER NULL
+) STRICT;
+
+CREATE TABLE approval_nonces (
+    nonce BLOB PRIMARY KEY CHECK (length(nonce) = 32),
+    request_id BLOB NOT NULL CHECK (length(request_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    expires_ns INTEGER NOT NULL,
+    consumed_ns INTEGER NULL
+) STRICT;
+
+CREATE TABLE session_inbox (
+    inbox_id INTEGER PRIMARY KEY,
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    mode TEXT NOT NULL CHECK (mode IN ('steer','queue')),
+    payload_json TEXT NOT NULL,
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    enqueued_ns INTEGER NOT NULL,
+    consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1))
+) STRICT;
+
+CREATE TABLE instruction_blob (
+    sha256 BLOB PRIMARY KEY CHECK (length(sha256) = 32),
+    byte_len INTEGER NOT NULL CHECK (byte_len >= 0),
+    body_zstd BLOB NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE instruction_state (
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    slot_key TEXT NOT NULL,
+    sha256 BLOB NOT NULL REFERENCES instruction_blob(sha256),
+    updated_ns INTEGER NOT NULL,
+    PRIMARY KEY (session_id, slot_key)
+) STRICT;
+
+CREATE TABLE ai_blame_spans (
+    span_id BLOB PRIMARY KEY CHECK (length(span_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    oid_algo INTEGER NOT NULL CHECK (oid_algo IN (1, 2)),
+    oid_bytes BLOB NOT NULL CHECK (length(oid_bytes) = 32),
+    file_path TEXT NOT NULL,
+    line_start INTEGER NOT NULL CHECK (line_start >= 1),
+    line_end INTEGER NOT NULL CHECK (line_end >= line_start),
+    patch_hash BLOB NOT NULL CHECK (length(patch_hash) = 32),
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('Human','Agent','Mixed')),
+    model_id TEXT NULL,
+    session_id BLOB NULL CHECK (session_id IS NULL OR length(session_id) = 16),
+    turn_seq INTEGER NULL CHECK (turn_seq IS NULL OR turn_seq >= 0),
+    prompt_digest BLOB NULL CHECK (prompt_digest IS NULL OR length(prompt_digest) = 32),
+    verification_tier TEXT NULL,
+    recorded_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_ai_blame_file_oid ON ai_blame_spans (file_path, oid_algo, oid_bytes);
+CREATE INDEX idx_ai_blame_change ON ai_blame_spans (change_id);
+
+CREATE TABLE orchestration_runs (
+    run_id BLOB PRIMARY KEY CHECK (length(run_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    workspace_kind TEXT NOT NULL CHECK (workspace_kind IN ('GitWorktree','PlainFolder')),
+    card_status TEXT NOT NULL DEFAULT 'todo' CHECK (card_status IN ('todo','in_progress','in_review','completed')),
+    coordinator_session_id BLOB NOT NULL REFERENCES sessions(session_id),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE run_mailbox (
+    msg_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id BLOB NOT NULL REFERENCES orchestration_runs(run_id),
+    recipient_selector TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    envelope_bytes BLOB NOT NULL,
+    delivered_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE decision_gates (
+    gate_id BLOB PRIMARY KEY CHECK (length(gate_id) = 16),
+    run_id BLOB NOT NULL REFERENCES orchestration_runs(run_id),
+    task_id BLOB NOT NULL REFERENCES dag_nodes(task_id),
+    prompt_text TEXT NOT NULL,
+    resolution_json TEXT NULL,
+    resolved_by TEXT NULL,
+    resolved_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE diff_annotations (
+    annotation_id BLOB PRIMARY KEY CHECK (length(annotation_id) = 16),
+    file_path TEXT NOT NULL,
+    base_oid BLOB NOT NULL CHECK (length(base_oid) = 32),
+    line_start INTEGER NOT NULL CHECK (line_start >= 1),
+    line_end INTEGER NOT NULL CHECK (line_end >= line_start),
+    line_blake3_prefix BLOB NOT NULL CHECK (length(line_blake3_prefix) = 8),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    body TEXT NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE local_automations (
+    automation_id BLOB PRIMARY KEY CHECK (length(automation_id) = 16),
+    repo_root TEXT NOT NULL,
+    cron_expr TEXT NOT NULL,
+    prompt_text TEXT NOT NULL,
+    autonomy_mode INTEGER NOT NULL DEFAULT 1,
+    egress_tier INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    last_run_ns INTEGER NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE workspace_threads (
+    thread_id BLOB PRIMARY KEY CHECK (length(thread_id) = 16),
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    worktree_path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE thread_pins (
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    thread_id BLOB NOT NULL CHECK (length(thread_id) = 16),
+    pin_rank TEXT NOT NULL,
+    pinned_rev INTEGER NOT NULL CHECK (pinned_rev >= 0),
+    updated_ns INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, thread_id)
+) STRICT;
+
+CREATE TABLE ghost_commits (
+    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    oid_algo INTEGER NOT NULL CHECK (oid_algo IN (1, 2)),
+    tree_oid BLOB NOT NULL CHECK (length(tree_oid) = 32),
+    shadow_ref TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('Preparing','Committed','RollingBack','Reverted','Degraded')),
+    updated_ns INTEGER NOT NULL,
+    CHECK (oid_algo = 2 OR substr(tree_oid, 21, 12) = zeroblob(12))
+) STRICT;
+
+CREATE TABLE refinery_queue (
+    queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    oid_algo INTEGER NOT NULL CHECK (oid_algo IN (1, 2)),
+    head_oid BLOB NOT NULL CHECK (length(head_oid) = 32),
+    worktree_slug TEXT NOT NULL,
+    target_branch TEXT NOT NULL,
+    required_lanes TEXT NOT NULL DEFAULT '[]',
+    batch_id INTEGER,
+    bisect_depth INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL CHECK (state IN ('Queued','Batched','Rebasing','Verifying','Bisecting','ConflictWaiting','ReadyToLand','Landed','Rejected')),
+    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    enqueued_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL,
+    CHECK (oid_algo = 2 OR substr(head_oid, 21, 12) = zeroblob(12))
+) STRICT;
+
+CREATE TABLE worktree_ports (
+    lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
+    worktree_id TEXT NOT NULL,
+    port INTEGER NOT NULL CHECK (port BETWEEN 1024 AND 65535),
+    env_var TEXT NOT NULL,
+    allocated_ns INTEGER NOT NULL,
+    released_ns INTEGER NULL
+) STRICT;
+
+CREATE UNIQUE INDEX uq_worktree_ports_active
+    ON worktree_ports (port)
+    WHERE released_ns IS NULL;
+
+CREATE UNIQUE INDEX uq_worktree_ports_worktree_env_active
+    ON worktree_ports (worktree_id, env_var)
+    WHERE released_ns IS NULL;
+
+CREATE TABLE spend_reservations (
+    leg_id TEXT PRIMARY KEY,
+    reservation_kind TEXT NOT NULL CHECK (reservation_kind IN ('llm','compute')),
+    campaign_id BLOB NULL CHECK (campaign_id IS NULL OR length(campaign_id) = 16),
+    task_id BLOB NULL CHECK (task_id IS NULL OR length(task_id) = 16),
+    session_id BLOB NULL CHECK (session_id IS NULL OR length(session_id) = 16),
+    request_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    reserved_micro_usd INTEGER NOT NULL CHECK (reserved_micro_usd >= 0),
+    settled_micro_usd INTEGER NULL,
+    settled_estimated INTEGER NOT NULL DEFAULT 0 CHECK (settled_estimated IN (0, 1)),
+    state TEXT NOT NULL CHECK (state IN ('reserved', 'settled', 'released')),
+    expires_ns INTEGER NOT NULL,
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE project_groups (
+    group_id BLOB PRIMARY KEY CHECK (length(group_id) = 16),
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE multi_repo_projects (
+    project_id BLOB PRIMARY KEY CHECK (length(project_id) = 16),
+    group_id BLOB NULL CHECK (group_id IS NULL OR length(group_id) = 16)
+        REFERENCES project_groups(group_id) ON DELETE SET NULL,
+    root_path TEXT NOT NULL,
+    repo_rel_paths_json TEXT NOT NULL,
+    icon_digest BLOB NULL CHECK (icon_digest IS NULL OR length(icon_digest) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE workspace_env_refs (
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    env_name TEXT NOT NULL,
+    secret_backend TEXT NOT NULL CHECK (secret_backend IN ('keychain','dpapi','oo7')),
+    secret_ref TEXT NOT NULL,
+    updated_ns INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, env_name)
+) STRICT;
+
+CREATE TABLE activity_events (
+    event_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id BLOB NULL CHECK (workspace_id IS NULL OR length(workspace_id) = 16),
+    origin_node_id BLOB NOT NULL CHECK (length(origin_node_id) = 32),
+    causal_seq INTEGER NOT NULL CHECK (causal_seq >= 0),
+    kind TEXT NOT NULL,
+    summary_text TEXT NOT NULL,
+    read_state INTEGER NOT NULL DEFAULT 0 CHECK (read_state IN (0, 1)),
+    cleared_state INTEGER NOT NULL DEFAULT 0 CHECK (cleared_state IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_activity_workspace_seq ON activity_events (workspace_id, event_seq);
+
+CREATE TABLE plan_exec_links (
+    plan_item_id BLOB NOT NULL CHECK (length(plan_item_id) = 16),
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    task_id BLOB NOT NULL CHECK (length(task_id) = 16) REFERENCES dag_nodes(task_id),
+    run_id BLOB NOT NULL CHECK (length(run_id) = 16) REFERENCES orchestration_runs(run_id),
+    frontmatter_sha256 BLOB NOT NULL CHECK (length(frontmatter_sha256) = 32),
+    content_blake3 BLOB NOT NULL CHECK (length(content_blake3) = 32),
+    link_state TEXT NOT NULL CHECK (link_state IN ('Active','Settled','Reverted')),
+    linked_ns INTEGER NOT NULL,
+    PRIMARY KEY (plan_item_id, task_id)
+) STRICT;
+
+CREATE INDEX idx_plan_exec_links_task ON plan_exec_links (task_id);
+CREATE INDEX idx_plan_exec_links_run ON plan_exec_links (run_id);
+CREATE UNIQUE INDEX uq_plan_exec_active ON plan_exec_links (plan_item_id) WHERE link_state = 'Active';
+"#;
+
+/// Exact 7 append-only hash-chained `STRICT` tables and 14 `ABORT` triggers for `srx-audit.db`.
+pub const AUDIT_V1_DDL: &str = r#"
+CREATE TABLE audit_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
+    category TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    payload_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_audit_no_update BEFORE UPDATE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db audit_events is append-only');
+END;
+
+CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db audit_events is append-only');
+END;
+
+CREATE TABLE breaker_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    event_id BLOB NOT NULL UNIQUE CHECK (length(event_id) = 16),
+    scope_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'AttemptCap','TaskUsdCap','CampaignUsdCap','SystemicFaultStreak','RollingCleanRate'
+    )),
+    status TEXT NOT NULL CHECK (status IN ('Closed','Open','HalfOpen')),
+    current_value REAL NOT NULL,
+    threshold_value REAL NOT NULL,
+    sample_count INTEGER NOT NULL CHECK (sample_count >= 0),
+    delta_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_breaker_no_update BEFORE UPDATE ON breaker_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db breaker_events is append-only');
+END;
+
+CREATE TRIGGER trg_breaker_no_delete BEFORE DELETE ON breaker_events
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db breaker_events is append-only');
+END;
+
+CREATE TABLE oracle_receipts (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    receipt_id BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    suite_id TEXT NOT NULL,
+    verdict_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_oracle_receipt_no_update BEFORE UPDATE ON oracle_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db oracle_receipts is append-only');
+END;
+
+CREATE TRIGGER trg_oracle_receipt_no_delete BEFORE DELETE ON oracle_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db oracle_receipts is append-only');
+END;
+
+CREATE TABLE attestations (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    attestation_id BLOB NOT NULL UNIQUE CHECK (length(attestation_id) = 16),
+    subject_digest BLOB NOT NULL CHECK (length(subject_digest) = 32),
+    dsse_envelope_jcs TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_attest_no_update BEFORE UPDATE ON attestations
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db attestations is append-only');
+END;
+
+CREATE TRIGGER trg_attest_no_delete BEFORE DELETE ON attestations
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db attestations is append-only');
+END;
+
+CREATE TABLE tombstones (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    tombstone_id BLOB NOT NULL UNIQUE CHECK (length(tombstone_id) = 16),
+    target_table TEXT NOT NULL,
+    target_event_id BLOB NOT NULL CHECK (length(target_event_id) = 16),
+    reason TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_tombstone_no_update BEFORE UPDATE ON tombstones
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db tombstones is append-only');
+END;
+
+CREATE TRIGGER trg_tombstone_no_delete BEFORE DELETE ON tombstones
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db tombstones is append-only');
+END;
+
+CREATE TABLE compute_receipts (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    receipt_id BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
+    idempotency_key BLOB NOT NULL CHECK (length(idempotency_key) = 16),
+    leg_id TEXT NOT NULL DEFAULT 'primary',
+    request_digest BLOB NOT NULL CHECK (length(request_digest) = 32),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    class TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    target_kind TEXT NOT NULL,
+    platform_os TEXT NOT NULL,
+    platform_arch TEXT NOT NULL,
+    input_digest BLOB NOT NULL CHECK (length(input_digest) = 32),
+    output_digest BLOB NULL CHECK (output_digest IS NULL OR length(output_digest) = 32),
+    exit_code INTEGER NULL,
+    availability_hold INTEGER NOT NULL DEFAULT 0 CHECK (availability_hold IN (0, 1)),
+    duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
+    llm_ms INTEGER NOT NULL CHECK (llm_ms >= 0),
+    remote_compute_ms INTEGER NOT NULL CHECK (remote_compute_ms >= 0),
+    queue_ms INTEGER NOT NULL CHECK (queue_ms >= 0),
+    human_wait_ms INTEGER NOT NULL CHECK (human_wait_ms >= 0),
+    local_tool_ms INTEGER NOT NULL CHECK (local_tool_ms >= 0),
+    cost_micro_usd INTEGER NOT NULL CHECK (cost_micro_usd >= 0),
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL,
+    UNIQUE (idempotency_key, leg_id)
+) STRICT;
+
+CREATE TRIGGER trg_compute_receipt_no_update BEFORE UPDATE ON compute_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
+END;
+
+CREATE TRIGGER trg_compute_receipt_no_delete BEFORE DELETE ON compute_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
+END;
+
+CREATE INDEX idx_compute_receipts_change_id ON compute_receipts (change_id);
+
+CREATE TABLE verify_receipts (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    schema_ver INTEGER NOT NULL DEFAULT 1,
+    envelope_id BLOB NOT NULL UNIQUE CHECK (length(envelope_id) = 16),
+    change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    lane TEXT NOT NULL,
+    bucket TEXT NOT NULL,
+    evidence_tier INTEGER NOT NULL,
+    assurance_rank INTEGER NOT NULL,
+    disposition INTEGER NOT NULL,
+    status_tag TEXT NOT NULL,
+    verdict TEXT NOT NULL,
+    attribution TEXT NOT NULL,
+    read_only_ok INTEGER NOT NULL CHECK (read_only_ok IN (0, 1)),
+    pre_tree_sha384 BLOB NOT NULL CHECK (length(pre_tree_sha384) = 48),
+    post_tree_sha384 BLOB NOT NULL CHECK (length(post_tree_sha384) = 48),
+    ext_jcs TEXT NOT NULL DEFAULT '{}',
+    prev_row_hash BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
+    row_hash BLOB NOT NULL CHECK (length(row_hash) = 32),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_verify_receipt_no_update BEFORE UPDATE ON verify_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db verify_receipts is append-only');
+END;
+
+CREATE TRIGGER trg_verify_receipt_no_delete BEFORE DELETE ON verify_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-audit.db verify_receipts is append-only');
+END;
+
+CREATE INDEX idx_verify_receipts_change_id ON verify_receipts (change_id);
+"#;

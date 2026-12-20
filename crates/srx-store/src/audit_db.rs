@@ -1,0 +1,690 @@
+//! Append-only hash-chained `srx-audit.db` store and monotonic circuit breaker ledger.
+
+use crate::ddl::{AUDIT_V1_DDL, apply_pragmas};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use srx_kernel::{
+    AuditCategory, AuditEvent, AuditLedger, AuditOutboxEntry, BreakerConfig, BreakerKind,
+    BreakerLedger, BreakerState, BreakerStatus, CampaignId, Generation, KernelError, MicroUsd,
+    Sha256Digest, TaskId, to_jcs,
+};
+use std::path::Path;
+use std::sync::Mutex;
+use uuid::Uuid;
+
+/// Single-writer SQLite adapter for append-only `srx-audit.db`.
+pub struct AuditStore {
+    conn: Mutex<Connection>,
+    breaker_cfg: BreakerConfig,
+}
+
+impl AuditStore {
+    /// Opens or initializes an on-disk `srx-audit.db` file with append-only `ABORT` triggers.
+    pub fn open(path: &Path, breaker_cfg: BreakerConfig) -> Result<Self, KernelError> {
+        let conn = Connection::open(path)
+            .map_err(|e| KernelError::Storage(format!("open audit db failed: {e}")))?;
+        Self::init(conn, false, breaker_cfg)
+    }
+
+    /// Opens an in-memory `srx-audit.db` instance for tests.
+    pub fn open_in_memory(breaker_cfg: BreakerConfig) -> Result<Self, KernelError> {
+        let conn = Connection::open_in_memory()
+            .map_err(|e| KernelError::Storage(format!("open memory audit db failed: {e}")))?;
+        Self::init(conn, true, breaker_cfg)
+    }
+
+    fn init(
+        conn: Connection,
+        is_memory: bool,
+        breaker_cfg: BreakerConfig,
+    ) -> Result<Self, KernelError> {
+        apply_pragmas(&conn, 2048, is_memory)?;
+        let current_ver: u32 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| KernelError::Storage(format!("read audit user_version failed: {e}")))?;
+        if current_ver > 1 {
+            return Err(KernelError::Storage(format!(
+                "unsupported future audit user_version {current_ver}"
+            )));
+        }
+        if current_ver == 0 {
+            conn.execute_batch(&format!(
+                "BEGIN IMMEDIATE;\n{AUDIT_V1_DDL}\nPRAGMA user_version = 1;\nCOMMIT;"
+            ))
+            .map_err(|e| {
+                let _ = conn.execute_batch("ROLLBACK;");
+                KernelError::Storage(format!("audit v1 migration failed: {e}"))
+            })?;
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+            breaker_cfg,
+        })
+    }
+
+    /// Returns the number of user tables in `srx-audit.db` (must equal `7`).
+    pub fn table_count(&self) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        let n: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("count audit tables: {e}")))?;
+        Ok(n as usize)
+    }
+
+    /// Returns the number of triggers in `srx-audit.db` (must equal `14`).
+    pub fn trigger_count(&self) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        let n: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("count audit triggers: {e}")))?;
+        Ok(n as usize)
+    }
+
+    /// Executes raw SQL inside tests to verify `ABORT` triggers and tamper detection.
+    pub fn execute_raw(&self, sql: &str) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(sql, [])
+            .map_err(|e| KernelError::Storage(format!("sql aborted: {e}")))
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
+        self.conn
+            .lock()
+            .map_err(|_| KernelError::Storage("audit db mutex poisoned".into()))
+    }
+
+    fn latest_breaker(
+        conn: &Connection,
+        scope_id: &str,
+        kind: BreakerKind,
+    ) -> Result<Option<(BreakerStatus, f64, u32)>, KernelError> {
+        let row: Option<(String, f64, i64)> = conn
+            .query_row(
+                "SELECT status, current_value, sample_count FROM breaker_events
+                 WHERE scope_id = ?1 AND kind = ?2
+                 ORDER BY seq DESC LIMIT 1",
+                params![scope_id, kind.as_str()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query breaker: {e}")))?;
+        match row {
+            Some((s, val, cnt)) => Ok(Some((parse_breaker_status(&s)?, val, cnt as u32))),
+            None => Ok(None),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn append_breaker_event(
+        conn: &Connection,
+        scope_id: &str,
+        kind: BreakerKind,
+        status: BreakerStatus,
+        current_value: f64,
+        threshold_value: f64,
+        sample_count: u32,
+        delta: serde_json::Value,
+        now_ns: i64,
+    ) -> Result<BreakerState, KernelError> {
+        let prev_hash = conn
+            .query_row(
+                "SELECT row_hash FROM breaker_events ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("breaker head hash: {e}")))?
+            .map(|b| bytes_to_32(&b))
+            .transpose()?
+            .unwrap_or([0u8; 32]);
+
+        let event_id = Uuid::now_v7();
+        let delta_jcs = to_jcs(&delta)?;
+        let row_jcs = to_jcs(&json!({
+            "event_id": event_id.to_string(),
+            "scope_id": scope_id,
+            "kind": kind.as_str(),
+            "status": status.as_str(),
+            "current_value": current_value,
+            "threshold_value": threshold_value,
+            "sample_count": sample_count,
+            "delta_jcs": delta_jcs,
+            "created_ns": now_ns
+        }))?;
+        let row_hash = compute_row_hash(&prev_hash, &row_jcs);
+
+        conn.execute(
+            "INSERT INTO breaker_events (
+                event_id, scope_id, kind, status, current_value, threshold_value,
+                sample_count, delta_jcs, prev_row_hash, row_hash, created_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                event_id.as_bytes().as_slice(),
+                scope_id,
+                kind.as_str(),
+                status.as_str(),
+                current_value,
+                threshold_value,
+                i64::from(sample_count),
+                delta_jcs,
+                prev_hash.as_slice(),
+                row_hash.as_slice(),
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert breaker_event: {e}")))?;
+
+        Ok(BreakerState {
+            scope_id: scope_id.to_owned(),
+            kind,
+            status,
+            current_value,
+            threshold_value,
+            sample_count,
+            trip_reason: if status == BreakerStatus::Open {
+                Some(delta_jcs)
+            } else {
+                None
+            },
+            updated_ns: now_ns,
+        })
+    }
+}
+
+fn compute_row_hash(prev_hash: &[u8; 32], row_jcs: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(prev_hash);
+    hasher.update(row_jcs.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn audit_row_jcs(
+    event_id: &Uuid,
+    category: &str,
+    actor: &str,
+    payload_jcs: &str,
+    created_ns: i64,
+) -> Result<String, KernelError> {
+    to_jcs(&json!({
+        "event_id": event_id.to_string(),
+        "category": category,
+        "actor": actor,
+        "payload_jcs": payload_jcs,
+        "created_ns": created_ns
+    }))
+}
+
+type RawAuditRow = (i64, Vec<u8>, String, String, String, Vec<u8>, Vec<u8>, i64);
+
+impl AuditLedger for AuditStore {
+    fn append_idempotent(&self, entry: &AuditOutboxEntry) -> Result<AuditEvent, KernelError> {
+        let conn = self.lock()?;
+        let existing: Option<RawAuditRow> = conn
+            .query_row(
+                "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
+                 FROM audit_events WHERE event_id = ?1",
+                params![entry.event_id.as_bytes().as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("lookup audit_event: {e}")))?;
+
+        if let Some((seq, eid, cat, actor, payload_jcs, prev_b, row_b, created_ns)) = existing {
+            return Ok(AuditEvent {
+                seq: seq as u64,
+                event_id: bytes_to_uuid(&eid)?,
+                category: parse_audit_category(&cat)?,
+                actor,
+                payload_jcs,
+                prev_row_hash: Sha256Digest(bytes_to_32(&prev_b)?),
+                row_hash: Sha256Digest(bytes_to_32(&row_b)?),
+                created_ns,
+            });
+        }
+
+        let prev_hash = conn
+            .query_row(
+                "SELECT row_hash FROM audit_events ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("audit head hash: {e}")))?
+            .map(|b| bytes_to_32(&b))
+            .transpose()?
+            .unwrap_or([0u8; 32]);
+
+        let cat_str = format!("{:?}", entry.category);
+        let row_jcs = audit_row_jcs(
+            &entry.event_id,
+            &cat_str,
+            &entry.actor,
+            &entry.payload_jcs,
+            entry.created_ns,
+        )?;
+        let row_hash = compute_row_hash(&prev_hash, &row_jcs);
+
+        conn.execute(
+            "INSERT INTO audit_events (event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                entry.event_id.as_bytes().as_slice(),
+                cat_str,
+                entry.actor,
+                entry.payload_jcs,
+                prev_hash.as_slice(),
+                row_hash.as_slice(),
+                entry.created_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert audit_event: {e}")))?;
+
+        let seq = conn.last_insert_rowid() as u64;
+        Ok(AuditEvent {
+            seq,
+            event_id: entry.event_id,
+            category: entry.category,
+            actor: entry.actor.clone(),
+            payload_jcs: entry.payload_jcs.clone(),
+            prev_row_hash: Sha256Digest(prev_hash),
+            row_hash: Sha256Digest(row_hash),
+            created_ns: entry.created_ns,
+        })
+    }
+
+    fn verify_chain(&self, from_seq: u64, to_seq: Option<u64>) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let mut expected_prev = if from_seq <= 1 {
+            [0u8; 32]
+        } else {
+            let b: Vec<u8> = conn
+                .query_row(
+                    "SELECT row_hash FROM audit_events WHERE seq = ?1",
+                    params![(from_seq - 1) as i64],
+                    |r| r.get(0),
+                )
+                .map_err(|e| KernelError::Storage(format!("anchor hash missing: {e}")))?;
+            bytes_to_32(&b)?
+        };
+
+        let upper = to_seq.unwrap_or(i64::MAX as u64);
+        let mut stmt = conn
+            .prepare(
+                "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
+                 FROM audit_events WHERE seq >= ?1 AND seq <= ?2 ORDER BY seq ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare verify_chain: {e}")))?;
+        let rows = stmt
+            .query_map(params![from_seq as i64, upper as i64], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, Vec<u8>>(5)?,
+                    r.get::<_, Vec<u8>>(6)?,
+                    r.get::<_, i64>(7)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query verify_chain: {e}")))?;
+
+        let mut verified = 0u64;
+        for row in rows {
+            let (seq, eid, cat, actor, payload_jcs, prev_b, row_b, created_ns) =
+                row.map_err(|e| KernelError::Storage(format!("read chain row: {e}")))?;
+            let prev = bytes_to_32(&prev_b)?;
+            let stored = bytes_to_32(&row_b)?;
+            if prev != expected_prev {
+                return Err(KernelError::Storage(format!(
+                    "hash chain prev_row_hash mismatch at seq {seq}"
+                )));
+            }
+            let event_id = bytes_to_uuid(&eid)?;
+            let jcs = audit_row_jcs(&event_id, &cat, &actor, &payload_jcs, created_ns)?;
+            let computed = compute_row_hash(&prev, &jcs);
+            if computed != stored {
+                return Err(KernelError::Storage(format!(
+                    "hash chain row_hash mismatch at seq {seq}"
+                )));
+            }
+            expected_prev = stored;
+            verified += 1;
+        }
+        Ok(verified)
+    }
+
+    fn head_hash(&self) -> Result<(u64, Sha256Digest), KernelError> {
+        let conn = self.lock()?;
+        let row: Option<(i64, Vec<u8>)> = conn
+            .query_row(
+                "SELECT seq, row_hash FROM audit_events ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("head_hash query: {e}")))?;
+        match row {
+            Some((seq, bytes)) => Ok((seq as u64, Sha256Digest(bytes_to_32(&bytes)?))),
+            None => Ok((0, Sha256Digest([0u8; 32]))),
+        }
+    }
+}
+
+impl BreakerLedger for AuditStore {
+    fn check_dispatch_allowed(
+        &self,
+        campaign_id: CampaignId,
+        task_id: TaskId,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        let camp = campaign_id.0.to_string();
+        let task = task_id.0.to_string();
+        for (scope, kind) in [
+            (task.as_str(), BreakerKind::AttemptCap),
+            (task.as_str(), BreakerKind::TaskUsdCap),
+            (camp.as_str(), BreakerKind::CampaignUsdCap),
+            (camp.as_str(), BreakerKind::SystemicFaultStreak),
+            (camp.as_str(), BreakerKind::RollingCleanRate),
+        ] {
+            if let Some((BreakerStatus::Open, _, _)) = Self::latest_breaker(&conn, scope, kind)? {
+                return Err(KernelError::BreakerOpen(kind));
+            }
+        }
+        Ok(())
+    }
+
+    fn record_attempt(
+        &self,
+        task_id: TaskId,
+        generation: Generation,
+        now_ns: i64,
+    ) -> Result<BreakerState, KernelError> {
+        let conn = self.lock()?;
+        let scope = format!("{}:g{}", task_id.0, generation.0);
+        let prev = Self::latest_breaker(&conn, &scope, BreakerKind::AttemptCap)?
+            .map(|(_, v, _)| v)
+            .unwrap_or(0.0);
+        let next = prev + 1.0;
+        let threshold = f64::from(self.breaker_cfg.attempt_cap);
+        let status = if next >= threshold {
+            BreakerStatus::Open
+        } else {
+            BreakerStatus::Closed
+        };
+        Self::append_breaker_event(
+            &conn,
+            &scope,
+            BreakerKind::AttemptCap,
+            status,
+            next,
+            threshold,
+            next as u32,
+            json!({"delta": 1}),
+            now_ns,
+        )
+    }
+
+    fn record_spend(
+        &self,
+        campaign_id: CampaignId,
+        task_id: TaskId,
+        cost: MicroUsd,
+        now_ns: i64,
+    ) -> Result<Vec<BreakerState>, KernelError> {
+        let conn = self.lock()?;
+        let task_scope = task_id.0.to_string();
+        let camp_scope = campaign_id.0.to_string();
+
+        let prev_task = Self::latest_breaker(&conn, &task_scope, BreakerKind::TaskUsdCap)?
+            .map(|(_, v, _)| v)
+            .unwrap_or(0.0);
+        let next_task = prev_task + cost.0 as f64;
+        let task_thr = self.breaker_cfg.task_usd_cap.0 as f64;
+        let task_status = if next_task >= task_thr {
+            BreakerStatus::Open
+        } else {
+            BreakerStatus::Closed
+        };
+        let t_state = Self::append_breaker_event(
+            &conn,
+            &task_scope,
+            BreakerKind::TaskUsdCap,
+            task_status,
+            next_task,
+            task_thr,
+            1,
+            json!({"cost_micro_usd": cost.0}),
+            now_ns,
+        )?;
+
+        let prev_camp = Self::latest_breaker(&conn, &camp_scope, BreakerKind::CampaignUsdCap)?
+            .map(|(_, v, _)| v)
+            .unwrap_or(0.0);
+        let next_camp = prev_camp + cost.0 as f64;
+        let camp_thr = self.breaker_cfg.campaign_usd_cap.0 as f64;
+        let camp_status = if next_camp >= camp_thr {
+            BreakerStatus::Open
+        } else {
+            BreakerStatus::Closed
+        };
+        let c_state = Self::append_breaker_event(
+            &conn,
+            &camp_scope,
+            BreakerKind::CampaignUsdCap,
+            camp_status,
+            next_camp,
+            camp_thr,
+            1,
+            json!({"cost_micro_usd": cost.0}),
+            now_ns,
+        )?;
+
+        Ok(vec![t_state, c_state])
+    }
+
+    fn record_fault(
+        &self,
+        campaign_id: CampaignId,
+        is_rate_limit: bool,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<BreakerState, KernelError> {
+        let conn = self.lock()?;
+        let scope = campaign_id.0.to_string();
+        let (prev_status, prev_val, prev_samples) = Self::latest_breaker(
+            &conn,
+            &scope,
+            BreakerKind::SystemicFaultStreak,
+        )?
+        .unwrap_or((BreakerStatus::Closed, 0.0, 0));
+        if is_rate_limit {
+            return Ok(BreakerState {
+                scope_id: scope,
+                kind: BreakerKind::SystemicFaultStreak,
+                status: prev_status,
+                current_value: prev_val,
+                threshold_value: f64::from(self.breaker_cfg.systemic_fault_streak),
+                sample_count: prev_samples,
+                trip_reason: None,
+                updated_ns: now_ns,
+            });
+        }
+        let next = prev_val + 1.0;
+        let threshold = f64::from(self.breaker_cfg.systemic_fault_streak);
+        let status = if next >= threshold {
+            BreakerStatus::Open
+        } else {
+            BreakerStatus::Closed
+        };
+        Self::append_breaker_event(
+            &conn,
+            &scope,
+            BreakerKind::SystemicFaultStreak,
+            status,
+            next,
+            threshold,
+            prev_samples + 1,
+            json!({"reason": reason}),
+            now_ns,
+        )
+    }
+
+    fn clear_fault_streak(&self, campaign_id: CampaignId, now_ns: i64) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        let scope = campaign_id.0.to_string();
+        Self::append_breaker_event(
+            &conn,
+            &scope,
+            BreakerKind::SystemicFaultStreak,
+            BreakerStatus::Closed,
+            0.0,
+            f64::from(self.breaker_cfg.systemic_fault_streak),
+            0,
+            json!({"event": "clean_reset"}),
+            now_ns,
+        )?;
+        Ok(())
+    }
+
+    fn record_task_outcome(
+        &self,
+        campaign_id: CampaignId,
+        clean: bool,
+        now_ns: i64,
+    ) -> Result<BreakerState, KernelError> {
+        let conn = self.lock()?;
+        let scope = campaign_id.0.to_string();
+        let mut stmt = conn
+            .prepare(
+                "SELECT delta_jcs FROM breaker_events
+                 WHERE scope_id = ?1 AND kind = 'RollingCleanRate'
+                 ORDER BY seq DESC LIMIT ?2",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare clean window: {e}")))?;
+        let past: Vec<String> = stmt
+            .query_map(
+                params![
+                    scope,
+                    i64::from(self.breaker_cfg.rolling_window_n.saturating_sub(1))
+                ],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("query clean window: {e}")))?
+            .filter_map(Result::ok)
+            .collect();
+
+        let mut total = 1u32;
+        let mut clean_count = u32::from(clean);
+        for d in past {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&d)
+                && let Some(c) = val.get("clean").and_then(serde_json::Value::as_bool)
+            {
+                total += 1;
+                if c {
+                    clean_count += 1;
+                }
+            }
+        }
+        let rate = f64::from(clean_count) / f64::from(total);
+        let status = if total >= self.breaker_cfg.rolling_min_samples
+            && rate < self.breaker_cfg.rolling_clean_rate_min
+        {
+            BreakerStatus::Open
+        } else {
+            BreakerStatus::Closed
+        };
+        Self::append_breaker_event(
+            &conn,
+            &scope,
+            BreakerKind::RollingCleanRate,
+            status,
+            rate,
+            self.breaker_cfg.rolling_clean_rate_min,
+            total,
+            json!({"clean": clean}),
+            now_ns,
+        )
+    }
+
+    fn operator_reset(
+        &self,
+        scope_id: &str,
+        kind: BreakerKind,
+        actor: &str,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<BreakerState, KernelError> {
+        let conn = self.lock()?;
+        let threshold = match kind {
+            BreakerKind::AttemptCap => f64::from(self.breaker_cfg.attempt_cap),
+            BreakerKind::TaskUsdCap => self.breaker_cfg.task_usd_cap.0 as f64,
+            BreakerKind::CampaignUsdCap => self.breaker_cfg.campaign_usd_cap.0 as f64,
+            BreakerKind::SystemicFaultStreak => f64::from(self.breaker_cfg.systemic_fault_streak),
+            BreakerKind::RollingCleanRate => self.breaker_cfg.rolling_clean_rate_min,
+        };
+        Self::append_breaker_event(
+            &conn,
+            scope_id,
+            kind,
+            BreakerStatus::Closed,
+            0.0,
+            threshold,
+            0,
+            json!({"operator_reset": true, "actor": actor, "reason": reason}),
+            now_ns,
+        )
+    }
+}
+
+fn bytes_to_uuid(raw: &[u8]) -> Result<Uuid, KernelError> {
+    Uuid::from_slice(raw).map_err(|e| KernelError::Storage(format!("invalid uuid blob: {e}")))
+}
+
+fn bytes_to_32(raw: &[u8]) -> Result<[u8; 32], KernelError> {
+    raw.try_into()
+        .map_err(|_| KernelError::Storage("expected 32-byte blob".into()))
+}
+
+fn parse_breaker_status(s: &str) -> Result<BreakerStatus, KernelError> {
+    match s {
+        "Closed" => Ok(BreakerStatus::Closed),
+        "Open" => Ok(BreakerStatus::Open),
+        "HalfOpen" => Ok(BreakerStatus::HalfOpen),
+        other => Err(KernelError::Storage(format!(
+            "unknown BreakerStatus `{other}`"
+        ))),
+    }
+}
+
+fn parse_audit_category(s: &str) -> Result<AuditCategory, KernelError> {
+    match s {
+        "TaskLifecycle" => Ok(AuditCategory::TaskLifecycle),
+        "LeaseEvent" => Ok(AuditCategory::LeaseEvent),
+        "CheckpointEvent" => Ok(AuditCategory::CheckpointEvent),
+        "BreakerEvent" => Ok(AuditCategory::BreakerEvent),
+        "OracleReceipt" => Ok(AuditCategory::OracleReceipt),
+        "PolicyDecision" => Ok(AuditCategory::PolicyDecision),
+        "InboxEvent" => Ok(AuditCategory::InboxEvent),
+        "WorkerHealth" => Ok(AuditCategory::WorkerHealth),
+        "OperatorOverride" => Ok(AuditCategory::OperatorOverride),
+        "ConfigDrift" => Ok(AuditCategory::ConfigDrift),
+        "Attestation" => Ok(AuditCategory::Attestation),
+        "Tombstone" => Ok(AuditCategory::Tombstone),
+        other => Err(KernelError::Storage(format!(
+            "unknown AuditCategory `{other}`"
+        ))),
+    }
+}

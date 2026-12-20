@@ -1,0 +1,23 @@
+[package]
+name = "srx-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Single-writer SQLite WAL adapters for srx-kernel.db (46 v1 tables) and hash-chained srx-audit.db (7 tables)."
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-kernel.workspace = true
+srx-proto.workspace = true
+rusqlite.workspace = true
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ed25519-dalek.workspace = true
+uuid.workspace = true

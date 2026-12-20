@@ -1,0 +1,411 @@
+use srx_kernel::*;
+use srx_proto::PlanItemId;
+use srx_store::*;
+use uuid::Uuid;
+
+fn make_node(task_id: Uuid, campaign_id: Uuid, state: NodeState) -> DagNode {
+    DagNode {
+        task_id: TaskId(task_id),
+        campaign_id: CampaignId(campaign_id),
+        change_id: ChangeId([1u8; 16]),
+        kind: NodeKind::Edit,
+        state,
+        generation: Generation(1),
+        attempt: 0,
+        rework_of: None,
+        rework_policy: ReworkPolicy {
+            max_generations: 3,
+            max_attempts_per_generation: 3,
+        },
+        priority: ResourcePriority::Foreground,
+        payload_sha256: Sha256Digest([2u8; 32]),
+        created_ns: 100,
+        updated_ns: 100,
+    }
+}
+
+#[test]
+fn schema_counts_and_future_version_rejection() {
+    let kernel = match KernelStore::open_in_memory() {
+        Ok(k) => k,
+        Err(e) => panic!("kernel open failed: {e}"),
+    };
+    assert_eq!(kernel.user_version(), Ok(1));
+    assert_eq!(kernel.table_count(), Ok(46));
+
+    let audit = match AuditStore::open_in_memory(BreakerConfig::default()) {
+        Ok(a) => a,
+        Err(e) => panic!("audit open failed: {e}"),
+    };
+    assert_eq!(audit.table_count(), Ok(7));
+    assert_eq!(audit.trigger_count(), Ok(14));
+
+    // Future user_version fails closed on reopen.
+    let db_path = std::env::temp_dir().join(format!("srx-store-ver-{}.db", Uuid::now_v7()));
+    {
+        let conn = rusqlite::Connection::open(&db_path).unwrap_or_else(|e| panic!("open: {e}"));
+        conn.execute_batch("PRAGMA user_version = 99;")
+            .unwrap_or_else(|e| panic!("pragma: {e}"));
+    }
+    assert!(KernelStore::open(&db_path).is_err());
+    let _ = std::fs::remove_file(&db_path);
+}
+
+#[test]
+fn dag_idempotency_single_lease_and_worker_quarantine() {
+    let kernel = KernelStore::open_in_memory().unwrap_or_else(|e| panic!("open: {e}"));
+    let camp = Uuid::now_v7();
+    let t1 = Uuid::now_v7();
+    let key = IdempotencyKey([0xAA; 16]);
+    let sub = TaskSubmission {
+        idempotency_key: key,
+        request_sha256: Sha256Digest([0x11; 32]),
+        ttl_ns: 60_000_000_000,
+        node: make_node(t1, camp, NodeState::Ready),
+        edges: Vec::new(),
+    };
+
+    // K-INV-02: first commit, replay, conflict.
+    assert!(matches!(
+        kernel.submit_task(&sub, 1_000),
+        Ok(IdempotencyOutcome::Committed { .. })
+    ));
+    assert!(matches!(
+        kernel.submit_task(&sub, 2_000),
+        Ok(IdempotencyOutcome::Replayed { .. })
+    ));
+    let mut mutated = sub.clone();
+    mutated.request_sha256 = Sha256Digest([0x22; 32]);
+    assert!(matches!(
+        kernel.submit_task(&mutated, 3_000),
+        Ok(IdempotencyOutcome::Conflict { .. })
+    ));
+
+    // Self-loop cycle rejected.
+    let t_cyc = Uuid::now_v7();
+    let cyc_sub = TaskSubmission {
+        idempotency_key: IdempotencyKey([0xBB; 16]),
+        request_sha256: Sha256Digest([0x33; 32]),
+        ttl_ns: 60_000_000_000,
+        node: make_node(t_cyc, camp, NodeState::Ready),
+        edges: vec![DagEdge {
+            campaign_id: CampaignId(camp),
+            from_task: TaskId(t_cyc),
+            to_task: TaskId(t_cyc),
+            kind: EdgeKind::DependsOn,
+            created_ns: 1_000,
+        }],
+    };
+    assert!(matches!(
+        kernel.submit_task(&cyc_sub, 1_000),
+        Err(KernelError::DagCycle(_))
+    ));
+
+    // K-INV-01: single-active lease exclusivity and fencing monotonicity.
+    let w1 = WorkerId(Uuid::now_v7());
+    let w2 = WorkerId(Uuid::now_v7());
+    let lease = kernel
+        .claim_lease(TaskId(t1), w1, 10_000, 1_000)
+        .unwrap_or_else(|e| panic!("claim1 failed: {e}"));
+    assert!(matches!(
+        kernel.claim_lease(TaskId(t1), w2, 10_000, 1_500),
+        Err(KernelError::LeaseHeld(_))
+    ));
+    assert_eq!(kernel.reclaim_expired(20_000), Ok(1));
+    let lease2 = kernel
+        .claim_lease(TaskId(t1), w2, 10_000, 20_001)
+        .unwrap_or_else(|e| panic!("claim2 failed: {e}"));
+    assert!(lease2.fencing_token > lease.fencing_token);
+
+    // K-INV-10: 5 crashes inside 60 s quarantines worker and blocks lease claims.
+    let w_bad = WorkerId(Uuid::now_v7());
+    for i in 0..4 {
+        let h = kernel
+            .record_worker_crash(w_bad, "boom", i * 1_000_000_000)
+            .unwrap_or_else(|e| panic!("crash: {e}"));
+        assert_eq!(h.state, WorkerState::Backoff);
+    }
+    let h5 = kernel
+        .record_worker_crash(w_bad, "boom", 59_000_000_000)
+        .unwrap_or_else(|e| panic!("crash5: {e}"));
+    assert_eq!(h5.state, WorkerState::Quarantined);
+    assert!(matches!(
+        kernel.claim_lease(TaskId(t1), w_bad, 10_000, 60_000_000_000),
+        Err(KernelError::WorkerQuarantined(_, _))
+    ));
+
+    // 5th crash at 61 s falls outside 60 s window and stays in Backoff.
+    let w_ok = WorkerId(Uuid::now_v7());
+    for i in 0..4 {
+        let _ = kernel.record_worker_crash(w_ok, "blip", i * 100_000_000);
+    }
+    let h_late = kernel
+        .record_worker_crash(w_ok, "blip", 61_000_000_000)
+        .unwrap_or_else(|e| panic!("late crash: {e}"));
+    assert_eq!(h_late.state, WorkerState::Backoff);
+}
+
+#[test]
+fn audit_triggers_hash_chain_outbox_and_breakers() {
+    let kernel = KernelStore::open_in_memory().unwrap_or_else(|e| panic!("open: {e}"));
+    let audit = AuditStore::open_in_memory(BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("audit: {e}"));
+
+    let camp = CampaignId(Uuid::now_v7());
+    let task = TaskId(Uuid::now_v7());
+    let sub = TaskSubmission {
+        idempotency_key: IdempotencyKey([0xCC; 16]),
+        request_sha256: Sha256Digest([0x44; 32]),
+        ttl_ns: 60_000_000_000,
+        node: make_node(task.0, camp.0, NodeState::Ready),
+        edges: Vec::new(),
+    };
+    let _ = kernel
+        .submit_task(&sub, 100)
+        .unwrap_or_else(|e| panic!("submit: {e}"));
+
+    // K-INV-06: outbox relay mirrors once and deduplicates retries.
+    let relay = SqliteOutboxRelay::new(&kernel, &audit);
+    assert_eq!(relay.pending_count(), Ok(1));
+    assert_eq!(relay.drain_batch(10, 200), Ok(1));
+    assert_eq!(relay.pending_count(), Ok(0));
+    assert_eq!(audit.verify_chain(1, None), Ok(1));
+
+    // K-INV-03: Seed 1 row in each of the other 6 audit tables and verify UPDATE and DELETE abort on all 7.
+    let zero16 = "X'00000000000000000000000000000000'";
+    let zero32 = "X'0000000000000000000000000000000000000000000000000000000000000000'";
+    let zero48 = "X'000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000'";
+    for seed in [
+        format!(
+            "INSERT INTO breaker_events (event_id, scope_id, kind, status, current_value, threshold_value, sample_count, delta_jcs, prev_row_hash, row_hash, created_ns) VALUES ({zero16}, 's', 'AttemptCap', 'Closed', 0.0, 3.0, 0, '{{}}', {zero32}, {zero32}, 1)"
+        ),
+        format!(
+            "INSERT INTO oracle_receipts (receipt_id, campaign_id, suite_id, verdict_jcs, prev_row_hash, row_hash, created_ns) VALUES ({zero16}, {zero16}, 'suite', '{{}}', {zero32}, {zero32}, 1)"
+        ),
+        format!(
+            "INSERT INTO attestations (attestation_id, subject_digest, dsse_envelope_jcs, prev_row_hash, row_hash, created_ns) VALUES ({zero16}, {zero32}, '{{}}', {zero32}, {zero32}, 1)"
+        ),
+        format!(
+            "INSERT INTO tombstones (tombstone_id, target_table, target_event_id, reason, actor, prev_row_hash, row_hash, created_ns) VALUES ({zero16}, 'audit_events', {zero16}, 'fix', 'sarvex', {zero32}, {zero32}, 1)"
+        ),
+        format!(
+            "INSERT INTO compute_receipts (receipt_id, idempotency_key, request_digest, change_id, class, target_id, target_kind, platform_os, platform_arch, input_digest, duration_ms, llm_ms, remote_compute_ms, queue_ms, human_wait_ms, local_tool_ms, cost_micro_usd, prev_row_hash, row_hash, created_ns) VALUES ({zero16}, {zero16}, {zero32}, {zero16}, 'Build', 'local', 'Local', 'macos', 'arm64', {zero32}, 1, 0, 0, 0, 0, 1, 0, {zero32}, {zero32}, 1)"
+        ),
+        format!(
+            "INSERT INTO verify_receipts (envelope_id, change_id, lane, bucket, evidence_tier, assurance_rank, disposition, status_tag, verdict, attribution, read_only_ok, pre_tree_sha384, post_tree_sha384, prev_row_hash, row_hash, created_ns) VALUES ({zero16}, {zero16}, 'Lane0', 'Deterministic', 2, 1, 2, 'Verified', 'Pass', 'srx', 1, {zero48}, {zero48}, {zero32}, {zero32}, 1)"
+        ),
+    ] {
+        audit
+            .execute_raw(&seed)
+            .unwrap_or_else(|e| panic!("seed failed: {e}"));
+    }
+
+    for table in [
+        "audit_events",
+        "breaker_events",
+        "oracle_receipts",
+        "attestations",
+        "tombstones",
+        "compute_receipts",
+        "verify_receipts",
+    ] {
+        assert!(
+            audit
+                .execute_raw(&format!("UPDATE {table} SET seq = 999"))
+                .is_err(),
+            "UPDATE must abort on {table}"
+        );
+        assert!(
+            audit.execute_raw(&format!("DELETE FROM {table}")).is_err(),
+            "DELETE must abort on {table}"
+        );
+    }
+
+    // Tampered row_hash on a fresh DB (bypassing trigger via DROP TRIGGER) is caught by verify_chain.
+    let tampered = AuditStore::open_in_memory(BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("tamper db: {e}"));
+    let _ = tampered
+        .append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::TaskLifecycle,
+            actor: "kernel".into(),
+            payload_jcs: "{}".into(),
+            created_ns: 1,
+        })
+        .unwrap_or_else(|e| panic!("append: {e}"));
+    assert_eq!(tampered.verify_chain(1, None), Ok(1));
+    let _ = tampered.execute_raw("DROP TRIGGER trg_audit_no_update");
+    let _ = tampered.execute_raw(&format!("UPDATE audit_events SET row_hash = {zero32}"));
+    assert!(tampered.verify_chain(1, None).is_err());
+
+    // K-INV-09: HTTP 429 excluded from SystemicFaultStreak; RollingCleanRate 12/20 vs 13/20.
+    let f_rl = audit
+        .record_fault(camp, true, "429", 100)
+        .unwrap_or_else(|e| panic!("rl fault: {e}"));
+    assert_eq!(f_rl.status, BreakerStatus::Closed);
+    assert_eq!(f_rl.current_value, 0.0);
+
+    for _ in 0..2 {
+        let s = audit
+            .record_fault(camp, false, "crash", 200)
+            .unwrap_or_else(|e| panic!("fault: {e}"));
+        assert_eq!(s.status, BreakerStatus::Closed);
+    }
+    let tripped = audit
+        .record_fault(camp, false, "crash", 300)
+        .unwrap_or_else(|e| panic!("fault3: {e}"));
+    assert_eq!(tripped.status, BreakerStatus::Open);
+    assert!(matches!(
+        audit.check_dispatch_allowed(camp, task),
+        Err(KernelError::BreakerOpen(BreakerKind::SystemicFaultStreak))
+    ));
+    let reset = audit
+        .operator_reset(
+            &camp.0.to_string(),
+            BreakerKind::SystemicFaultStreak,
+            "sarvex",
+            "fixed",
+            400,
+        )
+        .unwrap_or_else(|e| panic!("reset: {e}"));
+    assert_eq!(reset.status, BreakerStatus::Closed);
+
+    // 12/20 clean = 0.60 < 0.65 => Open.
+    let camp_fail = CampaignId(Uuid::now_v7());
+    for i in 0..20 {
+        let st = audit
+            .record_task_outcome(camp_fail, i < 12, i)
+            .unwrap_or_else(|e| panic!("outcome: {e}"));
+        if i == 19 {
+            assert_eq!(st.status, BreakerStatus::Open);
+        }
+    }
+    // 13/20 clean = 0.65 >= 0.65 => Closed.
+    let camp_ok = CampaignId(Uuid::now_v7());
+    for i in 0..20 {
+        let st = audit
+            .record_task_outcome(camp_ok, i < 13, i)
+            .unwrap_or_else(|e| panic!("outcome: {e}"));
+        if i == 19 {
+            assert_eq!(st.status, BreakerStatus::Closed);
+        }
+    }
+}
+
+#[test]
+fn checkpoint_non_rewind_env_refs_ports_and_plan_exec_links() {
+    let kernel = KernelStore::open_in_memory().unwrap_or_else(|e| panic!("open: {e}"));
+
+    // KRN-FF-01: reject plaintext secret canary in workspace_env_refs.
+    assert!(
+        kernel
+            .insert_workspace_env_ref(
+                [1u8; 16],
+                "OPENAI_API_KEY",
+                "keychain",
+                "sk-proj-canary",
+                10
+            )
+            .is_err()
+    );
+    assert!(
+        kernel
+            .insert_workspace_env_ref([1u8; 16], "OPENAI_API_KEY", "keychain", "srx.openai", 10)
+            .is_ok()
+    );
+
+    // W-02: collision-free port leases.
+    let p1 = kernel
+        .allocate_port("wt-a", "SRX_PORT_WEB", 10)
+        .unwrap_or_else(|e| panic!("alloc1: {e}"));
+    let p2 = kernel
+        .allocate_port("wt-a", "SRX_PORT_API", 11)
+        .unwrap_or_else(|e| panic!("alloc2: {e}"));
+    assert_ne!(p1.port, p2.port);
+    assert_eq!(kernel.release_worktree("wt-a", 12), Ok(2));
+
+    // KRN-FF-08 & plan_exec_links: active link uniqueness + overlay mismatch + selective campaign revert.
+    let camp = CampaignId(Uuid::now_v7());
+    let task_id = TaskId(Uuid::now_v7());
+    let run_id = Uuid::now_v7();
+    let _ = kernel
+        .submit_task(
+            &TaskSubmission {
+                idempotency_key: IdempotencyKey([0xDD; 16]),
+                request_sha256: Sha256Digest([0x55; 32]),
+                ttl_ns: 60_000_000_000,
+                node: make_node(task_id.0, camp.0, NodeState::Ready),
+                edges: Vec::new(),
+            },
+            10,
+        )
+        .unwrap_or_else(|e| panic!("submit: {e}"));
+    kernel
+        .insert_session_and_run([9u8; 16], run_id, camp, 10)
+        .unwrap_or_else(|e| panic!("run: {e}"));
+    let plan_id = PlanItemId([7u8; 16]);
+    let fm = Sha256Digest([3u8; 32]);
+    let b3 = ContentDigest([4u8; 32]);
+    kernel
+        .upsert_plan_exec_link(&PlanExecLinkRecord {
+            plan_item_id: plan_id,
+            workspace_id: [1u8; 16],
+            campaign_id: camp,
+            task_id,
+            run_id,
+            frontmatter_sha256: fm,
+            content_blake3: b3,
+            link_state: "Active".into(),
+            linked_ns: 15,
+        })
+        .unwrap_or_else(|e| panic!("link: {e}"));
+
+    // Body drift triggers PlanOverlayMismatch even with unchanged frontmatter.
+    let mismatch = kernel
+        .check_plan_overlay_mismatch(plan_id, fm, ContentDigest([9u8; 32]))
+        .unwrap_or_else(|e| panic!("check mismatch: {e}"));
+    assert!(mismatch.is_some());
+
+    // Activity event survives checkpoint revert; plan_exec_links transitions to Reverted.
+    let _ = kernel
+        .insert_activity_event(None, [1u8; 32], 1, "info", "keep across revert", 20)
+        .unwrap_or_else(|e| panic!("activity: {e}"));
+
+    let cp_id = CheckpointId(Uuid::now_v7());
+    let draft = HolisticCheckpoint {
+        checkpoint_id: cp_id,
+        parent_checkpoint_id: None,
+        campaign_id: camp,
+        change_id: ChangeId([1u8; 16]),
+        worktree_oid: Oid::from_slice(RepoHashAlgo::Sha256, &[0xAA; 32])
+            .unwrap_or_else(|| panic!("oid")),
+        session_log_offset: ByteOffset(0),
+        sqlite_snapshot_id: "snap-1".into(),
+        db_branch: None,
+        effect_class: EffectClass::Reversible,
+        phase: CheckpointPhase::Preparing,
+        created_ns: 20,
+        updated_ns: 20,
+    };
+    let _ = kernel
+        .begin_checkpoint(&draft, 20)
+        .unwrap_or_else(|e| panic!("begin: {e}"));
+    // K-INV-05: Preparing checkpoint cannot be reverted.
+    assert!(matches!(
+        kernel.revert_to_checkpoint(cp_id, "sarvex", 25),
+        Err(KernelError::CheckpointNotCommitted(_))
+    ));
+    let _ = kernel
+        .commit_checkpoint(cp_id, 30)
+        .unwrap_or_else(|e| panic!("commit: {e}"));
+    let reverted = kernel
+        .revert_to_checkpoint(cp_id, "sarvex", 40)
+        .unwrap_or_else(|e| panic!("revert: {e}"));
+    assert_eq!(reverted.phase, CheckpointPhase::Reverted);
+    assert_eq!(kernel.activity_event_count(), Ok(1));
+    assert_eq!(
+        kernel.plan_exec_link_state(plan_id, task_id),
+        Ok(Some("Reverted".into()))
+    );
+}

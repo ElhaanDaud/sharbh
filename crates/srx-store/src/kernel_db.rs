@@ -1,0 +1,1361 @@
+//! Single-writer `srx-kernel.db` store implementing DAG, leases, ports, checkpoints, and `plan_exec_links`.
+
+use crate::ddl::{KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, apply_pragmas};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
+use srx_kernel::{
+    AuditOutboxEntry, ByteOffset, CampaignId, ChangeId, CheckpointCoordinator, CheckpointId,
+    CheckpointPhase, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind, EffectClass, GcReport,
+    Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome, KernelError, LeaseId,
+    LeaseRecord, NodeKind, NodeState, Oid, OutboxSeq, PortLease, PortLeaseRegistry, RepoHashAlgo,
+    ResourcePriority, ReworkPolicy, Sha256Digest, TaskId, TaskLeaseStore, TaskSubmission,
+    WorkerHealth, WorkerId, WorkerState, apply_worker_crash, has_cycle, to_jcs,
+    validate_workspace_env_ref,
+};
+use srx_proto::{PlanItemId, PlanOverlayMismatch};
+use std::path::Path;
+use std::sync::Mutex;
+use uuid::Uuid;
+
+/// Active or historical row linking a durable `plan/` item to an execution task and run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanExecLinkRecord {
+    pub plan_item_id: PlanItemId,
+    pub workspace_id: [u8; 16],
+    pub campaign_id: CampaignId,
+    pub task_id: TaskId,
+    pub run_id: Uuid,
+    pub frontmatter_sha256: Sha256Digest,
+    pub content_blake3: ContentDigest,
+    pub link_state: String,
+    pub linked_ns: i64,
+}
+
+/// Single-writer SQLite adapter for `srx-kernel.db`.
+pub struct KernelStore {
+    conn: Mutex<Connection>,
+}
+
+impl KernelStore {
+    /// Opens or initializes an on-disk `srx-kernel.db` file with `WAL` and `STRICT` tables.
+    pub fn open(path: &Path) -> Result<Self, KernelError> {
+        let conn = Connection::open(path)
+            .map_err(|e| KernelError::Storage(format!("open kernel db failed: {e}")))?;
+        Self::init(conn, false)
+    }
+
+    /// Opens an in-memory `srx-kernel.db` instance for unit and integration tests.
+    pub fn open_in_memory() -> Result<Self, KernelError> {
+        let conn = Connection::open_in_memory()
+            .map_err(|e| KernelError::Storage(format!("open memory kernel db failed: {e}")))?;
+        Self::init(conn, true)
+    }
+
+    fn init(conn: Connection, is_memory: bool) -> Result<Self, KernelError> {
+        apply_pragmas(&conn, 6144, is_memory)?;
+        let current_ver: u32 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| KernelError::Storage(format!("read user_version failed: {e}")))?;
+        if current_ver > KERNEL_V1_USER_VERSION {
+            return Err(KernelError::Storage(format!(
+                "unsupported future user_version {current_ver} (max {KERNEL_V1_USER_VERSION})"
+            )));
+        }
+        if current_ver == 0 {
+            conn.execute_batch(&format!(
+                "BEGIN IMMEDIATE;\n{KERNEL_V1_DDL}\nPRAGMA user_version = {KERNEL_V1_USER_VERSION};\nCOMMIT;"
+            ))
+            .map_err(|e| {
+                let _ = conn.execute_batch("ROLLBACK;");
+                KernelError::Storage(format!("kernel v1 migration failed: {e}"))
+            })?;
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    /// Returns the live `PRAGMA user_version`.
+    pub fn user_version(&self) -> Result<u32, KernelError> {
+        let conn = self.lock()?;
+        conn.pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| KernelError::Storage(format!("query user_version failed: {e}")))
+    }
+
+    /// Returns the count of user tables (excluding `sqlite_*` internals).
+    pub fn table_count(&self) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        let count: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("count tables failed: {e}")))?;
+        Ok(count as usize)
+    }
+
+    /// Executes an arbitrary read-only table check (used by outbox relay and tests).
+    pub fn unmirrored_outbox_entries(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<AuditOutboxEntry>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT outbox_seq, event_id, category, actor, payload_jcs, created_ns
+                 FROM audit_outbox
+                 WHERE mirrored_ns IS NULL
+                 ORDER BY outbox_seq ASC
+                 LIMIT ?1",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare outbox query failed: {e}")))?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| {
+                let seq: i64 = row.get(0)?;
+                let eid: Vec<u8> = row.get(1)?;
+                let cat: String = row.get(2)?;
+                let actor: String = row.get(3)?;
+                let payload_jcs: String = row.get(4)?;
+                let created_ns: i64 = row.get(5)?;
+                Ok((seq, eid, cat, actor, payload_jcs, created_ns))
+            })
+            .map_err(|e| KernelError::Storage(format!("query outbox failed: {e}")))?;
+
+        let mut out = Vec::new();
+        for item in rows {
+            let (seq, eid, cat, actor, payload_jcs, created_ns) =
+                item.map_err(|e| KernelError::Storage(format!("read outbox row failed: {e}")))?;
+            out.push(AuditOutboxEntry {
+                outbox_seq: OutboxSeq(seq as u64),
+                event_id: bytes_to_uuid(&eid)?,
+                category: parse_audit_category(&cat)?,
+                actor,
+                payload_jcs,
+                created_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Marks one outbox entry mirrored into `srx-audit.db`.
+    pub fn mark_outbox_mirrored(
+        &self,
+        outbox_seq: OutboxSeq,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE audit_outbox SET mirrored_ns = ?1 WHERE outbox_seq = ?2",
+            params![now_ns, outbox_seq.0 as i64],
+        )
+        .map_err(|e| KernelError::Storage(format!("mark outbox failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Validates and persists one OS-keychain env reference (`KRN-FF-01`).
+    pub fn insert_workspace_env_ref(
+        &self,
+        workspace_id: [u8; 16],
+        env_name: &str,
+        secret_backend: &str,
+        secret_ref: &str,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        validate_workspace_env_ref(secret_backend, secret_ref)?;
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO workspace_env_refs (workspace_id, env_name, secret_backend, secret_ref, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(workspace_id, env_name) DO UPDATE SET
+                 secret_backend = excluded.secret_backend,
+                 secret_ref = excluded.secret_ref,
+                 updated_ns = excluded.updated_ns",
+            params![workspace_id.as_slice(), env_name, secret_backend, secret_ref, now_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert workspace_env_ref failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Inserts one non-rewindable activity feed event.
+    pub fn insert_activity_event(
+        &self,
+        workspace_id: Option<[u8; 16]>,
+        origin_node_id: [u8; 32],
+        causal_seq: u64,
+        kind: &str,
+        summary_text: &str,
+        now_ns: i64,
+    ) -> Result<i64, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO activity_events (workspace_id, origin_node_id, causal_seq, kind, summary_text, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                workspace_id.as_ref().map(|w| w.as_slice()),
+                origin_node_id.as_slice(),
+                causal_seq as i64,
+                kind,
+                summary_text,
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert activity_event failed: {e}")))?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// Counts rows inside `activity_events` (non-rewindable across checkpoint reverts).
+    pub fn activity_event_count(&self) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        let n: i64 = conn
+            .query_row("SELECT count(*) FROM activity_events", [], |r| r.get(0))
+            .map_err(|e| KernelError::Storage(format!("count activity_events failed: {e}")))?;
+        Ok(n as usize)
+    }
+
+    /// Seeds a minimal `sessions` + `orchestration_runs` row pair for plan link tests and runtime wiring.
+    pub fn insert_session_and_run(
+        &self,
+        session_id: [u8; 16],
+        run_id: Uuid,
+        campaign_id: CampaignId,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT OR IGNORE INTO sessions (session_id, repo_id, autonomy_mode, agent_mode, sandbox_tier, egress_tier, created_ns, updated_ns)
+             VALUES (?1, 'local', 'PairXp', 'Build', 'Tier2OsSandbox', 'AirgapLocal', ?2, ?2)",
+            params![session_id.as_slice(), now_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert session failed: {e}")))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO orchestration_runs (run_id, campaign_id, workspace_kind, card_status, coordinator_session_id, created_ns, updated_ns)
+             VALUES (?1, ?2, 'GitWorktree', 'in_progress', ?3, ?4, ?4)",
+            params![
+                run_id.as_bytes().as_slice(),
+                campaign_id.0.as_bytes().as_slice(),
+                session_id.as_slice(),
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert run failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Inserts or updates a `plan_exec_links` record enforcing single active dispatch per `plan_item_id`.
+    pub fn upsert_plan_exec_link(&self, link: &PlanExecLinkRecord) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO plan_exec_links (
+                plan_item_id, workspace_id, campaign_id, task_id, run_id,
+                frontmatter_sha256, content_blake3, link_state, linked_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                link.plan_item_id.0.as_slice(),
+                link.workspace_id.as_slice(),
+                link.campaign_id.0.as_bytes().as_slice(),
+                link.task_id.0.as_bytes().as_slice(),
+                link.run_id.as_bytes().as_slice(),
+                link.frontmatter_sha256.0.as_slice(),
+                link.content_blake3.0.as_slice(),
+                link.link_state,
+                link.linked_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert plan_exec_link failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Returns a [`PlanOverlayMismatch`] when frontmatter or full-content digest drifted from an active link.
+    pub fn check_plan_overlay_mismatch(
+        &self,
+        plan_item_id: PlanItemId,
+        actual_frontmatter_sha256: Sha256Digest,
+        actual_content_blake3: ContentDigest,
+    ) -> Result<Option<PlanOverlayMismatch>, KernelError> {
+        let conn = self.lock()?;
+        let row: Option<(Vec<u8>, Vec<u8>)> = conn
+            .query_row(
+                "SELECT frontmatter_sha256, content_blake3 FROM plan_exec_links
+                 WHERE plan_item_id = ?1 AND link_state = 'Active'",
+                params![plan_item_id.0.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query plan_exec_link failed: {e}")))?;
+
+        let Some((fm_bytes, b3_bytes)) = row else {
+            return Ok(None);
+        };
+        let expected_fm = Sha256Digest(bytes_to_32(&fm_bytes)?);
+        let expected_b3 = ContentDigest(bytes_to_32(&b3_bytes)?);
+        if expected_fm != actual_frontmatter_sha256 || expected_b3 != actual_content_blake3 {
+            Ok(Some(PlanOverlayMismatch {
+                plan_item_id,
+                expected_frontmatter_sha256: expected_fm,
+                expected_content_blake3: expected_b3,
+                actual_content_blake3,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Returns the `link_state` for one `(plan_item_id, task_id)` row.
+    pub fn plan_exec_link_state(
+        &self,
+        plan_item_id: PlanItemId,
+        task_id: TaskId,
+    ) -> Result<Option<String>, KernelError> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT link_state FROM plan_exec_links WHERE plan_item_id = ?1 AND task_id = ?2",
+            params![plan_item_id.0.as_slice(), task_id.0.as_bytes().as_slice()],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("query link_state failed: {e}")))
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
+        self.conn
+            .lock()
+            .map_err(|_| KernelError::Storage("kernel db mutex poisoned".into()))
+    }
+
+    fn enqueue_outbox_tx(
+        tx: &rusqlite::Transaction<'_>,
+        category: &str,
+        actor: &str,
+        payload: serde_json::Value,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let event_id = Uuid::now_v7();
+        let jcs = to_jcs(&payload)?;
+        tx.execute(
+            "INSERT INTO audit_outbox (event_id, category, actor, payload_jcs, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![event_id.as_bytes().as_slice(), category, actor, jcs, now_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert outbox failed: {e}")))?;
+        Ok(())
+    }
+}
+
+impl DagStore for KernelStore {
+    fn submit_task(
+        &self,
+        sub: &TaskSubmission,
+        now_ns: i64,
+    ) -> Result<IdempotencyOutcome, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin tx failed: {e}")))?;
+
+        let existing: Option<(Vec<u8>, Vec<u8>, i64)> = tx
+            .query_row(
+                "SELECT request_sha256, task_id, generation FROM idempotency_keys WHERE idempotency_key = ?1",
+                params![sub.idempotency_key.0.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("check idempotency failed: {e}")))?;
+
+        if let Some((sha_raw, tid_raw, generation)) = existing {
+            let existing_sha = Sha256Digest(bytes_to_32(&sha_raw)?);
+            if existing_sha == sub.request_sha256 {
+                return Ok(IdempotencyOutcome::Replayed {
+                    task_id: TaskId(bytes_to_uuid(&tid_raw)?),
+                    generation: Generation(generation as u32),
+                });
+            }
+            return Ok(IdempotencyOutcome::Conflict {
+                existing_sha256: existing_sha,
+            });
+        }
+
+        // Check DAG acyclicity including existing campaign edges.
+        let mut edges_check: Vec<(TaskId, TaskId)> = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare("SELECT from_task, to_task FROM dag_edges WHERE campaign_id = ?1")
+                .map_err(|e| KernelError::Storage(format!("prepare edges failed: {e}")))?;
+            let rows = stmt
+                .query_map(params![sub.node.campaign_id.0.as_bytes().as_slice()], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+                })
+                .map_err(|e| KernelError::Storage(format!("query edges failed: {e}")))?;
+            for row in rows {
+                let (f, t) = row.map_err(|e| KernelError::Storage(format!("edge row: {e}")))?;
+                edges_check.push((TaskId(bytes_to_uuid(&f)?), TaskId(bytes_to_uuid(&t)?)));
+            }
+        }
+        for e in &sub.edges {
+            edges_check.push((e.from_task, e.to_task));
+        }
+        if has_cycle(&[sub.node.task_id], &edges_check) {
+            return Err(KernelError::DagCycle(sub.node.campaign_id));
+        }
+
+        tx.execute(
+            "INSERT INTO dag_nodes (
+                task_id, campaign_id, change_id, kind, state, generation, attempt, rework_of,
+                max_generations, max_attempts_per_generation, priority, payload_sha256, created_ns, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                sub.node.task_id.0.as_bytes().as_slice(),
+                sub.node.campaign_id.0.as_bytes().as_slice(),
+                sub.node.change_id.0.as_slice(),
+                format!("{:?}", sub.node.kind),
+                format!("{:?}", sub.node.state),
+                sub.node.generation.0 as i64,
+                sub.node.attempt as i64,
+                sub.node.rework_of.map(|t| t.0.as_bytes().to_vec()),
+                sub.node.rework_policy.max_generations as i64,
+                sub.node.rework_policy.max_attempts_per_generation as i64,
+                sub.node.priority as i64,
+                sub.node.payload_sha256.0.as_slice(),
+                sub.node.created_ns,
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert dag_node failed: {e}")))?;
+
+        for e in &sub.edges {
+            tx.execute(
+                "INSERT INTO dag_edges (campaign_id, from_task, to_task, kind, created_ns)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    e.campaign_id.0.as_bytes().as_slice(),
+                    e.from_task.0.as_bytes().as_slice(),
+                    e.to_task.0.as_bytes().as_slice(),
+                    format!("{:?}", e.kind),
+                    e.created_ns
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("insert dag_edge failed: {e}")))?;
+        }
+
+        tx.execute(
+            "INSERT INTO idempotency_keys (idempotency_key, request_sha256, task_id, generation, expires_ns, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                sub.idempotency_key.0.as_slice(),
+                sub.request_sha256.0.as_slice(),
+                sub.node.task_id.0.as_bytes().as_slice(),
+                sub.node.generation.0 as i64,
+                now_ns.saturating_add(sub.ttl_ns),
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert idempotency_key failed: {e}")))?;
+
+        Self::enqueue_outbox_tx(
+            &tx,
+            "TaskLifecycle",
+            "kernel",
+            json!({
+                "event": "task_submitted",
+                "task_id": sub.node.task_id.0.to_string(),
+                "generation": sub.node.generation.0
+            }),
+            now_ns,
+        )?;
+
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit submit_task failed: {e}")))?;
+        Ok(IdempotencyOutcome::Committed {
+            task_id: sub.node.task_id,
+            generation: sub.node.generation,
+        })
+    }
+
+    fn get_node(&self, task_id: TaskId) -> Result<Option<DagNode>, KernelError> {
+        let conn = self.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT task_id, campaign_id, change_id, kind, state, generation, attempt, rework_of,
+                        max_generations, max_attempts_per_generation, priority, payload_sha256, created_ns, updated_ns
+                 FROM dag_nodes WHERE task_id = ?1",
+                params![task_id.0.as_bytes().as_slice()],
+                row_to_dag_node,
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("get_node failed: {e}")))?;
+        match row {
+            Some(r) => Ok(Some(r?)),
+            None => Ok(None),
+        }
+    }
+
+    fn transition_node(
+        &self,
+        task_id: TaskId,
+        expected: NodeState,
+        next: NodeState,
+        _lease_id: Option<LeaseId>,
+        now_ns: i64,
+    ) -> Result<DagNode, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin transition tx: {e}")))?;
+        let changed = tx
+            .execute(
+                "UPDATE dag_nodes SET state = ?1, updated_ns = ?2 WHERE task_id = ?3 AND state = ?4",
+                params![
+                    format!("{next:?}"),
+                    now_ns,
+                    task_id.0.as_bytes().as_slice(),
+                    format!("{expected:?}")
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("update dag_node failed: {e}")))?;
+        if changed == 0 {
+            return Err(KernelError::Storage(format!(
+                "task state mismatch for transition {:?} -> {:?}",
+                expected, next
+            )));
+        }
+        Self::enqueue_outbox_tx(
+            &tx,
+            "TaskLifecycle",
+            "kernel",
+            json!({
+                "event": "task_transition",
+                "task_id": task_id.0.to_string(),
+                "next": format!("{next:?}")
+            }),
+            now_ns,
+        )?;
+        let node = tx
+            .query_row(
+                "SELECT task_id, campaign_id, change_id, kind, state, generation, attempt, rework_of,
+                        max_generations, max_attempts_per_generation, priority, payload_sha256, created_ns, updated_ns
+                 FROM dag_nodes WHERE task_id = ?1",
+                params![task_id.0.as_bytes().as_slice()],
+                row_to_dag_node,
+            )
+            .map_err(|e| KernelError::Storage(format!("reload dag_node: {e}")))??;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit transition: {e}")))?;
+        Ok(node)
+    }
+
+    fn spawn_rework(
+        &self,
+        original_task: TaskId,
+        new_node: &DagNode,
+        idempotency_key: &IdempotencyKey,
+        request_sha256: Sha256Digest,
+        now_ns: i64,
+    ) -> Result<IdempotencyOutcome, KernelError> {
+        let mut node = new_node.clone();
+        node.rework_of = Some(original_task);
+        let sub = TaskSubmission {
+            idempotency_key: *idempotency_key,
+            request_sha256,
+            ttl_ns: 86_400_000_000_000,
+            edges: vec![DagEdge {
+                campaign_id: node.campaign_id,
+                from_task: original_task,
+                to_task: node.task_id,
+                kind: EdgeKind::ReworkOf,
+                created_ns: now_ns,
+            }],
+            node,
+        };
+        self.submit_task(&sub, now_ns)
+    }
+
+    fn list_ready(
+        &self,
+        campaign_id: CampaignId,
+        limit: usize,
+    ) -> Result<Vec<DagNode>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT task_id, campaign_id, change_id, kind, state, generation, attempt, rework_of,
+                        max_generations, max_attempts_per_generation, priority, payload_sha256, created_ns, updated_ns
+                 FROM dag_nodes
+                 WHERE campaign_id = ?1 AND state = 'Ready'
+                 ORDER BY priority DESC, created_ns ASC
+                 LIMIT ?2",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_ready: {e}")))?;
+        let rows = stmt
+            .query_map(
+                params![campaign_id.0.as_bytes().as_slice(), limit as i64],
+                row_to_dag_node,
+            )
+            .map_err(|e| KernelError::Storage(format!("query list_ready: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| KernelError::Storage(format!("ready row: {e}")))??);
+        }
+        Ok(out)
+    }
+}
+
+impl TaskLeaseStore for KernelStore {
+    fn claim_lease(
+        &self,
+        task_id: TaskId,
+        worker_id: WorkerId,
+        ttl_ns: i64,
+        now_ns: i64,
+    ) -> Result<LeaseRecord, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin claim tx: {e}")))?;
+
+        let wh: Option<(String, i64)> = tx
+            .query_row(
+                "SELECT state, next_eligible_ns FROM worker_health WHERE worker_id = ?1",
+                params![worker_id.0.as_bytes().as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("check worker_health: {e}")))?;
+        if let Some((state, next_eligible)) = wh
+            && state == "Quarantined"
+        {
+            return Err(KernelError::WorkerQuarantined(worker_id, next_eligible));
+        }
+
+        let generation: i64 = tx
+            .query_row(
+                "SELECT generation FROM dag_nodes WHERE task_id = ?1",
+                params![task_id.0.as_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("lookup task for lease: {e}")))?;
+
+        let next_fence: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(fencing_token), 0) + 1 FROM task_leases",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("next fence: {e}")))?;
+
+        let lease_id = LeaseId(Uuid::now_v7());
+        let expires_ns = now_ns.saturating_add(ttl_ns);
+        let insert = tx.execute(
+            "INSERT INTO task_leases (lease_id, task_id, worker_id, generation, fencing_token, acquired_ns, expires_ns, heartbeat_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)",
+            params![
+                lease_id.0.as_bytes().as_slice(),
+                task_id.0.as_bytes().as_slice(),
+                worker_id.0.as_bytes().as_slice(),
+                generation,
+                next_fence,
+                now_ns,
+                expires_ns
+            ],
+        );
+        if let Err(err) = insert {
+            if err.to_string().contains("UNIQUE constraint failed") {
+                return Err(KernelError::LeaseHeld(task_id));
+            }
+            return Err(KernelError::Storage(format!("claim_lease insert: {err}")));
+        }
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit claim_lease: {e}")))?;
+        Ok(LeaseRecord {
+            lease_id,
+            task_id,
+            worker_id,
+            generation: Generation(generation as u32),
+            fencing_token: next_fence as u64,
+            acquired_ns: now_ns,
+            expires_ns,
+            heartbeat_ns: now_ns,
+            released_ns: None,
+        })
+    }
+
+    fn renew_lease(
+        &self,
+        lease_id: LeaseId,
+        fencing_token: u64,
+        ttl_ns: i64,
+        now_ns: i64,
+    ) -> Result<LeaseRecord, KernelError> {
+        let conn = self.lock()?;
+        let new_expires = now_ns.saturating_add(ttl_ns);
+        let updated = conn
+            .execute(
+                "UPDATE task_leases SET expires_ns = ?1, heartbeat_ns = ?2
+                 WHERE lease_id = ?3 AND fencing_token = ?4 AND released_ns IS NULL",
+                params![
+                    new_expires,
+                    now_ns,
+                    lease_id.0.as_bytes().as_slice(),
+                    fencing_token as i64
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("renew_lease: {e}")))?;
+        if updated == 0 {
+            return Err(KernelError::LeaseFenced(lease_id));
+        }
+        conn.query_row(
+            "SELECT lease_id, task_id, worker_id, generation, fencing_token, acquired_ns, expires_ns, heartbeat_ns, released_ns
+             FROM task_leases WHERE lease_id = ?1",
+            params![lease_id.0.as_bytes().as_slice()],
+            row_to_lease,
+        )
+        .map_err(|e| KernelError::Storage(format!("reload lease: {e}")))?
+    }
+
+    fn release_lease(
+        &self,
+        lease_id: LeaseId,
+        fencing_token: u64,
+        outcome: NodeState,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin release tx: {e}")))?;
+        let task_raw: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT task_id FROM task_leases WHERE lease_id = ?1 AND fencing_token = ?2 AND released_ns IS NULL",
+                params![lease_id.0.as_bytes().as_slice(), fencing_token as i64],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("lookup lease: {e}")))?;
+        let Some(tid_bytes) = task_raw else {
+            return Err(KernelError::LeaseFenced(lease_id));
+        };
+        tx.execute(
+            "UPDATE task_leases SET released_ns = ?1 WHERE lease_id = ?2",
+            params![now_ns, lease_id.0.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("release lease: {e}")))?;
+        tx.execute(
+            "UPDATE dag_nodes SET state = ?1, updated_ns = ?2 WHERE task_id = ?3",
+            params![format!("{outcome:?}"), now_ns, tid_bytes.as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("update node on release: {e}")))?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit release: {e}")))?;
+        Ok(())
+    }
+
+    fn reclaim_expired(&self, now_ns: i64) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let count = conn
+            .execute(
+                "UPDATE task_leases SET released_ns = ?1 WHERE released_ns IS NULL AND expires_ns < ?1",
+                params![now_ns],
+            )
+            .map_err(|e| KernelError::Storage(format!("reclaim_expired: {e}")))?;
+        Ok(count as u64)
+    }
+
+    fn record_worker_crash(
+        &self,
+        worker_id: WorkerId,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<WorkerHealth, KernelError> {
+        let conn = self.lock()?;
+        let existing: Option<(String, String, String, i64, i64, Option<String>)> = conn
+            .query_row(
+                "SELECT role, state, crash_timestamps_json, backoff_step, next_eligible_ns, quarantine_reason
+                 FROM worker_health WHERE worker_id = ?1",
+                params![worker_id.0.as_bytes().as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query worker_health: {e}")))?;
+
+        let mut health = match existing {
+            Some((role, state_s, ts_json, backoff_step, next_eligible_ns, quarantine_reason)) => {
+                let crash_timestamps_ns: Vec<i64> = serde_json::from_str(&ts_json)
+                    .map_err(|e| KernelError::Storage(format!("parse crash ts: {e}")))?;
+                WorkerHealth {
+                    worker_id,
+                    role,
+                    state: parse_worker_state(&state_s)?,
+                    crash_timestamps_ns,
+                    backoff_step: backoff_step as u8,
+                    next_eligible_ns,
+                    quarantine_reason,
+                }
+            }
+            None => WorkerHealth {
+                worker_id,
+                role: "worker".into(),
+                state: WorkerState::Idle,
+                crash_timestamps_ns: Vec::new(),
+                backoff_step: 0,
+                next_eligible_ns: 0,
+                quarantine_reason: None,
+            },
+        };
+
+        apply_worker_crash(&mut health, reason, now_ns);
+        let ts_json = serde_json::to_string(&health.crash_timestamps_ns)
+            .map_err(|e| KernelError::Storage(format!("serialize crash ts: {e}")))?;
+
+        conn.execute(
+            "INSERT INTO worker_health (worker_id, role, state, crash_timestamps_json, backoff_step, next_eligible_ns, quarantine_reason, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(worker_id) DO UPDATE SET
+                 state = excluded.state,
+                 crash_timestamps_json = excluded.crash_timestamps_json,
+                 backoff_step = excluded.backoff_step,
+                 next_eligible_ns = excluded.next_eligible_ns,
+                 quarantine_reason = excluded.quarantine_reason,
+                 updated_ns = excluded.updated_ns",
+            params![
+                worker_id.0.as_bytes().as_slice(),
+                health.role,
+                format!("{:?}", health.state),
+                ts_json,
+                i64::from(health.backoff_step),
+                health.next_eligible_ns,
+                health.quarantine_reason,
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert worker_health: {e}")))?;
+
+        Ok(health)
+    }
+
+    fn clear_quarantine(
+        &self,
+        worker_id: WorkerId,
+        _operator_actor: &str,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE worker_health SET state = 'Idle', crash_timestamps_json = '[]', backoff_step = 0,
+                next_eligible_ns = 0, quarantine_reason = NULL, updated_ns = ?1
+             WHERE worker_id = ?2",
+            params![now_ns, worker_id.0.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("clear_quarantine: {e}")))?;
+        Ok(())
+    }
+}
+
+impl PortLeaseRegistry for KernelStore {
+    fn allocate_port(
+        &self,
+        worktree_id: &str,
+        env_var: &str,
+        now_ns: i64,
+    ) -> Result<PortLease, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin port tx: {e}")))?;
+
+        let mut used = std::collections::BTreeSet::new();
+        {
+            let mut stmt = tx
+                .prepare("SELECT port FROM worktree_ports WHERE released_ns IS NULL")
+                .map_err(|e| KernelError::Storage(format!("prepare ports: {e}")))?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, i64>(0))
+                .map_err(|e| KernelError::Storage(format!("query ports: {e}")))?;
+            for r in rows {
+                used.insert(r.map_err(|e| KernelError::Storage(format!("port row: {e}")))? as u16);
+            }
+        }
+
+        let mut selected = None;
+        for p in 4100u16..=65535 {
+            if !used.contains(&p) {
+                selected = Some(p);
+                break;
+            }
+        }
+        let port = selected.ok_or_else(|| KernelError::Storage("no free port".into()))?;
+        let lease_id = LeaseId(Uuid::now_v7());
+        tx.execute(
+            "INSERT INTO worktree_ports (lease_id, worktree_id, port, env_var, allocated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                lease_id.0.as_bytes().as_slice(),
+                worktree_id,
+                i64::from(port),
+                env_var,
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert port lease: {e}")))?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit port lease: {e}")))?;
+        Ok(PortLease {
+            lease_id,
+            worktree_id: worktree_id.to_owned(),
+            port,
+            env_var: env_var.to_owned(),
+            allocated_ns: now_ns,
+            released_ns: None,
+        })
+    }
+
+    fn release_port(&self, lease_id: LeaseId, now_ns: i64) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE worktree_ports SET released_ns = ?1 WHERE lease_id = ?2 AND released_ns IS NULL",
+            params![now_ns, lease_id.0.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("release_port: {e}")))?;
+        Ok(())
+    }
+
+    fn release_worktree(&self, worktree_id: &str, now_ns: i64) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let n = conn
+            .execute(
+                "UPDATE worktree_ports SET released_ns = ?1 WHERE worktree_id = ?2 AND released_ns IS NULL",
+                params![now_ns, worktree_id],
+            )
+            .map_err(|e| KernelError::Storage(format!("release_worktree: {e}")))?;
+        Ok(n as u64)
+    }
+
+    fn list_active(&self, worktree_id: &str) -> Result<Vec<PortLease>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT lease_id, worktree_id, port, env_var, allocated_ns, released_ns
+                 FROM worktree_ports WHERE worktree_id = ?1 AND released_ns IS NULL ORDER BY port ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_active ports: {e}")))?;
+        let rows = stmt
+            .query_map(params![worktree_id], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_active ports: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (lid, wt, port, env_var, alloc_ns, rel_ns) =
+                row.map_err(|e| KernelError::Storage(format!("port row: {e}")))?;
+            out.push(PortLease {
+                lease_id: LeaseId(bytes_to_uuid(&lid)?),
+                worktree_id: wt,
+                port: port as u16,
+                env_var,
+                allocated_ns: alloc_ns,
+                released_ns: rel_ns,
+            });
+        }
+        Ok(out)
+    }
+}
+
+impl CheckpointCoordinator for KernelStore {
+    fn begin_checkpoint(
+        &self,
+        draft: &HolisticCheckpoint,
+        now_ns: i64,
+    ) -> Result<HolisticCheckpoint, KernelError> {
+        let conn = self.lock()?;
+        let db_json = match &draft.db_branch {
+            Some(b) => Some(
+                serde_json::to_string(b)
+                    .map_err(|e| KernelError::Storage(format!("serialize db_branch: {e}")))?,
+            ),
+            None => None,
+        };
+        conn.execute(
+            "INSERT INTO holistic_checkpoints (
+                checkpoint_id, parent_checkpoint_id, campaign_id, change_id, oid_algo, worktree_oid,
+                session_log_offset, sqlite_snapshot_id, db_branch_json, effect_class, phase, created_ns, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'Preparing', ?11, ?11)",
+            params![
+                draft.checkpoint_id.0.as_bytes().as_slice(),
+                draft.parent_checkpoint_id.map(|c| c.0.as_bytes().to_vec()),
+                draft.campaign_id.0.as_bytes().as_slice(),
+                draft.change_id.0.as_slice(),
+                i64::from(draft.worktree_oid.algo as u8),
+                draft.worktree_oid.bytes.as_slice(),
+                draft.session_log_offset.0 as i64,
+                draft.sqlite_snapshot_id,
+                db_json,
+                format!("{:?}", draft.effect_class),
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("begin_checkpoint: {e}")))?;
+        let mut out = draft.clone();
+        out.phase = CheckpointPhase::Preparing;
+        out.created_ns = now_ns;
+        out.updated_ns = now_ns;
+        Ok(out)
+    }
+
+    fn commit_checkpoint(
+        &self,
+        id: CheckpointId,
+        now_ns: i64,
+    ) -> Result<HolisticCheckpoint, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin commit cp tx: {e}")))?;
+        let changed = tx
+            .execute(
+                "UPDATE holistic_checkpoints SET phase = 'Committed', updated_ns = ?1
+                 WHERE checkpoint_id = ?2 AND phase = 'Preparing'",
+                params![now_ns, id.0.as_bytes().as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("commit_checkpoint: {e}")))?;
+        if changed == 0 {
+            return Err(KernelError::CheckpointNotCommitted(id));
+        }
+        Self::enqueue_outbox_tx(
+            &tx,
+            "CheckpointEvent",
+            "kernel",
+            json!({"event": "committed", "checkpoint_id": id.0.to_string()}),
+            now_ns,
+        )?;
+        let cp = load_checkpoint(&tx, id)?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit cp tx: {e}")))?;
+        Ok(cp)
+    }
+
+    fn revert_to_checkpoint(
+        &self,
+        id: CheckpointId,
+        actor: &str,
+        now_ns: i64,
+    ) -> Result<HolisticCheckpoint, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin revert tx: {e}")))?;
+        let cp = load_checkpoint(&tx, id)?;
+        if cp.phase != CheckpointPhase::Committed {
+            return Err(KernelError::CheckpointNotCommitted(id));
+        }
+        let next_phase = if cp.effect_class == EffectClass::NonReversible {
+            CheckpointPhase::Degraded
+        } else {
+            CheckpointPhase::Reverted
+        };
+        tx.execute(
+            "UPDATE holistic_checkpoints SET phase = ?1, updated_ns = ?2 WHERE checkpoint_id = ?3",
+            params![
+                format!("{next_phase:?}"),
+                now_ns,
+                id.0.as_bytes().as_slice()
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("update reverted cp: {e}")))?;
+
+        // Transition ONLY the reverted campaign's active plan_exec_links rows to Reverted.
+        // All other non-rewindable Section 6.1 tables stay intact.
+        tx.execute(
+            "UPDATE plan_exec_links SET link_state = 'Reverted'
+             WHERE campaign_id = ?1 AND link_state = 'Active'",
+            params![cp.campaign_id.0.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("revert plan_exec_links: {e}")))?;
+
+        Self::enqueue_outbox_tx(
+            &tx,
+            "CheckpointEvent",
+            actor,
+            json!({"event": "reverted", "checkpoint_id": id.0.to_string(), "phase": format!("{next_phase:?}")}),
+            now_ns,
+        )?;
+        let out = load_checkpoint(&tx, id)?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit revert tx: {e}")))?;
+        Ok(out)
+    }
+
+    fn mark_degraded(
+        &self,
+        id: CheckpointId,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<HolisticCheckpoint, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin degraded tx: {e}")))?;
+        tx.execute(
+            "UPDATE holistic_checkpoints SET phase = 'Degraded', updated_ns = ?1 WHERE checkpoint_id = ?2",
+            params![now_ns, id.0.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("mark_degraded: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "CheckpointEvent",
+            "kernel",
+            json!({"event": "degraded", "checkpoint_id": id.0.to_string(), "reason": reason}),
+            now_ns,
+        )?;
+        let out = load_checkpoint(&tx, id)?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit degraded tx: {e}")))?;
+        Ok(out)
+    }
+
+    fn run_orphan_gc(&self, now_ns: i64) -> Result<GcReport, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin gc tx: {e}")))?;
+        let cleaned = tx
+            .execute(
+                "UPDATE holistic_checkpoints SET phase = 'Reverted', updated_ns = ?1
+                 WHERE phase IN ('Preparing', 'RollingBack')",
+                params![now_ns],
+            )
+            .map_err(|e| KernelError::Storage(format!("orphan gc update: {e}")))?;
+        let report = GcReport {
+            removed_db_branches: 0,
+            removed_sqlite_snapshots: cleaned as u64,
+            removed_shadow_trees: 0,
+            removed_cas_blobs: 0,
+            marked_degraded: 0,
+            skipped_active: 0,
+        };
+        Self::enqueue_outbox_tx(
+            &tx,
+            "CheckpointEvent",
+            "gc",
+            json!({"event": "orphan_gc", "removed_snapshots": report.removed_sqlite_snapshots}),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit gc tx: {e}")))?;
+        Ok(report)
+    }
+}
+
+fn load_checkpoint(conn: &Connection, id: CheckpointId) -> Result<HolisticCheckpoint, KernelError> {
+    conn.query_row(
+        "SELECT checkpoint_id, parent_checkpoint_id, campaign_id, change_id, oid_algo, worktree_oid,
+                session_log_offset, sqlite_snapshot_id, db_branch_json, effect_class, phase, created_ns, updated_ns
+         FROM holistic_checkpoints WHERE checkpoint_id = ?1",
+        params![id.0.as_bytes().as_slice()],
+        |r| {
+            let cid: Vec<u8> = r.get(0)?;
+            let parent: Option<Vec<u8>> = r.get(1)?;
+            let camp: Vec<u8> = r.get(2)?;
+            let chg: Vec<u8> = r.get(3)?;
+            let algo: i64 = r.get(4)?;
+            let oid_b: Vec<u8> = r.get(5)?;
+            let off: i64 = r.get(6)?;
+            let snap: String = r.get(7)?;
+            let db_json: Option<String> = r.get(8)?;
+            let eff: String = r.get(9)?;
+            let phase: String = r.get(10)?;
+            let created_ns: i64 = r.get(11)?;
+            let updated_ns: i64 = r.get(12)?;
+            Ok((cid, parent, camp, chg, algo, oid_b, off, snap, db_json, eff, phase, created_ns, updated_ns))
+        },
+    )
+    .map_err(|e| KernelError::Storage(format!("load checkpoint: {e}")))
+    .and_then(|(cid, parent, camp, chg, algo, oid_b, off, snap, db_json, eff, phase, created_ns, updated_ns)| {
+        let oid_algo = if algo == 1 { RepoHashAlgo::Sha1 } else { RepoHashAlgo::Sha256 };
+        let db_branch = match db_json {
+            Some(j) => Some(serde_json::from_str(&j).map_err(|e| KernelError::Storage(format!("db_branch json: {e}")))?),
+            None => None,
+        };
+        Ok(HolisticCheckpoint {
+            checkpoint_id: CheckpointId(bytes_to_uuid(&cid)?),
+            parent_checkpoint_id: match parent {
+                Some(p) => Some(CheckpointId(bytes_to_uuid(&p)?)),
+                None => None,
+            },
+            campaign_id: CampaignId(bytes_to_uuid(&camp)?),
+            change_id: ChangeId(bytes_to_16(&chg)?),
+            worktree_oid: Oid { algo: oid_algo, bytes: bytes_to_32(&oid_b)? },
+            session_log_offset: ByteOffset(off as u64),
+            sqlite_snapshot_id: snap,
+            db_branch,
+            effect_class: if eff == "NonReversible" { EffectClass::NonReversible } else { EffectClass::Reversible },
+            phase: parse_checkpoint_phase(&phase)?,
+            created_ns,
+            updated_ns,
+        })
+    })
+}
+
+fn row_to_dag_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<Result<DagNode, KernelError>> {
+    let tid: Vec<u8> = r.get(0)?;
+    let cid: Vec<u8> = r.get(1)?;
+    let chg: Vec<u8> = r.get(2)?;
+    let kind_s: String = r.get(3)?;
+    let state_s: String = r.get(4)?;
+    let generation: i64 = r.get(5)?;
+    let att: i64 = r.get(6)?;
+    let rework: Option<Vec<u8>> = r.get(7)?;
+    let max_gen: i64 = r.get(8)?;
+    let max_att: i64 = r.get(9)?;
+    let prio: i64 = r.get(10)?;
+    let sha: Vec<u8> = r.get(11)?;
+    let created_ns: i64 = r.get(12)?;
+    let updated_ns: i64 = r.get(13)?;
+
+    Ok((|| {
+        Ok(DagNode {
+            task_id: TaskId(bytes_to_uuid(&tid)?),
+            campaign_id: CampaignId(bytes_to_uuid(&cid)?),
+            change_id: ChangeId(bytes_to_16(&chg)?),
+            kind: parse_node_kind(&kind_s)?,
+            state: parse_node_state(&state_s)?,
+            generation: Generation(generation as u32),
+            attempt: att as u32,
+            rework_of: match rework {
+                Some(b) => Some(TaskId(bytes_to_uuid(&b)?)),
+                None => None,
+            },
+            rework_policy: ReworkPolicy {
+                max_generations: max_gen as u32,
+                max_attempts_per_generation: max_att as u32,
+            },
+            priority: match prio {
+                1 => ResourcePriority::Batch,
+                2 => ResourcePriority::Foreground,
+                _ => ResourcePriority::Interactive,
+            },
+            payload_sha256: Sha256Digest(bytes_to_32(&sha)?),
+            created_ns,
+            updated_ns,
+        })
+    })())
+}
+
+fn row_to_lease(r: &rusqlite::Row<'_>) -> rusqlite::Result<Result<LeaseRecord, KernelError>> {
+    let lid: Vec<u8> = r.get(0)?;
+    let tid: Vec<u8> = r.get(1)?;
+    let wid: Vec<u8> = r.get(2)?;
+    let generation: i64 = r.get(3)?;
+    let fence: i64 = r.get(4)?;
+    let acq: i64 = r.get(5)?;
+    let exp: i64 = r.get(6)?;
+    let hb: i64 = r.get(7)?;
+    let rel: Option<i64> = r.get(8)?;
+    Ok((|| {
+        Ok(LeaseRecord {
+            lease_id: LeaseId(bytes_to_uuid(&lid)?),
+            task_id: TaskId(bytes_to_uuid(&tid)?),
+            worker_id: WorkerId(bytes_to_uuid(&wid)?),
+            generation: Generation(generation as u32),
+            fencing_token: fence as u64,
+            acquired_ns: acq,
+            expires_ns: exp,
+            heartbeat_ns: hb,
+            released_ns: rel,
+        })
+    })())
+}
+
+fn bytes_to_uuid(raw: &[u8]) -> Result<Uuid, KernelError> {
+    Uuid::from_slice(raw).map_err(|e| KernelError::Storage(format!("invalid uuid blob: {e}")))
+}
+
+fn bytes_to_16(raw: &[u8]) -> Result<[u8; 16], KernelError> {
+    raw.try_into()
+        .map_err(|_| KernelError::Storage("expected 16-byte blob".into()))
+}
+
+fn bytes_to_32(raw: &[u8]) -> Result<[u8; 32], KernelError> {
+    raw.try_into()
+        .map_err(|_| KernelError::Storage("expected 32-byte blob".into()))
+}
+
+fn parse_node_kind(s: &str) -> Result<NodeKind, KernelError> {
+    match s {
+        "Plan" => Ok(NodeKind::Plan),
+        "Edit" => Ok(NodeKind::Edit),
+        "Build" => Ok(NodeKind::Build),
+        "Verify" => Ok(NodeKind::Verify),
+        "OracleProbe" => Ok(NodeKind::OracleProbe),
+        "Review" => Ok(NodeKind::Review),
+        "RefineryMerge" => Ok(NodeKind::RefineryMerge),
+        "Checkpoint" => Ok(NodeKind::Checkpoint),
+        "InboxTrigger" => Ok(NodeKind::InboxTrigger),
+        other => Err(KernelError::Storage(format!("unknown NodeKind `{other}`"))),
+    }
+}
+
+fn parse_node_state(s: &str) -> Result<NodeState, KernelError> {
+    match s {
+        "Pending" => Ok(NodeState::Pending),
+        "Ready" => Ok(NodeState::Ready),
+        "Leased" => Ok(NodeState::Leased),
+        "Succeeded" => Ok(NodeState::Succeeded),
+        "Failed" => Ok(NodeState::Failed),
+        "Quarantined" => Ok(NodeState::Quarantined),
+        "Cancelled" => Ok(NodeState::Cancelled),
+        "Skipped" => Ok(NodeState::Skipped),
+        other => Err(KernelError::Storage(format!("unknown NodeState `{other}`"))),
+    }
+}
+
+fn parse_worker_state(s: &str) -> Result<WorkerState, KernelError> {
+    match s {
+        "Idle" => Ok(WorkerState::Idle),
+        "Active" => Ok(WorkerState::Active),
+        "Backoff" => Ok(WorkerState::Backoff),
+        "Quarantined" => Ok(WorkerState::Quarantined),
+        "Evicted" => Ok(WorkerState::Evicted),
+        other => Err(KernelError::Storage(format!(
+            "unknown WorkerState `{other}`"
+        ))),
+    }
+}
+
+fn parse_checkpoint_phase(s: &str) -> Result<CheckpointPhase, KernelError> {
+    match s {
+        "Preparing" => Ok(CheckpointPhase::Preparing),
+        "Committed" => Ok(CheckpointPhase::Committed),
+        "RollingBack" => Ok(CheckpointPhase::RollingBack),
+        "Reverted" => Ok(CheckpointPhase::Reverted),
+        "Degraded" => Ok(CheckpointPhase::Degraded),
+        other => Err(KernelError::Storage(format!(
+            "unknown CheckpointPhase `{other}`"
+        ))),
+    }
+}
+
+fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelError> {
+    use srx_kernel::AuditCategory;
+    match s {
+        "TaskLifecycle" => Ok(AuditCategory::TaskLifecycle),
+        "LeaseEvent" => Ok(AuditCategory::LeaseEvent),
+        "CheckpointEvent" => Ok(AuditCategory::CheckpointEvent),
+        "BreakerEvent" => Ok(AuditCategory::BreakerEvent),
+        "OracleReceipt" => Ok(AuditCategory::OracleReceipt),
+        "PolicyDecision" => Ok(AuditCategory::PolicyDecision),
+        "InboxEvent" => Ok(AuditCategory::InboxEvent),
+        "WorkerHealth" => Ok(AuditCategory::WorkerHealth),
+        "OperatorOverride" => Ok(AuditCategory::OperatorOverride),
+        "ConfigDrift" => Ok(AuditCategory::ConfigDrift),
+        "Attestation" => Ok(AuditCategory::Attestation),
+        "Tombstone" => Ok(AuditCategory::Tombstone),
+        other => Err(KernelError::Storage(format!(
+            "unknown AuditCategory `{other}`"
+        ))),
+    }
+}
