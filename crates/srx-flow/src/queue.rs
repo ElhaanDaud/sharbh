@@ -528,7 +528,7 @@ fn is_ancestor(repo: &Path, ancestor: &str, descendant: &str) -> bool {
 }
 
 fn should_sync_docs(stage: &Path, base_oid: &str) -> bool {
-    if !stage.join("scripts").join("docs.sh").is_file() {
+    if !stage.join("crates/srx-xtask/Cargo.toml").is_file() {
         return false;
     }
     let diff = git_output(stage, &["diff", "--name-only", base_oid, "HEAD"]).unwrap_or_default();
@@ -537,6 +537,7 @@ fn should_sync_docs(stage: &Path, base_oid: &str) -> bool {
             || line == "VERSION"
             || line == "Cargo.toml"
             || line.starts_with("scripts/")
+            || line.starts_with("crates/srx-xtask/")
             || line.starts_with("brand/")
     })
 }
@@ -597,27 +598,24 @@ fn eval_subset(
     let fold_report =
         fold_changelog_fragments(stage, false).map_err(|_| FailureAttribution::CodeDefect)?;
 
-    if fold_report.fragments_folded > 0 || should_sync_docs(stage, base_oid) {
-        let docs_sh = stage.join("scripts").join("docs.sh");
-        if docs_sh.is_file() {
-            let sync_out = Command::new("bash")
-                .arg(&docs_sh)
-                .arg("sync")
-                .current_dir(stage)
-                .output()
-                .map_err(|_| FailureAttribution::ToolchainFault)?;
-            if !sync_out.status.success() {
-                return Err(FailureAttribution::CodeDefect);
-            }
-            let check_out = Command::new("bash")
-                .arg(&docs_sh)
-                .arg("check")
-                .current_dir(stage)
-                .output()
-                .map_err(|_| FailureAttribution::ToolchainFault)?;
-            if !check_out.status.success() {
-                return Err(FailureAttribution::CodeDefect);
-            }
+    if (fold_report.fragments_folded > 0 || should_sync_docs(stage, base_oid))
+        && stage.join("crates/srx-xtask/Cargo.toml").is_file()
+    {
+        let sync_out = Command::new("cargo")
+            .args(["xtask", "docs", "sync"])
+            .current_dir(stage)
+            .output()
+            .map_err(|_| FailureAttribution::ToolchainFault)?;
+        if !sync_out.status.success() {
+            return Err(FailureAttribution::CodeDefect);
+        }
+        let check_out = Command::new("cargo")
+            .args(["xtask", "docs", "check"])
+            .current_dir(stage)
+            .output()
+            .map_err(|_| FailureAttribution::ToolchainFault)?;
+        if !check_out.status.success() {
+            return Err(FailureAttribution::CodeDefect);
         }
     }
 

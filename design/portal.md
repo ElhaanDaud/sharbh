@@ -633,7 +633,7 @@ All changes follow a strict phased sequence. Existing repository files use relat
 
 #### 16. `scripts/site.sh` (Create)
 * **Type / Scope:** Shell wrapper script (parallel to `scripts/docs.sh`, `scripts/track.sh`, and `scripts/flow.sh`).
-* **Proposed Changes:** Wrap building `srx-site-wasm` (`cargo build --release --target wasm32-unknown-unknown` + `wasm-bindgen --target web` + `wasm-opt -Oz`) and invoking `cargo run --quiet --manifest-path crates/srx-site/Cargo.toml --` for `build`, `check`, and `serve`. Keep [scripts/web.sh](../scripts/web.sh) untouched and dedicated strictly to `v0.3.0` `srx-web`.
+* **Proposed Changes:** Wrap building `srx-site-wasm` (`cargo build --release --target wasm32-unknown-unknown` + `wasm-bindgen --target web` + `wasm-opt -Oz`) and invoking `cargo run --quiet --manifest-path crates/srx-site/Cargo.toml --` for `build`, `check`, and `serve`. Keep `cargo xtask package --target web` (`crates/srx-xtask/src/package/web.rs`) dedicated strictly to `v0.3.0` `srx-web`.
 
 #### 17. [.github/workflows/docs.yml](../.github/workflows/docs.yml) and [.github/workflows/watch.yml](../.github/workflows/watch.yml) (Modify)
 * **Type / Scope:** Automated PR verification and upstream-change validation.
@@ -655,7 +655,7 @@ All changes follow a strict phased sequence. Existing repository files use relat
 
 #### Phase 2: Signed Release Hub, Exhaustive Persona Handbooks, Post-`0C` Full Corpus, and `srx-kit` SVG Bridge (`v0.1.0–v0.2.0`)
 
-#### 20. [scripts/package.sh](../scripts/package.sh) (Modify at `v0.1.0`)
+#### 20. `crates/srx-xtask/src/package/mod.rs` (Modify at `v0.1.0`)
 * **Type / Scope:** Release packaging automation.
 * **Proposed Changes:** Emit a deterministic `releases/v<VERSION>.json` manifest listing platform artifact filenames, byte sizes, SHA-256 digests, and GitHub Release URLs alongside `SHA256SUMS` and `SHA256SUMS.sig` so merging triggers `pages.yml` to self-activate `/downloads/` without storing binary installers inside GitHub Pages.
 
@@ -667,9 +667,9 @@ All changes follow a strict phased sequence. Existing repository files use relat
 
 #### Phase 3: Origin-Isolated Live Web Workspace and Kernel Labs (`v0.3.0` — `app.sharbh.dev`)
 
-#### 22. [scripts/web.sh](../scripts/web.sh) and `crates/srx-web/` (Modify / Create at `v0.3.0`)
+#### 22. `crates/srx-xtask/src/package/web.rs` and `crates/srx-web/` (Modify / Create at `v0.3.0`)
 * **Type / Scope:** `wasm32-unknown-unknown` thin client, live labs, and edge packaging.
-* **Proposed Changes:** Reconcile `scripts/web.sh` gzip hard cap to `<= 2.0 MiB` (`2,097,152 B`, warning `<= 1.5 MiB`) per [design/renderer.md](./renderer.md), inject SRI `integrity` attributes and commit/WASM SHA-256 into `index.html`, enforce the `COOP`/`COEP`/`CSP`/`Permissions-Policy`/`/r/*` header table inside `srx web serve`, implement zero-RP `PairingTicket` (`srx pair <code>` + QR) with Dedicated Worker WebCrypto P-256 PoP and inner Noise IK/XX E2EE over `WebTransport`/`WSS`, implement `"Host srxd is offline"` recovery UX, add live kernel-backed interactive labs, and wire `srx-kit::UiTelemetrySink` scrubbed `.srxcap` export and `SRX-WEB-E01..E05` error codes.
+* **Proposed Changes:** Maintain the `<= 2.0 MiB` (`2,097,152 B`, warning `<= 1.5 MiB`) gzip hard cap in `crates/srx-xtask/src/package/web.rs` per [design/renderer.md](./renderer.md), inject SRI `integrity` attributes and commit/WASM SHA-256 into `index.html`, enforce the `COOP`/`COEP`/`CSP`/`Permissions-Policy`/`/r/*` header table inside `srx web serve`, implement zero-RP `PairingTicket` (`srx pair <code>` + QR) with Dedicated Worker WebCrypto P-256 PoP and inner Noise IK/XX E2EE over `WebTransport`/`WSS`, implement `"Host srxd is offline"` recovery UX, add live kernel-backed interactive labs, and wire `srx-kit::UiTelemetrySink` scrubbed `.srxcap` export and `SRX-WEB-E01..E05` error codes.
 
 #### 23. `crates/srx-relay/` (Modify at `v0.3.0`)
 * **Type / Scope:** Blind ciphertext relay.

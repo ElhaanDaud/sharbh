@@ -262,7 +262,7 @@ pub fn check_repo(
                 Ok(_) => violations.push(Violation {
                     code: "RENDER_DRIFT",
                     file: rel.clone(),
-                    message: format!("`{rel}` differs from rendered catalog output. Run `scripts/research.sh render`."),
+                    message: format!("`{rel}` differs from rendered catalog output. Run `cargo xtask research render`."),
                 }),
                 Err(_) => violations.push(Violation {
                     code: "RENDER_DRIFT",

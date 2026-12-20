@@ -32,4 +32,4 @@ body:
     id: acceptance
     attributes:
       label: Acceptance Criteria
-      description: List clear pass criteria. You can generate this template with `/report` (`./scripts/flow.sh report prepare feature`).
+      description: List clear pass criteria. You can generate this template with `/report` (`cargo xtask flow report prepare feature`).

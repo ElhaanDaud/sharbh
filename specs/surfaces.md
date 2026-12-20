@@ -970,16 +970,16 @@ kiosk_read_only = true          # Immutable true for shared TVs
 
 Packaging follows [scripts/README.md](../scripts/README.md):
 
-| Script | Artifact Outputs | Linked Rust Staticlib / Crates |
+| Command | Artifact Outputs | Linked Rust Staticlib / Crates |
 | :--- | :--- | :--- |
-| [scripts/cli.sh](../scripts/cli.sh) | `sharbh-cli-v<VERSION>-<triple>.tar.gz` / `.zip`, `sharbh.rb`, `sharbh.json` | `9` `v0.1.0` binaries across 3 isolated passes (`srxd`, `srx-proxy`, `srx-jail`, `srx-pty`, `srx-llm`, `srx-agent`, `srx-lint`, `srx`, `srx-tui`) |
-| [scripts/macos.sh](../scripts/macos.sh) | `Sharbh.app`, `.dmg`, `.pkg` (Universal Metal) | `14` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); inside-out signing |
-| [scripts/linux.sh](../scripts/linux.sh) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` (Vulkan / `lavapipe`) | `14` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); `ldd` and `GLIBC <= 2.35` checks |
-| [scripts/windows.ps1](../scripts/windows.ps1), [scripts/windows.sh](../scripts/windows.sh) | `.msi` (`sharbh.wxs`), `.msix`, `.zip`, `winget` v1.6.0 manifest (DirectX) | `14` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`) |
-| [scripts/web.sh](../scripts/web.sh) | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` | `srx-web` (`wasm32-unknown-unknown`, `<= 2.0 MiB` gzip payload cap) |
-| [scripts/mobile.sh](../scripts/mobile.sh) | `SrxMobile.xcframework` zip (`libsrx_mobile.a` + sim + headers), Android `cdylib` `16 KB` ELF tar | Unified `srx-mobile` for Universal iOS/iPadOS and Adaptive Android Phone/Tablet |
-| [scripts/relay.sh](../scripts/relay.sh) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` | `srx-relay` (`iroh-relay 1.4.2`, optional blind mailboxes in `v0.4.0`) |
-| [scripts/tv.sh](../scripts/tv.sh) | Kiosk `.tar.gz` (`srx-ui --kiosk-tv` + `wasm32` `srx-web`), Android TV Leanback, gated tvOS (`rustc >= 1.95.0`) | `srx-mobile`, `srx-ui`, `srx-web` |
+| `cargo xtask package --target cli` | `sharbh-cli-v<VERSION>-<triple>.tar.gz` / `.zip`, `sharbh.rb`, `sharbh.json` | `9` `v0.1.0` binaries across 3 isolated passes (`srxd`, `srx-proxy`, `srx-jail`, `srx-pty`, `srx-llm`, `srx-agent`, `srx-lint`, `srx`, `srx-tui`) |
+| `cargo xtask package --target macos` | `Sharbh.app`, `.dmg`, `.pkg` (Universal Metal) | `14` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); inside-out signing |
+| `cargo xtask package --target linux` | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` (Vulkan / `lavapipe`) | `14` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); `ldd` and `GLIBC <= 2.35` checks |
+| `cargo xtask package --target windows` | `.msi` (`sharbh.wxs`), `.msix`, `.zip`, `winget` v1.6.0 manifest (DirectX) | `14` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`) |
+| `cargo xtask package --target web` | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` | `srx-web` (`wasm32-unknown-unknown`, `<= 2.0 MiB` gzip payload cap) |
+| `cargo xtask package --target mobile` | `SrxMobile.xcframework` zip (`libsrx_mobile.a` + sim + headers), Android `cdylib` `16 KB` ELF tar | Unified `srx-mobile` for Universal iOS/iPadOS and Adaptive Android Phone/Tablet |
+| `cargo xtask package --target relay` | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` | `srx-relay` (`iroh-relay 1.4.2`, optional blind mailboxes in `v0.4.0`) |
+| `cargo xtask package --target tv` | Kiosk `.tar.gz` (`srx-ui --kiosk-tv` + `wasm32` `srx-web`), Android TV Leanback, gated tvOS (`rustc >= 1.95.0`) | `srx-mobile`, `srx-ui`, `srx-web` |
 
 **Release Packaging Rule:** Desktop scripts bundle `14` `v0.1.0` desktop runtime binaries (`16` in `v0.2.0`) via three isolated Cargo build passes (keeping `srx-sandbox --bins --features proxy,jail` separate from `srxd`). Release installers exclude `srx-drive` and `srx-wasm`. Optional out-of-process `srx-webview` lands in `v0.2.0` per [roadmap.md](../design/roadmap.md).
 
@@ -1126,7 +1126,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-48` | `srx-proto`, `srx-mobile` | Skew matrix | Connect `1.0 <-> 1.2` (`N-4` `CompatMode`) and `2.0` major mismatch. | `N-4` stays usable for approvals/revoke; major mismatch fails closed. |
 | `VER-SURF-49` | `srx-kit::tv` | Soak test | Run 72 h virtual-clock PR + live `--kiosk-tv` soak with >60 s disconnect. | `<120 MiB` RSS slope; escalates to `MutedAsh STALE` badge after `60 s`. |
 | `VER-SURF-50` | `srx-kit::tv` | Security + UX | Verify 5% overscan, OLED shift, Tarjan SCC focus proof, `TvSanitizedView`, opaque claim QR. | Zero secrets/PTY on TV; zero `PairingTicket` QR on wallboard. |
-| `VER-SURF-51` | `scripts/*` | Dry-run + gate | Run `package.sh`, `web.sh`, `mobile.sh`, `tv.sh`, `relay.sh`, `macos.sh`. | Regular-file `SHA256SUMS`; non-zero on missing tool; no `--deep`; `wasm32` web staged in `tv.sh`. |
+| `VER-SURF-51` | `crates/srx-xtask` | Dry-run + gate | Run `cargo xtask package --target all --dry-run` and `cargo test --manifest-path crates/srx-xtask/Cargo.toml`. | Regular-file `SHA256SUMS`; non-zero on missing tool; no `--deep`; `wasm32` web staged in `tv.rs`. |
 | `VER-SURF-52` | `srx-proto`, `srx-mobile` | Security fault | Round-trip unified `TransferManifest`; tamper P-256 `ApprovalReceipt`; attempt offline `Non-Reversible` replay. | Rejects tampered sig and offline destructive replay (`OfflineApprovalRequiresLiveNonce`). |
 | `VER-SURF-57` | `srx-design`, `srx-verify` | Security + UI | Commit `DESIGN.md` at `HEAD`, add dirty injection edit, and render off-palette low-contrast component. | Ignores dirty edit; tags `HEAD` `RepoUnverified`; catches WCAG `<4.5:1` and token drift deterministically. |
 | `VER-SURF-58` | `srx-pty`, `srx-ui` | Security (`INV-SURF-24`) | Render Cyrillic homograph `OSC 8` URL and test hover plus `Cmd+Shift+U` hints. | Displays ASCII `xn--` warning; blocks UNC/`smb://`; hints never auto-execute. |

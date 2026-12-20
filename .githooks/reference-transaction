@@ -1,13 +1,4 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-# Guard refs/heads/main against deletion during the prepared reference transaction phase.
-PHASE="${1:-}"
-if [ "$PHASE" != "prepared" ]; then
-  exit 0
-fi
-
+#!/bin/sh
+set -eu
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-exec "$REPO_ROOT/scripts/flow.sh" check-ref-tx "$PHASE"
+exec cargo xtask hook reference-transaction "$@"

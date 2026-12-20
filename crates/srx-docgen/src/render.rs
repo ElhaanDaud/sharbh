@@ -32,7 +32,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [research/README.md](./research/README.md) — {papers} verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and {briefs} domain briefs).\n\
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
-             * [scripts/README.md](./scripts/README.md) — {scnt} automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).",
+             * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager ({scnt} manifests/tools, dry-run ready ahead of `v0.1.0`).",
             total_d = d.total,
             sup = d.supersede,
             fnd = d.foundation,
@@ -135,7 +135,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             briefs = facts.topic_brief_count,
         ),
         "scripts_index_summary" => format!(
-            "* **Version:** `{v}` | **Scripts and Manifests:** {scnt} (`{list}`)",
+            "* **Version:** `{v}` | **Pure-Rust Tooling and Manifests:** {scnt} (`{list}`)",
             scnt = facts.scripts.len(),
             list = facts.scripts.join("`, `"),
         ),

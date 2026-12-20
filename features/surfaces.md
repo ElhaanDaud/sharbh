@@ -81,15 +81,14 @@ flowchart TD
 
 Sharbh builds all six interfaces for macOS, Windows, Linux, web, mobile, tablet, and TV. See [scripts/README.md](../scripts/README.md) for the release orchestrator and dry-run usage.
 
-| Script | Interface / OS | Formats Produced |
+| Command | Interface / OS | Formats Produced |
 | :--- | :--- | :--- |
-| [scripts/README.md](../scripts/README.md) | All targets (`package.sh` orchestrator) | `SHA256SUMS` and optional `SSHSIG` |
-| [scripts/cli.sh](../scripts/cli.sh) | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest |
-| [scripts/macos.sh](../scripts/macos.sh) | GUI Desktop (`macOS` Universal, Metal) | `Sharbh.app`, `.dmg`, `.pkg` |
-| [scripts/linux.sh](../scripts/linux.sh) | GUI Desktop (`Linux` `x86_64`/`aarch64`, Vulkan) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` |
-| [scripts/windows.ps1](../scripts/windows.ps1) | GUI Desktop (`Windows` native, DirectX) | `.msi`, `.msix`, `.zip`, `winget`/`scoop` manifests |
-| [scripts/windows.sh](../scripts/windows.sh) | GUI Desktop (`Windows` POSIX wrapper) | `pwsh` delegation or `cargo-xwin` `.zip` |
-| [scripts/web.sh](../scripts/web.sh) | Web (`wasm32`, DOM + Canvas2D PTY) | `sharbh-web-v<VERSION>.tar.gz` (`<8 MB`), `srx web serve` `Containerfile` |
-| [scripts/mobile.sh](../scripts/mobile.sh) | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF Android `cdylib` tar |
-| [scripts/relay.sh](../scripts/relay.sh) | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` |
-| [scripts/tv.sh](../scripts/tv.sh) | TV (`Android TV`, Kiosk, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback `jniLibs` tar |
+| [scripts/README.md](../scripts/README.md) | All targets (`cargo xtask package`) | `SHA256SUMS` and optional `SSHSIG` |
+| `cargo xtask package --target cli` | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest |
+| `cargo xtask package --target macos` | GUI Desktop (`macOS` Universal, Metal) | `Sharbh.app`, `.dmg`, `.pkg` |
+| `cargo xtask package --target linux` | GUI Desktop (`Linux` `x86_64`/`aarch64`, Vulkan) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` |
+| `cargo xtask package --target windows` | GUI Desktop (`Windows` native or `cargo-xwin`, DirectX) | `.msi`, `.msix`, `.zip`, `winget`/`scoop` manifests |
+| `cargo xtask package --target web` | Web (`wasm32`, DOM + `Canvas2D` + WebGPU) | `sharbh-web-v<VERSION>.tar.gz` (`<= 2.0 MiB` payload), `srx web serve` `Containerfile` |
+| `cargo xtask package --target mobile` | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF Android `cdylib` tar |
+| `cargo xtask package --target relay` | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` |
+| `cargo xtask package --target tv` | TV (`Android TV`, Kiosk, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback `jniLibs` tar |

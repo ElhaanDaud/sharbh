@@ -19,20 +19,14 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Validate TOML configs and brand SVGs
-        run: |
-          python3 - <<'PY'
-          import glob
-          import tomllib
-          import xml.etree.ElementTree as ET
+      - name: Validate pure-Rust layout, TOML configs, WiX manifest, SVGs, and hooks
+        run: cargo xtask validate
 
-          for path in ["deny.toml", ".srx/ste-glossary.toml", "rust-toolchain.toml"]:
-              with open(path, "rb") as fh:
-                  tomllib.load(fh)
-          for svg in sorted(glob.glob("brand/assets/*.svg")):
-              ET.parse(svg)
-          print("TOML configs and brand SVGs validated.")
-          PY
+      - name: Check srx-xtask formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-xtask/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-xtask/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-xtask/Cargo.toml
 
       - name: Check srx-docgen formatting, clippy, and tests
         run: |
@@ -60,31 +54,28 @@ jobs:
 
       - name: Check research catalog and repo citation anchors
         run: |
-          SRX_NO_PREBUILT=1 ./scripts/research.sh check
-          SRX_NO_PREBUILT=1 ./scripts/research.sh audit-citations
+          SRX_NO_PREBUILT=1 cargo xtask research check
+          SRX_NO_PREBUILT=1 cargo xtask research audit-citations
 
       - name: Check documentation sync and standards
-        run: cargo run --quiet --manifest-path crates/srx-docgen/Cargo.toml -- check
+        run: cargo xtask docs check
 
       - name: Check DEFERRED.md open-row regression gate
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            ./scripts/docs.sh deferred-check --base-ref "origin/${{ github.base_ref }}"
+            cargo xtask docs deferred-check --base-ref "origin/${{ github.base_ref }}"
           else
-            ./scripts/docs.sh deferred-check --base-ref HEAD~1
+            cargo xtask docs deferred-check --base-ref HEAD~1
           fi
 
       - name: Check unified feature matrix
-        run: ./scripts/track.sh check
+        run: cargo xtask track check
 
       - name: Check rendered canonical agent instructions
-        run: SRX_NO_PREBUILT=1 ./scripts/flow.sh agents check
-
-      - name: Validate shell script syntax
-        run: bash -n scripts/*.sh .githooks/*
+        run: SRX_NO_PREBUILT=1 cargo xtask flow agents check
 
       - name: Dry-run packaging orchestrator
-        run: ./scripts/package.sh --target all --dry-run
+        run: cargo xtask package --target all --dry-run
 
   supply-chain:
     runs-on: ubuntu-latest
@@ -93,6 +84,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Check srx-xtask against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-xtask/Cargo.toml
 
       - name: Check srx-docgen against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2

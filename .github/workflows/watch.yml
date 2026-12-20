@@ -33,22 +33,22 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Scan local design dossiers and wishlist
-        run: ./scripts/track.sh scan
+        run: cargo xtask track scan
 
       - name: Poll upstream repositories
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
-          ./scripts/track.sh poll
+          cargo xtask track poll
           --tier "${{ github.event.inputs.tier || 'all' }}"
           --limit "${{ github.event.inputs.limit || '60' }}"
           --min-reactions "${{ github.event.inputs.min_reactions || '5' }}"
 
       - name: Render unified matrix
-        run: ./scripts/track.sh render
+        run: cargo xtask track render
 
       - name: Verify ledger and unified matrix
-        run: ./scripts/track.sh check
+        run: cargo xtask track check
 
       - name: Open or update pull request on changes
         env:
@@ -64,13 +64,13 @@ jobs:
           git add features/ledger.json features/unified.md
           git commit -m "chore(features): record pending upstream features and pain points"
           git push --force-with-lease origin chore/feature-watch
-          STATS=$(./scripts/track.sh stats)
+          STATS=$(cargo xtask track stats)
           BODY="Periodic \`srx-track\` run found updates in \`features/ledger.json\` and \`features/unified.md\`.
 
           Summary: \`$STATS\`
 
           All newly discovered items carry status \`pending-approval\`.
-          Approve selected items with \`./scripts/track.sh approve <ID>\` or reject with \`./scripts/track.sh reject <ID> --note <reason>\`."
+          Approve selected items with \`cargo xtask track approve <ID>\` or reject with \`cargo xtask track reject <ID> --note <reason>\`."
           if gh pr view chore/feature-watch >/dev/null 2>&1; then
             gh pr edit chore/feature-watch --body "$BODY"
           else

@@ -72,7 +72,13 @@ fn seed_minimal_repo(root: &Path) {
         "# Agents\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Verified\n* **Standard:** ASD-STE100 Issue 9\n",
     )
     .ok();
-    fs::write(root.join("scripts/docs.sh"), "#!/usr/bin/env bash\n").ok();
+    fs::create_dir_all(root.join("crates/srx-xtask")).ok();
+    fs::write(
+        root.join("crates/srx-xtask/Cargo.toml"),
+        "[package]\nname = \"srx-xtask\"\nversion = \"0.0.1\"\n",
+    )
+    .ok();
+    fs::write(root.join("scripts/sharbh.wxs"), "<Wix></Wix>\n").ok();
     fs::write(
         root.join("scripts/README.md"),
         "# Scripts\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n<!-- srx:sync:start:scripts_index_summary -->\nstale\n<!-- srx:sync:end:scripts_index_summary -->\n",
@@ -103,6 +109,10 @@ fn sync_is_idempotent_and_clears_drift() {
     assert!(after.is_empty(), "unexpected violations: {after:?}");
     assert_eq!(facts.roadmap.total, 44);
     assert_eq!(facts.dossiers.supersede, 1);
+
+    let _ = fs::write(dir.join("scripts/legacy.sh"), "#!/usr/bin/env bash\n");
+    let (_facts, with_sh) = check_all(&dir).unwrap_or_else(|e| panic!("check3 failed: {e}"));
+    assert!(with_sh.iter().any(|v| v.code == "SHELL_SCRIPT_FORBIDDEN"));
 
     let _ = fs::remove_dir_all(&dir);
 }

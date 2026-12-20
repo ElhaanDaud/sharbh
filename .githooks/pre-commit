@@ -1,37 +1,4 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-# Auto-sync guarded documentation blocks and validate standards before commit.
+#!/bin/sh
+set -eu
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-cd "$REPO_ROOT"
-
-if ! command -v cargo >/dev/null 2>&1 && ! command -v srx-docgen >/dev/null 2>&1; then
-  echo "ERROR: neither srx-docgen nor cargo found on PATH." >&2
-  exit 1
-fi
-
-"$REPO_ROOT/scripts/flow.sh" check-commit
-"$REPO_ROOT/scripts/flow.sh" agents check
-
-if [ "${SRX_WORKER:-0}" = "1" ]; then
-  echo "srx-flow: worker mode skips global docs sync; Refinery runs docs.sh sync once per batch."
-  exit 0
-fi
-
-MODIFIED="$("$REPO_ROOT/scripts/docs.sh" sync)"
-if [ -n "$MODIFIED" ]; then
-  echo "srx-docgen: updated synced documentation files:"
-  printf '%s\n' "$MODIFIED" | while IFS= read -r rel_file; do
-    [ -n "$rel_file" ] || continue
-    echo "  - $rel_file"
-    git add -- "$rel_file"
-  done
-fi
-
-"$REPO_ROOT/scripts/docs.sh" check
-
-if [ -f "$REPO_ROOT/crates/srx-research/Cargo.toml" ] && [ -f "$REPO_ROOT/research/catalog.json" ]; then
-  "$REPO_ROOT/scripts/research.sh" check
-fi
+exec cargo xtask hook pre-commit "$@"

@@ -226,7 +226,7 @@ pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> 
                 violations.push(CheckViolation {
                     code: "MATRIX_DRIFT",
                     message: format!(
-                        "{UNIFIED_REL_PATH} is out of date. Run `./scripts/track.sh render`."
+                        "{UNIFIED_REL_PATH} is out of date. Run `cargo xtask track render`."
                     ),
                 });
             }
@@ -234,7 +234,7 @@ pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> 
         Err(_) => {
             violations.push(CheckViolation {
                 code: "MISSING_MATRIX",
-                message: format!("missing {UNIFIED_REL_PATH}. Run `./scripts/track.sh render`."),
+                message: format!("missing {UNIFIED_REL_PATH}. Run `cargo xtask track render`."),
             });
         }
     }

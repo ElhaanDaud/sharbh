@@ -51,10 +51,10 @@ Six verified issues block a GUI decision:
 6. **Repository and script drift:** Current documents conflict on six items:
    * [adr/ui.md](../adr/ui.md) (`L43`, `L62`) and [specs/surfaces.md](../specs/surfaces.md) (`L111`) use legacy `sharbh-gpu` instead of `srx-gui`.
    * [landscape.md](./landscape.md) (`L650`) states that `gpui` uses `parley` and lacks accessibility widgets.
-   * Web size limits conflict across `<10 MB` ([specs/surfaces.md](../specs/surfaces.md) `L112`), `<8 MB` ([specs/surfaces.md](../specs/surfaces.md) `L32`, `L957`, `L1094`; [architecture.md](./architecture.md) `L392`; [roadmap.md](./roadmap.md) `L160`; [scripts/README.md](../scripts/README.md) `L57`; [scripts/web.sh](../scripts/web.sh) `L24`, `L66–71`), and `<= 2.0 MiB`.
+   * Web size limits conflicted across `<10 MB` ([specs/surfaces.md](../specs/surfaces.md) `L112`), `<8 MB` ([specs/surfaces.md](../specs/surfaces.md) `L32`, `L957`, `L1094`; [architecture.md](./architecture.md) `L392`; [roadmap.md](./roadmap.md) `L160`; [scripts/README.md](../scripts/README.md); superseded `scripts/web.sh` `L24`, `L66–71`), and `<= 2.0 MiB` (now enforced in `crates/srx-xtask/src/package/web.rs`).
    * [specs/surfaces.md](../specs/surfaces.md) `L10` counts `10` crates but lists `12` on `L14` (it omits `srx-webview` and `srx-computer`).
    * [specs/surfaces.md](../specs/surfaces.md) `L388` omits active Windows `WARP` fallback (and Phase B2 `Cpu` stays deferred until Phase B2 triggers).
-   * [scripts/tv.sh](../scripts/tv.sh) (`L31`, `L77`, `L78`, `L84`) duplicates `srx-web` build logic and omits `wasm-opt -Oz` (`L76` builds `srx-ui`).
+   * Superseded `scripts/tv.sh` duplicated `srx-web` build logic and omitted `wasm-opt -Oz` (now unified in `crates/srx-xtask/src/package/tv.rs` calling `web::package_web`).
 
 ## Goals
 
@@ -301,10 +301,10 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 * **Type / Scope:** `0D` Production Seam plus Standalone Harness Outside Root `Cargo.toml`.
 * **Exact Paths:**
   * `0D` production targets: `crates/srx-editor/Cargo.toml` (`native-treesitter` default feature), `crates/srx-kit/src/telemetry.rs` (`UiTelemetrySink`), `crates/srx-kit/src/tv.rs` (`NormalizedTileGrid`), `crates/srx-ui/src/grid.rs` (`srx-grid` paint element + SHM seqlock), `crates/srx-ui/src/clipboard.rs` (`INV-GUI-02`), `crates/srx-ui/src/overlay.rs` (`INV-GUI-08`).
-  * Standalone harness workspace: `benches/gui/gpui/Cargo.toml`, `benches/gui/gpui/src/main.rs`, `benches/gui/gpui/vendor/gpui_platform_apple/build.rs`, `benches/gui/gpui/vendor/gpui_platform_apple/scene.h`, `benches/gui/gen-fixtures.sh`, and `.gitignore` entry `benches/gui/out/`.
+  * Standalone harness workspace: `benches/gui/gpui/Cargo.toml`, `benches/gui/gpui/src/main.rs`, `benches/gui/gpui/vendor/gpui_platform_apple/build.rs`, `benches/gui/gpui/vendor/gpui_platform_apple/scene.h`, pure-Rust `benches/gui/fixtures/{Cargo.toml,src/main.rs}`, and `.gitignore` entry `benches/gui/out/`.
 * **Proposed Changes:**
   * In `benches/gui/gpui/Cargo.toml`: declare `[workspace]` with `path = "../../../crates/srx-proto"` and `path = "../../../crates/srx-drive"`. Pin `gpui = "0.3"` and apply `[patch.crates-io]` to `vendor/gpui_platform_apple`.
-  * In `benches/gui/gen-fixtures.sh`: generate the `120 MB` Rust fixture (`seed = 0x5352_5831`, line length `12–120` ASCII chars), `100k`-line ANSI/`OSC 133`/`OSC 7501` trace, and 50-file diff into `benches/gui/out/`. Generate the mixed ASCII, CJK, and ZWJ corpus. Fetch unbundled CJK/ZWJ test fonts by SHA-256 checksum if no allowlisted font fits.
+  * In `benches/gui/fixtures`: generate the `120 MB` Rust fixture (`seed = 0x5352_5831`, line length `12–120` ASCII chars), `100k`-line ANSI/`OSC 133`/`OSC 7501` trace, and 50-file diff into `benches/gui/out/` via `cargo run --manifest-path benches/gui/fixtures/Cargo.toml`. Generate the mixed ASCII, CJK, and ZWJ corpus. Fetch unbundled CJK/ZWJ test fonts by SHA-256 checksum if no allowlisted font fits.
   * Run Tier-0 `cargo-deny`, `ldd`/`dlopen()`, `W1`–`W4`, `Lavapipe` `VER-SURF-30`, `VER-SURF-06`, and `VER-SURF-36`. Emit JSON verdict files (`candidate`, `host`, `git_rev`, `rustc`, `tier0_pass`, `metrics`, `hard_fail_breached`). Stop if all Phase B1 Hard Fail gates pass.
 
 #### Phase B2 — Conditional Contingency (Only If Phase B1 Hits a Hard Fail)
@@ -322,11 +322,11 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 
 #### `v0.3.0` Milestone (`srx-web` Bundle and Failover)
 
-##### 8. [scripts/web.sh](../scripts/web.sh) and [scripts/tv.sh](../scripts/tv.sh) (Modify at `v0.3.0` Preparation)
-* **Type / Scope:** Web and TV Packaging Scripts.
+##### 8. `crates/srx-xtask/src/package/web.rs` and `crates/srx-xtask/src/package/tv.rs` (Pure-Rust Packager — Landed)
+* **Type / Scope:** Pure-Rust Web and TV Packagers (`cargo xtask package --target web|tv`).
 * **Proposed Changes:**
-  * In `scripts/web.sh`: add `--stage-dir <dir>` argument parsing (`L12-18`). When set, skip asset copies/tarball (`L61-63`), `Containerfile` (`L73-82`), and cleanup (`L84`). Apply `wasm-opt -Oz` flags (`L48-55`) on both `trunk` (`L42-43`) and `wasm-bindgen` (`L44-56`) paths. Lower warning (`L24`, `L69-70`) to `<= 1.5 MiB` (`1,572,864 B`) and hard cap to `<= 2.0 MiB` (`2,097,152 B`). Measure `*.wasm *.js *.html` with `gzip -9 -c` separately from static tarball documents and assets. Assert zero `wgpu`, `naga`, and `vello` imports via `cargo tree -p srx-web --target wasm32-unknown-unknown -e normal | grep -E '^(wgpu|naga|vello) '` returning empty.
-  * In `scripts/tv.sh`: keep `L76` (`cargo build --release -p srx-ui`) unchanged. Delete the `wasm-bindgen` check at `L78`. Update `L31`, `L77`, and `L84` to call `scripts/web.sh --stage-dir "$stage/web"`. Do not duplicate `cargo build` and `wasm-bindgen`.
+  * In `crates/srx-xtask/src/package/web.rs`: accept `--stage-dir <dir>` to skip asset copies, tarball, `Containerfile`, and cleanup. Apply `wasm-opt -Oz` on both `trunk` and `wasm-bindgen` paths. Enforce `<= 1.5 MiB` (`1,572,864 B`) warning and `<= 2.0 MiB` (`2,097,152 B`) hard cap on `*.wasm`, `*.js`, and `*.html` separately from static assets. Assert zero `wgpu`, `naga`, and `vello` imports via `cargo tree --prefix none -p srx-web --target wasm32-unknown-unknown -e normal`.
+  * In `crates/srx-xtask/src/package/tv.rs`: build `srx-ui` and call `web::package_web(..., Some(&web_stage))` in process. Do not duplicate `cargo build` or `wasm-bindgen`.
 
 ##### 9. `benches/gui/web/` (Create at `v0.3.0`)
 * **Type / Scope:** `W5` Browser Size and Failover Harness.
@@ -336,7 +336,7 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 ### Verification Plan (By Phase)
 
 * **Phase A (Document Verification):**
-  * Run `./scripts/docs.sh sync` and `./scripts/docs.sh check`. Both must exit `0` (`version=0.0.1`, `crates=44`).
+  * Run `cargo xtask docs sync` and `cargo xtask docs check`. Both must exit `0` (`version=0.1.0-alpha.1`, `crates=44`).
 * **Phase B1 (`0D` Baseline Gate — Candidate A):**
   * Run `cargo deny --manifest-path benches/gui/gpui/Cargo.toml check licenses bans sources`.
   * Run `cargo tree --manifest-path benches/gui/gpui/Cargo.toml -i zlib-rs` (must return empty).
@@ -348,7 +348,7 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 * **Phase B2 (Conditional Contingency):**
   * Run the identical Tier-0, `clippy`, unit, and `W1`–`W4` suite with `--manifest-path benches/gui/srx-gui/Cargo.toml` (and `benches/gui/masonry/Cargo.toml` if triggered).
 * **`v0.3.0` (`srx-web` and TV Kiosk):**
-  * Run `scripts/web.sh --dry-run`, `scripts/tv.sh --dry-run`, and Playwright `W5` checks covering all four `web_gpu_fallback_reason` values (`NoNavigatorGpu`, `AdapterInitFailed`, `DeviceLostTwice`, `UserForced`).
+  * Run `cargo xtask package --target web --dry-run`, `cargo xtask package --target tv --dry-run`, and Playwright `W5` checks covering all four `web_gpu_fallback_reason` values (`NoNavigatorGpu`, `AdapterInitFailed`, `DeviceLostTwice`, `UserForced`).
   * Run `VER-SURF-49` (`72 h` TV soak within `<= 120 MiB` slope limit, `<= 6 px` OLED shift inside `5%` overscan inset).
 
 ## Future Improvements

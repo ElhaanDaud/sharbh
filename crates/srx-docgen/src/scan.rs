@@ -65,7 +65,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let (feature_doc_count, subsystem_spec_count) = scan_features(root)?;
     let paper_count = count_papers(root)?;
     let topic_brief_count = count_research_briefs(&root.join("research"))?;
-    let scripts = scan_scripts(&root.join("scripts"))?;
+    let scripts = scan_scripts(root)?;
 
     Ok(RepoFacts {
         version,
@@ -418,24 +418,27 @@ fn count_papers(root: &Path) -> io::Result<usize> {
     Ok(count)
 }
 
-fn scan_scripts(dir: &Path) -> io::Result<Vec<String>> {
+fn scan_scripts(root: &Path) -> io::Result<Vec<String>> {
     let mut out = Vec::new();
-    if !dir.is_dir() {
-        return Ok(out);
+    let dir = root.join("scripts");
+    if dir.is_dir() {
+        for entry in fs::read_dir(&dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name == "README.md" {
+                continue;
+            }
+            if name.ends_with(".wxs") {
+                out.push(name.to_owned());
+            }
+        }
     }
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name == "README.md" {
-            continue;
-        }
-        if name.ends_with(".sh") || name.ends_with(".ps1") || name.ends_with(".wxs") {
-            out.push(name.to_owned());
-        }
+    if root.join("crates/srx-xtask/Cargo.toml").is_file() {
+        out.push("crates/srx-xtask".to_owned());
     }
     out.sort();
     Ok(out)

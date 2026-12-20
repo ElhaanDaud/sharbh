@@ -280,7 +280,7 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-le
 * [research/README.md](./research/README.md) — 103 verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and 12 domain briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
-* [scripts/README.md](./scripts/README.md) — 16 automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
+* [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager (2 manifests/tools, dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->
 
 </details>

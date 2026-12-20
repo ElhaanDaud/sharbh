@@ -121,7 +121,7 @@ pub fn eval_hook_guard(
         if !owner.is_empty() && owner != "unassigned" && !current.is_empty() && owner != current {
             return GuardDecision::Deny {
                 reason: format!(
-                    "Target {} belongs to active worktree owner '{owner}'. Create your own worktree with `./scripts/flow.sh start <slug>`.",
+                    "Target {} belongs to active worktree owner '{owner}'. Create your own worktree with `cargo xtask flow start <slug>`.",
                     canonical_target.display()
                 ),
             };
@@ -136,7 +136,7 @@ pub fn eval_hook_guard(
         {
             return GuardDecision::Deny {
                 reason: format!(
-                    "Direct writes to primary checkout {} are blocked while SRX_FLOW_GUARD=1. Use `./scripts/flow.sh start <slug>`.",
+                    "Direct writes to primary checkout {} are blocked while SRX_FLOW_GUARD=1. Use `cargo xtask flow start <slug>`.",
                     canonical_primary.display()
                 ),
             };
@@ -234,7 +234,7 @@ where
         let c_pri = std::fs::canonicalize(&primary).unwrap_or(primary);
         if c_top == c_pri {
             return Err(
-                "Direct commits in the primary checkout are blocked. Run `./scripts/flow.sh start <slug>`."
+                "Direct commits in the primary checkout are blocked. Run `cargo xtask flow start <slug>`."
                     .to_owned(),
             );
         }

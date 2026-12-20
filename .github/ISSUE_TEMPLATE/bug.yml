@@ -43,4 +43,4 @@ body:
     id: diagnostics
     attributes:
       label: Sanitized Diagnostics / Report Fingerprint
-      description: Optional output from `/report` (`./scripts/flow.sh report validate --dry-run --json`). Remove secrets and raw host paths.
+      description: Optional output from `/report` (`cargo xtask flow report validate --dry-run --json`). Remove secrets and raw host paths.

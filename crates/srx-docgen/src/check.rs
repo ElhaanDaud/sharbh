@@ -66,6 +66,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     // 1b. Standalone crate manifest version parity with VERSION.
     check_crate_versions(root, &facts.version, &mut violations)?;
 
+    // 1b2. Enforce pure-Rust tooling (no shell or PowerShell scripts under scripts/).
+    check_no_shell_scripts(root, &mut violations)?;
+
     // 1c. Load project STE-100 glossary (falls back to built-in defaults on error).
     let glossary = match crate::glossary::load_glossary(root) {
         Ok(g) => g,
@@ -128,6 +131,35 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
     violations.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.line.cmp(&b.line)));
     Ok(violations)
+}
+
+fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<()> {
+    let dir = root.join("scripts");
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut forbidden = Vec::new();
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.ends_with(".sh") || name.ends_with(".bash") || name.ends_with(".ps1") {
+            forbidden.push(format!("scripts/{name}"));
+        }
+    }
+    forbidden.sort();
+    for rel in forbidden {
+        out.push(Violation {
+            file: rel,
+            line: 1,
+            code: "SHELL_SCRIPT_FORBIDDEN",
+            message: "Remove shell or PowerShell script from scripts/. Use pure Rust in crates/srx-xtask.".to_owned(),
+        });
+    }
+    Ok(())
 }
 
 fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) -> io::Result<()> {
@@ -278,7 +310,7 @@ fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Vio
                     file: rel.to_owned(),
                     line: i + 1,
                     code: "SYNC_DRIFT",
-                    message: format!("Sync block `{id}` is stale. Run `scripts/docs.sh sync`."),
+                    message: format!("Sync block `{id}` is stale. Run `cargo xtask docs sync`."),
                 });
             }
             i = j + 1;
