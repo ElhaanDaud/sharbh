@@ -823,6 +823,7 @@ Every invariant below is mandatory and fail-closed.
 * **`V-INV-18` (Assertion-Balance Anti-Cheat):** `AssertionBalanceGate` rejects `.skip`, `#[ignore]`, `xfail`, bare `except: pass`, widened timeouts, `sys.exit(0)`, and per-file net assertion drops inside `VerifyLane::Lane0`.
 * **`V-INV-19` (Mutation Survival Cap):** `MutationRunner` executes in `VerifyLane::Lane2` and records every mutant that survives as `AssuranceRank::UnverifiedCandidate`.
 * **`V-INV-20` (Expand-Contract Migration Safety):** `MigrationCheck` runs forward and backward-compatible checks on ephemeral `DbBranchProvider` clones and blocks destructive unguarded schema drops.
+* **`V-INV-21` (Tautology Guard, Bug Refutation, `DESIGN.md` Gate, and Portable Proof Bundle):** `AssertionBalanceGate` blocks tautological assertions (`assert!(true)`, `x == x`) and flags unapproved test-only diffs. Bug-fix tasks run a `Bucket D` Red-to-Green check (`Fail(base_oid) && Pass(candidate_oid)`). `VerifyLane::Lane0` validates `DESIGN.md` token adherence and WCAG `>= 4.5:1` contrast without an LLM. `srx audit export --change-id <id>` emits an offline-verifiable `in-toto` v1 + `DSSE`/`SSHSIG` bundle with zero raw prompts (`INV-GUI-09`). Opt-in (`default = false`), `K-INV-12`-scrubbed boundary replay tapes (`<= 256 MiB` LRU) enable `$0` offline replay (`V-VER-REPLAY-01`).
 
 ---
 
@@ -868,6 +869,7 @@ Every invariant below is mandatory and fail-closed.
 | `V-TEST-36` | `SuppressionEvent` | Seed expired waiver and agent-authored suppression | Expired waiver stops suppressing; `Cedar` denies agent self-suppression | `DeterministicProof` | `Lane1` |
 | `V-TEST-37` | `SARIF` + `W-11` | Feed oversized/malformed `SARIF`; send duplicate valid `SARIF` and `IncidentAlert` | Malformed rejected; `partialFingerprints` deduplicate; webhook stays `UntrustedExternal` | `DeterministicProof` | `Lane1` |
 | `V-TEST-38` | Shared secret matcher | Scan planted secret and ReDoS input in `srx-sandbox`, `srx-index`, and `srx-verify` | Match parity equals `100%`; raw secret text redacted (`K-INV-12`); ReDoS aborts in `Lane0` | `DeterministicProof` | `Lane0` |
+| `V-VER-REPLAY-01` | Offline replay tape | Record 3-turn run with planted canary; replay under `AirgapLocal` | Reproduces tree OIDs and exit codes in `<500 ms`; `0` live upstream calls; `0` canary matches | `DeterministicProof` | `Lane1` |
 
 ### 5.2 AppSec, Quality, and `SARIF 2.1.0` Contracts (`/egm-brainstorm`)
 
@@ -882,4 +884,4 @@ Every invariant below is mandatory and fail-closed.
 * `srx-lint` passes paired planted-positive and clean-twin fixtures for every ASD-STE100 rule with zero bundled ASD dictionary files.
 * All three supply-chain gates (`cargo-deny`, `cargo-about` + non-Cargo SBOM, external binary/weight manifest) pass on `main`.
 * `verify_receipts` hash chain passes integrity checks after fault-injection runs.
-* `V-TEST-01` through `V-TEST-38` pass with zero unattributed failures.
+* `V-TEST-01` through `V-TEST-38` and `V-VER-REPLAY-01` pass with zero unattributed failures.

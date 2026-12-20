@@ -19,7 +19,8 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 * **Software fallback:** Support Vulkan `lavapipe` on GPU-less Linux hosts. Direct headless SSH users to `Ratatui`.
 * **Morphing interface:** Switch between `ThreadFirst` and `IdeFull` with `Cmd+Alt+M` / `Ctrl+Alt+M` (`SPC w m` Vim/Helix alias) without restarting sessions.
 * **Typed rope editor core:** Wrap `ropey 1.6.x` (`MIT`) inside `srx-editor` behind `TextBuffer` (per [ADR-0004](../adr/buffer.md)). Enforce newtypes for `ByteOffset`, `CharOffset`, and `Utf16UnitOffset`, UAX #29 grapheme stepping, and ephemeral IME pre-edit overlays. Port audited `Apache-2.0` RSCode `diff`, native `tree-sitter` `TokenStore` (zero `wasmtime`), `search` matchers, and `srx-kit` `PartView`/keybinding/contextkey patterns with `NOTICE` attribution. Ban `onig` and `OFL-1.1` fonts.
-* **Previews and diff review (`v0.1.0`):** Ship Markdown, Image, Code/Diff, and PDF metadata + system-viewer previews (visual PDF moves to `v0.2.0` `srx-webview`). Anchor inline diff comments with `HashAnchoredAnnotation`.
+* **Previews and diff review (`v0.1.0`):** Ship Markdown, Image, Code/Diff, and PDF metadata + system-viewer previews (visual PDF moves to `v0.2.0` `srx-webview`). Generalize `HashAnchoredAnnotation` across plans, Markdown specs, code diffs, and HTML previews.
+* **Arbor-minimal default shell:** Start `ThreadFirst` with only the Worktree Rail, Active Thread/Terminal, and collapsed Diff Drawer. Reveal secondary panes only on demand.
 * **Incremental language intelligence:** Maintain `Tree-sitter` ASTs, `SCIP` symbol indexes, and LRU-evicted `LSP` children (`400 MB–2 GB`) inside `srx-index`.
 * **Standardized iconography:** Embed `Lucide` (`ISC`), first-party Sharbh SVGs, and monochrome tray marks via `srx-icons` per [ICONOGRAPHY.md](../design/ICONOGRAPHY.md). Support BMP Unicode and strict ASCII fallbacks in `Ratatui`.
 * **Accessibility:** Use built-in `gpui` `AccessKit` (`macos`, `unix`, `windows` UIA) with `0 ms` flush for focus and typing, and `10–15 Hz` coalescing for streams. Never encode status by color alone.
@@ -32,6 +33,7 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 * **Multi-cursor and `Goto Anything`:** Support simultaneous column, regex, and incremental-match edits. Pair fuzzy file, symbol (`@`), line (`:`), and command overlays across surfaces.
 * **Leader HUD and screen jumps:** Keep `Ctrl+Space` for LSP completion. Use `Ctrl+K` / `Cmd+K` in `CUA` mode and `SPC` in `Vim`/`Helix` normal mode for the live `which-key` overlay.
 * **Magit-class Git UI:** Stage single hunks or lines, run interactive rebase, and undo via reflog in `srx-vcs`. Require zero companion Git apps.
+* **Universal artifact review (`Crit` / `Plannotator`):** Anchor batch inline comments onto plans, Markdown specs, diffs, and HTML previews with `[Approve & Execute]` and `[Send Comments]`.
 * **Org-style Git outliner and runbooks:** Store plain-text Markdown, backlinks, tables, and executable blocks in `refs/sharbh/docs/*`. Sync via `loro` with zero `GPL-3.0` Elisp.
 * **Declarative config and health checks:** Validate `.srx/` module flags, local tools, and sandbox health with `srx sync` and `srx doctor`.
 * **Optional `syntect` fallback:** Use `Tree-sitter`, `SCIP`, and `LSP` first. Permit `MIT` Rust `syntect` for optional `.sublime-syntax` DFA grammar fallback.

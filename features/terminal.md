@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owner:** `srx-pty`
 * **ADRs:** [ADR-0005](../adr/vt.md)
-* **References:** [Feature Matrix](./matrix.md) | [RTK](../design/rtk/README.md) | [Orca](../design/orca/README.md) | [Token Optimization](./tokens.md)
+* **References:** [Feature Matrix](./matrix.md) | [RTK](../design/rtk/README.md) | [Orca](../design/orca/README.md) | [Canario](../design/canario/README.md) | [Token Optimization](./tokens.md)
 
 `srx-pty` provides persistent, low-RSS terminal sessions that survive daemon restarts and live upgrades.
 
@@ -23,6 +23,8 @@
 * **Agent-aware escape sequences:** Parse `OSC 133` command boundaries, `OSC 7501` agent lifecycle states, and `OSC 7577` events natively.
 * **Built-in output compaction:** Feed `OSC 133` blocks straight to Stage 2 of [tokens.md](./tokens.md) while raw bytes write to `CAS`.
 * **Flood backpressure:** Enforce parse time slices and byte backpressure so runaway stdout never freezes the UI.
+* **Composer-State Guard:** Hold automated PTY writes inside a queued pill while the user types (`1500 ms` quiescence) or views scrollback copy-mode.
+* **Link safety and PiP crafts:** Show ASCII Punycode (`xn--`) link-safety hover cards with `Cmd+Shift+U` hints and `OSC 8` host-mismatch confirms. Support pop-out PiP panes (`srx pane float`), live `PackedViewportFrameV1` SHM hover previews, and bounded Kitty `t=d` / `OSC 1337` image peek.
 
 ---
 
@@ -38,3 +40,5 @@
 
 * Kill and restart `srxd` while interactive shells run; assert zero dropped bytes and exact `last_seq_id` resume.
 * Replay 100 MB flood output and verify UI frame timing stays responsive under `ADEMark`.
+* Render Cyrillic IDN homograph `OSC 8` links and confirm hover cards show `xn--` ASCII hosts and dwell confirmation on `sharbh://` links.
+* Inject an automated doorbell during active human typing and confirm the message holds inside the queued pill.

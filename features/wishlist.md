@@ -224,6 +224,12 @@ Developers explicitly ask ADE builders to stop shipping these patterns:
 | Mutable local transcripts and prompt-only security | Reward-hacking trace erasure; shared human credentials fail `ASI03` | [S49](#7-verified-source-index), [S52](#7-verified-source-index) | Hash-chained `srx-audit.db` + host-side proxy injection |
 | Blind mobile approvals without diff context | Stripped alerts trigger muscle-memory approval of destructive calls | [S68](#7-verified-source-index) | Require scope contract, blast radius, and full prompt UI |
 | Non-optional AI and automatic shell-history upload | Forced AI panels and silent history exfiltration risk leaks and bills | [S90](#7-verified-source-index) | Opt-in context attachment; `srx-pty` history stays local |
+| Infinite 2D zoomable canvas IDEs | Spatial sprawl breaks `Cmd+1..9`, `AccessKit` order, and GPU RAM | 2026 harvest (`Cate`, `collaborator`) | Deterministic tiling, `ThreadFirst <-> IdeFull`, opt-in PiP |
+| RTS, 3D, or virtual-office agent metaphors | Isometric gimmicks hide exit codes, diffs, and blast radius | 2026 harvest (`sprawling-agents`) | Crisp semantic lists and `srx-icons` state glyphs |
+| Desktop pets and animated terminal mascots | Motion clutter breaks `reduced_motion` and screen-share focus | 2026 harvest (`cc-haha`, `dsh-tui`) | Calm, motionless status cues by default |
+| IM-only primary coding UX | Linear chat cannot review multi-file diffs; third-party IM leaks secrets | 2026 harvest (`Tarobird`, `takopi`) | E2EE `srx-mobile`/`srx-web` with structured diff and blast-radius cards |
+| Unstructured multi-agent group-chat theater | Synthetic bot chatter wastes tokens and buries real diffs | 2026 harvest (`crewvela`, `codex-host`) | Structured `srx-proto` envelopes and collapsible `SubagentTree` |
+| Bundled Figma, video, or game-engine studios | All-in-one suites break `<= 180 MiB` PSS native speed | 2026 harvest (`ohmygame`, `locally-uncensored`) | Lazy `srx-design` preview plus external MCP `Interop` |
 
 ---
 

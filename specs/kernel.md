@@ -1764,7 +1764,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 `specs/kernel.md` passes `/egm-draft` when cold Goldfish reviewers verify these four conditions:
 
 1. Every crate boundary, SQL column, partial index, trigger, and trait signature matches `design/sharbh.md` and `adr/`.
-2. All 17 invariants (`K-INV-01` through `K-INV-17`) have deterministic pass criteria and `two-halves` liveness fixtures.
+2. All 18 invariants (`K-INV-01` through `K-INV-18`) have deterministic pass criteria and `two-halves` liveness fixtures.
 3. Zero forbidden licenses, forbidden dependencies, or copied third-party code patterns appear.
 4. All prose passes ASD-STE100 Issue 9 checks (`srx-lint` once built) with zero broken links.
 
@@ -1772,7 +1772,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 
 ## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, and `ProviderRelay`)
 
-These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md). Total `srx-kernel.db` tables equal `54` (`41 + 7 + 1 + 5 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
+These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md). Total `srx-kernel.db` tables equal `53` (`45 + 3 + 1 + 4 = 53`), plus `7` frozen `srx-audit.db` tables (`60` DDL tables total).
 
 ### 6.1 Additional `STRICT` Tables (`user_version = 1`)
 
