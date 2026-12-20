@@ -1,0 +1,279 @@
+use crate::lock::now_epoch_secs;
+use crate::worktree::{git_output, primary_worktree_path, read_meta_field};
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub const REQUIRED_SHARBH_EMAIL: &str = "sarvex.jatasra@gmail.com";
+
+const IDENTITY_OVERRIDE_VARS: &[&str] = &[
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_AUTHOR_NAME",
+    "GIT_AUTHOR_EMAIL",
+    "GIT_COMMITTER_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "EMAIL",
+];
+
+const IDENTITY_OVERRIDE_CONFIG_KEYS: &[&str] = &[
+    "user.name",
+    "user.email",
+    "user.signingkey",
+    "author.name",
+    "author.email",
+    "committer.name",
+    "committer.email",
+    "commit.gpgsign",
+    "core.hookspath",
+    "include.path",
+];
+
+/// Escape a UTF-8 string strictly for RFC-8259 JSON string literals.
+pub fn escape_json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuardDecision {
+    Allow,
+    Deny { reason: String },
+}
+
+/// Evaluate best-effort PreToolUse checkout guard.
+/// Never claims fail-closed Cedar security on BYO CLI harnesses.
+pub fn eval_hook_guard(
+    repo: &Path,
+    target_path: Option<&Path>,
+    session_id: Option<&str>,
+    guard_primary: bool,
+) -> GuardDecision {
+    let Some(target) = target_path else {
+        return GuardDecision::Allow;
+    };
+    let canonical_target = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+
+    // 1. Check whether target lives inside another session's locked worktree.
+    if let Some(wt_root) = find_worktree_meta_ancestor(&canonical_target)
+        && let Some(owner) = read_meta_field(&wt_root, "owner")
+    {
+        let current = session_id.unwrap_or("");
+        if !owner.is_empty() && owner != "unassigned" && !current.is_empty() && owner != current {
+            return GuardDecision::Deny {
+                reason: format!(
+                    "Target {} belongs to active worktree owner '{owner}'. Create your own worktree with `./scripts/flow.sh start <slug>`.",
+                    canonical_target.display()
+                ),
+            };
+        }
+    }
+
+    // 2. Optionally guard direct writes to the primary main checkout.
+    if guard_primary && let Ok(primary) = primary_worktree_path(repo) {
+        let canonical_primary = std::fs::canonicalize(&primary).unwrap_or(primary);
+        if canonical_target.starts_with(&canonical_primary)
+            && !is_under_git_metadata(&canonical_target, &canonical_primary)
+        {
+            return GuardDecision::Deny {
+                reason: format!(
+                    "Direct writes to primary checkout {} are blocked while SRX_FLOW_GUARD=1. Use `./scripts/flow.sh start <slug>`.",
+                    canonical_primary.display()
+                ),
+            };
+        }
+    }
+
+    GuardDecision::Allow
+}
+
+pub fn format_guard_output(runtime: &str, decision: &GuardDecision) -> (i32, String) {
+    match decision {
+        GuardDecision::Allow => {
+            if runtime == "antigravity" {
+                (0, "{}".to_owned())
+            } else {
+                (0, String::new())
+            }
+        }
+        GuardDecision::Deny { reason } => {
+            if runtime == "antigravity" {
+                let escaped = escape_json_str(reason);
+                (
+                    0,
+                    format!("{{\"decision\":\"deny\",\"reason\":\"{escaped}\"}}"),
+                )
+            } else {
+                (2, format!("DENY: {reason}"))
+            }
+        }
+    }
+}
+
+/// Check env vars and identity for commits.
+/// Explicitly allows XDG_CONFIG_HOME, GIT_CONFIG_NOSYSTEM, and GIT_CONFIG_GLOBAL
+/// so desktop dotfiles, CI isolation, and srx-vcs subprocesses stay compatible.
+pub fn check_commit_env_with<F>(
+    repo: &Path,
+    require_worktree: bool,
+    get_env: F,
+) -> Result<(), String>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for var in IDENTITY_OVERRIDE_VARS {
+        if let Some(val) = get_env(var)
+            && !val.trim().is_empty()
+        {
+            return Err(format!(
+                "IDENTITY_OVERRIDE: unset {var} before committing. Use repo-local git config instead."
+            ));
+        }
+    }
+
+    if let Some(count_raw) = get_env("GIT_CONFIG_COUNT") {
+        let count = count_raw
+            .trim()
+            .parse::<usize>()
+            .map_err(|_| "IDENTITY_OVERRIDE: invalid GIT_CONFIG_COUNT value.".to_owned())?;
+        if count > 256 {
+            return Err("IDENTITY_OVERRIDE: GIT_CONFIG_COUNT exceeds limit.".to_owned());
+        }
+        for i in 0..count {
+            let key_var = format!("GIT_CONFIG_KEY_{i}");
+            if let Some(key) = get_env(&key_var) {
+                let lower = key.trim().to_ascii_lowercase();
+                if IDENTITY_OVERRIDE_CONFIG_KEYS.contains(&lower.as_str())
+                    || (lower.starts_with("includeif.") && lower.ends_with(".path"))
+                {
+                    return Err(format!(
+                        "IDENTITY_OVERRIDE: {key_var} overrides '{key}'. Remove the override."
+                    ));
+                }
+            }
+        }
+    }
+
+    if require_worktree {
+        let top = git_output(repo, &["rev-parse", "--show-toplevel"])?;
+        let primary = primary_worktree_path(repo)?;
+        let c_top = std::fs::canonicalize(PathBuf::from(top.trim()))
+            .unwrap_or_else(|_| PathBuf::from(top.trim()));
+        let c_pri = std::fs::canonicalize(&primary).unwrap_or(primary);
+        if c_top == c_pri {
+            return Err(
+                "Direct commits in the primary checkout are blocked. Run `./scripts/flow.sh start <slug>`."
+                    .to_owned(),
+            );
+        }
+    }
+
+    if let Ok(email) = git_output(repo, &["config", "--get", "user.email"]) {
+        let trimmed = email.trim();
+        if !trimmed.is_empty() && trimmed != REQUIRED_SHARBH_EMAIL {
+            return Err(format!(
+                "user.email is '{trimmed}'; expected '{REQUIRED_SHARBH_EMAIL}'. Run `git config user.email {REQUIRED_SHARBH_EMAIL}`."
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+pub fn check_commit_env(repo: &Path, require_worktree: bool) -> Result<(), String> {
+    check_commit_env_with(repo, require_worktree, |k| env::var(k).ok())
+}
+
+pub fn run_doctor(repo: &Path) -> String {
+    let mut lines = Vec::new();
+    let ts = now_epoch_secs();
+    lines.push(format!("srx-flow doctor (epoch={ts})"));
+
+    for tool in ["git", "cargo", "sccache"] {
+        let status = Command::new(tool)
+            .arg("--version")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .next()
+                    .unwrap_or("ok")
+                    .to_owned()
+            });
+        match status {
+            Some(ver) => lines.push(format!("  [ok] {tool}: {ver}")),
+            None if tool == "sccache" => {
+                lines.push("  [info] sccache: not installed (optional Interop cache)".to_owned());
+            }
+            None => lines.push(format!("  [missing] {tool}: not found on PATH")),
+        }
+    }
+
+    if let Ok(home) = env::var("HOME") {
+        let bin_dir = PathBuf::from(home).join(".local").join("bin");
+        for bin in ["srx-flow", "srx-docgen", "srx-track"] {
+            let path = bin_dir.join(bin);
+            if path.is_file() {
+                lines.push(format!("  [ok] installed: {}", path.display()));
+            } else {
+                lines.push(format!(
+                    "  [info] not installed: {} (run cargo install --path crates/{bin} --locked --root ~/.local)",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    for (label, args) in [
+        ("user.email", &["config", "--get", "user.email"][..]),
+        ("gpg.format", &["config", "--get", "gpg.format"][..]),
+        ("commit.gpgsign", &["config", "--get", "commit.gpgsign"][..]),
+        ("core.hooksPath", &["config", "--get", "core.hooksPath"][..]),
+    ] {
+        let val = git_output(repo, args).unwrap_or_else(|_| "<unset>".to_owned());
+        lines.push(format!("  [git] {label}={}", val.trim()));
+    }
+
+    match crate::worktree::resolve_worktree_root(repo) {
+        Ok(root) => lines.push(format!("  [ok] worktree_root={}", root.display())),
+        Err(e) => lines.push(format!("  [error] worktree_root: {e}")),
+    }
+
+    if let Ok(common) = crate::worktree::common_git_dir(repo) {
+        let holder =
+            crate::lock::FlowLock::try_read_holder(&common).unwrap_or_else(|| "none".to_owned());
+        lines.push(format!("  [lock] {holder}"));
+    }
+
+    lines.join("\n")
+}
+
+fn find_worktree_meta_ancestor(path: &Path) -> Option<PathBuf> {
+    let mut cur = path;
+    loop {
+        if cur.join(".srx-worktree.meta").is_file() {
+            return Some(cur.to_path_buf());
+        }
+        cur = cur.parent()?;
+    }
+}
+
+fn is_under_git_metadata(target: &Path, primary: &Path) -> bool {
+    target.starts_with(primary.join(".git"))
+}

@@ -8,7 +8,7 @@
 * **References:** [Surfaces Spec](../features/surfaces.md) | [README](../README.md) | [ADRs](../adr/README.md)
 
 <!-- srx:sync:start:scripts_index_summary -->
-* **Version:** `0.0.1` | **Scripts and Manifests:** 13 (`cli.sh`, `docs.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
+* **Version:** `0.0.1` | **Scripts and Manifests:** 14 (`cli.sh`, `docs.sh`, `flow.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
 <!-- srx:sync:end:scripts_index_summary -->
 
 These scripts package Sharbh across all six interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`) and automate documentation sync and validation.
@@ -49,6 +49,7 @@ flowchart LR
 | [package.sh](./package.sh) | All targets | `SHA256SUMS` and optional `SSHSIG` | POSIX `bash`, `shasum` or `sha256sum`, optional `ssh-keygen` |
 | [docs.sh](./docs.sh) | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
 | [track.sh](./track.sh) | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
+| [flow.sh](./flow.sh) | Parallel worktree and Refinery queue | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, `events.jsonl` | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache` |
 | [cli.sh](./cli.sh) | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest | `cargo`, `tar`, `zip` |
 | [macos.sh](./macos.sh) | GUI Desktop (`macOS` Universal) | `Sharbh.app`, `.dmg`, `.pkg` | `cargo`, `lipo`, `sips`, `iconutil`, `hdiutil`, `pkgbuild` |
 | [linux.sh](./linux.sh) | GUI Desktop (`Linux` `x86_64`/`aarch64`) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` | `cargo`, `cargo-deb`, `cargo-generate-rpm`, `appimagetool`, `zstd` |
