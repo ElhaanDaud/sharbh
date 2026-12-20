@@ -5,6 +5,10 @@
 * **Access & License:** Disqualified licenses (`AGPL-3.0`, `GPL-3.0`, `LGPL-3.0`, `MPL-2.0`, `FSL-1.1`, `BUSL-1.1`, `BSL-1.1`, Commons Clause) and archived repos
 * **Language / Stack:** Rust, Go, TypeScript, C#, Dart, Swift, Python, and Electron/GPUI desktop or web apps
 * **Sharbh Verdict:** **Disqualified**
+* **Source / Distribution:** [kdlbs/kandev](https://github.com/kdlbs/kandev) | [RunMaestro/Maestro](https://github.com/RunMaestro/Maestro) | [simion/termic](https://github.com/simion/termic) | [cortexapps/engrams](https://github.com/cortexapps/engrams)
+<!-- srx:research:start -->
+* **Verified Snapshot:** quarantined umbrella `92` repositories (`AGPL/GPL/LGPL/MPL/FSL/BUSL/BSL/Commons Clause` + archived) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,30 @@
 | **Tablet** | Minimal | Cross-device web or Flutter views work on tablets without dedicated layouts. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Strict quarantine scope:** Covers `92` ADE, orchestrator, and companion repositories rejected due to copyleft (`AGPL-3.0`, `GPL-3.0`, `LGPL-3.0`, `MPL-2.0`), source-available (`FSL-1.1`, `BUSL-1.1`, `BSL-1.1`, `Commons Clause`), or archived status.
+* **Clean-room gap tracking:** Existing clean-room gap tables record observable functional ideas ONLY — zero source code, prompts, schemas, or UI assets enter Sharbh.
+* **Archived repo risk:** Inactive upstream tools accumulate unpatched runtime and dependency CVEs while losing compatibility with modern `ACP v2` and `MCP` specs.
+* **Disqualification enforcement:** CI license checks (`cargo-deny`) block excluded SPDX identifiers from entering Sharbh's `Cargo.lock` or release bundles.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster quarantines 92 ADE and orchestrator repositories blocked by Sharbh's clean-room `MIT` license policy or inactive upstream status. Sharbh copies zero source code, prompts, schemas, or assets from any entry below.
+
+```mermaid
+flowchart LR
+    Pool["92 Quarantined ADE Repositories"] --> Reason{"Exclusion Gate"}
+    Reason --> Copyleft["Copyleft (AGPL / GPL / LGPL / MPL)"]
+    Reason --> SrcAvail["Source-Available (FSL / BUSL / BSL / Commons)"]
+    Reason --> Arch["Deprecated / Archived Upstream"]
+    Copyleft --> Block["Blocked from Code / Prompt / Runtime Reuse"]
+    SrcAvail --> Block
+    Arch --> Block
+    Block -. "Public UX study only" .-> Srx["Clean-Room MIT Sharbh"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -124,6 +147,23 @@ This cluster quarantines 92 ADE and orchestrator repositories blocked by Sharbh'
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Quarantine volume:** `92` cataloged repositories represent a major share of excluded non-permissive ADE/orchestrator projects tracked for clean-room awareness.
+* **Reuse ratio:** `0%` source code, prompt, schema, or asset reuse permitted inside Sharbh.
+* **Gap-analysis completeness:** Clean-room gap entries inside this dossier map high-level observable workflows back to Sharbh `MIT` equivalents (`Unmeasured` feature parity deltas).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Copyleft viral risk (`AGPL-3.0`, `GPL-3.0`):** Linking, vendoring, or copying code would compromise Sharbh's permissive `MIT` core license.
+* **Commercial source-available traps:** `FSL`, `BUSL`, `BSL`, and `Commons Clause` terms restrict competing developer tools and enterprise redistribution.
+* **Unmaintained archive hazards:** Archived repositories retain unpatched CVEs in bundled Electron, Node.js, Python, and Go dependencies.
+* **Audit boundary necessity:** Maintaining an explicit quarantine register prevents accidental AI-assisted code or prompt copying during implementation.
+
+---
+
 ## Architectural Trade-offs and Limitations
 
 * **Copyleft contamination risk:** `AGPL-3.0`, `GPL-3.0`, `LGPL-3.0`, and `MPL-2.0` violate Sharbh's clean-room `MIT` license allowlist.
@@ -186,6 +226,16 @@ Sharbh studies public observable UX and unique feature concepts across all 92 qu
 * Viral copyleft obligations or source-available commercial use traps.
 * Unmaintained or deprecated upstream dependencies inside core workflows.
 * Verbatim prompt, schema, or source reuse from incompatible repositories.
+
+---
+
+## Primary Sources
+
+* [kdlbs/kandev](https://github.com/kdlbs/kandev)
+* [cloveric/tarobird](https://github.com/cloveric/tarobird)
+* [cortexapps/engrams](https://github.com/cortexapps/engrams)
+* [simion/termic](https://github.com/simion/termic)
+* [RunMaestro/Maestro](https://github.com/RunMaestro/Maestro)
 
 ---
 

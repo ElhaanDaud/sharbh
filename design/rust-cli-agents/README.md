@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`) plus one copyleft entry (`GPL-3.0`, excluded from code reuse); see table
 * **Language / Stack:** Rust, Go, TypeScript, JavaScript, Python, and Swift CLI agents with optional TUI or WASM builds
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [muvon/octomind](https://github.com/muvon/octomind) | [nanocodexyz/nanocode](https://github.com/nanocodexyz/nanocode) | [openinterpreter/openinterpreter](https://github.com/openinterpreter/openinterpreter) | [localixai/localix-cli](https://github.com/localixai/localix-cli)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `16` repositories (`MIT / Apache-2.0` + 1 excluded `GPL-3.0`) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,26 @@
 | **Tablet** | None | No entry provides a tablet layout. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Minimalist single-binary harnesses:** Rust and Go CLI agents (`octomind`, `nanocode`, `killi`) drop Node.js and Python runtimes for instant cold starts and low memory overhead.
+* **Local-model-first profiles:** Wrappers such as `localix-cli` optimize compact prompts and tool loops for quantized local weights over OpenAI-compatible loopback APIs.
+* **Optional WASM/TUI extensions:** Select entries compile experimental plugin runtimes or terminal UIs directly into single executables.
+* **Copyleft boundary:** One `GPL-3.0` entry in the cluster is quarantined strictly from code reuse or linking inside Sharbh's `MIT` core.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 16 lightweight CLI coding agents focused on low memory cost, multi-model routing, or fast single-binary delivery. Every entry informs Sharbh's native `srx-agent` runtime.
+
+```mermaid
+flowchart LR
+    Cli["Single-Binary CLI Agent (Rust / Go / Swift)"] --> Loop["Compact Tool Loop (read / edit / bash)"]
+    Loop --> Model["Local Weights or Cloud BYOK API"]
+    Loop --> Opt["Optional TUI / WASM Plugins"]
+    Loop --> Repo["Direct Checkout Edits (No Shared Kernel)"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -44,6 +63,23 @@ This cluster groups 16 lightweight CLI coding agents focused on low memory cost,
 | **Mercury CLI** | `whq02/mercurycli` | `Apache-2.0` | TypeScript | Runs parallel crewmates in Git worktrees with file leases over 80+ providers. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `topic-ai-coding-agent.json` |
 | **DeepCode** | `hkuds/deepcode` | `MIT` | Python | Applies research workflows for code analysis and PaperBench generation. | `awesome-vibe-coding.md`, `topic-agentic-coding.json` |
 | **minicode** | `liumengxuan04/minicode` | `MIT` | TS / Python / Rust | Mirrors a compact tool-loop architecture across three language editions. | `topic-coding-agent.json` |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Cold-start and idle RSS:** Native Rust/Go binaries launch significantly faster than Python/Node CLIs (`Unmeasured` side-by-side matrix against `srx-agent` `<40 MB` target).
+* **Prompt-overhead savings:** Compact system prompts retain more context window for smaller local models (`Unmeasured` standardized SWE pass rates).
+* **Surface coverage:** Most entries ship `CLI`/`TUI` only without GPU desktop, web, or mobile parity.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Unsandboxed shell execution:** Lightweight CLI loops typically invoke `bash`/`sh` directly with host user permissions and zero `Landlock`/Seatbelt confinement.
+* **Missing credential proxy:** Provider API keys read from `.env` or shell variables leak easily to child processes spawned during builds.
+* **Copyleft contamination risk:** One `GPL-3.0` cluster member cannot supply copied code or templates to Sharbh's `MIT` workspace.
+* **No verification or merge gate:** Direct in-place edits lack `ChangeId` provenance, blind holdouts (`srx-oracle`), and sequential Refinery integration.
 
 ---
 
@@ -78,6 +114,16 @@ This cluster groups 16 lightweight CLI coding agents focused on low memory cost,
 * Node or Python startup bloat for core agent loops.
 * Unsandboxed shell tool calls that trust model output directly.
 * Vendor-locked CLIs without `ACP v2`, `MCP`, or offline local-model fallbacks.
+
+---
+
+## Primary Sources
+
+* [muvon/octomind](https://github.com/muvon/octomind)
+* [nanocodexyz/nanocode](https://github.com/nanocodexyz/nanocode)
+* [timwuhaotian/killi](https://github.com/timwuhaotian/killi)
+* [localixai/localix-cli](https://github.com/localixai/localix-cli)
+* [openinterpreter/openinterpreter](https://github.com/openinterpreter/openinterpreter)
 
 ---
 

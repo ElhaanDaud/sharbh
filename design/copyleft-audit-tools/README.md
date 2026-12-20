@@ -4,7 +4,11 @@
 * **Access & License:** Quarantined copyleft (`AGPL-3.0`, `AGPL-3.0-only`, `CC-BY-SA-4.0`), custom source-available, `CC-BY-4.0` non-code, and archived `MIT` repositories
 * **Language / Stack:** Rust, Python, TypeScript, JavaScript, and Vue across desktop wrappers, MCP servers, design canvases, and reference guides
 * **Sharbh Verdict:** **Disqualified**
+* **Source / Distribution:** [cyl-castillo/agent-console](https://github.com/cyl-castillo/agent-console) | [jangtrinh/design-os-studio](https://github.com/jangtrinh/design-os-studio) | [repowise-dev/repowise](https://github.com/repowise-dev/repowise) | [samvallad33/vestige](https://github.com/samvallad33/vestige)
 * **Scope:** 14 repositories held under strict clean-room license quarantine
+<!-- srx:research:start -->
+* **Verified Snapshot:** quarantined umbrella `14` repositories (`AGPL-3.0 / CC-BY-SA-4.0 / PolyForm Shield` + archived `MIT`) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,29 @@
 | **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **`PolyForm Shield` exclusions:** Moved `design-os-studio` and `design-os-figma-plugin` here because source-available non-compete clauses conflict with Sharbh's `MIT` product posture.
+* **Copyleft and share-alike terms:** Quarantines `AGPL-3.0`, `AGPL-3.0-only`, and `CC-BY-SA-4.0` entries to block viral license contamination of source or docs.
+* **Non-code & archived entries:** Tracks `CC-BY-4.0` non-code guides and archived `MIT` repositories unsuitable for active runtime linkage.
+* **Clean-room gap ledger:** Preserves verified gap tables strictly as behavioral specifications with zero copied code or prompts.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group records fourteen repositories that Sharbh excludes from code reuse, runtime integration, and prompt reuse. Every entry fails the Sharbh allowlist because of copyleft terms, custom source-available terms, non-code licenses, or archived status.
+
+```mermaid
+flowchart LR
+    Set["14 Quarantined Audit & Tool Repos"] --> Gate{"Allowlist Failure"}
+    Gate --> Agpl["AGPL-3.0 / CC-BY-SA-4.0"]
+    Gate --> Poly["PolyForm Shield / Source-Available"]
+    Gate --> Arch["CC-BY-4.0 Non-Code / Archived"]
+    Agpl --> Deny["Excluded (Zero Code / Prompt Reuse)"]
+    Poly --> Deny
+    Arch --> Deny
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -43,6 +65,23 @@ This group records fourteen repositories that Sharbh excludes from code reuse, r
 | **Unslop** | `heydamir/unslop` | `CC-BY-4.0` (disallowed for code and prompts) | JavaScript | Audits generated UI layouts for generic gradients, glows, and uneven gaps, then suggests pass-by-pass fixes. | `awesome-ai-design.md`, `topic-ai-design.json` (32,038 stars) |
 | **Claude Code Ultimate Guide** | `florianbruniaux/claude-code-ultimate-guide` | `CC-BY-SA-4.0` | Python, Markdown | Collects workflows, hooks, skills, MCP setups, quizzes, and templates across 430,000+ lines. | `topic-agentic-coding.json` (7,740 stars) |
 | **Vuesion** | `vuesion/vuesion` | `MIT` (archived) | Vue, Nuxt 3 | Ships an unmaintained Nuxt 3 starter kit with design system, Storybook, Figma kit, auth, and tests. | `topic-ai-design.json` (2,869 stars) |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Quarantine scope:** `14` audit, memory, console, and design-bridge repositories explicitly isolated from `MIT` builds.
+* **Code/prompt reuse ratio:** `0%` permitted across all listed entries.
+* **Allowlist enforcement:** `cargo-deny` enforces excluded license rejection automatically during CI checks (`Unmeasured` false-negative rate across external npm/PyPI repos).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Hidden non-compete clauses:** `PolyForm Shield` and custom source-available licenses silently restrict commercial or competing open-source ADEs.
+* **Share-alike documentation trap:** Copying `CC-BY-SA-4.0` templates contaminates Sharbh docs and prompts with incompatible terms.
+* **Archived `MIT` maintenance drift:** Even permissive archived tools leave dependency CVEs unpatched and protocols stale.
+* **Inadvertent LLM copying:** Explicit quarantine dossiers remind human reviewers and agents never to mimic internal schemas or templates from listed repos.
 
 ---
 
@@ -101,6 +140,16 @@ Sharbh studies public observable UX and unique capabilities across all 14 quaran
 * Zero runtime dependency on `AGPL-3.0`, `CC-BY-SA-4.0`, or custom source-available binaries.
 * Zero unpinned upstream dependencies that can shift licenses across minor tags.
 * Zero archived starter templates inside core Sharbh workflows.
+
+---
+
+## Primary Sources
+
+* [cyl-castillo/agent-console](https://github.com/cyl-castillo/agent-console)
+* [gi-dellav/zerostack](https://github.com/gi-dellav/zerostack)
+* [jangtrinh/design-os-studio](https://github.com/jangtrinh/design-os-studio)
+* [repowise-dev/repowise](https://github.com/repowise-dev/repowise)
+* [samvallad33/vestige](https://github.com/samvallad33/vestige)
 
 ---
 

@@ -4,7 +4,11 @@
 * **Access & License:** Official vendor Actions and AWS sample code (exact licenses unverified in harvest metadata)
 * **Language / Stack:** GitHub Actions YAML, TypeScript, Node.js, AWS Lambda, and EC2 worker orchestration
 * **Sharbh Verdict:** **Interop**
+* **Source / Distribution:** [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) | [openai/codex-action](https://github.com/openai/codex-action) | [google-github-actions/run-gemini-cli](https://github.com/google-github-actions/run-gemini-cli) | [aws-samples/remote-swe-agents](https://github.com/aws-samples/remote-swe-agents)
 * **Scope:** 15 external CI/CD runner repositories triggered by GitHub events, schedules, or PR mentions
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `15` CI/CD runner repositories (official vendor Actions + AWS samples) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,26 @@
 | **Tablet** | None | No entry ships a dedicated tablet authoring interface. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Mention-driven Actions triggers:** `claude-code-action`, `codex-action`, and `run-gemini-cli` activate inside GitHub Actions when maintainers comment `@claude`, `@codex`, or label an issue.
+* **Event-driven cloud workers:** Sample architectures (`aws-samples/remote-swe-agents`) fan webhook tasks onto AWS Lambda, EC2, or ECS workers asynchronously.
+* **OIDC and secret scoping:** Production workflows require tight `permissions:` blocks and short-lived OIDC tokens rather than broad `GITHUB_TOKEN` write grants.
+* **CI-side loop latency:** Remote runner spin-up, checkout, and dependency installs run much slower than warm local worktrees.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group covers 15 official or reference CI runners that execute coding agents on remote GitHub Actions runners or AWS workers. Sharbh treats these as optional `Interop` targets rather than its primary execution runtime.
+
+```mermaid
+flowchart LR
+    Evt["PR Comment / Label / Cron / Webhook"] --> Action["GitHub Action / AWS Lambda Trigger"]
+    Action --> Runner["Ephemeral CI Runner (Vendor CLI)"]
+    Runner --> Key["Scoped OIDC / Provider API Secret"]
+    Runner --> Pr["Commit / Review Comment / Draft PR"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -44,6 +63,23 @@ This group covers 15 official or reference CI runners that execute coding agents
 | **Machinist** | `owainlewis/machinist` | `MIT` | Go | Keeps coding agents working on a repository without making a human orchestrate every step from a terminal, pulling tasks from trusted ticket queues... | `awesome-agent-orchestrators.md` (652 stars) |
 | **lalph** | `tim-smart/lalph` | `MIT` | TypeScript | Orchestrator driven by whichever source of issues you point it at. | `awesome-agent-orchestrators.md` (137 stars) |
 | **TulipFarm** | `TulipFarm/tulipfarm` | `MIT` | TypeScript | Self-hostable business-operations workspace where tasks assigned to agents run against shared data tables, files and knowledge, hold chosen actions for... | `awesome-agent-orchestrators.md` (14 stars) |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Cluster breadth:** `15` cataloged CI runners span Anthropic, OpenAI, Google, AWS, and community Actions.
+* **Actions minute burn:** Every comment-triggered retry provisions a fresh runner VM (`Unmeasured` average cost per merged PR).
+* **License audit gap:** Several sample repositories omit explicit SPDX headers in harvest snapshots, requiring review before reuse.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Public-repo prompt injection:** Triggering CI agents from untrusted external PR titles, issue bodies, or review comments risks secret exfiltration and malicious commits without strict author allowlists.
+* **Workflow-file privilege escalation:** Allowing agents to modify `.github/workflows/*.yml` grants persistent code execution across future privileged runs.
+* **Secret leakage in CI logs:** Verbose agent transcripts risk printing tokens unless scrubbed before log upload.
+* **Single-forge coupling:** GitHub Actions YAML patterns do not transfer cleanly to offline local loops or alternative forges.
 
 ---
 
@@ -77,6 +113,15 @@ This group covers 15 official or reference CI runners that execute coding agents
 * Zero mandatory cloud Lambda or EC2 control planes for everyday agent review tasks.
 * Zero unverified license assumptions before bundling third-party Action code.
 * Zero write-privileged agent execution on untrusted external pull requests.
+
+---
+
+## Primary Sources
+
+* [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action)
+* [openai/codex-action](https://github.com/openai/codex-action)
+* [google-github-actions/run-gemini-cli](https://github.com/google-github-actions/run-gemini-cli)
+* [aws-samples/remote-swe-agents](https://github.com/aws-samples/remote-swe-agents)
 
 ---
 

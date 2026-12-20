@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** TypeScript (Electron/Tauri/Web), Swift, Rust, Go, C# (.NET/Avalonia), Dart, Java, and chat bots
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [penso/arbor](https://github.com/penso/arbor) | [dimillian/codexmonitor](https://github.com/dimillian/codexmonitor) | [pungme/superagent-desktop](https://github.com/pungme/superagent-desktop) | [sahithvibudhi/vibe-tree](https://github.com/sahithvibudhi/vibe-tree)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `107` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,27 @@
 | **Tablet** | Minimal | `sozoro` names iPad explicitly; other tablet views rely on responsive web UIs. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Desktop worktree cockpits:** Apps such as `arbor`, `codexmonitor`, and `vibe-tree` bind one linked Git worktree to each agent session with integrated terminal, diff, and PR views.
+* **Multi-account switching hubs:** Desktop wrappers expose account selectors and rate-limit indicators to keep coding CLIs running across personal and work credentials.
+* **Mobile/chat remote bridges:** Companion bots relay terminal approvals, screenshots, and status pings over Telegram, Discord, Slack, or mobile apps.
+* **Runtime sprawl:** Entries span Electron, Tauri, Swift, Rust, Go, C# (.NET/Avalonia), Dart, and Java stacks with uneven cross-OS parity.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 107 desktop worktree orchestrators, mobile-first ADEs, and chat remote bridges. Every entry informs Sharbh's clean-room CoW worktree engine, cross-device `iroh` control plane, and `srx-ui` shell.
+
+```mermaid
+flowchart LR
+    User["Desktop / Mobile / Chat Client"] --> Hub["Worktree ADE Hub (107 Tools)"]
+    Hub --> Wt1["Git Worktree A + PTY"]
+    Hub --> Wt2["Git Worktree B + PTY"]
+    Hub --> Diff["Integrated Diff & PR Panel"]
+    Hub --> Relay["Optional Chat / Mobile Relay"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -139,6 +159,23 @@ This cluster groups 107 desktop worktree orchestrators, mobile-first ADEs, and c
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Cluster scale:** `107` tracked repositories confirm worktree-per-agent isolation as the dominant desktop ADE paradigm.
+* **Worktree disk and RAM bloat:** Standard non-CoW Git checkouts duplicate `target/` and `node_modules/` directories rapidly (`Unmeasured` exact delta vs. `srx-vcs` CoW reflinks).
+* **Electron vs. native RSS:** Chromium-backed hubs consume much more idle memory than `srxd` (`<50 MB` target; `Unmeasured` across all 107 entries).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Third-party chat relay exposure:** Routing terminal approvals and diffs through Telegram/Discord/Slack bots leaks private source snippets to external chat servers.
+* **Plaintext account caches:** Multi-account hub switchers frequently store OAuth tokens unencrypted on disk without OS keyring sealing.
+* **Missing OS sandboxing:** Almost all desktop wrappers run child CLI agents with full host user privileges.
+* **Unverified SPDX metadata:** Numerous entries omit explicit licenses or use `NOASSERTION`, barring source copying into `MIT` Sharbh.
+
+---
+
 ## Architectural Trade-offs and Limitations
 
 * **Heavy TypeScript runtime overhead:** Over half of this cluster ships Electron or Node desktop wrappers that inflate idle RSS past several hundred megabytes.
@@ -171,6 +208,16 @@ This cluster groups 107 desktop worktree orchestrators, mobile-first ADEs, and c
 * Third-party chat SaaS relays required to approve local code changes from a phone.
 * Unsandboxed worktree checkouts that leave user dotfiles and SSH keys exposed.
 * Fragile multi-account scraping or unverified `NOASSERTION` runtime dependencies.
+
+---
+
+## Primary Sources
+
+* [penso/arbor](https://github.com/penso/arbor)
+* [dimillian/codexmonitor](https://github.com/dimillian/codexmonitor)
+* [pungme/superagent-desktop](https://github.com/pungme/superagent-desktop)
+* [openwong2kim/wmux](https://github.com/openwong2kim/wmux)
+* [sahithvibudhi/vibe-tree](https://github.com/sahithvibudhi/vibe-tree)
 
 ---
 

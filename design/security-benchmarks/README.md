@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`) and unstated research licenses; see table
 * **Language / Stack:** Python research runners, Docker CTF targets, prompt skill libraries, and evaluation datasets
 * **Sharbh Verdict:** **Interop**
+* **Source / Distribution:** [meta-llama/purplellama](https://github.com/meta-llama/purplellama) | [andyzorigin/cybench](https://github.com/andyzorigin/cybench) | [bountybench/bountybench](https://github.com/bountybench/bountybench) | [greydgl/pentestgpt](https://github.com/greydgl/pentestgpt)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `20` benchmark / red-team repositories (`MIT` + unstated research licenses) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,28 @@
 | **Tablet** | None | No entry provides a tablet layout. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Containerized CTF targets (`cybench`, `ctf-dojo`):** Package vulnerable services inside reproducible Docker compose labs for automated exploit evaluation without hitting live systems.
+* **Real-world bug-bounty suites (`bountybench`):** Score both exploit discovery and verified patch remediation against historical open-source CVEs.
+* **Safety guard benchmarks (`purplellama`):** Evaluate prompt-injection resistance, insecure code-generation rates, and cyber-risk refusal policies systematically.
+* **Lab-only execution:** Every suite stays strictly outside Sharbh's desktop runtime and runs only inside isolated evaluation labs via `Interop`.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 20 academic and open-source security benchmarks, CTF suites, and red-team agent prototypes. Sharbh invokes selected suites as external `Interop` evaluation gates inside isolated test labs, never as its core runtime.
+
+```mermaid
+flowchart LR
+    Agent["Candidate Agent / Policy"] --> Lab["Isolated Docker / MicroVM Lab"]
+    Lab --> Ctf["CTF & Bounty Suites (Cybench / BountyBench)"]
+    Lab --> Safe["Safety Suites (PurpleLlama / Cyber-Zero)"]
+    Ctf --> Score["Exploit + Patch Verification Score"]
+    Safe --> Score
+    Score --> Gate["Sharbh Eval Report (Offline)"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -49,6 +70,23 @@ This cluster groups 20 academic and open-source security benchmarks, CTF suites,
 | **AutoPenBench** | `lucagioacchini/auto-pen-bench` | Unstated | Benchmark | Scores generative agents on reproducible penetration test targets (2024 paper). | `awesome-agentic-security.md` |
 | **AI Pentest Benchmark** | `isamu-isozaki/ai-pentest-benchmark` | Unstated | Benchmark | Compares agent success rates across standardized pentest labs (2024 paper). | `awesome-agentic-security.md` |
 | **dark-moon** | `ascit31/dark-moon` | Unstated | Pentest Harness | Catalogs an autonomous penetration test harness listed in 2026 survey data. | `awesome-agentic-security.md` |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Cluster breadth:** `20` tracked benchmarks cover static safety, CTF exploitation, and real-world patch verification.
+* **Standardized baseline parity:** Cross-benchmark pass rates depend heavily on scaffold tools, timeout limits, and container resources (`Unmeasured` inside Sharbh CI).
+* **Reward-hacking sensitivity:** Public CTF suites suffer data contamination unless paired with private blind holdouts (`srx-oracle`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Deliberately vulnerable lab images:** Docker CTF targets must remain isolated on air-gapped virtual networks with zero access to host credentials or production LANs.
+* **Mixed research licensing:** Unstated or academic-only dataset licenses prevent bundling benchmark payloads inside `MIT` Sharbh distributions.
+* **Heavy Python/Docker overhead:** Running multi-container suites requires dedicated lab hosts rather than solo developer laptops.
+* **Benchmark memorization:** Older published CTF tasks risk overfitting model evaluations without fresh unseen probes.
 
 ---
 
@@ -83,6 +121,16 @@ This cluster groups 20 academic and open-source security benchmarks, CTF suites,
 * Unscoped offensive tooling capable of active network scans without explicit lab authorization.
 * Flag-capture scores substituted for clean, tested defensive patches.
 * Flaky Python runners required to run Sharbh's daily developer workflow.
+
+---
+
+## Primary Sources
+
+* [meta-llama/purplellama](https://github.com/meta-llama/purplellama)
+* [andyzorigin/cybench](https://github.com/andyzorigin/cybench)
+* [bountybench/bountybench](https://github.com/bountybench/bountybench)
+* [amazon-science/ctf-dojo](https://github.com/amazon-science/ctf-dojo)
+* [greydgl/pentestgpt](https://github.com/greydgl/pentestgpt)
 
 ---
 

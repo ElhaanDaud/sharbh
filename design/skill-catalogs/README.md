@@ -4,7 +4,11 @@
 * **Access & License:** Mixed `MIT`, `Apache-2.0`, per-skill terms, and unverified catalog entries
 * **Language / Stack:** Markdown `SKILL.md` packs, Python, Go, JavaScript, and MCP tool wrappers
 * **Sharbh Verdict:** **Interop**
+* **Source / Distribution:** [anthropics/skills](https://github.com/anthropics/skills) | [google/agents-cli](https://github.com/google/agents-cli) | [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | [jetbrains/go-modern-guidelines](https://github.com/jetbrains/go-modern-guidelines)
 * **Scope:** 9 external skill catalogs and language guideline repositories
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `9` external `SKILL.md` / guideline repositories (`MIT / Apache-2.0` + mixed per-skill terms) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,27 @@
 | **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Progressive-disclosure `SKILL.md` format:** Loads tiny YAML frontmatter stubs upfront and reads full Markdown instructions only when triggered, saving system-prompt tokens.
+* **Language idiom packs:** Official and community guides (`jetbrains/go-modern-guidelines`, `morganlinton/beautifulrust`) encode current compiler/std idioms directly for coding agents.
+* **Template installers:** `google/agents-cli` and `claude-code-templates` copy skill folders into vendor-specific directories (`.claude/skills`, `.agents/skills`).
+* **Per-skill license variance:** Individual skills inside large community catalogs sometimes mix `MIT`, `Apache-2.0`, `CC-BY`, or unstated terms.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group covers nine optional skill catalogs, language rule packs, and specialized tool adapters. Sharbh does not copy these catalogs into its core runtime. Users may load audited packs selectively as optional `Interop` inputs.
+
+```mermaid
+flowchart LR
+    Cat["External Skill Catalogs (9 Repos)"] --> Stub["Frontmatter Stub (Name + Description)"]
+    Stub --> Match{"Task Trigger Match"}
+    Match -- "Active" --> Full["Load Full SKILL.md + Helpers"]
+    Full --> Gate["Sharbh TrustRank + Policy Gate"]
+    Gate --> Agent["srx-agent / External CLI"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -38,6 +58,23 @@ This group covers nine optional skill catalogs, language rule packs, and special
 | **DipoleML Catalog** | `dipoleml/dipoleml-catalog` | Unverified (`NOASSERTION`) | Markdown, JSON | Curates MCP servers, skills, and plugins for Raven Chat App and DCode Agentic Harness. | `topic-ade.json` |
 | **FFmpeg Skill** | `kajisho5/ffmpeg-skill` | `MIT` | Python, FFmpeg, MCP | Exposes 41 local FFmpeg tools over MCP for cuts, captions, loudness, and platform exports. | `topic-coding-agent.json` (17,964 stars) |
 | **Google Agents CLI** | `google/agents-cli` | `Apache-2.0` | Python | Supplies CLI commands and skills to build, test, and deploy agents on Google Cloud. | `topic-coding-agent.json` (6,615 stars) |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Context-window savings:** Loading frontmatter stubs upfront avoids dumping full catalogs into every turn (`Unmeasured` exact token ratio inside Sharbh CI).
+* **Skill-adherence variance:** Natural-language Markdown guidelines improve style consistency but cannot match deterministic compiler/linter gates (`Unmeasured`).
+* **Catalog drift:** Community packs frequently lag language/toolchain releases without automated CI checks.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Prompt-injection via third-party skills:** Imported `SKILL.md` files and bundled helper scripts execute inside agent context with elevated persuasion if not tagged lower `TrustRank`.
+* **Hidden shell/Python helpers:** Executable scripts inside skill folders run arbitrary host commands unless gated by `srx-sandbox` and `Cedar` policies.
+* **Mixed per-skill licensing:** Reusing arbitrary catalog entries blindly risks pulling non-allowlisted licenses into `MIT` repositories.
+* **No cryptographic signing:** Git-cloned skill folders commonly lack `sigstore` provenance attestations.
 
 ---
 
@@ -70,6 +107,16 @@ This group covers nine optional skill catalogs, language rule packs, and special
 * Zero bulk bundling of third-party catalogs inside the Sharbh core binary or `MIT` source tree.
 * Zero mixed-license contamination from repositories with per-file or unverified licenses.
 * Zero token waste from unconditional injection of hundreds of unrelated persona files.
+
+---
+
+## Primary Sources
+
+* [anthropics/skills](https://github.com/anthropics/skills)
+* [google/agents-cli](https://github.com/google/agents-cli)
+* [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates)
+* [alirezarezvani/claude-skills](https://github.com/alirezarezvani/claude-skills)
+* [jetbrains/go-modern-guidelines](https://github.com/jetbrains/go-modern-guidelines)
 
 ---
 

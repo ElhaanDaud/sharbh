@@ -4,7 +4,11 @@
 * **Access & License:** `Apache-2.0` and `MIT` (`design-os-figma-plugin` `PolyForm Shield` moved to `copyleft-audit-tools`)
 * **Language / Stack:** TypeScript, WebSocket plugins, and local MCP servers for Figma and Google Stitch
 * **Sharbh Verdict:** **Interop**
+* **Source / Distribution:** [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | [glips/figma-context-mcp](https://github.com/glips/figma-context-mcp) | [grab/cursor-talk-to-figma-mcp](https://github.com/grab/cursor-talk-to-figma-mcp)
 * **Scope:** 4 external bridge repositories that connect coding agents to proprietary design canvases
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `4` external bridge repositories (`MIT / Apache-2.0`; `PolyForm Shield` moved to `copyleft-audit-tools`) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,17 +25,51 @@
 | **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Context trimming (`figma-context-mcp`):** Simplifies raw Figma REST JSON trees into compact layout/style summaries to cut prompt token bloat drastically.
+* **WebSocket canvas mutations (`cursor-talk-to-figma-mcp`):** Bridges an MCP server to a local Figma plugin over WebSocket for live read/write node edits.
+* **Google Stitch skills (`stitch-skills`):** Packages structured prompts and generation workflows targeting Google Stitch UI prototypes.
+* **Quarantined companion note:** `PolyForm Shield`-licensed `design-os-figma-plugin` is excluded here and tracked under [`copyleft-audit-tools`](../copyleft-audit-tools/README.md).
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group covers four optional bridge adapters that link Sharbh or external coding agents to Figma and Google Stitch. Sharbh does not replace Figma or Stitch as primary runtimes and invokes these targets only as optional `Interop` bridges.
 
+```mermaid
+flowchart LR
+    Agent["srx-agent"] --> Gate["Cedar Policy + Host Egress Proxy"]
+    Gate --> Ctx["figma-context-mcp (Token-Trimmed REST)"]
+    Gate --> Ws["cursor-talk-to-figma-mcp (Plugin WS)"]
+    Gate --> Stitch["stitch-skills (Google Stitch Workflows)"]
+    Ctx --> Canvas["External Design Canvas (Figma / Stitch)"]
+    Ws --> Canvas
+```
+
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Stitch Skills** | `google-labs-code/stitch-skills` | `Apache-2.0` | TypeScript, MCP | Supplies skills and plugins that design and build UI screens via the Stitch MCP server. | `awesome-ai-design.md`, `topic-ai-design.json` (18,514 stars) |
 | **Framelink Figma MCP** | `glips/figma-context-mcp` | `MIT` | TypeScript, MCP | Sends compact Figma layout and style context to coding agents over local MCP. | `awesome-ai-design.md` |
 | **Cursor Talk to Figma MCP** | `grab/cursor-talk-to-figma-mcp` | `MIT` | TypeScript, MCP, Plugin | Pairs a Figma plugin with an MCP server so agents read and edit live Figma nodes. | `awesome-ai-design.md` |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Payload compression:** Simplified Figma JSON nodes cut token consumption substantially versus raw REST exports (`Unmeasured` exact ratio inside Sharbh CI).
+* **API rate-limit sensitivity:** Uncached Figma REST polling trips plan rate limits rapidly on large design systems (`Unmeasured`).
+* **External runtime cost:** Running Node.js/TypeScript bridge processes adds memory outside `srxd` (`Unmeasured`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Figma token custody:** Community MCP bridges often accept raw `FIGMA_API_KEY` env vars instead of host-side egress proxy injection.
+* **Unauthenticated local WebSockets:** Plugin WebSocket bridges risk cross-origin local script injection if left open without token auth.
+* **Canvas overwrite hazard:** Write-capable plugins can mutate shared team Figma documents unless gated read-only by `Cedar` policies.
+* **Proprietary backend dependency:** Bridges still require paid cloud accounts and live internet connectivity.
 
 ---
 
@@ -64,6 +102,15 @@ This group covers four optional bridge adapters that link Sharbh or external cod
 * Zero copied source code or plugin bundles from `PolyForm Shield` repositories.
 * Zero silent bulk edits against shared external design files without per-action approval.
 * Zero runtime links between Sharbh core builds and proprietary design SaaS APIs.
+
+---
+
+## Primary Sources
+
+* [google-labs-code/stitch-skills (`Apache-2.0`)](https://github.com/google-labs-code/stitch-skills)
+* [glips/figma-context-mcp (`MIT`)](https://github.com/glips/figma-context-mcp)
+* [grab/cursor-talk-to-figma-mcp (`MIT`)](https://github.com/grab/cursor-talk-to-figma-mcp)
+* [Figma MCP Dossier](../figma-mcp/README.md)
 
 ---
 

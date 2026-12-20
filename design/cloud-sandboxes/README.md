@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`) and unstated licenses; see table
 * **Language / Stack:** Shell, TypeScript, Python, Kubernetes CRDs, Docker, and hardware microVM stacks
 * **Sharbh Verdict:** **Interop**
+* **Source / Distribution:** [madarco/agentbox](https://github.com/madarco/agentbox) | [stacklok/brood-box](https://github.com/stacklok/brood-box) | [withastro/flue](https://github.com/withastro/flue) | [rudderlabs/devbox](https://github.com/rudderlabs/devbox)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `30` sandbox / container runtime repositories (`MIT / Apache-2.0` + unstated) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,29 @@
 | **Tablet** | None | No entry provides a tablet layout. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Local container/microVM wrappers:** Tools such as `agentbox`, `brood-box`, and `devbox` wrap Docker, Podman, or KVM microVMs with pre-baked developer images and worktree mounts.
+* **Kubernetes CRD sandboxes:** Cluster-focused entries manage isolated single-pod agent environments with snapshot/resume hooks and warm pools.
+* **Egress proxy patterns:** Stronger sandboxes default outbound networking off and route approved domains through credential-injecting sidecars.
+* **External daemon dependency:** Most local wrappers require Docker Desktop, Colima, or Podman daemons consuming extra gigabytes of idle RAM on laptops.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 30 external sandbox and container runtimes that isolate untrusted agent execution across laptops, Docker, microVMs, and Kubernetes. Sharbh treats these as optional `Interop` execution targets and keeps local OS isolation first-party.
+
+```mermaid
+flowchart LR
+    Worker["Agent Shell / Build Task"] --> Tier{"Isolation Backend"}
+    Tier --> Docker["Docker / Podman Wrappers (agentbox / devbox)"]
+    Tier --> Micro["MicroVMs (Firecracker / KVM)"]
+    Tier --> K8s["K8s Agent Pods / Managed Cloud"]
+    Docker --> Proxy["Egress Filter / Volume Mount"]
+    Micro --> Proxy
+    K8s --> Proxy
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -62,6 +84,23 @@ This cluster groups 30 external sandbox and container runtimes that isolate untr
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Cluster breadth:** `30` cataloged sandbox runtimes span laptop Docker wrappers, microVM CLIs, and managed cloud APIs.
+* **Cold-boot vs. Tier 2 OS sandboxes:** Native `Landlock`/`seccomp` and Seatbelt start in sub-millisecond time versus seconds for Docker/VM boots (`Unmeasured` standardized matrix).
+* **Daemon RAM overhead:** Background Docker/Colima VMs reserve gigabytes of RAM even when idle (`Unmeasured` across all 30 entries).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Shared-kernel container risk:** Plain Docker/Podman containers share the host Linux kernel unless hardened with `gVisor`, `Kata`, or hardware microVMs.
+* **Docker socket exposure:** Mounting `/var/run/docker.sock` inside an agent sandbox grants immediate root-equivalent host escape.
+* **Credential mount leaks:** Passing `~/.ssh`, `~/.aws`, or `.env` volumes directly exposes long-lived secrets to prompt-injected tool calls.
+* **Unstated licenses:** Several wrapper repositories omit explicit SPDX metadata, restricting direct reuse inside `MIT` Sharbh.
+
+---
+
 ## Architectural Trade-offs and Limitations
 
 * **Cold-start and RAM tax:** Cloud VMs and Kubernetes Pods add seconds of startup time and hundreds of megabytes per task.
@@ -93,6 +132,16 @@ This cluster groups 30 external sandbox and container runtimes that isolate untr
 * Raw API keys or SSH agent sockets injected directly into guest containers.
 * Unverified license assumptions for external cluster infrastructure.
 * Disconnected execution logs outside Sharbh's `ChangeId` and `EvidenceTier` receipt chain.
+
+---
+
+## Primary Sources
+
+* [madarco/agentbox](https://github.com/madarco/agentbox)
+* [stacklok/brood-box](https://github.com/stacklok/brood-box)
+* [withastro/flue](https://github.com/withastro/flue)
+* [speedshop/agent-plane](https://github.com/speedshop/agent-plane)
+* [rudderlabs/devbox](https://github.com/rudderlabs/devbox)
 
 ---
 

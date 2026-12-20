@@ -4,7 +4,32 @@
 * **Access & License:** **Proprietary** commercial enterprise suites (**Checkmarx One**, **Veracode**, **Datadog Code Security**, **Palo Alto Networks Cortex Cloud**)
 * **Language / Stack:** Vendor cloud SaaS platforms, multi-language engines, IDE plugins, and **MCP** bridges
 * **Sharbh Verdict:** **Interop**
+* **Source / Distribution:** [Checkmarx One](https://checkmarx.com) | [Veracode](https://www.veracode.com) | [Datadog Code Security](https://www.datadoghq.com/product/code-security/) | [Palo Alto Cortex Cloud](https://www.paloaltonetworks.com/cortex)
 * **Source Entry:** **Checkmarx One / Veracode / Datadog Code Security / Palo Alto Networks Cortex Cloud**
+<!-- srx:research:start -->
+* **Verified Snapshot:** composite `Checkmarx One / Veracode / Datadog Code Security / Cortex Cloud` | license `Proprietary` | interchange `SARIF 2.1.0` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Vendor CI scanners emit `SARIF 2.1.0` reports across build pipelines. |
+| **TUI** | None | Enterprise dashboards target web portals and IDE panes. |
+| **Desktop GUI** | None | No standalone offline desktop workspace ships. |
+| **IDE** | Full | Official VS Code and JetBrains extensions surface inline vulnerability triage. |
+| **Web** | Full | Cloud ASPM/CNAPP portals correlate code, runtime, and compliance graphs. |
+| **Mobile** | None | Alert notifications only via enterprise integrations. |
+| **Tablet** | None | Web-only responsive access. |
+| **TV** | None | Not applicable. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Standard `SARIF 2.1.0` interchange:** All four platforms export or ingest standardized `SARIF 2.1.0` finding bundles compatible with `srx-verify` local triage.
+* **Signed webhook alerts:** Push HMAC/mTLS-authenticated runtime and SAST alerts mapping cleanly onto Sharbh `IncidentAlert` (`W-11`).
+* **Read-only MCP queries:** Vendor MCP bridges (such as Checkmarx MCP) expose read-only finding queries behind explicit `InternetRelay` opt-in.
 
 ---
 
@@ -45,6 +70,23 @@ flowchart LR
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Commercial enterprise licensing:** Annual seat/LOC/workload contract pricing remains `Undisclosed` outside vendor quotes.
+* **Scan turnaround vs. `VerifyLane 0`:** Cloud SAST/CNAPP pipelines take minutes versus `<200 ms` local `ast-grep-core` and `rustsec` inner-loop checks (`Unmeasured`).
+* **False-positive triage volume:** Enterprise findings frequently require tuning and runtime reachability filtering (`Datadog` / `Cortex`) to cut noise.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Mandatory cloud source egress:** Regulated codebases must upload source archives or bytecode to vendor clouds unless deploying private enterprise appliances.
+* **Untrusted external finding text:** Alert descriptions and stack snippets imported via webhooks or MCP carry `TrustRank::UntrustedExternal` taint to prevent indirect prompt injection.
+* **High contract lock-in:** Annual enterprise renewals tie compliance history to closed SaaS risk graphs.
+* **Slow local developer feedback:** Waiting on centralized CI scans blocks rapid iterative local fixes inside worktrees.
+
+---
+
 ## Architectural Trade-offs & Limitations
 
 * **Mandatory SaaS egress:** Core scan engines run inside vendor clouds or require tenant license pings. That architecture conflicts with Sharbh `AirgapLocal` defaults and zero-upload workspaces.
@@ -76,6 +118,16 @@ flowchart LR
 * Never bundles proprietary vendor scanners, CLI wrappers, or rule packs inside Sharbh distributions.
 * Never forwards raw code snippets or secrets from `AirgapLocal` workspaces to vendor cloud APIs.
 * Never executes vendor `MCP` suggestions or webhook payloads without `TrustRank::UntrustedExternal` checks.
+
+---
+
+## Primary Sources
+
+* [Checkmarx One Official Site](https://checkmarx.com)
+* [Veracode Official Site](https://www.veracode.com)
+* [Datadog Code Security](https://www.datadoghq.com/product/code-security/)
+* [Palo Alto Networks Cortex Cloud](https://www.paloaltonetworks.com/cortex)
+* [SARIF 2.1.0 OASIS Specification](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html)
 
 ---
 
