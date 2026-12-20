@@ -34,6 +34,9 @@ jobs:
       - name: Check srx-proto no_std + alloc build
         run: cargo check --no-default-features -p srx-proto
 
+      - name: Check srx-editor pure-Rust wasm32-clean build
+        run: cargo check --no-default-features -p srx-editor
+
       - name: Build srxd without optional proxy or jail crates
         run: cargo build -p srxd --no-default-features
 
@@ -58,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox; do
+          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
               MODES="--no-default-features"
             else
@@ -66,7 +69,7 @@ jobs:
             fi
             for mode in $MODES; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2)([^[:alnum:]_-]|$)'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
               fi
@@ -76,9 +79,9 @@ jobs:
                   exit 1
                 fi
               fi
-              if [ "$pkg" = "srx-proto" ] || [ "$pkg" = "srx-kernel" ]; then
-                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite)([^[:alnum:]_-]|$)'; then
-                  echo "Forbidden crate rusqlite detected in $pkg ($mode)"
+              if [ "$pkg" = "srx-proto" ] || [ "$pkg" = "srx-kernel" ] || [ "$pkg" = "srx-icons" ] || [ "$pkg" = "srx-editor" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden crate rusqlite/tokio detected in $pkg ($mode)"
                   exit 1
                 fi
               fi

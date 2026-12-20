@@ -9,6 +9,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
+* Added `crates/srx-icons` (`53` semantic glyphs, WCAG AA/AAA palette tokens, BMP/ASCII fallbacks, and reduced-motion mapping) and `crates/srx-editor` (`ropey 1.6` buffer, `ADR-0004` offsets, `FenwickHeightIndex`, modal engine, line diff, `HashAnchoredAnnotation`, `TokenStore`, and search). Extended the CI dependency wall across `srx-icons` and `srx-editor`.
 * Added `design/kaku/README.md` (`tw93/Kaku`, `MIT`, `Supersede`). The catalog now holds `450` dossiers (`185 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`).
 * Added bounded `OSC` parsing (`133`, `7501`, `7577`, `8`) and `DEF-001` wire/OSC fuzz tests in `srx-proto`. Extended the POSIX-portable `K-INV-15` CI wall across `srx-proto`, `srx-kernel`, and `srx-store`, and closed `DEF-001`.
 * Added standalone zero-dependency `crates/srx-flow` (`scripts/flow.sh`) for persistent worktrees, single-writer bisecting Refinery queues, `CHANGELOG.d/` fragment folding, isolated Refinery build targets with optional `sccache`, Gate 1 dependency checks, SHA-256 wave promotion manifests, `AdeSpanEvent` JSONL with secret redaction, and `.githooks/{pre-commit,pre-push,reference-transaction}`.

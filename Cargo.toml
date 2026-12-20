@@ -14,6 +14,7 @@ members = [
     "crates/srxd",
     "crates/srx",
     "crates/srx-icons",
+    "crates/srx-editor",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -56,6 +57,10 @@ srx-sandbox-sys = { path = "crates/srx-sandbox-sys", version = "0.1.0-alpha.1" }
 srx-sandbox = { path = "crates/srx-sandbox", version = "0.1.0-alpha.1", default-features = false }
 srx-pty-sys = { path = "crates/srx-pty-sys", version = "0.1.0-alpha.1" }
 srx-icons = { path = "crates/srx-icons", version = "0.1.0-alpha.1" }
+srx-editor = { path = "crates/srx-editor", version = "0.1.0-alpha.1" }
+ropey = "1.6"
+unicode-segmentation = "1.12"
+tree-sitter = "0.25"
 
 cedar-policy = "4"
 aho-corasick = "1"
