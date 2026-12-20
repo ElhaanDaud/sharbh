@@ -12,14 +12,14 @@ pub mod types;
 
 pub use breakpoints::{BreakpointClass, LayoutMetrics, LayoutPane, LayoutTree};
 pub use mcp_host::{
-    DefaultMcpAppHost, MAX_SRXCAP_DIR_BYTES, MAX_SRXCAP_RING_BYTES, MAX_WIDGET_FRAME_BYTES,
-    MAX_WIDGET_MSGS_PER_SEC, McpAppCapability, McpAppHost, McpAppManifest, McpAppUri, SrxCapRing,
-    TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink,
+    DefaultMcpAppHost, MAX_ACTIVE_WIDGET_MOUNTS, MAX_SRXCAP_DIR_BYTES, MAX_SRXCAP_RING_BYTES,
+    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppCapability, McpAppHost, McpAppManifest,
+    McpAppUri, SrxCapRing, TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink,
 };
 pub use overlay::{
     A11yAdapter, A11ySemanticBlock, ContextKeyExpr, DefaultRenderGuard, KeybindingResolver,
-    KeybindingRule, OverlayDispatcher, OverlayKind, RenderBudget, RenderGuard,
-    ThrottledA11yAdapter,
+    KeybindingRule, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, RenderBudget,
+    RenderGuard, ThrottledA11yAdapter,
 };
 pub use plan::{
     LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,
@@ -30,9 +30,9 @@ pub use types::{
     AllowScopedSession, ApprovalDecisionOption, CommandBlockCard, ComposerCycleMode,
     ContextAuditSnapshot, ContextSegment, ContextSegmentKind, CssTokenControl,
     DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController, DiffScopeMode, HeadlessDiffReview,
-    MAX_UI_STATE_BYTES, MIN_MERMAID_CONTRAST_PCT, MentionKind, MermaidThemeTokens, NavHistory,
-    PaneId, PaneKind, PreviewPinAnnotation, ResourceMetricKind, ResourceSparkline,
-    ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel, SparklineProvider,
-    StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector, ThreadCardKind, UiStateStore,
-    UndoToast, WorkspaceMode,
+    MAX_NAV_HISTORY_ENTRIES, MAX_UI_STATE_BYTES, MIN_MERMAID_CONTRAST_PCT, MentionKind,
+    MermaidThemeTokens, NavHistory, PaneId, PaneKind, PreviewPinAnnotation, ResourceMetricKind,
+    ResourceSparkline, ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel,
+    SparklineProvider, StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector,
+    ThreadCardKind, UiStateStore, UndoToast, WorkspaceMode,
 };

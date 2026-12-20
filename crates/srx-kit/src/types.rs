@@ -1,6 +1,7 @@
 //! Headless UI errors, pane IDs, diff review, context audit, sparklines, and surface selection.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use srx_icons::ColorToken;
 use srx_proto::{ChangeId, ContentDigest};
 use thiserror::Error;
@@ -9,6 +10,8 @@ use thiserror::Error;
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
 /// Maximum persisted `ui-state.v1.json` size (`1 MiB`).
 pub const MAX_UI_STATE_BYTES: usize = 1024 * 1024;
+/// Maximum entries kept in [`NavHistory`].
+pub const MAX_NAV_HISTORY_ENTRIES: usize = 256;
 /// Minimum WCAG contrast percentage (`450` = `4.5:1`) for inline Mermaid themes (`U-09`).
 pub const MIN_MERMAID_CONTRAST_PCT: u16 = 450;
 
@@ -97,6 +100,31 @@ impl Default for UiStateStore {
 }
 
 impl UiStateStore {
+    /// Validates persisted UI geometry invariants before encoding or after decoding.
+    pub fn validate(&self) -> Result<(), SurfaceError> {
+        if self.schema_ver != 1 {
+            return Err(SurfaceError::Platform(format!(
+                "unsupported ui-state schema_ver {}",
+                self.schema_ver
+            )));
+        }
+        if self.split_ratios.len() > 32 {
+            return Err(SurfaceError::Platform(
+                "ui-state split_ratios exceeds 32 entries".to_owned(),
+            ));
+        }
+        if self
+            .split_ratios
+            .iter()
+            .any(|r| !r.is_finite() || *r <= 0.0 || *r > 1.0)
+        {
+            return Err(SurfaceError::Platform(
+                "ui-state split_ratios must be finite in (0.0, 1.0]".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Parses JSON bytes safely, enforcing the `1 MiB` size ceiling and schema version `1`.
     pub fn decode_bounded(bytes: &[u8]) -> Result<Self, SurfaceError> {
         if bytes.len() > MAX_UI_STATE_BYTES {
@@ -106,17 +134,13 @@ impl UiStateStore {
         }
         let state: Self =
             serde_json::from_slice(bytes).map_err(|e| SurfaceError::Platform(e.to_string()))?;
-        if state.schema_ver != 1 {
-            return Err(SurfaceError::Platform(format!(
-                "unsupported ui-state schema_ver {}",
-                state.schema_ver
-            )));
-        }
+        state.validate()?;
         Ok(state)
     }
 
     /// Encodes JSON bytes safely within the `1 MiB` ceiling.
     pub fn encode_bounded(&self) -> Result<Vec<u8>, SurfaceError> {
+        self.validate()?;
         let bytes = serde_json::to_vec(self).map_err(|e| SurfaceError::Platform(e.to_string()))?;
         if bytes.len() > MAX_UI_STATE_BYTES {
             return Err(SurfaceError::Platform(
@@ -238,30 +262,41 @@ pub struct NavHistory {
 }
 
 impl NavHistory {
-    /// Pushes a new location, truncating forward entries after `cursor`.
+    /// Pushes a new location, truncating forward entries after `cursor` and capping history size.
     pub fn push(&mut self, location: impl Into<String>) {
         if !self.entries.is_empty() {
-            self.entries.truncate(self.cursor + 1);
+            let keep = self.cursor.min(self.entries.len() - 1).saturating_add(1);
+            self.entries.truncate(keep);
         }
         self.entries.push(location.into());
-        self.cursor = self.entries.len() - 1;
+        if self.entries.len() > MAX_NAV_HISTORY_ENTRIES {
+            let excess = self.entries.len() - MAX_NAV_HISTORY_ENTRIES;
+            self.entries.drain(..excess);
+        }
+        self.cursor = self.entries.len().saturating_sub(1);
     }
 
     /// Moves backward one entry when possible.
     pub fn back(&mut self) -> Option<&str> {
-        if self.cursor == 0 {
+        if self.entries.is_empty() || self.cursor == 0 {
             return None;
         }
-        self.cursor -= 1;
+        let clamped = self.cursor.min(self.entries.len() - 1);
+        self.cursor = clamped.saturating_sub(1);
         self.entries.get(self.cursor).map(String::as_str)
     }
 
     /// Moves forward one entry when possible.
     pub fn forward(&mut self) -> Option<&str> {
-        if self.cursor + 1 >= self.entries.len() {
+        if self.entries.is_empty() {
             return None;
         }
-        self.cursor += 1;
+        let last = self.entries.len() - 1;
+        if self.cursor >= last {
+            self.cursor = last;
+            return None;
+        }
+        self.cursor = self.cursor.saturating_add(1);
         self.entries.get(self.cursor).map(String::as_str)
     }
 }
@@ -307,7 +342,7 @@ pub struct HeadlessDiffReview {
     pub hunks: Vec<ReviewHunkEntry>,
     pub active_toast: Option<UndoToast>,
     saved_agent_hunks: Vec<ReviewHunkEntry>,
-    toast_seq: u8,
+    toast_seq: u64,
 }
 
 impl HeadlessDiffReview {
@@ -344,10 +379,37 @@ impl DiffReviewController for HeadlessDiffReview {
         self.hunks = human;
         self.saved_agent_hunks = agent;
         self.toast_seq = self.toast_seq.wrapping_add(1);
+        if self.toast_seq == 0 {
+            self.toast_seq = 1;
+        }
+
+        let mut cp_hasher = Sha256::new();
+        cp_hasher.update(b"srx.diff-checkpoint.v1");
+        cp_hasher.update(self.toast_seq.to_le_bytes());
+        cp_hasher.update((self.saved_agent_hunks.len() as u64).to_le_bytes());
+        for hunk in &self.saved_agent_hunks {
+            cp_hasher.update((hunk.path.len() as u64).to_le_bytes());
+            cp_hasher.update(hunk.path.as_bytes());
+            cp_hasher.update((hunk.text.len() as u64).to_le_bytes());
+            cp_hasher.update(hunk.text.as_bytes());
+            cp_hasher.update(hunk.change_id.0);
+        }
+        let cp_digest_bytes = cp_hasher.finalize();
+        let mut checkpoint_ref = [0u8; 32];
+        checkpoint_ref.copy_from_slice(&cp_digest_bytes);
+
+        let mut id_hasher = Sha256::new();
+        id_hasher.update(b"srx.toast.v1");
+        id_hasher.update(self.toast_seq.to_le_bytes());
+        id_hasher.update(checkpoint_ref);
+        let id_digest = id_hasher.finalize();
+        let mut toast_id = [0u8; 16];
+        toast_id.copy_from_slice(&id_digest[..16]);
+
         let toast = UndoToast {
-            toast_id: [self.toast_seq; 16],
+            toast_id,
             ttl_ms: DEFAULT_UNDO_TOAST_TTL_MS,
-            checkpoint_ref: ContentDigest([self.toast_seq; 32]),
+            checkpoint_ref: ContentDigest(checkpoint_ref),
             paused: false,
             remaining_ms: DEFAULT_UNDO_TOAST_TTL_MS,
         };
@@ -398,15 +460,24 @@ pub struct ContextAuditSnapshot {
 }
 
 impl ContextAuditSnapshot {
-    /// Computes exact totals from `segments`.
+    /// Computes exact saturating totals from `segments`, clamping invalid throughput to `0.0`.
     pub fn from_segments(segments: Vec<ContextSegment>, tokens_per_sec: f32) -> Self {
-        let total_bytes = segments.iter().map(|s| s.bytes).sum();
-        let total_tokens = segments.iter().map(|s| s.tokens).sum();
+        let total_bytes = segments
+            .iter()
+            .fold(0u64, |acc, s| acc.saturating_add(s.bytes));
+        let total_tokens = segments
+            .iter()
+            .fold(0u64, |acc, s| acc.saturating_add(s.tokens));
+        let safe_tps = if tokens_per_sec.is_finite() && tokens_per_sec >= 0.0 {
+            tokens_per_sec
+        } else {
+            0.0
+        };
         Self {
             segments,
             total_bytes,
             total_tokens,
-            tokens_per_sec,
+            tokens_per_sec: safe_tps,
         }
     }
 }
@@ -462,8 +533,9 @@ impl ResourceSparkline {
 
     /// Appends one sample, dropping oldest entries past `max_samples`.
     pub fn push(&mut self, sample: u64) {
-        if self.samples.len() >= self.max_samples {
-            let drop_count = self.samples.len() + 1 - self.max_samples;
+        let cap = self.max_samples.max(1);
+        if self.samples.len() >= cap {
+            let drop_count = self.samples.len().saturating_add(1).saturating_sub(cap);
             self.samples.drain(..drop_count);
         }
         self.samples.push(sample);

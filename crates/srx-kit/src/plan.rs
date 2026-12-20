@@ -83,7 +83,9 @@ impl PlanBoardModel {
         for _ in 0..max_iters {
             let mut changed = false;
             for edge in &self.edges {
-                let from_layer = layers.get(&edge.from).copied().unwrap_or(0);
+                let Some(from_layer) = layers.get(&edge.from).copied() else {
+                    continue;
+                };
                 if let Some(to_layer) = layers.get_mut(&edge.to)
                     && from_layer + 1 > *to_layer
                     && from_layer + 1 < max_iters + 1
@@ -99,8 +101,13 @@ impl PlanBoardModel {
 
         let mut cycle_edges = 0usize;
         for edge in &mut self.edges {
-            let from_l = layers.get(&edge.from).copied().unwrap_or(0);
-            let to_l = layers.get(&edge.to).copied().unwrap_or(0);
+            let (Some(from_l), Some(to_l)) = (
+                layers.get(&edge.from).copied(),
+                layers.get(&edge.to).copied(),
+            ) else {
+                edge.cycle_conflict = false;
+                continue;
+            };
             if edge.from == edge.to || from_l >= to_l {
                 edge.cycle_conflict = true;
                 cycle_edges += 1;
@@ -134,16 +141,17 @@ impl PlanBoardModel {
 
     fn topology_digest(&self) -> [u8; 32] {
         let mut hasher = Sha256::new();
+        hasher.update((self.nodes.len() as u64).to_le_bytes());
         for n in &self.nodes {
+            hasher.update((n.id.len() as u64).to_le_bytes());
             hasher.update(n.id.as_bytes());
-            hasher.update(b":");
         }
-        hasher.update(b"|");
+        hasher.update((self.edges.len() as u64).to_le_bytes());
         for e in &self.edges {
+            hasher.update((e.from.len() as u64).to_le_bytes());
             hasher.update(e.from.as_bytes());
-            hasher.update(b"->");
+            hasher.update((e.to.len() as u64).to_le_bytes());
             hasher.update(e.to.as_bytes());
-            hasher.update(b";");
         }
         let d = hasher.finalize();
         let mut out = [0u8; 32];
@@ -161,22 +169,15 @@ pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     }
     let mut kept = Vec::new();
     for line in raw.lines() {
+        if line.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+            continue;
+        }
         let trimmed = line.trim();
-        let lower = trimmed.to_ascii_lowercase();
-        let stripped_arrows = trimmed
-            .replace("-.->", "")
-            .replace("-->", "")
-            .replace("==>", "")
-            .replace("->", "");
-        if lower.starts_with("click ")
-            || lower.contains("href")
-            || lower.contains("javascript:")
-            || lower.contains("url(")
-            || lower.starts_with("%%{init")
-            || (lower.starts_with("classdef ") && lower.contains("http"))
-            || trimmed.contains('<')
-            || stripped_arrows.contains('>')
-        {
+        let blocked = is_dangerous_mermaid_segment(trimmed)
+            || trimmed
+                .split(';')
+                .any(|seg| is_dangerous_mermaid_segment(seg.trim()));
+        if blocked {
             continue;
         }
         kept.push(line);
@@ -184,11 +185,38 @@ pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     Ok(kept.join("\n"))
 }
 
+fn is_dangerous_mermaid_segment(segment: &str) -> bool {
+    let lower = segment.to_ascii_lowercase();
+    let stripped_arrows = segment
+        .replace("-.->", "")
+        .replace("-->", "")
+        .replace("==>", "")
+        .replace("->", "");
+    lower == "click"
+        || lower.starts_with("click ")
+        || lower.starts_with("click\t")
+        || lower.starts_with("%%{")
+        || lower.contains("href")
+        || lower.contains("javascript:")
+        || lower.contains("vbscript:")
+        || lower.contains("data:")
+        || lower.contains("url(")
+        || lower.contains("callback")
+        || lower.contains("&#")
+        || ((lower.starts_with("classdef")
+            || lower.starts_with("style")
+            || lower.starts_with("linkstyle"))
+            && (lower.contains("http") || lower.contains("url(")))
+        || segment.contains('<')
+        || stripped_arrows.contains('>')
+}
+
 fn hash_strings(items: &[String]) -> [u8; 32] {
     let mut hasher = Sha256::new();
+    hasher.update((items.len() as u64).to_le_bytes());
     for item in items {
+        hasher.update((item.len() as u64).to_le_bytes());
         hasher.update(item.as_bytes());
-        hasher.update(b"\n");
     }
     let d = hasher.finalize();
     let mut out = [0u8; 32];

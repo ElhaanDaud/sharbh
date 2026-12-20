@@ -1,6 +1,7 @@
 //! Zero-`taffy` TV kiosk tile grid, overscan safe area, OLED shift, and D-pad reachability (`VER-SURF-15, 49, 50`).
 
 use crate::SurfaceError;
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::StepUpChallenge;
 use std::collections::BTreeSet;
 
@@ -46,10 +47,16 @@ impl NormalizedTileGrid {
         (phase, -phase / 2)
     }
 
-    /// Proves every tile is reachable via D-pad traversal from the top-left tile (`VER-SURF-50`).
+    /// Proves every tile has a unique ID and is reachable via D-pad traversal (`VER-SURF-50`).
     pub fn verify_dpad_reachability(&self) -> bool {
         if self.tiles.is_empty() {
             return true;
+        }
+        let mut unique_ids = BTreeSet::new();
+        for tile in &self.tiles {
+            if !unique_ids.insert(tile.id) {
+                return false;
+            }
         }
         let mut reachable = BTreeSet::new();
         for r in 0..self.rows {
@@ -61,6 +68,11 @@ impl NormalizedTileGrid {
         }
         self.tiles.iter().all(|t| reachable.contains(&t.id))
     }
+}
+
+fn scrub_tv_text(matcher: &LinearSecretMatcher, raw: &str) -> String {
+    let (redacted, _) = matcher.redact(raw);
+    redacted.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// Read-only sanitized view rendered on public TV wallboards (`VER-SURF-50`).
@@ -82,14 +94,15 @@ impl TvSanitizedView {
         disconnected_secs: u64,
         step_up_challenge: Option<StepUpChallenge>,
     ) -> Self {
+        let matcher = LinearSecretMatcher::new();
         let stale = disconnected_secs > TV_STALE_THRESHOLD_SECS;
         let badge = if stale {
             "STALE".to_owned()
         } else {
-            status_badge.into()
+            scrub_tv_text(&matcher, &status_badge.into())
         };
         Self {
-            title: title.into(),
+            title: scrub_tv_text(&matcher, &title.into()),
             status_badge: badge,
             overscan_margin_pct: overscan_margin_pct.max(5),
             stale,

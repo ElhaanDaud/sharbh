@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, VecDeque};
 pub const MAX_WIDGET_FRAME_BYTES: usize = 64 * 1024;
 /// Maximum `MCP Apps` message rate (`30 msg/s`, `INV-SURF-04`).
 pub const MAX_WIDGET_MSGS_PER_SEC: u32 = 30;
+/// Maximum simultaneously mounted `MCP Apps` widgets.
+pub const MAX_ACTIVE_WIDGET_MOUNTS: usize = 64;
 /// Maximum `.srxcap` rotating ring size (`4 MiB`, `INV-GUI-11`).
 pub const MAX_SRXCAP_RING_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum `.srxcap` directory retention cap (`50 MiB`, `INV-GUI-11`).
@@ -72,8 +74,37 @@ pub trait McpAppHost: Send + Sync {
 
 struct MountedWidget {
     manifest: McpAppManifest,
-    window_sec: u64,
+    window_sec: Option<u64>,
     msg_count: u32,
+}
+
+fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
+    let invalid = || SurfaceError::InvalidWidgetUri {
+        uri: uri.to_owned(),
+    };
+    if uri.len() > 256 {
+        return Err(invalid());
+    }
+    let Some(rest) = uri.strip_prefix("ui://") else {
+        return Err(invalid());
+    };
+    if rest.is_empty() {
+        return Err(invalid());
+    }
+    if uri
+        .bytes()
+        .any(|b| b < 0x20 || b == 0x7f || b == b'\\' || b == b'?' || b == b'#')
+        || uri.chars().any(char::is_whitespace)
+    {
+        return Err(invalid());
+    }
+    if rest
+        .split('/')
+        .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 /// Default `MCP Apps` host enforcing `ui://`, `64 KiB` frames, and `30 msg/s` flood termination.
@@ -102,18 +133,38 @@ impl DefaultMcpAppHost {
 
 impl McpAppHost for DefaultMcpAppHost {
     fn mount(&mut self, manifest: McpAppManifest) -> Result<u64, SurfaceError> {
-        if !manifest.uri.0.starts_with("ui://") || manifest.uri.0.len() <= "ui://".len() {
-            return Err(SurfaceError::InvalidWidgetUri {
-                uri: manifest.uri.0,
-            });
+        validate_widget_uri(&manifest.uri.0)?;
+        if manifest.title.trim().is_empty() || manifest.title.bytes().any(|b| b < 0x20 || b == 0x7f)
+        {
+            return Err(SurfaceError::Platform(
+                "widget manifest title invalid".to_owned(),
+            ));
         }
-        self.next_id = self.next_id.saturating_add(1);
-        let id = self.next_id;
+        let mime = manifest.mime_type.as_str();
+        if mime.trim().is_empty()
+            || mime.bytes().any(|b| b < 0x20 || b == 0x7f)
+            || !(mime.starts_with("text/html") || mime.starts_with("application/"))
+        {
+            return Err(SurfaceError::Platform(
+                "widget manifest mime_type rejected".to_owned(),
+            ));
+        }
+        if self.mounts.len() >= MAX_ACTIVE_WIDGET_MOUNTS {
+            return Err(SurfaceError::Platform(format!(
+                "widget mount limit reached ({MAX_ACTIVE_WIDGET_MOUNTS})"
+            )));
+        }
+        let id = loop {
+            self.next_id = self.next_id.wrapping_add(1);
+            if self.next_id != 0 && !self.mounts.contains_key(&self.next_id) {
+                break self.next_id;
+            }
+        };
         self.mounts.insert(
             id,
             MountedWidget {
                 manifest,
-                window_sec: 0,
+                window_sec: None,
                 msg_count: 0,
             },
         );
@@ -135,9 +186,27 @@ impl McpAppHost for DefaultMcpAppHost {
         let Some(entry) = self.mounts.get_mut(&mount_id) else {
             return Err(SurfaceError::Platform(format!("unknown mount {mount_id}")));
         };
-        if entry.window_sec != window_sec {
-            entry.window_sec = window_sec;
-            entry.msg_count = 0;
+        let effective_cap = if entry.manifest.max_payload_bytes == 0 {
+            MAX_WIDGET_FRAME_BYTES
+        } else {
+            entry.manifest.max_payload_bytes.min(MAX_WIDGET_FRAME_BYTES)
+        };
+        if json_bytes.len() > effective_cap {
+            return Err(SurfaceError::WidgetFrameTooLarge {
+                bytes: json_bytes.len(),
+                cap: effective_cap,
+            });
+        }
+        match entry.window_sec {
+            None => {
+                entry.window_sec = Some(window_sec);
+                entry.msg_count = 0;
+            }
+            Some(prev) if window_sec > prev => {
+                entry.window_sec = Some(window_sec);
+                entry.msg_count = 0;
+            }
+            Some(_) => {}
         }
         entry.msg_count = entry.msg_count.saturating_add(1);
         if entry.msg_count > MAX_WIDGET_MSGS_PER_SEC {
@@ -145,6 +214,8 @@ impl McpAppHost for DefaultMcpAppHost {
             self.mounts.remove(&mount_id);
             return Err(SurfaceError::WidgetRateLimited { mount_id });
         }
+        serde_json::from_slice::<serde_json::Value>(json_bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid widget JSON payload: {e}")))?;
         Ok(b"{\"ok\":true}".to_vec())
     }
 
@@ -228,26 +299,55 @@ impl SrxCapRing {
     }
 }
 
+fn sanitize_single_line(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        if ch == '\r' || ch == '\n' {
+            out.push(' ');
+        } else if !ch.is_control() {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 impl UiTelemetrySink for SrxCapRing {
     fn record(&mut self, mut event: UiTelemetryEvent) {
+        let (clean_category, _) = self.secrets.redact(&event.category);
+        event.category = sanitize_single_line(&clean_category);
         let (clean_detail, _) = self.secrets.redact(&event.detail);
-        event.detail = clean_detail;
+        event.detail = sanitize_single_line(&clean_detail);
+        let cost = event
+            .category
+            .len()
+            .saturating_add(event.detail.len())
+            .saturating_add(16);
         if event.pinned_startup && self.startup_record.is_none() {
-            self.startup_record = Some(event);
+            if cost <= self.max_ring_bytes {
+                self.startup_record = Some(event);
+            }
             return;
         }
-        if self.last_non_pinned_sec == Some(event.timestamp_sec) {
+        if cost > self.max_ring_bytes {
+            return;
+        }
+        if self
+            .last_non_pinned_sec
+            .is_some_and(|prev| event.timestamp_sec <= prev)
+        {
             return;
         }
         self.last_non_pinned_sec = Some(event.timestamp_sec);
-        let cost = event.category.len() + event.detail.len() + 16;
         while self.ring_bytes.saturating_add(cost) > self.max_ring_bytes {
             let Some(old) = self.ring.pop_front() else {
                 break;
             };
-            self.ring_bytes = self
-                .ring_bytes
-                .saturating_sub(old.category.len() + old.detail.len() + 16);
+            self.ring_bytes = self.ring_bytes.saturating_sub(
+                old.category
+                    .len()
+                    .saturating_add(old.detail.len())
+                    .saturating_add(16),
+            );
         }
         self.ring_bytes = self.ring_bytes.saturating_add(cost);
         self.ring.push_back(event);

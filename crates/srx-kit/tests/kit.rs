@@ -1,12 +1,13 @@
 use srx_editor::KeymapMode;
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, BreakpointClass, ContextSegment, ContextSegmentKind,
-    DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController, DiffScopeMode, HeadlessDiffReview,
-    KeybindingResolver, LayoutTree, MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppHost,
-    McpAppManifest, McpAppUri, NavHistory, NormalizedTileGrid, OverlayDispatcher, OverlayKind,
-    PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
-    ResourceMetricKind, ResourceSparkline, ReviewHunkEntry, SrxCapRing, SurfaceChoice,
-    SurfaceError, SurfaceSelector, ThrottledA11yAdapter, TileSlot, TuiFallbackNode,
+    A11yAdapter, A11ySemanticBlock, BreakpointClass, ContextAuditSnapshot, ContextKeyExpr,
+    ContextSegment, ContextSegmentKind, DefaultMcpAppHost, DefaultRenderGuard,
+    DiffReviewController, DiffScopeMode, HeadlessDiffReview, KeybindingResolver, LayoutTree,
+    MAX_NAV_HISTORY_ENTRIES, MAX_PENDING_A11Y_BLOCKS, MAX_WIDGET_FRAME_BYTES,
+    MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri, NavHistory, NormalizedTileGrid,
+    OverlayDispatcher, OverlayKind, PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode,
+    RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry, SrxCapRing,
+    SurfaceChoice, SurfaceError, SurfaceSelector, ThrottledA11yAdapter, TileSlot, TuiFallbackNode,
     TvSanitizedView, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WorkspaceMode,
     sanitize_mermaid_block,
 };
@@ -265,4 +266,264 @@ fn ver_surf_15_19_21_23_33_49_50_60_tv_diff_dag_and_srxcap() {
         bytes: 100,
         tokens: 25,
     };
+}
+
+#[test]
+fn kit_hardening_mcp_srxcap_mermaid_overlay_tv_and_state() {
+    let mut host = DefaultMcpAppHost::new();
+    for bad_uri in [
+        "ui://",
+        "ui://../escape",
+        "ui://a/./b",
+        "ui://panel with space",
+        "ui://panel?q=1",
+        "ui://panel#frag",
+        "ui://panel\\x",
+    ] {
+        assert!(
+            matches!(
+                host.mount(McpAppManifest {
+                    uri: McpAppUri(bad_uri.to_owned()),
+                    title: "Widget".to_owned(),
+                    mime_type: "text/html".to_owned(),
+                    max_payload_bytes: 128,
+                    requested_caps: Vec::new(),
+                    tui_fallback: Vec::new(),
+                }),
+                Err(SurfaceError::InvalidWidgetUri { .. })
+            ),
+            "expected InvalidWidgetUri for {bad_uri}"
+        );
+    }
+
+    assert!(
+        host.mount(McpAppManifest {
+            uri: McpAppUri("ui://panel".to_owned()),
+            title: "Widget".to_owned(),
+            mime_type: "image/svg+xml".to_owned(),
+            max_payload_bytes: 128,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        })
+        .is_err()
+    );
+
+    let id = host
+        .mount(McpAppManifest {
+            uri: McpAppUri("ui://panel/sub".to_owned()),
+            title: "Widget".to_owned(),
+            mime_type: "application/json".to_owned(),
+            max_payload_bytes: 16,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        })
+        .unwrap_or_else(|e| panic!("mount: {e}"));
+
+    // Per-manifest payload cap.
+    assert!(matches!(
+        host.handle_widget_message(id, b"{\"k\":\"0123456789abcdef\"}", 10),
+        Err(SurfaceError::WidgetFrameTooLarge { cap: 16, .. })
+    ));
+
+    // Invalid JSON rejected.
+    assert!(matches!(
+        host.handle_widget_message(id, b"{bad", 10),
+        Err(SurfaceError::Platform(_))
+    ));
+
+    // Oscillating window_sec cannot bypass rate limit.
+    for i in 1..MAX_WIDGET_MSGS_PER_SEC {
+        let seq_sec = if i % 2 == 0 { 9 } else { 10 };
+        assert!(host.handle_widget_message(id, b"{}", seq_sec).is_ok());
+    }
+    assert!(matches!(
+        host.handle_widget_message(id, b"{}", 1),
+        Err(SurfaceError::WidgetRateLimited { .. })
+    ));
+    assert_eq!(host.active_count(), 0);
+
+    // SrxCapRing: redact category, strip newlines, drop oversized event, enforce monotonic sec.
+    let mut cap = SrxCapRing::new(64);
+    cap.record(UiTelemetryEvent {
+        timestamp_sec: 10,
+        category: "cat".to_owned(),
+        detail: "x".repeat(80),
+        pinned_startup: false,
+    });
+    assert_eq!(cap.ring_bytes(), 0); // oversized relative to 64 B cap
+    cap.record(UiTelemetryEvent {
+        timestamp_sec: 10,
+        category: "ui".to_owned(),
+        detail: "ok\nnext".to_owned(),
+        pinned_startup: false,
+    });
+    cap.record(UiTelemetryEvent {
+        timestamp_sec: 5, // older timestamp rejected
+        category: "ui".to_owned(),
+        detail: "stale".to_owned(),
+        pinned_startup: false,
+    });
+    let lines = cap.export_lines().unwrap_or_else(|e| panic!("export: {e}"));
+    assert_eq!(lines.len(), 1);
+    assert!(!lines[0].contains('\n') && !lines[0].contains('\r'));
+    let mut cap_cat = SrxCapRing::new(512);
+    cap_cat.record(UiTelemetryEvent {
+        timestamp_sec: 1,
+        category: "ghp_1234567890abcdef".to_owned(),
+        detail: "x\ny".to_owned(),
+        pinned_startup: false,
+    });
+    let cat_lines = cap_cat
+        .export_lines()
+        .unwrap_or_else(|e| panic!("export: {e}"));
+    assert_eq!(cat_lines.len(), 1);
+    assert!(cat_lines[0].contains("[REDACTED:SRX]"));
+    assert!(!cat_lines[0].contains('\n'));
+
+    // OverlayDispatcher: Esc must not dismiss Palette behind ApprovalCard.
+    let mut overlays = OverlayDispatcher::new();
+    overlays.push(OverlayKind::Palette);
+    overlays.push(OverlayKind::ApprovalCard);
+    assert_eq!(overlays.handle_escape(), None);
+    assert_eq!(overlays.len(), 2);
+
+    // Deeply nested ContextKeyExpr fails closed without stack overflow.
+    let mut expr = ContextKeyExpr::Flag("ok".to_owned());
+    for _ in 0..80 {
+        expr = ContextKeyExpr::Not(Box::new(expr));
+    }
+    let mut flags = BTreeSet::new();
+    flags.insert("ok".to_owned());
+    assert!(!expr.eval(&flags));
+
+    // ThrottledA11yAdapter bounds pending buffer.
+    let mut a11y = ThrottledA11yAdapter::default();
+    for i in 0..(MAX_PENDING_A11Y_BLOCKS as u64 + 50) {
+        a11y.enqueue_semantic_block(A11ySemanticBlock {
+            id: i,
+            role: "log".to_owned(),
+            label: "item".to_owned(),
+            osc133_zone: None,
+            osc7501_state: None,
+            collapsed: false,
+        });
+    }
+    assert!(a11y.flush_if_due(1_000));
+
+    // Mermaid sanitizer blocks multi-statement `; click`, `%%{`, `data:`, `vbscript:`, control chars.
+    let dangerous = "\
+flowchart LR
+A[\"Safe\"] --> B[\"Node\"]
+A --> B; click A \"https://evil\"
+%%{ init: { 'theme': 'base' } }%%
+C[\"data:text/html,x\"]
+D[\"vbscript:msgbox(1)\"]
+E[\"bad\x07ctrl\"]
+";
+    let cleaned = sanitize_mermaid_block(dangerous).unwrap_or_else(|e| panic!("mermaid: {e}"));
+    assert!(cleaned.contains("A[\"Safe\"] --> B[\"Node\"]"));
+    assert!(!cleaned.contains("click"));
+    assert!(!cleaned.contains("%%{"));
+    assert!(!cleaned.contains("data:"));
+    assert!(!cleaned.contains("vbscript:"));
+    assert!(!cleaned.contains("bad"));
+
+    // PlanBoardModel ignores dangling edges when flagging cycles.
+    let mut plan = PlanBoardModel::new();
+    plan.nodes.push(PlanNode {
+        id: "a".to_owned(),
+        label: "A".to_owned(),
+        epic: "e1".to_owned(),
+        status: "todo".to_owned(),
+    });
+    plan.edges.push(PlanEdge {
+        from: "a".to_owned(),
+        to: "missing".to_owned(),
+        cycle_conflict: true,
+    });
+    let layout = plan.compute_layout(true, &[]);
+    assert_eq!(layout.cycle_edges, 0);
+    assert!(!plan.edges[0].cycle_conflict);
+
+    // TvSanitizedView scrubs secrets and control characters.
+    let tv = TvSanitizedView::new(
+        "CI ghp_1234567890abcdef\n\x1b",
+        "OK ghp_1234567890abcdef\r",
+        5,
+        10,
+        None,
+    );
+    assert!(tv.title.contains("[REDACTED:SRX]"));
+    assert!(tv.status_badge.contains("[REDACTED:SRX]"));
+    assert!(!tv.title.chars().any(char::is_control));
+    assert!(!tv.status_badge.chars().any(char::is_control));
+
+    // NormalizedTileGrid rejects duplicate IDs.
+    let dup_grid = NormalizedTileGrid {
+        cols: 2,
+        rows: 1,
+        tiles: vec![
+            TileSlot {
+                id: 7,
+                row: 0,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 7,
+                row: 0,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+        ],
+    };
+    assert!(!dup_grid.verify_dpad_reachability());
+
+    // UiStateStore rejects invalid split_ratios.
+    let mut bad_state = UiStateStore {
+        split_ratios: vec![0.0, 0.5],
+        ..Default::default()
+    };
+    assert!(bad_state.encode_bounded().is_err());
+    bad_state.split_ratios = vec![f32::NAN];
+    assert!(bad_state.encode_bounded().is_err());
+
+    // NavHistory respects MAX_NAV_HISTORY_ENTRIES.
+    let mut nav = NavHistory::default();
+    for i in 0..(MAX_NAV_HISTORY_ENTRIES + 20) {
+        nav.push(format!("file_{i}.rs"));
+    }
+    assert_eq!(nav.entries.len(), MAX_NAV_HISTORY_ENTRIES);
+    assert_eq!(nav.cursor, MAX_NAV_HISTORY_ENTRIES - 1);
+
+    // ContextAuditSnapshot saturates and clamps non-finite/negative throughput.
+    let snap = ContextAuditSnapshot::from_segments(
+        vec![
+            ContextSegment {
+                kind: ContextSegmentKind::Rules,
+                label: "a".to_owned(),
+                bytes: u64::MAX,
+                tokens: u64::MAX,
+            },
+            ContextSegment {
+                kind: ContextSegmentKind::Memory,
+                label: "b".to_owned(),
+                bytes: 10,
+                tokens: 5,
+            },
+        ],
+        f32::NAN,
+    );
+    assert_eq!(snap.total_bytes, u64::MAX);
+    assert_eq!(snap.total_tokens, u64::MAX);
+    assert_eq!(snap.tokens_per_sec, 0.0);
+
+    // ResourceSparkline survives caller-mutated max_samples = 0.
+    let mut spark = ResourceSparkline::new(ResourceMetricKind::CpuPct, 2);
+    spark.max_samples = 0;
+    spark.push(1);
+    spark.push(2);
+    assert_eq!(spark.samples, vec![2]);
 }

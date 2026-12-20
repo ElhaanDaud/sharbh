@@ -2,8 +2,12 @@
 
 use crate::{PaneId, PaneKind, SurfaceError};
 use srx_editor::KeymapMode;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
+
+/// Maximum buffered `AccessKit` semantic blocks before oldest entries are evicted.
+pub const MAX_PENDING_A11Y_BLOCKS: usize = 1_024;
+const MAX_CONTEXT_EXPR_DEPTH: usize = 64;
 
 /// Overlay layer kinds managed by [`OverlayDispatcher`] (`VER-SURF-27`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,10 +57,13 @@ impl OverlayDispatcher {
         self.stack.iter().any(|k| k.occludes_webview())
     }
 
-    /// Pops the top `Esc`-dismissible overlay while preserving `ApprovalCard` and `UndoToast`.
+    /// Pops the top overlay when it is `Esc`-dismissible, never reaching behind protected overlays.
     pub fn handle_escape(&mut self) -> Option<OverlayKind> {
-        let pos = self.stack.iter().rposition(|k| !k.ignores_escape())?;
-        Some(self.stack.remove(pos))
+        if self.stack.last().is_some_and(|k| !k.ignores_escape()) {
+            self.stack.pop()
+        } else {
+            None
+        }
     }
 
     /// Returns the current stack depth.
@@ -80,13 +87,24 @@ pub enum ContextKeyExpr {
 }
 
 impl ContextKeyExpr {
-    /// Evaluates the expression against active context flags.
+    /// Evaluates the expression against active context flags with bounded recursion depth.
     pub fn eval(&self, active_flags: &BTreeSet<String>) -> bool {
+        self.eval_bounded(active_flags, 0)
+    }
+
+    fn eval_bounded(&self, active_flags: &BTreeSet<String>, depth: usize) -> bool {
+        if depth >= MAX_CONTEXT_EXPR_DEPTH {
+            return false;
+        }
         match self {
             Self::Flag(name) => active_flags.contains(name),
-            Self::Not(inner) => !inner.eval(active_flags),
-            Self::And(a, b) => a.eval(active_flags) && b.eval(active_flags),
-            Self::Or(a, b) => a.eval(active_flags) || b.eval(active_flags),
+            Self::Not(inner) => !inner.eval_bounded(active_flags, depth + 1),
+            Self::And(a, b) => {
+                a.eval_bounded(active_flags, depth + 1) && b.eval_bounded(active_flags, depth + 1)
+            }
+            Self::Or(a, b) => {
+                a.eval_bounded(active_flags, depth + 1) || b.eval_bounded(active_flags, depth + 1)
+            }
         }
     }
 }
@@ -257,7 +275,7 @@ pub trait A11yAdapter: Send + Sync {
 pub struct ThrottledA11yAdapter {
     min_interval_ms: u64,
     last_flush_ms: Option<u64>,
-    pending: Vec<A11ySemanticBlock>,
+    pending: VecDeque<A11ySemanticBlock>,
     pub flushed_batches: u64,
     pub immediate_focus_flushes: u64,
 }
@@ -274,7 +292,7 @@ impl ThrottledA11yAdapter {
         Self {
             min_interval_ms: interval_ms.clamp(66, 100),
             last_flush_ms: None,
-            pending: Vec::new(),
+            pending: VecDeque::new(),
             flushed_batches: 0,
             immediate_focus_flushes: 0,
         }
@@ -287,7 +305,10 @@ impl A11yAdapter for ThrottledA11yAdapter {
     }
 
     fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock) {
-        self.pending.push(block);
+        if self.pending.len() >= MAX_PENDING_A11Y_BLOCKS {
+            let _ = self.pending.pop_front();
+        }
+        self.pending.push_back(block);
     }
 
     fn flush_if_due(&mut self, now_ms: u64) -> bool {
