@@ -2,8 +2,8 @@
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 * **Source / Distribution:** [mozilla/sccache](https://github.com/mozilla/sccache)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** **Rust** (`RUSTC_WRAPPER` client binary + local background caching server daemon)
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **Rust** (`RUSTC_WRAPPER` client binary plus persistent background cache daemon supporting local disk, S3, GCS, Azure Blob, WebDAV, and Redis)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`sccache`** (`mozilla/sccache`)
 <!-- srx:research:start -->
@@ -14,39 +14,97 @@
 
 ## Core Concepts & Technical Mechanisms
 
-`sccache` is an `Apache-2.0` compiler cache written in Rust that intercepts `rustc`, `gcc`, `clang`, and `nvcc` invocations to share compiled object/crate artifacts across parallel agent worktrees and CI runners.
+`sccache` (`v0.22.0`) is Mozilla's `Apache-2.0` Rust compiler cache intercepting `rustc`, `gcc`, `clang`, and `nvcc` invocations to share compiled crate and object artifacts across parallel agent Git worktrees and CI runners.
 
-* **Client-Daemon Architecture:** Configured via `RUSTC_WRAPPER=sccache`; a thin client hashes compiler flags, sources, and environment inputs and queries a persistent background server daemon backed by local disk or remote backends (S3, GCS, Azure Blob, Redis).
-* **Cross-Worktree Path Normalization (`SCCACHE_BASEDIRS`):** Parallel Git worktrees sit at different absolute directory paths, embedding distinct `CARGO_MANIFEST_DIR` and debug-info paths. Setting `SCCACHE_BASEDIRS` rewrites matching prefixes to canonical relative paths so builds in worktree B reuse artifacts compiled in worktree A.
-* **`CARGO_INCREMENTAL=0` Requirement:** Cargo enables incremental compilation (`CARGO_INCREMENTAL=1`) by default for dev/test profiles. Historically and by default, **`sccache` refuses to cache incremental `rustc` invocations and fails or falls back uncached unless `CARGO_INCREMENTAL=0` is set** (or, on newer versions, explicitly opting into `SCCACHE_ALLOW_INCREMENTAL=1` to bypass caching for incremental crates, or `SCCACHE_ALLOW_INCREMENTAL=cache` to attempt caching incremental artifacts).
-* **Multi-Language Coverage:** Handles mixed Rust + C/C++ build scripts (`cc-rs`, `bindgen`, native SDKs) under one shared cache.
+* **Client-daemon architecture (`RUSTC_WRAPPER=sccache`):** Thin client hashes compiler flags, source files, and environment inputs, querying a local daemon backed by disk or remote object stores (`S3`, `GCS`, `Azure Blob`, `WebDAV`, `Redis`).
+* **Cross-worktree path normalization (`SCCACHE_BASEDIRS`):** Strips configured base directory prefixes before hashing so builds in worktree B reuse artifacts compiled at different absolute paths in worktree A.
+* **`CARGO_INCREMENTAL=0` conflict:** Cargo enables incremental compilation (`CARGO_INCREMENTAL=1`) by default in dev/test profiles, causing `sccache` to error out or exit uncached unless disabled.
+* **`SCCACHE_ALLOW_INCREMENTAL` override:** Newer releases accept `SCCACHE_ALLOW_INCREMENTAL=1` (allow build, leave incremental crates uncached) or `SCCACHE_ALLOW_INCREMENTAL=cache` (attempt caching incremental crates in shared/CI caches).
+* **Multi-language build-script coverage:** Caches both Rust crates and C/C++ build-script artifacts (`cc-rs`, `bindgen`, native SDKs) under one unified store.
+* **Cache hit diagnostics:** `sccache --show-stats` reports exact compile requests, hits, misses, errors, and backend latency for CI tuning.
+* **Offline local-disk default:** Runs purely against local filesystem caches with zero network egress when no remote storage backend is configured.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Incremental Compilation Trap:** Forgetting `CARGO_INCREMENTAL=0` in spawned agent worktree shells breaks cache hits silently or fails builds, forcing explicit env management across every worker lane.
-* **Proc-Macros & Build Scripts:** Procedural macros, `build.rs` scripts, and crates baking absolute paths via custom macros can still trigger cache misses without careful `SCCACHE_BASEDIRS` tuning (and native glob-pattern support in `SCCACHE_BASEDIRS` beyond community patches was unverified as of December 2026).
-* **Daemon Lifecycle & Remote Backends:** Background daemon sockets and remote object-store credentials introduce coordination considerations when running untrusted sandboxed agents.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | `sccache`, `--start-server`, `--stop-server`, `--show-stats`, and `--zero-stats`. |
+| TUI | None | Prints structured summary tables to stdout; no interactive TUI. |
+| Desktop GUI | None | No desktop GUI. |
+| IDE | Indirect | Accelerates IDE `cargo check` / `rust-analyzer` builds automatically when `RUSTC_WRAPPER=sccache` is configured. |
+| Web | None | No web UI. |
+| Mobile | None | Runs on build hosts for cross-compilation targets. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Required env pair:** `RUSTC_WRAPPER=sccache` plus `CARGO_INCREMENTAL=0` (or explicit `SCCACHE_ALLOW_INCREMENTAL=cache`) prevents silent cache skips or hard exits.
+* **Worktree prefix sharing:** `SCCACHE_BASEDIRS` points to the shared worktrees root (for example `/Users/<user>/Knowledge/worktrees`) so parallel CoW worktrees share cache hits.
+* **Cache size ceiling:** `SCCACHE_CACHE_SIZE` (for example `20G`) bounds local disk growth across long-lived multi-agent workstations.
+* **Remote cache auth isolation:** Object-store write tokens belong strictly in the host proxy/daemon — never inside untrusted agent worker sandboxes.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  W1["Worktree A (CARGO_INCREMENTAL=0)"] --> Wrap["RUSTC_WRAPPER=sccache (SCCACHE_BASEDIRS)"]
+  W2["Worktree B (CARGO_INCREMENTAL=0)"] --> Wrap
+  Wrap --> Daemon["External sccache Daemon (Out-of-Process)"]
+  Daemon --> Disk["Local Disk Cache (Offline Default)"]
+  Daemon --> Remote["Optional Remote Cache (Host-Scoped Creds)"]
+```
+
+* Auto-injecting `CARGO_INCREMENTAL=0` and `SCCACHE_BASEDIRS` across spawned agent worktrees eliminates redundant full crate recompiles while keeping `sccache` outside `srxd`.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `8,115` GitHub stars, release `v0.22.0`, pushed `2026-12-19`, SPDX license `Apache-2.0` (`mozilla/sccache`).
+* **Language stack:** Pure-Rust client/daemon supporting `rustc`, `gcc`, `clang`, and `nvcc`.
+* **Benchmark note:** Sharbh contains no measured workspace clean-build speedup percentage comparing local `sccache` hits against cold Cargo builds across parallel worktrees.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Incremental compilation trap:** Forgetting `CARGO_INCREMENTAL=0` inside spawned worker shells causes `sccache` errors or uncached fallback builds.
+* **Proc-macro and `build.rs` misses:** Crates baking absolute paths or reading untracked files via `build.rs` bypass hits even with `SCCACHE_BASEDIRS` set.
+* **Remote cache poisoning:** Giving untrusted sandboxed workers direct write credentials to shared `S3`/`GCS`/`Redis` caches enables cross-worker supply-chain poisoning.
+* **Background daemon stale sockets:** Abrupt container or host kills occasionally leave stale daemon sockets requiring `sccache --stop-server` recovery.
+* **Local disk bloat:** Unbounded caches grow steadily across toolchain upgrades without explicit `SCCACHE_CACHE_SIZE` limits.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Mature, `Apache-2.0`, native Rust binary that eliminates redundant dependency recompilation across dozens of concurrent agent Git worktrees.
-* Supports both offline local-disk caching and shared remote caches (S3/GCS/Azure/Redis) without dragging in Java, Python, or Node.js runtimes.
+* Mature `Apache-2.0` native Rust binary preventing duplicate dependency builds across dozens of parallel Git worktrees.
+* Supports both offline local disk caches and remote object stores without Java, Python, or Node.js dependencies.
 
 ### How Sharbh Outperforms or Uses It
-* **Default external `Interop` `RUSTC_WRAPPER`:** Sharbh invokes `sccache` out-of-process as the default compiler cache wrapper inside `srx-verify` and Refinery lanes — keeping the cache daemon outside `srxd` while reaping full multi-worktree speedup.
-* **Automatic `CARGO_INCREMENTAL=0` & `SCCACHE_BASEDIRS` injection:** Worker spawn templates enforce `CARGO_INCREMENTAL=0` (configurable to `SCCACHE_ALLOW_INCREMENTAL=cache` where verified) and inject normalized `SCCACHE_BASEDIRS` rooted at the workspace parent so parallel CoW worktrees hit the shared cache on the first run without manual user setup.
-* **Credential-isolated remote caches:** Remote cache backends (S3/GCS/Azure/Redis) are proxied or credential-scoped through the host layer so disposable agent sandboxes never hold raw bucket write keys (preventing cache-poisoning attacks across untrusted workers).
-* **Graceful fallback offline:** When `sccache` is absent or remote backends are unreachable, builds fall back cleanly to local `cargo` compilation with zero breakage to solo workflows.
+* **Default external `RUSTC_WRAPPER`:** `srx-verify` and Refinery invoke `sccache` out-of-process, keeping cache daemon state completely outside `srxd`.
+* **Automatic env normalization:** Worker spawn templates inject `CARGO_INCREMENTAL=0` (or verified `SCCACHE_ALLOW_INCREMENTAL=cache`) and root-normalized `SCCACHE_BASEDIRS` automatically.
+* **Host-scoped remote credentials:** Keeps `S3`/`GCS`/`Azure`/`Redis` write keys strictly on the host boundary so disposable agent sandboxes cannot poison shared caches.
+* **Graceful offline fallback:** Falls back cleanly to standard `cargo` when `sccache` is absent or remote stores are unreachable.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Silently leaving Cargo's default `CARGO_INCREMENTAL=1` active alongside `RUSTC_WRAPPER=sccache`.
-* Giving untrusted sandboxed workers unauthenticated write access to shared remote build caches.
-* Re-implementing a custom C/C++/Rust compiler wrapper inside `srxd` when an `Apache-2.0` Rust binary already solves the boundary cleanly.
+* No leaving Cargo's default `CARGO_INCREMENTAL=1` active alongside `RUSTC_WRAPPER=sccache`.
+* No untrusted sandbox workers holding raw write tokens to shared remote build caches.
+* No reinvented C/C++/Rust compiler wrapper inside `srxd` when an `Apache-2.0` Rust binary handles the boundary cleanly.
+
+---
+
+## Primary Sources
+
+* [mozilla/sccache GitHub repository](https://github.com/mozilla/sccache)
+* [sccache Rust configuration docs](https://github.com/mozilla/sccache/blob/main/docs/Rust.md)
+* [sccache incremental compilation guide](https://github.com/mozilla/sccache/blob/main/docs/Rust.md#incremental-compilation)
 
 ---
 
