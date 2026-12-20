@@ -66,8 +66,8 @@ jobs:
       - name: Check unified feature matrix
         run: ./scripts/track.sh check
 
-      - name: Check rendered development front-doors
-        run: SRX_NO_PREBUILT=1 ./scripts/flow.sh doors check
+      - name: Check rendered canonical agent instructions
+        run: SRX_NO_PREBUILT=1 ./scripts/flow.sh agents check
 
       - name: Validate shell script syntax
         run: bash -n scripts/*.sh .githooks/*

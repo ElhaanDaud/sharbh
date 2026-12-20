@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "^(?:run_shell_command|write_file|replace|edit_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "sharbh-flow-guard",
+            "command": "./scripts/flow.sh hook-guard --runtime gemini",
+            "timeout": 15000
+          }
+        ]
+      }
+    ]
+  }
+}

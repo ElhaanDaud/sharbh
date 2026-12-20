@@ -50,7 +50,7 @@ flowchart LR
 | [docs.sh](./docs.sh) | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
 | [design.sh](./design.sh) | Design dossier front-door | Research depth audit, refresh queue, metadata snapshots, unified sync | `cargo`, `srx-dossier` (zero external crates), optional `gh`/`curl` |
 | [track.sh](./track.sh) | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
-| [flow.sh](./flow.sh) | Worktrees, Refinery queue, front-doors, reports, and issues | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, 6 runtime doors, sanitized reports | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache`/`gh` |
+| [flow.sh](./flow.sh) | Worktrees, Refinery queue, canonical `.agents/` sync, reports, and issues | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, 6 runtime rules/doors/hooks, sanitized reports | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache`/`gh` |
 | [research.sh](./research.sh) | Academic research engine | `research/catalog.json`, `receipts.jsonl`, 12 domain briefs, BibTeX, local cache | `cargo`, `srx-research` (zero external crates), `curl`, optional `pdftotext` |
 | [cli.sh](./cli.sh) | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest | `cargo`, `tar`, `zip` |
 | [macos.sh](./macos.sh) | GUI Desktop (`macOS` Universal) | `Sharbh.app`, `.dmg`, `.pkg` | `cargo`, `lipo`, `sips`, `iconutil`, `hdiutil`, `pkgbuild` |

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/flow.sh hook-guard --runtime codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+# Canonical Agent Instructions (`.agents/`)
+
+This directory holds the single source of truth for all Sharbh agent rules, command doors, skills, and hook configs.
+
+Do not edit generated files under `AGENTS.md`, `.claude/`, `.gemini/`, `.opencode/`, `.cursor/`, or `.codex/` by hand.
+
+## Canonical Sources
+
+| Path | Role |
+| :--- | :--- |
+| [rules/sharbh.md](./rules/sharbh.md) | Canonical workspace rules, license allowlist, ASD-STE100 standard, and Git workflow. |
+| [doors/](./doors/) | Seven front-door command templates (`start`, `fix`, `land`, `promote`, `triage`, `review`, `report`). |
+| [skills/](./skills/) | Hand-authored skills (`worktree-commit/`, `research/`) and generated door skills. |
+| [hooks.json](./hooks.json) | Canonical Antigravity `PreToolUse` hook config (best-effort UX hygiene). |
+
+## Projected Runtime Files
+
+Run `./scripts/flow.sh agents render` (alias: `./scripts/flow.sh doors render`) to project changes across all Core 6 runtimes:
+
+* **Rules:** `AGENTS.md`, `.claude/rules/sharbh.md`, `.cursor/rules/sharbh.mdc`.
+* **Doors:** `.agents/skills/<door>/SKILL.md`, `.agents/skills/<door>/agents/openai.yaml`, `.claude/commands/<door>.md`, `.gemini/commands/<door>.toml`, `.opencode/commands/<door>.md`, `.cursor/commands/<door>.md`.
+* **Hooks:** `.claude/settings.json`, `.gemini/settings.json`, `.codex/hooks.json`, `.cursor/hooks.json`.
+
+## Verification
+
+Run `./scripts/flow.sh agents check` to verify zero drift, zero orphans, size caps, and ASD-STE100 rules.
+Both `.githooks/pre-commit` and `.github/workflows/docs.yml` run this check automatically.

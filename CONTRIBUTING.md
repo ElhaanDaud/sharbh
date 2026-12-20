@@ -26,7 +26,7 @@ Read these files first:
 
 ## Development Front-Doors and Bug/Feature Reports
 
-Sharbh ships seven command templates under `templates/doors/*.md`:
+Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.json`). Seven command templates live under `.agents/doors/*.md`:
 
 * `/start` — Verify local setup and create a persistent worktree.
 * `/fix` — Fetch, classify, fix, verify, and close GitHub issues.
@@ -36,8 +36,8 @@ Sharbh ships seven command templates under `templates/doors/*.md`:
 * `/review` — Run a cold review against Sharbh license, safety, and style rules.
 * `/report` — Draft, redact, preview, and file a bug report or feature proposal.
 
-Run `./scripts/flow.sh doors render` after edits to `templates/doors/*.md`.
-Run `./scripts/flow.sh doors check` to verify rendered command files.
+Run `./scripts/flow.sh agents render` (alias: `doors render`) after edits under `.agents/`.
+Run `./scripts/flow.sh agents check` to verify rendered rules, doors, and hooks.
 
 ## Mandatory Standards
 
