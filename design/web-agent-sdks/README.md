@@ -4,7 +4,11 @@
 * **Access & License:** Permissive `MIT` and `Apache-2.0` (several entries omit a license field in harvest data)
 * **Language / Stack:** TypeScript, Python, Ruby, and Jupyter Notebooks across cloud edge workers, pipeline engines, and evolutionary optimizers
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [vercel/ai](https://github.com/vercel/ai) | [deepset-ai/haystack](https://github.com/deepset-ai/haystack) | [cloudflare/agents](https://github.com/cloudflare/agents) | [algorithmicsuperintelligence/openevolve](https://github.com/algorithmicsuperintelligence/openevolve)
 * **Scope:** 25 repositories for web agent SDKs, enterprise harnesses, and optimization frameworks
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `25` repositories (`MIT / Apache-2.0` + unverified harvest entries) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,31 @@
 | **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Durable edge hibernation (`cloudflare/agents`):** Suspends stateful WebSocket agents inside Cloudflare Durable Objects between turns to trim idle compute spend.
+* **UI stream primitives (`vercel/ai`):** Standardizes provider-agnostic streaming tool calls and structured responses for React/Next.js web apps.
+* **Evolutionary code search (`openevolve`, `gepa`):** Applies reflective text feedback and AlphaEvolve-style loops to mutate candidate prompts and algorithms automatically.
+* **Signed A2A envelopes (`agentmessaging/protocol`):** Signs agent-to-agent messages with Ed25519 envelopes for cross-provider delivery proofs.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group tracks 25 non-Rust agent SDKs, edge runtimes, enterprise harnesses, and optimization loops. Sharbh studies their abstractions and supersedes them with a single typed Rust runtime.
+
+```mermaid
+flowchart LR
+    Task["Web / Edge Agent Task"] --> Class{"Runtime Pattern"}
+    Class --> UiSdk["UI Stream SDK (Vercel AI / VoltAgent)"]
+    Class --> Edge["Stateful Edge (Cloudflare Agents / Checkfu)"]
+    Class --> Pipe["RAG & Harness (Haystack / Agno / TrueForge)"]
+    Class --> Opt["Evolution & RL (OpenEvolve / GEPA / rLLM)"]
+    UiSdk --> App["Hosted Web / API Surface"]
+    Edge --> App
+    Pipe --> App
+    Opt --> App
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -54,6 +78,23 @@ This group tracks 25 non-Rust agent SDKs, edge runtimes, enterprise harnesses, a
 | **House Party Protocol** | `rusharlabs/house-party-protocol` | `MIT` | Python | Coordinates Claude Code and Codex CLI teams through spec-driven waves, parallel lanes, independent-family review, and artifact-bound human approvals. | `awesome-agent-orchestrators.md` (10 stars) |
 | **Scalekit** | `scalekit-inc/scalekit-sdk-python` | `MIT` | Python | Integration layer that gives agents per-user OAuth and scoped tool access to 600+ connectors and 35,000+ tools, callable from LangChain, OpenAI Agents... | `awesome-agent-orchestrators.md` (77 stars) |
 | **Cowork** | `slashman413/cowork` | `MIT` | TypeScript | Self-hosted Streamable HTTP MCP control plane and plain-file task inbox with ordered rate-limit fallback chains, Project Sessions, and remote worker... | `awesome-agent-orchestrators.md` (12 stars) |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Harvest adoption highlights:** `haystack` (`27,282` stars), `openevolve` (`8,067` stars), `gepa` (`7,903` stars), `rllm` (`5,958` stars), and `vibesdk` (`5,508` stars) lead community interest.
+* **Idle RSS vs. `srx-agent`:** Node.js and Python runtimes carry substantially heavier baseline memory than pure-Rust `srx-agent` (`<40 MB` target; `Unmeasured` head-to-head).
+* **Edge hibernation wakeup:** Exact Durable Object cold-resume timings vary by region (`Unmeasured` inside Sharbh CI).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Large non-Rust dependency trees:** npm and PyPI transitive packages widen supply-chain attack surface outside Sharbh's curated `Cargo.lock`.
+* **Cloud edge vendor lock-in:** Durable Object state stores (`cloudflare/agents`, `checkfu`) couple deployments to proprietary edge platforms.
+* **Unverified evolutionary outputs:** Automated optimization loops (`openevolve`, `gepa`) require isolated blind holdout evaluators (`srx-oracle`) to prevent reward hacking.
+* **Missing SPDX metadata:** Several harvest entries omit explicit licenses and cannot enter `MIT` builds directly.
 
 ---
 
@@ -87,6 +128,16 @@ This group tracks 25 non-Rust agent SDKs, edge runtimes, enterprise harnesses, a
 * Zero mandatory cloud worker platforms for session hibernation or WebSocket sync.
 * Zero bolted-on observability that leaves tool calls or compaction events untraced.
 * Zero unverified optimization loops that ship code without blind holdout verification.
+
+---
+
+## Primary Sources
+
+* [vercel/ai](https://github.com/vercel/ai)
+* [deepset-ai/haystack (`Apache-2.0`)](https://github.com/deepset-ai/haystack)
+* [cloudflare/agents](https://github.com/cloudflare/agents)
+* [algorithmicsuperintelligence/openevolve (`Apache-2.0`)](https://github.com/algorithmicsuperintelligence/openevolve)
+* [gepa-ai/gepa (`MIT`)](https://github.com/gepa-ai/gepa)
 
 ---
 

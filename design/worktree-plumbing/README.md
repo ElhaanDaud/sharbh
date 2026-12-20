@@ -4,7 +4,11 @@
 * **Access & License:** `MIT`, `Apache-2.0`, and several unverified entries in harvest metadata
 * **Language / Stack:** Rust, SQLite, Tree-sitter, NATS JetStream, ClickHouse, and MCP servers
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [hungnguyenthac/rem-graph](https://github.com/hungnguyenthac/rem-graph) | [amaar-mc/wit](https://github.com/amaar-mc/wit) | [clash-sh/clash](https://github.com/clash-sh/clash) | [rohansx/workz](https://github.com/rohansx/workz)
 * **Scope:** 11 repositories for worktree isolation, conflict guards, branch-scoped code graphs, and agent messaging
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `11` repositories (`MIT / Apache-2.0` + unverified harvest entries) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,27 @@
 | **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Worktree lifecycle wrappers:** CLIs such as `wit`, `workz`, and `gwm-cli` wrap `git worktree add/remove` with symlinked caches, `.env` copying, and auto-cleanup hooks.
+* **Proactive merge-conflict detection:** Tools like `clash` run periodic dry-run merge checks across active worktrees to alert parallel agents before conflicting edits grow.
+* **Branch-scoped AST/symbol graphs:** `rem-graph` indexes Tree-sitter definitions per branch inside SQLite so parallel agents never clobber one shared index.
+* **Message bus adapters:** Peer coordination utilities pair local SQLite queues or external `NATS JetStream` / `ClickHouse` brokers with MCP tools.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group tracks eleven worktree utilities, function-level lock guards, branch-isolated code graphs, and peer messaging backends. Sharbh unifies these capabilities inside its native Rust workspace daemon.
+
+```mermaid
+flowchart LR
+    Repo["Primary Git Repository"] --> Wt["Worktree Wrappers (wit / workz / gwm-cli)"]
+    Wt --> Guard["Conflict Guard (clash dry-run merge)"]
+    Wt --> Graph["Branch-Scoped Graph (rem-graph + Tree-sitter)"]
+    Wt --> Bus["Peer Coordination (MCP / NATS JetStream)"]
+    Guard --> Merge["Human or Queue Merge"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -40,6 +60,23 @@ This group tracks eleven worktree utilities, function-level lock guards, branch-
 | **carryctx** | `xuepoo/carryctx` | `MIT` | Rust, SQLite | Stores offline tasks, checkpoints, worktrees, and read-only team context in local SQLite. | `topic-git-worktree-agent.json` (28 stars) |
 | **Cotal** | `cotal-ai/cotal` | Unverified (not in harvest) | NATS JetStream | Runs pub/sub presence, channels, durable direct messages, and role anycast across agents. | `awesome-agent-orchestrators.md` |
 | **Loom** | `clickhouse/loom` | Unverified (not in harvest) | ClickHouse, MCP | Hosts shared agent memory, document search, and code indexes on a ClickHouse backend. | `awesome-agent-orchestrators.md` |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Worktree provisioning speed:** Full `git worktree add` without OS copy-on-write reflinks (`APFS` clonefile / `Btrfs` / `XFS`) duplicates build artifacts and slows spin-up (`Unmeasured` against `srx-vcs` CoW leases).
+* **Dry-run conflict detection overhead:** Periodic `git merge-tree` polling scales with active branch pairs (`O(N^2)`) without incremental `ChangeId` dependency tracking (`Unmeasured`).
+* **External broker RAM overhead:** Standalone `NATS` or `ClickHouse` servers exceed solo laptop budgets versus single-writer SQLite in `srxd`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Ignored-file secret leakage:** Naive `.env` copying helpers duplicate sensitive credentials across dozens of temporary worktrees without automatic cleanup.
+* **Stale lock files:** Crashed CLI wrappers leave orphaned `.git/worktrees` admin metadata and stale function locks.
+* **Unverified licensing:** Several entries omit explicit SPDX headers, barring direct crate reuse inside Sharbh's `MIT` workspace.
+* **Missing OS sandboxing:** Worktree isolation alone stops accidental file collisions, not malicious shell commands or network exfiltration.
 
 ---
 
@@ -73,6 +110,16 @@ This group tracks eleven worktree utilities, function-level lock guards, branch-
 * Zero fragmented CLI chain where five separate tools track inconsistent worktree registries.
 * Zero advisory-only file claims that lack enforcement across sandboxed agent tool calls.
 * Zero reliance on unverified-license daemons inside core Sharbh collaboration paths.
+
+---
+
+## Primary Sources
+
+* [hungnguyenthac/rem-graph](https://github.com/hungnguyenthac/rem-graph)
+* [amaar-mc/wit](https://github.com/amaar-mc/wit)
+* [clash-sh/clash](https://github.com/clash-sh/clash)
+* [rohansx/workz](https://github.com/rohansx/workz)
+* [kbrdn1/gwm-cli](https://github.com/kbrdn1/gwm-cli)
 
 ---
 

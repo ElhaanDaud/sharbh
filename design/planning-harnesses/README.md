@@ -4,7 +4,11 @@
 * **Access & License:** Primarily permissive `MIT` and `Apache-2.0` (several entries omit a license field in harvest data)
 * **Language / Stack:** Rust, TypeScript, Python, JavaScript, and Shell across CLI tools, Markdown specs, MCP plugins, and proxy layers
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [mrlesk/backlog.md](https://github.com/mrlesk/backlog.md) | [frankbria/ralph-claude-code](https://github.com/frankbria/ralph-claude-code) | [cristianoliveira/funzzy](https://github.com/cristianoliveira/funzzy) | [plasma-ai/fractal](https://github.com/plasma-ai/fractal)
 * **Scope:** 20 repositories for task ledgers, spec workflows, loop runners, and context compressors
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `20` repositories (`MIT / Apache-2.0` dominant + unverified harvest entries) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,28 @@
 | **Tablet** | None | No entry ships an iPadOS or Android tablet layout. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Exit-detection loops (`ralph-claude-code`):** Detects completion signals and stalls across repeated CLI agent turns so autonomous loops halt cleanly instead of spinning indefinitely.
+* **Quality-ratchet delegation (`toryo`):** Commits incremental improvements and automatically reverts regressions across heterogeneous CLIs (Claude Code, Aider, Gemini CLI, Ollama).
+* **Recursive bounded subtasks (`fractal`):** Delegates separable sub-problems with explicit depth, cost, and wall-clock caps to stop runaway fan-out.
+* **Transcript search & handoff (`claude-code-tools`):** Indexes past agent sessions using Rust `Tantivy` for fast cross-session recall and compaction avoidance.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group collects 20 planning harnesses, spec frameworks, and loop tools. Each project coordinates tasks, durable Markdown state, context recovery, or edit-verify loops around external coding agents.
+
+```mermaid
+flowchart LR
+    Spec["Markdown Tasks / Goals (backlog.md / Goal)"] --> Loop["Loop Runner (ralph / fractal / toryo)"]
+    Loop --> Agent["External CLI Agent"]
+    Agent --> Watch["File Watcher / Tests (funzzy)"]
+    Watch --> Ratchet{"Exit / Quality Ratchet"}
+    Ratchet -- "Regress" --> Revert["Revert Commit"]
+    Ratchet -- "Pass" --> Search["Session Handoff / Tantivy Search"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -49,6 +70,23 @@ This group collects 20 planning harnesses, spec frameworks, and loop tools. Each
 | **fractal** | `plasma-ai/fractal` | `Apache-2.0` | Python | Loops that recursively delegate separable subtasks to child agents, bounded by configurable depth, cost, and time limits. | `awesome-agent-orchestrators.md` (805 stars) |
 | **AgenC Core** | `tetsuo-ai/agenc-core` | `MIT` | TypeScript | Open source agent harness whose Goal mode drives one goal through implementation, testing and an independent review, with any model provider or a local... | `awesome-agent-orchestrators.md` (149 stars) |
 | **jinka** | `yegor256/jinka` | `MIT` | JavaScript | 24x7 runner of multiple agents to make one wish to come true, mostly related to GitHub repositories maintenance, like issue triaging, PR reviewing and... | `awesome-agent-orchestrators.md` (22 stars) |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Harvest adoption highlights:** `ralph-claude-code` (`9,751` stars), `agy-fast` (`6,005` stars), `fractal` (`805` stars), `funzzy` (`331` stars) reflect strong demand for deterministic loop control.
+* **Loop token burn vs. `srx-kernel`:** Exact spend reduction comparing bounded Task DAG IR leases against repeated shell-loop restarts remains `Unmeasured`.
+* **Context-compressor loss rate:** Blind proxy trimming (`tokentamer`) risks stripping type signatures or compiler spans (`Unmeasured` accuracy delta vs. Tree-sitter slicing).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Unbounded loop cost risk:** Shell-wrapped retry loops lacking SQLite circuit breakers burn provider quotas rapidly on stuck tasks.
+* **Prompt-only review gates:** Self-declared completion phrases ("DONE") can be forged or hallucinated without external blind holdout verification (`srx-oracle`).
+* **Markdown-to-worktree drift:** Plain text task boards desynchronize across concurrent Git branches and rebases.
+* **Unverified license metadata:** Some harvest entries (`claude-code-tools`) omit explicit SPDX values, blocking direct code reuse.
 
 ---
 
@@ -83,6 +121,16 @@ This group collects 20 planning harnesses, spec frameworks, and loop tools. Each
 * Zero unverified Markdown task files that diverge from actual worktree revisions.
 * Zero multi-vendor script sprawl that duplicates hooks across incompatible CLI tools.
 * Zero unverified license imports for tools that omit explicit `MIT` or `Apache-2.0` grants.
+
+---
+
+## Primary Sources
+
+* [mrlesk/backlog.md](https://github.com/mrlesk/backlog.md)
+* [frankbria/ralph-claude-code (`MIT`)](https://github.com/frankbria/ralph-claude-code)
+* [cristianoliveira/funzzy (`MIT`)](https://github.com/cristianoliveira/funzzy)
+* [plasma-ai/fractal (`Apache-2.0`)](https://github.com/plasma-ai/fractal)
+* [tetsuo-ai/agenc-core (`MIT`)](https://github.com/tetsuo-ai/agenc-core)
 
 ---
 

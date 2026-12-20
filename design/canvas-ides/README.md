@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust, TypeScript, Tauri 2.0, GPU canvas renderers, and VS Code extension hosts
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [0-ai-ug/cate](https://github.com/0-ai-ug/cate) | [collabs-inc/collab-public](https://github.com/collabs-inc/collab-public) | [kyle-ssg/kyde](https://github.com/kyle-ssg/kyde) | [peterfei/ifai](https://github.com/peterfei/ifai)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `5` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,28 @@
 | **Tablet** | None | No entry adapts infinite-canvas controls for tablet touch screens. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Spatial canvas navigation:** Pan/zoom canvases group live editors, PTY panes, and agent logs on one infinite 2D plane instead of fixed sidebar tabs.
+* **Tauri 2.0 hybrid shells:** Several entries wrap webview canvases around Rust system backends to shrink binary size relative to Electron.
+* **Embedded panel hosts:** VS Code panel wrappers expose spatial views inside existing IDE tabs without standalone OS windowing.
+* **License audit caution:** Entries carrying `NOASSERTION` or missing SPDX metadata are studied strictly for observable spatial UX concepts.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups five IDE-class tools that arrange editors, terminals, and agents on spatial canvases or panel hosts. Their layout patterns guide the clean-room `srx-ui` spatial mode and `srx-editor` integration.
+
+```mermaid
+flowchart LR
+    Plane["Infinite 2D Spatial Canvas"] --> Ed["Live Code Editor Panes"]
+    Plane --> Term["Agent Terminal / PTY Nodes"]
+    Plane --> Diff["Inline Diff & Review Cards"]
+    Ed --> Shell["Tauri 2.0 / GPU / VS Code Host"]
+    Term --> Shell
+    Diff --> Shell
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -34,6 +55,23 @@ This cluster groups five IDE-class tools that arrange editors, terminals, and ag
 | **kyde** | `kyle-ssg/kyde` | `Apache-2.0` | Rust / GPU | Pairs per-worktree agent status with a native GPU editor and Git client. | `topic-git-worktree-agent.json` |
 | **IfAI** | `peterfei/ifai` | `NOASSERTION` | TypeScript / Tauri 2.0 | Combines a code editor with a multi-agent orchestrator in a Tauri desktop app. | `topic-agent-orchestrator.json` |
 | **Facade Code** | `y5ez3g/facadecode` | `MIT` | Rust / VS Code | Adds an agent terminal panel to VS Code with cross-host SSH messaging. | `awesome-agent-orchestrators.md`, `topic-ai-coding-agent.json` |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Frame-rate scaling:** Pan/zoom rendering over dozens of live PTYs and diff panes stresses webview DOM layouts compared to native GPU rendering (`Unmeasured` against `srx-ui` `<16 ms` frame budget).
+* **Memory footprint:** Tauri webviews still spin OS browser engines per window; exact idle RSS versus pure-Rust `srx-ui` remains `Unmeasured`.
+* **Keyboard ergonomics:** Spatial layouts often sacrifice fast modal keyboard navigation for pointer-driven canvas panning.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Webview IPC attack surface:** Hybrid JS/Rust shells require strict capability scoping to block untrusted content inside preview panes from calling native FS/shell commands.
+* **Unverified SPDX metadata:** `NOASSERTION` or omitted licenses forbid copying source code, templates, or UI assets into Sharbh's `MIT` core.
+* **No sandboxed worktree isolation:** Spatial arrangement groups multiple agents visually without guaranteeing OS-level `Landlock`/Seatbelt confinement or `Cedar` authorization.
+* **Lost SSH/TUI continuity:** Canvas-only layouts drop remote terminal parity for headless developers.
 
 ---
 
@@ -68,6 +106,16 @@ This cluster groups five IDE-class tools that arrange editors, terminals, and ag
 * Editor-coupled agent processes that die when a GUI window closes or reloads.
 * VS Code fork lock-in or unstated licenses that block clean-room maintenance.
 * Heavy web-engine memory footprints across parallel agent workspaces.
+
+---
+
+## Primary Sources
+
+* [0-ai-ug/cate](https://github.com/0-ai-ug/cate)
+* [collabs-inc/collab-public](https://github.com/collabs-inc/collab-public)
+* [kyle-ssg/kyde](https://github.com/kyle-ssg/kyde)
+* [peterfei/ifai](https://github.com/peterfei/ifai)
+* [y5ez3g/facadecode](https://github.com/y5ez3g/facadecode)
 
 ---
 

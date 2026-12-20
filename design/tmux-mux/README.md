@@ -5,6 +5,10 @@
 * **Access & License:** Mixed permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust, Go, TypeScript, Zig, and native macOS shells over `tmux` or custom PTY daemons
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [mixpeek/amux](https://github.com/mixpeek/amux) | [asheshgoplani/agent-deck](https://github.com/asheshgoplani/agent-deck) | [kbwo/ccmanager](https://github.com/kbwo/ccmanager) | [codeaholicguy/ai-devkit](https://github.com/codeaholicguy/ai-devkit)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `39` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,28 @@
 | **Tablet** | Minimal | Only `mixpeek/amux` and responsive web grids mention iPad or tablet views. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Checked-in workspace manifests:** Tools like `summon` (`.summon`) and `tmux-ide` (`ide.yml`) spin repeatable multi-agent split layouts from repository files.
+* **Waiting-agent counters:** `agent-session-manager-desktop` and `agent-manager` surface live attention badges (`working`, `blocked`, `idle`) and allow sending prompts without attaching panes.
+* **Opt-in MCP steering:** `ReevesAgents` exposes an MCP server letting one supervisor agent spawn, read, steer, and stop sibling `tmux` sessions.
+* **Inline terminal diff comments:** `agent-manager` feeds line-level terminal diff review comments straight back into the active agent prompt.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 39 tools that supervise multiple terminal coding agents in parallel. Every entry informs the clean-room `srx-pty` daemon and `srx-ui` multiplexer design.
+
+```mermaid
+flowchart LR
+    Layout[".summon / ide.yml Layout"] --> Mux["Multiplexer UI (TUI / GUI / Web)"]
+    Mux --> Tmux["External tmux / PTY Sessions"]
+    Tmux --> Scrape["Prompt / Escape State Scraper"]
+    Scrape --> Badges["Status Counters (working / blocked / idle)"]
+    Badges --> Steer["Prompt Inject / MCP Steer / Diff Comment"]
+    Steer --> Tmux
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -71,6 +92,23 @@ This cluster groups 39 tools that supervise multiple terminal coding agents in p
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Cluster breadth:** `39` tracked multiplexer repositories (`ai-devkit` `1,683` stars, `agent-manager` `742` stars, `tmux-ide` `587` stars, `ReevesAgents` `411` stars in harvest data).
+* **Idle daemon memory:** Sharbh targets `<15 MB` base RSS for `srx-pty` without an external `tmux` server (`Unmeasured` side-by-side matrix against all 39 tools).
+* **State-detection error rate:** Heuristic prompt scraping produces false `idle`/`blocked` states whenever agent CLIs change spinner glyphs (`Unmeasured` vs. `OSC 133`/`7501` structured markers).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Unauthenticated local sockets:** Control sockets and web dashboards risk cross-process prompt injection or session hijacking without strong local auth and MLS encryption.
+* **Fragile `tmux` version skew:** External `tmux` dependencies break escape-sequence passthrough, Kitty graphics, and OSC shell-integration markers across OS packages.
+* **No per-pane sandboxing:** Sharing one host `tmux` server gives every agent pane equal access to SSH agents, keyrings, and repository siblings.
+* **Untrusted `.summon` / `ide.yml` risk:** Executing checked-in workspace layout scripts automatically runs arbitrary shell commands unless gated by explicit trust confirmation.
+
+---
+
 ## Architectural Trade-offs and Limitations
 
 * **Fragile `tmux` coupling:** Many entries delegate persistence to external `tmux` servers. Escape-sequence drift and shell prompt heuristics cause false idle states.
@@ -103,6 +141,16 @@ This cluster groups 39 tools that supervise multiple terminal coding agents in p
 * Platform lock-in to macOS-only AppKit or single-OS terminal libraries.
 * Unauthenticated local sockets or remote relays without end-to-end encryption.
 * Review views detached from `ChangeId` stacked diffs and blind `srx-oracle` proofs.
+
+---
+
+## Primary Sources
+
+* [mixpeek/amux](https://github.com/mixpeek/amux)
+* [asheshgoplani/agent-deck](https://github.com/asheshgoplani/agent-deck)
+* [codeaholicguy/ai-devkit (`Apache-2.0`)](https://github.com/codeaholicguy/ai-devkit)
+* [EschatiaLabs/reevesagents (`Apache-2.0`)](https://github.com/EschatiaLabs/reevesagents)
+* [wainmann/agent-manager (`Apache-2.0`)](https://github.com/wainmann/agent-manager)
 
 ---
 

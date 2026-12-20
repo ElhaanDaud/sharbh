@@ -4,7 +4,11 @@
 * **Access & License:** Primarily `MIT` and `Apache-2.0`; unverified reference entry (`video-talkcraft`). `PolyForm Shield` `design-os-studio` moved to `copyleft-audit-tools`.
 * **Language / Stack:** Rust, TypeScript, JavaScript, Python, HTML, CSS, and Shell across desktop canvases, browser extensions, MCP servers, and agent skills
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [opencoworkai/open-codesign](https://github.com/opencoworkai/open-codesign) | [zseven-w/op-studio](https://github.com/zseven-w/op-studio) | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | [nutlope/hallmark](https://github.com/nutlope/hallmark)
 * **Scope:** 27 repositories for UI canvases, diagram generators, token extractors, motion skills, game studios, and simulator workspaces
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `27` repositories (`MIT / Apache-2.0` dominant; `PolyForm Shield` moved to `copyleft-audit-tools`) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,31 @@
 | **Tablet** | None | No entry ships a dedicated iPadOS or Android tablet authoring app. |
 | **TV** | None | No entry ships a 10-foot monitor interface. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **DTCG token extraction:** Tools such as `design-extract` and `dembrandt` emit W3C Design Token Community Group (`DTCG`) JSON, `DESIGN.md`, Tailwind configs, SwiftUI, and Compose outputs straight from rendered sites.
+* **Headless browser self-checks:** `hallmark`, `logo-design-skill`, and style reviewers invoke Playwright/Chromium or SVG validators inside agent loops to reject broken layouts before handoff.
+* **MCP registry exposure:** Component libraries (`creativetimofficial/ui`) publish MCP feeds returning live block schemas so coding agents avoid hallucinating component props.
+* **License isolation note:** `PolyForm Shield`-licensed `design-os-studio` is excluded here and tracked under [`copyleft-audit-tools`](../copyleft-audit-tools/README.md).
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This group tracks twenty-seven AI design canvases, design-token extractors, diagram generators, motion skills, and specialized studio tools. Sharbh rebuilds their clean-room capabilities natively in Rust.
+
+```mermaid
+flowchart LR
+    Brief["Prompt / Live Site / Design Spec"] --> Kind{"Tool Class"}
+    Kind --> Canvas["Canvases (OP Studio / Open CoDesign)"]
+    Kind --> Tokens["Token Extractors (design-extract / dembrandt)"]
+    Kind --> Skills["Style & Anti-Slop Skill Packs"]
+    Kind --> Media["Diagrams & Motion (diagram-design / Shotcraft)"]
+    Canvas --> Out["Source Code / DTCG Tokens / SVG / Video"]
+    Tokens --> Out
+    Skills --> Out
+    Media --> Out
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -55,6 +79,23 @@ This group tracks twenty-seven AI design canvases, design-token extractors, diag
 | **Craft** | `diego3g/craft` | `MIT` | Markdown, MCP | Writes briefs, lists screen states, draws via canvas MCP tools or HTML, and critiques results. | `awesome-ai-design.md` (523 stars in desc) |
 | **OhMyGame** | `whitetowerai/ohmygame` | `Apache-2.0` | TypeScript | Provides a BYOK game canvas studio for solo AI game creation workflows. | `topic-ai-coding-agent.json` (6,547 stars) |
 | **Chord** | `pistifeju/chord` | `MIT` | Rust | Runs parallel agents in Git worktrees beside an embedded iOS Simulator window. | `topic-git-worktree-agent.json` (28 stars) |
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Harvest adoption range:** Top cluster entries carry high GitHub interest in harvest snapshots (`diagram-design` `83,070` stars, `hallmark` `71,541` stars, `huashu-design` `32,565` stars, `video-shotcraft` `28,010` stars).
+* **Token-extraction accuracy:** Exact DTCG token parity across live multi-theme sites versus local `srx-ui` inspection remains `Unmeasured`.
+* **Runtime footprint:** External Node.js, Python, and Remotion render stacks consume substantially more memory than pure-Rust `srx-ui` (`Unmeasured` side-by-side).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Unverified skill and script imports:** Skill packs bundle arbitrary shell, Python, and JS helpers executed without OS sandboxing or `sigstore` verification.
+* **Non-permissive drift risk:** Adjacent studio apps occasionally adopt source-available terms (`PolyForm Shield`), requiring strict exclusion from Sharbh's `MIT` core.
+* **Fragmented runtime sprawl:** Installing 27 separate tools pulls conflicting Node.js, Python, Chromium, and Remotion versions.
+* **Visual-slop regression:** Ungated UI generators emit generic layouts and inaccessible color contrast without automated lint checks.
 
 ---
 
@@ -88,6 +129,16 @@ This group tracks twenty-seven AI design canvases, design-token extractors, diag
 * Zero reliance on dozens of disconnected prompt packs that lack shared DTCG validation.
 * Zero unverified claims about UI accessibility or responsiveness without automated layout gates.
 * Zero mandatory cloud freemium MCP catalogs for core fonts, icons, or screen templates.
+
+---
+
+## Primary Sources
+
+* [opencoworkai/open-codesign (`MIT`)](https://github.com/opencoworkai/open-codesign)
+* [zseven-w/op-studio (`MIT`)](https://github.com/zseven-w/op-studio)
+* [cathrynlavery/diagram-design (`MIT`)](https://github.com/cathrynlavery/diagram-design)
+* [nutlope/hallmark (`MIT`)](https://github.com/nutlope/hallmark)
+* [nextlevelbuilder/ui-ux-pro-max-skill (`MIT`)](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)
 
 ---
 

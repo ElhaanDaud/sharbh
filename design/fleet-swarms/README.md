@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust, Go, TypeScript, and Python orchestrators over worktrees, `tmux`, containers, MCP, and ACP
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [orkas-ai/orkas](https://github.com/orkas-ai/orkas) | [andymik90/aperant](https://github.com/andymik90/aperant) | [automaker-org/automaker](https://github.com/automaker-org/automaker) | [charlie85270/dorothy](https://github.com/charlie85270/dorothy)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `114` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,30 @@
 | **Tablet** | None | No entry provides a dedicated tablet split layout. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Worktree + `tmux` fan-out:** Majority of entries automate `git worktree add` paired with detached `tmux` panes running Claude Code, Codex, Gemini CLI, or OpenCode concurrently.
+* **Ticket-to-PR loops:** Autonomous runners watch GitHub Issues, Linear, or Jira queues, spawn worker loops, retry failing tests, and push draft PRs.
+* **External protocol adapters:** Emerging swarm layers expose MCP servers or ACP bridges so a supervisor agent spawns, reads, steers, and stops sibling workers.
+* **Scale without governance:** Few entries enforce single-lease claiming, circuit breakers, or sequential merge queues across >5 concurrent workers.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 114 swarm coordinators, autonomous retry loops, and ticket-to-PR runners. Every entry informs Sharbh's native `srx-orchestrate` DAG scheduler, Refinery merge queue, and `srx-oracle` verification loop.
+
+```mermaid
+flowchart LR
+    Tickets["Issues / Kanban / Task Queue"] --> Coord["Fleet Swarm Coordinator (114 Tools)"]
+    Coord --> W1["Worker 1 (Worktree + tmux)"]
+    Coord --> W2["Worker 2 (Worktree + Container)"]
+    Coord --> W3["Worker N (ACP / MCP Subprocess)"]
+    W1 --> Retry["Autonomous Retry / Test Loop"]
+    W2 --> Retry
+    W3 --> Retry
+    Retry --> Merge["Draft PRs (No Shared Holdout Queue)"]
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -146,6 +169,23 @@ This cluster groups 114 swarm coordinators, autonomous retry loops, and ticket-t
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Cluster breadth:** `114` cataloged repositories make fleet swarms the single largest emerging category in Sharbh's landscape tracking.
+* **Merge-conflict amplification:** Running `N` uncoordinated branches concurrently drives conflict probability upward rapidly without a sequential Refinery queue (`Unmeasured` exact collision rate).
+* **Token and RAM spikes:** Parallel Electron/Node/Python coordinators plus concurrent compilers exhaust 16 GB laptops without a host Resource Lease Broker (`Unmeasured`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Unbounded retry spend:** Autonomous loops without persistent SQLite circuit breakers drain API quotas silently overnight.
+* **Duplicate task claiming:** Loose JSON/Markdown task boards suffer race conditions when multiple workers grab the same ticket simultaneously.
+* **Unsandboxed subprocesses:** Wrapping CLI agents inside plain `tmux` panes grants every swarm worker full host user filesystem and network access.
+* **Mixed licensing hygiene:** Numerous entries carry `NOASSERTION` or omitted SPDX fields, requiring clean-room study only.
+
+---
+
 ## Architectural Trade-offs and Limitations
 
 * **Coordination without containment:** Swarm tools coordinate parallel agents over shared repositories yet rarely enforce kernel sandboxes or secret proxies.
@@ -178,6 +218,16 @@ This cluster groups 114 swarm coordinators, autonomous retry loops, and ticket-t
 * Plain-text agent-to-agent coordination over unauthenticated sockets or untrusted relays.
 * Fragile `tmux` hierarchies for swarm state instead of typed SQLite/CRDT DAG state.
 * Separate web servers or Python daemons disconnected from the local ADE workspace.
+
+---
+
+## Primary Sources
+
+* [orkas-ai/orkas](https://github.com/orkas-ai/orkas)
+* [andymik90/aperant](https://github.com/andymik90/aperant)
+* [automaker-org/automaker](https://github.com/automaker-org/automaker)
+* [charlie85270/dorothy](https://github.com/charlie85270/dorothy)
+* [wsp-labs/wsp](https://github.com/wsp-labs/wsp)
 
 ---
 

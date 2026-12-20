@@ -5,6 +5,10 @@
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust (`GPUI`, `Tauri`, GNOME, native binaries), Dart/Flutter plus `Ghostty`, and Zig
 * **Sharbh Verdict:** **Supersede**
+* **Source / Distribution:** [sheprd-labs/sheprd](https://github.com/sheprd-labs/sheprd) | [gentleman-programming/gentle-shell-gpui](https://github.com/gentleman-programming/gentle-shell-gpui) | [bytesbay/pi-gpui](https://github.com/bytesbay/pi-gpui) | [joordih/krad-ade](https://github.com/joordih/krad-ade)
+<!-- srx:research:start -->
+* **Verified Snapshot:** umbrella `44` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,11 +25,28 @@
 | **Tablet** | None | No entry provides a dedicated tablet split layout. |
 | **TV** | None | No entry provides a 10-foot wallboard status display. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Direct GPU shells (`GPUI` / `wgpu`):** Native Rust GUIs bypass Chromium and Electron completely to achieve low idle RSS and sub-16 ms frame times.
+* **Embedded terminal + editor hybrids:** Several cockpits embed `alacritty_terminal` or `Ghostty` (`libghostty`) alongside worktree sidebars, diff viewers, and agent status lists.
+* **Alternative native stacks:** Non-Rust entries explore Flutter + `Ghostty`, GNOME/GTK4, Tauri 2.0, and Zig native GUIs for desktop agent supervision.
+* **Standalone scope limits:** Most repos stay single-surface desktop apps lacking persistent daemons (`srxd`), mobile/tablet attach, or formal `Cedar` sandboxing.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
 
 This cluster groups 44 native Rust, GPUI, and Zig agent workspaces that avoid Electron bloat. Their architecture informs Sharbh's `MIT` pure-Rust `srx-ui` shell, `srxd` daemon, and `srx-pty` core.
+
+```mermaid
+flowchart LR
+    Gpu["GPU Canvas (GPUI / wgpu / Ghostty)"] --> Term["Embedded PTY Panes"]
+    Gpu --> Tree["Worktree & Agent Status Sidebar"]
+    Gpu --> Diff["Inline Diff Viewer"]
+    Term --> Agents["External or Built-in Agents"]
+    Tree --> Git["Git Worktree Manager"]
+    Diff --> Git
+```
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -76,6 +97,23 @@ This cluster groups 44 native Rust, GPUI, and Zig agent workspaces that avoid El
 
 ---
 
+## Empirical Metrics and Benchmarks
+
+* **Cluster breadth:** `44` tracked native desktop ADE repositories reflect strong industry momentum away from Electron wrappers.
+* **Idle RSS advantage:** Native GPU Rust shells cut memory dramatically versus Chromium desktop apps (`Unmeasured` standardized matrix across all 44 entries; Sharbh targets `<50 MB` `srxd` idle RSS).
+* **Cross-OS parity gaps:** macOS-first Metal/AppKit builds frequently lag Linux Wayland and Windows DirectX/ConPTY support.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Missing sandbox layer:** Fast native UIs rarely bundle OS confinement (`Landlock`/`seccomp`/Seatbelt), `Cedar` policies, or host credential-injecting egress proxies.
+* **Rapidly shifting `gpui` APIs:** Upstream standalone `gpui` churns rapidly, creating compile and maintenance risk unless wrapped behind a narrow first-party trait.
+* **License audit caution:** `NOASSERTION` and unstated entries cannot supply copied code to Sharbh's `MIT` core.
+* **Single-process crash loss:** Shells without a decoupled daemon lose running agent PTYs whenever the GPU window crashes or updates.
+
+---
+
 ## Architectural Trade-offs and Limitations
 
 * **Heavy wrapper reliance:** Almost every desktop cockpit wraps external CLIs (`Claude Code`, `Codex`, `OpenCode`) instead of owning the agent kernel.
@@ -108,6 +146,16 @@ This cluster groups 44 native Rust, GPUI, and Zig agent workspaces that avoid El
 * Thin GUI shells that leave external agent CLIs unsandboxed with full host privileges.
 * Separate daemon backends that break session continuity across desktop and phone.
 * Ad-hoc line locks disconnected from CoW worktrees and deterministic merge queues.
+
+---
+
+## Primary Sources
+
+* [sheprd-labs/sheprd](https://github.com/sheprd-labs/sheprd)
+* [gentleman-programming/gentle-shell-gpui](https://github.com/gentleman-programming/gentle-shell-gpui)
+* [bytesbay/pi-gpui](https://github.com/bytesbay/pi-gpui)
+* [joordih/krad-ade](https://github.com/joordih/krad-ade)
+* [construct-worlds/construct](https://github.com/construct-worlds/construct)
 
 ---
 
