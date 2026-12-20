@@ -175,6 +175,7 @@ All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md
 | `/triage` | Review pending `srx-track`, `plan/`, and open issues | `zoom-out`, `design`, `codebase-details`, `synthesizer` | `track pending`, `backlog list`, `issue fetch` |
 | `/review` | Perform cold blind-by-attestation review against invariants | 4-to-8-lens swarm + `synthesizer` | Read-only diff inspection |
 | `/report` | Draft, redact, preview (`body_sha256`), and file reports | `comprehension`, `codebase-details`, `style` | `report schema`, `prepare`, `validate`, `file` |
+| `/scout` | Discover ADEs and audit dossiers for build-grade product depth | `codebase-details`, `structural`, `comprehension`, `style`, `synthesizer` | `scout status`, `queue`, `discover`, `scaffold`, `sync` |
 | `/ship` | Pick a `plan/` feature, test extensively, and run a guarded release | Wave 1: 4 lenses; Wave 2: 4 lenses + `synthesizer` | `backlog next`, `pick`, `sync`, `release prepare` |
 
 These front-doors and `report` helpers graduate into `srx`, `srx-kit`, and `srx-agent` (`ForgeProvider`) at Checkpoint `0C` / `v0.1.0`.
