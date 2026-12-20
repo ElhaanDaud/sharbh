@@ -45,8 +45,8 @@ if ($DryRun) {
   exit 0
 }
 
-if (-not (Test-Path (Join-Path $RepoRoot "Cargo.toml"))) {
-  throw "Workspace Cargo.toml not found yet (Full Vision Induction). Use -DryRun."
+if (-not (Test-Path (Join-Path $RepoRoot "crates\srxd"))) {
+  throw "Runtime crate crates\srxd not found yet (v0.0.1 design hold). Use -DryRun."
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

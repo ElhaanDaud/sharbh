@@ -41,8 +41,8 @@ if [ "$(uname -s)" != "Darwin" ]; then
   echo "ERROR: macOS packaging requires a macOS host." >&2
   exit 1
 fi
-if [ ! -f "$REPO_ROOT/Cargo.toml" ]; then
-  echo "ERROR: Workspace Cargo.toml not found yet (Full Vision Induction). Use --dry-run." >&2
+if [ ! -d "$REPO_ROOT/crates/srxd" ]; then
+  echo "ERROR: Runtime crate crates/srxd not found yet (v0.0.1 design hold). Use --dry-run." >&2
   exit 1
 fi
 

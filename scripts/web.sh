@@ -27,8 +27,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-if [ ! -f "$REPO_ROOT/Cargo.toml" ]; then
-  echo "ERROR: Workspace Cargo.toml not found yet (Full Vision Induction). Use --dry-run." >&2
+if [ ! -d "$REPO_ROOT/crates/srx-web" ]; then
+  echo "ERROR: Runtime crate crates/srx-web not found yet (v0.0.1 design hold). Use --dry-run." >&2
   exit 1
 fi
 
