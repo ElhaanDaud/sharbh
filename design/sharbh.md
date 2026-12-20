@@ -23,7 +23,8 @@
 | Master Architecture `/egm-review` | 8 Wave-1 + 2 Wave-2 cold auditors + cross-spec reconciliation | Complete | Approved [architecture.md](./architecture.md); zero remaining Blockers/Majors across DAG, `srx-onnx`, `CheckpointPhase`, Edition 2024 `unsafe` wall, risks, and wishlist tags. |
 | AppSec & CNAPP `/egm-brainstorm` | 7 Goldfish lenses + 16 new dossiers + `CodeRabbit` refresh | Complete | Cataloged `SonarQube`, `Wiz`, and 14 peers (`363` total); folded shared secret matcher, 3-state reachability, `srx-advisory.db`, `CodeGraph`, and `SARIF` rules. |
 | Release Roadmap `/egm-brainstorm` | 7 Goldfish lenses + `design/roadmap.md` + `Q5` closure | Complete | Partitioned all `39` crates (`15 + 11 + 8 + 5`); closed `Q1` and `Q5` (`Unicode-3.0` transitive data-table crates only); synced `WriteFile`, `V-TEST-38`, and `V-IDX-06`. |
-| Desktop GUI Stack `/egm-brainstorm` | 7 Goldfish lenses + `srx-kit`/`srx-drive` + WCAG/IME/SHM | Complete | Updated to `41` crates (`15 + 13 + 8 + 5`); removed `v0.2.0` in-process WebViews; added `cbindgen` patch, `PackedViewportFrameV1`, `INV-GUI-01..12`, and `VER-SURF-26..36`. |
+| Desktop GUI Stack `/egm-brainstorm` | 7 Goldfish lenses + `srx-kit`/`srx-drive` + WCAG/IME/SHM | Complete | Added `wasm32`-clean `srx-kit`, `srx-drive`, `cbindgen` patch, `PackedViewportFrameV1`, `INV-GUI-01..12`, and `VER-SURF-26..36`. |
+| 4-Wave + GUI UX/DX `/egm-brainstorm` | 33 fresh Goldfish lenses across all subsystems (`A1`–`A4`) | Complete | Reconciled `41` crates (`16 + 12 + 5 + 8`). Added `srx-pty-sys`, `srx-index-sys`, `srx-jail`, `features/voice.md`, `scripts/relay.sh`, `ort = "=2.0.0-rc.15"`, `loro 1.20` (`MIT`), and `VER-SURF-37..52`. |
 
 Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final Result. `EGM` means Elephant-Goldfish Model (stateful builder plus fresh-context cold reviewers).
 
@@ -143,12 +144,12 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
 #### 4. Single `AgentPolicyGate` Hop, `Cedar` Schema, and `OPA` Composition
 * **Single hop and ordering:** Run one `AgentPolicyGate` hop per trust boundary. Locally, `rmcp` runs in-process `cedar-policy` for stdio MCP. For remote HTTP MCP/A2A, order hops strictly: `AgentPolicyGate` (`agentgateway` locally; `kgateway` in cluster) -> `Credential Injector` -> upstream. Injected bearer tokens never enter `agentgateway` logs or traces.
 * **Anti-spoof headers:** Strip and set `srx.policy_applied=true` and `srx.telemetry_role=egress_proxy` only at authenticated trust boundaries (mTLS/`SPIFFE` or local peer creds).
-* **`Cedar` model:** Entities cover `Srx::User`, `Srx::Agent`, `Srx::Worker`, `Srx::Plugin`, `Srx::Peer`, and canonicalized resources. Hard-deny `ForcePush` for agents. Encode approvals with `@advice("require_approval")`. Note: `cedar-policy` does not enforce `@advice` natively. Sharbh middleware reads matched annotations via `diagnostics.reason()` so approval-required dominates bare `permit`. Enforce: `egress_tier != AirgapLocal && tainted_by_untrusted_read && !human_approved -> forbid`.
+* **`Cedar` model:** Entities cover `Srx::User`, `Srx::Agent`, `Srx::Worker`, `Srx::Plugin`, `Srx::Peer`, and canonicalized resources. Hard-deny `ForcePush` for agents. Encode approvals with `@advice("require_approval")`. Note: `cedar-policy` does not enforce `@advice` natively. Sharbh middleware reads matched annotations via `diagnostics.reason()` so approval-required dominates bare `permit`. Enforce: `egress_tier != AirgapLocal && action_consumes_tainted_input && !(target_is_pinned_llm_provider && action_risk == NetworkRead) && !human_approved && !declassified -> forbid`.
 * **`OPA` deny-wins rule:** `effective_allow = cedar_allow && !cedar_forbid && opa_allow`. Unreachable `OPA` fails closed (with signed cached TTL bundles). Deny-wins preserves Z3-proved `Cedar` safety/forbid invariants under `OPA` (not liveness/availability).
 
 #### 5. Host Credential-Injecting Egress Proxy and Key Derivation
 * **Zero bearer keys in child env:** Never pass long-lived keys in child environments. The host egress proxy attaches auth headers only on pinned `(scheme, host, path_prefix)` allowlists.
-* **HTTPS TLS termination:** Blind `CONNECT` tunnels hide headers and bodies. Generate an ephemeral per-session local CA and inject `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and `rustls` roots. Fail closed on cert-pinned binaries that reject the session CA.
+* **Proxy modes (`ScopedReverseProxy` default):** Route `srx-llm`, `srx-mcp`, and `srx-agent` through the host reverse proxy (`srx-proxy`). Child dev tools keep native OS TLS roots and cert pinning. Explicit `OptInLocalCaMitm` generates an ephemeral per-session CA (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots) and fails closed on cert-pinned binaries without blind `CONNECT` tunnels.
 * **Response scrubbing (defense-in-depth):** Run streaming sliding-window matching across chunk splits and common encodings (base64, URL, hex, JSON-unicode). Do not treat scrubbing as the sole boundary.
 * **KDF isolation:** Run 64 MiB+ `Argon2id` inside a short-lived zeroized helper to keep `srxd` under `50 MB`. Use short-lived OIDC/STS/`SPIRE` JWT-SVIDs or sealed vault leases for headless runs.
 * **Supply-chain and SSRF rules:** Ban unpinned `npx`/`uvx` installs. Restrict LLM/MCP URLs to user-global config only. Block `169.254.169.254`, RFC1918 (unless `LanVpnMesh`), `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:169.254.169.254`. Pin resolved IPs at connect time (DNS rebinding guard) and re-validate every HTTP `30x` redirect.
@@ -192,7 +193,7 @@ A solo developer runs Sharbh locally on a 16 GB laptop with zero Kubernetes, Doc
   * `z3 0.25.x` / `z3-sys 0.14.x`: use `vendored` or system `libz3`; never enable `gh-release` offline.
   * `baml-bridge`: pre-warm `$BAML_HOME/bridges` via `ensure_library_cached()?` and set `BAML_BRIDGE_DISABLE_DOWNLOAD=1`.
   * `wasmtime 48.0.x` LTS: execute verified `.wasm`/`SKILL.md` from immutable CAS FDs.
-  * `ort = "=2.0.0-rc.12"` pinned inside `srx-onnx`; `rmcp 3.15.x` behind `srx-mcp`.
+  * `ort = "=2.0.0-rc.15"` pinned inside `srx-onnx`; `rmcp 3.15.x` behind `srx-mcp` (zero `DbIntrospect`).
   * `sqlite-vec 0.1.10-alpha` and `tantivy 0.27.x` (`unsafe mmap`) stay isolated in `srx-index`.
   * `gix 0.80.x` handles reads; `git`/`jj` CLI owns writes (`jj-lib =0.48.x` optional).
 * **Three CI supply-chain gates:** `cargo-deny`, `cargo-about` + non-Cargo SBOM (including `ring` and `libsqlite3-sys`), and external binary/weight/dictionary manifest policy.
@@ -228,7 +229,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 
 ### Full-Vision Goals
 * One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `41` crates and binaries).
-* Six client surfaces use one framed `srx-proto` contract: `CLI`/`TUI` (`srx`/`srx-tui`) and desktop `GUI` (`srx-ui` on `gpui`, `ADR-0001`). It also covers `Web` (`srx-web`), `Mobile` (`srx-mobile`), `Tablet` (`srx-tablet`), and `TV` (`srx-tv`) with `AccessKit`.
+* Six client surfaces use one framed `srx-proto` contract: `CLI`/`TUI` (`srx`/`srx-tui`) and desktop `GUI` (`srx-ui` on `gpui`, `ADR-0001`). It also covers `Web` (`srx-web` DOM + Canvas2D PTY), unified `Mobile`/`Tablet` (`srx-mobile` + `srx-kit::breakpoints`), and `TV` (`srx-kit::tv`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`).
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * Z3-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
 * Built-in `iroh` P2P/CRDT/A/V collab, local voice with safety gates, local LLM routing, offline LoRA distillation, `srx-lint`, and optional CNCF burst.
@@ -282,7 +283,7 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
 | 4 | [ADR-0004: Text Buffer Line](../adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srx-editor` | `ropey 2.0.0` stable + 60 days + `proptest` pass. |
 | 5 | [ADR-0005: VT Parser Backend](../adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srx-pty` `VtBackend` | Kitty gaps + audited prebuilt binaries without Zig. |
 | 6 | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srx-llm` and `srx-agent` | 90-day stall, relaxed `unsafe`, or bad dep license. |
-| 7 | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `srx-wasm` and PTC | Sandbox CVE or WASI guest-JS within `5 ms` parity. |
+| 7 | [ADR-0007: Extension and Policy Boundary](../adr/sandbox.md) | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `srx-wasm` (`psychoscript` cut) | Cranelift CVE or policy gap. |
 
 ### Staging Checklist for `/egm-draft`
 
@@ -291,8 +292,8 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
 3. **Draft normative specs in strict ASD-STE100 Issue 9 (Complete):** Published and reconciled nine specifications in [specs/README.md](../specs/README.md):
    * `srx-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.
    * `srx-kernel`: Task DAG IR, 4-DB split, audit-writer task + outbox + hash chain, transactional idempotency, single-lease claiming, `HolisticCheckpoint` + orphan GC, 5 breaker thresholds, Resource Lease Broker.
-   * `srx-sandbox` and `srx-policy`: `Cedar` schema, `@advice` middleware, `OPA` deny-wins, local-CA egress proxy + SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srx doctor`.
+   * `srx-sandbox` and `srx-policy`: `Cedar` schema, `@advice` middleware, `OPA` deny-wins, scoped reverse proxy (plus opt-in local-CA mode), SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srx doctor`.
    * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
-4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`15 + 13 + 8 + 5 = 41` crates, `0A`/`0B`/`0C` checkpoints). `VERSION` remains `0.0.1` until development starts.
+4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`16 + 12 + 5 + 8 = 41` crates, `0A`/`0B`/`0C` checkpoints). `VERSION` remains `0.0.1` until development starts.

@@ -55,7 +55,7 @@ Sharbh replaces these separate stacks with clean-room pure-Rust binaries under a
 
 * **Memory and startup budgets:** Keep `srxd` under `50 MB` idle RSS (`<150 ms` start). Keep `srx-pty` under `15 MB` base RSS (`<50 ms` start) and `srx-ui` under `250 MB` base RSS.
 * **Token efficiency:** Ship a `<1K`-token prompt floor, `50–100`-token `SKILL.md` stubs, delta-only `CAS` browser snapshots (`<1.5K` tokens), and `read_cas_span` recovery.
-* **Zero secret exposure:** Inject API credentials only at the local-CA proxy with IPv4/IPv6 SSRF guards. Pass zero long-lived bearer keys to child environments.
+* **Zero secret exposure:** Inject API credentials only at the scoped reverse proxy (`ScopedReverseProxy` default; opt-in `OptInLocalCaMitm`) with IPv4/IPv6 SSRF guards. Pass zero long-lived bearer keys to child environments.
 * **Deterministic verification precedence:** Isolate blind holdouts in `srx-oracle` under `SHA-384` read-only custody. Enforce `Bucket D` over `Bucket N`, `DiffScopeCeiling`, `AssertionBalanceGate`, and `VerifyLane 2` mutations.
 * **Fail-closed sensible defaults:** Start in `PairXp` × `SandboxTier 2` × `AirgapLocal` with `telemetry.otlp.enabled = false`. Report OS airgap capability explicitly via `EgressEnforcement`.
 * **Clean license and safety boundary:** Keep core code under single `MIT` `LICENSE`. Permit only allowlisted SPDX crates and ban `MPL-2.0` (`UniFFI`, `cbindgen`).
@@ -100,11 +100,11 @@ Each open question lists its structural disposition and blocked plan item. `VERS
 * **When:** The developer launches four parallel agents in `SupervisedWave` mode.
 * **Then:** `srx-vcs` builds four CoW worktrees from `HEAD` without raw secrets or symlink escapes. `srx-kernel` leases four `SRX_PORT_*` ports. Authenticated `PreviewProxy` serves `<branch>.srx.localhost`, and `Refinery` checks `SCIP` conflicts.
 
-### CUJ 3: Tainted External Read Blocked Before Credential-Injected Egress
+### CUJ 3: Tainted External Input Blocked Before Unpinned or High-Risk Egress
 
 * **Given:** An agent reads an untrusted external issue or web page (`TrustRank::UntrustedExternal`).
-* **When:** The agent invokes `EgressHttp`, `CallMcp`, `CallA2a`, `InvokeTool`, or `InjectSecret` toward a non-airgap endpoint.
-* **Then:** `AgentPolicyGate` denies the call under `Cedar` Invariant 3 and appends the denial to `srx-audit.db`. Traffic stays blocked until a human signs a `DeclassificationReceipt`.
+* **When:** The agent invokes `EgressHttp`, `CallMcp`, `CallA2a`, `InvokeTool`, or `InjectSecret` that consumes tainted input toward an unpinned endpoint or high-risk sink.
+* **Then:** `AgentPolicyGate` denies the call under `Cedar` Invariant 3 and appends the denial to `srx-audit.db`. Pinned allowlisted LLM `NetworkRead` calls proceed; blocked sinks require a signed action-scoped `DeclassificationReceipt`.
 
 ### CUJ 4: Blind Holdout Verification and Anti-Cheat Gates
 
@@ -146,23 +146,26 @@ Sharbh separates control-plane state, OS peers that survive crashes, lazy worker
 flowchart TD
     Proto["srx-proto (no_std+alloc), srx-wit"]
     ProtoSys["srx-proto-sys (Windows/OS FFI leaf)"]
-    Policy["srx-policy (Cedar, TrustRank, OPA trait facade)"]
+    Policy["srx-policy (Cedar, TrustRank, SecretMatcher)"]
     Core["srx-kernel, srx-store, srx-sys (Zero LLM, K8s, UI)"]
     Daemon["srxd (under 50 MB idle RSS)"]
-    Sandbox["srx-sandbox facade, srx-sandbox-sys"]
-    Wasm["srx-wasm (WASI 0.3, PTC)"]
-    Pty["srx-pty, srx-oracle (Crash-Isolated OS Peers)"]
-    Vcs["srx-vcs (Git 3.0 library)"]
-    Collab["Lazy Workers: srx-collab, srx-voice, srx-relay"]
-    Mcp["srx-mcp (rmcp 3.15.x + DbIntrospect)"]
-    Onnx["srx-onnx (single ort =2.0.0-rc.12 pin)"]
-    Agent["srx-agent, srx-llm, srx-index, srx-dream, srx-debug"]
+    Sandbox["srx-sandbox facade, srx-sandbox-sys (srx-jail, srx-proxy)"]
+    Wasm["srx-wasm (v0.4.0 WASI 0.3 AOT)"]
+    Pty["srx-pty, srx-pty-sys, srx-oracle (OS Peers)"]
+    Vcs["srx-vcs (gix 0.90/0.91 + Git 3.0)"]
+    Collab["srx-collab (iroh 1.7, loro 1.20 MIT, librqbit 9.1)"]
+    Relay["srx-relay (iroh-relay 1.4.2, v0.4.0 blind mailboxes)"]
+    Voice["srx-voice (srx-vad + disposable srx-speech)"]
+    Mcp["srx-mcp (rmcp 3.15.x)"]
+    Onnx["srx-onnx (single ort =2.0.0-rc.15 pin)"]
+    Agent["srx-agent, srx-dream, srx-debug"]
+    IndexLlm["srx-index, srx-index-sys, srx-llm"]
     Compute["srx-remote, srx-cluster (K8s Wall), srx-telemetry"]
     Lint["srx-lint (pure leaf, harper-core)"]
-    Verify["srx-verify (VerifyLane 0, 1, 2)"]
-    Libs["Shared Libs: srx-editor (wasm32), srx-kit (wasm32), srx-icons, srx-design (desktop)"]
+    Verify["srx-verify (Lane 0, 1, 2 + cvc5)"]
+    Libs["Shared Libs: srx-editor, srx-kit (breakpoints, tv), srx-icons, srx-design (v0.4.0)"]
     Drive["srx-drive (dev/CI UDS harness, excluded from release)"]
-    Apps["6 Surfaces (7 Crates): srx, srx-tui, srx-ui, srx-web, srx-mobile, srx-tablet, srx-tv"]
+    Apps["6 Surfaces (5 Crates): srx, srx-tui, srx-ui, srx-web, srx-mobile"]
 
     ProtoSys --> Proto
     Policy --> Proto
@@ -178,16 +181,25 @@ flowchart TD
     Agent -.->|"IPC"| Wasm
     Pty --> Proto
     Vcs --> Proto
+    Collab --> Proto
+    Collab --> Vcs
     Collab -.->|"IPC"| Daemon
-    Collab --> Onnx
+    Relay --> Proto
+    Voice --> Proto
+    Voice --> Onnx
+    Voice -.->|"IPC"| Daemon
     Mcp --> Proto
     Mcp --> Policy
+    IndexLlm --> Proto
+    IndexLlm --> Onnx
+    IndexLlm -.->|"IPC"| Daemon
     Agent --> Proto
     Agent --> Mcp
-    Agent --> Onnx
+    Agent -.->|"IPC"| IndexLlm
     Agent -.->|"IPC"| Daemon
     Agent -.->|"IPC"| Sandbox
     Agent -.->|"IPC"| Pty
+    Agent -.->|"IPC"| Wasm
     Agent --> Vcs
     Compute --> Proto
     Compute --> Policy
@@ -205,7 +217,7 @@ flowchart TD
     Apps -.->|"IPC"| Compute
 ```
 
-Note: `srxd` links only the `srx-sandbox` supervisor facade (`srx-proxy` and `srx-kdf` deps stay behind `required-features` bin flags). `wasmtime`, `argon2`, `rustls`, `Firecracker`, and `OPA` Rego execution never enter `cargo tree -p srxd --no-default-features`. Only opt-in `srx-editor` uses `srx-lint`; `srx-design` stays desktop-only and invokes `srx-debug` over `srx-proto` IPC. Dashed arrows denote IPC; solid arrows denote Cargo edges.
+Note: `srxd` links only the `srx-sandbox` supervisor facade (`srx-proxy` and `srx-jail` stay behind `required-features` bin flags). `wasmtime`, `argon2`, `rustls`, and `Firecracker` never enter `cargo tree -p srxd --no-default-features`. Only opt-in `srx-editor` uses `srx-lint`; `srx-design` (`v0.4.0`) stays desktop-only. Dashed arrows denote IPC; solid arrows denote Cargo edges.
 
 * **Core vs optional modules:** `srxd`, `srx-pty`, `srx-oracle`, `srx-wasm`, `srx-cluster`, `srx-onnx`, and `*-sys` crates are mandatory isolation walls. Small modules (`srx-dream`, `srx-relay`, `srx-icons`, `srx-design`) stay optional-build crates or features until shared across surfaces.
 * **Leaf contract wall (`srx-proto`):** Exports `u64` offsets (`ByteOffset`, `CharOffset`, `Utf16UnitOffset`, `BufferRev`), dual Git `Oid` (`[u8; 32]`), and `[u8; 16]` IDs. It also exports `ContentDigest`, `Sha384Digest`, `VerificationEnvelope`, `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride`, `SessionManifest`, `ComputeReceipt`, `AdeSpanEvent`, and `DistillationRecord`. Zero LLM, UI, SQLite, or K8s crates enter this graph.
@@ -229,7 +241,7 @@ flowchart LR
     Axes --> Gate["AgentPolicyGate (srx-policy: Cedar + OPA trait)"]
     Gate -->|"forbid or OPA deny"| Audit["Fail-Closed Block + srx-audit.db"]
     Gate -->|"tainted non-airgap"| Declass["Human DeclassificationReceipt (Ed25519)"]
-    Declass -->|"signed and valid"| Proxy["Local-CA Proxy (srx-sandbox)"]
+    Declass -->|"signed and valid"| Proxy["Scoped Credential Proxy (srx-sandbox)"]
     Declass -->|"denied or expired"| Audit
     Gate -->|"advice require_approval"| Human["Human Prompt or MobileApprovalCard"]
     Human -->|"signed ApprovalReceipt"| Proxy
@@ -240,12 +252,12 @@ flowchart LR
 
 * **Three control axes:** `AutonomyMode` (`Manual`: prompt every edit; `PairXp`: edit with review; `SupervisedWave`: parallel gated tasks; `DarkFactory`: unattended batch). `SandboxTier` (`Tier1MicroVm`, `Tier2OsSandbox`, `Tier3WorktreeOnly`). `EgressTier` (`AirgapLocal`: zero external egress; `LanVpnMesh`: LAN/VPN peers; `InternetRelay`: opt-in relay).
 * **OS airgap assurance:** `EgressEnforcement::{Strict, BestEffort, None}` decouples policy intent from kernel support. Linux `<6.7` (`Landlock ABI::V1`), macOS `Seatbelt`, and Windows Job Objects report `BestEffort` without a verified `netns` wrapper (`bwrap --unshare-net` on Linux). Sharbh never downgrades silently.
-* **Five numbered `Cedar` invariants:** (1) Block non-human `ForcePush`. (2) Block `DarkFactory` × `Tier3WorktreeOnly` without Ed25519 `SessionTierOverride` (`session_id`, `expires_ns`, never in repo config). (3) Block tainted non-airgap calls without `humanApproved || declassified` (`DeclassificationReceipt`: `source_digest`, `destination_scope`, `action_risk`, `expires_ns`). (4) Block voice-only `ForcePush`, `PromoteTier`, and `ConfirmDestructive`. (5) Emit `@advice("require_approval")` on `InternetRelay`.
+* **Five numbered `Cedar` invariants:** (1) Block non-human `ForcePush`. (2) Block `DarkFactory` × `Tier3WorktreeOnly` without Ed25519 `SessionTierOverride` (`session_id`, `expires_ns`, never in repo config). (3) Block non-airgap calls that consume tainted input (`actionConsumesTaintedInput`) toward unpinned endpoints or high-risk sinks (`ExternalMutation`, `DestructiveOrPrivilege`) without `humanApproved || declassified`; pinned LLM `NetworkRead` calls proceed. (4) Block voice-only `ForcePush`, `PromoteTier`, and `ConfirmDestructive`. (5) Emit `@advice("require_approval")` on `InternetRelay`.
 * **`@advice` and `OPA` composition:** Host middleware reads `diagnostics().reason()` because `cedar-policy` does not enforce `@advice` natively. Effective rule: `cedar_allow && !cedar_forbid && opa_allow`. Missing or stale `OPA` bundles fail closed (`opa_allow = false`). Authenticated boundary headers stamp `srx.policy_applied = true` and `srx.telemetry_role = egress_proxy`.
 * **Authoritative approvals (`U-08`, `U-11`):** `srxd` checks Ed25519 `ApprovalReceipt` signatures against paired device keys, single-use nonce, `session_id`, and `action_digest`. Backend classifiers cannot override a valid receipt before `expires_ns`.
 * **Config precedence and `TrustedRepoHead`:** `ConfigLayer` orders `BuiltIn (0) < UserGlobal (1) < TrustedRepoHead (2) < Cli (3)`. Repository files at committed `HEAD` become `TrustedRepoHead` only after explicit human trust. They obey tighten-only rules against `UserGlobal` (narrower paths, lower budgets, more `forbid` rules). `Cli (3)` may tighten or raise per-session flags except `Cedar` invariants.
 * **SSRF guard and `PreviewProxy` (`W-03`):** The egress proxy pins resolved IPs, checks up to `3` redirects, and strips auth on redirect. It blocks `169.254.0.0/16`, `127.0.0.0/8`, `100.64.0.0/10`, `fe80::/10`, `fc00::/7`, `::1`, and `::ffff:0:0/96` (RFC1918 only under `LanVpnMesh`). Separately, `PreviewProxy` maps `<branch>.srx.localhost` through an authenticated session-owned listener to leased `worktree_ports` (`W-02`) with Host checks and drop on release.
-* **Extension and PTC split (`ADR-0007`):** `srx-wasm` hosts `ExtensionRuntime` (`WASI 0.3`, `wasmtime 48.0.x`) and optional `PtcRuntime` (`psychoscript`) in disposable workers. `srx-agent` invokes `PtcRuntime` over IPC and stores `toBytes` checkpoints in `ptc_checkpoints`.
+* **Extension boundary (`ADR-0007`, `v0.4.0`):** `srx-wasm` hosts `WASI 0.3` (`wasmtime >= 48.0.12` LTS, install-time AOT `.cwasm`). `psychoscript` is cut. `srx-policy` drops `OPA` and `Z3`; `cedar-policy-symcc` + `cvc5` live in `srx-verify`.
 
 ### 4. Four Single-Writer SQLite Databases and `HolisticCheckpoint` FSM
 
@@ -258,7 +270,7 @@ Databases use `WAL`, `foreign_keys=ON`, `mmap_size=0`, `trusted_schema=OFF`, `bu
 | `srx-index.db` | `srx-index` | `NORMAL` / `4 MiB` (`16 MiB` active) | `7` tables in [agent.md](../specs/agent.md): `index_meta`, `doc_chunks`, `doc_fts`, `doc_vec` (`vec0`, `sqlite-vec 0.1.10-alpha`), `scip_edges`, `transcript_imports`, `transcript_fts`. |
 | `srx-oracle.db` | `srx-oracle` | `FULL` / `4 MiB` | `3` tables in [pty.md](../specs/pty.md): `probe_budgets`, `probe_executions`, `detector_liveness` (separate mount namespace on Linux). |
 
-Note: `srx-verify` keeps its rebuildable `verify_cache` table in a separate cache file (`srx-verify.db`) keyed by `(tree_sha384, tool_id, tool_version, rule_pack_sha256, lane_config_sha256)`. It drops `timed_out` and `error` outcomes.
+Note: Sharbh maintains `4` primary SQLite databases above. It also keeps `2` rebuildable auxiliary caches: `srx-verify.db` and `srx-advisory.db` (`OSV`/`RustSec` reachability). `srx-collab.db` (`v0.4.0`) stores encrypted MLS ratchet state inside `srx-collab`.
 
 * **Hash chain:** Row 1 uses `[0u8; 32]` as `prev_row_hash`. Subsequent rows use `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`. Wire RPC uses `postcard`; `srx-audit.db` retains `JCS` for external JSON auditability. Corrections append superseding `tombstones` rows.
 * **Two-phase `HolisticCheckpoint`:** `CheckpointPhase` holds `Preparing`, `Committed`, `RollingBack`, `Reverted`, and `Degraded`. Write order: DB branch (`DbBranchProvider`: SQLite snapshot, `Dolt`, `Neon`), VCS snapshot, flat-log offset, SQLite memory snapshot. `EffectClass::NonReversible` actions refuse silent rewind. `srx-audit.db`, breakers, and `srx-oracle.db` never rewind.
@@ -326,7 +338,7 @@ Each rationale states concrete technical, license, or scope trade-offs grounded 
 | :--- | :--- | :--- | :--- | :--- |
 | Same-UID `ptrace` / `Tier3WorktreeOnly` | Security | Compromised child could inspect peer memory | Zero sockets/tokens in `Tier 3`; `PR_SET_DUMPABLE=0`; Yama `ptrace_scope`; Hardened Runtime; explicit warning. | `specs/sandbox.md` |
 | Non-airgap OS backends (`Seatbelt`, `Landlock V1`, Job Objects) | Platform | Cannot enforce `AirgapLocal` alone | Report `EgressEnforcement::BestEffort`; require `netns` wrapper or operator acknowledgment. | `specs/sandbox.md` |
-| Cert-pinned CLI/SDK clients | Security / UX | Reject ephemeral session CA | Fail closed (`CaRejectedByClient`); never fall back to blind `CONNECT`. | `specs/sandbox.md` |
+| Cert-pinned CLI/SDK clients (`OptInLocalCaMitm` only) | Security / UX | Reject ephemeral session CA when opted in | Keep default `ScopedReverseProxy`; fail closed (`CaRejectedByClient`) under opt-in MITM. | `specs/sandbox.md` |
 | `wasmtime 48.0.x` Cranelift JIT | Security | Potential guest escape window | Track LTS patches; run in disposable `srx-wasm` worker under OS sandbox and fuel cap. | `specs/sandbox.md` |
 | `srx-audit.db` `O(n)` genesis scan | Scalability | Slower `srx doctor` on large logs | Incremental tail check at boot; full scan on explicit `srx audit verify`. | `specs/kernel.md` |
 | `sqlite-vec 0.1.10-alpha` | Stability | Pre-1.0 API or linear-scan limits | Feature-isolate in rebuildable `srx-index.db`; drop and rebuild on version bump. | `specs/agent.md` |
@@ -339,7 +351,7 @@ Each rationale states concrete technical, license, or scope trade-offs grounded 
 
 ### Security and Privacy
 
-* **Zero ambient secrets:** Child processes never receive long-lived API keys, `.env` secrets, or SSH agent sockets. The local-CA proxy injects egress credentials after `AgentPolicyGate` approves.
+* **Zero ambient secrets:** Child processes never receive long-lived API keys, `.env` secrets, or SSH agent sockets. The scoped reverse proxy (`OptInLocalCaMitm` optional) injects egress credentials after `AgentPolicyGate` approves.
 * **Fail-closed defaults:** Boot in `PairXp` × `SandboxTier 2` × `AirgapLocal` with `telemetry.otlp.enabled = false` and `BEP 14` off. Repo configs never weaken `UserGlobal` policy.
 * **Cryptographic integrity:** Use `subtle::ConstantTimeEq`, `ZeroizeOnDrop`, Ed25519 receipts, `SHA-384` custody, and `SHA-256` hash chains in `srx-audit.db`.
 * **Memory, FFI, and supply chain:** Use `rustls` only (`openssl-sys` forbidden). Enforce SPDX allowlist, zero `MPL-2.0`, zero bundled copyleft binaries, and zero committed ASD-STE100 dictionaries.
@@ -388,7 +400,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `.github/workflows/ci.yml` (Create) — Runs `fmt`, `clippy -D warnings`, `test`, `cargo-deny`, `cargo tree` boundary checks, SBOM, `sherpa-onnx` symbol scan, and `scripts/package.sh --dry-run`.
 * `tests/fixtures/<rule_id>/{positive,clean,meta.toml}` (Create) — `two-halves` liveness and `srx-lint` fixtures.
 * `fuzz/Cargo.toml` and `fuzz/fuzz_targets/{frame_codec,osc_parser,policy_eval,cas_ref}.rs` (Create) — `cargo-fuzz` targets.
-* `design/roadmap.md` (Existing) — Approved `v0.1.0` to `v1.0.0` release roadmap (`15 + 13 + 8 + 5 = 41` crates).
+* `design/roadmap.md` (Existing) — Approved `v0.1.0` to `v1.0.0` release roadmap (`16 + 12 + 5 + 8 = 41` crates).
 * `CHANGELOG.md` (Modify) — Record `/egm-review` reconciliation (`VERSION` stays `0.0.1`).
 
 #### 2. Protocol and WIT Contracts ([specs/proto.md](../specs/proto.md))
@@ -403,7 +415,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `crates/srx-policy/Cargo.toml` and `src/{lib,schema,cedar,opa,receipts}.rs` — `Cedar` schema (`12` actions, `5` rules), `OpaOverlay` trait + signed-bundle verifier (no Rego runtime in `srxd`), Ed25519 receipts.
 * `crates/srx-policy/tests/invariants.rs` — Five invariants, `@advice` middleware, forged/expired receipts.
 * `crates/srx-kernel/Cargo.toml` and `src/{lib,config,dag,leases,broker,breakers,checkpoint,inbox,ports,sync}.rs` — Safe logic (`ConfigLayer`, `TaskDag`, `TaskLeaseStore`, `WorkerHealth`, `ResourceLeaseBroker`, 5 breakers, `HolisticCheckpoint`, `IncidentAlert`, `ApprovalReceipt`, `PortLeaseRegistry`, `ConflictPolicy`).
-* `crates/srx-store/Cargo.toml` and `src/{lib,hash_chain,kernel_db,audit_db,outbox,migrate}.rs` — Bundled `rusqlite`, `ed25519-dalek`, RFC 8785 `JCS`, migration lock, `srx-kernel.db` (`26` tables), `srx-audit.db` (`7` tables), `index_meta` stamp-check helper.
+* `crates/srx-store/Cargo.toml` and `src/{lib,hash_chain,kernel_db,audit_db,outbox,migrate}.rs` — Bundled `rusqlite`, `ed25519-dalek`, RFC 8785 `JCS`, migration lock, `srx-kernel.db` (`28` tables), `srx-audit.db` (`7` tables), `index_meta` stamp-check helper.
 * `crates/srx-store/tests/storage.rs` — Leases, idempotency, port reclaim, trigger aborts, tamper detection, outbox mirror.
 * `crates/srx-sys/Cargo.toml` and `src/lib.rs` — Audited leaf for `flock`, `PR_SET_DUMPABLE=0`, cgroup v2, macOS `kqueue`/`memorystatus`.
 * `crates/srxd/Cargo.toml` and `src/{main,lib,server,reaper}.rs` — `<50 MB` daemon: sockets, anonymous `socketpair` worker launch, handshake, audit writer, inbox, lease broker.
@@ -489,7 +501,8 @@ Two waves of fresh-context EGM Goldfish audits reviewed this document against al
 * **Retained trade-offs:** RFC 8785 `JCS` stays in `srx-audit.db` for external non-Rust auditability. `VERSION` remains `0.0.1` until Rust kickoff begins.
 * **AppSec `/egm-brainstorm` (7 Goldfish lenses):** Added `16` Track 6 dossiers (`SonarQube`, `Wiz`, `14` peers) plus refreshed `CodeRabbit` (`363` total). Folded shared secret matcher, 3-state `OSV`/`RustSec` reachability (`srx-advisory.db`), `CodeGraph`, capability-starved package/build confinement, tainted webhook `Cedar` guards, and `SARIF 2.1.0` rules (`V-TEST-31..38`, `V-IDX-06`).
 * **Roadmap `/egm-brainstorm` (7 Goldfish lenses):** Published [roadmap.md](./roadmap.md) (`15 + 11 + 8 + 5 = 39` crates). Closed `Q1` and `Q5` (scoped transitive `Unicode-3.0` with `NOTICE` attribution). Fixed `WriteFile` Invariant 3c, `V-TEST-38`, and `V-IDX-06`.
-* **Desktop GUI `/egm-brainstorm` (7 Goldfish lenses):** Expanded to `41` crates (`15 + 13 + 8 + 5`) with `wasm32`-clean `srx-kit` and dev/CI UDS `srx-drive`. Removed in-process WebViews from `v0.2.0` (`srx-webview` in `v0.3.0`), added `gpui_platform_apple` `cbindgen` patch, built-in throttled `AccessKit`, `PackedViewportFrameV1`, 3-tier `ChangeId` provenance, `INV-GUI-01..12`, and `VER-SURF-26..36`.
+* **Desktop GUI `/egm-brainstorm` (7 Goldfish lenses):** Added `wasm32`-clean `srx-kit`, dev/CI `srx-drive`, `gpui_platform_apple` `cbindgen` patch, `PackedViewportFrameV1`, `INV-GUI-01..12`, and `VER-SURF-26..36`.
+* **4-Wave + GUI UX/DX `/egm-brainstorm` (`A1`–`A4`):** Reconciled `41` crates (`16 + 12 + 5 + 8`). Added `srx-pty-sys`, `srx-index-sys`, `srx-jail`, `loro 1.20` (`MIT`), `ort = "=2.0.0-rc.15"`, `loqui-g2p 0.4`, `VER-SURF-37..52`, and `features/voice.md`. Cut `psychoscript`, `mtorrent`, `openmls`, `fastembed-rs`, default `duckdb`, and `OPA`/`Z3` from `srx-policy`. Deferred `srx-wasm`/`srx-wit`/`srx-design` to `v0.4.0`.
 
 --------------------------------------------------------------------------------
 

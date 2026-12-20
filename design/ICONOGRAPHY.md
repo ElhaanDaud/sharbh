@@ -95,6 +95,7 @@ Do not mix icon sets with different stroke weights, corner radii, or non-allowli
 | `16 px` display | Status bar, file tree, inline badges | Compact rows and diagnostic tags. |
 | `20 px` display | Tabs, pane headers, toolbars | Primary interactive controls. |
 | `24 px` display | Activity rail, command palette | Top-level workspace navigation. |
+| `40–64 dp` (`10-Foot` TV) | `srx-tv` wallboard tiles, D-pad rail | Use `2.5 px` stroke weight for 3 m viewing distance. |
 
 ### Custom First-Party Sharbh SVGs
 
@@ -175,8 +176,10 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Circuit Breaker Open` | `zap-off` | `⚡` | `CB` | `crimson-fury` | `Breaker open` |
 | `Non-Reversible` | `flame` | `▲` | `NR` | `crimson-fury` | `Action irreversible` |
+| `Voice Off` | `mic-off` | `◌` | `OFF` | `muted-ash` | `Voice off` |
+| `Voice VAD Standby` | `ear` / `audio-waveform` | `◎` | `VAD` | `storm-cobalt` | `Voice listening standby` |
+| `Voice Waking Model` | `loader-circle` | `⟳` | `WK` | `molten-amber` | `Voice loading model` |
 | `Voice Mic Live` | `mic` | `◉` | `MIC` | `forged-rust` | `Microphone live` |
-| `Voice VAD Standby` | `mic-off` | `◌` | `VAD` | `muted-ash` | `Voice standby` |
 | `Live A/V Collab` | `video` | `▶` | `AV` | `emerald-seal` | `Call active` |
 | `Cluster Burst` | `cloud-upload` | `↑` | `CL` | `storm-cobalt` | `Cluster burst active` |
 | `Degraded-Queued` | `cloud-off` | `◴` | `DQ` | `molten-amber` | `Offline queue mode` |
@@ -196,7 +199,7 @@ flowchart LR
     Glyphs --> Crate
     Crate --> Gpu["gpui Desktop Client (SVG + Color Tokens)"]
     Crate --> Tui["Ratatui TUI (Unicode, ASCII, Opt Nerd Font)"]
-    Crate --> Mobile["Future Mobile Clients (Shared Token Map)"]
+    Crate --> Mobile["All Other Surfaces (Web, Mobile, Tablet, TV Token Map)"]
     Crate --> A11y["AccessKit Tree (10-15 Hz STE-100 Labels)"]
 ```
 

@@ -8,7 +8,7 @@
 
 <h1>SHARBH</h1>
 
-<p>Inspired by Sharabha, Shiva's eight-legged avatar that stopped Narasimha's unchecked fury. One immutable Rust kernel governs eight lazy workers.</p>
+<p>Sharabha, Shiva's eight-legged avatar, stopped Narasimha's unchecked fury. In Sharbh, one immutable Rust kernel governs eight lazy workers.</p>
 
 <p>
   <img alt="Version 0.0.1" src="https://img.shields.io/badge/Version-0.0.1-0EA5E9?style=flat-square" />
@@ -37,9 +37,9 @@
 ---
 
 > [!IMPORTANT]
-> **Full Vision Induction and `/egm-draft`:** This repository holds 363 tool dossiers, 15 feature docs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing starts next.
+> **Full Vision Induction and `/egm-draft`:** This repository holds 363 tool dossiers, 16 feature docs, 7 frozen ADRs, 9 reconciled normative crate specs in [specs/README.md](./specs/README.md), and 63 verified arXiv references. Release slicing is reconciled (`VERSION = 0.0.1`).
 
-Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh is the de-facto ADE host for complex, multi-agent software factories inside isolated workspaces. Sharbh follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
+Sharbh is a modular, local-first, pure-Rust **Agentic Development Environment (ADE)** for CLI, GUI (**macOS, Windows, and Linux**), Web, Mobile, Tablet, and TV. Core crates use the `MIT` license. Sharbh hosts multi-agent software factories inside isolated workspaces. It follows the principle of sensible defaults: zero-config startup, fail-closed security, and progressive disclosure.
 
 Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with Git refs, `loro` CRDTs, `iroh` QUIC, and `BEP 52` BitTorrent v2. It reuses permissive crates, open wire standards, Git formats, OCI, and optional CNCF infrastructure as commodity building blocks.
 
@@ -52,7 +52,7 @@ Sharbh replaces paid SaaS collaboration (Notion, Linear, Jira, Slack, LFS) with 
 | **Idle memory** | Electron shells use `741–2,397 MiB` RAM (RSCode M1 Max and `ADEMark` v2). | `<50 MB` `srxd`, `<15 MB` `srx-pty`, and `<250 MB` GPU desktop base. |
 | **Token overhead** | `ADEMark` reports `19.5K–120K+` background "hello tax" tokens. | `<1k`-token minimal prompt mode, `50–100`-token `SKILL.md` stubs, and native `CAS` output compaction (`read_cas_span`). |
 | **Runtime stack** | Split TypeScript, Bun, Electron, Python, and Go daemons with patched npm trees. | One pure-Rust control kernel (`srxd`) plus 8 lazy disposable Rust worker binaries. |
-| **Policy and secrets** | Default Full Access modes, fail-open hooks, and API keys in child environments. | Single-hop `AgentPolicyGate`, Z3-checked `Cedar` policies, OS confinement, and local-CA credential proxy. |
+| **Policy and secrets** | Default Full Access modes, fail-open hooks, and API keys in child environments. | Single-hop `AgentPolicyGate`, Z3-checked `Cedar` policies, OS confinement, and scoped credential proxy. |
 | **Holdouts and proofs** | Agents read test files or retry blindly on `Unknown` results. | Separate-namespace `srx-oracle`, `Bucket D`/`Bucket N` separation, and 3 cached verification lanes. |
 | **Scale model** | Mandatory Docker or cloud accounts for local development. | Zero Docker or K8s locally; routed multi-arch `srx compute` (SSH/TTL VMs) and lazy `srx-cluster` burst. |
 
@@ -72,7 +72,7 @@ flowchart TD
     subgraph Kernel["Immutable Trusted Kernel (srxd, under 50 MB idle RSS)"]
         AdeKernel["srx-kernel (Task DAG IR, Resource Lease Broker, 5 breakers, HolisticCheckpoint)"]
         AdeVcs["srx-vcs (Git 3.0 SHA-1/SHA-256, gix reads, git/jj writes, CoW worktrees, Refinery)"]
-        AdeSandbox["srx-sandbox (Landlock/seccomp, cedar-policy, local-CA proxy, 3-tier egress lattice)"]
+        AdeSandbox["srx-sandbox (Landlock/seccomp, cedar-policy, scoped credential proxy, 3-tier egress lattice)"]
     end
 
     subgraph Peers["Crash-Isolated OS Peers"]
@@ -146,14 +146,14 @@ Three orthogonal control axes compile into `Cedar` as the single policy source:
 | :--- | :--- | :--- |
 | **Autonomy Mode** | `Manual` · `Pair/XP` · `Supervised Wave` · `Dark Factory` | `Dark Factory × Tier 3` blocks without per-session override. |
 | **Sandbox Tier** | `Tier 1` (microVM) · `Tier 2` (OS NS/LSM or Seatbelt) · `Tier 3` (worktree-only) | `Tier 3` inherits zero sockets or tokens; same-UID residual risk recorded. |
-| **Egress Tier** | `Airgap-Local` · `LAN/VPN-Mesh` · `Internet-Relay` | Tainted external reads forbid non-airgap egress without human approval. |
+| **Egress Tier** | `Airgap-Local` · `LAN/VPN-Mesh` · `Internet-Relay` | Tainted inputs forbid unpinned or high-risk non-airgap calls without an action-scoped receipt. |
 
 Key storage and security invariants:
 
-* **Four single-writer SQLite databases:** `srx-kernel.db`, `srx-audit.db` (hash-chained append-only), `srx-index.db` (rebuildable), and `srx-oracle.db` (isolated).
+* **Four primary SQLite databases (plus two caches):** `srx-kernel.db`, `srx-audit.db` (hash-chained append-only), `srx-index.db` (rebuildable), and `srx-oracle.db` (isolated), each with one writer. Two rebuildable caches store verification results (`srx-verify.db`) and `OSV`/`RustSec` advisories (`srx-advisory.db`).
 * **Cross-DB atomicity:** Transactional outbox in `srx-kernel.db` mirrors idempotently to `srx-audit.db`.
 * **Two-phase `HolisticCheckpoint`:** Commits DB branch, VCS snapshot, flat-log offset, and memory snapshot. Append-only audit, breaker, and oracle ledgers never rewind.
-* **Host credential proxy:** Generates an ephemeral per-session local CA (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots) and enforces IPv4/IPv6 SSRF blocks.
+* **Host credential proxy:** Uses `ScopedReverseProxy` by default so child dev tools keep native OS TLS roots. Offers explicit `OptInLocalCaMitm` (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `rustls` roots) and enforces IPv4/IPv6 SSRF blocks.
 * **Hop order:** Remote HTTP MCP traffic moves strictly from `AgentPolicyGate` (`agentgateway` or `kgateway`) to `Credential Injector` to upstream.
 
 ---
@@ -190,7 +190,7 @@ Read [AGENTS.md](./AGENTS.md) for canonical verdict rules across **363** catalog
 | :--- | :--- |
 | [specs/README.md](./specs/README.md) | Nine reconciled normative Rust crate specifications (`/egm-draft`), workspace DAG, glossary, and 7-Goldfish audit ledger. |
 | [design/architecture.md](./design/architecture.md) | Finalized `/egm-draft` master design document with CUJs, alternatives, NFRs, and file-by-file plan. |
-| [design/roadmap.md](./design/roadmap.md) | Approved `v0.1.0`–`v1.0.0` release roadmap (`15 + 13 + 8 + 5 = 41` crates), exit gates, and freeze checklist. |
+| [design/roadmap.md](./design/roadmap.md) | Approved `v0.1.0`–`v1.0.0` release roadmap (`16 + 12 + 5 + 8 = 41` crates), exit gates, and freeze checklist. |
 | [features/matrix.md](./features/matrix.md) | Extensive Cross-ADE matrix (106 features), token-saving matrix, and auth-rotation matrix. |
 | [features/README.md](./features/README.md) | Fourteen subsystem feature specs plus [wishlist.md](./features/wishlist.md) (internet ADE demands and gap analysis). |
 | [design/INDEX.md](./design/INDEX.md) | Master index of all 363 dossiers, 3 workspace audits, and 23 `anomalyco` projects. |
@@ -237,7 +237,7 @@ Every ADR wraps its crate behind a Sharbh trait. Each ADR records trade-offs, fi
 | 4 | [ADR-0004: Text Buffer Line](./adr/buffer.md) | `ropey 1.6.x` (`MIT`) + typed offsets | `srx-editor` |
 | 5 | [ADR-0005: VT Parser Backend](./adr/vt.md) | `alacritty_terminal 0.26.x` (opt `libghostty-vt`) | `srx-pty` `VtBackend` |
 | 6 | [ADR-0006: Agent Runtime and Transport](./adr/transport.md) | First-party loop + `opencode-ai` (`MIT`, 38 providers) | `srx-llm` and `srx-agent` |
-| 7 | [ADR-0007: PTC and Extension Boundary](./adr/sandbox.md) | `WASI 0.3` (`wasmtime 48.0.x`) + opt `psychoscript` | `srx-wasm` and PTC |
+| 7 | [ADR-0007: Extension and Policy Boundary](./adr/sandbox.md) | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `srx-wasm` (`psychoscript` cut) |
 
 ---
 
