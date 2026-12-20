@@ -1,6 +1,6 @@
-use srx_dossier::audit::{audit_repo, check_dossiers, summarize_audits};
+use srx_dossier::audit::{audit_repo, check_dossiers_with_options, summarize_audits};
 use srx_dossier::discover::discover_repo;
-use srx_dossier::queue::{TierFilter, build_queue_filtered, queue_to_json};
+use srx_dossier::queue::{TierFilter, build_queue_with_filters, queue_to_json};
 use srx_dossier::refresh::{RefreshOptions, refresh_repo};
 use srx_dossier::scaffold::{ScaffoldOptions, scaffold_dossier};
 use std::env;
@@ -13,7 +13,7 @@ fn print_help() {
     println!("Usage:");
     println!("  srx-dossier audit [--repo <path>] [--tier <tier>] [--json]");
     println!(
-        "  srx-dossier queue [--repo <path>] [--tier <tier>] [--below <score>] [--missing-product-depth] [--limit <n>] [--json]"
+        "  srx-dossier queue [--repo <path>] [--tier <tier>] [--below <score>] [--missing-product-depth] [--missing-frameworks] [--limit <n>] [--json]"
     );
     println!(
         "  srx-dossier refresh [--repo <path>] [--tier <tier>] [--slug <slug>] [--limit <n>] [--offline] [--write] [--dry-run]"
@@ -22,7 +22,9 @@ fn print_help() {
     println!(
         "  srx-dossier scaffold <slug> --verdict <verdict> [--track <text>] [--github <owner/repo>] [--title <text>] [--offline] [--repo <path>]"
     );
-    println!("  srx-dossier check [--repo <path>] [--min-tier1-score <score>]");
+    println!(
+        "  srx-dossier check [--repo <path>] [--min-tier1-score <score>] [--require-frameworks]"
+    );
     println!("  srx-dossier --help");
     println!("  srx-dossier --version");
     println!();
@@ -93,7 +95,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
     let s = summarize_audits(&filtered);
     if as_json {
         println!(
-            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"with_release_notes\": {},\n  \"with_settings_schema\": {},\n  \"with_workflow_analysis\": {},\n  \"build_grade\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
+            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"with_release_notes\": {},\n  \"with_settings_schema\": {},\n  \"with_workflow_analysis\": {},\n  \"build_grade\": {},\n  \"with_swot\": {},\n  \"with_stride\": {},\n  \"with_competitive_tco\": {},\n  \"with_jtbd_switching\": {},\n  \"with_fmea\": {},\n  \"strategic_grade\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
             s.total,
             s.avg_score,
             s.deep,
@@ -110,6 +112,12 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.with_settings_schema,
             s.with_workflow_analysis,
             s.build_grade,
+            s.with_swot,
+            s.with_stride,
+            s.with_competitive_tco,
+            s.with_jtbd_switching,
+            s.with_fmea,
+            s.strategic_grade,
             s.tier1_count,
             s.tier1_avg_score,
             s.tier1_below_85
@@ -145,6 +153,21 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.build_grade,
             s.total
         );
+        println!(
+            "Strategic Frameworks: swot={}/{} stride={}/{} competitive_tco={}/{} jtbd_switching={}/{} fmea={}/{} strategic_grade={}/{}",
+            s.with_swot,
+            s.total,
+            s.with_stride,
+            s.total,
+            s.with_competitive_tco,
+            s.total,
+            s.with_jtbd_switching,
+            s.total,
+            s.with_fmea,
+            s.total,
+            s.strategic_grade,
+            s.total
+        );
         if s.tier1_count > 0 {
             println!(
                 "Tier-1: count={} avg_score={}/100 below_85={}",
@@ -160,6 +183,7 @@ fn cmd_queue(args: &[String]) -> Result<(), String> {
     let mut tier = TierFilter::All;
     let mut below: Option<u32> = None;
     let mut missing_product_depth = false;
+    let mut missing_frameworks = false;
     let mut limit = 25usize;
     let mut as_json = false;
     let mut i = 0;
@@ -175,6 +199,7 @@ fn cmd_queue(args: &[String]) -> Result<(), String> {
                 );
             }
             "--missing-product-depth" => missing_product_depth = true,
+            "--missing-frameworks" => missing_frameworks = true,
             "--limit" => {
                 let raw = next_val(args, &mut i, "--limit")?;
                 limit = raw
@@ -187,7 +212,14 @@ fn cmd_queue(args: &[String]) -> Result<(), String> {
         i += 1;
     }
     let audits = audit_repo(&repo)?;
-    let items = build_queue_filtered(&audits, tier, below, missing_product_depth, limit);
+    let items = build_queue_with_filters(
+        &audits,
+        tier,
+        below,
+        missing_product_depth,
+        missing_frameworks,
+        limit,
+    );
     if as_json {
         print!("{}", queue_to_json(&items));
     } else {
@@ -355,6 +387,7 @@ fn cmd_scaffold(args: &[String]) -> Result<(), String> {
 fn cmd_check(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
     let mut min_tier1: Option<u32> = None;
+    let mut require_frameworks = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -366,16 +399,22 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --min-tier1-score: {raw}"))?,
                 );
             }
+            "--require-frameworks" => require_frameworks = true,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
     }
-    let violations = check_dossiers(&repo, min_tier1)?;
+    let violations = check_dossiers_with_options(&repo, min_tier1, require_frameworks)?;
     if violations.is_empty() {
         let label = min_tier1
             .map(|n| format!(" min_tier1={n}"))
             .unwrap_or_default();
-        println!("OK: dossier check passed{label}");
+        let fw_label = if require_frameworks {
+            " require_frameworks=true"
+        } else {
+            ""
+        };
+        println!("OK: dossier check passed{label}{fw_label}");
         Ok(())
     } else {
         for v in &violations {

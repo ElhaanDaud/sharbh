@@ -116,6 +116,7 @@ pub struct DepthBreakdown {
     pub security_and_pains: u32,
     pub sharbh_mapping: u32,
     pub visual_and_ste100: u32,
+    pub strategic_frameworks: u32,
 }
 
 impl DepthBreakdown {
@@ -128,6 +129,7 @@ impl DepthBreakdown {
             + self.security_and_pains
             + self.sharbh_mapping
             + self.visual_and_ste100
+            + self.strategic_frameworks
     }
 }
 
@@ -149,6 +151,11 @@ pub struct DossierAudit {
     pub has_release_notes: bool,
     pub has_settings_schema: bool,
     pub has_workflow_analysis: bool,
+    pub has_swot: bool,
+    pub has_stride: bool,
+    pub has_competitive_tco: bool,
+    pub has_jtbd_switching: bool,
+    pub has_fmea: bool,
     pub url_count: usize,
     pub upstream_repo: Option<String>,
     pub breakdown: DepthBreakdown,
@@ -163,6 +170,48 @@ impl DossierAudit {
             && self.has_release_notes
             && self.has_settings_schema
             && self.has_workflow_analysis
+    }
+
+    pub fn framework_count(&self) -> usize {
+        [
+            self.has_swot,
+            self.has_stride,
+            self.has_competitive_tco,
+            self.has_jtbd_switching,
+            self.has_fmea,
+        ]
+        .into_iter()
+        .filter(|flag| *flag)
+        .count()
+    }
+
+    pub fn missing_framework_labels(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if !self.has_swot {
+            missing.push("SWOT");
+        }
+        if !self.has_stride {
+            missing.push("STRIDE");
+        }
+        if !self.has_competitive_tco {
+            missing.push("TCO");
+        }
+        if !self.has_jtbd_switching {
+            missing.push("JTBD");
+        }
+        if !self.has_fmea {
+            missing.push("FMEA");
+        }
+        missing
+    }
+
+    pub fn is_strategic_grade(&self) -> bool {
+        self.is_build_grade()
+            && self.has_swot
+            && self.has_stride
+            && self.has_competitive_tco
+            && self.has_jtbd_switching
+            && self.has_fmea
     }
 }
 

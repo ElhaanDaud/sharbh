@@ -65,6 +65,17 @@ pub fn build_queue_filtered(
     missing_product_depth: bool,
     limit: usize,
 ) -> Vec<&DossierAudit> {
+    build_queue_with_filters(audits, tier, below, missing_product_depth, false, limit)
+}
+
+pub fn build_queue_with_filters(
+    audits: &[DossierAudit],
+    tier: TierFilter,
+    below: Option<u32>,
+    missing_product_depth: bool,
+    missing_frameworks: bool,
+    limit: usize,
+) -> Vec<&DossierAudit> {
     let mut items: Vec<&DossierAudit> = audits
         .iter()
         .filter(|a| tier.matches(a))
@@ -73,6 +84,7 @@ pub fn build_queue_filtered(
             !missing_product_depth
                 || !(a.has_release_notes && a.has_settings_schema && a.has_workflow_analysis)
         })
+        .filter(|a| !missing_frameworks || a.framework_count() < 5)
         .collect();
 
     items.sort_by(|a, b| {
@@ -109,6 +121,11 @@ pub fn queue_to_json(items: &[&DossierAudit]) -> String {
             obj.set("grade", JsonValue::String(a.grade.as_str().to_owned()));
             obj.set("tier1", JsonValue::Bool(a.is_tier1));
             obj.set("build_grade", JsonValue::Bool(a.is_build_grade()));
+            obj.set("strategic_grade", JsonValue::Bool(a.is_strategic_grade()));
+            obj.set(
+                "framework_count",
+                JsonValue::Int(a.framework_count() as i64),
+            );
             obj.set("has_release_notes", JsonValue::Bool(a.has_release_notes));
             obj.set(
                 "has_settings_schema",
@@ -118,6 +135,14 @@ pub fn queue_to_json(items: &[&DossierAudit]) -> String {
                 "has_workflow_analysis",
                 JsonValue::Bool(a.has_workflow_analysis),
             );
+            obj.set("has_swot", JsonValue::Bool(a.has_swot));
+            obj.set("has_stride", JsonValue::Bool(a.has_stride));
+            obj.set(
+                "has_competitive_tco",
+                JsonValue::Bool(a.has_competitive_tco),
+            );
+            obj.set("has_jtbd_switching", JsonValue::Bool(a.has_jtbd_switching));
+            obj.set("has_fmea", JsonValue::Bool(a.has_fmea));
             obj.set("lines", JsonValue::Int(a.lines as i64));
             obj.set(
                 "upstream_repo",

@@ -44,6 +44,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   1. What makes the tool effective today.
   2. How Sharbh outperforms or replaces it in pure Rust (or why Sharbh uses it as `Foundation` or `Interop`).
   3. Structural weaknesses that Sharbh refuses to inherit.
+* Include five standard analytical frameworks in Tier-1 dossiers and Sharbh strategic docs: `SWOT Analysis`, `STRIDE Threat Model`, `Competitive Positioning and TCO`, `Jobs-to-be-Done, Personas, and Switching Costs`, and `Failure-Mode and Effects Analysis (FMEA)`. Track coverage with `cargo xtask design audit` and `cargo xtask design queue --missing-frameworks`. Enforce Tier-1 completion with `cargo xtask design check --require-frameworks`.
 * Write all design documents in ASD-STE100 Issue 9 style. Follow Section 4.
 * Use GitHub-compatible Mermaid diagrams (`flowchart TD` or `flowchart LR`). Do not use ASCII diagrams. Quote node labels that hold punctuation. Do not put HTML tags or angle brackets inside labels.
 * **Data format preference (YAML over JSON):** Prefer YAML (`.yaml`) over JSON (`.json`) for human-readable configs, manifests, and repository data ledgers (`features/ledger.yaml`, `research/catalog.yaml`, `research/papers.yaml`, `.agents/hooks.yaml`). Keep JSON only where external wire protocols, canonical hashing, or third-party CLI runtimes mandate it (RFC 8785 `JCS`, `JSON-RPC`/`MCP`/`ACP`, `JSONL` append logs, and rendered `.claude/settings.json`, `.codex/hooks.json`, `.cursor/hooks.json`, `.gemini/settings.json`).

@@ -154,13 +154,79 @@ flowchart LR
     for i in 0..20 {
         deep.push_str(&format!("\n* Additional verified note `{i}`."));
     }
+    let baseline_only = audit_dossier_text("warp", "design/warp/README.md", &deep, &empty_subs);
+    assert!(
+        baseline_only.score <= 80,
+        "expected baseline without frameworks <= 80, got {}",
+        baseline_only.score
+    );
+    assert_eq!(baseline_only.breakdown.strategic_frameworks, 0);
+    assert!(!baseline_only.is_strategic_grade());
+
+    deep.push_str(
+        r#"
+
+## Release Notes and Feature Evolution
+* `v2.1.0` (2026-12-01): Added `SessionBus` snapshot recovery.
+
+## Application Settings, Keybindings, and Configuration Schema
+* `deeptool.toml` sets `hot_reload = true`.
+
+## Developer Workflow Analysis
+* Launch -> edit -> attach -> snapshot.
+
+## SWOT Analysis
+
+| Quadrant | Assessment |
+| :--- | :--- |
+| **Strengths** | Fast `UDS` bus and clean `VtBackend` split. |
+| **Weaknesses** | Host-privileged child shells. |
+| **Opportunities** | Replace with `srx-pty` and `Cedar` gates. |
+| **Threats** | High paste memory spikes (`#142`). |
+
+## Competitive Positioning and TCO
+
+| Dimension | DeepTool | Rival | Sharbh |
+| :--- | :--- | :--- | :--- |
+| **Pricing / Cost** | Free OSS | Commercial | `MIT` core |
+| **Idle RSS** | `18 MiB` | `120 MiB` | `<15 MB` |
+| **Offline** | Full | Partial | `AirgapLocal` |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Persona (CLI Engineer):** Primary job is fast session detach and resume.
+* **Switching cost:** Keybinding muscle memory creates migration friction.
+* **Lock-in risk:** Low due to open `deeptool.toml` schema.
+
+## STRIDE Threat Model
+
+| Category | Vector | Control | Residual |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue local client | Peer creds | Shared UID |
+| **Tampering** | Config overwrite | Read-only mode | Host root |
+| **Repudiation** | Untracked exec | Audit log | Manual gaps |
+| **Information Disclosure** | Env leak | Proxy scrub | Custom format |
+| **Denial of Service** | 100 MB paste flood | `16 MiB` queue cap | CPU spike |
+| **Elevation of Privilege** | Unconfined shell | None | High |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- |
+| **Daemon crash** | High | Low | Health check | Handover restart |
+| **Queue overflow** | Medium | Medium | Drop counter | Re-sync viewport |
+"#,
+    );
     let deep_audit = audit_dossier_text("warp", "design/warp/README.md", &deep, &empty_subs);
     assert!(
-        deep_audit.score >= 90,
-        "expected deep score >= 90, got {} (issues: {:?})",
+        deep_audit.score >= 95,
+        "expected deep strategic score >= 95, got {} (issues: {:?})",
         deep_audit.score,
         deep_audit.issues
     );
+    assert_eq!(deep_audit.breakdown.strategic_frameworks, 20);
+    assert_eq!(deep_audit.framework_count(), 5);
+    assert!(deep_audit.is_strategic_grade());
     assert_eq!(deep_audit.grade, DepthGrade::Deep);
 }
 
@@ -348,6 +414,11 @@ fn scaffold_and_sources_parser_work() {
     assert!(content.contains("https://github.com/org/new-tool"));
     assert!(content.contains("## Surface Audit"));
     assert!(content.contains("## Primary Sources"));
+    assert!(content.contains("## SWOT Analysis"));
+    assert!(content.contains("## Competitive Positioning and TCO"));
+    assert!(content.contains("## Jobs-to-be-Done, Personas, and Switching Costs"));
+    assert!(content.contains("## STRIDE Threat Model"));
+    assert!(content.contains("## Failure-Mode and Effects Analysis (FMEA)"));
     assert_eq!(
         extract_header_upstream_repo(&content.lines().collect::<Vec<_>>()),
         Some("org/new-tool".to_owned())
@@ -409,7 +480,7 @@ fn extracts_dotted_github_url_repos_and_rejects_docs_subdomain() {
 #[test]
 fn detects_build_grade_product_depth_sections_and_summary_counts() {
     use srx_dossier::audit::summarize_audits;
-    use srx_dossier::queue::build_queue_filtered;
+    use srx_dossier::queue::build_queue_with_filters;
 
     let empty_subs = BTreeMap::new();
     let base_missing = r#"# BaseTool
@@ -439,11 +510,11 @@ fn detects_build_grade_product_depth_sections_and_summary_counts() {
 * `BASE_LOG=1`.
 
 ## Core Concepts and Technical Mechanisms
-* Module `a`, `b`, `c`, `d`, `e`, `f`.
-* Item `g`, `h`, `i`, `j`.
-* Item `k`, `l`, `m`, `n`.
-* Item `o`, `p`, `q`, `r`.
-* Item `s`, `t`.
+* Module `mod_a`, `mod_b`, `mod_c`, `mod_d`, `mod_e`, `mod_f`.
+* Item `tok_g`, `tok_h`, `tok_i`, `tok_j`.
+* Item `tok_k`, `tok_l`, `tok_m`, `tok_n`.
+* Item `tok_o`, `tok_p`, `tok_q`, `tok_r`.
+* Item `tok_s`, `tok_t`.
 * Item six.
 * Item seven.
 * Item eight.
@@ -489,9 +560,11 @@ flowchart LR
     assert!(!a_miss.has_settings_schema);
     assert!(!a_miss.has_workflow_analysis);
     assert!(!a_miss.is_build_grade());
+    assert!(!a_miss.is_strategic_grade());
+    assert!(a_miss.score <= 80);
 
-    let mut full = padded.clone();
-    full.push_str(
+    let mut product_only = padded.clone();
+    product_only.push_str(
         r#"
 ## Release Notes and Feature Evolution
 * `v1.0.0` (2026-12-01): Initial release.
@@ -503,25 +576,112 @@ flowchart LR
 * Cold start -> edit -> review -> land.
 "#,
     );
-    let a_full = audit_dossier_text("full", "design/full/README.md", &full, &empty_subs);
-    assert!(a_full.has_release_notes);
-    assert!(a_full.has_settings_schema);
-    assert!(a_full.has_workflow_analysis);
-    assert!(
-        a_full.is_build_grade(),
-        "score={} issues={:?}",
-        a_full.score,
-        a_full.issues
+    let a_prod = audit_dossier_text("prod", "design/prod/README.md", &product_only, &empty_subs);
+    assert!(a_prod.has_release_notes);
+    assert!(a_prod.has_settings_schema);
+    assert!(a_prod.has_workflow_analysis);
+    assert_eq!(a_prod.framework_count(), 0);
+    assert!(a_prod.score <= 80);
+    assert!(!a_prod.is_build_grade());
+
+    let mut full = product_only;
+    full.push_str(
+        r#"
+## SWOT Analysis
+| Quadrant | Notes |
+| :--- | :--- |
+| **Strengths** | Fast Rust core. |
+| **Weaknesses** | Small ecosystem. |
+| **Opportunities** | Air-gapped teams. |
+| **Threats** | Incumbent lock-in. |
+
+## Competitive Positioning and TCO
+| Dimension | BaseTool | Rival | Sharbh |
+| :--- | :--- | :--- | :--- |
+| **Cost / Pricing** | Free | Paid | `MIT` |
+| **Idle RAM / Footprint** | `20 MiB` | `300 MiB` | `<50 MB` |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+* **Persona (Engineer):** Fast local edits without cloud uploads.
+* **Lock-in:** Zero proprietary format lock-in.
+* **Switching friction:** Minimal config migration.
+
+## STRIDE Threat Model
+| Category | Vector | Control | Residual |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Fake peer | Token auth | Root |
+| **Tampering** | Config edit | RO mount | Root |
+| **Repudiation** | Silent action | Audit log | Gap |
+| **Information Disclosure** | Secret leak | Proxy scrub | Custom |
+| **Denial of Service** | Memory bomb | Limits | OOM |
+| **Elevation of Privilege** | Escape | Sandbox | Kernel |
+
+## Failure-Mode and Effects Analysis (FMEA)
+| Failure Mode | Severity | Likelihood | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- |
+| **Crash** | High | Low | Health check | Restart |
+| **Drift** | Medium | Low | Hash verify | Restore |
+"#,
     );
+    let a_full = audit_dossier_text("full", "design/full/README.md", &full, &empty_subs);
+    assert_eq!(a_full.score, 100, "issues={:?}", a_full.issues);
+    assert!(a_full.is_build_grade());
+    assert!(a_full.is_strategic_grade());
+    assert_eq!(a_full.framework_count(), 5);
 
-    let all = vec![a_miss, a_full];
+    let all = vec![a_miss, a_prod, a_full];
     let summary = summarize_audits(&all);
-    assert_eq!(summary.with_release_notes, 1);
-    assert_eq!(summary.with_settings_schema, 1);
-    assert_eq!(summary.with_workflow_analysis, 1);
+    assert_eq!(summary.with_release_notes, 2);
+    assert_eq!(summary.with_settings_schema, 2);
+    assert_eq!(summary.with_workflow_analysis, 2);
     assert_eq!(summary.build_grade, 1);
+    assert_eq!(summary.with_swot, 1);
+    assert_eq!(summary.with_stride, 1);
+    assert_eq!(summary.with_competitive_tco, 1);
+    assert_eq!(summary.with_jtbd_switching, 1);
+    assert_eq!(summary.with_fmea, 1);
+    assert_eq!(summary.strategic_grade, 1);
 
-    let missing_q = build_queue_filtered(&all, TierFilter::All, None, true, 10);
-    assert_eq!(missing_q.len(), 1);
-    assert_eq!(missing_q[0].slug, "base");
+    let missing_prod_q = build_queue_with_filters(&all, TierFilter::All, None, true, false, 10);
+    assert_eq!(missing_prod_q.len(), 1);
+    assert_eq!(missing_prod_q[0].slug, "base");
+
+    let missing_fw_q = build_queue_with_filters(&all, TierFilter::All, None, false, true, 10);
+    assert_eq!(missing_fw_q.len(), 2);
+}
+
+#[test]
+fn rejects_empty_framework_headings_without_substance() {
+    let empty_subs = BTreeMap::new();
+    let fake = r#"# FakeFrameworks
+
+* **Category:** Section 1. Terminals
+* **Access & License:** MIT
+* **Sharbh Verdict:** **Supersede**
+
+## SWOT Analysis
+* Placeholder note.
+
+## STRIDE Threat Model
+| Category | Vector |
+| :--- | :--- |
+| Spoofing | TODO |
+
+## Competitive Positioning and TCO
+* Just a bullet, no table.
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+* Short note.
+
+## Failure-Mode and Effects Analysis (FMEA)
+* No table here.
+"#;
+    let audit = audit_dossier_text("fake", "design/fake/README.md", fake, &empty_subs);
+    assert!(!audit.has_swot);
+    assert!(!audit.has_stride);
+    assert!(!audit.has_competitive_tco);
+    assert!(!audit.has_jtbd_switching);
+    assert!(!audit.has_fmea);
+    assert_eq!(audit.breakdown.strategic_frameworks, 0);
+    assert_eq!(audit.framework_count(), 0);
 }

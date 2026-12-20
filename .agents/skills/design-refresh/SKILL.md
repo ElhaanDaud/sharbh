@@ -21,11 +21,12 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
    cargo xtask design audit --tier tier1
    ```
 
-2. List shallowest dossiers or dossiers missing build-grade product depth:
+2. List shallowest dossiers or dossiers missing build-grade or strategic-grade depth:
 
    ```bash
    cargo xtask design queue --tier tier1 --limit 15
    cargo xtask design queue --missing-product-depth --tier tier1 --limit 25
+   cargo xtask design queue --missing-frameworks --tier tier1 --limit 35
    cargo xtask design queue --below 70 --limit 25
    ```
 
@@ -54,9 +55,10 @@ Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the sin
    ```bash
    cargo xtask design sync --offline
    cargo xtask design check --min-tier1-score 85
+   cargo xtask design check --min-tier1-score 85 --require-frameworks
    ```
 
-## Build-Grade Reverse-Engineering Standard (12 Sections)
+## Build-Grade and Strategic Analysis Standard (17 Sections)
 
 Every upgraded dossier in `design/<slug>/README.md` includes:
 
@@ -69,9 +71,14 @@ Every upgraded dossier in `design/<slug>/README.md` includes:
 7. `## Empirical Metrics and Benchmarks` with measured values or explicit `Unmeasured` disclosures.
 8. `## Security Posture, CVEs, and User Pain Points` with sandbox boundary, advisory check, and issue citations.
 9. `## Architectural Trade-offs and Limitations` backed by primary sources.
-10. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
-11. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
-12. `## Cross-References` linking peer dossiers, `../landscape.md`, `../sharbh.md`, and `../INDEX.md`.
+10. `## SWOT Analysis` with a structured 2x2 table (`Strengths`, `Weaknesses`, `Opportunities`, `Threats`) plus strategic takeaways.
+11. `## Competitive Positioning and TCO` with a comparison table covering pricing/cost, idle RAM/footprint, offline/air-gap support, extensibility, and governance/license.
+12. `## Jobs-to-be-Done, Personas, and Switching Costs` documenting primary jobs won, personas, lock-in traps, migration friction, and churn triggers.
+13. `## STRIDE Threat Model` covering Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege with vectors, controls, and residual risk.
+14. `## Failure-Mode and Effects Analysis (FMEA)` listing concrete failure modes, severity, likelihood, blast radius, detection, and recovery.
+15. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
+16. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
+17. `## Cross-References` linking peer dossiers, `../landscape.md`, `../sharbh.md`, and `../INDEX.md`.
 
 ## Rules
 

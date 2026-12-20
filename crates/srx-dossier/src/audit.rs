@@ -33,6 +33,12 @@ pub struct AuditSummary {
     pub with_settings_schema: usize,
     pub with_workflow_analysis: usize,
     pub build_grade: usize,
+    pub with_swot: usize,
+    pub with_stride: usize,
+    pub with_competitive_tco: usize,
+    pub with_jtbd_switching: usize,
+    pub with_fmea: usize,
+    pub strategic_grade: usize,
     pub tier1_count: usize,
     pub tier1_avg_score: u32,
     pub tier1_below_85: usize,
@@ -98,6 +104,12 @@ pub fn summarize_audits(audits: &[DossierAudit]) -> AuditSummary {
         with_settings_schema: 0,
         with_workflow_analysis: 0,
         build_grade: 0,
+        with_swot: 0,
+        with_stride: 0,
+        with_competitive_tco: 0,
+        with_jtbd_switching: 0,
+        with_fmea: 0,
+        strategic_grade: 0,
         tier1_count: 0,
         tier1_avg_score: 0,
         tier1_below_85: 0,
@@ -141,6 +153,24 @@ pub fn summarize_audits(audits: &[DossierAudit]) -> AuditSummary {
         }
         if a.is_build_grade() {
             s.build_grade += 1;
+        }
+        if a.has_swot {
+            s.with_swot += 1;
+        }
+        if a.has_stride {
+            s.with_stride += 1;
+        }
+        if a.has_competitive_tco {
+            s.with_competitive_tco += 1;
+        }
+        if a.has_jtbd_switching {
+            s.with_jtbd_switching += 1;
+        }
+        if a.has_fmea {
+            s.with_fmea += 1;
+        }
+        if a.is_strategic_grade() {
+            s.strategic_grade += 1;
         }
         if a.is_tier1 {
             s.tier1_count += 1;
@@ -187,21 +217,21 @@ pub fn audit_dossier_text(
 
     let mut issues = Vec::new();
 
-    // 1. Primary sources (15 pts)
+    // 1. Primary sources (10 pts)
     let urls = collect_external_urls(text);
     let has_primary_sources_section = has_h2_containing(&lines, "primary source");
     let primary_sources = if urls.len() >= 3 && has_primary_sources_section {
-        15
+        10
     } else if urls.len() >= 2 {
-        12
-    } else if urls.len() == 1 {
         8
+    } else if urls.len() == 1 {
+        5
     } else {
         issues.push("missing external primary source URLs".to_owned());
         0
     };
 
-    // 2. Verified facts block (15 pts)
+    // 2. Verified facts block (10 pts)
     let (has_research_block, research_block_valid, research_content) = check_research_block(&lines);
     let has_release_or_commit = contains_any_lower(
         &research_content,
@@ -219,10 +249,10 @@ pub fn audit_dossier_text(
     let has_known_license = !license.eq_ignore_ascii_case("unknown")
         && !license.to_ascii_lowercase().contains("unverified");
     let verified_facts = if has_research_block && research_block_valid {
-        10 + if has_release_or_commit && has_known_license {
-            5
-        } else if has_release_or_commit || has_known_license {
+        7 + if has_release_or_commit && has_known_license {
             3
+        } else if has_release_or_commit || has_known_license {
+            2
         } else {
             0
         }
@@ -233,15 +263,15 @@ pub fn audit_dossier_text(
             issues.push("missing srx:research verified snapshot block".to_owned());
         }
         if has_release_or_commit && has_known_license {
-            4
+            3
         } else if has_known_license {
-            2
+            1
         } else {
             0
         }
     };
 
-    // 3. Surface audit (15 pts)
+    // 3. Surface audit (12 pts)
     let (surface_hits, has_surface_table) = count_surface_table_rows(&lines);
     let has_hidden_flags = has_h3_containing(&lines, "hidden")
         || has_h3_containing(&lines, "unofficial")
@@ -249,21 +279,21 @@ pub fn audit_dossier_text(
         || has_h3_containing(&lines, "flag")
         || has_h3_containing(&lines, "wrapper");
     let surface_audit = if has_surface_table && surface_hits == REQUIRED_SURFACES.len() {
-        12 + if has_hidden_flags { 3 } else { 0 }
+        10 + if has_hidden_flags { 2 } else { 0 }
     } else if has_surface_table && surface_hits >= 4 {
         issues.push(format!(
             "surface audit table covers {surface_hits}/8 required surfaces"
         ));
-        6 + if has_hidden_flags { 2 } else { 0 }
+        5 + if has_hidden_flags { 1 } else { 0 }
     } else if has_h3_containing(&lines, "surfaces") {
         issues.push("missing 8-row Surface Audit table".to_owned());
-        4
+        3
     } else {
         issues.push("missing Surface Audit section".to_owned());
         0
     };
 
-    // 4. Technical depth (20 pts)
+    // 4. Technical depth (18 pts)
     let core_text = extract_h2_body(
         &lines,
         &["core concept", "core capabilit", "source-verified"],
@@ -287,27 +317,27 @@ pub fn audit_dossier_text(
         0
     };
     let bullet_pts: u32 = if core_bullets >= 10 {
-        7
+        6
     } else if core_bullets >= 6 {
-        5
+        4
     } else if core_bullets >= 3 {
-        3
+        2
     } else {
         1
     };
     let token_pts: u32 = if backtick_tokens >= 18 {
-        7
+        6
     } else if backtick_tokens >= 10 {
-        5
+        4
     } else if backtick_tokens >= 5 {
-        3
+        2
     } else {
         0
     };
     let technical_depth = line_pts + bullet_pts + token_pts;
-    if technical_depth < 14 {
+    if technical_depth < 12 {
         issues.push(format!(
-            "thin technical depth ({}/20; {} lines, {} core items, {} code tokens)",
+            "thin technical depth ({}/18; {} lines, {} core items, {} code tokens)",
             technical_depth,
             lines.len(),
             core_bullets,
@@ -315,26 +345,26 @@ pub fn audit_dossier_text(
         ));
     }
 
-    // 5. Empirical metrics (10 pts)
+    // 5. Empirical metrics (8 pts)
     let has_metrics_section =
         has_h2_containing(&lines, "empirical metric") || has_h2_containing(&lines, "benchmark");
     let lower_all = text.to_ascii_lowercase();
     let metric_hits = count_metric_indicators(&lower_all);
     let empirical_metrics =
         if has_metrics_section && (metric_hits >= 2 || lower_all.contains("unmeasured")) {
-            10
+            8
         } else if has_metrics_section {
-            7
-        } else if metric_hits >= 2 {
             5
+        } else if metric_hits >= 2 {
+            4
         } else if metric_hits == 1 {
-            3
+            2
         } else {
             issues.push("missing empirical metrics or Unmeasured disclosure".to_owned());
             0
         };
 
-    // 6. Security posture, CVEs, and user pain points (10 pts)
+    // 6. Security posture, CVEs, and user pain points (8 pts)
     let has_security_section = has_h2_containing(&lines, "security posture")
         || has_h2_containing(&lines, "cve")
         || contains_any_lower(
@@ -347,9 +377,9 @@ pub fn audit_dossier_text(
     let has_explicit_security_h2 =
         has_h2_containing(&lines, "security posture") || has_h2_containing(&lines, "security");
     let sec_pts = if has_explicit_security_h2 {
-        5
+        4
     } else if has_security_section {
-        3
+        2
     } else {
         0
     };
@@ -358,18 +388,18 @@ pub fn audit_dossier_text(
             &lower_all,
             &["pain point", "cve-", "issue #", "ghsa-", "disclosed"],
         ) {
-        5
+        4
     } else if has_pains {
-        3
+        2
     } else {
         0
     };
     let security_and_pains = sec_pts + pain_pts;
-    if security_and_pains < 7 {
+    if security_and_pains < 6 {
         issues.push("missing dedicated security/CVE or user pain-point audit".to_owned());
     }
 
-    // 7. Sharbh mapping (10 pts)
+    // 7. Sharbh mapping (9 pts)
     let has_how_h2 = has_h2_containing(&lines, "how sharbh surpasses");
     let has_sub_1 = has_h3_containing(&lines, "what makes");
     let has_sub_2 = has_h3_containing(&lines, "how sharbh outperforms");
@@ -399,10 +429,10 @@ pub fn audit_dossier_text(
         issues.push("core Sharbh license listed as MIT OR Apache-2.0 (must be MIT)".to_owned());
         0
     } else if has_how_h2 && has_sub_1 && has_sub_2 && has_sub_3 {
-        6 + if has_crate_refs { 2 } else { 0 } + if has_adr_or_ff { 2 } else { 0 }
+        5 + if has_crate_refs { 2 } else { 0 } + if has_adr_or_ff { 2 } else { 0 }
     } else if has_how_h2 {
         issues.push("missing one of the three mandatory Sharbh subsections".to_owned());
-        4
+        3
     } else {
         issues.push("missing ## How Sharbh Surpasses or Uses This".to_owned());
         0
@@ -440,6 +470,34 @@ pub fn audit_dossier_text(
     };
     let visual_and_ste100 = visual_pts + ste_pts;
 
+    // 9. Strategic analysis frameworks (20 pts: 4 pts each)
+    let has_swot = detect_swot(&lines);
+    let has_stride = detect_stride(&lines);
+    let has_competitive_tco = detect_competitive_tco(&lines);
+    let has_jtbd_switching = detect_jtbd_switching(&lines);
+    let has_fmea = detect_fmea(&lines);
+    let mut strategic_frameworks = 0u32;
+    let mut missing_frameworks = Vec::new();
+    for (present, label) in [
+        (has_swot, "SWOT"),
+        (has_stride, "STRIDE"),
+        (has_competitive_tco, "TCO"),
+        (has_jtbd_switching, "JTBD"),
+        (has_fmea, "FMEA"),
+    ] {
+        if present {
+            strategic_frameworks += 4;
+        } else {
+            missing_frameworks.push(label);
+        }
+    }
+    if !missing_frameworks.is_empty() {
+        issues.push(format!(
+            "missing strategic frameworks: {}",
+            missing_frameworks.join(", ")
+        ));
+    }
+
     let breakdown = DepthBreakdown {
         primary_sources,
         verified_facts,
@@ -449,6 +507,7 @@ pub fn audit_dossier_text(
         security_and_pains,
         sharbh_mapping,
         visual_and_ste100,
+        strategic_frameworks,
     };
     let score = breakdown.total();
     let grade = DepthGrade::from_score(score);
@@ -479,6 +538,11 @@ pub fn audit_dossier_text(
         has_release_notes,
         has_settings_schema,
         has_workflow_analysis,
+        has_swot,
+        has_stride,
+        has_competitive_tco,
+        has_jtbd_switching,
+        has_fmea,
         url_count: urls.len(),
         upstream_repo,
         breakdown,
@@ -491,6 +555,14 @@ pub fn audit_dossier_text(
 pub fn check_dossiers(
     root: &Path,
     min_tier1_score: Option<u32>,
+) -> Result<Vec<CheckViolation>, String> {
+    check_dossiers_with_options(root, min_tier1_score, false)
+}
+
+pub fn check_dossiers_with_options(
+    root: &Path,
+    min_tier1_score: Option<u32>,
+    require_frameworks_tier1: bool,
 ) -> Result<Vec<CheckViolation>, String> {
     let submodules = parse_gitmodules(&root.join(".gitmodules"));
     let paths = collect_dossier_paths(&root.join("design"))?;
@@ -561,12 +633,15 @@ pub fn check_dossiers(
             }
         }
 
-        // 4. Optional Tier-1 minimum score gate.
-        if let Some(min_score) = min_tier1_score {
+        // 4. Optional Tier-1 minimum score and strategic framework gates.
+        if min_tier1_score.is_some() || require_frameworks_tier1 {
             let audit = audit_dossier_text(&slug, &rel, &text, &submodules);
-            if audit.is_tier1 && audit.score < min_score {
+            if let Some(min_score) = min_tier1_score
+                && audit.is_tier1
+                && audit.score < min_score
+            {
                 violations.push(CheckViolation {
-                    file: rel,
+                    file: rel.clone(),
                     line: 1,
                     code: "TIER1_DEPTH",
                     message: format!(
@@ -574,6 +649,28 @@ pub fn check_dossiers(
                         audit.score,
                         audit.issues.join("; ")
                     ),
+                });
+            }
+            if require_frameworks_tier1 && audit.is_tier1 && !audit.is_strategic_grade() {
+                let missing = audit.missing_framework_labels();
+                let detail = if missing.is_empty() {
+                    format!(
+                        "score={} build_grade={}",
+                        audit.score,
+                        audit.is_build_grade()
+                    )
+                } else {
+                    format!(
+                        "missing frameworks: {}; build_grade={}",
+                        missing.join(", "),
+                        audit.is_build_grade()
+                    )
+                };
+                violations.push(CheckViolation {
+                    file: rel,
+                    line: 1,
+                    code: "MISSING_FRAMEWORK",
+                    message: format!("Tier-1 dossier is not strategic-grade ({detail})."),
                 });
             }
         }
@@ -883,4 +980,126 @@ fn has_truncated_cluster_cell(lines: &[&str]) -> bool {
         let t = line.trim();
         t.starts_with('|') && (t.contains("...|") || t.contains("... |") || t.contains("..."))
     })
+}
+
+fn count_structured_items(body: &[&str]) -> usize {
+    body.iter()
+        .filter(|l| {
+            let t = l.trim_start();
+            t.starts_with("* ") || t.starts_with("- ") || (t.starts_with('|') && !is_table_sep(t))
+        })
+        .count()
+}
+
+fn count_table_rows(body: &[&str]) -> usize {
+    body.iter()
+        .filter(|l| {
+            let t = l.trim();
+            t.starts_with('|') && !is_table_sep(t)
+        })
+        .count()
+}
+
+fn is_table_sep(trimmed: &str) -> bool {
+    trimmed.starts_with('|')
+        && trimmed
+            .chars()
+            .all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
+}
+
+fn detect_swot(lines: &[&str]) -> bool {
+    let body = extract_h2_body(lines, &["swot"]);
+    if count_structured_items(&body) < 4 {
+        return false;
+    }
+    let lower = body.join("\n").to_ascii_lowercase();
+    ["strength", "weakness", "opportunit", "threat"]
+        .iter()
+        .all(|term| lower.contains(term))
+}
+
+fn detect_stride(lines: &[&str]) -> bool {
+    let body = extract_h2_body(lines, &["stride", "threat model"]);
+    if count_structured_items(&body) < 4 {
+        return false;
+    }
+    let lower = body.join("\n").to_ascii_lowercase();
+    let hits = [
+        "spoofing",
+        "tampering",
+        "repudiation",
+        "information disclosure",
+        "denial of service",
+        "elevation of privilege",
+    ]
+    .iter()
+    .filter(|term| lower.contains(**term))
+    .count();
+    hits >= 5
+}
+
+fn detect_competitive_tco(lines: &[&str]) -> bool {
+    let body = extract_h2_body(lines, &["competitive positioning", "unit economics", "tco"]);
+    if count_table_rows(&body) < 3 {
+        return false;
+    }
+    let lower = body.join("\n").to_ascii_lowercase();
+    let hits = [
+        "cost",
+        "price",
+        "pricing",
+        "tco",
+        "rss",
+        "ram",
+        "footprint",
+        "air-gap",
+        "offline",
+        "license",
+    ]
+    .iter()
+    .filter(|term| lower.contains(**term))
+    .count();
+    hits >= 2
+}
+
+fn detect_jtbd_switching(lines: &[&str]) -> bool {
+    let body = extract_h2_body(
+        lines,
+        &["jobs-to-be-done", "jtbd", "switching cost", "personas"],
+    );
+    if count_structured_items(&body) < 3 {
+        return false;
+    }
+    let lower = body.join("\n").to_ascii_lowercase();
+    let has_persona_or_job = ["persona", "job", "jtbd", "operator", "engineer", "team"]
+        .iter()
+        .any(|term| lower.contains(term));
+    let has_switching = ["switching", "lock-in", "migration", "churn", "friction"]
+        .iter()
+        .any(|term| lower.contains(term));
+    has_persona_or_job && has_switching
+}
+
+fn detect_fmea(lines: &[&str]) -> bool {
+    let body = extract_h2_body(
+        lines,
+        &["failure-mode", "failure mode", "fmea", "risk matrix"],
+    );
+    if count_table_rows(&body) < 3 {
+        return false;
+    }
+    let lower = body.join("\n").to_ascii_lowercase();
+    let hits = [
+        "severity",
+        "likelihood",
+        "blast",
+        "detection",
+        "recovery",
+        "mitigation",
+        "failure",
+    ]
+    .iter()
+    .filter(|term| lower.contains(**term))
+    .count();
+    hits >= 2
 }

@@ -171,6 +171,64 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Record verified architecture, speed, adoption, and ecosystem strengths. |
+| **Weaknesses** | Record runtime footprint, security gaps, platform omissions, and debt. |
+| **Opportunities** | Record unserved workflows, open-standard adoption, or enterprise wedges. |
+| **Threats** | Record rival consolidation, license shifts, CVEs, or model-vendor lock-in. |
+
+### Strategic Takeaways
+
+* **SO / WO / ST / WT:** Summarize concrete actions Sharbh derives from the four quadrants.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | {title} | Direct Category Rivals | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Undisclosed or verified tier | Compare peer seat or BYOK cost | Open `MIT` core + BYOK or local |
+| **Idle Footprint** | `Unmeasured` or verified RSS | Compare peer baseline memory | `<50 MB` idle `srxd` |
+| **Offline / Air-Gap** | Document local-only posture | Compare cloud dependencies | `AirgapLocal` default |
+| **Extensibility** | Document plugin or SDK model | Compare rival extension APIs | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | Verified SPDX or commercial | Compare license and auditability | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Solo Engineer** | Record core daily job. | Record top pain point. | Record config or habit lock-in. | Record migration path. |
+| **Enterprise Team** | Record governance job. | Record compliance friction. | Record SaaS or policy lock-in. | Record air-gap or `Cedar` wedge. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Document identity or peer spoofing risk. | Document auth or signing check. | Document remaining gap. |
+| **Tampering** | Document config, repo, or binary tampering. | Document integrity or sandbox check. | Document remaining gap. |
+| **Repudiation** | Document untraceable agent or user actions. | Document audit log coverage. | Document remaining gap. |
+| **Information Disclosure** | Document secret, prompt, or telemetry leak. | Document scrubbing or egress guard. | Document remaining gap. |
+| **Denial of Service** | Document memory, PTY, or API exhaustion. | Document quotas or backpressure. | Document remaining gap. |
+| **Elevation of Privilege** | Document sandbox escape or hook bypass. | Document OS confinement or approvals. | Document remaining gap. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Core process crash** | High | Low | Active session | Health probe or exit code | Restart or handover path |
+| **Config or state corruption** | Medium | Low | Workspace settings | Schema check on load | Restore backup or defaults |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes {title} Effective Today
