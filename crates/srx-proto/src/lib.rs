@@ -12,6 +12,7 @@ pub mod ids;
 #[cfg(feature = "std")]
 pub mod ipc;
 pub mod offsets;
+pub mod osc;
 pub mod plan;
 pub mod policy;
 pub mod report;
@@ -33,6 +34,7 @@ pub use ipc::WindowsPipeTransport;
 #[cfg(feature = "std")]
 pub use ipc::{LocalIpcTransport, OwnedIpcHandle};
 pub use offsets::*;
+pub use osc::{MAX_OSC_BYTES, Osc133Marker, Osc7501State, OscEvent, parse_osc_sequence};
 pub use plan::*;
 pub use policy::*;
 pub use report::*;

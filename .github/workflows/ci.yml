@@ -34,23 +34,22 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace
 
-      - name: Check Checkpoint 0A dependency walls
+      - name: Check K-INV-15 dependency wall
         shell: bash
         run: |
           set -euo pipefail
-          for mode in "--no-default-features" "--all-features"; do
-            TREE="$(cargo tree $mode -p srx-proto)"
-            if echo "$TREE" | grep -Eq '\b(opencode-ai|reqwest|hyper|openssl-sys|kube|k8s-openapi|async-nats|tonic|gpui|ratatui|rusqlite|duckdb|tantivy)\b'; then
-              echo "Forbidden crate detected in srx-proto ($mode)"
-              exit 1
-            fi
-          done
-          for pkg in srx-kernel srx-store; do
+          for pkg in srx-proto srx-kernel srx-store; do
             for mode in "--no-default-features" "--all-features"; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '\b(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistralrs|candle-core|ort|llguidance|reqwest|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|tantivy|duckdb|wasmtime|argon2)\b'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|tantivy|duckdb|wasmtime|argon2)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
+              fi
+              if [ "$pkg" = "srx-proto" ] || [ "$pkg" = "srx-kernel" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden crate rusqlite detected in $pkg ($mode)"
+                  exit 1
+                fi
               fi
             done
           done

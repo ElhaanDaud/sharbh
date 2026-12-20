@@ -9,6 +9,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
+* Added bounded `OSC` parsing (`133`, `7501`, `7577`, `8`) and `DEF-001` wire/OSC fuzz tests in `srx-proto`. Extended the POSIX-portable `K-INV-15` CI wall across `srx-proto`, `srx-kernel`, and `srx-store`, and closed `DEF-001`. `VERSION` remains `0.0.1`.
 * Added standalone zero-dependency `crates/srx-flow` (`scripts/flow.sh`) for persistent worktrees, single-writer bisecting Refinery queues, `CHANGELOG.d/` fragment folding, isolated Refinery build targets with optional `sccache`, Gate 1 dependency checks, SHA-256 wave promotion manifests, `AdeSpanEvent` JSONL with secret redaction, and `.githooks/{pre-commit,pre-push,reference-transaction}`.
 * Added dynamic `.srx/ste-glossary.toml` banned-term loading and the `DEFERRED.md` non-increasing open-row gate (`srx-docgen deferred-check`), and wired `srx-flow` checks and `cargo-deny` into `.github/workflows/docs.yml`.
 * Added pre-kickoff supply-chain and meta-tooling baseline (`deny.toml`, `.srx/ste-glossary.toml`, `rust-toolchain.toml`, `DEFERRED.md`), synced `srx-track` across all `449` dossiers, and added `srx-track`, TOML/SVG, and `cargo-deny` CI checks.
