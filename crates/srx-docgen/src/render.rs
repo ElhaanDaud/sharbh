@@ -13,7 +13,8 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
     let out = match id {
         "readme_status" => format!(
             "> [!NOTE]\n\
-             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
+             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {p_count} core principles, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
+            p_count = facts.principles.len(),
             total_d = d.total,
             papers = facts.paper_count,
             specs = facts.spec_count,
@@ -26,7 +27,8 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             self_host = r.self_host_checkpoint,
         ),
         "readme_research_drawer" => format!(
-            "* [design/INDEX.md](./design/INDEX.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
+            "* [principles/README.md](./principles/README.md) — {p_count} normative core principles (`P-01`–`P-{p_count:02}`), conflict precedence, and literature backing.\n\
+             * [design/INDEX.md](./design/INDEX.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
              * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`{sup} Supersede`, `{fnd} Foundation`, `{intp} Interop`, `{dis} Disqualified`), crate audit, and threat model.\n\
              * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).\n\
              * [research/README.md](./research/README.md) — {papers} verified academic papers (`catalog.yaml`, `papers.yaml`, `references.bib`, and {briefs} domain briefs).\n\
@@ -34,6 +36,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
              * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager ({scnt} manifests/tools, dry-run ready ahead of `v0.1.0`).",
+            p_count = facts.principles.len(),
             total_d = d.total,
             sup = d.supersede,
             fnd = d.foundation,
@@ -47,16 +50,19 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
         ),
         "contributing_start" => format!(
             "* [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.\n\
+             * [principles/README.md](./principles/README.md) for all {p_count} normative core principles and conflict precedence.\n\
              * [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all {adr_count} accepted ADRs.\n\
              * [design/INDEX.md](./design/INDEX.md) for all {total_d} cataloged tool dossiers.\n\
              * [specs/README.md](./specs/README.md) for all {specs} normative crate specifications ({total_r} planned crates).\n\
              * [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.",
+            p_count = facts.principles.len(),
             total_d = d.total,
             specs = facts.spec_count,
             total_r = r.total,
         ),
         "support_docs" => format!(
             "* **Project overview (`{v}`):** [README.md](./README.md)\n\
+             * **Core principles ({p_count} principles):** [principles/README.md](./principles/README.md)\n\
              * **Release roadmap ({total_r} crates):** [design/roadmap.md](./design/roadmap.md)\n\
              * **Normative crate specs ({specs} specs):** [specs/README.md](./specs/README.md)\n\
              * **Feature matrix and specs ({fdoc} docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)\n\
@@ -66,6 +72,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [design/INDEX.md](./design/INDEX.md)\n\
              * **Research literature ({papers} papers):** [research/README.md](./research/README.md)",
+            p_count = facts.principles.len(),
             total_r = r.total,
             specs = facts.spec_count,
             fdoc = facts.feature_doc_count,
@@ -86,7 +93,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             "* **Total Tool Dossiers:** {total_d} (7 manual source-level audits + {track_d} track dossiers)\n\
              * **Verdict Breakdown:** `Supersede`: {sup} | `Foundation`: {fnd} | `Interop`: {intp} | `Disqualified`: {dis}\n\
              * **Roadmap Partition:** `{part}` crates (`v0.1.0` through `v1.0.0`)\n\
-             * **Core Artifacts:** {specs} crate specs | {adr_count} ADRs | {fdoc} feature docs ({fsub} subsystem) | {papers} papers",
+             * **Core Artifacts:** {p_count} principles | {specs} crate specs | {adr_count} ADRs | {fdoc} feature docs ({fsub} subsystem) | {papers} papers",
             total_d = d.total,
             track_d = d.total.saturating_sub(7),
             sup = d.supersede,
@@ -94,6 +101,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             intp = d.interop,
             dis = d.disqualified,
             part = r.partition_label(),
+            p_count = facts.principles.len(),
             specs = facts.spec_count,
             fdoc = facts.feature_doc_count,
             fsub = facts.subsystem_spec_count,

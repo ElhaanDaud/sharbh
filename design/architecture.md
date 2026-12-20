@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Approved
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Specs Index](../specs/README.md) | [ADR Index](../adr/README.md) | [Wishlist](../features/wishlist.md) | [Design Index](./INDEX.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Core Principles](../principles/README.md) | [Concept Brief](./sharbh.md) | [Specs Index](../specs/README.md) | [ADR Index](../adr/README.md) | [Wishlist](../features/wishlist.md) | [Design Index](./INDEX.md) | [Workspace Rules](../AGENTS.md)
 
 --------------------------------------------------------------------------------
 

@@ -73,6 +73,7 @@ flowchart LR
 
 ## Cross-References
 
+* [Core Principles](../principles/README.md)
 * [Normative Specifications Index](../specs/README.md)
 * [Sharbh Concept Brief](../design/sharbh.md)
 * [ADE Landscape Matrix](../design/landscape.md)

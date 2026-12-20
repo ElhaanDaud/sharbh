@@ -1,4 +1,4 @@
-# Feature Spec: Principle of Sensible Defaults
+# Feature Spec: Sensible Defaults
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srxd`, `srx`, `srx-ui`, `srx-tui`, `srx-sandbox`, `srx-agent`, `srx-collab`, `srx-kit`
 * **ADRs:** [ADR Index](../adr/README.md)
-* **References:** [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Security](./security.md) | [Editor](./editor.md) | [Tokens](./tokens.md) | [Orchestration](./orchestration.md) | [Frontier](./frontier.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Core Principles](../principles/README.md) | [P-14 Ergonomics](../principles/ergonomics.md) | [P-02 Confinement](../principles/confinement.md) | [Feature Matrix](./matrix.md) | [Surfaces](./surfaces.md) | [Security](./security.md) | [Editor](./editor.md) | [Tokens](./tokens.md) | [Orchestration](./orchestration.md) | [Frontier](./frontier.md) | [Workspace Rules](../AGENTS.md)
 
 Sharbh follows the principle of sensible defaults. Users launch safely and fast with zero config files. Power users override only specific deltas.
 

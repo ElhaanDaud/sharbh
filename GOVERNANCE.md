@@ -16,7 +16,7 @@ Sharbh operates under a lead maintainer model at version `0.1.0-alpha.2` (`25` w
 
 * **Minor changes (typos, links, wording):** Approve via lazy consensus and passing verification checks.
 * **Subsystem specs and dossiers:** Require review against [AGENTS.md](./AGENTS.md), license rules, and ASD-STE100 Issue 9 standards.
-* **Architecture or security changes:** Require an ADR in [adr/README.md](./adr/README.md), a fresh-context review, and Lead Maintainer approval.
+* **Architecture, security, or core-principle changes:** Require an ADR in [adr/README.md](./adr/README.md), a fresh-context review, and Lead Maintainer approval. Core principles live in [principles/README.md](./principles/README.md).
 * **Releases:** Releases follow SemVer (`MAJOR.MINOR.BUGFIX`) with SSH-signed `vMAJOR.MINOR.BUGFIX` tags.
 
 ## Brand and Clean-Room Stewardship
