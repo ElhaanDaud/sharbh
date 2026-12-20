@@ -647,7 +647,7 @@
 | `alacritty_terminal` / `vte` | `Apache-2.0` / `Apache-2.0 OR MIT` | `0.26.x` / `0.15.x` | `srx-pty` / `srx-ui` | MSRV `1.85.0`; never hold `FairMutex<Term>` across Tokio `.await`. |
 | `portable-pty` | `MIT` | `0.9.0` | `srx-pty` | Slow monorepo merge cadence; vendor fallback if custom termios/fd flags needed. |
 | `ratatui` | `MIT` | `0.30.x` | SSH/CLI TUI client | Modular (`ratatui-core`/`widgets`/`crossterm`); no GPU rendering. |
-| `gpui` (`zed-industries/gpui`) | `Apache-2.0` | `0.2.x–0.3.x` | GPU desktop client (ADR) | Lacks built-in editor/table/a11y widgets; pulls `parley`/`swash`/`naga`/`objc2`/`xkbcommon`; Linux needs Vulkan ICD (`lavapipe` VM fallback). |
+| `gpui` (`zed-industries/gpui`) | `Apache-2.0` | `0.3.x` (patched) | GPU desktop client (ADR) | Lacks built-in editor/table widgets; embeds `AccessKit`; uses CoreText / DirectWrite / `CosmicTextSystem` + `swash` (not `parley`), plus `naga`/`objc2`/`xkbcommon`; Linux needs Vulkan ICD (`lavapipe` VM fallback), Windows uses `WARP`. |
 | `rune` (`anomalyco/rune`) | `MIT` | Git `rev`-pinned (pre-1.0) | GPU desktop client (ADR) | Native Metal + `wgpu` + `cpu-boot`, `a11y-tree`, `virtual-list`, `rune-taffy`, `rune-drive`; 25–60 min fat-LTO builds and API churn. |
 | `iced` / `wgpu` | `MIT` / `MIT OR Apache-2.0` | `iced 0.14.x` (`wgpu 27.x`); standalone `wgpu 31.x` | Alt GPU UI (ADR) | Version skew between `iced_wgpu 0.14` (`wgpu 27`) and standalone `wgpu 31`. |
 | `taffy` | `MIT` | Active 2026 | `srx-ui` | Flexbox/Grid/Block layout engine (used by `floem`, `OpenPencil`, and `rune-taffy`). |
@@ -935,3 +935,15 @@ flowchart TD
 * **WAL:** Write-Ahead Log (SQLite durability/concurrency journaling mode).
 * **WASI / WASM:** WebAssembly System Interface / WebAssembly portable sandboxed bytecode.
 * **XP:** Extreme Programming (Red-Green-Refactor TDD, short feedback loops, pair review, continuous integration).
+* **GUI Renderer Technical Names (`design/renderer.md`):**
+  * **A11yNodeSpec:** Compile-time trait bound that requires an accessibility role and label on each widget.
+  * **BufferRev:** Monotonic editor revision incremented on committed edits, never on temporary IME `preedit`.
+  * **GlyphRasterizer:** Safe trait in `srx-gui-core` that converts shaped glyphs into atlas bitmaps (`swash` default).
+  * **MutedAsh STALE:** TV kiosk offline status badge shown after `60 s` without a daemon heartbeat.
+  * **NormalizedTileGrid:** Zero-`taffy` logical TV grid of discrete slots for focus graphs across TV shells.
+  * **UiIntent:** Typed command that a UI host sends to `srx-kit`, separate from `srxd` RPC.
+  * **UiTelemetrySink:** Zero-dependency metadata event trait in `srx-kit` (writes `.srxcap` in `v0.1.0`; `srx-telemetry` attaches in `v0.4.0`).
+  * **WARP:** Microsoft CPU-emulated DirectX software rasterizer on Windows.
+  * **WebSessionAuth:** Browser session authentication token handle.
+  * **WorkspaceMode:** Morphing layout mode (`ThreadFirst <-> IdeFull`).
+  * **cpu-boot:** Pure-CPU 2D fallback renderer (`vello_cpu`, conditional Phase B2 only).

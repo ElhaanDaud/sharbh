@@ -55,7 +55,7 @@ flowchart LR
 | [linux.sh](./linux.sh) | GUI Desktop (`Linux` `x86_64`/`aarch64`) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` | `cargo`, `cargo-deb`, `cargo-generate-rpm`, `appimagetool`, `zstd` |
 | [windows.ps1](./windows.ps1) | GUI Desktop (`Windows` native) | `.msi` ([sharbh.wxs](./sharbh.wxs)), `.msix`, `.zip`, `winget` v1.6.0 | PowerShell 7+, `cargo`, WiX v4, `makeappx`, optional `signtool` |
 | [windows.sh](./windows.sh) | GUI Desktop (`Windows` POSIX wrapper) | Delegates to `pwsh` or runs `cargo-xwin` + `.zip` | `pwsh` or `cargo-xwin`, `zip` |
-| [web.sh](./web.sh) | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz` (`<8 MB`), `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, `wasm-opt` (`>= 119`) |
+| [web.sh](./web.sh) | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz` (`<= 2.0 MiB` payload), `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, `wasm-opt` (`>= 119`) |
 | [mobile.sh](./mobile.sh) | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF `cdylib` tar | `cargo-ndk` (`-P 26`), `xcodebuild` (macOS), `zip`, `llvm-readelf` |
 | [tv.sh](./tv.sh) | TV (Kiosk, `Android TV`, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback tar | `cargo-ndk`, `xcodebuild` (macOS), `wasm-bindgen`, `tar` |
 | [relay.sh](./relay.sh) | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` | `cargo`, `tar` |

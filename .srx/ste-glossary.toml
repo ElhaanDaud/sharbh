@@ -6,6 +6,7 @@ schema_version = 1
 
 technical_names = [
   "ADE",
+  "A11yNodeSpec",
   "AccessKit",
   "ActionRisk",
   "AgentPolicyGate",
@@ -16,6 +17,7 @@ technical_names = [
   "AuditorView",
   "AuthorView",
   "BlobSwarm",
+  "BufferRev",
   "CAS",
   "CCR",
   "CRDT",
@@ -30,6 +32,7 @@ technical_names = [
   "EvidenceTier",
   "FencedSessionPivot",
   "GlyphGrid",
+  "GlyphRasterizer",
   "GrantOrigin",
   "HashAnchoredAnnotation",
   "HeightIndex",
@@ -40,6 +43,8 @@ technical_names = [
   "LanVpnMesh",
   "Landlock",
   "Lavapipe",
+  "MutedAsh STALE",
+  "NormalizedTileGrid",
   "OTLP",
   "OptInLocalCaMitm",
   "OverlayDispatcher",
@@ -71,13 +76,19 @@ technical_names = [
   "TrustRank",
   "TrustRoot",
   "UDS",
+  "UiIntent",
   "UiStateStore",
+  "UiTelemetrySink",
   "VerificationEnvelope",
   "VerifyLane",
   "WAL",
+  "WARP",
   "WASI",
   "WebGPU",
+  "WebSessionAuth",
   "Witness",
+  "WorkspaceMode",
+  "cpu-boot",
 ]
 
 technical_verbs = [

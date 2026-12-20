@@ -157,7 +157,7 @@ flowchart LR
 
 ### `v0.3.0` Team Collab and Web (+2 = 36 Crates)
 
-* Ships `srx-collab` (`loro 1.20` CRDT docs/Kanban, `SSHSIG` Git COBs, `BEP 52/27` `librqbit`, audio-first `webrtc`/`str0m` A/V) and `srx-web` (DOM + Canvas2D PTY, `<8 MB` gzip).
+* Ships `srx-collab` (`loro 1.20` CRDT docs/Kanban, `SSHSIG` Git COBs, `BEP 52/27` `librqbit`, audio-first `webrtc`/`str0m` A/V) and `srx-web` (single bundle, DOM + `Canvas2D` + direct `web-sys` WebGPU `GlyphGrid`, `<= 2.0 MiB` gzip).
 * `srx-kernel.db` migrates forward from `user_version = 2` to `3`.
 * `BEP 14` stays disabled in `AirgapLocal`. `VER-SURF-01..52` passes at `390`, `768`, and `1440 px` plus TV focus checks (`srx-kit::{breakpoints,tv}`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`).
 

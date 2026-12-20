@@ -389,7 +389,7 @@ Add workspace `members` incrementally per milestone in [roadmap.md](./roadmap.md
 
 1. **`v0.1.0` (`30` crates, 6 checkpoints):** `0A` ships `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, and `srx-store`. `0B` ships `srx-sandbox-sys`, `srx-sandbox`, `srxd`, `srx-pty-sys`, `srx-pty`, and `srx`. `0C` self-hosting ships `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint`. `0D` Desktop Beta ships `srx-icons`, `srx-editor`, `srx-kit`, `srx-ui`, and `srx-drive`. `0E` Mobile + Relay ships `srx-relay` and `srx-mobile`. `0F` Verify + Index GA ships `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, and `srx-oracle`.
 2. **`v0.2.0` (`4` crates):** `srx-webview`, `srx-design`, `srx-bots`, `srx-dream`.
-3. **`v0.3.0` (`2` crates):** `srx-collab`, `srx-web`. Checkpoint: `wasm32-unknown-unknown` build (`<8 MB` gzip) and `BEP 52`/`loro` team sync tests.
+3. **`v0.3.0` (`2` crates):** `srx-collab`, `srx-web`. Checkpoint: `wasm32-unknown-unknown` single bundle (`<= 2.0 MiB` gzip) and `BEP 52`/`loro` team sync tests.
 4. **`v0.4.0` (`8` crates):** `srx-voice`, `srx-computer`, `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-wasm`, `srx-wit`. Checkpoint: `cargo tree` K8s wall + `scripts/package.sh --dry-run`.
 
 ### Target Files to Create/Modify
