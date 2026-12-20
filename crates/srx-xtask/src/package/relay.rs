@@ -84,10 +84,13 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
 
     let host = host_triple();
     let installed = installed_rustup_targets();
-    let (triple, suffixed) = match &opts.triple {
-        Some(t) => (t.clone(), true),
-        None => (host.clone(), false),
-    };
-    let builder = select_cargo_builder(&triple, &host, &installed)?;
-    package_triple(repo_root, version, opts, &triple, builder, suffixed)
+    if opts.triples.is_empty() {
+        let builder = select_cargo_builder(&host, &host, &installed)?;
+        return package_triple(repo_root, version, opts, &host, builder, false);
+    }
+    for t in &opts.triples {
+        let builder = select_cargo_builder(t, &host, &installed)?;
+        package_triple(repo_root, version, opts, t, builder, true)?;
+    }
+    Ok(())
 }

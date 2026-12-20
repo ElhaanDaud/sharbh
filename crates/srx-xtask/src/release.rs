@@ -210,13 +210,15 @@ fn print_usage() {
     println!("Usage: cargo xtask release <command> [args...]");
     println!("Commands:");
     println!("  status [--json]");
+    println!("  doctor");
     println!(
         "  prepare <--bump <tier> | --version <semver>> [--dry-run] [--date YYYY-MM-DD] [--skip-verify]"
     );
     println!(
-        "  dist [--out <dir>] [--triple <t>] [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--dry-run]"
+        "  dist [--out <dir>] [--triple <t>]... [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--publish] [--draft] [--dry-run]"
     );
     println!("  assemble [--out <dir>] [--dry-run]");
+    println!("  publish [--out <dir>] [--draft] [--dry-run]");
     println!("  notes [--version <semver>]");
     println!("Bumps: alpha, beta, rc, graduate, patch, minor, major");
 }
@@ -233,23 +235,71 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "status" => cmd_status(repo_root, rest),
+        "doctor" => cmd_doctor(repo_root),
         "prepare" => cmd_prepare(repo_root, rest),
         "dist" => cmd_dist(repo_root, rest),
         "assemble" => cmd_assemble(repo_root, rest),
+        "publish" => cmd_publish(repo_root, rest),
         "notes" => cmd_notes(repo_root, rest),
         other => Err(format!("Unknown release subcommand '{other}'.")),
     }
 }
 
+fn cmd_doctor(_repo_root: &Path) -> Result<(), String> {
+    let host = package::host_triple();
+    let installed = package::installed_rustup_targets();
+    println!("Sharbh Release Doctor (host: {host})");
+    println!();
+    println!("Targets:");
+    for triple in package::SUPPORTED_TRIPLES {
+        match package::select_cargo_builder(triple, &host, &installed) {
+            Ok(builder) => println!("  [READY]   {triple:<28} ({})", builder.display_label()),
+            Err(reason) => println!("  [MISSING] {triple:<28} {reason}"),
+        }
+    }
+    println!();
+    println!("Packagers and Free Publishing Tools:");
+    for tool in [
+        "cargo",
+        "tar",
+        "gzip",
+        "zip",
+        "zstd",
+        "lipo",
+        "pkgbuild",
+        "hdiutil",
+        "rpmbuild",
+        "wix",
+        "makeappx",
+        "zig",
+        "cargo-zigbuild",
+        "cargo-xwin",
+        "gh",
+    ] {
+        let state = if dispatch::command_exists(tool) {
+            "OK"
+        } else {
+            "missing"
+        };
+        println!("  [{state:<7}] {tool}");
+    }
+    println!();
+    println!("Tip (0 CI minutes on GitHub Free Tier):");
+    println!("  cargo xtask release dist --publish");
+    Ok(())
+}
+
 fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let version = dispatch::read_version(repo_root)?;
     let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
-    let mut triple: Option<String> = None;
+    let mut triples: Vec<String> = Vec::new();
     let mut host_only = false;
     let mut strict_all = false;
     let mut profile = "dist".to_owned();
     let mut skip_manifests = false;
     let mut skip_relay = false;
+    let mut publish = false;
+    let mut draft = false;
     let mut dry_run = false;
 
     let mut i = 0;
@@ -260,7 +310,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 out_dir = package::resolve_abs_path(Path::new(raw))?;
             }
             "--triple" => {
-                triple = Some(next_val(args, &mut i, "--triple")?.to_owned());
+                triples.push(next_val(args, &mut i, "--triple")?.to_owned());
             }
             "--profile" => {
                 let raw = next_val(args, &mut i, "--profile")?;
@@ -275,6 +325,8 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "--strict-all" => strict_all = true,
             "--skip-manifests" => skip_manifests = true,
             "--skip-relay" => skip_relay = true,
+            "--publish" => publish = true,
+            "--draft" => draft = true,
             "--dry-run" => dry_run = true,
             other => return Err(format!("Unknown release dist argument '{other}'.")),
         }
@@ -283,7 +335,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
 
     let mut opts = package::PackageOpts::default_for_dist(out_dir);
     opts.dry_run = dry_run;
-    opts.triple = triple;
+    opts.triples = triples;
     opts.host_only = host_only;
     opts.strict_all = strict_all;
     opts.profile = profile;
@@ -307,6 +359,9 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         if !opts.skip_manifests {
             package::manifests::assemble_dir(&version, &opts.out_dir, true)?;
+        }
+        if publish {
+            publish_release_dir(repo_root, &version, &opts.out_dir, draft, true)?;
         }
         println!("==> Dry-run complete for release dist v{version}");
         return Ok(());
@@ -375,6 +430,137 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "==> Release dist complete for v{version}: {} (targets: {})",
         opts.out_dir.display(),
         built_names.join(", ")
+    );
+
+    if publish {
+        publish_release_dir(repo_root, &version, &opts.out_dir, draft, false)?;
+    }
+    Ok(())
+}
+
+fn cmd_publish(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let version = dispatch::read_version(repo_root)?;
+    let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
+    let mut draft = false;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                let raw = next_val(args, &mut i, "--out")?;
+                out_dir = package::resolve_abs_path(Path::new(raw))?;
+            }
+            "--draft" => draft = true,
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("Unknown release publish argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    publish_release_dir(repo_root, &version, &out_dir, draft, dry_run)
+}
+
+fn is_prerelease(version: &str) -> bool {
+    version.contains("-alpha.") || version.contains("-beta.") || version.contains("-rc.")
+}
+
+fn publish_release_dir(
+    repo_root: &Path,
+    version: &str,
+    out_dir: &Path,
+    draft: bool,
+    dry_run: bool,
+) -> Result<(), String> {
+    let tag = format!("v{version}");
+    let prerelease = is_prerelease(version);
+    let changelog_text = fs::read_to_string(repo_root.join("CHANGELOG.md")).unwrap_or_default();
+    let notes = extract_changelog_notes(&changelog_text, version);
+
+    if dry_run {
+        println!("[publish {tag}] Dry-run plan (0 GitHub Actions minutes via free `gh` CLI):");
+        println!(
+            "  - Stage manifest bundle + convenience copies in {}",
+            out_dir.display()
+        );
+        println!(
+            "  - gh release create {tag} <assets...> --title \"Sharbh {tag}\"{}{}",
+            if prerelease { " --prerelease" } else { "" },
+            if draft { " --draft" } else { "" }
+        );
+        let preview: String = notes.lines().take(3).collect::<Vec<_>>().join(" | ");
+        println!("  - Notes preview: {preview}");
+        return Ok(());
+    }
+
+    if !dispatch::command_exists("gh") {
+        return Err("gh CLI not found. Install GitHub CLI to publish releases.".to_owned());
+    }
+    if !out_dir.is_dir() {
+        return Err(format!(
+            "Release directory {} does not exist. Run `cargo xtask release dist` first.",
+            out_dir.display()
+        ));
+    }
+
+    package::manifests::stage_release_bundle(version, out_dir)?;
+
+    let mut assets: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(out_dir)
+        .map_err(|e| format!("Cannot read {}: {e}", out_dir.display()))?
+        .flatten()
+    {
+        let path = entry.path();
+        if path.is_file() {
+            assets.push(path);
+        }
+    }
+    assets.sort();
+    if assets.is_empty() {
+        return Err(format!("No release assets found in {}.", out_dir.display()));
+    }
+
+    let notes_path = out_dir.join(".tmp-release-notes.md");
+    fs::write(&notes_path, &notes)
+        .map_err(|e| format!("Cannot write {}: {e}", notes_path.display()))?;
+    // Remove temp notes file from assets list before uploading.
+    assets.retain(|p| p != &notes_path);
+
+    let exists = Command::new("gh")
+        .args(["release", "view", &tag])
+        .current_dir(repo_root)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+
+    let mut cmd = Command::new("gh");
+    cmd.current_dir(repo_root);
+    if exists {
+        cmd.args(["release", "upload", &tag]);
+        for asset in &assets {
+            cmd.arg(asset);
+        }
+        cmd.arg("--clobber");
+    } else {
+        cmd.args(["release", "create", &tag]);
+        for asset in &assets {
+            cmd.arg(asset);
+        }
+        cmd.args(["--title", &format!("Sharbh {tag}"), "--notes-file"])
+            .arg(&notes_path);
+        if prerelease {
+            cmd.arg("--prerelease");
+        }
+        if draft {
+            cmd.arg("--draft");
+        }
+    }
+    let res = package::run_cmd(cmd, "gh release");
+    let _ = fs::remove_file(&notes_path);
+    res?;
+    println!(
+        "==> Published GitHub Release {tag} ({} assets, 0 Actions minutes)",
+        assets.len()
     );
     Ok(())
 }

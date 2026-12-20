@@ -12,9 +12,13 @@ pub fn resolve_triples(opts: &PackageOpts) -> Result<Vec<(String, CargoBuilder)>
     let host = host_triple();
     let installed = installed_rustup_targets();
 
-    if let Some(ref explicit) = opts.triple {
-        let builder = select_cargo_builder(explicit, &host, &installed)?;
-        return Ok(vec![(explicit.clone(), builder)]);
+    if !opts.triples.is_empty() {
+        let mut selected = Vec::with_capacity(opts.triples.len());
+        for explicit in &opts.triples {
+            let builder = select_cargo_builder(explicit, &host, &installed)?;
+            selected.push((explicit.clone(), builder));
+        }
+        return Ok(selected);
     }
     if opts.host_only {
         let builder = select_cargo_builder(&host, &host, &installed)?;
@@ -114,8 +118,8 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
             "[cli v{version}] Dry-run plan (9 binaries across 3 isolated Cargo passes, profile={}):",
             opts.profile
         );
-        let triples: Vec<&str> = if let Some(ref t) = opts.triple {
-            vec![t.as_str()]
+        let triples: Vec<&str> = if !opts.triples.is_empty() {
+            opts.triples.iter().map(String::as_str).collect()
         } else if opts.host_only {
             vec!["<host>"]
         } else {

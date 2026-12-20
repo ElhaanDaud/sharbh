@@ -16,7 +16,7 @@ fn print_usage() {
         "  backlog <cmd> [args..] Manage Git-native plan/ backlog (next, pick, add, sync, check)"
     );
     println!(
-        "  release <cmd> [args..] Run release commands (status, prepare, dist, assemble, notes)"
+        "  release <cmd> [args..] Run release commands (status, doctor, prepare, dist, assemble, publish, notes)"
     );
     println!("  package [flags...]     Package targets in pure Rust");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");

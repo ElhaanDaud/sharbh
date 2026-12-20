@@ -10,6 +10,14 @@ on:
         description: "Create the GitHub Release as a draft"
         type: boolean
         default: false
+      skip_macos:
+        description: "Skip macOS build (saves 10x minutes on private repos)"
+        type: boolean
+        default: false
+      include_windows_msi:
+        description: "Build native WiX v4 MSI on Windows runners (runs automatically on public repos)"
+        type: boolean
+        default: false
       publish_registries:
         description: "Publish to Homebrew tap, Scoop bucket, and crates.io when secrets are configured"
         type: boolean
@@ -20,7 +28,7 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -63,26 +71,100 @@ jobs:
           cargo xtask validate
           cargo xtask docs check
 
-  build:
+  build-linux-windows:
     needs: plan
-    name: ${{ matrix.triple }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain with Linux and Windows targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux packaging tools (zstd, rpm)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd rpm
+
+      - name: Install Zig for GLIBC 2.35 Linux ARM64 cross-compile
+        uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.13.0
+
+      - name: Install cargo-zigbuild and cargo-xwin
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild,cargo-xwin
+
+      - name: Build Linux (x64, arm64) and Windows (x64, arm64) on 1x Ubuntu runner
+        run: >
+          cargo xtask release dist
+          --triple x86_64-unknown-linux-gnu
+          --triple aarch64-unknown-linux-gnu
+          --triple x86_64-pc-windows-msvc
+          --triple aarch64-pc-windows-msvc
+          --profile dist
+          --skip-manifests
+          --out dist/v${{ needs.plan.outputs.version }}
+
+      - name: Upload Linux and Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-windows
+          path: dist/v${{ needs.plan.outputs.version }}/*
+          retention-days: 7
+          if-no-files-found: error
+
+  build-macos:
+    needs: plan
+    if: inputs.skip_macos != true
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain with arm64 and x86_64 Darwin targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build macOS arm64, x86_64, and universal bundles in one cached job
+        run: >
+          cargo xtask release dist
+          --triple aarch64-apple-darwin
+          --triple x86_64-apple-darwin
+          --profile dist
+          --skip-manifests
+          --out dist/v${{ needs.plan.outputs.version }}
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/v${{ needs.plan.outputs.version }}/*
+          retention-days: 7
+          if-no-files-found: error
+
+  build-windows-msi:
+    needs: plan
+    if: github.event.repository.private == false || inputs.include_windows_msi == true
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - triple: aarch64-apple-darwin
-            os: macos-15
-          - triple: x86_64-apple-darwin
-            os: macos-15
-          - triple: x86_64-unknown-linux-gnu
-            os: ubuntu-22.04
-          - triple: aarch64-unknown-linux-gnu
-            os: ubuntu-22.04
           - triple: x86_64-pc-windows-msvc
-            os: windows-latest
+            arch: x64
           - triple: aarch64-pc-windows-msvc
-            os: windows-latest
+            arch: arm64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -92,23 +174,8 @@ jobs:
         with:
           targets: ${{ matrix.triple }}
 
-      - name: Install Linux packaging tools (zstd, rpm)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd rpm
-
-      - name: Install Zig and cargo-zigbuild for Linux ARM64 cross-compile
-        if: matrix.triple == 'aarch64-unknown-linux-gnu'
-        uses: goto-bus-stop/setup-zig@v2
-        with:
-          version: 0.13.0
-
-      - name: Install cargo-zigbuild
-        if: matrix.triple == 'aarch64-unknown-linux-gnu'
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-zigbuild
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
 
       - name: Configure MSVC ARM64 environment
         if: matrix.triple == 'aarch64-pc-windows-msvc'
@@ -116,74 +183,36 @@ jobs:
         with:
           arch: amd64_arm64
 
-      - name: Install WiX v4 on Windows
-        if: runner.os == 'Windows'
+      - name: Install WiX v4
         shell: pwsh
         run: dotnet tool install --global wix
 
-      - name: Build and package target
-        env:
-          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
-          APPLE_NOTARY_PROFILE: ${{ secrets.APPLE_NOTARY_PROFILE }}
-          SHARBH_PFX_PATH: ${{ secrets.SHARBH_PFX_PATH }}
-          SHARBH_PFX_PASS: ${{ secrets.SHARBH_PFX_PASS }}
+      - name: Build native Windows MSI installer
         run: >
           cargo xtask release dist
           --triple ${{ matrix.triple }}
           --profile dist
           --skip-manifests
+          --skip-relay
           --out dist/v${{ needs.plan.outputs.version }}
 
-      - name: Upload target artifacts
+      - name: Upload Windows MSI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: dist-${{ matrix.triple }}
-          path: dist/v${{ needs.plan.outputs.version }}/*
-          if-no-files-found: error
-
-  macos-universal:
-    needs: [plan, build]
-    runs-on: macos-15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Download Apple Silicon artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: dist-aarch64-apple-darwin
-          path: dist/v${{ needs.plan.outputs.version }}
-
-      - name: Download Intel macOS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: dist-x86_64-apple-darwin
-          path: dist/v${{ needs.plan.outputs.version }}
-
-      - name: Merge macOS universal binaries and installers
-        env:
-          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
-          APPLE_NOTARY_PROFILE: ${{ secrets.APPLE_NOTARY_PROFILE }}
-        run: >
-          cargo xtask package
-          --target macos-universal
-          --out dist/v${{ needs.plan.outputs.version }}
-
-      - name: Upload universal macOS artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist-macos-universal
-          path: |
-            dist/v${{ needs.plan.outputs.version }}/sharbh-cli-v${{ needs.plan.outputs.version }}-universal-apple-darwin.*
-            dist/v${{ needs.plan.outputs.version }}/sharbh-v${{ needs.plan.outputs.version }}-macos-universal.*
+          name: dist-windows-msi-${{ matrix.arch }}
+          path: dist/v${{ needs.plan.outputs.version }}/*.msi
+          retention-days: 7
           if-no-files-found: error
 
   assemble-and-release:
-    needs: [plan, build, macos-universal]
-    runs-on: ubuntu-latest
+    needs: [plan, build-linux-windows, build-macos, build-windows-msi]
+    if: >
+      always()
+      && needs.plan.result == 'success'
+      && needs.build-linux-windows.result == 'success'
+      && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped')
+      && (needs.build-windows-msi.result == 'success' || needs.build-windows-msi.result == 'skipped')
+    runs-on: ubuntu-22.04
     permissions:
       contents: write
       id-token: write
@@ -202,16 +231,14 @@ jobs:
           path: dist/v${{ needs.plan.outputs.version }}
           merge-multiple: true
 
-      - name: Assemble package manager manifests and SHA256SUMS
-        run: cargo xtask release assemble --out dist/v${{ needs.plan.outputs.version }}
-
-      - name: Stage manifest bundle and release notes
+      - name: Assemble package manager manifests, bundle tarball, and SHA256SUMS
         shell: bash
         run: |
           set -euo pipefail
           OUT="dist/v${{ needs.plan.outputs.version }}"
           VER="${{ needs.plan.outputs.version }}"
           cargo xtask release notes --version "${VER}" > release-notes.md
+          cargo xtask release assemble --out "${OUT}"
           tar -czf "${OUT}/sharbh-manifests-v${VER}.tar.gz" -C "${OUT}" manifests
           cp "${OUT}/manifests/aur/PKGBUILD" "${OUT}/PKGBUILD"
           cp "${OUT}/manifests/aur/.SRCINFO" "${OUT}/.SRCINFO"
@@ -220,7 +247,8 @@ jobs:
           cp "${OUT}/manifests/nix/flake.nix" "${OUT}/flake.nix"
           cargo xtask release assemble --out "${OUT}"
 
-      - name: Attest build provenance
+      - name: Attest build provenance (public repos only; free tier)
+        if: github.event.repository.private == false
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/v${{ needs.plan.outputs.version }}/*
@@ -230,6 +258,7 @@ jobs:
         with:
           name: release-bundle
           path: dist/v${{ needs.plan.outputs.version }}
+          retention-days: 7
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -264,7 +293,7 @@ jobs:
   publish-registries:
     needs: [plan, assemble-and-release]
     if: (startsWith(github.ref, 'refs/tags/v') || inputs.publish_registries == true) && inputs.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

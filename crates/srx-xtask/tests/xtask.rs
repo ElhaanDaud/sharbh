@@ -613,5 +613,57 @@ fn release_dist_assemble_and_notes_work() {
     let notes_args: Vec<String> = ["notes"].into_iter().map(str::to_owned).collect();
     assert!(srx_xtask::release::run(&dir, &notes_args).is_ok());
 
+    let doctor_args: Vec<String> = ["doctor"].into_iter().map(str::to_owned).collect();
+    assert!(srx_xtask::release::run(&dir, &doctor_args).is_ok());
+
+    let pub_dry: Vec<String> = ["publish", "--dry-run", "--draft"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&dir, &pub_dry).is_ok());
+
+    let multi_args: Vec<String> = [
+        "--triple",
+        "x86_64-unknown-linux-gnu",
+        "--triple",
+        "aarch64-unknown-linux-gnu",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let parsed = parse_opts(&dir, "0.1.0-alpha.2", &multi_args)
+        .unwrap_or_else(|e| panic!("parse_opts multi triple failed: {e}"));
+    assert_eq!(
+        parsed.triples,
+        vec![
+            "x86_64-unknown-linux-gnu".to_owned(),
+            "aarch64-unknown-linux-gnu".to_owned()
+        ]
+    );
+
+    let bundle_dir = dir.join("bundle");
+    if let Err(e) = fs::create_dir_all(&bundle_dir) {
+        panic!("mkdir bundle: {e}");
+    }
+    let _ = fs::write(
+        bundle_dir.join("sharbh-cli-v0.1.0-alpha.2-aarch64-apple-darwin.tar.gz"),
+        b"archive",
+    );
+    srx_xtask::package::manifests::stage_release_bundle("0.1.0-alpha.2", &bundle_dir)
+        .unwrap_or_else(|e| panic!("stage_release_bundle failed: {e}"));
+    assert!(
+        bundle_dir
+            .join("sharbh-manifests-v0.1.0-alpha.2.tar.gz")
+            .is_file()
+    );
+    assert!(bundle_dir.join("PKGBUILD").is_file());
+    assert!(bundle_dir.join(".SRCINFO").is_file());
+    assert!(bundle_dir.join("sharbh.nuspec").is_file());
+    assert!(bundle_dir.join("sharbh.nix").is_file());
+    assert!(bundle_dir.join("flake.nix").is_file());
+    let sums = fs::read_to_string(bundle_dir.join("SHA256SUMS")).unwrap_or_default();
+    assert!(sums.contains("sharbh-manifests-v0.1.0-alpha.2.tar.gz"));
+    assert!(sums.contains("PKGBUILD"));
+
     let _ = fs::remove_dir_all(&dir);
 }

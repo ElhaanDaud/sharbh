@@ -13,7 +13,7 @@
 
 Sharbh runs all repository automation and packaging through pure Rust in `crates/srx-xtask` (`cargo xtask`). Shell and PowerShell scripts are forbidden under `scripts/`. Only the WiX XML manifest [sharbh.wxs](./sharbh.wxs) remains in this directory.
 
-> **Release Note:** Run `cargo xtask release dist` locally to build every target available on the host. Push a signed `v*` tag to run the full 6-target GitHub Actions release workflow (`.github/workflows/release.yml`).
+> **Release Note:** Run `cargo xtask release dist --publish` locally to build every target and publish via `gh` with zero CI minutes. Push a signed `v*` tag to run the free-tier GitHub Actions workflow (`.github/workflows/release.yml`).
 
 ---
 
@@ -42,7 +42,9 @@ flowchart LR
 
 | Command | Interface / OS | Formats Produced | Required Host Tooling (Non-Dry-Run) |
 | :--- | :--- | :--- | :--- |
-| `cargo xtask release dist` | Dual-mode release orchestrator | All buildable archives, native installers, manifests, `SHA256SUMS` | `cargo`, optional `zig`/`cargo-zigbuild`, `cargo-xwin`, `zstd`, `rpmbuild`, `wix` |
+| `cargo xtask release dist` | Dual-mode release orchestrator | All buildable archives, native installers, manifests, `SHA256SUMS`; optional `--publish` | `cargo`, optional `zig`/`cargo-zigbuild`, `cargo-xwin`, `zstd`, `rpmbuild`, `wix`, `gh` |
+| `cargo xtask release doctor` | Local toolchain audit | Ready or missing status for all 6 triples, packagers, and `gh` | `cargo`, `srx-xtask` (zero external crates) |
+| `cargo xtask release publish` | Zero-CI-minute release upload | Manifest bundle, notes, and GitHub Release via free `gh` CLI | `gh`, `tar`, `srx-xtask` (zero external crates) |
 | `cargo xtask release assemble` | Manifest and checksum assembly | Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix, `release-manifest.yaml`, `SHA256SUMS` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release notes` | Release notes extraction | Markdown release notes from `CHANGELOG.md` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release prepare` | Guarded SemVer release helper | Updated `VERSION`, `Cargo.toml`, `CHANGELOG.md`, lockfiles, dry-run report | `cargo`, `git`, `srx-xtask` (zero external crates) |
@@ -71,10 +73,28 @@ flowchart LR
 
 ## Single-Command Release Usage
 
+Check local cross-compilers, packagers, and `gh` before you build:
+
+```bash
+cargo xtask release doctor
+```
+
 Build every target available on this host into `dist/v<VERSION>/`:
 
 ```bash
 cargo xtask release dist
+```
+
+Build and publish straight to GitHub Releases with zero Actions minutes:
+
+```bash
+cargo xtask release dist --publish
+```
+
+Pass repeatable `--triple` flags to build selected targets in one run:
+
+```bash
+cargo xtask release dist --triple x86_64-unknown-linux-gnu --triple aarch64-unknown-linux-gnu
 ```
 
 Build only the current host triple:
@@ -95,18 +115,34 @@ Assemble manifests and checksums from downloaded CI artifacts:
 cargo xtask release assemble --out dist/v0.1.0-alpha.2
 ```
 
+Upload an assembled directory to GitHub Releases with free `gh`:
+
+```bash
+cargo xtask release publish --out dist/v0.1.0-alpha.2
+```
+
 Sign generated checksums with an SSH key:
 
 ```bash
 SHARBH_SIGNING_KEY="$HOME/.ssh/id_ed25519" cargo xtask release dist --host-only
 ```
 
-Cut a full 6-target release in GitHub Actions:
+Cut a release on the GitHub Free Tier workflow:
 
 ```bash
 git tag -s v0.1.0-alpha.2 -m "Release v0.1.0-alpha.2"
 git push origin v0.1.0-alpha.2
 ```
+
+---
+
+## GitHub Free Tier Controls
+
+* **Consolidated cross-build:** One `ubuntu-22.04` job builds Linux (`x64`, `arm64`) and Windows (`x64`, `arm64`) zips at `1x` minutes.
+* **Single macOS job:** One cached `macos-15` job builds `arm64`, `x86_64`, and universal `.pkg`/`.dmg` bundles. Pass `skip_macos=true` to save minutes on private repos.
+* **Public-only extras:** Native WiX v4 `.msi` jobs and `actions/attest-build-provenance` run automatically on public repos. Pass `include_windows_msi=true` on private repos when needed.
+* **Storage cap safety:** Every artifact upload sets `retention-days: 7` to stay within the `500 MB` free-tier cap.
+* **Zero paid certificates:** Releases use free `SHA256SUMS` and optional SSH signatures (`SHARBH_SIGNING_KEY`).
 
 ---
 

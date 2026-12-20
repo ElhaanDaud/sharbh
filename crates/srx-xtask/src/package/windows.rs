@@ -173,8 +173,12 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     } else {
         available_bundle_bins(repo_root).join(" ")
     };
-    let targets: Vec<String> = if let Some(ref t) = opts.triple {
-        vec![t.clone()]
+    let targets: Vec<String> = if !opts.triples.is_empty() {
+        opts.triples
+            .iter()
+            .filter(|t| t.contains("-windows-msvc"))
+            .cloned()
+            .collect()
     } else {
         selected_targets(&opts.arch)
             .into_iter()
@@ -235,7 +239,7 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         let builder = match select_cargo_builder(t, &host, &installed) {
             Ok(b) => b,
             Err(reason) => {
-                if opts.strict_all || opts.triple.is_some() {
+                if opts.strict_all || !opts.triples.is_empty() {
                     return Err(reason);
                 }
                 println!("SKIP windows target {t}: {reason}");

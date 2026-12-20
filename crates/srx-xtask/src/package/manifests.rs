@@ -115,6 +115,42 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
     Ok(())
 }
 
+pub fn stage_release_bundle(version: &str, out_dir: &Path) -> Result<(), String> {
+    assemble_dir(version, out_dir, false)?;
+
+    let manifests_dir = out_dir.join("manifests");
+    if manifests_dir.is_dir() {
+        let tar_path = out_dir.join(format!("sharbh-manifests-v{version}.tar.gz"));
+        let abs_tar = super::resolve_abs_path(&tar_path)?;
+        let abs_out = super::resolve_abs_path(out_dir)?;
+        let mut cmd = std::process::Command::new("tar");
+        cmd.arg("-czf")
+            .arg(&abs_tar)
+            .arg("-C")
+            .arg(&abs_out)
+            .arg("manifests");
+        super::run_cmd(cmd, "tar")?;
+    }
+
+    for (src_rel, dst_name) in [
+        ("manifests/aur/PKGBUILD", "PKGBUILD"),
+        ("manifests/aur/.SRCINFO", ".SRCINFO"),
+        ("manifests/chocolatey/sharbh.nuspec", "sharbh.nuspec"),
+        ("manifests/nix/sharbh.nix", "sharbh.nix"),
+        ("manifests/nix/flake.nix", "flake.nix"),
+    ] {
+        let src = out_dir.join(src_rel);
+        if src.is_file() {
+            super::copy_file(&src, &out_dir.join(dst_name))?;
+        }
+    }
+
+    // Re-hash so convenience manifest copies and bundle tarball are covered by SHA256SUMS.
+    assemble_dir(version, out_dir, false)?;
+    super::sign_sha256sums_if_configured(out_dir)?;
+    Ok(())
+}
+
 pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>, String> {
     let mut map = BTreeMap::new();
     let entries =
@@ -199,6 +235,8 @@ fn classify_artifact(name: &str) -> (&'static str, &'static str) {
         "msi"
     } else if name.ends_with(".msix") {
         "msix"
+    } else if name.starts_with("sharbh-manifests-") {
+        "manifests-bundle"
     } else if name.starts_with("sharbh-relay-") {
         "relay-archive"
     } else if name.starts_with("Containerfile") {

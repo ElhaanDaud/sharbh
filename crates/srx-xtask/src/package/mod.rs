@@ -102,7 +102,7 @@ pub struct PackageOpts {
     pub stage_dir: Option<PathBuf>,
     pub arch: String,
     pub require_tvos: bool,
-    pub triple: Option<String>,
+    pub triples: Vec<String>,
     pub host_only: bool,
     pub strict_all: bool,
     pub profile: String,
@@ -119,7 +119,7 @@ impl PackageOpts {
             stage_dir: None,
             arch: "all".to_owned(),
             require_tvos: false,
-            triple: None,
+            triples: Vec::new(),
             host_only: false,
             strict_all: false,
             profile: "dist".to_owned(),
@@ -136,7 +136,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
     let mut stage_dir: Option<PathBuf> = None;
     let mut arch = "all".to_owned();
     let mut require_tvos = false;
-    let mut triple: Option<String> = None;
+    let mut triples: Vec<String> = Vec::new();
     let mut host_only = false;
     let mut strict_all = false;
     let mut profile = "release".to_owned();
@@ -183,7 +183,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
                 let val = args
                     .get(i + 1)
                     .ok_or_else(|| "--triple requires a Rust target triple.".to_owned())?;
-                triple = Some(val.clone());
+                triples.push(val.clone());
                 i += 2;
             }
             "--profile" => {
@@ -235,7 +235,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
         stage_dir,
         arch,
         require_tvos,
-        triple,
+        triples,
         host_only,
         strict_all,
         profile,

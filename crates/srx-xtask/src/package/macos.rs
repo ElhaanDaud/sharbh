@@ -237,9 +237,23 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     if !desktop {
         let host = host_triple();
         let installed = installed_rustup_targets();
-        if let Some(ref explicit) = opts.triple {
-            let builder = select_cargo_builder(explicit, &host, &installed)?;
-            return package_single_triple(repo_root, version, opts, explicit, builder, false);
+        if !opts.triples.is_empty() {
+            let mut built = Vec::new();
+            for explicit in &opts.triples {
+                if !explicit.contains("-apple-darwin") {
+                    continue;
+                }
+                let builder = select_cargo_builder(explicit, &host, &installed)?;
+                run_three_pass_cli_build(repo_root, builder, &opts.profile, explicit, false)?;
+                built.push((explicit.clone(), builder));
+            }
+            if built.len() >= 2 {
+                return merge_universal(repo_root, version, opts);
+            }
+            if let Some((single, builder)) = built.first() {
+                return package_single_triple(repo_root, version, opts, single, *builder, true);
+            }
+            return Err("No macOS targets specified in --triple.".to_owned());
         }
         if opts.host_only {
             let builder = select_cargo_builder(&host, &host, &installed)?;

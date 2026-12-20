@@ -201,8 +201,12 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
             "[linux v{version}] Dry-run plan (3 isolated builds, {} binaries):",
             if desktop { 14 } else { 9 }
         );
-        let triples: Vec<&str> = if let Some(ref t) = opts.triple {
-            vec![t.as_str()]
+        let triples: Vec<&str> = if !opts.triples.is_empty() {
+            opts.triples
+                .iter()
+                .map(String::as_str)
+                .filter(|t| t.contains("-linux-gnu"))
+                .collect()
         } else {
             TARGETS.to_vec()
         };
@@ -260,8 +264,12 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
 
     let host = host_triple();
     let installed = installed_rustup_targets();
-    let triples: Vec<String> = if let Some(ref explicit) = opts.triple {
-        vec![explicit.clone()]
+    let triples: Vec<String> = if !opts.triples.is_empty() {
+        opts.triples
+            .iter()
+            .filter(|t| t.contains("-linux-gnu"))
+            .cloned()
+            .collect()
     } else if opts.host_only && host.contains("-linux-gnu") {
         vec![host.clone()]
     } else {
@@ -273,7 +281,7 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         let builder = match select_cargo_builder(t, &host, &installed) {
             Ok(b) => b,
             Err(reason) => {
-                if opts.strict_all || opts.triple.is_some() {
+                if opts.strict_all || !opts.triples.is_empty() {
                     return Err(reason);
                 }
                 println!("SKIP linux target {t}: {reason}");
