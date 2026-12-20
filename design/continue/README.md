@@ -64,6 +64,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.0.0-vscode` (`pushed 2026-12-19`, `36,699` stars, `Apache-2.0`, `Disqualified`):** Stripped anonymous telemetry and hardcoded auth dependencies before Cursor (Anysphere) acquired Continue Dev, Inc. in June 2026 and halted independent roadmap updates.
+* **Pre-archive multi-surface expansion:** Delivered `VS Code` and `JetBrains` plugins alongside `cn` CLI (`-p "prompt"`), `hub.continue.dev` config sharing, and the `Mission Control` continuous-AI dashboard.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag / Token | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Declarative config** | `~/.continue/config.yaml` | YAML blocks for models, rules, context providers, and MCP servers | `.srx/config.toml` declarative layers |
+| **Local model engines** | `Ollama`, `LM Studio`, `llama.cpp` | Zero-cost offline chat, inline edit, and autocomplete | `srx-llm` local router (`AirgapLocal`) |
+| **Cloud providers** | `Anthropic`, `OpenAI`, `DeepSeek` | BYOK endpoints with no mandatory Continue cloud inference | Direct `srx-llm` BYOK + proxy |
+| **Context providers** | `@file`, `@codebase`, `@docs`, `@diff` | Unified prompt-context references plus MCP resources | `srx-index` local context retrieval |
+| **Headless CLI** | `cn -p "<prompt>"` | Shares `config.yaml` between interactive TUI and CI scripts | `srx run` headless mode |
+| **Legacy registry** | `hub.continue.dev` | Shared team registry for configs, rules, and prompts | Git-versioned `.agents/` + `.srx/` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Declarative setup:** Team writes `~/.continue/config.yaml` listing approved cloud APIs, local runtimes (`Ollama`, `LM Studio`, `llama.cpp`), rules, and MCP tools.
+2. **IDE-native loop:** Developer runs chat, inline edit, tab autocomplete, and agent panels inside `VS Code` or `JetBrains` using `@file`, `@codebase`, `@docs`, and `@diff`.
+3. **CLI and CI parity:** Developer switches to `cn` TUI interactively or executes `cn -p "<prompt>"` inside headless CI with the same YAML schema.
+4. **Clean-room boundary:** Teams study this observable BYOL design while excluding the acquisition-frozen repo from dependencies.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v2.0.0-vscode` holds `36,699` GitHub stars (metadata push `2026-12-19`, post-June 2026 acquisition wind-down).

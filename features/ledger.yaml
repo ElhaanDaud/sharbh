@@ -29106,7 +29106,7 @@ items:
     title: "Standardized clean declarative BYOL YAML configs, IDE-agnostic MCP wiring, and shared I..."
     summary: "Standardized clean declarative BYOL YAML configs, IDE-agnostic MCP wiring, and shared IDE/CLI (cn -p) automation patterns under Apache-2.0."
     origin: dossier
-    origin_ref: design/continue/README.md#L89
+    origin_ref: design/continue/README.md#L118
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -44626,7 +44626,7 @@ items:
     title: Familiar terminal workflow for developers already paying for GitHub Copilot seats and w...
     summary: Familiar terminal workflow for developers already paying for GitHub Copilot seats and working inside GitHub-hosted repositories.
     origin: dossier
-    origin_ref: design/github-copilot-cli/README.md#L44
+    origin_ref: design/github-copilot-cli/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -44637,6 +44637,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 5f3311abe0391eac
+  - id: FEAT-GITHUB-COPILOT-CLI-003
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: VCS and Worktrees
+    title: Worktree-aware terminal agent
+    summary: Runs interactive or scripted tasks inside local Git repositories integrated with GitHub Copilot seats and PR workflows.
+    origin: dossier
+    origin_ref: design/github-copilot-cli/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3a009b02c40ebf62
+  - id: FEAT-GITHUB-COPILOT-CLI-004
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Folder trust gate
+    summary: Stores explicitly approved directories inside trustedFolders in ~/.copilot/config.json before loading project-level configs.
+    origin: dossier
+    origin_ref: design/github-copilot-cli/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dbfbbc4152c8938b
+  - id: FEAT-GITHUB-COPILOT-CLI-005
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Portable MCP wiring
+    summary: "Reads user ~/.copilot/mcp-config.json and portable workspace .mcp.json using \"mcpServers\" definitions."
+    origin: dossier
+    origin_ref: design/github-copilot-cli/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb0cfa40b679939d
   - id: FEAT-GITHUB-COPILOT-CODING-AGENT-001
     kind: feature
     source_slug: github-copilot-coding-agent
@@ -55524,9 +55584,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Mid-Task Model Switching
-    summary: Supports switching mid-conversation across BYOK/local models or 500+ hosted models routed through Kilo Gateway.
+    summary: Switches mid-conversation across BYOK/local models or 500+ hosted models routed through Kilo Gateway.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L21
+    origin_ref: design/kilo-code/README.md#L42
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -55546,7 +55606,7 @@ items:
     title: Local Indexing Package
     summary: Ships @kilocode/kilo-indexing for client-side repository indexing independent of the hosted gateway.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L22
+    origin_ref: design/kilo-code/README.md#L43
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -55626,7 +55686,7 @@ items:
     title: "Local daemon architecture cleanly lets an IDE panel, CLI, and remote client attach to t..."
     summary: "Local daemon architecture cleanly lets an IDE panel, CLI, and remote client attach to the same live session."
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L43
+    origin_ref: design/kilo-code/README.md#L108
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -55646,7 +55706,7 @@ items:
     title: Mid-task model switching lets developers pair fast/cheap models for editing with fronti...
     summary: Mid-task model switching lets developers pair fast/cheap models for editing with frontier reasoning models for planning or debugging.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L44
+    origin_ref: design/kilo-code/README.md#L109
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -55666,7 +55726,7 @@ items:
     title: Autonomous CI mode (--auto) and Markdown rules keep local and headless workflows aligned.
     summary: Autonomous CI mode (--auto) and Markdown rules keep local and headless workflows aligned.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L45
+    origin_ref: design/kilo-code/README.md#L110
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -55777,6 +55837,46 @@ items:
     approved_at: 2026-12-20
     decision_note: Upstream rival-specific or model-catalog release note; deferred to dynamic provider config.
     fingerprint: 9970479c11d3d4dd
+  - id: FEAT-KILO-CODE-016
+    kind: feature
+    source_slug: kilo-code
+    source_name: Kilo Code
+    verdict: Supersede
+    domain: Editor and UI
+    title: Local daemon handoff (kilo serve)
+    summary: "HTTP/SSE backend bridges VS Code, JetBrains, and CLI clients so tasks continue across surfaces."
+    origin: dossier
+    origin_ref: design/kilo-code/README.md#L40
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee5c0f8bc1023e07
+  - id: FEAT-KILO-CODE-017
+    kind: feature
+    source_slug: kilo-code
+    source_name: Kilo Code
+    verdict: Supersede
+    domain: Editor and UI
+    title: Specialized modes and CI
+    summary: "Inherits Code, Ask, Architect, and Debug modes alongside kilo run --auto, Markdown rules, and an MCP marketplace."
+    origin: dossier
+    origin_ref: design/kilo-code/README.md#L41
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3fd6f94183319e8
   - id: FEAT-KIMI-CODE-CLI-001
     kind: feature
     source_slug: kimi-code-cli
@@ -74384,9 +74484,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Opt-in V1 sandboxing
-    summary: Moved away from mandatory Docker sidecars (V0) to local execution by default with ephemeral Docker/K8s pods when isolation is requested.
+    summary: Moved away from mandatory V0 Docker sidecars to local execution by default with ephemeral Docker/K8s pods on request.
     origin: dossier
-    origin_ref: design/openhands/README.md#L17
+    origin_ref: design/openhands/README.md#L38
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -74404,9 +74504,9 @@ items:
     verdict: Interop
     domain: Multi-Agent Orchestration
     title: Stateless composable SDK
-    summary: "Splits core types, tools, workspace adapters, and REST/WebSocket server (openhands.agent_server), decoupling UI clients from local, remote, or cloud execution backends with MCP ..."
+    summary: "Splits openhands.sdk (immutable Pydantic models), openhands.tools, openhands.workspace, and openhands.agent_server REST/WebSocket API."
     origin: dossier
-    origin_ref: design/openhands/README.md#L18
+    origin_ref: design/openhands/README.md#L39
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -74486,7 +74586,7 @@ items:
     title: "Clean V1 separation between immutable SDK state, workspace providers, and a stateless R..."
     summary: "Clean V1 separation between immutable SDK state, workspace providers, and a stateless REST/WebSocket agent_server supporting opt-in Docker/K8s container sandboxes."
     origin: dossier
-    origin_ref: design/openhands/README.md#L38
+    origin_ref: design/openhands/README.md#L105
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -74506,7 +74606,7 @@ items:
     title: Broad ecosystem adoption and MCP compatibility for remote containerized agent runs.
     summary: Broad ecosystem adoption and MCP compatibility for remote containerized agent runs.
     origin: dossier
-    origin_ref: design/openhands/README.md#L39
+    origin_ref: design/openhands/README.md#L106
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -74517,6 +74617,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: eb20aefd3f82971f
+  - id: FEAT-OPENHANDS-008
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Dual UI/SDK surface
+    summary: Powers both Agent Canvas Web GUI and headless Python pipelines with MCP compatibility.
+    origin: dossier
+    origin_ref: design/openhands/README.md#L40
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd64969ae7da68d0
   - id: FEAT-OPENHUMAN-001
     kind: feature
     source_slug: openhuman
@@ -87144,9 +87264,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Multi-Role Modes (.roomodes)
-    summary: "Built-in Architect, Code, Ask, and Debug modes plus custom user-defined .roomodes files assign distinct system prompts, file-regex write restrictions, and allowed tool sets per ..."
+    summary: "Built-in Architect, Code, Ask, and Debug modes plus custom .roomodes files assign distinct prompts, file-regex write rules, and tool sets per role."
     origin: dossier
-    origin_ref: design/roo-code/README.md#L19
+    origin_ref: design/roo-code/README.md#L39
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -87206,7 +87326,7 @@ items:
     title: Role-scoped .roomodes cleanly limit what tools and file paths a planning or debugging a...
     summary: Role-scoped .roomodes cleanly limit what tools and file paths a planning or debugging agent should touch.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L37
+    origin_ref: design/roo-code/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -87226,7 +87346,7 @@ items:
     title: Pre-mutation shadow-Git snapshots give users turn-level undo without contaminating real...
     summary: Pre-mutation shadow-Git snapshots give users turn-level undo without contaminating real Git history.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L38
+    origin_ref: design/roo-code/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -87246,7 +87366,7 @@ items:
     title: Model-agnostic configuration avoids vendor lock-in.
     summary: Model-agnostic configuration avoids vendor lock-in.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L39
+    origin_ref: design/roo-code/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -87277,6 +87397,46 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream tag stub, dependency bump, or release boilerplate; not a product feature."
     fingerprint: b7edda734c15e975
+  - id: FEAT-ROO-CODE-008
+    kind: feature
+    source_slug: roo-code
+    source_name: Roo Code
+    verdict: Supersede
+    domain: Editor and UI
+    title: Shadow Git checkpoints
+    summary: "Before file writes or commands, snapshots the workspace into a separate hidden Git repo so users diff and undo individual turns cleanly."
+    origin: dossier
+    origin_ref: design/roo-code/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 649e1aeec7b0a830
+  - id: FEAT-ROO-CODE-009
+    kind: feature
+    source_slug: roo-code
+    source_name: Roo Code
+    verdict: Supersede
+    domain: Editor and UI
+    title: MCP and model-agnostic routing
+    summary: "Connects MCP tool servers and routes requests across cloud APIs, OpenRouter-style gateways, and local endpoints."
+    origin: dossier
+    origin_ref: design/roo-code/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e24b29cbf6baf9a1
   - id: FEAT-RQBIT-MTORRENT-001
     kind: feature
     source_slug: rqbit-mtorrent
@@ -104264,9 +104424,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Unified Ask / Edit / Agent Loop
-    summary: "All three interaction modes share one tool-calling state machine with codebase search, file patching, terminal execution, and automatic lint/compiler diagnostic self-correction ..."
+    summary: "All three modes share one tool-calling state machine with codebase search, file patching, terminal execution, and lint/compiler self-correction loops."
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L19
+    origin_ref: design/vscode-copilot-agent/README.md#L40
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -104284,9 +104444,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Native MCP Discovery
-    summary: Discovers and invokes local stdio and remote HTTP MCP servers (such as the local GitHub MCP server) directly inside the workspace configuration.
+    summary: Connects to local stdio and remote HTTP MCP servers (including the local MIT GitHub MCP server) inside workspace config.
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L20
+    origin_ref: design/vscode-copilot-agent/README.md#L41
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -104326,7 +104486,7 @@ items:
     title: "Sharing one tool-calling state machine across Ask, Edit, and Agent modes avoids duplica..."
     summary: "Sharing one tool-calling state machine across Ask, Edit, and Agent modes avoids duplicating context loaders and patch logic."
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L36
+    origin_ref: design/vscode-copilot-agent/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -104346,7 +104506,7 @@ items:
     title: Tight lint/build self-correction loops reduce manual fix-up turns after edits.
     summary: Tight lint/build self-correction loops reduce manual fix-up turns after edits.
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L37
+    origin_ref: design/vscode-copilot-agent/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -104366,7 +104526,7 @@ items:
     title: Permissive MIT licensing of vscode-copilot-chat makes its client-side loop design trans...
     summary: Permissive MIT licensing of vscode-copilot-chat makes its client-side loop design transparent and verifiable.
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L38
+    origin_ref: design/vscode-copilot-agent/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -104397,6 +104557,26 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream tag stub, dependency bump, or release boilerplate; not a product feature."
     fingerprint: d1a031f2d5c712b9
+  - id: FEAT-VSCODE-COPILOT-AGENT-008
+    kind: feature
+    source_slug: vscode-copilot-agent
+    source_name: VS Code Copilot Agent Mode
+    verdict: Supersede
+    domain: Editor and UI
+    title: Open prompt and retry reference
+    summary: "Because the client extension is MIT, teams can audit its prompt layout, retry transitions, and MCP client plumbing under permissive terms."
+    origin: dossier
+    origin_ref: design/vscode-copilot-agent/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40a95af6779fa560
   - id: FEAT-WARP-001
     kind: feature
     source_slug: warp
@@ -131466,7 +131646,7 @@ items:
     title: Acquisition-frozen repository
     summary: "Cursor's June 2026 acquisition ended independent development, leaving new LLM features and CVE patches unmaintained."
     origin: dossier
-    origin_ref: design/continue/README.md#L77
+    origin_ref: design/continue/README.md#L106
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -131486,7 +131666,7 @@ items:
     title: Extension-host lock-in
     summary: "Coupling to VS Code and JetBrains extension APIs prevents unified native editor buffers, PTY survival, or kernel sandboxing."
     origin: dossier
-    origin_ref: design/continue/README.md#L78
+    origin_ref: design/continue/README.md#L107
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -131506,7 +131686,7 @@ items:
     title: TypeScript/Node memory footprint
     summary: Adds duplicate extension-host and Node.js memory overhead across every open IDE window.
     origin: dossier
-    origin_ref: design/continue/README.md#L79
+    origin_ref: design/continue/README.md#L108
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -131526,7 +131706,7 @@ items:
     title: No OS-level sandbox or Cedar gate
     summary: Terminal/tool execution relies on host permissions and UI prompts rather than Landlock/microVM isolation.
     origin: dossier
-    origin_ref: design/continue/README.md#L80
+    origin_ref: design/continue/README.md#L109
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -131546,7 +131726,7 @@ items:
     title: Cloud Hub drift
     summary: Legacy hub.continue.dev and Mission Control services reflect pre-acquisition SaaS continuity risk.
     origin: dossier
-    origin_ref: design/continue/README.md#L81
+    origin_ref: design/continue/README.md#L110
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -131566,7 +131746,7 @@ items:
     title: "Depending on discontinued, acquisition-frozen extension repositories."
     summary: "Depending on discontinued, acquisition-frozen extension repositories."
     origin: dossier
-    origin_ref: design/continue/README.md#L99
+    origin_ref: design/continue/README.md#L128
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -131586,7 +131766,7 @@ items:
     title: "Splitting core agent, PTY, VCS, and editor state across separate IDE extension hosts."
     summary: "Splitting core agent, PTY, VCS, and editor state across separate IDE extension hosts."
     origin: dossier
-    origin_ref: design/continue/README.md#L100
+    origin_ref: design/continue/README.md#L129
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -144866,7 +145046,7 @@ items:
     title: External runtime dependency
     summary: "Runs as a closed binary/Node.js tool outside Sharbh's immutable Cedar policy and srx-oracle holdout boundaries."
     origin: dossier
-    origin_ref: design/github-copilot-cli/README.md#L37
+    origin_ref: design/github-copilot-cli/README.md#L97
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -144886,7 +145066,7 @@ items:
     title: Closed-source vendor binary requiring cloud seat billing for core local terminal coding...
     summary: Closed-source vendor binary requiring cloud seat billing for core local terminal coding tasks.
     origin: dossier
-    origin_ref: design/github-copilot-cli/README.md#L51
+    origin_ref: design/github-copilot-cli/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -144897,6 +145077,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 5ea5b5d2033aba6d
+  - id: PAIN-GITHUB-COPILOT-CLI-004
+    kind: pain-point
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Closed-source and GitHub subscription lock-in
+    summary: Requires paid Copilot authentication and GitHub-hosted cloud endpoints; zero reusable crates or offline local-model execution.
+    origin: dossier
+    origin_ref: design/github-copilot-cli/README.md#L96
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3527cb8f0007178d
   - id: PAIN-GITHUB-COPILOT-CODING-AGENT-001
     kind: pain-point
     source_slug: github-copilot-coding-agent
@@ -153706,7 +153906,7 @@ items:
     title: Split OSS/commercial boundary
     summary: "While the client/daemon is MIT, hosted Kilo Gateway, cloud agents, and billing rely on proprietary Cloudflare Workers/Durable Objects/Queues infrastructure."
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L33
+    origin_ref: design/kilo-code/README.md#L98
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -153726,7 +153926,7 @@ items:
     title: JS/TS daemon footprint
     summary: Running kilo serve and @kilocode/kilo-indexing in Node.js/TS carries higher idle memory overhead and GC latency than a single Rust control daemon.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L34
+    origin_ref: design/kilo-code/README.md#L99
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -153746,7 +153946,7 @@ items:
     title: Multi-lineage complexity
     summary: "Merging concepts from Cline, Roo Code, and OpenCode-derived servers produces overlapping configuration layers and migration surface area."
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L35
+    origin_ref: design/kilo-code/README.md#L100
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -153766,7 +153966,7 @@ items:
     title: Unverified credential isolation
     summary: Routing BYOK/gateway traffic from a local daemon lacks documented host-side credential-injecting egress proxies or Cedar-gated per-host allowlists.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L36
+    origin_ref: design/kilo-code/README.md#L101
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -153786,7 +153986,7 @@ items:
     title: Commercial gateway coupling for multi-model routing or team features.
     summary: Commercial gateway coupling for multi-model routing or team features.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L53
+    origin_ref: design/kilo-code/README.md#L118
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -153806,7 +154006,7 @@ items:
     title: Node.js/TypeScript daemon and indexer processes duplicating memory overhead alongside e...
     summary: Node.js/TypeScript daemon and indexer processes duplicating memory overhead alongside editor and LSP children.
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L54
+    origin_ref: design/kilo-code/README.md#L119
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -153826,7 +154026,7 @@ items:
     title: "Multi-lineage config sprawl; Sharbh standardizes on one layout (AGENTS.md, .srx/, lazy ..."
     summary: "Multi-lineage config sprawl; Sharbh standardizes on one layout (AGENTS.md, .srx/, lazy SKILL.md) and one Task DAG IR."
     origin: dossier
-    origin_ref: design/kilo-code/README.md#L55
+    origin_ref: design/kilo-code/README.md#L120
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -169786,7 +169986,7 @@ items:
     title: Heavy deployment footprint
     summary: "Python + optional LiteLLM/PostgreSQL/Redis/S3/Docker/K8s stack far exceeds a local-first desktop/CLI ADE's idle RSS and offline goals."
     origin: dossier
-    origin_ref: design/openhands/README.md#L29
+    origin_ref: design/openhands/README.md#L96
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -169806,7 +170006,7 @@ items:
     title: Non-permissive enterprise boundary
     summary: "RBAC, SSO/SAML, and connector governance require PolyForm Free Trial / commercial licensing incompatible with Sharbh's MIT core."
     origin: dossier
-    origin_ref: design/openhands/README.md#L30
+    origin_ref: design/openhands/README.md#L97
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -169826,7 +170026,7 @@ items:
     title: Not designed for local Git-worktree fleet multiplexing
     summary: Targets containerized remote tasks rather than low-overhead local CoW worktrees and native PTY multiplexing.
     origin: dossier
-    origin_ref: design/openhands/README.md#L31
+    origin_ref: design/openhands/README.md#L98
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -169846,7 +170046,7 @@ items:
     title: Python + Postgres/Redis/S3/LiteLLM runtime weight on a developer laptop (including Lite...
     summary: Python + Postgres/Redis/S3/LiteLLM runtime weight on a developer laptop (including LiteLLM supply-chain exposure).
     origin: dossier
-    origin_ref: design/openhands/README.md#L46
+    origin_ref: design/openhands/README.md#L113
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -169866,7 +170066,7 @@ items:
     title: PolyForm Free Trial restrictions gating governance/policy controls behind commercial li...
     summary: PolyForm Free Trial restrictions gating governance/policy controls behind commercial licensing.
     origin: dossier
-    origin_ref: design/openhands/README.md#L47
+    origin_ref: design/openhands/README.md#L114
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -180324,9 +180524,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Archived upstream
-    summary: "Roo Code, Inc. archived/shut down the official VS Code extension on May 15, 2026 while pivoting to cloud tooling (Roomote). Depending on an archived extension or fragmented fork..."
+    summary: "Roo Code, Inc. archived the official VS Code extension on May 15, 2026 while pivoting to cloud tooling (Roomote). Depending on an archived extension or fragmented forks risks un..."
     origin: dossier
-    origin_ref: design/roo-code/README.md#L27
+    origin_ref: design/roo-code/README.md#L97
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -180346,7 +180546,7 @@ items:
     title: Shadow-Git I/O overhead
     summary: Full-tree staging inside a shadow Git repository slows down on large monorepos or trees containing sizable binary/build artifacts.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L28
+    origin_ref: design/roo-code/README.md#L98
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -180366,7 +180566,7 @@ items:
     title: Application-level role checks only
     summary: .roomodes file/tool restrictions execute inside TypeScript prompt/extension code rather than OS-enforced filesystem namespaces or formally analyzable authorization policies.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L29
+    origin_ref: design/roo-code/README.md#L99
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -180386,7 +180586,7 @@ items:
     title: VS Code host lock-in
     summary: Coupled to VS Code extension APIs and Electron restarts.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L30
+    origin_ref: design/roo-code/README.md#L100
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -180406,7 +180606,7 @@ items:
     title: Relying on an archived extension codebase or unverified downstream forks.
     summary: Relying on an archived extension codebase or unverified downstream forks.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L47
+    origin_ref: design/roo-code/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -180426,7 +180626,7 @@ items:
     title: Enforcing role write scopes purely in TypeScript application code instead of kernel-enf...
     summary: Enforcing role write scopes purely in TypeScript application code instead of kernel-enforced sandboxes and Cedar deny-wins policies.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L48
+    origin_ref: design/roo-code/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -180446,7 +180646,7 @@ items:
     title: Unbounded shadow-Git staging over binary trees without CoW filesystems or ignore/size b...
     summary: Unbounded shadow-Git staging over binary trees without CoW filesystems or ignore/size budgets.
     origin: dossier
-    origin_ref: design/roo-code/README.md#L49
+    origin_ref: design/roo-code/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -195924,9 +196124,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Proprietary host and inference boundary
-    summary: "Full functionality depends on Microsoft's official VS Code build, proprietary GitHub Copilot cloud endpoints, telemetry, and seat billing."
+    summary: "Full functionality depends on Microsoft's official VS Code build, proprietary Copilot cloud endpoints, telemetry, and seat billing."
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L27
+    origin_ref: design/vscode-copilot-agent/README.md#L99
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -195946,7 +196146,7 @@ items:
     title: Electron / TypeScript runtime weight
     summary: "Executes inside VS Code's Chromium/Node.js extension host rather than a single native Rust binary."
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L28
+    origin_ref: design/vscode-copilot-agent/README.md#L100
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -195986,7 +196186,7 @@ items:
     title: "Coupling client agent loops to proprietary VS Code builds, cloud inference billing, or ..."
     summary: "Coupling client agent loops to proprietary VS Code builds, cloud inference billing, or telemetry services."
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L46
+    origin_ref: design/vscode-copilot-agent/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -196006,7 +196206,7 @@ items:
     title: Electron/Node.js memory footprints duplicated per workspace window.
     summary: Electron/Node.js memory footprints duplicated per workspace window.
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L47
+    origin_ref: design/vscode-copilot-agent/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -196026,7 +196226,7 @@ items:
     title: Relying on extension-level confirmation dialogs instead of OS confinement and non-rewin...
     summary: Relying on extension-level confirmation dialogs instead of OS confinement and non-rewindable audit ledgers.
     origin: dossier
-    origin_ref: design/vscode-copilot-agent/README.md#L48
+    origin_ref: design/vscode-copilot-agent/README.md#L120
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -196037,6 +196237,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: d1a1757057680985
+  - id: PAIN-VSCODE-COPILOT-AGENT-007
+    kind: pain-point
+    source_slug: vscode-copilot-agent
+    source_name: VS Code Copilot Agent Mode
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: No host-level egress or policy kernel
+    summary: "Lacks Cedar deny-wins policy checks, OS-level Landlock/microVM sandboxing across child terminals, or blind holdout verification (srx-oracle)."
+    origin: dossier
+    origin_ref: design/vscode-copilot-agent/README.md#L101
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 069cfc7722df2a6b
   - id: PAIN-WARP-001
     kind: pain-point
     source_slug: warp

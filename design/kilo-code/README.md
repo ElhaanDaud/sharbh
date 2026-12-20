@@ -12,23 +12,88 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Kilo Code combines lineage from Roo Code, Cline, and OpenCode-derived server layers behind a local daemon and optional commercial gateway.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `@kilocode/cli` runs `kilo serve` and headless `kilo run --auto` for CI pipelines. |
+| **TUI** | Partial | Interactive terminal sessions share `kilo.jsonc` with IDE extensions. |
+| **Desktop GUI** | Indirect | Connects VS Code and JetBrains plugins to the local HTTP/SSE daemon. |
+| **IDE** | Full | First-party VS Code and JetBrains extensions backed by `kilo serve`. |
+| **Web** | Companion | Proprietary `Kilo-Org/cloud` control plane runs hosted agent sessions. |
+| **Mobile** | None | No native mobile app. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No TV display surface. |
 
-* **Local Daemon Session Handoff (`kilo serve`):** A local HTTP/daemon server bridges IDE extensions (VS Code, JetBrains), the terminal CLI, and remote/cloud session handoff so tasks continue across surfaces.
-* **Specialized Modes & Autonomous CI:** Inherits `Code`, `Ask`, `Architect`, and `Debug` modes alongside `kilo run --auto` for headless CI execution, Markdown rules/skills, and an MCP marketplace.
-* **Mid-Task Model Switching:** Supports switching mid-conversation across BYOK/local models or 500+ hosted models routed through `Kilo Gateway`.
-* **Local Indexing Package:** Ships `@kilocode/kilo-indexing` for client-side repository indexing independent of the hosted gateway.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **CLI (`@kilocode/cli`):** Supports local agent runs plus cloud agent orchestration from the terminal.
-* **IDE extensions:** Provides extensions for VS Code and JetBrains linked to the local daemon.
-* **Cloud control plane:** Connects local clients to the proprietary Cloud control plane for hosted agent sessions.
+* **Local daemon (`kilo serve`):** Serves HTTP/SSE state so IDE panels, CLI, and remote clients attach to one live session.
+* **Headless CI flag (`kilo run --auto`):** Bypasses interactive prompts and enforces pre-configured `kilo.jsonc` glob/tool auto-approve rules.
+* **Legacy mode migration:** Supports `.kilocodemodes` copied from Roo Code `.roomodes` alongside newer `.kilo/agents/*.md` files.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
+
+Kilo Code combines lineage from Roo Code, Cline, and OpenCode-derived server layers behind a local daemon and optional commercial gateway.
+
+* **Local daemon handoff (`kilo serve`):** HTTP/SSE backend bridges VS Code, JetBrains, and CLI clients so tasks continue across surfaces.
+* **Specialized modes and CI:** Inherits `Code`, `Ask`, `Architect`, and `Debug` modes alongside `kilo run --auto`, Markdown rules, and an MCP marketplace.
+* **Mid-task model switching:** Switches mid-conversation across BYOK/local models or `500+` hosted models routed through `Kilo Gateway`.
+* **Local indexing package:** Ships `@kilocode/kilo-indexing` for client-side repository indexing independent of the hosted gateway.
+
+```mermaid
+flowchart LR
+    Ide["VS Code / JetBrains / CLI"] --> Daemon["kilo serve (HTTP / SSE Daemon, MIT)"]
+    Daemon --> Cfg["kilo.jsonc + .kilo/agents/*.md"]
+    Daemon --> Idx["@kilocode/kilo-indexing (Local)"]
+    Daemon --> Gw["BYOK / Kilo Gateway (Proprietary Cloud)"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v7.10.0` (`pushed 2026-12-20`, `28,351` stars, `MIT` client):** Unified Roo Code, Cline, and OpenCode server lineage behind shared `kilo.jsonc`, `kilo serve`, `@kilocode/cli`, `@kilocode/kilo-indexing`, and optional Cloudflare-hosted `Kilo Gateway` cloud agents.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Command | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Global & project config** | `~/.config/kilo/kilo.jsonc`, `./kilo.jsonc`, `.kilo/kilo.jsonc` | JSONC shared across VS Code, JetBrains, and CLI | Canonical `.srx/config.toml` layers |
+| **Custom agents & modes** | `.kilo/agents/*.md`, `.kilocodemodes` | Markdown agents plus legacy `.roomodes` compatibility | `.agents/` + `Cedar` role rules |
+| **Local daemon** | `kilo serve` | HTTP/SSE backend for cross-surface session handoff | `<50 MB` `srxd` UDS daemon |
+| **Autonomous CI** | `kilo run --auto` | Uses `kilo.jsonc` glob/tool auto-approve rules | `srx run` with `Cedar` policy floor |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Shared JSONC setup:** Developer authors `~/.config/kilo/kilo.jsonc` and project `.kilo/kilo.jsonc` once for VS Code, JetBrains, and CLI.
+2. **Cross-surface session:** `kilo serve` keeps one live session reachable from IDE panels and terminal clients.
+3. **Mid-task model swap:** Developer plans with a frontier reasoning model and switches mid-thread to a faster BYOK or gateway model for edits.
+4. **Headless CI automation:** Pipelines execute `kilo run --auto` governed by `kilo.jsonc` auto-approve globs and tool rules.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption snapshot:** `28,351` GitHub stars (`Kilo-Org/kilocode`, `v7.10.0`, pushed `2026-12-20`).
+* **Daemon RSS:** Node.js/TypeScript memory overhead for `kilo serve` and `@kilocode/kilo-indexing` remains `Unmeasured` against `srxd` (`<50 MB` idle target).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Relies on `kilo.jsonc` auto-approve globs and app-level prompts; lacks host-side credential-injecting egress proxies or `Cedar` OS confinement.
+* **Split OSS/commercial boundary (pain point):** `Kilo Gateway`, cloud agents, and billing require proprietary Cloudflare Workers/Durable Objects/Queues infrastructure.
+* **Multi-lineage config sprawl (pain point):** Combining Cline, Roo Code, and OpenCode conventions creates overlapping config paths (`.kilocodemodes`, `.kilo/agents/*.md`, `kilo.jsonc`).
+
+---
+
+## Architectural Trade-offs and Limitations
 
 * **Split OSS/commercial boundary:** While the client/daemon is `MIT`, hosted `Kilo Gateway`, cloud agents, and billing rely on proprietary Cloudflare Workers/Durable Objects/Queues infrastructure.
 * **JS/TS daemon footprint:** Running `kilo serve` and `@kilocode/kilo-indexing` in Node.js/TS carries higher idle memory overhead and GC latency than a single Rust control daemon.
@@ -56,8 +121,17 @@ Kilo Code combines lineage from Roo Code, Cline, and OpenCode-derived server lay
 
 ---
 
+## Primary Sources
+
+* [Kilo-Org/kilocode GitHub Repository](https://github.com/Kilo-Org/kilocode)
+* [Kilo Code Official Documentation](https://kilo.ai/docs)
+
+---
+
 ## Cross-References
 
+* [Roo Code Dossier](../roo-code/README.md)
+* [OpenCode Dossier](../opencode/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
