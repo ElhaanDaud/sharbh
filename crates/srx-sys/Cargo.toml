@@ -1,0 +1,22 @@
+[package]
+name = "srx-sys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Root-confined OS filesystem, lock, CoW clone, port scan, tar, and event coalescer primitives."
+
+[features]
+default = []
+desktop = []
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

@@ -1,0 +1,81 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Root-confined OS primitives for `srxd`, `srx-kernel`, and CLI offline operations.
+
+mod coalesce;
+mod fs;
+mod lock;
+mod platform;
+mod tar;
+
+pub use coalesce::DefaultEventCoalescer;
+pub use fs::{ConfinedDir, NativeFs};
+pub use lock::AdvisoryFileLock;
+pub use platform::{LoopbackPortScanner, NativeCowClone, SystemClock, SystemEnv};
+pub use tar::DeterministicTarArchive;
+
+/// Typed error returned by `srx-sys` OS adapters.
+#[derive(Debug, thiserror::Error)]
+pub enum SysError {
+    #[error("path escaped allowed root: {0}")]
+    PathTraversal(String),
+    #[error("filesystem error: {0}")]
+    Io(String),
+    #[error("platform capability unavailable: {0}")]
+    Unsupported(String),
+}
+
+/// Monotonic/wall-clock timestamp provider.
+pub trait OsClock: Send + Sync {
+    fn now_ns(&self) -> i64;
+}
+
+/// Root-confined filesystem read/write provider.
+pub trait OsFs: Send + Sync {
+    /// Reads at most `max_bytes` from a regular file strictly beneath `root`.
+    fn read_capped_under(
+        &self,
+        root: &ConfinedDir,
+        rel_path: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, SysError>;
+
+    /// Atomically writes `bytes` to a file strictly beneath `root`.
+    fn write_atomic_under(
+        &self,
+        root: &ConfinedDir,
+        rel_path: &str,
+        bytes: &[u8],
+    ) -> Result<(), SysError>;
+}
+
+/// Process environment reader.
+pub trait OsEnv: Send + Sync {
+    fn get(&self, key: &str) -> Option<String>;
+}
+
+/// Non-blocking cross-process exclusive advisory file lock.
+pub trait FileLock: Send + Sync {
+    fn try_lock_exclusive(&self, path: &str) -> Result<bool, SysError>;
+}
+
+/// Copy-on-Write or symlink-rejecting recursive worktree cloner.
+pub trait CowClone: Send + Sync {
+    fn clone_tree(&self, src: &str, dst: &str) -> Result<(), SysError>;
+}
+
+/// Loopback port discovery adapter.
+pub trait PortScanner: Send + Sync {
+    fn list_loopback_ports(&self) -> Result<Vec<u16>, SysError>;
+}
+
+/// Deterministic USTAR archive writer.
+pub trait TarArchive: Send + Sync {
+    fn write_deterministic(&self, root: &str, dst: &str) -> Result<(), SysError>;
+}
+
+/// Time-windowed filesystem event coalescer.
+pub trait EventCoalescer: Send + Sync {
+    fn push_path(&mut self, rel_path: String, now_ns: i64) -> Vec<String>;
+}

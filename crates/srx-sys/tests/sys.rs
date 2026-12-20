@@ -1,0 +1,173 @@
+use srx_sys::*;
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn temp_dir(name: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("srx-sys-test-{name}-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    if let Err(e) = fs::create_dir_all(&dir) {
+        panic!("create_dir_all failed: {e}");
+    }
+    dir
+}
+
+#[test]
+fn read_capped_and_atomic_write_enforce_root_confinement() {
+    let root = temp_dir("fs");
+    let outside = temp_dir("outside");
+    let secret = outside.join("secret.txt");
+    if let Err(e) = fs::write(&secret, b"top-secret") {
+        panic!("write secret failed: {e}");
+    }
+
+    let confined = match ConfinedDir::open(&root) {
+        Ok(c) => c,
+        Err(e) => panic!("open confined root failed: {e}"),
+    };
+    let fs_impl = NativeFs;
+
+    // Atomic write succeeds and leaves zero stray temp files inside plan/tasks/.
+    if let Err(e) = fs_impl.write_atomic_under(&confined, "plan/tasks/t-1.md", b"0123456789abcdef")
+    {
+        panic!("write_atomic_under failed: {e}");
+    }
+    let entries: Vec<_> = match fs::read_dir(root.join("plan/tasks")) {
+        Ok(rd) => rd.filter_map(Result::ok).collect(),
+        Err(e) => panic!("read_dir failed: {e}"),
+    };
+    assert_eq!(entries.len(), 1);
+
+    // read_capped_under truncates at max_bytes.
+    let slice = match fs_impl.read_capped_under(&confined, "plan/tasks/t-1.md", 8) {
+        Ok(b) => b,
+        Err(e) => panic!("read_capped_under failed: {e}"),
+    };
+    assert_eq!(slice, b"01234567");
+
+    // Traversal and absolute paths fail closed.
+    assert!(matches!(
+        fs_impl.read_capped_under(&confined, "../outside/secret.txt", 32),
+        Err(SysError::PathTraversal(_))
+    ));
+    assert!(matches!(
+        fs_impl.read_capped_under(&confined, "/etc/passwd", 32),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    #[cfg(unix)]
+    {
+        // Parent directory symlink escape rejected.
+        let link_dir = root.join("plan/escape");
+        if let Err(e) = std::os::unix::fs::symlink(&outside, &link_dir) {
+            panic!("symlink dir failed: {e}");
+        }
+        assert!(matches!(
+            fs_impl.read_capped_under(&confined, "plan/escape/secret.txt", 32),
+            Err(SysError::PathTraversal(_))
+        ));
+
+        // Leaf symlink rejected for both read and write.
+        let link_file = root.join("plan/tasks/t-link.md");
+        if let Err(e) = std::os::unix::fs::symlink(&secret, &link_file) {
+            panic!("symlink file failed: {e}");
+        }
+        assert!(matches!(
+            fs_impl.read_capped_under(&confined, "plan/tasks/t-link.md", 32),
+            Err(SysError::PathTraversal(_))
+        ));
+        assert!(matches!(
+            fs_impl.write_atomic_under(&confined, "plan/tasks/t-link.md", b"nope"),
+            Err(SysError::PathTraversal(_))
+        ));
+
+        // FIFO special file rejected without blocking.
+        let fifo = root.join("plan/tasks/t-fifo.md");
+        let fifo_c = match std::ffi::CString::new(fifo.to_string_lossy().as_bytes()) {
+            Ok(c) => c,
+            Err(e) => panic!("cstring failed: {e}"),
+        };
+        let status = std::process::Command::new("mkfifo")
+            .arg(fifo_c.to_string_lossy().as_ref())
+            .status();
+        if let Ok(st) = status
+            && st.success()
+        {
+            assert!(matches!(
+                fs_impl.read_capped_under(&confined, "plan/tasks/t-fifo.md", 32),
+                Err(SysError::PathTraversal(_))
+            ));
+        }
+    }
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&outside);
+}
+
+#[test]
+fn advisory_file_lock_denies_double_lock_and_releases() {
+    let dir = temp_dir("lock");
+    let lock_path = dir.join("plan.lock");
+    let lock_str = lock_path.to_string_lossy();
+    let locker = AdvisoryFileLock::new();
+    assert!(matches!(locker.try_lock_exclusive(&lock_str), Ok(true)));
+    assert!(matches!(locker.try_lock_exclusive(&lock_str), Ok(false)));
+    if let Err(e) = locker.unlock(&lock_str) {
+        panic!("unlock failed: {e}");
+    }
+    assert!(matches!(locker.try_lock_exclusive(&lock_str), Ok(true)));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn deterministic_tar_archive_is_reproducible_and_rejects_symlinks() {
+    let src = temp_dir("tar-src");
+    let out = temp_dir("tar-out");
+    if let Err(e) = fs::write(src.join("b.txt"), b"beta") {
+        panic!("write b failed: {e}");
+    }
+    if let Err(e) = fs::write(src.join("a.txt"), b"alpha") {
+        panic!("write a failed: {e}");
+    }
+
+    let archiver = DeterministicTarArchive;
+    let tar1 = out.join("1.tar");
+    let tar2 = out.join("2.tar");
+    if let Err(e) = archiver.write_deterministic(&src.to_string_lossy(), &tar1.to_string_lossy()) {
+        panic!("tar1 failed: {e}");
+    }
+    if let Err(e) = archiver.write_deterministic(&src.to_string_lossy(), &tar2.to_string_lossy()) {
+        panic!("tar2 failed: {e}");
+    }
+    let b1 = fs::read(&tar1).unwrap_or_else(|e| panic!("read tar1 failed: {e}"));
+    let b2 = fs::read(&tar2).unwrap_or_else(|e| panic!("read tar2 failed: {e}"));
+    assert_eq!(b1, b2);
+
+    #[cfg(unix)]
+    {
+        if let Err(e) = std::os::unix::fs::symlink(src.join("a.txt"), src.join("link.txt")) {
+            panic!("symlink failed: {e}");
+        }
+        assert!(matches!(
+            archiver.write_deterministic(&src.to_string_lossy(), &tar1.to_string_lossy()),
+            Err(SysError::PathTraversal(_))
+        ));
+    }
+
+    let _ = fs::remove_dir_all(&src);
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn event_coalescer_batches_and_flushes_sorted_unique_paths() {
+    let mut coalescer = DefaultEventCoalescer::default();
+    assert!(coalescer.push_path("b.md".into(), 1_000).is_empty());
+    assert!(coalescer.push_path("a.md".into(), 10_000_000).is_empty());
+    assert!(coalescer.push_path("b.md".into(), 20_000_000).is_empty());
+    let flushed = coalescer.push_path("c.md".into(), 75_001_000);
+    assert_eq!(flushed, vec!["a.md", "b.md", "c.md"]);
+}
