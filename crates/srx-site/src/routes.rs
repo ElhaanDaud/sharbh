@@ -417,7 +417,7 @@ fn build_gh_pages(
     res_body.push_str("</div>\n<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Title</th><th>Domain</th><th>Tier</th><th>Published</th><th>Link</th></tr></thead><tbody>\n");
     for p in &data.catalog.papers {
         res_body.push_str(&format!(
-            "<tr data-d=\"{}\"><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td><td><a href=\"{}\">Source</a></td></tr>\n",
+            "<tr data-d=\"{}\"><td>{}</td><td><code>{}</code></td><td>{}</td><td class=\"nowrap\">{}</td><td><a href=\"{}\">Source</a></td></tr>\n",
             html_escape(&p.domain),
             html_escape(&p.title),
             html_escape(&p.domain),

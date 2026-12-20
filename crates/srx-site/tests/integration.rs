@@ -200,3 +200,41 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
 
     let _ = fs::remove_dir_all(&out);
 }
+
+#[test]
+fn drill_score_banner_follows_round_cards_in_dom() {
+    let root = repo_root();
+    let out = temp_dir("score-order");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("website build failed: {e}"));
+
+    let html = fs::read_to_string(out.join("learn/play/cedar/index.html"))
+        .unwrap_or_else(|e| panic!("read cedar drill failed: {e}"));
+    let last_round = html
+        .rfind("class=\"round-card\"")
+        .unwrap_or_else(|| panic!("missing .round-card in cedar drill"));
+    let banner = html
+        .find("class=\"score-banner\"")
+        .unwrap_or_else(|| panic!("missing .score-banner in cedar drill"));
+    assert!(
+        banner > last_round,
+        "score-banner ({banner}) must follow last round-card ({last_round}) for CSS counter"
+    );
+    assert!(html.contains("<span class=\"nowrap\">0 B JS</span>"));
+    assert!(html.contains("<span class=\"nowrap\">0 B WASM</span>"));
+
+    let css = fs::read_to_string(out.join("assets/site.css"))
+        .unwrap_or_else(|e| panic!("read site.css failed: {e}"));
+    assert!(css.contains("order: -1"));
+    assert!(css.contains(".nowrap"));
+
+    let _ = fs::remove_dir_all(&out);
+}

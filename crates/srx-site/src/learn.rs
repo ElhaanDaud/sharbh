@@ -363,16 +363,12 @@ pub fn render_drill(scenario: &GameScenario, href: &dyn Fn(&str) -> String) -> S
     ));
     html.push_str(&format!("<h1>{}</h1>\n", html_escape(&scenario.title)));
     html.push_str(&format!(
-        "<p class=\"prose\">{} <br><span class=\"muted\">Grounded in <a href=\"{}\"><code>{}</code></a> &middot; 0 B JS &middot; 0 B WASM</span></p>\n",
+        "<p class=\"prose\">{} <br><span class=\"muted\">Grounded in <a href=\"{}\"><code>{}</code></a> &middot; <span class=\"nowrap\">0 B JS</span> &middot; <span class=\"nowrap\">0 B WASM</span></span></p>\n",
         html_escape(&scenario.subtitle),
         html_escape(&spec_url),
         html_escape(&scenario.spec_ref)
     ));
-    html.push_str(&format!(
-        "<div class=\"drill-form\">\n<div class=\"score-banner\"><span>{} Ephemeral Score</span><span><span class=\"score-value\"></span> / {}</span></div>\n",
-        icon("check"),
-        scenario.rounds.len()
-    ));
+    html.push_str("<div class=\"drill-form\">\n");
 
     for (idx, round) in scenario.rounds.iter().enumerate() {
         let correct_label = round
@@ -415,6 +411,11 @@ pub fn render_drill(scenario: &GameScenario, href: &dyn Fn(&str) -> String) -> S
             html_escape(&round.explanation)
         ));
     }
+    html.push_str(&format!(
+        "<div class=\"score-banner\"><span>{} Ephemeral Score</span><span><span class=\"score-value\"></span> / {}</span></div>\n",
+        icon("check"),
+        scenario.rounds.len()
+    ));
     html.push_str("</div>\n");
     html
 }
