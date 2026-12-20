@@ -8,7 +8,7 @@
 * **References:** [Surfaces Spec](../features/surfaces.md) | [README](../README.md) | [ADRs](../adr/README.md)
 
 <!-- srx:sync:start:scripts_index_summary -->
-* **Version:** `0.0.1` | **Scripts and Manifests:** 15 (`cli.sh`, `docs.sh`, `flow.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `research.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
+* **Version:** `0.0.1` | **Scripts and Manifests:** 16 (`cli.sh`, `design.sh`, `docs.sh`, `flow.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `research.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
 <!-- srx:sync:end:scripts_index_summary -->
 
 These scripts package Sharbh across all six interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`) and automate documentation sync and validation.
@@ -48,6 +48,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | [package.sh](./package.sh) | All targets | `SHA256SUMS` and optional `SSHSIG` | POSIX `bash`, `shasum` or `sha256sum`, optional `ssh-keygen` |
 | [docs.sh](./docs.sh) | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
+| [design.sh](./design.sh) | Design dossier front-door | Research depth audit, refresh queue, metadata snapshots, unified sync | `cargo`, `srx-dossier` (zero external crates), optional `gh`/`curl` |
 | [track.sh](./track.sh) | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
 | [flow.sh](./flow.sh) | Worktrees, Refinery queue, front-doors, reports, and issues | `~/Knowledge/worktrees/sharbh-<slug>`, `refinery/verified`, 6 runtime doors, sanitized reports | `git`, `cargo`, `srx-flow` (zero external crates), optional `sccache`/`gh` |
 | [research.sh](./research.sh) | Academic research engine | `research/catalog.json`, `receipts.jsonl`, 12 domain briefs, BibTeX, local cache | `cargo`, `srx-research` (zero external crates), `curl`, optional `pdftotext` |

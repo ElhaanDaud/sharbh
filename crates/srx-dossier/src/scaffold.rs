@@ -1,0 +1,212 @@
+use crate::model::{RESEARCH_END, RESEARCH_START, ResearchFacts, today_iso_date};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct ScaffoldOptions {
+    pub slug: String,
+    pub verdict: String,
+    pub track: String,
+    pub repo: Option<String>,
+    pub title: Option<String>,
+    pub offline: bool,
+}
+
+pub fn scaffold_dossier(root: &Path, opts: &ScaffoldOptions) -> Result<PathBuf, String> {
+    if opts.slug.is_empty()
+        || !opts
+            .slug
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return Err(format!(
+            "invalid slug `{}`: use lowercase ASCII letters, digits, and hyphens",
+            opts.slug
+        ));
+    }
+    if !matches!(
+        opts.verdict.as_str(),
+        "Supersede" | "Foundation" | "Interop" | "Disqualified"
+    ) {
+        return Err(format!(
+            "invalid verdict `{}`: use Supersede, Foundation, Interop, or Disqualified",
+            opts.verdict
+        ));
+    }
+
+    let dir = root.join("design").join(&opts.slug);
+    let path = dir.join("README.md");
+    if path.exists() {
+        return Err(format!("dossier already exists: {}", path.display()));
+    }
+    fs::create_dir_all(&dir).map_err(|e| format!("failed to create {}: {e}", dir.display()))?;
+
+    let today = today_iso_date();
+    let title = opts
+        .title
+        .clone()
+        .unwrap_or_else(|| title_case_slug(&opts.slug));
+
+    let source_line = if let Some(repo) = &opts.repo {
+        format!("[{repo}](https://github.com/{repo})")
+    } else {
+        "TODO: add verified primary URL".to_owned()
+    };
+
+    let facts = ResearchFacts {
+        slug: opts.slug.clone(),
+        upstream_url: opts
+            .repo
+            .as_deref()
+            .map(|r| format!("https://github.com/{r}"))
+            .unwrap_or_default(),
+        upstream_repo: opts.repo.clone(),
+        spdx_license: None,
+        latest_release: None,
+        default_branch: None,
+        latest_commit: None,
+        stars: None,
+        open_issues: None,
+        archived: false,
+        pushed_at: None,
+        description: None,
+        homepage: None,
+        last_verified: today,
+        method: if opts.offline {
+            "manual".to_owned()
+        } else {
+            "pending-refresh".to_owned()
+        },
+        etag: None,
+        release_etag: None,
+    };
+
+    let research_block = if opts.repo.is_some() {
+        facts.render_block()
+    } else {
+        format!(
+            "{RESEARCH_START}\n* **Verified Snapshot:** status `pending` | verified `{}` (`manual`)\n{RESEARCH_END}",
+            facts.last_verified
+        )
+    };
+
+    let body = format!(
+        r#"# {title}
+
+* **Category:** {track}
+* **Source / Distribution:** {source_line}
+* **Access & License:** TODO (verify SPDX license or commercial terms)
+* **Language / Stack:** TODO (verify primary runtime, UI, and IPC stack)
+* **Sharbh Verdict:** **{verdict}**
+{research_block}
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | TODO | Document flags, headless mode, and exit behavior. |
+| **TUI** | TODO | Document terminal interface or note `None`. |
+| **Desktop GUI** | TODO | Document OS support and UI framework. |
+| **IDE** | TODO | Document extensions or built-in editor scope. |
+| **Web** | TODO | Document browser client or `wasm32` build. |
+| **Mobile** | TODO | Document iOS and Android support. |
+| **Tablet** | TODO | Document iPadOS and Android tablet layout. |
+| **TV** | TODO | Document 10-foot wallboard support or note `None`. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* Document undocumented flags, environment variables, config layers, and community wrappers.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* Document verified modules, crates, wire protocols, storage schemas, and key CLI subcommands.
+
+```mermaid
+flowchart LR
+    User["User Input"] --> Core["{title} Core"]
+    Core --> State["Local State"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* `Unmeasured`: record verified RSS, cold start, frame time, throughput, or binary size with source URLs.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Document default confinement, credential storage, and network egress rules.
+* **CVEs and advisories:** Record disclosed CVEs/GHSAs or state none found as of verification date.
+* **User pain points:** Summarize recurring GitHub issues, release regressions, or community friction.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* List concrete structural trade-offs backed by primary sources.
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes {title} Effective Today
+
+* Record the proven mechanics that justify studying or using this tool.
+
+### How Sharbh Outperforms or Uses It
+
+* Map Sharbh's replacement or integration to concrete crates (`srxd`, `srx-*`), ADRs (`ADR-0001`..`ADR-0008`), and `FF-*` IDs. Core Sharbh license stays `MIT`.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Record license, footprint, security, or lock-in weaknesses Sharbh rejects.
+
+---
+
+## Primary Sources
+
+* [{title} Upstream]({url})
+
+---
+
+## Cross-References
+
+* [ADE Landscape Matrix](../landscape.md)
+* [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
+* [Design Directory Index](../INDEX.md)
+"#,
+        title = title,
+        track = opts.track,
+        source_line = source_line,
+        verdict = opts.verdict,
+        research_block = research_block,
+        url = if facts.upstream_url.is_empty() {
+            "https://example.com"
+        } else {
+            &facts.upstream_url
+        },
+    );
+
+    fs::write(&path, body).map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+    Ok(path)
+}
+
+fn title_case_slug(slug: &str) -> String {
+    slug.split('-')
+        .filter(|s| !s.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}

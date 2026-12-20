@@ -1,0 +1,369 @@
+use srx_dossier::audit::{audit_repo, check_dossiers, summarize_audits};
+use srx_dossier::discover::discover_repo;
+use srx_dossier::queue::{TierFilter, build_queue, queue_to_json};
+use srx_dossier::refresh::{RefreshOptions, refresh_repo};
+use srx_dossier::scaffold::{ScaffoldOptions, scaffold_dossier};
+use std::env;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+fn print_help() {
+    println!("srx-dossier — Audit, refresh, discover, and scaffold design dossiers.");
+    println!();
+    println!("Usage:");
+    println!("  srx-dossier audit [--repo <path>] [--tier <tier>] [--json]");
+    println!(
+        "  srx-dossier queue [--repo <path>] [--tier <tier>] [--below <score>] [--limit <n>] [--json]"
+    );
+    println!(
+        "  srx-dossier refresh [--repo <path>] [--tier <tier>] [--slug <slug>] [--limit <n>] [--offline] [--write] [--dry-run]"
+    );
+    println!("  srx-dossier discover [--repo <path>] [--offline] [--limit <n>]");
+    println!(
+        "  srx-dossier scaffold <slug> --verdict <verdict> [--track <text>] [--github <owner/repo>] [--title <text>] [--offline] [--repo <path>]"
+    );
+    println!("  srx-dossier check [--repo <path>] [--min-tier1-score <score>]");
+    println!("  srx-dossier --help");
+    println!("  srx-dossier --version");
+    println!();
+    println!("Tiers: all | tier1 | supersede | foundation | interop | disqualified | clusters");
+    println!("Verdicts: Supersede | Foundation | Interop | Disqualified");
+}
+
+fn default_repo() -> Result<PathBuf, String> {
+    env::current_dir().map_err(|e| format!("failed to read current directory: {e}"))
+}
+
+fn next_val<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(String::as_str)
+        .ok_or_else(|| format!("missing value after {flag}"))
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some(cmd) = args.first() else {
+        print_help();
+        return ExitCode::FAILURE;
+    };
+    let rest = &args[1..];
+    let res = match cmd.as_str() {
+        "-h" | "--help" | "help" => {
+            print_help();
+            Ok(())
+        }
+        "-V" | "--version" => {
+            println!("srx-dossier {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        "audit" => cmd_audit(rest),
+        "queue" => cmd_queue(rest),
+        "refresh" => cmd_refresh(rest),
+        "discover" => cmd_discover(rest),
+        "scaffold" => cmd_scaffold(rest),
+        "check" => cmd_check(rest),
+        other => Err(format!("unknown subcommand: {other}")),
+    };
+    match res {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("ERROR: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_audit(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut tier = TierFilter::All;
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--tier" => tier = TierFilter::parse(next_val(args, &mut i, "--tier")?)?,
+            "--json" => as_json = true,
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let all = audit_repo(&repo)?;
+    let filtered: Vec<_> = all.into_iter().filter(|a| tier.matches(a)).collect();
+    let s = summarize_audits(&filtered);
+    if as_json {
+        println!(
+            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
+            s.total,
+            s.avg_score,
+            s.deep,
+            s.moderate,
+            s.shallow,
+            s.stub,
+            s.with_urls,
+            s.with_upstream_repo,
+            s.with_research_block,
+            s.with_surface_table,
+            s.with_primary_sources,
+            s.with_mermaid,
+            s.tier1_count,
+            s.tier1_avg_score,
+            s.tier1_below_85
+        );
+    } else {
+        println!(
+            "Audit: total={} avg_score={}/100 | Deep={} Moderate={} Shallow={} Stub={}",
+            s.total, s.avg_score, s.deep, s.moderate, s.shallow, s.stub
+        );
+        println!(
+            "Coverage: urls={}/{} upstream_repo={}/{} research_block={}/{} surface_table={}/{} primary_sources={}/{} mermaid={}/{}",
+            s.with_urls,
+            s.total,
+            s.with_upstream_repo,
+            s.total,
+            s.with_research_block,
+            s.total,
+            s.with_surface_table,
+            s.total,
+            s.with_primary_sources,
+            s.total,
+            s.with_mermaid,
+            s.total
+        );
+        if s.tier1_count > 0 {
+            println!(
+                "Tier-1: count={} avg_score={}/100 below_85={}",
+                s.tier1_count, s.tier1_avg_score, s.tier1_below_85
+            );
+        }
+    }
+    Ok(())
+}
+
+fn cmd_queue(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut tier = TierFilter::All;
+    let mut below: Option<u32> = None;
+    let mut limit = 25usize;
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--tier" => tier = TierFilter::parse(next_val(args, &mut i, "--tier")?)?,
+            "--below" => {
+                let raw = next_val(args, &mut i, "--below")?;
+                below = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --below: {raw}"))?,
+                );
+            }
+            "--limit" => {
+                let raw = next_val(args, &mut i, "--limit")?;
+                limit = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --limit: {raw}"))?;
+            }
+            "--json" => as_json = true,
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let audits = audit_repo(&repo)?;
+    let items = build_queue(&audits, tier, below, limit);
+    if as_json {
+        print!("{}", queue_to_json(&items));
+    } else {
+        for a in items {
+            let t1 = if a.is_tier1 { "T1" } else { "  " };
+            let repo_label = a.upstream_repo.as_deref().unwrap_or("-");
+            let gaps = a
+                .issues
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("; ");
+            println!(
+                "{t1} {:3}/100 {:8} {:12} {:26} {:30} {}",
+                a.score,
+                a.grade.as_str(),
+                a.verdict,
+                a.slug,
+                repo_label,
+                gaps
+            );
+        }
+    }
+    Ok(())
+}
+
+fn cmd_refresh(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut opts = RefreshOptions::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--tier" => opts.tier = TierFilter::parse(next_val(args, &mut i, "--tier")?)?,
+            "--slug" => opts.slug = Some(next_val(args, &mut i, "--slug")?.to_owned()),
+            "--limit" => {
+                let raw = next_val(args, &mut i, "--limit")?;
+                opts.limit = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --limit: {raw}"))?;
+            }
+            "--offline" => opts.offline = true,
+            "--write" => opts.write = true,
+            "--dry-run" => opts.dry_run = true,
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let report = refresh_repo(&repo, &opts)?;
+    let mode = if opts.offline { "offline" } else { "online" };
+    println!(
+        "OK: refresh ({mode}) checked={} live={} local={} cache={} 304={} updated={} warnings={}",
+        report.checked,
+        report.refreshed_live,
+        report.refreshed_local,
+        report.refreshed_cache,
+        report.cache_hits_304,
+        report.files_updated,
+        report.warnings.len()
+    );
+    for w in report.warnings.iter().take(40) {
+        println!("  WARN: {w}");
+    }
+    if report.warnings.len() > 40 {
+        println!("  ... and {} more warning(s)", report.warnings.len() - 40);
+    }
+    Ok(())
+}
+
+fn cmd_discover(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut offline = false;
+    let mut limit = 30usize;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--offline" => offline = true,
+            "--limit" => {
+                let raw = next_val(args, &mut i, "--limit")?;
+                limit = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --limit: {raw}"))?;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let report = discover_repo(&repo, offline, limit)?;
+    let mode = if offline { "offline" } else { "online" };
+    println!(
+        "OK: discover ({mode}) sources={} cataloged={} aliases={} excluded={} broken_links={} candidates={}",
+        report.sources_parsed,
+        report.cataloged_repos,
+        report.alias_entries,
+        report.excluded_entries,
+        report.broken_links.len(),
+        report.candidates.len()
+    );
+    for b in &report.broken_links {
+        println!("  BROKEN: {b}");
+    }
+    for c in &report.candidates {
+        let stars = c
+            .stars
+            .map(|n| format!("{n}*"))
+            .unwrap_or_else(|| "-".to_owned());
+        let lic = c.license.as_deref().unwrap_or("-");
+        println!("  NEW: {:36} {:8} {:12} [{}]", c.repo, stars, lic, c.source);
+    }
+    for w in report.warnings.iter().take(10) {
+        println!("  WARN: {w}");
+    }
+    if !report.broken_links.is_empty() {
+        return Err(format!(
+            "{} broken alias link(s) in design/sources.md",
+            report.broken_links.len()
+        ));
+    }
+    Ok(())
+}
+
+fn cmd_scaffold(args: &[String]) -> Result<(), String> {
+    let Some(slug) = args.first() else {
+        return Err("missing <slug> argument for scaffold".to_owned());
+    };
+    let mut repo = default_repo()?;
+    let mut verdict: Option<String> = None;
+    let mut track = "Section 2. Multi-Agent Orchestrators & Worktree Control Planes".to_owned();
+    let mut github: Option<String> = None;
+    let mut title: Option<String> = None;
+    let mut offline = false;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--verdict" => verdict = Some(next_val(args, &mut i, "--verdict")?.to_owned()),
+            "--track" => track = next_val(args, &mut i, "--track")?.to_owned(),
+            "--github" => github = Some(next_val(args, &mut i, "--github")?.to_owned()),
+            "--title" => title = Some(next_val(args, &mut i, "--title")?.to_owned()),
+            "--offline" => offline = true,
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let verdict = verdict.ok_or_else(|| {
+        "missing required --verdict <Supersede|Foundation|Interop|Disqualified>".to_owned()
+    })?;
+    let path = scaffold_dossier(
+        &repo,
+        &ScaffoldOptions {
+            slug: slug.clone(),
+            verdict,
+            track,
+            repo: github,
+            title,
+            offline,
+        },
+    )?;
+    println!("OK: scaffolded {}", path.display());
+    Ok(())
+}
+
+fn cmd_check(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut min_tier1: Option<u32> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--min-tier1-score" => {
+                let raw = next_val(args, &mut i, "--min-tier1-score")?;
+                min_tier1 = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --min-tier1-score: {raw}"))?,
+                );
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let violations = check_dossiers(&repo, min_tier1)?;
+    if violations.is_empty() {
+        let label = min_tier1
+            .map(|n| format!(" min_tier1={n}"))
+            .unwrap_or_default();
+        println!("OK: dossier check passed{label}");
+        Ok(())
+    } else {
+        for v in &violations {
+            eprintln!("{}:{} [{}] {}", v.file, v.line, v.code, v.message);
+        }
+        Err(format!("{} dossier violation(s)", violations.len()))
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "srx-dossier"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+repository = "https://github.com/sarvex/sharbh"
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Audit research depth, refresh upstream metadata, discover candidates, and scaffold design dossiers."
+
+# Standalone until sibling crates in the root workspace are all present.
+[workspace]
+resolver = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = "forbid"
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
