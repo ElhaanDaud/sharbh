@@ -40,7 +40,7 @@ pub struct AdrEntry {
     pub scope: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RepoFacts {
     pub version: String,
     pub workspace_members: Vec<String>,
@@ -53,6 +53,7 @@ pub struct RepoFacts {
     pub paper_count: usize,
     pub topic_brief_count: usize,
     pub scripts: Vec<String>,
+    pub tokens: Option<Result<crate::tokens::BrandTokens, Vec<crate::tokens::TokenError>>>,
 }
 
 pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
@@ -66,6 +67,13 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let paper_count = count_papers(root)?;
     let topic_brief_count = count_research_briefs(&root.join("research"))?;
     let scripts = scan_scripts(root)?;
+    let tokens_path = root.join("brand/tokens.toml");
+    let tokens = if tokens_path.is_file() {
+        let raw = fs::read_to_string(&tokens_path)?;
+        Some(crate::tokens::parse_tokens_toml(&raw))
+    } else {
+        None
+    };
 
     Ok(RepoFacts {
         version,
@@ -79,6 +87,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         paper_count,
         topic_brief_count,
         scripts,
+        tokens,
     })
 }
 

@@ -1,5 +1,6 @@
 use crate::render::{
-    SYNC_END_PREFIX, SYNC_START_PREFIX, parse_marker_id, render_block, update_fence,
+    SYNC_END_PREFIX, SYNC_START_PREFIX, parse_marker_id, render_block, strip_frontmatter,
+    update_fence,
 };
 use crate::scan::RepoFacts;
 use std::collections::{HashMap, HashSet};
@@ -7,12 +8,31 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
     pub file: String,
     pub line: usize,
+    pub severity: Severity,
     pub code: &'static str,
     pub message: String,
+}
+
+impl Violation {
+    fn error(file: String, line: usize, code: &'static str, message: String) -> Self {
+        Self {
+            file,
+            line,
+            severity: Severity::Error,
+            code,
+            message,
+        }
+    }
 }
 
 const SKIP_DIRS: &[&str] = &[
@@ -54,13 +74,13 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
     // 1. Dossier verdict integrity.
     for missing in &facts.dossiers.missing_verdict_paths {
-        violations.push(Violation {
-            file: missing.clone(),
-            line: 1,
-            code: "DOSSIER_VERDICT",
-            message: "Missing canonical verdict (Supersede, Foundation, Interop, or Disqualified)."
+        violations.push(Violation::error(
+            missing.clone(),
+            1,
+            "DOSSIER_VERDICT",
+            "Missing canonical verdict (Supersede, Foundation, Interop, or Disqualified)."
                 .to_owned(),
-        });
+        ));
     }
 
     // 1b. Standalone crate manifest version parity with VERSION.
@@ -73,15 +93,18 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     let glossary = match crate::glossary::load_glossary(root) {
         Ok(g) => g,
         Err(msg) => {
-            violations.push(Violation {
-                file: ".srx/ste-glossary.toml".to_owned(),
-                line: 1,
-                code: "GLOSSARY_PARSE",
-                message: msg,
-            });
+            violations.push(Violation::error(
+                ".srx/ste-glossary.toml".to_owned(),
+                1,
+                "GLOSSARY_PARSE",
+                msg,
+            ));
             crate::glossary::SteGlossary::default()
         }
     };
+
+    // 1d. Brand design-token validation, generated artifact parity, and SVG/MD hex checks.
+    check_brand_tokens(root, facts, &mut violations)?;
 
     // 2. Check all authored markdown files for sync blocks, headers, links, Mermaid, arXiv, style.
     let all_md = collect_markdown_files(root)?;
@@ -119,18 +142,167 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
         if rel == "DEFERRED.md" {
             let (_report, issues) = crate::deferred::parse_deferred_md(&text);
             for issue in issues {
-                violations.push(Violation {
-                    file: rel.clone(),
-                    line: issue.line,
-                    code: "DEFERRED_FORMAT",
-                    message: issue.message,
-                });
+                violations.push(Violation::error(
+                    rel.clone(),
+                    issue.line,
+                    "DEFERRED_FORMAT",
+                    issue.message,
+                ));
             }
         }
     }
 
     violations.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.line.cmp(&b.line)));
     Ok(violations)
+}
+
+fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) -> io::Result<()> {
+    let Some(tokens_res) = facts.tokens.as_ref() else {
+        return Ok(());
+    };
+    let tokens = match tokens_res {
+        Ok(t) => t,
+        Err(errs) => {
+            for e in errs {
+                out.push(Violation::error(
+                    "brand/tokens.toml".to_owned(),
+                    e.line,
+                    e.code,
+                    e.message.clone(),
+                ));
+            }
+            return Ok(());
+        }
+    };
+
+    for diag in &tokens.diagnostics {
+        out.push(Violation {
+            file: diag.file.clone(),
+            line: diag.line,
+            severity: diag.severity,
+            code: diag.code,
+            message: diag.message.clone(),
+        });
+    }
+
+    // Check brand/generated/tokens.rs parity.
+    let gen_rs_path = root.join("brand/generated/tokens.rs");
+    let expected_rs = tokens.render_tokens_rs();
+    match fs::read_to_string(&gen_rs_path) {
+        Ok(actual) if actual == expected_rs => {}
+        _ => out.push(Violation::error(
+            "brand/generated/tokens.rs".to_owned(),
+            1,
+            "GENERATED_DRIFT",
+            "brand/generated/tokens.rs is stale or missing. Run `cargo xtask docs sync`.".to_owned(),
+        )),
+    }
+
+    // Check brand/DESIGN.md front matter parity.
+    let design_md_path = root.join("brand/DESIGN.md");
+    if design_md_path.is_file() {
+        let text = fs::read_to_string(&design_md_path)?;
+        let (_updated, drifted) = crate::render::sync_design_frontmatter(&text, facts);
+        if drifted {
+            out.push(Violation::error(
+                "brand/DESIGN.md".to_owned(),
+                1,
+                "DESIGN_FRONTMATTER_DRIFT",
+                "brand/DESIGN.md YAML front matter is stale or missing. Run `cargo xtask docs sync`."
+                    .to_owned(),
+            ));
+        }
+    }
+
+    // Scan brand/*.md (non-fenced, excluding YAML front matter) and brand/assets/*.svg for unknown #RRGGBB hexes.
+    let known = tokens.all_known_hexes();
+    let brand_dir = root.join("brand");
+    if brand_dir.is_dir() {
+        let mut md_files = Vec::new();
+        for entry in fs::read_dir(&brand_dir)? {
+            let path = entry?.path();
+            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+                md_files.push(path);
+            }
+        }
+        md_files.sort();
+        for md_path in md_files {
+            let rel = rel_path(root, &md_path);
+            let text = fs::read_to_string(&md_path)?;
+            let (skipped, body) = strip_frontmatter(&text);
+            let mut in_fence = false;
+            let mut fence_marker = String::new();
+            for (idx, line) in body.lines().enumerate() {
+                if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
+                    continue;
+                }
+                scan_line_hex_drift(&rel, skipped + idx + 1, line, &known, out);
+            }
+        }
+    }
+
+    let assets_dir = root.join("brand/assets");
+    if assets_dir.is_dir() {
+        let mut svgs = Vec::new();
+        for entry in fs::read_dir(&assets_dir)? {
+            let path = entry?.path();
+            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("svg") {
+                svgs.push(path);
+            }
+        }
+        svgs.sort();
+        for svg_path in svgs {
+            let rel = rel_path(root, &svg_path);
+            let text = fs::read_to_string(&svg_path)?;
+            let (_updated, svg_drifted) = tokens.sync_svg_palette_blocks(&text);
+            if svg_drifted {
+                out.push(Violation::error(
+                    rel.clone(),
+                    1,
+                    "SYNC_DRIFT",
+                    "SVG palette sync block is stale. Run `cargo xtask docs sync`.".to_owned(),
+                ));
+            }
+            for (idx, line) in text.lines().enumerate() {
+                scan_line_hex_drift(&rel, idx + 1, line, &known, out);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn scan_line_hex_drift(
+    rel: &str,
+    line_no: usize,
+    line: &str,
+    known: &HashSet<String>,
+    out: &mut Vec<Violation>,
+) {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i + 6 < bytes.len() {
+        if bytes[i] == b'#' {
+            let hex_slice = &bytes[i + 1..i + 7];
+            let all_hex = hex_slice.iter().all(|b| b.is_ascii_hexdigit());
+            let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+            let after_ok = i + 7 == bytes.len() || !bytes[i + 7].is_ascii_alphanumeric();
+            if all_hex && prev_ok && after_ok {
+                let candidate = format!("#{}", line[i + 1..i + 7].to_ascii_uppercase());
+                if !known.contains(&candidate) {
+                    out.push(Violation::error(
+                        rel.to_owned(),
+                        line_no,
+                        "TOKEN_DRIFT",
+                        format!("Hex color `{candidate}` is not defined in brand/tokens.toml."),
+                    ));
+                }
+                i += 7;
+                continue;
+            }
+        }
+        i += 1;
+    }
 }
 
 fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<()> {
@@ -152,12 +324,12 @@ fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<(
     }
     forbidden.sort();
     for rel in forbidden {
-        out.push(Violation {
-            file: rel,
-            line: 1,
-            code: "SHELL_SCRIPT_FORBIDDEN",
-            message: "Remove shell or PowerShell script from scripts/. Use pure Rust in crates/srx-xtask.".to_owned(),
-        });
+        out.push(Violation::error(
+            rel,
+            1,
+            "SHELL_SCRIPT_FORBIDDEN",
+            "Remove shell or PowerShell script from scripts/. Use pure Rust in crates/srx-xtask.".to_owned(),
+        ));
     }
     Ok(())
 }
@@ -198,14 +370,14 @@ fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) ->
             {
                 let found = rhs.trim().trim_matches('"');
                 if found != version {
-                    out.push(Violation {
-                        file: rel.clone(),
-                        line: idx + 1,
-                        code: "CRATE_VERSION_DRIFT",
-                        message: format!(
+                    out.push(Violation::error(
+                        rel.clone(),
+                        idx + 1,
+                        "CRATE_VERSION_DRIFT",
+                        format!(
                             "Crate version `{found}` does not match VERSION (`{version}`)."
                         ),
-                    });
+                    ));
                 }
                 break;
             }
@@ -263,7 +435,8 @@ fn is_core_doc(rel: &str) -> bool {
 }
 
 fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Violation>) {
-    let lines: Vec<&str> = text.split('\n').collect();
+    let (skipped, body_text) = strip_frontmatter(text);
+    let lines: Vec<&str> = body_text.split('\n').collect();
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let mut i = 0;
@@ -275,12 +448,12 @@ fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Vio
         let trimmed = lines[i].trim();
         if let Some(id) = parse_marker_id(trimmed, SYNC_START_PREFIX) {
             let Some(expected) = render_block(&id, facts) else {
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: i + 1,
-                    code: "SYNC_UNKNOWN_ID",
-                    message: format!("Unknown sync block id: {id}"),
-                });
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + i + 1,
+                    "SYNC_UNKNOWN_ID",
+                    format!("Unknown sync block id: {id}"),
+                ));
                 i += 1;
                 continue;
             };
@@ -297,21 +470,21 @@ fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Vio
                 j += 1;
             }
             if !found {
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: i + 1,
-                    code: "SYNC_UNCLOSED",
-                    message: format!("Unclosed sync block: {id}"),
-                });
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + i + 1,
+                    "SYNC_UNCLOSED",
+                    format!("Unclosed sync block: {id}"),
+                ));
                 break;
             }
             if body.join("\n") != expected {
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: i + 1,
-                    code: "SYNC_DRIFT",
-                    message: format!("Sync block `{id}` is stale. Run `cargo xtask docs sync`."),
-                });
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + i + 1,
+                    "SYNC_DRIFT",
+                    format!("Sync block `{id}` is stale. Run `cargo xtask docs sync`."),
+                ));
             }
             i = j + 1;
             continue;
@@ -321,23 +494,24 @@ fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Vio
 }
 
 fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) {
+    let (skipped, body_text) = strip_frontmatter(text);
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let mut head: Vec<(usize, &str)> = Vec::new();
-    for (idx, line) in text.lines().take(20).enumerate() {
+    for (idx, line) in body_text.lines().take(20).enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
         }
-        head.push((idx + 1, line));
+        head.push((skipped + idx + 1, line));
     }
     let has_h1 = head.iter().any(|(_, l)| l.starts_with("# "));
     if !has_h1 {
-        out.push(Violation {
-            file: rel.to_owned(),
-            line: 1,
-            code: "HEADER_MISSING",
-            message: "Missing `# Title` heading in top 20 lines.".to_owned(),
-        });
+        out.push(Violation::error(
+            rel.to_owned(),
+            skipped + 1,
+            "HEADER_MISSING",
+            "Missing `# Title` heading in top 20 lines.".to_owned(),
+        ));
     }
 
     for (key, label) in [
@@ -347,41 +521,41 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
         ("* **Standard:**", "Standard"),
     ] {
         if !head.iter().any(|(_, l)| l.starts_with(key)) {
-            out.push(Violation {
-                file: rel.to_owned(),
-                line: 1,
-                code: "HEADER_MISSING",
-                message: format!("Missing canonical `{label}` header field."),
-            });
+            out.push(Violation::error(
+                rel.to_owned(),
+                skipped + 1,
+                "HEADER_MISSING",
+                format!("Missing canonical `{label}` header field."),
+            ));
         }
     }
 
     let expected_ver = format!("* **Version:** `{version}`");
     for (line_no, line) in head {
         if line.starts_with("* **Version:**") && !line.starts_with(&expected_ver) {
-            out.push(Violation {
-                file: rel.to_owned(),
-                line: line_no,
-                code: "HEADER_STALE",
-                message: format!("Header Version does not match VERSION (`{version}`)."),
-            });
+            out.push(Violation::error(
+                rel.to_owned(),
+                line_no,
+                "HEADER_STALE",
+                format!("Header Version does not match VERSION (`{version}`)."),
+            ));
         }
         if line.contains("Full Vision Induction (release slicing deferred)") {
-            out.push(Violation {
-                file: rel.to_owned(),
-                line: line_no,
-                code: "HEADER_STALE",
-                message: "Remove stale `Full Vision Induction (release slicing deferred)` phase."
+            out.push(Violation::error(
+                rel.to_owned(),
+                line_no,
+                "HEADER_STALE",
+                "Remove stale `Full Vision Induction (release slicing deferred)` phase."
                     .to_owned(),
-            });
+            ));
         }
         if line.contains("MIT OR Apache-2.0") && line.contains("core") {
-            out.push(Violation {
-                file: rel.to_owned(),
-                line: line_no,
-                code: "HEADER_STALE",
-                message: "Core Sharbh license is `MIT`, not `MIT OR Apache-2.0`.".to_owned(),
-            });
+            out.push(Violation::error(
+                rel.to_owned(),
+                line_no,
+                "HEADER_STALE",
+                "Core Sharbh license is `MIT`, not `MIT OR Apache-2.0`.".to_owned(),
+            ));
         }
     }
 }
@@ -394,11 +568,12 @@ fn check_links_and_anchors(
     heading_cache: &mut HashMap<PathBuf, HashSet<String>>,
     out: &mut Vec<Violation>,
 ) {
+    let (skipped, body_text) = strip_frontmatter(text);
     let parent = file.parent().unwrap_or(root);
     let mut in_fence = false;
     let mut fence_marker = String::new();
 
-    for (idx, line) in text.lines().enumerate() {
+    for (idx, line) in body_text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
         }
@@ -428,12 +603,12 @@ fn check_links_and_anchors(
                 parent.join(path_part)
             };
             if !path_part.is_empty() && !dest.exists() {
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: idx + 1,
-                    code: "BROKEN_LINK",
-                    message: format!("Broken relative link: `{t}`"),
-                });
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + idx + 1,
+                    "BROKEN_LINK",
+                    format!("Broken relative link: `{t}`"),
+                ));
                 continue;
             }
             if let Some(anchor) = anchor_part
@@ -443,12 +618,12 @@ fn check_links_and_anchors(
             {
                 let slugs = get_or_load_headings(&dest, heading_cache);
                 if !slugs.contains(anchor) {
-                    out.push(Violation {
-                        file: rel.to_owned(),
-                        line: idx + 1,
-                        code: "BROKEN_ANCHOR",
-                        message: format!("Anchor `#{anchor}` not found in `{t}`"),
-                    });
+                    out.push(Violation::error(
+                        rel.to_owned(),
+                        skipped + idx + 1,
+                        "BROKEN_ANCHOR",
+                        format!("Anchor `#{anchor}` not found in `{t}`"),
+                    ));
                 }
             }
         }
@@ -521,7 +696,8 @@ pub fn slugify(heading: &str) -> String {
 }
 
 fn check_mermaid(rel: &str, text: &str, out: &mut Vec<Violation>) {
-    let lines: Vec<&str> = text.lines().collect();
+    let (skipped, body_text) = strip_frontmatter(text);
+    let lines: Vec<&str> = body_text.lines().collect();
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let mut i = 0;
@@ -532,7 +708,7 @@ fn check_mermaid(rel: &str, text: &str, out: &mut Vec<Violation>) {
             let trimmed = lines[i].trim_start();
             let info = trimmed[fence_marker.len()..].trim();
             if info == "mermaid" {
-                let start = i + 1;
+                let start = skipped + i + 1;
                 let mut j = i + 1;
                 let mut first_non_empty: Option<(usize, &str)> = None;
                 while j < lines.len() {
@@ -541,29 +717,29 @@ fn check_mermaid(rel: &str, text: &str, out: &mut Vec<Violation>) {
                     }
                     let l = lines[j].trim();
                     if first_non_empty.is_none() && !l.is_empty() {
-                        first_non_empty = Some((j + 1, l));
+                        first_non_empty = Some((skipped + j + 1, l));
                     }
-                    check_mermaid_label_chars(rel, j + 1, lines[j], out);
+                    check_mermaid_label_chars(rel, skipped + j + 1, lines[j], out);
                     j += 1;
                 }
                 match first_non_empty {
                     Some((_, decl))
                         if decl.starts_with("flowchart TD") || decl.starts_with("flowchart LR") => {
                     }
-                    Some((ln, decl)) => out.push(Violation {
-                        file: rel.to_owned(),
-                        line: ln,
-                        code: "MERMAID_INVALID",
-                        message: format!(
+                    Some((ln, decl)) => out.push(Violation::error(
+                        rel.to_owned(),
+                        ln,
+                        "MERMAID_INVALID",
+                        format!(
                             "Mermaid must start with `flowchart TD` or `flowchart LR`: `{decl}`"
                         ),
-                    }),
-                    None => out.push(Violation {
-                        file: rel.to_owned(),
-                        line: start,
-                        code: "MERMAID_INVALID",
-                        message: "Empty Mermaid diagram block.".to_owned(),
-                    }),
+                    )),
+                    None => out.push(Violation::error(
+                        rel.to_owned(),
+                        start,
+                        "MERMAID_INVALID",
+                        "Empty Mermaid diagram block.".to_owned(),
+                    )),
                 }
                 i = j + 1;
                 continue;
@@ -582,32 +758,33 @@ fn check_mermaid_label_chars(rel: &str, line_no: usize, line: &str, out: &mut Ve
         };
         let label = &after[..end];
         if label.contains('<') || label.contains('>') {
-            out.push(Violation {
-                file: rel.to_owned(),
-                line: line_no,
-                code: "MERMAID_INVALID",
-                message: format!("Mermaid label contains `<` or `>`: `{label}`"),
-            });
+            out.push(Violation::error(
+                rel.to_owned(),
+                line_no,
+                "MERMAID_INVALID",
+                format!("Mermaid label contains `<` or `>`: `{label}`"),
+            ));
         }
         rest = &after[end + 1..];
     }
 }
 
 fn check_bare_arxiv(rel: &str, text: &str, out: &mut Vec<Violation>) {
+    let (skipped, body_text) = strip_frontmatter(text);
     let mut in_fence = false;
     let mut fence_marker = String::new();
-    for (idx, line) in text.lines().enumerate() {
+    for (idx, line) in body_text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
         }
         if contains_bare_arxiv_id(line) {
-            out.push(Violation {
-                file: rel.to_owned(),
-                line: idx + 1,
-                code: "BARE_ARXIV_ID",
-                message: "Write arXiv IDs as clickable links to `https://arxiv.org/abs/<id>`."
+            out.push(Violation::error(
+                rel.to_owned(),
+                skipped + idx + 1,
+                "BARE_ARXIV_ID",
+                "Write arXiv IDs as clickable links to `https://arxiv.org/abs/<id>`."
                     .to_owned(),
-            });
+            ));
         }
     }
 }
@@ -674,6 +851,7 @@ pub fn check_public_jargon_text(rel: &str, text: &str) -> Vec<Violation> {
 }
 
 fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {
+    let (skipped, body_text) = strip_frontmatter(text);
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let banned = [
@@ -684,19 +862,19 @@ fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {
         "egm-brainstorm",
         "full vision induction",
     ];
-    for (idx, line) in text.lines().enumerate() {
+    for (idx, line) in body_text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
         }
         let lower = line.to_lowercase();
         for term in banned {
             if contains_word(&lower, term) {
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: idx + 1,
-                    code: "PUBLIC_JARGON",
-                    message: format!("Remove internal workflow term `{term}` from public doc."),
-                });
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + idx + 1,
+                    "PUBLIC_JARGON",
+                    format!("Remove internal workflow term `{term}` from public doc."),
+                ));
             }
         }
     }
@@ -708,11 +886,12 @@ fn check_forbidden_style(
     glossary: &crate::glossary::SteGlossary,
     out: &mut Vec<Violation>,
 ) {
+    let (skipped, body_text) = strip_frontmatter(text);
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let mut in_paper_catalog = false;
     let contractions = ["don't", "won't", "can't", "it's", "isn't", "aren't"];
-    for (idx, line) in text.lines().enumerate() {
+    for (idx, line) in body_text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
         }
@@ -731,12 +910,12 @@ fn check_forbidden_style(
         let cleaned = strip_inline_code(line).to_lowercase();
         for term in contractions {
             if contains_word(&cleaned, term) {
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: idx + 1,
-                    code: "FORBIDDEN_STYLE",
-                    message: format!("Forbidden ASD-STE100 term `{term}`."),
-                });
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + idx + 1,
+                    "FORBIDDEN_STYLE",
+                    format!("Forbidden ASD-STE100 term `{term}`."),
+                ));
             }
         }
         for term in &glossary.banned_terms {
@@ -746,12 +925,12 @@ fn check_forbidden_style(
                 } else {
                     format!("Forbidden ASD-STE100 term `{term}`.")
                 };
-                out.push(Violation {
-                    file: rel.to_owned(),
-                    line: idx + 1,
-                    code: "FORBIDDEN_STYLE",
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + idx + 1,
+                    "FORBIDDEN_STYLE",
                     message,
-                });
+                ));
             }
         }
     }

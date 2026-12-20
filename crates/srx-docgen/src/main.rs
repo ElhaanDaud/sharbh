@@ -1,3 +1,4 @@
+use srx_docgen::check::Severity;
 use srx_docgen::deferred::check_deferred_gate;
 use srx_docgen::scan::scan_repo;
 use srx_docgen::{check_all, sync_repo};
@@ -84,7 +85,18 @@ fn main() -> ExitCode {
             };
             match check_all(&repo) {
                 Ok((facts, violations)) => {
-                    if violations.is_empty() {
+                    let error_count = violations
+                        .iter()
+                        .filter(|v| v.severity == Severity::Error)
+                        .count();
+                    for v in &violations {
+                        if v.severity == Severity::Warning {
+                            eprintln!("WARN {}:{} [{}] {}", v.file, v.line, v.code, v.message);
+                        } else {
+                            eprintln!("{}:{} [{}] {}", v.file, v.line, v.code, v.message);
+                        }
+                    }
+                    if error_count == 0 {
                         println!(
                             "OK: version={} dossiers={} ({}/{}/{}/{}) crates={} ({}) specs={} adrs={} features={} ({} sub) papers={} scripts={}",
                             facts.version,
@@ -104,10 +116,7 @@ fn main() -> ExitCode {
                         );
                         ExitCode::SUCCESS
                     } else {
-                        for v in &violations {
-                            eprintln!("{}:{} [{}] {}", v.file, v.line, v.code, v.message);
-                        }
-                        eprintln!("FAIL: {} documentation violation(s).", violations.len());
+                        eprintln!("FAIL: {error_count} documentation violation(s).");
                         ExitCode::FAILURE
                     }
                 }
@@ -156,6 +165,16 @@ fn main() -> ExitCode {
                         facts.paper_count, facts.topic_brief_count
                     );
                     println!("scripts: {}", facts.scripts.len());
+                    match &facts.tokens {
+                        Some(Ok(t)) => {
+                            let short: String = t.schema_sha256.chars().take(12).collect();
+                            println!("tokens: {} themes (sha256: {short})", t.themes.len());
+                        }
+                        Some(Err(errs)) => {
+                            println!("tokens: parse_error ({} issue(s))", errs.len());
+                        }
+                        None => {}
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(e) => {

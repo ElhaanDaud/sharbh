@@ -139,10 +139,65 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             scnt = facts.scripts.len(),
             list = facts.scripts.join("`, `"),
         ),
+        "brand_palette_table" => facts
+            .tokens
+            .as_ref()
+            .and_then(|res| res.as_ref().ok())
+            .map(|t| t.render_palette_table())?,
+        "brand_themes_table" => facts
+            .tokens
+            .as_ref()
+            .and_then(|res| res.as_ref().ok())
+            .map(|t| t.render_themes_table())?,
+        "brand_fonts_table" => facts
+            .tokens
+            .as_ref()
+            .and_then(|res| res.as_ref().ok())
+            .map(|t| t.render_fonts_table())?,
         _ => return None,
     };
 
     Some(out)
+}
+
+/// Strip a leading line-1 `--- ... ---` YAML front-matter block.
+/// Returns `(skipped_line_count, body_slice)`.
+pub(crate) fn strip_frontmatter(text: &str) -> (usize, &str) {
+    let mut lines = text.split_inclusive('\n');
+    let Some(first) = lines.next() else {
+        return (0, text);
+    };
+    if first.trim_end_matches(['\r', '\n']) != "---" {
+        return (0, text);
+    }
+    let mut offset = first.len();
+    let mut skipped = 1usize;
+    for line in lines {
+        offset += line.len();
+        skipped += 1;
+        if line.trim_end_matches(['\r', '\n']) == "---" {
+            return (skipped, &text[offset..]);
+        }
+    }
+    (0, text)
+}
+
+pub fn sync_design_frontmatter(text: &str, facts: &RepoFacts) -> (String, bool) {
+    let Some(Ok(tokens)) = facts.tokens.as_ref() else {
+        return (text.to_owned(), false);
+    };
+    let expected_fm = tokens.render_design_frontmatter(&facts.version);
+    let (skipped, body) = strip_frontmatter(text);
+    if skipped == 0 {
+        let updated = format!("{expected_fm}\n\n{text}");
+        return (updated, true);
+    }
+    let current_fm = text[..text.len() - body.len()].trim_end_matches(['\r', '\n']);
+    if current_fm == expected_fm {
+        return (text.to_owned(), false);
+    }
+    let updated = format!("{expected_fm}\n{body}");
+    (updated, true)
 }
 
 pub fn sync_text(text: &str, facts: &RepoFacts) -> Result<(String, bool), String> {
@@ -154,9 +209,12 @@ pub fn sync_text_with_options(
     facts: &RepoFacts,
     sync_header: bool,
 ) -> Result<(String, bool), String> {
+    let (_skipped, body) = strip_frontmatter(text);
+    let prefix = &text[..text.len() - body.len()];
     let mut out = String::with_capacity(text.len());
+    out.push_str(prefix);
     let mut changed = false;
-    let lines: Vec<&str> = text.split('\n').collect();
+    let lines: Vec<&str> = body.split('\n').collect();
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let mut i = 0;

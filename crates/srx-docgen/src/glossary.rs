@@ -169,7 +169,7 @@ fn split_kv(line: &str) -> Option<(&str, &str)> {
     Some((key, val))
 }
 
-fn strip_toml_comment(line: &str) -> &str {
+pub(crate) fn strip_toml_comment(line: &str) -> &str {
     let mut in_quotes = false;
     let mut escaped = false;
     for (idx, ch) in line.char_indices() {
@@ -206,7 +206,7 @@ fn parse_string_items(
     Ok(())
 }
 
-fn parse_quoted_string(raw: &str, line_no: usize) -> Result<String, String> {
+pub(crate) fn parse_quoted_string(raw: &str, line_no: usize) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.len() < 2 || !trimmed.starts_with('"') || !trimmed.ends_with('"') {
         return Err(format!(
