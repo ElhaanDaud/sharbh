@@ -322,6 +322,48 @@
       "admitted": 8,
       "rejected": 0,
       "notes": "Pass 2 domain-deepening and citation-closure sweep via OpenAlex and CrossRef; closed the Freehand harness citation gap and brought all 12 domains to >=5 papers."
+    },
+    {
+      "from": "2005-06-01",
+      "to": "2026-11-13",
+      "run": "2026-12-20",
+      "battery": "targeted",
+      "domains": [
+        "transport",
+        "security",
+        "decoding",
+        "memory",
+        "terminal",
+        "agents"
+      ],
+      "hits_evaluated": 16,
+      "admitted": 11,
+      "rejected": 0,
+      "notes": "Pass 4 gap-driven foundational sweep backing clean-room capabilities from copyleft-ades and copyleft-audit-tools dossiers via RFC Editor, CrossRef, OpenAlex, and arXiv."
+    },
+    {
+      "from": "2026-11-01",
+      "to": "2026-12-20",
+      "run": "2026-12-20",
+      "battery": "full",
+      "domains": [
+        "agents",
+        "orchestration",
+        "security",
+        "verification",
+        "memory",
+        "decoding",
+        "crdt",
+        "fuzzing",
+        "editor",
+        "terminal",
+        "transport",
+        "voice"
+      ],
+      "hits_evaluated": 57,
+      "admitted": 10,
+      "rejected": 5,
+      "notes": "First closed full-battery 12-domain recent-window sweep via OpenAlex date filter, CrossRef, and arXiv; remaining 42 hits were broad overlaps or lower-relevance entries."
     }
   ],
   "papers": [
@@ -1002,7 +1044,7 @@
         "Chenyu Ran",
         "Lingfeng Xiao",
         "Chenglin Wu",
-        "Jürgen Schmidhuber"
+        "J\u00fcrgen Schmidhuber"
       ],
       "published": "2023-08-01",
       "venue": "ICLR 2024",
@@ -1099,10 +1141,17 @@
           "evidence": "Empirical failure taxonomy built from over 1,600 annotated multi-agent system traces.",
           "sharbh_implication": "Enforce single-active-lease claiming, five circuit breakers, and cold-context `EGM` review in `srx-kernel`.",
           "target_artifact": "specs/kernel.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Separating failure modes into specification, inter-agent misalignment, and verification gaps enables targeted harness fixes.",
+          "evidence": "Taxonomy in MAST-Data ([`2503.13657v3`](https://arxiv.org/abs/2503.13657v3)) categorizes failures across 1,600+ traces rather than single prompt errors.",
+          "sharbh_implication": "Emit structured failure-mode labels inside srx-kernel Refinery rejection records to measure where multi-agent loops stall.",
+          "target_artifact": "specs/kernel.md"
         }
       ],
       "limitations": "Taxonomy covers observed open-source frameworks and may miss proprietary DAG schedulers.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "1b9e317a2a421e60ca2b2eda4a30844557a01e63286a790890c0ecef32d25460",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -1551,10 +1600,10 @@
       "authors": [
         "Edoardo Debenedetti",
         "Jie Zhang",
-        "Mislav Balunović",
+        "Mislav Balunovi\u0107",
         "Luca Beurer-Kellner",
         "Marc Fischer",
-        "Florian Tramèr"
+        "Florian Tram\u00e8r"
       ],
       "published": "2024-06-19",
       "venue": "NeurIPS 2024",
@@ -1590,10 +1639,17 @@
           "evidence": "Dynamic multi-tool benchmark suite measuring both task utility and attack success rate.",
           "sharbh_implication": "Include AgentDojo-style indirect-injection regression tests in `srx-verify` security checks.",
           "target_artifact": "specs/sandbox.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Security evaluations must measure clean task utility alongside attack success rate to detect overly restrictive defenses.",
+          "evidence": "AgentDojo ([`2406.13352v3`](https://arxiv.org/abs/2406.13352v3)) tracks both utility and attack success rate across dynamic tool environments.",
+          "sharbh_implication": "Run paired utility and attack regression tests against every srx-policy rule change.",
+          "target_artifact": "specs/sandbox.md"
         }
       ],
       "limitations": "Synthetic workspace tools simplify complex real-world repository permissions.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "349884fffbf43282591c5accffd57bb651632f38e412fe303114941bdd111b05",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -1612,7 +1668,7 @@
         "Christoph Kern",
         "Chongyang Shi",
         "Andreas Terzis",
-        "Florian Tramèr"
+        "Florian Tram\u00e8r"
       ],
       "published": "2025-03-24",
       "venue": "arXiv",
@@ -1649,10 +1705,17 @@
           "evidence": "Capability-based defense evaluated on AgentDojo with strong attack mitigation without model retraining.",
           "sharbh_implication": "Implement privileged-planner and quarantined-reader separation behind `AgentPolicyGate`.",
           "target_artifact": "specs/sandbox.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Explicit data-flow capability tracking blocks exfiltration even when the quarantined reader encounters adversarial text.",
+          "evidence": "CaMeL ([`2503.18813v2`](https://arxiv.org/abs/2503.18813v2)) assigns provenance capabilities to values read from untrusted tools before passing them to privileged actions.",
+          "sharbh_implication": "Track taint labels on tool outputs crossing from untrusted files or web pages into shell or network calls inside srx-sandbox.",
+          "target_artifact": "adr/sandbox.md"
         }
       ],
       "limitations": "Rigid data-flow boundaries can lower utility on tasks requiring unstructured extraction.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "f0c8aa7efcb5b17ff915a0d11bb3ce9ff224dde8c2da79c50a5fc8117fd69410",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -1663,7 +1726,7 @@
       "title": "Prompt Injection 2.0: Hybrid AI Threats",
       "authors": [
         "Jeremy McHugh",
-        "Kristina Šekrst",
+        "Kristina \u0160ekrst",
         "Jon Cefalu"
       ],
       "published": "2025-07-17",
@@ -2422,7 +2485,7 @@
         "Abdalrhman Mohamed",
         "Mudathir Mohamed",
         "Aina Niemetz",
-        "Andres Nötzli",
+        "Andres N\u00f6tzli",
         "Alex Ozdemir",
         "Mathias Preiner",
         "Andrew Reynolds",
@@ -2995,10 +3058,17 @@
           "evidence": "Evaluated on Deep Memory Retrieval (DMR) and multi-session enterprise history tasks.",
           "sharbh_implication": "Store event-timestamped validity intervals in `srx-kernel.db` so stale design facts never override HEAD.",
           "target_artifact": "specs/agent.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Recording validity windows and supersession edges prevents stale facts from polluting long-horizon agent recall.",
+          "evidence": "Temporal knowledge graph design in Zep ([`2501.13956`](https://arxiv.org/abs/2501.13956)) tracks fact validity intervals instead of overwriting flat records.",
+          "sharbh_implication": "Store valid-from and superseded-by edges in srx-dream memory tables so outdated architecture facts never override current code.",
+          "target_artifact": "specs/kernel.md"
         }
       ],
       "limitations": "Knowledge-graph extraction adds background compute cost and entity-resolution errors.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "d26f7eb599540e8b14d75e7efda58a07661abbb1b864e58323b5768475a15d42",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -3635,7 +3705,7 @@
       "channel": "arxiv",
       "title": "The Parser Already Knows: Lightweight Bias Correction in Constrained Decoding",
       "authors": [
-        "Işıl Özgü",
+        "I\u015f\u0131l \u00d6zg\u00fc",
         "Yaoxuan Wu",
         "Guy Van den Broeck",
         "Miryung Kim"
@@ -3689,7 +3759,7 @@
         "Gabriele Tuccio",
         "Antonino Furnari",
         "Aldo Gangemi",
-        "Misael Mongiovì"
+        "Misael Mongiov\u00ec"
       ],
       "published": "2026-09-30",
       "venue": "arXiv",
@@ -3840,7 +3910,7 @@
       "title": "CRDTs: Consistency without concurrency control",
       "authors": [
         "Mihai Letia",
-        "Nuno Preguiça",
+        "Nuno Pregui\u00e7a",
         "Marc Shapiro"
       ],
       "published": "2009-07-06",
@@ -3878,10 +3948,17 @@
           "evidence": "Formal convergence outline and Treedoc prototype performance measurements.",
           "sharbh_implication": "Ground `srx-collab` replica synchronization in mathematically convergent CRDT primitives.",
           "target_artifact": "adr/crdt.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Treedoc-style identifier allocation avoids central sequence numbering for concurrent text insertions.",
+          "evidence": "CRDT technical report (arXiv:0907.0929v1) models collaborative sequences with commuting insert and delete operations.",
+          "sharbh_implication": "Adopt Loro CRDT sequence types behind a Sharbh trait for conflict-free shared buffers and design artboards.",
+          "target_artifact": "adr/crdt.md"
         }
       ],
       "limitations": "Early Treedoc structures incur metadata growth later addressed by Eg-walker.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "54126a7363542d8bf5c6472dea054d6cf3c96f2f42d70411fef5e7ab613be4bd",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -3892,7 +3969,7 @@
       "title": "File system on CRDT",
       "authors": [
         "Mehdi Ahmed-Nacer",
-        "Stéphane Martin",
+        "St\u00e9phane Martin",
         "Pascal Urso"
       ],
       "published": "2012-07-25",
@@ -4381,10 +4458,17 @@
           "evidence": "ICSE 2024 evaluation discovering confirmed bugs across C/C++, Go, Java, SMT, and Rust-adjacent tools.",
           "sharbh_implication": "Run LLM-seeded corpus expansion strictly inside isolated read-only `VerifyLane 2` sandboxes.",
           "target_artifact": "specs/verify.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Prompt-guided seed generation generalizes fuzzing across multiple languages without hand-writing each grammar.",
+          "evidence": "Fuzz4All ([`2308.04748v3`](https://arxiv.org/abs/2308.04748v3)) applies one universal LLM fuzzing loop to compilers, runtimes, and SMT solvers.",
+          "sharbh_implication": "Seed srx-verify property tests and parser fuzzers with LLM-drafted edge cases kept inside deterministic corpora.",
+          "target_artifact": "specs/verify.md"
         }
       ],
       "limitations": "LLM seed generation is slow and nondeterministic compared with in-process mutators.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "0c072b2de85f8b3da9d0d047e587bb7bdf45397e6dd856de3e9513469975899a",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -4617,7 +4701,7 @@
       "channel": "doi",
       "title": "Ropes: An alternative to strings",
       "authors": [
-        "Hans‐J. Boehm",
+        "Hans\u2010J. Boehm",
         "Russ Atkinson",
         "Michael Plass"
       ],
@@ -4807,10 +4891,17 @@
           "evidence": "Evaluation of context-plus-history edit prediction across interactive IDE editing sessions.",
           "sharbh_implication": "Support prompt-cache-aware `Zeta2` next-edit prediction inside `srx-editor` and `srx-llm`.",
           "target_artifact": "specs/surfaces.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Recent editor interaction history provides stronger edit-location priors than static file buffers alone.",
+          "evidence": "Next Edit Prediction ([`2508.10074v2`](https://arxiv.org/abs/2508.10074v2)) conditions predictions on recent user edits and navigation events.",
+          "sharbh_implication": "Feed compact cursor and recent-diff history windows into srx-editor edit prediction requests.",
+          "target_artifact": "specs/surfaces.md"
         }
       ],
       "limitations": "Prediction latency must stay tight to avoid disrupting human typing cadence.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "9428f4a6840a61e79ed4539dd765b8583eedd2139b8a595180a2faba09deef8f",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -4897,7 +4988,7 @@
         "Yuxuan Zhu",
         "Sasha Cui",
         "Ahson Saiyed",
-        "Arinbjörn Kolbeinsson",
+        "Arinbj\u00f6rn Kolbeinsson",
         "Jesse Hu",
         "Christopher Michael Rytting",
         "Ryan Marten",
@@ -4955,7 +5046,7 @@
       "title": "TUA-Bench: A Benchmark for General-Purpose Terminal-Use Agents",
       "authors": [
         "Shoufa Chen",
-        "Lüyuan Wang",
+        "L\u00fcyuan Wang",
         "Xiaomin Yang",
         "Zhiheng Liu",
         "Yuren Cong",
@@ -5051,6 +5142,13 @@
           "evidence": "IETF Proposed Standard defining framing, flow control, connection migration, and TLS 1.3 integration.",
           "sharbh_implication": "Use `iroh` over QUIC for resilient peer-to-peer `srx-collab` sync and mobile network roaming.",
           "target_artifact": "specs/collab.md"
+        },
+        {
+          "id": "C2",
+          "claim": "QUIC connection migration preserves active sessions across client IP and network interface changes.",
+          "evidence": "RFC 9000 specifies connection IDs independent of the underlying UDP 4-tuple.",
+          "sharbh_implication": "Keep remote srx-pty and srx-collab sessions alive when mobile or laptop clients roam between Wi-Fi and cellular networks.",
+          "target_artifact": "adr/transport.md"
         }
       ],
       "limitations": "UDP throttling on restrictive enterprise firewalls requires relay fallback.",
@@ -5101,6 +5199,13 @@
           "evidence": "IETF Proposed Standard specifying HTTP/3 framing, QPACK headers, and error codes.",
           "sharbh_implication": "Use HTTP/3-compatible relays in `srx-relay` to traverse strict HTTP-only egress proxies.",
           "target_artifact": "specs/collab.md"
+        },
+        {
+          "id": "C2",
+          "claim": "QPACK header compression avoids cross-stream blocking found in HTTP/2 HPACK.",
+          "evidence": "RFC 9114 maps HTTP/3 frames and QPACK streams onto independent QUIC unidirectional streams.",
+          "sharbh_implication": "Prefer HTTP/3 and WebTransport over HTTP/2 for multiplexed srx-relay control and data channels.",
+          "target_artifact": "specs/proto.md"
         }
       ],
       "limitations": "Requires fallback transport when intermediate proxies block UDP port 443.",
@@ -5154,6 +5259,13 @@
           "claim": "Tree-based group key agreement delivers forward secrecy and post-compromise security at logarithmic cost.",
           "evidence": "IETF Proposed Standard defining MLS key schedules, TreeKEM updates, and message framing.",
           "sharbh_implication": "Adopt MLS encrypted mailboxes for `v0.4.0` multi-device `srx-relay` blind message delivery.",
+          "target_artifact": "specs/collab.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Asynchronous MLS updates remove the need for all group members to stay online during key rotation.",
+          "evidence": "RFC 9420 defines KeyPackages and Commit messages for asynchronous group epoch advancement.",
+          "sharbh_implication": "Support offline device addition and forward-secret revocation inside multi-device srx-collab sessions.",
           "target_artifact": "specs/collab.md"
         }
       ],
@@ -5277,10 +5389,17 @@
           "evidence": "Empirical compatibility survey across commercial NAT implementations (USENIX ATC 2005).",
           "sharbh_implication": "Pair `iroh` direct hole punching with self-hosted `srx-relay` fallback for symmetric NATs.",
           "target_artifact": "specs/collab.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Symmetric NATs defeat unassisted UDP hole punching and require an encrypted relay fallback path.",
+          "evidence": "Empirical NAT classification survey (arXiv:cs/0603074) identifies symmetric NAT behaviors blocking direct peer UDP.",
+          "sharbh_implication": "Combine direct QUIC hole punching with automatic end-to-end encrypted srx-relay fallback.",
+          "target_artifact": "specs/collab.md"
         }
       ],
       "limitations": "Symmetric carrier-grade NATs still require encrypted relay forwarding.",
-      "cache_pdf_sha256": null,
+      "cache_pdf_sha256": "11bf47a44f3ab1f7548cf3f502490433fe0079997445f061b56f341a5c3b83ac",
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
     },
@@ -5826,7 +5945,7 @@
       "channel": "arxiv",
       "title": "High Fidelity Neural Audio Compression",
       "authors": [
-        "Défossez, Alexandre",
+        "D\u00e9fossez, Alexandre",
         "Jade Copet",
         "Gabriel Synnaeve",
         "Yossi Adi"
@@ -5921,6 +6040,1210 @@
         }
       ],
       "limitations": "Evaluates spoken QA assistants more heavily than IDE code-editing voice commands.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "rfc:8445",
+      "pinned_id": "RFC8445",
+      "channel": "ietf-rfc",
+      "title": "Interactive Connectivity Establishment (ICE): A Protocol for Network Address Translator (NAT) Traversal",
+      "authors": [
+        "A. Keranen",
+        "C. Holmberg",
+        "J. Rosenberg"
+      ],
+      "published": "2018-07-01",
+      "venue": "IETF RFC",
+      "peer_reviewed": true,
+      "primary_category": "standards",
+      "abs_url": "https://www.rfc-editor.org/rfc/rfc8445",
+      "pdf_url": "https://www.rfc-editor.org/rfc/pdfrfc/rfc8445.txt.pdf",
+      "doi": "10.17487/RFC8445",
+      "code_url": null,
+      "domain": "transport",
+      "subdomain": "nat-traversal",
+      "sharbh_components": [
+        "srx-relay",
+        "srx-transport"
+      ],
+      "target_artifacts": [
+        "specs/collab.md",
+        "adr/transport.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "standards-rfc",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "RFC 8445 defines Interactive Connectivity Establishment (ICE) for UDP NAT traversal using STUN and TURN candidates, obsoleting RFC 5245.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "ICE coordinates host, server-reflexive, and relayed candidates to establish direct UDP connectivity across NATs.",
+          "evidence": "Normative IETF specification RFC 8445 combining STUN connectivity checks with TURN relay fallback.",
+          "sharbh_implication": "Align srx-transport NAT traversal fallback ordering with ICE candidate pair checks alongside QUIC hole punching.",
+          "target_artifact": "adr/transport.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Standardized relay fallback prevents session failure behind symmetric enterprise NATs.",
+          "evidence": "RFC 8445 defines TURN allocation as the deterministic fallback when direct checks fail.",
+          "sharbh_implication": "Keep srx-relay encrypted end-to-end when direct peer QUIC paths fail.",
+          "target_artifact": "specs/collab.md"
+        }
+      ],
+      "limitations": "Specifies UDP ICE behavior; Sharbh adapts the candidate model to QUIC and iroh relays.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "rfc:9220",
+      "pinned_id": "RFC9220",
+      "channel": "ietf-rfc",
+      "title": "Bootstrapping WebSockets with HTTP/3",
+      "authors": [
+        "R. Hamilton"
+      ],
+      "published": "2022-06-01",
+      "venue": "IETF RFC",
+      "peer_reviewed": true,
+      "primary_category": "standards",
+      "abs_url": "https://www.rfc-editor.org/rfc/rfc9220",
+      "pdf_url": "https://www.rfc-editor.org/rfc/pdfrfc/rfc9220.txt.pdf",
+      "doi": "10.17487/RFC9220",
+      "code_url": null,
+      "domain": "transport",
+      "subdomain": "http3-websocket",
+      "sharbh_components": [
+        "srx-relay",
+        "srx-transport",
+        "srx-web"
+      ],
+      "target_artifacts": [
+        "specs/collab.md",
+        "adr/transport.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "standards-rfc",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "RFC 9220 adapts Extended CONNECT to carry WebSocket streams over a single HTTP/3 stream without head-of-line blocking.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Extended CONNECT over HTTP/3 multiplexes WebSocket sessions on one QUIC stream.",
+          "evidence": "Normative IETF specification RFC 9220 defining the HTTP/3 WebSocket bootstrap mechanism.",
+          "sharbh_implication": "Support RFC 9220 fallback in srx-relay for browser clients where WebTransport is restricted.",
+          "target_artifact": "adr/transport.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Running WebSockets over HTTP/3 removes TCP head-of-line blocking across concurrent terminal streams.",
+          "evidence": "RFC 9220 maps each WebSocket connection to an independent QUIC stream inside HTTP/3.",
+          "sharbh_implication": "Multiplex PTY output and approval RPCs on separate streams in srx-collab sessions.",
+          "target_artifact": "specs/collab.md"
+        }
+      ],
+      "limitations": "Requires HTTP/3 and TLS 1.3 support on both proxy and browser endpoints.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "rfc:9162",
+      "pinned_id": "RFC9162",
+      "channel": "ietf-rfc",
+      "title": "Certificate Transparency Version 2.0",
+      "authors": [
+        "B. Laurie",
+        "E. Messeri",
+        "R. Stradling"
+      ],
+      "published": "2021-12-01",
+      "venue": "IETF RFC",
+      "peer_reviewed": true,
+      "primary_category": "standards",
+      "abs_url": "https://www.rfc-editor.org/rfc/rfc9162",
+      "pdf_url": "https://www.rfc-editor.org/rfc/pdfrfc/rfc9162.txt.pdf",
+      "doi": "10.17487/RFC9162",
+      "code_url": null,
+      "domain": "security",
+      "subdomain": "tamper-evident-logs",
+      "sharbh_components": [
+        "srx-store",
+        "srx-verify"
+      ],
+      "target_artifacts": [
+        "specs/sandbox.md",
+        "adr/sandbox.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "standards-rfc",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "RFC 9162 defines Certificate Transparency Version 2.0 using append-only Merkle tree logs for public auditability and suspect-entry detection.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Append-only Merkle tree logs allow independent verification of inclusion and consistency proofs.",
+          "evidence": "Normative IETF specification RFC 9162 obsoleting RFC 6962 for tamper-evident log submission and query operations.",
+          "sharbh_implication": "Use Merkle-style inclusion and consistency proofs when extending srx-audit.db for external verification.",
+          "target_artifact": "specs/sandbox.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Fail-closed clients reject entries that lack verifiable log proofs.",
+          "evidence": "RFC 9162 specifies client-side enforcement against certificates absent from audited logs.",
+          "sharbh_implication": "Reject unsigned or unchained policy overrides inside Sharbh audit replay.",
+          "target_artifact": "adr/sandbox.md"
+        }
+      ],
+      "limitations": "Targets TLS certificate ecosystems; Sharbh adapts the append-only proof structure to local agent audit logs.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3600006.3613165",
+      "pinned_id": "10.1145/3600006.3613165",
+      "channel": "doi",
+      "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+      "authors": [
+        "Woosuk Kwon",
+        "Zhuohan Li",
+        "Siyuan Zhuang",
+        "Ying Sheng",
+        "Lianmin Zheng",
+        "Cody Hao Yu",
+        "Joseph Gonzalez",
+        "Hao Zhang",
+        "Ion Stoica"
+      ],
+      "published": "2023-10-23",
+      "venue": "Proceedings of the 29th Symposium on Operating Systems Principles",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3600006.3613165",
+      "pdf_url": null,
+      "doi": "10.1145/3600006.3613165",
+      "code_url": null,
+      "domain": "decoding",
+      "subdomain": "kv-cache-management",
+      "sharbh_components": [
+        "srx-llm",
+        "srx-agent"
+      ],
+      "target_artifacts": [
+        "specs/agent.md",
+        "adr/transport.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "PagedAttention applies OS virtual-memory paging to LLM KV caches, reducing fragmentation and enabling prefix sharing across serving requests.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Block-table paging eliminates contiguous KV-cache allocation waste in LLM serving.",
+          "evidence": "Peer-reviewed SOSP 2023 systems paper (doi:10.1145/3600006.3613165) presenting vLLM PagedAttention.",
+          "sharbh_implication": "Favor paged KV-cache backends and shared-prefix request batching inside srx-llm local routing.",
+          "target_artifact": "specs/agent.md"
+        }
+      ],
+      "limitations": "Focuses on GPU server memory; desktop inference requires unified memory tuning.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2403.19708",
+      "pinned_id": "2403.19708v3",
+      "channel": "arxiv",
+      "title": "Cost-Efficient Large Language Model Serving for Multi-turn Conversations with CachedAttention",
+      "authors": [
+        "Bin Gao",
+        "Zhuomin He",
+        "Puru Sharma",
+        "Qingxuan Kang",
+        "Djordje Jevdjic",
+        "Junbo Deng",
+        "Xingkun Yang",
+        "Zhou Yu",
+        "Pengfei Zuo"
+      ],
+      "published": "2024-03-23",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.CL",
+      "abs_url": "https://arxiv.org/abs/2403.19708v3",
+      "pdf_url": "https://arxiv.org/pdf/2403.19708v3",
+      "doi": null,
+      "code_url": null,
+      "domain": "decoding",
+      "subdomain": "kv-cache-reuse",
+      "sharbh_components": [
+        "srx-llm",
+        "srx-agent"
+      ],
+      "target_artifacts": [
+        "specs/agent.md",
+        "adr/transport.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "CachedAttention persists multi-turn KV caches in tiered memory with layer-wise pre-loading and positional decoupling to cut time to first token.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Tiered KV-cache reuse cuts multi-turn TTFT by up to 87% and end-to-end cost by up to 70%.",
+          "evidence": "Reported experimental evaluation in [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) showing up to 7.8x prompt prefill throughput.",
+          "sharbh_implication": "Keep stable system and repo-context prefixes pinned in srx-llm to reuse KV state across agent turns.",
+          "target_artifact": "specs/agent.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Decoupled positional encoding prevents invalidation of saved KV blocks when context windows truncate.",
+          "evidence": "CachedAttention abstract describes positional decoupling and truncation to retain saved prefix caches.",
+          "sharbh_implication": "Separate immutable prompt prefixes from sliding tool-history tails in srx-agent context assembly.",
+          "target_artifact": "adr/transport.md"
+        }
+      ],
+      "limitations": "Requires local serving engine support for cross-turn KV persistence and host-to-device prefetch.",
+      "cache_pdf_sha256": "a4710b144a6ee4c396a68afabaacbf0a7f4943be766b4fed5a68cf67eb2a0f57",
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3534678.3539081",
+      "pinned_id": "10.1145/3534678.3539081",
+      "channel": "doi",
+      "title": "A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling",
+      "authors": [
+        "Junyao Ye",
+        "Jingyong Su",
+        "Yilong Cao"
+      ],
+      "published": "2022-08-14",
+      "venue": "Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3534678.3539081",
+      "pdf_url": null,
+      "doi": "10.1145/3534678.3539081",
+      "code_url": null,
+      "domain": "memory",
+      "subdomain": "retention-decay",
+      "sharbh_components": [
+        "srx-dream",
+        "srx-index"
+      ],
+      "target_artifacts": [
+        "specs/agent.md",
+        "adr/search.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "SSP-MMC formulates spaced-repetition scheduling as a stochastic shortest path problem, underpinning modern memory-stability decay models.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Memory stability and difficulty states optimize recall scheduling over fixed interval heuristics.",
+          "evidence": "Peer-reviewed ACM KDD 2022 paper (doi:10.1145/3534678.3539081) modeling retention with stochastic shortest paths.",
+          "sharbh_implication": "Ground srx-dream episodic memory decay and pruning in parameterized stability curves instead of flat TTLs.",
+          "target_artifact": "specs/agent.md"
+        }
+      ],
+      "limitations": "Calibrated on human flashcard logs; agent memory weights require tuning on code-task recall traces.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1109/TSE.2005.72",
+      "pinned_id": "10.1109/TSE.2005.72",
+      "channel": "doi",
+      "title": "Mining version histories to guide software changes",
+      "authors": [
+        "T. Zimmermann",
+        "A. Zeller",
+        "P. Weissgerber",
+        "S. Diehl"
+      ],
+      "published": "2005-06-01",
+      "venue": "IEEE Transactions on Software Engineering",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1109/tse.2005.72",
+      "pdf_url": null,
+      "doi": "10.1109/TSE.2005.72",
+      "code_url": null,
+      "domain": "memory",
+      "subdomain": "co-change-indexing",
+      "sharbh_components": [
+        "srx-index",
+        "srx-vcs"
+      ],
+      "target_artifacts": [
+        "adr/search.md",
+        "specs/agent.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Zimmermann et al. mine version-history association rules to predict co-changing files and program entities across software edits.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Historical co-change association rules reveal implicit coupling missed by static syntax graphs.",
+          "evidence": "Peer-reviewed IEEE TSE 2005 study (doi:10.1109/TSE.2005.72) validating commit-history recommendation rules.",
+          "sharbh_implication": "Add Git co-change scoring alongside SCIP and BM25 inside srx-index RRF retrieval ranking.",
+          "target_artifact": "adr/search.md"
+        }
+      ],
+      "limitations": "Cold-start repositories lack history; fall back to AST and SCIP import graphs until commits accumulate.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1007/s10207-022-00643-1",
+      "pinned_id": "10.1007/s10207-022-00643-1",
+      "channel": "doi",
+      "title": "SealFSv2: combining storage-based and ratcheting for tamper-evident logging",
+      "authors": [
+        "Gorka Guardiola-M\u00fazquiz",
+        "Enrique Soriano-Salvador"
+      ],
+      "published": "2023-04-01",
+      "venue": "International Journal of Information Security",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1007/s10207-022-00643-1",
+      "pdf_url": null,
+      "doi": "10.1007/s10207-022-00643-1",
+      "code_url": null,
+      "domain": "security",
+      "subdomain": "tamper-evident-logs",
+      "sharbh_components": [
+        "srx-store",
+        "srx-verify"
+      ],
+      "target_artifacts": [
+        "specs/sandbox.md",
+        "adr/sandbox.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "SealFSv2 combines storage-based forward integrity with cryptographic ratcheting to detect post-compromise tampering of local audit logs.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Key ratcheting limits an attacker who compromises a host from forging earlier log entries.",
+          "evidence": "Peer-reviewed IJIS 2023 journal paper (doi:10.1007/s10207-022-00643-1) evaluating SealFSv2 forward integrity.",
+          "sharbh_implication": "Evaluate periodic key ratcheting and external seal anchors for srx-audit.db tamper detection.",
+          "target_artifact": "specs/sandbox.md"
+        }
+      ],
+      "limitations": "Protects entries written prior to compromise; post-compromise events need external attestation.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2412.06090",
+      "pinned_id": "2412.06090v1",
+      "channel": "arxiv",
+      "title": "Trust No AI: Prompt Injection Along The CIA Security Triad",
+      "authors": [
+        "Johann Rehberger"
+      ],
+      "published": "2024-12-08",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.CR",
+      "abs_url": "https://arxiv.org/abs/2412.06090v1",
+      "pdf_url": "https://arxiv.org/pdf/2412.06090v1",
+      "doi": null,
+      "code_url": null,
+      "domain": "terminal",
+      "subdomain": "prompt-injection-cia",
+      "sharbh_components": [
+        "srx-pty",
+        "srx-sandbox"
+      ],
+      "target_artifacts": [
+        "specs/pty.md",
+        "adr/vt.md"
+      ],
+      "relation": "threat",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Rehberger catalogs real-world prompt injection exploits across production LLM tools, showing concrete Confidentiality, Integrity, and Availability failures.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Real-world prompt injection chains compromise data exfiltration, action integrity, and tool availability.",
+          "evidence": "Compiled proof-of-concept exploits documented across production LLM systems in [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1).",
+          "sharbh_implication": "Sanitize terminal output, URL rendering, and clipboard sequences in srx-pty before agent re-ingestion.",
+          "target_artifact": "specs/pty.md"
+        }
+      ],
+      "limitations": "Catalog reflects documented vendor incidents rather than randomized controlled benchmark scores.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2603.05344",
+      "pinned_id": "2603.05344v3",
+      "channel": "arxiv",
+      "title": "Building Effective AI Coding Agents for the Terminal: Scaffolding, Harness, Context Engineering, and Lessons Learned",
+      "authors": [
+        "Nghi D. Q. Bui"
+      ],
+      "published": "2026-03-05",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.AI",
+      "abs_url": "https://arxiv.org/abs/2603.05344v3",
+      "pdf_url": "https://arxiv.org/pdf/2603.05344v3",
+      "doi": null,
+      "code_url": null,
+      "domain": "terminal",
+      "subdomain": "cli-agent-harness",
+      "sharbh_components": [
+        "srx",
+        "srx-pty",
+        "srx-agent"
+      ],
+      "target_artifacts": [
+        "specs/pty.md",
+        "specs/agent.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Presents OPENDEV, an open-source Rust CLI coding agent emphasizing strict safety controls and context engineering to prevent bloat.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Terminal-native Rust agents require explicit context budgeting to prevent long-horizon reasoning degradation.",
+          "evidence": "Architecture and empirical lessons documented for OPENDEV in [`2603.05344v3`](https://arxiv.org/abs/2603.05344v3).",
+          "sharbh_implication": "Benchmark srx CLI memory footprint, tool scaffolding, and context pruning against Rust terminal peers.",
+          "target_artifact": "specs/agent.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Direct CLI execution demands strict fail-closed safety controls near source control and build commands.",
+          "evidence": "OPENDEV report in [`2603.05344v3`](https://arxiv.org/abs/2603.05344v3) highlights safety boundaries for autonomous terminal execution.",
+          "sharbh_implication": "Route all srx terminal tool invocations through OS sandbox confinement and approval gates.",
+          "target_artifact": "specs/pty.md"
+        }
+      ],
+      "limitations": "Reports single-harness design lessons without head-to-head blind evaluation across all rival ADEs.",
+      "cache_pdf_sha256": "67d403096ed604c609353587442dcf01e3e65c4e9580e8bd4e13c99a7911d7b9",
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2611.17955",
+      "pinned_id": "2611.17955v1",
+      "channel": "arxiv",
+      "title": "WebArena-Pro: A Heterogeneous, Multimodal, Reproducible Benchmark for Web Agents",
+      "authors": [
+        "Imene Kerboua",
+        "Fatemeh Pesaran Zadeh",
+        "Xing Han L\u00f9",
+        "Weijian Qi",
+        "Alexander Miller",
+        "Junyi Song",
+        "Yunjia Tian",
+        "Dongjin Kang",
+        "Seyeon Choi",
+        "Marzia Nouri",
+        "Ewen Gueguen",
+        "Matteo Boglioni",
+        "Fengyuan Liu",
+        "Zeyi Liao",
+        "Mengqi Yuan",
+        "Yue Li",
+        "Alexandre Lacoste",
+        "Alexandre Drouin",
+        "Spandana Gella",
+        "Huan Sun",
+        "Gunhee Kim",
+        "Siva Reddy"
+      ],
+      "published": "2026-11-13",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.AI",
+      "abs_url": "https://arxiv.org/abs/2611.17955v1",
+      "pdf_url": "https://arxiv.org/pdf/2611.17955v1",
+      "doi": null,
+      "code_url": null,
+      "domain": "agents",
+      "subdomain": "web-ui-benchmarks",
+      "sharbh_components": [
+        "srx-drive",
+        "srx-webview",
+        "srx-verify"
+      ],
+      "target_artifacts": [
+        "specs/agent.md",
+        "specs/surfaces.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "WebArena-Pro provides a heterogeneous, multimodal, reproducible benchmark for stateful browser and web-agent workflows.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Stateful multimodal web tasks expose failures missed by single-page DOM text benchmarks.",
+          "evidence": "Reproducible benchmark design across heterogeneous web apps in [`2611.17955v1`](https://arxiv.org/abs/2611.17955v1).",
+          "sharbh_implication": "Evaluate srx-drive UI automation against reproducible stateful workflows with visual proof checks.",
+          "target_artifact": "specs/surfaces.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Reproducible web-agent environments require deterministic resets across heterogeneous stateful applications.",
+          "evidence": "WebArena-Pro ([`2611.17955v1`](https://arxiv.org/abs/2611.17955v1)) targets reproducibility across multimodal, stateful browser workflows.",
+          "sharbh_implication": "Snapshot app fixtures before each srx-drive QA run so regressions remain deterministic and replayable.",
+          "target_artifact": "specs/agent.md"
+        }
+      ],
+      "limitations": "Covers web apps only; native desktop and mobile QA suites need separate evaluation harnesses.",
+      "cache_pdf_sha256": "522f39f2faa50c121d121d17024164d486098c8a5bc4c0dba3c111f363e59d19",
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2606.04990",
+      "pinned_id": "2606.04990v6",
+      "channel": "arxiv",
+      "title": "From Agent Traces to Trust: A Survey of Evidence Tracing and Execution Provenance in LLM Agents",
+      "authors": [
+        "Yiqi Wang",
+        "Jiaqi Zhang",
+        "Zhangkai Wu",
+        "Taotao Cai",
+        "Zirui Liu",
+        "Zequn Sun",
+        "Mingkai Zheng",
+        "Manqing Dong",
+        "Yu-Xuan Qiu",
+        "Xuefei Yin",
+        "Yanming Zhu"
+      ],
+      "published": "2026-06-03",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.CR",
+      "abs_url": "https://arxiv.org/abs/2606.04990v6",
+      "pdf_url": "https://arxiv.org/pdf/2606.04990v6",
+      "doi": null,
+      "code_url": null,
+      "domain": "security",
+      "subdomain": "provenance-tracing",
+      "sharbh_components": [
+        "srx-store",
+        "srx-verify",
+        "srx-telemetry"
+      ],
+      "target_artifacts": [
+        "specs/sandbox.md",
+        "specs/verify.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Surveys evidence tracing and execution provenance in LLM agents, identifying gaps in unified schemas, multi-agent lineage, and tamper-evident traces.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Existing agent benchmarks rarely evaluate end-to-end provenance chains or tamper-evident trace attestation.",
+          "evidence": "Systematic survey of agent tracing frameworks and benchmarks in [`2606.04990v6`](https://arxiv.org/abs/2606.04990v6).",
+          "sharbh_implication": "Bind every srx tool call, memory read, and handoff event into one attested lineage graph in srx-audit.db.",
+          "target_artifact": "specs/sandbox.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Fine-grained provenance supports safety recovery, debugging, and privacy-aware auditing simultaneously.",
+          "evidence": "Gap analysis in [`2606.04990v6`](https://arxiv.org/abs/2606.04990v6) motivates unified trace schemas covering memory and multi-agent lineage.",
+          "sharbh_implication": "Emit structured OTLP trace IDs linked directly to HolisticCheckpoint rollback markers.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Survey synthesizes prior tooling; Sharbh still needs empirical overhead measurements for attested local traces.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2612.18011",
+      "pinned_id": "2612.18011v1",
+      "channel": "arxiv",
+      "title": "Promptly Crashed: Systematic Crash Consistency Testing for LLM Agents",
+      "authors": [
+        "Kangqi Zhang",
+        "Wentao Ni",
+        "Hejia Zhang",
+        "Jishen Zhao",
+        "Jinghan Sun"
+      ],
+      "published": "2026-12-11",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.OS",
+      "abs_url": "https://arxiv.org/abs/2612.18011v1",
+      "pdf_url": "https://arxiv.org/pdf/2612.18011v1",
+      "doi": null,
+      "code_url": null,
+      "domain": "orchestration",
+      "subdomain": "crash-consistency",
+      "sharbh_components": [
+        "srx-kernel",
+        "srx-store",
+        "srx-verify"
+      ],
+      "target_artifacts": [
+        "specs/kernel.md",
+        "specs/verify.md"
+      ],
+      "relation": "threat",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "PromptCrash maps syscalls to tool calls to test crash consistency in coding agents, finding 185 crash bugs across Claude Code and Codex workflows.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Coding agents trigger crash consistency bugs because they synthesize ad-hoc filesystem write sequences.",
+          "evidence": "Evaluation of 767 tasks in [`2612.18011v1`](https://arxiv.org/abs/2612.18011v1) found 185 crash consistency bugs across Claude Code and Codex.",
+          "sharbh_implication": "Route agent edits through atomic temp-file-and-fsync writes and transactional checkpoints inside srx-kernel.",
+          "target_artifact": "specs/kernel.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Multi-agent coordination amplifies crash failures and snapshots alone do not prevent inconsistent states.",
+          "evidence": "Cross-layer analysis in [`2612.18011v1`](https://arxiv.org/abs/2612.18011v1) shows stronger models trigger more bugs and multi-agent runs amplify risk.",
+          "sharbh_implication": "Add crash-state injection tests to srx-verify covering parallel worktree and Refinery merges.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Evaluated specific CLI harnesses; Sharbh must validate durability under its own pure-Rust filesystem layer.",
+      "cache_pdf_sha256": "1000d5567ae54941015df42222b84ced611fcb45af2202fd4ee2dd35ece1d233",
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2612.13684",
+      "pinned_id": "2612.13684v1",
+      "channel": "arxiv",
+      "title": "AmphionLive: An Open-Source Full-Duplex Voice Interaction Agent",
+      "authors": [
+        "Jiaqi Li",
+        "Yutong Bian",
+        "Yanglin Zhang",
+        "Zihao Wang",
+        "Wancheng Niu",
+        "Luoyuan Zhang",
+        "Junjie Ma",
+        "Yingda Shen",
+        "Yuxiang Wang",
+        "Zhizheng Wu"
+      ],
+      "published": "2026-12-08",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.CL",
+      "abs_url": "https://arxiv.org/abs/2612.13684v1",
+      "pdf_url": "https://arxiv.org/pdf/2612.13684v1",
+      "doi": null,
+      "code_url": null,
+      "domain": "voice",
+      "subdomain": "full-duplex-agent",
+      "sharbh_components": [
+        "srx-voice",
+        "srx-agent"
+      ],
+      "target_artifacts": [
+        "specs/collab.md",
+        "specs/agent.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "AmphionLive pairs a fast full-duplex Thinker-Talker frontend making 80 ms turn-taking decisions with an asynchronous backend coding agent.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Decoupling an 80 ms full-duplex voice frontend from an asynchronous backend agent keeps barge-in responsive.",
+          "evidence": "AmphionLive-1.0 suite (1.7B, 4B, 9B) evaluated on Full-Duplex-Bench, VoiceBench, and OpenAudioBench in [`2612.13684v1`](https://arxiv.org/abs/2612.13684v1).",
+          "sharbh_implication": "Split srx-voice into a real-time turn-taking loop and an async srx-agent task delegator.",
+          "target_artifact": "specs/collab.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Interleaving speech with typed code and exact identifiers avoids ASR errors during technical commands.",
+          "evidence": "EmiliaDuplex corpus and harness in [`2612.13684v1`](https://arxiv.org/abs/2612.13684v1) handle pasted code, identifiers, and mid-call corrections.",
+          "sharbh_implication": "Allow mixed voice and inline text corrections in Sharbh approval and command sessions.",
+          "target_artifact": "specs/agent.md"
+        }
+      ],
+      "limitations": "Relies on LoRA-adapted models up to 9B; measure local RAM and battery cost before bundling.",
+      "cache_pdf_sha256": "5cda55743c226d92fc7dd34b905f17d71de60cff1091a98377ca422a2ff40098",
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2612.15912",
+      "pinned_id": "2612.15912v1",
+      "channel": "arxiv",
+      "title": "FerroLens: Detecting Flawed Safety Comments and Resulting Soundness Bugs in Rust-for-Linux",
+      "authors": [
+        "Priya Govindasamy",
+        "Dylan Zueck",
+        "Yuan Tan",
+        "Joseph Bursey",
+        "Brian Kyle Le",
+        "Ardalan Amiri Sani",
+        "Chengyu Song",
+        "Zhiyun Qian"
+      ],
+      "published": "2026-12-09",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.CR",
+      "abs_url": "https://arxiv.org/abs/2612.15912v1",
+      "pdf_url": "https://arxiv.org/pdf/2612.15912v1",
+      "doi": null,
+      "code_url": null,
+      "domain": "verification",
+      "subdomain": "unsafe-rust-soundness",
+      "sharbh_components": [
+        "srx-verify",
+        "srx-policy"
+      ],
+      "target_artifacts": [
+        "specs/verify.md"
+      ],
+      "relation": "threat",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "FerroLens inspects Rust-for-Linux safety comments and uncovered 391 flawed safety comments alongside 26 soundness bugs in kernel Rust code.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Manual safety comments in unsafe Rust often hide flawed invariants that lead to real soundness bugs.",
+          "evidence": "FerroLens found 391 flawed comments and 26 soundness bugs in Rust-for-Linux ([`2612.15912v1`](https://arxiv.org/abs/2612.15912v1)).",
+          "sharbh_implication": "Keep #![forbid(unsafe_code)] across Sharbh core crates and audit FFI shims with automated checks.",
+          "target_artifact": "specs/verify.md"
+        },
+        {
+          "id": "C2",
+          "claim": "Auditing invariant prose alongside unsafe code blocks reveals soundness gaps missed by syntax-only linters.",
+          "evidence": "FerroLens ([`2612.15912v1`](https://arxiv.org/abs/2612.15912v1)) targets safety comments in Rust-for-Linux to uncover 391 flawed justifications and 26 soundness bugs.",
+          "sharbh_implication": "Require paired invariant tests and formal review whenever any Sharbh sys crate introduces unsafe Rust.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Focuses on Linux kernel Rust patterns; user-space FFI boundaries show different unsafe idioms.",
+      "cache_pdf_sha256": "cd228810e7ac010cdf1fb2cb62beed37deb27838f71ef58618cd0b0d6ae4e541",
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3798277",
+      "pinned_id": "10.1145/3798277",
+      "channel": "doi",
+      "title": "A Mixed Methods Study on the Implications of Unsafe Rust for Interoperation, Encapsulation, and Tooling",
+      "authors": [
+        "Ian McCormack",
+        "Tom\u00e1s Dougan",
+        "Sam Estep",
+        "Hanan Hibshi",
+        "Jonathan Aldrich",
+        "Joshua Sunshine"
+      ],
+      "published": "2026-11-18",
+      "venue": "ACM Transactions on Software Engineering and Methodology",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3798277",
+      "pdf_url": null,
+      "doi": "10.1145/3798277",
+      "code_url": null,
+      "domain": "verification",
+      "subdomain": "unsafe-rust-tooling",
+      "sharbh_components": [
+        "srx-verify",
+        "srx-supply"
+      ],
+      "target_artifacts": [
+        "specs/verify.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Mixed-methods ACM TOSEM study analyzing how unsafe Rust impacts FFI interoperation, encapsulation boundaries, and developer verification tooling.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Unsafe Rust risks cluster at encapsulation and FFI boundaries where static tooling coverage drops.",
+          "evidence": "Peer-reviewed ACM TOSEM empirical study (doi:10.1145/3798277) examining unsafe Rust practices.",
+          "sharbh_implication": "Isolate any unavoidable OS calls inside minimal audited sys crates behind safe Sharbh facade traits.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Empirical findings reflect surveyed developer ecosystems at study time.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.4204/eptcs.459.16",
+      "pinned_id": "10.4204/eptcs.459.16",
+      "channel": "doi",
+      "title": "Verifying RustCrypto's Fixsliced AES-128 in ACL2: An Aeneas Backend and an Executable MIR Semantics",
+      "authors": [
+        "Eric McCarthy"
+      ],
+      "published": "2026-12-03",
+      "venue": "Electronic Proceedings in Theoretical Computer Science",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.4204/eptcs.459.16",
+      "pdf_url": null,
+      "doi": "10.4204/eptcs.459.16",
+      "code_url": null,
+      "domain": "verification",
+      "subdomain": "aeneas-mir-verification",
+      "sharbh_components": [
+        "srx-verify"
+      ],
+      "target_artifacts": [
+        "specs/verify.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Verifies RustCrypto Fixsliced AES-128 in ACL2 through an Aeneas backend and executable Rust MIR semantics.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Translating pure safe Rust MIR via Aeneas enables formal proof of cryptographic crate code.",
+          "evidence": "Peer-reviewed EPTCS 459.16 paper (doi:10.4204/eptcs.459.16) verifying RustCrypto AES-128.",
+          "sharbh_implication": "Keep security-critical srx crates pure safe Rust compatible with Aeneas, Kani, and Verus verification.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Demonstrated on one cryptographic kernel; general async runtimes still require bounded checks.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3767308.3838633",
+      "pinned_id": "10.1145/3767308.3838633",
+      "channel": "doi",
+      "title": "AgentHazard: A Benchmark for Evaluating Harmful Behavior in Computer-Use Agents",
+      "authors": [
+        "Yunhao Feng",
+        "Yifan Ding",
+        "Yifeng Gao",
+        "Yige Li",
+        "Yutao Wu",
+        "Yanming Guo",
+        "Yingshui Tan",
+        "Kun Zhai",
+        "Xingjun Ma"
+      ],
+      "published": "2026-11-10",
+      "venue": "Proceedings of the 34th ACM International Conference on Multimedia",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3767308.3838633",
+      "pdf_url": null,
+      "doi": "10.1145/3767308.3838633",
+      "code_url": null,
+      "domain": "security",
+      "subdomain": "computer-use-safety",
+      "sharbh_components": [
+        "srx-sandbox",
+        "srx-drive"
+      ],
+      "target_artifacts": [
+        "specs/sandbox.md",
+        "adr/sandbox.md"
+      ],
+      "relation": "threat",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "AgentHazard introduces a benchmark for evaluating harmful actions and safety violations in autonomous computer-use agents.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Computer-use agents can execute harmful OS and UI actions without explicit malicious intent when unchecked.",
+          "evidence": "Peer-reviewed ACM MM 2026 benchmark paper (doi:10.1145/3767308.3838633) evaluating harmful agent behaviors.",
+          "sharbh_implication": "Gate destructive srx-drive and srx-pty operations behind fail-closed Cedar policy approvals.",
+          "target_artifact": "specs/sandbox.md"
+        }
+      ],
+      "limitations": "Benchmark scenarios cover desktop GUI tasks; CLI-only workflows need complementary suites.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3830454.3832663",
+      "pinned_id": "10.1145/3830454.3832663",
+      "channel": "doi",
+      "title": "PBFuzz: Agentic Directed Fuzzing for PoV Generation",
+      "authors": [
+        "Haochen Zeng",
+        "Andrew Bao",
+        "Jiajun Cheng",
+        "Chengyu Song"
+      ],
+      "published": "2026-11-15",
+      "venue": "Proceedings of the 2026 ACM SIGSAC Conference on Computer and Communications Security",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3830454.3832663",
+      "pdf_url": null,
+      "doi": "10.1145/3830454.3832663",
+      "code_url": null,
+      "domain": "fuzzing",
+      "subdomain": "agentic-directed-fuzzing",
+      "sharbh_components": [
+        "srx-verify"
+      ],
+      "target_artifacts": [
+        "specs/verify.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "PBFuzz applies agentic directed fuzzing to automate proof-of-vulnerability generation against targeted code paths.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Directed agentic fuzzing focuses input mutation on high-risk targets faster than undirected fuzzers.",
+          "evidence": "Peer-reviewed ACM CCS 2026 paper (doi:10.1145/3830454.3832663) presenting PBFuzz.",
+          "sharbh_implication": "Pair srx-verify coverage fuzzing with targeted diff-aware seed generation for newly edited crates.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Requires target harness compilation and sandboxing to keep fuzz runs deterministic and safe.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3796507",
+      "pinned_id": "10.1145/3796507",
+      "channel": "doi",
+      "title": "Large Language Model-Based Agents for Software Engineering: A Survey",
+      "authors": [
+        "Junwei Liu",
+        "Kaixin Wang",
+        "Yixuan Chen",
+        "Xin Peng",
+        "Zhenpeng Chen",
+        "Lingming Zhang",
+        "Yiling Lou"
+      ],
+      "published": "2026-12-16",
+      "venue": "ACM Transactions on Software Engineering and Methodology",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3796507",
+      "pdf_url": null,
+      "doi": "10.1145/3796507",
+      "code_url": null,
+      "domain": "agents",
+      "subdomain": "se-agents-survey",
+      "sharbh_components": [
+        "srx-agent",
+        "srx-kernel"
+      ],
+      "target_artifacts": [
+        "specs/agent.md",
+        "specs/kernel.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "Comprehensive ACM TOSEM survey categorizing LLM-based software engineering agents across planning, tool execution, memory, and evaluation.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Software engineering agent performance depends jointly on harness tooling, repository indexing, and verification loops.",
+          "evidence": "Peer-reviewed ACM TOSEM survey (doi:10.1145/3796507) synthesizing SE agent architectures.",
+          "sharbh_implication": "Track harness, memory, and verification metrics independently in Sharbh internal evaluations.",
+          "target_artifact": "specs/agent.md"
+        }
+      ],
+      "limitations": "Broad survey snapshot; fast-moving agent protocols require continuous benchmark refresh.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3786771",
+      "pinned_id": "10.1145/3786771",
+      "channel": "doi",
+      "title": "Assessing and Advancing Benchmarks for Evaluating Large Language Models in Software Engineering Tasks",
+      "authors": [
+        "Xing Hu",
+        "Feifei Niu",
+        "Junkai Chen",
+        "Xin Zhou",
+        "Junwei Zhang",
+        "Junda He",
+        "Xin Xia",
+        "David Lo"
+      ],
+      "published": "2026-11-18",
+      "venue": "ACM Transactions on Software Engineering and Methodology",
+      "peer_reviewed": true,
+      "primary_category": "crossref",
+      "abs_url": "https://doi.org/10.1145/3786771",
+      "pdf_url": null,
+      "doi": "10.1145/3786771",
+      "code_url": null,
+      "domain": "agents",
+      "subdomain": "benchmark-quality",
+      "sharbh_components": [
+        "srx-verify",
+        "srx-agent"
+      ],
+      "target_artifacts": [
+        "specs/agent.md",
+        "specs/verify.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "ACM TOSEM study evaluating flaws and validity threats in software engineering benchmarks used to score coding LLMs.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Static SE benchmarks suffer from contamination, weak test suites, and shortcut solutions.",
+          "evidence": "Peer-reviewed ACM TOSEM evaluation paper (doi:10.1145/3786771) auditing SE benchmarks.",
+          "sharbh_implication": "Validate Sharbh coding agents with hidden property tests and mutation checks rather than pass-at-1 alone.",
+          "target_artifact": "specs/verify.md"
+        }
+      ],
+      "limitations": "Focuses on research benchmarks; private enterprise repositories add further distribution shift.",
       "cache_pdf_sha256": null,
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
@@ -6024,6 +7347,51 @@
       "source_domain": "agents",
       "reason_code": "LOW_ALIGNMENT_DOMAIN_BENCHMARK",
       "reason": "Evaluates scientific-domain Python tasks outside Sharbh core systems ADE workloads.",
+      "evaluated_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1038/s43588-026-01089-4",
+      "title": "Scalable MatMul-free language modeling on neuromorphic hardware",
+      "url": "https://doi.org/10.1038/s43588-026-01089-4",
+      "source_domain": "decoding",
+      "reason_code": "OFF_DOMAIN_HARDWARE",
+      "reason": "Targets custom neuromorphic hardware rather than CPU/GPU software decoding inside Sharbh.",
+      "evaluated_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3863973",
+      "title": "A Survey on Large Language Model-Based Game Agents",
+      "url": "https://doi.org/10.1145/3863973",
+      "source_domain": "editor",
+      "reason_code": "OFF_DOMAIN_GAMES",
+      "reason": "Surveys video game agents outside Sharbh code editor and ADE workflows.",
+      "evaluated_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/3816704",
+      "title": "PoCo: Agentic Proof-of-Concept Exploit Generation for Smart Contracts",
+      "url": "https://doi.org/10.1145/3816704",
+      "source_domain": "fuzzing",
+      "reason_code": "OFF_DOMAIN_BLOCKCHAIN",
+      "reason": "Targets smart contract exploits outside Sharbh systems verification scope.",
+      "evaluated_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1038/s41467-026-79141-0",
+      "title": "Patchwork AGI: a safety framework",
+      "url": "https://doi.org/10.1038/s41467-026-79141-0",
+      "source_domain": "security",
+      "reason_code": "OFF_DOMAIN_BROAD_AGI",
+      "reason": "Policy-level AGI governance framework lacking concrete software sandboxing mechanisms.",
+      "evaluated_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2612.02428",
+      "title": "Video Models as Generative Renderers: Foundations, Interfaces, Systems, and Beyond",
+      "url": "https://arxiv.org/abs/2612.02428",
+      "source_domain": "voice",
+      "reason_code": "OFF_DOMAIN_VIDEO_RENDERING",
+      "reason": "Covers generative video rendering outside Sharbh voice interaction and ADE scope.",
       "evaluated_on": "2026-12-20"
     }
   ]

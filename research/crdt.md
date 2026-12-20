@@ -98,7 +98,9 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `baseline`
 * **Summary:** This foundational report defines CRDTs via commuting concurrent operations and presents the Treedoc edit buffer.
 * **Claim C1:** Commutative replicated data types achieve strong eventual consistency without central locks. **Evidence:** Formal convergence outline and Treedoc prototype performance measurements. **Sharbh Implication:** Ground `srx-collab` replica synchronization in mathematically convergent CRDT primitives. ([`adr/crdt.md`](../adr/crdt.md))
+* **Claim C2:** Treedoc-style identifier allocation avoids central sequence numbering for concurrent text insertions. **Evidence:** CRDT technical report (arXiv:0907.0929v1) models collaborative sequences with commuting insert and delete operations. **Sharbh Implication:** Adopt Loro CRDT sequence types behind a Sharbh trait for conflict-free shared buffers and design artboards. ([`adr/crdt.md`](../adr/crdt.md))
 * **Limitations:** Early Treedoc structures incur metadata growth later addressed by Eg-walker.
+* **Local Cache Verification:** PDF SHA-256 `54126a7363542d8b` (verified locally under gitignored `.srx/research-cache/`)
 
 ## Cross-References
 

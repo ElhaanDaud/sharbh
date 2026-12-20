@@ -31,7 +31,9 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `adopt`
 * **Summary:** Next Edit Prediction forecasts multi-location code edits from editor context and recent user interaction history.
 * **Claim C1:** Cursor-only completion misses follow-up edits elsewhere in a file triggered by an earlier refactor. **Evidence:** Evaluation of context-plus-history edit prediction across interactive IDE editing sessions. **Sharbh Implication:** Support prompt-cache-aware `Zeta2` next-edit prediction inside `srx-editor` and `srx-llm`. ([`specs/surfaces.md`](../specs/surfaces.md))
+* **Claim C2:** Recent editor interaction history provides stronger edit-location priors than static file buffers alone. **Evidence:** Next Edit Prediction ([`2508.10074v2`](https://arxiv.org/abs/2508.10074v2)) conditions predictions on recent user edits and navigation events. **Sharbh Implication:** Feed compact cursor and recent-diff history windows into srx-editor edit prediction requests. ([`specs/surfaces.md`](../specs/surfaces.md))
 * **Limitations:** Prediction latency must stay tight to avoid disrupting human typing cadence.
+* **Local Cache Verification:** PDF SHA-256 `9428f4a6840a61e7` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1145/3380787.3393680`](https://doi.org/10.1145/3380787.3393680) — Chronofold
 
