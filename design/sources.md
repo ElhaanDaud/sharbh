@@ -126,4 +126,4 @@ Excluded noise repositories receive zero dossier prose and do not alter catalog 
 2. Deduplicate repository slugs against Section 3 (`Alias`) and Section 4 (`Hygiene Exclusion Ledger`).
 3. Verify root `LICENSE` files directly before assigning any verdict or promoting `-` entries.
 4. Classify each novel repository using Section 2 into a standalone dossier or verdict-homogeneous cluster.
-5. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` to confirm zero drift and zero broken links.
+5. Run `cargo xtask docs sync` and `cargo xtask docs check` to confirm zero drift and zero broken links.
