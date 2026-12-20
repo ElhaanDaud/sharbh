@@ -1,0 +1,346 @@
+//! Frozen 8-symbol pure `extern "C"` C-ABI for `libsrx_mobile.{a,so}` (`VER-SURF-45, 46`).
+
+use crate::{
+    ApprovalVerifier, LifecyclePhase, MobileEvent, MobileRequest, MobileResponse,
+    OfflineDraftQueue, ProtoVersion, SRX_MOBILE_ABI_VERSION,
+};
+use std::collections::{BTreeMap, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+pub const SRX_MOBILE_OK: i32 = 0;
+pub const SRX_MOBILE_ERR_INVALID_HANDLE: i32 = -1;
+pub const SRX_MOBILE_ERR_INVALID_ARG: i32 = -2;
+pub const SRX_MOBILE_ERR_DECODE: i32 = -3;
+pub const SRX_MOBILE_ERR_INTERNAL: i32 = -4;
+pub const SRX_MOBILE_ERR_PANIC: i32 = -5;
+
+struct MobileSession {
+    drafts: OfflineDraftQueue,
+    events: VecDeque<MobileEvent>,
+    last_error: Option<String>,
+    lifecycle: LifecyclePhase,
+}
+
+impl MobileSession {
+    fn new() -> Self {
+        Self {
+            drafts: OfflineDraftQueue::new(),
+            events: VecDeque::new(),
+            last_error: None,
+            lifecycle: LifecyclePhase::Foreground,
+        }
+    }
+}
+
+fn registry() -> &'static Mutex<BTreeMap<u64, MobileSession>> {
+    static REGISTRY: OnceLock<Mutex<BTreeMap<u64, MobileSession>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn next_handle() -> u64 {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    NEXT_ID.fetch_add(1, Ordering::SeqCst)
+}
+
+#[allow(unsafe_code)]
+unsafe fn write_out_buf(data: Vec<u8>, out_ptr: *mut *mut u8, out_len: *mut usize) {
+    if out_ptr.is_null() || out_len.is_null() {
+        return;
+    }
+    if data.is_empty() {
+        // SAFETY: Caller passed valid non-null output pointers.
+        unsafe {
+            *out_ptr = ptr::null_mut();
+            *out_len = 0;
+        }
+        return;
+    }
+    let mut boxed = data.into_boxed_slice();
+    let len = boxed.len();
+    let raw = boxed.as_mut_ptr();
+    std::mem::forget(boxed);
+    // SAFETY: Caller passed valid non-null output pointers and frees via srx_mobile_free_buf.
+    unsafe {
+        *out_ptr = raw;
+        *out_len = len;
+    }
+}
+
+/// Returns the frozen C-ABI version number (`1`).
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn srx_abi_version() -> u32 {
+    SRX_MOBILE_ABI_VERSION
+}
+
+/// Creates a new mobile session and returns its opaque non-zero handle (`0` on error).
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn srx_mobile_create() -> u64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let handle = next_handle();
+        let Ok(mut map) = registry().lock() else {
+            return 0;
+        };
+        map.insert(handle, MobileSession::new());
+        handle
+    }))
+    .unwrap_or(0)
+}
+
+/// Destroys a mobile session identified by `handle`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn srx_mobile_destroy(handle: u64) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        }
+        let Ok(mut map) = registry().lock() else {
+            return SRX_MOBILE_ERR_INTERNAL;
+        };
+        if map.remove(&handle).is_some() {
+            SRX_MOBILE_OK
+        } else {
+            SRX_MOBILE_ERR_INVALID_HANDLE
+        }
+    }))
+    .unwrap_or(SRX_MOBILE_ERR_PANIC)
+}
+
+/// Decodes a `postcard` [`MobileRequest`] frame and writes a `postcard` [`MobileResponse`].
+///
+/// # Safety
+/// `ptr` must remain valid for `len` bytes when `len > 0`; `out_ptr` and `out_len` must be valid
+/// writable pointers or null.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_mobile_send_frame(
+    handle: u64,
+    ptr: *const u8,
+    len: usize,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        }
+        if (len > 0 && ptr.is_null()) || out_ptr.is_null() || out_len.is_null() {
+            return SRX_MOBILE_ERR_INVALID_ARG;
+        }
+        let bytes = if len == 0 {
+            &[]
+        } else {
+            // SAFETY: Caller contract guarantees valid readable slice for `len` bytes.
+            unsafe { std::slice::from_raw_parts(ptr, len) }
+        };
+        let req: MobileRequest = match postcard::from_bytes(bytes) {
+            Ok(r) => r,
+            Err(e) => {
+                if let Ok(mut map) = registry().lock()
+                    && let Some(session) = map.get_mut(&handle)
+                {
+                    session.last_error = Some(format!("decode failed: {e}"));
+                }
+                return SRX_MOBILE_ERR_DECODE;
+            }
+        };
+
+        let Ok(mut map) = registry().lock() else {
+            return SRX_MOBILE_ERR_INTERNAL;
+        };
+        let Some(session) = map.get_mut(&handle) else {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        };
+
+        let resp_res = match req {
+            MobileRequest::Ping => Ok(MobileResponse::Pong {
+                abi_version: SRX_MOBILE_ABI_VERSION,
+            }),
+            MobileRequest::NegotiateVersion { peer_min, peer_max } => {
+                ApprovalVerifier::negotiate_n4(ProtoVersion::CURRENT, peer_min, peer_max)
+                    .map(|version| MobileResponse::VersionNegotiated { version })
+            }
+            MobileRequest::PresentApprovalCard { card } => ApprovalVerifier::validate_card(&card)
+                .map(|()| {
+                    session.events.push_back(MobileEvent::ApprovalReady {
+                        request_id: card.request_id,
+                    });
+                    MobileResponse::ApprovalCardAccepted {
+                        request_id: card.request_id,
+                    }
+                }),
+            MobileRequest::QueueOfflineDraft {
+                idempotency_key,
+                body,
+                requires_approval,
+            } => session
+                .drafts
+                .enqueue(idempotency_key, body, requires_approval)
+                .map(|count| MobileResponse::DraftQueued { count }),
+            MobileRequest::SurfaceInfo { surface } => Ok(MobileResponse::SurfaceAck { surface }),
+        };
+
+        match resp_res {
+            Ok(resp) => match postcard::to_allocvec(&resp) {
+                Ok(encoded) => {
+                    session.last_error = None;
+                    // SAFETY: Checked non-null output pointers above.
+                    unsafe { write_out_buf(encoded, out_ptr, out_len) };
+                    SRX_MOBILE_OK
+                }
+                Err(e) => {
+                    session.last_error = Some(e.to_string());
+                    SRX_MOBILE_ERR_INTERNAL
+                }
+            },
+            Err(e) => {
+                session.last_error = Some(e.to_string());
+                SRX_MOBILE_ERR_INTERNAL
+            }
+        }
+    }))
+    .unwrap_or(SRX_MOBILE_ERR_PANIC)
+}
+
+/// Pops one queued `postcard` [`MobileEvent`] for `handle` (writes null/0 when empty).
+///
+/// # Safety
+/// `out_ptr` and `out_len` must be valid non-null writable pointers.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_mobile_poll_event(
+    handle: u64,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        }
+        if out_ptr.is_null() || out_len.is_null() {
+            return SRX_MOBILE_ERR_INVALID_ARG;
+        }
+        let Ok(mut map) = registry().lock() else {
+            return SRX_MOBILE_ERR_INTERNAL;
+        };
+        let Some(session) = map.get_mut(&handle) else {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        };
+        let Some(ev) = session.events.pop_front() else {
+            // SAFETY: Checked non-null output pointers above.
+            unsafe { write_out_buf(Vec::new(), out_ptr, out_len) };
+            return SRX_MOBILE_OK;
+        };
+        match postcard::to_allocvec(&ev) {
+            Ok(encoded) => {
+                // SAFETY: Checked non-null output pointers above.
+                unsafe { write_out_buf(encoded, out_ptr, out_len) };
+                SRX_MOBILE_OK
+            }
+            Err(e) => {
+                session.last_error = Some(e.to_string());
+                SRX_MOBILE_ERR_INTERNAL
+            }
+        }
+    }))
+    .unwrap_or(SRX_MOBILE_ERR_PANIC)
+}
+
+/// Delivers a host lifecycle transition (`SuspendNow` clears transient buffers for `0xdead10cc` safety).
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn srx_mobile_lifecycle(handle: u64, phase: u8) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        }
+        let Some(parsed) = LifecyclePhase::from_u8(phase) else {
+            return SRX_MOBILE_ERR_INVALID_ARG;
+        };
+        let Ok(mut map) = registry().lock() else {
+            return SRX_MOBILE_ERR_INTERNAL;
+        };
+        let Some(session) = map.get_mut(&handle) else {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        };
+        session.lifecycle = parsed;
+        match parsed {
+            LifecyclePhase::SuspendNow => {
+                session.drafts.clear();
+                session.events.clear();
+                session.events.push_back(MobileEvent::SuspendedCleanly);
+            }
+            LifecyclePhase::NetworkChange => {
+                session.events.push_back(MobileEvent::NetworkResetRequired);
+            }
+            LifecyclePhase::Foreground | LifecyclePhase::BackgroundGrace => {
+                session
+                    .events
+                    .push_back(MobileEvent::LifecycleChanged { phase: parsed });
+            }
+        }
+        SRX_MOBILE_OK
+    }))
+    .unwrap_or(SRX_MOBILE_ERR_PANIC)
+}
+
+/// Returns the last UTF-8 error message for `handle` (writes null/0 when none).
+///
+/// # Safety
+/// `out_ptr` and `out_len` must be valid non-null writable pointers.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_mobile_last_error(
+    handle: u64,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if handle == 0 {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        }
+        if out_ptr.is_null() || out_len.is_null() {
+            return SRX_MOBILE_ERR_INVALID_ARG;
+        }
+        let Ok(map) = registry().lock() else {
+            return SRX_MOBILE_ERR_INTERNAL;
+        };
+        let Some(session) = map.get(&handle) else {
+            return SRX_MOBILE_ERR_INVALID_HANDLE;
+        };
+        let bytes = session
+            .last_error
+            .as_deref()
+            .map(|s| s.as_bytes().to_vec())
+            .unwrap_or_default();
+        // SAFETY: Checked non-null output pointers above.
+        unsafe { write_out_buf(bytes, out_ptr, out_len) };
+        SRX_MOBILE_OK
+    }))
+    .unwrap_or(SRX_MOBILE_ERR_PANIC)
+}
+
+/// Frees a buffer previously allocated by `srx_mobile_send_frame`, `poll_event`, or `last_error`.
+///
+/// # Safety
+/// `ptr` and `len` must originate from one of this crate's output buffer functions, and must not
+/// be freed more than once.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if ptr.is_null() || len == 0 {
+            return;
+        }
+        // SAFETY: Caller contract guarantees `(ptr, len)` came from `Box<[u8]>::into_raw`.
+        unsafe {
+            let slice = ptr::slice_from_raw_parts_mut(ptr, len);
+            drop(Box::from_raw(slice));
+        }
+    }));
+}

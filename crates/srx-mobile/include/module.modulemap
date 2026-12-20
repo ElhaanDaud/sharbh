@@ -1,0 +1,4 @@
+module SrxMobile {
+    header "srx_mobile.h"
+    export *
+}

@@ -1,0 +1,335 @@
+use ed25519_dalek::{Signer, SigningKey};
+use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
+use ring::rand::SystemRandom;
+use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+use srx_mobile::{
+    ApprovalDecision, ApprovalReceipt, ApprovalVerifier, BiometricAssertion, DpadDirection,
+    EncryptedPushBox, HardwareSig, MAX_PAIRING_TTL_NS, MobileApprovalCard, MobileError,
+    MobileEvent, MobileRequest, MobileResponse, OfflineDraftQueue, PairingGuard, PairingTicket,
+    PeerRole, PredictiveTerminalState, ProtoVersion, PushBoxDecryptor, PushEventKind,
+    SRX_MOBILE_ABI_VERSION, SRX_MOBILE_OK, StylusPoint, StylusQueue, StylusStroke, SurfaceKind,
+    TvFocusController, TvResolution, TvSafeArea, approval_receipt_digest,
+    pairing_ticket_signing_bytes, srx_abi_version, srx_mobile_create, srx_mobile_destroy,
+    srx_mobile_free_buf, srx_mobile_lifecycle, srx_mobile_poll_event, srx_mobile_send_frame,
+};
+use srx_proto::{ChangeId, ContentDigest, IdempotencyKey, SessionId, Sha256Digest};
+use std::ptr;
+
+#[test]
+fn ver_surf_13_pairing_expiry_revocation_and_biometric_gate() {
+    let mut guard = PairingGuard::new();
+    let host = SigningKey::from_bytes(&[11u8; 32]);
+    let now_ns = 1_000_000_000i64;
+    let mut expired = PairingTicket {
+        ticket_id: [1u8; 16],
+        host_node_id: host.verifying_key().to_bytes(),
+        intended_surface: SurfaceKind::Mobile,
+        max_role: PeerRole::Operator,
+        lan_hint: None,
+        relay_hint: None,
+        nonce: [2u8; 32],
+        expires_ns: now_ns + MAX_PAIRING_TTL_NS + 1_000_000_000,
+        host_sig: [0u8; 64],
+    };
+    expired.host_sig = host
+        .sign(&pairing_ticket_signing_bytes(&expired))
+        .to_bytes();
+    assert_eq!(
+        guard.accept_ticket(&expired, now_ns),
+        Err(MobileError::PairingExpired)
+    );
+
+    let mut valid = PairingTicket {
+        expires_ns: now_ns + 60_000_000_000,
+        ..expired
+    };
+    valid.host_sig = host.sign(&pairing_ticket_signing_bytes(&valid)).to_bytes();
+    assert!(guard.accept_ticket(&valid, now_ns).is_ok());
+    assert_eq!(
+        guard.accept_ticket(&valid, now_ns),
+        Err(MobileError::NonceReplayed)
+    );
+
+    let card = MobileApprovalCard {
+        request_id: [4u8; 16],
+        scope_summary: "Push branch main".to_owned(),
+        impacted_files: 2,
+        impacted_symbols: 5,
+        prompt_options: vec!["Approve".to_owned(), "Deny".to_owned()],
+        risk_badge: "Non-Reversible".to_owned(),
+        reversible: false,
+    };
+    assert_eq!(
+        ApprovalVerifier::authorize_action(&guard, &card, None, true, false, now_ns),
+        Err(MobileError::BiometricRequired)
+    );
+
+    guard.revoke_device([9u8; 16]);
+    let assertion = BiometricAssertion {
+        device_id: [9u8; 16],
+        action_digest: [0u8; 32],
+        expires_ns: now_ns + 30_000_000_000,
+        signature: HardwareSig::Ed25519([0u8; 64]),
+    };
+    assert_eq!(
+        ApprovalVerifier::authorize_action(&guard, &card, Some(&assertion), true, false, now_ns),
+        Err(MobileError::DeviceRevoked)
+    );
+}
+
+#[test]
+fn ver_surf_14_and_15_stylus_offline_and_tv_overscan_focus_denial() {
+    let mut stylus = StylusQueue::new();
+    let stroke = StylusStroke {
+        stroke_id: 42,
+        doc_ref: "doc-1".to_owned(),
+        points: vec![StylusPoint {
+            x_px: 10.0,
+            y_px: 20.0,
+            pressure: 0.5,
+            tilt_x_deg: 0.0,
+            tilt_y_deg: 0.0,
+            timestamp_ns: 1,
+        }],
+    };
+    assert!(stylus.push(stroke.clone()));
+    assert!(!stylus.push(stroke));
+    assert_eq!(stylus.drain().len(), 1);
+
+    let mut tv = TvFocusController::new(
+        TvSafeArea {
+            resolution: TvResolution::Uhd4k,
+            overscan_margin_pct: 2, // Must clamp up to 5%.
+        },
+        3,
+        2,
+    );
+    assert_eq!(tv.safe_area.overscan_margin_pct, 5);
+    assert_eq!(tv.step(DpadDirection::Right), Ok(1));
+    assert_eq!(tv.step(DpadDirection::Down), Ok(4));
+    assert_eq!(
+        tv.confirm_mutation(false),
+        Err(MobileError::TvRemoteConfirmRejected)
+    );
+    assert!(tv.confirm_mutation(true).is_ok());
+}
+
+#[test]
+fn ver_surf_24_mobile_approval_card_blast_radius_and_p256_receipt() {
+    let incomplete = MobileApprovalCard {
+        request_id: [1u8; 16],
+        scope_summary: "".to_owned(),
+        impacted_files: 0,
+        impacted_symbols: 0,
+        prompt_options: Vec::new(),
+        risk_badge: "High".to_owned(),
+        reversible: false,
+    };
+    assert_eq!(
+        ApprovalVerifier::validate_card(&incomplete),
+        Err(MobileError::BlastRadiusMissing)
+    );
+
+    let rng = SystemRandom::new();
+    let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+        .unwrap_or_else(|_| panic!("generate P-256 key"));
+    let kp = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
+        .unwrap_or_else(|_| panic!("parse P-256 key"));
+
+    let mut receipt = ApprovalReceipt {
+        receipt_id: [1u8; 16],
+        host_node_id: [2u8; 32],
+        device_id: [3u8; 16],
+        session_id: SessionId([4u8; 16]),
+        request_id: [5u8; 16],
+        challenge_nonce: [6u8; 32],
+        card_display_digest: Sha256Digest([7u8; 32]),
+        action_digest: ContentDigest([8u8; 32]),
+        decision: ApprovalDecision::ApproveOnce,
+        expires_ns: 9_000_000_000,
+        signature: HardwareSig::EcdsaP256Der(Vec::new()),
+    };
+    let digest = approval_receipt_digest(&receipt);
+    let sig = kp
+        .sign(&rng, &digest)
+        .unwrap_or_else(|_| panic!("sign receipt"));
+    receipt.signature = HardwareSig::EcdsaP256Der(sig.as_ref().to_vec());
+
+    let guard = PairingGuard::new();
+    assert!(
+        ApprovalVerifier::verify_receipt(&guard, &receipt, kp.public_key().as_ref(), 1_000).is_ok()
+    );
+
+    // Tampered signature must fail closed.
+    let mut bad = receipt;
+    bad.expires_ns = 9_000_000_001;
+    assert_eq!(
+        ApprovalVerifier::verify_receipt(&guard, &bad, kp.public_key().as_ref(), 1_000),
+        Err(MobileError::InvalidSignature)
+    );
+}
+
+#[test]
+fn ver_surf_45_46_48_c_abi_8_symbols_lifecycle_and_n4_skew() {
+    let header = include_str!("../include/srx_mobile.h");
+    for sym in [
+        "srx_abi_version",
+        "srx_mobile_create",
+        "srx_mobile_destroy",
+        "srx_mobile_send_frame",
+        "srx_mobile_poll_event",
+        "srx_mobile_lifecycle",
+        "srx_mobile_last_error",
+        "srx_mobile_free_buf",
+    ] {
+        assert!(header.contains(sym), "missing symbol {sym} in srx_mobile.h");
+    }
+
+    assert_eq!(srx_abi_version(), SRX_MOBILE_ABI_VERSION);
+    let handle = srx_mobile_create();
+    assert_ne!(handle, 0);
+
+    let req_bytes =
+        postcard::to_allocvec(&MobileRequest::Ping).unwrap_or_else(|e| panic!("encode: {e}"));
+    let mut out_ptr: *mut u8 = ptr::null_mut();
+    let mut out_len: usize = 0;
+    // SAFETY: `req_bytes` is a valid slice and output pointers are valid stack locals.
+    #[allow(unsafe_code)]
+    let rc = unsafe {
+        srx_mobile_send_frame(
+            handle,
+            req_bytes.as_ptr(),
+            req_bytes.len(),
+            &mut out_ptr,
+            &mut out_len,
+        )
+    };
+    assert_eq!(rc, SRX_MOBILE_OK);
+    // SAFETY: `out_ptr`/`out_len` were allocated by `srx_mobile_send_frame` and freed once below.
+    #[allow(unsafe_code)]
+    let resp: MobileResponse = unsafe {
+        let slice = std::slice::from_raw_parts(out_ptr, out_len);
+        let decoded = postcard::from_bytes(slice).unwrap_or_else(|e| panic!("decode: {e}"));
+        srx_mobile_free_buf(out_ptr, out_len);
+        decoded
+    };
+    assert_eq!(
+        resp,
+        MobileResponse::Pong {
+            abi_version: SRX_MOBILE_ABI_VERSION
+        }
+    );
+
+    assert_eq!(srx_mobile_lifecycle(handle, 2), SRX_MOBILE_OK);
+    // SAFETY: Output pointers are valid stack locals.
+    #[allow(unsafe_code)]
+    let ev_rc = unsafe { srx_mobile_poll_event(handle, &mut out_ptr, &mut out_len) };
+    assert_eq!(ev_rc, SRX_MOBILE_OK);
+    // SAFETY: `out_ptr`/`out_len` were allocated by `srx_mobile_poll_event` and freed once below.
+    #[allow(unsafe_code)]
+    let ev: MobileEvent = unsafe {
+        let slice = std::slice::from_raw_parts(out_ptr, out_len);
+        let decoded = postcard::from_bytes(slice).unwrap_or_else(|e| panic!("decode ev: {e}"));
+        srx_mobile_free_buf(out_ptr, out_len);
+        decoded
+    };
+    assert_eq!(ev, MobileEvent::SuspendedCleanly);
+    assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+
+    // N-4 skew matrix (VER-SURF-48).
+    let v10 = ProtoVersion { major: 1, minor: 0 };
+    let v12 = ProtoVersion { major: 1, minor: 2 };
+    let v20 = ProtoVersion { major: 2, minor: 0 };
+    assert_eq!(ApprovalVerifier::negotiate_n4(v12, v10, v10), Ok(v10));
+    assert_eq!(
+        ApprovalVerifier::negotiate_n4(v12, v20, v20),
+        Err(MobileError::VersionMismatch)
+    );
+}
+
+#[test]
+fn ver_surf_52_56_61_push_box_echo_and_offline_drafts() {
+    let sender = SigningKey::from_bytes(&[13u8; 32]);
+    let aead_key = [17u8; 32];
+    let mut push_box = EncryptedPushBox {
+        version: 1,
+        box_id: [1u8; 16],
+        device_id: [2u8; 16],
+        sender_node_id: sender.verifying_key().to_bytes(),
+        sender_ephemeral_x25519: [0u8; 32],
+        nonce: [3u8; 12],
+        expires_ns: 9_000_000_000,
+        ciphertext: Vec::new(),
+        ed25519_sig: [0u8; 64],
+    };
+    let mut aad = Vec::new();
+    aad.push(push_box.version);
+    aad.extend_from_slice(&push_box.box_id);
+    aad.extend_from_slice(&push_box.sender_node_id);
+    aad.extend_from_slice(&push_box.device_id);
+    aad.extend_from_slice(&push_box.expires_ns.to_le_bytes());
+
+    let mut plain = vec![PushEventKind::Clear as u8];
+    plain.extend_from_slice(b"dismissed");
+    let unbound =
+        UnboundKey::new(&CHACHA20_POLY1305, &aead_key).unwrap_or_else(|_| panic!("unbound key"));
+    let key = LessSafeKey::new(unbound);
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(push_box.nonce),
+        Aad::from(&aad),
+        &mut plain,
+    )
+    .unwrap_or_else(|_| panic!("seal"));
+    push_box.ciphertext = plain;
+    let mut signed = aad;
+    signed.extend_from_slice(&push_box.ciphertext);
+    push_box.ed25519_sig = sender.sign(&signed).to_bytes();
+
+    let mut decryptor = PushBoxDecryptor::new();
+    let (kind, body) = decryptor
+        .decrypt(&push_box, &aead_key)
+        .unwrap_or_else(|e| panic!("decrypt: {e}"));
+    assert_eq!(kind, PushEventKind::Clear);
+    assert_eq!(body, b"dismissed");
+    assert!(decryptor.is_dismissed(&push_box.box_id));
+
+    let mut term = PredictiveTerminalState::default();
+    term.push_speculative("ls");
+    assert!(!term.reconcile_daemon_echo("ll"));
+    assert_eq!(term.confirmed, "ll");
+    assert!(term.speculative.is_empty());
+
+    let mut drafts = OfflineDraftQueue::new();
+    assert_eq!(
+        drafts.enqueue(IdempotencyKey([1u8; 16]), "token ghp_secret123456", false),
+        Err(MobileError::SecretBlocked)
+    );
+    assert_eq!(
+        drafts.enqueue(IdempotencyKey([2u8; 16]), "run check", true),
+        Ok(1)
+    );
+    assert_eq!(
+        drafts.enqueue(IdempotencyKey([2u8; 16]), "run check", true),
+        Ok(1)
+    );
+    let replayed = drafts.replay_once();
+    assert_eq!(replayed.len(), 1);
+    assert!(replayed[0].requires_approval);
+    assert!(drafts.replay_once().is_empty());
+
+    let guard = PairingGuard::new();
+    let card = MobileApprovalCard {
+        request_id: [1u8; 16],
+        scope_summary: "Deploy".to_owned(),
+        impacted_files: 1,
+        impacted_symbols: 1,
+        prompt_options: vec!["Approve".to_owned()],
+        risk_badge: "Non-Reversible".to_owned(),
+        reversible: false,
+    };
+    assert_eq!(
+        ApprovalVerifier::authorize_action(&guard, &card, None, false, false, 100),
+        Err(MobileError::OfflineApprovalRequiresLiveNonce)
+    );
+    let _unused_change_id: Option<ChangeId> = None;
+}

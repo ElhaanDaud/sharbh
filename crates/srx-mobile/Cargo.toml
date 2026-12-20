@@ -1,0 +1,36 @@
+[package]
+name = "srx-mobile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Unified phone, tablet, and TV companion core exporting the frozen 8-symbol C-ABI."
+
+[lib]
+name = "srx_mobile"
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[dependencies]
+srx-proto.workspace = true
+srx-policy.workspace = true
+ed25519-dalek.workspace = true
+ring = "0.17"
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+postcard = { workspace = true, features = ["use-std"] }
+sha2 = { workspace = true, features = ["std"] }
+subtle.workspace = true
+zeroize.workspace = true
+thiserror = { workspace = true, features = ["std"] }

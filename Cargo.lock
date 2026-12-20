@@ -3628,6 +3628,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-mobile"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "ed25519-dalek",
+ "postcard",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "srx-policy",
+ "srx-proto",
+ "subtle",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "srx-policy"
 version = "0.1.0-alpha.2"
 dependencies = [

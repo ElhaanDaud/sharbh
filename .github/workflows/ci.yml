@@ -49,6 +49,21 @@ jobs:
       - name: Smoke-test srx-tui headless render
         run: cargo run -p srx-tui -- --smoke-render
 
+      - name: Smoke-test srx-relay serve and bridge dry-runs
+        run: |
+          cargo run -p srx-relay -- serve --dry-run
+          cargo run -p srx-relay -- bridge --dry-run
+
+      - name: Verify srx-mobile C11 8-symbol C-ABI harness
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p srx-mobile
+          cc -std=c11 -Wall -Wextra -Werror -I crates/srx-mobile/include crates/srx-mobile/tests/c_abi_harness.c target/debug/libsrx_mobile.a -lpthread -lm -o /tmp/srx_mobile_c_harness
+          /tmp/srx_mobile_c_harness
+          rm -f /tmp/srx_mobile_c_harness
+
       - name: Run workspace tests
         run: cargo test --workspace
 
@@ -67,7 +82,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui; do
+          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
               MODES="--no-default-features"
             else
@@ -86,8 +101,8 @@ jobs:
                 fi
               fi
               if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
-                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rustls|landlock|seccompiler)([^[:alnum:]_-]|$)'; then
-                  echo "Forbidden sandbox/proxy crate detected in $pkg ($mode)"
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rustls|iroh|ring|webpki-roots|landlock|seccompiler)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden sandbox/proxy/relay crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi
@@ -118,6 +133,18 @@ jobs:
               if [ "$pkg" = "srx-tui" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(srxd|rusqlite|rustls)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden TUI crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-relay" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|uniffi|cbindgen|rusqlite)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden relay crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-mobile" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|uniffi|cbindgen|rusqlite|srxd)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden mobile crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi
