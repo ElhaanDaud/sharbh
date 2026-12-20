@@ -3,7 +3,7 @@
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Source / Distribution:** [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** TypeScript (Node.js) built atop the **Cordis** plugin kernel
+* **Language / Stack:** TypeScript / `Node.js` built on the `Cordis` plugin kernel (`tool-cordis`), `PTC` / Code Mode SDK, `MCP`, dynamic plugin manager
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **DeepSeek Harness (`dsh`)** (`deepseek-ai/deepseek-harness`)
 <!-- srx:research:start -->
@@ -14,39 +14,102 @@
 
 ## Core Concepts & Technical Mechanisms
 
-### Cordis Plugin Kernel & "Everything Is a Plugin"
-* Built on **Cordis**, a spatiotemporal composability kernel where model providers, session stores, sandboxes, UIs, agent loops, and tools are all dynamically mountable/unmountable service plugins.
-* Enables hot-swapping components and **Creator Mode** workflows that synthesize, mount, and iterate on new plugins at runtime without restarting or rewriting core harness logic.
+DeepSeek Harness (`dsh-v0.3.0-rc.4`) is a massive-adoption `MIT` agent runtime built on the formula `Agent = Model + Harness` and the principle that "everything is a plugin." Its TypeScript/`Node.js` architecture runs on the `Cordis` kernel with zero hardcoded core capabilities.
 
-### Programmatic Tool Calling (PTC / Code Mode)
-* Replaces turn-by-turn sequential JSON tool round-trips with **Programmatic Tool Calling (PTC)** — the model writes a short typed TypeScript program that batches, loops, filters, and joins multiple tool calls inside an execution runtime.
-* Returns only the condensed final result to the LLM context window, cutting turn latency and intermediate token bloat during bulk exploration or multi-step refactoring.
+* **`Cordis` plugin kernel:** Manages dynamic plugin mounting, unmounting, lifecycle effects, dependency injection, and event dispatch so unloading a plugin unwinds registrations cleanly with zero leftover state.
+* **Unprivileged zero-capability core:** Stores, context compaction, model adapters, UIs, sandboxes, subagent schedulers, and agent loops themselves all inject purely as plugins.
+* **Four built-in presets:** Ships `Minimal`, `Standard`, `Code` (`PTC`), and `Creator` (`Cordis`) runtime profiles out of the box.
+* **Programmatic Tool Calling (`PTC` / Code Mode):** Lets models emit one compact typed TypeScript program composing loops, filters, and parallel tool calls via a Code Mode SDK instead of dozens of sequential JSON round trips.
+* **Structured output capture:** Returns stdout, stderr, return values, runtime errors, and source-attributed image outputs concisely to context without dumping intermediate noise.
+* **Creator Mode self-extension:** Lets the agent author, hot-load, inspect, and iterate on new plugins live during a session without restarting the harness.
+* **Runtime introspection (`tool-cordis`):** Exposes read-only introspection so models query active platform providers, mounted plugin slots, and runtime state dynamically.
+* **Plugin Manager + `MCP` / `npm`:** Loads official bundles, `npm` packages, and `MCP` tool servers dynamically at runtime.
+* **Open `MIT` license:** Clean permissive reference architecture for studying `PTC` ergonomics and clean lifecycle unwinding.
+* **Huge community scale:** Reached `297,734` GitHub stars by December 2026 at pre-1.0 `dsh-v0.3.0-rc.4`.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Unprivileged-core security hazard:** Making *security, sandboxing, policy checks, and evaluation harnesses* swappable runtime plugins lets Creator Mode or prompt-injected tool calls weaken, shadow, or unmount the very isolation boundaries meant to contain them.
-* **Node.js/TypeScript runtime footprint:** Requires Node.js and executes model-generated TypeScript scripts dynamically, creating heavy idle RSS and broad attack surface if executed outside strict OS/WASM confinement.
-* **No native Rust IDE / worktree / verification kernel:** Lacks a sub-16 ms in-process editor, persistent PTY mux, CoW Git worktree DAG, sequential Refinery merge queue, or blind holdout oracle.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Primary `dsh` TypeScript/`Node.js` CLI switching `Minimal`, `Standard`, `Code` (`PTC`), and `Creator` presets. |
+| TUI | Partial | Interactive terminal streaming UX and plugin management prompts. |
+| Desktop GUI | None | No standalone native desktop ADE. |
+| IDE | Partial | Extensible via plugin/protocol adapters; lacks native Rust `ropey`/GPU editor. |
+| Web | Partial | Pluggable UI layer supports web-oriented frontend plugins outside core. |
+| Mobile | None | No mobile client. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Runtime presets:** Select between `Minimal` (bare loop), `Standard` (everyday tools), `Code` (`PTC` programmatic tool execution), and `Creator` (`Cordis` live plugin authoring).
+* **Cordis inspector:** Mounting `tool-cordis` exposes active runtime slots and provider wiring as read-only agent context.
+* **Hot-reload lifecycle:** `Cordis` effect tracking unwinds event listeners, routes, and tool entries cleanly when unmounting plugins mid-session.
+* **Pre-1.0 RC status:** Release `dsh-v0.3.0-rc.4` indicates rapid API movement across plugin slot schemas.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["Developer / Prompt"] --> Cordis["Cordis Kernel (Mount / Unmount / DI)"]
+  Cordis --> Loop["Agent Loop Plugin (Minimal / Standard / Code / Creator)"]
+  Cordis --> Insp["tool-cordis Introspection"]
+  Cordis --> Mod["Model + Compaction + Store Plugins"]
+  Cordis --> Sand["Sandbox Plugin (Swappable — Risk Surface)"]
+  Loop --> PTC["PTC Code Mode SDK (TS Script Execution)"]
+  PTC --> MCP["npm / MCP Tool Plugins"]
+```
+
+* Making sandboxing, policy checks, and evaluation swappable `Cordis` plugins creates a severe privilege-escalation tension under `Creator Mode` or prompt injection.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `297,734` GitHub stars, release `dsh-v0.3.0-rc.4`, pushed `2026-12-17`, license `MIT`.
+* **Turn-reduction benefit:** `PTC` / Code Mode cuts intermediate round trips and context bloat when batching multi-tool loops, though exact savings depend on task branching depth.
+* **Benchmark note:** Sharbh contains no measured idle-RSS or latency benchmark comparing `dsh-v0.3.0-rc.4` against pure-Rust `srx-agent`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Unprivileged-core security hazard:** Making sandboxes, policy gates, circuit breakers, and evals swappable plugins allows `Creator Mode` or prompt-injected tool calls to weaken, shadow, or unmount isolation boundaries (Landscape Matrix Tension #8).
+* **`Node.js`/TypeScript runtime weight:** Running `Node.js` and dynamic TypeScript `PTC` scripts carries higher idle RSS and broader host attack surface than confined bytecode VMs or `WASI 0.3`.
+* **Mutable runtime plugin TOCTOU:** Hot-loading unpinned `npm` plugins lacks `sigstore` attestations and immutable content-addressed file-descriptor execution.
+* **No native IDE / worktree / verification kernel:** Lacks a sub-16 ms `ropey`/GPU editor, persistent PTY mux, CoW `Git` worktree DAG, sequential Refinery merge queue, and blind `srx-oracle` holdouts.
+* **Pre-1.0 churn (`rc.4`):** Rapid plugin-slot changes complicate pinning long-lived enterprise extensions.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* **PTC (Code Mode)** cuts round-trip latency and intermediate context consumption by letting models compose loops, filters, and parallel tool queries inside a single typed script.
-* Clean service-plugin extensibility allows rapid prototyping of new tools, providers, and UI views.
+* Proved `PTC` / Code Mode slashes round-trip latency and intermediate token bloat on bulk multi-tool workflows.
+* Clean `Cordis` effect-unwinding makes prototyping providers, tools, and UI views fast and ergonomic.
+* Massive `MIT` community momentum (`297k` stars) validates modular agent-harness design.
 
 ### How Sharbh Outperforms or Uses It
-* **Immutable Trusted Kernel + Open Swappable Extension Planes:** Resolves Cordis's security contradiction (Landscape Matrix Tension #8) by locking **sandbox enforcement, `Cedar` policy, `srx-oracle` holdout airlock, VCS invariants, egress proxy, and 5 SQLite circuit breakers** inside an immutable pure-Rust kernel (`srxd`) that **no plugin or Creator Mode can override or unmount**. Swappable extensions live strictly in outer planes (`SKILL.md`, `MCP`, `ACP`, `WASI 0.3`, optional `psychoscript`).
-* **Confined pure-Rust PTC (`psychoscript` / `WASI 0.3`):** Ships PTC natively inside `srx-agent` using a confined JS bytecode VM (`psychoscript`, zero ambient OS access) or **`srx-wasm`** (`wasmtime 48.0` LTS, `fuel`/memory caps, default-deny WIT capabilities) — retaining batch tool-chaining speed while enforcing OS-level `srx-sandbox` + single `AgentPolicyGate` (`Cedar`) authorization on every tool call made *by* the script.
-* **Zero Node.js host dependency & immutable CAS execution:** Verified `.wasm` and `SKILL.md` extensions execute from `sigstore`-verified immutable content-addressed file descriptors (preventing mutable-path TOCTOU races), eliminating Node.js runtime bloat.
+* **Immutable trusted kernel + swappable outer planes:** Locks sandbox enforcement, `Cedar` policy, `srx-oracle` holdout airlock, VCS invariants, egress proxy, and 5 SQLite circuit breakers inside immutable pure-Rust `srxd` that no plugin or `Creator Mode` can unmount. Extensions live strictly in outer planes (`SKILL.md`, `MCP`, `ACP`, `WASI 0.3`, optional `psychoscript`).
+* **Confined pure-Rust `PTC`:** Runs batched scripts natively inside `srx-agent` using confined `psychoscript` bytecode (zero ambient OS globals) or `srx-wasm` (`wasmtime 48.0` LTS with `fuel`/memory caps and default-deny WIT capabilities), mediating every inner tool call through `AgentPolicyGate`.
+* **Immutable `CAS-FD` extension loading:** Executes `sigstore`-verified `.wasm` and `SKILL.md` artifacts from immutable content-addressed file descriptors to prevent mutable-path TOCTOU races—zero `Node.js` host dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Treating sandbox, policy, circuit-breaker, and holdout-verification boundaries as hot-swappable plugins mutable from Creator Mode.
-* Running model-generated TypeScript PTC scripts on a host Node.js runtime with ambient OS or filesystem access.
-* Unpinned runtime plugin loading lacking `sigstore` attestations, `fuel` caps, or CAS-FD TOCTOU protection.
+* No swappable sandbox, policy, circuit-breaker, or holdout-oracle plugins mutable from `Creator Mode`.
+* No model-generated TypeScript `PTC` scripts executed on a host `Node.js` runtime with ambient filesystem/network access.
+* No unpinned runtime plugin loading lacking `sigstore` attestations, `fuel` caps, or `CAS-FD` integrity.
+
+---
+
+## Primary Sources
+
+* [deepseek-ai/deepseek-harness GitHub repository](https://github.com/deepseek-ai/deepseek-harness)
+* [DeepSeek AI official site](https://www.deepseek.com/)
+* [deepseek-ai/deepseek-harness releases (dsh-v0.3.0-rc.4)](https://github.com/deepseek-ai/deepseek-harness/releases)
 
 ---
 

@@ -2,8 +2,8 @@
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
 * **Source / Distribution:** [manaflow-ai/cmux](https://github.com/manaflow-ai/cmux)
-* **Access & License:** Open-source, **GPL-3.0-or-later**
-* **Language / Stack:** Swift/AppKit (macOS-only) + `libghostty` + WebKit
+* **Access & License:** Strong copyleft, **GPL-3.0-or-later** *(previously `AGPL-3.0`; GitHub API returns `NOASSERTION`)*
+* **Language / Stack:** `Swift` / `AppKit` (macOS 14+ only) embedding Zig-based `libghostty` + `WebKit` pane + Unix-socket JSON-RPC API + companion iOS app
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **cmux** (`manaflow-ai/cmux`)
 <!-- srx:research:start -->
@@ -14,41 +14,101 @@
 
 ## Core Concepts & Technical Mechanisms
 
-* **Vertical Workspace Telemetry Sidebar:** Replaces plain tab titles with a live vertical workspace list surfacing per-workspace git branch, PR status, current working directory (`cwd`), and active listening TCP ports.
-* **Blocked-Agent Notification Rings:** Draws high-contrast visual notification rings and tab highlights whenever a background coding agent pauses for approval, asks a question, hits an error, or finishes work.
-* **Embedded Scriptable WebKit Pane:** Places a split WebKit browser pane inside the workspace (supporting cookie/session import) so developers and agents can preview local servers or inspect docs side-by-side with terminals.
-* **Unix-Socket JSON-RPC Control API:** Exposes a local Unix domain socket + CLI allowing scripts and coding agents to query state, drive notifications, manage workspaces, and interact with browser/terminal panes.
-* **Native macOS GPU Rendering:** Swift/AppKit macOS frontend embedding Zig-based `libghostty` (reading `~/.config/ghostty/config`) for Kitty graphics and ligature rendering, paired with a companion iOS app.
+`cmux` (`v0.65.2.2`) is a native macOS terminal emulator and agent multiplexer built in `Swift`/`AppKit` atop `libghostty`. It targets developers running parallel coding agents (`Claude Code`, `Codex`, `Aider`, `Gemini CLI`, `OpenCode`) who suffer "wall-of-panes" blindness.
+
+* **Vertical workspace telemetry sidebar:** Replaces bare tab titles with live per-workspace Git branch, PR status, working directory (`cwd`), and open listening TCP ports.
+* **Smart notification rings:** Draws color-coded pane borders/rings surfacing agent state (blue for awaiting input, green on completion, red on error).
+* **Global unread jump (`Cmd+Shift+U`):** Jumps across workspaces straight to the next pane awaiting human input, mirroring chat unread indicators.
+* **`libghostty` GPU rendering:** Embeds Ghostty's Zig rendering core directly (reading `~/.config/ghostty/config`) for native speed, ligatures, and Kitty graphics without Electron.
+* **Scriptable embedded `WebKit` pane:** Splits a browser preview beside terminals, supports importing cookies/sessions from 20+ browsers, and exposes a scriptable control API.
+* **`cmux ssh` remote workspaces:** Launches remote workspaces where split browser panes route through the remote network (`localhost` works naturally) with drag-and-drop `scp` uploads.
+* **Claude Code Teams (`cmux claude-teams`):** Spawns native teammate splits automatically with sidebar tracking from one command.
+* **Unix-socket JSON-RPC API and CLI:** Lets scripts and agents create workspaces, split panes, send keystrokes, read terminal text, and post notifications.
+* **Session restore:** Recovers workspace layouts, directories, and supported agent resume hooks (`Codex`, `Claude Code`, `OpenCode`) across relaunches.
+* **Companion iOS app:** Mirrors Mac terminal sessions and agent notifications to iPhone/iPad over LAN or `Tailscale` (beta/Pro ecosystem).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **GPL-3.0-or-Later Copyleft License:** Previously AGPL-3.0 and now **GPL-3.0-or-later** — strictly incompatible with code reuse or linking inside Sharbh's `MIT` core.
-* **macOS-Only Platform Boundary:** Built with Swift/AppKit targeting macOS 14+ with no native Linux or Windows builds.
-* **Fragile App-Restart PTY Persistence:** Live child PTYs can be disrupted during app updates or restarts that send `SIGHUP` to child processes; closing or sleeping the laptop also halts local agents unless hosted remotely.
-* **Ambient Socket & Browser Risk:** Importing real browser cookies into an embedded WebKit pane accessible over a local automation socket expands prompt-injection and credential-exfiltration exposure unless strictly airlocked from agent sandboxes.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | `cmux` CLI drives workspaces, splits, notifications, browser panes, `cmux ssh`, and `cmux claude-teams`. |
+| TUI | None | Native macOS `AppKit` graphical app only; no headless TUI multiplexer. |
+| Desktop GUI | Full | macOS 14+ native `Swift`/`AppKit` + `libghostty` + `WebKit`; no Linux or Windows build. |
+| IDE | None | Terminal multiplexer with embedded browser, not a full LSP/DAP code editor. |
+| Web | None | No browser-hosted ADE; embeds `WebKit` locally as a pane. |
+| Mobile | Partial | Companion iOS app mirrors sessions and alerts over LAN/`Tailscale` (TestFlight/Pro). |
+| Tablet | Partial | iPad supported through companion iOS app mirroring. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Ghostty config reuse:** Reads `~/.config/ghostty/config` directly for fonts, themes, and keybinding ergonomics.
+* **Global unread shortcut:** `Cmd+Shift+U` jumps immediately across workspaces to the next blocked or unread agent pane.
+* **Remote workspace helper:** `cmux ssh` tunnels remote browser previews transparently and handles drag-and-drop `scp` file transfers.
+* **License transition note:** Moved from `AGPL-3.0` to `GPL-3.0-or-later`; GitHub API returns `NOASSERTION`, requiring manual notice verification.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  App["cmux macOS App (Swift / AppKit, GPL-3.0-or-later)"] --> Ghost["Embedded libghostty (Zig GPU Grid)"]
+  App --> Web["Embedded WebKit Pane (Imported Cookies)"]
+  App --> Side["Vertical Telemetry Sidebar (Branch / PR / Ports / Rings)"]
+  App --> Sock["Local Unix-Socket JSON-RPC + CLI"]
+  Sock --> Remote["cmux ssh + Companion iOS Mirror"]
+```
+
+* Embedding `libghostty` gives fast macOS GPU rendering, yet tying PTY lifetimes and browser cookies inside one `Swift`/`AppKit` process limits resilience and cross-platform reach.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `29,252` GitHub stars, release `v0.65.2.2`, pushed `2026-12-20`, GitHub API SPDX `NOASSERTION` (`GPL-3.0-or-later`).
+* **Platform coverage:** macOS 14+ only; zero native Linux or Windows builds.
+* **Benchmark note:** Sharbh contains no measured idle-RSS or latency benchmark comparing `cmux` `v0.65.2.2` against `srx-pty` + `srx-ui`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **`GPL-3.0-or-later` copyleft:** Strictly blocks code reuse, vendoring, or linking inside Sharbh's `MIT` pure-Rust core.
+* **macOS-only lock-in:** `Swift`/`AppKit` excludes Linux workstations and headless CI/SSH environments natively.
+* **App-restart PTY fragility:** App updates or crashes can send `SIGHUP` to app-bound child PTYs; sleeping or closing the laptop halts local agents unless remote-hosted.
+* **Browser cookie + socket exposure:** Importing cookies from 20+ browsers into a `WebKit` pane accessible from local automation sockets widens prompt-injection and credential-exfiltration blast radius.
+* **No integrated editor, sandboxing, or merge queue:** Lacks `ropey`/LSP editing, OS sandboxing (`Landlock`/microVM), `Cedar` policies, and blind holdout verification (`srx-oracle`).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Surfaces the exact telemetry developers need when supervising parallel agents — git branch, PR status, `cwd`, and listening ports — inside one scannable vertical sidebar.
-* Uses crisp attention rings/highlights so blocked or completed agents never hide silently in background tabs.
-* Provides a local Unix-socket JSON-RPC control surface and embeds `libghostty` for fast terminal rendering.
+* Surfaces branch, PR status, `cwd`, and listening ports inside one crisp vertical sidebar eliminating tab-hunting across parallel agents.
+* Attention rings and `Cmd+Shift+U` global unread jump solve "wall-of-panes" blindness cleanly.
+* `libghostty` integration and `cmux ssh` deliver responsive macOS UX.
 
 ### How Sharbh Outperforms or Uses It
-* **Cross-platform clean-room sidebar in pure Rust:** Sharbh independently implements the vertical priority sidebar inside `srx-ui` across both macOS and Linux, pulling live git branch/`ChangeId` state from `srx-vcs` (`gix` read path), listening ports from `srx-pty` process inspection, PR/check status from optional `Interop` adapters, and blocked-agent attention badges from **OSC 7501** (`state=blocked:kind=...`, `done`, `error`).
-* **Crash- and update-proof PTY survival:** Unlike cmux's app-bound PTY lifetime (`SIGHUP` on updates), Sharbh runs every shell inside `srx-pty` (`<15 MB` base RSS, N-1 `proto_minor` skew, `prepareHandover`), so UI upgrades, crashes, and reconnects never kill live agent processes.
-* **Hardened Unix-socket RPC & cookie airlock:** Sharbh partitions `client`, `worker`, and `admin` Unix domain sockets with kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`), per-launch capability tokens, and `Cedar` policies. Browser/QA previews run through explicit out-of-process MCP/CDP bridges isolated from untrusted agent environments — never exposing personal browser cookies to arbitrary terminal sockets.
-* **Zero copyleft contamination:** Pure-Rust `MIT OR Apache-2.0` implementation with zero GPL-3.0 code or Swift/AppKit platform lock.
+* **Cross-platform pure-Rust sidebar:** Clean-room implements the vertical priority sidebar inside `srx-ui` on both macOS and Linux using live `gix` branch/`ChangeId` reads, `srx-pty` port inspection, optional PR adapters, and `OSC 7501` (`state=blocked:kind=...`, `done`, `error`) badges.
+* **Update- and crash-proof PTY daemon:** Runs every shell inside `srx-pty` (`<15 MB` base RSS, N-1 `proto_minor` skew, `prepareHandover`) so UI updates, crashes, and reconnects never `SIGHUP` live agents.
+* **Partitioned sockets + cookie airlock:** Separates `client`, `worker`, and `admin` Unix sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + `LOCAL_PEERPID`, per-launch capability tokens, and `Cedar` policies. Browser previews isolate cleanly behind out-of-process `MCP`/`CDP` bridges—never exposing personal cookies to terminal sockets.
+* **Permissive `MIT` core:** Zero `GPL-3.0-or-later` source code, prompts, templates, or `Swift`/`AppKit` lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **GPL-3.0-or-later** copyleft licensing incompatible with permissive distribution.
-* macOS-only Swift/AppKit lock-in excluding Linux workstations and remote SSH workflows.
-* App-update `SIGHUP` disruption of running agent PTYs and ambient browser-cookie exposure to local automation sockets.
-* Clean-room boundary: zero GPL-3.0 source code, prompts, templates, or verbatim schemas are copied.
+* No `GPL-3.0-or-later` copyleft code inside Sharbh's `MIT` codebase.
+* No macOS-only `Swift`/`AppKit` architecture excluding Linux developers.
+* No app-update `SIGHUP` loss of running agent PTYs or ambient browser-cookie exposure.
+
+---
+
+## Primary Sources
+
+* [manaflow-ai/cmux GitHub repository](https://github.com/manaflow-ai/cmux)
+* [cmux official website](https://cmux.com/)
+* [manaflow-ai/cmux releases (v0.65.2.2)](https://github.com/manaflow-ai/cmux/releases)
 
 ---
 
