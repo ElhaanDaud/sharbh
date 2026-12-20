@@ -33666,7 +33666,7 @@ items:
     title: "Popularized the clean, low-friction Git worktree-per-agent desktop UX paired with unifi..."
     summary: "Popularized the clean, low-friction Git worktree-per-agent desktop UX paired with unified diffs and automatic workspace setup hooks."
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L113
+    origin_ref: dossiers/conductor/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -33686,7 +33686,7 @@ items:
     title: Validated operator demand for vendor-neutral multi-agent supervision (running Claude Co...
     summary: "Validated operator demand for vendor-neutral multi-agent supervision (running Claude Code, Codex, and others side by side)."
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L114
+    origin_ref: dossiers/conductor/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -33697,6 +33697,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 18f5dcf20e6c2b1f
+  - id: FEAT-CONDUCTOR-013
+    kind: feature
+    source_slug: conductor
+    source_name: Conductor (Melty Labs)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Structured workspace layout
+    summary: Stores linked Git worktrees at ~/conductor/workspaces/<repo-name>/<workspace-name> to separate parallel branches from the primary checkout.
+    origin: dossier
+    origin_ref: dossiers/conductor/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9831fb8ad4c678c4
+  - id: FEAT-CONDUCTOR-014
+    kind: feature
+    source_slug: conductor
+    source_name: Conductor (Melty Labs)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Declarative conductor.json hooks
+    summary: "Runs project setup commands inside each fresh worktree to install dependencies, copy .env files, or configure MCP servers."
+    origin: dossier
+    origin_ref: dossiers/conductor/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a35f7a4f715ba15
+  - id: FEAT-CONDUCTOR-015
+    kind: feature
+    source_slug: conductor
+    source_name: Conductor (Melty Labs)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: On-device Voice Mode (Option + V)
+    summary: Uses Apple Silicon local speech-to-text by default so operators dictate prompts without leaving the review dashboard.
+    origin: dossier
+    origin_ref: dossiers/conductor/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a2728f2ea2df9a49
+  - id: FEAT-CONDUCTOR-016
+    kind: feature
+    source_slug: conductor
+    source_name: Conductor (Melty Labs)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Automated Ship it loop
+    summary: "Chains GitHub PR creation, CI-fix iterations, merge steps, and worktree archiving into one operator action."
+    origin: dossier
+    origin_ref: dossiers/conductor/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc8d6069e461aa95
+  - id: FEAT-CONDUCTOR-017
+    kind: feature
+    source_slug: conductor
+    source_name: Conductor (Melty Labs)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: iOS Remote Control pairing
+    summary: Links an iOS companion app via QR code (Settings -> Remote control) to prompt and inspect active local macOS sessions.
+    origin: dossier
+    origin_ref: dossiers/conductor/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e894f348ad33b7c8
   - id: FEAT-CONTAINER-USE-001
     kind: feature
     source_slug: container-use
@@ -51286,7 +51386,7 @@ items:
     title: Proves persistent external task graphs (Beads) paired with hook-driven session respawn ...
     summary: Proves persistent external task graphs (Beads) paired with hook-driven session respawn (GUPP) solve context-window amnesia cleanly.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L124
+    origin_ref: dossiers/gas-town-beads/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -51306,7 +51406,7 @@ items:
     title: Establishes the Refinery sequential merge-queue pattern and dedicated Witness health wa...
     summary: Establishes the Refinery sequential merge-queue pattern and dedicated Witness health watchers as durable multi-agent factory primitives.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L125
+    origin_ref: dossiers/gas-town-beads/README.md#L194
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -51317,6 +51417,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: e36a224c94682994
+  - id: FEAT-GAS-TOWN-BEADS-023
+    kind: feature
+    source_slug: gas-town-beads
+    source_name: Gas Town and Beads (gastownhall/gastown)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Rig registry and town bootstrap
+    summary: Initializes the root workspace with gt install <path> and wraps each repository in a rig (gt rig add) with settings/config.json.
+    origin: dossier
+    origin_ref: dossiers/gas-town-beads/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1889756be590211
+  - id: FEAT-GAS-TOWN-BEADS-024
+    kind: feature
+    source_slug: gas-town-beads
+    source_name: Gas Town and Beads (gastownhall/gastown)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Convoy batching and sling dispatch
+    summary: Groups related beads via gt convoy create and launches workers against rigs using gt sling <bead-id> <rig>.
+    origin: dossier
+    origin_ref: dossiers/gas-town-beads/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 29f4a94d3c7a1639
+  - id: FEAT-GAS-TOWN-BEADS-025
+    kind: feature
+    source_slug: gas-town-beads
+    source_name: Gas Town and Beads (gastownhall/gastown)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Single-claim Beads workflow
+    summary: "Exposes bd create, bd ready, bd update --claim <id>, and bd close <id> so parallel workers never claim duplicate items."
+    origin: dossier
+    origin_ref: dossiers/gas-town-beads/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52d9ab2c1fee7881
+  - id: FEAT-GAS-TOWN-BEADS-026
+    kind: feature
+    source_slug: gas-town-beads
+    source_name: Gas Town and Beads (gastownhall/gastown)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Problem-filtered fleet monitor
+    summary: "Surfaces stuck loops and context recovery via gt agents, gt feed --problems, and gt prime across tmux-hosted workers."
+    origin: dossier
+    origin_ref: dossiers/gas-town-beads/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 700a387ddc127f8d
   - id: FEAT-GEMINI-CLI-001
     kind: feature
     source_slug: gemini-cli
@@ -51666,7 +51846,7 @@ items:
     title: High-momentum open-source Apache-2.0 CLI (110k+ stars) with mature ACP stdio integratio...
     summary: "High-momentum open-source Apache-2.0 CLI (110k+ stars) with mature ACP stdio integration, 1M+ context support, and responsive v0.73–v0.74 security engineering."
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L120
+    origin_ref: dossiers/gemini-cli/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -51686,7 +51866,7 @@ items:
     title: "Sets a clear bar with SHA-256 extension consent prompts, RFC 8414 OAuth checks, and str..."
     summary: "Sets a clear bar with SHA-256 extension consent prompts, RFC 8414 OAuth checks, and stripping npm/npx from default sandbox images."
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L121
+    origin_ref: dossiers/gemini-cli/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -51697,6 +51877,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 322c5fcc9def5086
+  - id: FEAT-GEMINI-CLI-020
+    kind: feature
+    source_slug: gemini-cli
+    source_name: Gemini CLI (google-gemini/gemini-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Shadow-Git checkpoint store
+    summary: Saves snapshots under ~/.gemini/history/<project_hash> before write_file or replace calls so /restore reverses failed edits and chat turns.
+    origin: dossier
+    origin_ref: dossiers/gemini-cli/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f418f00b3b502df0
+  - id: FEAT-GEMINI-CLI-021
+    kind: feature
+    source_slug: gemini-cli
+    source_name: Gemini CLI (google-gemini/gemini-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Deterministic hook protocol
+    summary: "Runs BeforeTool, AfterTool, and startup hooks over stdin/stdout JSON only; exit 0 parses decisions and exit 2 hard-blocks tool calls."
+    origin: dossier
+    origin_ref: dossiers/gemini-cli/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 346712de905666f8
+  - id: FEAT-GEMINI-CLI-022
+    kind: feature
+    source_slug: gemini-cli
+    source_name: Gemini CLI (google-gemini/gemini-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Workspace .env and HTTPS guards
+    summary: Blocks proxy and TLS variable overrides from repository .env files and requires HTTPS for Google credential providers (v0.74.0).
+    origin: dossier
+    origin_ref: dossiers/gemini-cli/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eac478563828710d
+  - id: FEAT-GEMINI-CLI-023
+    kind: feature
+    source_slug: gemini-cli
+    source_name: Gemini CLI (google-gemini/gemini-cli)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Multi-tier sandbox selection
+    summary: "Resolves sandbox engine in order from -s/--sandbox, GEMINI_SANDBOX, and tools.sandbox (docker, podman, sandbox-exec, runsc, lxc)."
+    origin: dossier
+    origin_ref: dossiers/gemini-cli/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26a64cc2c71acf4f
   - id: FEAT-GENAI-001
     kind: feature
     source_slug: genai
@@ -57066,7 +57326,7 @@ items:
     title: "Validates the pure-Rust, no-framework tokio agent core (oi-kit), native OTLP observabil..."
     summary: "Validates the pure-Rust, no-framework tokio agent core (oi-kit), native OTLP observability, and Apache-2.0 Linux Foundation (AAIF) governance."
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L115
+    origin_ref: dossiers/goose/README.md#L184
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -57086,7 +57346,7 @@ items:
     title: Sets the reference standard for MCP Apps interactive widgets and Git-versioned declarat...
     summary: Sets the reference standard for MCP Apps interactive widgets and Git-versioned declarative YAML Recipes.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L116
+    origin_ref: dossiers/goose/README.md#L185
     sharbh_owner: srx-tui
     sharbh_spec: specs/agent.md
     status: approved
@@ -57097,6 +57357,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: e9b23f75dfe78c64
+  - id: FEAT-GOOSE-023
+    kind: feature
+    source_slug: goose
+    source_name: Goose (aaif-goose/goose)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Three-mode permission matrix
+    summary: "Supports auto, approve, and smart_approve via GOOSE_MODE or /mode to tune confirmation friction to task risk."
+    origin: dossier
+    origin_ref: dossiers/goose/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb3da48ddd1bf589
+  - id: FEAT-GOOSE-024
+    kind: feature
+    source_slug: goose
+    source_name: Goose (aaif-goose/goose)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Layered context resolution
+    summary: "Reads AGENTS.md then .goosehints, with global ~/.config/goose/.goosehints and CONTEXT_FILE_NAMES override support."
+    origin: dossier
+    origin_ref: dossiers/goose/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e96f4852e41a6735
+  - id: FEAT-GOOSE-025
+    kind: feature
+    source_slug: goose
+    source_name: Goose (aaif-goose/goose)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: YAML provider and secret split
+    summary: "Separates gateway definitions (config.yaml), approval rules (permission.yaml), and credentials (secrets.yaml) under ~/.config/goose/."
+    origin: dossier
+    origin_ref: dossiers/goose/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 138fea127bd93b89
+  - id: FEAT-GOOSE-026
+    kind: feature
+    source_slug: goose
+    source_name: Goose (aaif-goose/goose)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: CLI recipe validation
+    summary: Verifies YAML Recipe schemas and parameter contracts via goose recipe validate before running goose run --recipe.
+    origin: dossier
+    origin_ref: dossiers/goose/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2bc038ba35dd9f8d
   - id: FEAT-GPT4ALL-001
     kind: feature
     source_slug: gpt4all
@@ -116386,7 +116726,7 @@ items:
     title: Dynamic per-worktree dev-server port routing removes one of the most annoying friction ...
     summary: Dynamic per-worktree dev-server port routing removes one of the most annoying friction points of parallel web-app agent runs.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L115
+    origin_ref: dossiers/superset-paradev/README.md#L184
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -116406,7 +116746,7 @@ items:
     title: Permissive MIT relicensing plus clean MCP/SDK control planes let agents drive peer work...
     summary: Permissive MIT relicensing plus clean MCP/SDK control planes let agents drive peer workspaces reliably.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L116
+    origin_ref: dossiers/superset-paradev/README.md#L185
     sharbh_owner: srx-webview
     sharbh_spec: specs/kernel.md
     status: approved
@@ -116417,6 +116757,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 955ac3b4be9ce965
+  - id: FEAT-SUPERSET-PARADEV-017
+    kind: feature
+    source_slug: superset-paradev
+    source_name: Superset / Paradev (ParadevAI/Paradev)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Declarative lifecycle config
+    summary: "Reads .superset/config.json or .paradev/config.json with setup, teardown, and run arrays for automated worktree bootstrap and cleanup."
+    origin: dossier
+    origin_ref: dossiers/superset-paradev/README.md#L42
+    sharbh_owner: srx-webview
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b7b9d5d5748974c
+  - id: FEAT-SUPERSET-PARADEV-018
+    kind: feature
+    source_slug: superset-paradev
+    source_name: Superset / Paradev (ParadevAI/Paradev)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Local contributor isolation
+    summary: "Uses ./.superset/setup.local.sh to isolate app identity, local ports, and Postgres/Redis instances across concurrent dev worktrees."
+    origin: dossier
+    origin_ref: dossiers/superset-paradev/README.md#L43
+    sharbh_owner: srx-webview
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06108e794cf457a4
+  - id: FEAT-SUPERSET-PARADEV-019
+    kind: feature
+    source_slug: superset-paradev
+    source_name: Superset / Paradev (ParadevAI/Paradev)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Legacy compatibility alias
+    summary: Retains the superset CLI alias and .superset/config.json path after the rebrand from superset-sh/superset to ParadevAI/Paradev.
+    origin: dossier
+    origin_ref: dossiers/superset-paradev/README.md#L44
+    sharbh_owner: srx-webview
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f7ac550eb4971461
+  - id: FEAT-SUPERSET-PARADEV-020
+    kind: feature
+    source_slug: superset-paradev
+    source_name: Superset / Paradev (ParadevAI/Paradev)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Companion mobile sync (desktop-v2.0.21)
+    summary: "Connects Pro/Team iOS, iPadOS, and Android apps for live monitoring, diff inspection, voice dictation, screenshot attachments, and PR merges."
+    origin: dossier
+    origin_ref: dossiers/superset-paradev/README.md#L45
+    sharbh_owner: srx-mobile
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a01faeaeba108a38
   - id: FEAT-SWE-SMITH-001
     kind: feature
     source_slug: swe-smith
@@ -124666,7 +125086,7 @@ items:
     title: Proves splitting append-only agent logs out of SQLite onto flat files prevents database...
     summary: Proves splitting append-only agent logs out of SQLite onto flat files prevents database bloat under parallel log streams.
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L114
+    origin_ref: dossiers/vibe-kanban/README.md#L183
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -124686,7 +125106,7 @@ items:
     title: Popularizes clean Kanban-to-worktree task isolation and Apache-2.0 local-first orchestr...
     summary: Popularizes clean Kanban-to-worktree task isolation and Apache-2.0 local-first orchestration.
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L115
+    origin_ref: dossiers/vibe-kanban/README.md#L184
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -124697,6 +125117,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 190fde5ada89475e
+  - id: FEAT-VIBE-KANBAN-024
+    kind: feature
+    source_slug: vibe-kanban
+    source_name: Vibe Kanban (BloopAI/vibe-kanban)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Lifecycle script automation
+    summary: "Runs per-repo setup, cleanup, and dev server scripts configured via Settings -> Repositories right around each worktree lifecycle."
+    origin: dossier
+    origin_ref: dossiers/vibe-kanban/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: caa284fa1fb99c6f
+  - id: FEAT-VIBE-KANBAN-025
+    kind: feature
+    source_slug: vibe-kanban
+    source_name: Vibe Kanban (BloopAI/vibe-kanban)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Self-modifying MCP surface
+    summary: "Exposes update_setup_script, update_cleanup_script, and update_dev_server_script MCP tools so agents configure workspaces programmatically."
+    origin: dossier
+    origin_ref: dossiers/vibe-kanban/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1f209ec139b267a4
+  - id: FEAT-VIBE-KANBAN-026
+    kind: feature
+    source_slug: vibe-kanban
+    source_name: Vibe Kanban (BloopAI/vibe-kanban)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Debug retention toggle
+    summary: Honors DISABLE_WORKTREE_CLEANUP so failed or expired task worktrees stay intact for postmortem inspection.
+    origin: dossier
+    origin_ref: dossiers/vibe-kanban/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47877563397fb1d0
+  - id: FEAT-VIBE-KANBAN-027
+    kind: feature
+    source_slug: vibe-kanban
+    source_name: Vibe Kanban (BloopAI/vibe-kanban)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Host-header and CSP hardening
+    summary: Patched DNS rebinding (GHSA-6x2m-grfc-8m6f) with strict Host-header checks and Content Security Policy rules on local API routes.
+    origin: dossier
+    origin_ref: dossiers/vibe-kanban/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 784a515f103cda37
   - id: FEAT-VIBETUNNEL-001
     kind: feature
     source_slug: vibetunnel
@@ -156966,7 +157466,7 @@ items:
     title: Closed-source acquisition risk
     summary: Sunsetting cloud and desktop apps leave zero OSS codebase for community maintenance or self-hosting.
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L102
+    origin_ref: dossiers/conductor/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -156986,7 +157486,7 @@ items:
     title: No local merge queue or blind verification
     summary: Merges rely on GitHub PR review rather than a local sequential verify-before-merge Refinery queue or blind srx-oracle tests.
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L103
+    origin_ref: dossiers/conductor/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -157006,7 +157506,7 @@ items:
     title: macOS lock-in
     summary: "Excludes Linux, Windows, SSH TUI, Web, Mobile, Tablet, and TV."
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L104
+    origin_ref: dossiers/conductor/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -157026,7 +157526,7 @@ items:
     title: No full editor or indexing
     summary: "Diff-centric workspace requires dropping back to an external IDE for complex manual edits, LSP navigation, or debugging."
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L105
+    origin_ref: dossiers/conductor/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -157046,7 +157546,7 @@ items:
     title: Proprietary hosted coordination layers that can shut down overnight after an acquisition.
     summary: Proprietary hosted coordination layers that can shut down overnight after an acquisition.
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L125
+    origin_ref: dossiers/conductor/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -157066,7 +157566,7 @@ items:
     title: macOS-only client distribution excluding Linux and Windows engineers.
     summary: macOS-only client distribution excluding Linux and Windows engineers.
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L126
+    origin_ref: dossiers/conductor/README.md#L196
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -157086,7 +157586,7 @@ items:
     title: Unsandboxed setup scripts and wrapped agent CLIs running with ambient host credentials.
     summary: Unsandboxed setup scripts and wrapped agent CLIs running with ambient host credentials.
     origin: dossier
-    origin_ref: dossiers/conductor/README.md#L127
+    origin_ref: dossiers/conductor/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -170946,7 +171446,7 @@ items:
     title: Heavy Dolt + Go + tmux runtime stack
     summary: "Adds Go binaries, external Dolt database state, and tmux coupling instead of one embedded pure-Rust kernel with SQLite WAL."
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L113
+    origin_ref: dossiers/gas-town-beads/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -170966,7 +171466,7 @@ items:
     title: Cost explosion without budget circuit breakers
     summary: Running 20–30 parallel frontier CLIs lacks built-in hard dollar/token kill-switches and local small-model routing.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L114
+    origin_ref: dossiers/gas-town-beads/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -170986,7 +171486,7 @@ items:
     title: "No unified IDE, diff reviewer, or blind oracle"
     summary: Delegates diff inspection and acceptance back to manual Git commands or external agent exits.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L115
+    origin_ref: dossiers/gas-town-beads/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -171006,7 +171506,7 @@ items:
     title: High mental-model complexity
     summary: "Metaphor-heavy naming obscures standard engineering primitives (Run, Task, Lease, Watcher, MergeQueue)."
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L116
+    origin_ref: dossiers/gas-town-beads/README.md#L120
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -171026,7 +171526,7 @@ items:
     title: tmux-dependent fleet coordination prone to orphaned daemon leaks.
     summary: tmux-dependent fleet coordination prone to orphaned daemon leaks.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L136
+    origin_ref: dossiers/gas-town-beads/README.md#L205
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -171046,7 +171546,7 @@ items:
     title: Unbounded 20–30 agent token spend without hard budget circuit breakers.
     summary: Unbounded 20–30 agent token spend without hard budget circuit breakers.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L137
+    origin_ref: dossiers/gas-town-beads/README.md#L206
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -171066,7 +171566,7 @@ items:
     title: Unsandboxed worker processes sharing host credentials and dotfiles.
     summary: Unsandboxed worker processes sharing host credentials and dotfiles.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L138
+    origin_ref: dossiers/gas-town-beads/README.md#L207
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -171086,7 +171586,7 @@ items:
     title: Opaque metaphor-heavy terminology that hides simple DAG and lease invariants.
     summary: Opaque metaphor-heavy terminology that hides simple DAG and lease invariants.
     origin: dossier
-    origin_ref: dossiers/gas-town-beads/README.md#L139
+    origin_ref: dossiers/gas-town-beads/README.md#L208
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -171206,7 +171706,7 @@ items:
     title: TypeScript/Node runtime footprint
     summary: Carries heavier startup/memory overhead than pure-Rust srx-agent (<40 MB idle RSS).
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L109
+    origin_ref: dossiers/gemini-cli/README.md#L113
     sharbh_owner: srx-agent
     sharbh_spec: specs/pty.md
     status: approved
@@ -171226,7 +171726,7 @@ items:
     title: Container-dependent sandbox
     summary: Omits native zero-Docker Landlock/seccompiler isolation by default on bare Linux hosts.
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L110
+    origin_ref: dossiers/gemini-cli/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -171246,7 +171746,7 @@ items:
     title: Single-vendor primary loop
     summary: "Optimized for Gemini models rather than local quantized weights (mistral.rs, llama-server, mlx-lm) or multi-vendor pools."
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L111
+    origin_ref: dossiers/gemini-cli/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -171266,7 +171766,7 @@ items:
     title: No local multi-worktree control plane
     summary: "Lacks Task DAG IR, CoW worktrees, Refinery merge queues, and blind srx-oracle verification."
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L112
+    origin_ref: dossiers/gemini-cli/README.md#L116
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -171286,7 +171786,7 @@ items:
     title: Node.js/TypeScript runtime as baseline core overhead.
     summary: Node.js/TypeScript runtime as baseline core overhead.
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L131
+    origin_ref: dossiers/gemini-cli/README.md#L200
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -171306,7 +171806,7 @@ items:
     title: Auto-trusting cloned CI workspaces before entering a sandbox.
     summary: Auto-trusting cloned CI workspaces before entering a sandbox.
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L132
+    origin_ref: dossiers/gemini-cli/README.md#L201
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -171326,7 +171826,7 @@ items:
     title: Persisting raw credentials inside container checkouts or child process environments.
     summary: Persisting raw credentials inside container checkouts or child process environments.
     origin: dossier
-    origin_ref: dossiers/gemini-cli/README.md#L133
+    origin_ref: dossiers/gemini-cli/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -175786,7 +176286,7 @@ items:
     title: Desktop shell mismatch
     summary: Pairing a pure-Rust engine with an Electron desktop UI forfeits native <50 MB idle RSS on desktop.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L104
+    origin_ref: dossiers/goose/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -175806,7 +176306,7 @@ items:
     title: Heuristic vs. formal policy
     summary: Prompt-injection detection and adversarial LLM review cannot guarantee the deterministic invariants of Z3-analyzable Cedar policies.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L105
+    origin_ref: dossiers/goose/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -175826,7 +176326,7 @@ items:
     title: "No integrated editor, LSP, or VCS stack"
     summary: Focuses strictly on general-purpose agent execution and MCP extensions.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L106
+    origin_ref: dossiers/goose/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -175846,7 +176346,7 @@ items:
     title: Repo migration tracking
     summary: Downstream tooling referencing block/goose should update to aaif-goose/goose.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L107
+    origin_ref: dossiers/goose/README.md#L111
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -175866,7 +176366,7 @@ items:
     title: Electron desktop UI wrapping a pure-Rust core runtime.
     summary: Electron desktop UI wrapping a pure-Rust core runtime.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L126
+    origin_ref: dossiers/goose/README.md#L195
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -175886,7 +176386,7 @@ items:
     title: Heuristic prompt-injection guards standing in for deterministic OS + Cedar boundaries.
     summary: Heuristic prompt-injection guards standing in for deterministic OS + Cedar boundaries.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L127
+    origin_ref: dossiers/goose/README.md#L196
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -175906,7 +176406,7 @@ items:
     title: Single-workspace subagents lacking CoW worktrees and sequential Refinery merge queues.
     summary: Single-workspace subagents lacking CoW worktrees and sequential Refinery merge queues.
     origin: dossier
-    origin_ref: dossiers/goose/README.md#L128
+    origin_ref: dossiers/goose/README.md#L197
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -224006,7 +224506,7 @@ items:
     title: Electron runtime footprint
     summary: High baseline RAM and Node/npm supply-chain maintenance relative to pure-Rust srxd + srx-ui.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L104
+    origin_ref: dossiers/superset-paradev/README.md#L108
     sharbh_owner: srx-ui
     sharbh_spec: specs/kernel.md
     status: approved
@@ -224026,7 +224526,7 @@ items:
     title: Plain Git worktrees without CoW cloning
     summary: Slower checkout and larger disk usage on monorepos than APFS clonefile / FICLONE CoW snapshots.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L105
+    origin_ref: dossiers/superset-paradev/README.md#L109
     sharbh_owner: srx-webview
     sharbh_spec: specs/collab.md
     status: approved
@@ -224046,7 +224546,7 @@ items:
     title: "No native code editor, LSP, or sandbox"
     summary: Relies on external CLIs and gh PR reviews with zero OS confinement or Cedar rules.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L106
+    origin_ref: dossiers/superset-paradev/README.md#L110
     sharbh_owner: srx-webview
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -224066,7 +224566,7 @@ items:
     title: Commercial cloud boundary
     summary: Team sync and remote infrastructure remain proprietary add-ons.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L107
+    origin_ref: dossiers/superset-paradev/README.md#L111
     sharbh_owner: srx-webview
     sharbh_spec: specs/kernel.md
     status: approved
@@ -224086,7 +224586,7 @@ items:
     title: Heavy Electron desktop shell with embedded Chromium overhead per window.
     summary: Heavy Electron desktop shell with embedded Chromium overhead per window.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L126
+    origin_ref: dossiers/superset-paradev/README.md#L195
     sharbh_owner: srx-webview
     sharbh_spec: specs/kernel.md
     status: approved
@@ -224106,7 +224606,7 @@ items:
     title: Unsandboxed parallel agent CLIs and setup scripts sharing host credentials.
     summary: Unsandboxed parallel agent CLIs and setup scripts sharing host credentials.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L127
+    origin_ref: dossiers/superset-paradev/README.md#L196
     sharbh_owner: srx-webview
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -224126,7 +224626,7 @@ items:
     title: Commercial-only team sync lacking zero-SaaS iroh P2P collaboration.
     summary: Commercial-only team sync lacking zero-SaaS iroh P2P collaboration.
     origin: dossier
-    origin_ref: dossiers/superset-paradev/README.md#L128
+    origin_ref: dossiers/superset-paradev/README.md#L197
     sharbh_owner: srx-webview
     sharbh_spec: specs/kernel.md
     status: approved
@@ -231286,7 +231786,7 @@ items:
     title: Localhost HTTP attack surface
     summary: "Exposing control APIs to browser tabs invited XSS, preview-proxy bleed, and DNS-rebinding advisories (4 GHSAs in 2026)."
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L103
+    origin_ref: dossiers/vibe-kanban/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -231306,7 +231806,7 @@ items:
     title: OpenSSL vendoring burden
     summary: Cross-compiling musl and Windows binaries required vendoring OpenSSL instead of pure-Rust rustls.
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L104
+    origin_ref: dossiers/vibe-kanban/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -231326,7 +231826,7 @@ items:
     title: "No native editor, PTY mux, or blind oracle"
     summary: "Requires external editors, lacks crash-surviving srx-pty daemons, and omits srx-oracle verification gates."
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L105
+    origin_ref: dossiers/vibe-kanban/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -231346,7 +231846,7 @@ items:
     title: Maintenance sustainability
     summary: Company shutdown leaves future development dependent on community volunteers.
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L106
+    origin_ref: dossiers/vibe-kanban/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -231366,7 +231866,7 @@ items:
     title: Localhost HTTP/browser control planes exposed to DNS rebinding and preview-proxy API bl...
     summary: Localhost HTTP/browser control planes exposed to DNS rebinding and preview-proxy API bleed.
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L125
+    origin_ref: dossiers/vibe-kanban/README.md#L194
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -231386,7 +231886,7 @@ items:
     title: Vendored OpenSSL builds instead of pure-Rust rustls (isolated outside srxd).
     summary: Vendored OpenSSL builds instead of pure-Rust rustls (isolated outside srxd).
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L126
+    origin_ref: dossiers/vibe-kanban/README.md#L195
     sharbh_owner: srxd
     sharbh_spec: specs/kernel.md
     status: approved
@@ -231406,7 +231906,7 @@ items:
     title: Spawning external agent binaries eagerly on startup before user selection.
     summary: Spawning external agent binaries eagerly on startup before user selection.
     origin: dossier
-    origin_ref: dossiers/vibe-kanban/README.md#L127
+    origin_ref: dossiers/vibe-kanban/README.md#L196
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved

@@ -39,6 +39,11 @@
 * **Unified diff and PR dashboard:** Aggregates live terminal streams, changed-file trees, line-level diffs, and one-click GitHub pull request creation across all active worktrees.
 * **Lifecycle milestone (Nov 2026 Meta acquisition):** Meta acquired Melty Inc. (Charlie Holtz and Jackson de Campos) into *Meta Superintelligence Labs*. Conductor Cloud shut down mid-November 2026; the local macOS app enters maintenance-only mode through early 2027.
 * **Worktree lifecycle cleanup:** Pairs branch creation, workspace archiving, and worktree pruning into a single-click UI action to hide manual `git worktree` commands.
+* **Structured workspace layout:** Stores linked Git worktrees at `~/conductor/workspaces/<repo-name>/<workspace-name>` to separate parallel branches from the primary checkout.
+* **Declarative `conductor.json` hooks:** Runs project setup commands inside each fresh worktree to install dependencies, copy `.env` files, or configure `MCP` servers.
+* **On-device Voice Mode (`Option + V`):** Uses Apple Silicon local speech-to-text by default so operators dictate prompts without leaving the review dashboard.
+* **Automated `Ship it` loop:** Chains GitHub PR creation, CI-fix iterations, merge steps, and worktree archiving into one operator action.
+* **iOS Remote Control pairing:** Links an iOS companion app via QR code (`Settings -> Remote control`) to prompt and inspect active local macOS sessions.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,71 @@ flowchart LR
 * **No local merge queue or blind verification:** Merges rely on GitHub PR review rather than a local sequential verify-before-merge `Refinery` queue or blind `srx-oracle` tests.
 * **macOS lock-in:** Excludes Linux, Windows, SSH TUI, Web, Mobile, Tablet, and TV.
 * **No full editor or indexing:** Diff-centric workspace requires dropping back to an external IDE for complex manual edits, LSP navigation, or debugging.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Low-friction macOS worktree-per-agent UX popularized side-by-side `Claude Code` and `Codex` supervision. | Closed-source proprietary codebase prevents community forks, security audits, or self-hosted maintenance. |
+| Automates setup (`conductor.json`), on-device Voice Mode (`Option + V`), `Ship it` PR loops, and QR Remote Control. | Acquired by Meta (November 2026); Conductor Cloud shut down and local macOS app sunsets in early 2027. |
+| Unified dashboard merges live terminals, changed-file trees, line diffs, and one-click PR actions. | macOS-only client excludes Linux, Windows, SSH TUI, Web, Tablet, and TV engineers. |
+| BYO-subscription execution launches local CLIs directly instead of proxying vendor API keys. | No `Cedar` policy engine, credential proxy, OS sandbox, `Refinery` merge queue, or blind `srx-oracle` gate. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Capture displaced Conductor teams seeking an open-source, cross-platform worktree orchestrator before early 2027. | Rapid post-acquisition shutdowns erode customer trust in closed SaaS orchestration control planes. |
+| Preserve proven UX patterns (`conductor.json` hooks, unified diff dashboard, Voice Mode) inside `MIT` Rust tools. | Meta Superintelligence Labs may steer future product direction toward single-vendor model lock-in. |
+| Extend mobile supervision via peer-to-peer `iroh` relays instead of centralized cloud coordination. | Open-source rivals (`paradev`, `vibe-kanban`, `orca`, `emdash`) compete directly for displaced users. |
+| Pair worktree-per-agent workflows with CoW snapshots and local sequential verify-before-merge queues. | Unsandboxed `conductor.json` setup scripts expose ambient host credentials to supply-chain attacks. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Replicate Conductor's clean worktree-per-agent dashboard and `Option + V` voice ergonomics inside `MIT` pure-Rust `srx-ui` to onboard displaced macOS teams.
+* **WO (Weaknesses + Opportunities):** Replace proprietary closed state and Meta-sunsetted cloud sync with open local-first `srxd` + `iroh` P2P remote control across all platforms.
+* **ST (Strengths + Threats):** Keep vendor-neutral multi-agent execution (native `srx-agent` plus optional `ACP` CLIs) immune to corporate acquisitions.
+* **WT (Weaknesses + Threats):** Do not depend on closed cloud orchestrators or unsandboxed setup hooks; enforce `Tier2OsSandbox` and `Cedar` policies from day one.
+
+## Competitive Positioning and TCO
+
+| Dimension | Conductor (Melty / Meta) | Direct Rivals (`superset-paradev` / `vibe-kanban`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Former BYO-sub + Pro/Cloud fees (`Undisclosed` sunset terms); migrating off before early 2027 adds switching cost. | `superset-paradev`: `MIT` core + commercial team cloud. `vibe-kanban`: `Apache-2.0` community OSS. | `MIT` pure-Rust core; \$0 license with zero sunset or forced SaaS risk. |
+| **Idle Footprint** | `Unmeasured` (closed macOS binary; no published benchmark suite). | `superset-paradev`: Electron + Chromium RAM. `vibe-kanban`: Rust `Axum` + browser tab. | `<50 MB` idle `srxd` daemon with native `gpui` desktop and `Ratatui` TUI. |
+| **Offline / Air-Gap** | Cloud shut down Nov 2026; local app wraps cloud-dependent CLIs (`Claude Code`, `Codex`). | Local orchestration works offline; wrapped vendor CLIs still need cloud endpoints. | Full air-gapped operation via `srx-llm` local models and zero-SaaS `iroh` P2P sync. |
+| **Extensibility** | `conductor.json` setup scripts and iOS QR pairing; no public open SDK or protocol. | `paradev`: `MCP` + `@superset_sh/sdk`. `vibe-kanban`: `MCP` + `VK_SHARED_API_BASE`. | Open `MCP`, `ACP` v2, `.agents/` rules, Task DAG IR, and `WASI 0.3` extensions. |
+| **Governance / License** | Proprietary, acquired by Meta Nov 2026; maintenance-only until early 2027 sunset. | `superset-paradev`: `MIT` core. `vibe-kanban`: `Apache-2.0` (company closed Apr 2026). | `MIT` core owned openly with no single-vendor cloud kill-switch. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Displaced macOS Conductor User** | Keep running `3–10` parallel coding agents per repo after the early 2027 sunset. | Forced migration off a closed app whose cloud shut down overnight in Nov 2026. | Low: `~/conductor/workspaces/` are standard Git worktrees and `conductor.json` scripts port cleanly. | Open `MIT` `srx-ui` + `srx-vcs` with instant CoW worktrees and zero sunset risk. |
+| **Cross-Platform Engineering Team** | Standardize multi-agent worktree supervision across macOS, Linux, and Windows laptops. | Conductor supports macOS only and lacks an SSH TUI for remote Linux devboxes. | Low: no proprietary server state to export once Conductor Cloud retired. | Six-surface parity across macOS, Linux, Windows, TUI, Web, Mobile, Tablet, and TV. |
+| **Security-Conscious Staff Engineer** | Run parallel setup scripts and third-party CLIs without exposing SSH keys or cloud tokens. | `conductor.json` hooks and wrapped CLIs run unsandboxed with inherited host privileges. | Medium: must rewrite ad-hoc `.env` copy hooks into declared secret bindings. | `Cedar`-governed `srx-sandbox` (`Tier1MicroVm` / `Tier2OsSandbox`) with host proxy credential injection. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Conductor | Current Mitigation | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue QR pairing or spoofed local CLI binary hijacks Remote Control or task dispatch. | Built-in iOS QR pairing (`Settings -> Remote control`); internals `Undisclosed`. | Mutual Ed25519 device pairing over `iroh` QUIC plus signed agent binary digests. |
+| **Tampering** | Malicious repo supplies a `conductor.json` setup script that modifies host tools or `.git/config`. | Relies on user trust and wrapped CLI prompts; no independent policy engine. | Fail-closed repo trust gate before setup hooks run; execute inside isolated CoW worktrees. |
+| **Repudiation** | Closed orchestration state hides which agent or `Ship it` step pushed a bad commit. | Git history and GitHub PR logs only; no open audit schema. | Tamper-evident hash-chained `srx-audit` WAL linking task leases, diffs, and oracle receipts. |
+| **Information Disclosure** | Setup scripts copy `.env` secrets into `~/conductor/workspaces/` readable by every agent CLI. | None beyond host macOS user permissions. | Quarantine `.env` secrets outside sandbox; inject short-lived tokens at host egress proxy. |
+| **Denial of Service** | Cloud shutdown (Nov 2026) or `3–10` concurrent installs exhaust disk, CPU, and workflow availability. | Local maintenance-only fallback until early 2027 sunset. | Local-first `srxd` with zero mandatory cloud plus `ResourceLeaseBroker` CPU/disk/VRAM quotas. |
+| **Elevation of Privilege** | Wrapped `Claude Code`, `Codex`, or setup scripts execute arbitrary commands with host privileges. | Inherits whatever permissions the wrapped external CLI grants. | Mandatory `Tier2OsSandbox` (`Seatbelt`/`Landlock`) or `Tier1MicroVm` jail with `Cedar` capability bounds. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Sudden cloud shutdown or app sunset (realized)** | Critical | High | Entire team loses remote control, hosted sync, and desktop updates. | Vendor EOL notice and read-only cloud transition (Nov 2026). | Migrate `conductor.json` hooks to open `MIT` `srx` with local-first `srxd` + `iroh`. |
+| **Unsandboxed `conductor.json` setup script executes malware** | Critical | Medium | Host SSH keys, `.env` secrets, and user files compromised. | Unexpected outbound traffic or file writes outside workspace. | Re-run untrusted setup hooks strictly inside ephemeral `srx-sandbox` microVMs. |
+| **Parallel worktrees exhaust SSD space on monorepos** | Medium | High | `3–10` full Git checkouts plus `node_modules` fill developer disk. | Low disk warning during workspace bootstrap. | Replace full checkouts with `APFS clonefile` / `FICLONE` CoW snapshots (`srx-vcs`). |
+| **`Ship it` auto-merge breaks `main` across concurrent tasks** | High | Medium | Regressions land from conflicting parallel PRs. | Failed post-merge CI on target branch. | Enforce sequential verify-before-merge `Refinery` queue and blind `srx-oracle` gates. |
+| **Linux/Windows contributors blocked from team workflow** | Medium | High | Fragmented tooling between macOS and non-macOS engineers. | Onboarding tickets and OS compatibility reports. | Ship cross-platform native `srx-ui` and SSH-ready `srx-tui`. |
+| **Closed binary blocks urgent security patch after EOL** | High | High | Unpatched local bugs remain open once early 2027 maintenance ends. | Vendor sunset announcement and stalled release log. | Move critical orchestration to auditable `MIT` Rust code with full build reproducibility. |
 
 ---
 

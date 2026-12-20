@@ -41,6 +41,10 @@
 * **ACP server (`stdio` JSON-RPC 2.0):** Exposes session lifecycle and explicit session-close cleanup (`v0.73.0+`) so editors such as Zed and JetBrains host Gemini CLI out of process.
 * **Recursive shell-wrapper inspection:** Inspects nested shell wrappers and Windows `cmd.exe` quoting (`v0.73.0`) to detect command-substitution bypasses inside policy checks.
 * **Bounded web search retries:** `v0.74.0` enforces strict timeouts and immediate retry cancellation on abort to avoid hung headless jobs.
+* **Shadow-Git checkpoint store:** Saves snapshots under `~/.gemini/history/<project_hash>` before `write_file` or `replace` calls so `/restore` reverses failed edits and chat turns.
+* **Deterministic hook protocol:** Runs `BeforeTool`, `AfterTool`, and `startup` hooks over `stdin`/`stdout` JSON only; exit `0` parses decisions and exit `2` hard-blocks tool calls.
+* **Workspace `.env` and HTTPS guards:** Blocks proxy and TLS variable overrides from repository `.env` files and requires HTTPS for Google credential providers (`v0.74.0`).
+* **Multi-tier sandbox selection:** Resolves sandbox engine in order from `-s`/`--sandbox`, `GEMINI_SANDBOX`, and `tools.sandbox` (`docker`, `podman`, `sandbox-exec`, `runsc`, `lxc`).
 
 ```mermaid
 flowchart LR
@@ -110,6 +114,71 @@ flowchart LR
 * **Container-dependent sandbox:** Omits native zero-Docker `Landlock`/`seccompiler` isolation by default on bare Linux hosts.
 * **Single-vendor primary loop:** Optimized for Gemini models rather than local quantized weights (`mistral.rs`, `llama-server`, `mlx-lm`) or multi-vendor pools.
 * **No local multi-worktree control plane:** Lacks Task DAG IR, CoW worktrees, `Refinery` merge queues, and blind `srx-oracle` verification.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Apache-2.0 open-source core with `110,112` stars and weekly release cadence across `stable`, `preview`, and `nightly` tracks. | TypeScript and Node 22 runtime carries heavier startup latency and memory footprint than native Rust binaries. |
+| Large `1M+` token context loop paired with shadow-Git checkpoints and `/restore` rollback for edits and chat. | Full isolation requires a container engine (`docker`, `podman`, or `runsc`) instead of built-in `Landlock` or `Seatbelt` defaults. |
+| Strong `v0.73`–`v0.74` security hardening: stripped Node 22 sandbox image, RFC 8414 OAuth checks, and SHA-256 extension consent. | Mid-2026 split moved individual free users to Antigravity CLI (`agy`), narrowing `gemini-cli` toward enterprise Gemini accounts. |
+| Mature `ACP` stdio JSON-RPC 2.0 server embeds directly inside Zed, JetBrains, and VS Code hosts. | Single-vendor primary loop lacks local quantized model routing, Task DAG IR, CoW worktrees, and blind oracle gates. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Standardize `ACP` session-close lifecycle and SHA-256 consent prompts across enterprise IDE integrations. | Past CI vulnerabilities (`CVE-2026-85259`, `CVE-2026-12537`) keep enterprise security reviews focused on workspace trust gates. |
+| Serve as a low-friction BYO-subscription `Interop` backend inside multi-vendor Rust orchestrators such as Sharbh. | Competing open-source CLIs (`codex-cli`, `opencode`, `goose`) target multi-vendor and local-inference developer cohorts. |
+| Expand deterministic `BeforeTool` / `AfterTool` hook policies into standardized CI security guardrails. | Audience fragmentation between `gemini-cli` and Antigravity CLI (`agy`) splits community docs and issue triage. |
+| Broaden Vertex AI and Code Assist Enterprise adoption where `1M+` context audits replace manual repo scans. | Cloud API quota limits and pricing shifts reduce appeal for high-concurrency automated fleets. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Expose `gemini-cli` inside Sharbh as an optional `ACP` `Interop` worker for enterprises that already pay for Gemini Code Assist.
+* **WO (Weaknesses + Opportunities):** Wrap `gemini-cli` inside `srx-sandbox` and `AgentPolicyGate` so teams gain zero-Docker `Landlock`/`Seatbelt` confinement without Node container cold starts.
+* **ST (Strengths + Threats):** Adopt the SHA-256 extension consent pattern and `.env` proxy/TLS blocks inside Sharbh's native `srx-mcp` loader before untrusted extensions load.
+* **WT (Weaknesses + Threats):** Do not adopt `gemini-cli` as Sharbh's core loop; keep primary execution vendor-neutral in pure Rust under `MIT`.
+
+## Competitive Positioning and TCO
+
+| Dimension | Gemini CLI (`v0.74.1`) | Direct Rivals (`codex-cli` / `claude-code`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` CLI; Gemini API, Vertex AI, or Code Assist Enterprise billed separately. Exact fleet cost varies by token use. | `codex-cli`: `Apache-2.0` + OpenAI billing. `claude-code`: proprietary + Anthropic billing. | `MIT` pure-Rust core; \$0 orchestrator license. Local inference via `srx-llm` or optional BYO cloud keys. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness; Node 22 runtime plus optional container image adds cold-start overhead. | `codex-cli`: native Rust core (lower baseline). `claude-code`: Node/Bun bundle overhead. | `<50 MB` idle `srxd` daemon target with native `srx-agent` Rust binary and no container requirement. |
+| **Offline / Air-Gap** | None for core loop; requires HTTPS access to Google Gemini or Vertex AI endpoints. | Cloud-dependent by default (`codex-cli` supports custom compatible endpoints). | Local quantized models (`mistral.rs`, `llama-server`, `mlx-lm`) run air-gapped with zero cloud calls. |
+| **Extensibility** | `MCP` client with RFC 8414 validation, SHA-256 consent, `GEMINI.md`, and JSON `BeforeTool`/`AfterTool` hooks. | `MCP` servers, `AGENTS.md`/`CLAUDE.md`, plugins, and hook systems. | `MCP`, `MCP Apps`, `ACP` v2, `.agents/` canonical rules, and Z3-checked `Cedar` policies. |
+| **Governance / License** | `Apache-2.0` open-source CLI; proprietary Gemini backend and quotas. | `codex-cli`: `Apache-2.0`. `claude-code`: proprietary closed CLI. | `MIT` core across all six surfaces with strict permissive dependency allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Enterprise Security Engineer** | Run headless CI triage and code review on large repos inside strict compliance walls. | Needs Docker/Podman containers for full isolation and must guard against CI auto-trust bugs like `CVE-2026-12537`. | Medium: `GEMINI.md`, Vertex AI IAM bindings, and `BeforeTool` JSON hook scripts. | Drop-in fail-closed `srx-sandbox` (`Landlock`/`Seatbelt`/microVM) plus `Cedar` policies and `.env` quarantine. |
+| **Multi-Editor Developer** | Reuse one coding agent session across Zed, JetBrains, and terminal CI without manual copy-paste. | Single-vendor model coupling and no unified multi-worktree dashboard or merge queue. | Low: `ACP` stdio protocol and `~/.gemini/settings.json` transfer cleanly across hosts. | Keep `gemini-cli` attached via `ACP` inside `srx-ui`/`srx-tui` while adding CoW worktrees and `Refinery`. |
+| **High-Context Codebase Auditor** | Read wide monorepos (`1M+` tokens) to trace cross-package regressions and propose checkpointed edits. | Heavy Node + container overhead and API quota ceilings during parallel batch runs. | Medium: team prompts and shadow-Git `/restore` muscle memory. | Hybrid `srx-index` AST/SCIP retrieval + local small-model routing + optional `gemini-cli` escalation on hard audits. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Gemini CLI | Current Mitigation (`v0.74.1`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious `MCP` server impersonates a trusted OAuth issuer or hijacks extension install. | RFC 8414 issuer validation, strict OAuth origin checks, and SHA-256 extension consent prompts. | Mutual cryptographic pins in `srx-mcp`, signed capability manifests, and fail-closed `Cedar` approval gates. |
+| **Tampering** | Repository `.env` overrides proxy/TLS variables or injects shell-wrapper command substitutions. | `v0.74.0` blocks sensitive `.env` overrides; `v0.73.0` adds recursive shell-wrapper and `cmd.exe` quoting checks. | Parse commands as typed argv arrays with zero shell interpolation and strip untrusted `.env` files before spawn. |
+| **Repudiation** | Headless CI or local agent runs destructive edits without tamper-evident provenance. | Shadow-Git checkpoints under `~/.gemini/history/<project_hash>` record file snapshots. | Append-only hash-chained `srx-audit` WAL with `OTLP` `AdeSpanEvent` traces and signed Git/JJ change IDs. |
+| **Information Disclosure** | GitHub Action checkout persists raw tokens (`CVE-2026-85259`) or leaks secrets to child processes. | Enforces `persist-credentials: false` and HTTPS-only Google credential providers. | Zero ambient host credentials inside sandboxes; host `ByoProxyInjected` egress proxy injects short-lived tokens. |
+| **Denial of Service** | Hung web-search retries or unbounded agent loops stall headless CI pipelines indefinitely. | `v0.74.0` enforces strict web-search timeouts and immediate retry cancellation on abort. | Five hard `srx-flow` circuit breakers cap wall-clock time, retries, tokens, spend, and stalled processes. |
+| **Elevation of Privilege** | Older CI builds auto-trust untrusted local workspace folders before sandbox entry (`CVE-2026-12537`). | Explicit workspace trust boundaries and stripped Node 22 container image omitting `npm`/`npx`. | Mandatory fail-closed repo trust gate before any hook, `.env`, or `MCP` config parses; default `Tier2OsSandbox` jail. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unsandboxed host fallback when Docker is absent** | High | Medium | Host filesystem and user dotfiles exposed to agent commands. | CLI startup check on `tools.sandbox` and missing container daemon warning. | Sharbh refuses unsandboxed fallback by default; falls back to native `Landlock`/`Seatbelt` or aborts fail-closed. |
+| **GitHub Action credential leak (`CVE-2026-85259` class)** | Critical | Low | Repository push tokens and cloud secrets exposed to prompt injection. | CI config scan checking `persist-credentials` and outbound secret-redaction filter. | Rotate leaked tokens immediately; inject scoped egress headers exclusively from host proxy. |
+| **Workspace auto-trust bypass (`CVE-2026-12537` class)** | Critical | Low | Malicious repo executes hooks or scripts before user consent. | Pre-launch trust registry check comparing repo canonical hash. | Quarantine workspace, purge temp artifacts, and re-run inside ephemeral microVM. |
+| **Windows `cmd.exe` quoting bypass** | High | Medium | Crafted tool arguments break out of policy allowlists on Windows hosts. | Policy parser unit fuzzing and `BeforeTool` hook exit `2` blocks. | Eliminate shell string execution; pass explicit argv slices to `CreateProcessW` inside Job Objects. |
+| **Web search hang or API quota exhaustion** | Medium | Medium | Headless CI batch blocks or fails midway across multiple files. | Strict timeout error, HTTP `429` telemetry, and retry cancellation abort. | Resume from shadow-Git checkpoint (or `srx-kernel` single-active-lease) using fallback provider. |
+| **Bad multi-file refactor corrupts working tree** | Medium | High | Broken build and partial diffs across workspace files. | Failed test suite or diff inspection before commit. | Run `/restore` on shadow-Git snapshot; in Sharbh, discard disposable CoW worktree in milliseconds. |
 
 ---
 

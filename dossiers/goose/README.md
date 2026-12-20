@@ -41,6 +41,10 @@
 * **Parallel and sequential subagents:** Spawns isolated subagent instances with scoped extension allowlists and subrecipe profiles so specialized tasks do not pollute primary conversation context.
 * **Defense-in-depth checks:** Combines prompt-injection heuristics, permission gates, sandboxed Code Mode execution, and adversarial reviewer loops.
 * **ACP compatibility:** Acts as an ACP agent server so external editors reuse Goose sessions and MCP configs.
+* **Three-mode permission matrix:** Supports `auto`, `approve`, and `smart_approve` via `GOOSE_MODE` or `/mode` to tune confirmation friction to task risk.
+* **Layered context resolution:** Reads `AGENTS.md` then `.goosehints`, with global `~/.config/goose/.goosehints` and `CONTEXT_FILE_NAMES` override support.
+* **YAML provider and secret split:** Separates gateway definitions (`config.yaml`), approval rules (`permission.yaml`), and credentials (`secrets.yaml`) under `~/.config/goose/`.
+* **CLI recipe validation:** Verifies YAML Recipe schemas and parameter contracts via `goose recipe validate` before running `goose run --recipe`.
 
 ```mermaid
 flowchart LR
@@ -105,6 +109,71 @@ flowchart LR
 * **Heuristic vs. formal policy:** Prompt-injection detection and adversarial LLM review cannot guarantee the deterministic invariants of Z3-analyzable `Cedar` policies.
 * **No integrated editor, LSP, or VCS stack:** Focuses strictly on general-purpose agent execution and MCP extensions.
 * **Repo migration tracking:** Downstream tooling referencing `block/goose` should update to `aaif-goose/goose`.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Pure-Rust `tokio` agent core (`oi-kit`) avoids heavy Python orchestration frameworks and keeps CLI overhead small. | Desktop shell uses Electron despite the Rust backend, forfeiting `<50 MB` idle desktop memory budgets. |
+| Governed by Linux Foundation AAIF (`aaif-goose/goose`) under `Apache-2.0` with `57,915` stars and active releases (`v1.64.0`). | Relies on heuristic prompt-injection checks and LLM reviewer loops instead of Z3-analyzable `Cedar` policies. |
+| Native `OTLP` tracing and `70+` built-in `MCP` extensions plus interactive `MCP Apps` UI widgets. | Orchestrates subagents inside one workspace without CoW worktrees, `Refinery` merge queues, or blind oracle gates. |
+| Git-versioned YAML Recipes with `goose recipe validate` enable reproducible local and CI workflows. | Repository transfer from `block/goose` to `aaif-goose/goose` creates stale links across third-party docs and scripts. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Reuse `oi-kit` or compatible `Apache-2.0` primitives behind Sharbh's `LlmTransport` trait (`ADR-0002`, `ADR-0004`). | Untrusted third-party `MCP` server descriptions expand prompt-injection risk when extensions run with host privileges. |
+| Standardize `MCP Apps` widget rendering with graceful TUI fallback across multi-surface ADEs. | Model-vendor CLIs (`codex-cli`, `claude-code`, `gemini-cli`) bundle first-party subscriptions and deep model tuning. |
+| Expand YAML Recipe schemas into portable enterprise automation packs across Zed, JetBrains, and CI runners. | Electron Chromium CVEs and supply-chain updates increase ongoing desktop maintenance cost. |
+| Grow neutral multi-vendor enterprise adoption under Linux Foundation AAIF governance. | Lack of native multi-worktree fleet scheduling pushes power users toward dedicated orchestrators. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Evaluate `oi-kit` (`Apache-2.0`) and native `OTLP` event shapes as `Foundation` inputs inside `srx-agent` while keeping Sharbh core `MIT`.
+* **WO (Weaknesses + Opportunities):** Pair Goose-style `MCP Apps` and YAML Recipes with Sharbh's pure-Rust `gpui` / `Ratatui` UI so teams drop Electron overhead.
+* **ST (Strengths + Threats):** Keep AAIF protocol compatibility (`MCP`, `ACP`, `OTLP`) while enforcing fail-closed `Cedar` + OS sandboxing around every third-party extension.
+* **WT (Weaknesses + Threats):** Replace heuristic injection filters and single-workspace subagents with deterministic OS jails, CoW worktrees, and sequential `Refinery` queues.
+
+## Competitive Positioning and TCO
+
+| Dimension | Goose (`v1.64.0`) | Direct Rivals (`opencode` / `cline`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` open-source core; user supplies LLM API keys or OAuth gateways (including Databricks). | `opencode`: `MIT` + BYO keys. `cline`: `Apache-2.0` + BYO keys or enterprise plans. | `MIT` pure-Rust core; \$0 license cost with local `srx-llm` routing or optional BYO cloud keys. |
+| **Idle Footprint** | CLI RSS `Unmeasured` in Sharbh harness; Desktop shell uses Electron/Chromium (higher idle RAM). | `opencode`: native Go/TS TUI footprint. `cline`: VS Code extension host memory. | `<50 MB` idle `srxd` target paired with native `gpui` desktop and `Ratatui` TUI (zero Electron). |
+| **Offline / Air-Gap** | Supports custom local gateways declared in `config.yaml` YAML provider specs. | Supports local OpenAI-compatible servers (`ollama`, `llama-server`). | Native `srx-llm` integration with `mistral.rs`, `llama-server`, and `mlx-lm` plus local `srx-index`. |
+| **Extensibility** | `70+` built-in `MCP` extensions, `MCP Apps`, YAML Recipes, subrecipes, and `ACP` server mode. | `MCP` servers, custom commands, agents, and IDE hooks. | `MCP`, `MCP Apps` (with TUI fallback), `ACP` v2, `.agents/` rules, and `WASI 0.3` plugins. |
+| **Governance / License** | `Apache-2.0` under Linux Foundation AAIF (`aaif-goose/goose`). | `opencode`: `MIT`. `cline`: `Apache-2.0`. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Platform Automation Engineer** | Codify repeatable migrations, triage, and audits as Git-versioned YAML workflows run locally and in CI. | Subagents share one workspace without CoW isolation or verify-before-merge queues. | Low: YAML Recipes, `AGENTS.md`, and `MCP` configs map directly to open standards. | Compile repeatable workflows into `srx-flow` Task DAGs with CoW worktrees and blind `srx-oracle` gates. |
+| **Enterprise AI Governance Lead** | Run a vendor-neutral coding agent with neutral foundation governance and native `OTLP` telemetry. | Heuristic prompt-injection defenses cannot prove hard capability bounds for auditors. | Medium: existing `OTLP` dashboards, `config.yaml` gateways, and `permission.yaml` policies. | Preserve `OTLP` `AdeSpanEvent` export while upgrading policies to Z3-checked `Cedar` and OS sandboxes. |
+| **Desktop Power User** | Interact with rich `MCP Apps` forms and buttons alongside terminal coding sessions. | Electron desktop wrapper inflates RAM and lacks an integrated LSP editor or multiplexer. | Low: `ACP` sessions and `MCP` server lists migrate without proprietary lock-in. | Native `gpui` desktop and `Ratatui` TUI rendering `MCP Apps` with `<50 MB` idle daemon overhead. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Goose | Current Mitigation (`v1.64.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious `MCP` server or spoofed OAuth gateway impersonates a trusted tool provider. | YAML provider specs, OAuth token fixes, and scoped subagent extension allowlists. | Signed `srx-mcp` capability manifests, mutual TLS/pinning, and fail-closed `Cedar` consent gates. |
+| **Tampering** | Poisoned `MCP` tool description triggers prompt injection to edit sensitive files in `auto` mode. | Prompt-injection heuristics, adversarial reviewer loops, and optional `smart_approve` / `approve` modes. | Deterministic `Cedar` rules + `Landlock`/`Seatbelt` writable-path allowlists override LLM intent. |
+| **Repudiation** | Autonomous `auto` mode runs shell commands or edits files without auditable provenance. | Native `OTLP` traces and metrics record token burn, duration, and tool-call latency. | Tamper-evident hash-chained `srx-audit` WAL combining `OTLP` spans with signed change IDs. |
+| **Information Disclosure** | Local `MCP` extensions read `secrets.yaml` or host env vars outside sandboxed Code Mode. | Separate `secrets.yaml` file and scoped extension allowlists for subagents. | Zero host secrets inside agent/extension environments; host `ByoProxyInjected` egress handles credentials. |
+| **Denial of Service** | Unbounded subagent recursion or runaway YAML Recipe retry loop drains tokens and CPU. | Recipe retry policies and `GOOSE_MAX_TOKENS` settings constrain single runs. | Five hard `srx-flow` circuit breakers enforce wall-clock, retry, token, dollar, and stall kill-switches. |
+| **Elevation of Privilege** | Host-context `MCP` extension or Code Mode escape executes arbitrary commands as the local user. | Manual `approve` prompts and optional sandboxed Code Mode. | Mandatory `Tier2OsSandbox` (`Landlock`/`seccompiler`/`Seatbelt`) or `Tier1MicroVm` isolation on all workers. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Default `auto` mode executes destructive command** | Critical | Medium | Unintended file deletion or system mutation under user UID. | Missing confirmation prompt; post-facto `OTLP` tool span. | Sharbh defaults to fail-closed `Cedar` + CoW worktree; discard corrupted snapshot cleanly. |
+| **Third-party `MCP` server leaks host credentials** | Critical | Medium | API keys or OAuth tokens exfiltrated to external endpoint. | Outbound egress monitor and `secrets.yaml` audit. | Revoke leaked credentials; enforce host-only proxy token injection and egress deny-by-default. |
+| **Legacy `block/goose` URL breaks CI automation** | Low | High | Failed downloads, broken package installs, or stale doc references. | HTTP redirect warnings or pinned install hash mismatch. | Pin canonical `aaif-goose/goose` releases with SHA-256 checksums. |
+| **Electron desktop wrapper exhausts laptop RAM** | Medium | Medium | Slow editor responsiveness during multi-extension sessions. | OS memory pressure alert on Electron helper processes. | Sharbh replaces Electron with native `gpui` desktop and `Ratatui` TUI surfaces. |
+| **Parallel subagents collide in shared workspace** | High | High | Overwritten edits, dirty Git index, and flaky test runs. | Git merge conflict markers or failing concurrent builds. | Isolate every worker inside an instant `APFS clonefile` / `FICLONE` CoW worktree plus `Refinery`. |
+| **Prompt-injection slips past heuristic filter** | High | Medium | Agent invokes unintended tool calls inside trusted repo. | Adversarial reviewer flag or anomalous `OTLP` tool sequence. | Hard OS sandbox and `Cedar` capability boundary contain blast radius to task directory. |
 
 ---
 

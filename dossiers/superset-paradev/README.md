@@ -39,6 +39,10 @@
 * **Unified review surface:** Combines file tree, live terminal panes, chat panel, inline Changes/Diff reviewer, commits, and GitHub (`gh`) PR submission inside one Electron shell.
 * **Programmatic multi-agent control (`MCP` + SDK):** Allows coordinator agents to spin up child workspaces and steer peer sessions via MCP tools and `@superset_sh/sdk`.
 * **Permissive core + commercial cloud:** Relicensed core desktop/CLI to `MIT` (Nov 2026), keeping individual local orchestration free while charging for optional hosted team/sync services.
+* **Declarative lifecycle config:** Reads `.superset/config.json` or `.paradev/config.json` with `setup`, `teardown`, and `run` arrays for automated worktree bootstrap and cleanup.
+* **Local contributor isolation:** Uses `./.superset/setup.local.sh` to isolate app identity, local ports, and Postgres/Redis instances across concurrent dev worktrees.
+* **Legacy compatibility alias:** Retains the `superset` CLI alias and `.superset/config.json` path after the rebrand from `superset-sh/superset` to `ParadevAI/Paradev`.
+* **Companion mobile sync (`desktop-v2.0.21`):** Connects Pro/Team iOS, iPadOS, and Android apps for live monitoring, diff inspection, voice dictation, screenshot attachments, and PR merges.
 
 ```mermaid
 flowchart LR
@@ -105,6 +109,71 @@ flowchart LR
 * **Plain Git worktrees without CoW cloning:** Slower checkout and larger disk usage on monorepos than `APFS clonefile` / `FICLONE` CoW snapshots.
 * **No native code editor, LSP, or sandbox:** Relies on external CLIs and `gh` PR reviews with zero OS confinement or `Cedar` rules.
 * **Commercial cloud boundary:** Team sync and remote infrastructure remain proprietary add-ons.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Permissive `MIT` relicense (Nov 2026) with `17,566` stars and active `desktop-v2.0.21` cadence (`2026-12-20`). | Electron desktop shell plus embedded Chromium previews inflate idle RAM relative to pure-Rust runtimes. |
+| Dynamic per-worktree dev-server port routing removes localhost collisions during parallel web-app runs. | Plain Git worktrees copy full working trees on monorepos instead of `APFS clonefile` / `FICLONE` CoW snapshots. |
+| Built-in `MCP` server and `@superset_sh/sdk` let coordinator agents spawn and steer child workspaces cleanly. | Launches external CLIs and `setup`/`run` hooks unsandboxed with zero `Cedar` policy or credential proxy layer. |
+| Unified diff review, `gh` PR flow, and Pro/Team mobile companion apps cover desktop-to-phone workflows. | Rebrand from `superset-sh/superset` to `ParadevAI/Paradev` adds alias and doc lookup churn. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replicate dynamic port routing inside Sharbh's `ResourceLeaseBroker` for zero-collision parallel previews. | Commercial-only **Paradev Cloud** and mobile sync create feature-tier lock-in for teams wanting zero SaaS. |
+| Attract Conductor refugees seeking an open `MIT` desktop worktree orchestrator before early 2027. | Electron/Chromium security maintenance and Node/npm supply-chain churn consume engineering bandwidth. |
+| Keep `.paradev/config.json` / `.superset/config.json` hook semantics easy to import into `srx` projects. | Native pure-Rust orchestrators (`orca`, Sharbh) target dramatically lower memory and faster CoW spawns. |
+| Pair agent-spawns-agent `MCP` APIs with deterministic Task DAGs and `Refinery` merge queues. | Unsandboxed parallel dev servers and agent CLIs increase risk of local credential or port hijacking. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt Paradev's dynamic port-routing ergonomics and agent-spawns-agent `MCP` primitives inside `MIT` pure-Rust `srxd` + `ResourceLeaseBroker`.
+* **WO (Weaknesses + Opportunities):** Replace Electron/Chromium per-window bloat and plain `git worktree` checkouts with `gpui`, lazy `srx-webview`, and CoW snapshots.
+* **ST (Strengths + Threats):** Deliver free zero-SaaS `iroh` P2P mobile/tablet/TV sync to counter commercial-only team cloud tiers.
+* **WT (Weaknesses + Threats):** Never execute untrusted `setup`/`run` scripts with ambient host secrets; enforce `Tier2OsSandbox` + `Cedar` capability policies.
+
+## Competitive Positioning and TCO
+
+| Dimension | Superset / Paradev (`desktop-v2.0.21`) | Direct Rivals (`conductor` / `vibe-kanban`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` local core; **Paradev Cloud** and iOS/Android mobile sync sit on commercial Pro/Team plans (`Undisclosed` exact tier rates in repo). | `conductor`: proprietary, sunsetting early 2027. `vibe-kanban`: `Apache-2.0` community OSS. | `MIT` pure-Rust core across all six surfaces including zero-SaaS `iroh` P2P mobile sync. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness; Electron + embedded Chromium preview browsers elevate idle RAM. | `conductor`: closed macOS app (`Unmeasured`). `vibe-kanban`: Rust `Axum` + browser tab. | `<50 MB` idle `srxd` daemon + native `gpui` / `Ratatui`; previews isolated in lazy `srx-webview`. |
+| **Offline / Air-Gap** | Local worktree management works offline; wrapped CLIs and Paradev Cloud require internet. | `conductor`: cloud retired. `vibe-kanban`: local board offline. | Full air-gapped runtime via `srx-llm` local models and direct LAN/P2P `iroh` sync. |
+| **Extensibility** | `paradev`/`superset` CLI, `MCP` server, `@superset_sh/sdk`, and `.superset/config.json` hooks. | `conductor`: `conductor.json` only. `vibe-kanban`: `MCP` + repo scripts. | `MCP`, `ACP` v2, Task DAG IR, `.agents/` rules, and `WASI 0.3` plugins. |
+| **Governance / License** | `MIT` core (relicensed Nov 2026); proprietary cloud/team sync add-ons. | `conductor`: Meta proprietary (EOL 2027). `vibe-kanban`: `Apache-2.0`. | `MIT` core with strict permissive crate allowlist and no proprietary cloud gate. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Parallel Web-App Engineer** | Run 3–5 frontend/API worktrees with isolated live browser previews and zero port collisions. | Electron plus multiple Chromium panes consume heavy RAM and plain Git worktrees bloat disk. | Low: `.superset/config.json` (`setup`/`teardown`/`run`) translates cleanly to task hooks. | `ResourceLeaseBroker` port leases + lazy `srx-webview` + instant `APFS clonefile`/`FICLONE` worktrees. |
+| **Agent-Framework Builder** | Let coordinator agents spawn child workspaces and inspect peer diffs programmatically. | No local `Refinery` merge queue, blind `srx-oracle` gate, or `Cedar` limits on spawned child agents. | Low: standard `MCP` tool patterns and Git branches migrate cleanly. | First-class Task DAG IR + single-active-lease `srx-kernel` + sandboxed child worker budgets. |
+| **Distributed Team Lead** | Review diffs, attach screenshots, and approve PRs from mobile while local devboxes run agents. | Mobile companion apps and real-time sync require paid Pro/Team **Paradev Cloud**. | Medium: team workflows tied to hosted cloud accounts and rebrand migration. | Zero-SaaS `iroh` P2P mobile, tablet, and TV surfaces included under `MIT`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Superset / Paradev | Current Mitigation (`desktop-v2.0.21`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rebrand alias confusion (`superset` vs `paradev`) or spoofed remote companion connection. | Retains `superset` CLI alias; Pro/Team cloud handles companion auth. | Mutual Ed25519 device pairing over `iroh` QUIC and canonical `srx` binary namespace. |
+| **Tampering** | Untrusted repository `.superset/config.json` (`setup`/`run`) executes hostile commands on spawn. | Relies on user review; no fail-closed repo trust gate or `Cedar` policy engine. | Fail-closed workspace trust gate before any hook runs; isolate inside ephemeral CoW worktree. |
+| **Repudiation** | Child workspaces spawned via `@superset_sh/sdk` or `MCP` make edits with fragmented logs. | Git commits and `gh` PR history track landed changes only. | Hash-chained `srx-audit` WAL records parent-child lease trees, tool spans, and oracle receipts. |
+| **Information Disclosure** | Parallel dev servers and external agent CLIs read shared `.env` files and host credentials. | `./.superset/setup.local.sh` isolates ports/DBs by convention only. | Zero ambient secrets inside sandboxes; host `ByoProxyInjected` egress scopes credentials per worktree. |
+| **Denial of Service** | Unbounded Electron previews or child-agent spawns exhaust RAM, CPU, and local ports. | Dynamic port routing reduces port clashes; no hard spawn/budget circuit breakers. | `ResourceLeaseBroker` caps concurrent workers, VRAM, RAM, and ports plus 5 `srx-flow` breakers. |
+| **Elevation of Privilege** | Coordinator agent spawns unsandboxed child CLI with full host user privileges via `MCP`. | No OS sandbox wrapper or `Cedar` capability ceiling on child workspaces. | Enforce `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` with monotonic capability attenuation. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Electron + Chromium panes saturate laptop RAM** | Medium | High | OS swapping slows builds, tests, and editor typing across worktrees. | High memory pressure in Activity Monitor / `ps`. | Native `gpui` desktop + lazy `srx-webview` keep idle daemon under `50 MB`. |
+| **Malicious `setup` hook runs with host user access** | Critical | Medium | Host SSH keys, `.env` secrets, and user files compromised. | Unexpected file writes outside worktree or outbound traffic. | Quarantine untrusted repos; run all setup hooks inside `srx-sandbox`. |
+| **Recursive `MCP`/SDK child-agent spawn fork bomb** | High | Medium | Runaway API bills and frozen workstation from nested workspaces. | Sudden spike in active worktrees and CLI child processes. | Enforce monotonic DAG depth limits and hard budget circuit breakers in `srx-flow`. |
+| **Plain Git worktrees exhaust SSD on monorepos** | Medium | High | Slow checkouts and gigabytes of duplicated build/dependency trees. | Low disk warning during workspace creation. | Switch to `APFS clonefile` / `FICLONE` CoW snapshots (`srx-vcs`). |
+| **`superset` -> `paradev` rename breaks CI/docs** | Low | Medium | Failed CLI scripts or misconfigured `.superset/config.json` paths. | Command-not-found errors or missing config warnings. | Support canonical `srx` naming from day one with versioned config migrations. |
+| **Parallel `gh` PR merges conflict on `main`** | High | Medium | Broken builds after concurrent unverified PR merges. | Failed post-merge CI on target branch. | Route all finished branches through sequential `Refinery` + blind `srx-oracle`. |
 
 ---
 

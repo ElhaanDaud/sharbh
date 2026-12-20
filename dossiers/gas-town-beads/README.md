@@ -41,6 +41,10 @@
 * **Concurrent multi-agent coordination:** Uses Dolt's Git-style branching, diffing, and merging over SQL rows so 20–30 parallel coding agents (`Claude Code`, `Copilot`, `Gemini`) update task graphs with structured merge semantics.
 * **Transport-agnostic execution:** Gas City packs target local `tmux` sessions, raw subprocesses, or Kubernetes pods using the same task schema.
 * **Crash-resumable hooks:** Pins active tasks directly onto named worker hooks so agent crashes or context compactions lose zero task ownership state.
+* **Rig registry and town bootstrap:** Initializes the root workspace with `gt install <path>` and wraps each repository in a rig (`gt rig add`) with `settings/config.json`.
+* **Convoy batching and sling dispatch:** Groups related beads via `gt convoy create` and launches workers against rigs using `gt sling <bead-id> <rig>`.
+* **Single-claim Beads workflow:** Exposes `bd create`, `bd ready`, `bd update --claim <id>`, and `bd close <id>` so parallel workers never claim duplicate items.
+* **Problem-filtered fleet monitor:** Surfaces stuck loops and context recovery via `gt agents`, `gt feed --problems`, and `gt prime` across `tmux`-hosted workers.
 
 ```mermaid
 flowchart LR
@@ -114,6 +118,71 @@ flowchart LR
 * **Cost explosion without budget circuit breakers:** Running 20–30 parallel frontier CLIs lacks built-in hard dollar/token kill-switches and local small-model routing.
 * **No unified IDE, diff reviewer, or blind oracle:** Delegates diff inspection and acceptance back to manual Git commands or external agent exits.
 * **High mental-model complexity:** Metaphor-heavy naming obscures standard engineering primitives (`Run`, `Task`, `Lease`, `Watcher`, `MergeQueue`).
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Externalized **Beads** graph (`Dolt` SQL) and **GUPP** hook propulsion eliminate context-window amnesia across worker respawns. | Heavy runtime stack combines Go binaries, external Dolt database state, and `tmux` coupling instead of one embedded kernel. |
+| Invented durable factory primitives: **Refinery** sequential merge queue and **Witness** / **Deacon** health watchers. | Community reports cite thousands of dollars per month in unattended token burn across `20–30` parallel frontier agents. |
+| Permissive `MIT` license (`19,156` stars, `v1.2.1`) with Apache-2.0 Dolt and transport-agnostic Gas City packs (`tmux`, subprocess, K8s). | Steep metaphor-heavy jargon (*rigs*, *polecats*, *convoys*, *beads*, *deacons*) slows onboarding and obscures simple DAG concepts. |
+| Coordinates `20–30` concurrent coding CLIs (`Claude Code`, `Copilot`, `Gemini`) with structured SQL merge semantics. | Early issues report orphaned daemon leaks, dead-session cleanup races, and manual Mayor unblocking bottlenecks. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Adopt **Refinery**, **Witness**, and externalized work graphs cleanly inside Sharbh's `<50 MB` pure-Rust `srxd` + SQLite WAL kernel. | Unbounded parallel frontier CLI runs create severe API bill shocks and laptop CPU/thermal saturation. |
+| Add hard per-task dollar/token circuit breakers and local small-model routing (`srx-llm`) to cut fleet TCO sharply. | Unsandboxed `20–30` worker fleets amplify blast radius from any single prompt injection or runaway command. |
+| Replace metaphor jargon with plain-English Task DAG IR nouns (`Run`, `Task`, `Lease`, `Watcher`, `MergeQueue`). | External Dolt versioning adds operational friction compared to embedded SQLite WAL for single-machine fleets. |
+| Pair **Refinery** merge queues with blind `srx-oracle` holdout tests before any worker branch lands on `main`. | Competing lightweight orchestrators (`paradev`, `orca`) capture solo developers who do not need `20–30` agents. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Build Sharbh's `srx-flow` + `srx-kernel` around Gas Town's **Refinery**, **Witness**, and hook-resumption invariants over embedded SQLite WAL.
+* **WO (Weaknesses + Opportunities):** Drop Go, `tmux`, and Dolt runtime overhead plus jargon; ship one pure-Rust daemon with hard cost circuit breakers and plain terminology.
+* **ST (Strengths + Threats):** Keep multi-agent fleets vendor-neutral while enforcing `srx-llm` local model routing for low-risk tasks to prevent runaway cloud bills.
+* **WT (Weaknesses + Threats):** Never spawn `20–30` unsandboxed host workers; enforce `Tier2OsSandbox` / `Tier1MicroVm`, `Cedar` bounds, and automatic reaper cleanup.
+
+## Competitive Positioning and TCO
+
+| Dimension | Gas Town + Beads (`v1.2.1`) | Direct Rivals (`vibe-kanban` / `superset-paradev`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` Go + `Apache-2.0` Dolt; \$0 license, but `20–30` parallel frontier CLIs report thousands/month in API spend. | `vibe-kanban`: `Apache-2.0` OSS. `superset-paradev`: `MIT` core + paid team cloud. | `MIT` pure-Rust core; hard per-task budget circuit breakers + local `srx-llm` routing cut cloud burn. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness; Go + Dolt + `tmux` fleets trigger laptop CPU/fan saturation ("space heater" effect). | `vibe-kanban`: Rust `Axum` + browser. `superset-paradev`: Electron + Chromium. | `<50 MB` idle `srxd` daemon + SQLite WAL (`srx-kernel.db`) + `ResourceLeaseBroker` concurrency caps. |
+| **Offline / Air-Gap** | Dolt/Beads run locally; wrapped cloud CLIs (`Claude Code`, `Copilot`, `Gemini`) need internet access. | Local boards work offline; wrapped CLIs remain cloud-bound. | Air-gapped fleet execution via `mistral.rs`, `llama-server`, and `mlx-lm` with zero cloud calls. |
+| **Extensibility** | Gas City packs (`gastownhall/gascity-packs`), `.claude/settings.json`, `.github/hooks/gastown.json`, `bd` CLI. | `MCP`, TypeScript SDK, repo lifecycle scripts. | Task DAG IR, `.agents/hooks.yaml`, `MCP`, `ACP` v2, and `WASI 0.3` plugins. |
+| **Governance / License** | `MIT` (`gastown`, `beads`) with embedded `Apache-2.0` Dolt SQL. | `vibe-kanban`: `Apache-2.0`. `superset-paradev`: `MIT`. | `MIT` pure-Rust core with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Multi-Agent Fleet Operator** | Keep `10–30` parallel workers progressing across crashes and context compactions without losing task state. | Orphaned `tmux` daemons, Mayor stall bottlenecks, and runaway API token spend. | Medium: existing Beads Dolt graphs and Gas City pack configs require export mapping. | Native `srx-kernel` single-active-lease SQLite WAL, automatic orphan reaping, and 5 circuit breakers. |
+| **Backend Platform Lead** | Separate parallel agent coding from sequential rebase, test, and merge onto `main`. | No built-in blind holdout test gate (`srx-oracle`) or OS sandbox around fleet workers. | Low: Git branches and task specs convert cleanly to Task DAG YAML/SQLite. | **Refinery** queue paired with blind `srx-oracle` verification and instant CoW worktrees. |
+| **New Team Contributor** | Onboard quickly to a repo's multi-agent orchestration rules and debug a stuck run. | Jargon (*Mayor*, *Polecats*, *Witnesses*, *Deacons*, *Convoys*, *Beads*) hides simple queue/lease logic. | Low: no proprietary desktop app lock-in. | Plain-English concepts (`Run`, `Task`, `Lease`, `Watcher`, `MergeQueue`) and native `srx-tui`/`srx-ui`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Gas Town + Beads | Current Mitigation (`v1.2.1`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue worker process claims another worker's bead or impersonates the Mayor hook. | `bd update --claim <id>` coordinates claims in Dolt SQL; no cryptographic worker identity. | Signed per-worker lease tokens in `srx-kernel.db` with single-active-lease CAS checks. |
+| **Tampering** | Compromised worker alters hook instructions (`.claude/settings.json` / `gastown.json`) or mutates target branch. | Sequential `Refinery` separates worker branches from target branch merges. | Read-only mounted `.agents/` rules, `Refinery` rebase checks, and blind `srx-oracle` custody. |
+| **Repudiation** | Unattended `20–30` agent fleet commits buggy changes with unclear task-to-diff lineage. | Dolt SQL history tracks row-level Beads transitions and diffs. | Hash-chained `srx-audit` WAL binding lease IDs, tool spans, oracle receipts, and signed JJ/Git IDs. |
+| **Information Disclosure** | `20–30` unsandboxed CLI workers share host SSH keys, cloud credentials, and dotfiles. | None; workers inherit host user context inside `tmux` panes. | Zero ambient secrets in worker jails; host `ByoProxyInjected` egress proxy scopes tokens per task. |
+| **Denial of Service** | Orphaned worker daemons, infinite GUPP respawn loops, or runaway parallel API spend saturate host/budget. | `Witness` / `Deacon` watchers and `gt feed --problems` alert operators manually. | Hard `ResourceLeaseBroker` caps, automatic process-group reaping, and 5 `srx-flow` circuit breakers. |
+| **Elevation of Privilege** | Any single prompt-injected Polecat runs arbitrary host commands outside its assigned rig. | Relies on wrapped external CLI permission prompts only. | Mandatory `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` jail with `Cedar` capability limits. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Runaway token burn across `20–30` frontier agents** | Critical | High | Thousands of dollars in API charges within days. | External billing dashboard spikes (no built-in hard kill-switch). | Enforce hard per-task/per-batch dollar circuit breakers and local `srx-llm` triage in Sharbh. |
+| **Orphaned worker daemons leak RAM/CPU after crash** | High | High | Laptop CPU/thermal saturation and stale file locks. | `gt agents`, `gt feed --problems`, or OS process monitor. | Supervise workers inside `srxd` cgroups/Job Objects with automatic reaper on lease expiry. |
+| **Mayor coordinator stalls on ambiguous spec** | Medium | High | Entire downstream convoy idles awaiting human poke. | Idle watcher alert in `gt feed --problems`. | Emit structured `ask_question` escalation alerts with timeout fallback instead of silent stall. |
+| **GUPP loop respawns endlessly on deterministic bug** | High | Medium | Repeated failed edits waste quota and pollute logs. | Repeated failure count on the same bead ID. | Trip retry circuit breaker after N failures and quarantine task for human review. |
+| **Dolt database lock or corruption halts fleet** | High | Low | Workers lose claim state and stall across all rigs. | `bd` SQL error or failed Dolt merge command. | Use embedded SQLite WAL (`srx-kernel.db`) with atomic CAS claims and automated snapshots. |
+| **Unsandboxed worker escapes rig onto host dotfiles** | Critical | Medium | Host credentials and unrelated repos exposed. | Out-of-tree file modifications or unexpected egress. | Enforce OS-level writable-path jails plus `Cedar` deny-by-default egress rules. |
 
 ---
 
