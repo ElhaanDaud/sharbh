@@ -54,6 +54,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Last stable tag (`20240203-110809-5046fc22`):** Established the four mux domains (`Local`, `Unix`, `SSH`, `TLS`), Lua 5.4 configuration, Sixel/Kitty graphics, and `portable-pty`.
+* **Active `main` and nightlies (`pushed 2026-12-18`):** Added SSH agent forwarding controls (`mux_enable_ssh_agent`, `default_ssh_auth_sock`) for mux domains.
+* **Windows TLS and Quick Select updates:** Improved TLS `libssh` reliability on Windows and broadened default Unix path matching inside Quick Select.
+* **Release-cadence gap:** Nearly three years separate the last stable tag from nightly fixes, pushing power users onto rolling builds.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Config file** | `~/.config/wezterm/wezterm.lua` (Windows: `%USERPROFILE%\.config\wezterm\wezterm.lua`) | Live-reloaded Lua 5.4 script | Typed TOML `ConfigLayer` (non-executable) |
+| **Mux domains** | `unix_domains`, `ssh_domains`, `tls_domains` | `Local`, `Unix`, `SSH`, `TLS` (`rcgen` PKI) | `srx-pty` + `iroh` P2P domains |
+| **SSH agent forwarding** | `mux_enable_ssh_agent`, `default_ssh_auth_sock` | Nightly mux SSH forwarding options | Explicit `srx-sandbox` agent socket gate |
+| **Modal key tables** | `config.key_tables`, `ActivateKeyTable`, `PopKeyTable` | Named keybinding modes inside Lua | Declarative `srx-tui` / `srx-ui` key maps |
+| **Copy Mode** | `ActivateCopyMode` (`CTRL-SHIFT-X`) | `h/j/k/l` move, `v` select, `y` yank | Native keyboard selection in `srx-ui` |
+| **Quick Select** | `QuickSelect` badge overlay | One-chord copy for URLs and Unix paths | Hint-badge picker in `srx-ui` / `srx-tui` |
+| **Startup hooks** | `wezterm.on('mux-startup', ...)`, `wezterm.mux` | Server-side Lua layout bootstrap | Declarative workspace recipe |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Remote mux attachment:** Developer configures `ssh_domains` or `tls_domains` in `wezterm.lua` (with `mux_enable_ssh_agent` on nightlies) so GUI windows reattach cleanly to remote `wezterm-mux-server` sessions.
+2. **Lua-scripted startup layout:** On daemon boot, `mux-startup` creates project tabs, splits, and initial commands through `wezterm.mux`.
+3. **Keyboard-only copy flow:** Developer presses `CTRL-SHIFT-X` to enter Copy Mode (`h/j/k/l`, `v`, `y`) or triggers `QuickSelect` to copy build errors and Unix file paths without a mouse.
+4. **Modal command tables:** Developer defines custom resize or pane-navigation key tables with `ActivateKeyTable` and exits cleanly with `PopKeyTable`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and commit cadence:** `29,947` GitHub stars (`wezterm/wezterm`, pushed `2026-12-18`; last stable tag `20240203-110809-5046fc22`).

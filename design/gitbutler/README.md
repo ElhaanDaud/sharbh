@@ -51,6 +51,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`0.19.7+` security fix:** Patched `CVE-2026-45261` (High) by tightening URL handling and navigation rules after malicious PR-body links allowed WebView RCE.
+* **`but` CLI and MCP expansion:** Added `but mcp serve`, `but oplog`, `but undo`, and agent hook integrations so coding agents commit directly onto virtual branch lanes.
+* **`release/0.23.6` (`pushed 2026-12-20`):** Reached `22,112` GitHub stars under `FSL-1.1-MIT`, keeping the Rust core (`gitbutler-*`) paired with the Svelte/Tauri desktop shell.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Virtual / stacked lanes** | Tauri UI lanes + `but` CLI | Multiple applied branches in one working directory | `srx-vcs` `ChangeId` stacks + CoW worktrees |
+| **Operation log & undo** | `but oplog`, `but undo` | Unlimited rollback over recorded VCS operations | `jj`-style operation log in `srx-vcs` |
+| **MCP & agent hooks** | `but mcp serve` + agent hooks/skills | Assigns agent edits to dedicated virtual lanes | `srx-mcp` + worktree-scoped agent leases |
+| **Commit signing** | Built-in GPG / SSH signing settings | Abstracts key signing for commits and tags | Repo-local SSH signing (`commit.gpgsign=true`) |
+| **Forge settings** | GitHub, GitLab, Bitbucket config | CI sync, stacked PR bases, self-hosted certificates | `srx-vcs` forge adapter (`Interop`) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Parallel edits in one folder:** Developer edits several unrelated fixes at once, then drags individual diff hunks or lines into separate virtual branch lanes without `git stash` or `git checkout`.
+2. **Agent-assigned commits:** Developer attaches an AI agent through `but mcp serve` and agent hooks so autonomous edits land on a dedicated lane away from manual work.
+3. **Safe rollback via oplog:** After a bad rebase or accidental drag, developer inspects `but oplog` and runs `but undo` to restore the prior repository state.
+4. **Stacked PR submission:** Developer configures forge settings for GitHub, GitLab, or Bitbucket and publishes stacked PRs with linked upstream base branches and CI status sync.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `22,112` GitHub stars (`gitbutlerapp/gitbutler`, `release/0.23.6`, pushed `2026-12-20`).

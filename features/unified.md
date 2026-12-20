@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 676 | 2251 | 0 | 0 | 1113 | 117 | 4157 |
+| `feature` | 677 | 2251 | 0 | 0 | 1113 | 117 | 4158 |
 | `pain-point` | 676 | 3270 | 0 | 0 | 1 | 38 | 3985 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **1352** | **5681** | **0** | **0** | **1199** | **191** | **8423** |
+| **Total** | **1353** | **5681** | **0** | **0** | **1199** | **191** | **8424** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-1352 items wait for maintainer approval before implementation.
+1353 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -187,6 +187,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-VENDOR-CUA-006` | `feature` | [vendor-cua](../design/vendor-cua/README.md) | Provider-bound API schema | `dossier` | `cargo xtask track approve FEAT-VENDOR-CUA-006` |
 | `FEAT-VENDOR-CUA-007` | `feature` | [vendor-cua](../design/vendor-cua/README.md) | Operates legacy desktop apps and canvas UIs that lack APIs, CLIs, or MCP servers. | `dossier` | `cargo xtask track approve FEAT-VENDOR-CUA-007` |
 | `FEAT-VENDOR-CUA-008` | `feature` | [vendor-cua](../design/vendor-cua/README.md) | Establishes clear safety patterns combining container isolation with human confirmation... | `dossier` | `cargo xtask track approve FEAT-VENDOR-CUA-008` |
+| `FEAT-ZELLIJ-020` | `feature` | [zellij](../design/zellij/README.md) | Shows practical permission-gated wasm32-wasip1 plugin extensibility under MIT. | `dossier` | `cargo xtask track approve FEAT-ZELLIJ-020` |
 | `PAIN-ADK-RUST-004` | `pain-point` | [adk-rust](../design/adk-rust/README.md) | Backend-service orientation | `dossier` | `cargo xtask track approve PAIN-ADK-RUST-004` |
 | `PAIN-ADK-RUST-005` | `pain-point` | [adk-rust](../design/adk-rust/README.md) | Heavy transitive graph | `dossier` | `cargo xtask track approve PAIN-ADK-RUST-005` |
 | `PAIN-ADK-RUST-006` | `pain-point` | [adk-rust](../design/adk-rust/README.md) | No unified IDE or PTY control plane | `dossier` | `cargo xtask track approve PAIN-ADK-RUST-006` |
@@ -1420,7 +1421,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (615 features)
+### 3.1 Terminal and Multiplexer (616 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2032,6 +2033,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZELLIJ-017` | [zellij](../design/zellij/README.md) | Kitty graphics + Sixel scaling | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ZELLIJ-018` | [zellij](../design/zellij/README.md) | Proves discoverable modal ergonomics, floating/stacked panes, KDL layouts, zellij pipe ... | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ZELLIJ-019` | [zellij](../design/zellij/README.md) | Demonstrates practical permission-gated wasm32-wasip1 plugin extensibility under MIT. | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-ZELLIJ-020` | [zellij](../design/zellij/README.md) | Shows practical permission-gated wasm32-wasip1 plugin extensibility under MIT. | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-ZENTERM-001` | [zenterm](../design/zenterm/README.md) | Directory-Bound Workspace Layouts | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-ZENTERM-002` | [zenterm](../design/zenterm/README.md) | Shell Drawers & Floating Tool Overlays | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-ZENTERM-003` | [zenterm](../design/zenterm/README.md) | Agent Pane Lifecycle & zen CLI | `Supersede` | `approved` | `srx-pty` |
@@ -10407,7 +10409,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [z3-smt-solver](../design/z3-smt-solver/README.md) | `Foundation` | [Z3Prover/z3](https://github.com/Z3Prover/z3) | `tier3-foundation` | 16 | 14 | 0 | 14 | 16 |
 | [zed](../design/zed/README.md) | `Foundation` | [zed-industries/zed](https://github.com/zed-industries/zed) | `tier3-foundation` | 22 | 17 | 0 | 0 | 34 |
 | [zed-delta](../design/zed-delta/README.md) | `Supersede` | — | `none` | 14 | 14 | 0 | 15 | 13 |
-| [zellij](../design/zellij/README.md) | `Supersede` | [zellij-org/zellij](https://github.com/zellij-org/zellij) | `tier2-supersede` | 19 | 15 | 5 | 0 | 38 |
+| [zellij](../design/zellij/README.md) | `Supersede` | [zellij-org/zellij](https://github.com/zellij-org/zellij) | `tier2-supersede` | 20 | 15 | 5 | 1 | 38 |
 | [zenterm](../design/zenterm/README.md) | `Supersede` | [praxis-labs-io/zen-term](https://github.com/praxis-labs-io/zen-term) | `tier2-supersede` | 13 | 8 | 0 | 0 | 21 |
 | [zep-ce](../design/zep-ce/README.md) | `Disqualified` | [getzep/zep](https://github.com/getzep/zep) | `none` | 2 | 2 | 0 | 0 | 4 |
 | [zoekt](../design/zoekt/README.md) | `Interop` | [sourcegraph/zoekt](https://github.com/sourcegraph/zoekt) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |

@@ -53,6 +53,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.1.91` (`2026-07-09`):** Initial open-source `MIT` release pairing Tauri 2 + Rust async PTY management with React 19, Zustand, and `xterm.js`.
+* **`v0.1.106+`:** Added the machine resource metrics panel beside parallel agent sessions to expose host CPU and RAM pressure.
+* **`v0.1.107+`:** Added `vkb`, converting historical SQLite transcripts into a local knowledge wiki paired with a symbol-indexing code graph.
+* **`v0.3.x` – `v0.3.10` (`2026-12-20`):** Shipped official-hook orchestration bindings for `9+` coding agents (Antigravity, Claude Code, Codex, OpenCode, Cline, Cursor, Copilot CLI, and Pi).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Session hierarchy** | SQLite store | Nested collections, project groups, Git worktrees, parent-child sub-sessions | `srxd` SQLite DAG + worktree tree |
+| **Agent state hooks** | Official CLI hook bindings | `working`, `waiting`, `finished` across `9+` agents | Dual-channel hooks + `OSC 7501` |
+| **Helper CLI suite** | `vopen`, `vrefer`, `vsearch`, `vstat`, `vtell`, `vkb`, `vflow`, `vcron` | Cross-session lookup, messaging, wiki graph, workflows, schedules | First-party `srx` subcommands |
+| **Remote web access** | Embedded HTTPS server | Browser and iOS/Android companion view over local HTTPS | `iroh` QUIC P2P + `srx-web` / `srx-mobile` |
+| **Desktop shell** | Tauri 2 (optional Electron Linux shell) | macOS, Windows, and Linux WebView UI | Native `gpui` desktop (`srx-ui`) |
+| **Repo guardrails** | Canonical English i18n check, no-`rustfmt` rule | Type-check fails on missing translation keys; manual Rust formatting | `cargo xtask` checks + strict workspace style |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Collection and worktree setup:** Developer groups repositories into nested collections and isolated Git worktrees inside the SQLite-backed tree instead of flat terminal tabs.
+2. **Parallel agent supervision:** Developer launches Claude Code, Codex, OpenCode, Antigravity, or Pi inside managed PTYs and watches `working`, `waiting`, and `finished` badges alongside the machine resource metrics panel.
+3. **Cross-session recall and messaging:** Developer queries prior runs with `vrefer` / `vsearch`, updates shared context through `vkb`, schedules jobs with `vcron`, and sends notes across sessions via `vtell`.
+4. **Diff review and mobile check:** Developer leaves inline diff review comments in the Git PR panel and checks active desktop sessions from a browser or mobile companion over the embedded HTTPS server.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release velocity:** `382` GitHub stars (`vlinx-io/VelaTerm`, `v0.3.10`, pushed `2026-12-20`; initial OSS release `v0.1.91` on `2026-07-09`).

@@ -52,6 +52,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Warp 2.0 and Oz platform shift:** Added the **Oz** cloud agent platform and Warp Factories for hosted issue triage, PR review, and CI runs via `WARP_API_KEY`.
+* **April 2026 license split:** Open-sourced `warpui` and `warpui_core` under `MIT` and the desktop client under `AGPL-3.0`, while keeping Oz, Warp AI, and Warp Drive proprietary.
+* **`v0.2026.05.06.15.42.stable_01+` security hardening:** Patched five shell-string command injection CVEs (`CVE-2026-48703`, `CVE-2026-48719`, `CVE-2026-54699`, `CVE-2026-48732`, `CVE-2026-48731`).
+* **`v0.2026.06.03.09.49.stable_00` baseline:** Maintains the single-binary Rust GPU block terminal across macOS, Linux, and Windows (`pushed 2026-12-19`, `66,366` stars).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Execution profiles** | `warp agent profile list` | `always_allow`, `always_ask`, `agent_decides` per action (shell, read, edit, MCP) | `Cedar` capability policies (`srx-policy`) |
+| **High-risk defaults** | Execution profile safety floor | Live-process typing and child-agent spawn default to `always_ask` | Fail-closed `Cedar` approval gates |
+| **Command denylist** | Global / team denylist | Overrides `always_allow`; `Auto-Approve` bypasses prompts | Non-overridable repo-safe `Cedar` floor |
+| **Repo instructions** | `WARP.md`, `AGENTS.md` | Project context loaded by Warp Agent | Canonical `.agents/rules/` + `AGENTS.md` |
+| **CLI inspection** | `warp integration list`, `warp mcp list`, `warp environment list` | Plain or JSON stdout for automation | `srx status --json` and `srx mcp list` |
+| **Input & editor chords** | `Settings > Agents > Warp Agent > Input`, `Cmd + E`, `Cmd + R`, `/conversations` | Inline prompt editor, prompt refine, and history palette | `srx-ui` command palette and prompt rail |
+| **GPU / cloud overrides** | `WGPU_BACKEND`, `WARP_API_KEY` | Selects Vulkan/OpenGL/DX12 backend; authenticates `oz` | `srx-ui` backend selector + BYO key vault |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Block-scoped command loop:** Developer runs builds or tests inside discrete blocks, copies or filters stdout without losing prior history, and invokes `Cmd + E` or `Cmd + R` to refine follow-up agent prompts.
+2. **Profile-gated agent delegation:** Developer sets action-level rules (`always_allow` reads, `always_ask` live-process input and child spawns) and checks `warp mcp list` or `warp agent profile list` before starting Agent Mode.
+3. **Hybrid local-to-Oz handoff:** Developer iterates locally inside the `SumTree`-indexed block view, then dispatches long-running triage or review tasks to hosted Oz agents with `WARP_API_KEY`.
+4. **History recall:** Developer opens `/conversations` to revisit earlier agent turns beside their exact terminal output blocks.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Viewport complexity:** `SumTree` over `BlockHeightItem` bounds block lookup and scroll queries to `O(log n)`.
@@ -77,7 +109,7 @@ flowchart LR
 ## Architectural Trade-offs and Limitations
 
 * **Split `AGPL-3.0` + proprietary licensing:** Only `warpui`/`warpui_core` are `MIT`; remaining client crates are `AGPL-3.0` and backend services are closed-source.
-* **Shell-string construction hazard:** Five 2026 CVEs demonstrate the systemic risk of interpolating branch names, URLs, paths, or grep patterns into shell strings instead of using `execve` argv arrays.
+* **Shell-string construction hazard:** Five 2026 CVEs show the systemic risk of interpolating branch names, URLs, paths, or grep patterns into shell strings instead of using `execve` argv arrays.
 * **No crash-surviving daemon or full IDE:** Omits a persistent multiplexer daemon outliving UI crashes, native `ropey` code editor, local CoW worktrees, and blind `srx-oracle` verification.
 * **Account-gated cloud sync:** Lacks zero-SaaS `iroh` P2P cross-device sync.
 

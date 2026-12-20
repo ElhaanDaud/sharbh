@@ -51,6 +51,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`0.41.0` (Nov 2024):** Shipped the non-colliding unlock-first keybind preset, live `config.kdl` reload, Kitty keyboard protocol support, and a built-in plugin manager.
+* **`0.42.0` (Mar 2025):** Added stacked pane resize, pinned floating panes (`Ctrl+p` then `i`), and the refactored KDL theme specification.
+* **`0.43.0` (Aug 2025):** Introduced the browser web client, token-authenticated multiplayer, bookmarkable auto-resurrecting session URLs, bulk multi-pane actions, compact-bar tooltips, and the `stack` action.
+* **`v0.46.0`–`v0.46.1` (Dec 2026):** Delivered seamless nested sessions, Zen mode ("No-UI Fullscreen"), `FocusLastPane`, and the `CVE-2026-138334` path-traversal fix.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Main config** | `config.kdl` (live-reloaded) | Interactive config wizard via `Ctrl+o` then `c` | Typed TOML `ConfigLayer` (hot-reloaded) |
+| **Keybind preset** | Unlock-first preset | Avoids Vim/Neovim `Ctrl+o` collision | Non-colliding `srx-tui` leader chord |
+| **Pinned float toggle** | `Ctrl+p` then `i` | Pins a floating pane above tiled panes | `srx-ui` pinned overlay pane |
+| **Layouts & resurrection** | KDL layouts, `--layout-string` | Session serialization and auto-resurrecting web URLs | `srxd` declarative layout + crash restore |
+| **Pane stacking & Zen** | `stack` action / CLI, Zen mode | Stacks panes and toggles no-UI fullscreen | `srx-tui` / `srx-ui` focus stack |
+| **IPC automation** | `zellij pipe`, `zellij events` | Streams data into WASM plugins and emits JSON lifecycle events | `srxd` typed IPC + event stream |
+| **Plugin permissions** | WASM manifest grants | `ReadApplicationState`, `RunCommands`, `ChangeApplicationState` | Canonicalized `srx-wasm` + `Cedar` rules |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Non-colliding modal setup:** Developer opens the interactive wizard (`Ctrl+o` then `c`) and picks the unlock-first preset so terminal bindings stop hijacking Neovim chords.
+2. **Declarative workspace launch:** Developer starts a project from a versioned `config.kdl` layout (or `--layout-string`) with tiled editors, floating log panes (`Ctrl+p` then `i`), and stacked builds.
+3. **Browser attach and resurrection:** Developer shares a token-authenticated HTTPS URL for remote inspection or multiplayer pairing, while session serialization restores pane state after restarts.
+4. **Scripted plugin automation:** Developer wires CI or agent scripts to `zellij pipe` and `zellij events` JSON streams to spawn tabs and inspect status without manual keystrokes.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `36,729` GitHub stars (`zellij-org/zellij`, `v0.46.1`, pushed `2026-12-18`).
@@ -71,7 +103,7 @@ flowchart LR
 ## Architectural Trade-offs and Limitations
 
 * **Resident `wasmtime` tax in core server:** Running built-in UI bars inside `wasmtime` wastes RSS and startup latency compared to native Rust UI widgets + isolated optional `srx-wasm`.
-* **Host-boundary path validation bugs:** `CVE-2026-138334` demonstrates how host exports exposed to WASM must canonicalize and confine every filesystem path.
+* **Host-boundary path validation bugs:** `CVE-2026-138334` shows how host exports exposed to WASM must canonicalize and confine every filesystem path.
 * **No integrated code editor, VCS, or agent policy layer:** Terminal multiplexer only — lacks `ropey` editing, CoW worktrees, `Cedar` gating, and blind `srx-oracle` verification.
 * **No native mobile app or `iroh` P2P:** Relies on HTTPS web client rather than native `srx-mobile` + Ed25519 `NodeId` pairing.
 
@@ -82,7 +114,7 @@ flowchart LR
 ### What Makes Zellij Effective Today
 
 * Proves discoverable modal ergonomics, floating/stacked panes, KDL layouts, `zellij pipe` IPC, and `zellij events` JSON streaming make multiplexing approachable.
-* Demonstrates practical permission-gated `wasm32-wasip1` plugin extensibility under `MIT`.
+* Shows practical permission-gated `wasm32-wasip1` plugin extensibility under `MIT`.
 
 ### How Sharbh Outperforms or Uses It
 

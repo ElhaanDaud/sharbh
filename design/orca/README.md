@@ -75,6 +75,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Local audited snapshot (`v1.4.214`, `b7b7932d...`):** Shipped Electron `45.6.1`, Node `24`, Bun `1.5.0` AOT, React `19.3.1`, Monaco `0.55.1`, `@xterm/xterm` `6.1.0-beta.340`, `PROTOCOL_VERSION = 75`, `RUNTIME_PROTOCOL_VERSION = 3`, and `orca-terminal-host` `v0.2.0`.
+* **Live upstream line (`v1.4.315`, `pushed 2026-12-20`):** Reached `197,486` GitHub stars while keeping `cloud/` relay, push, and wake support under root `MIT`.
+* **Multi-mode runtime expansion:** Supports local desktop, SSH target, Remote Orca Server (`--on <server>`), and `orca.yaml` VM recipes alongside React Native `0.88.2` / Expo `~58.1.3` mobile companion apps.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **VM recipes** | `orca.yaml` | Declarative remote/VM execution environment | `srx` sandbox / microVM recipe |
+| **Repo rules & skills** | `AGENTS.md`, `skills/*/SKILL.md` | Dynamic stubs execute `orca skills get <topic>` | Canonical `.agents/skills/` + `srx` CLI help |
+| **Linux CLI alias** | `orca-ide` | Avoids GNOME Orca `/usr/bin/orca` collision | Collision-free `srx` / `srxd` prefix |
+| **Nested worker depth** | `nested-worker-depth.ts` | Default max fan-out depth `4` | `srx-orchestrator` DAG depth limit |
+| **Hibernation timers** | Idle PTY resume / emulator suspend | `30 min` PTY resume; `60,000 ms` suspend (`25 ms` pacer, `4 MiB`/PTY handover) | `srx-pty` Rust-native hibernate + handover |
+| **Default chat permission** | Bot/chat permission mode | **Full access** default (fail-open POSIX Claude hook) | Fail-closed `Cedar` default (`AirgapLocal`) |
+| **Device pairing & E2EE** | `pairing.device-key.v1`, `pairing.e2ee-v2-aes256gcm.v1` | Revocable QR device keys over outbound relay | `iroh` Ed25519 `NodeId` + `srx-relay` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Worktree-first workspace setup:** Developer creates an isolated Git worktree card (`todo | in-progress | in-review | completed`) backed by APFS `clonefile` or Linux `FICLONE` CoW cloning and in-place index stat patching.
+2. **Coordinated worker dispatch:** Coordinator calls `run-create`, `task-create`, and `worker-start` (or `dispatch --inject` and `--on <server>` for remote hosts), enforcing `taskId` + `dispatchId` on `worker_done`.
+3. **Mailbox and gate review:** Workers exchange FIFO messages (`@all`, `@idle`, `@claude`, `@codex`, `@worktree:<id>`) and pause at `gate-create` / `gate-resolve` (`first-wins`) until decisions settle.
+4. **Crash-safe attach and mobile check:** Daemon suspends idle headless emulators after `60,000 ms`, hands over live PTYs via `prepareHandover`, and sends push alerts to paired mobile apps over E2EE v2 relay.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `197,486` GitHub stars (`stablyai/orca`, live release `v1.4.315`, pushed `2026-12-20`).
