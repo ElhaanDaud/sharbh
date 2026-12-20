@@ -9,6 +9,7 @@ pub mod pool;
 pub mod probe;
 pub mod quota;
 pub mod router;
+pub mod sse;
 pub mod types;
 
 pub use catalog::{CatalogEntry, STATIC_PROVIDERS, StaticModelCatalog};
@@ -35,6 +36,10 @@ pub use router::{
     CacheSwitchEstimate, DEFAULT_CACHED_INPUT_DISCOUNT_BPS, DEFAULT_TTL_EXPIRY_NS, FallbackLadder,
     LlmRouter, MAX_POOL_ROTATIONS_PER_CANDIDATE, MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS,
     RouteCandidate, RouteOutcome, estimate_cost_micros,
+};
+pub use sse::{
+    ChunkedDecoder, MAX_SSE_EVENT_BYTES, ParsedSseDelta, SseEvent, SseParser, WireProtocol,
+    build_provider_request_body, parse_non_stream_response, parse_sse_event,
 };
 pub use types::{
     AccountHandle, BlobDigest, CacheMissReason, CacheRetention, CancelToken, CredentialPool,

@@ -3,8 +3,12 @@
 
 //! `srx-llm` CLI binary for catalog inspection, route previews, and loopback probes.
 
-use srx_llm::{FallbackLadder, LocalEndpointProbe, ModelCatalog, ModelIntent, StaticModelCatalog};
-use srx_proto::EgressTier;
+use srx_llm::{
+    AccountHandle, BlobDigest, CacheRetention, CancelToken, FallbackLadder, GrammarConstraint,
+    LlmRequest, LlmTransport, LocalEndpointProbe, LoopbackProxyTransport, ModelCatalog,
+    ModelIntent, StaticModelCatalog, WireProtocol,
+};
+use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, SessionId};
 use std::env;
 use std::process::ExitCode;
 
@@ -16,6 +20,9 @@ fn print_help() {
     println!("  srx-llm probe [--json]");
     println!(
         "  srx-llm route [--intent <quick|standard|deep|verify|local-private>] [--egress <airgap|lan|internet>] [--author-family <family>] [--json]"
+    );
+    println!(
+        "  srx-llm chat --host 127.0.0.1 --port <p> --model <m> --prompt <text> [--protocol openai|anthropic|srx] [--stream] [--json]"
     );
     println!("  srx-llm status [--json]");
     println!("  srx-llm --help");
@@ -102,6 +109,101 @@ fn parse_route_args(args: &[String]) -> Result<RouteArgs<'_>, String> {
         i += 1;
     }
     Ok(out)
+}
+
+fn parse_flag_val<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, String> {
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == flag {
+            let Some(val) = args.get(i + 1) else {
+                return Err(format!("missing value for {flag}"));
+            };
+            return Ok(Some(val.as_str()));
+        }
+        if let Some(val) = args[i].strip_prefix(&format!("{flag}=")) {
+            return Ok(Some(val));
+        }
+        i += 1;
+    }
+    Ok(None)
+}
+
+async fn run_chat(args: &[String]) -> Result<(), String> {
+    let host = parse_flag_val(args, "--host")?.unwrap_or("127.0.0.1");
+    let port_raw =
+        parse_flag_val(args, "--port")?.ok_or_else(|| "missing required --port".to_owned())?;
+    let port: u16 = port_raw
+        .parse()
+        .map_err(|_| format!("invalid --port '{port_raw}'"))?;
+    let model_id = parse_flag_val(args, "--model")?
+        .ok_or_else(|| "missing required --model".to_owned())?
+        .to_owned();
+    let prompt = parse_flag_val(args, "--prompt")?
+        .ok_or_else(|| "missing required --prompt".to_owned())?
+        .to_owned();
+    let proto_raw = parse_flag_val(args, "--protocol")?.unwrap_or("openai");
+    let protocol = WireProtocol::parse_slug(proto_raw)
+        .ok_or_else(|| format!("unknown --protocol '{proto_raw}'"))?;
+    let stream = args.iter().any(|a| a == "--stream");
+    let as_json = args.iter().any(|a| a == "--json");
+
+    let transport = LoopbackProxyTransport::new(host, port)
+        .map_err(|e| e.to_string())?
+        .with_protocol(protocol);
+    let req = LlmRequest {
+        session: SessionId([1u8; 16]),
+        idempotency_key: IdempotencyKey([2u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest([0u8; 32])),
+        model_id,
+        intent: ModelIntent::Standard,
+        cache_retention: CacheRetention::Default,
+        grammar: GrammarConstraint::None,
+        max_output_tokens: 1024,
+        messages_json: prompt,
+    };
+    let account = AccountHandle("local-cli".to_owned());
+
+    if stream {
+        let mut streamed = String::new();
+        let (chunks, usage) = transport
+            .stream_with_callback(&account, req, CancelToken::new(), |c| {
+                if !as_json && !c.text_delta.is_empty() {
+                    print!("{}", c.text_delta);
+                }
+                streamed.push_str(&c.text_delta);
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        if as_json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "text": streamed,
+                    "chunks": chunks.len(),
+                    "usage": usage,
+                })
+            );
+        } else {
+            println!();
+        }
+    } else {
+        let (text, usage) = transport
+            .complete(&account, req)
+            .await
+            .map_err(|e| e.to_string())?;
+        if as_json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "text": text,
+                    "usage": usage,
+                })
+            );
+        } else {
+            println!("{text}");
+        }
+    }
+    Ok(())
 }
 
 #[tokio::main]
@@ -215,6 +317,13 @@ async fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        "chat" => match run_chat(rest).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
         "status" => {
             let local_infer = cfg!(feature = "local-infer");
             let local_infer_str = if local_infer { "on" } else { "off" };
