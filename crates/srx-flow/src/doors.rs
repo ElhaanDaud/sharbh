@@ -23,7 +23,7 @@ const CLAUDE_SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": "./scripts/flow.sh hook-guard --runtime claude",
+            "command": "cargo xtask flow hook-guard --runtime claude",
             "timeout": 15
           }
         ]
@@ -42,7 +42,7 @@ const GEMINI_SETTINGS_JSON: &str = r#"{
           {
             "type": "command",
             "name": "sharbh-flow-guard",
-            "command": "./scripts/flow.sh hook-guard --runtime gemini",
+            "command": "cargo xtask flow hook-guard --runtime gemini",
             "timeout": 15000
           }
         ]
@@ -60,7 +60,7 @@ const CODEX_HOOKS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": "./scripts/flow.sh hook-guard --runtime codex",
+            "command": "cargo xtask flow hook-guard --runtime codex",
             "timeout": 15
           }
         ]
@@ -75,13 +75,13 @@ const CURSOR_HOOKS_JSON: &str = r#"{
   "hooks": {
     "preToolUse": [
       {
-        "command": "./scripts/flow.sh hook-guard --runtime cursor",
+        "command": "cargo xtask flow hook-guard --runtime cursor",
         "timeout": 15
       }
     ],
     "beforeShellExecution": [
       {
-        "command": "./scripts/flow.sh hook-guard --runtime cursor",
+        "command": "cargo xtask flow hook-guard --runtime cursor",
         "timeout": 15
       }
     ]

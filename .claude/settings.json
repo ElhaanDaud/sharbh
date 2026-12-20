@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "./scripts/flow.sh hook-guard --runtime claude",
+            "command": "cargo xtask flow hook-guard --runtime claude",
             "timeout": 15
           }
         ]

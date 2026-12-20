@@ -402,6 +402,7 @@ pub fn run_doctor(repo: &Path) -> String {
     if let Ok(home) = env::var("HOME") {
         let bin_dir = PathBuf::from(home).join(".local").join("bin");
         for bin in [
+            "srx-xtask",
             "srx-flow",
             "srx-docgen",
             "srx-track",

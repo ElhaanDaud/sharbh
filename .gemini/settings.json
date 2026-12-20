@@ -7,7 +7,7 @@
           {
             "type": "command",
             "name": "sharbh-flow-guard",
-            "command": "./scripts/flow.sh hook-guard --runtime gemini",
+            "command": "cargo xtask flow hook-guard --runtime gemini",
             "timeout": 15000
           }
         ]

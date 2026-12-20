@@ -3,13 +3,13 @@
   "hooks": {
     "preToolUse": [
       {
-        "command": "./scripts/flow.sh hook-guard --runtime cursor",
+        "command": "cargo xtask flow hook-guard --runtime cursor",
         "timeout": 15
       }
     ],
     "beforeShellExecution": [
       {
-        "command": "./scripts/flow.sh hook-guard --runtime cursor",
+        "command": "cargo xtask flow hook-guard --runtime cursor",
         "timeout": 15
       }
     ]
