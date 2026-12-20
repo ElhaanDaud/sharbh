@@ -155,6 +155,26 @@ Sharbh studies public observable UX and unique feature concepts across all 92 qu
 * **Self-healing web and mobile QA loops:** Runs natural-language UI test suites with persistent regression memory across runs (observed in `agent-qa`; target: `srx-drive`, `srx-webview`, `srx-verify`).
 * **Multiplayer team context and live-session sync:** Shares project context, memories, skills, plans, and live sessions across team members (observed in `Thencee`, `Trina AX`, `Overlay`; target: `srx-collab`, `srx-index`).
 
+### Clean-Room Feature-to-Spec Gap Analysis
+
+| Capability | Observed In (Public UX Only) | Sharbh Status | Owner Crate and Spec | Clean-Room Implementation Plan |
+| :--- | :--- | :--- | :--- | :--- |
+| Orphan MCP, stale worktree, and leaked port reaper | `cleannest` | **Gap** | `srx-kernel`, `srx-pty`, `srx-flow` ([specs/kernel.md](../../specs/kernel.md)) | Add `srx gc` reaper checking PID liveness, worktree refs, and bound local sockets. |
+| Hash-chained offline-verifiable context logs | `sprawling-agents` | **Covered** | `srx-store`, `srx-verify` ([specs/kernel.md](../../specs/kernel.md)) | Keep `srx-audit.db` append-only with hash-chained event records and offline check CLI. |
+| KV-cache prefix tuning and visual session fork DAG | `matou` | **Gap** | `srx-llm`, `srx-ui`, `srx-kernel` ([specs/agent.md](../../specs/agent.md)) | Expose cache-prefix stability hints and render branched session history as a DAG view. |
+| Focus, Grid, and Spatial Canvas views with one Inbox | `Novadeck`, `OmegaStar`, `herduck` | **Gap** | `srx-ui`, `srx-kit` ([specs/surfaces.md](../../specs/surfaces.md)) | Add layout switcher presets and route all approval gates into one unified Inbox pane. |
+| Exception-only zero-noise notifications | `Agentbox` | **Gap** | `srx-kernel`, `srx-ui`, `srx-mobile` ([specs/surfaces.md](../../specs/surfaces.md)) | Add quiet-default alert policy emitting notifications only on done, fail, or blocked states. |
+| Cross-device encrypted PTY and voice approvals | `tarobird`, `tlbx`, `Sesori`, `ADE`, `Garcon`, `OpenTandem`, `Reemoat` | **Partial** | `srx-mobile`, `srx-relay`, `srx-pty`, `srx-voice` ([specs/collab.md](../../specs/collab.md)) | Keep live PTY attach over `iroh` relays and add `v0.4.0` voice approval replies. |
+| Multi-account quota telemetry and rate-limit spillover | `Antumi`, `Loopyard` | **Gap** | `srx-llm` ([features/auth.md](../../features/auth.md)) | Track remaining quota per provider account and spill queued tasks on HTTP `429`. |
+| Live subagent hierarchy tree with rolled-up summaries | `Alchemist Coder`, `Vigil` | **Gap** | `srx-ui`, `srx-tui`, `srx-kernel` ([specs/surfaces.md](../../specs/surfaces.md)) | Render spawned workers as a collapsible tree showing concise parent rollup lines. |
+| Git-native orchestrator-less Kanban task boards | `gnap`, `swarm-protocol`, `kanzo`, `Kangentic`, `Ouijit` | **Covered** | `srx-kernel`, `srx-vcs` ([features/plan.md](../../features/plan.md)) | Use Markdown plus Mermaid tasks in Git with single-active-lease claiming and hooks. |
+| Cryptographic per-agent signing identity | `agent-kanban` | **Partial** | `srx-policy`, `srx-kernel`, `srx-vcs` ([specs/sandbox.md](../../specs/sandbox.md)) | Bind task claims and handoff receipts to per-agent keys under `srx-policy`. |
+| Durable wake-work-sleep checkpoint cycles | `AGX`, `automata`, `ralphy`, `Comma`, `Maestro` | **Covered** | `srx-kernel`, `srx-dream` ([specs/kernel.md](../../specs/kernel.md)) | Persist `HolisticCheckpoint` state across restarts with human approval gates between waves. |
+| Blind multi-reviewer diff gates and second-model review | `loki-mode`, `Tivano` | **Covered** | `srx-verify`, `Refinery` ([specs/verify.md](../../specs/verify.md)) | Run cold-context parallel reviewers and deterministic gates before Refinery integration. |
+| Chat-platform thread bridges and bot handoffs | `Switch`, `kwant`, `lorca`, `codex-host`, `handoff` | **Partial** | `srx-bots`, `srx-agent` ([specs/agent.md](../../specs/agent.md)) | Ship isolated `v0.2.0` `srx-bots` webhook adapters with signed `@mention` task routing. |
+| Self-healing web and mobile QA loops | `agent-qa` | **Gap** | `srx-drive`, `srx-webview`, `srx-verify` ([specs/surfaces.md](../../specs/surfaces.md)) | Add persistent selector-free regression scripts replayed inside `srx-drive` after UI edits. |
+| Multiplayer team context and live-session sync | `Thencee`, `Trina AX`, `Overlay` | **Partial** | `srx-collab`, `srx-index` ([specs/collab.md](../../specs/collab.md)) | Sync shared plans, notes, and live sessions over `loro` CRDT and `iroh` P2P peers. |
+
 ### Why Sharbh Disqualifies Every Entry
 
 * **Strict `MIT` license boundary:** Sharbh disqualifies source, prompt, template, schema, and runtime linkage from copyleft, source-available, and Commons Clause repositories while keeping full clean-room functional research rights.

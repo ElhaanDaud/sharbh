@@ -4,7 +4,7 @@
 * **Access & License:** Quarantined copyleft (`AGPL-3.0`, `AGPL-3.0-only`, `CC-BY-SA-4.0`), custom source-available, `CC-BY-4.0` non-code, and archived `MIT` repositories
 * **Language / Stack:** Rust, Python, TypeScript, JavaScript, and Vue across desktop wrappers, MCP servers, design canvases, and reference guides
 * **Sharbh Verdict:** **Disqualified**
-* **Scope:** 11 repositories held under strict clean-room license quarantine
+* **Scope:** 14 repositories held under strict clean-room license quarantine
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This group records eleven repositories that Sharbh excludes from code reuse, runtime integration, and prompt reuse. Every entry fails the Sharbh allowlist because of copyleft terms, custom source-available terms, non-code licenses, or archived status.
+This group records fourteen repositories that Sharbh excludes from code reuse, runtime integration, and prompt reuse. Every entry fails the Sharbh allowlist because of copyleft terms, custom source-available terms, non-code licenses, or archived status.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -60,8 +60,33 @@ This group records eleven repositories that Sharbh excludes from code reuse, run
 
 ### What Makes These Tools Notable Today
 
-* **Public concept value:** Hash-chained session ledgers, FSRS-6 memory decay, symbol-delta budgets, and issue-to-worktree review loops illustrate strong product patterns.
-* **Cross-surface coverage:** These projects span code graphs, memory MCP servers, multiplayer design canvases, and UI quality audits.
+Sharbh studies public observable UX and unique capabilities across all 14 quarantined repositories for clean-room `MIT` pure-Rust implementation inside `srx`. Zero source code, prompts, templates, assets, or verbatim schemas are copied.
+
+* **Per-turn PTY snapshots and diff rewind ledger:** Captures per-turn terminal and filesystem snapshots with rollback and a hash-chained proof ledger (observed in `Agent Console`; target: `srx-pty`, `srx-store`).
+* **GPU desktop design canvas with built-in MCP server:** Exposes live vector/layout state directly to coding agents over MCP (observed in `DESIGN:OS Studio`; target: `srx-design`, `srx-mcp`).
+* **Live Figma CLI and WebSocket bridge:** Lets shell agents inspect and mutate open external Figma documents optionally (observed in `DESIGN:OS Bridge`; target: `srx-design` `Interop`).
+* **Unified caller-graph, test, performance, and error index:** Joins static call graphs with test results, timings, and production errors (observed in `Repowise`; target: `srx-index`, `srx-telemetry`).
+* **Cognitive memory retention decay with provenance:** Applies spaced-repetition decay (`FSRS-6` style) and provenance links to stored agent memories (observed in `Vestige`; target: `srx-dream`, `srx-index`).
+* **Multiplayer web design canvas with MCP access:** Enables humans and agents to edit shared interface mockups together (observed in `Doop`, `SuperDesign`; target: `srx-design`, `srx-collab`).
+* **Issue-to-worktree-to-review-to-merge daemon:** Claims labeled issues, builds inside isolated worktrees, runs cold review, and merges verified heads (observed in `Orbi`; target: `srx-kernel`, `Refinery`, `srx-bots`).
+* **Tree-sitter symbol, import-graph, and co-change map:** Ranks likely impacted files from AST symbols, imports, and Git co-change history before edits (observed in `Empryo`; target: `srx-index`).
+* **Policy-centered MCP context budget and symbol-delta tools:** Caps prompt tokens and serves compact AST symbol diffs instead of full files (observed in `SDL-MCP`; target: `srx-mcp`, `srx-llm`).
+* **Deterministic UI anti-slop quality critique:** Flags generic gradients, glows, weak contrast, and uneven spacing with pass-by-pass fixes (observed in `Unslop`; target: `srx-design`, `srx-verify`).
+
+### Clean-Room Feature-to-Spec Gap Analysis
+
+| Capability | Observed In (Public UX Only) | Sharbh Status | Owner Crate and Spec | Clean-Room Implementation Plan |
+| :--- | :--- | :--- | :--- | :--- |
+| Per-turn PTY snapshots, diff rewind, hash-chained ledger | `Agent Console` | **Partial** | `srx-pty`, `srx-store` ([specs/pty.md](../../specs/pty.md)) | Link `HolisticCheckpoint` turns to PTY markers and hash-chained `srx-audit.db` rows. |
+| GPU desktop design canvas with built-in MCP server | `DESIGN:OS Studio` | **Partial** | `srx-design`, `srx-mcp` ([specs/surfaces.md](../../specs/surfaces.md)) | Expose `v0.2.0` `srx-design` canvas scenes through typed read/write `srx-mcp` tools. |
+| Live Figma CLI and WebSocket bridge | `DESIGN:OS Bridge` | **Gap** | `srx-design` `Interop` ([specs/surfaces.md](../../specs/surfaces.md)) | Add optional opt-in external bridge adapter keeping Figma strictly outside core runtime. |
+| Caller-graph, test, perf, and error code index | `Repowise` | **Gap** | `srx-index`, `srx-telemetry` ([adr/search.md](../../adr/search.md)) | Join `SCIP` callers with `srx-verify` test timings and OTLP error spans in `srx-index.db`. |
+| Cognitive memory retention decay with provenance | `Vestige` | **Gap** | `srx-dream`, `srx-index` ([specs/agent.md](../../specs/agent.md)) | Rank episodic memory recall using recency decay plus `TrustRank` provenance edges. |
+| Multiplayer web design canvas with MCP access | `Doop`, `SuperDesign` | **Gap** | `srx-design`, `srx-collab` ([specs/surfaces.md](../../specs/surfaces.md)) | Sync `srx-design` artboards over `loro` CRDT with scoped MCP edit leases. |
+| `ai-ready` issue-to-worktree-to-review-to-merge daemon | `Orbi` | **Covered** | `srx-kernel`, `Refinery`, `srx-bots` ([specs/kernel.md](../../specs/kernel.md)) | Claim labeled issues into isolated worktrees and merge only after Refinery checks pass. |
+| Tree-sitter symbol, import, and co-change pre-edit map | `Empryo` | **Partial** | `srx-index` ([adr/search.md](../../adr/search.md)) | Combine Git co-change frequency with `SCIP` and `tree-sitter` graphs in RRF scoring. |
+| Policy-centered MCP context budget and symbol-delta tools | `SDL-MCP` | **Partial** | `srx-mcp`, `srx-llm` ([features/tokens.md](../../features/tokens.md)) | Return compact AST symbol spans and enforce hard per-tool token caps inside `srx-mcp`. |
+| Deterministic UI anti-slop quality critique | `Unslop` | **Gap** | `srx-design`, `srx-verify` ([specs/surfaces.md](../../specs/surfaces.md)) | Add rule-based spacing, contrast, and token-consistency lints with zero borrowed prompts. |
 
 ### How Sharbh Outperforms and Replaces Them in Pure Rust
 

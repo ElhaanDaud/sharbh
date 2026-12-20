@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 414 | 1918 | 0 | 0 | 1076 | 84 | 3492 |
+| `feature` | 425 | 1918 | 0 | 0 | 1076 | 84 | 3503 |
 | `pain-point` | 234 | 3045 | 0 | 0 | 1 | 38 | 3318 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **648** | **5123** | **0** | **0** | **1162** | **158** | **7091** |
+| **Total** | **659** | **5123** | **0** | **0** | **1162** | **158** | **7102** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-648 items wait for maintainer approval before implementation.
+659 items wait for maintainer approval before implementation.
 Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -523,6 +523,17 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-COPYLEFT-AUDIT-TOOLS-001` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records eleven repositories that Sharbh excludes from code reuse, runtime in... | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-001` |
 | `FEAT-COPYLEFT-AUDIT-TOOLS-002` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Public concept value | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-002` |
 | `FEAT-COPYLEFT-AUDIT-TOOLS-003` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cross-surface coverage | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-003` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-004` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records fourteen repositories that Sharbh excludes from code reuse, runtime ... | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-004` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-005` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Per-turn PTY snapshots and diff rewind ledger | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-005` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-006` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | GPU desktop design canvas with built-in MCP server | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-006` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-007` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Live Figma CLI and WebSocket bridge | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-007` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-008` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Unified caller-graph, test, performance, and error index | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-008` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-009` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cognitive memory retention decay with provenance | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-009` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-010` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Multiplayer web design canvas with MCP access | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-010` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-011` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Issue-to-worktree-to-review-to-merge daemon | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-011` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-012` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Tree-sitter symbol, import-graph, and co-change map | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-012` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-013` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Policy-centered MCP context budget and symbol-delta tools | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-013` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-014` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Deterministic UI anti-slop quality critique | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-014` |
 | `FEAT-COSINE-001` | `feature` | [cosine](../design/cosine/README.md) | Cosine pairs custom fine-tuned software-engineering models (Genie / Lumen) with a close... | `dossier` | `./scripts/track.sh approve FEAT-COSINE-001` |
 | `FEAT-COSINE-002` | `feature` | [cosine](../design/cosine/README.md) | Demonstrates vertical alignment between fine-tuned SWE models and repository-scale task... | `dossier` | `./scripts/track.sh approve FEAT-COSINE-002` |
 | `FEAT-CREUSOT-ROCQ-001` | `feature` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot (creusot-rs/creusot) | `dossier` | `./scripts/track.sh approve FEAT-CREUSOT-ROCQ-001` |
@@ -1877,7 +1888,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZED-012` | [zed](../design/zed/README.md) | [v1.34.0-pre] Added a tooltip showing the full thread title when you hover over a threa... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-ZED-014` | [zed](../design/zed/README.md) | [v1.34.0-pre] Improved the agent's project-wide grep searches by skipping symlinked fil... | `Foundation` | `deferred` | `unassigned` |
 
-### 3.4 Token Optimization (169 features)
+### 3.4 Token Optimization (170 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -1913,6 +1924,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTEXT-MODE-005` | [context-mode](../design/context-mode/README.md) | Replaces huge raw tool dumps with indexed SQLite FTS5/BM25 retrieval over local output ... | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CONTEXT7-003` | [context7](../design/context7/README.md) | Release mcpb-v4.9.15: context7.mcpb 4.9.15 | `Interop` | `rejected` | `unassigned` |
 | `FEAT-COPYLEFT-ADES-006` | [copyleft-ades](../design/copyleft-ades/README.md) | KV-cache prefix tuning and session fork DAGs | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-013` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Policy-centered MCP context budget and symbol-delta tools | `Disqualified` | `pending-approval` | `srx-mcp` |
 | `FEAT-CURSOR-003` | [cursor](../design/cursor/README.md) | Priompt Priority Context Packing | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-DEEPSEEK-HARNESS-004` | [deepseek-harness](../design/deepseek-harness/README.md) | Returns only the condensed final result to the LLM context window, cutting turn latency... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-DEJA-VU-004` | [deja-vu](../design/deja-vu/README.md) | Index-time redaction | `Supersede` | `approved` | `srxd` |
@@ -2058,7 +2070,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-003` | [opencode-auth-plugins](../design/opencode-auth-plugins/README.md) | No pool manager in opencode-ai | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-009` | [opencode-auth-plugins](../design/opencode-auth-plugins/README.md) | Keeps long multi-agent runs alive across HTTP 429 and 5xx outages through cooldown quar... | `Supersede` | `approved` | `srx-llm` |
 
-### 3.6 Security and Sandboxing (482 features)
+### 3.6 Security and Sandboxing (488 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2205,6 +2217,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTEXT-MODE-001` | [context-mode](../design/context-mode/README.md) | Polyglot sandbox (ctx_execute) | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-COPYLEFT-AUDIT-TOOLS-001` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records eleven repositories that Sharbh excludes from code reuse, runtime in... | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-COPYLEFT-AUDIT-TOOLS-003` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cross-surface coverage | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-004` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records fourteen repositories that Sharbh excludes from code reuse, runtime ... | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-006` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | GPU desktop design canvas with built-in MCP server | `Disqualified` | `pending-approval` | `srx-design` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-008` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Unified caller-graph, test, performance, and error index | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-010` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Multiplayer web design canvas with MCP access | `Disqualified` | `pending-approval` | `srx-collab` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-012` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Tree-sitter symbol, import-graph, and co-change map | `Disqualified` | `pending-approval` | `srx-index` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-014` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Deterministic UI anti-slop quality critique | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CORGEA-001` | [corgea](../design/corgea/README.md) | Agentic false-positive triage | `Supersede` | `approved` | `srx-verify` |
 | `FEAT-CORGEA-002` | [corgea](../design/corgea/README.md) | Scanner ingestion | `Supersede` | `approved` | `srx-verify` |
 | `FEAT-CORGEA-003` | [corgea](../design/corgea/README.md) | Verified AutoFix PRs | `Supersede` | `approved` | `srx-verify` |
@@ -2545,7 +2563,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZELLIJ-009` | [zellij](../design/zellij/README.md) | Pioneers sandboxed WASI UI plugins (zellij-tile) with declarative workspace layouts, fl... | `Supersede` | `approved` | `srx-collab` |
 | `FEAT-ZELLIJ-013` | [zellij](../design/zellij/README.md) | WASM-first UI architecture (zellij-tile) | `Supersede` | `pending-approval` | `srx-oracle` |
 
-### 3.7 Verification and Oracle (294 features)
+### 3.7 Verification and Oracle (295 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2626,6 +2644,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTEXT7-001` | [context7](../design/context7/README.md) | Context7 injects version-specific library documentation and code snippets directly into... | `Interop` | `deferred` | `srx-index` |
 | `FEAT-CONTEXT7-002` | [context7](../design/context7/README.md) | Keeps coding agents aligned with current library APIs across rapidly moving frameworks. | `Interop` | `deferred` | `srx-index` |
 | `FEAT-COPYLEFT-ADES-005` | [copyleft-ades](../design/copyleft-ades/README.md) | Hash-chained offline-verifiable context logs | `Disqualified` | `pending-approval` | `srxd` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-005` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Per-turn PTY snapshots and diff rewind ledger | `Disqualified` | `pending-approval` | `srxd` |
 | `FEAT-CREUSOT-ROCQ-001` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot (creusot-rs/creusot) | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CREUSOT-ROCQ-002` | [creusot-rocq](../design/creusot-rocq/README.md) | The Rocq Prover (formerly Coq) | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CREUSOT-ROCQ-003` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot | `Disqualified` | `pending-approval` | `srx-verify` |
@@ -2844,7 +2863,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZEP-CE-001` | [zep-ce](../design/zep-ce/README.md) | Legacy community-edition memory server for storing conversational history and entity su... | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-ZEP-CE-002` | [zep-ce](../design/zep-ce/README.md) | Historical reference only; active open-source engineering moved to getzep/graphiti. | `Disqualified` | `pending-approval` | `srx-verify` |
 
-### 3.8 VCS and Worktrees (231 features)
+### 3.8 VCS and Worktrees (232 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2884,6 +2903,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTAINER-USE-002` | [container-use](../design/container-use/README.md) | Historically validated a clean two-part isolation pattern | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-COPYLEFT-ADES-004` | [copyleft-ades](../design/copyleft-ades/README.md) | Orphan-process and worktree hygiene | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-COPYLEFT-AUDIT-TOOLS-002` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Public concept value | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-011` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Issue-to-worktree-to-review-to-merge daemon | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-CORGEA-007` | [corgea](../design/corgea/README.md) | Automated patch generation closes the gap between vulnerability detection and developer... | `Supersede` | `approved` | `srx-verify` |
 | `FEAT-CRYSTAL-NIMBALYST-001` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Isolated parallel AI coding sessions (Claude Code, Codex CLI) inside separate Git workt... | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-CRYSTAL-NIMBALYST-003` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Early validation of parallel worktree session management paired with visual Kanban boar... | `Disqualified` | `pending-approval` | `srx-kernel` |
@@ -3760,7 +3780,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-XCODE-MCPBRIDGE-004` | [xcode-mcpbridge](../design/xcode-mcpbridge/README.md) | Provides the only official, first-party bridge into Xcode's private XPC services — espe... | `Interop` | `deferred` | `srx-ui` |
 | `FEAT-XCODE-MCPBRIDGE-005` | [xcode-mcpbridge](../design/xcode-mcpbridge/README.md) | Works locally on Apple Silicon without mandatory third-party cloud routing for build, t... | `Interop` | `deferred` | `srx-ui` |
 
-### 3.15 Ecosystem and Interop (518 features)
+### 3.15 Ecosystem and Interop (520 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3902,6 +3922,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTEXT-MODE-011` | [context-mode](../design/context-mode/README.md) | [v2.2.22] fix: doctor names Antigravity when it spawns the global server in its plugin ... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-CONTOUR-011` | [contour](../design/contour/README.md) | [v0.8.0.9335] Adds <code>tab_color</code> to profiles, giving newly opened tabs a defau... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-CONTOUR-013` | [contour](../design/contour/README.md) | [v0.8.0.9335] Adds <code>remember_window_position</code> to restore the first window’s ... | `Supersede` | `approved` | `srx-agent` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-007` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Live Figma CLI and WebSocket bridge | `Disqualified` | `pending-approval` | `srx-agent` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-009` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cognitive memory retention decay with provenance | `Disqualified` | `pending-approval` | `srx-dream` |
 | `FEAT-COSIGN-001` | [cosign](../design/cosign/README.md) | CI/CD ecosystem standard | `Interop` | `deferred` | `unassigned` |
 | `FEAT-COSIGN-002` | [cosign](../design/cosign/README.md) | Complementary to sigstore-rs | `Interop` | `deferred` | `unassigned` |
 | `FEAT-COSIGN-003` | [cosign](../design/cosign/README.md) | Broadest OCI registry signing, transparency-log, and SBOM/in-toto attestation compatibi... | `Interop` | `deferred` | `unassigned` |
@@ -8022,7 +8044,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [continue](../design/continue/README.md) | `Disqualified` | [continuedev/continue](https://github.com/continuedev/continue) | `none` | 3 | 4 | 0 | 3 | 4 |
 | [contour](../design/contour/README.md) | `Supersede` | [contour-terminal/contour](https://github.com/contour-terminal/contour) | `tier2-supersede` | 15 | 7 | 0 | 0 | 22 |
 | [copyleft-ades](../design/copyleft-ades/README.md) | `Disqualified` | — | `none` | 18 | 7 | 0 | 17 | 7 |
-| [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | `Disqualified` | — | `none` | 3 | 9 | 0 | 3 | 9 |
+| [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | `Disqualified` | — | `none` | 14 | 9 | 0 | 14 | 9 |
 | [corgea](../design/corgea/README.md) | `Supersede` | — | `none` | 8 | 8 | 0 | 0 | 16 |
 | [cosign](../design/cosign/README.md) | `Interop` | [sigstore/cosign](https://github.com/sigstore/cosign) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |
 | [cosine](../design/cosine/README.md) | `Disqualified` | [CosineAI/cli](https://github.com/CosineAI/cli) | `none` | 2 | 2 | 0 | 2 | 2 |
