@@ -4,7 +4,7 @@
 * **Access & License:** Primarily permissive `MIT` and `Apache-2.0` (several entries omit a license field in harvest data)
 * **Language / Stack:** Rust, TypeScript, Python, JavaScript, and Shell across CLI tools, Markdown specs, MCP plugins, and proxy layers
 * **Sharbh Verdict:** **Supersede**
-* **Scope:** 15 repositories for task ledgers, spec workflows, loop runners, and context compressors
+* **Scope:** 20 repositories for task ledgers, spec workflows, loop runners, and context compressors
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This group collects fifteen planning harnesses, spec frameworks, and loop tools. Each project coordinates tasks, durable Markdown state, context recovery, or edit-verify loops around external coding agents.
+This group collects 20 planning harnesses, spec frameworks, and loop tools. Each project coordinates tasks, durable Markdown state, context recovery, or edit-verify loops around external coding agents.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -44,6 +44,11 @@ This group collects fifteen planning harnesses, spec frameworks, and loop tools.
 | **TokenTamer** | `borhen68/tokentamer` | `MIT` | Python | Sits as a proxy that compacts code context in real time to lower API spend. | `topic-ai-coding-agent.json` (132 stars) |
 | **agy-fast** | `ink-q/agy-fast` | `MIT` | TypeScript, MCP | Adds an MCP plugin that trims turns, token quota, and upload payloads for Antigravity. | `topic-coding-agent.json` (6,005 stars) |
 | **claude-code-tools** | `pchalasani/claude-code-tools` | Unverified (not in harvest) | Rust, Tantivy, Python | Offers session handoff, compaction avoidance, and fast Tantivy search across agent histories. | `awesome-claude-code.md`, `awesome-cli-coding-agents.md` |
+| **ralph-claude-code** | `frankbria/ralph-claude-code` | `MIT` | Shell | Development loop for Claude Code with exit detection that recognizes when the work is actually finished. | `awesome-agent-orchestrators.md` (9,751 stars) |
+| **toryo** | `JesseRWeigel/toryo` | `MIT` | TypeScript | Trust-based delegation with quality ratcheting that commits improvements and reverts regressions. Chains Claude Code, Aider, Gemini CLI, Ollama. | `awesome-agent-orchestrators.md` (12 stars) |
+| **fractal** | `plasma-ai/fractal` | `Apache-2.0` | Python | Loops that recursively delegate separable subtasks to child agents, bounded by configurable depth, cost, and time limits. | `awesome-agent-orchestrators.md` (805 stars) |
+| **AgenC Core** | `tetsuo-ai/agenc-core` | `MIT` | TypeScript | Open source agent harness whose Goal mode drives one goal through implementation, testing and an independent review, with any model provider or a local... | `awesome-agent-orchestrators.md` (149 stars) |
+| **jinka** | `yegor256/jinka` | `MIT` | JavaScript | 24x7 runner of multiple agents to make one wish to come true, mostly related to GitHub repositories maintenance, like issue triaging, PR reviewing and... | `awesome-agent-orchestrators.md` (22 stars) |
 
 ---
 

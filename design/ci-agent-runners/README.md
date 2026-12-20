@@ -4,7 +4,7 @@
 * **Access & License:** Official vendor Actions and AWS sample code (exact licenses unverified in harvest metadata)
 * **Language / Stack:** GitHub Actions YAML, TypeScript, Node.js, AWS Lambda, and EC2 worker orchestration
 * **Sharbh Verdict:** **Interop**
-* **Scope:** 4 external CI/CD runner repositories triggered by GitHub events, schedules, or PR mentions
+* **Scope:** 15 external CI/CD runner repositories triggered by GitHub events, schedules, or PR mentions
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This group covers four official or reference CI runners that execute coding agents on remote GitHub Actions runners or AWS workers. Sharbh treats these as optional `Interop` targets rather than its primary execution runtime.
+This group covers 15 official or reference CI runners that execute coding agents on remote GitHub Actions runners or AWS workers. Sharbh treats these as optional `Interop` targets rather than its primary execution runtime.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -33,6 +33,17 @@ This group covers four official or reference CI runners that execute coding agen
 | **codex-action** | `openai/codex-action` | Unverified (not in harvest) | GitHub Actions, TypeScript | Runs Codex CLI headlessly under `drop-sudo`, unprivileged-user, or read-only sandbox modes. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
 | **run-gemini-cli** | `google-github-actions/run-gemini-cli` | Unverified (not in harvest) | GitHub Actions, TypeScript | Triggers on events, schedules, or PR mentions such as `@gemini-cli /review` and `/triage`. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
 | **remote-swe-agents** | `aws-samples/remote-swe-agents` | Unverified (not in harvest) | AWS Lambda, EC2 | Runs a serverless Lambda control plane that spawns one EC2 worker per issue or PR session. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
+| **aeon** | `aeonfun/diel-cloud` | `MIT` | JavaScript | Runs unattended on GitHub Actions; dispatches skills to six coding-agent harnesses behind one contract (Claude Code, Grok, Codex, Pi, Vibe, Kimi), with... | `awesome-agent-orchestrators.md` (807 stars) |
+| **Frink** | `benord-labs/frink` | `MIT` | TypeScript | Desktop app that starts a Flow from a ticket (Linear, Jira, Shortcut, ClickUp), an alert or event (Sentry, PostHog, Vercel, Cloudflare, Supabase, and... | `awesome-agent-orchestrators.md` (61 stars) |
+| **Kombinat** | `Danilqa/kombinat` | `MIT` | TypeScript | Runs agents on a schedule or webhook from markdown routines in your repo that go live once merged, on a Mac or Linux machine with your own logins, MCP... | `awesome-agent-orchestrators.md` (23 stars) |
+| **Kraft** | `itsOmidKarami/kraft` | `Apache-2.0` | Python | Local orchestrator that takes each task from spec to pull request in its own git worktree: steps run in order from a YAML chain file, tests and CI are... | `awesome-agent-orchestrators.md` (16 stars) |
+| **NEEDLE** | `jedarden/NEEDLE` | `MIT` | Rust | Runs unattended against a shared bead queue (SQLite, atomic claims), dispatching each bead to a headless CLI — Claude Code, Codex, OpenCode, Aider —... | `awesome-agent-orchestrators.md` (33 stars) |
+| **Taskuary** | `ldbumble/taskuary` | `MIT` | Python | Local-first work inbox that triages email, chat, issue trackers, and scheduled reports into supervised Claude Code, Codex, Gemini, Cursor, or Copilot... | `awesome-agent-orchestrators.md` (159 stars) |
+| **dsh-action** | `Lixiaoyiao/DSH-action` | `MIT` | TypeScript | Runs DeepSeek Harness from GitHub PRs, issues, and CI failures for code reviews, diagnostics, and validated fixes with explicit write controls. | `awesome-agent-orchestrators.md` (75 stars) |
+| **MindFlock** | `MindFlock/MindFlock` | `Apache-2.0` | Python | Cross-platform desktop app that polls the Jira, Linear, GitHub Issues, Shortcut and Asana tickets assigned to you and starts a seeded agent session for... | `awesome-agent-orchestrators.md` (18 stars) |
+| **Machinist** | `owainlewis/machinist` | `MIT` | Go | Keeps coding agents working on a repository without making a human orchestrate every step from a terminal, pulling tasks from trusted ticket queues... | `awesome-agent-orchestrators.md` (652 stars) |
+| **lalph** | `tim-smart/lalph` | `MIT` | TypeScript | Orchestrator driven by whichever source of issues you point it at. | `awesome-agent-orchestrators.md` (137 stars) |
+| **TulipFarm** | `TulipFarm/tulipfarm` | `MIT` | TypeScript | Self-hostable business-operations workspace where tasks assigned to agents run against shared data tables, files and knowledge, hold chosen actions for... | `awesome-agent-orchestrators.md` (14 stars) |
 
 ---
 

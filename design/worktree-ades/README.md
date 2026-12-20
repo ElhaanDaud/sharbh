@@ -1,7 +1,7 @@
 # Worktree-Centric ADEs and Mobile Remote Bridges
 
 * **Category:** Section 2. Agentic Development Environments, Worktree Orchestrators and Multi-Agent Workspaces
-* **Cluster Scope:** 57 desktop worktree ADEs, multi-account hubs, and mobile/chat remote-control bridges
+* **Cluster Scope:** 107 desktop worktree ADEs, multi-account hubs, and mobile/chat remote-control bridges
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** TypeScript (Electron/Tauri/Web), Swift, Rust, Go, C# (.NET/Avalonia), Dart, Java, and chat bots
 * **Sharbh Verdict:** **Supersede**
@@ -14,7 +14,7 @@
 | :--- | :--- | :--- |
 | **CLI** | Partial | Several tools expose launch helpers or headless hosts beside desktop apps. |
 | **TUI** | Minimal | `kun` and a few host tools include optional TUI modes. |
-| **Desktop GUI** | Strong | Desktop worktree managers form the core of this 57-repo cluster. |
+| **Desktop GUI** | Strong | Desktop worktree managers form the core of this 107-repo cluster. |
 | **IDE** | Minimal | Most entries add diff viewers and file previews rather than full LSP editors. |
 | **Web** | Partial | `vibe-tree`, `jean`, `kite`, `imcodes`, `multicc`, and `moonfold` offer web UIs. |
 | **Mobile** | Strong | Over fifteen entries ship phone companions, QR pairing, or chat bridges. |
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This cluster groups 57 desktop worktree orchestrators, mobile-first ADEs, and chat remote bridges. Every entry informs Sharbh's clean-room CoW worktree engine, cross-device `iroh` control plane, and `srx-ui` shell.
+This cluster groups 107 desktop worktree orchestrators, mobile-first ADEs, and chat remote bridges. Every entry informs Sharbh's clean-room CoW worktree engine, cross-device `iroh` control plane, and `srx-ui` shell.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -86,6 +86,56 @@ This cluster groups 57 desktop worktree orchestrators, mobile-first ADEs, and ch
 | **MultiCC** | `lsjwzh/MultiCC` | Unstated | Self-hosted | Keeps one task and worktree intact while switching between different agents. | `awesome-agent-orchestrators.md` |
 | **Moonfold** | `mr-dark-debug/moonfold` | Unstated | Desktop / Web | QR-pairs Android phones and hands tasks off on agent usage-limit hits. | `awesome-agent-orchestrators.md` |
 | **Friday** | `splashxmoon/friday` | Unstated | Desktop | Shares a task board, agent chat, diffs, and limit handoff across worktrees. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
+| **ai-maestro** | `23blocks-OS/ai-maestro` | `MIT` | TypeScript | Dashboard spanning multiple machines, adding memory search, code-graph queries, and agent-to-agent messaging. Claude, Aider, Cursor. | `awesome-agent-orchestrators.md` (875 stars) |
+| **agent-squid** | `agent-squid/squid` | `MIT` | Python | Browser UI organized into named lanes (`#topic@agent`), with context shared across agents and a realtime quota gauge. | `awesome-agent-orchestrators.md` (20 stars) |
+| **AI4Kanban** | `wildcrane-ai/wildcrane` | `Apache-2.0` | TypeScript | AI project manager that turns rough ideas into actionable tasks, coordinates coding agents through planning and implementation, and builds shared... | `awesome-agent-orchestrators.md` (52 stars) |
+| **Agetor** | `alamops/agetor` | `MIT` | TypeScript | The harness orchestrator: local-first kanban for running Claude Code, Codex, and other CLI coding agents in parallel, each in its own git worktree. MIT. | `awesome-agent-orchestrators.md` (147 stars) |
+| **Althar** | `AltharIDE/althar` | `Apache-2.0` | TypeScript | Desktop ADE that assigns coding tasks to agents such as Claude Code, Codex, and OpenCode and hands their changes to a separate model for review. | `awesome-agent-orchestrators.md` (59 stars) |
+| **clave** | `antasphere/clave` | `MIT` | TypeScript | Native macOS app with split and grid layouts, session groups, SSH remote sessions, and usage analytics for Claude Code. | `awesome-agent-orchestrators.md` (55 stars) |
+| **SpecWithCode** | `anton-abyzov/persi` | `MIT` | TypeScript | Desktop app for macOS, Windows and Linux where a coordinator splits a goal into worker threads in their own git worktrees across your paired machines... | `awesome-agent-orchestrators.md` (31 stars) |
+| **Harness by Autonomous** | `autonomous-ai/openharness` | `MIT` | TypeScript | Open-source desktop and mobile command center for supervising Claude Code, Codex, OpenCode, and other coding agents across machines. | `awesome-agent-orchestrators.md` (1,602 stars) |
+| **omg.dev** | `BennyKok/omg.dev` | `MIT` | TypeScript | Open-source parallel-agent harness: run coding agents on your own computer or a hosted one, controlled from a single web UI with a mobile client... | `awesome-agent-orchestrators.md` (562 stars) |
+| **kira** | `checkfu/kira` | `MIT` | TypeScript | Open-source workspace for small teams optimizing for agents: own your context, self-hosted on Cloudflare. | `awesome-agent-orchestrators.md` (32 stars) |
+| **Clayrune** | `clayrune-io/clayrune` | `MIT` | Python | Local dashboard that runs coding agents across many projects from one board, flags the ones waiting on you, and adds schedules, unattended runs... | `awesome-agent-orchestrators.md` (23 stars) |
+| **Solenta** | `currentbits/solenta` | `MIT` | JavaScript | Desktop app where every thread shares one local memory and the plan is your GitHub issues, with worktrees, Git review in the loop, and verify-gated... | `awesome-agent-orchestrators.md` (20 stars) |
+| **OpenComputer** | `diggerhq/opencomputer` | `Apache-2.0` | TypeScript | Open-source, faster Devin alternative: a coding agent your team works with in Slack, running on its own computers in your cloud or theirs. | `awesome-agent-orchestrators.md` (2,115 stars) |
+| **Kander** | `dualface/kander` | `MIT` | Go | Kanban board for coordinating multiple AI coding agents, with isolated git worktrees and independent reviewer agents. MIT. | `awesome-agent-orchestrators.md` (354 stars) |
+| **synara** | `Emanuele-web04/synara` | `MIT` | TypeScript | GUI desktop workspace for running and managing agents across local projects. | `awesome-agent-orchestrators.md` (2,464 stars) |
+| **Chief of Staff** | `evanl666/chiefofstaff` | `MIT` | Python | Local web app where a Router splits a request into workers in separate Git worktrees, follows their PRs, CI, and reviews to done, and brings back only... | `awesome-agent-orchestrators.md` (127 stars) |
+| **Termexo** | `gemron/Termexo` | `MIT` | TypeScript | Runs Claude Code, Codex, and OpenCode side by side in local terminals. A connected agent can send a prompt to another terminal and read its reply... | `awesome-agent-orchestrators.md` (130 stars) |
+| **Gerdr** | `gerdr-dev/gerdr` | `MIT` | Go | Desktop, browser and phone GUI that runs coding agents in splits and tabs, lets agents start and wait on other sessions, and has panels that route... | `awesome-agent-orchestrators.md` (12 stars) |
+| **bb** | `get-bb/bb` | `MIT` | TypeScript | Self-controlling agentic IDE that orchestrates multiple coding agents in live threads you can follow, steer, or hand off, driven from a desktop app... | `awesome-agent-orchestrators.md` (6,912 stars) |
+| **Craig** | `hallsamuel90/craig` | `MIT` | TypeScript | Keyboard-driven TUI for running Claude Code, Codex, and Cursor in isolated Git worktrees, with diffs, pull requests, and checks. | `awesome-agent-orchestrators.md` (8 stars) |
+| **PtahCode** | `Hive-Academy/PtahCode` | `MIT` | TypeScript | Electron desktop app with a session rail per workspace that runs the coding CLIs already on your machine as background lanes, picks a lane per task... | `awesome-agent-orchestrators.md` (37 stars) |
+| **Hub by Icons8** | `icons8/hub` | `Apache-2.0` | Python | Self-hosted dispatcher that starts, tracks and restarts Claude Code and Codex sessions from a web page or Telegram. Short-lived executors each do one... | `awesome-agent-orchestrators.md` (122 stars) |
+| **Intent** | `intent-hq/intent` | `Apache-2.0` | Python | Desktop app for coordinating coding agents at scale: workspaces, notes, tasks, git, and terminals in one place, backed by a Rust daemon, with an iOS... | `awesome-agent-orchestrators.md` (522 stars) |
+| **UpComputer** | `krl-gr/upcomputer` | `MIT` | TypeScript | Desktop, web, and PWA app for task-based self-orchestration: task tags and statuses trigger agents that run on a schedule or from a webhook, in... | `awesome-agent-orchestrators.md` (381 stars) |
+| **Volt** | `LeulAria/volt` | `MIT` | TypeScript | Open-source agentic workspace on the VS Code core that runs agent chats side by side, each optionally in its own Git worktree, with subagents... | `awesome-agent-orchestrators.md` (44 stars) |
+| **Podium ADE** | `madeinorbit/podium` | `Apache-2.0` | TypeScript | Open-source workspace for taking ideas from conversation to coordinated work with coding agents. A shared task system lets them organize the effort... | `awesome-agent-orchestrators.md` (59 stars) |
+| **Olympus Coder** | `martianacademy/olympus-coder` | `Apache-2.0` | TypeScript | Desktop app and headless server for running Claude Code, Codex, Antigravity, OpenCode, and other ACP agents with parallel sub-sessions in git... | `awesome-agent-orchestrators.md` (19 stars) |
+| **Threadbear** | `mikecann/threadbear` | `MIT` | TypeScript | Desktop app (Mac, Windows, Linux) for running your Claude Code, Codex, Grok, Cursor, OpenCode, and Gemini threads on the subscriptions you already... | `awesome-agent-orchestrators.md` (247 stars) |
+| **alas** | `mrmans0n/alas` | `MIT` | Swift | Native macOS workspace for the whole agent loop: libghostty terminals or native chat panes across every worktree, on your Mac or over SSH, with... | `awesome-agent-orchestrators.md` (29 stars) |
+| **DockTerm** | `munvard/dockterm` | `MIT` | TypeScript | Cross-platform terminal workspace that runs the real Claude Code in one pane per project, with a live sub-agent view, diff review, Git, and permission... | `awesome-agent-orchestrators.md` (53 stars) |
+| **Lookout for VS Code** | `nimrod-teich/lookout` | `MIT` | TypeScript | VS Code extension that puts every agent session on one board in the side bar, quotes what a waiting session asks (the command, file or question), jumps... | `awesome-agent-orchestrators.md` (6 stars) |
+| **Nuphos** | `nuphos/nuphos` | `Apache-2.0` | TypeScript | Desktop and web workspace where a team runs Claude Code and Codex via ACP adapters across people and machines, with sessions that outlive any single... | `awesome-agent-orchestrators.md` (1,081 stars) |
+| **SpaceApp** | `oll4com/spaceapp` | `MIT` | TypeScript | Self-hosted web workspace that runs coding CLIs side by side as terminal panes in persistent rooms, reachable from a computer or phone, with managed... | `awesome-agent-orchestrators.md` (27 stars) |
+| **Cezar** | `open-mercato/cezar` | `MIT` | TypeScript | Open-source orchestrator and ADE for running Claude Code, Codex, OpenCode, Pi, and other coding agents in parallel — locally or 24/7 on your own server. | `awesome-agent-orchestrators.md` (1,280 stars) |
+| **Poracode** | `Porabuild/Poracode` | `Apache-2.0` | TypeScript | One window for all your AI coding agents: run Claude, Codex, OpenCode, Gemini, Antigravity, Cursor, and Copilot side-by-side with terminal and chat in... | `awesome-agent-orchestrators.md` (127 stars) |
+| **pitwall** | `quanticstudios/pitwall` | `MIT` | Go | Desktop terminal for parallel coding agents with workers in separate Git worktrees, a live status sidebar, an inbox for waiting agents, and diff... | `awesome-agent-orchestrators.md` (24 stars) |
+| **vibecraft** | `rayzhudev/vibecraft` | `Apache-2.0` | TypeScript | RTS-style workspace for commanding coding agents. | `awesome-agent-orchestrators.md` (35 stars) |
+| **Fennec** | `runta-dev/fennec` | `Apache-2.0` | Go | Always-on home for your agents: run Codex, Claude Code, and Antigravity on a cloud computer that stays on, let spare Macs and Linux machines take the... | `awesome-agent-orchestrators.md` (40 stars) |
+| **clideck** | `rustykuntz/clideck` | `MIT` | JavaScript | Chat-app-style dashboard with autopilot routing between agents and full control from a phone. Claude Code, Codex, Gemini CLI, OpenCode. | `awesome-agent-orchestrators.md` (161 stars) |
+| **agent-feed** | `ryanlanciaux/agent-feed` | `MIT` | TypeScript | Self-hosted X-style feed for steering coding agents: post `@coder fix the login bug` and the tagged agent gets the work, an untagged post goes to a... | `awesome-agent-orchestrators.md` (8 stars) |
+| **Opensky** | `saadkamal/opensky` | `MIT` | JavaScript | Free AI desktop agent for macOS, Windows, and Linux: control your desktop by voice or text — open apps, click, scroll, and type across windows — with... | `awesome-agent-orchestrators.md` (6,321 stars) |
+| **GraphCode** | `scgopi/GraphCode` | `MIT (kit/cli)` | Swift | macOS app that wires agent sessions into a graph: each node is a live terminal you can attach to mid-run, each edge a hand-off, message, or spawn that... | `awesome-agent-orchestrators.md` (170 stars) |
+| **octomux** | `ShreyPaharia/octomux` | `MIT` | TypeScript | Local dashboard with a kanban fleet view, one unified permission inbox across agents, and in-app diff review. | `awesome-agent-orchestrators.md` (27 stars) |
+| **Taskdesk** | `dreamshiftdev/dreamshift` | `MIT` | TypeScript | Self-hosted inbox that runs each task as a background agent session on your server or Mac; an orchestrator answers routine stops and sends only real... | `awesome-agent-orchestrators.md` (239 stars) |
+| **Threadlines** | `Threadlines/threadlines` | `MIT` | TypeScript | Desktop app where each thread can run in its own Git worktree beside a live browser, terminal, and source control, and a second agent can join a thread... | `awesome-agent-orchestrators.md` (67 stars) |
+| **Claudette** | `utensils/claudette` | `MIT` | Rust | Companion app for Claude Code that runs parallel agents in isolated git worktrees, with plan approvals, checkpoints, workspace forking, and a CLI a... | `awesome-agent-orchestrators.md` (96 stars) |
+| **Freefall** | `walidboulanouar/freefall` | `MIT` | Python | Voice + screen agent for macOS that works with any model: talk, it clicks — it sees your screen and drives real apps for you. | `awesome-agent-orchestrators.md` (34,555 stars) |
+| **taskpods** | `yanairon/taskpods` | `MIT` | Python | Lightweight, agent-agnostic CLI that runs parallel coding-agent tasks in isolated Git worktrees and branches, with list, PR, cleanup, and abort... | `awesome-agent-orchestrators.md` (5 stars) |
+| **Melon** | `ybouane/melon` | `Apache-2.0` | TypeScript | Chromium browser built around project Spaces: each project keeps its tabs, terminal, editor, git, and Claude or Codex agents together, opened in the... | `awesome-agent-orchestrators.md` (123 stars) |
+| **qm** | `yc-software/qm` | `MIT` | TypeScript | Multiplayer harness where each teammate gets an isolated workspace to run agents independently, driven from Slack or the web. | `awesome-agent-orchestrators.md` (16,686 stars) |
 
 ---
 
@@ -95,7 +145,7 @@ This cluster groups 57 desktop worktree orchestrators, mobile-first ADEs, and ch
 * **Duplicated remote relay stacks:** Many entries build bespoke mobile bridges (`Telegram`, `Feishu`, `QR relays`) with uneven end-to-end encryption models.
 * **Shallow worktree isolation:** Standard `git worktree` checkouts share disk copies slowly on large repos and omit OS sandbox confinement.
 * **No full editor or verification core:** Diff panels let users read patches without integrated `ropey` editing, blind holdout tests, or `ChangeId` stacks.
-* **License gaps:** Twenty-two entries omit explicit SPDX licenses in harvest metadata, and three carry `NOASSERTION`.
+* **License gaps:** Twenty-two earlier harvest entries omit explicit SPDX licenses and three carry `NOASSERTION`; all 50 added tail entries carry verified permissive SPDX.
 
 ---
 

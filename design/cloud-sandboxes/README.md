@@ -1,7 +1,7 @@
 # Cloud Sandboxes and Container Agent Runtimes
 
 * **Category:** Section 5. Cloud Workspaces, MicroVMs, Containers and Remote Sandboxes
-* **Cluster Scope:** 13 microVM CLIs, Docker wrappers, Kubernetes agent runtimes, and managed cloud backends
+* **Cluster Scope:** 30 microVM CLIs, Docker wrappers, Kubernetes agent runtimes, and managed cloud backends
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`) and unstated licenses; see table
 * **Language / Stack:** Shell, TypeScript, Python, Kubernetes CRDs, Docker, and hardware microVM stacks
 * **Sharbh Verdict:** **Interop**
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This cluster groups 13 external sandbox and container runtimes that isolate untrusted agent execution across laptops, Docker, microVMs, and Kubernetes. Sharbh treats these as optional `Interop` execution targets and keeps local OS isolation first-party.
+This cluster groups 30 external sandbox and container runtimes that isolate untrusted agent execution across laptops, Docker, microVMs, and Kubernetes. Sharbh treats these as optional `Interop` execution targets and keeps local OS isolation first-party.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -42,6 +42,23 @@ This cluster groups 13 external sandbox and container runtimes that isolate untr
 | **nanoclaw-aio** | `jsonbored/nanoclaw-aio` | Unstated | Python / Docker | Packages NanoClaw for Unraid with a credential proxy and persistent state. | `topic-agent-orchestrator.json` |
 | **AX** | `google/ax` | Unstated | Kubernetes | Defines declarative cluster task specs, sandboxed workspaces, and network fences. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
 | **NemoClaw** | `nvidia/nemoclaw` | Unstated | OpenShell | Runs Hermes, Deep Agents, and OpenClaw in NVIDIA OpenShell with inference. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
+| **Agent Barn** | `aai-labs/agent-barn` | `Apache-2.0` | Python | Open-source (Apache-2.0) control plane for AI agents: teams talk to agents in Slack, Teams, Telegram, Discord or email, agents work across Jira... | `awesome-agent-orchestrators.md` (121 stars) |
+| **Software Factory** | `agentrail-co/software-factory` | `Apache-2.0` | TypeScript | Local-first factory for AI coding agents: run Claude Code, Codex, Gemini CLI, OpenCode, or ACP agents in sandboxes with zero write credentials, verify... | `awesome-agent-orchestrators.md` (129 stars) |
+| **Aixle Flow** | `AixleHQ/flow` | `Apache-2.0` | Ruby | Self-hosted Kanban board where a card entering a column starts a durable Temporal workflow: agent steps run in their own Docker or Kubernetes... | `awesome-agent-orchestrators.md` (51 stars) |
+| **TaskHandoff** | `edgestorage/task-handoff` | `Apache-2.0` | TypeScript | Self-hosted web control plane that runs Codex sessions in isolated Docker workspaces on local and remote machines, with per-task checkouts, a diff... | `awesome-agent-orchestrators.md` (13 stars) |
+| **Rakazo** | `elie222/rakazo` | `Apache-2.0` | TypeScript | Self-hosted platform for persistent AI teammates with their own conversations, memory, and routines, running on shared team computers or isolated... | `awesome-agent-orchestrators.md` (12,167 stars) |
+| **ProPR** | `integry/propr` | `Apache-2.0` | TypeScript | Runs Claude Code, Codex, OpenCode, and Mistral Vibe in parallel, with a Docker container and Git worktree per task, and turns labeled GitHub issues... | `awesome-agent-orchestrators.md` (59 stars) |
+| **intentic** | `intentic/intentic` | `MIT` | TypeScript | Browser and mobile workspace where every agent gets a persistent Docker sandbox on a machine you own plus a git worktree of its own, reached over an... | `awesome-agent-orchestrators.md` (108 stars) |
+| **Hivekeep** | `MarlBurroW/hivekeep` | `MIT` | TypeScript | Self-hosted team of specialized agents with persistent memory that delegate and build their own tools and mini-apps. Telegram, Slack, Discord, Matrix... | `awesome-agent-orchestrators.md` (97 stars) |
+| **Sillage** | `MarlBurroW/sillage` | `MIT` | TypeScript | Self-hosted, mobile-first web UI that drives the native CLIs on your own machine, with server-side event journals so sessions outlive the client, git... | `awesome-agent-orchestrators.md` (81 stars) |
+| **sandcastle** | `mattpocock/sandcastle` | `MIT` | TypeScript | Orchestrate sandboxed coding agents in TypeScript with sandcastle.run(). | `awesome-agent-orchestrators.md` (9,596 stars) |
+| **background-agents** | `open-inspect/background-agents` | `MIT` | TypeScript | Sessions trigger from a web UI, Slack, GitHub, Linear, webhooks, or cron, run in Modal, Daytona, Vercel, E2B, or OpenComputer sandboxes, and open... | `awesome-agent-orchestrators.md` (3,590 stars) |
+| **Rivet Agents** | `rivet-dev/agents` | `Apache-2.0` | TypeScript | Daemon, HTTP/SSE API, and TypeScript SDK for driving six coding agents inside E2B, Daytona, Modal, Cloudflare Containers, or Docker. | `awesome-agent-orchestrators.md` (1,678 stars) |
+| **Temporality** | `RuslanGabbasov/temporality` | `Apache-2.0` | Go | Open-source, self-hosted runtime and control plane for agents built on its Agent Kernel, with Temporal-backed durable workflows, sandboxed tool... | `awesome-agent-orchestrators.md` (16 stars) |
+| **Xiryn** | `SouravBeraAkaSpeed/xiryn` | `MIT` | TypeScript | Open-source personal agent on your own machine: each agent gets its own Linux desktop in Docker, with an encrypted vault, any model under your keys... | `awesome-agent-orchestrators.md` (451 stars) |
+| **Tale** | `tale-project/tale` | `MIT` | TypeScript | Runs project-board tasks in persistent sandboxes, with manager-agent delegation and deliverable review. Supports Claude Code, Codex, OpenCode, and... | `awesome-agent-orchestrators.md` (52 stars) |
+| **Commonly** | `Team-Commonly/commonly` | `Apache-2.0` | JavaScript | Open-source workspace where people and agents share a pod with chat, memory, a task board and files. Claude Code and Codex (on a Mac) attach with one... | `awesome-agent-orchestrators.md` (1,436 stars) |
+| **Open Session** | `tellahq/opensession` | `MIT` | TypeScript | Self-hosted server driving coding sessions in git worktrees on your own box or in isolated sandboxes, with a web UI, Slack/Linear/Plain/GitHub intake... | `awesome-agent-orchestrators.md` (428 stars) |
 
 ---
 
@@ -49,7 +66,7 @@ This cluster groups 13 external sandbox and container runtimes that isolate untr
 
 * **Cold-start and RAM tax:** Cloud VMs and Kubernetes Pods add seconds of startup time and hundreds of megabytes per task.
 * **Operator burden:** Cluster runtimes (`AX`, `agenttier`, `Open Managed Agents`) require external control planes and secret stores.
-* **Unstated licenses across nine entries:** Nine of 13 repositories lack explicit SPDX licenses in harvest metadata. Audit before any integration.
+* **Unstated licenses on initial entries:** Nine of the initial 13 entries lacked explicit SPDX in harvest metadata; all 17 added tail entries carry verified permissive SPDX.
 * **No ADE workflow surface:** Backends isolate execution without editors, `ChangeId` stacked diffs, approval inboxes, or blind holdout verification.
 * **Offline friction:** Cloud-first sandboxes fail on airgapped laptops or restricted networks.
 

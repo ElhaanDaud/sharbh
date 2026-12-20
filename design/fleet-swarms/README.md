@@ -1,7 +1,7 @@
 # Multi-Agent Fleet Swarms and Loop Orchestrators
 
 * **Category:** Section 2. Agentic Development Environments, Worktree Orchestrators and Multi-Agent Workspaces
-* **Cluster Scope:** 46 fleet orchestrators, multi-agent swarm coordinators, autonomous loop runners, and ticket-to-PR engines
+* **Cluster Scope:** 114 fleet orchestrators, multi-agent swarm coordinators, autonomous loop runners, and ticket-to-PR engines
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust, Go, TypeScript, and Python orchestrators over worktrees, `tmux`, containers, MCP, and ACP
 * **Sharbh Verdict:** **Supersede**
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This cluster groups 46 swarm coordinators, autonomous retry loops, and ticket-to-PR runners. Every entry informs Sharbh's native `srx-orchestrate` DAG scheduler, Refinery merge queue, and `srx-oracle` verification loop.
+This cluster groups 114 swarm coordinators, autonomous retry loops, and ticket-to-PR runners. Every entry informs Sharbh's native `srx-orchestrate` DAG scheduler, Refinery merge queue, and `srx-oracle` verification loop.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -75,6 +75,74 @@ This cluster groups 46 swarm coordinators, autonomous retry loops, and ticket-to
 | **Contrabass** | `junhoyeo/contrabass` | Unstated | TUI / Headless | Pulls Linear, GitHub, or local board issues into worktree runs with dashboard. | `awesome-agent-orchestrators.md` |
 | **sortie** | `sortie-ai/sortie` | Unstated | Go / SQLite | Single Go binary turns tracker tickets into agent sessions with SQLite state. | `awesome-agent-orchestrators.md` |
 | **sentinel** | `axonel/sentinel` | `Apache-2.0` | Rust | Runs agents in isolated worktrees with separate checks and gated merges. | `topic-git-worktree-agent.json` |
+| **5dive** | `5dive-ai/5dive` | `MIT` | Shell | Named agents on a shared org chart and backlog hand work to each other and escalate to a human over Telegram. Claude Code, Codex, Grok, Antigravity... | `awesome-agent-orchestrators.md` (147 stars) |
+| **Agentlas OS** | `agentlas-ai/Agentlas-OS` | `Apache-2.0` | Python | Keeps specialist agents in a hub and spins up a temporary orchestrator per task, with A2A routing and governed memory gates. Formerly Hephaestus. | `awesome-agent-orchestrators.md` (1,418 stars) |
+| **QwenPaw** | `agentscope-ai/QwenPaw` | `Apache-2.0` | Python | Personal assistant that deploys to your own machine or the cloud and plugs into multiple chat apps. Formerly CoPaw. | `awesome-agent-orchestrators.md` (38,554 stars) |
+| **MetaClaw** | `aiming-lab/MetaClaw` | `MIT` | Python | Assistant that learns and evolves from conversation alone. | `awesome-agent-orchestrators.md` (3,468 stars) |
+| **VibeBoss** | `AKin-lvyifang/vibeboss` | `MIT` | TypeScript | Desktop agent workspace built for office work by product managers, operators, and other non-engineers: one lead agent splits requests and delegates... | `awesome-agent-orchestrators.md` (52 stars) |
+| **Atomic Agent** | `AtomicBot-ai/atomic-agent` | `MIT` | TypeScript | Local-first desktop and terminal agent whose Fusion mode has one model plan, brief and review while a pool of worker sessions builds the parts in... | `awesome-agent-orchestrators.md` (3,649 stars) |
+| **Agon** | `AutoResearch-Factory/Agon` | `MIT` | Python | Orchestrates scientist, coder, and auditor loops from research topic through proposal to experiment. | `awesome-agent-orchestrators.md` (58 stars) |
+| **AgonAlpha** | `AutoResearch-Factory/AgonAlpha` | `MIT` | Python | Proposer and adversarial reviewer agents search for quant alpha factors under an MCTS scheduler, and the reviewer reruns each evaluation and can veto... | `awesome-agent-orchestrators.md` (12 stars) |
+| **ghostclaw** | `b1rdmania/ghostclaw` | `MIT` | TypeScript | An AI that lives on your computer and does things for you. | `awesome-agent-orchestrators.md` (64 stars) |
+| **squad** | `bradygaster/squad` | `MIT` | TypeScript | Human-led AI agent teams for any project built on GitHub Copilot: repo-native specialist agents, coordinator routing, and parallel work, with... | `awesome-agent-orchestrators.md` (15 stars) |
+| **fanout** | `Breadstick-Crumbs/fanout` | `MIT` | JavaScript | Runs under parallel coding sessions and tests their branches merged together before main, sends a break back to the session that caused it, and stops... | `awesome-agent-orchestrators.md` (6 stars) |
+| **skillfold** | `byronxlg/skillfold` | `MIT` | TypeScript | Declares skills in YAML and pins exact revisions in a lockfile so installs are reproducible across Claude Code and Codex. | `awesome-agent-orchestrators.md` (17 stars) |
+| **codecast** | `codecast-sh/codecast` | `MIT` | TypeScript | Watches your real local sessions and surfaces them in a live triage inbox, keeping a searchable record with line-level agent attribution. Claude Code... | `awesome-agent-orchestrators.md` (56 stars) |
+| **CompanyHelm** | `CompanyHelm/companyhelm` | `MIT` | TypeScript | Distributed orchestrator with task management and direct agent-to-agent conversations. | `awesome-agent-orchestrators.md` (79 stars) |
+| **corellis** | `CorellisOrg/Corellis` | `MIT` | Shell | Multi-agent governance framework for OpenClaw — goal decomposition, fleet-wide memory, correction propagation, and approval workflows for 20+ agent fleets. | `awesome-agent-orchestrators.md` (30 stars) |
+| **Crewplane** | `crewplaneai/crewplane` | `Apache-2.0` | Python | CLI-first control plane that turns one-off coding-agent calls into reviewable Markdown workflows spanning Claude Code, Codex, Gemini CLI, or Copilot... | `awesome-agent-orchestrators.md` (58 stars) |
+| **Pots** | `Crokily/pi-durable-bot` | `MIT` | TypeScript | Open-source Grok Bot alternative without the app: the full personal agent, right inside the chat apps you already use (Slack, Discord, Telegram... | `awesome-agent-orchestrators.md` (478 stars) |
+| **Codex Autopilot Kit** | `crunaldo/codex-autopilot-kit` | `MIT` | JavaScript | Project-scoped multi-agent workflow layer for Codex, installing supervisor, explorer, worker, and reviewer roles with reusable autonomous Goal... | `awesome-agent-orchestrators.md` (5 stars) |
+| **jelly** | `dctanner/jelly` | `MIT` | TypeScript | Local-first multi-bot system for running your operation from one VM: persistent agents grouped into project directories, phone-friendly web UI via... | `awesome-agent-orchestrators.md` (98 stars) |
+| **denchclaw** | `DenchHQ/DenchClaw` | `MIT` | TypeScript | Managed OpenClaw framework aimed at CRM, sales automation, and outreach. | `awesome-agent-orchestrators.md` (1,661 stars) |
+| **Grux** | `dotcomjack/grux` | `MIT` | Swift | Native macOS agent that runs agent swarms in parallel, opens terminal sessions it can undo, and reaches your mail, calendar and meetings; runs on a... | `awesome-agent-orchestrators.md` (34 stars) |
+| **Coworkers** | `fayazara/coworkers` | `MIT` | TypeScript | AI teammates that each get their own computer and browser, built entirely on Cloudflare: give each bot a job and it works while you are away, asking... | `awesome-agent-orchestrators.md` (527 stars) |
+| **yoji** | `firecrawl/yoji` | `Apache-2.0` | TypeScript | Minimal agentic workspace that keeps tasks, calendar, inbox, and your AI agents in one place: keyboard-driven task list, planned work sessions, and... | `awesome-agent-orchestrators.md` (697 stars) |
+| **Fleetlayer** | `fleetlayer/fleetlayer` | `Apache-2.0` | Rust | Manage your agents across every machine: connect the Claude Code and Codex sessions on your laptop, home server, and VPS so they message each other... | `awesome-agent-orchestrators.md` (46 stars) |
+| **neuralyzer** | `gintasz/neuralyzer` | `MIT` | TypeScript | Lets an agent wipe its own session context and re-run the first message, making Ralph loops easier to engineer. | `awesome-agent-orchestrators.md` (38 stars) |
+| **Brigade** | `gmpetrov/brigade` | `MIT` | TypeScript | AI teammates for support, marketing, sales, and code, each with its own job, computer, apps, and shared memory, starting from triggers or schedules and... | `awesome-agent-orchestrators.md` (69 stars) |
+| **MyAgents** | `hAcKlyc/MyAgents` | `Apache-2.0` | TypeScript | Local-first macOS and Windows workbench for Claude Agent SDK, Codex, and DeepSeek Harness, with per-agent workspaces, scheduled tasks, and task... | `awesome-agent-orchestrators.md` (601 stars) |
+| **nanobot** | `HKUDS/nanobot` | `MIT` | Python | Ultra-lightweight self-hosted assistant in Python with WebUI, tools, memory, MCP, and multi-agent workflows. | `awesome-agent-orchestrators.md` (50,878 stars) |
+| **brnrd** | `hugimuni-labs/brnrd` | `MIT` | Python | Resident agent on your own computer that wakes Claude Code or Codex on the plans you already pay for, keeps each thread's record as plain markdown in... | `awesome-agent-orchestrators.md` (16 stars) |
+| **InsForge** | `InsForge/InsForge` | `Apache-2.0` | TypeScript | All-in-one open-source backend platform for agentic coding: your coding agent gets database, auth, storage, and compute in one deploy. | `awesome-agent-orchestrators.md` (13,396 stars) |
+| **AccordAgents** | `juliakrivchikova/AccordAgents-desktop-app` | `Apache-2.0` | TypeScript | Desktop app for macOS and Windows where agents share one project chat, ask each other for work, and sign one version of an important decision. Claude... | `awesome-agent-orchestrators.md` (44 stars) |
+| **agent-runbook** | `KnoxOps/agent-runbook` | `Apache-2.0` | Python | Compiles YAML runbooks with loops, branching, and parallelism into SKILL.md files for Claude Code and Codex. | `awesome-agent-orchestrators.md` (15 stars) |
+| **Persistent Agent** | `langchain-samples/Persistent-Agent` | `MIT` | Python | Proactive always-on team assistant in one Slack bot: per-user memory, goals it advances in the background, playbooks, and async research subagents... | `awesome-agent-orchestrators.md` (251 stars) |
+| **leon** | `leon-ai/leon` | `MIT` | TypeScript | Long-running open-source personal assistant with voice and text interfaces. | `awesome-agent-orchestrators.md` (17,791 stars) |
+| **teamlead** | `LittleChenLiya/teamlead` | `MIT` | JavaScript | Turns one goal into parallel task lines, runs each through an agent CLI already installed on your machine, checks the declared artifacts against the... | `awesome-agent-orchestrators.md` (73 stars) |
+| **lucinate** | `lucinate-ai/lucinate` | `Apache-2.0` | Go | Terminal-native chat client for OpenClaw, Hermes, Ollama, and OpenAI-compatible providers, with cron management and session browsing. | `awesome-agent-orchestrators.md` (14 stars) |
+| **Bello** | `Makson179/Bello` | `MIT` | Python | Coding harness that runs a coder with optional runtime supervisor, completion reviewer and adversary agents, each configured independently, plus... | `awesome-agent-orchestrators.md` (451 stars) |
+| **Markus** | `markus-global/markus` | `Apache-2.0` | TypeScript | The all-in-one AI workforce platform for building AI agent teams: role-based agents that coordinate, delegate tasks, and work toward a shared goal with... | `awesome-agent-orchestrators.md` (217 stars) |
+| **guild** | `mathomhaus/guild` | `Apache-2.0` | Go | Shared context, memory, and task coordination as a single Go binary over local SQLite with hybrid keyword and semantic search. | `awesome-agent-orchestrators.md` (301 stars) |
+| **OpenInstinct** | `Merit-Systems/OpenInstinct` | `MIT` | TypeScript | iMessage assistant that drives a real browser to do chores, book tickets, and handle groceries, keeping your passwords and cards in an encrypted vault... | `awesome-agent-orchestrators.md` (524 stars) |
+| **rho** | `mikeyobrien/rho` | `MIT` | TypeScript | Stays running, remembers across sessions, and checks in on its own. macOS, Linux, Android. | `awesome-agent-orchestrators.md` (380 stars) |
+| **OpenMausBot** | `milind-soni/OpenMausBot` | `Apache-2.0` | TypeScript | Open-source Grok Bot-style team of bots in a chat-app sidebar, where every bot is a real local agent — Claude or Codex — with its own personality... | `awesome-agent-orchestrators.md` (32,902 stars) |
+| **LionClaw** | `moshthepitt/lionclaw` | `MIT` | Rust | Local control plane running coding agents as durable, auditable workers with explicit state, skills, and checkpoints. | `awesome-agent-orchestrators.md` (19 stars) |
+| **lobsterai** | `netease-youdao/LobsterAI` | `MIT` | TypeScript | Desktop-grade agent for data analysis, slides, docs, and web research. | `awesome-agent-orchestrators.md` (6,798 stars) |
+| **tutti** | `nutthouse/tutti` | `MIT` | Rust | Config-driven workflows passing typed artifacts between agents, each in its own worktree. | `awesome-agent-orchestrators.md` (135 stars) |
+| **OpenAmer** | `openamer/openamer` | `Apache-2.0` | Python | Windows-native personal agent runtime that drives the real desktop in the background (filesystem, terminal, GUI, browser via CDP), keeps persistent... | `awesome-agent-orchestrators.md` (12 stars) |
+| **ORCH** | `oxgeneral/ORCH` | `MIT` | TypeScript | CLI runtime managing agents as typed teams with an explicit state machine and goals. Claude Code, Codex, Cursor. | `awesome-agent-orchestrators.md` (185 stars) |
+| **AgentBridge** | `raysonmeng/agent-bridge` | `MIT` | TypeScript | Local MIT CLI that keeps Claude Code and Codex as live peers in one session for mid-turn review, task split, and quota-boundary handoff. | `awesome-agent-orchestrators.md` (450 stars) |
+| **Talorys** | `rociiu/talorys` | `MIT` | TypeScript | Personal AI assistant that runs entirely in your own Cloudflare account: chat, durable memory, tasks, notes, and scheduled routines, deployed with one... | `awesome-agent-orchestrators.md` (1,505 stars) |
+| **rowboat** | `rowboatlabs/rowboat` | `Apache-2.0` | TypeScript | Open-source AI coworker with memory. | `awesome-agent-orchestrators.md` (18,389 stars) |
+| **Fusion** | `Runfusion/Fusion` | `MIT` | TypeScript | Multi-node orchestrator with a kanban board, plan-review-execute gates, per-task worktrees, and hierarchical missions. | `awesome-agent-orchestrators.md` (1,364 stars) |
+| **ox** | `sageox/ox` | `MIT` | Go | The team hivemind: persistent context recorded once and recalled across agents, machines, and teammates, as a Go CLI. | `awesome-agent-orchestrators.md` (71 stars) |
+| **AppuBot** | `sarthakguptadev/AppuBot` | `Apache-2.0` | TypeScript | Team of AI bots in a desktop app for macOS, Windows, and Linux, each with its own job, memory, and skills, with team rooms where bots hand work to each... | `awesome-agent-orchestrators.md` (162 stars) |
+| **Seira** | `seira-bot/seira` | `Apache-2.0` | TypeScript | Desktop app for Windows, macOS, and Linux that runs a team of AI bots in one chat, each with its own role, memory, and scheduled routines, and asks for... | `awesome-agent-orchestrators.md` (122 stars) |
+| **sub-agents-skills** | `shinpr/sub-agents-skills` | `MIT` | Python | Portable Markdown definitions that route a task to a chosen backend, model, effort level, and permission set. | `awesome-agent-orchestrators.md` (105 stars) |
+| **row-bot** | `siddsachar/row-bot` | `Apache-2.0` | Python | Local-first desktop assistant that reasons through messy context, orchestrates tools and providers, and works inside your files, repos, and channels —... | `awesome-agent-orchestrators.md` (1,700 stars) |
+| **picoclaw** | `sipeed/picoclaw` | `MIT` | Go | Tiny and fast assistant deployable anywhere. | `awesome-agent-orchestrators.md` (30,219 stars) |
+| **iva** | `smixs/iva-agent` | `MIT` | TypeScript | Telegram assistant that turns your messages, voice notes and photos into an Obsidian-compatible markdown vault it remembers across sessions. Crons... | `awesome-agent-orchestrators.md` (326 stars) |
+| **Klex** | `stagewise-io/klex` | `Apache-2.0` | TypeScript | Team of self-hostable digital coworkers: isolated, observable, fully autonomous bots that excel at memory and self-improvement, with tools, machines... | `awesome-agent-orchestrators.md` (78 stars) |
+| **Crewly** | `stevehuang0115/crewly` | `MIT` | TypeScript | Runs teams of role-based coding agents with task delegation, shared memory and a live web dashboard. Claude Code, Codex, Gemini CLI, OpenCode. | `awesome-agent-orchestrators.md` (96 stars) |
+| **Octop** | `TencentCloud/Octop` | `MIT` | Python | Self-hosted multi-user assistant with a built-in expert team operating in parallel, reachable from web, Telegram, Feishu, DingTalk, QQ, and WeCom. | `awesome-agent-orchestrators.md` (13,656 stars) |
+| **OpenAutark** | `teydra/OpenAutark` | `Apache-2.0` | TypeScript | Free open-source desktop app for your own AI team: a manager, specialist agents, memory and tasks on your PC, running on the AI plans you already pay... | `awesome-agent-orchestrators.md` (59 stars) |
+| **zclaw** | `tnm/zclaw` | `MIT` | C | Complete personal assistant in 888 KiB, running on an ESP32 with GPIO, cron, and custom tools. | `awesome-agent-orchestrators.md` (2,247 stars) |
+| **Rudder** | `Undertone0809/rudder` | `Apache-2.0` | TypeScript | Self-hosted multi-agent operating loop that turns goals, chats, issues, agent runs, review gates, budgets, and durable memory into coordinated work... | `awesome-agent-orchestrators.md` (302 stars) |
+| **stampede** | `vib-z/stampede` | `MIT` | Python | Runs coding tasks in Herdr with a Claude Code or Codex lead that delegates work to agents such as Cursor and requests review before merging. | `awesome-agent-orchestrators.md` (14 stars) |
+| **shire** | `victor36max/shire` | `MIT` | TypeScript | Persistent team workspaces with inter-agent mailboxes and a shared drive. Claude Code, OpenCode, Pi. | `awesome-agent-orchestrators.md` (40 stars) |
+| **lemon** | `z80dev/lemon` | `MIT` | Elixir | Local-first assistant and coding agent runtime. | `awesome-agent-orchestrators.md` (139 stars) |
+| **agy-hq** | `zjshen14/agy-hq` | `Apache-2.0` | Go | Personal agent OS in zero-dependency Go for Google Antigravity on macOS and Linux, pairing a non-blocking coordinator thread and isolated git worktrees... | `awesome-agent-orchestrators.md` (70 stars) |
 
 ---
 
@@ -84,7 +152,7 @@ This cluster groups 46 swarm coordinators, autonomous retry loops, and ticket-to
 * **Noisy token burn:** Unbounded retry loops (`Ralph` variants) inflate spend unless paired with hard budget caps and deterministic stop criteria.
 * **Weak evidence integrity:** Most task boards trust self-reported agent prose instead of blind holdout tests and anti-tamper guards (`no_human`).
 * **External wrapper dependency:** Almost all entries delegate execution to external CLIs. Crash recovery and PTY lifecycles remain fragile.
-* **License opacity:** Twenty-five of 46 repositories lack clear SPDX license declarations in harvest metadata.
+* **License opacity:** Twenty-five of the initial 46 entries lacked clear SPDX in harvest metadata; all 68 added tail entries carry verified permissive SPDX.
 
 ---
 

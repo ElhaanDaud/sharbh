@@ -1,7 +1,7 @@
 # Rust and GPUI Desktop ADEs
 
 * **Category:** Section 2. Agentic Development Environments, Worktree Orchestrators and Multi-Agent Workspaces
-* **Cluster Scope:** 31 Rust, GPUI, Flutter-plus-Rust, and Zig native ADEs, assistant daemons, and agent cockpits
+* **Cluster Scope:** 44 Rust, GPUI, Flutter-plus-Rust, and Zig native ADEs, assistant daemons, and agent cockpits
 * **Access & License:** Permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust (`GPUI`, `Tauri`, GNOME, native binaries), Dart/Flutter plus `Ghostty`, and Zig
 * **Sharbh Verdict:** **Supersede**
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This cluster groups 31 native Rust, GPUI, and Zig agent workspaces that avoid Electron bloat. Their architecture informs Sharbh's `MIT` pure-Rust `srx-ui` shell, `srxd` daemon, and `srx-pty` core.
+This cluster groups 44 native Rust, GPUI, and Zig agent workspaces that avoid Electron bloat. Their architecture informs Sharbh's `MIT` pure-Rust `srx-ui` shell, `srxd` daemon, and `srx-pty` core.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -60,6 +60,19 @@ This cluster groups 31 native Rust, GPUI, and Zig agent workspaces that avoid El
 | **Dodaios** | `dodaios/dodaios` | Unstated | Desktop / Voice | Combines voice chat, worktree agents, memory, and Ollama model routing. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
 | **FastAF** | `ksg98/fastaf-ide` | `Apache-2.0` | Rust / Tauri | Voice-first ADE uses local Whisper and Kokoro models to drive terminal agents. | `topic-ade.json` |
 | **termotebackend** | `alisharjeell/termotebackend` | Unstated | Rust | Persistent multi-pane backend daemon for remote mobile control of agents. | `topic-ade.json` |
+| **Hotline** | `1broseidon/hotline` | `Apache-2.0` | Rust | Self-hosted chat room for a team of agents you reach from desktop or phone, each with its own Linux computer in a container, plus scheduled jobs, voice... | `awesome-agent-orchestrators.md` (34 stars) |
+| **Pontia** | `anthod0/pontia` | `Apache-2.0` | Rust | Browser dashboard with a Lead Bot that coordinates coding agents on your own machines and lets you monitor or take over their native sessions from... | `awesome-agent-orchestrators.md` (23 stars) |
+| **CodeAny** | `codeany-ai/codeany` | `MIT` | Rust | Local-first desktop app for working with coding agents across projects and devices: run Claude Code, Codex, Gemini, OpenCode, Kimi, Cursor, and more... | `awesome-agent-orchestrators.md` (106 stars) |
+| **Trek** | `dokyit/Trek` | `Apache-2.0` | Rust | Native desktop app for macOS, Windows and Linux that runs coding agents side by side in one inbox, optionally each in its own git worktree, and... | `awesome-agent-orchestrators.md` (38 stars) |
+| **EvoFlux** | `evoelsewhere/evo-harness` | `Apache-2.0` | Rust | Local-first desktop workspace coordinating specialist AI agents across conversations, files, terminal, browser, Git, memory, and verification. | `awesome-agent-orchestrators.md` (17 stars) |
+| **future-os** | `futuregene/future-os` | `MIT` | Rust | One agent everywhere (terminal, desktop, mobile, CLI, IM bots) with a built-in loop control plane: durable goals, event-sourced state, and verification... | `awesome-agent-orchestrators.md` (122 stars) |
+| **Muxflow** | `gal064/muxflow` | `MIT` | Rust | Remote-first tmux IDE for desktop and Android: sessions stay in tmux on local or SSH hosts, with notifications when Claude Code, Codex, or Pi needs... | `awesome-agent-orchestrators.md` (131 stars) |
+| **Vibe** | `govijr/Vibe` | `MIT` | Rust | Quiet, fast Rust editor for engineers and vibe coders with terminals, Git, coding agents, browser, iOS and Android simulators, and remote SSH in one... | `awesome-agent-orchestrators.md` (67 stars) |
+| **MonoCode** | `hardbeat920/monocode` | `MIT` | Rust | Tauri desktop UI where tabs are agent sessions, running Claude Code, Codex, Cursor, Grok Build, OpenCode, Pi, omp, and fx on your existing... | `awesome-agent-orchestrators.md` (4,495 stars) |
+| **Orchbee** | `i-need-token/orchbee` | `MIT` | Rust | Open-source app that runs coding agents side by side, each in its own terminal, in Sessions that keep running after the window closes and that its... | `awesome-agent-orchestrators.md` (52 stars) |
+| **Dray** | `monorepo-labs/dray` | `Apache-2.0` | Rust | Native desktop app wrapping Claude Code, Codex, fx, and pi in a chat UI, with one worktree per session plus diff, PR, and issue panels and an embedded... | `awesome-agent-orchestrators.md` (190 stars) |
+| **Rovai AI** | `murray17/rovai-ai` | `MIT` | Rust | Desktop and web workspace where persistent teams of Claude Code, Codex CLI, OpenCode, and Pi agents collaborate through shared conversations, task... | `awesome-agent-orchestrators.md` (297 stars) |
+| **Skiff** | `solutionscay/skiff` | `MIT` | Rust | Desktop app where Skipper agents hand tasks to other agent sessions and track them in a ledger, with a Mission control view of the whole tree. A daemon... | `awesome-agent-orchestrators.md` (23 stars) |
 
 ---
 

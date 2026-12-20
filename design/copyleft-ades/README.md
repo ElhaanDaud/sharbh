@@ -1,7 +1,7 @@
 # Copyleft, Source-Available, and Archived ADEs
 
 * **Category:** Section 2. Agentic Development Environments, Worktree Orchestrators and Multi-Agent Workspaces
-* **Cluster Scope:** 32 quarantined repositories under copyleft, source-available, Commons Clause, deprecated, or archived status
+* **Cluster Scope:** 92 quarantined repositories under copyleft, source-available, Commons Clause, deprecated, or archived status
 * **Access & License:** Disqualified licenses (`AGPL-3.0`, `GPL-3.0`, `LGPL-3.0`, `MPL-2.0`, `FSL-1.1`, `BUSL-1.1`, `BSL-1.1`, Commons Clause) and archived repos
 * **Language / Stack:** Rust, Go, TypeScript, C#, Dart, Swift, Python, and Electron/GPUI desktop or web apps
 * **Sharbh Verdict:** **Disqualified**
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This cluster quarantines 32 ADE and orchestrator repositories blocked by Sharbh's clean-room `MIT` license policy or inactive upstream status. Sharbh copies zero source code, prompts, schemas, or assets from any entry below.
+This cluster quarantines 92 ADE and orchestrator repositories blocked by Sharbh's clean-room `MIT` license policy or inactive upstream status. Sharbh copies zero source code, prompts, schemas, or assets from any entry below.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -61,6 +61,66 @@ This cluster quarantines 32 ADE and orchestrator repositories blocked by Sharbh'
 | **humanlayer** | `humanlayer/humanlayer` | Deprecated | Orchestrator | Human-in-the-loop agent control; upstream marks codebase largely deprecated. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
 | **Localix Studio** | `localixai/localix-studio` | `MIT` (archived) | TypeScript | Archived ADE repository superseded by Localix Code. | `topic-ade.json` |
 | **sparkieade** | `0xryanlee/sparkieade` | Archived | ADE | Archived ADE repository moved off-GitHub to an external site. | `topic-ade.json` |
+| **1code** | `21st-dev/1code` | `Apache-2.0 (archived)` | TypeScript | Orchestration layer for Claude Code and Codex. | `awesome-agent-orchestrators.md` (5,549 stars) |
+| **Coworker** | `accomplish-ai/coworker` | `NOASSERTION / None` | Mixed | Open source AI coworker that lives on your desktop. Formerly accomplish. | `awesome-agent-orchestrators.md` (10,757 stars) |
+| **Comma** | `AFK-surf/Comma` | `AGPL-3.0` | Elixir | Sessionless personal agent that breaks goals into tasks and keeps working through agentic loops across your computer, phone, and browser, with computer... | `awesome-agent-orchestrators.md` (845 stars) |
+| **PandaCode** | `aicodeking/pandacode` | `MIT + attribution addendum` | Rust | Calm desktop workspace for coding agents, built with Tauri 2 on your OS webview; free, no account, no telemetry. MIT-based license requiring public... | `awesome-agent-orchestrators.md` (1,680 stars) |
+| **Alchemist Coder** | `Alekla0126/alchemist-coder` | `AGPL-3.0` | TypeScript | Desktop app that shows each agent and every subagent it spawns as a live tree, runs up to four agents on one approved plan in separate Git worktrees... | `awesome-agent-orchestrators.md` (12 stars) |
+| **kwant** | `alexsergivan/kwant` | `AGPL-3.0` | Rust | Self-hosted team of AI bots in one binary, with separate spaces for work and home, @mention handoffs between bots, approvals, and scheduled routines... | `awesome-agent-orchestrators.md` (724 stars) |
+| **Claude Command Center (CCC)** | `amirfish1/ccc` | `FSL-1.1-MIT` | Python | Local dashboard for spawning, monitoring, and resuming sessions across Claude Code, Codex, Cursor, Antigravity, and Kilo Code. | `awesome-agent-orchestrators.md` (237 stars) |
+| **Vigil** | `butterlatte-zhang/vigil` | `GPL-3.0` | Swift | Native macOS terminal where a manager agent runs the tree — spawning workers and sub-managers, detail flowing down, summaries rolling up — while every... | `awesome-agent-orchestrators.md` (26 stars) |
+| **Garcon** | `cfal/garcon` | `GPL-3.0` | Rust | Self-hosted browser and mobile workspace with diff review, Git/PR workflows, mobile approvals, scheduling, and cross-agent transfers. Seven CLI agents. | `awesome-agent-orchestrators.md` (111 stars) |
+| **ateam** | `clawnify/ateam` | `GPL-3.0-or-later + commercial` | TypeScript | macOS and iPhone app orchestrating Claude Code, OpenCode, and Codex crews, each isolated in its own git worktree. | `awesome-agent-orchestrators.md` (21 stars) |
+| **xum** | `coder/xum` | `AGPL-3.0` | TypeScript | Desktop app for isolated, parallel agentic development. | `awesome-agent-orchestrators.md` (2,090 stars) |
+| **diri** | `cristicretu/diri` | `AGPL-3.0` | Odin | Native macOS app running Claude Code, Codex, Cursor, Gemini, and shells in parallel across git worktrees or remote hosts, with live status, session... | `awesome-agent-orchestrators.md` (627 stars) |
+| **handoff** | `dazuiba/handoff` | `NOASSERTION / None` | Python | Delegates a task to DeepSeek, Codex, or Claude from inside your current Claude Code or Codex session, returning the result automatically. | `awesome-agent-orchestrators.md` (101 stars) |
+| **lorca** | `egoist/lorca` | `GPL-3.0` | Rust | E2E-encrypted personal agent chat: create bots, talk 1:1 or in group chats, and let them hand work to each other. Rust CLI, native macOS client, and... | `awesome-agent-orchestrators.md` (396 stars) |
+| **Waku** | `egoist/waku` | `GPL-3.0` | Rust | Native macOS desktop app for working with local coding agents, keeping projects, sessions, and transcripts on your machine. Supports Amp, Claude Code... | `awesome-agent-orchestrators.md` (1,638 stars) |
+| **kanzo** | `emanuele-em/kanzo` | `AGPL-3.0` | Rust | Self-hosted kanban for humans and agents: a browser board and an MCP server in one 4 MB binary, so you and your coding agents work on the same tasks... | `awesome-agent-orchestrators.md` (1,506 stars) |
+| **gnap** | `farol-team/gnap` | `MIT (resting)` | Mixed | Git-native agent protocol coordinating agents through a shared repo as a task board, with no orchestrator process. | `awesome-agent-orchestrators.md` (89 stars) |
+| **Antumi** | `flyhero/antumi` | `AGPL-3.0` | TypeScript | Multi-agent workbench for Claude Code, Codex, Cursor and more: see your quota, keep working when it runs out, run tasks in parallel, and let agents... | `awesome-agent-orchestrators.md` (1,342 stars) |
+| **clawe** | `getclawe/clawe` | `AGPL-3.0 (resting)` | TypeScript | Multi-agent coordination system: think Trello for OpenClaw agents. | `awesome-agent-orchestrators.md` (747 stars) |
+| **OmegaStar** | `itsfutsy/OmegaStar` | `AGPL-3.0` | Rust | Desktop app that runs Claude Code agents as a team of employees, with roles, an org chart, schedules and one Inbox for decisions. | `awesome-agent-orchestrators.md` (21 stars) |
+| **taOS** | `jaylfc/taOS` | `AGPL-3.0` | Python | Self-hosted AI agent OS where memory, conversations, agents, and files live on hardware you own, offline by default with cloud by choice, including... | `awesome-agent-orchestrators.md` (628 stars) |
+| **Yardsort** | `joaoh82/yardsort` | `GPL-3.0` | Rust | Cross-platform Tauri desktop app giving each task its own git worktree and real terminal, with live per-file diffs, agent hand-offs, YAML workflows... | `awesome-agent-orchestrators.md` (15 stars) |
+| **Kangentic** | `Kangentic/kangentic` | `AGPL-3.0` | TypeScript | Desktop Kanban board whose columns start coding agents, each task in its own git worktree, with column automations and workflows of linked tasks... | `awesome-agent-orchestrators.md` (168 stars) |
+| **Alethe** | `Kc1t/alethe-agents` | `AGPL-3.0` | TypeScript | Local-first desktop workspace where agents and shells run as real PTYs in split panes and custom grids across projects, surviving pane close and app... | `awesome-agent-orchestrators.md` (1,293 stars) |
+| **assistant** | `kcosr/assistant` | `NOASSERTION / None` | TypeScript | Panel-based assistant whose plugins share one workspace of notes, lists, and objects. | `awesome-agent-orchestrators.md` (92 stars) |
+| **Overlay** | `LayerNorm/overlay` | `BSL-1.1` | TypeScript | Open-source workspace where humans and agents share context — knowledge, files, memory, connected apps — so you delegate repeatable work to agents... | `awesome-agent-orchestrators.md` (206 stars) |
+| **lettabot** | `letta-ai/lettabot` | `Apache-2.0 (archived)` | TypeScript | Personal assistant that remembers everything. | `awesome-agent-orchestrators.md` (328 stars) |
+| **Loopyard** | `loopyard/loopyard` | `GPL-3.0` | Elixir | Multiplayer software factory for Claude Code: run several agents on several Claude accounts from a phone or desktop browser, and when an account runs... | `awesome-agent-orchestrators.md` (87 stars) |
+| **opengoat** | `marian2js/opengoat` | `MIT (resting)` | TypeScript | Build organizations of OpenClaw agents coordinating across Codex, Claude Code, Cursor, and OpenCode. | `awesome-agent-orchestrators.md` (434 stars) |
+| **mercury** | `Michaelliv/mercury` | `NOASSERTION / None (archived)` | TypeScript | Personal AI assistant that lives where you chat. | `awesome-agent-orchestrators.md` (143 stars) |
+| **wreckit** | `mikehostetler/wreckit` | `MIT (resting)` | Elixir | Run the Ralph Wiggum loop over your roadmap. | `awesome-agent-orchestrators.md` (129 stars) |
+| **cashclaw** | `moltlaunch/cashclaw` | `MIT (resting)` | TypeScript | An autonomous agent that takes work, does work, gets paid, and gets better at it. | `awesome-agent-orchestrators.md` (1,232 stars) |
+| **OpenAgents** | `OpenAgentsInc/openagents` | `MITNC-1.0 (MIT + NO CLAUDE)` | TypeScript | Open coding agents and apps across desktop, web, iOS, Android, and CLI - own, inspect, self-host, and extend them, built on the Coax runtime and an... | `awesome-agent-orchestrators.md` (502 stars) |
+| **openswarm** | `openswarm-ai/openswarm` | `Proprietary / All Rights Reserved` | JavaScript | Local mission-control center for launching, monitoring, approving, and coordinating multiple AI agents in parallel. | `awesome-agent-orchestrators.md` (824 stars) |
+| **OpenTandem** | `opentandem/opentandem` | `AGPL-3.0` | JavaScript | Web and mobile workspace that connects the computers you run agents on, so you can start, switch, and follow tasks from your phone. Claude Code, Codex... | `awesome-agent-orchestrators.md` (28 stars) |
+| **Ouijit** | `ouijit/ouijit` | `AGPL-3.0` | TypeScript | Kanban board and terminals wired together by lifecycle hooks, scripts, and a session-aware CLI, so a task runs by hand, on a script, or delegated to... | `awesome-agent-orchestrators.md` (185 stars) |
+| **constellagent** | `owengretzinger/constellagent` | `NOASSERTION / None` | TypeScript | macOS app giving each agent its own terminal, editor, and git worktree in a single window. | `awesome-agent-orchestrators.md` (217 stars) |
+| **Noodle** | `pdparchitect/noodle` | `FSL-1.1-ALv2` | Swift | Personal AI agents for Mac, iPhone and iPad: give an agent a task or bring several into a group toward a shared goal, each with its own workspace... | `awesome-agent-orchestrators.md` (397 stars) |
+| **swarm-protocol** | `phuryn/swarm-protocol` | `MIT (resting)` | TypeScript | Headless coordination over MCP: claim work, detect file conflicts, heartbeat, and hand off across sessions. | `awesome-agent-orchestrators.md` (57 stars) |
+| **Pragma** | `pragma-sh/pragma` | `AGPL-3.0` | TypeScript | Native desktop app running agent teams in parallel worktrees, each with its own branch and GPU-accelerated terminals, with a task board from prompt to... | `awesome-agent-orchestrators.md` (29 stars) |
+| **muxel** | `ProjectHax/muxel` | `GPL-3.0` | Rust | GPU-accelerated native desktop multiplexer (not a TUI) where every pane embeds a real terminal running a coding agent, with first-class git worktrees... | `awesome-agent-orchestrators.md` (52 stars) |
+| **Thencee** | `quaylabshq/thencee` | `GPL-3.0` | Rust | Multiplayer macOS app for AI coding tools: share project context, memories, skills, plans, and live coding sessions across your team. | `awesome-agent-orchestrators.md` (69 stars) |
+| **AGX** | `ramarlina/agx` | `NOASSERTION / None` | TypeScript | Wake-work-sleep checkpointing keeps a persistent agent team on long objectives, with human gates between cycles. | `awesome-agent-orchestrators.md` (35 stars) |
+| **Reemoat** | `rends-east/reemoat` | `AGPL-3.0` | TypeScript | Self-hosted remote control for any coding agent: run coding agents on your own machines and supervise them from anywhere, end-to-end encrypted. | `awesome-agent-orchestrators.md` (38 stars) |
+| **openfang** | `RightNow-AI/openfang` | `Apache-2.0 (archived)` | Rust | Open-source agent operating system. | `awesome-agent-orchestrators.md` (18,303 stars) |
+| **KanVibe** | `rookedsysc/kanvibe` | `AGPL-3.0` | TypeScript | Keyboard-first desktop Kanban workspace for AI coding agents with embedded terminals, git worktrees, and hook-driven task tracking. AGPL. | `awesome-agent-orchestrators.md` (157 stars) |
+| **agent-kanban** | `saltbo/agent-kanban` | `FSL-1.1-ALv2` | TypeScript | Leader-worker task board with cryptographic agent identity. Claude Code, Codex, Gemini CLI. | `awesome-agent-orchestrators.md` (510 stars) |
+| **automata** | `sentientwave/automata` | `SentientWave Community Source 1.0` | Elixir | Matrix-native workspace where Temporal-backed durable workflows survive restarts and keep long tasks moving. | `awesome-agent-orchestrators.md` (114 stars) |
+| **antfarm** | `snarktank/antfarm` | `MIT (resting)` | TypeScript | Build your agent team in OpenClaw with one command. | `awesome-agent-orchestrators.md` (2,498 stars) |
+| **orc** | `spencermarx/orc` | `NOASSERTION / None (resting)` | Shell | Lightweight framework that piggybacks your existing CLI setup for planning, task decomposition, worktrees, and review. | `awesome-agent-orchestrators.md` (29 stars) |
+| **Infantry AI** | `SuperiorSoft-LLC/infantry-ai` | `Mixed Apache-2.0 + restricted core` | Kotlin | The Eclipse of agent orchestrators: a visual command post where every agent has its own role, live status, and Git branch, picks up work from a shared... | `awesome-agent-orchestrators.md` (12 stars) |
+| **zuse** | `swarajbachu/zuse` | `AGPL-3.0` | TypeScript | Chat-first desktop app wrapping Claude Code, Codex, Grok, Gemini, Cursor, and OpenCode in persistent sessions. macOS and Linux. | `awesome-agent-orchestrators.md` (252 stars) |
+| **openkanban** | `TechDufus/openkanban` | `AGPL-3.0` | Go | Kanban board for orchestrating coding agents, rendered entirely in the terminal. | `awesome-agent-orchestrators.md` (161 stars) |
+| **Trina AX** | `trina-app/trina-ax` | `AGPL-3.0` | TypeScript | Self-hosted team web workspace that runs Claude Code and Codex for everyone on a company server, with shared files and skills and every file the AI... | `awesome-agent-orchestrators.md` (526 stars) |
+| **Vicoa** | `vicoa-ai/vicoa` | `AGPL-3.0` | Python | Agentic IDE and AI orchestrator for running a team of coding agents from desktop, web, or mobile, with real-time sync, parallel git worktrees, and push... | `awesome-agent-orchestrators.md` (565 stars) |
+| **aizen** | `vivy-company/aizen` | `GPL-3.0` | Swift | macOS workspace that organizes worktrees, environments, and agent sessions per project. | `awesome-agent-orchestrators.md` (313 stars) |
+| **agent-qa** | `vostride/agent-qa` | `FSL-1.1-ALv2` | TypeScript | Runs natural-language web and mobile test suites through a self-healing execution loop, persists memory between runs, and exposes a dashboard, CLI, MCP... | `awesome-agent-orchestrators.md` (843 stars) |
+| **herduck** | `wenhanweime/herduck` | `AGPL-3.0-or-later + commercial` | Rust | Terminal app derived from Herdr: keeps its agent panes and adds a Work view that groups the Claude Code, Codex, OpenCode, and Pi sessions behind one... | `awesome-agent-orchestrators.md` (18 stars) |
+| **babyagi3** | `yoheinakajima/babyagi3` | `MIT (resting)` | Python | A minimal AI agent you configure once, then run through natural language. | `awesome-agent-orchestrators.md` (129 stars) |
+| **subtask** | `zippoxer/subtask` | `MIT (archived)` | Go | Claude Skill that runs your tasks through subagents in git worktrees. | `awesome-agent-orchestrators.md` (338 stars) |
 
 ---
 

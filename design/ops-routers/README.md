@@ -4,7 +4,7 @@
 * **Access & License:** Mixed `Apache-2.0` and unverified entries in harvest metadata
 * **Language / Stack:** Go, Python, TypeScript, and shell-based proxies, tmux coordinators, and usage monitors
 * **Sharbh Verdict:** **Supersede**
-* **Scope:** 9 repositories for agent mailboxes, quota dashboards, model routers, and MCP gateways
+* **Scope:** 11 repositories for agent mailboxes, quota dashboards, model routers, and MCP gateways
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This group collects nine operational tools that route model requests, monitor subscription burn rates, mediate agent mailboxes, and enforce MCP policies.
+This group collects 11 operational tools that route model requests, monitor subscription burn rates, mediate agent mailboxes, and enforce MCP policies.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -38,6 +38,8 @@ This group collects nine operational tools that route model requests, monitor su
 | **Gram** | `speakeasy-api/gram` | Unverified (not in harvest) | Gateway | Runs an MCP control plane with identity-based tool access, action policies, and logs. | `awesome-agent-orchestrators.md` |
 | **Unified AI System** | `happy520ai/unified-ai-system` | Unverified (not in harvest) | Gateway | Adds virtual-key budgets, response cache, and hash-chained logs in front of LLM APIs. | `awesome-agent-orchestrators.md` |
 | **ccusage** | `ccusage/ccusage` | Unverified (not in harvest) | TypeScript, CLI | Parses local session logs into daily, monthly, and per-session cost reports. | `awesome-ade.md`, `awesome-claude-code.md` |
+| **Cognipeer Agent SDK** | `Cognipeer/agent-sdk` | `MIT` | TypeScript | TypeScript agent runtime with planning, sub-agents, human-in-the-loop approvals, MCP tools, and OpenTelemetry tracing. OpenAI, Anthropic, Azure... | `awesome-agent-orchestrators.md` (7 stars) |
+| **aGiTrack** | `core-aix/agitrack` | `Apache-2.0` | Python | Takes what a coding agent produces and commits each turn to git, recording the prompt, model, and that turn's token cost in the commit message, with... | `awesome-agent-orchestrators.md` (25 stars) |
 
 ---
 

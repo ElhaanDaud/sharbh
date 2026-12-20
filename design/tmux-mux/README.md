@@ -1,7 +1,7 @@
 # Terminal Multiplexers and Session Daemons
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers and Persistent Session Daemons
-* **Cluster Scope:** 29 terminal multiplexers, session daemons, and agent-aware terminal frontends
+* **Cluster Scope:** 39 terminal multiplexers, session daemons, and agent-aware terminal frontends
 * **Access & License:** Mixed permissive (`MIT`, `Apache-2.0`), custom (`NOASSERTION`), and unstated licenses; see table
 * **Language / Stack:** Rust, Go, TypeScript, Zig, and native macOS shells over `tmux` or custom PTY daemons
 * **Sharbh Verdict:** **Supersede**
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This cluster groups 29 tools that supervise multiple terminal coding agents in parallel. Every entry informs the clean-room `srx-pty` daemon and `srx-ui` multiplexer design.
+This cluster groups 39 tools that supervise multiple terminal coding agents in parallel. Every entry informs the clean-room `srx-pty` daemon and `srx-ui` multiplexer design.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -58,13 +58,23 @@ This cluster groups 29 tools that supervise multiple terminal coding agents in p
 | **tuios** | `gaurav-gosain/tuios` | Unstated | TUI / Daemon | Tiles panes across nine workspaces with remote daemon attach and agent states. | `awesome-agent-orchestrators.md` |
 | **termany** | `thinkany-ai/termany` | Unstated | Terminal | Tags pane state from active jobs and tracks diffs, ports, and token cost. | `awesome-agent-orchestrators.md` |
 | **thurbox** | `thurbeen/thurbox` | Unstated | TUI | Pairs SSH sessions with inter-session messages and a native review view. | `awesome-agent-orchestrators.md` |
+| **Codeman** | `Ark0N/Codeman` | `MIT` | TypeScript | Self-hosted web dashboard that runs coding agent CLIs in persistent tmux sessions and streams the real terminals to any browser or phone: a tile grid... | `awesome-agent-orchestrators.md` (872 stars) |
+| **pappardelle** | `chardigio/pappardelle` | `MIT` | TypeScript | TUI that turns a description into a Linear, Jira, or beads issue, a git worktree, a PR, and a Claude Code session beside a companion pane, wired... | `awesome-agent-orchestrators.md` (17 stars) |
+| **ai-devkit** | `codeaholicguy/ai-devkit` | `Apache-2.0` | TypeScript | CLI control plane that runs agent sessions in managed tmux, sends prompts and logs to running agents from the terminal or a TUI console, and gives... | `awesome-agent-orchestrators.md` (1,683 stars) |
+| **Tortie** | `gregce/tortie` | `Apache-2.0` | TypeScript | Native macOS agent multiplexer with familiar IDE features: all projects in one window, agents that survive restarts, and organized terminal sessions... | `awesome-agent-orchestrators.md` (97 stars) |
+| **dev-3.0** | `h0x91b/dev-3.0` | `Apache-2.0` | TypeScript | Mission control for the one-person studio: kanban, git worktrees, and tmux running a fleet of AI coding agents in parallel. Claude Code, Codex, Gemini... | `awesome-agent-orchestrators.md` (341 stars) |
+| **agent-session-manager-desktop** | `izll/agent-session-manager-desktop` | `MIT` | Go | Desktop GUI over tmux where each session holds agent and shell tabs with per-tab working directories; waiting agents raise a header counter you can... | `awesome-agent-orchestrators.md` (30 stars) |
+| **summon** | `juan294/summon` | `MIT` | TypeScript | Opens a project's agent workspace with one command from a checked-in `.summon` file, as native Ghostty splits or a Rex session with one block per pane... | `awesome-agent-orchestrators.md` (70 stars) |
+| **ReevesAgents** | `EschatiaLabs/reevesagents` | `Apache-2.0` | TypeScript | TUI, Web UI, and CLI that run coding CLIs side by side in tmux windows, plus an opt-in MCP server so one agent can spawn, read, steer, and stop the... | `awesome-agent-orchestrators.md` (411 stars) |
+| **agent-manager** | `wainmann/agent-manager` | `Apache-2.0` | Go | Live-status tmux TUI with a prompt that lands in the pane without attaching, and in-terminal diff review that sends line comments back to the agent... | `awesome-agent-orchestrators.md` (742 stars) |
+| **tmux-ide** | `wavyrai/tmux-ide` | `MIT` | TypeScript | Turns any project into a tmux IDE from a checked-in `ide.yml`, including preset agent-team layouts. | `awesome-agent-orchestrators.md` (587 stars) |
 
 ---
 
 ## Architectural Trade-offs and Limitations
 
 * **Fragile `tmux` coupling:** Many entries delegate persistence to external `tmux` servers. Escape-sequence drift and shell prompt heuristics cause false idle states.
-* **No verified license on half the cluster:** Fourteen of 29 entries omit clear SPDX licenses in harvest metadata. Sharbh cannot reuse unverified code.
+* **Unverified initial entries:** Fourteen of the initial 29 entries lacked clear SPDX in harvest metadata; all 10 added tail entries carry verified permissive SPDX.
 * **Narrow security boundary:** None of these multiplexers enforce default-deny `Cedar` policies, OS-level file confinement, or secret redaction per pane.
 * **Fragmented surface coverage:** Most tools cover either SSH TUI or macOS GUI, not desktop, web, mobile, tablet, and TV together.
 * **No blind verification or merge queue:** Diff review panels inspect text changes without deterministic holdout tests or conflict-safe merge trains.

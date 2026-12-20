@@ -4,7 +4,7 @@
 * **Access & License:** Permissive `MIT` and `Apache-2.0` (several entries omit a license field in harvest data)
 * **Language / Stack:** TypeScript, Python, Ruby, and Jupyter Notebooks across cloud edge workers, pipeline engines, and evolutionary optimizers
 * **Sharbh Verdict:** **Supersede**
-* **Scope:** 12 repositories for web agent SDKs, enterprise harnesses, and optimization frameworks
+* **Scope:** 25 repositories for web agent SDKs, enterprise harnesses, and optimization frameworks
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-This group tracks twelve non-Rust agent SDKs, edge runtimes, enterprise harnesses, and optimization loops. Sharbh studies their abstractions and supersedes them with a single typed Rust runtime.
+This group tracks 25 non-Rust agent SDKs, edge runtimes, enterprise harnesses, and optimization loops. Sharbh studies their abstractions and supersedes them with a single typed Rust runtime.
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -41,6 +41,19 @@ This group tracks twelve non-Rust agent SDKs, edge runtimes, enterprise harnesse
 | **OpenEvolve** | `algorithmicsuperintelligence/openevolve` | `Apache-2.0` | Python | Implements an open evolutionary code search loop modeled on AlphaEvolve. | `topic-coding-agent.json` (8,067 stars) |
 | **GEPA** | `gepa-ai/gepa` | `MIT` | Python, Jupyter | Optimizes prompts and code candidates through reflective text-feedback loops. | `topic-coding-agent.json` (7,903 stars) |
 | **rLLM** | `rllm-org/rllm` | `Apache-2.0` | Python | Supplies reinforcement-learning pipelines for post-training LLM agents and tools. | `topic-coding-agent.json` (5,958 stars) |
+| **Agent Messaging Protocol** | `agentmessaging/protocol` | `Apache-2.0` | Mixed | Open standard for agent-to-agent messaging with Ed25519-signed envelopes, federation across providers, and delivery that must be proven rather than... | `awesome-agent-orchestrators.md` (43 stars) |
+| **Checkfu** | `checkfu/checkfu` | `Apache-2.0` | TypeScript | Open-source managed agents for any harness, running in your own Cloudflare account: one-command deploy with an API, MCP server, and dashboard. Built on... | `awesome-agent-orchestrators.md` (6 stars) |
+| **DCC-MCP Core** | `dcc-mcp/dcc-mcp-core` | `MIT` | Rust | Rust/Python control plane that connects AI agents to Blender, Maya, Houdini, Unreal, Unity and other creative software through MCP and REST, with a... | `awesome-agent-orchestrators.md` (85 stars) |
+| **AIWG** | `jmagly/aiwg` | `MIT` | TypeScript | Deploys versioned agents, skills, rules, and governed workflows into the native project paths used by Claude Code, Codex, Copilot, Cursor, and other... | `awesome-agent-orchestrators.md` (238 stars) |
+| **LazyMind** | `LazyAGI/LazyMind` | `Apache-2.0` | Go | Self-hosted Skill runtime for Codex and DeepSeek Harness, with persisted workflow state, review checkpoints, and artifacts. | `awesome-agent-orchestrators.md` (1,107 stars) |
+| **MAIster** | `maister-dev/maister` | `MIT` | TypeScript | Self-hosted control plane with version-pinned workflow packages and role-based platform agents for triage, review, and knowledge maintenance. Runs... | `awesome-agent-orchestrators.md` (11 stars) |
+| **Mnemoverse** | `mnemoverse/mcp-memory-server` | `MIT` | TypeScript | Hosted memory engine over MCP: decisions, preferences, and lessons follow an agent between sessions and tools, and recall re-ranks from reported... | `awesome-agent-orchestrators.md` (30 stars) |
+| **Open Multi-Agent** | `open-multi-agent/open-multi-agent` | `MIT` | TypeScript | TypeScript-native runtime where a coordinator turns a goal into a task DAG and a deterministic scheduler runs specialized agents, with approvals... | `awesome-agent-orchestrators.md` (7,117 stars) |
+| **/call-me (CallMeMCP)** | `radres/call-me` | `MIT` | JavaScript | Lets Claude Code, Codex, Gemini CLI, Hermes, or any MCP client ring or text your own iPhone or Android phone and get your spoken answer back as text... | `awesome-agent-orchestrators.md` (52 stars) |
+| **RocketRide** | `rocketride-org/rocketride-server` | `MIT` | Python | AI meta-harness with an enterprise-grade runtime built on C++, for companies and pro-builders building durable AI at production scale. Runs CrewAI... | `awesome-agent-orchestrators.md` (19,832 stars) |
+| **House Party Protocol** | `rusharlabs/house-party-protocol` | `MIT` | Python | Coordinates Claude Code and Codex CLI teams through spec-driven waves, parallel lanes, independent-family review, and artifact-bound human approvals. | `awesome-agent-orchestrators.md` (10 stars) |
+| **Scalekit** | `scalekit-inc/scalekit-sdk-python` | `MIT` | Python | Integration layer that gives agents per-user OAuth and scoped tool access to 600+ connectors and 35,000+ tools, callable from LangChain, OpenAI Agents... | `awesome-agent-orchestrators.md` (77 stars) |
+| **Cowork** | `slashman413/cowork` | `MIT` | TypeScript | Self-hosted Streamable HTTP MCP control plane and plain-file task inbox with ordered rate-limit fallback chains, Project Sessions, and remote worker... | `awesome-agent-orchestrators.md` (12 stars) |
 
 ---
 
