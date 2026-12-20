@@ -56,6 +56,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.86.0` (pushed `2026-05-22`):** Added baseline support for newer reasoning and GPT-5 model tiers via `LiteLLM` while slowing upstream commit velocity through late 2026. Unrecognized newer model IDs fall back to `whole`-file edits unless overridden with `--edit-format`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config precedence (later overrides earlier):** `~/.aider.conf.yml` -> `<repo-root>/.aider.conf.yml` -> `<cwd>/.aider.conf.yml`, plus optional `.aider.model.settings.yml` and `.env` for API keys.
+* **Key YAML keys and flags:**
+  * `model`, `architect` (`--architect` / `/architect`), `editor-model` (`--editor-model`), `edit-format` (`diff`, `udiff`, `whole`, `editor-diff`).
+  * `auto-commits` (default `true`), `dark-mode`, `analytics-disable`.
+  * `map-tokens` (default `1024`/`1000`), `map-refresh` (`auto`, `always`, `files`, `manual`).
+  * `lint-cmd` (per-language map, for example `"python: ruff check"`), `auto-lint`, `test-cmd`.
+  * `read:` list for persistent read-only docs (`CONVENTIONS.md`, `ARCHITECTURE.md`).
+* **Interactive commands:** `/add`, `/drop`, `/undo`, `/architect`, `/lint`, `/test`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Git-repo launch:** Developer runs `aider` inside a repo; `.aider.conf.yml` loads model choice, read-only docs, and `lint-cmd`.
+2. **Repo-map grounding:** `tree-sitter` + Personalized PageRank packs central signatures into `~1,000` tokens automatically.
+3. **Architect-to-Editor edit:** Developer invokes `/architect` so a reasoning model designs changes and a fast editor model emits `SEARCH/REPLACE` blocks.
+4. **Watch-files loop:** With watch mode enabled, developer leaves `# AI` comments inside any external editor and Aider edits those files in place.
+5. **Auto-lint, commit, and undo:** Aider runs `lint-cmd` (feeding errors back for self-correction), commits each turn cleanly, and rolls back mistakes via `/undo`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Default repo-map budget:** Packs structurally central signatures into `~1,000` tokens by default (`--map-tokens`).
@@ -89,7 +118,7 @@ flowchart LR
 ### What Makes Aider Effective Today
 
 * Pioneered the `tree-sitter` + Personalized PageRank `1,000`-token repo-map and disciplined `SEARCH/REPLACE` edit formats.
-* Demonstrated measurable value from Architect/Editor dual-model routing and public Polyglot editing leaderboards.
+* Showed measurable value from Architect/Editor dual-model routing and public Polyglot editing leaderboards.
 
 ### How Sharbh Outperforms or Uses It
 

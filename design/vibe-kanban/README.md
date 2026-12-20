@@ -53,6 +53,31 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **April 2026 Company Transition:** Bloop shut down hosted services on April 10, 2026 and transitioned Vibe Kanban into a local-first community-maintained `Apache-2.0` project.
+* **`v0.1.47` – `v0.1.48` (Dec 2026):** Removed legacy Bloop cloud defaults (replacing with opt-in `VK_SHARED_API_BASE`), fixed eager spawning of unused `OpenCode` binaries, prevented large LLM tool outputs from freezing React DOM rendering, vendored OpenSSL for `musl`/Windows-MSVC cross-builds, and patched four security advisories (`GHSA-xjpw-fvhj-34hg`, `GHSA-r5v8-r4wp-gwfc`, `GHSA-6x2m-grfc-8m6f`, `GHSA-rrhv-24wq-6q5j`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Repository scripts (`Settings -> Repositories`):** Defines per-repo `setup` scripts (run right after worktree creation), `cleanup` scripts (teardown), and `dev server` scripts (proxied for browser/Playwright previews).
+* **Environment variables:** `DISABLE_WORKTREE_CLEANUP` preserves failed/expired worktrees for debugging; `VK_SHARED_API_BASE` points to an optional self-hosted sync relay.
+* **MCP server settings (`Settings -> MCP Servers`):** Configures JSON entries per coding agent; Vibe Kanban itself exposes MCP tools (`update_setup_script`, `update_cleanup_script`, `update_dev_server_script`) so agents modify workspace config programmatically.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Board launch:** Developer runs `npx vibe-kanban@latest` to start the local Rust `Axum` server and open the React Kanban board.
+2. **Card-to-worktree dispatch:** Creating/starting a card provisions an isolated Git worktree, executes the repo `setup` script, and launches the assigned CLI agent.
+3. **Log & preview inspection:** Bulk logs stream to flat files while the preview proxy exposes the worktree dev server to humans and Playwright MCP.
+4. **Diff review & landing:** Developer inspects diffs inline, triggers cleanup/dev scripts, and opens PRs.
+5. **Failed-run debugging:** Setting `DISABLE_WORKTREE_CLEANUP` leaves failed task worktrees intact for postmortem inspection.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `29,060` GitHub stars (`BloopAI/vibe-kanban`, `v0.1.48.1796459290`, pushed `2026-12-05`).

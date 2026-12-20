@@ -53,6 +53,31 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`kiro` CLI V3+ & 2026 Spec Releases:** Unified `.kiro/specs/`, `.kiro/steering/`, and `.kiro/hooks/` across desktop IDE and headless CLI runs; added `AGENTS.md` subdirectory discovery, ordered wave execution over `tasks.md` dependency graphs (running independent tasks concurrently), `PreToolUse` / `PostToolUse` / `Stop` hook triggers, and `--cloud` config syncing via `app.kiro.dev/settings/cloud-config`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Spec triplet (`.kiro/specs/<feature>/`):** Stores `requirements.md` (or `bugfix.md` using EARS notation), `design.md`, and `tasks.md` checklist.
+* **Steering files (`.kiro/steering/` and `~/.kiro/steering/`):** Uses YAML frontmatter `inclusion: always | fileMatch | manual | auto` to control context injection; also reads root and subdirectory `AGENTS.md`.
+* **Hook JSON files (`.kiro/hooks/` and `~/.kiro/hooks/`):** Fires shell commands or agent prompts on `PostFileSave`, `PreToolUse`, `PostToolUse`, and `Stop`.
+* **Execution mode:** Switches between `Autopilot` (end-to-end execution over `tasks.md`) and `Supervised` (stepwise human approval of tool calls and diffs), backed by explicit capability allow/deny rules for `file`, `shell`, `web`, and `MCP`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Spec drafting:** Developer prompts a feature; Kiro creates `requirements.md`, `design.md`, and a numbered `tasks.md` dependency graph before editing source files.
+2. **Steering context injection:** `always` and `fileMatch` steering rules plus local `AGENTS.md` enter every task context automatically.
+3. **Wave execution (`Autopilot` or `Supervised`):** Kiro runs independent `tasks.md` items concurrently under user-selected autonomy.
+4. **Hook flywheel:** `PostFileSave`, `PreToolUse`, and `Stop` hooks run linters, formatters, and test suites automatically on completion.
+5. **CLI and cloud hand-off:** CI runs the same specs via `kiro` CLI V3+; `--cloud` connects remote workspaces (requiring explicit config sync).
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Published credit tiers:** Free (`50 credits/mo`), Pro (`$20/mo`, `1,000 credits`), Pro+ (`$40/mo`), Pro Max (`$100/mo`), Power (`$200/mo`, `10,000 credits`), extra `~$0.04/credit`.
@@ -85,7 +110,7 @@ flowchart LR
 ### What Makes Kiro Effective Today
 
 * Proves structured Markdown specs (`requirements`, `design`, `tasks`) checked into Git dramatically improve complex feature quality over ad-hoc chat prompts.
-* Demonstrates practical separation between persistent workspace steering rules and deterministic event hooks (`PreToolUse`, `PostFileSave`).
+* Shows practical separation between persistent workspace steering rules and deterministic event hooks (`PreToolUse`, `PostFileSave`).
 
 ### How Sharbh Outperforms or Uses It
 

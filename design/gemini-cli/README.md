@@ -53,6 +53,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Mid-2026 Audience Split:** Individual free and Google One Pro/Ultra users moved to **Antigravity CLI (`agy`)**, focusing `google-gemini/gemini-cli` on **Gemini Code Assist Standard/Enterprise**, GitHub Code Assist, paid API, and Vertex AI accounts.
+* **`v0.73.0` – `v0.74.1` (Dec 2026, weekly Tuesday cadence across `nightly`/`preview`/`stable`):** Moved sandboxing onto a stripped multi-stage Node 22 container image (omitting `npm`/`npx` by default), blocked workspace `.env` proxy/TLS overrides, enforced strict web-search timeouts/abort cancellation, added recursive shell-wrapper and Windows `cmd.exe` quoting checks, and tightened MCP OAuth RFC 8414 validation plus SHA-256 extension consent prompts.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config files:** User `~/.gemini/settings.json` and workspace `<repo>/.gemini/settings.json` (editable interactively via `/settings`).
+* **Key schema fields:**
+  * `general.vimMode`: enables Vim motions inside the CLI input.
+  * `general.defaultApprovalMode`: sets baseline tool confirmation behavior.
+  * `general.checkpointing.enabled`: enables shadow-Git snapshots stored at `~/.gemini/history/<project_hash>`.
+  * `tools.sandbox`: selects `true`, `"docker"`, `"podman"`, `"sandbox-exec"`, `"runsc"`, or `"lxc"`.
+* **Sandbox precedence:** `-s` / `--sandbox` flag -> `GEMINI_SANDBOX` env var -> `settings.json` `tools.sandbox`.
+* **Hook stdout/exit contract:** Hooks (`BeforeTool`, `AfterTool`, `startup`) communicate via `stdin`/`stdout` JSON only (logs go to `stderr`); exit `0` parses JSON (`{"decision":"deny"}`), exit `2` hard-blocks the tool call with `stderr` reason.
+* **Context & restore commands:** Root/nested `GEMINI.md` supplies instructions; `/restore` rolls back files and chat from shadow-Git checkpoints.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Enterprise sandbox start:** Developer runs `gemini -s` (or configures `tools.sandbox = "docker"`) inside a repo with `GEMINI.md`.
+2. **Long-context analysis:** Agent ingests wide repository context (`1M+` tokens) and proposes edits with diff confirmations.
+3. **Checkpoint rollback:** Before `write_file` or `replace`, Gemini CLI writes a shadow-Git commit; `/restore` reverses bad edits and re-proposes the tool call.
+4. **Deterministic hook gating:** `BeforeTool` hooks return strict JSON or exit `2` to block forbidden actions before execution.
+5. **ACP embedding:** Zed or JetBrains hosts `gemini-cli` over `stdio` JSON-RPC 2.0 while sharing the same enterprise auth and extensions.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and cadence:** `110,112` GitHub stars (`google-gemini/gemini-cli`, `v0.74.1`, pushed `2026-12-20`).

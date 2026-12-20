@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 674 | 2251 | 0 | 0 | 1113 | 117 | 4155 |
+| `feature` | 676 | 2251 | 0 | 0 | 1113 | 117 | 4157 |
 | `pain-point` | 676 | 3270 | 0 | 0 | 1 | 38 | 3985 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **1350** | **5681** | **0** | **0** | **1199** | **191** | **8421** |
+| **Total** | **1352** | **5681** | **0** | **0** | **1199** | **191** | **8423** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-1350 items wait for maintainer approval before implementation.
+1352 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -67,6 +67,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-ADK-RUST-011` | `feature` | [adk-rust](../design/adk-rust/README.md) | Structured session and telemetry hooks | `dossier` | `cargo xtask track approve FEAT-ADK-RUST-011` |
 | `FEAT-ADK-RUST-012` | `feature` | [adk-rust](../design/adk-rust/README.md) | Clean async Rust architecture demonstrating zero-Python deterministic workflow combinat... | `dossier` | `cargo xtask track approve FEAT-ADK-RUST-012` |
 | `FEAT-ADK-RUST-013` | `feature` | [adk-rust](../design/adk-rust/README.md) | Active maintenance cadence with Apache-2.0 core crate licensing. | `dossier` | `cargo xtask track approve FEAT-ADK-RUST-013` |
+| `FEAT-AIDER-025` | `feature` | [aider](../design/aider/README.md) | Showed measurable value from Architect/Editor dual-model routing and public Polyglot ed... | `dossier` | `cargo xtask track approve FEAT-AIDER-025` |
 | `FEAT-AIDER-DESK-001` | `feature` | [aider-desk](../design/aider-desk/README.md) | Project and Task hierarchy | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-001` |
 | `FEAT-AIDER-DESK-002` | `feature` | [aider-desk](../design/aider-desk/README.md) | Updated Files inline review | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-002` |
 | `FEAT-AIDER-DESK-003` | `feature` | [aider-desk](../design/aider-desk/README.md) | MCP server and Skills discovery | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-003` |
@@ -1027,6 +1028,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-JETBRAINS-JUNIE-012` | `feature` | [jetbrains-junie](../design/jetbrains-junie/README.md) | LLM-agnostic BYOK CLI | `dossier` | `cargo xtask track approve FEAT-JETBRAINS-JUNIE-012` |
 | `FEAT-JETBRAINS-JUNIE-013` | `feature` | [jetbrains-junie](../design/jetbrains-junie/README.md) | Strong ACP protocol stewardship (junie --acp true) decoupling agent loops from editor s... | `dossier` | `cargo xtask track approve FEAT-JETBRAINS-JUNIE-013` |
 | `FEAT-JETBRAINS-JUNIE-014` | `feature` | [jetbrains-junie](../design/jetbrains-junie/README.md) | Mature IntelliJ PSI semantic refactoring paired with permissive Apache-2.0 Mellum 12B M... | `dossier` | `cargo xtask track approve FEAT-JETBRAINS-JUNIE-014` |
+| `FEAT-KIRO-017` | `feature` | [kiro](../design/kiro/README.md) | Shows practical separation between persistent workspace steering rules and deterministi... | `dossier` | `cargo xtask track approve FEAT-KIRO-017` |
 | `FEAT-KIRO-CLI-003` | `feature` | [kiro-cli](../design/kiro-cli/README.md) | Spec-first coding workflow | `dossier` | `cargo xtask track approve FEAT-KIRO-CLI-003` |
 | `FEAT-KIRO-CLI-004` | `feature` | [kiro-cli](../design/kiro-cli/README.md) | Steering files and event hooks | `dossier` | `cargo xtask track approve FEAT-KIRO-CLI-004` |
 | `FEAT-KIRO-CLI-005` | `feature` | [kiro-cli](../design/kiro-cli/README.md) | ACP editor decoupling | `dossier` | `cargo xtask track approve FEAT-KIRO-CLI-005` |
@@ -1418,7 +1420,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (614 features)
+### 3.1 Terminal and Multiplexer (615 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -1443,6 +1445,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AIDER-021` | [aider](../design/aider/README.md) | Git-native auto-commits | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AIDER-022` | [aider](../design/aider/README.md) | Polyglot benchmark leaderboard | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AIDER-024` | [aider](../design/aider/README.md) | Demonstrated measurable value from Architect/Editor dual-model routing and public Polyg... | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-AIDER-025` | [aider](../design/aider/README.md) | Showed measurable value from Architect/Editor dual-model routing and public Polyglot ed... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-ALACRITTY-001` | [alacritty](../design/alacritty/README.md) | Decoupled Headless VT State Machine | `Foundation` | `approved` | `srx-pty` |
 | `FEAT-ALACRITTY-003` | [alacritty](../design/alacritty/README.md) | Permissive Pure-Rust Crate Boundary | `Foundation` | `approved` | `srx-pty` |
 | `FEAT-ALACRITTY-004` | [alacritty](../design/alacritty/README.md) | Supplies a battle-tested, dual Apache-2.0 OR MIT, zero-FFI pure-Rust VT parser (vte 0.1... | `Foundation` | `approved` | `srx-pty` |
@@ -2037,7 +2040,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-006` | [zenterm](../design/zenterm/README.md) | Binds directional pane/tab layouts directly to project directories so switching reposit... | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-ZENTERM-007` | [zenterm](../design/zenterm/README.md) | Keeps ephemeral work out of the main tile tree via per-tab slide-out shell drawers and ... | `Supersede` | `approved` | `srx-pty` |
 
-### 3.2 Editor and UI (338 features)
+### 3.2 Editor and UI (339 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2195,6 +2198,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-KIRO-014` | [kiro](../design/kiro/README.md) | Credit-metered AWS pricing | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-KIRO-015` | [kiro](../design/kiro/README.md) | Proves structured Markdown specs (requirements, design, tasks) checked into Git dramati... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-KIRO-016` | [kiro](../design/kiro/README.md) | Demonstrates practical separation between persistent workspace steering rules and deter... | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-KIRO-017` | [kiro](../design/kiro/README.md) | Shows practical separation between persistent workspace steering rules and deterministi... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-KITTY-007` | [kitty](../design/kitty/README.md) | Release nightly: Nightly builds | `Interop` | `rejected` | `unassigned` |
 | `FEAT-LAPCE-FLOEM-001` | [lapce-floem](../design/lapce-floem/README.md) | Floem Reactive UI (MIT) | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-LAPCE-FLOEM-002` | [lapce-floem](../design/lapce-floem/README.md) | lapce-proxy Remote Split | `Supersede` | `approved` | `srx-editor` |
@@ -9967,7 +9971,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [agents-md](../design/agents-md/README.md) | `Foundation` | — | `none` | 12 | 14 | 0 | 14 | 12 |
 | [agtx](../design/agtx/README.md) | `Foundation` | [fynnfluegge/agtx](https://github.com/fynnfluegge/agtx) | `tier3-foundation` | 13 | 8 | 0 | 0 | 16 |
 | [ai-design-tools](../design/ai-design-tools/README.md) | `Supersede` | [opencoworkai/open-codesign](https://github.com/opencoworkai/open-codesign) | `tier2-supersede` | 4 | 8 | 0 | 0 | 12 |
-| [aider](../design/aider/README.md) | `Supersede` | [Aider-AI/aider](https://github.com/Aider-AI/aider) | `tier2-supersede` | 24 | 14 | 5 | 0 | 37 |
+| [aider](../design/aider/README.md) | `Supersede` | [Aider-AI/aider](https://github.com/Aider-AI/aider) | `tier2-supersede` | 25 | 14 | 5 | 1 | 37 |
 | [aider-desk](../design/aider-desk/README.md) | `Supersede` | [hotovo/aider-desk](https://github.com/hotovo/aider-desk) | `tier2-supersede` | 8 | 6 | 0 | 14 | 0 |
 | [aikido-security](../design/aikido-security/README.md) | `Supersede` | — | `none` | 9 | 9 | 0 | 0 | 18 |
 | [alacritty](../design/alacritty/README.md) | `Foundation` | [alacritty/alacritty](https://github.com/alacritty/alacritty) | `tier3-foundation` | 19 | 14 | 5 | 0 | 28 |
@@ -10171,7 +10175,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [kgateway](../design/kgateway/README.md) | `Interop` | [kgateway-dev/kgateway](https://github.com/kgateway-dev/kgateway) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |
 | [kilo-code](../design/kilo-code/README.md) | `Supersede` | [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) | `tier2-supersede` | 15 | 9 | 0 | 0 | 23 |
 | [kimi-code-cli](../design/kimi-code-cli/README.md) | `Interop` | [MoonshotAI/kimi-cli](https://github.com/MoonshotAI/kimi-cli) | `tier4-interop` | 6 | 4 | 0 | 0 | 4 |
-| [kiro](../design/kiro/README.md) | `Supersede` | — | `none` | 16 | 14 | 0 | 0 | 30 |
+| [kiro](../design/kiro/README.md) | `Supersede` | — | `none` | 17 | 14 | 0 | 1 | 30 |
 | [kiro-cli](../design/kiro-cli/README.md) | `Interop` | — | `none` | 8 | 9 | 0 | 12 | 3 |
 | [kitty](../design/kitty/README.md) | `Interop` | [kovidgoyal/kitty](https://github.com/kovidgoyal/kitty) | `tier4-interop` | 7 | 8 | 0 | 0 | 8 |
 | [kodo](../design/kodo/README.md) | `Supersede` | [ikamensh/kodo](https://github.com/ikamensh/kodo) | `tier2-supersede` | 6 | 7 | 0 | 0 | 13 |

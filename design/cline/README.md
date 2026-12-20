@@ -55,6 +55,32 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v4.1.30` (Dec 2026) and 2026 Multi-Surface Cycle:** Extracted the shared `@cline/agents` SDK across VS Code (`saoudrizwan.claude-dev`), JetBrains Early Access plugin, standalone Desktop app, and standalone CLI (`npm install -g cline`); shipped default tool-output truncation, bounded media payloads, and outdated-read batching to protect prompt caches, plus routine transitive dependency security patches.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Context rules:** Loads `.clinerules`, global rules, `AGENTS.md`, and `.cursorrules` across VS Code, JetBrains, and CLI.
+* **MCP configuration:** `cline_mcp_settings.json` registers stdio/remote MCP servers with per-tool auto-approve flags.
+* **Granular IDE auto-approve toggles:** Separates `Read` (workspace vs. all files), `Edit` (workspace vs. all files), `Execute Safe Commands`, `Execute All Commands`, `Browser`, and `MCP` tools; all default off in IDEs.
+* **CLI inverted defaults:** Standalone `cline` CLI auto-approves tool calls by default; pass `--auto-approve false` to restore prompts, or `--yolo` / `-y` for single-turn unattended exit with subagent spawning restricted.
+* **Checkpoints:** Enabled by default using a hidden shadow Git repo; toggle or clear in feature settings for very large repositories.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Strategy in `Plan Mode`:** Developer explores repository structure, reads ASTs, and agrees on a concrete plan without modifying files.
+2. **Switch to `Act Mode`:** Developer toggles into `Act Mode` where IDE auto-approve rules pass safe reads/edits and pause on shell commands or MCP calls.
+3. **Checkpoint safety net:** Every file edit or command saves an automatic shadow-Git snapshot so developers rewind code without losing chat history.
+4. **Headless CLI automation:** CI runs `cline --yolo` (or `--auto-approve false` interactively) sharing the same `.clinerules` and SDK behavior.
+5. **Cross-IDE continuity:** Teams reuse one rule set and MCP catalog across VS Code, JetBrains, and terminal sessions.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption scale:** `72,254` GitHub stars (`cline/cline`, `v4.1.30`, `2026-12-18`).

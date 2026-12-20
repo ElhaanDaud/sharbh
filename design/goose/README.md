@@ -53,6 +53,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.61.0` – `v1.64.0` (Dec 2026, AAIF Governance):** Following transfer from `block/goose` to Linux Foundation **AAIF** (`aaif-goose/goose`), added robust **ACP** server support (hosting inside Zed, JetBrains, and VS Code), declarative YAML provider specs for custom gateways, improved session imports and compaction, refined tool-approval states, and Databricks/OAuth token fixes.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config files:** `~/.config/goose/config.yaml` (macOS/Linux) or `%APPDATA%\Block\goose\config\config.yaml` (Windows), alongside companion `permission.yaml` and `secrets.yaml`.
+* **Key YAML fields:** `active_provider`, `providers:`, `mcpServers:`, `GOOSE_TEMPERATURE`, and `GOOSE_MAX_TOKENS`.
+* **Execution modes (`GOOSE_MODE` or `/mode`):**
+  * `auto` (default): runs edits, shell commands, and tools autonomously without prompts.
+  * `approve`: pauses for manual confirmation before every tool call.
+  * `smart_approve`: auto-approves read-only/low-risk calls and prompts on structural writes.
+* **Context files:** Reads `AGENTS.md` then `.goosehints` (global `~/.config/goose/.goosehints`); override search list with `CONTEXT_FILE_NAMES='["CLAUDE.md",".goosehints","AGENTS.md"]'`.
+* **Recipes CLI:** `goose recipe validate recipe.yaml` and `goose run --recipe recipe.yaml --params key=value`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Extension and hint setup:** Developer configures MCP servers in `config.yaml` and repo guidelines in `AGENTS.md` or `.goosehints`.
+2. **Mode selection:** Developer toggles `/mode` between `approve`, `smart_approve`, and `auto` matching task risk.
+3. **Interactive or Recipe run:** For repeatable tasks (migrations, triage, audits), developer validates and runs a Git-versioned YAML Recipe with typed `--params`.
+4. **Subagent delegation:** Goose spawns scoped subagents with restricted extension allowlists to protect main context.
+5. **Telemetry & editor hosting:** Native `OTLP` exports token/latency traces; external IDEs attach directly via `ACP`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `57,915` GitHub stars (`aaif-goose/goose`, `v1.64.0`, pushed `2026-12-19`).
