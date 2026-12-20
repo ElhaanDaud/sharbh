@@ -54,15 +54,17 @@ flowchart LR
 * **False-positive filtering claim:** Public product reporting cites `90-95%` SCA noise reduction through function-level and container reachability analysis (`Unmeasured` independently inside Sharbh CI).
 * **Local vs. cloud graph latency:** Call-graph computation inside `endorctl` adds scan overhead versus lightweight lockfile checks (`Unmeasured`).
 * **Compliance adoption:** Targeted at regulated environments requiring reachability evidence (for example FedRAMP internet-reachability guidance).
+* **Full-stack coverage:** Extends call-graph checks across first-party code, OSS dependencies (`Cargo`, `npm`, `PyPI`, `Maven`, `Go`), and container OS packages (`apk`, `deb`, `rpm`).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Closed cloud analysis engine:** Reachability graphs, policy evaluations, and AURI MCP depend on Endor Labs SaaS tenants and commercial contracts.
-* **Uncertainty representation hazard:** Static reachability misses dynamic dispatch, reflection, or runtime loaders; presenting "unreachable" without explicit uncertainty risks hiding real CVEs.
+* **Closed cloud analysis engine:** Reachability graphs, policy evaluations, and **AURI** MCP depend on Endor Labs SaaS tenants and commercial contracts.
+* **Uncertainty representation hazard:** Static reachability misses dynamic dispatch, reflection, or runtime loaders; presenting `unreachable` without explicit uncertainty risks hiding real CVEs.
 * **Go CLI binary boundary:** Proprietary `endorctl` binary cannot embed inside `MIT` Sharbh packages.
 * **Airgap constraint:** Full tenant workflows fail offline without enterprise cloud access.
+* **CI token scope:** Running `endorctl scan` in pipelines requires scoped read/upload tokens isolated outside sandboxed agent shells.
 
 ---
 

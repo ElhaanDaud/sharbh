@@ -36,9 +36,11 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-agent browser workflow loop:** Decomposes form filling, portal navigation, and document retrieval into planner, actor, and validator vision LLM passes.
-* **Visual grounding over brittle XPath:** Reads rendered page screenshots with bounding-box annotations to adapt dynamically when DOM IDs change.
-* **Structured JSON output extraction:** Validates scraped form/table outputs against user-supplied schemas before returning results.
+* **Multi-agent browser workflow loop:** Decomposes form filling, portal navigation, and document retrieval into `planner`, `actor`, and `validator` vision LLM passes.
+* **Visual grounding over brittle XPath:** Reads rendered page screenshots with bounding-box annotations to adapt dynamically when DOM IDs or CSS selectors change.
+* **Structured JSON output extraction:** Validates scraped form/table outputs against user-supplied JSON Schema / `Pydantic` definitions before returning results.
+* **Self-hosted server API:** Exposes REST endpoints (`skyvern run server`) backed by `FastAPI`, `Playwright`, and `PostgreSQL` task state.
+* **Retry & artifact capture:** Saves step-by-step screenshots, DOM snapshots, and WebM video replays for debugging flaky portal runs.
 
 ```mermaid
 flowchart LR

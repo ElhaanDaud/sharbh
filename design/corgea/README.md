@@ -53,15 +53,17 @@ flowchart LR
 * **Triage noise reduction:** Focuses on filtering benign third-party SAST alerts via LLM data-flow inspection (`Unmeasured` independently inside Sharbh CI).
 * **AutoFix PR turnaround:** Cloud triage + retry verification + PR round-trips take minutes versus local worktree edits (`Unmeasured`).
 * **AI pentesting status:** Expanded into AI-driven penetration testing (`beta`) and governance workbenches (`corgea.com`).
+* **Supported scanner connectors:** Ingests findings from `Semgrep`, `Snyk`, `Checkmarx`, and `GitHub Advanced Security` (`GHAS`).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Cloud source-code and finding egress:** Importing Semgrep/Snyk/GHAS alerts alongside repo source transmits sensitive vulnerability paths to Corgea cloud servers.
+* **Cloud source-code and finding egress:** Importing `Semgrep`/`Snyk`/`GHAS` alerts alongside repo source transmits sensitive vulnerability paths to Corgea cloud servers.
 * **Opaque LLM triage:** False-negative risk exists when closed LLM triage suppresses genuine data-flow bugs without formal proof or PoV repro checks.
 * **Closed proprietary CLI/MCP:** `corgea-cli` and hosted MCP tooling block source auditing or offline `Airgap-Local` use.
 * **External PR governance:** Triage suppressions live in vendor web dashboards instead of immutable `ChangeId` Git attestations.
+* **Unpinned MCP setup risk:** Running `corgea mcp install` mutates IDE configs directly unless reviewed under `AgentPolicyGate`.
 
 ---
 
