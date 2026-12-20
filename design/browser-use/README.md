@@ -1,9 +1,9 @@
 # Browser-Use (`browser-use/browser-use`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Source / Distribution:** [browser-use/browser-use](https://github.com/browser-use/browser-use)
-* **Access & License:** Open-source, **MIT**
-* **Language / Stack:** **Python** + Playwright / CDP + vision-language models
+* **Source / Distribution:** [browser-use/browser-use](https://github.com/browser-use/browser-use) | [Browser Use Docs](https://docs.browser-use.com)
+* **Access & License:** Open-source, **`MIT`** (hosted Browser Use Cloud offering is commercial SaaS)
+* **Language / Stack:** **Python** + Playwright / CDP + vision-language models (local or cloud stealth browsers)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Browser-Use** (`browser-use/browser-use`)
 <!-- srx:research:start -->
@@ -12,33 +12,104 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Browser-Use merges DOM/accessibility-tree extraction with **visual element bounding-box overlays** so vision-capable LLMs can locate and interact with web UIs that resist pure selector automation.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Python CLI and script runners launch autonomous multi-step browser tasks locally or against cloud browsers. |
+| **TUI** | None | Logs action steps to stdout rather than a full-screen TUI. |
+| **Desktop GUI** | None | Drives headless or headed Chromium windows externally. |
+| **IDE** | Indirect | Invoked from coding agents via Python scripts or MCP wrappers. |
+| **Web** | Full | Hosted Browser Use Cloud dashboard runs parallel remote browser sessions and replay recordings. |
+| **Mobile** | None | Desktop web automation scope only. |
+| **Tablet** | None | Not applicable. |
+| **TV** | None | Not applicable. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Indexed DOM + visual grounding:** Annotates interactive DOM elements with numeric overlay badges combined with accessibility/DOM trees so LLMs select targets accurately with fewer coordinate errors.
+* **Cloud stealth backend:** Optional Browser Use Cloud hosts remote browser sessions with proxies and replay logs; can also connect downstream `playwright-mcp` or `chrome-devtools-mcp` sessions.
+* **Multi-provider model hooks:** Swaps across OpenAI, Anthropic, Google, and local OpenAI-compatible vision/text endpoints.
+* **Massive open-source traction:** `123,942` GitHub stars (`release 1.0.12`, pushed `2026-12-16`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Python + Chromium footprint & Shadow DOM/canvas brittleness:** Adds heavy runtime overhead and struggles with complex custom canvas UIs compared to deterministic Playwright scripts.
+* **Autonomous goal-to-action browser loop:** Accepts open-ended natural-language goals, reads current DOM/screenshot state, plans clicks/typing/tab switches, and self-corrects across multi-page journeys.
+* **Hybrid DOM-badge + screenshot representation:** Cuts pixel hallucination by pairing structured element IDs with visual screenshots only when needed.
+* **Session reuse over CDP:** Attaches cleanly to local Chromium instances or remote CDP endpoints via Playwright.
+
+```mermaid
+flowchart LR
+    Goal["QA / Web Verification Goal"] --> Py["browser-use (Python, MIT, 1.0.12)"]
+    Py --> Cdp["Playwright / CDP Bridge"]
+    Cdp --> Browser["Isolated Chromium Profile (Local / Cloud)"]
+    Browser --> State["Indexed DOM + Optional Screenshot"]
+    State --> Py
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release velocity:** `123,942` GitHub stars (`browser-use/browser-use`, release `1.0.12`, pushed `2026-12-16`).
+* **External runtime weight:** Python + Playwright + Chromium requires substantial RAM outside Sharbh's `<50 MB` pure-Rust daemon (`Unmeasured` exact peak RSS inside Sharbh CI).
+* **Task reliability & cost:** Multi-step autonomous accuracy varies heavily by site complexity and model (`Unmeasured` independently in Sharbh harnesses).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Indirect prompt injection via DOM/web:** Untrusted web pages inject hidden text steering browser agents to exfiltrate local session cookies or perform unintended actions.
+* **Authenticated profile risk:** Attaching to live day-to-day browser cookies exposes personal logins, banking tabs, and enterprise SSO sessions.
+* **Python + Chromium supply chain:** Large external dependency footprint sits outside Sharbh's pure-Rust `Cargo.lock`.
+* **Anti-bot/CAPTCHA boundary:** Sharbh never invokes cloud anti-bot or CAPTCHA bypass features; gated pages pause for direct human interaction.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Python runtime dependency:** Cannot embed natively inside Sharbh's single-binary `MIT` Rust daemon.
+* **Non-deterministic agent loop:** Slower and less repeatable than deterministic Playwright E2E specs for CI regression gates.
+* **Missing IDE/VCS integration:** No native `ChangeId` provenance or Refinery merge-queue coupling.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* MIT-licensed visual + DOM hybrid loop effective for exploratory web QA when pure accessibility snapshots are insufficient.
+
+* Permissive `MIT` license and clean hybrid DOM-index + screenshot representation cutting coordinate errors.
+* Rapid open-source velocity (`123,942` stars) with flexible local/CDP attachment.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external MCP/sidecar QA runner (`Interop`):** Invoked out-of-process with ephemeral profiles behind `srx-mcp` and Resource Lease Broker limits; default deterministic web checks stay on `Playwright MCP`.
+
+* **Optional out-of-process `Interop` only:** Invokes user-installed `browser-use` strictly inside isolated browser profiles behind `srx-sandbox`, `Cedar` policies, and `AgentPolicyGate` — zero Python enters `srxd` (`ADR-0001`, `ADR-0006`, `FF-QA-001`).
+* **Deterministic QA priority (`srx-verify`):** Prefers deterministic Playwright/CDP assertions and `chrome-devtools-mcp` traces for CI regression checks before open-ended agent loops (`ADR-0002`, `ADR-0004`, `ADR-0007`).
+* **Untrusted web taint + human gates:** Marks all browser text `UntrustedExternal`, denies credential mounts, and pauses cleanly for logins or CAPTCHAs (`ADR-0003`, `ADR-0005`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never embeds Python or headless Chromium inside Sharbh's Rust workspace.
+
+* Never bundle Python or Chromium inside Sharbh's core `MIT` daemon binary.
+* Never attach autonomous agents to personal authenticated browser profiles by default.
+* Never bypass CAPTCHAs or bot checks automatically.
+
+---
+
+## Primary Sources
+
+* [browser-use/browser-use Repository (`MIT`)](https://github.com/browser-use/browser-use)
+* [Browser Use Documentation](https://docs.browser-use.com)
+* [Playwright MCP Dossier](../playwright-mcp/README.md)
 
 ---
 
 ## Cross-References
 
+* [Skyvern Dossier](../skyvern/README.md)
+* [Playwright MCP Dossier](../playwright-mcp/README.md)
+* [Chrome DevTools MCP Dossier](../chrome-devtools-mcp/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 8C)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,9 +1,9 @@
-# Chrome DevTools MCP
+# Chrome DevTools MCP (`ChromeDevTools/chrome-devtools-mcp`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
-* **Source / Distribution:** [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
-* **Access & License:** Open-source, **BSD-3-Clause** *(verified via GitHub SPDX API; earlier listed Apache-2.0)*
-* **Language / Stack:** **Node.js** + Chromium DevTools Protocol (CDP) MCP server
+* **Source / Distribution:** [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | [Chrome DevTools Docs](https://developer.chrome.com/docs/devtools)
+* **Access & License:** Open-source, **`BSD-3-Clause`** *(verified via GitHub SPDX API; earlier notes listed `Apache-2.0` — both lie inside Sharbh's allowlist)*
+* **Language / Stack:** **Node.js** + Puppeteer + Chrome DevTools Protocol (`CDP`) MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Chrome DevTools MCP**
 <!-- srx:research:start -->
@@ -12,33 +12,104 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Exposes Chromium DevTools Protocol diagnostics—console logs, network requests, performance traces, heap/layout inspection, and source-map debugging—directly to coding agents over MCP.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Launched over `stdio` MCP (`npx chrome-devtools-mcp`) by coding agents and IDEs. |
+| **TUI** | None | Headless protocol bridge only. |
+| **Desktop GUI** | Indirect | Attaches directly to a live desktop Google Chrome instance via CDP debugging port. |
+| **IDE** | Full | First-class integration with Claude Code, Cursor, VS Code, Windsurf, and Copilot. |
+| **Web** | Full | Inspects live web applications, Core Web Vitals, network payloads, and console traces. |
+| **Mobile** | Indirect | Supports remote Chrome DevTools debugging over USB/port-forward for mobile web pages. |
+| **Tablet** | None | Not a standalone authoring surface. |
+| **TV** | None | Not applicable. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Live session attachment (`--autoConnect`):** Connects directly to an existing running Chrome instance for deep runtime troubleshooting (requires strict user consent to avoid exposing active cookies/tabs).
+* **Deep DevTools telemetry:** Exposes console logs with source-mapped stack traces, full network request/response inspection, performance traces, Core Web Vitals (`LCP`, `CLS`, `INP`), and memory snapshots.
+* **Tool-overlap hazard:** Enabling both `chrome-devtools-mcp` and `playwright-mcp` simultaneously duplicates generic click/hover/screenshot tools and confuses LLM tool selection — load only the diagnostic server when tracing/profiling.
+* **SPDX correction:** GitHub API reports **`BSD-3-Clause`** (updated from older `Apache-2.0` dossier text).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **External Node.js + Chromium runtime:** Heavy memory overhead and ambient network/DOM data-exposure risk if connected to authenticated browser profiles.
+* **CDP-backed observability bridge:** Exposes real Chrome engine internals to coding agents instead of blind DOM scraping or screenshot guessing.
+* **Performance & network root-cause analysis:** Lets agents record real flame-graph performance traces, inspect failed HTTP status/CORS headers, and verify source-mapped JS exceptions directly.
+* **Official Google Chrome team stewardship:** Stays aligned tightly with Chromium DevTools Protocol updates (`v1.17.0`, `63,979` stars).
+
+```mermaid
+flowchart LR
+    Agent["srx-agent / IDE Agent"] --> Policy["Cedar Policy (Trace/Debug Mode Only)"]
+    Policy --> Mcp["chrome-devtools-mcp (Node.js, BSD-3-Clause)"]
+    Mcp --> Pup["Puppeteer + CDP"]
+    Pup --> Chrome["Isolated Chrome Debug Profile"]
+    Chrome --> Tele["Console + Network + CWV + Perf Traces"]
+    Tele --> Env["VerificationEnvelope"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `63,979` GitHub stars (`ChromeDevTools/chrome-devtools-mcp`, release `chrome-devtools-mcp-v1.17.0`, pushed `2026-12-18`).
+* **Tool-context overhead:** Running alongside `playwright-mcp` duplicates overlapping action tools and bloats prompt schemas (`Unmeasured` exact token overhead).
+* **Memory footprint:** Node.js + Puppeteer + live Chrome process consume significant RAM outside `srxd` (`Unmeasured`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Live browser debugging exposure (`--autoConnect`):** Attaching CDP to a user's primary Chrome profile exposes all open tabs, auth cookies, localStorage tokens, and passwords to any prompt-injected agent.
+* **Indirect prompt injection via console/network:** Malicious HTTP response bodies or page logs injected into agent context carry `UntrustedExternal` risk.
+* **Chromium-only coverage:** Does not test Firefox or WebKit cross-browser rendering parity (`playwright-mcp` covers those).
+* **Node.js runtime dependency:** External npm server sits outside Sharbh's pure-Rust binary.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Single browser engine:** Limited strictly to Chromium/Chrome targets.
+* **Diagnostic specialist (not E2E suite):** Best for live debugging, perf traces, and network analysis rather than cross-browser CI test matrices.
+* **External process lifecycle:** Requires managing Node.js and Chromium debug ports cleanly outside `srxd`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Gives agents precise runtime root-cause signals (stack traces, failed network calls, perf flamegraphs) complementing Playwright MCP's UI actions.
+
+* Deepest official DevTools telemetry (source-mapped console traces, network payloads, Core Web Vitals, performance profiles) over standard MCP.
+* Permissive `BSD-3-Clause` license backed directly by the Google Chrome DevTools team.
 
 ### How Sharbh Outperforms or Uses It
-* **External browser debugging runner (`Interop`):** Runs behind `srx-mcp` using **ephemeral profiles by default**, tracked by Sharbh's Resource Lease Broker, with secret scrubbing applied before network headers or console payloads enter `srx-audit.db` or telemetry.
+
+* **Optional profile-isolated `Interop` only:** Launches strictly on demand against a clean isolated Chrome debug profile (never personal `--autoConnect` by default) behind `Cedar` policies (`ADR-0001`, `ADR-0004`, `ADR-0006`, `FF-QA-002`).
+* **Zero duplicate tool bloat:** Sharbh loads `chrome-devtools-mcp` strictly for profiling/network-trace tasks instead of stacking redundant click tools beside `playwright-mcp` (`ADR-0002`, `ADR-0005`).
+* **`UntrustedExternal` tagging + `VerificationEnvelope`:** Captures console/network/CWV findings as untrusted evidence bound to `ChangeId` (`ADR-0003`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never bundles Chromium/Node.js into Sharbh core or logs raw browser Authorization/Cookie headers unfiltered.
+
+* Never enable `--autoConnect` against a user's personal authenticated Chrome profile by default.
+* Never load duplicate browser MCP tool schemas simultaneously into agent context windows.
+* Never bundle Node.js, Puppeteer, or Chromium inside Sharbh's core `MIT` daemon.
+
+---
+
+## Primary Sources
+
+* [ChromeDevTools/chrome-devtools-mcp Repository (`BSD-3-Clause`)](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+* [Chrome DevTools Documentation](https://developer.chrome.com/docs/devtools)
+* [Playwright MCP Dossier](../playwright-mcp/README.md)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 8C, Section 18.2)
+* [Playwright MCP Dossier](../playwright-mcp/README.md)
+* [Browser-Use Dossier](../browser-use/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 8C)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
