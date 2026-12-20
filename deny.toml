@@ -67,6 +67,7 @@ deny = [
   { crate = "bolero-kani", reason = "Forbid bolero-kani in workspace feature checks." },
   { crate = "z3-sys", reason = "Use external cvc5 Interop binary via cedar-policy-symcc." },
   { crate = "cbindgen", reason = "MPL-2.0 license banned; use checked-in headers." },
+  { crate = "uniffi", reason = "MPL-2.0 license banned by Sharbh allowlist; use pure extern \"C\" srx_mobile.h." },
   { crate = "libduckdb-sys", reason = "Cut from default workspace; use optional external duckdb CLI Interop." },
   { crate = "gtk4-sys", reason = "LGPL dynamic link banned inside Sharbh core binaries." },
   { crate = "webkit2gtk-sys", reason = "LGPL WebKitGTK dynamic link banned inside Sharbh core binaries." },

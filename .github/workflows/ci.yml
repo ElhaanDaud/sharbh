@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  workspace-check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Check srx-proto no_std + alloc build
+        run: cargo check --no-default-features -p srx-proto
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Check srx-proto dependency wall
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in "--no-default-features" "--all-features"; do
+            TREE="$(cargo tree $mode -p srx-proto)"
+            if echo "$TREE" | grep -Eq '\b(opencode-ai|reqwest|hyper|openssl-sys|kube|k8s-openapi|async-nats|tonic|gpui|ratatui|rusqlite|duckdb|tantivy)\b'; then
+              echo "Forbidden crate detected in srx-proto ($mode)"
+              exit 1
+            fi
+          done
+
+      - name: Check documentation sync and standards
+        if: matrix.os == 'ubuntu-latest'
+        run: ./scripts/docs.sh check

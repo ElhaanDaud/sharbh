@@ -1,0 +1,57 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/srx-proto-sys",
+    "crates/srx-proto",
+]
+exclude = [
+    "crates/srx-docgen",
+    "crates/srx-flow",
+    "crates/srx-track",
+    "opencode",
+    "orca",
+    "rscode",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+repository = "https://github.com/sarvex/sharbh"
+authors = ["Sarvex <sarvex.jatasra@gmail.com>"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[workspace.dependencies]
+srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.0.1" }
+
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_repr = "0.1"
+serde_json = "1"
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+thiserror = { version = "2", default-features = false }
+bitflags = { version = "2", default-features = false }
+blake3 = { version = "1", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+hmac = { version = "0.12", default-features = false }
+crc32fast = { version = "1", default-features = false }
+crc32c = "0.6"
+subtle = { version = "2", default-features = false }
+zeroize = { version = "1", default-features = false, features = ["derive"] }
+libc = "0.2"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+proptest = "1"
