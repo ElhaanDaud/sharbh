@@ -16,6 +16,7 @@ members = [
 ]
 exclude = [
     "crates/srx-docgen",
+    "crates/srx-dossier",
     "crates/srx-flow",
     "crates/srx-research",
     "crates/srx-track",

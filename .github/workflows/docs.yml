@@ -52,6 +52,15 @@ jobs:
           cargo clippy --manifest-path crates/srx-research/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/srx-research/Cargo.toml
 
+      - name: Check srx-dossier formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-dossier/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-dossier/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-dossier/Cargo.toml
+
+      - name: Check design dossiers
+        run: SRX_NO_PREBUILT=1 cargo xtask design check
+
       - name: Check research catalog and repo citation anchors
         run: |
           SRX_NO_PREBUILT=1 cargo xtask research check
@@ -124,3 +133,11 @@ jobs:
           arguments: ""
           command-arguments: --config deny.toml
           manifest-path: crates/srx-research/Cargo.toml
+
+      - name: Check srx-dossier against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-dossier/Cargo.toml
