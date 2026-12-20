@@ -123,6 +123,25 @@ impl AuditStore {
         }
     }
 
+    fn latest_attempt_cap_status(
+        conn: &Connection,
+        task_id: TaskId,
+    ) -> Result<Option<BreakerStatus>, KernelError> {
+        let exact = task_id.0.to_string();
+        let gen_prefix = format!("{}:g%", task_id.0);
+        let status: Option<String> = conn
+            .query_row(
+                "SELECT status FROM breaker_events
+                 WHERE kind = 'AttemptCap' AND (scope_id = ?1 OR scope_id LIKE ?2)
+                 ORDER BY seq DESC LIMIT 1",
+                params![exact, gen_prefix],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query AttemptCap breaker: {e}")))?;
+        status.map(|s| parse_breaker_status(&s)).transpose()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn append_breaker_event(
         conn: &Connection,
@@ -305,6 +324,9 @@ impl AuditLedger for AuditStore {
     }
 
     fn verify_chain(&self, from_seq: u64, to_seq: Option<u64>) -> Result<u64, KernelError> {
+        if to_seq.is_some_and(|end| from_seq > end) {
+            return Ok(0);
+        }
         let conn = self.lock()?;
         let mut expected_prev = if from_seq <= 1 {
             [0u8; 32]
@@ -342,9 +364,14 @@ impl AuditLedger for AuditStore {
             .map_err(|e| KernelError::Storage(format!("query verify_chain: {e}")))?;
 
         let mut verified = 0u64;
-        for row in rows {
+        for (expected_seq, row) in (from_seq.max(1)..).zip(rows) {
             let (seq, eid, cat, actor, payload_jcs, prev_b, row_b, created_ns) =
                 row.map_err(|e| KernelError::Storage(format!("read chain row: {e}")))?;
+            if seq < 0 || seq as u64 != expected_seq {
+                return Err(KernelError::Storage(format!(
+                    "hash chain sequence gap: expected {expected_seq}, got {seq}"
+                )));
+            }
             let prev = bytes_to_32(&prev_b)?;
             let stored = bytes_to_32(&row_b)?;
             if prev != expected_prev {
@@ -390,10 +417,12 @@ impl BreakerLedger for AuditStore {
         task_id: TaskId,
     ) -> Result<(), KernelError> {
         let conn = self.lock()?;
+        if let Some(BreakerStatus::Open) = Self::latest_attempt_cap_status(&conn, task_id)? {
+            return Err(KernelError::BreakerOpen(BreakerKind::AttemptCap));
+        }
         let camp = campaign_id.0.to_string();
         let task = task_id.0.to_string();
         for (scope, kind) in [
-            (task.as_str(), BreakerKind::AttemptCap),
             (task.as_str(), BreakerKind::TaskUsdCap),
             (camp.as_str(), BreakerKind::CampaignUsdCap),
             (camp.as_str(), BreakerKind::SystemicFaultStreak),
@@ -414,12 +443,12 @@ impl BreakerLedger for AuditStore {
     ) -> Result<BreakerState, KernelError> {
         let conn = self.lock()?;
         let scope = format!("{}:g{}", task_id.0, generation.0);
-        let prev = Self::latest_breaker(&conn, &scope, BreakerKind::AttemptCap)?
-            .map(|(_, v, _)| v)
-            .unwrap_or(0.0);
+        let (prev_status, prev) = Self::latest_breaker(&conn, &scope, BreakerKind::AttemptCap)?
+            .map(|(s, v, _)| (s, v))
+            .unwrap_or((BreakerStatus::Closed, 0.0));
         let next = prev + 1.0;
         let threshold = f64::from(self.breaker_cfg.attempt_cap);
-        let status = if next >= threshold {
+        let status = if prev_status == BreakerStatus::Open || next >= threshold {
             BreakerStatus::Open
         } else {
             BreakerStatus::Closed
@@ -448,12 +477,13 @@ impl BreakerLedger for AuditStore {
         let task_scope = task_id.0.to_string();
         let camp_scope = campaign_id.0.to_string();
 
-        let prev_task = Self::latest_breaker(&conn, &task_scope, BreakerKind::TaskUsdCap)?
-            .map(|(_, v, _)| v)
-            .unwrap_or(0.0);
+        let (prev_task_status, prev_task) =
+            Self::latest_breaker(&conn, &task_scope, BreakerKind::TaskUsdCap)?
+                .map(|(s, v, _)| (s, v))
+                .unwrap_or((BreakerStatus::Closed, 0.0));
         let next_task = prev_task + cost.0 as f64;
         let task_thr = self.breaker_cfg.task_usd_cap.0 as f64;
-        let task_status = if next_task >= task_thr {
+        let task_status = if prev_task_status == BreakerStatus::Open || next_task >= task_thr {
             BreakerStatus::Open
         } else {
             BreakerStatus::Closed
@@ -470,12 +500,13 @@ impl BreakerLedger for AuditStore {
             now_ns,
         )?;
 
-        let prev_camp = Self::latest_breaker(&conn, &camp_scope, BreakerKind::CampaignUsdCap)?
-            .map(|(_, v, _)| v)
-            .unwrap_or(0.0);
+        let (prev_camp_status, prev_camp) =
+            Self::latest_breaker(&conn, &camp_scope, BreakerKind::CampaignUsdCap)?
+                .map(|(s, v, _)| (s, v))
+                .unwrap_or((BreakerStatus::Closed, 0.0));
         let next_camp = prev_camp + cost.0 as f64;
         let camp_thr = self.breaker_cfg.campaign_usd_cap.0 as f64;
-        let camp_status = if next_camp >= camp_thr {
+        let camp_status = if prev_camp_status == BreakerStatus::Open || next_camp >= camp_thr {
             BreakerStatus::Open
         } else {
             BreakerStatus::Closed
@@ -524,7 +555,7 @@ impl BreakerLedger for AuditStore {
         }
         let next = prev_val + 1.0;
         let threshold = f64::from(self.breaker_cfg.systemic_fault_streak);
-        let status = if next >= threshold {
+        let status = if prev_status == BreakerStatus::Open || next >= threshold {
             BreakerStatus::Open
         } else {
             BreakerStatus::Closed
@@ -545,6 +576,11 @@ impl BreakerLedger for AuditStore {
     fn clear_fault_streak(&self, campaign_id: CampaignId, now_ns: i64) -> Result<(), KernelError> {
         let conn = self.lock()?;
         let scope = campaign_id.0.to_string();
+        if let Some((BreakerStatus::Open, _, _)) =
+            Self::latest_breaker(&conn, &scope, BreakerKind::SystemicFaultStreak)?
+        {
+            return Err(KernelError::BreakerOpen(BreakerKind::SystemicFaultStreak));
+        }
         Self::append_breaker_event(
             &conn,
             &scope,
@@ -567,6 +603,10 @@ impl BreakerLedger for AuditStore {
     ) -> Result<BreakerState, KernelError> {
         let conn = self.lock()?;
         let scope = campaign_id.0.to_string();
+        let already_open = matches!(
+            Self::latest_breaker(&conn, &scope, BreakerKind::RollingCleanRate)?,
+            Some((BreakerStatus::Open, _, _))
+        );
         let mut stmt = conn
             .prepare(
                 "SELECT delta_jcs FROM breaker_events
@@ -589,18 +629,26 @@ impl BreakerLedger for AuditStore {
         let mut total = 1u32;
         let mut clean_count = u32::from(clean);
         for d in past {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&d)
-                && let Some(c) = val.get("clean").and_then(serde_json::Value::as_bool)
-            {
-                total += 1;
-                if c {
-                    clean_count += 1;
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&d) {
+                if val
+                    .get("operator_reset")
+                    .and_then(serde_json::Value::as_bool)
+                    == Some(true)
+                {
+                    break;
+                }
+                if let Some(c) = val.get("clean").and_then(serde_json::Value::as_bool) {
+                    total += 1;
+                    if c {
+                        clean_count += 1;
+                    }
                 }
             }
         }
         let rate = f64::from(clean_count) / f64::from(total);
-        let status = if total >= self.breaker_cfg.rolling_min_samples
-            && rate < self.breaker_cfg.rolling_clean_rate_min
+        let status = if already_open
+            || (total >= self.breaker_cfg.rolling_min_samples
+                && rate < self.breaker_cfg.rolling_clean_rate_min)
         {
             BreakerStatus::Open
         } else {

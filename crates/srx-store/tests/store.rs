@@ -143,6 +143,32 @@ fn dag_idempotency_single_lease_and_worker_quarantine() {
         .record_worker_crash(w_ok, "blip", 61_000_000_000)
         .unwrap_or_else(|e| panic!("late crash: {e}"));
     assert_eq!(h_late.state, WorkerState::Backoff);
+
+    // Backoff cooldown blocks claim_lease until next_eligible_ns.
+    assert!(matches!(
+        kernel.claim_lease(
+            TaskId(t1),
+            w_ok,
+            10_000,
+            h_late.next_eligible_ns.saturating_sub(1)
+        ),
+        Err(KernelError::WorkerQuarantined(_, _))
+    ));
+    assert!(kernel.reclaim_expired(h_late.next_eligible_ns + 1).is_ok());
+    let lease_after_backoff = kernel
+        .claim_lease(TaskId(t1), w_ok, 10_000, h_late.next_eligible_ns)
+        .unwrap_or_else(|e| panic!("claim after backoff failed: {e}"));
+
+    // Renewing an already-expired lease fails closed.
+    assert!(matches!(
+        kernel.renew_lease(
+            lease_after_backoff.lease_id,
+            lease_after_backoff.fencing_token,
+            10_000,
+            lease_after_backoff.expires_ns + 1
+        ),
+        Err(KernelError::LeaseFenced(_))
+    ));
 }
 
 #[test]
@@ -291,6 +317,89 @@ fn audit_triggers_hash_chain_outbox_and_breakers() {
             assert_eq!(st.status, BreakerStatus::Closed);
         }
     }
+
+    // AttemptCap tripping on Generation(1) blocks check_dispatch_allowed until operator_reset.
+    let att_camp = CampaignId(Uuid::now_v7());
+    let att_task = TaskId(Uuid::now_v7());
+    for attempt in 1..=3 {
+        let st = audit
+            .record_attempt(att_task, Generation(1), attempt * 10)
+            .unwrap_or_else(|e| panic!("attempt {attempt}: {e}"));
+        if attempt == 3 {
+            assert_eq!(st.status, BreakerStatus::Open);
+        }
+    }
+    assert!(matches!(
+        audit.check_dispatch_allowed(att_camp, att_task),
+        Err(KernelError::BreakerOpen(BreakerKind::AttemptCap))
+    ));
+    let att_reset = audit
+        .operator_reset(
+            &format!("{}:g1", att_task.0),
+            BreakerKind::AttemptCap,
+            "sarvex",
+            "cleared",
+            100,
+        )
+        .unwrap_or_else(|e| panic!("attempt reset: {e}"));
+    assert_eq!(att_reset.status, BreakerStatus::Closed);
+    assert!(audit.check_dispatch_allowed(att_camp, att_task).is_ok());
+
+    // clear_fault_streak succeeds while Closed and fails once Open.
+    let streak_camp = CampaignId(Uuid::now_v7());
+    let _ = audit
+        .record_fault(streak_camp, false, "blip", 10)
+        .unwrap_or_else(|e| panic!("fault1: {e}"));
+    assert!(audit.clear_fault_streak(streak_camp, 20).is_ok());
+    for i in 0..3 {
+        let _ = audit
+            .record_fault(streak_camp, false, "crash", 30 + i)
+            .unwrap_or_else(|e| panic!("fault trip: {e}"));
+    }
+    assert!(matches!(
+        audit.clear_fault_streak(streak_camp, 40),
+        Err(KernelError::BreakerOpen(BreakerKind::SystemicFaultStreak))
+    ));
+
+    // RollingCleanRate stays Open on extra clean outcomes, and operator_reset isolates pre-reset failures.
+    let stayed_open = audit
+        .record_task_outcome(camp_fail, true, 50)
+        .unwrap_or_else(|e| panic!("extra clean outcome: {e}"));
+    assert_eq!(stayed_open.status, BreakerStatus::Open);
+    let _ = audit
+        .operator_reset(
+            &camp_fail.0.to_string(),
+            BreakerKind::RollingCleanRate,
+            "sarvex",
+            "reset rolling",
+            60,
+        )
+        .unwrap_or_else(|e| panic!("rolling reset: {e}"));
+    let post_reset = audit
+        .record_task_outcome(camp_fail, true, 70)
+        .unwrap_or_else(|e| panic!("post-reset outcome: {e}"));
+    assert_eq!(post_reset.status, BreakerStatus::Closed);
+    assert_eq!(post_reset.sample_count, 1);
+
+    // Sequence gap detected by verify_chain.
+    let gapped = AuditStore::open_in_memory(BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("gapped db: {e}"));
+    for seq in 1..=2u64 {
+        let _ = gapped
+            .append_idempotent(&AuditOutboxEntry {
+                outbox_seq: OutboxSeq(seq),
+                event_id: Uuid::now_v7(),
+                category: AuditCategory::TaskLifecycle,
+                actor: "kernel".into(),
+                payload_jcs: "{}".into(),
+                created_ns: seq as i64,
+            })
+            .unwrap_or_else(|e| panic!("append gapped: {e}"));
+    }
+    assert_eq!(gapped.verify_chain(1, None), Ok(2));
+    let _ = gapped.execute_raw("DROP TRIGGER trg_audit_no_delete");
+    let _ = gapped.execute_raw("DELETE FROM audit_events WHERE seq = 1");
+    assert!(gapped.verify_chain(1, None).is_err());
 }
 
 #[test]

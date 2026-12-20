@@ -39,6 +39,28 @@ fn jcs_rfc8785_golden_vectors() {
     // UTF-16 code-unit order puts U+1F600 (0xD83D 0xDE00) BEFORE U+E000 (0xE000).
     let expected = "{\"a\":0,\"b\":1,\"esc\":\"\\\"\\\\\\n\\t\",\"\u{1F600}\":\"emoji\",\"\u{E000}\":\"bmp-pua\"}";
     assert_eq!(canonical, expected);
+
+    // RFC 8785 Appendix B / ECMAScript Number::toString float vectors.
+    for (input, want) in [
+        ("1.0", "1"),
+        ("-0.0", "0"),
+        ("333333333.33333329", "333333333.3333333"),
+        ("1E30", "1e+30"),
+        ("4.50", "4.5"),
+        ("2e-3", "0.002"),
+        ("0.000000000000000000000000001", "1e-27"),
+        ("1e20", "100000000000000000000"),
+        ("1e21", "1e+21"),
+        ("1e-6", "0.000001"),
+        ("1e-7", "1e-7"),
+        ("5e-324", "5e-324"),
+    ] {
+        assert_eq!(
+            canonicalize_json_str(input),
+            Ok(want.to_owned()),
+            "RFC 8785 float vector mismatch for {input}"
+        );
+    }
 }
 
 #[test]

@@ -621,7 +621,9 @@ impl TaskLeaseStore for KernelStore {
             .optional()
             .map_err(|e| KernelError::Storage(format!("check worker_health: {e}")))?;
         if let Some((state, next_eligible)) = wh
-            && state == "Quarantined"
+            && (state == "Quarantined"
+                || state == "Evicted"
+                || (state == "Backoff" && now_ns < next_eligible))
         {
             return Err(KernelError::WorkerQuarantined(worker_id, next_eligible));
         }
@@ -690,7 +692,7 @@ impl TaskLeaseStore for KernelStore {
         let updated = conn
             .execute(
                 "UPDATE task_leases SET expires_ns = ?1, heartbeat_ns = ?2
-                 WHERE lease_id = ?3 AND fencing_token = ?4 AND released_ns IS NULL",
+                 WHERE lease_id = ?3 AND fencing_token = ?4 AND released_ns IS NULL AND expires_ns >= ?2",
                 params![
                     new_expires,
                     now_ns,

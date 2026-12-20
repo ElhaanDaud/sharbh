@@ -28,18 +28,7 @@ fn write_value(value: &Value, out: &mut String) -> Result<(), KernelError> {
             } else if let Some(u) = num.as_u64() {
                 out.push_str(&u.to_string());
             } else if let Some(f) = num.as_f64() {
-                if !f.is_finite() {
-                    return Err(KernelError::Storage("non-finite float in jcs".into()));
-                }
-                if f == 0.0 {
-                    out.push('0');
-                } else {
-                    out.push_str(
-                        &serde_json::to_string(&f).map_err(|e| {
-                            KernelError::Storage(format!("float format error: {e}"))
-                        })?,
-                    );
-                }
+                format_es6_f64(f, out)?;
             } else {
                 return Err(KernelError::Storage("unsupported json number".into()));
             }
@@ -70,6 +59,68 @@ fn write_value(value: &Value, out: &mut String) -> Result<(), KernelError> {
             }
             out.push('}');
         }
+    }
+    Ok(())
+}
+
+fn format_es6_f64(f: f64, out: &mut String) -> Result<(), KernelError> {
+    if !f.is_finite() {
+        return Err(KernelError::Storage("non-finite float in jcs".into()));
+    }
+    if f == 0.0 {
+        out.push('0');
+        return Ok(());
+    }
+    if f.is_sign_negative() {
+        out.push('-');
+    }
+
+    // Rust `std` `{:e}` emits shortest round-trip decimal digits with round-half-to-even.
+    let raw = format!("{:e}", f.abs());
+    let (mantissa, exp_str) = raw
+        .split_once('e')
+        .ok_or_else(|| KernelError::Storage(format!("unexpected float format: {raw}")))?;
+    let exp: i32 = exp_str
+        .parse()
+        .map_err(|e| KernelError::Storage(format!("invalid float exponent `{exp_str}`: {e}")))?;
+
+    let mut digits = String::with_capacity(mantissa.len());
+    for ch in mantissa.chars() {
+        if ch != '.' {
+            digits.push(ch);
+        }
+    }
+
+    let k = digits.len() as i32;
+    let n = exp + 1;
+
+    if k <= n && n <= 21 {
+        out.push_str(&digits);
+        for _ in 0..(n - k) {
+            out.push('0');
+        }
+    } else if 0 < n && n <= 21 {
+        let split = n as usize;
+        out.push_str(&digits[..split]);
+        out.push('.');
+        out.push_str(&digits[split..]);
+    } else if -6 < n && n <= 0 {
+        out.push_str("0.");
+        for _ in 0..(-n) {
+            out.push('0');
+        }
+        out.push_str(&digits);
+    } else {
+        if k == 1 {
+            out.push_str(&digits);
+        } else {
+            out.push_str(&digits[..1]);
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        out.push(if exp >= 0 { '+' } else { '-' });
+        out.push_str(&exp.unsigned_abs().to_string());
     }
     Ok(())
 }
