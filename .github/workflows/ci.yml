@@ -43,6 +43,12 @@ jobs:
       - name: Build isolated srx-proxy and srx-jail binaries
         run: cargo build -p srx-sandbox --bins --features proxy,jail
 
+      - name: Build remaining CLI and TUI binaries (Pass 3 of 9-binary bundle)
+        run: cargo build -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui
+
+      - name: Smoke-test srx-tui headless render
+        run: cargo run -p srx-tui -- --smoke-render
+
       - name: Run workspace tests
         run: cargo test --workspace
 
@@ -61,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor; do
+          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
               MODES="--no-default-features"
             else
@@ -69,9 +75,15 @@ jobs:
             fi
             for mode in $MODES; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys)([^[:alnum:]_-]|$)'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys|zlib-rs)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
+              fi
+              if [ "$pkg" != "srx-tui" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(ratatui)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden crate ratatui detected in $pkg ($mode)"
+                  exit 1
+                fi
               fi
               if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rustls|landlock|seccompiler)([^[:alnum:]_-]|$)'; then
@@ -85,8 +97,36 @@ jobs:
                   exit 1
                 fi
               fi
+              if [ "$pkg" = "srx-vcs" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(curl|rustls|native-tls)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden VCS network/TLS crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-llm" ] || [ "$pkg" = "srx-mcp" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|rustls|libduckdb-sys)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden LLM/MCP crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-agent" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(srx-onnx)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-onnx edge detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-tui" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(srxd|rusqlite|rustls)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden TUI crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
             done
           done
+          if grep -rn '\.from_env(' crates/srx-llm/src/; then
+            echo "Forbidden .from_env() call detected in crates/srx-llm/src/"
+            exit 1
+          fi
 
       - name: Check documentation sync and standards
         if: matrix.os == 'ubuntu-latest'

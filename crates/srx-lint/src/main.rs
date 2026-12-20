@@ -12,6 +12,17 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("srx-lint - Pure-Rust ASD-STE100 Issue 9 prose linter");
+        println!();
+        println!("USAGE:");
+        println!(
+            "  srx-lint [--json] [--glossary <path>] [--asd-dict-path <path>] [--asd-dict-sha256 <hex>] <file>..."
+        );
+        println!("  srx-lint --help");
+        println!("  srx-lint --version");
+        return ExitCode::SUCCESS;
+    }
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!("srx-lint {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;

@@ -1,0 +1,35 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Event-sourced pure-Rust agent loop, CAS checkpoints, hash-anchored edits, and taint lanes.
+
+pub mod cas;
+pub mod edit;
+pub mod prompt;
+pub mod runtime;
+pub mod types;
+
+pub use cas::{CheckpointLedger, FileTurnCheckpoint, MemoryCasStore, sha256_blob};
+pub use edit::{
+    EditFallbackMode, FreshAnchor, HashAnchorOutcome, HashAnchoredEdit, apply_hash_anchored_edit,
+    compute_line_anchor, fresh_anchors,
+};
+pub use prompt::{
+    AssembledPrompt, BtwResponse, BtwRunner, CrossAgentDiscovery, DiscoveredProfile,
+    InstructionPayload, MAX_INLINE_SKILL_STUBS, MAX_INLINE_SKILL_TOKENS, MINIMAL_HELLO_TAX_TOKENS,
+    PromptAssembler, RuleLoader, ScopedRule, SkillStub, TaintLane, TaintTracker, approx_tokens,
+};
+pub use runtime::{
+    CompactionGuard, ForgeOriginPolicy, GoalLoopGuard, InboxMessage, LoopThrashGuard,
+    MAX_EDIT_REVERT_CYCLES, MAX_IDENTICAL_ERRORS, OVERFLOW_RETRY_FACTORS, ReportDraftGuard,
+    ReportRoute, SessionInbox, ToolExecJournal, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
+};
+pub use types::{
+    AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,
+    BlobDigest, BrowserSnapshotRef, ByoExecutionTier, CacheRetention, CasStore, CreatedIssue,
+    FencedSessionPivot, ForgeKind, ForgeProvider, InboxMode, IssueSummary, IssueTrackerProvider,
+    McpBridge, McpScopePolicy, OSC7501_FALLBACK_WINDOW_MS, OnnxProvider, PivotSource,
+    PreCompressHook, PreCompressSnapshot, PromptBudget, PullRequestSummary, QuotaTracker,
+    QuotaWindow, RedactedSessionId, RepoInspector, RuleApplyMode, ToolExecRecord, ToolExecState,
+    ToolProvider, ToolResult, ToolStub,
+};

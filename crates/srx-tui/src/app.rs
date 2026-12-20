@@ -1,0 +1,383 @@
+//! State model for the 5-pane `srx-tui` surface, approval modal, composer, and undo toast.
+
+use serde::{Deserialize, Serialize};
+use srx_mcp::McpAppManifest;
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
+use srx_proto::{ApprovalCard, ContentDigest};
+use thiserror::Error;
+
+/// Default undo toast lifetime after batch `Reject All` (`U-01`).
+pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
+
+/// Typed errors emitted by `srx-tui`.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum TuiError {
+    #[error("undo toast not found")]
+    ToastNotFound,
+    #[error("render failed: {detail}")]
+    RenderFailed { detail: String },
+}
+
+/// Five canonical `srx-tui` panes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TuiPane {
+    Sessions,
+    ChatPty,
+    DagPlan,
+    DiffReview,
+    McpApp,
+}
+
+impl TuiPane {
+    /// Returns all five panes in canonical cycle order.
+    pub const ALL: [Self; 5] = [
+        Self::Sessions,
+        Self::ChatPty,
+        Self::DagPlan,
+        Self::DiffReview,
+        Self::McpApp,
+    ];
+
+    /// Returns the ASD-STE100 pane title.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Sessions => "Sessions",
+            Self::ChatPty => "Chat/PTY",
+            Self::DagPlan => "DAG Plan",
+            Self::DiffReview => "Diff Review",
+            Self::McpApp => "MCP App",
+        }
+    }
+
+    /// Advances focus to the next pane.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Sessions => Self::ChatPty,
+            Self::ChatPty => Self::DagPlan,
+            Self::DagPlan => Self::DiffReview,
+            Self::DiffReview => Self::McpApp,
+            Self::McpApp => Self::Sessions,
+        }
+    }
+}
+
+/// Composer autonomy cycle mode (`Shift+Tab` never enters `DarkFactory`, `V-AGT-16`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ComposerCycleMode {
+    Manual,
+    #[default]
+    PairXp,
+    PlanOnly,
+}
+
+impl ComposerCycleMode {
+    /// Cycles strictly across `Manual`, `PairXp`, and `PlanOnly`.
+    pub fn cycle(self) -> Self {
+        match self {
+            Self::Manual => Self::PairXp,
+            Self::PairXp => Self::PlanOnly,
+            Self::PlanOnly => Self::Manual,
+        }
+    }
+
+    /// Returns the short status badge label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Manual => "Manual",
+            Self::PairXp => "PairXp",
+            Self::PlanOnly => "PlanOnly",
+        }
+    }
+}
+
+/// Submission behavior produced by composer key chords (`Enter = Queue`, `Alt+Enter = Steer`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubmitAction {
+    Queue(String),
+    Steer(String),
+    CancelTurn,
+}
+
+/// Stateful composer enforcing safe `Shift+Tab` cycling and double-`Esc` cancel.
+#[derive(Clone, Debug, Default)]
+pub struct ComposerState {
+    pub mode: ComposerCycleMode,
+    pub buffer: String,
+    pub pending_esc: bool,
+    pub last_action: Option<SubmitAction>,
+}
+
+impl ComposerState {
+    /// Handles `Shift+Tab` without ever entering `DarkFactory`.
+    pub fn shift_tab(&mut self) {
+        self.mode = self.mode.cycle();
+        self.pending_esc = false;
+    }
+
+    /// Handles `Enter` (`Queue`).
+    pub fn submit_queue(&mut self) -> Option<SubmitAction> {
+        self.pending_esc = false;
+        let text = self.buffer.trim().to_owned();
+        if text.is_empty() {
+            return None;
+        }
+        self.buffer.clear();
+        let action = SubmitAction::Queue(text);
+        self.last_action = Some(action.clone());
+        Some(action)
+    }
+
+    /// Handles `Alt+Enter` (`Steer`).
+    pub fn submit_steer(&mut self) -> Option<SubmitAction> {
+        self.pending_esc = false;
+        let text = self.buffer.trim().to_owned();
+        if text.is_empty() {
+            return None;
+        }
+        self.buffer.clear();
+        let action = SubmitAction::Steer(text);
+        self.last_action = Some(action.clone());
+        Some(action)
+    }
+
+    /// Handles `Esc`; two consecutive taps emit [`SubmitAction::CancelTurn`].
+    pub fn tap_escape(&mut self) -> Option<SubmitAction> {
+        if self.pending_esc {
+            self.pending_esc = false;
+            let action = SubmitAction::CancelTurn;
+            self.last_action = Some(action.clone());
+            Some(action)
+        } else {
+            self.pending_esc = true;
+            None
+        }
+    }
+}
+
+/// Four-choice approval modal decision (`specs/surfaces.md` Section 2.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApprovalDecisionOption {
+    AllowOnce,
+    AllowScopedSession,
+    Deny,
+    AskQuestion,
+}
+
+impl ApprovalDecisionOption {
+    /// Canonical ordered options presented in the approval modal.
+    pub const ALL: [Self; 4] = [
+        Self::AllowOnce,
+        Self::AllowScopedSession,
+        Self::Deny,
+        Self::AskQuestion,
+    ];
+
+    /// Returns the ASD-STE100 option label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AllowOnce => "Allow once",
+            Self::AllowScopedSession => "Allow for session",
+            Self::Deny => "Deny",
+            Self::AskQuestion => "Ask question",
+        }
+    }
+}
+
+/// Modal state wrapping an [`ApprovalCard`] with 4 discrete options.
+#[derive(Clone, Debug)]
+pub struct ApprovalModal {
+    pub card: ApprovalCard,
+    pub selected_index: usize,
+    pub chosen: Option<ApprovalDecisionOption>,
+}
+
+impl ApprovalModal {
+    /// Opens an approval modal with Deny selected by default.
+    pub fn new(card: ApprovalCard) -> Self {
+        Self {
+            card,
+            selected_index: 2, // Fail-closed default highlight on Deny.
+            chosen: None,
+        }
+    }
+
+    /// Moves selection forward across the four choices.
+    pub fn select_next(&mut self) {
+        self.selected_index = (self.selected_index + 1) % ApprovalDecisionOption::ALL.len();
+    }
+
+    /// Confirms the highlighted choice.
+    pub fn confirm(&mut self) -> ApprovalDecisionOption {
+        let decision = ApprovalDecisionOption::ALL[self.selected_index];
+        self.chosen = Some(decision);
+        decision
+    }
+}
+
+/// Diff scope filter for review panes (`U-01`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DiffScopeMode {
+    #[default]
+    LastTurnOnly,
+    CumulativeUnreviewed,
+}
+
+/// Non-destructive undo toast emitted after batch `Reject All` (`U-01`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndoToast {
+    pub toast_id: [u8; 16],
+    pub ttl_ms: u64,
+    pub checkpoint_ref: ContentDigest,
+}
+
+/// Review pane controller managing scope and undo recovery (`U-01`).
+pub trait DiffReviewController: Send + Sync {
+    fn set_scope(&mut self, mode: DiffScopeMode);
+    fn reject_all(&mut self) -> Result<UndoToast, TuiError>;
+    fn restore_toast(&mut self, toast_id: [u8; 16]) -> Result<(), TuiError>;
+}
+
+/// In-memory diff review controller for `srx-tui`.
+#[derive(Clone, Debug, Default)]
+pub struct TuiDiffReview {
+    pub scope: DiffScopeMode,
+    pub hunks: Vec<String>,
+    pub active_toast: Option<UndoToast>,
+    saved_hunks: Vec<String>,
+    next_toast_seq: u8,
+}
+
+impl DiffReviewController for TuiDiffReview {
+    fn set_scope(&mut self, mode: DiffScopeMode) {
+        self.scope = mode;
+    }
+
+    fn reject_all(&mut self) -> Result<UndoToast, TuiError> {
+        self.saved_hunks = self.hunks.clone();
+        self.hunks.clear();
+        self.next_toast_seq = self.next_toast_seq.wrapping_add(1);
+        let toast = UndoToast {
+            toast_id: [self.next_toast_seq; 16],
+            ttl_ms: DEFAULT_UNDO_TOAST_TTL_MS,
+            checkpoint_ref: ContentDigest([self.next_toast_seq; 32]),
+        };
+        self.active_toast = Some(toast.clone());
+        Ok(toast)
+    }
+
+    fn restore_toast(&mut self, toast_id: [u8; 16]) -> Result<(), TuiError> {
+        match &self.active_toast {
+            Some(t) if t.toast_id == toast_id => {
+                self.hunks = self.saved_hunks.clone();
+                self.active_toast = None;
+                Ok(())
+            }
+            _ => Err(TuiError::ToastNotFound),
+        }
+    }
+}
+
+/// Segment class audited by `/context` (`U-07`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContextSegmentKind {
+    SystemPrompt,
+    SkillStub,
+    Memory,
+    Rules,
+    DeferredMcpBlock,
+}
+
+/// Exact byte and token count for one `/context` segment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContextSegment {
+    pub kind: ContextSegmentKind,
+    pub label: String,
+    pub bytes: u64,
+    pub tokens: u64,
+}
+
+/// Overlay displaying `/context` token totals.
+#[derive(Clone, Debug, Default)]
+pub struct ContextAuditOverlay {
+    pub visible: bool,
+    pub segments: Vec<ContextSegment>,
+}
+
+impl ContextAuditOverlay {
+    /// Returns total tokens across all audited segments.
+    pub fn total_tokens(&self) -> u64 {
+        self.segments.iter().map(|s| s.tokens).sum()
+    }
+}
+
+/// Host metric series rendered by sparkline widgets (`U-10`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceMetricKind {
+    CpuPct,
+    RamBytes,
+    GpuLoadPct,
+    VramBytes,
+    PowerMilliwatts,
+    DiskFreeBytes,
+}
+
+/// Bounded sparkline data pulled from host diagnostics.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceSparkline {
+    pub kind: ResourceMetricKind,
+    pub samples: Vec<u64>,
+    pub max_samples: usize,
+    pub source: &'static str,
+}
+
+/// Complete state container for the `srx-tui` application.
+pub struct TuiApp {
+    pub active_pane: TuiPane,
+    pub sessions: Vec<String>,
+    pub chat_lines: Vec<String>,
+    pub dag_lines: Vec<String>,
+    pub diff_review: TuiDiffReview,
+    pub mcp_app: Option<McpAppManifest>,
+    pub composer: ComposerState,
+    pub approval_modal: Option<ApprovalModal>,
+    pub context_overlay: ContextAuditOverlay,
+    pub sparkline: Option<ResourceSparkline>,
+    secrets: LinearSecretMatcher,
+}
+
+impl Default for TuiApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TuiApp {
+    /// Creates a default `srx-tui` state instance with clean sample placeholders.
+    pub fn new() -> Self {
+        Self {
+            active_pane: TuiPane::ChatPty,
+            sessions: vec!["session-main (PairXp)".to_owned()],
+            chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
+            dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
+            diff_review: TuiDiffReview::default(),
+            mcp_app: None,
+            composer: ComposerState::default(),
+            approval_modal: None,
+            context_overlay: ContextAuditOverlay::default(),
+            sparkline: Some(ResourceSparkline {
+                kind: ResourceMetricKind::RamBytes,
+                samples: vec![12, 14, 13, 15, 16, 15],
+                max_samples: 16,
+                source: "srx diag top",
+            }),
+            secrets: LinearSecretMatcher::new(),
+        }
+    }
+
+    /// Scrubs secret tokens before displaying terminal or chat text (`K-INV-12`).
+    pub fn scrub_text(&self, input: &str) -> String {
+        let (clean, _) = self.secrets.redact(input);
+        clean
+    }
+}

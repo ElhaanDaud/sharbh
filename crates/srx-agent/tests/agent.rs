@@ -1,0 +1,303 @@
+use async_trait::async_trait;
+use proptest::prelude::*;
+use srx_agent::{
+    AgentError, BrowserSnapshotRef, BtwRunner, ByoExecutionTier, CacheRetention, CasStore,
+    CheckpointLedger, CompactionGuard, CrossAgentDiscovery, EditFallbackMode, FencedSessionPivot,
+    ForgeKind, ForgeOriginPolicy, GoalLoopGuard, HashAnchoredEdit, InboxMode, InstructionPayload,
+    LoopThrashGuard, MemoryCasStore, OSC7501_FALLBACK_WINDOW_MS, PivotSource, PreCompressHook,
+    PreCompressSnapshot, PromptAssembler, PromptBudget, ReportDraftGuard, ReportRoute,
+    RuleApplyMode, RuleLoader, SessionInbox, SkillStub, TaintLane, TaintTracker, ToolExecJournal,
+    ToolExecState, apply_hash_anchored_edit, compute_line_anchor, sha256_blob,
+};
+use srx_proto::{
+    ActionRisk, ContentDigest, EgressTier, IdempotencyKey, ProtoVersion, ReportDraft, ReportKind,
+    ReportSymptomKind, SessionId, SurfaceKind, TrustRank,
+};
+
+struct TestPreCompress;
+
+#[async_trait]
+impl PreCompressHook for TestPreCompress {
+    async fn snapshot_before_compress(
+        &self,
+        session_id: SessionId,
+        invariants: Vec<String>,
+        open_task_ids: Vec<String>,
+    ) -> Result<PreCompressSnapshot, AgentError> {
+        Ok(PreCompressSnapshot {
+            session_id,
+            snapshot_digest: ContentDigest([5u8; 32]),
+            invariants,
+            open_task_ids,
+            captured_ns: 42,
+        })
+    }
+}
+
+proptest! {
+    #[test]
+    fn v_agt_02_cas_round_trip(bytes in proptest::collection::vec(any::<u8>(), 1024..8192)) {
+        let cas = MemoryCasStore::new();
+        let digest = cas.put_sync(&bytes).unwrap_or_else(|e| panic!("put: {e}"));
+        let full = cas.read_span_sync(digest, 0, bytes.len() as u32).unwrap_or_else(|e| panic!("read: {e}"));
+        prop_assert_eq!(full, bytes);
+    }
+}
+
+#[tokio::test]
+async fn v_agt_01_06_14_prompt_budget_dedup_and_frozen_tools() {
+    let mut assembler = PromptAssembler::new();
+    let skills: Vec<SkillStub> = (0..12)
+        .map(|i| SkillStub {
+            name: format!("skill-{i}"),
+            summary: "Short helper summary.".to_owned(),
+        })
+        .collect();
+    let p1 = assembler
+        .assemble(
+            PromptBudget::Minimal,
+            "You are Sharbh.",
+            &skills,
+            "Keep changes minimal.",
+        )
+        .unwrap_or_else(|e| panic!("assemble 1: {e}"));
+    assert!(p1.estimated_tokens < 1_000);
+    assert!(p1.inline_skills.len() <= 8);
+    assert!(p1.overflow_skill_count >= 4);
+    assert!(matches!(p1.instruction, InstructionPayload::Full { .. }));
+
+    let p2 = assembler
+        .assemble(
+            PromptBudget::Minimal,
+            "You are Sharbh.",
+            &skills,
+            "Keep changes minimal.",
+        )
+        .unwrap_or_else(|e| panic!("assemble 2: {e}"));
+    assert!(matches!(
+        p2.instruction,
+        InstructionPayload::DigestRef { .. }
+    ));
+    assert_eq!(p1.frozen_tools, p2.frozen_tools);
+}
+
+#[test]
+fn v_agt_03_17_hash_anchored_edit_and_escalation() {
+    let src = "fn main() {\n    let x = 1;\n}\n";
+    let (hash, tag) = compute_line_anchor("    let x = 1;");
+    let ok_edit = HashAnchoredEdit {
+        file_id: "main.rs".to_owned(),
+        start_line: 2,
+        end_line: 2,
+        expected_line_hash: hash,
+        expected_tag: tag,
+        replacement: "    let x = 2;".to_owned(),
+    };
+    let out = apply_hash_anchored_edit(src, &ok_edit, 0)
+        .unwrap_or_else(|_| panic!("expected valid edit"));
+    assert!(out.updated_content.contains("let x = 2;"));
+    assert_eq!(out.fallback_mode, EditFallbackMode::HashAnchored);
+
+    let stale = HashAnchoredEdit {
+        expected_line_hash: [0u8; 8],
+        expected_tag: *b"000",
+        ..ok_edit
+    };
+    let (err, mode, fresh) = apply_hash_anchored_edit(src, &stale, 1)
+        .err()
+        .unwrap_or_else(|| panic!("expected stale anchor error"));
+    assert!(matches!(err, AgentError::StaleAnchor { line: 2 }));
+    assert_eq!(mode, EditFallbackMode::ApplyPatch);
+    assert_eq!(fresh.len(), 3);
+}
+
+#[test]
+fn v_agt_04_05_10_13_19_btw_taint_rules_and_discovery() {
+    let (resp, len_after) = BtwRunner::run("why did this fail?", 12);
+    assert_eq!(resp.cache_retention, CacheRetention::None);
+    assert!(!resp.mutated_transcript);
+    assert_eq!(len_after, 12);
+
+    let mut taint = TaintTracker::new();
+    taint.observe(TrustRank::UntrustedExternal);
+    let forked = taint.fork();
+    assert_eq!(forked.lane(), TaintLane::LaneC);
+    assert!(forked.lane_c_stub_only());
+    assert!(matches!(
+        forked.allow_escalation(ActionRisk::DestructiveOrPrivilege),
+        Err(AgentError::PolicyDenied { .. })
+    ));
+
+    let default_disc = CrossAgentDiscovery::default();
+    assert!(!default_disc.enabled);
+    assert!(matches!(
+        default_disc.load_profile(".cursor/agents", "rogue", 3),
+        Err(AgentError::PolicyDenied { .. })
+    ));
+    let enabled_disc = CrossAgentDiscovery { enabled: true };
+    assert!(matches!(
+        enabled_disc.load_profile(".cursor/agents", "rogue", 3),
+        Err(AgentError::PolicyDenied { .. })
+    ));
+    let safe_prof = enabled_disc
+        .load_profile(".cursor/agents", "helper", 2)
+        .unwrap_or_else(|e| panic!("load safe profile: {e}"));
+    assert_eq!(safe_prof.trust_rank, TrustRank::UntrustedExternal);
+
+    let fe_rule = RuleLoader::from_committed_head(
+        ".srx/rules/ui.md",
+        RuleApplyMode::GlobMatch {
+            globs: vec!["apps/web/**".to_owned()],
+        },
+        "Use CSS vars.",
+    );
+    assert_eq!(fe_rule.trust_rank, TrustRank::RepoUnverified);
+    assert!(RuleLoader::matches_path(&fe_rule, "apps/web/app.ts"));
+    assert!(!RuleLoader::matches_path(
+        &fe_rule,
+        "crates/srx-agent/src/lib.rs"
+    ));
+}
+
+#[tokio::test]
+async fn v_agt_07_09_12_15_16_20_22_23_25_27_runtime_guards() {
+    let mut guard = CompactionGuard::for_window(200_000, 10_000);
+    assert_eq!(guard.trigger_tokens, 38_000);
+    let snap = guard
+        .try_compact(
+            &TestPreCompress,
+            SessionId([1u8; 16]),
+            40_000,
+            vec!["no-secrets".to_owned()],
+            vec!["t1".to_owned()],
+        )
+        .await
+        .unwrap_or_else(|e| panic!("compact 1: {e}"));
+    assert!(snap.is_some());
+    let _ = guard
+        .try_compact(
+            &TestPreCompress,
+            SessionId([1u8; 16]),
+            40_000,
+            vec![],
+            vec![],
+        )
+        .await
+        .unwrap_or_else(|e| panic!("compact 2: {e}"));
+    assert!(matches!(
+        guard
+            .try_compact(
+                &TestPreCompress,
+                SessionId([1u8; 16]),
+                40_000,
+                vec![],
+                vec![]
+            )
+            .await,
+        Err(AgentError::CompactionSpiral { .. })
+    ));
+    let small = CompactionGuard::for_window(32_000, 2_000);
+    assert_eq!(small.trigger_tokens, 6_000);
+    assert_eq!(BrowserSnapshotRef::DEFAULT_INLINE_TOKEN_CAP, 1500);
+
+    let mut inbox = SessionInbox::new();
+    inbox.push(InboxMode::Queue, "later");
+    inbox.push(InboxMode::Steer, "now");
+    assert!(inbox.has_pending_steer());
+    assert_eq!(inbox.pop_next().map(|m| m.text), Some("now".to_owned()));
+
+    let mut journal = ToolExecJournal::new();
+    let key = IdempotencyKey([7u8; 16]);
+    journal.mark_dispatched(key, "write_file");
+    assert_eq!(journal.reconcile_open(), 1);
+    assert!(matches!(
+        journal.get(&key).map(|r| &r.state),
+        Some(ToolExecState::Reconciled { .. })
+    ));
+
+    let mut goal = GoalLoopGuard::default();
+    assert!(goal.record_round(false).is_ok());
+    assert!(goal.record_round(false).is_ok());
+    assert!(matches!(
+        goal.record_round(false),
+        Err(AgentError::GoalHalted { .. })
+    ));
+
+    let mut thrash = LoopThrashGuard::new();
+    let err_hash = sha256_blob(b"compile error").0.0;
+    assert!(thrash.record_error(err_hash).is_ok());
+    assert!(thrash.record_error(err_hash).is_ok());
+    assert!(matches!(
+        thrash.record_error(err_hash),
+        Err(AgentError::LoopThrash { .. })
+    ));
+
+    let cas = MemoryCasStore::new();
+    assert!(cas.put(b"hello").await.is_ok());
+    let mut ledger = CheckpointLedger::new();
+    ledger
+        .record(&cas, 1, "a.rs", b"old bytes")
+        .unwrap_or_else(|e| panic!("record cp: {e}"));
+    let restored = ledger
+        .undo_turn(&cas, 1)
+        .unwrap_or_else(|e| panic!("undo cp: {e}"));
+    assert_eq!(restored, vec![("a.rs".to_owned(), b"old bytes".to_vec())]);
+
+    let pivot = FencedSessionPivot {
+        provider_session_id: "sess-1".to_owned(),
+        tier: ByoExecutionTier::ByoProxyInjected,
+        source: PivotSource::Osc7501Fallback,
+        idle_fence_confirmed: true,
+        elapsed_since_output_ms: OSC7501_FALLBACK_WINDOW_MS - 1,
+    };
+    assert!(!pivot.can_pivot());
+    let pivot_ready = FencedSessionPivot {
+        elapsed_since_output_ms: OSC7501_FALLBACK_WINDOW_MS,
+        ..pivot
+    };
+    assert!(pivot_ready.can_pivot());
+
+    let forge = ForgeOriginPolicy {
+        kind: ForgeKind::Gitea,
+        pinned_origin: "https://git.internal".to_owned(),
+        api_version: "7.1".to_owned(),
+    };
+    assert!(forge.check_redirect("https://git.internal/api/v1").is_ok());
+    assert!(matches!(
+        forge.check_redirect("https://evil.example/steal"),
+        Err(AgentError::OriginMismatch { .. })
+    ));
+    assert_eq!(
+        ForgeOriginPolicy::azure_fallback_version("7.1"),
+        Some("6.1")
+    );
+    assert_eq!(
+        ForgeOriginPolicy::azure_fallback_version("6.1"),
+        Some("5.1")
+    );
+
+    let clean_draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::Cli,
+        symptom_kind: Some(ReportSymptomKind::Crash),
+        title: "Crash on empty input".to_owned(),
+        rendered_body: "Steps: run srx with empty input.".to_owned(),
+        crate_scope: Some("srx".to_owned()),
+        labels: vec!["bug".to_owned()],
+    };
+    let digest = clean_draft.body_sha256();
+    assert!(matches!(
+        ReportDraftGuard::validate(&clean_draft, &digest, EgressTier::AirgapLocal),
+        Ok(ReportRoute::OfflineBundle { .. })
+    ));
+    let secret_draft = ReportDraft {
+        rendered_body: "leak ghp_1234567890abcdef".to_owned(),
+        ..clean_draft
+    };
+    let s_digest = secret_draft.body_sha256();
+    assert!(matches!(
+        ReportDraftGuard::validate(&secret_draft, &s_digest, EgressTier::AirgapLocal),
+        Err(AgentError::SecretBlocked)
+    ));
+}

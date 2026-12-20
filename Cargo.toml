@@ -19,6 +19,8 @@ members = [
     "crates/srx-vcs",
     "crates/srx-mcp",
     "crates/srx-llm",
+    "crates/srx-agent",
+    "crates/srx-tui",
 ]
 exclude = [
     "crates/srx-docgen",
