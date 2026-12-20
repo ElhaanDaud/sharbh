@@ -5,7 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Draft
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Master Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GUI & Web Renderer](./renderer.md) | [Dedicated Design System](./brand.md) | [Design Index](../dossiers/README.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Master Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GUI & Web Renderer](./renderer.md) | [Dedicated Design System](./brand.md) | [Shulini Spec](../specs/sn.md) | [Design Index](../dossiers/README.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md)
 
 *Sync note:* Unregistered `srx:sync` markers stay omitted until `srx-docgen` adds sync IDs for this document (same rule as [renderer.md](./renderer.md)).
 
@@ -72,10 +72,10 @@ Sharbh needs a path beyond current desktop footprints and Rust authoring overhea
 
 ## Open Questions
 
-* **OQ-1 (Stage 1 C11 Toolchain Pin):** Which pinned host and cross ISO C11 compilers (`clang`, `gcc`, `msvc`, `musl`, `newlib`) satisfy deterministic builds and [deny.toml](../deny.toml) allowlists across Linux, macOS, Windows, and `RP2350`?
-* **OQ-2 (KMS `DRM_FORMAT_C8` Support):** Which `512 MiB` ARM SBC display controllers expose `DRM_FORMAT_C8` hardware palette planes instead of vblank-locked double-buffered `RGB565` (`7.91 MiB` at `1080p`)?
-* **OQ-3 (Wing Spelling Standardization):** [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) spells the wing `Shoolini`, while this design uses `Shulini`. Confirm updating `brand/ICONOGRAPHY.md` to `Shulini` when planned `adr/0009-shulini.md` commits.
-* **OQ-4 (`llguidance` Dependency Audit):** Root [Cargo.toml](../Cargo.toml) and `crates/srx-llm/Cargo.toml` do not declare `llguidance`. Verify its SPDX license, MSRV `1.92.0+` compatibility, and `p95 <= 50 ms` latency before enabling optional grammar masks.
+* **OQ-1 (Closed — Stage 1 C11 Toolchain Pin):** Resolved in [specs/sn.md](../specs/sn.md) §7 via `.srx/c11-toolchains.yaml` (pinned compiler versions, per-OS flags/sanitizers, and `sha256_file` digest checks across macOS, Linux, Windows MSVC, and `RP2350`).
+* **OQ-2 (Closed — KMS `DRM_FORMAT_C8` Support):** Resolved in [specs/sn.md](../specs/sn.md) §7: `srx-sbc` probes `drmModeGetPlane` at startup for `DRM_FORMAT_C8` plus `GAMMA_LUT` support and falls back automatically to vblank-locked double-buffered `RGB565` (`7.91 MiB` at `1080p`).
+* **OQ-3 (Closed in `2a974dc` — Wing Spelling Standardization):** `brand/ICONOGRAPHY.md:33` standardized to `Shulini` (matching `adr/0009-shulini.md` and `.srx/ste-glossary.toml`).
+* **OQ-4 (Closed — `llguidance` Dependency Audit):** Verified `MIT` / `Foundation` (`v1.11.0`) in [llguidance Dossier](../dossiers/llguidance/README.md). Remains strictly optional (`srx-llm --features local-infer`); root `Cargo.toml` defers adding it until Wave 0 `G2` optional-mask testing checks MSRV `1.92.0+` and `p95 <= 50 ms` ([specs/sn.md](../specs/sn.md) §7).
 * **OQ-5 (Native Emitters vs. Permanent ISO C11):** After Wave 3, evaluate whether four direct native emitters (`ARM64`, `x86-64`, `Thumb-2`, `RV32IMAC`) justify their maintenance cost over permanent cross-compiled ISO C11.
 * **OQ-6 (`rustls` Hybrid KEM Provider — Separate Track A PQC ADR):** [deny.toml](../deny.toml) bans `aws-lc-rs` and `aws-lc-sys`. `rustls 0.23` with `ring` lacks `X25519MLKEM768`. The Track A PQC ADR must choose either a custom `rustls::crypto::CryptoProvider` (`ring` + `libcrux-ml-kem`, `Apache-2.0`) or a scoped `pq-tls` exception.
 * **OQ-7 (Draft OIDs, `X-Wing`, and `RP2350` Isolation):** Before freezing `version: 2` manifests or `sn-base::crypto` vectors, pin the exact `draft-ietf-lamps-pq-composite-sigs` (`MLDSA65-Ed25519`) OID and `X-Wing` draft/label revision. Also decide whether `RP2350` `McuStaticVault` uses TrustZone/MPU (Cortex-M33) and PMP (`Hazard3` `RV32IMAC`), or records a scoped waiver with any constant-time `RV32IMAC` kernel gap.
@@ -461,7 +461,8 @@ Root [Cargo.toml](../Cargo.toml) holds **`30` active runtime members + `7` exclu
 * [Workspace Rules](../AGENTS.md) and [Canonical Agent Rules](../.agents/rules/sharbh.md)
 * [Cargo Workspace](../Cargo.toml) and [Supply-Chain Policy](../deny.toml)
 * [Design Index](../dossiers/README.md) and [Release Roadmap](./roadmap.md)
-* [ADR Index](../adr/README.md), [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md), [ADR-0006](../adr/0006-transport.md), and [ADR-0007](../adr/0007-sandbox.md)
+* [ADR Index](../adr/README.md), [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md), and [ADR-0009](../adr/0009-shulini.md)
+* [Shulini Compiler Spec](../specs/sn.md)
 * [GUI & Web Renderer Design](./renderer.md)
 * [Dedicated Design System](./brand.md), [Brand Tokens](../brand/tokens.toml), and [Iconography Spec](../brand/ICONOGRAPHY.md)
 * [Blood Dossier](../dossiers/blood/README.md), [Fire Dossier](../dossiers/fire/README.md), and [Rattle Dossier](../dossiers/rattle/README.md)
@@ -483,7 +484,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 ### Phase 1: Governance, ADR, Glossary, Rules, and Documentation Drift
 
-*(Proceeds after confirming `OQ-3` spelling update.)*
+*(Completed in `2a974dc`; `OQ-3` closed.)*
 
 #### 1. `adr/0009-shulini.md` (Create)
 
@@ -538,7 +539,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 ### Phase 2: Excluded `crates/srx-sn` Skeleton and `cargo xtask sn`
 
-*(Blocked until `specs/sn.md` defines the `.sn` grammar subset, SSA IR structs, JSONL schema, and `edit-CAS` sidecar format, and until `OQ-1` closes.)*
+*(Unblocked: [specs/sn.md](../specs/sn.md) and `OQ-1`–`OQ-4` are closed.)*
 
 #### 7. `Cargo.toml` (Modify)
 

@@ -8,10 +8,10 @@
 * **References:** [README](../README.md) | [Core Principles](../principles/README.md) | [Master Design](../design/architecture.md) | [Feature Specs](../features/README.md) | [ADR Index](../adr/README.md) | [Design Index](../dossiers/README.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:specs_index_summary -->
-* **Version:** `0.1.0-alpha.2` | **Normative Specs:** 9 | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`) | **Workspace Members:** 30
+* **Version:** `0.1.0-alpha.2` | **Normative Specs:** 10 | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`) | **Workspace Members:** 30
 <!-- srx:sync:end:specs_index_summary -->
 
-This folder holds nine normative pure-Rust crate specifications for Sharbh. Each document defines crate boundaries, Rust traits, wire or storage contracts, security invariants, and verification gates.
+This folder holds ten normative specifications (nine Track A pure-Rust crate specs and one excluded Track B compiler spec). Each document defines crate boundaries, interfaces, wire or storage contracts, security invariants, and verification gates.
 
 ---
 
@@ -28,6 +28,7 @@ This folder holds nine normative pure-Rust crate specifications for Sharbh. Each
 | [collab.md](./collab.md) | `srx-vcs`, `srx-collab`, `srx-voice` (`v0.4.0`), `srx-relay` (`v0.1.0` `0E`) | `ADR-0001`, `ADR-0002`, `ADR-0003` | Git 3.0 (`gix 0.90/0.91` `default-features = false`), Windows ReFS CoW, lazy `srx-relay bridge` + push, `loro 1.20` (`MIT`), per-peer COBs, `iroh 1.7` + `librqbit 9.1`, `srx-vad`/`srx-speech`, `loqui-g2p`. |
 | [surfaces.md](./surfaces.md) | `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-mobile` (`v0.1.0` `0E`), `srx-webview` (`v0.2.0`), `srx-design` (`v0.2.0`), `srx-web` (`v0.3.0`), `srx-computer` (`v0.4.0`), `srx-icons` | `ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007` | Six surfaces via unified `srx-mobile` + `srx-kit::{breakpoints,tv}`, `v0.1.0` 3-OS Desktop + Mobile GA, audited RSCode `Apache-2.0` ports, lazy `srx-webview`, `srx-computer` AX/UIAutomation/AT-SPI, DOM+Canvas2D `srx-web`, `gpui`, `Ratatui`, `Lucide`. |
 | [verify.md](./verify.md) | `srx-verify`, `srx-lint`, CI gates | `ADR-0003`, `ADR-0004`, `ADR-0007` | `VerifyLane 0/1/2`, `Bucket D`/`N`, `AssuranceRank`, `harper-core` STE-100 lint, `DEFERRED.md`, SBOM, `sigstore`. |
+| [sn.md](./sn.md) | `srx-sn` (excluded Track B) | `ADR-0009` | Wave 0 `.sn` grammar subset, typed SSA IR, strict ISO C11 lowering, `ModuleSeam`, harness-side `edit-CAS` YAML/JSONL, CLI contract, and `OQ-1`–`OQ-4` resolutions. |
 
 ---
 

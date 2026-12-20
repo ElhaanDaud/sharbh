@@ -8,7 +8,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Project overview (`0.1.0-alpha.2`):** [README.md](./README.md)
 * **Core principles (15 principles):** [principles/README.md](./principles/README.md)
 * **Release roadmap (44 crates):** [design/roadmap.md](./design/roadmap.md)
-* **Normative crate specs (9 specs):** [specs/README.md](./specs/README.md)
+* **Normative crate specs (10 specs):** [specs/README.md](./specs/README.md)
 * **Feature matrix and specs (20 docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)
 * **Architecture decisions (9 ADRs):** [adr/README.md](./adr/README.md)
 * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)
