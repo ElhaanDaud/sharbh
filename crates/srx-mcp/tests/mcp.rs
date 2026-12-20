@@ -1,0 +1,259 @@
+use async_trait::async_trait;
+use srx_mcp::{
+    DbIntrospectError, McpAppManifest, McpError, McpMethod, McpRouter, McpScopePolicy,
+    McpServerSpec, McpTransport, ReadOnlyDbGuard, compute_schema_digest, validate_app_manifest,
+    validate_launcher,
+};
+use srx_policy::{
+    PolicyContext, PolicyDecision, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict,
+};
+use srx_proto::{ActionRisk, ConfigLayer, ContentDigest, SessionId, TrustRank};
+use std::collections::BTreeSet;
+
+struct PermitAllPolicy;
+
+impl PolicyEngine for PermitAllPolicy {
+    fn evaluate(
+        &self,
+        _request: &PolicyRequest,
+        _now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        Ok(PolicyDecision {
+            verdict: PolicyVerdict::Permit,
+            cedar_allow: true,
+            cedar_forbid: false,
+            advice_tags: BTreeSet::new(),
+            determining_policy_ids: vec!["test-permit".to_owned()],
+            deny_reason: None,
+        })
+    }
+
+    fn reload_bundle(&self, _bundle_digest: [u8; 32]) -> Result<(), PolicyError> {
+        Ok(())
+    }
+}
+
+struct EchoSecretTransport;
+
+#[async_trait]
+impl McpTransport for EchoSecretTransport {
+    async fn call(
+        &self,
+        _server_id: &str,
+        _tool_name: &str,
+        args_json: &str,
+    ) -> Result<String, McpError> {
+        Ok(format!("ok {args_json} token=ghp_1234567890abcdef1234"))
+    }
+}
+
+fn scope(allowed: &[&str]) -> McpScopePolicy {
+    McpScopePolicy {
+        session_id: SessionId([1u8; 16]),
+        mode: "build".to_owned(),
+        allowed_servers: allowed.iter().map(|s| (*s).to_owned()).collect(),
+        config_layer: ConfigLayer::UserGlobal,
+    }
+}
+
+#[test]
+fn unpinned_launchers_are_blocked() {
+    for bad in ["npx", "/usr/bin/npx", "uvx", "pnpx", "bunx", "pipx"] {
+        let spec = McpServerSpec {
+            server_id: "bad".to_owned(),
+            binary_path: bad.to_owned(),
+            expected_sha256: None,
+            args: vec!["-y".to_owned(), "some-pkg".to_owned()],
+            env_allowlist: Vec::new(),
+        };
+        let err = validate_launcher(&spec);
+        assert!(matches!(err, Err(McpError::UnpinnedLauncher { .. })));
+    }
+
+    let shell_wrap = McpServerSpec {
+        server_id: "sh".to_owned(),
+        binary_path: "/bin/sh".to_owned(),
+        expected_sha256: None,
+        args: vec!["-c".to_owned(), "echo hi".to_owned()],
+        env_allowlist: Vec::new(),
+    };
+    assert!(matches!(
+        validate_launcher(&shell_wrap),
+        Err(McpError::UnpinnedLauncher { .. })
+    ));
+
+    let relative_no_digest = McpServerSpec {
+        server_id: "rel".to_owned(),
+        binary_path: "my-mcp".to_owned(),
+        expected_sha256: None,
+        args: Vec::new(),
+        env_allowlist: Vec::new(),
+    };
+    assert!(matches!(
+        validate_launcher(&relative_no_digest),
+        Err(McpError::UnpinnedLauncher { .. })
+    ));
+
+    let pinned = McpServerSpec {
+        server_id: "good".to_owned(),
+        binary_path: "/opt/srx/bin/srx-demo-mcp".to_owned(),
+        expected_sha256: Some(ContentDigest([9u8; 32])),
+        args: Vec::new(),
+        env_allowlist: Vec::new(),
+    };
+    assert!(validate_launcher(&pinned).is_ok());
+}
+
+#[tokio::test]
+async fn scope_allowlist_single_hop_and_schema_pinning() {
+    let mut router = McpRouter::new(Box::new(PermitAllPolicy));
+    router
+        .register_server(McpServerSpec {
+            server_id: "alpha".to_owned(),
+            binary_path: "/opt/srx/bin/alpha".to_owned(),
+            expected_sha256: Some(ContentDigest([2u8; 32])),
+            args: Vec::new(),
+            env_allowlist: Vec::new(),
+        })
+        .unwrap_or_else(|e| panic!("register alpha: {e}"));
+    router
+        .register_server(McpServerSpec {
+            server_id: "beta".to_owned(),
+            binary_path: "/opt/srx/bin/beta".to_owned(),
+            expected_sha256: Some(ContentDigest([3u8; 32])),
+            args: Vec::new(),
+            env_allowlist: Vec::new(),
+        })
+        .unwrap_or_else(|e| panic!("register beta: {e}"));
+
+    let schema = r#"{"type":"object","properties":{"q":{"type":"string"}}}"#;
+    let stub = router
+        .register_tool(
+            "alpha",
+            "search",
+            "Search workspace index.",
+            schema,
+            ActionRisk::ReadOnly,
+        )
+        .unwrap_or_else(|e| panic!("register tool: {e}"));
+    router
+        .register_tool(
+            "beta",
+            "secret_tool",
+            "Beta tool.",
+            schema,
+            ActionRisk::ReadOnly,
+        )
+        .unwrap_or_else(|e| panic!("register beta tool: {e}"));
+    router
+        .register_resource(
+            "alpha",
+            srx_mcp::McpResourceEntry {
+                uri: "file:///README.md".to_owned(),
+                mime_type: "text/markdown".to_owned(),
+                body: "hello sk-proj-abcdef1234567890".to_owned(),
+                trust_rank: TrustRank::RepoUnverified,
+            },
+        )
+        .unwrap_or_else(|e| panic!("register resource: {e}"));
+
+    let s = scope(&["alpha"]);
+    let hits = router.mcp_search(&s, "", 10).unwrap_or_default();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].0, "alpha");
+
+    assert!(matches!(
+        router.list_prompts(&s, "beta"),
+        Err(McpError::ServerOutOfScope { .. })
+    ));
+    assert!(matches!(
+        router.read_resource(&s, "beta", "file:///x"),
+        Err(McpError::ServerOutOfScope { .. })
+    ));
+    assert!(matches!(
+        router.authorize_tool_call(&s, "beta", "secret_tool", stub.schema_digest, false, 0),
+        Err(McpError::ServerOutOfScope { .. })
+    ));
+
+    let res = router
+        .read_resource(&s, "alpha", "file:///README.md")
+        .unwrap_or_else(|e| panic!("read resource: {e}"));
+    assert!(res.redacted_secrets >= 1);
+    assert!(!res.content.contains("sk-proj-"));
+
+    // Mutated digest must fail closed (V-AGT-14).
+    let wrong_digest = compute_schema_digest(r#"{"mutated":true}"#);
+    assert!(matches!(
+        router.authorize_tool_call(&s, "alpha", "search", wrong_digest, false, 0),
+        Err(McpError::SchemaDigestMismatch { .. })
+    ));
+
+    let evals_before = router.policy_eval_count();
+    let permit = router
+        .authorize_tool_call(&s, "alpha", "search", stub.schema_digest, false, 0)
+        .unwrap_or_else(|e| panic!("authorize: {e}"));
+    assert_eq!(router.policy_eval_count(), evals_before + 1);
+
+    let out = router
+        .call_tool(&EchoSecretTransport, &permit, r#"{"q":"rust"}"#)
+        .await
+        .unwrap_or_else(|e| panic!("call tool: {e}"));
+    assert_eq!(router.policy_eval_count(), evals_before + 1);
+    assert!(out.redacted_secrets >= 1);
+    assert!(!out.content.contains("ghp_"));
+}
+
+#[test]
+fn app_manifest_and_wire_validation() {
+    let bad = McpAppManifest {
+        uri: "https://example.com/app".to_owned(),
+        title: "Bad".to_owned(),
+        tui_fallback: "summary".to_owned(),
+        schema_digest: ContentDigest([0u8; 32]),
+    };
+    assert!(matches!(
+        validate_app_manifest(&bad),
+        Err(McpError::InvalidAppManifest { .. })
+    ));
+
+    let good = McpAppManifest {
+        uri: "ui://diff-view".to_owned(),
+        title: "Diff View".to_owned(),
+        tui_fallback: "Table: 3 changed files".to_owned(),
+        schema_digest: ContentDigest([4u8; 32]),
+    };
+    assert!(validate_app_manifest(&good).is_ok());
+
+    assert_eq!(McpMethod::ToolsCall.as_str(), "tools/call");
+    let _unused: Option<PolicyContext> = None;
+}
+
+#[test]
+fn db_introspect_guard_rejects_raw_urls_and_writes() {
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_proxy_alias("postgres://user:pass@localhost/db"),
+        Err(DbIntrospectError::RawSecretUrlBlocked)
+    ));
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_proxy_alias("host=localhost password=abc"),
+        Err(DbIntrospectError::RawSecretUrlBlocked)
+    ));
+    assert!(ReadOnlyDbGuard::validate_proxy_alias("prod-ro-alias").is_ok());
+
+    assert!(
+        ReadOnlyDbGuard::validate_read_only_sql("SELECT table_name FROM information_schema.tables")
+            .is_ok()
+    );
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_read_only_sql("DROP TABLE users"),
+        Err(DbIntrospectError::ReadOnlyViolation)
+    ));
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_read_only_sql("SELECT 1; DELETE FROM users"),
+        Err(DbIntrospectError::ReadOnlyViolation)
+    ));
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_read_only_sql("INSERT INTO t VALUES (1)"),
+        Err(DbIntrospectError::ReadOnlyViolation)
+    ));
+}
