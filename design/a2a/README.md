@@ -2,8 +2,8 @@
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
 * **Source / Distribution:** [a2aproject/A2A](https://github.com/a2aproject/A2A)
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** HTTP/gRPC/SSE Agent Cards
+* **Access & License:** Open-source, **Apache-2.0** (Linux Foundation / Agentic AI Foundation)
+* **Language / Stack:** Open protocol specification (`JSON-RPC 2.0`, `HTTP+JSON/REST`, `gRPC`, `SSE`) with multi-language SDKs (`Python`, `Go`, `TypeScript`, `Java`, `.NET`, `Rust`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **A2A** (Linux Foundation)
 <!-- srx:research:start -->
@@ -14,36 +14,102 @@
 
 ## Core Concepts & Technical Mechanisms
 
-The Agent-to-Agent (A2A) protocol was launched by Google (April 2025) and donated to The Linux Foundation (June 2025) under **Apache-2.0** with multi-language SDKs including Rust. It complements MCP (tools) and ACP (editor-to-agent UI) by standardizing task delegation across independent remote agents.
+The Agent2Agent (A2A) protocol (`v1.0.1`) is a Linux Foundation open standard for cross-vendor discovery, authentication, and task delegation between independent AI agents. Launched by Google in April 2025 and transferred to the Linux Foundation in June 2025, it complements `MCP` (agent-to-tool) and `ACP` (editor-to-agent UI).
 
-* **Agent Cards:** Machine-readable discovery manifests describing capabilities, authentication schemes, and supported content types.
-* **Opaque remote execution:** Remote agents execute without exposing internal memory, prompts, or tool wiring to callers.
-* **Lifecycle & transports:** Models asynchronous task states (`working`, `input-required`, `completed`, `failed`) over JSON-RPC 2.0, HTTP/REST, gRPC, SSE, and webhooks.
+* **Agent Card discovery:** Publishes a signed JSON manifest detailing agent identity, endpoint URLs, supported transports, OAuth/security schemes, and declared skills (`/.well-known/agent-card.json` pattern).
+* **Task lifecycle object:** Tracks asynchronous multi-turn work with a task ID, `contextId`, message history, and explicit states (`working`, `input-required`, `completed`, `failed`).
+* **Message and Part model:** Wraps turns inside `Message` payloads carrying heterogeneous `Part` items for plain text, raw bytes, file URIs, or structured JSON data.
+* **Artifact outputs:** Separates final deliverables (`Artifact`) from intermediate conversation turns so downstream pipelines consume typed outputs cleanly.
+* **Opaque remote execution:** Coordinates peer agents across vendors without exposing internal prompts, memory graphs, private tools, or proprietary weights.
+* **Three wire bindings:** Standardizes equivalent semantics across `JSON-RPC 2.0`, `HTTP+JSON/REST`, and `gRPC` so clients pick their native stack.
+* **Streaming and webhooks:** Supports synchronous replies, polling, real-time `SSE` streaming, and asynchronous push-notification webhooks for long-running remote tasks.
+* **Enterprise authentication:** Reuses standard web security primitives (`OAuth 2.0`, scoped tokens, bearer headers, and signed Agent Cards) rather than inventing a custom auth scheme.
+* **Multi-language SDKs:** Ships official `a2aproject` SDKs covering Python (`a2a-sdk`), Go (`a2a-go`), TypeScript (`@a2a-js/sdk`), Java, C#/.NET, and Rust bindings.
+* **Clear boundary vs `MCP`:** A2A delegates peer-to-peer sub-tasks across agents, while `MCP` binds a single agent to local tools, databases, and APIs.
+* **Linux Foundation governance:** Neutral multi-vendor governance under the Agentic AI Foundation prevents single-vendor schema lock-in.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Stack & runtime profile:** Networked HTTP/gRPC/SSE protocol suited to cross-organization or cluster boundaries; exposed optionally behind `srx-cluster` or `agentgateway` sidecars.
-* **Licensing & supply-chain posture:** **Apache-2.0** (Linux Foundation).
-* **Overkill for local subagents:** Running HTTP/gRPC servers and Agent Card discovery just to coordinate same-machine worker subagents adds latency, serialization cost, and attack surface compared to framed local UDS RPC or ACP v2.
-* **Verdict rationale:** Optional remote delegation protocol (not used for same-machine subagents).
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Partial | Reference samples and conformance CLI tools; no single standalone user desktop CLI. |
+| TUI | None | Protocol specification and SDKs only. |
+| Desktop GUI | None | No first-party GUI; surfaced through host ADEs or enterprise portals. |
+| IDE | None | Exposed optionally by remote coding agents or IDE extensions. |
+| Web | Partial | JSON/HTTP/REST/SSE specification with web-compatible discovery documents and docs portal. |
+| Mobile | None | No mobile app; clients may speak HTTP/JSON bindings. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Transport parity:** Implementations may declare preferred bindings inside the Agent Card (`JSON-RPC 2.0`, `gRPC`, or `HTTP+JSON`) with optional streaming/push capability flags.
+* **Extension URIs:** A2A v1.0 supports vendor-scoped extension declarations inside Agent Cards so optional metadata travels cleanly without breaking core validators.
+* **Gateway integrations:** Enterprise stacks pair A2A endpoints with `agentgateway`, `kgateway`, or `Bifrost` for egress authorization, token auditing, and PII filtering.
+* **Rust ecosystem:** Community and official Rust crates implement `serde`-typed Agent Cards, tasks, and HTTP/SSE clients, keeping wire parsing lightweight when needed.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Caller["Local Agent (Sharbh srx-agent)"] --> Gate["AgentPolicyGate + Cedar"]
+  Gate --> Proxy["Optional agentgateway Proxy"]
+  Proxy --> Card["Remote Agent Card Discovery"]
+  Proxy --> Task["A2A v1.0 Task (JSON-RPC / HTTP / gRPC)"]
+  Task --> Stream["SSE Stream or Push Webhook"]
+  Stream --> Taint["Tainted Artifact (TrustRank + VerificationEnvelope)"]
+```
+
+* Sharbh places policy authorization, egress mediation, and taint tracking around every remote A2A boundary so opaque remote agents never gain implicit local trust.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `27,010` GitHub stars, release `v1.0.1`, pushed `2026-12-16`, license `Apache-2.0`.
+* **Local vs remote overhead:** Protocol specification adds HTTP/gRPC framing, TLS, and Agent Card discovery overhead; Sharbh reserves A2A strictly for cross-host or cross-organization calls instead of same-machine subagents.
+* **Benchmark note:** No Sharbh-internal throughput benchmark compares A2A `gRPC` vs local `UDS` RPC inside this repository.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Overkill for local subagents:** Running local HTTP/gRPC servers and Agent Card discovery just to coordinate same-machine workers adds latency, memory overhead, and localhost attack surface.
+* **Opaque-agent trust gap:** Because remote agents hide their internal prompts, tool calls, and data lineage, callers cannot verify how an artifact was produced without independent tests or provenance checks.
+* **Prompt injection propagation:** Cross-agent delegation chains can relay indirect prompt injections from an untrusted peer artifact directly into a caller's workspace.
+* **Auth and webhook complexity:** Operating `OAuth 2.0` discovery, signed cards, and internet-facing webhook callbacks raises deployment complexity relative to local stdio or `UDS`.
+* **Spec evolution churn:** Early pre-v1.0 drafts shifted field names and capability schemas before stabilizing in `v1.0.1`, requiring version-pinned interop tests.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Enables vendor-neutral task delegation between autonomous agents across organizational and framework boundaries with opaque internal state.
-* Pairs cleanly with `agentgateway` / `kgateway` for enterprise egress authorization, PII masking, and telemetry.
+* Provides a neutral, Linux Foundation-governed `Apache-2.0` standard for cross-vendor agent delegation and capability discovery.
+* Supports streaming (`SSE`), polling, and async webhooks across `JSON-RPC 2.0`, `HTTP+JSON`, and `gRPC` transports.
+* Complements `MCP` and `ACP` cleanly without overlapping tool-binding or editor-UI contracts.
 
 ### How Sharbh Outperforms or Uses It
-* **Strict boundary for remote delegation only:** Same-machine subagents inside Sharbh communicate via authenticated Unix Domain Sockets (UDS) inside `srxd` / `srx-agent`, never A2A HTTP stacks.
-* **Optional enterprise `Interop`:** Exposes outbound/inbound A2A task delegation behind `AgentPolicyGate`, `Cedar` authorization, and optional `agentgateway` egress proxies (single hop, `srx.policy_applied=true`), carrying `TrustRank` taint tags on opaque remote responses.
+* **Local `UDS` beats A2A on one machine:** Same-machine Sharbh subagents communicate over authenticated Unix Domain Sockets inside `srxd` and `srx-agent` with zero HTTP listener overhead.
+* **Optional enterprise `Interop`:** Exposes outbound and inbound A2A v1.0 delegation strictly behind `AgentPolicyGate`, `Cedar` policies, and optional `agentgateway` egress proxies (single hop, `srx.policy_applied=true`).
+* **Tainted remote artifacts:** Labels all returned A2A messages and artifacts with low `TrustRank` taint tags so outputs pass `VerificationEnvelope` checks before modifying workspace code.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No local HTTP server attack surface on solo laptops:** Default local workflows spawn zero A2A listeners.
-* **No blind trust of opaque remote agent outputs:** Remote task artifacts enter local workspaces as untrusted tainted outputs subject to `VerificationEnvelope` checks and `Cedar` policy gates.
+* No default A2A HTTP/gRPC listeners spawned on solo developer laptops.
+* No blind execution of opaque remote agent outputs without taint tracking and policy checks.
+* No local multi-agent orchestration routed through heavyweight web stacks when `UDS` suffices.
+
+---
+
+## Primary Sources
+
+* [a2aproject/A2A GitHub repository](https://github.com/a2aproject/A2A)
+* [A2A Protocol official specification site](https://a2a-protocol.org/)
+* [Linux Foundation A2A project announcement](https://www.linuxfoundation.org/)
 
 ---
 
