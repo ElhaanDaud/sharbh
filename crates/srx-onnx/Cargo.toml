@@ -1,0 +1,30 @@
+[package]
+name = "srx-onnx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Single ONNX Runtime integrity boundary and offline embedding provider trait."
+
+[features]
+default = []
+# Reserved for single workspace ort = "=2.0.0-rc.15" dynamic loader pin.
+ort-dynamic = []
+
+[lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[dependencies]
+srx-sys = { workspace = true }
+sha2 = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }

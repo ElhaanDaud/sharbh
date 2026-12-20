@@ -1,0 +1,148 @@
+//! Core `srx-index` types, `SearchIndex`, `LspPool`, and `CodeGraph` contracts (`specs/agent.md`).
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use srx_proto::{Oid, TrustRank};
+use thiserror::Error;
+
+/// Current `srx-index.db` schema version stamped in `index_meta`.
+pub const INDEX_SCHEMA_VERSION: u32 = 1;
+/// Reciprocal Rank Fusion constant (`k = 60`).
+pub const RRF_K: f32 = 60.0;
+/// Maximum inline token budget for `CodeGraph` responses before `CAS` overflow.
+pub const CODE_GRAPH_MAX_INLINE_TOKENS: usize = 1_500;
+/// Default LRU language-server memory pool budget (`400 MiB`).
+pub const DEFAULT_LSP_BUDGET_BYTES: u64 = 400 * 1024 * 1024;
+/// Hard ceiling for LRU language-server memory pool budget (`2 GiB`).
+pub const MAX_LSP_BUDGET_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Ranked search result fused from SQLite FTS5 and vector similarity (`RRF k=60`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SearchHit {
+    pub file_id: String,
+    pub symbol_id: Option<String>,
+    pub line_start: u32,
+    pub line_end: u32,
+    pub snippet: String,
+    pub rrf_score: f32,
+    pub trust_rank: TrustRank,
+}
+
+/// Ranked symbol entry returned by `build_codemap`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CodemapNode {
+    pub symbol_id: String,
+    pub kind: String,
+    pub file_id: String,
+    pub line: u32,
+    pub pagerank: f32,
+}
+
+/// Completeness stamp attached to every `CodeGraph` response (`V-IDX-06`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GraphCompleteness {
+    Complete,
+    Partial,
+    Stale,
+}
+
+/// Read-only `CodeGraph` query kind registered lazily via `mcp_search`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CodeGraphQueryKind {
+    GraphStatus,
+    GraphSymbol,
+    GraphNeighbors,
+    GraphPath,
+    GraphReachability,
+}
+
+/// Request sent to [`SearchIndex::query_code_graph`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CodeGraphRequest {
+    pub kind: CodeGraphQueryKind,
+    pub symbol: Option<String>,
+    pub target: Option<String>,
+    pub max_depth: u8,
+    pub expected_tree_oid: Option<Oid>,
+}
+
+/// Read-only `CodeGraph` response stamped with tree OID, completeness, and overflow flag (`V-IDX-06`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CodeGraphResponse {
+    pub indexed_tree_oid: Oid,
+    pub completeness: GraphCompleteness,
+    pub inline_token_estimate: usize,
+    pub cas_overflow: bool,
+    /// Always `true` when an unindexed symbol is queried for reachability (`V-IDX-06`).
+    pub reachability_unknown: bool,
+    pub nodes: Vec<CodemapNode>,
+    pub edges: Vec<(String, String, String)>,
+}
+
+/// Opt-in local transcript record stored with `TrustRank::UntrustedExternal` (`W-14`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TranscriptImportRecord {
+    pub source_tool: String,
+    pub session_key: String,
+    pub turn_index: u32,
+    pub body: String,
+    pub imported_ns: i64,
+}
+
+/// Hybrid FTS5 and vector index fused via `RRF k=60`.
+#[async_trait]
+pub trait SearchIndex: Send + Sync + 'static {
+    async fn index_blob(
+        &self,
+        key: &str,
+        text: &str,
+        trust_rank: TrustRank,
+        event_ns: i64,
+    ) -> Result<(), IndexError>;
+
+    async fn search_rrf(
+        &self,
+        query: &str,
+        limit: usize,
+        min_score: f32,
+    ) -> Result<Vec<SearchHit>, IndexError>;
+
+    async fn build_codemap(
+        &self,
+        root_symbol: &str,
+        depth: u8,
+    ) -> Result<Vec<CodemapNode>, IndexError>;
+
+    async fn query_code_graph(
+        &self,
+        req: &CodeGraphRequest,
+    ) -> Result<CodeGraphResponse, IndexError>;
+
+    async fn verify_schema_stamp(&self) -> Result<bool, IndexError>;
+
+    async fn rebuild_all(&self) -> Result<(), IndexError>;
+}
+
+/// LRU manager for per-worktree language server processes.
+#[async_trait]
+pub trait LspPool: Send + Sync + 'static {
+    async fn touch(&self, language: &str, worktree_id: &str) -> Result<(), IndexError>;
+    async fn evict_lru_to_budget(&self, max_bytes: u64) -> Result<u32, IndexError>;
+    fn total_rss_bytes(&self) -> u64;
+}
+
+/// Errors emitted by `srx-index`.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum IndexError {
+    #[error("index schema mismatch; rebuild required")]
+    SchemaMismatch,
+    #[error("sqlite failure: {detail}")]
+    Storage { detail: String },
+    #[error("lsp budget exceeded")]
+    LspBudgetExceeded,
+    #[error("secret detected in transcript import; redacted write aborted")]
+    SecretBlocked,
+    #[error("invalid index input: {0}")]
+    InvalidInput(String),
+}

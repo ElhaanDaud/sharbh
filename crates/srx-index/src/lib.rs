@@ -1,0 +1,16 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Hybrid SQLite FTS5 + vector RRF search index, `Codemap`, `CodeGraph`, and LRU LSP pool.
+
+pub mod lsp;
+pub mod store;
+pub mod types;
+
+pub use lsp::DefaultLspPool;
+pub use store::SqliteSearchIndex;
+pub use types::{
+    CODE_GRAPH_MAX_INLINE_TOKENS, CodeGraphQueryKind, CodeGraphRequest, CodeGraphResponse,
+    CodemapNode, DEFAULT_LSP_BUDGET_BYTES, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError,
+    LspPool, MAX_LSP_BUDGET_BYTES, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
+};

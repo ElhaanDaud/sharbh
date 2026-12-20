@@ -3587,6 +3587,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-index"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "async-trait",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "srx-index-sys",
+ "srx-onnx",
+ "srx-policy",
+ "srx-proto",
+ "srx-sys",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "srx-index-sys"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "srx-kernel"
 version = "0.1.0-alpha.2"
 dependencies = [
@@ -3674,6 +3699,16 @@ dependencies = [
  "subtle",
  "thiserror",
  "zeroize",
+]
+
+[[package]]
+name = "srx-onnx"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "serde",
+ "sha2",
+ "srx-sys",
+ "thiserror",
 ]
 
 [[package]]

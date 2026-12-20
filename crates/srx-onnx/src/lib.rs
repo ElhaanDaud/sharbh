@@ -1,0 +1,249 @@
+#![deny(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Single `ONNX Runtime` integrity boundary (`specs/agent.md` §1.2.1) and offline embedders.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_sys::{ConfinedDir, NativeFs, OsFs};
+use std::path::Path;
+use thiserror::Error;
+
+/// Maximum offline artifact read cap for SHA-256 verification (`256 MiB`).
+pub const MAX_ONNX_ARTIFACT_BYTES: u64 = 256 * 1024 * 1024;
+/// Required Unix mode for operator-owned offline model cache directories (`0o700`).
+pub const REQUIRED_MODEL_DIR_MODE: u32 = 0o700;
+/// Dimension of `BAAI/bge-small-en-v1.5` embeddings.
+pub const BGE_SMALL_DIM: usize = 384;
+
+/// Supported direct ONNX model slots shared across `srx-index` and `srx-voice`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum OnnxModelKind {
+    BgeSmallEnV15,
+    SileroVad,
+    ParakeetTdt06bInt8,
+    Kokoro82mInt8,
+}
+
+impl OnnxModelKind {
+    /// Returns the canonical model identifier string.
+    pub const fn model_id(self) -> &'static str {
+        match self {
+            Self::BgeSmallEnV15 => "BAAI/bge-small-en-v1.5",
+            Self::SileroVad => "silero-vad",
+            Self::ParakeetTdt06bInt8 => "nvidia/parakeet-tdt-0.6b-v2-int8",
+            Self::Kokoro82mInt8 => "hexgrad/Kokoro-82M-int8",
+        }
+    }
+
+    /// Returns the SPDX license tag for external model weights.
+    pub const fn license(self) -> &'static str {
+        match self {
+            Self::BgeSmallEnV15 | Self::SileroVad => "MIT",
+            Self::ParakeetTdt06bInt8 => "CC-BY-4.0",
+            Self::Kokoro82mInt8 => "Apache-2.0",
+        }
+    }
+
+    /// Returns the embedding dimension when this model produces text vectors.
+    pub const fn embedding_dim(self) -> Option<usize> {
+        match self {
+            Self::BgeSmallEnV15 => Some(BGE_SMALL_DIM),
+            Self::SileroVad | Self::ParakeetTdt06bInt8 | Self::Kokoro82mInt8 => None,
+        }
+    }
+
+    /// Returns the maximum allowed RSS budget in MiB.
+    pub const fn max_rss_mb(self) -> u32 {
+        match self {
+            Self::BgeSmallEnV15 => 120,
+            Self::SileroVad => 32,
+            Self::ParakeetTdt06bInt8 => 850,
+            Self::Kokoro82mInt8 => 300,
+        }
+    }
+}
+
+/// Safe session options enforcing `enable_cpu_mem_arena = false` (`<= 120 MB` BGE budget).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnnxSessionOptions {
+    pub enable_cpu_mem_arena: bool,
+    pub intra_op_threads: u16,
+}
+
+impl Default for OnnxSessionOptions {
+    fn default() -> Self {
+        Self {
+            enable_cpu_mem_arena: false,
+            intra_op_threads: 2,
+        }
+    }
+}
+
+/// Errors emitted by `srx-onnx` integrity checks and embedding providers.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum OnnxError {
+    #[error("untrusted ORT_DYLIB_PATH environment override rejected")]
+    UntrustedEnvOverride,
+    #[error("insecure model cache directory mode {0:#o}; expected 0o700")]
+    InsecureCacheDir(u32),
+    #[error("artifact SHA-256 mismatch for {rel_path}")]
+    DigestMismatch { rel_path: String },
+    #[error("model weights are absent for {model_id}")]
+    WeightsMissing { model_id: &'static str },
+    #[error("confined model IO failed: {0}")]
+    ConfinedIo(String),
+}
+
+/// Enforces `ORT_DYLIB_PATH` rejection, `0o700` cache dirs, and `O_NOFOLLOW` SHA-256 verification.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OnnxRuntimeGuard;
+
+impl OnnxRuntimeGuard {
+    /// Creates a new runtime integrity guard.
+    pub const fn new() -> Self {
+        Self
+    }
+
+    /// Rejects any caller-supplied untrusted `ORT_DYLIB_PATH` override.
+    pub fn validate_no_env_override(&self, ort_dylib_path: Option<&str>) -> Result<(), OnnxError> {
+        if ort_dylib_path.is_some_and(|v| !v.is_empty()) {
+            return Err(OnnxError::UntrustedEnvOverride);
+        }
+        Ok(())
+    }
+
+    /// Verifies that a Unix model cache directory uses strict `0o700` permissions.
+    pub fn validate_cache_dir_mode(&self, mode: u32) -> Result<(), OnnxError> {
+        let perms = mode & 0o777;
+        if perms != REQUIRED_MODEL_DIR_MODE {
+            return Err(OnnxError::InsecureCacheDir(perms));
+        }
+        Ok(())
+    }
+
+    /// Reads an artifact via `ConfinedDir` + `O_NOFOLLOW` and checks its exact SHA-256 digest.
+    pub fn verify_artifact_sha256(
+        &self,
+        cache_root: &Path,
+        rel_path: &str,
+        expected_sha256: &[u8; 32],
+    ) -> Result<[u8; 32], OnnxError> {
+        let root =
+            ConfinedDir::open(cache_root).map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
+        let fs = NativeFs;
+        let bytes = fs
+            .read_capped_under(&root, rel_path, MAX_ONNX_ARTIFACT_BYTES)
+            .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
+        let actual = compute_sha256(&bytes);
+        if &actual != expected_sha256 {
+            return Err(OnnxError::DigestMismatch {
+                rel_path: rel_path.to_owned(),
+            });
+        }
+        Ok(actual)
+    }
+}
+
+/// First-party embedding trait isolating callers from `ort`.
+pub trait EmbeddingProvider: Send + Sync {
+    fn model_kind(&self) -> OnnxModelKind;
+    fn embedding_dim(&self) -> usize;
+    fn is_available(&self) -> bool;
+    fn embed_text(&self, text: &str) -> Result<Vec<f32>, OnnxError>;
+}
+
+/// Offline mode selector for [`OfflineEmbedder`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfflineEmbedderMode {
+    /// Returns [`OnnxError::WeightsMissing`] so `srx-index` degrades to FTS5.
+    Unavailable,
+    /// Computes deterministic 384-dim L2-normalized feature-hashed vectors offline.
+    DeterministicHash384,
+}
+
+/// Pure-Rust offline embedding adapter implementing [`EmbeddingProvider`].
+#[derive(Debug, Clone, Copy)]
+pub struct OfflineEmbedder {
+    mode: OfflineEmbedderMode,
+}
+
+impl OfflineEmbedder {
+    /// Creates an embedder with the given offline mode.
+    pub const fn new(mode: OfflineEmbedderMode) -> Self {
+        Self { mode }
+    }
+
+    /// Creates an unavailable embedder that triggers FTS5-only degradation.
+    pub const fn unavailable() -> Self {
+        Self::new(OfflineEmbedderMode::Unavailable)
+    }
+
+    /// Creates a deterministic pure-Rust 384-dim embedder for offline hybrid RRF tests.
+    pub const fn deterministic_hash384() -> Self {
+        Self::new(OfflineEmbedderMode::DeterministicHash384)
+    }
+}
+
+impl EmbeddingProvider for OfflineEmbedder {
+    fn model_kind(&self) -> OnnxModelKind {
+        OnnxModelKind::BgeSmallEnV15
+    }
+
+    fn embedding_dim(&self) -> usize {
+        BGE_SMALL_DIM
+    }
+
+    fn is_available(&self) -> bool {
+        matches!(self.mode, OfflineEmbedderMode::DeterministicHash384)
+    }
+
+    fn embed_text(&self, text: &str) -> Result<Vec<f32>, OnnxError> {
+        match self.mode {
+            OfflineEmbedderMode::Unavailable => Err(OnnxError::WeightsMissing {
+                model_id: self.model_kind().model_id(),
+            }),
+            OfflineEmbedderMode::DeterministicHash384 => Ok(hash_embed_384(text)),
+        }
+    }
+}
+
+/// Computes SHA-256 over a byte slice.
+pub fn compute_sha256(bytes: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn hash_embed_384(text: &str) -> Vec<f32> {
+    let mut vec = vec![0.0_f32; BGE_SMALL_DIM];
+    let mut token_count = 0usize;
+    for raw in text.split(|c: char| !c.is_alphanumeric() && c != '_') {
+        let token = raw.to_ascii_lowercase();
+        if token.is_empty() {
+            continue;
+        }
+        token_count += 1;
+        let h = compute_sha256(token.as_bytes());
+        let bucket = u16::from_le_bytes([h[0], h[1]]) as usize % BGE_SMALL_DIM;
+        let sign = if h[2] & 1 == 0 { 1.0_f32 } else { -1.0_f32 };
+        vec[bucket] += sign;
+    }
+    if token_count == 0 {
+        vec[0] = 1.0_f32;
+        return vec;
+    }
+    let norm_sq: f32 = vec.iter().map(|v| v * v).sum();
+    if norm_sq > f32::EPSILON {
+        let inv = 1.0_f32 / norm_sq.sqrt();
+        for v in &mut vec {
+            *v *= inv;
+        }
+    } else {
+        vec[0] = 1.0_f32;
+    }
+    vec
+}
