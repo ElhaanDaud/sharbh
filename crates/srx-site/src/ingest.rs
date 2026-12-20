@@ -215,8 +215,8 @@ pub fn ingest_repo(
         )));
     }
 
-    let catalog =
-        Catalog::load(&root.join("research/catalog.json")).map_err(SiteError::InvalidManifest)?;
+    let catalog = Catalog::load(&root.join(srx_research::CATALOG_REL_PATH))
+        .map_err(SiteError::InvalidManifest)?;
 
     let mut summary_map: BTreeMap<String, String> = BTreeMap::new();
     for item in &ledger.items {
