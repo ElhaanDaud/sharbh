@@ -133,6 +133,22 @@ forbid (
     context.voiceConfirmed && !context.humanApproved
 };
 
+// Invariant 5a: Forbid agent outbound egress, secret injection, and plugin install in AirgapLocal unless declassified.
+@id("inv-5a-airgap-forbid-egress")
+forbid (
+    principal is Srx::Agent,
+    action in [
+        Srx::Action::"EgressHttp",
+        Srx::Action::"CallA2a",
+        Srx::Action::"InjectSecret",
+        Srx::Action::"InstallPlugin"
+    ],
+    resource
+) when {
+    context.axes.egressTier == "AirgapLocal" &&
+    !context.declassified
+};
+
 // Invariant 5: Require approval advice for outbound egress, secret injection, and plugins.
 @id("inv-5-egress-require-approval")
 @advice("require_approval")
@@ -140,13 +156,13 @@ permit (
     principal is Srx::Agent,
     action in [
         Srx::Action::"EgressHttp",
+        Srx::Action::"CallA2a",
         Srx::Action::"InjectSecret",
         Srx::Action::"InstallPlugin"
     ],
     resource
 ) when {
-    context.axes.egressTier != "AirgapLocal" &&
-    !context.taintedByUntrustedRead
+    context.axes.egressTier != "AirgapLocal"
 };
 
 // Invariant 6: Restrict TvKiosk peers strictly to ReadWallboard.
@@ -168,6 +184,16 @@ forbid (
     resource
 ) when {
     principal.revoked
+};
+
+// Invariant 7a: Universal deny for unverified peers.
+@id("inv-7a-unverified-peer")
+forbid (
+    principal is Srx::Peer,
+    action,
+    resource
+) when {
+    !principal.verified
 };
 
 // Invariant 8: Remote destructive and plan-dispatch actions require hardware-backed biometric verification.

@@ -26,10 +26,21 @@ pub fn is_protected_path(rel_path: &str) -> bool {
     let first = segments[0];
     let last = segments[segments.len() - 1];
 
-    if matches!(
-        first,
-        ".srx" | "plan" | ".cargo" | ".git" | ".claude" | ".codex" | ".cursor"
-    ) {
+    if first == "plan"
+        || segments.iter().any(|seg| {
+            matches!(
+                *seg,
+                ".srx"
+                    | ".cargo"
+                    | ".git"
+                    | ".githooks"
+                    | ".agents"
+                    | ".claude"
+                    | ".codex"
+                    | ".cursor"
+            )
+        })
+    {
         return true;
     }
 
@@ -37,7 +48,7 @@ pub fn is_protected_path(rel_path: &str) -> bool {
         return true;
     }
 
-    if last.starts_with("rust-toolchain") {
+    if last.starts_with("rust-toolchain") || last == ".env" || last.starts_with(".env.") {
         return true;
     }
 

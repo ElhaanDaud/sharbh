@@ -370,3 +370,153 @@ fn secret_matcher_scans_and_redacts_in_linear_time() {
     assert!(!redacted.contains("sk-proj-"));
     assert_eq!(redacted, "token=[REDACTED:SRX] and key=[REDACTED:SRX]");
 }
+
+fn make_receipt_with_risk(
+    scope: &str,
+    digest: ContentDigest,
+    risk: ActionRisk,
+    expires_ns: i64,
+) -> DeclassificationReceipt {
+    let sk = signing_key();
+    let mut receipt = DeclassificationReceipt {
+        receipt_id: [9u8; 16],
+        source_digest: digest,
+        destination_scope: scope.into(),
+        action_risk: risk,
+        approved_by: "sarvex".into(),
+        expires_ns,
+        signature: [0u8; 64],
+    };
+    let msg = {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(b"srx.declass.v1");
+        h.update(receipt.receipt_id);
+        h.update(receipt.source_digest.0);
+        h.update((receipt.destination_scope.len() as u64).to_le_bytes());
+        h.update(receipt.destination_scope.as_bytes());
+        h.update([receipt.action_risk as u8]);
+        h.update((receipt.approved_by.len() as u64).to_le_bytes());
+        h.update(receipt.approved_by.as_bytes());
+        h.update(receipt.expires_ns.to_le_bytes());
+        let d = h.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&d);
+        out
+    };
+    receipt.signature = sk.sign(&msg).to_bytes();
+    receipt
+}
+
+#[test]
+fn airgap_egress_forbid_tainted_approval_unverified_peer_and_receipt_risk() {
+    let eng = engine();
+
+    // AirgapLocal forbids Agent outbound egress, secret injection, and plugin install without receipt.
+    for (action, res_type, res_id) in [
+        ("EgressHttp", "Endpoint", "api.example.com"),
+        ("CallA2a", "Endpoint", "peer.example.com"),
+        ("InjectSecret", "SecretSlot", "openai"),
+        ("InstallPlugin", "Plugin", "demo-plugin"),
+    ] {
+        let req = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: action.into(),
+            resource_type: res_type.into(),
+            resource_id: res_id.into(),
+            context: base_ctx(),
+        };
+        assert!(
+            matches!(
+                eng.evaluate(&req, 10).map(|d| d.verdict),
+                Ok(PolicyVerdict::Forbid { .. })
+            ),
+            "expected Forbid for {action} in AirgapLocal"
+        );
+    }
+
+    // Valid DeclassificationReceipt permits EgressHttp in AirgapLocal.
+    let digest = ContentDigest([0x55; 32]);
+    let mut ctx_ok = base_ctx();
+    ctx_ok.expected_source_digest = Some(digest);
+    ctx_ok.declassification = Some(make_receipt("api.example.com", digest, 100));
+    let req_ok = PolicyRequest {
+        principal_type: "Agent".into(),
+        principal_id: "a1".into(),
+        action: "EgressHttp".into(),
+        resource_type: "Endpoint".into(),
+        resource_id: "api.example.com".into(),
+        context: ctx_ok,
+    };
+    assert_eq!(
+        eng.evaluate(&req_ok, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Permit)
+    );
+
+    // LanVpnMesh with tainted session (not consuming tainted input) still requires approval.
+    let mut ctx_tainted = base_ctx();
+    ctx_tainted.egress_tier = EgressTier::LanVpnMesh;
+    ctx_tainted.tainted_by_untrusted_read = true;
+    ctx_tainted.action_consumes_tainted_input = false;
+    let req_tainted = PolicyRequest {
+        principal_type: "Agent".into(),
+        principal_id: "a1".into(),
+        action: "EgressHttp".into(),
+        resource_type: "Endpoint".into(),
+        resource_id: "api.example.com".into(),
+        context: ctx_tainted,
+    };
+    assert!(matches!(
+        eng.evaluate(&req_tainted, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::RequireApproval { .. })
+    ));
+
+    // Unverified Peer is denied even for ReadWallboard.
+    let mut ctx_unverified = base_ctx();
+    ctx_unverified.surface_kind = SurfaceKind::TvKiosk;
+    ctx_unverified.peer_verified = false;
+    let req_unverified = PolicyRequest {
+        principal_type: "Peer".into(),
+        principal_id: "tv-unverified".into(),
+        action: "ReadWallboard".into(),
+        resource_type: "Repo".into(),
+        resource_id: "main".into(),
+        context: ctx_unverified,
+    };
+    assert!(matches!(
+        eng.evaluate(&req_unverified, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Forbid { .. })
+    ));
+
+    // Low-risk receipt cannot authorize DestructiveOrPrivilege action.
+    let mut ctx_low_risk = base_ctx();
+    ctx_low_risk.action_risk = ActionRisk::DestructiveOrPrivilege;
+    ctx_low_risk.expected_source_digest = Some(digest);
+    ctx_low_risk.declassification = Some(make_receipt_with_risk(
+        "plan/tasks/t-1.md",
+        digest,
+        ActionRisk::ReadOnly,
+        100,
+    ));
+    let req_low_risk = PolicyRequest {
+        principal_type: "User".into(),
+        principal_id: "sarvex".into(),
+        action: "DispatchPlanTask".into(),
+        resource_type: "File".into(),
+        resource_id: "plan/tasks/t-1.md".into(),
+        context: ctx_low_risk,
+    };
+    assert_eq!(
+        eng.evaluate(&req_low_risk, 10),
+        Err(PolicyError::ReceiptScopeMismatch)
+    );
+
+    // Additional protected paths fail closed while src/plan/mod.rs stays unprotected.
+    assert!(is_protected_path(".githooks/pre-commit"));
+    assert!(is_protected_path(".agents/skills/demo/SKILL.md"));
+    assert!(is_protected_path("sub/.git/config"));
+    assert!(is_protected_path(".env"));
+    assert!(is_protected_path(".env.local"));
+    assert!(!is_protected_path("src/plan/mod.rs"));
+}

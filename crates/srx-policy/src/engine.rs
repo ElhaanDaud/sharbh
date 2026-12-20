@@ -2,7 +2,7 @@
 
 use crate::paths::is_protected_path;
 use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
+    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
     PolicySet, Request, RestrictedExpression, Schema,
 };
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
@@ -424,6 +424,9 @@ impl PolicyEngine for CedarPolicyEngine {
                 &request.resource_id,
                 now_ns,
             )?;
+            if (receipt.action_risk as u8) < (request.context.action_risk as u8) {
+                return Err(PolicyError::ReceiptScopeMismatch);
+            }
             declassified = true;
         }
 
@@ -544,7 +547,6 @@ impl PolicyEngine for CedarPolicyEngine {
             });
         }
 
-        let _ = PolicyId::new("unused");
         Ok(PolicyDecision {
             verdict: PolicyVerdict::Permit,
             cedar_allow,
@@ -602,7 +604,7 @@ fn agent_mode_name(v: AgentMode) -> &'static str {
         AgentMode::Plan => "Plan",
         AgentMode::General => "General",
         AgentMode::Explore => "Explore",
-        _ => "Build",
+        _ => "Plan",
     }
 }
 
