@@ -1,0 +1,43 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Self-hosted blind-TLS SNI relay, proxy dialer, and E2E push-box hub (`srx-relay`).
+
+pub mod config;
+pub mod proxy;
+pub mod push;
+pub mod sni;
+
+use thiserror::Error;
+
+pub use config::{MAX_ALLOWED_CLIENT_HELLO_BYTES, MAX_ALLOWED_HANDSHAKE_TIMEOUT_MS, RelayConfig};
+pub use proxy::{connect_via_http_proxy, connect_via_socks5_domain};
+pub use push::{
+    BridgeSession, EncryptedPushBox, InMemoryRelayHub, MAX_PAIRING_TTL_NS, MAX_PUSH_BOX_BYTES,
+    PushEventKind, RelayPushTransport, SseFanoutHub, clear_event_signing_bytes, push_box_aad,
+    push_box_signing_bytes, seal_push_box, verify_push_box_envelope,
+};
+pub use sni::{
+    BlindTlsRelayServer, build_test_client_hello, parse_client_hello_sni, validate_sni_hostname,
+};
+
+/// Typed errors emitted by `srx-relay` (`specs/collab.md` Section 6.2).
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum RelayError {
+    #[error("push box exceeds 2,600-byte ceiling: {bytes}")]
+    PushBoxTooLarge { bytes: usize },
+    #[error("Ed25519 challenge proof rejected")]
+    ChallengeFailed,
+    #[error("replayed or expired nonce rejected")]
+    NonceReplayed,
+    #[error("subscriber exceeded byte backpressure ceiling")]
+    BackpressureExceeded,
+    #[error("inline reply cannot approve non-reversible action")]
+    InlineApprovalForbidden,
+    #[error("airgap policy blocked relay socket")]
+    AirgapBlocked,
+    #[error("invalid relay configuration: {detail}")]
+    ConfigInvalid { detail: String },
+    #[error("relay IO failed: {0}")]
+    Io(String),
+}

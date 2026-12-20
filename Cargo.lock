@@ -3701,6 +3701,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-relay"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "async-trait",
+ "ed25519-dalek",
+ "postcard",
+ "ring",
+ "serde",
+ "sha2",
+ "srx-proto",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "toml",
+ "zeroize",
+]
+
+[[package]]
 name = "srx-sandbox"
 version = "0.1.0-alpha.2"
 dependencies = [
