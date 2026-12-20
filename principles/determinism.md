@@ -24,7 +24,7 @@ Code correctness is established by deterministic checks, never by an agent gradi
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-proto`, `srx-lint`, plus planned `srx-verify` and `srx-oracle` (`0F`).
+* **Owned crates (`>= 2`):** `srx-proto`, `srx-lint`, `srx-verify`, and `srx-oracle`.
 * **Risk-tiered lanes:** `VerifyLane 0` (`< 200 ms` sync AST, secret matcher, `srx-lint`, debounced `cargo check`), `VerifyLane 1` (seconds: `proptest`, `turmoil`, `Miri`, `cvc5` policy proofs, optional `Kani`), and `VerifyLane 2` (async/cluster: `Verus`, `Lean 4`/`Pantograph`, `VVAH`, `Strix`, fuzzing, `MutationRunner`).
 * **Current bindings:** `cedar-policy-symcc` plus external `cvc5` (`BSD-3-Clause`, `Interop`) in `srx-verify`; zero `OPA` or in-process `Z3` ([ADR-0007](../adr/0007-sandbox.md)).
 * **Normative anchors:** [specs/verify.md](../specs/verify.md), [specs/pty.md](../specs/pty.md), and [features/verification.md](../features/verification.md).
@@ -35,8 +35,9 @@ Code correctness is established by deterministic checks, never by an agent gradi
 | :--- | :--- | :--- |
 | `VerificationEnvelope` and `OSC` fuzz suites | Live | `crates/srx-proto/tests/fuzz_wire.rs` (`DEF-001` closed) |
 | `srx-lint` `STE-001..STE-005` deterministic rules | Live | `crates/srx-lint/tests/lint.rs` (`DEF-006` closed) |
-| `two-halves` liveness and `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` and `srx-oracle` at Checkpoint `0F` |
-| `MutationRunner` and `Lean 4`/`Verus` lanes | Planned (`0F` / `v0.4.0`) | `srx-verify` `VerifyLane 2` |
+| Two-halves liveness, lattice, and holdout barrier | Live | `crates/srx-verify/tests/verify.rs`, `crates/srx-oracle/tests/oracle.rs`, `--self-test` in `ci.yml` |
+| Formal `Cedar` `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` |
+| `MutationRunner` and `Lean 4`/`Verus` lanes | Planned (`v0.4.0`) | `srx-verify` `VerifyLane 2` (`MutationRunner` self-test contract landed) |
 
 ## 4. Refused Anti-Patterns
 

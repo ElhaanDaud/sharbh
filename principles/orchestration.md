@@ -22,7 +22,7 @@ Parallel coding agents run only against explicit, hash-pinned dependency graphs 
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-kernel`, `srx-store`, `srx-vcs`, `srx-agent`, and `srxd`.
+* **Owned crates (`>= 2`):** `srx-kernel`, `srx-store`, `srx-vcs`, `srx-agent`, `srx-index`, and `srxd`.
 * **Core tables:** `orchestration_runs`, `dag_nodes`, `task_leases` (`nesting_depth <= 4`), `run_mailbox`, `decision_gates`, `worktree_ports`, and `refinery_queue` in `srx-kernel.db`; `breaker_events` in `srx-audit.db`.
 * **Default breaker thresholds:** `AttemptCap = 3`, `TaskUsdCap = $5`, `CampaignUsdCap = $50`, `SystemicFaultStreak = 3` (excluding HTTP `429`/`529`), `RollingCleanRate < 0.65` over `N = 20`.
 * **Normative anchors:** [specs/kernel.md](../specs/kernel.md), [features/orchestration.md](../features/orchestration.md), [features/plan.md](../features/plan.md), and `FF-033`/`FF-128`.
@@ -34,7 +34,7 @@ Parallel coding agents run only against explicit, hash-pinned dependency graphs 
 | Single-active lease and idempotency invariants | Live | `crates/srx-kernel/tests/kernel.rs` (`K-INV-01`) |
 | Append-only `breaker_events` triggers | Live | `crates/srx-store/tests/store.rs` (`DEF-002` closed) |
 | CoW worktree isolation and port leases | Live | `crates/srx-vcs/` tests (`FF-003`, `FF-015`) |
-| `Refinery` merge queue + `SCIP` conflict checks | Planned (`0F`) | `srx-vcs` + `srx-index` (`features/plan.md`) |
+| `Refinery` merge queue + `SCIP` conflict checks | Live | `crates/srx-vcs/tests/vcs.rs` and `crates/srx-index/tests/index.rs` (`scip_edges`) |
 
 ## 4. Refused Anti-Patterns
 

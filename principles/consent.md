@@ -22,7 +22,7 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-proto`, `srx-policy`, `srxd`, `srx-relay`, and planned `srx-mobile` (`0E`) / `srx-voice` (`v0.4.0`).
+* **Owned crates (`>= 2`):** `srx-proto`, `srx-policy`, `srxd`, `srx-relay`, `srx-mobile`, plus planned `srx-voice` (`v0.4.0`).
 * **Kernel storage:** Track `paired_devices`, `pairing_nonces`, `approval_nonces`, and `decision_gates` inside `srx-kernel.db`.
 * **Current bindings:** `Cedar` invariants 1, 2, 3, 4, and 5 enforce human-only gates and `@advice("require_approval")` dominance via `diagnostics.reason()` ([specs/sandbox.md](../specs/sandbox.md)).
 * **Normative anchors:** `U-08` and `U-11` in [design/architecture.md](../design/architecture.md), `INV-SURF-07` through `INV-SURF-10` in [specs/surfaces.md](../specs/surfaces.md), and `FF-090`/`FF-091` in [features/freeze.md](../features/freeze.md).
@@ -33,7 +33,7 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 | :--- | :--- | :--- |
 | `Cedar` human-only `ForcePush` and `@advice` | Live | `crates/srx-policy/` unit tests and `crates/srx-sandbox/tests/sandbox.rs` |
 | `srx-relay` `2,600 B` E2E box and replay tests | Live | `crates/srx-relay/` tests (`FF-090`/`FF-117`) |
-| Mobile QR step-up and biometric assertion | Planned (`0E`) | `srx-mobile` (`INV-SURF-07`, `INV-SURF-09`) |
+| Mobile QR step-up and biometric assertion | Live | `crates/srx-mobile/tests/mobile.rs` and `c_abi_harness.c` (`INV-SURF-07`, `INV-SURF-09`; `ci.yml`) |
 | Voice safety gate (`ActionRisk` barrier) | Planned (`v0.4.0`) | `srx-voice` ([features/voice.md](../features/voice.md)) |
 
 ## 4. Refused Anti-Patterns

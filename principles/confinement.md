@@ -35,7 +35,7 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 | :--- | :--- | :--- |
 | OS confinement, SSRF, and `srx-proxy` tests | Live | `crates/srx-sandbox-sys/tests/sandbox_sys.rs`, `crates/srx-sandbox/tests/sandbox.rs` (`DEF-003` closed) |
 | `Cedar` policy invariants and taint tests | Live | `crates/srx-policy/` unit tests and `crates/srx-kernel/tests/kernel.rs` |
-| Formal `Cedar` `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` at Checkpoint `0F` |
+| Formal `Cedar` `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` (`srx-verify` landed; `cvc5` runner pending) |
 | `OrgMdm` root-owned `O_NOFOLLOW` loader | Planned (`v0.4.0`) | `srx-policy` and `srx-kernel` (`FF-011`) |
 
 ## 4. Refused Anti-Patterns

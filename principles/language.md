@@ -23,7 +23,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), plus planned `srx-verify`, `srx-oracle` (`0F`), and `srx-wasm` (`v0.4.0`).
+* **Owned crates (`>= 2`):** `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), `srx-verify`, `srx-oracle`, plus planned `srx-wasm` (`v0.4.0`).
 * **Non-normative 2026 watchlist (`Interop`):** `Rattle`/`AnTT` (Dec 2026 `x86_64` Linux preview; folder-specific license exceptions quarantined), `Blood` (`MIT`; content-addressed AST concept informs cache keys), and `MoonBit` (source-available compiler strictly excluded from linking; external WASI guest only).
 * **Current host toolchain:** Rust Edition `2024`, rolling MSRV declared in [AGENTS.md](../AGENTS.md) Section 1 (`#![forbid(unsafe_code)]` cores plus `#![deny(unsafe_code)]` `-sys` leaves).
 * **Out-of-scope / owned elsewhere:** SPDX rules live in `P-01`; sandbox confinement lives in `P-02`; formal `Bucket D` precedence lives in `P-04`.
@@ -34,7 +34,8 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 | :--- | :--- | :--- |
 | Host toolchain pin and edition compliance | Live | `rust-toolchain.toml` and `Cargo.toml` in `.github/workflows/ci.yml` |
 | External toolchain non-bundling check | Live | `deny.toml` and `crates/srx-xtask` packager manifests |
-| Content-addressed proof cache in `srx-oracle.db` | Deferred (`DEF-004`) | `srx-oracle` and `srx-verify` at Checkpoint `0F` |
+| Bounded verification cache and anti-spoofing | Live | `crates/srx-verify/tests/verify.rs` and `crates/srx-oracle/tests/oracle.rs` |
+| Formal `cvc5` proof cache entries | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` |
 | `WASI` guest sandbox execution | Planned (`v0.4.0`) | `srx-wasm` and `srx-wit` ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
 
 ## 4. Refused Anti-Patterns

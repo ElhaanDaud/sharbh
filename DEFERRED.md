@@ -14,6 +14,6 @@ This register tracks each specification requirement that lacks live executable e
 | `DEF-001` | `specs/proto.md` | `crates/srx-proto/tests/fuzz_wire.rs`, `crates/srx-proto/tests/proto.rs` | Enforced by bounded `OSC` parser (`133`/`7501`/`7577`/`8`) and wire/TLV/OSC `proptest` fuzz suites in `srx-proto`. |
 | `DEF-002` | `specs/kernel.md` | `crates/srx-store/tests/store.rs`, `crates/srx-kernel/tests/kernel.rs` | Enforced in Checkpoint `0A`: all 7 `srx-audit.db` tables, 14 abort triggers, tamper checks, and RFC 8785 JCS golden vectors pass. |
 | `DEF-003` | `specs/sandbox.md` | `crates/srx-sandbox-sys/tests/sandbox_sys.rs`, `crates/srx-sandbox/tests/sandbox.rs` | Enforced by OS confinement (`Seatbelt`, `Landlock`/`seccomp`, Windows batch/job probes), SSRF/redirect guards, `PreviewProxy`, and `srx-proxy` tests. |
-| `DEF-004` | `specs/verify.md` | | Two-halves liveness controls and `cvc5` policy proofs start at Checkpoint `0F`. |
-| `DEF-005` | `specs/surfaces.md` | | `W1`–`W5` GUI benchmarks and `AccessKit` latency gates start at Checkpoint `0D`. |
+| `DEF-004` | `specs/verify.md` | | Two-halves liveness controls are live in `srx-verify` and `srx-oracle`; external `cvc5` formal policy proofs remain deferred. |
+| `DEF-005` | `specs/surfaces.md` | | Headless `srx-kit`, `srx-ui`, and `srx-drive` smoke, swatch, and bench gates are live; real-GPU `W1`–`W4`, `W5` Web, and OS `AccessKit` latency gates remain deferred. |
 | `DEF-006` | `specs/verify.md` | `crates/srx-lint/tests/lint.rs` | Enforced by `srx-lint` ASD-STE100 rules (`STE-001..STE-005`), glossary allowlists, and `O_NOFOLLOW`/SHA-256 external dictionary checks. |

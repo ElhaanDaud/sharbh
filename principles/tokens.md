@@ -24,7 +24,7 @@ Minimize net tokens per *verified completed task*, never single-turn prompt leng
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-agent`, `srx-pty`, `srx-llm`, and planned `srx-index` (`0F`).
+* **Owned crates (`>= 2`):** `srx-agent`, `srx-pty`, `srx-llm`, `srx-index`, and `srx-onnx`.
 * **Context inspection:** `/context` (`ContextAuditSnapshot`, `U-07`) reports exact prompt tokens, cached input tokens, and cache-miss reasons.
 * **Current bindings:** SQLite FTS5 + optional `srx-onnx` (`bge-small` INT8) in `srx-index.db` ([ADR-0003](../adr/0003-search.md)); patched `opencode-ai` transport with `sticky-cache` pools ([ADR-0006](../adr/0006-transport.md)).
 * **Normative anchors:** [features/tokens.md](../features/tokens.md), [specs/agent.md](../specs/agent.md), and `FF-020`/`FF-026`.
@@ -35,7 +35,8 @@ Minimize net tokens per *verified completed task*, never single-turn prompt leng
 | :--- | :--- | :--- |
 | Three-value `ToolOutputEnvelope` and compaction tests | Live | `crates/srx-agent/` unit tests (`FF-020`, `FF-026`) |
 | `srx-llm` `sticky-cache` and `Retry-After` tests | Live | `crates/srx-llm/` unit tests (`FF-031`) |
-| `srx-index` FTS5 virtualizer and `CAS` round-trip | Planned (`0F`) | `srx-index` (`proptest` byte-exact `read_cas_span`) |
+| `srx-index` FTS5, hybrid RRF, and LSP LRU pool | Live | `crates/srx-index/tests/index.rs` and `K-INV-15` wall (`ci.yml`) |
+| `CAS` byte-exact span `proptest` (`read_cas_span`) | Planned (`v0.2.0+`) | `srx-index` |
 | `ADEMark` hello-tax and net-token benchmark | Planned (`v0.1.0` `0F`) | Out-of-process `ADEMark` CI harness |
 
 ## 4. Refused Anti-Patterns

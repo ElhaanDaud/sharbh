@@ -24,7 +24,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-llm`, `srx-agent`, `srx-kernel`, plus planned `srx-index`, `srx-onnx` (`0F`), and `srx-voice` (`v0.4.0`).
+* **Owned crates (`>= 2`):** `srx-llm`, `srx-agent`, `srx-kernel`, `srx-index`, `srx-onnx`, plus planned `srx-voice` (`v0.4.0`).
 * **Milestone staging (non-normative, no 45th crate):**
   * `v0.1.0`: lean `< 25 MB` `srx-llm` transport (`opencode-ai` `.no_auth()` behind `srx-proxy`) plus loopback `Interop` probe (`llama-server`, `mlx-lm`, `Ollama` with operator-only `127.0.0.1` SSRF allowlist); `srx-onnx` INT8 embeddings (`0F`).
   * `v0.2.0+`: optional in-process `mistral.rs` and `llguidance` behind `srx-llm --features local-infer` (excluding `onig`/`onig_sys`, `openssl-sys`, `native-tls`, and built-in tool loops).
@@ -38,6 +38,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 | :--- | :--- | :--- |
 | Zero `onig`, `openssl-sys`, and `native-tls` | Live | `deny.toml` and `cargo tree` `K-INV-15` wall (`ci.yml`) |
 | `srx-llm` `.no_auth()` and loopback SSRF policy | Live | `crates/srx-llm/` and `crates/srx-sandbox/tests/sandbox.rs` |
+| `srx-onnx` integrity guard and offline fallback | Live | `crates/srx-onnx/tests/onnx.rs` and `K-INV-15` wall (`ci.yml`) |
 | `V-LLM-12` Two-Tier Residency broker tests | Planned (`v0.2.0+`) | `srx-llm` `--features local-infer` + `ResourceLeaseBroker` |
 | `DistillationRecord` scrub and `sigstore` eval gate | Planned (`v0.4.0`) | `srx-telemetry` + `srx-verify` (`design/sharbh.md`) |
 

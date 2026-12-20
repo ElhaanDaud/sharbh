@@ -23,7 +23,7 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-store`, `srx-kernel`, `srx-vcs`, `srxd`, and planned `srx-oracle` (`0F`) / `srx-collab` (`v0.3.0`).
+* **Owned crates (`>= 2`):** `srx-store`, `srx-kernel`, `srx-vcs`, `srxd`, `srx-oracle`, plus planned `srx-collab` (`v0.3.0`).
 * **Hash chain:** `srx-audit.db` enforces `BEFORE UPDATE`/`BEFORE DELETE` abort triggers across all 7 append-only tables plus `SHA-256(prev_row_hash || JCS(row))`. Corrections append superseding `tombstones` rows.
 * **Four-layer undo:** `Keystroke Undo -> File/Turn Snapshot -> HolisticCheckpoint -> VCS Commit / Op-Log`.
 * **Normative anchors:** [specs/kernel.md](../specs/kernel.md), [design/architecture.md](../design/architecture.md) Section 4, `K-INV-12`, and `FF-004`/`FF-016`.
@@ -34,7 +34,8 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 | :--- | :--- | :--- |
 | 7 `srx-audit.db` tables, 14 abort triggers, JCS vectors | Live | `crates/srx-store/tests/store.rs`, `crates/srx-kernel/tests/kernel.rs` (`DEF-002` closed) |
 | Shadow `ghost_commit` and `expected_tree_oid` rollback | Live | `crates/srx-vcs/` unit tests (`FF-004`) |
-| Offline `in-toto` / `DSSE` bundle export | Planned (`0F`) | `srx-verify` (`V-INV-14`, `V-INV-15`, `V-INV-21`) |
+| `srx-oracle` custody and crash-recovery ledger | Live | `crates/srx-oracle/tests/oracle.rs` (`--self-test` in `ci.yml`) |
+| Offline `in-toto` / `DSSE` bundle export | Planned (`v0.2.0+`) | `srx-verify` (`V-INV-14`, `V-INV-15`, `V-INV-21`) |
 | Startup orphan GC for `Preparing`/`RollingBack` | Live | `crates/srx-kernel/` checkpoint lifecycle tests |
 
 ## 4. Refused Anti-Patterns

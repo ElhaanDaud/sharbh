@@ -22,7 +22,7 @@ The always-resident control plane stays minimal and never embeds heavy compilers
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srxd`, `srx-kernel`, `srx-pty`, `srx-pty-sys`, `srx-tui`, `srx-relay`, and `srx-editor`.
+* **Owned crates (`>= 2`):** `srxd`, `srx-kernel`, `srx-pty`, `srx-pty-sys`, `srx-tui`, `srx-relay`, `srx-editor`, `srx-kit`, `srx-ui`, and `srx-drive`.
 * **Exit budgets (16 GB host targets):** `srxd` under `50 MB` idle RSS (`< 150 ms` start), `srx-pty` under `15 MB` base (`< 50 ms` start), `srx-tui` under `30 MB`, `srx-ui` `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` at `1440p`), and lazy workers at `0 MB` idle ([design/sharbh.md](../design/sharbh.md)).
 * **Latency gates (`FF-067`):** Scroll under `8 ms`, `50k`-line type/echo under `16 ms`, `100k`-file quick-open under `150 ms`, and `0` uninvolved pane redraws.
 * **Current bindings:** `ropey` text buffer ([ADR-0004](../adr/0004-buffer.md)) and `alacritty_terminal` VT parser behind `VtBackend` ([ADR-0005](../adr/0005-vt.md)); zero Electron, Chromium, Bun, or Python runtimes.
@@ -34,7 +34,8 @@ The always-resident control plane stays minimal and never embeds heavy compilers
 | `K-INV-15` lean dependency wall | Live | `cargo tree` checks in `.github/workflows/ci.yml` |
 | `srx-pty` handover and `FlowControl` tests | Live | `crates/srx-pty/` and `crates/srx-pty-sys/` unit tests |
 | `srx-kernel` `ResourceLeaseBroker` tests | Live | `crates/srx-kernel/tests/kernel.rs` |
-| Desktop `W1`–`W4` RSS and `120 Hz` gates | Deferred (`DEF-005`) | `srx-drive` benchmarks at Checkpoint `0D` |
+| Headless morph stability and bench harness | Live | `crates/srx-drive/tests/drive.rs` and `srx-drive bench` in `ci.yml` |
+| Desktop `W1`–`W4` RSS and `120 Hz` gates | Deferred (`DEF-005`) | `srx-drive` real-GPU host benchmarks |
 
 ## 4. Refused Anti-Patterns
 

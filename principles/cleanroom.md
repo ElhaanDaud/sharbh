@@ -22,7 +22,7 @@ Sharbh ships core software under a single permissive license (`MIT`) and builds 
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** All 21 existing runtime workspace crates (including `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, `srx-sandbox`, `srx-pty`, `srx-vcs`, `srx-agent`, `srx-llm`, `srx-mcp`, `srx-lint`, `srx-editor`, `srx-relay`) plus `-sys` FFI leaves (`srx-proto-sys`, `srx-sandbox-sys`, `srx-pty-sys`).
+* **Owned crates (`>= 2`):** All 30 runtime workspace crates (including `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, `srx-sandbox`, `srx-pty`, `srx-vcs`, `srx-agent`, `srx-llm`, `srx-mcp`, `srx-lint`, `srx-editor`, `srx-relay`, `srx-mobile`, `srx-kit`, `srx-ui`, `srx-drive`, `srx-verify`, `srx-oracle`, `srx-index`, `srx-onnx`) plus `-sys` FFI leaves (`srx-proto-sys`, `srx-sandbox-sys`, `srx-pty-sys`, `srx-index-sys`).
 * **Verdict taxonomy:** Classify every external tool as `Supersede`, `Foundation`, `Interop`, or `Disqualified` per [AGENTS.md](../AGENTS.md).
 * **Normative anchors:** [specs/README.md](../specs/README.md), [adr/README.md](../adr/README.md), `deny.toml`, and `NOTICE`.
 * **License audit scope:** Block `MPL-2.0` (`UniFFI`, `cbindgen`), `openssl-sys`, `onig`/`onig_sys`, and `option-ext`. Scope `zlib-rs` strictly to `Zlib` via `deny.toml` with `NOTICE` attribution.
@@ -33,7 +33,7 @@ Sharbh ships core software under a single permissive license (`MIT`) and builds 
 | :--- | :--- | :--- |
 | SPDX license and ban allowlist | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
 | `K-INV-15` dependency wall | Live | `cargo tree` checks in `.github/workflows/ci.yml` |
-| `unsafe_code = "forbid"` + 6-crate `deny` allowlist | Live | `Cargo.toml` and `cargo xtask validate` (`.github/workflows/ci.yml`, `docs.yml`) |
+| `unsafe_code = "forbid"` + 4-crate `deny` allowlist | Live | `Cargo.toml` and `cargo xtask validate` (`.github/workflows/ci.yml`, `docs.yml`) |
 | `Miri` unsafe-boundary checks | Planned (`v0.1.0` `0F` / `v1.0.0`) | `srx-verify` |
 | Non-Cargo SBOM and symbol audit | Planned (`v0.1.0` / `v1.0.0`) | `cargo-about` plus external binary manifest gate ([specs/verify.md](../specs/verify.md)) |
 
