@@ -41,6 +41,11 @@
 * **40+ native tools + MCP client:** Combines filesystem, shell, web browsing, and code execution tools with dynamic MCP server ingestion across local and remote backends.
 * **Provider-agnostic LLM routing:** Works with Nous Portal, OpenRouter, or any local OpenAI-compatible inference server.
 * **Scheduled background Crons:** Executes recurring autonomous maintenance and monitoring routines without active chat prompts.
+* **Frozen prefix memory sizing:** Freezes `~/.hermes/memories/MEMORY.md` (`~2,200` chars) and `USER.md` (`1,375` chars) at session start to stabilize prompt caching while `FTS5` recalls older threads.
+* **Six terminal execution backends:** Switches cleanly between local host, Docker, SSH, Modal, Daytona, and Vercel sandboxes for autonomous shell runs.
+* **Admin-gated messaging gateways:** Requires explicit `allow_admin_from` allowlists before Telegram, Discord, or Slack users trigger privileged slash commands such as `/goal gate add`.
+* **Comment-preserving config caveat:** Manages `~/.hermes/config.yaml` via `hermes config [show|edit|get|set|unset|path]`, though `config set` re-serializes YAML and strips comments.
+* **Full CLI and slash ergonomics:** Exposes `-z/--oneshot`, `-p/--profile`, `-w/--worktree`, `--safe-mode`, `--checkpoints`, and in-session `/model`, `/compress`, `/retry`, and `/rollback`.
 
 ```mermaid
 flowchart LR
@@ -112,6 +117,71 @@ flowchart LR
 * **Host-privilege default:** Running locally without Docker/remote backends leaves host files and credentials exposed.
 * **No `TrustRank` taint boundary:** Auto-written skills and memory lack cryptographically ranked provenance (`UserGlobal` vs. `RepoUnverified` vs. `ToolOutput`).
 * **Six 2026 CVEs across gateways and dashboards:** Shows the real danger of exposing unauthenticated local HTTP/WebSocket dashboards and `shell=True` chat slash commands.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Massive open-source momentum (`274,676` stars, `v1.0.8`, `MIT`) with `40+` built-in tools and six execution backends. | Python interpreter runtime and wide transitive dependency sprawl conflict with `<50 MB` static daemon targets. |
+| Plain-Markdown `MEMORY.md`/`USER.md` + SQLite `FTS5` delivers strong recall with zero external vector DB. | Six disclosed 2026 CVEs across gateways, local CORS dashboards, path traversal, and bundled MCP catalog risk. |
+| Auto-generated `SKILL.md` Curator distills complex multi-step tool runs into reusable procedural skills. | No `TrustRank` taint boundary allows untrusted tool outputs to poison self-written memory and skill files. |
+| Frozen session-start memory prefixes preserve prompt caching while messaging gateways extend reach to mobile. | Running locally without Docker/remote backends leaves host files and credentials exposed by default. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replicate Markdown memory + SQLite `FTS5` + skill distillation inside `srx-dream` under strict `TrustRank` rules. | `CVE-2026-144411` (`shell=True` gateway) and `CVE-2026-140425` (CORS token leak) erode security trust. |
+| Add a comment-preserving TOML `ConfigLayer` fixing `hermes config set` YAML comment stripping. | Unbounded auto-generated `SKILL.md` and `MEMORY.md` records inflate prompt token budgets over time. |
+| Replace HTTP/WebSocket local dashboards with permissioned binary `UDS` / Named Pipe IPC (`srx-proto`). | Supply-chain risk in bundled MCP catalogs (`CVE-2026-82021`) compromises downstream operators. |
+| Gate distilled skills through blind `srx-verify` and `srx-oracle` checks before promoting into Zone 0. | Pure-Rust harnesses (`goose`, `codex-cli`, Sharbh) deliver faster startup and smaller attack surfaces. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt Hermes's zero-vector `FTS5` + Markdown memory and skill-distillation concepts inside `MIT` pure-Rust `srx-dream`.
+* **WO (Weaknesses + Opportunities):** Enforce `TrustRank` (`UserGlobal`, `RepoUnverified`, `ToolOutput`) and cap Zone 0 at `<1,000` tokens (`<= 8` inline skill stubs).
+* **ST (Strengths + Threats):** Keep multi-channel remote ergonomics via signed `srx-relay` + `Cedar` rules, eliminating `shell=True` and permissive CORS endpoints.
+* **WT (Weaknesses + Threats):** Never inherit Python runtime bloat or unverified auto-written executable skills; validate promoted heuristics with `srx-oracle`.
+
+## Competitive Positioning and TCO
+
+| Dimension | Hermes Agent (`v1.0.8`) | Direct Rivals (`openclaw` / `goose`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source core; user pays Nous Portal, OpenRouter, or local server inference costs. | `goose`: `Apache-2.0` + BYO keys. `openclaw`: open-source messaging agent. | `MIT` pure-Rust core; \$0 license with hard cost breakers and local `srx-llm` routing. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness (Python runtime + local web dashboard). | `goose`: pure-Rust CLI (`Unmeasured` RSS) + Electron desktop. | `<50 MB` idle `srxd` daemon + static Rust binary (zero Python runtime). |
+| **Offline / Air-Gap** | Full offline support with local OpenAI-compatible servers, SQLite `FTS5`, and local files. | Both support local model endpoints. | Native `mistral.rs`, `llama-server`, `mlx-lm`, and air-gapped `srx-dream`. |
+| **Extensibility** | `40+` built-in tools, `MCP` client, `MemoryProvider` ABC, `SKILL.md` Curator, Crons, gateways. | `goose`: `70+` `MCP` extensions + YAML Recipes. | `MCP`, `ACP` v2, `.agents/` skills, `WASI 0.3` plugins, and `TrustRank` memory. |
+| **Governance / License** | `MIT` (GitHub classifier reports `NOASSERTION` despite `/license` API). | `goose`: `Apache-2.0` (Linux Foundation AAIF). | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Self-Hosted Power User** | Run an always-on agent with durable memory, scheduled Crons, and Telegram/Discord/Slack steering. | Must harden Docker backends, `allow_admin_from`, and local CORS dashboards against 2026 CVEs. | Low: `MEMORY.md`, `USER.md`, and `SKILL.md` are plain Markdown files. | Zero-Python `srxd` + signed `srx-relay` + `srx-bots` with native `UDS` IPC. |
+| **Memory-Systems Builder** | Swap local Markdown/`FTS5` stores for graph memory providers (`Honcho`, `Cognee`) without vendor lock-in. | Lack of `TrustRank` lets tainted tool outputs poison durable memory and auto-skills. | Low: pluggable `MemoryProvider` concepts map cleanly onto `srx-dream` traits. | `TrustRank`-tagged `srx-dream` memory with blind `srx-verify` promotion gates. |
+| **Security-Focused DevOps** | Adopt a high-velocity agent harness without importing Python sprawl or six-CVE gateway risk. | Upstream policy puts full security burden on external Docker/VM environment; `config set` drops comments. | Low: standard `MCP` configs and OpenAI-compatible routing carry over cleanly. | Comment-preserving TOML `ConfigLayer` + default `Tier2OsSandbox` + `Cedar` rules. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Hermes Agent | Current Mitigation (`v1.0.8`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unauthorized chat user invokes privileged commands or bypasses session titles (`CVE-2026-11461`). | Explicit `allow_admin_from` guard and patched session-title authorization. | Ed25519-signed `srx-relay` sender identity verified by `Cedar` policies before dispatch. |
+| **Tampering** | Crafted slash command triggers `shell=True` (`CVE-2026-144411`) or poisons `SKILL.md`. | Patched `CVE-2026-144411` admin gating; Curator still lacks `TrustRank`. | Zero `shell=True`; typed argv dispatch plus `TrustRank` taint check blocking skill writes. |
+| **Repudiation** | Unattended Crons or messaging commands mutate files with fragmented thread history. | SQLite `FTS5` session search and optional `--checkpoints` rollback. | Hash-chained `srx-audit` WAL binding sender keys, `OTLP` spans, and oracle receipts. |
+| **Information Disclosure** | Permissive CORS / WebSocket allows local browser `GET /` token theft (`CVE-2026-140425`) or path traversal (`CVE-2026-14783`). | Hardened CORS/WS origin checks and skill-view path validation. | Eliminate localhost HTTP token endpoints; enforce `srx-proto` binary IPC and canonical path jails. |
+| **Denial of Service** | Unbounded `SKILL.md` / `MEMORY.md` growth inflates prompt tokens and Cron retries loop. | Frozen prefix caps (`~2,200` / `1,375` chars) and `--max-turns` CLI flag. | Zone 0 hard cap (`<1,000` tok, `<= 8` inline stubs) + 5 `srx-flow` circuit breakers. |
+| **Elevation of Privilege** | Bundled MCP supply-chain risk (`CVE-2026-82021`) or local unsandboxed runs escalate to host user. | Recommends Docker/Modal/Daytona/Vercel remote backends for isolation. | Default local `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` + verified lockfiles. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Gateway `shell=True` injection (`CVE-2026-144411` class)** | Critical | Medium | Remote chat user runs arbitrary host shell commands. | Missing `allow_admin_from` audit warning or anomalous child spawn. | Remove shell invocation completely; require signed sender identity + `Cedar` check. |
+| **Localhost CORS leaks session token (`CVE-2026-140425` class)** | Critical | Low | Any visited webpage steals token and executes local OS commands. | Cross-origin `GET /` request or WS origin mismatch log. | Replace localhost HTTP dashboard with permissioned `UDS` / Named Pipe `srx-proto`. |
+| **Tainted tool output poisons auto-written `SKILL.md`** | High | High | Future sessions replay malicious or broken command sequences. | `TrustRank` provenance audit and diff review on `~/.hermes/`. | Block `ToolOutput` writes into executable skills; require `srx-verify` + human sign-off. |
+| **Skill-view path traversal (`CVE-2026-14783` class)** | High | Low | Reads arbitrary host files outside skills directory. | Canonical path escape check failure. | Enforce `openat2` / capability-scoped directory handles inside `srx-sandbox`. |
+| **Unbounded memory/skill files inflate prompt cost** | Medium | High | Slow turns, bloated API spend, and degraded recall accuracy. | Token prefix meter rises across sessions. | Enforce hard Zone 0 cap (`<1,000` tok) and periodic `srx-dream` compaction. |
+| **`config set` strips comments from `config.yaml`** | Low | High | Operators lose inline documentation and security rationale notes. | Git diff shows removed YAML comment lines. | Use comment-preserving TOML `ConfigLayer` (`toml_edit`) in Sharbh. |
 
 ---
 

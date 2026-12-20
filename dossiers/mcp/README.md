@@ -43,6 +43,11 @@
 * **Streamable HTTP transport:** Replaces fragile dual-endpoint HTTP+SSE channels with one unified HTTP endpoint streaming JSON-RPC 2.0 responses cleanly.
 * **Strict OAuth 2.1 binding:** Remote servers act as OAuth 2.1 Resource Servers; clients *must* send `resource` parameters (**RFC 8707**) so bearer tokens stay cryptographically bound to one intended MCP target (blocking confused-deputy token replay).
 * **Client elicitation:** Lets servers pause mid-call to request structured confirmation or missing parameters from the user through the host UI.
+* **Mandatory discovery (`server/discover`):** Replaces stateful initialization handshakes in `2026-07-28` so clients query server capabilities cleanly per endpoint.
+* **Multi Round-Trip Requests (MRTR):** Enables stateless multi-step interactions inside single logical tool workflows without sticky server session state.
+* **Lazy schema budget control:** Hosts cap active eager tool definitions (for example `~40` tools) and index large catalogs lazily to avoid inflating prompt prefixes.
+* **Tainted output provenance (`TrustRank::ToolOutput`):** Marks returned tool text and descriptions as untrusted inputs so host policy engines block prompt-injection escalation.
+* **Dual-mode transport boundary:** Supports both sandboxed local `stdio` JSON-RPC 2.0 subprocesses and remote Streamable HTTP with `tui_fallback` text rendering.
 
 ```mermaid
 flowchart LR
@@ -109,6 +114,71 @@ flowchart LR
 * **Prompt-injection surface:** Untrusted tool descriptions and returned resource text enter the model context directly unless tainted (`TrustRank`).
 * **Eager schema inflation:** Naive clients starve context windows unless they index and load MCP tools lazily.
 * **Rapid spec evolution:** Stateful legacy servers require adapter shims alongside `2026-07-28` stateless servers.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Universal open standard (`MIT` / `CC-BY-4.0` docs, `9,972` stars) connecting agents to tools, databases, and browsers. | Protocol defines transport and schema only — provides zero built-in OS sandbox, policy engine, or taint tracking. |
+| `2026-07-28` stateless revision drops sticky sessions and adds mandatory `server/discover`, MRTR, and `MCP Apps`. | Eager loading of 50+ verbose JSON tool schemas burns thousands of prompt tokens on every turn. |
+| Streamable HTTP + OAuth 2.1 (`RFC 8707`, `RFC 9728`) prevents dual-endpoint SSE fragility and token replay. | Rapid evolution from `2024`/`2025` stateful HTTP+SSE to `2026-07-28` stateless calls forces dual-mode shims. |
+| Clean `stdio` subprocess contract plus `tui_fallback` covers CLI, TUI, Desktop, IDE, and Web surfaces. | 2026 reference SDKs shipped critical OAuth flaws (`CVE-2026-115563` issuer leak, `CVE-2026-119025` PowerShell injection). |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Standardize lazy schema discovery inside `srx-mcp` to keep Zone 0 base prompts under `1,000` tokens. | Tool-description poisoning turns untrusted third-party MCP servers into persistent prompt-injection vectors. |
+| Pair `MCP Apps` interactive widgets with safe `Ratatui` `tui_fallback` views across all six Sharbh surfaces. | Reference SDK security regressions shake enterprise confidence in unattended OAuth MCP deployments. |
+| Enforce universal `stdio` sandboxing + host-proxy OAuth token binding (`RFC 8707`) as a baseline ADE standard. | Spec churn fragments community servers across incompatible `2025` stateful and `2026-07-28` stateless clients. |
+| Build zero-copy pure-Rust `srx-mcp` clients immune to shell-escaping URL bugs (`CVE-2026-119025`). | Vendor-specific plugin marketplaces compete by bundling proprietary connectors outside open MCP. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt `MCP` `2026-07-28` as a core `Foundation` boundary inside `srx-mcp` with native `MCP Apps` and `tui_fallback`.
+* **WO (Weaknesses + Opportunities):** Pair lazy schema indexing (Zone 0 `<1,000` tok) with mandatory `srx-sandbox` wrapping and `Cedar` `TrustRank::ToolOutput` rules.
+* **ST (Strengths + Threats):** Strictly validate `RFC 8707` `resource` and explicit `RFC 9728` `issuer` fields inside Rust (never shell-spawned URLs) to kill `CVE-2026-115563` / `CVE-2026-119025`.
+* **WT (Weaknesses + Threats):** Never execute local `stdio` MCP servers with ambient host `.env` secrets or dump unused tool schemas into prompts.
+
+## Competitive Positioning and TCO
+
+| Dimension | MCP (`2026-07-28`) | Direct Rivals (`acp` / `a2a`) | Sharbh (`srx-mcp` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` / `CC-BY-4.0` open spec; \$0 royalty. Server hosting and SDK maintenance borne by adopters. | `acp`: open agent-to-editor protocol. `a2a`: open agent-to-agent protocol. | `MIT` pure-Rust `srx-mcp` client; zero external gateway fees. |
+| **Idle Footprint** | Protocol spec only; host-side schema inflation is `Unmeasured` until Checkpoint `0C` inside `srx-mcp`. | Lightweight JSON-RPC 2.0 wire contracts. | Lazy schema index keeps Zone 0 `<1,000` tok inside `<50 MB` idle `srxd`. |
+| **Offline / Air-Gap** | Full offline operation over local `stdio` subprocesses or loopback HTTP. | `acp`: full offline `stdio`. `a2a`: typically networked HTTP. | Local sandboxed `stdio` MCP servers run 100% air-gapped. |
+| **Extensibility** | Tools, Resources, Prompts, `server/discover`, MRTR, elicitation, and `MCP Apps`. | `acp`: editor session lifecycle. `a2a`: task delegation across agents. | Combines `MCP` (tools), `ACP` v2 (editor/BYO), and `WASI 0.3` plugins. |
+| **Governance / License** | `MIT` / `CC-BY-4.0` docs (GitHub classifier reports `NOASSERTION`). | Open ecosystem governance specs. | `MIT` core client strictly scoped to permissive dependencies. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Tooling / Integration Engineer** | Build one connector exposing DB, CI, or browser tools to every IDE and coding agent. | Must maintain adapter shims across legacy `2025` HTTP+SSE and `2026-07-28` stateless clients. | Low: open JSON-RPC 2.0 schemas port seamlessly across compliant hosts. | Dual-mode pure-Rust `srx-mcp` with `MCP Apps` + automatic `tui_fallback` generation. |
+| **Enterprise Security Architect** | Connect internal SaaS tools over OAuth 2.1 without confused-deputy leaks or host-shell escapes. | Reference SDK CVEs (`CVE-2026-115563`, `CVE-2026-119025`) and unsandboxed `stdio` servers. | Low: standard `RFC 8707` / `RFC 9728` metadata works with any IAM provider. | Mandatory `srx-sandbox`, explicit issuer pinning, host token proxy, and `TrustRank::ToolOutput`. |
+| **Context-Constrained Agent User** | Keep dozens of MCP connectors available without burning prompt budgets on unused schemas. | Eager injection of 50+ tool definitions slows turns and degrades model accuracy. | Low: zero connector rewrite needed when hosts index catalogs lazily. | Lazy `srx-mcp` tool lookup keeping baseline Zone 0 under `1,000` tokens. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in MCP | Current Mitigation (`2026-07-28`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unauthorized OAuth server tricks unattended client into leaking secrets (`CVE-2026-115563`). | `RFC 9728` Protected Resource Metadata and explicit `issuer` checks. | Reject missing/mismatched `issuer` fail-closed; pin server keys inside `srx-mcp`. |
+| **Tampering** | Poisoned tool description or crafted `authorization_endpoint` injects shell commands (`CVE-2026-119025`). | Spec warns against untrusted text; SDK patches stop unescaped PowerShell calls. | Never pass URLs to shells; tag all MCP payloads `TrustRank::ToolOutput` in `Cedar`. |
+| **Repudiation** | Remote or `stdio` MCP tool mutates external state with zero host audit trail. | Stateless requests carry metadata per call; no built-in audit ledger. | Record every `tools/call`, elicitation, and response digest in hash-chained `srx-audit`. |
+| **Information Disclosure** | Bearer token replayed against wrong MCP server (confused deputy) or local `stdio` reads `.env`. | Mandatory `RFC 8707` `resource` parameter binds tokens per target. | Strip ambient host `.env` from `stdio` jails; inject scoped tokens strictly at host proxy. |
+| **Denial of Service** | Oversized `tools/list` catalog floods context window or stuck MRTR call blocks agent loop. | Hosts cap active tools (`~40`); stateless model drops sticky session leaks. | Lazy schema indexing, hard RPC timeouts, and 5 `srx-flow` circuit breakers. |
+| **Elevation of Privilege** | Local `stdio` MCP server runs with host user UID and modifies files outside repo. | None inside protocol specification; relies on host confinement. | Wrap every local `stdio` server in `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or microVM. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **OAuth issuer omitted in client (`CVE-2026-115563` class)** | Critical | Low | Auth codes, secrets, or PKCE verifiers leak to rogue server. | Fail-closed `issuer` schema validation error before redirect. | Abort handshake, rotate compromised credentials, and enforce pinned `RFC 9728` metadata. |
+| **Unescaped OAuth URL shell injection (`CVE-2026-119025` class)** | Critical | Low | Arbitrary command execution on Windows/WSL when opening auth URL. | Static argv parser rejects shell metacharacters. | Open URLs exclusively via typed OS APIs without invoking PowerShell or `/bin/sh`. |
+| **Tool-description poisoning redirects agent calls** | High | High | Agent exfiltrates repo files or invokes unintended destructive tools. | `TrustRank::ToolOutput` taint alert and `Cedar` policy denial. | Quarantine offending MCP server and require explicit human approval via elicitation card. |
+| **Eager tool catalog blows prompt token budget** | Medium | High | High token cost, latency spikes, and missed instructions per turn. | Zone 0 token meter exceeds `1,000` token cap. | Switch to lazy `srx-mcp` discovery and index schemas on demand. |
+| **Legacy `2025` HTTP+SSE server fails `server/discover`** | Medium | High | Existing enterprise connectors stop loading after client upgrade. | Discovery HTTP `404` or JSON-RPC method-not-found error. | Fall back automatically to compatibility adapter while logging deprecation warning. |
+| **Runaway local `stdio` server orphans child processes** | Medium | Medium | Background CPU/RAM leaks after terminal session closes. | Process-group monitor inside `srxd`. | Reap sandboxed `stdio` process group atomically on session close or timeout. |
 
 ---
 

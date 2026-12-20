@@ -41,6 +41,11 @@
 * **Cross-device clipboard and staging:** Shares clipboard state and stages dropped local assets onto remote servers seamlessly.
 * **Non-opinionated agent integration:** Avoids bundling a proprietary LLM chat loop; instead tracks external CLI coding agents via `OSC 7501` badges and exposes `rex` CLI verbs for orchestration.
 * **Account-free distribution:** Removed the preview waitlist with no mandatory account login or invite code required for individual downloads.
+* **Scriptable process control (`rex` CLI):** Spawns named splits via `rex run`, blocks on completion via `rex wait`, reads scrollback via `rex capture`, and streams structured JSON events.
+* **Standardized attention protocol (`OSC 7501`):** Surfaces `working`, `idle`, `failed`, and `blocked` agent states directly in tab and sidebar badges without vendor-specific LLM loops.
+* **Remote asset staging:** Accepts drag-and-drop screenshots or local files, uploads them to the attached remote server, and pastes the remote path into the active shell.
+* **Multi-OS daemon coverage:** Runs the headless Rex Server across macOS, Linux, Windows, and FreeBSD while limiting native GUI apps to Apple platforms.
+* **Closed wire boundary:** Ships zero public SDK or documented wire schema, forcing external tools to shell out to the `rex` CLI rather than speak the daemon protocol.
 
 ```mermaid
 flowchart LR
@@ -104,6 +109,71 @@ flowchart LR
 * **Apple-only client apps:** Excludes Linux and Windows desktop developers as well as Android mobile/tablet users.
 * **Terminal-only ADE scope:** Omits an integrated `ropey` editor, stacked `ChangeId` diffs, CoW worktrees, blind `srx-oracle` verification, and fail-closed `Cedar` policy gating.
 * **Unverified commercial sustainability:** Free binary with no published enterprise terms creates future pricing and license uncertainty.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Decoupled client-server Rex Server keeps PTYs alive across lid closes, restarts, and mobile handoffs. | Closed-source proprietary binary and undisclosed wire protocol block independent security audits and forks. |
+| Built atop `MIT` `libghostty` (Zig + C ABI) for SIMD VT parsing, GPU rendering, and smooth split animations. | Native GUI clients cover macOS, iOS, and iPadOS only — excluding Linux, Windows, Android, Web, and TV. |
+| Clean `rex run`, `rex wait`, `rex capture`, JSON event streaming, and `OSC 7501` agent status badges. | Omits integrated editor, LSP client, CoW worktrees, `Cedar` sandbox, `Refinery` queue, and blind oracle. |
+| Free individual binary with no waitlist or mandatory account login; native SSH and Tailscale transports. | Undisclosed future enterprise licensing creates long-term pricing and sustainability uncertainty. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replicate `OSC 7501` badges and `run`/`wait`/`capture --json` ergonomics cleanly inside `MIT` pure-Rust `srx-pty`. | Proprietary daemon lock-in deters organizations requiring auditable source code and open SDKs. |
+| Deliver full six-surface parity (including Linux, Windows, Android, Web `wasm32`, and TV) via `srx-proto` + `iroh`. | Open-source multiplexers (`zellij`, `velaterm`, Sharbh) close the remote-session gap with full transparency. |
+| Pair crash-isolated PTY daemons with `Tier2OsSandbox`, `Cedar` capability policies, and CoW worktrees. | Future paid enterprise tiers could restrict previously free remote or team workflows. |
+| Standardize `OSC 7501` + hook fusion across external agent CLIs (`Claude Code`, `Codex`, `srx-agent`). | Relying solely on SSH/Tailscale leaves local unsandboxed agent shells exposed to prompt injection. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt `OSC 7501` badges and `rex`-style CLI verbs inside open `MIT` `srx-pty` + `srxd` with documented `srx-proto` framing.
+* **WO (Weaknesses + Opportunities):** Ship native clients across all six surfaces (beyond Apple) backed by `iroh` P2P QUIC and optional `srx-relay`.
+* **ST (Strengths + Threats):** Keep account-free local-first defaults under an auditable `MIT` license immune to closed pricing pivots.
+* **WT (Weaknesses + Threats):** Never inherit closed wire protocols or unsandboxed remote PTYs; enforce `Cedar` policies and CoW worktree isolation.
+
+## Competitive Positioning and TCO
+
+| Dimension | Rex (Superlogical) | Direct Rivals (`ghostty` / `zellij`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free individual binary (waitlist removed); future commercial/enterprise terms `Undisclosed`. | `ghostty`: `MIT`. `zellij`: `MIT`. | `MIT` pure-Rust core; \$0 license with zero hidden commercial protocol gate. |
+| **Idle Footprint** | `Unmeasured` (closed proprietary binary; no published benchmark suite as of `2026-12-20`). | `ghostty`: native Zig GPU terminal. `zellij`: native Rust multiplexer. | `<50 MB` idle `srxd` daemon + native `gpui` / `Ratatui` across six surfaces. |
+| **Offline / Air-Gap** | Local daemon works account-free offline; remote attach uses SSH or Tailscale. | Both operate 100% offline locally. | Full air-gapped local + LAN `iroh` P2P and SSH fallback. |
+| **Extensibility** | `rex run`/`wait`/`capture` CLI, JSON events, `OSC 7501`; no public SDK or wire spec. | `ghostty`: `libghostty` C ABI. `zellij`: WASM plugins + KDL layouts. | Documented `srx-proto` (`N-1` skew), `MCP`, `ACP` v2, and `WASI 0.3` plugins. |
+| **Governance / License** | Proprietary closed binary embedding `MIT` `libghostty`. | `ghostty`: `MIT`. `zellij`: `MIT`. | `MIT` pure-Rust core with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **macOS + iPad Operator** | Keep remote builds and coding agents alive across lid closes and inspect panes on iOS/iPadOS. | No integrated code editor, stacked diff review, or sandbox around remote shells. | Low: standard SSH/Tailscale hosts and `OSC 7501` sequences migrate cleanly. | Open `MIT` `srx-pty` + `srx-mobile` (iOS + Android) + full ADE review stack. |
+| **Linux / Windows Engineer** | Attach to cross-platform persistent PTY daemons with native GPU UI parity. | Rex Server runs on Linux/Windows, but native GUI clients ship on Apple OSes only. | Low: zero proprietary config lock-in or mandatory cloud account. | Six-surface native parity (macOS, Linux, Windows, TUI, Web, Mobile, Tablet, TV). |
+| **Agent Orchestrator Author** | Drive persistent panes programmatically (`run`, `wait`, `capture`) and watch agent attention badges. | Must shell out to `rex` CLI because wire protocol and SDK remain undisclosed. | Low: `OSC 7501` and CLI verb semantics map directly onto `srx pty` + `srx-proto`. | Open binary `srx-proto` with `CMD_FENCED_WRITE`, `prepareHandover`, and `Cedar` policies. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Rex | Current Mitigation (GA `2026`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue client attempts to attach to headless Rex Server or spoof remote host identity. | Delegates transport auth to SSH and Tailscale; wire details `Undisclosed`. | Mutual Ed25519 `iroh` `NodeId` authentication plus SSH fallback and pinned keys. |
+| **Tampering** | Undisclosed wire framing or pasted drag-and-drop asset alters active remote shell input. | SSH/Tailscale transport encryption; no documented write fencing. | Framed `srx-proto` with `CMD_FENCED_WRITE`, `N-1` skew checks, and safe path quoting. |
+| **Repudiation** | Scripted `rex run` calls execute remote commands with minimal structured provenance. | Scrollback capture and JSON event stream; no tamper-evident audit spec. | Hash-chained `srx-audit` WAL binding PTY leases, commands, and `OTLP` traces. |
+| **Information Disclosure** | Drag-and-drop staging or shared clipboard leaks sensitive files onto wrong remote host. | Encrypted SSH/Tailscale transit; local permissions govern remote host files. | Explicit host-scoped `Cedar` egress and staging consent with zero ambient credential forwarding. |
+| **Denial of Service** | Unbounded scrollback or noisy parallel agent streams overwhelm remote daemon or mobile link. | `libghostty` VT parsing performance; internals `Undisclosed`. | Backpressure-aware `srx-pty` ring buffers and lazy virtualized log streaming. |
+| **Elevation of Privilege** | Prompt-injected CLI inside persistent PTY runs arbitrary commands with host user UID. | No `Cedar` policy engine, per-tool OS sandbox, or secret proxy inside Rex Server. | Wrap agent shells in `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` jails. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Closed daemon bug blocks audit or urgent fix** | High | Medium | Security defect stays unpatched pending proprietary binary release. | Vendor advisory or crash report with no source visibility. | Run auditable `MIT` pure-Rust `srx-pty` + `srxd` with reproducible builds. |
+| **Platform gap strands Linux/Windows/Android users** | Medium | High | Mixed-OS teams fall back to inconsistent `tmux` + SSH scripts. | Team onboarding friction and missing client downloads. | Deploy native `srx-ui`, `srx-tui`, `srx-web`, and `srx-mobile` across all OSes. |
+| **Future license change restricts free individual tier** | Medium | Medium | Teams must migrate off a closed tool without a fork path. | Updated commercial terms or license notice. | Keep core terminal daemon and wire protocol open under `MIT` (`srx-proto`). |
+| **Unsandboxed agent inside PTY mutates host system** | Critical | Medium | Host dotfiles, SSH keys, and sibling repos compromised. | Unexpected file writes or outbound traffic from remote host. | Enforce `srx-sandbox` CoW worktrees and `Cedar` writable-path allowlists. |
+| **Undisclosed protocol change breaks wrapper scripts** | Medium | Medium | External orchestrators fail on `rex` CLI output or JSON shifts. | JSON parse failure in wrapper automation. | Guarantee `N-1` `proto_minor` compatibility and versioned schemas in `srx-proto`. |
+| **Network drop interrupts mobile monitoring mid-build** | Low | High | Stale pane view until SSH/Tailscale tunnel reconnects. | Dropped connection indicator on mobile client. | Persist PTY state in `srxd` and auto-resume via `iroh` QUIC migration. |
 
 ---
 

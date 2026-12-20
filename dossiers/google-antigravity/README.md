@@ -40,6 +40,11 @@
 * **Artifact and context discipline:** Structures outputs as inspectable artifacts with rule/skill config layers and `/compact` context trimming to keep long sessions coherent.
 * **Cross-vendor paid model access:** Optimizes primarily for Google Gemini 4 models while exposing optional frontier alternatives (such as Claude 5.5) on paid tiers.
 * **Open protocol bridge (`agy acp` + `MCP`):** Connects outward to third-party editors via ACP and external tools/data via MCP.
+* **Two-model plan-and-execute split:** Pairs a reasoning planner model (`Gemini 4 Carbon`) with a faster execution model (`Gemini 4 Hydrogen`) over inspectable plan artifacts.
+* **Local conversation forking:** Forks active or completed threads at any turn into the same folder or an isolated Git worktree for safe experimentation.
+* **Three permission presets:** Switches between `Request Review` (default), `Auto (Preview)`, and `Turbo` inside sectioned `Agent Settings`.
+* **Enterprise browser guardrails:** Adds admin URL allowlists, remote control limits, and automatic protection against password-manager vault domains.
+* **Scheduled jobs and rich UI (`MCP Apps`):** Runs cron-style `/schedule` automations and renders live logs, metrics, and charts inline inside sidebars and tabs.
 
 ```mermaid
 flowchart LR
@@ -108,6 +113,71 @@ flowchart LR
 * **Opaque billing dynamics:** Dynamic 5-hour quota pools obscure exact cost-per-task and penalize custom agent experiments unpredictably.
 * **Heavy multi-surface JS/Electron footprint:** Standalone VS Code-derived IDE carries far higher idle RAM than a native pure-Rust kernel.
 * **Enterprise account split:** Friction between personal Google accounts and Workspace/Cloud IAM policies complicates team adoption.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Tight multi-surface cohesion across standalone IDE, 2.0 desktop app, `agy` CLI, `agy acp`, Python SDK, and IDE extensions. | Closed-source proprietary platform blocks independent security audits and offline `AirgapLocal` self-hosting. |
+| Built-in `/swarm`, `/btw`, `/compact`, `/schedule`, conversation forking, and autonomous browser playtesting. | Opaque 5-hour dynamic quota pools publish zero hard token caps and penalize custom subagent overhead. |
+| Interactive `MCP Apps`, **Add to Chat** browser element picking, and password-manager vault auto-blocks. | Heavy VS Code / Electron multi-surface runtime carries far higher idle RAM than a native Rust kernel. |
+| Optional access to Claude 5.5 alongside Gemini 4 plus `agy acp` interoperability for external editors. | Consumer Pro/Ultra tiers require personal Google accounts rather than standard Workspace business accounts. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replicate `/swarm`, artifact review, and local conversation forking inside open `MIT` pure-Rust `srx-ui`. | Sudden quota throttling and opaque custom-agent multipliers frustrate heavy power users and teams. |
+| Interoperate optionally via `agy acp` behind `AgentPolicyGate` for users keeping paid Google AI subscriptions. | Pure-Rust open ADEs (`zed`, Sharbh) eliminate Electron overhead and account-gated local workflows. |
+| Standardize `.agents/` (`rules`, `skills/*/SKILL.md`, `hooks.json`) cleanly across multi-agent ecosystems. | Personal-vs-Workspace account splits slow corporate IT rollouts and procurement reviews. |
+| Pair browser playtesting workflows with sandboxed `srx-webview` and deterministic `srx-oracle` assertions. | Closed-source `Turbo` mode and marketplace MCP plugins raise audit concerns in regulated industries. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Match Antigravity's multi-surface unity and `.agents/` layout inside `MIT` pure-Rust `srxd` + six native surfaces.
+* **WO (Weaknesses + Opportunities):** Replace opaque 5-hour quota pools with exact per-task token/dollar accounting, 5 circuit breakers, and local `srx-llm`.
+* **ST (Strengths + Threats):** Allow optional `agy acp` coexistence behind `srx-sandbox` and `AgentPolicyGate` without binding Sharbh core to Google accounts.
+* **WT (Weaknesses + Threats):** Avoid closed Electron stacks and mandatory cloud auth; ship auditable `Cedar` policies and blind `srx-oracle` gates.
+
+## Competitive Positioning and TCO
+
+| Dimension | Google Antigravity (`2.0`) | Direct Rivals (`cursor` / `kiro`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Individual `$0`, Pro `$19.99/mo` (`5h` pool), Ultra `$99.99` (`5x`) / `$199.99` (`20x`), Enterprise `~$30+/seat`. | `cursor`: seat + usage tiers. `kiro`: `$0`–`$200/mo` credit plans (`$0.04` overage). | `MIT` pure-Rust core; \$0 license with transparent local `srx-llm` or BYO cloud keys. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness (VS Code-derived Electron IDE + desktop control center). | Both ship Electron / VS Code-derived desktop binaries. | `<50 MB` idle `srxd` daemon + native `gpui` desktop and `Ratatui` TUI. |
+| **Offline / Air-Gap** | None for core cloud quotas (`Gemini 4` / `Claude 5.5`). | Cloud-bound primary inference loops. | Full air-gapped operation via `mistral.rs`, `llama-server`, and `mlx-lm`. |
+| **Extensibility** | `.agents/` (`rules`, `skills`, `hooks.json`), `MCP` plugins, `MCP Apps`, `agy acp`, Python SDK. | `.cursor/` rules or `.kiro/` specs, `MCP`, extensions. | Canonical `.agents/`, `MCP`, `MCP Apps`, `ACP` v2, and `WASI 0.3` plugins. |
+| **Governance / License** | Proprietary closed-source Google product; undisclosed repo. | Both proprietary closed-source products. | `MIT` pure-Rust core with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Full-Stack AI Builder** | Plan on a strong model, fork threads into worktrees, and visually verify web UIs with a browser agent. | Hits opaque 5-hour quota walls with no hard token counter before throttling strikes. | Low: `.agents/` rules and `SKILL.md` directories are portable Markdown standards. | Exact token/spend circuit breakers + CoW worktrees + native `srx-ui` across six surfaces. |
+| **Zed / Multi-Editor User** | Embed a strong agent panel inside existing editors and terminals over `ACP` and SSH. | Standalone Electron app duplicates editor weight; personal-account rules complicate work laptops. | Low: `agy acp` and `MCP` connectors speak open JSON-RPC 2.0 protocols. | Host `agy acp` optionally inside `srx-tui`/`srx-ui` alongside local vendor-neutral `srx-agent`. |
+| **Enterprise IT Admin** | Enforce URL allowlists, audit every tool call, and integrate with Google Workspace or Cloud IAM. | Consumer Pro/Ultra tiers block Workspace accounts; closed core limits security inspection. | Medium: admin URL policies, plugin marketplaces, and Enterprise seat contracts. | Auditable `MIT` Rust core with Z3-checked `Cedar` policies and self-hosted `AirgapLocal` support. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Google Antigravity | Current Mitigation (`2.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious marketplace plugin or `MCP` connector impersonates a trusted tool provider. | Managed plugin pane and Enterprise admin restrictions. | Cryptographic `srx-mcp` pinning, signed manifests, and fail-closed `Cedar` consent. |
+| **Tampering** | Browser agent visits hostile page and injects prompt text into active coding session. | Password-manager vault auto-blocks and admin URL allowlists. | Tag browser/web payloads `TrustRank::ToolOutput` and block privileged mutations in `Cedar`. |
+| **Repudiation** | `Turbo` or `/swarm` background agents mutate repos across branches with opaque logs. | Inspectable plan artifacts and conversation history inside desktop app. | Hash-chained `srx-audit` WAL binding lease IDs, diffs, `OTLP` spans, and oracle receipts. |
+| **Information Disclosure** | Browser subagent or `MCP` plugin interacts with authenticated password vaults or local secrets. | Automatic vault domain blocking and `Request Review` default preset. | Zero ambient secrets in worker/browser jails; host `ByoProxyInjected` scopes egress tokens. |
+| **Denial of Service** | Custom subagent swarms burn dynamic 5-hour quota pools rapidly and halt active work. | Dynamic server-side rate-limit windows (`5x`/`20x` on Ultra). | Transparent per-task token/cost circuit breakers + local `srx-llm` fallback routing. |
+| **Elevation of Privilege** | Switching permission preset to `Turbo` enables unrestricted host command execution. | Default `Request Review` preset and Enterprise remote-control limits. | Keep OS `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` active even in autonomous mode. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Opaque 5-hour quota wall hits mid-`/swarm`** | Medium | High | Parallel agents pause midway leaving partial unmerged edits. | Sudden rate-limit block inside desktop app (no pre-published token cap). | Route routine execution to `srx-llm` local models or fallback `BYO` providers cleanly. |
+| **Custom subagent multiplier drains Pro pool** | Medium | High | Heavy reasoning overhead exhausts quota ahead of schedule. | Faster-than-expected quota drop in manual plan refresh UI. | Display real-time per-agent token/dollar burn with hard batch caps in `srx-flow`. |
+| **Workspace account rejected on consumer tier** | Medium | Medium | Engineers cannot use Pro/Ultra plans with company logins. | Auth rejection during sign-in flow. | Support vendor-neutral local models and explicit org/BYO keys with zero login gate. |
+| **`Turbo` mode executes destructive shell edit** | Critical | Medium | Unintended file loss or host mutation under user UID. | Post-facto diff inspection or broken workspace build. | Isolate every `/swarm` branch inside disposable CoW worktrees and OS sandboxes. |
+| **Browser agent hits sensitive authenticated site** | High | Medium | Session cookies or vault pages exposed to prompt context. | Vault domain auto-block trigger or URL allowlist denial. | Run browser playtesting in ephemeral sandboxed profile with zero personal cookies. |
+| **Closed Electron stack delays critical patch** | High | Low | Inherited Chromium/VS Code bugs remain unpatchable locally. | Upstream advisory awaiting proprietary release cycle. | Auditable `MIT` Rust core avoids Electron renderer exposure entirely. |
 
 ---
 

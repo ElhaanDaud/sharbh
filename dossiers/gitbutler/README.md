@@ -39,6 +39,11 @@
 * **Tauri + Rust + Svelte split:** Runs Git state, filesystem watchers, and virtual branch integration inside Rust crates while rendering reactive hunk lanes in a Svelte WebView frontend.
 * **`but` CLI and MCP bridge:** Lets terminal scripts and AI coding agents read virtual branch state and trigger structured commits via `but mcp serve` without touching raw Git plumbing.
 * **Git-compatible storage:** Persists real Git objects and commits beneath the hood so teammates continue using standard Git, GitHub PRs, and CI with zero server migration.
+* **Operation log and undo (`but oplog`, `but undo`):** Records every repository mutation in a structured operation log so developers revert bad rebases or accidental hunk drags cleanly.
+* **Agent hook lane assignment:** Connects external coding CLIs via lifecycle hooks so autonomous edits commit onto dedicated virtual branch lanes away from manual edits.
+* **Integrated commit signing:** Wraps GPG and SSH signing settings so virtual branch commits and tags maintain verified cryptographic provenance.
+* **Multi-forge PR stacking:** Synchronizes stacked PR bases and CI statuses across GitHub, GitLab, and Bitbucket, including self-hosted forge certificates.
+* **Source-available license boundary (`FSL-1.1-MIT`):** Applies a two-year non-compete delay before each commit reverts to `MIT`, keeping GitButler code outside Sharbh's `MIT` core.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,71 @@ flowchart LR
 * **Shared working directory vs. parallel agent builds:** Virtual branches multiplex edits inside *one* directory, which causes compiler/build-cache and test collisions when multiple autonomous agents run builds simultaneously.
 * **WebView attack surface:** Rendering untrusted PR content inside Tauri WebView introduces browser-class XSS/navigation risks (`CVE-2026-45261`).
 * **No embedded code editor, sandbox, or oracle:** Delegates editing, OS confinement, and blind verification to external tools.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Intuitive drag-and-drop Virtual Branches and automatic branch stacking remove `git stash` and manual `git checkout` friction. | `FSL-1.1-MIT` source-available license delays permissive `MIT` conversion by two years, blocking direct crate reuse. |
+| Strong adoption (`22,112` stars, `release/0.23.6`) with `but` CLI, `but oplog`, `but undo`, and `but mcp serve` agent bridges. | Single working-directory multiplexing collides when parallel autonomous agents compile and run tests simultaneously. |
+| Real Git objects beneath the hood keep teammates on standard Git, GitHub, GitLab, and Bitbucket workflows. | Tauri WebView rendered remote PR markdown and caused `CVE-2026-45261` (High, WebView RCE before `0.19.7`). |
+| Cross-platform Rust core (`gitbutler-*`) ships on macOS, Linux, and Windows with built-in GPG/SSH signing. | No SSH TUI, embedded LSP editor, OS sandbox, `Refinery` merge queue, or blind `srx-oracle` gate. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Adopt clean-room hunk-lane UX and operation-log undo semantics inside `MIT` pure-Rust `srx-vcs`. | `FSL-1.1-MIT` restricts adoption by teams and ADE vendors requiring strict permissive OSS allowlists. |
+| Pair stacked `ChangeId` diffs with instant CoW worktrees so parallel agents run isolated builds without lock clashes. | Native `jujutsu` (`jj`, `Apache-2.0`) delivers open-source operation logs and stacked changes with zero non-compete clauses. |
+| Serve `MCP` virtual branch state reliably as `2026-07-28` stateless `MCP` stabilizes across clients. | WebView navigation vulnerabilities and intermittent `403 Forbidden` AI stream failures erode enterprise confidence. |
+| Extend multi-forge stacked PR sync across GitHub, GitLab, and self-hosted Bitbucket instances. | Large monorepos, custom worktree layouts, and complex Git submodules expose edge-case recomputation friction. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Build clean-room hunk-to-stack UX and `jj`-style operation logs inside `srx-vcs` (`MIT`) without copying `FSL-1.1-MIT` code.
+* **WO (Weaknesses + Opportunities):** Replace single-directory multiplexing with `APFS clonefile` / `FICLONE` CoW worktrees so parallel builds never collide.
+* **ST (Strengths + Threats):** Keep full Git-compatible object storage and SSH signing while eliminating privileged desktop WebViews (`CVE-2026-45261` class).
+* **WT (Weaknesses + Threats):** Exclude `gitbutler-*` crates strictly from Sharbh builds; render stacked diffs natively inside `gpui` and `Ratatui`.
+
+## Competitive Positioning and TCO
+
+| Dimension | GitButler (`release/0.23.6`) | Direct Rivals (`jujutsu` / `vibe-kanban`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `FSL-1.1-MIT` local desktop; optional hosted PR dashboard (`Undisclosed` team tier details). | `jujutsu`: `Apache-2.0` OSS CLI. `vibe-kanban`: `Apache-2.0` community OSS. | `MIT` pure-Rust core; \$0 license with zero non-compete restrictions. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness (`Tauri` + OS WebView + Svelte frontend). | `jujutsu`: lightweight native Rust CLI. `vibe-kanban`: Rust `Axum` + browser tab. | `<50 MB` idle `srxd` daemon + native `gpui` / `Ratatui` (zero main-window WebView). |
+| **Offline / Air-Gap** | Local virtual branches work offline; forge sync and external AI streams need network. | `jujutsu`: full offline VCS. `vibe-kanban`: local board offline. | Full air-gapped VCS, diffs, local `srx-llm`, and `iroh` P2P collaboration. |
+| **Extensibility** | `but` CLI, `but mcp serve`, agent hooks, and GitHub/GitLab/Bitbucket forge configs. | `jujutsu`: revsets/templates/CLI. `vibe-kanban`: `MCP` + repo scripts. | `MCP`, `ACP` v2, Task DAG IR, `jj` `ChangeId` stacks, and `WASI 0.3` plugins. |
+| **Governance / License** | `FSL-1.1-MIT` (source-available, 2-year delay to `MIT`; GitHub reports `NOASSERTION`). | `jujutsu`: `Apache-2.0`. `vibe-kanban`: `Apache-2.0`. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Solo Full-Stack Developer** | Split mixed uncommitted edits into clean stacked PRs without manual `git stash` juggling. | Monorepo/submodule edge cases and Tauri WebView security patches. | Low: stores standard Git commits and objects underneath virtual lanes. | Native `gpui` stacked-diff lanes backed by `jj` `ChangeId` stacks and `srx-vcs` oplog. |
+| **Multi-Agent Orchestrator** | Isolate parallel autonomous agent edits onto separate branches and compile/test concurrently. | Shared working directory causes compiler cache and test collisions across agents. | Low: `but mcp serve` maps directly to standard `MCP` workflows. | Instant CoW worktrees per agent task plus sequential `Refinery` merge queue. |
+| **Compliance / Legal Reviewer** | Approve VCS tooling that satisfies strict permissive OSS and zero-WebView security policies. | `FSL-1.1-MIT` blocks permissive reuse and `CVE-2026-45261` highlights WebView PR-body RCE. | Low: zero proprietary server migration required. | Pure `MIT` Rust crates with native GPU diff rendering and zero PR-body WebView. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in GitButler | Current Mitigation (`release/0.23.6`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Spoofed forge certificate or malicious `MCP` client connects to `but mcp serve`. | Built-in GPG/SSH signing and self-hosted forge certificate config. | Repo-local SSH signing, mutual `srx-proto` IPC permissions, and signed `srx-mcp` auth. |
+| **Tampering** | Malicious link inside a PR body executes scripts inside the Tauri WebView (`CVE-2026-45261`). | Patched in `0.19.7+` via stricter URL handling and navigation rules. | Render remote PR markdown as inert native `gpui`/`Ratatui` text with zero WebView scripts. |
+| **Repudiation** | Automated agent commits land without clear human vs. agent provenance. | `but oplog` records VCS operations; built-in SSH/GPG commit signing. | Hash-chained `srx-audit` WAL binding lease IDs, agent spans, oracle receipts, and SSH signatures. |
+| **Information Disclosure** | External AI stream sends diffs unexpectedly or hits `403 Forbidden` token misrouting. | Forge and signing configuration inside local Tauri client. | Host `ByoProxyInjected` egress proxy redacts secrets and enforces `Cedar` repo allowlists. |
+| **Denial of Service** | Heavy hunk recomputation on large monorepos or custom worktrees stalls UI. | Rust backend with filesystem watcher separation. | Incremental CoW worktree snapshots and `jj`-style lazy diff indexing inside `srx-vcs`. |
+| **Elevation of Privilege** | WebView RCE (`CVE-2026-45261`) pivots into host desktop user privileges. | Navigation hardening in `0.19.7+`; local commands still run unsandboxed. | Eliminate privileged main-window WebView; confine untrusted previews inside `srx-webview` jails. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **PR-body link triggers WebView RCE (`CVE-2026-45261`)** | Critical | Low | Host desktop credentials and repos exposed when viewing untrusted PR. | Navigation policy block or anomalous child process spawn. | Remove WebView from PR viewer; render markdown natively in `gpui`/`Ratatui`. |
+| **Concurrent agent builds collide in one folder** | High | High | Corrupted build artifacts, lock errors, and flaky test failures. | Failing parallel compiler or test runner output. | Give every parallel worker an isolated `APFS clonefile` / `FICLONE` CoW worktree. |
+| **Bad automatic rebase corrupts stacked branch** | Medium | Medium | Broken stack dependencies or lost hunk assignment. | Conflict alert or failed CI on stacked PR. | Inspect `but oplog` and run `but undo` (in Sharbh, restore `jj` operation log atomically). |
+| **`but mcp serve` fails during MCP spec probe** | Medium | Medium | External coding agents lose branch-creation tools mid-session. | Pre-initialization discovery error in agent logs. | Speak dual-mode `2026-07-28` stateless `MCP` + `stdio` fallback inside `srx-mcp`. |
+| **Custom worktree or submodule breaks lane math** | Medium | Medium | Missing diffs or stale status indicators inside desktop UI. | Git status mismatch against terminal `git status`. | Delegate edge-case fallback cleanly to `srx-vcs` `git` CLI `Interop` driver. |
+| **License audit flags `FSL-1.1-MIT` transitive dep** | High | Low | Blocks `MIT` release compliance or enterprise distribution. | `cargo deny` / license allowlist CI failure. | Keep GitButler strictly excluded; build clean-room `MIT` code in `srx-vcs`. |
 
 ---
 

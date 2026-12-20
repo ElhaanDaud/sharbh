@@ -40,6 +40,11 @@
 * **Deterministic JSON lifecycle hooks:** Automates repeatable guardrails (`PostFileSave`, `PreToolUse`, test/doc generation) outside fragile LLM prompt reminders.
 * **IDE + CLI parity (`V3+`):** Shares identical spec, steering, and hook schemas between the desktop IDE and headless CI/terminal CLI executions.
 * **Credit-metered AWS pricing:** Charges per credit (`$0.04` overage) rather than flat unlimited seats, aligning billing directly to multi-step reasoning effort.
+* **EARS notation specs:** Formats `requirements.md` (or `bugfix.md`) acceptance criteria using EARS notation before drafting `design.md` and `tasks.md`.
+* **YAML steering inclusion modes:** Controls `.kiro/steering/` injection via `inclusion: always | fileMatch | manual | auto` alongside subdirectory `AGENTS.md` discovery.
+* **Wave execution over task graphs:** Schedules independent `tasks.md` items concurrently across `Autopilot` or `Supervised` execution modes.
+* **Capability allow and deny rules:** Gates `file`, `shell`, `web`, and `MCP` tool invocations across `PreToolUse`, `PostToolUse`, `PostFileSave`, and `Stop` hooks.
+* **Explicit cloud config sync:** Stores remote session config at `app.kiro.dev/settings/cloud-config`, separating local `~/.kiro/` state from `--cloud` sandboxes.
 
 ```mermaid
 flowchart LR
@@ -102,6 +107,71 @@ flowchart LR
 * **Heavy Electron IDE baseline:** Carries Chromium + Node memory overhead instead of a compact native Rust core.
 * **One-size-fits-all spec ceremony:** Lacks lightweight zero-ceremony paths for small fixes while lacking formal blind `srx-oracle` verification for large specs.
 * **Credit unpredictability:** Multi-phase planning burns credits steeply on large features.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Structured `requirements.md` -> `design.md` -> `tasks.md` pipeline improves large-feature discipline over ad-hoc chat. | Closed-source proprietary IDE and AWS backend block security auditing and offline `AirgapLocal` self-hosting. |
+| Identical `.kiro/{specs,steering,hooks}` schemas run across the `Code - OSS` IDE and headless `kiro` CLI `V3+`. | Credit-metered billing (`$0.04` overage) depletes quickly on multi-phase spec generation for large features. |
+| Deterministic `PreToolUse`, `PostToolUse`, `PostFileSave`, and `Stop` hooks automate checks outside LLM prompts. | Mandatory 3-phase spec scaffolding adds slow ceremony for trivial one-line fixes and quick scripts. |
+| Ordered wave execution runs independent `tasks.md` items concurrently in `Autopilot` or `Supervised` mode. | Local `~/.kiro/` steering and hooks drift from `--cloud` runs unless explicitly synced via `app.kiro.dev`. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Adopt progressive spec-driven planning inside open Git-native `AGENTS.md` and Markdown/Mermaid plans. | Proprietary `.kiro/` directory schemas create deep repository lock-in to AWS tooling and billing. |
+| Pair local small-model planning drafts (`srx-llm`) with cloud execution only where frontier reasoning pays off. | Open-source spec toolkits (`github-spec-kit`, `opencode`, Sharbh) replicate spec workflows without credit burn. |
+| Enforce identical `Cedar` policies and hooks across local, SSH, and remote workers to end config drift. | Heavy Electron / `Code - OSS` memory baseline loses ground to native pure-Rust ADEs. |
+| Add blind `srx-oracle` holdout tests so `tasks.md` checklists cannot pass on self-written assertions alone. | Closed-source internals limit regulated teams requiring auditable policy boundaries. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Keep Kiro's clean spec-and-hook separation using open `AGENTS.md`, `SKILL.md`, and `features/plan.md` files inside Sharbh.
+* **WO (Weaknesses + Opportunities):** Add progressive disclosure (skip ceremony on tiny fixes, require full plans on big features) plus unified local/remote `Cedar` enforcement.
+* **ST (Strengths + Threats):** Replace AWS credit burn during planning waves with transparent `srx-llm` local model routing and hard cost circuit breakers.
+* **WT (Weaknesses + Threats):** Avoid proprietary `.kiro/` lock-in and Electron overhead; run verified specs inside pure-Rust `srxd` with `srx-oracle` holdouts.
+
+## Competitive Positioning and TCO
+
+| Dimension | Kiro (AWS, CLI `V3+`) | Direct Rivals (`cursor` / `google-antigravity`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `50` credits/mo, Pro `$20` (`1,000`), Pro+ `$40`, Pro Max `$100`, Power `$200` (`10,000`); `~$0.04`/credit overage. | `cursor`: seat + usage tiers. `google-antigravity`: `$0`–`$199.99/mo` dynamic 5-hr pools. | `MIT` pure-Rust core; \$0 license with local `srx-llm` routing and optional BYO cloud keys. |
+| **Idle Footprint** | `Unmeasured` inside Sharbh harness (closed `Code - OSS` Electron IDE). | Both use Electron / VS Code-derived desktop shells. | `<50 MB` idle `srxd` daemon + native `gpui` desktop and `Ratatui` TUI. |
+| **Offline / Air-Gap** | None for core AWS cloud backend; proprietary closed runtime. | Cloud-bound primary loops. | Full air-gapped runtime via `mistral.rs`, `llama-server`, and `mlx-lm`. |
+| **Extensibility** | `.kiro/{specs,steering,hooks}`, `AGENTS.md`, `MCP`, VS Code extensions, `--cloud` config. | `.cursor/` rules or `.agents/` skills, `MCP`, extensions. | Open `.agents/` rules, `SKILL.md`, `MCP`, `ACP` v2, and `WASI 0.3` plugins. |
+| **Governance / License** | Proprietary closed-source AWS product; undisclosed repo. | Both proprietary closed-source products. | `MIT` pure-Rust core with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Staff Feature Architect** | Turn vague feature prompts into reviewable `requirements`, `design`, and `tasks` specs checked into Git. | Credit burn accelerates on multi-phase spec triplets and lacks blind oracle verification. | Medium: `.kiro/specs/` Markdown is portable, but `.kiro/hooks/` JSON is AWS-specific. | Git-native Markdown + Mermaid plans with progressive ceremony and `srx-oracle` gates. |
+| **CI/CD Automation Lead** | Execute identical steering rules and lifecycle hooks across local laptops and headless CI pipelines. | `~/.kiro/` does not transfer automatically to `--cloud` runs, causing silent guardrail drift. | Medium: hook scripts and `app.kiro.dev` settings require manual parity checks. | Single `.agents/` + `Cedar` policy source enforced identically on local, SSH, and remote workers. |
+| **Pragmatic Bug-Fix Engineer** | Patch small regressions fast without generating three-file spec scaffolding every turn. | Mandatory spec workflow feels heavy for one-line edits and quick scripts. | Low: standard VS Code keybindings and `AGENTS.md` transfer cleanly. | Zero-ceremony fast path for small edits inside native `<50 MB` `srx-editor` + `srx-tui`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Kiro | Current Mitigation (CLI `V3+`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue local file or remote session impersonates trusted steering/hook configs. | Two-tier `.kiro/steering/` overrides `~/.kiro/steering/`; explicit `--cloud` sync. | Fail-closed repo trust gate; `UserGlobal` `Cedar` rules cannot be weakened by untrusted repos. |
+| **Tampering** | Malicious repo ships `.kiro/hooks/` JSON executing commands on `PostFileSave` or `Stop`. | `PreToolUse` capability allow/deny rules for `file`, `shell`, `web`, and `MCP`. | Quarantine untrusted repo hooks until human consent; execute inside `Tier2OsSandbox` jail. |
+| **Repudiation** | `Autopilot` executes wave tasks across `tasks.md` with opaque cloud audit logs. | Closed AWS backend logs (`Undisclosed` retention/schema). | Local hash-chained `srx-audit` WAL binding DAG tasks, diffs, and `OTLP` spans. |
+| **Information Disclosure** | Spec/steering context or local files upload to AWS cloud during `--cloud` sessions. | Explicit `--cloud` opt-in; closed backend handling. | Default `AirgapLocal` / redact-before-egress host proxy (`ByoProxyInjected`) with `Cedar` rules. |
+| **Denial of Service** | Unbounded `Autopilot` wave retries or spec loops exhaust monthly credit pools. | Credit tier caps (`50`–`10,000`/mo) plus paid overage (`~$0.04`/credit). | Five hard `srx-flow` circuit breakers cap retries, tokens, spend, time, and stalls locally. |
+| **Elevation of Privilege** | Local JSON hook runs shell commands with host user privileges outside sandbox. | `Supervised` mode prompts and `PreToolUse` rules; no OS microVM boundary. | Mandatory `Landlock`/`Seatbelt` or `Tier1MicroVm` isolation on all tool and hook processes. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Local-vs-cloud hook drift drops guardrail (`--cloud`)** | High | High | Remote run skips `PreToolUse` checks or steering rules. | Diff mismatch between local `~/.kiro/` and cloud-config UI. | Bundle immutable `.agents/` + `Cedar` policy hashes into every remote worker lease. |
+| **Monthly credit pool exhausted mid-feature** | Medium | High | `Autopilot` halts with partial edits across `tasks.md` waves. | Credit balance warning or `$0.04`/credit overage bill. | Route drafting/review to local `srx-llm` and enforce hard per-batch dollar breakers. |
+| **Untrusted repo hook executes host shell command** | Critical | Medium | Host dotfiles and credentials exposed on `PostFileSave`. | Unexpected shell execution or file write outside repo. | Fail-closed workspace trust gate plus OS sandbox jail around every hook. |
+| **Spec drift passes self-written task checks** | High | Medium | Feature marks `tasks.md` done while violating edge cases. | Post-merge regression or human PR rejection. | Gate task completion on isolated blind `srx-oracle` holdout tests. |
+| **Over-engineered spec slows trivial one-line fix** | Low | High | Wasted tokens and developer friction on routine maintenance. | High token/time ratio on small diffs. | Skip full plan artifacts automatically for small edits under progressive disclosure. |
+| **Electron IDE bloat slows multi-repo sessions** | Medium | Medium | Elevated RAM usage and sluggish responsiveness on laptops. | High OS memory pressure across IDE renderer processes. | Replace Electron with pure-Rust `gpui` desktop and `Ratatui` TUI surfaces. |
 
 ---
 

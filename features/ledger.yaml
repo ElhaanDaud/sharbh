@@ -54626,7 +54626,7 @@ items:
     title: Makes hunk-level assignment and automatic stacked branches intuitive through drag-and-d...
     summary: Makes hunk-level assignment and automatic stacked branches intuitive through drag-and-drop lanes.
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L113
+    origin_ref: dossiers/gitbutler/README.md#L183
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -54646,7 +54646,7 @@ items:
     title: Connects branch state directly to AI agents via but CLI and but mcp serve.
     summary: Connects branch state directly to AI agents via but CLI and but mcp serve.
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L114
+    origin_ref: dossiers/gitbutler/README.md#L184
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -54657,6 +54657,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: e0b77384f20a3ce4
+  - id: FEAT-GITBUTLER-013
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: "Operation log and undo (but oplog, but undo)"
+    summary: Records every repository mutation in a structured operation log so developers revert bad rebases or accidental hunk drags cleanly.
+    origin: dossier
+    origin_ref: dossiers/gitbutler/README.md#L42
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 086d5e5f7c0bae74
+  - id: FEAT-GITBUTLER-014
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Agent hook lane assignment
+    summary: Connects external coding CLIs via lifecycle hooks so autonomous edits commit onto dedicated virtual branch lanes away from manual edits.
+    origin: dossier
+    origin_ref: dossiers/gitbutler/README.md#L43
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2700be467045d896
+  - id: FEAT-GITBUTLER-015
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Integrated commit signing
+    summary: Wraps GPG and SSH signing settings so virtual branch commits and tags maintain verified cryptographic provenance.
+    origin: dossier
+    origin_ref: dossiers/gitbutler/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cce950dbdf3af13a
+  - id: FEAT-GITBUTLER-016
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Multi-forge PR stacking
+    summary: "Synchronizes stacked PR bases and CI statuses across GitHub, GitLab, and Bitbucket, including self-hosted forge certificates."
+    origin: dossier
+    origin_ref: dossiers/gitbutler/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c45093d36f69c0d3
+  - id: FEAT-GITBUTLER-017
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Source-available license boundary (FSL-1.1-MIT)
+    summary: "Applies a two-year non-compete delay before each commit reverts to MIT, keeping GitButler code outside Sharbh's MIT core."
+    origin: dossier
+    origin_ref: dossiers/gitbutler/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63ee83ca53418e11
   - id: FEAT-GITHUB-AGENT-HQ-001
     kind: feature
     source_slug: github-agent-hq
@@ -56726,7 +56826,7 @@ items:
     title: "Sets a high bar for multi-surface cohesion (standalone IDE, desktop mission control, ag..."
     summary: "Sets a high bar for multi-surface cohesion (standalone IDE, desktop mission control, agy CLI, agy acp, Python SDK, and broad IDE extensions)."
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L118
+    origin_ref: dossiers/google-antigravity/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -56746,7 +56846,7 @@ items:
     title: "Validates /swarm parallel execution, /btw side queries, artifact-oriented review, and i..."
     summary: "Validates /swarm parallel execution, /btw side queries, artifact-oriented review, and integrated browser self-verification."
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L119
+    origin_ref: dossiers/google-antigravity/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -56757,6 +56857,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 84c0c9849e0d3063
+  - id: FEAT-GOOGLE-ANTIGRAVITY-017
+    kind: feature
+    source_slug: google-antigravity
+    source_name: Google Antigravity
+    verdict: Supersede
+    domain: Editor and UI
+    title: Two-model plan-and-execute split
+    summary: Pairs a reasoning planner model (Gemini 4 Carbon) with a faster execution model (Gemini 4 Hydrogen) over inspectable plan artifacts.
+    origin: dossier
+    origin_ref: dossiers/google-antigravity/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 68a56a11582661f9
+  - id: FEAT-GOOGLE-ANTIGRAVITY-018
+    kind: feature
+    source_slug: google-antigravity
+    source_name: Google Antigravity
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Local conversation forking
+    summary: Forks active or completed threads at any turn into the same folder or an isolated Git worktree for safe experimentation.
+    origin: dossier
+    origin_ref: dossiers/google-antigravity/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ecb9449b8b3dc463
+  - id: FEAT-GOOGLE-ANTIGRAVITY-019
+    kind: feature
+    source_slug: google-antigravity
+    source_name: Google Antigravity
+    verdict: Supersede
+    domain: Editor and UI
+    title: Three permission presets
+    summary: "Switches between Request Review (default), Auto (Preview), and Turbo inside sectioned Agent Settings."
+    origin: dossier
+    origin_ref: dossiers/google-antigravity/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b19bdb0a4ca8dba
+  - id: FEAT-GOOGLE-ANTIGRAVITY-020
+    kind: feature
+    source_slug: google-antigravity
+    source_name: Google Antigravity
+    verdict: Supersede
+    domain: Editor and UI
+    title: Enterprise browser guardrails
+    summary: "Adds admin URL allowlists, remote control limits, and automatic protection against password-manager vault domains."
+    origin: dossier
+    origin_ref: dossiers/google-antigravity/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 99d792e3fbf24858
+  - id: FEAT-GOOGLE-ANTIGRAVITY-021
+    kind: feature
+    source_slug: google-antigravity
+    source_name: Google Antigravity
+    verdict: Supersede
+    domain: Editor and UI
+    title: Scheduled jobs and rich UI (MCP Apps)
+    summary: "Runs cron-style /schedule automations and renders live logs, metrics, and charts inline inside sidebars and tabs."
+    origin: dossier
+    origin_ref: dossiers/google-antigravity/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95b64b9df70142e7
   - id: FEAT-GOOGLE-JULES-001
     kind: feature
     source_slug: google-jules
@@ -61046,7 +61246,7 @@ items:
     title: Proves plain-Markdown durable memory (MEMORY.md / USER.md) plus SQLite FTS5 session sea...
     summary: Proves plain-Markdown durable memory (MEMORY.md / USER.md) plus SQLite FTS5 session search delivers high utility without mandatory external vector DBs.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L122
+    origin_ref: dossiers/hermes-agent/README.md#L192
     sharbh_owner: srx-oracle
     sharbh_spec: specs/agent.md
     status: approved
@@ -61066,7 +61266,7 @@ items:
     title: Automates procedural skill distillation (SKILL.md) cleanly under MIT.
     summary: Automates procedural skill distillation (SKILL.md) cleanly under MIT.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L123
+    origin_ref: dossiers/hermes-agent/README.md#L193
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -61077,6 +61277,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 73e9731749ac84bc
+  - id: FEAT-HERMES-AGENT-016
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Token Optimization
+    title: Frozen prefix memory sizing
+    summary: "Freezes ~/.hermes/memories/MEMORY.md (~2,200 chars) and USER.md (1,375 chars) at session start to stabilize prompt caching while FTS5 recalls older threads."
+    origin: dossier
+    origin_ref: dossiers/hermes-agent/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56596108d2f4cc78
+  - id: FEAT-HERMES-AGENT-017
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Six terminal execution backends
+    summary: "Switches cleanly between local host, Docker, SSH, Modal, Daytona, and Vercel sandboxes for autonomous shell runs."
+    origin: dossier
+    origin_ref: dossiers/hermes-agent/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8663411cbb6b90c2
+  - id: FEAT-HERMES-AGENT-018
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Admin-gated messaging gateways
+    summary: "Requires explicit allow_admin_from allowlists before Telegram, Discord, or Slack users trigger privileged slash commands such as /goal gate add."
+    origin: dossier
+    origin_ref: dossiers/hermes-agent/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 36aa53da527097d6
+  - id: FEAT-HERMES-AGENT-019
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Comment-preserving config caveat
+    summary: "Manages ~/.hermes/config.yaml via hermes config [show/edit/get/set/unset/path], though config set re-serializes YAML and strips comments."
+    origin: dossier
+    origin_ref: dossiers/hermes-agent/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ef62f9141271b765
+  - id: FEAT-HERMES-AGENT-020
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Full CLI and slash ergonomics
+    summary: "Exposes -z/--oneshot, -p/--profile, -w/--worktree, --safe-mode, --checkpoints, and in-session /model, /compress, /retry, and /rollback."
+    origin: dossier
+    origin_ref: dossiers/hermes-agent/README.md#L48
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ad02a1b519c2cd2a
   - id: FEAT-HEX-001
     kind: feature
     source_slug: hex
@@ -68126,7 +68426,7 @@ items:
     title: "Proves structured Markdown specs (requirements, design, tasks) checked into Git dramati..."
     summary: "Proves structured Markdown specs (requirements, design, tasks) checked into Git dramatically improve complex feature quality over ad-hoc chat prompts."
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L112
+    origin_ref: dossiers/kiro/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -68166,7 +68466,7 @@ items:
     title: Shows practical separation between persistent workspace steering rules and deterministi...
     summary: "Shows practical separation between persistent workspace steering rules and deterministic event hooks (PreToolUse, PostFileSave)."
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L113
+    origin_ref: dossiers/kiro/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -68177,6 +68477,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: f7258182922d5327
+  - id: FEAT-KIRO-018
+    kind: feature
+    source_slug: kiro
+    source_name: Kiro (AWS)
+    verdict: Supersede
+    domain: Editor and UI
+    title: EARS notation specs
+    summary: Formats requirements.md (or bugfix.md) acceptance criteria using EARS notation before drafting design.md and tasks.md.
+    origin: dossier
+    origin_ref: dossiers/kiro/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 649b7d6d61dc942d
+  - id: FEAT-KIRO-019
+    kind: feature
+    source_slug: kiro
+    source_name: Kiro (AWS)
+    verdict: Supersede
+    domain: Editor and UI
+    title: YAML steering inclusion modes
+    summary: "Controls .kiro/steering/ injection via inclusion: always / fileMatch / manual / auto alongside subdirectory AGENTS.md discovery."
+    origin: dossier
+    origin_ref: dossiers/kiro/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94c2bc1a416c6de8
+  - id: FEAT-KIRO-020
+    kind: feature
+    source_slug: kiro
+    source_name: Kiro (AWS)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Wave execution over task graphs
+    summary: Schedules independent tasks.md items concurrently across Autopilot or Supervised execution modes.
+    origin: dossier
+    origin_ref: dossiers/kiro/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f6904873bc2687dd
+  - id: FEAT-KIRO-021
+    kind: feature
+    source_slug: kiro
+    source_name: Kiro (AWS)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Capability allow and deny rules
+    summary: "Gates file, shell, web, and MCP tool invocations across PreToolUse, PostToolUse, PostFileSave, and Stop hooks."
+    origin: dossier
+    origin_ref: dossiers/kiro/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 45a543a7dc03e5b7
+  - id: FEAT-KIRO-022
+    kind: feature
+    source_slug: kiro
+    source_name: Kiro (AWS)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Explicit cloud config sync
+    summary: "Stores remote session config at app.kiro.dev/settings/cloud-config, separating local ~/.kiro/ state from --cloud sandboxes."
+    origin: dossier
+    origin_ref: dossiers/kiro/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c182595eb12d34e0
   - id: FEAT-KIRO-CLI-001
     kind: feature
     source_slug: kiro-cli
@@ -77166,7 +77566,7 @@ items:
     title: "Universal open standard connecting editors and agents to external tools, databases, bro..."
     summary: "Universal open standard connecting editors and agents to external tools, databases, browsers, and issue trackers without vendor-specific plugin silos."
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L119
+    origin_ref: dossiers/mcp/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -77186,7 +77586,7 @@ items:
     title: "2026-07-28 stateless revision, Streamable HTTP, and RFC 8707/9728 OAuth bindings elimin..."
     summary: "2026-07-28 stateless revision, Streamable HTTP, and RFC 8707/9728 OAuth bindings eliminate stateful SSE fragility and confused-deputy token replay."
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L120
+    origin_ref: dossiers/mcp/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -77197,6 +77597,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: fac1b2c03637d176
+  - id: FEAT-MCP-016
+    kind: feature
+    source_slug: mcp
+    source_name: Model Context Protocol (MCP)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Mandatory discovery (server/discover)
+    summary: Replaces stateful initialization handshakes in 2026-07-28 so clients query server capabilities cleanly per endpoint.
+    origin: dossier
+    origin_ref: dossiers/mcp/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce7a511c6f0f99ea
+  - id: FEAT-MCP-017
+    kind: feature
+    source_slug: mcp
+    source_name: Model Context Protocol (MCP)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Multi Round-Trip Requests (MRTR)
+    summary: Enables stateless multi-step interactions inside single logical tool workflows without sticky server session state.
+    origin: dossier
+    origin_ref: dossiers/mcp/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27290ce8aa5189a4
+  - id: FEAT-MCP-018
+    kind: feature
+    source_slug: mcp
+    source_name: Model Context Protocol (MCP)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Lazy schema budget control
+    summary: Hosts cap active eager tool definitions (for example ~40 tools) and index large catalogs lazily to avoid inflating prompt prefixes.
+    origin: dossier
+    origin_ref: dossiers/mcp/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f6d50ff77ee9544
+  - id: FEAT-MCP-019
+    kind: feature
+    source_slug: mcp
+    source_name: Model Context Protocol (MCP)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Tainted output provenance (TrustRank::ToolOutput)
+    summary: Marks returned tool text and descriptions as untrusted inputs so host policy engines block prompt-injection escalation.
+    origin: dossier
+    origin_ref: dossiers/mcp/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 385a3958ca6531db
+  - id: FEAT-MCP-020
+    kind: feature
+    source_slug: mcp
+    source_name: Model Context Protocol (MCP)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Dual-mode transport boundary
+    summary: Supports both sandboxed local stdio JSON-RPC 2.0 subprocesses and remote Streamable HTTP with tui_fallback text rendering.
+    origin: dossier
+    origin_ref: dossiers/mcp/README.md#L50
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08f14df4ba6f770d
   - id: FEAT-MEM0-001
     kind: feature
     source_slug: mem0
@@ -105426,7 +105926,7 @@ items:
     title: "Proves decoupled client-server multiplexing atop libghostty works cleanly across macOS,..."
     summary: "Proves decoupled client-server multiplexing atop libghostty works cleanly across macOS, mobile, SSH, and Tailscale with zero window-bound PTY loss."
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L114
+    origin_ref: dossiers/rex/README.md#L184
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -105446,7 +105946,7 @@ items:
     title: "Popularizes clean OSC 7501 agent attention badges and ergonomic scriptable verbs (run, ..."
     summary: "Popularizes clean OSC 7501 agent attention badges and ergonomic scriptable verbs (run, wait, capture, JSON events)."
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L115
+    origin_ref: dossiers/rex/README.md#L185
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -105457,6 +105957,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: cec04986e85dea72
+  - id: FEAT-REX-021
+    kind: feature
+    source_slug: rex
+    source_name: Rex (Superlogical)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Scriptable process control (rex CLI)
+    summary: "Spawns named splits via rex run, blocks on completion via rex wait, reads scrollback via rex capture, and streams structured JSON events."
+    origin: dossier
+    origin_ref: dossiers/rex/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 96c9eaa544b35c0c
+  - id: FEAT-REX-022
+    kind: feature
+    source_slug: rex
+    source_name: Rex (Superlogical)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Standardized attention protocol (OSC 7501)
+    summary: "Surfaces working, idle, failed, and blocked agent states directly in tab and sidebar badges without vendor-specific LLM loops."
+    origin: dossier
+    origin_ref: dossiers/rex/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0a1082214cde7f99
+  - id: FEAT-REX-023
+    kind: feature
+    source_slug: rex
+    source_name: Rex (Superlogical)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Remote asset staging
+    summary: "Accepts drag-and-drop screenshots or local files, uploads them to the attached remote server, and pastes the remote path into the active shell."
+    origin: dossier
+    origin_ref: dossiers/rex/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10f8998eeb0aa40d
+  - id: FEAT-REX-024
+    kind: feature
+    source_slug: rex
+    source_name: Rex (Superlogical)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-OS daemon coverage
+    summary: "Runs the headless Rex Server across macOS, Linux, Windows, and FreeBSD while limiting native GUI apps to Apple platforms."
+    origin: dossier
+    origin_ref: dossiers/rex/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b6b7a5bc24b30df1
+  - id: FEAT-REX-025
+    kind: feature
+    source_slug: rex
+    source_name: Rex (Superlogical)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Closed wire boundary
+    summary: "Ships zero public SDK or documented wire schema, forcing external tools to shell out to the rex CLI rather than speak the daemon protocol."
+    origin: dossier
+    origin_ref: dossiers/rex/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 138dae1251e2eb8b
   - id: FEAT-RIG-001
     kind: feature
     source_slug: rig
@@ -173826,7 +174426,7 @@ items:
     title: Non-permissive license (FSL-1.1-MIT)
     summary: "Zero crates or source code can enter Sharbh's MIT core."
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L102
+    origin_ref: dossiers/gitbutler/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -173846,7 +174446,7 @@ items:
     title: Shared working directory vs. parallel agent builds
     summary: "Virtual branches multiplex edits inside *one* directory, which causes compiler/build-cache and test collisions when multiple autonomous agents run builds simultaneously."
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L103
+    origin_ref: dossiers/gitbutler/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -173866,7 +174466,7 @@ items:
     title: WebView attack surface
     summary: Rendering untrusted PR content inside Tauri WebView introduces browser-class XSS/navigation risks (CVE-2026-45261).
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L104
+    origin_ref: dossiers/gitbutler/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -173886,7 +174486,7 @@ items:
     title: "No embedded code editor, sandbox, or oracle"
     summary: "Delegates editing, OS confinement, and blind verification to external tools."
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L105
+    origin_ref: dossiers/gitbutler/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -173906,7 +174506,7 @@ items:
     title: FSL-1.1-MIT source-available restrictions inside core VCS crates.
     summary: FSL-1.1-MIT source-available restrictions inside core VCS crates.
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L124
+    origin_ref: dossiers/gitbutler/README.md#L194
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -173926,7 +174526,7 @@ items:
     title: Single working-directory multiplexing that breaks concurrent agent builds and test runs.
     summary: Single working-directory multiplexing that breaks concurrent agent builds and test runs.
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L125
+    origin_ref: dossiers/gitbutler/README.md#L195
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -173946,7 +174546,7 @@ items:
     title: Rendering untrusted PR markdown inside a privileged desktop WebView.
     summary: Rendering untrusted PR markdown inside a privileged desktop WebView.
     origin: dossier
-    origin_ref: dossiers/gitbutler/README.md#L126
+    origin_ref: dossiers/gitbutler/README.md#L196
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -175826,7 +176426,7 @@ items:
     title: Closed-source platform lock-in
     summary: "Zero auditable core crates, proprietary control plane, and account-bound quotas prevent offline AirgapLocal self-hosting."
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L107
+    origin_ref: dossiers/google-antigravity/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -175846,7 +176446,7 @@ items:
     title: Opaque billing dynamics
     summary: Dynamic 5-hour quota pools obscure exact cost-per-task and penalize custom agent experiments unpredictably.
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L108
+    origin_ref: dossiers/google-antigravity/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -175866,7 +176466,7 @@ items:
     title: Heavy multi-surface JS/Electron footprint
     summary: Standalone VS Code-derived IDE carries far higher idle RAM than a native pure-Rust kernel.
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L109
+    origin_ref: dossiers/google-antigravity/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -175886,7 +176486,7 @@ items:
     title: Enterprise account split
     summary: Friction between personal Google accounts and Workspace/Cloud IAM policies complicates team adoption.
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L110
+    origin_ref: dossiers/google-antigravity/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -175906,7 +176506,7 @@ items:
     title: Opaque dynamic quota pools with unpublished token limits and custom-agent multipliers.
     summary: Opaque dynamic quota pools with unpublished token limits and custom-agent multipliers.
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L130
+    origin_ref: dossiers/google-antigravity/README.md#L200
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -175926,7 +176526,7 @@ items:
     title: Mandatory personal or Google Cloud account authentication for core local workflows.
     summary: Mandatory personal or Google Cloud account authentication for core local workflows.
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L131
+    origin_ref: dossiers/google-antigravity/README.md#L201
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -175946,7 +176546,7 @@ items:
     title: Closed-source Electron IDE stack blocking independent security audits.
     summary: Closed-source Electron IDE stack blocking independent security audits.
     origin: dossier
-    origin_ref: dossiers/google-antigravity/README.md#L132
+    origin_ref: dossiers/google-antigravity/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -179266,7 +179866,7 @@ items:
     title: Python runtime and transitive sprawl
     summary: Heavy interpreter startup and wide dependency surface conflict with a <50 MB static Rust daemon.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L111
+    origin_ref: dossiers/hermes-agent/README.md#L116
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -179286,7 +179886,7 @@ items:
     title: Host-privilege default
     summary: Running locally without Docker/remote backends leaves host files and credentials exposed.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L112
+    origin_ref: dossiers/hermes-agent/README.md#L117
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -179306,7 +179906,7 @@ items:
     title: No TrustRank taint boundary
     summary: Auto-written skills and memory lack cryptographically ranked provenance (UserGlobal vs. RepoUnverified vs. ToolOutput).
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L113
+    origin_ref: dossiers/hermes-agent/README.md#L118
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -179326,7 +179926,7 @@ items:
     title: Six 2026 CVEs across gateways and dashboards
     summary: Shows the real danger of exposing unauthenticated local HTTP/WebSocket dashboards and shell=True chat slash commands.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L114
+    origin_ref: dossiers/hermes-agent/README.md#L119
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -179346,7 +179946,7 @@ items:
     title: shell=True chat gateway slash commands and permissive localhost CORS token endpoints (C...
     summary: "shell=True chat gateway slash commands and permissive localhost CORS token endpoints (CVE-2026-144411, CVE-2026-140425)."
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L134
+    origin_ref: dossiers/hermes-agent/README.md#L204
     sharbh_owner: srx-oracle
     sharbh_spec: specs/agent.md
     status: approved
@@ -179366,7 +179966,7 @@ items:
     title: Untrusted auto-written skill documents executing with ambient host privileges.
     summary: Untrusted auto-written skill documents executing with ambient host privileges.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L135
+    origin_ref: dossiers/hermes-agent/README.md#L205
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -179386,7 +179986,7 @@ items:
     title: Python interpreter startup overhead and unmanaged transitive packages.
     summary: Python interpreter startup overhead and unmanaged transitive packages.
     origin: dossier
-    origin_ref: dossiers/hermes-agent/README.md#L136
+    origin_ref: dossiers/hermes-agent/README.md#L206
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -184526,7 +185126,7 @@ items:
     title: Closed-source AWS ecosystem coupling
     summary: Cannot self-host offline under AirgapLocal or audit proprietary agent internals.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L101
+    origin_ref: dossiers/kiro/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -184546,7 +185146,7 @@ items:
     title: Heavy Electron IDE baseline
     summary: Carries Chromium + Node memory overhead instead of a compact native Rust core.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L102
+    origin_ref: dossiers/kiro/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -184566,7 +185166,7 @@ items:
     title: One-size-fits-all spec ceremony
     summary: Lacks lightweight zero-ceremony paths for small fixes while lacking formal blind srx-oracle verification for large specs.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L103
+    origin_ref: dossiers/kiro/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -184586,7 +185186,7 @@ items:
     title: Credit unpredictability
     summary: Multi-phase planning burns credits steeply on large features.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L104
+    origin_ref: dossiers/kiro/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -184606,7 +185206,7 @@ items:
     title: Proprietary .kiro/ config lock-in coupled to AWS credit billing.
     summary: Proprietary .kiro/ config lock-in coupled to AWS credit billing.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L123
+    origin_ref: dossiers/kiro/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -184626,7 +185226,7 @@ items:
     title: Mandatory heavy spec generation for trivial edits.
     summary: Mandatory heavy spec generation for trivial edits.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L124
+    origin_ref: dossiers/kiro/README.md#L194
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -184646,7 +185246,7 @@ items:
     title: Local-vs-cloud hook drift that silently drops guardrails on remote runs.
     summary: Local-vs-cloud hook drift that silently drops guardrails on remote runs.
     origin: dossier
-    origin_ref: dossiers/kiro/README.md#L125
+    origin_ref: dossiers/kiro/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -192526,7 +193126,7 @@ items:
     title: No built-in sandbox or policy engine
     summary: Requires host-side confinement (srx-sandbox) and authorization (Cedar).
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L108
+    origin_ref: dossiers/mcp/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -192546,7 +193146,7 @@ items:
     title: Prompt-injection surface
     summary: Untrusted tool descriptions and returned resource text enter the model context directly unless tainted (TrustRank).
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L109
+    origin_ref: dossiers/mcp/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -192566,7 +193166,7 @@ items:
     title: Eager schema inflation
     summary: Naive clients starve context windows unless they index and load MCP tools lazily.
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L110
+    origin_ref: dossiers/mcp/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -192586,7 +193186,7 @@ items:
     title: Rapid spec evolution
     summary: Stateful legacy servers require adapter shims alongside 2026-07-28 stateless servers.
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L111
+    origin_ref: dossiers/mcp/README.md#L116
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -192606,7 +193206,7 @@ items:
     title: Running local stdio MCP servers with ambient host privileges and raw .env secrets.
     summary: Running local stdio MCP servers with ambient host privileges and raw .env secrets.
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L130
+    origin_ref: dossiers/mcp/README.md#L200
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -192626,7 +193226,7 @@ items:
     title: Passing untrusted OAuth endpoint URLs to shell command lines (CVE-2026-119025).
     summary: Passing untrusted OAuth endpoint URLs to shell command lines (CVE-2026-119025).
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L131
+    origin_ref: dossiers/mcp/README.md#L201
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -192646,7 +193246,7 @@ items:
     title: Dumping dozens of unused MCP tool JSON schemas into every prompt unconditionally.
     summary: Dumping dozens of unused MCP tool JSON schemas into every prompt unconditionally.
     origin: dossier
-    origin_ref: dossiers/mcp/README.md#L132
+    origin_ref: dossiers/mcp/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -214706,7 +215306,7 @@ items:
     title: Closed source and unknown long-term licensing
     summary: "Proprietary binaries and an undisclosed wire protocol prevent forks, security audits, or open-ecosystem interoperability."
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L103
+    origin_ref: dossiers/rex/README.md#L108
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -214726,7 +215326,7 @@ items:
     title: Apple-only client apps
     summary: Excludes Linux and Windows desktop developers as well as Android mobile/tablet users.
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L104
+    origin_ref: dossiers/rex/README.md#L109
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -214746,7 +215346,7 @@ items:
     title: Terminal-only ADE scope
     summary: "Omits an integrated ropey editor, stacked ChangeId diffs, CoW worktrees, blind srx-oracle verification, and fail-closed Cedar policy gating."
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L105
+    origin_ref: dossiers/rex/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -214766,7 +215366,7 @@ items:
     title: Unverified commercial sustainability
     summary: Free binary with no published enterprise terms creates future pricing and license uncertainty.
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L106
+    origin_ref: dossiers/rex/README.md#L111
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -214786,7 +215386,7 @@ items:
     title: Closed-source server daemon and undisclosed wire protocol preventing independent securi...
     summary: Closed-source server daemon and undisclosed wire protocol preventing independent security audits.
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L125
+    origin_ref: dossiers/rex/README.md#L195
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -214806,7 +215406,7 @@ items:
     title: "Apple-only native client coverage excluding Linux, Windows, Android, and Web."
     summary: "Apple-only native client coverage excluding Linux, Windows, Android, and Web."
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L126
+    origin_ref: dossiers/rex/README.md#L196
     sharbh_owner: srx-policy
     sharbh_spec: specs/pty.md
     status: approved
@@ -214826,7 +215426,7 @@ items:
     title: "Terminal-only workflows without sandboxing, worktree isolation, or policy-gated agent e..."
     summary: "Terminal-only workflows without sandboxing, worktree isolation, or policy-gated agent execution."
     origin: dossier
-    origin_ref: dossiers/rex/README.md#L127
+    origin_ref: dossiers/rex/README.md#L197
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
