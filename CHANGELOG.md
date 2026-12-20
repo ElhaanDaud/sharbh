@@ -11,6 +11,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 * Added 22-source, `2,114`-repo index-first research rerun (`design/sources.md`) and `50` standalone dossiers (`Canario`, `OpenChamber`, `OpenDesign`, `DESIGN.md`, `nvx`, `Herdr`, `OrcaReplay`, `Crit`, `Plannotator`). Added `19` verdict-homogeneous clusters and `12` stale refreshes (`433` total: `171 Supersede`, `60 Foundation`, `155 Interop`, `47 Disqualified`).
 * Added `adr/microvm.md` (`ADR-0008`: out-of-process `microsoft/nvx` `Interop` for Windows `WHP` `Tier1MicroVm`, zero `GPL-2.0` kernel bundling).
+* Added `design/renderer.md` detailing the two-stage `StranglerSeam`, 10-primitive `SrxDisplayList`, two-module `srx-web` split, and `W1`–`W5` GUI benchmark plan.
 * Folded `12` Goldfish-verified contracts into `specs/` and `features/`. Covers `Invariant 3c` instruction-file protection, `INV-SURF-24` Punycode/`OSC 8` anti-spoof, Composer-State Guard, orphan MCP reap, `DESIGN.md` loader, and `V-INV-21` proof bundle. Adds replay tape, `LoopThrashGuard`, `file_edit_intents`, delta symbol index, `PolicyMode::Observe`, and `VER-SURF-57..59`. `VERSION` remains `0.0.1`.
 
 * Added `design/opentunnel/README.md` (`anomalyco/opentunnel`, `MIT`, `Supersede`). The catalog now holds `347` dossiers (`109 Supersede`, `57 Foundation`, `137 Interop`, `44 Disqualified`).
