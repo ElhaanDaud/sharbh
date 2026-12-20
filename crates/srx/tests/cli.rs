@@ -180,6 +180,23 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
     assert!(tc_txt.contains("[BLOCKED]"));
     assert!(tc_txt.contains("\x1b[38;2;"));
 
+    // Tainted policy test emits canonical context-tainted ASCII glyph (`TN`) with no ANSI escapes under NO_COLOR=1.
+    let tainted_out = srx_cmd()
+        .env("NO_COLOR", "1")
+        .env("COLORTERM", "truecolor")
+        .args(["policy", "test", "ReadFile", "--tainted"])
+        .output()?;
+    assert!(tainted_out.status.success());
+    let tainted_txt = String::from_utf8_lossy(&tainted_out.stdout);
+    assert!(
+        tainted_txt.contains("[TAINTED] TN"),
+        "expected [TAINTED] TN in {tainted_txt}"
+    );
+    assert!(
+        !tainted_txt.contains('\x1b'),
+        "unexpected ANSI escape under NO_COLOR=1: {tainted_txt:?}"
+    );
+
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }

@@ -649,7 +649,7 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
                 let (marker, glyph, color) = if matches!(decision.verdict, srx_policy::PolicyVerdict::Forbid { .. }) {
                     ("BLOCKED", icons.text_symbol("verify-fail", theme_ctx.icon_mode), fail_color)
                 } else if tainted {
-                    ("TAINTED", icons.text_symbol("safety-tainted", theme_ctx.icon_mode), fail_color)
+                    ("TAINTED", icons.text_symbol("context-tainted", theme_ctx.icon_mode), fail_color)
                 } else {
                     ("PERMIT", icons.text_symbol("verify-pass", theme_ctx.icon_mode), pass_color)
                 };
