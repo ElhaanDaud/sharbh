@@ -101,10 +101,10 @@ flowchart LR
 
 ### Checkpoint `0A` (`v0.1.0-alpha.1` — 6 Crates)
 
-* `cargo test -p srx-proto -p srx-policy -p srx-sys -p srx-kernel -p srx-store` passes on macOS, Linux, and Windows.
+* `cargo test -p srx-proto-sys -p srx-proto -p srx-policy -p srx-sys -p srx-kernel -p srx-store` passes on macOS, Linux, and Windows.
 * `cargo check --no-default-features -p srx-proto` passes with zero LLM, UI, SQLite, or K8s crates.
-* `srx-proto` encodes all unit `#[repr(u8)]` enums with `serde_repr`, unifies `PackedCell`/`PackedViewportFrameV1`, and exports `OwnedIpcHandle` and `SocketOwnershipProbe`.
-* `srx-kernel.db` creates all `v0.1.0` tables at `PRAGMA user_version = 1` (including `orchestration_runs`, `run_mailbox`, `decision_gates`, `diff_annotations`, `local_automations`, and worktree tables).
+* `srx-proto` encodes all unit `#[repr(u8)]` enums with `serde_repr`, unifies `PackedCell`/`PackedViewportFrameV1`, and exports `OwnedIpcHandle`, `SocketOwnershipProbe`, `ConfigLayer::OrgMdm`, `AgentMode`, `TabRef`, `ToolOutputEnvelope`, `PushEventKind`, and `EncryptedPushBox`.
+* `srx-kernel.db` creates all `41` `v0.1.0` tables at `PRAGMA user_version = 1` (including `orchestration_runs`, `run_mailbox`, `decision_gates`, `diff_annotations`, `local_automations`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, and `task_leases.target_host_id`) and passes `KRN-FF-01..08`.
 * `srx-audit.db` creates all `7` append-only hash-chained tables with abort triggers and RFC 8785 `JCS` golden vectors.
 * `srx-policy` passes `WriteFile` protected-path denial tests and `K-INV-12` secret-matcher parity checks.
 
@@ -197,6 +197,6 @@ Complete these items in the kickoff PR (`v0.1.0-alpha.1`):
 
 * **`Q2` (`gpui` pin):** Pin exact upstream `gpui` SHA in `Cargo.lock` if SemVer breaks ([adr/ui.md](../adr/ui.md)).
 * **`Q3` (macOS/Windows sandbox):** Default native Xcode/Metal and Windows desktop jobs to `BestEffort` with one-time `UserGlobal` acknowledgment; route untrusted jobs to `Tier1MicroVm` (`Strict`).
-* **`Q4` (prebuilt C-ABI archives):** Unify optional `libghostty-vt`, `libonnxruntime`, `sherpa-onnx`, and `libz3` under one SHA-256 and `sigstore` manifest.
-* **`Q6` (`srx-mobile` C ABI):** Limit `libsrx_mobile.a` to coarse `postcard` frames plus `srx_abi_version() -> u32` in `v0.3.0`.
+* **`Q4` (prebuilt C-ABI archives):** Unify optional `libghostty-vt`, `libonnxruntime`, and `libz3` under one SHA-256 and `sigstore` manifest.
+* **`Q6` (`srx-mobile` C ABI):** Limit `libsrx_mobile.{a,so}` to coarse `postcard` frames plus `srx_abi_version() -> u32` in `v0.1.0` (`0E`).
 * **`Q7` (`16 GB` local weights):** Enforce mutually exclusive `ResourceLeaseBroker` slots inside `srx-llm`.

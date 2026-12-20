@@ -24,7 +24,7 @@ One resident daemon (`srxd`) coordinates crash-isolated OS peers (`srx-pty`, `sr
 | `Bucket D` / `Bucket N` | Deterministic checks (`Bucket D`) and probabilistic LLM checks (`Bucket N`). `Bucket N` never overrides `Bucket D`. |
 | `Unknown` | Verification state for inconclusive or unsupported checks. Never treated as a pass or retried blindly. |
 | `CAS` | Content-Addressable Storage addressed by `BLAKE3` digest (`ContentDigest`). Used for snapshots, undo checkpoints, and compacted logs. |
-| `PTC` / `psychoscript` | Programmatic Tool Calling. Short batched scripts (`psychoscript`, `MIT`) run inside disposable `srx-wasm` workers. |
+| `PTC` | Programmatic Tool Calling. Short batched scripts run inside disposable `srx-wasm` (`WASI 0.3` AOT) workers (`v0.4.0`). |
 | `OPA` / `Cedar` | Open Policy Agent (optional deny-wins Rego overlay) and `cedar-policy` (in-process authorization engine). |
 | `TrustRank` / `ActionRisk` | Data origin (`UntrustedExternal`, `RepoUnverified`, `ToolOutput`, `VerifiedArtifact`, `OperatorSigned`) and risk (`ReadOnly`, `LocalReversible`, `LocalStateWrite`, `NetworkRead`, `ExternalMutation`, `DestructiveOrPrivilege`). |
 | `AuthorView` / `AuditorView` | Strict `srx-oracle` views that hide holdout suites and tests from the authoring agent. |
@@ -34,12 +34,12 @@ One resident daemon (`srxd`) coordinates crash-isolated OS peers (`srx-pty`, `sr
 | `OSC` / `DEC ?2026` | Terminal Operating System Commands (`133` shell marks, `7501` agent state, `7577` UX, `1337` images); synchronized output mode `?2026`. |
 | `VVAH` / `Strix` | Vulnerability Verification Agentic Harness and security scanner run read-only in `VerifyLane 2`. |
 | `RTK` / `ESBT` / `COBs` | Command-output filter class (`RTK`), Event-Sourced Binary Trace (`ESBT`), Git Collaborative Objects (`COBs`). |
-| `ADR-0001`–`0007` | Accepted decisions: `0001` `gpui`, `0002` `loro`, `0003` SQLite FTS5, `0004` `ropey`, `0005` `alacritty_terminal`/`libghostty-vt`, `0006` `opencode-ai`, `0007` `WASI 0.3` + `psychoscript`. |
+| `ADR-0001`–`0007` | Accepted decisions: `0001` `gpui`, `0002` `loro`, `0003` SQLite FTS5, `0004` `ropey`, `0005` `alacritty_terminal`/`libghostty-vt`, `0006` `opencode-ai`, `0007` `WASI 0.3` AOT. |
 | `ADEMark` / `ADE-bench` / `adebench` | Three distinct suites: `zqkra/ademark` (perf/tokens), `dbt-labs/ade-bench` (dbt/DuckDB), `adecubed/adebench` (55-point SQLite recall). |
 
 ## The Problem
 
-Audits of 363 dossiers ([INDEX.md](./INDEX.md)), three checked-out repositories (`opencode`, `rscode`, `orca`), and 84 demands ([wishlist.md](../features/wishlist.md)) show eight failures:
+Audits of 433 dossiers ([INDEX.md](./INDEX.md)), three checked-out repositories (`opencode`, `rscode`, `orca`), and 84 demands ([wishlist.md](../features/wishlist.md)) show eight failures:
 
 * **Memory and runtime bloat:** Electron shells use `741–2,397 MiB` idle RAM (`rscode`, Rust plus Bun extension host, uses `234 MiB`). Forks carry `15–32` patched npm dependencies.
 * **Background token waste:** Uncompacted schemas for MCP tools and system prompts send `19.5K–120K+` idle tokens per turn before user input.
@@ -82,7 +82,7 @@ Each open question lists its structural disposition and blocked plan item. `VERS
 * **Q1 — Release slice (`v0.1.0`) [Resolved]:** See [roadmap.md](./roadmap.md). `v0.1.0` maps to a `25`-crate 3-OS Desktop + TUI + Mobile/Relay ADE (`0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay GA) across `v0.1.0 -> v1.0.0` (`44` crates: `25 + 9 + 2 + 8`).
 * **Q2 — `gpui` pin vs fork trigger [`ADR-0001`, blocks `Cargo.lock`]:** `ADR-0001` is Accepted with a `rune` exit trigger. Pin an exact SHA in `Cargo.lock` at kickoff.
 * **Q3 — `Seatbelt` vs `apple/containerization` [blocks macOS default]:** Dispatch by workload: Linux/untrusted jobs use `Tier1MicroVm` (`Strict`). Native Xcode/Metal uses `Tier2OsSandbox` (`BestEffort`).
-* **Q4 — `libghostty-vt` prebuilt archives [`ADR-0005`, blocks `ci.yml`]:** Unify optional C-ABI archives (`libghostty-vt`, `libonnxruntime`, `sherpa-onnx`, `libz3`) under one SHA-256 and `sigstore` manifest.
+* **Q4 — `libghostty-vt` prebuilt archives [`ADR-0005`, blocks `ci.yml`]:** Unify optional C-ABI archives (`libghostty-vt`, `libonnxruntime`, `libz3`) under one SHA-256 and `sigstore` manifest.
 * **Q5 — `Unicode-3.0` SPDX allowlist [Resolved]:** [AGENTS.md](../AGENTS.md) permits `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution via `[[licenses.exceptions]]`.
 * **Q6 — C-ABI binding drift [blocks `srx-mobile`]:** Limit `srx-mobile` to coarse length-prefixed `srx-proto` `postcard` frames plus `srx_abi_version() -> u32`. Verify headers with a `MIT` `build.rs` test.
 * **Q7 — `16 GB` local LLM weights [blocks `srx-llm` manifest]:** Use mutually exclusive `ResourceLeaseBroker` slots (`embed_small <= 150 MB`, `predict_tiny <= 1.5 GB`, `compact_small <= 4 GB`, `voice_stt <= 2 GB`).
@@ -331,7 +331,7 @@ Each rationale states concrete technical, license, or scope trade-offs grounded 
 * **C. Single shared SQLite database:** Rejected because it triggers `SQLITE_BUSY`, mixes rebuildable caches with append-only ledgers, and breaks `srx-oracle` isolation ([specs/kernel.md](../specs/kernel.md)).
 * **D. `UniFFI` or `cbindgen` bindings:** Rejected because both carry `MPL-2.0`, outside the [AGENTS.md](../AGENTS.md) allowlist. Coarse `extern "C"` `postcard` frames avoid `MPL-2.0` ([specs/surfaces.md](../specs/surfaces.md)).
 * **E. Embedding `kube-rs`/`async-nats`/`spiffe` in `srxd`:** Rejected because it pulls Kubernetes and `tonic` into standalone laptop builds, breaking `cargo tree` walls ([specs/compute.md](../specs/compute.md)).
-* **F. `WASI 0.3` only or `psychoscript` only (`ADR-0007`):** Rejected because `WASI 0.3` alone adds startup cost for short scripts, and `psychoscript` alone lacks `srx-wit` portability ([adr/sandbox.md](../adr/sandbox.md)).
+* **F. `WASI 0.3` AOT only (`ADR-0007`):** Chosen to unify sandboxed extensions and PTC behind typed `srx-wit` capabilities (`psychoscript` cut; [adr/sandbox.md](../adr/sandbox.md)).
 * **G. `tantivy` default over SQLite FTS5 (`ADR-0003`):** Rejected because it adds another index format beside SQLite and splits atomic schema versioning with `sqlite-vec` ([adr/search.md](../adr/search.md)).
 * **H. `Vec<String>` buffer over `ropey` (`ADR-0004`):** Rejected because `Vec<String>` causes high allocation churn and `20 MB` cutoffs (`rscode`). `ropey 1.6.x` handles `100 MB+` files ([adr/buffer.md](../adr/buffer.md)).
 * **I. Global mutable shared agent memory:** Rejected because parallel writers cause races, stale reads, and `409`-conflict loops ([wishlist.md](../features/wishlist.md)).
@@ -400,12 +400,12 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 * `Cargo.toml` (Create) — Resolver `3`, incremental Ring 0–3 `members`, metadata (`0.0.1`, `MIT`, Edition `2024`), strict lints, pinned allowlisted deps.
 * `Cargo.lock` (Create, generated) — Offline lockfile including `gpui` pin (`Q2`).
-* `deny.toml` (Create) — SPDX allowlist (`Unicode-3.0` scoped exception per `Q5`, `ring` clarify), bans `openssl-sys`/`webpki-roots <0.26`/`uniffi`/`cbindgen`/`bolero-kani`/`z3-sys/gh-release`.
+* `deny.toml` (Create) — SPDX allowlist (`Unicode-3.0` scoped exception per `Q5`, `ring` clarify, scoped `CDLA-Permissive-2.0` for `webpki-roots >= 0.26.11`), bans `openssl-sys`/`webpki-roots <0.26`/`uniffi`/`cbindgen`/`bolero-kani`/`z3-sys/gh-release`.
 * `rustfmt.toml` (Create) — Edition `2024`, `max_width = 100`, Unix newlines.
 * `about.toml`, `about.hbs`, `NOTICE` (Create/Modify) — `cargo-about` attribution and CycloneDX `1.6` SBOM inputs.
 * `DEFERRED.md` (Create) — Shrink-only honesty register per [verify.md](../specs/verify.md).
 * `.srx/ste-glossary.toml` (Create) — Sharbh Technical Names and Verbs (other `.srx/*.toml` files are optional, omitted by default).
-* `.github/workflows/ci.yml` (Create) — Runs `fmt`, `clippy -D warnings`, `test`, `cargo-deny`, `cargo tree` boundary checks, SBOM, `sherpa-onnx` symbol scan, and `scripts/package.sh --dry-run`.
+* `.github/workflows/ci.yml` (Create) — Runs `fmt`, `clippy -D warnings`, `test`, `cargo-deny`, `cargo tree` boundary checks, SBOM, `espeak-ng` symbol scan, and `scripts/package.sh --dry-run`.
 * `tests/fixtures/<rule_id>/{positive,clean,meta.toml}` (Create) — `two-halves` liveness and `srx-lint` fixtures.
 * `fuzz/Cargo.toml` and `fuzz/fuzz_targets/{frame_codec,osc_parser,policy_eval,cas_ref}.rs` (Create) — `cargo-fuzz` targets.
 * `design/roadmap.md` (Existing) — Approved `v0.1.0` to `v1.0.0` release roadmap (`25 + 9 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay `v0.1.0`).
@@ -420,10 +420,10 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 #### 3. Policy, Kernel, Store, Daemon, and CLI ([specs/sandbox.md](../specs/sandbox.md), [specs/kernel.md](../specs/kernel.md))
 
-* `crates/srx-policy/Cargo.toml` and `src/{lib,schema,cedar,opa,receipts}.rs` — `Cedar` schema (`12` actions, `5` rules), `OpaOverlay` trait + signed-bundle verifier (no Rego runtime in `srxd`), Ed25519 receipts.
+* `crates/srx-policy/Cargo.toml` and `src/{lib,schema,cedar,secrets,receipts}.rs` — `Cedar` schema (`18` actions, `9` rules, `AgentMode`), linear-time `SecretMatcher` (`K-INV-12`), Ed25519 receipts (`OPA`/`Z3` cut; formal proofs run in `srx-verify`).
 * `crates/srx-policy/tests/invariants.rs` — Five invariants, `@advice` middleware, forged/expired receipts.
 * `crates/srx-kernel/Cargo.toml` and `src/{lib,config,dag,leases,broker,breakers,checkpoint,inbox,ports,sync}.rs` — Safe logic (`ConfigLayer`, `TaskDag`, `TaskLeaseStore`, `WorkerHealth`, `ResourceLeaseBroker`, 5 breakers, `HolisticCheckpoint`, `IncidentAlert`, `ApprovalReceipt`, `PortLeaseRegistry`, `ConflictPolicy`).
-* `crates/srx-store/Cargo.toml` and `src/{lib,hash_chain,kernel_db,audit_db,outbox,migrate}.rs` — Bundled `rusqlite`, `ed25519-dalek`, RFC 8785 `JCS`, migration lock, `srx-kernel.db` (`28` tables), `srx-audit.db` (`7` tables), `index_meta` stamp-check helper.
+* `crates/srx-store/Cargo.toml` and `src/{lib,hash_chain,kernel_db,audit_db,outbox,migrate}.rs` — Bundled `rusqlite`, `ed25519-dalek`, RFC 8785 `JCS`, migration lock, `srx-kernel.db` (`54` tables across `user_version = 1..4`), `srx-audit.db` (`7` tables), `index_meta` stamp-check helper.
 * `crates/srx-store/tests/storage.rs` — Leases, idempotency, port reclaim, trigger aborts, tamper detection, outbox mirror.
 * `crates/srx-sys/Cargo.toml` and `src/lib.rs` — Audited leaf for `flock`, `PR_SET_DUMPABLE=0`, cgroup v2, macOS `kqueue`/`memorystatus`.
 * `crates/srxd/Cargo.toml` and `src/{main,lib,server,reaper}.rs` — `<50 MB` daemon: sockets, anonymous `socketpair` worker launch, handshake, audit writer, inbox, lease broker.
@@ -435,7 +435,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 * `crates/srx-sandbox/Cargo.toml`, `src/{lib,provider,proxy,preview,doctor}.rs`, and `src/bin/{srx-proxy,srx-kdf}.rs` — Supervisor facade; `rustls`, `argon2`, `landlock`, and `seccompiler` stay behind `required-features` bin flags so `srxd` excludes them.
 * `crates/srx-sandbox-sys/Cargo.toml` and `src/lib.rs` — Linux `pre_exec` leaf (`Landlock`, `seccompiler`, mount NS) plus macOS/Windows stubs.
-* `crates/srx-wasm/Cargo.toml` and `src/{main,lib,wasmtime_host,ptc_host,sigstore}.rs` — Lazy worker: `WASI 0.3` (`wasmtime 48.0.x`), optional `psychoscript` PTC, and offline `sigstore` verifier (invoked over IPC).
+* `crates/srx-wasm/Cargo.toml` and `src/{main,lib,wasmtime_host,ptc_host,sigstore}.rs` — Lazy worker: `WASI 0.3` AOT (`wasmtime 48.0.x`), PTC host, and offline `sigstore` verifier (invoked over IPC).
 * `crates/srx-sandbox/tests/isolation.rs` and `crates/srx-wasm/tests/escape.rs` — SSRF, credential, preview, fuel, and bypass tests.
 
 #### 5. Persistent Terminal Mux and Isolated Oracle ([specs/pty.md](../specs/pty.md))
@@ -467,7 +467,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `crates/srx-vcs/Cargo.toml` and `src/{lib,reader,writer,worktree,bootstrap,ghost,refinery,blame,taste}.rs` — Git 3.0 (`gix` + `git`/`jj`), `ChangeId`, CoW worktrees, `.worktreeinclude` (`W-01`), `ghost_commits`, `Refinery`, `ai_blame_spans`, `TasteDiffFeed`.
 * `crates/srx-collab/Cargo.toml` and `src/{main,lib,crdt,cobs,swarm,mesh,sync_replay,av}.rs` — `loro`, `SSHSIG` `COBs`, `librqbit` (`BEP 52`/`27`), `iroh`, `TransferManifest`, `sync_queue`, `webrtc-rs` (default-off `collab-livekit`).
 * `crates/srx-relay/Cargo.toml` and `src/main.rs` — Self-hostable `iroh` / blind-TLS port-443 relay.
-* `crates/srx-voice/Cargo.toml` and `src/{main,lib,vad,stt,tts,g2p,vocab,confirm}.rs` — `Silero VAD`, `Parakeet INT8`, `Kokoro-82M` + permissive G2P (zero `espeak-ng`, `RTLD_LOCAL` if `sherpa-onnx`), `VoiceVocab`.
+* `crates/srx-voice/Cargo.toml` and `src/{main,lib,vad,stt,tts,g2p,vocab,confirm}.rs` — `Silero VAD`, `Parakeet INT8`, `Kokoro-82M` via `srx-onnx` + permissive G2P (zero `espeak-ng`), `VoiceVocab`.
 * `crates/srx-verify/Cargo.toml` and `src/{main,lib,lanes,scope,ast_guard,mutation,migration,cache,proofs,bench,liveness,sbom}.rs` — `VerifyLane 0/1/2`, optional `z3` (`gh-release` forbidden), `srx-verify.db` cache, `two-halves`, `sigstore`.
 * `crates/srx-lint/Cargo.toml` and `src/{main,lib,ste}.rs` — Pure leaf on `harper-core` with runtime dictionary flag.
 * `crates/{srx-vcs,srx-collab,srx-voice,srx-verify,srx-lint}/tests/*.rs` — Covers `VCS-*`, `VOI-*`, and `V-TEST-01..38`.
@@ -494,7 +494,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * **Compile and targets:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p srx-proto --no-default-features`, and `cargo check --target wasm32-unknown-unknown -p srx-web -p srx-editor -p srx-kit`.
 * **Unit, property, DST, and Miri:** Run `cargo nextest run --workspace` and `PROPTEST_CASES=100000` on `srx-proto` (`10000` on `srx-editor`/`surfaces`). Run `turmoil`/`tear` seed replay and `cargo +nightly miri test` on pure logic and mocked FFI tests.
 * **Security, fuzz, and spec matrices:** Run `cargo fuzz run` (`10M` runs) on `frame_codec`, `osc_parser`, `policy_eval`, and `cas_ref`. Run SSRF/sandbox/WASM bypass tests and secret scans. Verify matrices in [verify.md](../specs/verify.md) (`V-TEST-01..38`), [pty.md](../specs/pty.md) (`PTY-01..17`, `ORC-*`), [agent.md](../specs/agent.md) (`V-AGT-*`, `V-LLM-*`, `V-IDX-*`), [compute.md](../specs/compute.md) (`TC-*`), and [surfaces.md](../specs/surfaces.md) (`VER-SURF-01..36`).
-* **License, SBOM, and walls:** `cargo deny check licenses bans sources`, `cargo about generate`, `cargo tree -p srxd --no-default-features` / `--all-features`, `sherpa-onnx` symbol scan, and `scripts/package.sh --dry-run`.
+* **License, SBOM, and walls:** `cargo deny check licenses bans sources`, `cargo about generate`, `cargo tree -p srxd --no-default-features` / `--all-features`, `espeak-ng` symbol scan, and `scripts/package.sh --dry-run`.
 * **Benchmarks and docs:** Run `ADEMark` (`zqkra/ademark`), `ADE-bench` (`dbt-labs/ade-bench`), `adebench` (`adecubed/adebench`), `srx-lint`, and `390`/`768`/`1440 px` + TV focus checks.
 * **Branch coverage:** `cargo llvm-cov --branch` targeting `>= 85%` on `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, and `srx-oracle`.
 

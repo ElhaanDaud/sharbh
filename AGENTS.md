@@ -2,28 +2,28 @@
 
 ## 1. Product Posture — Clean-Room Reverse-Engineer and Supersede in Pure Rust
 
-* Analyze competing ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools. Build first-party pure-Rust replacements inside Sharbh. Do not wrap competing tools as the primary runtime.
+* Analyze rival ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools. Build first-party pure-Rust replacements inside Sharbh. Do not wrap rival tools as the primary runtime.
 * Study public specifications, wire protocols, observable UX, benchmarks, and open-source designs. Build lower idle-RSS, lower-latency, memory-safe Rust equivalents.
 * **Clean-room license boundary:** Keep Sharbh core code under `MIT` (`LICENSE`).
 * **Cargo license allowlist:** Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for specification documents and external model weights with attribution. Allow `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution. Add crate-scoped `[[licenses.clarify]]` plus `[[licenses.exceptions]]` for `ring` (`MIT AND ISC AND OpenSSL`). Scope `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`) strictly to crates that pull it transitively through `iroh` or `rustls-platform-verifier`.
 * **Excluded licenses:** Do not copy source code, prompts, templates, or verbatim schemas from incompatible repos. This includes proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), `BSD-4-Clause`, and all-rights-reserved repos. It also excludes source-available licenses (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`).
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
-* **Latest technology baseline:** Target stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`) and open specs (`WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, `WebTransport`).
+* **Latest technology baseline:** Use stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`). Support `WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, and `WebTransport`.
 * **Principle of sensible defaults:** Ship zero-config, fail-closed, progressive-disclosure defaults across all six surfaces. Never let untrusted repository configs weaken security.
 
 ## 2. Canonical Verdict and Architecture Boundary
 
 Assign exactly one verdict tier to each external tool, crate, protocol, or infrastructure project:
 
-* **`Supersede` (Build First-Party in Rust):** Build a native Rust replacement for each differentiating ADE surface and agent workflow. Examples include terminals, multiplexers, editors, orchestrators, worktree DAGs, memory systems, sidecar critique, diff review, voice UX, local model routers, collaboration UIs, and STE-100 linters.
-* **`Foundation` (Reuse Permissive OSS, CNCF, Open Formats, and Protocols):** Reuse commodity building blocks that do not differentiate the product. Examples include permissive crates: `tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `loro`, `llguidance`, `mistral.rs`, and `harper-core`. Examples also include Git formats, OCI, Kubernetes/CNCF, and open specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
-  * Wrap every `Foundation` crate behind a first-party Sharbh trait. If an existing crate lacks required features, fork permissive allowlisted code with attribution or build a new clean-room pure-Rust library crate. Document trade-offs, fork paths, and future enhancements in `adr/`.
+* **`Supersede` (Build First-Party in Rust):** Build a native Rust replacement for each key ADE surface and agent workflow. Examples include terminals, multiplexers, editors, orchestrators, worktree DAGs, memory systems, sidecar critique, diff review, voice UX, local model routers, collaboration UIs, and STE-100 linters.
+* **`Foundation` (Reuse Permissive OSS, CNCF, Open Formats, and Protocols):** Reuse commodity blocks that do not differentiate the product. Examples include permissive crates: `tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `loro`, `llguidance`, `mistral.rs`, and `harper-core`. Examples also include Git formats, OCI, Kubernetes/CNCF, and open specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
+  * Wrap every `Foundation` crate behind a first-party Sharbh trait. If a crate lacks needed features, fork permissive code with attribution. Alternatively, build a clean-room pure-Rust library crate. Document trade-offs, fork paths, and future plans in `adr/`.
 * **`Interop` (Optional External Targets Only):** Invoke external ecosystems that Sharbh does not replace. Examples include Xcode, Unity, Godot, Figma, Postgres/Dolt/Neon, `git` CLI (`GPL-2.0`), and `cvc5` (`BSD-3-Clause`). They also include `duckdb` CLI, Lean 4, Verus, Kani, and remote K8s cluster runners. Also allow optional BYO-subscription `ACP` escape hatches. Do not use `Interop` targets as the primary runtime.
 * **`Disqualified`:** Exclude tools with incompatible licenses, compromised supply chains, or archived status.
 
 ## 3. Design and Dossier Conventions (`design/`)
 
-* **Single-word naming:** Prefer single-word names for files, directories, modules, and identifiers when one word stays clear. Keep standard ecosystem and OSS names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`).
+* **Single-word naming:** Prefer single-word names for files, folders, modules, and identifiers. Keep standard ecosystem names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`design/<tool-slug>/README.md`).
 * **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`.
 * **Full surface and feature audits:** Audit each tool across `CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, and `TV`. Include hidden flags and community wrappers.
 * Store generated design Markdown files inside `design/`:
@@ -32,7 +32,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Per-tool dossiers: `design/<tool-slug>/README.md`
   * Architecture Decision Records: `adr/README.md`
   * Iconography standard: `design/ICONOGRAPHY.md`
-  * Feature matrix and specs: `features/README.md` and `features/matrix.md`
+  * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, and `features/freeze.md`
   * Normative crate specifications: `specs/README.md`
   * Master index: `design/INDEX.md`
   * Packaging scripts: `scripts/README.md`
@@ -52,13 +52,13 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
 * **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
 * **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srx/ste-glossary.toml` (mirrored in Section 20 of `design/landscape.md` until `.srx/ste-glossary.toml` lands).
-* **Standardized doc headers and auto-sync:** Every authored Markdown doc under `design/*.md`, `specs/*.md`, `adr/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md` must declare `# Title`, `Author`, `Version` (matching `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` (`srx-docgen`, zero external crates). Enable `.githooks/pre-commit` with `./scripts/docs.sh install-hooks` so commits update and verify docs automatically.
+* **Standardized doc headers and auto-sync:** Every authored doc under `design/*.md`, `specs/*.md`, `adr/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md` must declare `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` (`srx-docgen`, zero external crates). Enable `.githooks/pre-commit` with `./scripts/docs.sh install-hooks` so commits update and verify docs automatically.
 * **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
 * **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
 
 ## 5. Interaction Preference
 
-* Use the native `ask_question` tool for clarifying, alignment, and handoff questions. Prefix Option 0 with `(Recommended)`.
+* Use the native `ask_question` tool for alignment and handoff questions. Prefix Option 0 with `(Recommended)`.
 
 ## 6. Versioning, Git Commit, and Push Rules
 
