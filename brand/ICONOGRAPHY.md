@@ -19,7 +19,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 ### Classical and Scriptural Sources
 
 * *Mahabharata* and *Sharabha Upanishad*: describe Sharabha as an eight-legged (`Ashtapada`), winged lion-bird form stronger than a lion.
-* *Kamikagama* and *Kalika Purana*: specify **eight clawed legs**—four grounded lion legs and four uplifted legs (`utkshipta`)—with two broad wings, a lion face with side tusks (`damstra`), and a crown (`jata-mukuta`).
+* *Kamikagama* and *Kalika Purana*: specify **eight clawed legs**—six front lion legs (two grounded forelegs and four uplifted forelegs, `utkshipta`) and two grounded hind legs—with two broad wings, a lion face with side tusks (`damstra`), and a crown (`jata-mukuta`).
 * *Shiva Purana* and *Sritattvanidhi*: describe multi-armed cosmic forms (from eight-armed `Ashtabhuja` temple forms to thirty-armed and thousand-armed ritual forms) that hold divine Shaiva weapons while subduing Narasimha.
 * Reference overview: [Sharabha on Wikipedia](https://en.wikipedia.org/wiki/Sharabha).
 
@@ -32,7 +32,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 | **Cobra serpent** | Dark coiled cobra framing the neck and shoulders with a flared hood. | Guarded trust boundaries and fail-closed security gates. |
 | **Golden feathered wings** | Two broad glowing golden-amber wings (`Shoolini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
 | **Eight arms and hands (`Ashtabhuja`)** | Four muscular arms on each side (eight hands total) holding the `Trishula`, `Vajra`, `Parashu`, `Pasha`, sacred flame (`Agni`), sword (`Khadga`), `Abhaya mudra`, and `Varada mudra`. | Concurrent control across all planes and orthogonal security axes. |
-| **Eight feline legs (`Ashtapada`) and tail** | Four grounded clawed lion legs and four uplifted clawed lion legs (`utkshipta`), plus one curved sweeping lion tail. | Supernatural speed and grounded native execution across hardware targets. |
+| **Eight feline legs (`Ashtapada`) and tail** | Six front clawed lion legs (two grounded forelegs and four uplifted forelegs, `utkshipta`), two grounded hind legs, and one curved lion tail. Zero legs attach to the back or rear rump. | Supernatural speed and grounded native execution across hardware targets. |
 | **Sacred halo (`prabhamandala`)** | Concentric golden halo behind the crown on dark obsidian stone. | Single calm, immutable kernel boundary. |
 | **Narasimha motif (optional)** | Roaring lion-headed warrior in a crimson-and-gold dhoti with a fallen golden mace, pinned underfoot on the obsidian temple floor in `containment.jpg`. | Unbounded autonomous agents contained inside policy boundaries. |
 
