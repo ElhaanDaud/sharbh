@@ -23,6 +23,7 @@
 | [principles.md](./principles.md) | Core Principles EGM Brainstorm Brief (Wave 1 7-Lens + Wave 2 3-Lens Review Ledgers, Rejected Options) |
 | [sharbh.md](./sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
 | [architecture.md](./architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
+| [inference.md](./inference.md) | Finalized `/egm-draft` Local-First Hybrid LLM Inference Design (16 GB Baseline, `SupervisedAirgap`, Single `srxd` Lease Broker, `srx-llm-local` Parity Gate, Pure-Rust `SrxContract`/`SAP`; ready for `/egm-review`) |
 | [roadmap.md](./roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`30 + 4 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`, exit gates, and pre-kickoff freeze) |
 | [gui.md](./gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
 | [renderer.md](./renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
