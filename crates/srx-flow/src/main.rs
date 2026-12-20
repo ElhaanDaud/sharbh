@@ -1,4 +1,6 @@
-use srx_flow::doors::{RUNTIME_COUNT, check_doors, list_doors, render_doors};
+use srx_flow::doors::{
+    CANONICAL_HOOKS_PATH, CANONICAL_RULE_PATH, RUNTIME_COUNT, check_doors, list_doors, render_doors,
+};
 use srx_flow::fragment::fold_changelog_fragments;
 use srx_flow::guard::{
     check_commit_env, check_pre_push, check_ref_transaction, eval_hook_guard, format_guard_output,
@@ -36,7 +38,7 @@ fn print_help() {
     println!("  srx-flow fold-changelog [--dry-run] [--repo <path>]");
     println!("  srx-flow check-deps [--base <ref>] [--require-deny] [--repo <path>]");
     println!("  srx-flow promote [--json] [--repo <path>]");
-    println!("  srx-flow doors <render|check|list> [--dry-run] [--repo <path>]");
+    println!("  srx-flow agents <render|check|list> [--dry-run] [--repo <path>]  (alias: doors)");
     println!(
         "  srx-flow report prepare <bug|feature> [--surface <name>] [--crate <name>] [--repo <path>]"
     );
@@ -358,7 +360,7 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
             println!("{}", promote_manifest(&repo, json)?);
             Ok(ExitCode::SUCCESS)
         }
-        "doors" => dispatch_doors(args),
+        "agents" | "doors" => dispatch_doors(args),
         "report" => dispatch_report(args),
         "issue" => dispatch_issue(args),
         "hook-guard" => {
@@ -494,7 +496,7 @@ fn dispatch_doors(args: &[String]) -> Result<ExitCode, String> {
                 println!("{rel}");
             }
             println!(
-                "OK: doors render {verb} {} file(s) across {RUNTIME_COUNT} runtimes",
+                "OK: agents render {verb} {} file(s) across {RUNTIME_COUNT} runtimes",
                 touched.len()
             );
             Ok(ExitCode::SUCCESS)
@@ -503,14 +505,22 @@ fn dispatch_doors(args: &[String]) -> Result<ExitCode, String> {
             let violations = check_doors(&repo)?;
             if violations.is_empty() {
                 let count = list_doors(&repo)?.len();
-                println!("OK: {count} doors synced across {RUNTIME_COUNT} runtimes");
+                let has_rules = repo.join(CANONICAL_RULE_PATH).is_file();
+                let has_hooks = repo.join(CANONICAL_HOOKS_PATH).is_file();
+                if has_rules && has_hooks {
+                    println!(
+                        "OK: {count} doors, rules, and hooks synced across {RUNTIME_COUNT} runtimes"
+                    );
+                } else {
+                    println!("OK: {count} doors synced across {RUNTIME_COUNT} runtimes");
+                }
                 Ok(ExitCode::SUCCESS)
             } else {
                 for v in &violations {
-                    eprintln!("FAIL [DOOR_DRIFT]: {v}");
+                    eprintln!("FAIL [AGENT_DRIFT]: {v}");
                 }
                 Err(format!(
-                    "{} door validation error(s) found",
+                    "{} agent validation error(s) found",
                     violations.len()
                 ))
             }

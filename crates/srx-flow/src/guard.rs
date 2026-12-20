@@ -397,13 +397,13 @@ pub fn run_doctor(repo: &Path) -> String {
     match crate::doors::check_doors(repo) {
         Ok(issues) if issues.is_empty() => {
             let count = crate::doors::list_doors(repo).map(|d| d.len()).unwrap_or(0);
-            lines.push(format!("  [ok] doors: {count} synced"));
+            lines.push(format!("  [ok] agents: {count} doors synced"));
         }
         Ok(issues) => {
-            lines.push(format!("  [warn] doors: {} drift issue(s)", issues.len()));
+            lines.push(format!("  [warn] agents: {} drift issue(s)", issues.len()));
         }
         Err(_) => {
-            lines.push("  [info] doors: templates/doors not found".to_owned());
+            lines.push("  [info] agents: .agents/doors not found".to_owned());
         }
     }
 

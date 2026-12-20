@@ -1,4 +1,7 @@
-use srx_flow::doors::{DOOR_SOURCES_DIR, GENERATED_MARKER, check_doors, render_doors};
+use srx_flow::doors::{
+    CANONICAL_HOOKS_PATH, CANONICAL_RULE_PATH, DOOR_SOURCES_DIR, GENERATED_MARKER,
+    LEGACY_DOOR_SOURCES_DIR, check_doors, render_doors,
+};
 use srx_flow::fragment::{CHANGELOG_DIR, fold_changelog_fragments};
 use srx_flow::guard::{
     GuardDecision, check_commit_env_with, check_pre_push, check_ref_transaction, escape_json_str,
@@ -710,20 +713,56 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     let src_dir = fix.repo.join(DOOR_SOURCES_DIR);
     fs::create_dir_all(&src_dir)?;
 
-    // Hand-authored skill must remain untouched.
+    // Hand-authored skills must remain untouched.
     let hand_dir = fix.repo.join(".agents/skills/worktree-commit");
     fs::create_dir_all(&hand_dir)?;
     let hand_skill = hand_dir.join("SKILL.md");
     fs::write(&hand_skill, "# Hand Authored\n")?;
+    let research_dir = fix.repo.join(".agents/skills/research");
+    fs::create_dir_all(&research_dir)?;
+    let research_skill = research_dir.join("SKILL.md");
+    fs::write(&research_skill, "# Research Skill\n")?;
+
+    // Canonical rule and hooks sources.
+    let rules_path = fix.repo.join(CANONICAL_RULE_PATH);
+    fs::create_dir_all(rules_path.parent().ok_or("no rule parent")?)?;
+    fs::write(&rules_path, "# Canonical Rules\n\nFollow MIT rules.\n")?;
+    let hooks_path = fix.repo.join(CANONICAL_HOOKS_PATH);
+    fs::write(&hooks_path, "{\"sharbh-flow\":{\"PreToolUse\":[]}}\n")?;
 
     fs::write(
         src_dir.join("alpha.md"),
         "---\ndescription: Run alpha checks.\nmanual: true\n---\n\nRun check for $ARGUMENTS.\n",
     )?;
 
+    // 6 door outputs + 3 rule outputs + 4 hook outputs = 13.
     let touched = render_doors(&fix.repo, false)?;
-    assert_eq!(touched.len(), 6);
+    assert_eq!(touched.len(), 13);
     assert!(check_doors(&fix.repo)?.is_empty());
+
+    // Verify canonical rules projection.
+    assert_eq!(
+        fs::read_to_string(fix.repo.join("AGENTS.md"))?,
+        "# Canonical Rules\n\nFollow MIT rules.\n"
+    );
+    assert_eq!(
+        fs::read_to_string(fix.repo.join(".claude/rules/sharbh.md"))?,
+        "# Canonical Rules\n\nFollow MIT rules.\n"
+    );
+    let cursor_rule = fs::read_to_string(fix.repo.join(".cursor/rules/sharbh.mdc"))?;
+    assert!(cursor_rule.contains("alwaysApply: true"));
+    assert!(cursor_rule.contains("# Canonical Rules"));
+
+    // Verify generated hook JSON files parse cleanly.
+    for rel in [
+        ".claude/settings.json",
+        ".gemini/settings.json",
+        ".codex/hooks.json",
+        ".cursor/hooks.json",
+    ] {
+        let raw = fs::read_to_string(fix.repo.join(rel))?;
+        let _ = parse_json(&raw)?;
+    }
 
     // Verify runtime-specific argument substitution and Codex policy.
     let skill = fs::read_to_string(fix.repo.join(".agents/skills/alpha/SKILL.md"))?;
@@ -739,15 +778,27 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     let claude = fs::read_to_string(fix.repo.join(".claude/commands/alpha.md"))?;
     assert!(claude.contains("$ARGUMENTS"));
 
-    // Drift detection catches manual edits.
+    // Drift detection catches manual edits to doors, rules, and hooks.
     fs::write(fix.repo.join(".claude/commands/alpha.md"), "drifted\n")?;
     assert!(!check_doors(&fix.repo)?.is_empty());
     let _ = render_doors(&fix.repo, false)?;
     assert!(check_doors(&fix.repo)?.is_empty());
 
-    // Orphan detection flags stale generated files, while ignoring hand-authored skill.
+    fs::write(fix.repo.join("AGENTS.md"), "drifted\n")?;
+    assert!(!check_doors(&fix.repo)?.is_empty());
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    fs::write(fix.repo.join(".claude/settings.json"), "{}\n")?;
+    assert!(!check_doors(&fix.repo)?.is_empty());
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    // Orphan detection flags stale generated files, while ignoring hand-authored skills.
     let stale_cmd = fix.repo.join(".cursor/commands/stale.md");
     fs::write(&stale_cmd, "stale\n")?;
+    let stale_rule = fix.repo.join(".claude/rules/old.md");
+    fs::write(&stale_rule, "old rule\n")?;
     let stale_skill_dir = fix.repo.join(".agents/skills/old-door");
     fs::create_dir_all(&stale_skill_dir)?;
     fs::write(
@@ -756,13 +807,27 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     )?;
     let issues = check_doors(&fix.repo)?;
     assert!(issues.iter().any(|i| i.contains("stale.md")));
+    assert!(issues.iter().any(|i| i.contains(".claude/rules/old.md")));
     assert!(issues.iter().any(|i| i.contains("old-door")));
     assert!(!issues.iter().any(|i| i.contains("worktree-commit")));
+    assert!(!issues.iter().any(|i| i.contains("research")));
 
     let _ = render_doors(&fix.repo, false)?;
     assert!(!stale_cmd.exists());
+    assert!(!stale_rule.exists());
     assert!(!stale_skill_dir.exists());
     assert_eq!(fs::read_to_string(&hand_skill)?, "# Hand Authored\n");
+    assert_eq!(fs::read_to_string(&research_skill)?, "# Research Skill\n");
+
+    // Legacy templates/doors directory is flagged.
+    let legacy = fix.repo.join(LEGACY_DOOR_SOURCES_DIR);
+    fs::create_dir_all(&legacy)?;
+    assert!(
+        check_doors(&fix.repo)?
+            .iter()
+            .any(|i| i.contains(LEGACY_DOOR_SOURCES_DIR))
+    );
+    fs::remove_dir_all(&legacy)?;
 
     // Reject oversized doors and forbidden tokens.
     let big = format!(

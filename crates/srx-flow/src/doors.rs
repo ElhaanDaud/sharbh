@@ -1,14 +1,93 @@
 use crate::guard::escape_json_str;
+use crate::json::parse_json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-pub const DOOR_SOURCES_DIR: &str = "templates/doors";
+pub const DOOR_SOURCES_DIR: &str = ".agents/doors";
+pub const CANONICAL_RULE_PATH: &str = ".agents/rules/sharbh.md";
+pub const CANONICAL_HOOKS_PATH: &str = ".agents/hooks.json";
+pub const LEGACY_DOOR_SOURCES_DIR: &str = "templates/doors";
 pub const MAX_DOOR_BYTES: usize = 3500;
 pub const GENERATED_MARKER: &str = "<!-- srx:door:generated -->";
 pub const RUNTIME_COUNT: usize = 6;
 
 const CODEX_POLICY: &str = "policy:\n  allow_implicit_invocation: false\n";
+const CURSOR_RULE_HEADER: &str = "---\ndescription: Sharbh workspace architecture, license, ASD-STE100, and Git rules.\nalwaysApply: true\n---\n\n";
+
+const CLAUDE_SETTINGS_JSON: &str = r#"{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/flow.sh hook-guard --runtime claude",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
+"#;
+
+const GEMINI_SETTINGS_JSON: &str = r#"{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "^(?:run_shell_command|write_file|replace|edit_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "sharbh-flow-guard",
+            "command": "./scripts/flow.sh hook-guard --runtime gemini",
+            "timeout": 15000
+          }
+        ]
+      }
+    ]
+  }
+}
+"#;
+
+const CODEX_HOOKS_JSON: &str = r#"{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/flow.sh hook-guard --runtime codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
+"#;
+
+const CURSOR_HOOKS_JSON: &str = r#"{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "command": "./scripts/flow.sh hook-guard --runtime cursor",
+        "timeout": 15
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "./scripts/flow.sh hook-guard --runtime cursor",
+        "timeout": 15
+      }
+    ]
+  }
+}
+"#;
 
 const FORBIDDEN_RUNTIME_TOKENS: &[&str] = &[
     ".omo/",
@@ -43,6 +122,8 @@ const COMMAND_DIRS: &[&str] = &[
     ".opencode/commands",
     ".cursor/commands",
 ];
+
+const RULE_DIRS: &[&str] = &[".claude/rules", ".cursor/rules"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoorSource {
@@ -381,11 +462,74 @@ fn render_all(sources: &[DoorSource]) -> BTreeMap<String, String> {
     out
 }
 
+fn render_rules(repo: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    let rule_path = repo.join(CANONICAL_RULE_PATH);
+    if !rule_path.is_file() {
+        return Ok(out);
+    }
+    let raw = fs::read_to_string(&rule_path)
+        .map_err(|e| format!("failed to read {}: {e}", rule_path.display()))?;
+    let normalized = raw.replace("\r\n", "\n");
+    if normalized.trim().is_empty() {
+        return Err(format!("{CANONICAL_RULE_PATH}: rule file cannot be empty."));
+    }
+    for token in FORBIDDEN_RUNTIME_TOKENS {
+        if normalized.contains(token) {
+            return Err(format!(
+                "{CANONICAL_RULE_PATH}: forbidden runtime token '{token}'."
+            ));
+        }
+    }
+    out.insert("AGENTS.md".to_owned(), normalized.clone());
+    out.insert(".claude/rules/sharbh.md".to_owned(), normalized.clone());
+    out.insert(
+        ".cursor/rules/sharbh.mdc".to_owned(),
+        format!("{CURSOR_RULE_HEADER}{normalized}"),
+    );
+    Ok(out)
+}
+
+fn render_hooks(repo: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    let hooks_path = repo.join(CANONICAL_HOOKS_PATH);
+    if !hooks_path.is_file() {
+        return Ok(out);
+    }
+    let raw = fs::read_to_string(&hooks_path)
+        .map_err(|e| format!("failed to read {}: {e}", hooks_path.display()))?;
+    let _ = parse_json(&raw).map_err(|e| format!("{CANONICAL_HOOKS_PATH}: invalid JSON: {e}"))?;
+    out.insert(
+        ".claude/settings.json".to_owned(),
+        CLAUDE_SETTINGS_JSON.to_owned(),
+    );
+    out.insert(
+        ".gemini/settings.json".to_owned(),
+        GEMINI_SETTINGS_JSON.to_owned(),
+    );
+    out.insert(".codex/hooks.json".to_owned(), CODEX_HOOKS_JSON.to_owned());
+    out.insert(
+        ".cursor/hooks.json".to_owned(),
+        CURSOR_HOOKS_JSON.to_owned(),
+    );
+    Ok(out)
+}
+
+fn render_expected(
+    repo: &Path,
+    sources: &[DoorSource],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut expected = render_all(sources);
+    expected.extend(render_rules(repo)?);
+    expected.extend(render_hooks(repo)?);
+    Ok(expected)
+}
+
 fn find_orphans(repo: &Path, expected: &BTreeMap<String, String>) -> Vec<String> {
     let expected_keys: BTreeSet<&str> = expected.keys().map(String::as_str).collect();
     let mut found = Vec::new();
 
-    for dir_rel in COMMAND_DIRS {
+    for dir_rel in COMMAND_DIRS.iter().chain(RULE_DIRS.iter()) {
         let dir = repo.join(dir_rel);
         if !dir.is_dir() {
             continue;
@@ -452,7 +596,7 @@ pub fn list_doors(repo: &Path) -> Result<Vec<(String, String, usize)>, String> {
         .collect())
 }
 
-/// Render all door templates across the Core 6 agent runtimes and remove stale generated orphans.
+/// Render canonical doors, rules, and hooks across the Core 6 agent runtimes and remove stale orphans.
 pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
     let sources = load_sources(repo)?;
     if sources.is_empty() {
@@ -467,7 +611,7 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
         return Err(validation_errors.join("\n"));
     }
 
-    let expected = render_all(&sources);
+    let expected = render_expected(repo, &sources)?;
     let mut touched = Vec::new();
 
     for (rel, content) in &expected {
@@ -510,26 +654,31 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
     Ok(touched)
 }
 
-/// Check door sources and rendered files for drift, orphans, size limits, and style violations.
+/// Check canonical doors, rules, hooks, and rendered files for drift, orphans, size limits, and style violations.
 pub fn check_doors(repo: &Path) -> Result<Vec<String>, String> {
-    let sources = load_sources(repo)?;
-    if sources.is_empty() {
-        return Ok(vec![format!(
-            "no door templates found in {DOOR_SOURCES_DIR}/."
-        )]);
+    let mut violations = Vec::new();
+    if repo.join(LEGACY_DOOR_SOURCES_DIR).exists() {
+        violations.push(format!(
+            "legacy directory '{LEGACY_DOOR_SOURCES_DIR}' exists. Move templates to '{DOOR_SOURCES_DIR}'."
+        ));
     }
 
-    let mut violations = Vec::new();
+    let sources = load_sources(repo)?;
+    if sources.is_empty() {
+        violations.push(format!("no door templates found in {DOOR_SOURCES_DIR}/."));
+        return Ok(violations);
+    }
+
     for src in &sources {
         violations.extend(validate_source(src));
     }
 
-    let expected = render_all(&sources);
+    let expected = render_expected(repo, &sources)?;
     for (rel, content) in &expected {
         let abs = repo.join(rel);
         if !abs.is_file() {
             violations.push(format!(
-                "missing rendered door: {rel} (run `srx-flow doors render`)."
+                "missing rendered agent file: {rel} (run `srx-flow agents render`)."
             ));
             continue;
         }
@@ -537,14 +686,14 @@ pub fn check_doors(repo: &Path) -> Result<Vec<String>, String> {
             .map_err(|e| format!("failed to read {}: {e}", abs.display()))?;
         if actual != *content {
             violations.push(format!(
-                "drifted rendered door: {rel} (run `srx-flow doors render`)."
+                "drifted rendered agent file: {rel} (run `srx-flow agents render`)."
             ));
         }
     }
 
     for rel in find_orphans(repo, &expected) {
         violations.push(format!(
-            "orphan rendered door: {rel} (no matching template in {DOOR_SOURCES_DIR}/)."
+            "orphan rendered agent file: {rel} (no matching source under .agents/)."
         ));
     }
 
