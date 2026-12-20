@@ -52,10 +52,77 @@ pub fn read_version(repo_root: &Path) -> Result<String, String> {
     Ok(trimmed.to_owned())
 }
 
-pub fn command_exists(name: &str) -> bool {
-    let Some(path_var) = env::var_os("PATH") else {
-        return false;
+pub fn resolved_cargo_program() -> PathBuf {
+    if let Ok(out) = Command::new("rustup").args(["which", "cargo"]).output()
+        && out.status.success()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout);
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let candidate = PathBuf::from(trimmed);
+            if is_executable_file(&candidate) {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from("cargo")
+}
+
+pub fn toolchain_search_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut push_unique = |p: PathBuf| {
+        if p.is_dir() && !dirs.iter().any(|existing| existing == &p) {
+            dirs.push(p);
+        }
     };
+
+    if let Ok(out) = Command::new("rustup").args(["which", "cargo"]).output()
+        && out.status.success()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout);
+        let trimmed = raw.trim();
+        if !trimmed.is_empty()
+            && let Some(parent) = Path::new(trimmed).parent()
+        {
+            push_unique(parent.to_path_buf());
+        }
+    }
+
+    if let Some(home) = env::var_os("HOME") {
+        push_unique(PathBuf::from(home).join(".cargo/bin"));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        for extra in [
+            "/opt/homebrew/opt/rustup/bin",
+            "/opt/homebrew/opt/lld/bin",
+            "/opt/homebrew/opt/llvm/bin",
+            "/usr/local/opt/rustup/bin",
+            "/usr/local/opt/lld/bin",
+            "/usr/local/opt/llvm/bin",
+        ] {
+            push_unique(PathBuf::from(extra));
+        }
+    }
+
+    dirs
+}
+
+pub fn enriched_path_env() -> std::ffi::OsString {
+    let mut combined = toolchain_search_dirs();
+    if let Some(existing) = env::var_os("PATH") {
+        for dir in env::split_paths(&existing) {
+            if !combined.iter().any(|p| p == &dir) {
+                combined.push(dir);
+            }
+        }
+    }
+    env::join_paths(combined).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
+}
+
+pub fn command_exists(name: &str) -> bool {
+    let path_var = enriched_path_env();
     for dir in env::split_paths(&path_var) {
         let candidate = dir.join(name);
         if is_executable_file(&candidate) {

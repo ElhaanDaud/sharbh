@@ -248,7 +248,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
 fn cmd_doctor(_repo_root: &Path) -> Result<(), String> {
     let host = package::host_triple();
     let installed = package::installed_rustup_targets();
+    let cargo_bin = dispatch::resolved_cargo_program();
     println!("Sharbh Release Doctor (host: {host})");
+    println!("Cargo: {}", cargo_bin.display());
     println!();
     println!("Targets:");
     for triple in package::SUPPORTED_TRIPLES {
@@ -274,6 +276,8 @@ fn cmd_doctor(_repo_root: &Path) -> Result<(), String> {
         "zig",
         "cargo-zigbuild",
         "cargo-xwin",
+        "clang-cl",
+        "lld-link",
         "gh",
     ] {
         let state = if dispatch::command_exists(tool) {

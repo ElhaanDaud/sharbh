@@ -365,15 +365,23 @@ pub fn select_cargo_builder(
         if host.contains("-windows-msvc") && has_target {
             return Ok(CargoBuilder::Native);
         }
-        if has_target && command_exists("cargo-xwin") {
+        let has_xwin_tools = command_exists("cargo-xwin")
+            && command_exists("clang-cl")
+            && command_exists("lld-link");
+        if has_target && has_xwin_tools {
             return Ok(CargoBuilder::Xwin);
         }
         let mut missing = Vec::new();
         if !has_target {
             missing.push(format!("rustup target add {triple}"));
         }
-        if !host.contains("-windows-msvc") && !command_exists("cargo-xwin") {
-            missing.push("cargo install cargo-xwin".to_owned());
+        if !host.contains("-windows-msvc") {
+            if !command_exists("cargo-xwin") {
+                missing.push("cargo install cargo-xwin".to_owned());
+            }
+            if !command_exists("clang-cl") || !command_exists("lld-link") {
+                missing.push("brew install llvm lld".to_owned());
+            }
         }
         return Err(format!(
             "Cannot build {triple} on {host}. Needed: {}",
@@ -527,8 +535,14 @@ pub fn run_cargo_build(
     target: Option<&str>,
     extra_args: &[&str],
 ) -> Result<(), String> {
-    let mut cmd = Command::new(program);
-    cmd.args(subargs).arg("--release");
+    let mut cmd = if program == "cargo" {
+        Command::new(crate::dispatch::resolved_cargo_program())
+    } else {
+        Command::new(program)
+    };
+    cmd.env("PATH", crate::dispatch::enriched_path_env())
+        .args(subargs)
+        .arg("--release");
     if let Some(t) = target {
         cmd.args(["--target", t]);
     }
@@ -543,7 +557,8 @@ pub fn run_cargo_build_profile(
     target: Option<&str>,
     extra_args: &[&str],
 ) -> Result<(), String> {
-    let mut cmd = Command::new("cargo");
+    let mut cmd = Command::new(crate::dispatch::resolved_cargo_program());
+    cmd.env("PATH", crate::dispatch::enriched_path_env());
     match builder {
         CargoBuilder::Native => {
             cmd.arg("build");

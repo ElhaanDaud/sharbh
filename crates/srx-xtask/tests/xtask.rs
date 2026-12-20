@@ -667,3 +667,16 @@ fn release_dist_assemble_and_notes_work() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn enriched_path_env_contains_valid_entries() {
+    let dirs = srx_xtask::dispatch::toolchain_search_dirs();
+    for dir in &dirs {
+        assert!(dir.is_dir(), "expected dir to exist: {}", dir.display());
+    }
+    let path_env = srx_xtask::dispatch::enriched_path_env();
+    let entries: Vec<PathBuf> = std::env::split_paths(&path_env).collect();
+    assert!(!entries.is_empty());
+    let cargo_bin = srx_xtask::dispatch::resolved_cargo_program();
+    assert!(!cargo_bin.as_os_str().is_empty());
+}
