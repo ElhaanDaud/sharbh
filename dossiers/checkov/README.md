@@ -12,81 +12,200 @@
 
 ---
 
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Native | Python CLI (`checkov -d .`, `--framework`, `--output sarif`, `--skip-check`, `--compact`, `--quiet`, `--config-file`), container image, and `pre-commit` hook. |
+| **TUI** | None | No interactive terminal UI ships upstream; prints static ANSI tables or JSON. |
+| **Desktop GUI** | None | No standalone desktop application exists. |
+| **IDE** | Partial | Official VS Code and JetBrains extensions call Checkov locally or connect to Prisma Cloud. |
+| **Web** | Commercial | CI templates push `SARIF 2.1.0` to Git hosts; full trend dashboards require Prisma Cloud (Palo Alto Networks). |
+| **Mobile** | None | No native iOS or Android client ships. |
+| **Tablet** | None | No native tablet client ships. |
+| **TV** | None | No TV runtime surface. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Graph-check threshold (`RENDER_EDGES_DUPLICATE_ITER_COUNT`):** Tunes internal edge-duplication caps when large Terraform monorepos trigger graph-engine warnings.
+* **Auto-load hazard (`.checkov.yaml`):** Directory scanning auto-loads repo config files unless pinned via explicit `--config-file` (`CVE-2026-0303`).
+* **Offline hygiene (`--no-guide`):** Suppresses outbound metadata/guidance banners; still block egress under `AirgapLocal`.
+* **Inline skips (`# checkov:skip=CKV_ID:reason`):** Suppresses policy failures inside IaC comments without central approval.
+
+---
+
 ## Core Concepts & Technical Mechanisms
 
-Checkov evaluates Infrastructure-as-Code (IaC) files for cloud misconfigurations and compliance policy violations before deployment. It supports Terraform, OpenTofu, Kubernetes manifests, Dockerfiles, CloudFormation, Helm, ARM, Bicep, and CI workflow files.
+Checkov scans Infrastructure-as-Code (IaC) files for cloud misconfigurations across Terraform, OpenTofu, Kubernetes, Dockerfiles, CloudFormation, Helm, ARM, Bicep, and CI workflows.
 
-* **Dual policy engines:** Checkov runs attribute checks against single resource blocks and graph checks across module links and variable references.
-* **Wide framework coverage:** Its built-in catalog contains over one thousand YAML and Python policies mapped to CIS, SOC 2, PCI-DSS, and HIPAA controls.
-* **Standard report output:** Checkov outputs **`SARIF 2.1.0`**, JSON, JUnit XML, CycloneDX, and CLI tables.
-* **Inline suppressions:** Authors suppress checks with `# checkov:skip=CKV_ID:reason` comments or `.checkov.yaml` skip lists.
-* **Plan and state inspection:** Checkov parses `terraform show -json` outputs and OpenTofu plans to check resolved runtime values.
-* **Optional cloud tie-in:** Flags like `--bc-api-key` upload scan metadata to Prisma Cloud / Bridgecrew web dashboards. Offline mode omits API keys.
+* **Dual policy engines:** Runs fast single-resource attribute checks alongside cross-resource graph checks (`CKV2_` IDs) built in memory.
+* **1,000+ policy catalog:** Ships extensive YAML and Python checks mapped to CIS, SOC 2, PCI-DSS, and HIPAA controls, including newer AI cloud services (Bedrock, Vertex AI, Azure OpenAI).
+* **Custom YAML vs Python split:** Simple composite checks use YAML while complex multi-hop logic drops into Python scripts tied to internal parser APIs.
+* **Resolved plan scanning:** Evaluates `terraform show -json` and OpenTofu plan outputs to inspect runtime-resolved variable values.
+* **Standard report output:** Emits `SARIF 2.1.0`, JSON, JUnit XML, CycloneDX, and CLI tables.
+* **Inline suppression model:** Uses `# checkov:skip=CKV_ID:reason` comments and repo `.checkov.yaml` files to ignore checks.
+* **Optional cloud tie-in:** `--bc-api-key` links scans to Prisma Cloud / Bridgecrew web dashboards and central policy sync.
+* **Python dependency tree weight:** Bundles heavy parser and HTTP libraries (`urllib3`, `asteval`, `ply`, HCL/YAML parsers), driving container CVE noise.
+* **Untrusted config auto-load risk:** Scanning untrusted IaC directories with auto-loaded `.checkov.yaml` created local execution hazards (`CVE-2026-0303`).
+* **Dual-path Sharbh model:** Native pure-Rust `ast-grep-core` rules catch top `10–20` IaC defects in milliseconds; host-installed `checkov` stays optional out-of-process `Interop`.
 
 ```mermaid
 flowchart LR
-  IaC["Terraform, OpenTofu, K8s, Dockerfile"] --> Native["Sharbh ast-grep-core (10-20 IaC Rules)"]
-  IaC --> External["Optional Python Checkov CLI (srx-sandbox)"]
-  External -->|"SARIF 2.1.0"| Verify["srx-verify Triage"]
-  Skip["# checkov:skip Annotations"] -->|"TrustRank::RepoUnverified"| Verify
-  Native --> Verify
-  Verify --> Gate["Policy Gate and Diff View"]
+    IaC["Terraform / OpenTofu / K8s / Dockerfile"] --> Fast["Native ast-grep-core (MIT, 10-20 IaC Rules)"]
+    IaC --> Ext["Optional Checkov CLI (srx-sandbox, --no-guide, no-egress)"]
+    Ext -->|"SARIF 2.1.0"| Verify["srx-verify Triage"]
+    Skip["# checkov:skip / .checkov.yaml"] -->|"TrustRank::RepoUnverified"| Verify
+    Fast --> Verify
+    Verify --> Gate["Policy Gate + Diff View"]
 ```
 
 ---
 
-## Surface Audit
+## Release Notes and Feature Evolution
 
-| Surface | Upstream Support Status | Notes |
-| --- | --- | --- |
-| `CLI` | Primary | Python CLI (`checkov -d .`, `--framework`, `--output sarif`, `--skip-check`, `--compact`, `--quiet`, `--config-file`). Also distributed as container images and `pre-commit` hooks. |
-| `TUI` | None | No interactive terminal UI ships upstream. Output uses static ANSI tables or JSON. |
-| `Desktop GUI` | None | No standalone desktop application exists. |
-| `IDE` | Plugin (via Prisma Cloud / Bridgecrew) | Official VS Code and JetBrains extensions call Checkov locally or fetch cloud policies when linked to Prisma Cloud. |
-| `Web` | Commercial cloud / CI view | GitHub Actions and GitLab templates push `SARIF 2.1.0` to repository security tabs. Full trend dashboards require Prisma Cloud (Palo Alto Networks). |
-| `Mobile` | None | No native iOS or Android client exists. |
-| `Tablet` | None | No native tablet client exists. |
-| `TV` | None | No TV dashboard client exists. |
+* **`3.4.15` (verified `2026-12-20`, `9,234` stars):** Continues active `Apache-2.0` policy and parser updates spanning modern cloud and AI-infrastructure resources.
+* **`CKV2_` graph engine expansion:** Added cross-resource relational checks across VPCs, IAM roles, subnets, and gateways.
+* **Security patch (`CVE-2026-0303`):** Highlighted risk of auto-loading configuration files when scanning untrusted IaC directories, prompting explicit config-file discipline.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Python runtime weight:** Checkov requires Python, virtual environments, and dozens of third-party packages. Startup latency and idle memory exceed native Rust tools by orders of magnitude.
-* **Untrusted skip annotations:** Inline `# checkov:skip` comments and repository `.checkov.yaml` files sit inside the scanned code. An untrusted PR or agent patch can add skips to hide policy violations.
-* **Cloud upsell boundary:** Deep SCA, secrets correlation, and central policy dashboards shift users toward proprietary Prisma Cloud accounts.
-* **Maintenance breadth vs core size:** Cloud provider schemas change each week. Sharbh avoids a duplicate thousand-rule Python policy catalog inside the ADE core.
-* **Air-gap considerations:** Certain metadata flags and update checks attempt outbound HTTPS calls. Sandboxed invocations must block egress under `AirgapLocal`.
-* **Verdict rationale:** The `Apache-2.0` license permits external invocation, and Checkov covers IaC compliance rules. Python runtime cost keeps it external `Interop`.
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `--framework` | CLI flag | Limits scan to selected IaC types | Reduces Python scan latency in Lane 2 |
+| `--output sarif` | CLI flag | Emits `SARIF 2.1.0` | Ingested beside `ast-grep-core` in `srx-verify` |
+| `--config-file` | CLI flag | Pins trusted config path | Avoids untrusted repo `.checkov.yaml` auto-load |
+| `--no-guide` | CLI flag | Suppresses interactive cloud prompts | Always set inside `srx-sandbox` |
+| `RENDER_EDGES_DUPLICATE_ITER_COUNT` | Env var | Tunes graph edge-duplication cap | Documented workaround for large monorepos |
+| `--bc-api-key` | CLI flag | Connects to Prisma Cloud SaaS | Forbidden in `AirgapLocal` mode |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Fast Rust IaC check:** `srx-verify` runs `10–20` high-signal pure-Rust `ast-grep-core` rules (root containers, public buckets, wildcard IAM, unpinned images) in milliseconds.
+2. **Optional compliance pass:** When CIS/SOC 2 breadth is required, `srx doctor` finds user-installed `checkov` and launches it inside `srx-sandbox` with `--no-guide`, explicit config path, and egress blocked.
+3. **Suppression triage:** Inline `# checkov:skip` comments and `.checkov.yaml` entries surface as `TrustRank::RepoUnverified` audit rows until signed off.
+4. **Unified view:** `SARIF 2.1.0` results render beside native diagnostics across `srx-tui`, `srx-ui`, and `srx-web`.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Repository snapshot:** `9,234` GitHub stars on `bridgecrewio/checkov`, release `3.4.15`, pushed `2026-12-17`, SPDX `Apache-2.0`.
+* **Policy catalog:** `1,000+` built-in YAML/Python policies across Terraform, OpenTofu, Kubernetes, Dockerfiles, CloudFormation, Helm, ARM, and Bicep.
+* **Monorepo graph RAM/time:** Exact `CKV2_` memory spikes and cold-start latency versus pure-Rust `ast-grep-core` rules remain `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Disclosed advisory (`CVE-2026-0303`):** Auto-loading configuration when running Checkov against untrusted IaC directories creates local code-execution exposure unless explicit trusted config paths are enforced.
+* **Transitive dependency CVEs (pain point):** Enterprise image scanners frequently flag High/Critical CVEs inside Checkov's Python stack (`urllib3`, parsers), breaking CI runner gates.
+* **Graph memory & debugging lag (pain point):** `CKV2_` in-memory graphs slow pre-commit hooks on large Terraform estates and trigger edge-duplication caps with opaque `LOG_LEVEL=debug` dumps.
+* **Custom Python rule fragility (pain point):** Minor upgrades silently break custom Python checks dependent on internal parser APIs.
+* **Untrusted skip noise (pain point):** `# checkov:skip` comments accumulate debt and hide real misconfigurations unless audited.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | `Apache-2.0` license; `1,000+` CIS/SOC 2/PCI-DSS/HIPAA policies; broad IaC format support including Terraform plans; cross-resource `CKV2_` graph engine; `SARIF 2.1.0` output. |
+| **Weaknesses** | Heavy Python runtime and dependency CVE footprint; slow/memory-hungry `CKV2_` graphs on monorepos; opaque graph debugging; `CVE-2026-0303` auto-load hazard; cloud upsell boundary. |
+| **Opportunities** | Keeping Checkov strictly optional `Interop` gives regulated enterprises deep compliance breadth while solo devs stay zero-Python with pure-Rust `ast-grep-core`. |
+| **Threats** | Breaking parser changes on rapid cloud schema churn; CI runners banning Python-heavy images due to transitive dependency CVEs. |
+
+### Strategic Takeaways
+
+* **SO:** Ship `10–20` high-signal pure-Rust `ast-grep-core` IaC rules by default and detect host-installed `checkov` for optional `VerifyLane 2` compliance scans.
+* **WO:** Always pass explicit trusted `--config-file` and `--no-guide` inside an egress-blocked `srx-sandbox` to neutralize `CVE-2026-0303` and outbound calls.
+* **ST:** Treat every `# checkov:skip` and repo `.checkov.yaml` override as `TrustRank::RepoUnverified` requiring operator sign-off.
+* **WT:** Never bundle Python, pip wheels, or Checkov inside Sharbh release artifacts.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Checkov` (`3.4.15`) | `ast-grep-core` (Native) | Commercial Prisma Cloud | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`$0`) | `MIT` (`$0`) | Commercial SaaS | `MIT` core + optional `Interop` |
+| **Idle Footprint** | Heavy Python venv + graph RAM | In-process Rust library | Cloud backend | Zero Python in core builds |
+| **Offline / Air-Gap** | Local rules (block egress) | Fully offline | Cloud-required | `AirgapLocal` default |
+| **Extensibility** | YAML + Python `CKV2_` checks | Tree-sitter YAML/Rust | Proprietary UI | Unified `SARIF 2.1.0` triage |
+| **Governance / Risk** | Python CVEs + auto-load risk | Minimal static deps | Vendor lock-in | Trusted config + `RepoUnverified` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cloud Platform Engineer** | Catch Terraform/K8s misconfigs before apply. | Slow `CKV2_` graphs bog down local pre-commit hooks. | Low; keep Checkov in async CI / Lane 2. | Instant `ast-grep-core` rules locally + optional Checkov. |
+| **Compliance Officer** | Map IaC scans to CIS, SOC 2, and HIPAA controls. | Alert fatigue and undocumented `# checkov:skip` debt. | Low; standard `SARIF 2.1.0` exports. | Explicit audit rows for every skipped policy ID. |
+| **Security Engineer** | Scan untrusted PRs without executing attacker configs. | Auto-loaded `.checkov.yaml` risk (`CVE-2026-0303`). | Low; explicit config flag in runner wrapper. | `srx-sandbox` isolation + explicit trusted `--config-file`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious repo provides `.checkov.yaml` masquerading as org policy. | Pin explicit `--config-file` outside repo. | Default CLI auto-loads local config (`CVE-2026-0303`). |
+| **Tampering** | Untrusted PR inserts `# checkov:skip=CKV_...` to hide public bucket. | Inline reason comment logged in output. | Needs `TrustRank::RepoUnverified` policy review. |
+| **Repudiation** | Compliance check bypassed locally with `--skip-check`. | `SARIF` lists executed rules only. | Needs `srx-audit.db` receipt recording skipped IDs. |
+| **Information Disclosure** | `--bc-api-key` or metadata flags upload IaC structure externally. | Offline mode omits API key; `--no-guide`. | Block network egress inside `srx-sandbox`. |
+| **Denial of Service** | Massive Terraform graph hits memory limit or edge duplication loop. | `RENDER_EDGES_DUPLICATE_ITER_COUNT` cap. | Needs hard wall-clock/memory limits per Lane 2 run. |
+| **Elevation of Privilege** | Auto-loaded Python custom check executes arbitrary code (`CVE-2026-0303`). | Never load untrusted repo custom check dirs. | Run strictly inside `srx-sandbox` with no secrets. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Untrusted `.checkov.yaml` auto-load (`CVE-2026-0303`)** | Critical | Medium | Code execution on untrusted repo scan | Sandbox / flag audit | Enforce explicit trusted `--config-file` + sandbox. |
+| **Transitive Python dependency CVE** | High | High | CI container gate blocked | `osv-scanner` / image scan | Keep Checkov external; isolate in disposable image. |
+| **`CKV2_` graph edge duplication stall** | Medium | Medium | Hung or slow CI IaC scan | Timeout / warning log | Limit `--framework`, raise cap cautiously, record gap. |
+| **Silent `# checkov:skip` abuse in PR** | High | Medium | Public S3 / wildcard IAM merged | `srx-verify` diff audit | Require operator-signed receipt for skips. |
+| **Breaking custom Python check on upgrade** | Medium | Medium | Missing custom org policy checks | CI test run | Pin Checkov version; prefer declarative YAML checks. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
+### What Makes Checkov Effective Today
 
-* Broad framework coverage spans Terraform, OpenTofu, Kubernetes, Dockerfiles, and CloudFormation under one CLI.
-* Graph-based evaluation resolves cross-resource references that single-file regex checks miss.
-* `SARIF 2.1.0` output feeds pull-request reviews and policy gates.
+* Broad `Apache-2.0` IaC coverage (`1,000+` policies) spanning Terraform, OpenTofu, Kubernetes, Dockerfiles, and CloudFormation with cross-resource `CKV2_` graphs and `SARIF 2.1.0` output.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Zero-Python fast path:** Sharbh ships roughly 10 to 20 high-signal IaC rules in pure Rust with `ast-grep-core` (`MIT`). Common defects (root containers, public buckets, wildcard IAM roles, unpinned images) trigger in milliseconds with zero Python startup tax.
-* **Optional external `Interop`:** When teams need full CIS or SOC 2 coverage, `srx doctor` detects a host-installed `checkov` binary. `srx-verify` executes it out-of-process inside `srx-sandbox` with `--no-guide` and network egress disabled under `AirgapLocal`.
-* **Untrusted suppression policy:** Sharbh parses `# checkov:skip` comments and `.checkov.yaml` overrides with `TrustRank::RepoUnverified`. Skipped rules appear as explicit audit rows until an operator signs a scoped receipt.
-* **Unified diff display:** `SARIF 2.1.0` findings render beside native `ast-grep-core` diagnostics in `srx-tui`, `srx-ui`, and `srx-web`.
+* **Zero-Python fast path:** Ships `10–20` high-signal pure-Rust `ast-grep-core` (`MIT`) IaC rules catching root containers, public buckets, wildcard IAM, and unpinned images in milliseconds.
+* **Optional external `Interop`:** `srx doctor` detects host-installed `checkov`; `srx-verify` executes it inside `srx-sandbox` with `--no-guide`, explicit trusted `--config-file`, and egress disabled under `AirgapLocal`.
+* **Untrusted suppression policy:** Parses `# checkov:skip` comments and `.checkov.yaml` overrides as `TrustRank::RepoUnverified`, displaying explicit audit rows until an operator signs a scoped receipt.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Never bundles a Python interpreter, pip lockfile, or Checkov wheel inside Sharbh release binaries.
-* Never allows `# checkov:skip` comments or repo `.checkov.yaml` files to suppress `UserGlobal` policy rules without operator review.
+* Never allows repo `.checkov.yaml` or `# checkov:skip` comments to silence `UserGlobal` policy rules.
 * Never requires a Prisma Cloud or Bridgecrew API key for local IaC verification.
-* Never duplicates a thousand-rule cloud compliance catalog inside Sharbh core crates.
+
+---
+
+## Primary Sources
+
+* [bridgecrewio/checkov GitHub repository](https://github.com/bridgecrewio/checkov)
+* [Checkov Official Documentation](https://www.checkov.io/)
+* [Palo Alto Networks Security Advisory — CVE-2026-0303](https://security.paloaltonetworks.com/)
+* [Checkov Releases (`3.4.15`)](https://github.com/bridgecrewio/checkov/releases)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../../design/landscape.md) (Section 6, Section 17.2)
+* [ast-grep-core Dossier](../ast-grep-core/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Sections 6, 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

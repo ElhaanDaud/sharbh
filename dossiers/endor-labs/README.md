@@ -12,108 +12,201 @@
 
 ---
 
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Native | Go `endorctl` binary runs `init`, `scan`, `api list`, reachability, secret, and SCA checks locally and in CI. |
+| **TUI** | None | No native full-screen interactive terminal interface ships upstream. |
+| **Desktop GUI** | None | No standalone native desktop client ships upstream. |
+| **IDE** | Native | Extensions and local **AURI** MCP server connect Cursor, Claude, Augment, VS Code, and IntelliJ. |
+| **Web** | Commercial | Primary SaaS console renders reachability graphs, Agent Governance dashboards, and compliance reports. |
+| **Mobile** | None | No native mobile app. |
+| **Tablet** | None | No native tablet app. |
+| **TV** | None | No native TV client. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Local `AURI` MCP server:** Runs free locally via `endorctl` or `npx` over `stdio` so coding agents inspect vulnerability context and fixes inside IDEs.
+* **Agent Governance dashboard (paid add-on):** Inventories active coding agents, models, MCP servers, skills, and hooks with allow/deny lists.
+* **Package Firewall:** Sits in front of public registries (`npm`, `PyPI`, `Maven`, `Cargo`, `Go`) to block malware and typosquats at install time.
+* **Full-stack reachability:** Paid Core/Pro tiers extend call graphs across first-party code, transitive dependencies, and container OS layers.
+
+---
+
 ## Core Concepts & Technical Mechanisms
 
-Endor Labs applies program call-graph analysis to Software Composition Analysis (**SCA**) so teams fix exploitable vulnerabilities first. It pairs reachability analysis with dependency lifecycle rules, a package firewall, and the **AURI** agent harness.
+Endor Labs applies function-level call-graph analysis to Software Composition Analysis (SCA), paired with **AURI** MCP security context, Agent Governance, and a Package Firewall.
 
-* **Function-level reachability SCA:** Traces call graphs from first-party entry points into direct and transitive packages. Cuts non-reachable CVE noise by roughly 95 percent in typical enterprise scans.
-* **Upgrade impact analysis:** Checks which dependency bumps break call sites before teams open upgrade PRs.
-* **Package Firewall:** Sits between developer hosts and public registries to block malware, typosquats, and policy violations at install time.
-* **AURI MCP Server:** Runs via `endorctl` or `npx` over `stdio` so AI agents check dependency risk, secrets, and reachability inside IDEs.
-* **Multi-ecosystem coverage:** Supports Java, Python, JavaScript, TypeScript, Go, Rust, C#, and container layers.
+* **Function-level reachability SCA:** Traces call graphs from first-party entry points into direct and transitive packages to filter unreachable CVEs.
+* **Full-stack reachability:** Connects first-party code, OSS dependencies (`Cargo`, `npm`, `PyPI`, `Maven`, `Go`), and container OS layers (`apk`, `deb`, `rpm`).
+* **Upgrade impact analysis:** Checks which dependency version bumps break actual call sites before opening pull requests.
+* **Package Firewall:** Intercepts installs to block malware, typosquats, and policy violations prior to workspace entry.
+* **AURI local MCP server:** Exposes security findings, code graphs, and suggested remediations directly to coding assistants over `stdio` MCP.
+* **Agent Governance inventory:** Catalogs coding agents, models, MCP servers, skills, and hooks across enterprise teams with allow/deny controls.
+* **`endorctl` CLI workflow:** Runs `endorctl init`, `endorctl scan`, and `endorctl api list` locally or inside CI/CD pipelines.
+* **Dynamic-dispatch blind spots:** Static call graphs lose precision across reflection, FFI boundaries, procedural macros, plugin loaders, and runtime eval.
+* **Honest 3-state verdict contrast:** Sharbh replaces binary `reachable`/`unreachable` labels with explicit `Reachable`, `ProvenUnreachable`, and `DynamicUnknown`.
+* **Zero duplicate parse cost:** Sharbh computes reverse-reachability cones directly atop its existing `srx-index` `SCIP` symbol graph.
 
 ```mermaid
 flowchart LR
-    Code["First-Party Entry Points"] --> Index["srx-index SCIP Call Graph"]
-    Deps["Direct and Transitive Lockfiles"] --> Index
+    Code["First-Party Entry Points"] --> Index["srx-index SCIP Call Graph (Local Rust)"]
+    Deps["Direct + Transitive Lockfiles"] --> Index
     Index --> Cone["Reverse-Reachability Cone"]
-    Cone --> R["Reachable"]
+    Cone --> R["Reachable (Cedar Deny-Wins Block)"]
     Cone --> U["ProvenUnreachable"]
-    Cone --> D["DynamicUnknown (FFI, Macro, Reflection)"]
+    Cone --> D["DynamicUnknown (FFI / Macro / Reflection)"]
 ```
 
 ---
 
-## Surface Audit
+## Release Notes and Feature Evolution
 
-| Surface | Availability | Notes |
-| :--- | :--- | :--- |
-| `CLI` | Yes | `endorctl` runs local and CI reachability scans, secret checks, and SAST/SCA inventories. |
-| `TUI` | No | Endor Labs provides no native full-screen interactive terminal interface. |
-| `Desktop GUI` | No | Endor Labs ships no standalone native desktop client. |
-| `IDE` | Yes | Extensions and **AURI** MCP server integrate with VS Code, Cursor, Windsurf, Claude Code, and IntelliJ. |
-| `Web` | Yes | Primary SaaS console displays reachability graphs, policy gates, package firewall rules, and reports. |
-| `Mobile` | No | Endor Labs offers no native mobile app. |
-| `Tablet` | No | Endor Labs offers no native tablet app. |
-| `TV` | No | Endor Labs offers no native TV client. |
+* **Verified snapshot (`2026-12-20`, proprietary):** Actively expands **AURI** agentic SDLC security atop `endorctl` and full-stack reachability.
+* **AURI for Developers (free local tier):** Opened local MCP server and IDE scans to individual developers without an upfront enterprise contract.
+* **Agent Governance & Package Firewall add-ons:** Added visibility and allow/deny controls for coding agents, skills, hooks, and MCP servers.
+* **Tiered enterprise packaging:** Paid Core and Pro tiers layer multi-repo context graphs, audit-ready evidence, and compliance reporting per contributor/year.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `endorctl init` | CLI setup | Initializes project scanning config | Zero-config `srx-index` `SCIP` graph |
+| `endorctl scan` | CLI / CI | Runs reachability, secret, and SCA scans | `srx-verify` local pure-Rust checks |
+| `endorctl api list` | CLI query | Queries tenant security inventory | `srx-audit.db` local SQLite ledger |
+| `AURI` MCP (`stdio`) | IDE bridge | Serves findings/fixes to coding agents | Native `srx-mcp` + `srx-index` queries |
+| Agent Governance rules | Paid SaaS | Allow/deny agents, models, skills, MCPs | Built-in `Cedar` `AgentPolicyGate` |
+| Package Firewall | Proxy | Blocks risky packages at install time | Host egress proxy + `osv-scanner` gate |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Workspace index reuse:** Sharbh reuses the live `srx-index` `SCIP` call graph with zero duplicate repository parsing or cloud upload.
+2. **Reverse-reachability cone:** `srx-index` walks callers from entry points against offline advisory caches (`RustSec` / `OSV`) to locate affected symbols.
+3. **3-state classification:** Vulnerable symbols receive `Reachable`, `ProvenUnreachable`, or `DynamicUnknown` (for FFI, proc-macros, reflection, and unresolved pointers).
+4. **Policy gate enforcement:** `AgentPolicyGate` (`Cedar` deny-wins) blocks `Reachable` critical CVEs and routes `DynamicUnknown` findings to operator review receipts.
 
 ---
 
 ## Empirical Metrics and Benchmarks
 
-* **False-positive filtering claim:** Public product reporting cites `90-95%` SCA noise reduction through function-level and container reachability analysis (`Unmeasured` independently inside Sharbh CI).
-* **Local vs. cloud graph latency:** Call-graph computation inside `endorctl` adds scan overhead versus lightweight lockfile checks (`Unmeasured`).
-* **Compliance adoption:** Targeted at regulated environments requiring reachability evidence (for example FedRAMP internet-reachability guidance).
-* **Full-stack coverage:** Extends call-graph checks across first-party code, OSS dependencies (`Cargo`, `npm`, `PyPI`, `Maven`, `Go`), and container OS packages (`apk`, `deb`, `rpm`).
+* **Noise-reduction claim:** Public product reporting cites `90–95%` SCA false-positive reduction via function-level and container reachability (`Unmeasured` independently inside Sharbh CI).
+* **Pricing disclosure:** Free Developer tier for local AURI MCP; Core/Pro/Enterprise tiers quoted per code contributor/seat per year (`Undisclosed` fixed public list price).
+* **Call-graph overhead:** Local `endorctl` scan latency versus `srx-index` incremental `SCIP` reachability remains `Unmeasured`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Closed cloud analysis engine:** Reachability graphs, policy evaluations, and **AURI** MCP depend on Endor Labs SaaS tenants and commercial contracts.
-* **Uncertainty representation hazard:** Static reachability misses dynamic dispatch, reflection, or runtime loaders; presenting `unreachable` without explicit uncertainty risks hiding real CVEs.
-* **Go CLI binary boundary:** Proprietary `endorctl` binary cannot embed inside `MIT` Sharbh packages.
-* **Airgap constraint:** Full tenant workflows fail offline without enterprise cloud access.
-* **CI token scope:** Running `endorctl scan` in pipelines requires scoped read/upload tokens isolated outside sandboxed agent shells.
+* **Closed cloud dependency:** Full-stack reachability, multi-repo graphs, and compliance evidence require commercial SaaS tenants and CI upload tokens.
+* **CVEs and advisories:** Proprietary closed-source SaaS/CLI with no public source audit; no major public `endorctl` NVD CVEs disclosed as of `2026-12-20`.
+* **False-negative risk (pain point):** Binary `unreachable` labels hide real exploits when FFI, procedural macros, reflection, or dynamic dispatch break static graphs.
+* **Duplicate local indexing (pain point):** External `endorctl` rebuilds AST/call graphs independently of the IDE's own symbol index, burning extra CPU and RAM.
+* **Airgap blocker (pain point):** Full enterprise workflows fail offline without cloud tenant reachability.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## SWOT Analysis
 
-* **Closed cloud dependency:** Call-graph storage, policy evaluation, **AURI** context, and threat intelligence require a commercial tenant.
-* **Dynamic-dispatch blind spots:** Static call graphs lose precision across reflection, FFI boundaries, procedural macros, plugin loaders, and runtime eval.
-* **False-negative risk:** Binary labels (`reachable` vs `unreachable`) can hide live exploits when opaque dynamic paths break static analysis.
-* **Enterprise cost and weight:** Full SaaS rollout adds vendor setup, cloud sync delays, and per-developer fees.
-* **Separate local index:** External `endorctl` scans rebuild graphs outside the IDE symbol index and duplicate CPU and RAM work.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Strong function-level and full-stack reachability vision; free local **AURI** MCP developer wedge; Agent Governance + Package Firewall; broad multi-language support. |
+| **Weaknesses** | Proprietary closed SaaS/CLI (`endorctl`) excluded from `MIT` Sharbh; per-contributor/year pricing (`Undisclosed`); static dynamic-dispatch blind spots; duplicates IDE indexing; cloud-dependent enterprise features. |
+| **Opportunities** | Building honest 3-state `SCIP` reverse-reachability directly inside `srx-index` delivers lower noise offline at `$0` seat cost. |
+| **Threats** | High enterprise mindshare linking reachability strictly with commercial SaaS; growing native IDE ecosystems adding built-in security graphs. |
+
+### Strategic Takeaways
+
+* **SO:** Reuse Sharbh's existing `srx-index` `SCIP` call graph for zero-cost local reverse-reachability cones paired with `Cedar` `AgentPolicyGate`.
+* **WO:** Enforce the 3-state verdict model (`Reachable`, `ProvenUnreachable`, `DynamicUnknown`) so opaque dynamic paths never hide live CVEs.
+* **ST:** Keep all local reachability and Agent Governance checks working offline under `AirgapLocal` with zero vendor seat fees.
+* **WT:** Never embed proprietary `endorctl` or launch unpinned `npx` MCP wrappers inside Sharbh defaults.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Endor Labs` (`AURI` + `endorctl`) | `Syft` / `Grype` | `srx-index` + `srx-verify` | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Free local AURI; paid SaaS/seat | `Apache-2.0` + feed terms | `MIT` (`$0`) | `MIT` core, `$0` seat fees |
+| **Idle Footprint** | Go CLI + SaaS backend | Go CLI + local DB | Reuses live `SCIP` index | Zero duplicate parser pass |
+| **Offline / Air-Gap** | Blocked for full-stack SaaS | Offline with cached DB | Fully offline advisory cache | `AirgapLocal` default |
+| **Extensibility** | `AURI` MCP + enterprise policies | SPDX / CycloneDX / VEX | `Cedar` + `MCP` + `SARIF` | Unified 3-state reachability |
+| **Governance / Risk** | Closed vendor lock-in | Separate feed terms | Full source auditability | `DynamicUnknown` honesty |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **AppSec Lead** | Fix exploitable CVEs first without chasing unreachable alerts. | Commercial per-seat pricing and SaaS data residency reviews. | High if tied to multi-repo SaaS compliance reports. | Local `$0` `srx-index` `SCIP` reachability + `srx-audit.db`. |
+| **AI Agent Developer** | Check dependency risk before accepting agent upgrades. | Unpinned `npx` MCP launchers and cloud logins slow flow. | Low; standard `stdio` MCP boundary. | Built-in local reachability inside `AgentPolicyGate`. |
+| **Regulated Engineer** | Prove why a flagged CVE is safe or needs review. | Binary `unreachable` labels break under FFI/macro audits. | Moderate; exporting custom evidence bundles. | Explicit `DynamicUnknown` state with review receipts. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unpinned `npx` launcher pulls spoofed MCP package. | Enterprise allowlists in Agent Governance. | Ecosystem docs still promote `npx` invocation. |
+| **Tampering** | Malicious dependency sneaks past static reachability via FFI/macro. | Full-stack static graph + Package Firewall. | Binary labels obscure `DynamicUnknown` edges. |
+| **Repudiation** | Reachability exemption applied in cloud UI with no local receipt. | Enterprise audit evidence (paid tier). | Needs local hash-chained `srx-audit.db` receipts. |
+| **Information Disclosure** | `endorctl scan` uploads call-graph metadata to vendor cloud. | Scoped CI upload tokens. | Incompatible with strict `AirgapLocal` repos. |
+| **Denial of Service** | Whole-program call-graph build exhausts CI RAM/time. | Cloud-offloaded analysis in paid tiers. | Local duplicate indexing wastes workstation CPU. |
+| **Elevation of Privilege** | Compromised `endorctl` token grants tenant-wide read/write. | Scoped token configuration required. | Sandbox CI tokens outside agent shell envs. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **False `Unreachable` over FFI / macro** | Critical | Medium | Live exploitable CVE silently ignored | `DynamicUnknown` audit check | Never collapse opaque edges into `ProvenUnreachable`. |
+| **Cloud tenant outage breaks CI gate** | High | Low | Blocked PR merges / security checks | HTTP timeout / CI alert | Keep local offline `srx-index` reachability primary. |
+| **Duplicate index CPU/RAM exhaustion** | Medium | High | Slow laptops and CI runners | Resource telemetry | Reuse live `SCIP` index inside `srx-index`. |
+| **Leaked `endorctl` CI upload token** | Critical | Low | Tenant scan/graph exposure | Token-scope audit | Keep tokens out of worker envs via egress proxy. |
+| **Seat-cost escalation across org** | Medium | High | Budget overrun blocking rollout | Procurement review | Default to `$0` `MIT` local reachability stack. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Cuts CVE alert noise by roughly 95 percent via function-level call-graph reachability instead of flat lockfile checks.
-* Combines upgrade impact checks, a **Package Firewall**, and the **AURI** MCP server in one developer flow.
-* Delivers dependency risk context to AI code agents inside editors over `stdio` MCP.
+### What Makes Endor Labs Effective Today
+
+* Cuts flat lockfile CVE noise sharply via function-level and full-stack reachability, paired with upgrade impact analysis, a Package Firewall, and the **AURI** `stdio` MCP server.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party `SCIP` reverse-reachability cones inside `srx-index`:**
-  * Reuses the current workspace `SCIP` symbol and call index to compute reverse-reachability cones with zero duplicate parses.
-  * Runs locally in pure Rust with offline advisory caches and zero SaaS seat fees.
-* **Honest 3-state verdict model:**
-  * Labels each vulnerable symbol strictly as `Reachable`, `ProvenUnreachable`, or `DynamicUnknown`.
-  * Marks FFI calls, proc-macros, reflection, dynamic traits, and unresolved function pointers as `DynamicUnknown`, never `ProvenUnreachable`.
-* **Integrated `AgentPolicyGate` decisions:**
-  * Blocks installs of `Reachable` critical CVEs automatically under deny-wins `Cedar` rules.
-  * Routes `DynamicUnknown` findings to scoped review receipts so teams see real uncertainty instead of silent drops.
+
+* **First-party `SCIP` reverse-reachability cones (`srx-index`):** Reuses the active workspace `SCIP` symbol/call graph locally in pure Rust with offline advisory caches, zero duplicate parses, and zero SaaS seat fees.
+* **Honest 3-state verdict model:** Classifies every vulnerable symbol strictly as `Reachable`, `ProvenUnreachable`, or `DynamicUnknown` (marking FFI, proc-macros, reflection, dynamic traits, and unresolved pointers as `DynamicUnknown`).
+* **Integrated `AgentPolicyGate` decisions:** Blocks `Reachable` critical CVEs via deny-wins `Cedar` rules and routes `DynamicUnknown` findings to scoped review receipts.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * Never hides opaque FFI, macro, or reflection call paths behind a false `Unreachable` label.
 * Never duplicates symbol index work across a separate proprietary CLI daemon and the core ADE index.
 * Never requires a cloud SaaS tenant for local call-graph reachability checks.
-* Never presents CVE triage to agents without explicit uncertainty state.
 
 ---
 
 ## Primary Sources
 
 * [Endor Labs Official Site](https://www.endorlabs.com)
-* [Endor Labs Full-Stack Reachability Docs](https://docs.endorlabs.com)
-* [OSV-Scanner Dossier](../osv-scanner/README.md)
+* [Endor Labs Full-Stack Reachability & `endorctl` Docs](https://docs.endorlabs.com)
+* [Endor Labs Pricing Overview](https://www.endorlabs.com/pricing)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../../design/landscape.md)
+* [OSV-Scanner Dossier](../osv-scanner/README.md)
+* [Syft / Grype Dossier](../syft-grype/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)
