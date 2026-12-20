@@ -38,8 +38,7 @@ impl StreamingSecretScrubber {
 
         let text = String::from_utf8_lossy(&combined);
         for decoded in decode_variants(&text) {
-            if let ScrubStatus::SecretFound { match_count } =
-                self.matcher.scan(decoded.as_bytes())
+            if let ScrubStatus::SecretFound { match_count } = self.matcher.scan(decoded.as_bytes())
             {
                 total_matches = total_matches.saturating_add(match_count);
             }
@@ -145,8 +144,8 @@ fn try_decode_hex_runs(input: &str) -> Option<String> {
 
 fn try_decode_base64_tokens(input: &str) -> Vec<String> {
     let mut results = Vec::new();
-    for token in
-        input.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_' | '=')))
+    for token in input
+        .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_' | '=')))
     {
         if token.len() >= 16
             && let Some(decoded) = decode_base64(token)

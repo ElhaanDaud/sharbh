@@ -182,7 +182,8 @@ fn matches_prefix_boundary(clean_path: &str, prefix: &str) -> bool {
         return clean_path.starts_with(prefix);
     }
     clean_path == prefix
-        || (clean_path.starts_with(prefix) && clean_path.as_bytes().get(prefix.len()) == Some(&b'/'))
+        || (clean_path.starts_with(prefix)
+            && clean_path.as_bytes().get(prefix.len()) == Some(&b'/'))
 }
 
 /// Finds the first pinned allowlist rule that matches `(scheme, host, path)`.

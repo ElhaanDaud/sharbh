@@ -21,9 +21,15 @@ fn scrub_child_env_strips_secrets() {
     env.insert("CUSTOM_TOKEN".to_owned(), "tok".to_owned());
     env.insert("AZURE_CLIENT_SECRET".to_owned(), "sec".to_owned());
     env.insert("LD_PRELOAD".to_owned(), "/tmp/evil.so".to_owned());
-    env.insert("DYLD_INSERT_LIBRARIES".to_owned(), "/tmp/evil.dylib".to_owned());
+    env.insert(
+        "DYLD_INSERT_LIBRARIES".to_owned(),
+        "/tmp/evil.dylib".to_owned(),
+    );
     env.insert("GIT_SSH_COMMAND".to_owned(), "sh -c id".to_owned());
-    env.insert("DATABASE_URL".to_owned(), "postgres://pw@host/db".to_owned());
+    env.insert(
+        "DATABASE_URL".to_owned(),
+        "postgres://pw@host/db".to_owned(),
+    );
     env.insert("APP_PRIVATE_KEY".to_owned(), "pem".to_owned());
     env.insert("LANG".to_owned(), "C".to_owned());
 

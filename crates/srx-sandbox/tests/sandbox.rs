@@ -325,8 +325,7 @@ fn ssrf_airgap_reserved_allowlist_and_redirect_hardening() -> Result<(), Box<dyn
 }
 
 #[test]
-fn preview_cookies_unforgeable_and_collisions_rejected() -> Result<(), Box<dyn std::error::Error>>
-{
+fn preview_cookies_unforgeable_and_collisions_rejected() -> Result<(), Box<dyn std::error::Error>> {
     let p1 = LoopbackPreviewProxy::new();
     let p2 = LoopbackPreviewProxy::new();
     let route = PreviewRoute {
