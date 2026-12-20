@@ -1,0 +1,27 @@
+[package]
+name = "srx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Scriptable Sharbh CLI with JSON and SARIF output, doctor probes, policy checks, and plan views."
+
+[[bin]]
+name = "srx"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+srx-proto.workspace = true
+srx-policy.workspace = true
+srx-sys.workspace = true
+srx-kernel.workspace = true
+srx-sandbox = { workspace = true, default-features = false }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }

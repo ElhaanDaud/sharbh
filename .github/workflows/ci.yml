@@ -28,22 +28,53 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Run clippy on srx-sandbox proxy and jail binaries
+        run: cargo clippy -p srx-sandbox --all-targets --features proxy,jail -- -D warnings
+
       - name: Check srx-proto no_std + alloc build
         run: cargo check --no-default-features -p srx-proto
 
+      - name: Build srxd without optional proxy or jail crates
+        run: cargo build -p srxd --no-default-features
+
+      - name: Build isolated srx-proxy and srx-jail binaries
+        run: cargo build -p srx-sandbox --bins --features proxy,jail
+
       - name: Run workspace tests
         run: cargo test --workspace
+
+      - name: Run srx-sandbox proxy and jail tests
+        run: cargo test -p srx-sandbox --features proxy,jail
+
+      - name: Smoke-test srx doctor in clean HOME
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_HOME="$(mktemp -d)"
+          trap 'rm -rf "$TMP_HOME"' EXIT
+          HOME="$TMP_HOME" cargo run -p srx -- doctor --json
 
       - name: Check K-INV-15 dependency wall
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto srx-kernel srx-store; do
-            for mode in "--no-default-features" "--all-features"; do
+          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox; do
+            if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
+              MODES="--no-default-features"
+            else
+              MODES="--no-default-features --all-features"
+            fi
+            for mode in $MODES; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|tantivy|duckdb|wasmtime|argon2)([^[:alnum:]_-]|$)'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|ratatui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
+              fi
+              if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rustls|landlock|seccompiler)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden sandbox/proxy crate detected in $pkg ($mode)"
+                  exit 1
+                fi
               fi
               if [ "$pkg" = "srx-proto" ] || [ "$pkg" = "srx-kernel" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite)([^[:alnum:]_-]|$)'; then

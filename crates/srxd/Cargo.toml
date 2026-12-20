@@ -1,0 +1,32 @@
+[package]
+name = "srxd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Resident Sharbh control-plane daemon with zero LLM, UI, K8s, or proxy linkage."
+
+[features]
+default = []
+
+[[bin]]
+name = "srxd"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-policy.workspace = true
+srx-sys.workspace = true
+srx-kernel.workspace = true
+srx-store.workspace = true
+srx-sandbox = { workspace = true, default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "sync", "time", "signal", "macros"] }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+uuid.workspace = true
+thiserror = { workspace = true, features = ["std"] }

@@ -11,6 +11,8 @@ members = [
     "crates/srx-sandbox",
     "crates/srx-pty-sys",
     "crates/srx-pty",
+    "crates/srxd",
+    "crates/srx",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -45,8 +47,11 @@ undocumented_unsafe_blocks = "deny"
 srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.1.0-alpha.1" }
 srx-proto = { path = "crates/srx-proto", version = "0.1.0-alpha.1" }
 srx-policy = { path = "crates/srx-policy", version = "0.1.0-alpha.1" }
+srx-sys = { path = "crates/srx-sys", version = "0.1.0-alpha.1" }
 srx-kernel = { path = "crates/srx-kernel", version = "0.1.0-alpha.1" }
+srx-store = { path = "crates/srx-store", version = "0.1.0-alpha.1" }
 srx-sandbox-sys = { path = "crates/srx-sandbox-sys", version = "0.1.0-alpha.1" }
+srx-sandbox = { path = "crates/srx-sandbox", version = "0.1.0-alpha.1", default-features = false }
 srx-pty-sys = { path = "crates/srx-pty-sys", version = "0.1.0-alpha.1" }
 
 cedar-policy = "4"
