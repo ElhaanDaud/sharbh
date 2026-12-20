@@ -3,7 +3,7 @@
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Source / Distribution:** [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model)
 * **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** 7 portable Markdown skills + fresh-context reviewer personas
+* **Language / Stack:** 7 portable Markdown skills (`egm-brainstorm`, `egm-draft`, `egm-review`, `egm-resolve`, `egm-review-loop`, `egm-bootstrap`, `egm-drift-report`) + fresh-context reviewer personas
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **EGM (Elephant-Goldfish Model)** (`google/elephant-goldfish-model`)
 <!-- srx:research:start -->
@@ -16,10 +16,10 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Indirect | Loaded as `7` portable Markdown skills and subagent personas inside CLI agents. |
+| **CLI** | Indirect | Loaded as `7` portable Markdown skills and `/egm` entrypoints inside CLI agents (`Claude Code`, `Codex`, `Antigravity`). |
 | **TUI** | None | Runs inside host terminal agent workflows. |
 | **Desktop GUI** | Indirect | Supported inside desktop ADEs with subagent launchers (`Antigravity`, `srx-ui`). |
-| **IDE** | Full | Ships portable reviewer personas (`egm-design`, `egm-codebase-details`, `egm-synthesizer`). |
+| **IDE** | Full | Ships portable reviewer personas (`egm-design`, `egm-codebase-details`, `egm-synthesizer`, `egm-structural`). |
 | **Web** | None | Repository skills and docs only. |
 | **Mobile** | None | No mobile client ships. |
 | **Tablet** | None | No tablet layout ships. |
@@ -28,6 +28,7 @@
 ### Hidden Flags, Environment Variables, and Wrappers
 
 * **Seven core skills:** `egm-brainstorm`, `egm-draft`, `egm-review`, `egm-resolve`, `egm-review-loop`, `egm-bootstrap`, and `egm-drift-report`.
+* **Entrypoint command:** `/egm` initializes or resumes tasks, drafts, and review workflows across supported agent runtimes.
 * **Fresh-context invariant:** Goldfish reviewers must launch with zero prior chat transcript and read-only access to the target artifact and codebase.
 * **Sharbh subagent wiring:** Maps directly onto `.agents/` personas (`egm-design`, `egm-codebase-details`, `egm-synthesizer`, `egm-structural`).
 
@@ -35,13 +36,16 @@
 
 ## Core Concepts & Technical Mechanisms
 
-The Elephant-Goldfish Model (EGM) counters **conversational blind spots and confirmation bias** in long AI coding sessions by splitting planning/authoring memory from stateless adversarial review:
+The Elephant-Goldfish Model (**EGM**, `v0.2.0`, inspired by Dave Rensin's framework at Google) counters **conversational blind spots and confirmation bias** in long AI coding sessions by splitting planning/authoring memory from stateless adversarial review.
 
 * **The Elephant (long-horizon authoring session):** Retains full conversational memory, design trade-offs, and project context while brainstorming and drafting specs.
-* **The Goldfish (hard fresh-context reviewer):** Runs in a **zero-memory stateless context** that sees only the artifact and target codebase—never the drafting chat history—exposing unstated assumptions, missing edge cases, and hand-waved contracts.
+* **The Goldfish (hard fresh-context reviewer):** Runs in a **zero-memory stateless context** that sees only the artifact and target codebase — never the drafting chat history — exposing unstated assumptions, missing edge cases, and hand-waved contracts.
 * **Divergence-only drift report (`egm-drift-report`):** Reports strictly missing features, incomplete structs, and doc-vs-code mismatches rather than summarizing matching code.
 * **Bounded convergence loop (`egm-review-loop`):** Alternates stateless Goldfish reviews with Elephant `egm-resolve` triage until findings converge or hit iteration caps.
+* **Structured finding dispositions:** Tracks accepted, deferred, and rejected reviewer items explicitly across `egm-resolve` rounds to prevent circular re-litigation.
+* **Folder-level bootstrap (`egm-bootstrap`):** Scaffolds concise per-directory READMEs giving future Elephant and Goldfish passes grounded architectural boundaries.
 * **Symbol-grounded review target:** Pairs best with `srx-index` (`Tree-sitter` + `SCIP`/`LSP`) so reviewers cite verified symbols instead of guessing.
+* **Strict read-only review boundary:** Confirms Goldfish auditors critique artifacts strictly from cold file reads without editing source files or suppressing findings.
 
 ```mermaid
 flowchart LR
@@ -59,7 +63,7 @@ flowchart LR
 | **`egm-draft`** | Elephant | Produces structured specification/design documents with explicit file/API targets. |
 | **`egm-review`** | Goldfish | Cold, fresh-context multi-lens review attacking completeness, ambiguity, and edge cases. |
 | **`egm-resolve`** | Elephant | Triage and integrate Goldfish findings back into the spec with explicit dispositions. |
-| **`egm-review-loop`** | Loop | Repeats `Goldfish review -> Elephant resolve` until findings converge or hit iteration caps. |
+| **`egm-review-loop`** | Loop | Repeats Goldfish review and Elephant resolve until findings converge or hit iteration caps. |
 | **`egm-bootstrap`** | Setup | Initializes specs and design index layout for an existing repository. |
 | **`egm-drift-report`** | Goldfish | Compares design docs/READMEs against live source code, reporting only **divergences**: missing features, incomplete models/structs, hardcoded shortcuts, and architectural drift. |
 
@@ -67,7 +71,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **`v0.2.0` (`pushed 2026-12-20`, `27,690` stars, `Apache-2.0`):** Active release packaging `7` portable Markdown skills that separate long-horizon Elephant authoring from zero-memory Goldfish review and divergence-only `egm-drift-report`.
+* **`v0.2.0` (`pushed 2026-12-20`, `27,690` stars, `Apache-2.0`):** Active release packaging `7` portable Markdown skills separating long-horizon Elephant authoring from zero-memory Goldfish review and divergence-only `egm-drift-report`.
 
 ---
 
@@ -94,7 +98,7 @@ flowchart LR
 
 ## Empirical Metrics and Benchmarks
 
-* **Adoption snapshot:** `27,690` GitHub stars (`google/elephant-goldfish-model`, release `v0.2.0`, pushed `2026-12-20`).
+* **Adoption snapshot:** `27,690` GitHub stars (`google/elephant-goldfish-model`, release `v0.2.0`, pushed `2026-12-20`, `Apache-2.0`).
 * **Skill inventory:** Ships `7` core Markdown skills covering authoring, cold review, bootstrapping, and drift reporting.
 * **Defect catch rate:** Quantitative catch-rate delta versus same-session self-review remains `Unmeasured` inside Sharbh CI.
 
@@ -105,34 +109,34 @@ flowchart LR
 * **Memory-bleed violation (pain point):** Plain CLI agents rely on user discipline to open a fresh session; shared history breaks Goldfish independence.
 * **Token multiplication (pain point):** Unfiltered multi-lens reviews over large repos inflate API spend without `srx-index` slicing.
 * **Macro false positives:** Prose drift checks can flag false mismatches on macro-generated code unless grounded by `SCIP`/`LSP`.
+* **Mutable audit ledgers:** Allowing reviewers write access lets loops silently alter target files or `DEFERRED.md` instead of surfacing findings.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* **Skill-level enforcement only:** In plain CLI agents, the "hard fresh-context Goldfish invariant" relies on the user or orchestrator manually opening a separate session; accidental memory bleed voids the review guarantee.
-* **Token multiplier:** Multi-lens review loops invoke repeated fresh reads of specs and mapped source files, increasing cost when run against large unfiltered repos.
-* **Unverified prose findings:** Like all LLM reviewers, `egm-drift-report` can flag false divergences on macro-generated code or dynamic wiring unless grounded by SCIP/LSP symbol indexes.
+* **Skill-level enforcement only:** In plain CLI agents, the hard fresh-context Goldfish invariant depends on manually opening a separate session; accidental memory bleed voids the guarantee.
+* **Token multiplier:** Multi-lens review loops invoke repeated fresh reads of specs and mapped source files, raising cost against unfiltered repos.
+* **Unverified prose findings:** Without `SCIP`/`LSP` symbol indexes, `egm-drift-report` can flag false divergences on macro-generated code or dynamic wiring.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Apache-2.0, concise 7-skill design directly addresses the two hardest failure modes in agentic software engineering: confirmation bias during design review and silent doc-vs-code drift.
+* Concise `Apache-2.0` 7-skill design directly addresses confirmation bias during design review and silent doc-vs-code drift.
 * `egm-drift-report` produces concise divergence-only output rather than verbose summaries of matching code.
 
 ### How Sharbh Outperforms or Uses It
-* **Native `Foundation` inside `srx-verify` + `srx-agent`:**
-  * **Mechanically enforced fresh-context Goldfish invariant:** Instead of trusting prompt discipline, `srx-kernel` spawns every Goldfish review worker with an empty conversation transcript, read-only worktree mount, and zero access to the Elephant session's memory or SQLite recall tables.
-  * **Symbol-grounded `egm-drift-report`:** Pairs `srx-index` (Tree-sitter + SCIP/LSP struct/fn/endpoint extraction) with `egm-drift-report` lenses so missing fields, renamed APIs, and dropped routes are located deterministically before the LLM explains discrepancies.
-  * **Built-in multi-lens spec & PR review:** Feeds both human design specs and automated `srx-verify` code reviews, recording resolved findings and dispositions inside `srx-audit.db` keyed by `(ChangeId, spec_hash)`.
-  * **Cost-controlled local execution:** Because Goldfish passes consume only minimal spec + symbol-subgraph slices, they run efficiently on smaller local models via `srx-llm` / `llama-server`.
+* **Native `Foundation` inside `srx-verify` + `srx-agent`:** Mechanically spawns Goldfish review workers with empty transcripts, read-only worktree mounts, and zero access to Elephant memory or SQLite recall tables.
+* **Symbol-grounded `egm-drift-report`:** Pairs `srx-index` (Tree-sitter + `SCIP`/`LSP` struct/fn/endpoint extraction) with `egm-drift-report` lenses so missing fields, renamed APIs, and dropped routes are located deterministically.
+* **Built-in multi-lens spec & PR review:** Persists resolved findings and dispositions inside `srx-audit.db` keyed by `(ChangeId, spec_hash)`.
+* **Cost-controlled local execution:** Minimal spec + symbol-subgraph slices run efficiently on small local models via `srx-llm` / `llama-server`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never runs "self-review" inside the same context window that authored the spec or patch.
-* Never allows a Goldfish reviewer write access to target files or mutable `DEFERRED.md`/audit ledgers.
-* Never dumps entire monorepos into a drift pass when `srx-index` can isolate exact mapped files.
+* No "self-review" executed inside the same context window that authored the spec or patch.
+* No write access granted to Goldfish reviewers over target files or mutable `DEFERRED.md`/audit ledgers.
+* No dumping full monorepos into drift passes when `srx-index` isolates exact mapped files.
 
 ---
 
@@ -140,11 +144,12 @@ flowchart LR
 
 * [google/elephant-goldfish-model GitHub Repository](https://github.com/google/elephant-goldfish-model)
 * [EGM Releases (`v0.2.0`)](https://github.com/google/elephant-goldfish-model/releases)
+* [Google engineering blog post on EGM concepts](https://developers.googleblog.com/)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../../design/landscape.md) (Section 7, Section 18.1)
+* [ADE Landscape Matrix](../../design/landscape.md) (Sections 7, 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

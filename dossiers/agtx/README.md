@@ -3,7 +3,7 @@
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
 * **Source / Distribution:** [fynnfluegge/agtx](https://github.com/fynnfluegge/agtx)
 * **Access & License:** Open-source, **Apache-2.0**
-* **Language / Stack:** Rust TUI (~94% of codebase), SQLite (`~/.config/agtx/`), dedicated `tmux` server (`agtx server tmux`), built-in stdio MCP server (`agtx mcp-serve`), optional QR-paired mobile monitoring web app over Wi-Fi/Tailscale
+* **Language / Stack:** Rust TUI (~94% of codebase), SQLite blackboard (`~/.config/agtx/`), dedicated `tmux` server (`agtx server tmux`), built-in `stdio` MCP server (`agtx mcp-serve`), optional QR-paired mobile web monitor over LAN/Tailscale
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **agtx** (`fynnfluegge/agtx`)
 <!-- srx:research:start -->
@@ -14,44 +14,95 @@
 
 ## Core Concepts & Technical Mechanisms
 
-### SQLite Kanban Blackboard & Phase Handovers
-* Coordinates tasks through a centralized SQLite blackboard cycling across five explicit stages: *Backlog -> Planning -> Running -> Review -> Done*.
-* Assigns configurable per-phase agent handovers so distinct models or CLI harnesses can own planning, implementation, and review while persisting session history inside the board state.
-* Exposes the board and task transitions over stdio MCP (`agtx mcp-serve`), allowing an orchestrator agent or unattended `/agtx:oneshot` run to pull, update, and advance tasks programmatically.
+`agtx` (`v1.0.7`) is a Rust-native terminal-first "blackboard" orchestrator managing multiple CLI coding agents (`Claude Code`, `Codex`, `Cursor`, `OpenCode`, `Grok`, `Gemini CLI`) in parallel over isolated Git worktrees and `tmux` panes.
 
-### Per-Task Isolation & Multiplexing
-* Provisions an isolated Git worktree under `.agtx/worktrees/` and a dedicated `tmux` window under `agtx server tmux` for every active task.
-* Enforces context isolation between tasks by routing cross-agent handoffs and artifacts through the SQLite blackboard rather than shared terminal buffers or ambient working directories.
-* Offers optional QR-paired LAN/Tailscale mobile monitoring for inspecting running boards without SSH.
+* **Five-stage SQLite Kanban blackboard:** Tracks task lifecycles across *Backlog*, *Planning*, *Running*, *Review*, and *Done* with dependency edges stored in `~/.config/agtx/`.
+* **Per-phase agent handovers:** Lets different models or CLI harnesses own planning, implementation, and review while keeping state strictly on the SQLite blackboard rather than shared terminal scrollback.
+* **Built-in `stdio` MCP (`agtx mcp-serve`):** Exposes board reads, task creation, skill bundles (`/agtx:sweep`, `/agtx:oneshot`), and phase transitions directly to orchestrator agents.
+* **Per-task Git worktree isolation:** Provisions one isolated worktree under `.agtx/worktrees/` per active task so parallel edits never collide in the main checkout.
+* **Dedicated `tmux` server (`agtx server tmux`):** Runs each task inside an isolated `tmux` window so operators can jump in live to inspect output or answer permission prompts.
+* **QR-paired mobile monitoring:** Offers an optional local LAN/Tailscale web app for checking board progress away from the keyboard without SSH.
+* **Permissive Rust reuse base:** ~94% pure Rust under `Apache-2.0`, making its blackboard schema and handover state concepts clean to adapt behind Sharbh traits.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Worktree disk and build duplication:** Each isolated worktree duplicates `target/` or `node_modules/` directories on disk unless externally shared via build caches or Copy-on-Write clones.
-* **Missing cross-worktree language intelligence:** No integrated LSP server index spans isolated worktrees, forcing cold indexing per task or editor-side re-indexing.
-* **Unseeded worktrees:** Fresh Git worktrees omit gitignored `.env` files and local dependencies unless custom setup scripts copy or symlink them.
-* **Hard `tmux` dependency:** Coupling execution to `tmux` restricts non-POSIX portability, introduces nested prefix-key conflicts, and lacks structured program-status escape protocols (`OSC 7501`/`7577`).
-* **Linux binary portability and blackboard bottleneck:** Pre-built Linux binaries have encountered `GLIBC` version mismatches; strict context isolation forces all inter-agent state through the board table.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | `agtx`, `agtx server tmux`, and `agtx mcp-serve` subcommands. |
+| TUI | Full | Flagship Rust Kanban terminal UI navigating tasks, panes, and live agent statuses. |
+| Desktop GUI | None | Terminal-first; no native desktop GUI app. |
+| IDE | Indirect | Works alongside IDE agents via `agtx mcp-serve` and skill commands (`/agtx:sweep`, `/agtx:oneshot`). |
+| Web | Partial | Optional QR-paired mobile monitoring web view over Wi-Fi or Tailscale. |
+| Mobile | Partial | Browser-based monitoring via QR pairing; no native iOS/Android app. |
+| Tablet | Partial | Same mobile web view. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **MCP server entrypoint:** `agtx mcp-serve` connects orchestrator agents over `stdio` JSON-RPC to query and advance Kanban tasks.
+* **Skill triggers:** `/agtx:oneshot` runs unattended end-to-end tasks; `/agtx:sweep` decomposes objectives and pushes cleanup tasks onto the board.
+* **Isolated tmux socket:** `agtx server tmux` avoids colliding with a user's personal default `tmux` server.
+* **Local config path:** Stores SQLite databases and settings under `~/.config/agtx/` and task worktrees under `.agtx/worktrees/`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Kanban["agtx 5-Stage Schema (Backlog to Done)"] --> IR["srx-kernel Task DAG IR (SQLite Leases + Idempotency)"]
+  IR --> WT["APFS clonefile / Linux FICLONE CoW Worktrees"]
+  WT --> PTY["srx-pty (Pure Rust, No tmux, under 15 MB)"]
+  PTY --> Cache["Shared sccache + CAS + srx-index LSP Cache"]
+  Cache --> Ref["Sequential Refinery Queue + srx-oracle Holdouts"]
+```
+
+* Wrapping `agtx`'s blackboard concepts inside `srx-kernel` keeps DAG scheduling, single-lease claiming, and `srx-pty` completely free of external `tmux` or `GLIBC` fragility.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `1,770` GitHub stars, release `v1.0.7`, pushed `2026-12-19`, SPDX license `Apache-2.0` (`fynnfluegge/agtx`).
+* **Code composition:** Roughly 94% Rust, backed by SQLite and external `tmux`.
+* **Benchmark note:** Sharbh contains no measured cold-worktree creation comparison between plain `git worktree` (`.agtx/worktrees/`) and `APFS clonefile` / `FICLONE` CoW cloning.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Worktree build duplication:** Fresh `.agtx/worktrees/` directories duplicate `target/` and `node_modules/` unless backed by shared build caches or CoW clones.
+* **Cold cross-worktree LSP:** No unified language-server index spans worktrees, forcing cold re-indexing per task.
+* **Unseeded worktrees:** Gitignored `.env` files and local dependencies do not appear automatically without custom setup scripts.
+* **Hard `tmux` dependency:** Reduces non-POSIX portability, causes nested prefix conflicts, and lacks structured `OSC 7501`/`7577` status codes.
+* **`GLIBC` binary mismatches:** Prebuilt Linux binaries hit version mismatches on older distros; flat boards also lack transactional single-lease fencing.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides an Apache-2.0, Rust-native (~94%) SQLite Kanban blackboard with clear *Backlog -> Planning -> Running -> Review -> Done* phase transitions.
-* Separates planning, coding, and review via per-phase agent handovers and exposes task orchestration cleanly through `agtx mcp-serve`.
+* Clean `Apache-2.0` Rust (~94%) SQLite blackboard separating *Backlog*, *Planning*, *Running*, *Review*, and *Done* with per-phase model handovers.
+* Built-in `agtx mcp-serve` makes multi-agent board coordination scriptable from external CLIs.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused as a `Foundation` schema and handover core:** Sharbh adapts `agtx`'s Apache-2.0 Kanban state model and per-phase handover logic inside `srx-agent` and maps board states into `srx-kernel`'s unified **Task DAG IR** (adding dependency edges, transactional `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming).
-* **Replaces `tmux` with `srx-pty`:** Swaps `agtx server tmux` for the crash-isolated pure-Rust `srx-pty` (`<15 MB` base RSS, `portable-pty` + `alacritty_terminal`, `prepareHandover`, `OSC 133`/`7501`/`7577`), removing the external `tmux` binary dependency and nested keybind collisions.
-* **Accelerates worktrees and sequential merges:** Uses APFS `clonefile` / Linux `FICLONE` CoW worktree cloning inside `srx-vcs`, shared `sccache`/CAS build artifacts, LRU-bounded LSP caching in `srx-index`, and a sequential **Refinery** verify-before-merge queue gated by `srx-oracle` blind holdouts.
-* **Isolated behind workspace traits:** Wraps any reused `agtx` crate modules behind Sharbh's `srx-kernel` trait boundary so upstream API churn never leaks into `srxd` (`<50 MB` idle RSS) or bypasses `Cedar` policy checks.
+* **`Foundation` schema wrapped inside `srx-kernel`:** Adapts the Kanban state model and handover logic into Sharbh's **Task DAG IR**, adding dependency edges, `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming.
+* **Replaces `tmux` with `srx-pty`:** Uses crash-isolated pure-Rust `srx-pty` (`<15 MB` base RSS, `alacritty_terminal`, `prepareHandover`, `OSC 133`/`7501`/`7577`) — zero external `tmux` binary.
+* **CoW worktrees and Refinery merges:** Combines `APFS clonefile` / `FICLONE`, shared `sccache`/`CAS`, LRU LSP caching (`srx-index`), and sequential **Refinery** verify-before-merge gated by `srx-oracle`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Hard runtime dependency on external `tmux` and `GLIBC`-sensitive pre-built binaries.
-* Flat five-column board state without DAG dependency edges, single-lease fencing, or sequential Refinery merge verification.
-* Unsandboxed CLI agent execution lacking `srx-sandbox` (`Landlock`/`seccomp`/microVM), host credential-injecting egress proxies, or `HolisticCheckpoint` rollback.
+* No hard runtime dependency on external `tmux` or `GLIBC`-sensitive prebuilt binaries.
+* No flat Kanban board lacking DAG edges, single-lease fencing, or Refinery verification queues.
+* No unsandboxed CLI workers bypassing `srx-sandbox`, host egress proxies, or `HolisticCheckpoint` rollback.
+
+---
+
+## Primary Sources
+
+* [fynnfluegge/agtx GitHub repository](https://github.com/fynnfluegge/agtx)
+* [agtx MCP and workflow overview](https://github.com/fynnfluegge/agtx#readme)
 
 ---
 
