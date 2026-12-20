@@ -53,6 +53,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`loro.js@0.4.5` & `1.x` series (verified `2026-12-19`, `6,371` stars):** Locks the strict `v1` binary wire format and drops legacy `v0.x` decoding paths.
+* **RFC 9535 JSONPath (`v1.8+`–`v1.9+`):** Adds Pest-parsed JSONPath queries with `in` and `contains` filters across Rust and WASM builds.
+* **Hot-path scaling fixes:** Moves dependency checks, reversed deletes, list/tree diffs, and style overlays to `O(log N)` or `O(N log N)` paths.
+* **Reactive and mobile bridges:** Expands `loro-mirror` state mapping and UniFFI bindings for Swift, Kotlin, and Python consumers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `OpLog` vs. `DocState` split | Core API | Separates immutable causal history DAG from materialized state | `CrdtDoc` trait storage model in `srx-collab` |
+| Shallow snapshot export | Persistence | Drops ancient causal history to cap cold-load RAM | Periodic `.srx/collab/` compaction checkpoint |
+| Strict `v1` binary format | Wire / Disk | Compact delta format; drops `v0.x` compatibility shims | Explicit `schema_version` header on store files |
+| `Fugue` / `Peritext` text | Container | Non-interleaving concurrent text inserts and span marks | Shared plans, annotations, and review threads |
+| `LoroTree` (`moveBefore`/`moveAfter`) | Container | Kleppmann movable tree with fractional indexing | Collaborative Kanban lanes and nested outlines |
+| `MovableList` vs. `List` | Container | Concurrent reorder support (`~50%` RAM, `~80%` encode cost) | Selected only for user-reordered task lists |
+| `UndoManager` & `loro-mirror` | UX / State | Skips superseded history steps; binds schema-checked UI trees | Local undo inside multiplayer boards |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Offline-first team planning:** Developers edit shared plans, review threads, and task boards locally with instant `DocState` updates and `UndoManager` rollback.
+2. **Delta sync over `iroh`:** On reconnect, peers exchange compact `v1` binary deltas encrypted under `MLS` and authorized by `Cedar`.
+3. **Bounded cold start:** Daemons load shallow snapshots (`~320 kB` WASM payload on web) instead of replaying full multi-month causal logs.
+4. **Structured querying:** UI views query nested CRDT documents via RFC 9535 JSONPath or bind reactively with `loro-mirror`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **WASM bundle size:** `~320 kB` compiled WebAssembly payload with bulk `Uint8Array` copy and single-pass UTF-8 `.toJSON()` streaming.

@@ -64,6 +64,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`sdk-v0.0.5` (verified `2026-12-20`, `8,005` stars):** Maintains daily-active `MIT` TOML model specs and static JSON endpoints across commercial and open providers.
+* **Three-endpoint API split:** Separates provider-centric `api.json`, provider-agnostic `models.json`, and combined `catalog.json` alongside `/logos` vector assets.
+* **Filtered API views:** Supports `?type=decision` and `?type=all` query slices on `https://models.dev/api.json` for lightweight client ingestion.
+* **Modality and cache-rate expansion:** Tracks `5` modalities (`text`, `image`, `audio`, `video`, `PDF`) plus prompt cache-read and cache-write token rates.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `api.json?type=decision\|all` | HTTP API | Returns filtered provider-centric JSON records | Explicit offline refresh source for `srx-llm` |
+| `models.json` / `catalog.json` | HTTP API | Provider-agnostic specs and combined catalog dump | Schema-validated pinned snapshot in workspace |
+| `/logos` | Asset endpoint | Vector brand logos for labs and providers | Optional UI asset lookup (offline vendored) |
+| `limit.context` / `limit.output` | Schema field | Token ceilings per provider and model pair | Drives repo-map sizing and compaction thresholds |
+| `cost.input` / `cost.output` + cache | Schema field | Input, output, cache-read, and cache-write rates | Fixed-point integer inputs to `5` SQLite breakers |
+| `use_models_dev` | Client config | OpenCode flag to inherit catalog limits on custom endpoints | `.srx/models.yaml` user override layer |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-egress cold start:** `srx-llm` reads its vendored, schema-validated `models.dev` snapshot at startup with zero remote HTTP calls.
+2. **Automatic budget sizing:** Context caps (`limit.context`, `limit.output`) size prompt windows, tool outputs, and repo maps per active model.
+3. **Predictable cost breakers:** Fixed-point integer token rates feed five SQLite cost circuit breakers (call, task, worktree, daily, total run).
+4. **Custom gateway override:** Teams pin private vLLM or `mistral.rs` endpoints in `.srx/models.yaml` while inheriting base lab specs.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `sdk-v0.0.5` holds `8,005` GitHub stars with daily-active commits pushed `2026-12-20`.

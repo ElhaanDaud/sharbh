@@ -50,6 +50,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v3.4.0` (verified `2026-12-19`, `18,528` stars):** Expands rule precision across five English dialects (`US`, `UK`, `CA`, `AU`, `IN`) under permissive `Apache-2.0`.
+* **Weir rule engine:** Introduces declarative `Expr` and `Pattern` rule matching to add new grammar checks without heavy imperative parsers.
+* **Code-comment extraction (`harper-tree-sitter`):** Separates prose inside Markdown and source comments from syntax tokens across supported grammars.
+* **Multi-surface distribution:** Ships `harper-cli`, `harper-ls`, macOS companion app, Obsidian plugin, and `harper.js` offline WebAssembly bundle.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Cargo feature `concurrent` | Rust build | Switches internal handles from `Rc` to `Arc` for `Tokio` daemons | Enabled inside `srx-lint` worker |
+| Dialect selector (`US`/`UK`/`CA`/`AU`/`IN`) | Config / LSP | Selects regional spelling and punctuation rules | `.srx/lint.yaml` `dialect` key (default `US`) |
+| Custom workspace dictionary | Repo / User | Allows project acronyms and domain jargon without warnings | `.srx/ste-glossary.toml` Technical Names |
+| Inline `harper-ignore` comments | Source file | Suppresses false-positive grammar warnings on one block | Scoped inline suppression checked in PR review |
+| `Weir` rule packs + `FstDictionary` | Engine | Offline FST lookup plus declarative pattern checks | Wrapped behind `ProseLintEngine` trait |
+| `harper-ls` LSP actions | Editor | Serves diagnostics and quick-fix code actions locally | Integrated via `srx-lint` LSP mode |
+
+---
+
+## Developer Workflow Analysis
+
+1. **In-editor prose check:** Developers write READMEs, specs, and docstrings with real-time `harper-ls` diagnostics and zero cloud uploads.
+2. **CI Markdown gate:** `harper-cli` runs offline in pre-commit and CI jobs to catch typos and grammar errors inside changed docs.
+3. **Comment-only code scan:** `harper-tree-sitter` extracts comments from source files so code keywords and identifiers stay quiet.
+4. **Layered STE-100 audit:** Sharbh runs `harper-core` for spelling and base grammar, then layers `srx-lint` ASD-STE100 rules on top.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Memory vs. LanguageTool:** Upstream documents roughly `1/50th` the RAM footprint of Java-based LanguageTool (no multi-GB JVM or `16 GB` n-gram data packs).

@@ -50,6 +50,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`WASI 0.3.0` ratification (`2026-06-11`) & `v0.3.3` (verified `2026-12-08`, `5,863` stars):** Adds native async execution to the Component Model Canonical ABI.
+* **`wasmtime 46+` dual-world support:** `wasmtime serve` detects WASI `0.3` service/middleware worlds or WASI `0.2` `wasi:http/proxy` without experimental flags.
+* **End of `wasi:io` polling glue:** Replaces manual `pollable` and `start-*/finish-*` wrappers with `async func`, `stream<T>`, and `future<T>`.
+* **Security hardening lessons:** Real-world plugin host bugs (`CVE-2026-138334`) drive strict canonicalized path exports across all WIT host bindings.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `wasmtime run` / `wasmtime serve` | CLI | Runs WASI `0.2`/`0.3` components and HTTP service/middleware worlds | Out-of-process `srx-wasm` worker invocation |
+| `wasm32-wasip2` / `wasm32-wasip3` | Build target | Selects WASI `0.2` polling or WASI `0.3` native-async ABI | Dual-world plugin loader in `srx-wasm` |
+| WIT `async func` / `stream<T>` / `future<T>` | Contract | Maps native async streams directly to Rust/JS/Python coroutines | First-party `srx:plugin` WIT interface |
+| Fuel / epoch preemption | Runtime | Bounds guest CPU ticks and interrupts infinite loops | Mandatory per-invocation limit in `srx-wasm` |
+| Canonicalized path exports | Host ABI | Resolves symlinks and rejects `..` escapes before host I/O | `Cedar` + realpath guard (`CVE-2026-138334` class) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Multi-language plugin authoring:** Third-party authors compile Rust, JS, Python, or Go plugins to `wasm32-wasip3` against strict WIT contracts.
+2. **Fail-closed capability grant:** Developers inspect requested filesystem, socket, and env capabilities approved by `Cedar` before plugin activation.
+3. **Disposable worker execution:** `srx-wasm` executes guest code inside an isolated child process with fuel metering and memory ceilings.
+4. **Zero-downtime `0.2` migration:** Legacy `wasm32-wasip2` components continue to run via dual-world detection while plugins adopt native async `0.3`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `5,863` GitHub stars (`WebAssembly/WASI`, `v0.3.3`, pushed `2026-12-08`); `WASI 0.3.0` ratified `2026-06-11`.
