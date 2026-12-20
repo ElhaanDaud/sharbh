@@ -1,9 +1,9 @@
 # Kimi Code CLI
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Source / Distribution:** [MoonshotAI/kimi-cli](https://github.com/MoonshotAI/kimi-cli)
-* **Access & License:** Open-source, **Apache-2.0** *(verified via GitHub SPDX API; archived `2026-09-22`)*
-* **Language / Stack:** Node.js / TypeScript
+* **Source / Distribution:** [MoonshotAI/kimi-cli](https://github.com/MoonshotAI/kimi-cli) (archived `2026-09-22`; successor: `MoonshotAI/kimi-code`, `@moonshot-ai/kimi-code`)
+* **Access & License:** Open-source, **Apache-2.0** (archived `MoonshotAI/kimi-cli` snapshot verified via GitHub SPDX API)
+* **Language / Stack:** Legacy `kimi-cli` built in **Python** (`uv tool`, archived); active successor `kimi-code` rebuilt with standalone compiled binaries and Node.js/TypeScript packaging
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kimi Code CLI**
 <!-- srx:research:start -->
@@ -14,35 +14,95 @@
 
 ## Core Concepts & Technical Mechanisms
 
-* Provides an MIT-licensed terminal coding agent speaking **ACP** for editor/ADE attachment alongside **MCP** tool hosting and scoped **subagents**.
-* Tuned around Kimi model endpoints for multi-step repository exploration and command execution.
+Kimi Code CLI connects terminal coding workflows, `ACP` editor attachment, and `MCP` tool servers around Kimi long-context models. The original Python `MoonshotAI/kimi-cli` (`1.52.0`) was archived on `2026-09-22` and superseded by `MoonshotAI/kimi-code`.
 
-### Surfaces and Unofficial / Power-User Variations
-* **CLI and TUI:** Ships a terminal CLI and TUI for interactive sessions.
-* **Desktop, web, and IDE:** Provides a Desktop App, a Web interface, and IDE integrations for VS Code and ACP.
-* **Long-context workflows:** Supports context windows of `1M+` tokens for repository tasks.
+* **Archived Python predecessor (`kimi-cli`):** Distributed via `uv tool install kimi-cli`; now read-only and deprecated in favor of `kimi-code` (`@moonshot-ai/kimi-code`).
+* **Migration command (`kimi migrate`):** Scans legacy `~/.kimi/` settings to carry over saved `MCP` server definitions and config files while requiring fresh `/login` re-authentication.
+* **Native `ACP` server mode (`kimi acp`):** Runs as a stdio background agent server for compatible editors and ADEs (including Zed and JetBrains clients).
+* **`MCP` tool hosting:** Attaches external `MCP` servers for repository actions, APIs, and custom tooling.
+* **Scoped subagents:** Splits exploration and execution across subagent turns inside long-context (`1M+` token) model workflows.
+* **Multi-provider successor (`kimi-code`):** Expanded beyond Kimi-only endpoints to support OpenAI, Anthropic, and Gemini API routing with faster startup.
+* **Multi-surface ecosystem:** Spans CLI, TUI, Desktop App, Web interface, and IDE integrations (`VS Code` and `ACP`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Node.js / TypeScript runtime:** Cannot link into Sharbh's pure-Rust workspace and adds a separate Node process per active session.
-* **Model-vendor orientation & external sandbox boundary:** Optimized primarily for Kimi API routing and lacks Sharbh's integrated `srx-sandbox`, Task DAG IR, CoW worktree control plane, and Refinery merge queue.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Legacy Python `kimi-cli` (archived) replaced by `kimi-code` (`npm install -g @moonshot-ai/kimi-code` or standalone installer). |
+| TUI | Full | Interactive terminal session UI with streaming tool calls and slash commands (`/login`). |
+| Desktop GUI | Partial | Companion desktop wrapper offered around Kimi Code workflows. |
+| IDE | Full | Native `kimi acp` server integrates with Zed, JetBrains, and VS Code extensions. |
+| Web | Partial | Companion web session interface outside core CLI runtime. |
+| Mobile | None | No official mobile coding IDE. |
+| Tablet | None | No official tablet coding IDE. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **ACP mode command:** `kimi acp` launches the stdio Agent Client Protocol endpoint for IDE/ADE attachment.
+* **Legacy config migration:** `kimi migrate` imports saved `MCP` configs from `~/.kimi/` when upgrading off archived `kimi-cli`.
+* **Auth reset note:** Migration intentionally skips stored login tokens, requiring explicit `/login` re-authorization in `kimi-code`.
+* **Deprecated install path:** `uv tool uninstall kimi-cli` removes the archived Python package before installing `@moonshot-ai/kimi-code`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["BYO-Subscription User"] --> Gate["srx-sandbox + AgentPolicyGate (Cedar)"]
+  Gate --> ACP["stdio ACP Escape Hatch (kimi acp)"]
+  ACP --> CLI["External kimi-code (or Archived kimi-cli)"]
+  CLI --> Proxy["Host Egress Proxy (egress_tier Control)"]
+  Alt["Native Sharbh srx-agent + srx-llm"] --> Direct["Compatible Kimi / Local Open-Weight API"]
+```
+
+* Treating `kimi-code` purely as an optional `ACP` escape hatch keeps Python/Node.js runtimes outside `srxd` while native `srx-agent` handles Kimi endpoints directly.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `11,373` GitHub stars, release `1.52.0`, pushed `2026-09-22`, status `ARCHIVED`, SPDX license `Apache-2.0` (`MoonshotAI/kimi-cli`).
+* **Context target:** Designed around `1M+` token context workflows for repository-wide exploration.
+* **Benchmark note:** Sharbh contains no measured startup or token-cost comparison between archived Python `kimi-cli`, successor `kimi-code`, and native pure-Rust `srx-agent`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Archived upstream repo:** `MoonshotAI/kimi-cli` is read-only since `2026-09-22` — referencing or pinning it without noting `kimi-code` causes stale installs and missing fixes.
+* **External runtime weight:** Legacy Python/`uv` and successor Node.js/standalone distributions cannot link inside Sharbh's pure-Rust Cargo graph.
+* **Missing native kernel sandbox:** Relies on external wrappers for `Landlock`, `seccomp`, or microVM isolation rather than built-in ADE confinement.
+* **Long-context cost burn:** Feeding `1M+` raw tokens without `CAS` slicing, `FTS5` retrieval, or KV-cache prefix pinning inflates latency and API bills.
+* **No Task DAG or blind oracle:** Lacks Sharbh's CoW worktree DAG, Refinery merge queue, and `srx-oracle` holdout verification.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* MIT-licensed CLI implementing standard **ACP**, **MCP**, and subagent workflows for Kimi-family model users.
+* Permissive `Apache-2.0` CLI lineage implementing open **`ACP`** (`kimi acp`), **`MCP`**, and scoped subagent primitives cleanly.
+* Smooth `kimi migrate` path transitioning archived Python `kimi-cli` users to faster `kimi-code`.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process over stdio **ACP** behind `srx-sandbox` and `AgentPolicyGate`, keeping Node.js outside Sharbh's core.
-* **Pure-Rust primary runtime:** Sharbh executes compatible Kimi endpoints or local open-weight models directly through `srx-agent` and `srx-llm` with full `Cedar` policy, CoW worktrees, and `srx-oracle` gating.
+* **Optional BYO-subscription `Interop`:** Attaches user-installed `kimi-code` out-of-process over `stdio` `ACP` behind `srx-sandbox`, `AgentPolicyGate`, and the host egress proxy.
+* **Pure-Rust primary runtime:** Calls Kimi-compatible APIs or local open-weight models directly from `srx-agent` and `srx-llm` with `Cedar` policies, CoW worktrees, and `srx-oracle` verification.
+* **Token discipline:** Replaces brute-force `1M+` context dumps with `srx-index` `FTS5`/`BM25` slicing, lossless `CAS`, and KV-cache prefix pinning.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding a Node.js vendor-CLI runtime inside a pure-Rust ADE core.
-* Unbounded CLI tool execution lacking kernel-level `Landlock`/`seccomp`/microVM isolation.
+* No archived Python (`kimi-cli`) or Node.js (`kimi-code`) vendor CLI embedded inside Sharbh's `MIT` core.
+* No unbounded CLI tool execution lacking kernel-level `Landlock`/`seccomp`/microVM confinement.
+* No brute-force `1M+` context consumption replacing indexed retrieval and lossless `CAS`.
+
+---
+
+## Primary Sources
+
+* [MoonshotAI/kimi-cli archived GitHub repository](https://github.com/MoonshotAI/kimi-cli)
+* [Kimi Code CLI documentation](https://code.kimi.com/)
 
 ---
 
