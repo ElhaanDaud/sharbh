@@ -64,6 +64,8 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "features/README.md",
     "research/README.md",
     "scripts/README.md",
+    "brand/DESIGN.md",
+    "brand/ICONOGRAPHY.md",
 ];
 
 const HEADER_DIRS: &[&str] = &["design", "brand", "specs", "adr", "features", "research"];

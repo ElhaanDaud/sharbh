@@ -5,6 +5,7 @@
 * **Version:** `0.1.0-alpha.2`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **References:** [Design System](./DESIGN.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md)
 * **References:** [Design Index](../design/INDEX.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
@@ -49,6 +50,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 
 Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet WCAG AA (`4.5:1` for text, `3:1` for graphical icons).
 
+<!-- srx:sync:start:brand_palette_table -->
 | Token Name | Dark Hex | Light Hex | Semantic Role |
 | :--- | :--- | :--- | :--- |
 | `obsidian-slate` | `#0D1117` | `#FFFFFF` | Primary canvas, crest background, and desktop surface. |
@@ -61,6 +63,7 @@ Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet 
 | `emerald-seal` | `#16A34A` | `#15803D` | `Pass`, `Completed`, `Local-Full`, and airgap seal. |
 | `silver-crescent` | `#F8FAFC` | `#0F172A` | Primary ink, crescent moon, and Trishula steel. |
 | `muted-ash` | `#94A3B8` | `#475569` | Secondary labels, `Skipped`, `Idle`, and inactive glyphs. |
+<!-- srx:sync:end:brand_palette_table -->
 
 ---
 
@@ -109,7 +112,7 @@ Do not mix icon sets with different stroke weights, corner radii, or non-allowli
 | `16 px` display | Status bar, file tree, inline badges | Compact rows and diagnostic tags. |
 | `20 px` display | Tabs, pane headers, toolbars | Primary interactive controls. |
 | `24 px` display | Activity rail, command palette | Top-level workspace navigation. |
-| `40–64 dp` (`10-Foot` TV) | `srx-tv` wallboard tiles, D-pad rail | Use `2.5 px` stroke weight for 3 m viewing distance. |
+| `40–64 dp` (`10-Foot` TV) | `srx-kit::tv` wallboard tiles, D-pad rail | Use `2.5 px` stroke weight for 3 m viewing distance. |
 
 ### Custom First-Party Sharbh SVGs
 
@@ -133,7 +136,7 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 
 * Bind an ASD-STE100 `AccessKit` name and tooltip to every interactive or status icon.
 * Never encode status by color alone. Pair a unique silhouette, a color token, and a short text label.
-* Dark-mode text tokens meet `>= 4.5:1` contrast on `#0D1117`. `srx-icons` ships `high-contrast-dark` and `high-contrast-light` palettes (`>= 7:1` focus rings).
+* Dark-mode text tokens meet `>= 4.5:1` contrast on `#0D1117`. `srx-icons` ships `hc-dark` and `hc-light` palettes (`>= 7:1` focus rings; `high-contrast-dark` and `high-contrast-light` stay deprecated aliases).
 * Under `reduced_motion`, replace spinning `loader-circle` with a static hourglass glyph and elapsed counter. Disable shimmer and morph transitions.
 * Flush `AccessKit` updates at `0 ms` for focus, typing, caret moves, and alerts. Throttle streaming badges to `10–15 Hz` per [ADR-0001](../adr/ui.md).
 
@@ -219,15 +222,16 @@ These glyphs stay distinct from `OSC 7501` agent lifecycle glyphs so cards displ
 
 ```mermaid
 flowchart LR
-    Spec["brand/ICONOGRAPHY.md (Canonical Spec)"] --> Lib["Lucide Icons (ISC License)"]
-    Spec --> Custom["First-Party Sharbh SVGs (24x24 Grid)"]
-    Spec --> Glyphs["TUI Unicode and ASCII Tables"]
-    Lib --> Crate["srx-icons Crate (Build-Time Embed)"]
-    Custom --> Crate
-    Glyphs --> Crate
-    Crate --> Gpu["gpui Desktop Client (SVG + Color Tokens)"]
-    Crate --> Tui["Ratatui TUI (Unicode, ASCII, Opt Nerd Font)"]
-    Crate --> Mobile["All Other Surfaces (Web, Mobile, Tablet, TV Token Map)"]
+    Tokens["brand/tokens.toml (Canonical Source)"] --> Docgen["srx-docgen (Zero-Dep Validator)"]
+    Docgen --> Design["brand/DESIGN.md and ICONOGRAPHY.md"]
+    Docgen --> GenRs["brand/generated/tokens.rs"]
+    Lib["Lucide Icons (ISC License)"] --> Crate["srx-icons Crate (0B Leaf at 0B)"]
+    Custom["First-Party Sharbh SVGs (24x24 Grid)"] --> Crate
+    Glyphs["TUI Unicode and ASCII Tables"] --> Crate
+    GenRs --> Crate
+    Crate --> Gpu["gpui Desktop Client (srx-ui)"]
+    Crate --> Tui["Ratatui TUI (srx-tui)"]
+    Crate --> Mobile["CLI, Web, Mobile, and srx-kit::tv"]
     Crate --> A11y["AccessKit Tree (10-15 Hz STE-100 Labels)"]
 ```
 

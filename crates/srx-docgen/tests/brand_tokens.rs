@@ -192,3 +192,36 @@ fn frontmatter_skipping_preserves_one_based_line_numbers() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn live_brand_tokens_validate_and_generated_rs_compiles() {
+    use srx_docgen::check::Severity;
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+    let tokens_path = root.join("brand/tokens.toml");
+    assert!(tokens_path.is_file(), "brand/tokens.toml must exist");
+    let raw = fs::read_to_string(&tokens_path).unwrap_or_else(|e| panic!("read failed: {e}"));
+    let tokens = parse_tokens_toml(&raw).unwrap_or_else(|errs| panic!("parse failed: {errs:?}"));
+    let errors: Vec<_> = tokens
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "brand token errors: {errors:?}");
+
+    let gen_rs = root.join("brand/generated/tokens.rs");
+    assert!(gen_rs.is_file(), "brand/generated/tokens.rs must exist");
+    let out_dir = temp_repo("rustc-lib");
+    let status = std::process::Command::new("rustc")
+        .args(["--crate-type", "lib", "--edition", "2024", "-D", "warnings"])
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .arg(&gen_rs)
+        .status()
+        .unwrap_or_else(|e| panic!("rustc failed to spawn: {e}"));
+    let _ = fs::remove_dir_all(&out_dir);
+    assert!(status.success(), "generated brand/generated/tokens.rs failed rustc check");
+}

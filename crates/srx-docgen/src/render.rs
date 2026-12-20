@@ -31,6 +31,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).\n\
              * [research/README.md](./research/README.md) — {papers} verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and {briefs} domain briefs).\n\
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
+             * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
              * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager ({scnt} manifests/tools, dry-run ready ahead of `v0.1.0`).",
             total_d = d.total,
@@ -61,6 +62,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Feature matrix and specs ({fdoc} docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)\n\
              * **Architecture decisions ({adr_count} ADRs):** [adr/README.md](./adr/README.md)\n\
              * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)\n\
+             * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [design/INDEX.md](./design/INDEX.md)\n\
              * **Research literature ({papers} papers):** [research/README.md](./research/README.md)",
