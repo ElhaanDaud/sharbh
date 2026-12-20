@@ -306,6 +306,22 @@
       "admitted": 43,
       "rejected": 0,
       "notes": "Multi-channel seed sweep via arXiv, CrossRef, OpenAlex, and IETF RFC Editor; arXiv HTTP 429 logged and bridged via OpenAlex/CrossRef."
+    },
+    {
+      "from": "1998-09-01",
+      "to": "2026-12-20",
+      "run": "2026-12-20",
+      "battery": "targeted",
+      "domains": [
+        "agents",
+        "editor",
+        "terminal",
+        "voice"
+      ],
+      "hits_evaluated": 8,
+      "admitted": 8,
+      "rejected": 0,
+      "notes": "Pass 2 domain-deepening and citation-closure sweep via OpenAlex and CrossRef; closed the Freehand harness citation gap and brought all 12 domains to >=5 papers."
     }
   ],
   "papers": [
@@ -5481,6 +5497,430 @@
         }
       ],
       "limitations": "Benchmark evaluates spoken chat models rather than IDE command-and-dictation flows.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2612.02442",
+      "pinned_id": "2612.02442",
+      "channel": "arxiv",
+      "title": "Freehand: The Bitter Lesson Comes to Agent Harnesses",
+      "authors": [
+        "Zezi Zeng",
+        "Yuke Zhao",
+        "Muzhao Tian",
+        "Yifan Yang",
+        "Qi Dai",
+        "Bei Liu",
+        "Kai Qiu",
+        "Zhaoxin Luo",
+        "Ji Li",
+        "Rao Fu",
+        "Carlos Castro",
+        "Shengyu Fu",
+        "Bohan Zhuang",
+        "Jihua Zhu",
+        "Chong Luo"
+      ],
+      "published": "2026-12-01",
+      "venue": "arXiv",
+      "peer_reviewed": false,
+      "primary_category": "cs.SE",
+      "abs_url": "https://arxiv.org/abs/2612.02442",
+      "pdf_url": "https://arxiv.org/pdf/2612.02442",
+      "doi": "10.48550/arxiv.2612.02442",
+      "code_url": null,
+      "domain": "agents",
+      "subdomain": "harness-design",
+      "sharbh_components": [
+        "srx-agent",
+        "ADEMark"
+      ],
+      "target_artifacts": [
+        "specs/agent.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "preprint",
+      "liveness": "active",
+      "grade_confidence": "moderate",
+      "confidence_domains": [
+        "imprecision"
+      ],
+      "summary": "Freehand argues heavy prescriptive agent harnesses help weak models early but restrict frontier models compared with minimal shells.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Minimal prompts and direct shell access cut latency and token overhead for frontier coding models.",
+          "evidence": "Empirical harness ablation comparing prescriptive workflows against minimal shell-driven execution.",
+          "sharbh_implication": "Keep `srx-agent` default prompts minimal and measure wrapper overhead with `ADEMark`.",
+          "target_artifact": "specs/agent.md"
+        }
+      ],
+      "limitations": "Minimal harnesses still require external OS sandboxes and `Cedar` policy walls outside the prompt.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/293677.293678",
+      "pinned_id": "10.1145/293677.293678",
+      "channel": "doi",
+      "title": "Efficient and flexible incremental parsing",
+      "authors": [
+        "Tim A. Wagner",
+        "Susan L. Graham"
+      ],
+      "published": "1998-09-01",
+      "venue": "ACM Transactions on Programming Languages and Systems",
+      "peer_reviewed": true,
+      "primary_category": "cs.PL",
+      "abs_url": "https://doi.org/10.1145/293677.293678",
+      "pdf_url": null,
+      "doi": "10.1145/293677.293678",
+      "code_url": null,
+      "domain": "editor",
+      "subdomain": "incremental-parsing",
+      "sharbh_components": [
+        "srx-editor",
+        "tree-sitter"
+      ],
+      "target_artifacts": [
+        "specs/surfaces.md",
+        "adr/buffer.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default",
+        "replicated"
+      ],
+      "summary": "Wagner and Graham formalize incremental LR parsing algorithms that reuse unchanged syntax subtrees across buffer edits.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Subtree reuse bounds re-parsing cost by edit size rather than total document length.",
+          "evidence": "ACM TOPLAS 1998 formal algorithm and editor benchmarks across large source files.",
+          "sharbh_implication": "Back `srx-editor` incremental syntax trees with `tree-sitter` behind typed `ropey` byte ranges.",
+          "target_artifact": "specs/surfaces.md"
+        }
+      ],
+      "limitations": "Ambiguous grammars require GLR extensions handled separately by `tree-sitter`.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1145/1073204.1073303",
+      "pinned_id": "10.1145/1073204.1073303",
+      "channel": "doi",
+      "title": "Resolution independent curve rendering using programmable graphics hardware",
+      "authors": [
+        "Charles Loop",
+        "Jim Blinn"
+      ],
+      "published": "2005-07-01",
+      "venue": "ACM Transactions on Graphics",
+      "peer_reviewed": true,
+      "primary_category": "cs.GR",
+      "abs_url": "https://doi.org/10.1145/1073204.1073303",
+      "pdf_url": null,
+      "doi": "10.1145/1073204.1073303",
+      "code_url": null,
+      "domain": "editor",
+      "subdomain": "gpu-text-rendering",
+      "sharbh_components": [
+        "srx-ui",
+        "srx-editor"
+      ],
+      "target_artifacts": [
+        "specs/surfaces.md",
+        "adr/ui.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default",
+        "replicated"
+      ],
+      "summary": "Loop and Blinn evaluate quadratic and cubic spline outlines directly in GPU fragment shaders for crisp resolution-independent glyphs.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Shader-based curve evaluation renders sharp vector glyphs at arbitrary zoom without bitmap atlas blur.",
+          "evidence": "ACM Transactions on Graphics (SIGGRAPH 2005) mathematical derivation and GPU benchmarks.",
+          "sharbh_implication": "Inform sharp glyph and diagram rendering quality targets inside `srx-ui` (`gpui`).",
+          "target_artifact": "adr/ui.md"
+        }
+      ],
+      "limitations": "Small-point-size hinting still benefits from subpixel coverage or cached glyph atlases.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "openalex:W1709547319",
+      "pinned_id": "W1709547319",
+      "channel": "proceedings",
+      "title": "Mosh: an interactive remote shell for mobile clients",
+      "authors": [
+        "Keith Winstein",
+        "Hari Balakrishnan"
+      ],
+      "published": "2012-06-13",
+      "venue": "USENIX ATC 2012",
+      "peer_reviewed": true,
+      "primary_category": "cs.NI",
+      "abs_url": "https://openalex.org/W1709547319",
+      "pdf_url": null,
+      "doi": null,
+      "code_url": null,
+      "domain": "terminal",
+      "subdomain": "remote-shell",
+      "sharbh_components": [
+        "srx-pty",
+        "srx-remote"
+      ],
+      "target_artifacts": [
+        "specs/pty.md",
+        "specs/compute.md"
+      ],
+      "relation": "adopt",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default",
+        "replicated"
+      ],
+      "summary": "Mosh synchronizes terminal screen state over UDP with roaming support and speculative local echo for mobile networks.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "State-synchronization protocols survive IP roaming and high packet loss better than raw TCP SSH streams.",
+          "evidence": "USENIX ATC 2012 latency and roaming evaluation across Wi-Fi and cellular links.",
+          "sharbh_implication": "Use snapshot-based screen sync and reconnection replay inside `srx-pty` and `srx-mobile`.",
+          "target_artifact": "specs/pty.md"
+        }
+      ],
+      "limitations": "Pure screen-state sync loses unbounded scrollback history unless paired with persistent mux buffers.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.52202/075280-1035",
+      "pinned_id": "10.52202/075280-1035",
+      "channel": "doi",
+      "title": "InterCode: Standardizing and Benchmarking Interactive Coding with Execution Feedback",
+      "authors": [
+        "John Yang",
+        "Akshara Prabhakar",
+        "Karthik R Narasimhan",
+        "Shunyu Yao"
+      ],
+      "published": "2023-01-01",
+      "venue": "NeurIPS 2023",
+      "peer_reviewed": true,
+      "primary_category": "cs.SE",
+      "abs_url": "https://doi.org/10.52202/075280-1035",
+      "pdf_url": null,
+      "doi": "10.52202/075280-1035",
+      "code_url": null,
+      "domain": "terminal",
+      "subdomain": "cli-benchmark",
+      "sharbh_components": [
+        "srx-pty",
+        "srx-oracle"
+      ],
+      "target_artifacts": [
+        "specs/pty.md",
+        "specs/agent.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default",
+        "replicated"
+      ],
+      "summary": "InterCode standardizes interactive Bash, SQL, and Python coding evaluations inside isolated execution loops with real feedback.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Multi-turn execution feedback surfaces error-recovery behaviors invisible to single-shot shell benchmarks.",
+          "evidence": "NeurIPS 2023 Datasets and Benchmarks evaluation across Bash and SQL task suites.",
+          "sharbh_implication": "Grade `srx-pty` interactive shell agents using multi-turn deterministic environment checks.",
+          "target_artifact": "specs/pty.md"
+        }
+      ],
+      "limitations": "Task suites are smaller and less complex than full multi-service production operations.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.63317/42er6x4bacdf",
+      "pinned_id": "10.63317/42er6x4bacdf",
+      "channel": "doi",
+      "title": "NL2Bash: A Corpus and Semantic Parser for Natural Language Interface to the Linux Operating System",
+      "authors": [
+        "Xi Victoria Lin",
+        "Chenglong Wang",
+        "Luke S. Zettlemoyer",
+        "Michael D. Ernst"
+      ],
+      "published": "2018-05-01",
+      "venue": "LREC 2018",
+      "peer_reviewed": true,
+      "primary_category": "cs.CL",
+      "abs_url": "https://doi.org/10.63317/42er6x4bacdf",
+      "pdf_url": null,
+      "doi": "10.63317/42er6x4bacdf",
+      "code_url": null,
+      "domain": "terminal",
+      "subdomain": "shell-translation",
+      "sharbh_components": [
+        "srx-pty",
+        "srx-agent"
+      ],
+      "target_artifacts": [
+        "specs/pty.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "NL2Bash provides a foundational corpus mapping English shell requests to executable Linux command pipelines.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Real shell pipelines mix flags, quoting, and composition rules where syntax-only checks miss semantic bugs.",
+          "evidence": "LREC 2018 corpus of annotated natural-language to Bash utility command pairs.",
+          "sharbh_implication": "Validate agent-generated shell invocations inside `srx-sandbox` instead of regex allowlists.",
+          "target_artifact": "specs/pty.md"
+        }
+      ],
+      "limitations": "Focuses on single-line GNU/Linux utilities rather than cross-platform PowerShell or stateful sessions.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "arxiv:2210.13438",
+      "pinned_id": "2210.13438",
+      "channel": "arxiv",
+      "title": "High Fidelity Neural Audio Compression",
+      "authors": [
+        "Défossez, Alexandre",
+        "Jade Copet",
+        "Gabriel Synnaeve",
+        "Yossi Adi"
+      ],
+      "published": "2023-09-01",
+      "venue": "TMLR 2023",
+      "peer_reviewed": true,
+      "primary_category": "eess.AS",
+      "abs_url": "https://arxiv.org/abs/2210.13438",
+      "pdf_url": "https://arxiv.org/pdf/2210.13438",
+      "doi": "10.48550/arxiv.2210.13438",
+      "code_url": null,
+      "domain": "voice",
+      "subdomain": "neural-codec",
+      "sharbh_components": [
+        "srx-voice",
+        "srx-speech"
+      ],
+      "target_artifacts": [
+        "specs/collab.md"
+      ],
+      "relation": "baseline",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default",
+        "replicated"
+      ],
+      "summary": "EnCodec compresses streaming audio into low-bitrate discrete tokens using residual vector quantization in real time.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Real-time neural codecs cut speech bandwidth steeply while keeping intelligibility suitable for remote voice links.",
+          "evidence": "TMLR 2023 bitrate-quality curves and CPU real-time streaming factor benchmarks.",
+          "sharbh_implication": "Inform low-bandwidth voice transport budgets between `srx-mobile` and `srx-voice`.",
+          "target_artifact": "specs/collab.md"
+        }
+      ],
+      "limitations": "Neural codecs demand higher CPU/NPU compute than classical Opus for simple dictation streams.",
+      "cache_pdf_sha256": null,
+      "cache_text_sha256": null,
+      "admitted_on": "2026-12-20"
+    },
+    {
+      "canonical_id": "doi:10.1162/tacl.a.628",
+      "pinned_id": "10.1162/tacl.a.628",
+      "channel": "doi",
+      "title": "VoiceBench: Benchmarking LLM-Based Voice Assistants",
+      "authors": [
+        "Yiming Chen",
+        "Xianghu Yue",
+        "Chen Zhang",
+        "Xiaoxue Gao",
+        "Robby T. Tan",
+        "Haizhou Li"
+      ],
+      "published": "2026-04-01",
+      "venue": "TACL 2026",
+      "peer_reviewed": true,
+      "primary_category": "cs.CL",
+      "abs_url": "https://doi.org/10.1162/tacl.a.628",
+      "pdf_url": null,
+      "doi": "10.1162/tacl.a.628",
+      "code_url": null,
+      "domain": "voice",
+      "subdomain": "voice-benchmark",
+      "sharbh_components": [
+        "srx-voice",
+        "srx-vad"
+      ],
+      "target_artifacts": [
+        "specs/collab.md"
+      ],
+      "relation": "validate",
+      "trust_tier": "T1",
+      "adjudication": "peer-reviewed",
+      "liveness": "active",
+      "grade_confidence": "high",
+      "confidence_domains": [
+        "tier-default"
+      ],
+      "summary": "VoiceBench evaluates LLM-based voice assistants on knowledge, instruction following, safety, and noisy acoustic inputs.",
+      "claims": [
+        {
+          "id": "C1",
+          "claim": "Text-only accuracy fails to predict spoken assistant reliability under noise, accents, and disfluencies.",
+          "evidence": "TACL 2026 benchmark measuring end-to-end voice assistant task performance.",
+          "sharbh_implication": "Test `srx-voice` dictation pipelines under background noise before shipping `v0.4.0`.",
+          "target_artifact": "specs/collab.md"
+        }
+      ],
+      "limitations": "Evaluates spoken QA assistants more heavily than IDE code-editing voice commands.",
       "cache_pdf_sha256": null,
       "cache_text_sha256": null,
       "admitted_on": "2026-12-20"
