@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Version:** `0.1.0-alpha.1`
+* **Version:** `0.1.0-alpha.2`
 * **Status:** Proposed (Reviewed; ready for Phase 0-1 implementation)
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)

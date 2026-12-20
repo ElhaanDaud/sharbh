@@ -29,7 +29,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 rust-version = "1.92.0"
 license = "MIT"
@@ -47,17 +47,17 @@ expect_used = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
-srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.1.0-alpha.1" }
-srx-proto = { path = "crates/srx-proto", version = "0.1.0-alpha.1" }
-srx-policy = { path = "crates/srx-policy", version = "0.1.0-alpha.1" }
-srx-sys = { path = "crates/srx-sys", version = "0.1.0-alpha.1" }
-srx-kernel = { path = "crates/srx-kernel", version = "0.1.0-alpha.1" }
-srx-store = { path = "crates/srx-store", version = "0.1.0-alpha.1" }
-srx-sandbox-sys = { path = "crates/srx-sandbox-sys", version = "0.1.0-alpha.1" }
-srx-sandbox = { path = "crates/srx-sandbox", version = "0.1.0-alpha.1", default-features = false }
-srx-pty-sys = { path = "crates/srx-pty-sys", version = "0.1.0-alpha.1" }
-srx-icons = { path = "crates/srx-icons", version = "0.1.0-alpha.1" }
-srx-editor = { path = "crates/srx-editor", version = "0.1.0-alpha.1" }
+srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.1.0-alpha.2" }
+srx-proto = { path = "crates/srx-proto", version = "0.1.0-alpha.2" }
+srx-policy = { path = "crates/srx-policy", version = "0.1.0-alpha.2" }
+srx-sys = { path = "crates/srx-sys", version = "0.1.0-alpha.2" }
+srx-kernel = { path = "crates/srx-kernel", version = "0.1.0-alpha.2" }
+srx-store = { path = "crates/srx-store", version = "0.1.0-alpha.2" }
+srx-sandbox-sys = { path = "crates/srx-sandbox-sys", version = "0.1.0-alpha.2" }
+srx-sandbox = { path = "crates/srx-sandbox", version = "0.1.0-alpha.2", default-features = false }
+srx-pty-sys = { path = "crates/srx-pty-sys", version = "0.1.0-alpha.2" }
+srx-icons = { path = "crates/srx-icons", version = "0.1.0-alpha.2" }
+srx-editor = { path = "crates/srx-editor", version = "0.1.0-alpha.2" }
 ropey = "1.6"
 unicode-segmentation = "1.12"
 tree-sitter = "0.25"

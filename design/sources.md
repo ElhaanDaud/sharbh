@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Version:** `0.1.0-alpha.1`
+* **Version:** `0.1.0-alpha.2`
 * **Status:** Active Coverage Ledger
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Cross-References:** [Design Directory Index](./INDEX.md) | [Landscape Matrix](./landscape.md) | [Sharbh Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Workspace Rules](../AGENTS.md)

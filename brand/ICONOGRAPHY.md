@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
-* **Version:** `0.1.0-alpha.1`
+* **Version:** `0.1.0-alpha.2`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Design Index](../design/INDEX.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
