@@ -1,0 +1,57 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Pure in-memory control-plane contracts, RFC 8785 JCS, config resolver, and `PlanEngine`.
+
+mod audit;
+mod breaker;
+mod broker;
+mod config;
+mod dag;
+mod jcs;
+mod lease;
+mod plan;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+// Canonical shared contracts re-exported from srx-proto and srx-policy.
+pub use srx_policy::{PolicyEngine, PolicyVerdict};
+pub use srx_proto::{
+    ApprovalReceipt, AutonomyMode, ByteOffset, ChangeId, CharOffset, ConfigLayer, ContentDigest,
+    EgressTier, IdempotencyKey, IncidentAlert, Oid, RepoHashAlgo, SandboxTier, SessionId,
+    SessionTierOverride, Sha256Digest, Sha384Digest, TrustRank, Utf16UnitOffset,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct TaskId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CampaignId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LeaseId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct WorkerId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CheckpointId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct OutboxSeq(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Generation(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct MicroUsd(pub u64);
+
+pub use audit::*;
+pub use breaker::*;
+pub use broker::*;
+pub use config::*;
+pub use dag::*;
+pub use jcs::{canonicalize_json_str, to_jcs};
+pub use lease::*;
+pub use plan::*;

@@ -5,6 +5,8 @@ members = [
     "crates/srx-proto",
     "crates/srx-policy",
     "crates/srx-sys",
+    "crates/srx-kernel",
+    "crates/srx-store",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -36,11 +38,17 @@ undocumented_unsafe_blocks = "deny"
 [workspace.dependencies]
 srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.0.1" }
 srx-proto = { path = "crates/srx-proto", version = "0.0.1" }
+srx-policy = { path = "crates/srx-policy", version = "0.0.1" }
+srx-kernel = { path = "crates/srx-kernel", version = "0.0.1" }
 
 cedar-policy = "4"
 aho-corasick = "1"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 rustix = { version = "1", features = ["fs", "process"] }
+rusqlite = { version = "0.35", features = ["bundled"] }
+toml = "0.8"
+toml_edit = "0.22"
+uuid = { version = "1", features = ["v7", "serde"] }
 
 serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
 serde_repr = "0.1"
