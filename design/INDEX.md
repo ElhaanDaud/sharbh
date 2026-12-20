@@ -27,6 +27,8 @@
 | [portal.md](./portal.md) | Reviewed Three-Surface Web Platform Design (`sarvex.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-HTML/CSS Rust website with persona tracks/drills + `v0.3.0` `app.sharbh.dev` handoff; ready for Phase 0-1 implementation) |
 | [brand.md](./brand.md) | Approved `/egm-draft` + EGM Stages 5-9 Dedicated Design System in `./brand/` (`brand/tokens.toml`, OKLCH ramps, 7 polarity themes + `cvd_safe`, `0B` leaf `srx-icons`, desktop `Go` sidecar fonts, Sealed Safety Capsules, and zero-dep `srx-docgen` gates) |
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
+| [settings.md](./settings.md) | Cross-ADE Application Settings, Precedence, Fail-Closed Defaults, and Keybindings Matrix (`-> .srx/config.toml`) |
+| [journeys.md](./journeys.md) | End-to-End Developer Workflow and Journey Analysis (12 canonical daily developer workflows and build gaps) |
 | [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
 | [adr/README.md](../adr/README.md) | Eight Frozen Architecture Decision Records (ADR-0001 through ADR-0008, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
