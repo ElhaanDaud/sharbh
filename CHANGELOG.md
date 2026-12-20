@@ -9,6 +9,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
+* Added pre-kickoff supply-chain and meta-tooling baseline (`deny.toml`, `.srx/ste-glossary.toml`, `rust-toolchain.toml`, `DEFERRED.md`), synced `srx-track` across all `449` dossiers, and added `srx-track`, TOML/SVG, and `cargo-deny` CI checks.
 * Completed live GitHub GraphQL enrichment of `272` tail repos from `andyrewlee/awesome-agent-orchestrators`. All three Tier-1 sources now reach `100.0%` verified accounting (`449` total: `184 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`). Added `16` standalone dossiers, routed `249` repos into verdict-homogeneous clusters, and logged `6` `GONE` plus `8` alias rows.
 * Added 22-source, `2,114`-repo index-first research rerun (`design/sources.md`) and `50` standalone dossiers (`Canario`, `OpenChamber`, `OpenDesign`, `DESIGN.md`, `nvx`, `Herdr`, `OrcaReplay`, `Crit`, `Plannotator`). Added `19` verdict-homogeneous clusters and `12` stale refreshes (`433` total: `171 Supersede`, `60 Foundation`, `155 Interop`, `47 Disqualified`).
 * Added `adr/microvm.md` (`ADR-0008`: out-of-process `microsoft/nvx` `Interop` for Windows `WHP` `Tier1MicroVm`, zero `GPL-2.0` kernel bundling).

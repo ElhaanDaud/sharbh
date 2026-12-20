@@ -1,0 +1,148 @@
+# Sharbh project Technical Names, Technical Verbs, and banned terms.
+# Standard: ASD-STE100 Issue 9 (zero copyrighted ASD dictionary text bundled).
+# Users may pass an external dictionary via --asd-dict-path or user-global config.
+
+schema_version = 1
+
+technical_names = [
+  "ADE",
+  "AccessKit",
+  "ActionRisk",
+  "AgentPolicyGate",
+  "AirgapLocal",
+  "AppContainer",
+  "AssertionBalanceGate",
+  "AssuranceRank",
+  "AuditorView",
+  "AuthorView",
+  "BlobSwarm",
+  "CAS",
+  "CCR",
+  "CRDT",
+  "Canvas2D",
+  "Cedar",
+  "ChangeId",
+  "CoW",
+  "ConPTY",
+  "DSSE",
+  "DamageRect",
+  "DarkFactory",
+  "EvidenceTier",
+  "FencedSessionPivot",
+  "GlyphGrid",
+  "GrantOrigin",
+  "HashAnchoredAnnotation",
+  "HeightIndex",
+  "HolisticCheckpoint",
+  "InternetRelay",
+  "JCS",
+  "KeybindingResolver",
+  "LanVpnMesh",
+  "Landlock",
+  "Lavapipe",
+  "OTLP",
+  "OptInLocalCaMitm",
+  "OverlayDispatcher",
+  "PackedViewportFrameV1",
+  "PairXp",
+  "PolicyMode",
+  "Refinery",
+  "RenderBackend",
+  "RenderGuard",
+  "ResourceLeaseBroker",
+  "SARIF",
+  "SBOM",
+  "SCIP",
+  "SLSA",
+  "SSHSIG",
+  "SceneIR",
+  "ScopedReverseProxy",
+  "Seatbelt",
+  "SessionManifest",
+  "SparseStrips",
+  "SrxDisplayList",
+  "SrxHostBackend",
+  "StranglerSeam",
+  "SupervisedWave",
+  "Tier1MicroVm",
+  "Tier2OsSandbox",
+  "Tier3Worktree",
+  "TransferManifest",
+  "TrustRank",
+  "TrustRoot",
+  "UDS",
+  "UiStateStore",
+  "VerificationEnvelope",
+  "VerifyLane",
+  "WAL",
+  "WASI",
+  "WebGPU",
+  "Witness",
+]
+
+technical_verbs = [
+  "attest",
+  "canonicalize",
+  "checkpoint",
+  "coalesce",
+  "declassify",
+  "evict",
+  "quarantine",
+  "redact",
+  "replay",
+  "sandbox",
+  "taint",
+]
+
+banned_terms = [
+  "commence",
+  "demonstrate",
+  "ensure",
+  "facilitate",
+  "in order to",
+  "leverage",
+  "prior to",
+  "subsequent to",
+  "terminate",
+  "utilize",
+]
+
+[[preferred_replacements]]
+forbidden = "commence"
+replacement = "start"
+
+[[preferred_replacements]]
+forbidden = "demonstrate"
+replacement = "show"
+
+[[preferred_replacements]]
+forbidden = "ensure"
+replacement = "make sure"
+
+[[preferred_replacements]]
+forbidden = "facilitate"
+replacement = "help"
+
+[[preferred_replacements]]
+forbidden = "in order to"
+replacement = "to"
+
+[[preferred_replacements]]
+forbidden = "leverage"
+replacement = "use"
+
+[[preferred_replacements]]
+forbidden = "prior to"
+replacement = "before"
+
+[[preferred_replacements]]
+forbidden = "subsequent to"
+replacement = "after"
+
+[[preferred_replacements]]
+forbidden = "terminate"
+replacement = "stop"
+
+[[preferred_replacements]]
+forbidden = "utilize"
+replacement = "use"

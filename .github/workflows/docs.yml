@@ -17,14 +17,32 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Check formatting
-        run: cargo fmt --manifest-path crates/srx-docgen/Cargo.toml --check
+      - name: Validate TOML configs and brand SVGs
+        run: |
+          python3 - <<'PY'
+          import glob
+          import tomllib
+          import xml.etree.ElementTree as ET
 
-      - name: Run clippy
-        run: cargo clippy --manifest-path crates/srx-docgen/Cargo.toml --all-targets -- -D warnings
+          for path in ["deny.toml", ".srx/ste-glossary.toml", "rust-toolchain.toml"]:
+              with open(path, "rb") as fh:
+                  tomllib.load(fh)
+          for svg in sorted(glob.glob("brand/assets/*.svg")):
+              ET.parse(svg)
+          print("TOML configs and brand SVGs validated.")
+          PY
 
-      - name: Run srx-docgen tests
-        run: cargo test --manifest-path crates/srx-docgen/Cargo.toml
+      - name: Check srx-docgen formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-docgen/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-docgen/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-docgen/Cargo.toml
+
+      - name: Check srx-track formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-track/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-track/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-track/Cargo.toml
 
       - name: Check documentation sync and standards
         run: cargo run --quiet --manifest-path crates/srx-docgen/Cargo.toml -- check
@@ -37,3 +55,25 @@ jobs:
 
       - name: Dry-run packaging orchestrator
         run: ./scripts/package.sh --target all --dry-run
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check srx-docgen against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-docgen/Cargo.toml
+
+      - name: Check srx-track against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-track/Cargo.toml

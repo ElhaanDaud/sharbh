@@ -1,0 +1,19 @@
+# Sharbh Deferred Enforcement Register
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-20
+* **Version:** `0.0.1`
+* **Status:** Active Baseline
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **References:** [Verification Spec](./specs/verify.md) | [Release Roadmap](./design/roadmap.md) | [Workspace Rules](./AGENTS.md)
+
+This register tracks each specification requirement that lacks live executable enforcement. CI compares the count of rows with an empty `Enforced By` column against the prior commit on `main`, and any unapproved increase fails CI unless an ADR records it.
+
+| ID | Spec Ref | Enforced By | Rationale |
+| :--- | :--- | :--- | :--- |
+| `DEF-001` | `specs/proto.md` | | Wire frame fuzzing (`frame_codec`, `osc_parser`) starts at Checkpoint `0A`. |
+| `DEF-002` | `specs/kernel.md` | | Hash-chained `srx-audit.db` trigger and JCS golden tests start at Checkpoint `0A`. |
+| `DEF-003` | `specs/sandbox.md` | | OS jail (`Seatbelt`, `Landlock`, `AppContainer`) and proxy route tests start at Checkpoint `0B`. |
+| `DEF-004` | `specs/verify.md` | | Two-halves liveness controls and `cvc5` policy proofs start at Checkpoint `0F`. |
+| `DEF-005` | `specs/surfaces.md` | | `W1`–`W5` GUI benchmarks and `AccessKit` latency gates start at Checkpoint `0D`. |
+| `DEF-006` | `specs/verify.md` | | Runtime `srx-lint` ASD-STE100 prose checker (`harper-core`) starts at Checkpoint `0B`. |
