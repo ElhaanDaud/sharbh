@@ -36,9 +36,11 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **TypeScript-as-schema:** Defines PostgreSQL, MySQL, and SQLite tables directly in typed TS modules so IDE LSP checks catch column mismatches at compile time without a separate DSL step.
-* **Transparent SQL-first query builder:** Mirrors native SQL joins, CTEs, and transactions closely to avoid ORM magic and hidden N+1 query explosions.
-* **Declarative diff migrations (`drizzle-kit`):** Snapshots schema states and emits inspectable SQL migration files compatible with standard Git review.
+* **TypeScript-as-schema:** Defines PostgreSQL (`pgTable`), MySQL (`mysqlTable`), and SQLite (`sqliteTable`) tables directly in typed TS modules so IDE LSP checks catch column mismatches at compile time without a separate DSL step.
+* **Transparent SQL-first query builder:** Mirrors native SQL joins, CTEs, and transactions closely (`select()`, `insert()`, `update()`) to avoid ORM magic and hidden N+1 query explosions.
+* **Declarative diff migrations (`drizzle-kit`):** Snapshots schema states and emits inspectable SQL migration files compatible with standard Git review (`drizzle-kit generate`, `drizzle-kit migrate`).
+* **Relational Queries v2 (`defineRelations`):** Unifies nested relation fetches with type-safe joins without generating bloated intermediate runtime wrappers.
+* **Multi-driver edge support:** Targets `libsql`, `neon-http`, `planetscale-serverless`, `better-sqlite3`, and `postgres.js` natively with minimal bundle overhead.
 
 ```mermaid
 flowchart LR
