@@ -1,0 +1,679 @@
+use crate::json::JsonValue;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const LEDGER_SCHEMA_VERSION: u32 = 1;
+pub const LEDGER_REL_PATH: &str = "features/ledger.json";
+pub const UNIFIED_REL_PATH: &str = "features/unified.md";
+pub const CACHE_REL_PATH: &str = ".srx/track-cache.json";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ItemKind {
+    Feature,
+    PainPoint,
+    FeatureRequest,
+    AntiFeature,
+}
+
+impl ItemKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Feature => "feature",
+            Self::PainPoint => "pain-point",
+            Self::FeatureRequest => "feature-request",
+            Self::AntiFeature => "anti-feature",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "feature" | "feat" => Ok(Self::Feature),
+            "pain-point" | "pain" | "painpoint" => Ok(Self::PainPoint),
+            "feature-request" | "request" | "req" => Ok(Self::FeatureRequest),
+            "anti-feature" | "anti" | "antifeature" => Ok(Self::AntiFeature),
+            other => Err(format!("unknown item kind: {other}")),
+        }
+    }
+
+    pub fn id_prefix(self) -> &'static str {
+        match self {
+            Self::Feature => "FEAT",
+            Self::PainPoint => "PAIN",
+            Self::FeatureRequest => "REQ",
+            Self::AntiFeature => "ANTI",
+        }
+    }
+
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Feature => 0,
+            Self::PainPoint => 1,
+            Self::FeatureRequest => 2,
+            Self::AntiFeature => 3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemStatus {
+    PendingApproval,
+    Approved,
+    InProgress,
+    Implemented,
+    Deferred,
+    Rejected,
+}
+
+impl ItemStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PendingApproval => "pending-approval",
+            Self::Approved => "approved",
+            Self::InProgress => "in-progress",
+            Self::Implemented => "implemented",
+            Self::Deferred => "deferred",
+            Self::Rejected => "rejected",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "pending-approval" | "pending" => Ok(Self::PendingApproval),
+            "approved" => Ok(Self::Approved),
+            "in-progress" | "inprogress" => Ok(Self::InProgress),
+            "implemented" | "done" => Ok(Self::Implemented),
+            "deferred" => Ok(Self::Deferred),
+            "rejected" => Ok(Self::Rejected),
+            other => Err(format!("unknown item status: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PollTier {
+    Tier1Submodule,
+    Tier2Supersede,
+    Tier3Foundation,
+    Tier4Interop,
+    None,
+}
+
+impl PollTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tier1Submodule => "tier1-submodule",
+            Self::Tier2Supersede => "tier2-supersede",
+            Self::Tier3Foundation => "tier3-foundation",
+            Self::Tier4Interop => "tier4-interop",
+            Self::None => "none",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "tier1-submodule" | "tier1" => Ok(Self::Tier1Submodule),
+            "tier2-supersede" | "tier2" => Ok(Self::Tier2Supersede),
+            "tier3-foundation" | "tier3" => Ok(Self::Tier3Foundation),
+            "tier4-interop" | "tier4" => Ok(Self::Tier4Interop),
+            "none" | "" => Ok(Self::None),
+            other => Err(format!("unknown poll tier: {other}")),
+        }
+    }
+
+    pub fn priority_rank(self) -> u8 {
+        match self {
+            Self::Tier1Submodule => 0,
+            Self::Tier2Supersede => 1,
+            Self::Tier3Foundation => 2,
+            Self::Tier4Interop => 3,
+            Self::None => 4,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemOrigin {
+    Dossier,
+    Wishlist,
+    Matrix,
+    SubmoduleCommit,
+    UpstreamRelease,
+    UpstreamIssue,
+    Manual,
+}
+
+impl ItemOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dossier => "dossier",
+            Self::Wishlist => "wishlist",
+            Self::Matrix => "matrix",
+            Self::SubmoduleCommit => "submodule-commit",
+            Self::UpstreamRelease => "upstream-release",
+            Self::UpstreamIssue => "upstream-issue",
+            Self::Manual => "manual",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "dossier" => Ok(Self::Dossier),
+            "wishlist" => Ok(Self::Wishlist),
+            "matrix" => Ok(Self::Matrix),
+            "submodule-commit" => Ok(Self::SubmoduleCommit),
+            "upstream-release" => Ok(Self::UpstreamRelease),
+            "upstream-issue" => Ok(Self::UpstreamIssue),
+            "manual" => Ok(Self::Manual),
+            other => Err(format!("unknown item origin: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceEntry {
+    pub slug: String,
+    pub name: String,
+    pub track: String,
+    pub verdict: String,
+    pub license: String,
+    pub dossier_path: String,
+    pub local_checkout: Option<String>,
+    pub upstream_repo: Option<String>,
+    pub poll_tier: PollTier,
+    pub last_checked_ref: Option<String>,
+    pub last_release_tag: Option<String>,
+    pub last_polled_at: Option<String>,
+}
+
+impl SourceEntry {
+    fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("slug", JsonValue::String(self.slug.clone()));
+        obj.set("name", JsonValue::String(self.name.clone()));
+        obj.set("track", JsonValue::String(self.track.clone()));
+        obj.set("verdict", JsonValue::String(self.verdict.clone()));
+        obj.set("license", JsonValue::String(self.license.clone()));
+        obj.set("dossier_path", JsonValue::String(self.dossier_path.clone()));
+        obj.set(
+            "local_checkout",
+            JsonValue::opt_string(self.local_checkout.as_deref()),
+        );
+        obj.set(
+            "upstream_repo",
+            JsonValue::opt_string(self.upstream_repo.as_deref()),
+        );
+        obj.set(
+            "poll_tier",
+            JsonValue::String(self.poll_tier.as_str().to_owned()),
+        );
+        obj.set(
+            "last_checked_ref",
+            JsonValue::opt_string(self.last_checked_ref.as_deref()),
+        );
+        obj.set(
+            "last_release_tag",
+            JsonValue::opt_string(self.last_release_tag.as_deref()),
+        );
+        obj.set(
+            "last_polled_at",
+            JsonValue::opt_string(self.last_polled_at.as_deref()),
+        );
+        obj
+    }
+
+    fn from_json(v: &JsonValue) -> Result<Self, String> {
+        let slug = v
+            .get_str("slug")
+            .ok_or_else(|| "source missing 'slug'".to_owned())?
+            .to_owned();
+        let name = v.get_str("name").unwrap_or(&slug).to_owned();
+        let track = v.get_str("track").unwrap_or("Uncategorized").to_owned();
+        let verdict = v.get_str("verdict").unwrap_or("Unknown").to_owned();
+        let license = v.get_str("license").unwrap_or("Unknown").to_owned();
+        let dossier_path = v.get_str("dossier_path").unwrap_or("").to_owned();
+        let poll_tier = PollTier::parse(v.get_str("poll_tier").unwrap_or("none"))?;
+        Ok(Self {
+            slug,
+            name,
+            track,
+            verdict,
+            license,
+            dossier_path,
+            local_checkout: v.get_opt_str("local_checkout"),
+            upstream_repo: v.get_opt_str("upstream_repo"),
+            poll_tier,
+            last_checked_ref: v.get_opt_str("last_checked_ref"),
+            last_release_tag: v.get_opt_str("last_release_tag"),
+            last_polled_at: v.get_opt_str("last_polled_at"),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackedItem {
+    pub id: String,
+    pub kind: ItemKind,
+    pub source_slug: String,
+    pub source_name: String,
+    pub verdict: String,
+    pub domain: String,
+    pub title: String,
+    pub summary: String,
+    pub origin: ItemOrigin,
+    pub origin_ref: String,
+    pub sharbh_owner: String,
+    pub sharbh_spec: String,
+    pub status: ItemStatus,
+    pub priority: String,
+    pub first_seen: String,
+    pub last_seen: String,
+    pub approved_by: Option<String>,
+    pub approved_at: Option<String>,
+    pub decision_note: Option<String>,
+    pub fingerprint: String,
+}
+
+impl TrackedItem {
+    fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("id", JsonValue::String(self.id.clone()));
+        obj.set("kind", JsonValue::String(self.kind.as_str().to_owned()));
+        obj.set("source_slug", JsonValue::String(self.source_slug.clone()));
+        obj.set("source_name", JsonValue::String(self.source_name.clone()));
+        obj.set("verdict", JsonValue::String(self.verdict.clone()));
+        obj.set("domain", JsonValue::String(self.domain.clone()));
+        obj.set("title", JsonValue::String(self.title.clone()));
+        obj.set("summary", JsonValue::String(self.summary.clone()));
+        obj.set("origin", JsonValue::String(self.origin.as_str().to_owned()));
+        obj.set("origin_ref", JsonValue::String(self.origin_ref.clone()));
+        obj.set("sharbh_owner", JsonValue::String(self.sharbh_owner.clone()));
+        obj.set("sharbh_spec", JsonValue::String(self.sharbh_spec.clone()));
+        obj.set("status", JsonValue::String(self.status.as_str().to_owned()));
+        obj.set("priority", JsonValue::String(self.priority.clone()));
+        obj.set("first_seen", JsonValue::String(self.first_seen.clone()));
+        obj.set("last_seen", JsonValue::String(self.last_seen.clone()));
+        obj.set(
+            "approved_by",
+            JsonValue::opt_string(self.approved_by.as_deref()),
+        );
+        obj.set(
+            "approved_at",
+            JsonValue::opt_string(self.approved_at.as_deref()),
+        );
+        obj.set(
+            "decision_note",
+            JsonValue::opt_string(self.decision_note.as_deref()),
+        );
+        obj.set("fingerprint", JsonValue::String(self.fingerprint.clone()));
+        obj
+    }
+
+    fn from_json(v: &JsonValue) -> Result<Self, String> {
+        let id = v
+            .get_str("id")
+            .ok_or_else(|| "item missing 'id'".to_owned())?
+            .to_owned();
+        let kind = ItemKind::parse(
+            v.get_str("kind")
+                .ok_or_else(|| format!("item {id} missing 'kind'"))?,
+        )?;
+        let origin = ItemOrigin::parse(v.get_str("origin").unwrap_or("dossier"))?;
+        let status = ItemStatus::parse(v.get_str("status").unwrap_or("pending-approval"))?;
+        let source_slug = v.get_str("source_slug").unwrap_or("unknown").to_owned();
+        let title = v.get_str("title").unwrap_or("").to_owned();
+        let fingerprint = v
+            .get_str("fingerprint")
+            .map(str::to_owned)
+            .unwrap_or_else(|| compute_fingerprint(kind, &source_slug, &title));
+        Ok(Self {
+            id,
+            kind,
+            source_slug,
+            source_name: v.get_str("source_name").unwrap_or("").to_owned(),
+            verdict: v.get_str("verdict").unwrap_or("Unknown").to_owned(),
+            domain: v
+                .get_str("domain")
+                .unwrap_or("Ecosystem and Interop")
+                .to_owned(),
+            title,
+            summary: v.get_str("summary").unwrap_or("").to_owned(),
+            origin,
+            origin_ref: v.get_str("origin_ref").unwrap_or("").to_owned(),
+            sharbh_owner: v.get_str("sharbh_owner").unwrap_or("unassigned").to_owned(),
+            sharbh_spec: v.get_str("sharbh_spec").unwrap_or("").to_owned(),
+            status,
+            priority: v.get_str("priority").unwrap_or("medium").to_owned(),
+            first_seen: v.get_str("first_seen").unwrap_or("").to_owned(),
+            last_seen: v.get_str("last_seen").unwrap_or("").to_owned(),
+            approved_by: v.get_opt_str("approved_by"),
+            approved_at: v.get_opt_str("approved_at"),
+            decision_note: v.get_opt_str("decision_note"),
+            fingerprint,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateItem {
+    pub kind: ItemKind,
+    pub source_slug: String,
+    pub source_name: String,
+    pub verdict: String,
+    pub domain: String,
+    pub title: String,
+    pub summary: String,
+    pub origin: ItemOrigin,
+    pub origin_ref: String,
+    pub sharbh_owner: String,
+    pub sharbh_spec: String,
+    pub initial_status: ItemStatus,
+    pub priority: String,
+    pub approved_by: Option<String>,
+    pub decision_note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ledger {
+    pub schema_version: u32,
+    pub sources: Vec<SourceEntry>,
+    pub items: Vec<TrackedItem>,
+}
+
+impl Default for Ledger {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Ledger {
+    pub fn new() -> Self {
+        Self {
+            schema_version: LEDGER_SCHEMA_VERSION,
+            sources: Vec::new(),
+            items: Vec::new(),
+        }
+    }
+
+    pub fn load_from_path(path: &Path) -> Result<Self, String> {
+        let text = fs::read_to_string(path)
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let root = JsonValue::parse(&text)
+            .map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
+        let schema_version = root.get_u64("schema_version").unwrap_or(1) as u32;
+        if schema_version != LEDGER_SCHEMA_VERSION {
+            return Err(format!(
+                "unsupported ledger schema_version {schema_version} (expected {LEDGER_SCHEMA_VERSION})"
+            ));
+        }
+        let mut sources = Vec::new();
+        if let Some(arr) = root.get_array("sources") {
+            for entry in arr {
+                sources.push(SourceEntry::from_json(entry)?);
+            }
+        }
+        let mut items = Vec::new();
+        if let Some(arr) = root.get_array("items") {
+            for entry in arr {
+                items.push(TrackedItem::from_json(entry)?);
+            }
+        }
+        Ok(Self {
+            schema_version,
+            sources,
+            items,
+        })
+    }
+
+    pub fn save_to_path(&mut self, path: &Path) -> Result<(), String> {
+        self.sort_canonical();
+        let mut root = JsonValue::empty_object();
+        root.set(
+            "schema_version",
+            JsonValue::Int(i64::from(self.schema_version)),
+        );
+        root.set(
+            "sources",
+            JsonValue::Array(self.sources.iter().map(SourceEntry::to_json).collect()),
+        );
+        root.set(
+            "items",
+            JsonValue::Array(self.items.iter().map(TrackedItem::to_json).collect()),
+        );
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        }
+        fs::write(path, root.to_pretty_string())
+            .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+        Ok(())
+    }
+
+    pub fn sort_canonical(&mut self) {
+        self.sources.sort_by(|a, b| a.slug.cmp(&b.slug));
+        self.items.sort_by(|a, b| {
+            a.kind
+                .rank()
+                .cmp(&b.kind.rank())
+                .then_with(|| a.source_slug.cmp(&b.source_slug))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+    }
+
+    /// Upsert source metadata while preserving poll checkpoints.
+    pub fn upsert_source(&mut self, incoming: SourceEntry) {
+        if let Some(existing) = self.sources.iter_mut().find(|s| s.slug == incoming.slug) {
+            existing.name = incoming.name;
+            existing.track = incoming.track;
+            existing.verdict = incoming.verdict;
+            existing.license = incoming.license;
+            existing.dossier_path = incoming.dossier_path;
+            existing.local_checkout = incoming.local_checkout;
+            if incoming.upstream_repo.is_some() {
+                existing.upstream_repo = incoming.upstream_repo;
+            }
+            existing.poll_tier = incoming.poll_tier;
+        } else {
+            self.sources.push(incoming);
+        }
+    }
+
+    /// Upsert item by fingerprint without overwriting maintainer decisions or status.
+    /// Returns `Some(id)` when a new item was inserted, or `None` when updated in place.
+    pub fn upsert_item(&mut self, candidate: CandidateItem, today: &str) -> Option<String> {
+        let fp = compute_fingerprint(candidate.kind, &candidate.source_slug, &candidate.title);
+        if let Some(existing) = self.items.iter_mut().find(|it| it.fingerprint == fp) {
+            existing.last_seen = today.to_owned();
+            if !candidate.origin_ref.is_empty() {
+                existing.origin_ref = candidate.origin_ref;
+            }
+            if !candidate.summary.is_empty() {
+                existing.summary = candidate.summary;
+            }
+            existing.source_name = candidate.source_name;
+            existing.verdict = candidate.verdict;
+            return None;
+        }
+
+        let id = self.next_id(candidate.kind, &candidate.source_slug);
+        let approved_at = candidate.approved_by.as_ref().map(|_| today.to_owned());
+        self.items.push(TrackedItem {
+            id: id.clone(),
+            kind: candidate.kind,
+            source_slug: candidate.source_slug,
+            source_name: candidate.source_name,
+            verdict: candidate.verdict,
+            domain: candidate.domain,
+            title: candidate.title,
+            summary: candidate.summary,
+            origin: candidate.origin,
+            origin_ref: candidate.origin_ref,
+            sharbh_owner: candidate.sharbh_owner,
+            sharbh_spec: candidate.sharbh_spec,
+            status: candidate.initial_status,
+            priority: candidate.priority,
+            first_seen: today.to_owned(),
+            last_seen: today.to_owned(),
+            approved_by: candidate.approved_by,
+            approved_at,
+            decision_note: candidate.decision_note,
+            fingerprint: fp,
+        });
+        Some(id)
+    }
+
+    fn next_id(&self, kind: ItemKind, slug: &str) -> String {
+        let slug_key = sanitize_id_slug(slug);
+        let prefix = format!("{}-{slug_key}-", kind.id_prefix());
+        let mut max_num = 0u32;
+        for item in &self.items {
+            if let Some(rest) = item.id.strip_prefix(&prefix)
+                && let Ok(n) = rest.parse::<u32>()
+                && n > max_num
+            {
+                max_num = n;
+            }
+        }
+        format!("{prefix}{:03}", max_num + 1)
+    }
+}
+
+pub fn sanitize_id_slug(slug: &str) -> String {
+    let mut out = String::with_capacity(slug.len());
+    for ch in slug.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_uppercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_owned()
+}
+
+pub fn normalize_for_fingerprint(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut last_space = true;
+    for ch in s.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            last_space = false;
+        } else if !last_space {
+            out.push(' ');
+            last_space = true;
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// 64-bit FNV-1a hex fingerprint for stable deduplication.
+pub fn compute_fingerprint(kind: ItemKind, source_slug: &str, title: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let prime: u64 = 0x0100_0000_01b3;
+    let normalized = normalize_for_fingerprint(title);
+    for segment in [kind.as_str(), "|", source_slug, "|", normalized.as_str()] {
+        for b in segment.as_bytes() {
+            hash ^= u64::from(*b);
+            hash = hash.wrapping_mul(prime);
+        }
+    }
+    format!("{hash:016x}")
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RepoCacheEntry {
+    pub etag_releases: Option<String>,
+    pub etag_issues_req: Option<String>,
+    pub etag_issues_pain: Option<String>,
+    pub last_polled_epoch: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PollCache {
+    pub repos: BTreeMap<String, RepoCacheEntry>,
+}
+
+impl PollCache {
+    pub fn load_from_path(path: &Path) -> Self {
+        let Ok(text) = fs::read_to_string(path) else {
+            return Self::default();
+        };
+        let Ok(root) = JsonValue::parse(&text) else {
+            return Self::default();
+        };
+        let mut repos = BTreeMap::new();
+        if let Some(entries) = root.get_object("repos") {
+            for (repo, val) in entries {
+                repos.insert(
+                    repo.clone(),
+                    RepoCacheEntry {
+                        etag_releases: val.get_opt_str("etag_releases"),
+                        etag_issues_req: val.get_opt_str("etag_issues_req"),
+                        etag_issues_pain: val.get_opt_str("etag_issues_pain"),
+                        last_polled_epoch: val.get_u64("last_polled_epoch").unwrap_or(0),
+                    },
+                );
+            }
+        }
+        Self { repos }
+    }
+
+    pub fn save_to_path(&self, path: &Path) -> Result<(), String> {
+        let mut repos_obj = JsonValue::empty_object();
+        for (repo, entry) in &self.repos {
+            let mut item = JsonValue::empty_object();
+            item.set(
+                "etag_releases",
+                JsonValue::opt_string(entry.etag_releases.as_deref()),
+            );
+            item.set(
+                "etag_issues_req",
+                JsonValue::opt_string(entry.etag_issues_req.as_deref()),
+            );
+            item.set(
+                "etag_issues_pain",
+                JsonValue::opt_string(entry.etag_issues_pain.as_deref()),
+            );
+            item.set(
+                "last_polled_epoch",
+                JsonValue::Int(entry.last_polled_epoch as i64),
+            );
+            repos_obj.set(repo, item);
+        }
+        let mut root = JsonValue::empty_object();
+        root.set("repos", repos_obj);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        }
+        fs::write(path, root.to_pretty_string())
+            .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+        Ok(())
+    }
+}
+
+/// Return current UTC unix epoch seconds.
+pub fn current_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Return current UTC date as `YYYY-MM-DD` without external crates.
+pub fn today_utc() -> String {
+    let secs = current_epoch_secs() as i64;
+    let days = secs.div_euclid(86_400);
+    // Howard Hinnant's civil_from_days algorithm.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}")
+}

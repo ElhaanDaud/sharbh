@@ -1,0 +1,82 @@
+name: watch
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: 'Poll tier filter (all, tier1, tier2, tier3, tier4)'
+        required: false
+        default: 'all'
+      limit:
+        description: 'Maximum upstream repos to poll per run'
+        required: false
+        default: '60'
+      min_reactions:
+        description: 'Minimum reactions required for upstream GitHub issues'
+        required: false
+        default: '5'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  track-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Scan local design dossiers and wishlist
+        run: ./scripts/track.sh scan
+
+      - name: Poll upstream repositories
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          ./scripts/track.sh poll
+          --tier "${{ github.event.inputs.tier || 'all' }}"
+          --limit "${{ github.event.inputs.limit || '60' }}"
+          --min-reactions "${{ github.event.inputs.min_reactions || '5' }}"
+
+      - name: Render unified matrix
+        run: ./scripts/track.sh render
+
+      - name: Verify ledger and unified matrix
+        run: ./scripts/track.sh check
+
+      - name: Open or update pull request on changes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet features/ledger.json features/unified.md; then
+            echo "No new features, pain points, or requests detected."
+            exit 0
+          fi
+          git config user.name "sharbh-watch-bot"
+          git config user.email "sarvex.jatasra@gmail.com"
+          git checkout -B chore/feature-watch
+          git add features/ledger.json features/unified.md
+          git commit -m "chore(features): record pending upstream features and pain points"
+          git push --force-with-lease origin chore/feature-watch
+          STATS=$(./scripts/track.sh stats)
+          BODY="Periodic \`srx-track\` run found updates in \`features/ledger.json\` and \`features/unified.md\`.
+
+          Summary: \`$STATS\`
+
+          All newly discovered items carry status \`pending-approval\`.
+          Approve selected items with \`./scripts/track.sh approve <ID>\` or reject with \`./scripts/track.sh reject <ID> --note <reason>\`."
+          if gh pr view chore/feature-watch >/dev/null 2>&1; then
+            gh pr edit chore/feature-watch --body "$BODY"
+          else
+            gh pr create \
+              --title "chore(features): pending upstream features, pain points, and requests" \
+              --head chore/feature-watch \
+              --base main \
+              --body "$BODY"
+          fi

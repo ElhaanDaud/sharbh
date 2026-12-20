@@ -27,3 +27,6 @@ rustc-ice-*.txt
 /yantra/
 /trinity/
 /mycelium/
+
+# srx-track HTTP ETag poll cache (local only)
+.srx/track-cache.json
