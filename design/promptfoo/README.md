@@ -2,8 +2,8 @@
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
 * **Source / Distribution:** [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo)
-* **Access & License:** **MIT** *(acquired by OpenAI on March 9, 2026; maintainers stated the repository remains open source and multi-provider)*
-* **Language / Stack:** TypeScript / Node.js CLI driven by YAML configuration files
+* **Access & License:** Open-source core, **MIT** *(acquired by OpenAI on March 9, 2026; repo remains MIT and multi-provider)*
+* **Language / Stack:** TypeScript / Node.js CLI (`promptfoo`), YAML eval specs, local SQLite result store, local web viewer (`promptfoo view`), `ModelAudit` (`SARIF`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Promptfoo**
 <!-- srx:research:start -->
@@ -14,37 +14,103 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Promptfoo is a local-first YAML-driven CLI for prompt evaluation matrices, regression assertions, and automated adversarial red-teaming.
+Promptfoo (`0.128.0`) is a local-first, YAML-driven CLI for side-by-side LLM evaluation matrices, assertion checks, and automated adversarial red-teaming.
 
-* **Comparative eval matrices:** Runs parameterized prompt/model matrices across hosted and local providers (including Ollama and OpenAI-compatible servers) with deterministic assertions and LLM-graded checks.
-* **Automated red-teaming:** Includes probing plugins for prompt injection, jailbreak resilience, policy bypass, and data exfiltration tests.
-* **Governance shift (March 9, 2026):** Acquired by OpenAI for planned integration into OpenAI Frontier. While the repository stays `MIT` and multi-provider as of late 2026, corporate ownership introduces a long-term neutrality watch item.
+* **Declarative YAML eval matrices (`promptfooconfig.yaml`):** Tests combinations of prompts, datasets, and providers (`OpenAI`, `Anthropic`, `Gemini`, `Bedrock`, `Azure`, `Ollama`, custom HTTP) in one reproducible config.
+* **Deterministic and LLM-graded assertions:** Scores outputs using `equals`, `contains`, `regex`, `json-schema`, semantic similarity, custom JS/Python assertions, and model-graded rubrics.
+* **Automated red-teaming (`promptfoo redteam`):** Generates adversarial probes covering 50+ vulnerability classes including prompt injection, jailbreaking, PII leaks, `BOLA`/`BFLA`, and `SSRF`.
+* **Custom safety policies:** Accepts organization-specific rules directing adversarial prompt generation toward domain-specific failure modes.
+* **Local-first execution:** Runs assertions and provider calls directly from the developer machine or CI runner without uploading prompts to a mandatory cloud service.
+* **Interactive local viewer (`promptfoo view`):** Serves a browser UI to diff outputs across models, filter assertion failures, and inspect token costs locally.
+* **CI regression gating:** Returns non-zero exit codes on threshold or red-team failures so pull requests block regressions automatically.
+* **v0.128 `/v1/responses` default:** Shifts default OpenAI text-generation routing toward the `/v1/responses` API and makes OpenCode and Docker npm integrations opt-in.
+* **`ModelAudit` `0.3.0` + `SARIF` baselines:** Integrates model-artifact scanning and `SARIF` baseline reporting directly inside `0.128.0`.
+* **Expanded provider fixtures:** Adds `Claude Managed Agents` workflows and additional multimodal/speech/video test fixtures in `0.128.0`.
+* **Governance watch item:** Acquired by OpenAI on March 9, 2026; upstream keeps `MIT` licensing and multi-provider support, though long-term roadmap neutrality warrants monitoring.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Node.js/npm runtime overhead:** Requires an external JavaScript runtime out-of-process from Rust; unpinned `npx promptfoo` execution violates Sharbh's supply-chain pinning rules.
-* **Post-acquisition neutrality risk:** Feature prioritization, cloud integrations, or telemetry defaults under OpenAI ownership require ongoing review despite current `MIT` licensing.
-* **CI/batch orientation:** Built for offline YAML test matrices rather than continuous runtime policy enforcement or Rust-native verification envelopes.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Primary `promptfoo` binary (`eval`, `redteam`, `view`, `share`, `init`, `cache`). |
+| TUI | Partial | Formatted terminal summary tables and progress bars during `eval` runs. |
+| Desktop GUI | None | No standalone desktop app; uses local browser dashboard. |
+| IDE | Partial | Integrates indirectly through YAML schemas and CI checks. |
+| Web | Full | Local `promptfoo view` web UI plus optional cloud/sharing endpoints. |
+| Mobile | None | No mobile client. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Offline and caching flags:** `--no-cache`, `--cache`, `--env-file`, `--output` (`json`, `yaml`, `html`, `csv`), and `PROMPTFOO_DISABLE_TELEMETRY=1` harden deterministic CI runs.
+* **Opt-in integrations (`0.128.0`):** `OpenCode` and Docker npm helpers changed to opt-in to shrink default install surface.
+* **Provider override:** Points at local zero-egress `Ollama`, `vLLM`, `llama-server`, or `mistral.rs` endpoints using standard OpenAI-compatible provider entries.
+* **Pinning rule:** Avoid floating `npx promptfoo@latest`; pin exact versions in CI/lockfiles to mitigate npm supply-chain risk.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  YAML["promptfooconfig.yaml + Datasets"] --> CLI["promptfoo CLI (Node.js / TypeScript)"]
+  CLI --> Prov["Providers (OpenAI /v1/responses / Anthropic / Local)"]
+  CLI --> Red["Red-Team Generator (50+ Risk Probes)"]
+  Red --> Prov
+  Prov --> Assert["Deterministic + LLM-Graded Assertions"]
+  Assert --> Store["Local Results + SARIF / JSON / HTML"]
+  Store --> View["promptfoo view (Local Web UI)"]
+```
+
+* Declarative matrix execution separates dataset definitions from provider transport, letting CI evaluate local zero-egress models alongside hosted APIs.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `28,643` GitHub stars, release `0.128.0`, pushed `2026-12-20`, license `MIT`.
+* **CI token cost:** Exhaustive matrix evals and red-team sweeps multiply LLM API calls (`prompts * test_cases * providers`); local caching and small smoke subsets control spend.
+* **Benchmark note:** Sharbh has not run an internal eval comparing Promptfoo's red-team recall against native `srx-verify` security probes.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Node.js/npm runtime dependency:** Requires Node.js outside Sharbh's pure-Rust workspace; floating `npx` calls violate Sharbh supply-chain pinning rules.
+* **Post-acquisition neutrality risk:** OpenAI ownership (March 2026) introduces future governance, default-route (`/v1/responses`), and telemetry watch items despite current `MIT` licensing.
+* **Offline batch orientation:** Built for pre-merge YAML evaluation suites rather than live runtime authorization or `VerificationEnvelope` sealing.
+* **Telemetry opt-out hygiene:** CI environments must explicitly disable telemetry and lock versions to avoid accidental outbound network traffic.
+* **High API spend risk:** Misconfigured red-team concurrency can spike cloud LLM costs without strict budget caps.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Concise YAML configuration for side-by-side prompt regression testing across multiple models, including local zero-egress endpoints.
-* Built-in adversarial prompt-injection and jailbreak probe suites useful as an auxiliary security check in CI pipelines.
+* Concise YAML syntax for multi-provider regression testing, assertion grading, and CI gating.
+* Broad 50+ probe adversarial red-team suite and `ModelAudit` `SARIF` baseline support.
+* Local-first CLI workflow with zero mandatory cloud upload.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Users who maintain existing Promptfoo YAML suites can run a pinned local Promptfoo CLI behind explicit CLI boundaries, `AgentPolicyGate`, and the host egress proxy (for example targeting local `mistral.rs` endpoints).
-* **Vendor-independent core verification:** Sharbh keeps all runtime prompt-injection defenses, tool authorization (`Cedar` policies), and task verification (`srx-oracle` + `VerificationEnvelope`) natively in pure Rust with zero dependency on OpenAI-owned tooling.
-* **No unpinned `npx` installs:** Sharbh forbids auto-installing or invoking floating `npx` packages; Promptfoo remains strictly optional and user-installed.
+* **Optional out-of-process `Interop` only:** Runs a user-installed, version-pinned `promptfoo` CLI strictly behind `AgentPolicyGate` and the host egress proxy (for example targeting local `mistral.rs` endpoints).
+* **Vendor-independent Rust verification core:** Keeps all runtime prompt-injection defenses, tool authorization (`Cedar` policies), and task verification (`srx-oracle` + `VerificationEnvelope`) in pure Rust with zero reliance on OpenAI-owned tooling.
+* **No floating `npx` execution:** Blocks automatic downloads or unpinned `npx` invocations inside Sharbh workers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never adds Node.js/npm as a core dependency or bundles Promptfoo into Sharbh release artifacts.
-* Never ties core eval, red-teaming, or policy gating roadmaps to a single model vendor's acquired CLI.
-* Keeps solo local workflows fully functional offline without Promptfoo present.
+* No Node.js/npm dependency bundled inside Sharbh release archives.
+* No single-vendor control over Sharbh's core eval, red-team, or policy-gate roadmap.
+* Solo offline workflows stay complete without Promptfoo installed.
+
+---
+
+## Primary Sources
+
+* [promptfoo/promptfoo GitHub repository](https://github.com/promptfoo/promptfoo)
+* [Promptfoo releases (0.128.0)](https://github.com/promptfoo/promptfoo/releases)
+* [Promptfoo official documentation](https://www.promptfoo.dev/docs/intro/)
 
 ---
 
