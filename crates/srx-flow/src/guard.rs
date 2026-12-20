@@ -3,6 +3,7 @@ use crate::worktree::{git_output, primary_worktree_path, read_meta_field};
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::SystemTime;
 
 pub const REQUIRED_SHARBH_EMAIL: &str = "sarvex.jatasra@gmail.com";
 
@@ -325,6 +326,46 @@ pub fn check_ref_transaction(phase: &str, stdin_text: &str) -> Result<(), String
     Ok(())
 }
 
+fn any_rs_newer_than(dir: &Path, bin_mtime: SystemTime) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if any_rs_newer_than(&path, bin_mtime) {
+                return true;
+            }
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+            && let Ok(meta) = std::fs::metadata(&path)
+            && let Ok(mtime) = meta.modified()
+            && mtime > bin_mtime
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns `true` when `bin_path` exists and is at least as new as `Cargo.toml` and all `src/**/*.rs` files.
+pub fn is_prebuilt_fresh(bin_path: &Path, crate_dir: &Path) -> bool {
+    if !bin_path.is_file() {
+        return false;
+    }
+    let Ok(bin_mtime) = std::fs::metadata(bin_path).and_then(|m| m.modified()) else {
+        return false;
+    };
+    let manifest = crate_dir.join("Cargo.toml");
+    if manifest.is_file()
+        && let Ok(mtime) = std::fs::metadata(&manifest).and_then(|m| m.modified())
+        && mtime > bin_mtime
+    {
+        return false;
+    }
+    let src_dir = crate_dir.join("src");
+    !(src_dir.is_dir() && any_rs_newer_than(&src_dir, bin_mtime))
+}
+
 pub fn run_doctor(repo: &Path) -> String {
     let mut lines = Vec::new();
     let ts = now_epoch_secs();
@@ -360,10 +401,24 @@ pub fn run_doctor(repo: &Path) -> String {
 
     if let Ok(home) = env::var("HOME") {
         let bin_dir = PathBuf::from(home).join(".local").join("bin");
-        for bin in ["srx-flow", "srx-docgen", "srx-track"] {
+        for bin in [
+            "srx-flow",
+            "srx-docgen",
+            "srx-track",
+            "srx-research",
+            "srx-dossier",
+        ] {
             let path = bin_dir.join(bin);
             if path.is_file() {
-                lines.push(format!("  [ok] installed: {}", path.display()));
+                let crate_dir = repo.join("crates").join(bin);
+                if crate_dir.is_dir() && !is_prebuilt_fresh(&path, &crate_dir) {
+                    lines.push(format!(
+                        "  [stale] installed: {} (rebuild with: cargo install --path crates/{bin} --locked --force --root ~/.local)",
+                        path.display()
+                    ));
+                } else {
+                    lines.push(format!("  [ok] installed: {}", path.display()));
+                }
             } else {
                 lines.push(format!(
                     "  [info] not installed: {} (run cargo install --path crates/{bin} --locked --root ~/.local)",

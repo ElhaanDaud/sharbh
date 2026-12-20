@@ -5,7 +5,7 @@ use srx_flow::doors::{
 use srx_flow::fragment::{CHANGELOG_DIR, fold_changelog_fragments};
 use srx_flow::guard::{
     GuardDecision, check_commit_env_with, check_pre_push, check_ref_transaction, escape_json_str,
-    eval_hook_guard, format_guard_output, redact_secrets,
+    eval_hook_guard, format_guard_output, is_prebuilt_fresh, redact_secrets,
 };
 use srx_flow::issue::{CommentMode, parse_github_remote, prepare_comment_body};
 use srx_flow::json::parse_json;
@@ -1001,5 +1001,40 @@ fn issue_repo_url_parsing_and_secret_scan_on_comment() -> TestResult {
     assert!(
         prepare_comment_body("Use key sk-ant-api03-1234567890abcdef", CommentMode::Plain).is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn prebuilt_freshness_detects_stale_source_edits() -> TestResult {
+    let base = std::env::temp_dir().join(format!(
+        "srx-flow-freshness-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    let crate_dir = base.join("crates/srx-demo");
+    let src_dir = crate_dir.join("src");
+    let bin_path = base.join("bin/srx-demo");
+    fs::create_dir_all(&src_dir)?;
+    fs::create_dir_all(base.join("bin"))?;
+
+    // Missing binary is not fresh.
+    assert!(!is_prebuilt_fresh(&bin_path, &crate_dir));
+
+    fs::write(
+        crate_dir.join("Cargo.toml"),
+        "[package]\nname = \"srx-demo\"\n",
+    )?;
+    fs::write(src_dir.join("lib.rs"), "pub fn v() -> u8 { 1 }\n")?;
+    std::thread::sleep(std::time::Duration::from_millis(25));
+    fs::write(&bin_path, b"bin")?;
+    assert!(is_prebuilt_fresh(&bin_path, &crate_dir));
+
+    std::thread::sleep(std::time::Duration::from_millis(25));
+    fs::write(src_dir.join("lib.rs"), "pub fn v() -> u8 { 2 }\n")?;
+    assert!(!is_prebuilt_fresh(&bin_path, &crate_dir));
+
+    let _ = fs::remove_dir_all(&base);
     Ok(())
 }
