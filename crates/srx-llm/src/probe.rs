@@ -199,9 +199,7 @@ impl LoopbackProxyTransport {
             402 => Err(LlmError::BillingExhausted),
             401 | 403 => Err(LlmError::PermissionDenied { status }),
             429 | 529 => {
-                let retry_after_ms = lines
-                    .find_map(parse_retry_after_ms)
-                    .unwrap_or(1_000);
+                let retry_after_ms = lines.find_map(parse_retry_after_ms).unwrap_or(1_000);
                 Err(LlmError::RateLimited { retry_after_ms })
             }
             _ => Err(LlmError::TransportFailed {

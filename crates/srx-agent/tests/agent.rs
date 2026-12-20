@@ -318,7 +318,10 @@ fn hardening_origin_glob_prompt_discovery_and_edit_delete() {
         "https://git.internal/x\n",
     ] {
         assert!(
-            matches!(forge.check_redirect(bad_url), Err(AgentError::OriginMismatch { .. })),
+            matches!(
+                forge.check_redirect(bad_url),
+                Err(AgentError::OriginMismatch { .. })
+            ),
             "expected origin mismatch for {bad_url}"
         );
     }
@@ -357,7 +360,10 @@ fn hardening_origin_glob_prompt_discovery_and_edit_delete() {
         disc.load_profile(".cursor/agents", "../escape", 2),
         Err(AgentError::PolicyDenied { .. })
     ));
-    assert!(disc.load_profile("/repo/.claude/agents", "helper", 2).is_ok());
+    assert!(
+        disc.load_profile("/repo/.claude/agents", "helper", 2)
+            .is_ok()
+    );
 
     let src = "only line\n";
     let (hash, tag) = compute_line_anchor("only line");

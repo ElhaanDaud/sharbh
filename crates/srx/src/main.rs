@@ -7,8 +7,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{
-    AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256,
-    ThemeResolver, detect_output_capability, format_safety_capsule_line,
+    AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256, ThemeResolver,
+    detect_output_capability, format_safety_capsule_line,
 };
 use srx_icons::{DefaultIconRegistry, IconMode, IconRegistry};
 use srx_kernel::{ConfigResolver, DefaultConfigResolver, DefaultPlanEngine, PlanEngine};
@@ -236,7 +236,9 @@ fn load_toml_file(path: &Path) -> Option<toml::Value> {
     const MAX_USER_CFG_BYTES: u64 = 256 * 1024;
     let file = std::fs::File::open(path).ok()?;
     let mut buf = Vec::new();
-    file.take(MAX_USER_CFG_BYTES + 1).read_to_end(&mut buf).ok()?;
+    file.take(MAX_USER_CFG_BYTES + 1)
+        .read_to_end(&mut buf)
+        .ok()?;
     if (buf.len() as u64) > MAX_USER_CFG_BYTES {
         return None;
     }
@@ -244,7 +246,11 @@ fn load_toml_file(path: &Path) -> Option<toml::Value> {
     toml::from_str::<toml::Value>(raw).ok()
 }
 
-fn load_confined_repo_toml(repo_root: &Path, rel_path: &str, max_bytes: u64) -> Option<toml::Value> {
+fn load_confined_repo_toml(
+    repo_root: &Path,
+    rel_path: &str,
+    max_bytes: u64,
+) -> Option<toml::Value> {
     let dir = ConfinedDir::open(repo_root).ok()?;
     let bytes = NativeFs.read_capped_under(&dir, rel_path, max_bytes).ok()?;
     let raw = std::str::from_utf8(&bytes).ok()?;
@@ -339,7 +345,11 @@ fn resolve_cli_theme(
             if icons_tbl.get("mode").and_then(toml::Value::as_str) == Some("nerd-font") {
                 push_rejected("icons.mode");
             }
-            if icons_tbl.get("reduced_motion").and_then(toml::Value::as_str) == Some("never") {
+            if icons_tbl
+                .get("reduced_motion")
+                .and_then(toml::Value::as_str)
+                == Some("never")
+            {
                 push_rejected("icons.reduced_motion");
             }
         }
@@ -478,8 +488,14 @@ fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<()
     println!("  egress_enforcement: {:?}", report.egress_enforcement);
     println!("  airgap_alone:       {}", report.can_enforce_airgap_alone);
     println!("  cedar_schema_valid: {}", report.cedar_schema_valid);
-    println!("  theme:              {}", theme_ctx.resolved.selection.id.slug());
-    println!("  cvd_safe:           {}", theme_ctx.resolved.selection.cvd_safe);
+    println!(
+        "  theme:              {}",
+        theme_ctx.resolved.selection.id.slug()
+    );
+    println!(
+        "  cvd_safe:           {}",
+        theme_ctx.resolved.selection.cvd_safe
+    );
     println!("  output_capability:  {:?}", theme_ctx.output_cap);
     println!("  tokens_sha256:      {}", TOKENS_SCHEMA_SHA256);
     println!("  font_profile:       {}", theme_ctx.font_profile);
@@ -669,13 +685,26 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
                     spec.ansi.palette256_indices[spec.ansi.role_pass.max(0) as usize],
                     theme_ctx.output_cap,
                 );
-                let (marker, glyph, color) = if matches!(decision.verdict, srx_policy::PolicyVerdict::Forbid { .. }) {
-                    ("BLOCKED", icons.text_symbol("verify-fail", theme_ctx.icon_mode), fail_color)
-                } else if tainted {
-                    ("TAINTED", icons.text_symbol("context-tainted", theme_ctx.icon_mode), fail_color)
-                } else {
-                    ("PERMIT", icons.text_symbol("verify-pass", theme_ctx.icon_mode), pass_color)
-                };
+                let (marker, glyph, color) =
+                    if matches!(decision.verdict, srx_policy::PolicyVerdict::Forbid { .. }) {
+                        (
+                            "BLOCKED",
+                            icons.text_symbol("verify-fail", theme_ctx.icon_mode),
+                            fail_color,
+                        )
+                    } else if tainted {
+                        (
+                            "TAINTED",
+                            icons.text_symbol("context-tainted", theme_ctx.icon_mode),
+                            fail_color,
+                        )
+                    } else {
+                        (
+                            "PERMIT",
+                            icons.text_symbol("verify-pass", theme_ctx.icon_mode),
+                            pass_color,
+                        )
+                    };
                 println!(
                     "{}",
                     format_safety_capsule_line(

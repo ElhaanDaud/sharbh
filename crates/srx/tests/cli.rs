@@ -104,7 +104,14 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
     let out = srx_cmd()
         .env("XDG_CONFIG_HOME", &xdg)
         .current_dir(&repo)
-        .args(["--theme", "parchment", "--cvd-safe", "true", "doctor", "--json"])
+        .args([
+            "--theme",
+            "parchment",
+            "--cvd-safe",
+            "true",
+            "doctor",
+            "--json",
+        ])
         .output()?;
     assert!(out.status.success());
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout)?;
@@ -148,7 +155,13 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
         .as_array()
         .cloned()
         .unwrap_or_default();
-    for expected in ["theme", "fonts", "icons.theme", "icons.mode", "icons.reduced_motion"] {
+    for expected in [
+        "theme",
+        "fonts",
+        "icons.theme",
+        "icons.mode",
+        "icons.reduced_motion",
+    ] {
         assert!(
             keys.iter().any(|v| v.as_str() == Some(expected)),
             "missing rejected key `{expected}` in {keys:?}"
@@ -165,7 +178,10 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
         assert!(pol.status.success());
         let txt = String::from_utf8_lossy(&pol.stdout);
         assert!(txt.contains("[BLOCKED]"), "expected [BLOCKED] in {txt}");
-        assert!(!txt.contains('\x1b'), "unexpected ANSI escape under {k}={v}: {txt:?}");
+        assert!(
+            !txt.contains('\x1b'),
+            "unexpected ANSI escape under {k}={v}: {txt:?}"
+        );
     }
 
     // COLORTERM=truecolor emits TrueColor ANSI sequence + [BLOCKED].

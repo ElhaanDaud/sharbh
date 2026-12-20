@@ -199,11 +199,9 @@ impl CredentialPool for StickyCredentialPool {
                 .min_by_key(|idx| slots[*idx].active_requests)
                 .unwrap_or(healthy_indices[0]),
             RotationStrategy::WeightedTier => {
-                let total_weight: usize = healthy_indices
-                    .iter()
-                    .fold(0usize, |acc, idx| {
-                        acc.saturating_add(slots[*idx].weight as usize)
-                    });
+                let total_weight: usize = healthy_indices.iter().fold(0usize, |acc, idx| {
+                    acc.saturating_add(slots[*idx].weight as usize)
+                });
                 let target = rr % total_weight.max(1);
                 let mut cursor = 0usize;
                 let mut picked = healthy_indices[0];

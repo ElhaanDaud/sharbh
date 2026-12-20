@@ -15,11 +15,7 @@ fn ver_surf_66_static_tables_fit_budget_and_schema_hash_is_valid() {
         "static theme tables exceeded 20 KiB budget: {bytes} bytes"
     );
     assert_eq!(TOKENS_SCHEMA_SHA256.len(), 64);
-    assert!(
-        TOKENS_SCHEMA_SHA256
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit())
-    );
+    assert!(TOKENS_SCHEMA_SHA256.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_eq!(MOTION.reduced_motion_ms, 0);
     const { assert!(MOTION.max_flash_hz <= 3) };
 
@@ -184,7 +180,12 @@ fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
     );
 
     let fail_rgb = dark.chrome.status_fail;
-    let c_no = AnsiTokens::project_role(dark.ansi.role_fail, fail_rgb, 203, OutputCapability::NoColor);
+    let c_no = AnsiTokens::project_role(
+        dark.ansi.role_fail,
+        fail_rgb,
+        203,
+        OutputCapability::NoColor,
+    );
     let line_no = format_safety_capsule_line(
         "NON-REVERSIBLE",
         "!",
@@ -195,8 +196,12 @@ fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
     assert!(!line_no.contains('\x1b'));
     assert!(line_no.contains("[NON-REVERSIBLE]"));
 
-    let c_tc =
-        AnsiTokens::project_role(dark.ansi.role_fail, fail_rgb, 203, OutputCapability::TrueColor);
+    let c_tc = AnsiTokens::project_role(
+        dark.ansi.role_fail,
+        fail_rgb,
+        203,
+        OutputCapability::TrueColor,
+    );
     let line_tc = format_safety_capsule_line(
         "TAINTED",
         "!",

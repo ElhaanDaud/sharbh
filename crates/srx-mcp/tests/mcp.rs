@@ -277,7 +277,10 @@ fn launcher_blocks_windows_suffixes_shells_subcommands_and_traversal() {
             env_allowlist: Vec::new(),
         };
         assert!(
-            matches!(validate_launcher(&spec), Err(McpError::UnpinnedLauncher { .. })),
+            matches!(
+                validate_launcher(&spec),
+                Err(McpError::UnpinnedLauncher { .. })
+            ),
             "expected launcher rejection for {bin}"
         );
     }
@@ -312,7 +315,12 @@ async fn default_cedar_policy_and_hardened_guards() {
         .unwrap_or_else(|e| panic!("register write_it: {e}"));
 
     let build = scope(&["alpha"]);
-    assert!(router.mcp_search(&build, "", 0).unwrap_or_default().is_empty());
+    assert!(
+        router
+            .mcp_search(&build, "", 0)
+            .unwrap_or_default()
+            .is_empty()
+    );
 
     let permit = router
         .authorize_tool_call(&build, "alpha", "read_ok", ro_stub.schema_digest, false, 0)
@@ -341,7 +349,10 @@ async fn default_cedar_policy_and_hardened_guards() {
             schema_digest: ContentDigest([0u8; 32]),
         };
         assert!(
-            matches!(validate_app_manifest(&m), Err(McpError::InvalidAppManifest { .. })),
+            matches!(
+                validate_app_manifest(&m),
+                Err(McpError::InvalidAppManifest { .. })
+            ),
             "expected manifest rejection for {bad_uri}"
         );
     }
