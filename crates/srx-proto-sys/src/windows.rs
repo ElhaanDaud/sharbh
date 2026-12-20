@@ -4,7 +4,9 @@ use crate::{OsPeerCred, OsSocketProbe, SysIpcError};
 use std::io;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
+use windows_sys::Win32::Security::{
+    GetLengthSid, GetTokenInformation, IsValidSid, TOKEN_QUERY, TOKEN_USER, TokenUser,
+};
 use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
 use windows_sys::Win32::System::Threading::{
     OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -46,9 +48,18 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
     unsafe {
         GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
     }
-    let mut buf = vec![0u8; needed as usize];
+    if (needed as usize) < std::mem::size_of::<TOKEN_USER>() {
+        let err = io::Error::last_os_error();
+        #[allow(unsafe_code)]
+        // SAFETY: Closes the token handle opened above.
+        unsafe {
+            CloseHandle(token);
+        }
+        return Err(SysIpcError::Io(err));
+    }
+    let mut buf = vec![0usize; (needed as usize).div_ceil(std::mem::size_of::<usize>())];
     #[allow(unsafe_code)]
-    // SAFETY: `buf` is allocated to `needed` bytes returned by `GetTokenInformation`.
+    // SAFETY: `buf` is word-aligned and allocated to at least `needed` bytes.
     let info_ok = unsafe {
         GetTokenInformation(
             token,
@@ -68,11 +79,26 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
     }
 
     #[allow(unsafe_code)]
-    // SAFETY: `GetTokenInformation(TokenUser)` initializes a `TOKEN_USER` header in `buf`.
+    // SAFETY: `buf` is word-aligned and `GetTokenInformation(TokenUser)` initialized a `TOKEN_USER` header.
     let sid_ptr = unsafe { (*(buf.as_ptr().cast::<TOKEN_USER>())).User.Sid };
     #[allow(unsafe_code)]
-    // SAFETY: `sid_ptr` points to a valid Windows SID inside `buf`.
-    let sid_len = unsafe { windows_sys::Win32::Security::GetLengthSid(sid_ptr) } as usize;
+    // SAFETY: Validates non-null SID pointer before reading its length.
+    let sid_valid = !sid_ptr.is_null() && unsafe { IsValidSid(sid_ptr) } != 0;
+    if !sid_valid {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid windows token user SID",
+        )));
+    }
+    #[allow(unsafe_code)]
+    // SAFETY: `sid_ptr` passed `IsValidSid` inside `buf`.
+    let sid_len = unsafe { GetLengthSid(sid_ptr) } as usize;
+    if sid_len == 0 {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "empty windows token user SID",
+        )));
+    }
     let mut user_sid = vec![0u8; sid_len];
     #[allow(unsafe_code)]
     // SAFETY: `sid_ptr` holds `sid_len` readable bytes inside `buf`.
@@ -84,10 +110,8 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
 }
 
 /// Probes Named Pipe ownership evidence for replay-safe handle checks.
-pub fn probe_windows_pipe_owner(handle: BorrowedHandle<'_>) -> Result<OsSocketProbe, SysIpcError> {
-    let instance_id = handle.as_raw_handle() as usize as u64;
-    Ok(OsSocketProbe::WindowsPipe {
-        instance_id,
-        owner_sid_sha256: [0u8; 32],
-    })
+pub fn probe_windows_pipe_owner(_handle: BorrowedHandle<'_>) -> Result<OsSocketProbe, SysIpcError> {
+    Err(SysIpcError::Unsupported(
+        "windows pipe owner SID probe lands in 0B",
+    ))
 }

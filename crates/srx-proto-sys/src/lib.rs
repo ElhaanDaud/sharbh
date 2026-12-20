@@ -44,6 +44,12 @@ pub enum SysIpcError {
     SymlinkRejected(String),
     /// Rejected a directory with group or world access bits.
     InsecurePermissions { path: String, mode: u32 },
+    /// Rejected a directory owned by a different effective UID.
+    WrongOwner {
+        path: String,
+        expected_uid: u32,
+        actual_uid: u32,
+    },
     /// Ancillary descriptor count exceeded [`MAX_ANCILLARY_FDS`].
     TooManyFds { count: usize, limit: usize },
     /// Operating system I/O error.
@@ -59,6 +65,14 @@ impl fmt::Display for SysIpcError {
             Self::InsecurePermissions { path, mode } => {
                 write!(f, "insecure directory mode {mode:#o}: {path}")
             }
+            Self::WrongOwner {
+                path,
+                expected_uid,
+                actual_uid,
+            } => write!(
+                f,
+                "directory owned by uid {actual_uid}, expected {expected_uid}: {path}"
+            ),
             Self::TooManyFds { count, limit } => {
                 write!(f, "descriptor count {count} exceeds limit {limit}")
             }

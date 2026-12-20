@@ -38,7 +38,33 @@ pub fn socketpair_cloexec() -> Result<(UnixStream, UnixStream), SysIpcError> {
         set_cloexec(b.as_raw_fd())?;
     }
 
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    {
+        set_nosigpipe(a.as_raw_fd())?;
+        set_nosigpipe(b.as_raw_fd())?;
+    }
+
     Ok((UnixStream::from(a), UnixStream::from(b)))
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+fn set_nosigpipe(fd: RawFd) -> Result<(), SysIpcError> {
+    let one: libc::c_int = 1;
+    #[allow(unsafe_code)]
+    // SAFETY: `fd` is a valid open socket descriptor and `one` matches `SO_NOSIGPIPE`.
+    let rc = unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_NOSIGPIPE,
+            (&one as *const libc::c_int).cast(),
+            mem::size_of::<libc::c_int>() as libc::socklen_t,
+        )
+    };
+    if rc != 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    Ok(())
 }
 
 fn set_cloexec(fd: RawFd) -> Result<(), SysIpcError> {
@@ -118,6 +144,17 @@ pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcErro
         return Err(SysIpcError::InsecurePermissions {
             path: display,
             mode,
+        });
+    }
+
+    #[allow(unsafe_code)]
+    // SAFETY: `geteuid` takes no pointers and is always safe to call.
+    let euid = unsafe { libc::geteuid() };
+    if stat_buf.st_uid != euid {
+        return Err(SysIpcError::WrongOwner {
+            path: display,
+            expected_uid: euid,
+            actual_uid: stat_buf.st_uid,
         });
     }
 
@@ -259,6 +296,12 @@ pub fn send_with_fds(
             limit: MAX_ANCILLARY_FDS,
         });
     }
+    if data.is_empty() && !fds.is_empty() {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SCM_RIGHTS requires at least one payload byte",
+        )));
+    }
 
     let mut iov = libc::iovec {
         iov_base: data.as_ptr().cast_mut().cast(),
@@ -313,12 +356,24 @@ pub fn send_with_fds(
         }
     }
 
-    #[allow(unsafe_code)]
-    // SAFETY: `stream` holds a valid socket descriptor and all pointers inside `msg` remain live for the call.
-    let sent = unsafe { libc::sendmsg(stream.as_raw_fd(), &msg, 0) };
-    if sent < 0 {
-        return Err(SysIpcError::Io(io::Error::last_os_error()));
-    }
+    #[cfg(target_os = "linux")]
+    let flags = libc::MSG_NOSIGNAL;
+    #[cfg(not(target_os = "linux"))]
+    let flags = 0;
+
+    let sent = loop {
+        #[allow(unsafe_code)]
+        // SAFETY: `stream` holds a valid socket descriptor and all pointers inside `msg` remain live for the call.
+        let rc = unsafe { libc::sendmsg(stream.as_raw_fd(), &msg, flags) };
+        if rc < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(SysIpcError::Io(err));
+        }
+        break rc;
+    };
     if sent as usize != data.len() {
         return Err(SysIpcError::Io(io::Error::new(
             io::ErrorKind::WriteZero,
@@ -364,19 +419,38 @@ pub fn recv_with_fds(
     #[cfg(not(target_os = "linux"))]
     let flags = 0;
 
-    #[allow(unsafe_code)]
-    // SAFETY: `stream` is valid and `msg` buffers stay live and properly aligned throughout `recvmsg`.
-    let received = unsafe { libc::recvmsg(stream.as_raw_fd(), &mut msg, flags) };
-    if received < 0 {
-        return Err(SysIpcError::Io(io::Error::last_os_error()));
-    }
+    let received = loop {
+        #[allow(unsafe_code)]
+        // SAFETY: `stream` is valid and `msg` buffers stay live and properly aligned throughout `recvmsg`.
+        let rc = unsafe { libc::recvmsg(stream.as_raw_fd(), &mut msg, flags) };
+        if rc < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(SysIpcError::Io(err));
+        }
+        break rc;
+    };
 
+    let cmsg_buf_start = cmsg_buf.as_ptr().cast::<u8>();
     let mut owned_fds = Vec::new();
     let mut overflow = false;
     #[allow(unsafe_code)]
     // SAFETY: `recvmsg` populated `msg` control headers within `cmsg_buf`.
     let mut cmsg = unsafe { libc::CMSG_FIRSTHDR(&msg) };
     while !cmsg.is_null() {
+        #[allow(unsafe_code)]
+        // SAFETY: `cmsg` was produced by `CMSG_FIRSTHDR`/`CMSG_NXTHDR` inside `cmsg_buf`.
+        let offset = unsafe { cmsg.cast::<u8>().offset_from(cmsg_buf_start) };
+        if offset < 0 || offset as usize >= cmsg_space {
+            return Err(SysIpcError::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "control message header out of bounds",
+            )));
+        }
+        let remaining = cmsg_space - offset as usize;
+
         #[allow(unsafe_code)]
         // SAFETY: `cmsg` is non-null and points inside `cmsg_buf` returned by `recvmsg`.
         let (level, ty, cmsg_len, data_ptr) = unsafe {
@@ -391,13 +465,14 @@ pub fn recv_with_fds(
             #[allow(unsafe_code)]
             // SAFETY: `CMSG_LEN(0)` is a pure header-size calculation.
             let hdr_len = unsafe { libc::CMSG_LEN(0) } as usize;
-            if cmsg_len >= hdr_len {
-                let data_bytes = cmsg_len - hdr_len;
+            let bounded_len = cmsg_len.min(remaining);
+            if bounded_len >= hdr_len {
+                let data_bytes = bounded_len - hdr_len;
                 let fd_count = data_bytes / mem::size_of::<RawFd>();
                 for idx in 0..fd_count {
                     let mut raw_fd: RawFd = -1;
                     #[allow(unsafe_code)]
-                    // SAFETY: `idx` is bounded by `fd_count`, so `data_ptr + idx * sizeof(RawFd)` lies inside the cmsg payload.
+                    // SAFETY: `idx` is bounded by `fd_count` within `bounded_len <= remaining`.
                     unsafe {
                         ptr::copy_nonoverlapping(
                             data_ptr.add(idx * mem::size_of::<RawFd>()),
@@ -405,12 +480,18 @@ pub fn recv_with_fds(
                             mem::size_of::<RawFd>(),
                         );
                     }
+                    if raw_fd < 0 {
+                        return Err(SysIpcError::Io(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "negative fd in SCM_RIGHTS",
+                        )));
+                    }
                     #[allow(unsafe_code)]
-                    // SAFETY: The kernel transferred ownership of `raw_fd` to this process via `SCM_RIGHTS`.
+                    // SAFETY: The kernel transferred ownership of valid non-negative `raw_fd` via `SCM_RIGHTS`.
                     let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
                     if owned_fds.len() < MAX_ANCILLARY_FDS && !overflow {
                         #[cfg(not(target_os = "linux"))]
-                        let _ = set_cloexec(fd.as_raw_fd());
+                        set_cloexec(fd.as_raw_fd())?;
                         owned_fds.push(fd);
                     } else {
                         overflow = true;
@@ -542,6 +623,39 @@ mod tests {
         ));
 
         let _ = fs::remove_file(&link);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn send_with_fds_rejects_empty_payload_with_fd() {
+        let (a, _b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("socketpair failed: {e}"),
+        };
+        let (extra_a, _extra_b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("extra socketpair failed: {e}"),
+        };
+        let fds = [extra_a.as_fd()];
+        match send_with_fds(&a, b"", &fds) {
+            Err(SysIpcError::Io(err)) => assert_eq!(err.kind(), io::ErrorKind::InvalidInput),
+            other => panic!("expected InvalidInput io error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn private_socket_dir_verifies_owner_uid() {
+        let dir = temp_dir("owner");
+        if let Err(e) = fs::create_dir_all(&dir) {
+            panic!("create_dir_all failed: {e}");
+        }
+        if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)) {
+            panic!("set_permissions 0700 failed: {e}");
+        }
+        assert!(matches!(
+            verify_private_socket_dir(&dir),
+            Ok(OsSocketProbe::UnixDir { .. })
+        ));
         let _ = fs::remove_dir_all(&dir);
     }
 }
