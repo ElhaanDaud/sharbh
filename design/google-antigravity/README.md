@@ -53,6 +53,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Antigravity `2.0` (2026):** Decoupled agents from IDE-only plugins into a standalone desktop app centered on conversations, artifacts, and multi-folder workspaces across macOS, Windows, and Linux.
+* **December 2026 Refinements:** Shipped sectioned Settings (`Preferences`, `Agent`, `System`) with **Settings Search**, **local conversation forking** (same directory or isolated Git worktree), personal Gemini API keys with manual plan/quota refresh, **Add to Chat** browser element picking, tab mute toggles, trackpad pinch-zoom on screenshots, and password-manager vault domain auto-blocks.
+* **MCP Apps & Automations:** Added interactive rich-UI **MCP Apps** (live logs, metrics, charts in sidebars/tabs) and cron-style `/schedule` background tasks.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Settings layout:** Organized into `Preferences`, `Agent`, and `System` panes with built-in **Settings Search** plus *Software Engineering* vs. *Knowledge Work* mode toggle.
+* **Permission presets (`Agent Settings`):**
+  * `Request Review` (default): runs safe sandboxed terminal commands automatically; prompts for external writes or risky actions.
+  * `Auto (Preview)`: evaluates commands and edits dynamically to pass safe reversible actions.
+  * `Turbo`: unrestricted execution mode.
+* **Customization hierarchy:** `.agents/` (`rules`, `skills/*/SKILL.md`, `hooks.json`) supporting `SessionStart`, `PreToolUse`, and `PostToolUse` JSON hooks.
+* **Plugin & MCP management:** Managed under `Plugins -> Installed -> MCP Servers`.
+* **Enterprise guardrails:** Admin URL allowlists, remote control limits, and automatic protection against agent interaction with sensitive password-manager vault domains.
+* **Slash commands:** `/swarm`, `/btw`, `/compact`, and `/schedule`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Dynamic orchestrator planning:** Reasoning planner model (`Gemini 4 Carbon`) writes an inspectable plan artifact before handing execution to a faster model (`Gemini 4 Hydrogen`).
+2. **Parallel subagent delegation:** Primary orchestrator spawns focused subagents (`/swarm`, research, browser) to keep the main context window clean.
+3. **Browser playtesting & visual verification:** Built-in `browser` subagent opens local apps, captures screenshots, inspects network calls, and supports **Add to Chat** context selection.
+4. **Branching & experimentation:** Developer forks active or completed conversations at any turn into the same folder or an isolated Git worktree.
+5. **Recurring automation:** Developer schedules repeatable checks via `/schedule` and inspects rich **MCP Apps** panels inline.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Quota window model:** Pro (`$19.99/mo`) refreshes dynamic rate-limit pools every `5 hours`; Ultra tiers (`$99.99/mo` and `$199.99/mo`) scale rate allowances `5x` and `20x` over Pro.

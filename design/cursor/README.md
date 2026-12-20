@@ -55,6 +55,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Cursor `3.5` and 2026 Platform Releases:** Shipped isolated **Cloud Agents** running inside cloud VMs with full terminal and browser access while the user's laptop sleeps, **Cursor Origin** native workspace/repository handling, and the **App Marketplace** (Vercel, Cloudflare, Netlify, Socket, Semgrep, Linear).
+* **Mobile & Voice (2026):** Released **Cursor Mobile (iOS Beta)** for spinning up, monitoring, and steering Cloud Agents, plus conversational **Voice Chat with Agents** across the Agents Window, IDE, web, and mobile.
+* **Agentic Depth (2026):** Added async coordination-tree **Subagents**, **Bugbot** PR review (`~3x` faster, `~90 s` review latency, local `/review`, one-click `Fix in Cursor`), interactive side-panel **Canvases** (tables, diagrams, charts, diffs), and **Design Mode** with multi-select DOM picking, drawing, and voice overlays.
+* **Enterprise Distribution (2026):** Added **Team Marketplaces**, **Team MCPs** pushed from admin dashboards, **Cursor Plugins** (`/add-plugin` bundling skills, subagents, MCP, hooks, and rules), and **Service Accounts** for shared team follow-ups.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Dual MCP config scopes:** `.cursor/mcp.json` (repository-scoped) and `~/.cursor/mcp.json` (user global). Cursor docs recommend capping active MCP tools near `~40` tools to preserve context token budgets.
+* **Profile and subagent paths:** `CURSOR_CONFIG_DIR` overrides config location; loads `.cursor/agents/` and reads `.claude/agents` and `.codex/agents` for subagent compatibility.
+* **Remote Control (`Desktop Settings -> Remote Control`):** `Keep this computer awake` prevents host sleep while handling remote mobile/web commands (requires plugged-in power and open lid). Org admins gate remote control under `Org Settings -> Security and identity`.
+* **Sandbox network controls:** Enterprise admins define explicit domain allowlists and denylists reachable from agent sandboxes.
+* **Team Follow-ups & Service Accounts:** Cloud Agent settings isolate shared collaborative runs under service accounts without exposing personal local secrets or dotfiles.
+* **Slash commands & hooks:** `/review`, `/add-plugin`, plus lifecycle hooks `stop`, `beforeSubmitPrompt`, `PreToolUse`, and `PostToolUse`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Sub-second micro-edit loop:** Developer writes code using sub-`300 ms` Tab prediction and `2–5 s` inline edits packed via `Priompt` token budgets.
+2. **Design-to-code loop:** Developer multi-selects DOM elements inside Design Mode, draws or dictates UI notes via Voice Chat, and applies targeted stylesheet patches.
+3. **Async refactor loop:** Developer dispatches Composer/Agent which spawns async subagents (`Explore`, `Bash`, `Browser`) and renders progress inside interactive Canvases.
+4. **Local and PR review loop:** Developer runs local `/review` via Bugbot (`~90 s`), clicks `Fix in Cursor` for flagged defects, and ships stacked PRs via Graphite integration.
+5. **AFK continuation:** Developer shifts long tasks to Cloud Agent VMs, keeps the laptop awake via Remote Control settings or closes it, and steers runs from the iOS Beta app.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Tab latency target:** Sub-`300 ms` next-edit prediction tier; inline edits target `2–5 s`.

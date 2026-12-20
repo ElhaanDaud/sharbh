@@ -51,6 +51,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Wave 1–3 Foundations:** Introduced **Cascade Memories**, automated terminal commands, **Model Context Protocol (`MCP`)** support, **Tab to Jump** navigation, and **Turbo Mode**.
+* **Waves 11–13+ (2025–2026):** Added browser testing integration, voice commands, multi-pane parallel Cascade sessions, and Git worktree isolation.
+* **Cognition Rebrand (June 2026):** OTA update renamed *Windsurf* to **Devin Desktop**, redirected `windsurf.com` to `devin.ai`, preserved user settings/rules, and evolved Cascade into `Devin Local` and outcome-driven `Devin Bots`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Rules hierarchy:** Supports legacy `.windsurfrules` plus `.windsurf/rules/` and `.devin/rules/` directories managed in `Settings -> AI Rules`.
+* **Rule activation modes:** `Always On`, `Manual`, `Model Decision`, and `Glob` pattern triggers.
+* **Turbo Mode & command filtering:** Toggles autonomous terminal execution without per-command clicks, bounded by user-configured allowlists and denylists.
+* **Quota & plan tiers:** `Free` (`$0`), `Pro` (`$20`, zero-quota `SWE-1.5`), `Teams` (`$40/seat`), `Max` (`$200`), and `Enterprise` (`$60+/seat` with SOC 2/HIPAA/RBAC).
+
+---
+
+## Developer Workflow Analysis
+
+1. **High-speed edit loop:** Developer navigates via **Tab to Jump** and accepts multi-line **Supercomplete** suggestions powered by `SWE-1.5` (`950 tok/s`).
+2. **Rule-guided Cascade task:** Developer triggers Cascade (`Devin Local`) with `Always On` and `Glob` rules automatically injected into context.
+3. **Turbo test iteration:** Under **Turbo Mode**, Cascade executes allowlisted build and test commands continuously without breaking flow.
+4. **Parallel worktree expansion:** Developer runs multi-pane parallel Cascade sessions or escalates long tasks to `devin.ai` cloud sessions.
+5. **Memory retention:** Cascade stores project conventions as Memories across multi-day workstreams.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Inference throughput:** Cognition reports `SWE-1.5` served on Cerebras reaches up to `950 tokens/s` on paid plans (`~6x–13x` faster than comparable cloud frontier models at launch).

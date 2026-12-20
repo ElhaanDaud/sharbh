@@ -54,6 +54,31 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **2026 Desktop App Evolution:** Expanded into a multi-agent command center synchronizing user quotas across CLI, IDE extensions, desktop threads, and Codex Cloud containers. Added Linux `.deb`/`.rpm` preview builds alongside macOS and Windows PowerShell/WSL2, `GPT-Live` voice steering (`F8`), and streamlined `Handoff` merging from linked worktrees.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Shared Rust core config:** Inherits `~/.codex/config.toml` and trusted `.codex/config.toml` (`sandbox_mode`, `approval_policy`, `[sandbox_workspace_write]`) via `codex-app-server`.
+* **Worktree file inclusion:** `.worktreeinclude` lists gitignored local files copied automatically into newly spawned agent worktrees.
+* **Listener & surface controls:** `codex app-server --listen ws://127.0.0.1:4500` binds local WebSocket RPC for desktop/IDE clients.
+* **Keybindings:** `F8` toggles `GPT-Live` full-duplex voice steering across active background threads.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Multi-thread dispatch:** Developer opens the Codex App and spawns parallel threads across separate linked Git worktrees sharing one `.git` object store.
+2. **Hands-free supervision:** Developer checks or redirects background threads via `F8` voice steering without losing context in the current pane.
+3. **Visual diff & test review:** Developer inspects structured diff trees, test output, and inline comments per thread.
+4. **Explicit Handoff:** Developer runs `Handoff` to merge verified thread changes back into the primary checkout.
+5. **Sleep continuation:** When the laptop sleeps, long threads offload to Codex Cloud and sync back across ChatGPT mobile/web views.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Desktop idle RSS vs. `srxd`:** Chromium plus Node memory overhead with multiple active worktree indexers remains `Unmeasured` in standardized Sharbh harnesses; Sharbh targets `<50 MB` daemon idle RSS.

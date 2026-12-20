@@ -54,6 +54,39 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **2026 Hooks & Cache Telemetry:** Added `PreModelSwitch` and `PostModelSwitch` lifecycle hooks, `FileChanged` and `SubagentStop` events, and session-resume telemetry reporting prompt-cache token staleness and re-cache costs.
+* **Diagnostics & Headless Output (2026):** Extended `claude doctor` to catch Windows-style sandbox paths on POSIX hosts and conflicting sandbox toggles; extended `claude -p --output-format json` to include background tasks and `earlier_results`.
+* **Ergonomics & Permissions (2026):** Added `ctrl + x d` to deny blocked sites or commands quickly and advance to the next prompt; expanded enterprise policy lock keys (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`, `allowedHttpHookUrls`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **5-layer `settings.json` precedence (highest to lowest):**
+  1. Managed enterprise policy (`managed-settings.json`)
+  2. CLI launch flag (`--settings <file-or-json>`)
+  3. Project local (`.claude/settings.local.json`, gitignored personal overrides)
+  4. Shared project (`.claude/settings.json`, committed team settings and hooks)
+  5. User global (`~/.claude/settings.json` or `%USERPROFILE%\.claude\settings.json`)
+* **Permission rules vs. `CLAUDE.md`:** `CLAUDE.md` gives advisory model instructions; `settings.json` permission rules are enforced strictly by the harness and persist approvals into `.claude/settings.local.json`.
+* **Enterprise lock keys:** `allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`, `allowedHttpHookUrls`, and `settingSources: []`.
+* **Lifecycle hook events:** `SessionStart`, `PreToolUse`, `FileChanged`, `SubagentStop`, `PreModelSwitch`, and `PostModelSwitch` supporting `command`, HTTP, `mcp_tool`, and prompt hooks.
+* **Keybindings:** `ctrl + x d` denies blocked domain/command prompts rapidly; Spacebar activates `VOICE_MODE` push-to-talk.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Repo startup and trust:** Developer runs `claude` (or `claude doctor` to audit sandbox config) and reviews project trust prompts before loading `.claude/settings.json`.
+2. **Interactive `tool_use` loop:** Developer directs prompts while persistent rules in `.claude/settings.local.json` auto-allow safe commands and pause on escalated actions.
+3. **Deterministic hook guardrails:** Pre- and post-event hooks enforce formatting, tests, or policy checks outside prompt text.
+4. **Session resume and cache control:** On resume, token-staleness telemetry surfaces re-cache costs before firing large turns; `PreModelSwitch` / `PostModelSwitch` hooks adjust model routing.
+5. **Headless CI & mobile steering:** `claude -p --output-format json` feeds CI pipelines (`earlier_results`), while `--remote-control` / `/teleport` transfers work to `claude.ai/code` or mobile.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Runtime binary:** Distributed as a bundled Bun native executable plus optional Node/TS `@agentclientprotocol/claude-agent-acp` shim; exact idle RSS and cold start vs. `<40 MB` `srx-agent` remain `Unmeasured` inside Sharbh's CI harness.

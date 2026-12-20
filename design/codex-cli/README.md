@@ -55,6 +55,39 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`rust-v0.179.0` (Dec 2026):** Added `Ctrl+X` then `o` shortcut to toggle sidebars, improved multi-line transcript expansion and Vim-style transcript navigation, reconnected Codex Cloud threads cleanly, prevented macOS/Linux system sleep during voice sessions, and enforced explicit secondary approval before retrying a failed command outside the sandbox.
+* **Schema cleanup (2026):** Replaced legacy `on-failure` approval alias with `on-request` and phased out obsolete `untrusted` config keys with strict validator errors.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Config file precedence:** User `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on Windows) plus trusted repository `.codex/config.toml` (loaded only after explicit trust or `--trust` in `codex exec`).
+* **`sandbox_mode` (technical OS boundary):**
+  * `read-only`: blocks disk writes; `network_access = false` by default.
+  * `workspace-write` (recommended default): permits writes strictly inside workspace and temp dirs; `[sandbox_workspace_write]` configures `network_access = false` and `writable_roots = []`.
+  * `external-sandbox`: delegates isolation to an outer container or VM.
+  * `danger-full-access`: disables OS confinement (ephemeral containers/CI only).
+* **`approval_policy` (human confirmation gate, independent from `sandbox_mode`):**
+  * `on-request` (default): runs sandbox-allowed actions automatically, prompts on out-of-bounds or network requests.
+  * `never`: disables prompts; out-of-bounds actions fail closed under sandbox limits.
+  * `granular`: prompts on selected categories while rejecting others.
+* **Keybindings:** `Ctrl+X` then `o` hides/shows TUI sidebars; Vim motions navigate and yank transcript lines.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Trusted repo launch:** Developer launches `codex` inside a repository (or `codex exec --trust` in CI) so `.codex/config.toml` and `AGENTS.md` load safely.
+2. **Everyday edit loop:** Under `workspace-write` + `on-request`, Codex runs tests and edits inside the repo without noisy confirmations while pausing on network or out-of-bounds calls.
+3. **Escalation safety check:** When a command fails inside the sandbox, retrying unsandboxed forces a separate explicit human approval.
+4. **Transcript inspection:** Developer navigates multi-line tool traces with Vim keys and toggles sidebars via `Ctrl+X o`.
+5. **Surface hand-off:** Developer attaches VS Code or Codex Desktop App to `codex app-server` or reconnects Codex Cloud threads.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **KV-cache efficiency:** Append-only monotonic history design targets `97%+` prompt KV-cache hit rates across multi-turn tool sessions.
