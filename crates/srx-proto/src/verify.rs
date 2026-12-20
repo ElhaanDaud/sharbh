@@ -202,9 +202,12 @@ pub struct VerificationEnvelope {
 }
 
 impl VerificationEnvelope {
-    /// Returns true only for an explicit `Pass` verdict with intact read-only custody.
-    pub const fn is_pass(&self) -> bool {
-        matches!(self.verdict, Verdict::Pass) && self.read_only_verified
+    /// Returns true only for an explicit `Pass` verdict backed by passing status and intact read-only custody.
+    pub fn is_pass(&self) -> bool {
+        matches!(self.verdict, Verdict::Pass)
+            && matches!(self.status.to_verdict(), Verdict::Pass)
+            && self.read_only_verified
+            && self.pre_tree_sha384 == self.post_tree_sha384
     }
 
     /// Returns true only when `self` may supersede `prior` on the same `(change_id, tree_oid)`.
@@ -213,14 +216,17 @@ impl VerificationEnvelope {
             return false;
         }
         if matches!(prior.bucket, Bucket::Deterministic)
-            && matches!(prior.verdict, Verdict::Fail | Verdict::Unknown { .. })
+            && matches!(
+                prior.verdict,
+                Verdict::Fail | Verdict::Unknown { .. } | Verdict::Unsupported
+            )
             && matches!(self.bucket, Bucket::NonDeterministic)
         {
             return false;
         }
         if matches!(prior.verdict, Verdict::Fail)
             && matches!(self.verdict, Verdict::Pass)
-            && self.tier < prior.tier
+            && (!self.is_pass() || self.tier < prior.tier)
         {
             return false;
         }

@@ -25,7 +25,7 @@ fn sample_verification_envelope(
         change_id: ChangeId([2u8; 16]),
         tree_oid: oid,
         pre_tree_sha384: Sha384Digest([3u8; 48]),
-        post_tree_sha384: Sha384Digest([4u8; 48]),
+        post_tree_sha384: Sha384Digest([3u8; 48]),
         bucket,
         tier,
         status: VerificationStatus::Verified,
@@ -43,6 +43,12 @@ fn sample_verification_envelope(
 #[test]
 fn packed_cell_is_exactly_16_bytes() {
     assert_eq!(std::mem::size_of::<PackedCell>(), 16);
+}
+
+#[test]
+fn packed_viewport_frame_v1_size_is_48_bytes() {
+    assert_eq!(std::mem::size_of::<PackedViewportFrameV1>(), 48);
+    assert_eq!(std::mem::align_of::<PackedViewportFrameV1>(), 8);
 }
 
 #[test]
@@ -180,20 +186,62 @@ fn oid_rejects_non_canonical_sha1_padding() {
         bytes,
     };
     assert!(!bad.is_canonical());
+    assert!(
+        postcard::to_allocvec(&bad).is_err(),
+        "non-canonical sha1 oid must fail postcard serialize"
+    );
+    assert!(
+        serde_json::to_string(&bad).is_err(),
+        "non-canonical sha1 oid must fail json serialize"
+    );
 
-    let encoded = match postcard::to_allocvec(&bad) {
-        Ok(b) => b,
-        Err(e) => panic!("serialize failed: {e}"),
-    };
-    let decoded: Result<Oid, _> = postcard::from_bytes(&encoded);
+    // Crafted wire bytes with non-zero SHA-1 padding must fail deserialize.
+    let mut raw_postcard = vec![RepoHashAlgo::Sha1 as u8];
+    raw_postcard.extend_from_slice(&bytes);
+    let decoded: Result<Oid, _> = postcard::from_bytes(&raw_postcard);
     assert!(decoded.is_err(), "non-canonical sha1 oid must fail decode");
 
-    let json = match serde_json::to_string(&bad) {
-        Ok(j) => j,
-        Err(e) => panic!("json serialize failed: {e}"),
-    };
-    let json_decoded: Result<Oid, _> = serde_json::from_str(&json);
+    let raw_json = format!(
+        "{{\"algo\":{},\"bytes\":[{}]}}",
+        RepoHashAlgo::Sha1 as u8,
+        bytes
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let json_decoded: Result<Oid, _> = serde_json::from_str(&raw_json);
     assert!(json_decoded.is_err());
+}
+
+#[test]
+fn decode_frame_rejects_trailing_payload_bytes() {
+    let env = sample_envelope(rpc_kind::PLAN_GET, b"ok".to_vec(), Vec::new());
+    let mut payload = match postcard::to_allocvec(&env) {
+        Ok(b) => b,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+    payload.push(0xEE);
+    let payload_crc = crc32c::crc32c(&payload);
+
+    let mut frame = Vec::with_capacity(FRAME_HEADER_LEN + payload.len());
+    frame.extend_from_slice(&FRAME_MAGIC);
+    frame.push(FRAME_HEADER_VERSION);
+    frame.push(SocketPlane::Client as u8);
+    frame.extend_from_slice(&FrameFlags::empty().bits().to_le_bytes());
+    frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    frame.extend_from_slice(&0u64.to_le_bytes());
+    frame.extend_from_slice(&payload_crc.to_le_bytes());
+    let mut hdr_crc = crc32fast::Hasher::new();
+    hdr_crc.update(&frame[..24]);
+    frame.extend_from_slice(&hdr_crc.finalize().to_le_bytes());
+    frame.extend_from_slice(&payload);
+
+    let mut seq = StreamSeqTracker::new();
+    assert!(matches!(
+        decode_frame(&frame, false, &mut seq),
+        Err(ProtoError::Codec(_))
+    ));
 }
 
 #[test]
@@ -302,6 +350,24 @@ fn verification_envelope_override_and_verdict_mapping() {
     assert!(!weak_det_pass.may_override(&det_fail));
     assert!(strong_det_pass.may_override(&det_fail));
     assert!(strong_det_pass.is_pass());
+
+    // Mutated tree or mismatched status must fail is_pass and cannot override Fail.
+    let mut mutated_pass = strong_det_pass.clone();
+    mutated_pass.post_tree_sha384 = Sha384Digest([9u8; 48]);
+    assert!(!mutated_pass.is_pass());
+    assert!(!mutated_pass.may_override(&det_fail));
+
+    let mut mismatched_status = strong_det_pass;
+    mismatched_status.status = VerificationStatus::Violated;
+    assert!(!mismatched_status.is_pass());
+    assert!(!mismatched_status.may_override(&det_fail));
+
+    let det_unsupported = sample_verification_envelope(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        Verdict::Unsupported,
+    );
+    assert!(!heur_pass.may_override(&det_unsupported));
 }
 
 #[test]
@@ -496,5 +562,18 @@ proptest! {
     fn prop_byte_span_validity(a in any::<u64>(), b in any::<u64>(), rev in any::<u64>()) {
         let span = ByteSpan { start: ByteOffset(a), end: ByteOffset(b), rev: BufferRev(rev) };
         prop_assert_eq!(span.is_valid(), a <= b);
+    }
+
+    #[test]
+    fn prop_decode_arbitrary_bytes_never_panics(raw in prop::collection::vec(any::<u8>(), 0..512)) {
+        let _ = decode_frame_header(&raw, false);
+        let _ = decode_frame_header(&raw, true);
+        let mut seq = StreamSeqTracker::new();
+        let _ = decode_frame(&raw, false, &mut seq);
+    }
+
+    #[test]
+    fn prop_ext_tlv_arbitrary_bytes_never_panics(raw in prop::collection::vec(any::<u8>(), 0..512)) {
+        let _ = decode_ext_tlv(&raw, &[1, 10, 42]);
     }
 }

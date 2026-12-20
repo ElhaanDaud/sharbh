@@ -260,8 +260,11 @@ pub fn decode_frame(
         return Err(ProtoError::PayloadChecksumMismatch);
     }
     seq.check_and_advance(hdr.seq_id)?;
-    let envelope: RpcEnvelope =
-        postcard::from_bytes(payload).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    let (envelope, remainder): (RpcEnvelope, &[u8]) =
+        postcard::take_from_bytes(payload).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    if !remainder.is_empty() {
+        return Err(ProtoError::Codec("trailing bytes in rpc envelope".into()));
+    }
     Ok((hdr, envelope))
 }
 

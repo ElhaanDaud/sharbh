@@ -1,6 +1,6 @@
 //! Dual Git 3.0 object identifiers, digest newtypes, and opaque IDs.
 
-use serde::{Deserialize, Deserializer, Serialize, de};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
 /// Git object hash algorithm tag.
 #[derive(
@@ -30,11 +30,33 @@ impl RepoHashAlgo {
 }
 
 /// Algorithm-tagged Git object identifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Oid {
     pub algo: RepoHashAlgo,
     /// Raw digest bytes. Bytes past `algo.byte_len()` must be zero.
     pub bytes: [u8; 32],
+}
+
+#[derive(Serialize)]
+struct RawOidRef<'a> {
+    algo: RepoHashAlgo,
+    bytes: &'a [u8; 32],
+}
+
+impl Serialize for Oid {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        if !self.is_canonical() {
+            return Err(ser::Error::custom("non-canonical OID padding bytes"));
+        }
+        RawOidRef {
+            algo: self.algo,
+            bytes: &self.bytes,
+        }
+        .serialize(serializer)
+    }
 }
 
 #[derive(Deserialize)]
