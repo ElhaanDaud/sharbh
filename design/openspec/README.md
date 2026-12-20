@@ -64,6 +64,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.4.1` (`pushed 2026-12-19`, `77,450` stars, `MIT`):** Introduces `openspec preset` cross-repo schema sharing and `openspec store` dedicated planning checkouts atop `openspec/specs/` and per-change `openspec/changes/<name>/` delta folders.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Path / Skill | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **CLI lifecycle** | `init`, `update`, `new`, `status`, `validate`, `list`, `show`, `view`, `archive` | Scaffolds, checks, views, and archives delta folders | Pure-Rust `srx-flow` importer |
+| **Multi-repo features** | `openspec preset`, `openspec store` | Shares schemas or isolates planning checkouts | Repo-coupled `ChangeId` specs |
+| **Delta directory layout** | `openspec/changes/<name>/` | `proposal.md`, `specs/` (`ADDED`/`MODIFIED`/`REMOVED`), `design.md`, `tasks.md` | Atomic Refinery spec folding |
+| **Five agent skills** | `/openspec-explore`, `/openspec-propose`, `/openspec-apply-change`, `/openspec-verify-change`, `/openspec-archive-change` | Drives end-to-end brownfield change workflow | Canonical `.agents/` doors |
+| **Package install** | `npm install -g @fission-ai/openspec@latest` | Global Node.js CLI distribution | Zero-Node native `srx` binary |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Explore and propose:** Developer runs `/openspec-explore` and `openspec new` to draft `proposal.md`, delta `specs/`, `design.md`, and `tasks.md`.
+2. **Apply change:** Agent executes `/openspec-apply-change` against minimal active delta files instead of full historical specs.
+3. **Validate and view:** Developer runs `openspec validate` and the `openspec view` terminal dashboard to check progress.
+4. **Archive delta:** Developer runs `openspec archive` to move completed work into `archive/` and fold deltas into `openspec/specs/`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v2.4.1` holds `77,450` GitHub stars with daily-active commits pushed `2026-12-19`.

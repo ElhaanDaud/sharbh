@@ -68,6 +68,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`dsh-v0.3.0-rc.4` (`pushed 2026-12-17`, `297,734` stars, `MIT`):** Pairs the `Cordis` dynamic mount/unmount kernel with four built-in presets (`Minimal`, `Standard`, `Code`, `Creator`), the `PTC` / Code Mode SDK, `tool-cordis` introspection, and a runtime `npm`/`MCP` plugin manager.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Preset / Slot / Tool | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Runtime presets** | `Minimal`, `Standard`, `Code`, `Creator` | Selects bare loop, tools, `PTC`, or live authoring | Locked `srxd` kernel + outer planes |
+| **Plugin lifecycle** | `Cordis` mount/unmount kernel | Unwinds DI registrations and event listeners cleanly | Immutable `CAS-FD` plugin slots |
+| **Runtime introspection** | `tool-cordis` | Queries active providers and mounted plugin slots | Read-only `srx config inspect` |
+| **Batched tool execution** | `PTC` / Code Mode SDK | Runs typed TypeScript scripts over tool calls | Confined `psychoscript` / `srx-wasm` |
+| **Extension manager** | `npm` and `MCP` plugin loader | Hot-loads packages dynamically at runtime | `sigstore`-verified `WASI 0.3` + `fuel` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Preset selection:** Developer starts `dsh` in `Minimal`, `Standard`, `Code` (`PTC`), or `Creator` mode to match task scope.
+2. **Slot inspection:** Agent queries `tool-cordis` to read active model adapters, stores, and mounted tool providers.
+3. **Batched `PTC` loop:** Under `Code` mode, the model emits one TypeScript script to batch loops, filters, and parallel tool calls.
+4. **Live self-extension:** Under `Creator` mode, the agent hot-loads new plugins mid-session, exposing the swappable sandbox-boundary hazard.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `297,734` GitHub stars, release `dsh-v0.3.0-rc.4`, pushed `2026-12-17`, license `MIT`.

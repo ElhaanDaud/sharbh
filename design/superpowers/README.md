@@ -65,6 +65,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v7.1.0` (`pushed 2026-12-18`, `341,021` stars, `MIT`):** Shipped revamped v7 Socratic brainstorming, strict `RED-GREEN-REFACTOR` TDD skills, `subagent-driven-development` fresh-context dispatch, isolated Git worktree playbooks, and two-stage Spec Compliance plus Code Quality review gates.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Skill / Hook / Root | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Core workflow skills** | `brainstorming`, `writing-plans`, `using-git-worktrees` | Enforces design approval and worktree isolation | `srx-flow` `.agents/skills/` + `srx-vcs` |
+| **TDD and execution skills** | `test-driven-development`, `subagent-driven-development` | Requires failing `Red` output and fresh subagents | `srx-oracle` blind `Red -> Green` gate |
+| **Review skill** | `requesting-code-review` | Splits Spec Compliance from Code Quality review | EGM two-stage cold review |
+| **Host plugin roots** | `Claude Code`, `Cursor`, `Codex CLI`, `Gemini CLI` | Installs Markdown playbooks and slash commands | Canonical `.agents/` 6-runtime sync |
+| **Session hooks** | Shell startup hook scripts | Reminds host agents to load skill rules | Typed `srx-kernel` + `Cedar` policy |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Socratic brainstorm:** Developer submits a feature request; the agent reads code, asks focused questions, and requests design approval first.
+2. **Plan and isolate:** Developer approves an atomic task plan; the `using-git-worktrees` skill moves work into a dedicated Git worktree.
+3. **Fresh TDD loop:** `subagent-driven-development` spawns one fresh subagent per task to execute strict `RED-GREEN-REFACTOR` checks.
+4. **Two-stage review:** Separate Spec Compliance and Code Quality passes inspect the diff before merge.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v7.1.0` holds **`341,021` GitHub stars** with active commits pushed `2026-12-18`.
