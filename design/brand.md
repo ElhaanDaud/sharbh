@@ -261,7 +261,7 @@ All color math executes inside zero-dependency `srx-docgen` using deterministic 
 
 ### 4. Crate Ownership, Feature Slicing, and Surface Projection Contracts
 
-Emitting tokens into `srx-kit::theme` for `srx-icons` to consume would create a Cargo dependency cycle (`srx-kit` depends on `srx-icons` and `srx-editor`). Staging outputs in `brand/generated/` at `v0.0.1` also respects the 44-crate freeze ([surfaces.md](../specs/surfaces.md)), avoids premature crate scaffolding ([roadmap.md](./roadmap.md)), and preserves the `[ ! -d crates/srx-web ]` guard in [web.sh](../scripts/web.sh).
+Emitting tokens into `srx-kit::theme` for `srx-icons` to consume would create a Cargo dependency cycle (`srx-kit` depends on `srx-icons` and `srx-editor`). Staging outputs in `brand/generated/` at `v0.0.1` also respects the 44-crate freeze ([surfaces.md](../specs/surfaces.md)), avoids premature crate scaffolding ([roadmap.md](./roadmap.md)), and preserves the `crates/srx-web` guard in [web.rs](../crates/srx-xtask/src/package/web.rs).
 
 | Checkpoint | Owner | Role |
 | :--- | :--- | :--- |
@@ -333,7 +333,7 @@ pub struct ThemeSpec { /* &'static const fields; O(1) pointer swap on switch */ 
 * **Deterministic YAML regeneration:** `srx-docgen` regenerates the entire `--- ... ---` front matter of `brand/DESIGN.md` from `brand/tokens.toml` with `# GENERATED FROM brand/tokens.toml` as a YAML comment (no illegal HTML `<!-- srx:sync -->` markers inside YAML) and rejects drift via `DESIGN_FRONTMATTER_DRIFT`.
 * **Markdown sync and strict style checks:** Register `brand_palette_table`, `brand_themes_table`, and `brand_fonts_table` in [render.rs](../crates/srx-docgen/src/render.rs). Wrap [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2 in `<!-- srx:sync:start:brand_palette_table -->`. Add `brand/DESIGN.md` and `brand/ICONOGRAPHY.md` to `STYLE_STRICT_DOCS` ([check.rs](../crates/srx-docgen/src/check.rs)) and to `readme_research_drawer` / `support_docs` in `render.rs`.
 * **`#RRGGBB` drift audit:** Scan non-fenced lines in `brand/DESIGN.md` and `brand/ICONOGRAPHY.md` plus `brand/assets/*.svg` (with a narrow allowlist for `mark.svg` gradient stops) and reject any hex absent from `brand/tokens.toml`.
-* **Stale prebuilt binary guard and hook staging:** Check a `SRX_DOCGEN_SCHEMA_REV` constant (or source mtime) before [scripts/docs.sh](../scripts/docs.sh) invokes `~/.local/bin/srx-docgen` or `~/.cargo/bin/srx-docgen`. Keep `srx-docgen sync` / `check` separate from crate mutation, and stage `brand/generated/*` cleanly in [.githooks/pre-commit](../.githooks/pre-commit).
+* **Stale prebuilt binary guard and hook staging:** Check source mtime before [dispatch.rs](../crates/srx-xtask/src/dispatch.rs) (`cargo xtask docs`) invokes `~/.local/bin/srx-docgen` or `~/.cargo/bin/srx-docgen`. Keep `srx-docgen sync` / `check` separate from crate mutation, and stage `brand/generated/*` cleanly in [.githooks/pre-commit](../.githooks/pre-commit).
 
 ### 7. Security Boundary, Type-State Chromatic Airlock, and SRE Telemetry
 
@@ -496,9 +496,9 @@ flowchart TD
     * **Type / Scope:** `srx-docgen` verification engine.
     * **Proposed Changes:** Skip leading YAML front matter in `check_header`, link/arXiv checks, and style checks. Add `brand/DESIGN.md` and `brand/ICONOGRAPHY.md` to `STYLE_STRICT_DOCS`. Emit `DESIGN_FRONTMATTER_DRIFT`, `TOKEN_PARSE`, `TOKEN_CONTRAST`, `TOKEN_CVD`, `TOKEN_DRIFT` (`#RRGGBB` scan across `brand/*.md` and `brand/assets/*.svg` with `mark.svg` gradient allowlist), `GENERATED_DRIFT`, and `FONT_LICENSE`.
 
-12. **`scripts/docs.sh` and `.githooks/pre-commit` (`[Modify]`)**
-    * **Type / Scope:** Shell wrapper and Git commit hook.
-    * **Proposed Changes:** Compare `SRX_DOCGEN_SCHEMA_REV` (or source mtime) before trusting prebuilt `~/.local/bin/srx-docgen` or `~/.cargo/bin/srx-docgen` in [docs.sh](../scripts/docs.sh). Keep `pre-commit` staging printed `brand/generated/*` paths cleanly.
+12. **`crates/srx-xtask/src/dispatch.rs` and `.githooks/pre-commit` (`[Modify]`)**
+    * **Type / Scope:** Pure-Rust tool dispatcher and Git commit hook trampoline.
+    * **Proposed Changes:** Compare source mtime before trusting prebuilt `~/.local/bin/srx-docgen` or `~/.cargo/bin/srx-docgen` in [dispatch.rs](../crates/srx-xtask/src/dispatch.rs). Keep `pre-commit` delegating to `cargo xtask hook pre-commit` and staging printed `brand/generated/*` paths cleanly.
 
 13. **`.srx/ste-glossary.toml` (`[Modify]`)**
     * **Type / Scope:** ASD-STE100 project glossary.
