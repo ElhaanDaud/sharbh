@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Package Universal Sharbh Mobile and Tablet apps (iOS/iPadOS and Adaptive Android Phone/Tablet)
+# Package v0.1.0 (0E) Universal Sharbh Mobile and Tablet apps (iOS/iPadOS and Adaptive Android Phone/Tablet)
 # sharing the single unified libsrx_mobile.{a,so} C-ABI (srx_mobile.h, 8 symbols).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

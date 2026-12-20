@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Package self-hosted srx-relay (iroh-relay 1.4.2 wrapper, optional v0.4.0 blind mailboxes).
+# Package v0.1.0 (0E) self-hosted srx-relay (serve + lazy bridge; optional v0.4.0 blind mailboxes).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"

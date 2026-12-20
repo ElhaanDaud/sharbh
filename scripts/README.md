@@ -87,8 +87,8 @@ SHARBH_SIGNING_KEY="$HOME/.ssh/id_ed25519" ./scripts/package.sh --target all --o
 ## Packaging Invariants
 
 * **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,jail`, and GUI/worker binaries separately to block feature unification.
-* **`v0.2.0` binary set:** Bundle all `13` runtime binaries on desktop targets. Exclude `srx-drive` and deferred `v0.4.0` `srx-wasm`.
+* **`v0.1.0` binary set:** `cli.sh` bundles `9` CLI+TUI binaries. Desktop packagers bundle `11` `v0.1.0` runtime binaries (`srxd`, `srx-proxy`, `srx-jail`, `srx-ui`, `srx-pty`, `srx`, `srx-tui`, `srx-agent`, `srx-llm`, `srx-lint`, `srx-relay`; excluding `srx-drive`). `mobile.sh` and `relay.sh` ship in `v0.1.0`. `v0.2.0` expands desktop bundles to `16` (`+ srx-index`, `srx-verify`, `srx-oracle`, `srx-webview`, `srx-bots`).
 * **macOS signing:** Use inside-out codesign with `--timestamp` and transparent RGBA `.icns`. Never pass `--deep`.
 * **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*` in `srx-ui`.
-* **Windows packaging:** Ship WiX v4 per-user `.msi` (`sharbh.wxs`) and schema-valid `winget` v1.6.0 manifests in `v0.2.0`. Add thin-launcher DLL split in `v0.4.0`.
+* **Windows packaging:** Ship WiX v4 per-user `.msi` (`sharbh.wxs`) and schema-valid `winget` v1.6.0 manifests in `v0.1.0`. Add thin-launcher DLL split in `v0.4.0`.
 * **Regular-file checksums:** Archive `.xcframework` and `jniLibs` directories before hashing regular files inside `SHA256SUMS`.

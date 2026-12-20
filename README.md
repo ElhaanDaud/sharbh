@@ -8,7 +8,7 @@
 
 <p>
   <a href="./VERSION"><img alt="Status 0.0.1 Pre-Code" src="https://img.shields.io/badge/Status-0.0.1_Pre--Code-0EA5E9?style=flat-square" /></a>
-  <a href="./design/roadmap.md"><img alt="Next v0.1.0 CLI and TUI" src="https://img.shields.io/badge/Next-v0.1.0_CLI_%2B_TUI-475569?style=flat-square" /></a>
+  <a href="./design/roadmap.md"><img alt="Next v0.1.0 Desktop, TUI, and Mobile" src="https://img.shields.io/badge/Next-v0.1.0_Desktop_%2B_Mobile-475569?style=flat-square" /></a>
   <a href="./specs/README.md"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" /></a>
 </p>
@@ -25,7 +25,7 @@
 </div>
 
 > [!NOTE]
-> **Pre-code status (`VERSION 0.0.1`):** This repository holds frozen architecture specs, 7 accepted ADRs, and a release roadmap. No Rust binary ships yet. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [363-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Ships next (`v0.1.0`):** a macOS and Linux CLI and TUI runtime (`16` crates, `9` binaries).
+> **Pre-code status (`VERSION 0.0.1`):** This repository holds frozen architecture specs, 7 accepted ADRs, and a release roadmap. No Rust binary ships yet. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [363-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Ships next (`v0.1.0`):** a 3-OS Desktop, TUI, and Mobile/Relay ORCA-core ADE (`25` crates; `9` CLI+TUI binaries, `11` desktop binaries, `srx-mobile`, and `srx-relay`).
 
 <p align="center">
   <img src="./design/assets/hero.jpg" alt="Sharbh: Winged lion-headed Sharabheshwara with a Trishula, crescent moon, and cobra under a cosmic mandala" width="100%" />
@@ -44,7 +44,7 @@ All Sharbh numbers below are **pre-code CI exit budgets**, not released measurem
 | Dimension | Common Desktop Tools | Sharbh Target | Release |
 | :--- | :--- | :--- | :--- |
 | **Idle memory** | `741–2,397 MiB` RAM (Electron shells) | `<50 MB` `srxd`, `<15 MB` `srx-pty`, `<30 MB` `srx-tui` | `v0.1.0` |
-| **Desktop memory** | Multi-process Chromium and Node runtimes | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` at `1440p`) | `v0.2.0` |
+| **Desktop memory** | Multi-process Chromium and Node runtimes | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` at `1440p`) | `v0.1.0` |
 | **Prompt overhead** | `19.5K–120K+` idle tokens per turn | `<1k`-token base prompt and hash-backed log spans (`CAS`) | `v0.1.0` |
 | **Secret safety** | API keys and SSH sockets in child env | Zero keys in child env; host proxy injects scoped tokens | `v0.1.0` |
 | **Edit rollback** | Manual `git checkout` or lost history | Per-turn `CAS` snapshots and `/undo` rollback | `v0.1.0` |
@@ -54,27 +54,29 @@ All Sharbh numbers below are **pre-code CI exit budgets**, not released measurem
 
 ## Planned v0.1.0 Workflow
 
-**Design preview only — these commands do not exist yet (`VERSION 0.0.1`).** Target platforms for `v0.1.0` are macOS and Linux (`Windows` compiles as stubs in CI; hardened Windows support lands in `v0.2.0`).
+**Design preview only — these commands do not exist yet (`VERSION 0.0.1`).** Target platforms for `v0.1.0` are macOS, Linux, Windows (hardened ConPTY and Job Objects), iOS, and Android (`srx-mobile` + `srx-relay`).
 
 ```bash
 # Planned v0.1.0 workflow (not yet runnable; no install package exists)
 srx doctor                    # Check OS sandbox, Cedar rules, and audit chain
 srx config show --defaults    # Show built-in fail-closed defaults and layers
-srx --tui                     # Start local TUI on macOS or Linux (AirgapLocal)
+srx --ui                      # Start gpui desktop on macOS, Linux, or Windows
+srx --tui                     # Start local TUI on SSH or headless hosts
 
-# In-session TUI commands (planned v0.1.0)
-:setup                        # Select a local loopback or BYOK model
+# In-session commands (planned v0.1.0)
+:setup                        # Select a local loopback, BYOK, or BYO CLI agent
 /context                      # Inspect exact prompt tokens and tokens per second
 /undo                         # Restore files from the last CAS turn checkpoint
 
 srx-lint README.md            # Check prose against Simplified Technical English
 ```
 
-What `v0.1.0` intentionally caps:
+What `v0.1.0` delivers and intentionally caps:
 
-* **Autonomy cap:** Only `Manual` and `PairXp` run in `v0.1.0`. `SupervisedWave`, `DarkFactory`, `TrustedRepoHead`, and `Ship` verdicts stay disabled.
-* **Outputs:** Edits stay marked `UnverifiedCandidate` or `Hold` until `srx-verify` and `srx-oracle` land in `v0.2.0`.
-* **Local models:** Loopback `llama-server` (`127.0.0.1`) runs outside the child SSRF proxy so offline setups work on day one.
+* **ORCA-core + Mobile (`0A`–`0E`):** Ships CoW worktrees (`srx-vcs`), unified orchestration (`Run`/`Task`/`Dispatch`/`Mailbox`/`DecisionGate`), `HashAnchoredAnnotation` diff review, GitHub + read-only Linear/Jira views, Markdown/Image/PDF-metadata previews, `srx-mobile`, and `srx-relay bridge`.
+* **Audited RSCode reuse (`Apache-2.0`):** Ports `diff`, native `TokenStore` (zero `wasmtime`), `search` matchers, `pixeldiff` (`srx-drive`), and `PartView`/keybinding/contextkey patterns (`srx-kit`) with `NOTICE` attribution. Bans `onig`, `OFL-1.1` fonts, `exthost`, and `storage`.
+* **Autonomy cap:** Only `Manual`, `PairXp`, and gated `SupervisedWave` run in `v0.1.0`. `DarkFactory` and `Ship` verdicts wait for `srx-verify` and `srx-oracle` in `v0.2.0`.
+* **Three-tier BYO CLI interop:** `srx-agent` leads under `NativeCedar`. API-key CLIs use `ByoProxyInjected` (`ToolGate: OsSandboxOnly`). OAuth CLIs require explicit `ByoOAuthEscrow`. `FencedSessionPivot` switches between Chat-UI and interactive `srx-pty`.
 
 ---
 
@@ -84,10 +86,10 @@ One resident Rust daemon (`srxd`) owns policy checks, task state, and audit logs
 
 ```mermaid
 flowchart TD
-    subgraph Clients["Clients (Framed UDS RPC)"]
-        Cli["srx CLI and Ratatui TUI (v0.1.0)"]
-        Gui["srx-ui gpui Desktop (v0.2.0)"]
-        Edge["Web, Mobile, Tablet, TV (v0.3.0)"]
+    subgraph Clients["Clients (Framed UDS / Named Pipe RPC)"]
+        Cli["srx CLI, Ratatui TUI, gpui Desktop (v0.1.0)"]
+        Mob["srx-mobile Phone, Tablet, TV + srx-relay (v0.1.0)"]
+        Web["srx-web wasm32 Thin Client (v0.3.0)"]
     end
 
     subgraph Kernel["Trusted Kernel (srxd, under 50 MB)"]
@@ -97,15 +99,15 @@ flowchart TD
     end
 
     subgraph Helpers["Isolated OS Peers and Helpers"]
-        Pty["srx-pty: Session Mux (v0.1.0)"]
+        Pty["srx-pty: Session Mux + ConPTY (v0.1.0)"]
         Proxy["srx-proxy and srx-jail (v0.1.0)"]
         Oracle["srx-oracle: Hidden Tests (v0.2.0)"]
     end
 
     subgraph Workers["Lazy Disposable Workers"]
-        W1["v0.1.0: srx-agent, srx-llm, srx-lint"]
-        W2["v0.2.0: srx-vcs, srx-index, srx-verify"]
-        W3["v0.3-0.4: collab, voice, wasm, cluster"]
+        W1["v0.1.0: agent, llm, vcs, mcp, lint, relay"]
+        W2["v0.2.0: index, verify, webview, bots, design"]
+        W3["v0.3-0.4: collab, voice, computer, wasm, cluster"]
     end
 
     Clients -->|"UDS + Peer Creds"| Kernel
@@ -127,10 +129,12 @@ A host **Resource Lease Broker** tracks CPU RSS, GPU VRAM, codec slots, and prio
 | `srx-pty` | `<15 MB` base (`<50 ms` start) | `v0.1.0` | One mux per workspace group; survives restarts. |
 | `srx-proxy`, `srx-jail` | `<15 MB` proxy per session | `v0.1.0` | Built outside `srxd` to keep `srxd` minimal. |
 | `srx-agent`, `srx-llm` | `<40 MB` / `<25 MB` idle | `v0.1.0` | Native `CAS` compaction; local models lease VRAM. |
-| `srx-tui` | `<30 MB` RSS | `v0.1.0` | SSH and CLI baseline client. |
-| `srx-oracle`, `srx-verify` | `<30 MB` / `<40 MB` idle | `v0.2.0` | Hidden holdouts; `VerifyLane 0/1/2` + `cvc5`. |
-| `srx-index`, `srx-ui` | `<30 MB` / `<= 180 MiB` PSS | `v0.2.0` | LRU LSP pool; `gpui` desktop (`<= 250 MiB` `VmRSS`). |
-| `srx-collab`, `srx-voice` | `<40 MB` / `10–15 MB` VAD | `v0.3.0` | `loro`, `iroh`, `BEP 52`; `Parakeet` wakes on speech. |
+| `srx-ui`, `srx-tui` | `<= 180 MiB` PSS / `<30 MB` | `v0.1.0` | `gpui` desktop (`<= 250 MiB` `VmRSS`); SSH/CLI client. |
+| `srx-relay`, `srx-mobile` | `<25 MB` (`0 MB` idle) / `<80–140 MB` | `v0.1.0` | Lazy `srx-relay bridge` + push; iOS/Android `libsrx_mobile.{a,so}`. |
+| `srx-oracle`, `srx-verify`, `srx-index` | `<30 MB` / `<40 MB` / `<30 MB` | `v0.2.0` | Hidden holdouts; `VerifyLane 0/1/2` + `cvc5`; LRU LSP pool. |
+| `srx-webview`, `srx-bots` | Lazy (`0 MB`) / `<30 MB` | `v0.2.0` | Out-of-process browser/PDF (`srx-design`); self-hosted webhooks. |
+| `srx-collab`, `srx-web` | `<40 MB` / `<8 MB` gzip | `v0.3.0` | `loro`, `iroh`, `BEP 52` COBs/A-V; DOM + Canvas2D PTY client. |
+| `srx-voice`, `srx-computer` | `10–15 MB` VAD / Lazy (`0 MB`) | `v0.4.0` | `Parakeet` wakes on speech; pure-Rust 3-OS AX + emulator pane. |
 | `srx-wasm`, `srx-cluster` | `<25 MB` / `<50 MB` idle | `v0.4.0` | AOT `WASI 0.3`; K8s crates stay walled inside `srx-cluster`. |
 
 Full budget details live in [design/architecture.md](./design/architecture.md).
@@ -144,7 +148,7 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 
 | ADR | Choice | Scope |
 | :--- | :--- | :--- |
-| [ADR-0001](./adr/ui.md) | `gpui` (`Apache-2.0`) | Desktop UI and built-in throttled `AccessKit` (`v0.2.0`). |
+| [ADR-0001](./adr/ui.md) | `gpui` (`Apache-2.0`) | Desktop UI and built-in throttled `AccessKit` (`v0.1.0`). |
 | [ADR-0002](./adr/crdt.md) | `loro 1.20.0` (`MIT`) | Eg-walker CRDT for `ChangeId` provenance and `srx-collab`. |
 | [ADR-0003](./adr/search.md) | SQLite FTS5 + `srx-onnx` | Local search (`srx-index.db`, single `ort` pin). |
 | [ADR-0004](./adr/buffer.md) | `ropey 1.6.x` (`MIT`) | Rope text buffer with typed `u64` offsets. |
@@ -171,21 +175,21 @@ Key security and storage invariants:
 * **Scoped credential proxy:** `ProxyMode::ScopedReverseProxy` is the default. It injects tokens only on pinned `(scheme, host, path_prefix)` routes while child tools (`cargo`, `git`, `npm`, `brew`, `go`, `uv`, `gh`) keep native OS TLS roots. Operators may enable `ProxyMode::OptInLocalCaMitm` explicitly.
 * **Action-scoped taint gates:** Untrusted external reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across **all egress tiers** (`AirgapLocal` included) without explicit approval or an action-scoped receipt. Pinned allowlisted LLM `NetworkRead` calls proceed.
 * **Honest OS limits:** macOS `Seatbelt` and Linux `<6.7` (`Landlock V1`) cannot enforce strict kernel airgap alone. `srx doctor` reports `EgressEnforcement::BestEffort` instead of silent downgrade.
-* **Isolated SQLite ledgers:** `srx-kernel.db` and append-only hash-chained `srx-audit.db` ship in `v0.1.0`. `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.2.0`; encrypted `srx-collab.db` ships in `v0.4.0`.
+* **Isolated SQLite ledgers:** `srx-kernel.db` (`50` tables across `user_version = 1..4`) and append-only hash-chained `srx-audit.db` (`7` tables) ship in `v0.1.0`. `srx-index.db`, `srx-oracle.db`, and rebuildable caches (`srx-verify.db`, `srx-advisory.db`) ship in `v0.2.0`; encrypted `srx-collab.db` ships in `v0.4.0`.
 
 ---
 
 ## Roadmap
 
-All `41` crates map across four releases (`16 + 12 + 5 + 8 = 41`). Sharbh builds `v0.2.0` inside `v0.1.0`.
+All `44` crates map across four releases (`25 + 9 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).
 
 | Release | Crates | Scope | Platforms |
 | :--- | ---: | :--- | :--- |
-| **`v0.1.0`** *(Next)* | `16` | Self-host CLI and `Ratatui` TUI: `srxd`, `srx-pty`, `Cedar` + `srx-proxy`/`srx-jail`, `CAS` compaction, `/undo`, local/BYOK LLM, `srx-lint`. | macOS and Linux (`Windows` stubs) |
-| **`v0.2.0`** | `+12` (`28`) | `gpui` desktop (`srx-ui`), `srx-vcs` (CoW worktrees, `Refinery`), `srx-index`, `srx-verify` (`VerifyLane 0/1/2` + `cvc5`), `srx-oracle` hidden tests, `srx-mcp`. | macOS, Linux, hardened Windows |
-| **`v0.3.0`** | `+5` (`33`) | P2P `loro` CRDT collaboration (`iroh`, `BEP 52`), local voice, `Web`, `Mobile`, `Tablet`, and `TV` surfaces. | Six client surfaces |
-| **`v0.4.0`** | `+8` (`41`) | AOT `WASI 0.3` plugins, routed SSH `srx compute`, lazy `srx-cluster` burst, `srx-telemetry`, `srx-debug`, `srx-dream`. | Multi-arch SSH and optional K8s |
-| **`v1.0.0`** | `41` frozen | Frozen `1.0` wire and SQLite schemas, `10M` fuzz runs, Miri, `72 h` soak, CycloneDX SBOM, and `sigstore` attestations. | All supported targets |
+| **`v0.1.0`** *(Next)* | `25` | 3-OS ORCA-core Desktop + TUI + Mobile/Relay (`0A`–`0E`): `srxd`, `srx-pty` (ConPTY + Job Objects), `srx-ui` (`gpui`), `srx-editor`, `srx-kit`, `srx-vcs` (CoW worktrees), `srx-mcp`, `srx-mobile`, `srx-relay`. | macOS, Linux, Windows, iOS, Android |
+| **`v0.2.0`** | `+9` (`34`) | `srx-index`, `srx-onnx`, `srx-verify` (`VerifyLane 0/1/2` + `cvc5`), `srx-oracle`, `srx-dream`, lazy `srx-webview`, `srx-design`, pure-Rust `srx-bots`. | macOS, Linux, Windows |
+| **`v0.3.0`** | `+2` (`36`) | Team `srx-collab` (`loro 1.20` CRDT docs/Kanban, `SSHSIG` COBs, `BEP 52` `librqbit`, A/V) and `srx-web` (`wasm32` DOM + Canvas2D PTY). | Web + P2P teams |
+| **`v0.4.0`** | `+8` (`44`) | `srx-voice` (`Parakeet`/`Kokoro`), `srx-computer` (3-OS AX + emulators), `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-wasm`, `srx-wit`. | Voice, AX, SSH, optional K8s |
+| **`v1.0.0`** | `44` frozen | Frozen `1.0` wire and SQLite schemas, `10M` fuzz runs, Miri, `72 h` soak, CycloneDX SBOM, and `sigstore` attestations. | All supported targets |
 
 Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 

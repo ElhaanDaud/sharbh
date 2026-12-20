@@ -8,6 +8,22 @@ Core Rust crates must use one of: MIT, Apache-2.0, BSD-2-Clause,
 BSD-3-Clause, ISC, Unlicense, CC0-1.0, or Apache-2.0 WITH LLVM-exception.
 Specification documents and externally downloaded model weights may use
 CC-BY-4.0 with attribution.
+Transitive Unicode data-table crates may use Unicode-3.0 under scoped
+[[licenses.exceptions]] rules in deny.toml with attribution below.
+
+Selective upstream attribution (clean-room / permissive ports):
+- RSCode (https://github.com/rokartur/rscode, Apache-2.0; preserves MIT
+  credits from Visual Studio Code where derived): Sharbh selectively adapts
+  diff, native TokenStore algorithms (zero wasmtime), search matchers,
+  pixeldiff (dev/CI srx-drive only), and PartView/keybinding/contextkey
+  patterns. Sharbh excludes onig, OFL-1.1 fonts, exthost, storage, and
+  config precedence.
+- Orca (https://github.com/stablyai/orca, MIT, Copyright (c) 2026 Lovecast
+  Inc.): clean-room architecture study of CoW worktrees, PTY handover,
+  orchestration lifecycle, OSC 7501 status, and mobile pairing protocols.
+- Transitive Unicode-3.0 data-table crates (cedar-policy, idna, ratatui,
+  harper-core, unicode-ident, icu_properties, icu_segmenter): retain
+  upstream Unicode License v3 notices in Cargo-generated attribution files.
 
 No copyrighted ASD-STE100 Issue 9 specification text or official ASD
 dictionary files are bundled or redistributed with this repository.

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Package macOS Universal (arm64 + x86_64) Sharbh.app, .dmg, and .pkg.
-# Bundles all 13 v0.2.0 desktop binaries across 3 isolated Cargo passes (excludes srx-drive, srx-wasm).
+# Bundles all 11 v0.1.0 desktop binaries across 3 isolated Cargo passes (excludes srx-drive; v0.2.0 expands to 16).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -21,13 +21,13 @@ done
 APP_DIR="$OUT_DIR/Sharbh.app"
 DMG_PATH="$OUT_DIR/sharbh-v$VERSION-macos-universal.dmg"
 PKG_PATH="$OUT_DIR/sharbh-v$VERSION-macos-universal.pkg"
-DESKTOP_BINS="srxd srx-proxy srx-jail srx-ui srx-pty srx srx-tui srx-agent srx-llm srx-index srx-verify srx-oracle srx-lint"
+DESKTOP_BINS="srxd srx-proxy srx-jail srx-ui srx-pty srx srx-tui srx-agent srx-llm srx-lint srx-relay"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "[macos v$VERSION] Dry-run plan (3 isolated builds, 13 binaries, excluding srx-drive and srx-wasm):"
+  echo "[macos v$VERSION] Dry-run plan (3 isolated builds, 11 v0.1.0 binaries, excluding srx-drive; v0.2.0 expands to 16):"
   echo "  - Pass 1 (arm64 + x86_64): cargo build --release -p srxd --no-default-features"
   echo "  - Pass 2 (arm64 + x86_64): cargo build --release -p srx-sandbox --bins --features proxy,jail"
-  echo "  - Pass 3 (arm64 + x86_64): cargo build --release -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint"
+  echo "  - Pass 3 (arm64 + x86_64): cargo build --release -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-lint -p srx-relay"
   echo "  - Combine with lipo -> universal binaries ($DESKTOP_BINS)"
   echo "  - Generate Sharbh.icns from design/assets/icon.jpg via sips -s format png + iconutil"
   echo "  - Assemble $APP_DIR with Info.plist CFBundleShortVersionString=$VERSION"
@@ -57,8 +57,8 @@ for t in aarch64-apple-darwin x86_64-apple-darwin; do
   cargo build --release --target "$t" -p srxd --no-default-features
   # Pass 2: isolated proxy and single-threaded jail trampoline binaries.
   cargo build --release --target "$t" -p srx-sandbox --bins --features proxy,jail
-  # Pass 3: GUI desktop and v0.2.0 runtime binaries (excludes dev/CI srx-drive and v0.4.0 srx-wasm).
-  cargo build --release --target "$t" -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint
+  # Pass 3: GUI desktop, relay, and v0.1.0 runtime binaries (excludes dev/CI srx-drive; v0.2.0 expands to 16).
+  cargo build --release --target "$t" -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-lint -p srx-relay
 done
 
 for bin in $DESKTOP_BINS; do
