@@ -16,6 +16,7 @@ body:
         - Web (wasm32)
         - Mobile (Phone)
         - Tablet
+        - TV (10-Foot)
         - Docs / Specs
     validations:
       required: true
@@ -38,3 +39,8 @@ body:
       label: Expected vs Actual Behavior
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized Diagnostics / Report Fingerprint
+      description: Optional output from `/report` (`./scripts/flow.sh report validate --dry-run --json`). Remove secrets and raw host paths.

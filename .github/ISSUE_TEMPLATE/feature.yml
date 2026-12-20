@@ -28,3 +28,8 @@ body:
       description: List any new crates (SPDX license) and any policy or egress changes.
     validations:
       required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: List clear pass criteria. You can generate this template with `/report` (`./scripts/flow.sh report prepare feature`).
