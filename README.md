@@ -26,7 +26,7 @@
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [433-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [449-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
 
 <p align="center">
@@ -215,8 +215,8 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 <summary><strong>Research, Competitive Audit, and Brand Assets</strong></summary>
 
 <!-- srx:sync:start:readme_research_drawer -->
-* [design/INDEX.md](./design/INDEX.md) — Master index of 433 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
-* [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`171 Supersede`, `60 Foundation`, `155 Interop`, `47 Disqualified`), crate audit, and threat model.
+* [design/INDEX.md](./design/INDEX.md) — Master index of 449 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
+* [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`184 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`), crate audit, and threat model.
 * [features/README.md](./features/README.md) — 20 feature docs (`16` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
 * [research/README.md](./research/README.md) — 63 verified arXiv papers (`papers.json`, `references.bib`, and 8 topic briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.

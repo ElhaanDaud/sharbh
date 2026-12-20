@@ -16,7 +16,7 @@ This ledger tracks Sharbh's two-pass, index-first harvest across **22 live prima
 | # | Source | Tier | Type | Total Repos | Standalone / Covered / Alias | Cluster / Deferred Note | Status |
 | ---: | :--- | :--- | :--- | ---: | ---: | :--- | :--- |
 | 1 | `kyrolabs/awesome-ade` | **Tier 1** | Awesome List | `110` | `55` standalone/prior + `12` alias + `5` slug | `38` routed to verdict-homogeneous clusters (`Deferred = 0`) | **100.0%** |
-| 2 | `andyrewlee/awesome-agent-orchestrators` | **Tier 1** | Awesome List | `451` | `44` standalone/prior + `1` alias + `2` slug | `132` in clusters; `272` unenriched tail entries deferred (`0` fabricated) | **39.7% audited** |
+| 2 | `andyrewlee/awesome-agent-orchestrators` | **Tier 1** | Awesome List | `451` | `60` standalone/prior + `2` alias + `2` slug | `381` in verdict-homogeneous clusters + `6` `GONE` exclusions (`Deferred = 0`) | **100.0%** |
 | 3 | `topic:agentic-development-environment` | **Tier 1** | GitHub Topic | `61` | `1` standalone/prior + `3` alias | `57` routed to verdict-homogeneous clusters (`Deferred = 0`) | **100.0%** |
 | 4 | `bradAGI/awesome-cli-coding-agents` | Tier 2 | Awesome List | `505` | Multi-list consensus + Rust/Zig peers | High-signal entries promoted; tail indexed in clusters | **Triaged** |
 | 5 | `hesreallyhim/awesome-claude-code` | Tier 2 | Awesome List | `245` | `crit`, `plannotator`, `orcareplay`, `ccusage`, `agent-guardrails` | `skill-catalogs`, `planning-harnesses` | **Triaged** |
@@ -38,7 +38,7 @@ This ledger tracks Sharbh's two-pass, index-first harvest across **22 live prima
 | 21 | `topic:agent-orchestrator` | Tier 2 | GitHub Topic | `92` | `dsh-super-agent` | `fleet-swarms`, `worktree-ades`, `cloud-sandboxes` | **Triaged** |
 | 22 | `topic:ai-design` (`DESIGN.md` query) | Tier 2 | GitHub Topic | `47` | `opendesign`, `design-md`, `impeccable`, `onlook` | `ai-design-tools`, `copyleft-audit-tools`, `SPAM` dropped | **Triaged** |
 
-**Grand union:** `2,114` unique product repositories across `22` sources (`~105` matched prior dossiers). This rerun triaged `~2,009` remaining repos via `50` standalone dossiers, `19` verdict-homogeneous clusters, `15` alias rows (`18` repo slugs), and hygiene exclusions.
+**Grand union:** `2,114` unique product repositories across `22` sources (`~105` matched prior dossiers). This rerun triaged `~2,009` remaining repos via `66` standalone dossiers (`50 + 16`), `19` verdict-homogeneous clusters, `23` alias rows, and `22` hygiene exclusions. All three Tier-1 sources stand at `100.0%` verified accounting.
 
 ---
 
@@ -77,6 +77,15 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `anthropics/skills` | [agent-skills](./agent-skills/README.md) | Track 7 open standard (also linked in `skill-catalogs`) |
 | `stravu/crystal` | [crystal-nimbalyst](./crystal-nimbalyst/README.md) | Deprecated Crystal; active Nimbalyst moved to [nimbalyst](./nimbalyst/README.md) |
 
+| `aeonfun/aeon` | [ci-agent-runners](./ci-agent-runners/README.md) | Renamed to `aeonfun/diel-cloud` (routed to `ci-agent-runners`) |
+| `ai4kanban/ai4kanban` | [worktree-ades](./worktree-ades/README.md) | Renamed to `wildcrane-ai/wildcrane` (routed to `worktree-ades`) |
+| `amirfish1/claude-command-center` | [copyleft-ades](./copyleft-ades/README.md) | Renamed to `amirfish1/ccc` (routed to `copyleft-ades`) |
+| `anton-abyzov/specwithcode` | [worktree-ades](./worktree-ades/README.md) | Renamed to `anton-abyzov/persi` (routed to `worktree-ades`) |
+| `layernorm/overlay-web` | [copyleft-ades](./copyleft-ades/README.md) | Renamed to `LayerNorm/overlay` (routed to `copyleft-ades`) |
+| `mertkayacs/reevesagents` | [tmux-mux](./tmux-mux/README.md) | Renamed to `EschatiaLabs/reevesagents` (routed to `tmux-mux`) |
+| `taskdeskdev/taskdesk` | [worktree-ades](./worktree-ades/README.md) | Renamed to `dreamshiftdev/dreamshift` (routed to `worktree-ades`) |
+| `the-anthropocene/ade` | [fleet-swarms](./fleet-swarms/README.md) | Renamed to `The-Anthropocene/atlas-ade` (already audited in `fleet-swarms`) |
+
 ---
 
 ## 4. Hygiene Exclusion Ledger
@@ -101,6 +110,13 @@ Excluded noise repositories receive zero dossier prose and do not alter catalog 
 | `simplexai-labs/linger` | `NON_ADE` | Consumer PC assistant (`NOASSERTION`) |
 | `cirosantilli/china-dictatorship` | `SPAM` | Off-topic content inside `topic:ai-design` |
 | `kyrolabs/awesome-agents`, `kyrolabs/awesome-langchain`, `awesome-*` | `LIST` | Meta index repositories |
+
+| `agentsmesh/agentsmesh` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
+| `caffeinatedsoftwarellc/agora` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
+| `francescoalemanno/dex` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
+| `michaelshimeles/ralphy` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
+| `proliferate-ai/proliferate` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
+| `thefrederiksen/devthrottle` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 
 ---
 

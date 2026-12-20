@@ -12,7 +12,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Architecture decisions (8 ADRs):** [adr/README.md](./adr/README.md)
 * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)
 * **Brand and UI iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md)
-* **Dossier catalog (433 tools):** [design/INDEX.md](./design/INDEX.md)
+* **Dossier catalog (449 tools):** [design/INDEX.md](./design/INDEX.md)
 * **Research literature (63 papers):** [research/README.md](./research/README.md)
 <!-- srx:sync:end:support_docs -->
 
