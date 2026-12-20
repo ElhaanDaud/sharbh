@@ -1,0 +1,547 @@
+//! Unix peer credential queries, private directory verification, and `SCM_RIGHTS` FD passing.
+
+use crate::{MAX_ANCILLARY_FDS, OsPeerCred, OsSocketProbe, SysIpcError};
+use std::ffi::CString;
+use std::io;
+use std::mem;
+use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::ptr;
+
+/// Creates an anonymous close-on-exec `AF_UNIX` stream socket pair.
+pub fn socketpair_cloexec() -> Result<(UnixStream, UnixStream), SysIpcError> {
+    let mut fds = [-1 as RawFd; 2];
+    #[cfg(target_os = "linux")]
+    let ty = libc::SOCK_STREAM | libc::SOCK_CLOEXEC;
+    #[cfg(not(target_os = "linux"))]
+    let ty = libc::SOCK_STREAM;
+
+    #[allow(unsafe_code)]
+    // SAFETY: `fds` points to a valid writable array of two `c_int` descriptors.
+    let rc = unsafe { libc::socketpair(libc::AF_UNIX, ty, 0, fds.as_mut_ptr()) };
+    if rc != 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+
+    #[allow(unsafe_code)]
+    // SAFETY: `socketpair` succeeded and returned two newly allocated unique descriptors.
+    let a = unsafe { OwnedFd::from_raw_fd(fds[0]) };
+    #[allow(unsafe_code)]
+    // SAFETY: `socketpair` succeeded and returned two newly allocated unique descriptors.
+    let b = unsafe { OwnedFd::from_raw_fd(fds[1]) };
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        set_cloexec(a.as_raw_fd())?;
+        set_cloexec(b.as_raw_fd())?;
+    }
+
+    Ok((UnixStream::from(a), UnixStream::from(b)))
+}
+
+fn set_cloexec(fd: RawFd) -> Result<(), SysIpcError> {
+    #[allow(unsafe_code)]
+    // SAFETY: `fd` is a valid open descriptor owned by the caller.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+    if flags < 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    #[allow(unsafe_code)]
+    // SAFETY: `fd` is valid and `FD_CLOEXEC` is a valid descriptor flag bit.
+    let rc = unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) };
+    if rc != 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
+/// Verifies that `dir` is a real directory (not a symlink) with zero group or world bits.
+pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcError> {
+    let display = dir.to_string_lossy().into_owned();
+    let c_path = CString::new(dir.as_os_str().as_bytes())
+        .map_err(|e| SysIpcError::Io(io::Error::new(io::ErrorKind::InvalidInput, e)))?;
+
+    let mut lstat_buf: libc::stat = {
+        #[allow(unsafe_code)]
+        // SAFETY: `libc::stat` is a plain C struct valid when zero-initialized.
+        unsafe {
+            mem::zeroed()
+        }
+    };
+    #[allow(unsafe_code)]
+    // SAFETY: `c_path` is NUL-terminated and `lstat_buf` is valid writable storage.
+    let lrc = unsafe { libc::lstat(c_path.as_ptr(), &mut lstat_buf) };
+    if lrc != 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    if (lstat_buf.st_mode & libc::S_IFMT) == libc::S_IFLNK {
+        return Err(SysIpcError::SymlinkRejected(display));
+    }
+
+    #[allow(unsafe_code)]
+    // SAFETY: `c_path` is NUL-terminated and flags open a directory without following symlinks.
+    let raw_fd = unsafe {
+        libc::open(
+            c_path.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if raw_fd < 0 {
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ELOOP) {
+            return Err(SysIpcError::SymlinkRejected(display));
+        }
+        return Err(SysIpcError::Io(err));
+    }
+    #[allow(unsafe_code)]
+    // SAFETY: `open` succeeded and returned a unique open directory descriptor.
+    let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
+
+    let mut stat_buf: libc::stat = {
+        #[allow(unsafe_code)]
+        // SAFETY: `libc::stat` is a plain C struct valid when zero-initialized.
+        unsafe {
+            mem::zeroed()
+        }
+    };
+    #[allow(unsafe_code)]
+    // SAFETY: `fd` is a valid open descriptor and `stat_buf` is valid writable storage.
+    let frc = unsafe { libc::fstat(fd.as_raw_fd(), &mut stat_buf) };
+    if frc != 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+
+    let mode = u32::from(stat_buf.st_mode) & 0o7777;
+    if (mode & 0o077) != 0 {
+        return Err(SysIpcError::InsecurePermissions {
+            path: display,
+            mode,
+        });
+    }
+
+    #[allow(clippy::useless_conversion)]
+    let dev = stat_buf.st_dev as u64;
+    #[allow(clippy::useless_conversion)]
+    let ino = stat_buf.st_ino as u64;
+    Ok(OsSocketProbe::UnixDir { dev, ino })
+}
+
+/// Queries OS kernel peer credentials for a connected Unix domain stream.
+pub fn query_unix_peer_cred(stream: &UnixStream) -> Result<OsPeerCred, SysIpcError> {
+    let fd = stream.as_raw_fd();
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut cred: libc::ucred = {
+            #[allow(unsafe_code)]
+            // SAFETY: `libc::ucred` is a plain C struct valid when zero-initialized.
+            unsafe {
+                mem::zeroed()
+            }
+        };
+        let mut len = mem::size_of::<libc::ucred>() as libc::socklen_t;
+        #[allow(unsafe_code)]
+        // SAFETY: `fd` is a valid connected Unix socket and `cred`/`len` match `SO_PEERCRED`.
+        let rc = unsafe {
+            libc::getsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_PEERCRED,
+                (&mut cred as *mut libc::ucred).cast(),
+                &mut len,
+            )
+        };
+        if rc != 0 {
+            return Err(SysIpcError::Io(io::Error::last_os_error()));
+        }
+        Ok(OsPeerCred::Linux {
+            pid: cred.pid as u32,
+            uid: cred.uid,
+            gid: cred.gid,
+        })
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    {
+        let mut cred: libc::xucred = {
+            #[allow(unsafe_code)]
+            // SAFETY: `libc::xucred` is a plain C struct valid when zero-initialized.
+            unsafe {
+                mem::zeroed()
+            }
+        };
+        let mut cred_len = mem::size_of::<libc::xucred>() as libc::socklen_t;
+        #[allow(unsafe_code)]
+        // SAFETY: `fd` is a valid connected Unix socket and `cred`/`cred_len` match `LOCAL_PEERCRED`.
+        let rc = unsafe {
+            libc::getsockopt(
+                fd,
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERCRED,
+                (&mut cred as *mut libc::xucred).cast(),
+                &mut cred_len,
+            )
+        };
+        if rc != 0 {
+            return Err(SysIpcError::Io(io::Error::last_os_error()));
+        }
+
+        let mut pid: libc::pid_t = 0;
+        let mut pid_len = mem::size_of::<libc::pid_t>() as libc::socklen_t;
+        #[allow(unsafe_code)]
+        // SAFETY: `fd` is a valid connected Unix socket and `pid`/`pid_len` match `LOCAL_PEERPID`.
+        let rc_pid = unsafe {
+            libc::getsockopt(
+                fd,
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERPID,
+                (&mut pid as *mut libc::pid_t).cast(),
+                &mut pid_len,
+            )
+        };
+        if rc_pid != 0 {
+            return Err(SysIpcError::Io(io::Error::last_os_error()));
+        }
+
+        let mut audit_token = [0u32; 8];
+        let mut token_len = mem::size_of::<[u32; 8]>() as libc::socklen_t;
+        #[allow(unsafe_code)]
+        // SAFETY: `fd` is a valid connected Unix socket and `audit_token` is 32 writable bytes.
+        let rc_tok = unsafe {
+            libc::getsockopt(
+                fd,
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERTOKEN,
+                audit_token.as_mut_ptr().cast(),
+                &mut token_len,
+            )
+        };
+        if rc_tok != 0 {
+            return Err(SysIpcError::Io(io::Error::last_os_error()));
+        }
+
+        let gid = if cred.cr_ngroups > 0 {
+            cred.cr_groups[0]
+        } else {
+            0
+        };
+        Ok(OsPeerCred::MacOs {
+            pid: pid as u32,
+            uid: cred.cr_uid,
+            gid,
+            audit_token,
+        })
+    }
+
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "tvos"
+    )))]
+    {
+        let _ = fd;
+        Err(SysIpcError::Unsupported("unix peer credentials"))
+    }
+}
+
+/// Sends bytes with up to [`MAX_ANCILLARY_FDS`] `SCM_RIGHTS` file descriptors.
+pub fn send_with_fds(
+    stream: &UnixStream,
+    data: &[u8],
+    fds: &[BorrowedFd<'_>],
+) -> Result<(), SysIpcError> {
+    if fds.len() > MAX_ANCILLARY_FDS {
+        return Err(SysIpcError::TooManyFds {
+            count: fds.len(),
+            limit: MAX_ANCILLARY_FDS,
+        });
+    }
+
+    let mut iov = libc::iovec {
+        iov_base: data.as_ptr().cast_mut().cast(),
+        iov_len: data.len(),
+    };
+
+    let mut raw_fds = [0 as RawFd; MAX_ANCILLARY_FDS];
+    for (idx, fd) in fds.iter().enumerate() {
+        raw_fds[idx] = fd.as_raw_fd();
+    }
+
+    #[allow(unsafe_code)]
+    // SAFETY: `CMSG_SPACE` is a pure size calculation on a valid byte length.
+    let cmsg_space = unsafe { libc::CMSG_SPACE(mem::size_of_val(&raw_fds) as u32) } as usize;
+    let mut cmsg_buf = vec![0u64; cmsg_space.div_ceil(mem::size_of::<u64>())];
+
+    let mut msg: libc::msghdr = {
+        #[allow(unsafe_code)]
+        // SAFETY: `libc::msghdr` is a plain C struct valid when zero-initialized.
+        unsafe {
+            mem::zeroed()
+        }
+    };
+    msg.msg_iov = &mut iov;
+    msg.msg_iovlen = 1;
+
+    if !fds.is_empty() {
+        let fds_bytes_len = fds.len() * mem::size_of::<RawFd>();
+        #[allow(unsafe_code)]
+        // SAFETY: `CMSG_SPACE` is a pure size calculation on the active descriptor byte length.
+        let control_len = unsafe { libc::CMSG_SPACE(fds_bytes_len as u32) } as usize;
+        msg.msg_control = cmsg_buf.as_mut_ptr().cast();
+        #[allow(clippy::useless_conversion)]
+        {
+            msg.msg_controllen = control_len as _;
+        }
+
+        #[allow(unsafe_code)]
+        // SAFETY: `msg.msg_control` is properly aligned (`u64`) and large enough for one `cmsghdr` plus `fds_bytes_len`.
+        unsafe {
+            let cmsg = libc::CMSG_FIRSTHDR(&msg);
+            if !cmsg.is_null() {
+                (*cmsg).cmsg_level = libc::SOL_SOCKET;
+                (*cmsg).cmsg_type = libc::SCM_RIGHTS;
+                (*cmsg).cmsg_len = libc::CMSG_LEN(fds_bytes_len as u32) as _;
+                ptr::copy_nonoverlapping(
+                    raw_fds.as_ptr().cast::<u8>(),
+                    libc::CMSG_DATA(cmsg),
+                    fds_bytes_len,
+                );
+            }
+        }
+    }
+
+    #[allow(unsafe_code)]
+    // SAFETY: `stream` holds a valid socket descriptor and all pointers inside `msg` remain live for the call.
+    let sent = unsafe { libc::sendmsg(stream.as_raw_fd(), &msg, 0) };
+    if sent < 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    if sent as usize != data.len() {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::WriteZero,
+            "short sendmsg write",
+        )));
+    }
+    Ok(())
+}
+
+/// Receives bytes and up to [`MAX_ANCILLARY_FDS`] `SCM_RIGHTS` descriptors.
+pub fn recv_with_fds(
+    stream: &UnixStream,
+    buf: &mut [u8],
+) -> Result<(usize, Vec<OwnedFd>), SysIpcError> {
+    const MAX_CONTROL_FDS: usize = 16;
+    let max_fd_bytes = MAX_CONTROL_FDS * mem::size_of::<RawFd>();
+    #[allow(unsafe_code)]
+    // SAFETY: `CMSG_SPACE` is a pure size calculation on a bounded byte count.
+    let cmsg_space = unsafe { libc::CMSG_SPACE(max_fd_bytes as u32) } as usize;
+    let mut cmsg_buf = vec![0u64; cmsg_space.div_ceil(mem::size_of::<u64>())];
+
+    let mut iov = libc::iovec {
+        iov_base: buf.as_mut_ptr().cast(),
+        iov_len: buf.len(),
+    };
+    let mut msg: libc::msghdr = {
+        #[allow(unsafe_code)]
+        // SAFETY: `libc::msghdr` is a plain C struct valid when zero-initialized.
+        unsafe {
+            mem::zeroed()
+        }
+    };
+    msg.msg_iov = &mut iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = cmsg_buf.as_mut_ptr().cast();
+    #[allow(clippy::useless_conversion)]
+    {
+        msg.msg_controllen = cmsg_space as _;
+    }
+
+    #[cfg(target_os = "linux")]
+    let flags = libc::MSG_CMSG_CLOEXEC;
+    #[cfg(not(target_os = "linux"))]
+    let flags = 0;
+
+    #[allow(unsafe_code)]
+    // SAFETY: `stream` is valid and `msg` buffers stay live and properly aligned throughout `recvmsg`.
+    let received = unsafe { libc::recvmsg(stream.as_raw_fd(), &mut msg, flags) };
+    if received < 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+
+    let mut owned_fds = Vec::new();
+    let mut overflow = false;
+    #[allow(unsafe_code)]
+    // SAFETY: `recvmsg` populated `msg` control headers within `cmsg_buf`.
+    let mut cmsg = unsafe { libc::CMSG_FIRSTHDR(&msg) };
+    while !cmsg.is_null() {
+        #[allow(unsafe_code)]
+        // SAFETY: `cmsg` is non-null and points inside `cmsg_buf` returned by `recvmsg`.
+        let (level, ty, cmsg_len, data_ptr) = unsafe {
+            (
+                (*cmsg).cmsg_level,
+                (*cmsg).cmsg_type,
+                (*cmsg).cmsg_len as usize,
+                libc::CMSG_DATA(cmsg),
+            )
+        };
+        if level == libc::SOL_SOCKET && ty == libc::SCM_RIGHTS {
+            #[allow(unsafe_code)]
+            // SAFETY: `CMSG_LEN(0)` is a pure header-size calculation.
+            let hdr_len = unsafe { libc::CMSG_LEN(0) } as usize;
+            if cmsg_len >= hdr_len {
+                let data_bytes = cmsg_len - hdr_len;
+                let fd_count = data_bytes / mem::size_of::<RawFd>();
+                for idx in 0..fd_count {
+                    let mut raw_fd: RawFd = -1;
+                    #[allow(unsafe_code)]
+                    // SAFETY: `idx` is bounded by `fd_count`, so `data_ptr + idx * sizeof(RawFd)` lies inside the cmsg payload.
+                    unsafe {
+                        ptr::copy_nonoverlapping(
+                            data_ptr.add(idx * mem::size_of::<RawFd>()),
+                            (&mut raw_fd as *mut RawFd).cast::<u8>(),
+                            mem::size_of::<RawFd>(),
+                        );
+                    }
+                    #[allow(unsafe_code)]
+                    // SAFETY: The kernel transferred ownership of `raw_fd` to this process via `SCM_RIGHTS`.
+                    let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
+                    if owned_fds.len() < MAX_ANCILLARY_FDS && !overflow {
+                        #[cfg(not(target_os = "linux"))]
+                        let _ = set_cloexec(fd.as_raw_fd());
+                        owned_fds.push(fd);
+                    } else {
+                        overflow = true;
+                        drop(fd);
+                    }
+                }
+            }
+        }
+        cmsg = {
+            #[allow(unsafe_code)]
+            // SAFETY: `cmsg` is valid inside `msg`'s control buffer.
+            unsafe {
+                libc::CMSG_NXTHDR(&msg, cmsg)
+            }
+        };
+    }
+
+    if overflow || (msg.msg_flags & libc::MSG_CTRUNC) != 0 {
+        return Err(SysIpcError::TooManyFds {
+            count: MAX_ANCILLARY_FDS + 1,
+            limit: MAX_ANCILLARY_FDS,
+        });
+    }
+
+    Ok((received as usize, owned_fds))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-proto-sys-{name}-{nanos}"));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn socketpair_peer_cred_matches_current_process() {
+        let (a, _b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("socketpair failed: {e}"),
+        };
+        let cred = match query_unix_peer_cred(&a) {
+            Ok(c) => c,
+            Err(e) => panic!("peer cred failed: {e}"),
+        };
+        let my_pid = std::process::id();
+        match cred {
+            OsPeerCred::Linux { pid, .. } | OsPeerCred::MacOs { pid, .. } => {
+                assert_eq!(pid, my_pid);
+            }
+            OsPeerCred::Windows { .. } => panic!("unexpected windows cred on unix"),
+        }
+    }
+
+    #[test]
+    fn scm_rights_passes_fds_and_rejects_excess() {
+        let (a, b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("socketpair failed: {e}"),
+        };
+        let (extra_a, extra_b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("extra socketpair failed: {e}"),
+        };
+        let fds = [extra_a.as_fd()];
+        if let Err(e) = send_with_fds(&a, b"ping", &fds) {
+            panic!("send_with_fds failed: {e}");
+        }
+        let mut buf = [0u8; 16];
+        let (len, received_fds) = match recv_with_fds(&b, &mut buf) {
+            Ok(res) => res,
+            Err(e) => panic!("recv_with_fds failed: {e}"),
+        };
+        assert_eq!(&buf[..len], b"ping");
+        assert_eq!(received_fds.len(), 1);
+
+        let too_many = [
+            extra_a.as_fd(),
+            extra_b.as_fd(),
+            extra_a.as_fd(),
+            extra_b.as_fd(),
+            extra_a.as_fd(),
+        ];
+        assert!(matches!(
+            send_with_fds(&a, b"x", &too_many),
+            Err(SysIpcError::TooManyFds { count: 5, limit: 4 })
+        ));
+    }
+
+    #[test]
+    fn private_socket_dir_accepts_0700_and_rejects_0755_and_symlink() {
+        let dir = temp_dir("perm");
+        if let Err(e) = fs::create_dir_all(&dir) {
+            panic!("create_dir_all failed: {e}");
+        }
+        if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)) {
+            panic!("set_permissions 0700 failed: {e}");
+        }
+        assert!(matches!(
+            verify_private_socket_dir(&dir),
+            Ok(OsSocketProbe::UnixDir { .. })
+        ));
+
+        let link = temp_dir("link");
+        if let Err(e) = std::os::unix::fs::symlink(&dir, &link) {
+            panic!("symlink failed: {e}");
+        }
+        assert!(matches!(
+            verify_private_socket_dir(&link),
+            Err(SysIpcError::SymlinkRejected(_))
+        ));
+
+        if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)) {
+            panic!("set_permissions 0755 failed: {e}");
+        }
+        assert!(matches!(
+            verify_private_socket_dir(&dir),
+            Err(SysIpcError::InsecurePermissions { .. })
+        ));
+
+        let _ = fs::remove_file(&link);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

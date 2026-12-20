@@ -1,0 +1,500 @@
+use proptest::prelude::*;
+use srx_proto::*;
+
+fn sample_envelope(kind: u16, body: Vec<u8>, ext: Vec<u8>) -> RpcEnvelope {
+    RpcEnvelope {
+        proto_version: ProtoVersion::CURRENT,
+        kind,
+        body_bytes: body,
+        ext_bytes: ext,
+    }
+}
+
+fn sample_verification_envelope(
+    bucket: Bucket,
+    tier: EvidenceTier,
+    verdict: Verdict,
+) -> VerificationEnvelope {
+    let oid = match Oid::from_slice(RepoHashAlgo::Sha256, &[0xAA; 32]) {
+        Some(o) => o,
+        None => panic!("valid sha256 oid"),
+    };
+    VerificationEnvelope {
+        schema_version: ProtoVersion::CURRENT,
+        envelope_id: [1u8; 16],
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: oid,
+        pre_tree_sha384: Sha384Digest([3u8; 48]),
+        post_tree_sha384: Sha384Digest([4u8; 48]),
+        bucket,
+        tier,
+        status: VerificationStatus::Verified,
+        verdict,
+        verifier_id: "srx-verify".into(),
+        tool_version: "0.0.1".into(),
+        eval_utc: "2026-12-20T00:00:00Z".into(),
+        duration_ms: 42,
+        evidence_digest: ContentDigest([5u8; 32]),
+        read_only_verified: true,
+        summary: "ok".into(),
+    }
+}
+
+#[test]
+fn packed_cell_is_exactly_16_bytes() {
+    assert_eq!(std::mem::size_of::<PackedCell>(), 16);
+}
+
+#[test]
+fn crc32c_pure_matches_hardware_crate() {
+    let samples: [&[u8]; 4] = [
+        b"",
+        b"123456789",
+        b"SRX\x01frame-payload-checksum-test",
+        &[0xFF; 512],
+    ];
+    for sample in samples {
+        assert_eq!(crc32c_pure(sample), crc32c::crc32c(sample));
+    }
+    assert_eq!(crc32c_pure(b"123456789"), 0xE306_9283);
+}
+
+#[test]
+fn frame_round_trip_and_every_header_bit_flip_fails() {
+    let env = sample_envelope(rpc_kind::PLAN_GET, b"hello".to_vec(), Vec::new());
+    let encoded = match encode_frame(SocketPlane::Client, FrameFlags::empty(), 0, &env, false) {
+        Ok(bytes) => bytes,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+
+    let mut rx_seq = StreamSeqTracker::new();
+    let (hdr, decoded) = match decode_frame(&encoded, false, &mut rx_seq) {
+        Ok(res) => res,
+        Err(e) => panic!("decode failed: {e}"),
+    };
+    assert_eq!(hdr.plane, SocketPlane::Client);
+    assert_eq!(hdr.seq_id, 0);
+    assert_eq!(decoded, env);
+
+    // Every single bit-flip in bytes 0..28 must fail before payload decode.
+    for byte_idx in 0..FRAME_HEADER_LEN {
+        for bit in 0..8u8 {
+            let mut mutated = encoded.clone();
+            mutated[byte_idx] ^= 1 << bit;
+            let res = decode_frame_header(&mutated, false);
+            assert!(
+                res.is_err(),
+                "bit flip at byte {byte_idx} bit {bit} must fail"
+            );
+        }
+    }
+
+    // Payload flip must fail payload checksum check.
+    let mut bad_payload = encoded.clone();
+    bad_payload[FRAME_HEADER_LEN] ^= 0x01;
+    let mut seq = StreamSeqTracker::new();
+    assert_eq!(
+        decode_frame(&bad_payload, false, &mut seq),
+        Err(ProtoError::PayloadChecksumMismatch)
+    );
+}
+
+#[test]
+fn header_rejects_oversized_length_bomb_handshake_and_inline_caps() {
+    let mut hdr = [0u8; FRAME_HEADER_LEN];
+    hdr[0..4].copy_from_slice(&FRAME_MAGIC);
+    hdr[4] = FRAME_HEADER_VERSION;
+    hdr[5] = SocketPlane::Client as u8;
+    hdr[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+    let mut crc = crc32fast::Hasher::new();
+    crc.update(&hdr[..24]);
+    hdr[24..28].copy_from_slice(&crc.finalize().to_le_bytes());
+    assert!(matches!(
+        decode_frame_header(&hdr, false),
+        Err(ProtoError::FrameTooLarge { .. })
+    ));
+
+    // > 4 KiB handshake frame must fail before decode.
+    let big_hs = sample_envelope(
+        0x0001,
+        vec![0x42; MAX_HANDSHAKE_FRAME_BYTES + 1],
+        Vec::new(),
+    );
+    assert!(matches!(
+        encode_frame(SocketPlane::Client, FrameFlags::empty(), 0, &big_hs, true),
+        Err(ProtoError::FrameTooLarge { .. })
+    ));
+
+    // > 64 KiB inline frame without SHM_REF must fail.
+    let big_inline = sample_envelope(0x0701, vec![0x11; INLINE_PAYLOAD_CAP + 1], Vec::new());
+    assert!(matches!(
+        encode_frame(
+            SocketPlane::Worker,
+            FrameFlags::empty(),
+            0,
+            &big_inline,
+            false
+        ),
+        Err(ProtoError::InlineCapExceeded { .. })
+    ));
+    assert!(
+        encode_frame(
+            SocketPlane::Worker,
+            FrameFlags::SHM_REF,
+            0,
+            &big_inline,
+            false
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn sequence_tracker_rejects_duplicate_and_reordered_frames() {
+    let mut seq = StreamSeqTracker::new();
+    assert_eq!(seq.check_and_advance(0), Ok(()));
+    assert_eq!(
+        seq.check_and_advance(0),
+        Err(ProtoError::SequenceViolation {
+            expected: 1,
+            actual: 0
+        })
+    );
+    assert_eq!(
+        seq.check_and_advance(2),
+        Err(ProtoError::SequenceViolation {
+            expected: 1,
+            actual: 2
+        })
+    );
+    assert_eq!(seq.check_and_advance(1), Ok(()));
+}
+
+#[test]
+fn oid_rejects_non_canonical_sha1_padding() {
+    let mut bytes = [0u8; 32];
+    bytes[..20].fill(0x5A);
+    bytes[25] = 0x01;
+    let bad = Oid {
+        algo: RepoHashAlgo::Sha1,
+        bytes,
+    };
+    assert!(!bad.is_canonical());
+
+    let encoded = match postcard::to_allocvec(&bad) {
+        Ok(b) => b,
+        Err(e) => panic!("serialize failed: {e}"),
+    };
+    let decoded: Result<Oid, _> = postcard::from_bytes(&encoded);
+    assert!(decoded.is_err(), "non-canonical sha1 oid must fail decode");
+
+    let json = match serde_json::to_string(&bad) {
+        Ok(j) => j,
+        Err(e) => panic!("json serialize failed: {e}"),
+    };
+    let json_decoded: Result<Oid, _> = serde_json::from_str(&json);
+    assert!(json_decoded.is_err());
+}
+
+#[test]
+fn version_skew_n1_and_n4_matrices() {
+    let v1_0 = ProtoVersion { major: 1, minor: 0 };
+    let v1_1 = ProtoVersion { major: 1, minor: 1 };
+    let v1_2 = ProtoVersion { major: 1, minor: 2 };
+    let v1_4 = ProtoVersion { major: 1, minor: 4 };
+    let v1_5 = ProtoVersion { major: 1, minor: 5 };
+    let v2_0 = ProtoVersion { major: 2, minor: 0 };
+
+    assert_eq!(v1_0.negotiate_local_n1(v1_0, v1_1), Ok(v1_0));
+    assert_eq!(v1_1.negotiate_local_n1(v1_0, v1_0), Ok(v1_0));
+    assert!(v1_0.negotiate_local_n1(v1_2, v1_2).is_err());
+    assert!(v1_2.negotiate_local_n1(v1_0, v1_0).is_err());
+    assert!(v1_0.negotiate_local_n1(v2_0, v2_0).is_err());
+
+    assert_eq!(v1_4.negotiate_compat_n4(v1_0, v1_0), Ok(v1_0));
+    assert!(v1_5.negotiate_compat_n4(v1_0, v1_0).is_err());
+}
+
+#[test]
+fn ext_tlv_skips_unknown_optional_and_rejects_must_understand() {
+    let entries = vec![
+        ExtTlvEntry {
+            tag: 10,
+            flags: 0,
+            value: b"trace".to_vec(),
+        },
+        ExtTlvEntry {
+            tag: 99,
+            flags: 0,
+            value: b"skip-me".to_vec(),
+        },
+    ];
+    let raw = match encode_ext_tlv(&entries) {
+        Ok(b) => b,
+        Err(e) => panic!("tlv encode failed: {e}"),
+    };
+    let decoded = match decode_ext_tlv(&raw, &[10]) {
+        Ok(d) => d,
+        Err(e) => panic!("tlv decode failed: {e}"),
+    };
+    assert_eq!(decoded.len(), 1);
+    assert_eq!(decoded[0].tag, 10);
+
+    let critical = vec![ExtTlvEntry {
+        tag: 77,
+        flags: EXT_TLV_MUST_UNDERSTAND,
+        value: vec![1],
+    }];
+    let raw_crit = match encode_ext_tlv(&critical) {
+        Ok(b) => b,
+        Err(e) => panic!("tlv crit encode failed: {e}"),
+    };
+    assert_eq!(
+        decode_ext_tlv(&raw_crit, &[10]),
+        Err(ProtoError::UnsupportedExtension(77))
+    );
+}
+
+#[test]
+fn verification_envelope_override_and_verdict_mapping() {
+    assert_eq!(VerificationStatus::Verified.to_verdict(), Verdict::Pass);
+    assert_eq!(
+        VerificationStatus::BoundedVerified {
+            bound: 8,
+            unwind_asserted: true
+        }
+        .to_verdict(),
+        Verdict::Pass
+    );
+    assert_eq!(
+        VerificationStatus::BoundedVerified {
+            bound: 8,
+            unwind_asserted: false
+        }
+        .to_verdict(),
+        Verdict::Unknown {
+            reason: UnknownReason::SolverInconclusive
+        }
+    );
+
+    let det_fail = sample_verification_envelope(
+        Bucket::Deterministic,
+        EvidenceTier::BoundedProof,
+        Verdict::Fail,
+    );
+    let heur_pass = sample_verification_envelope(
+        Bucket::NonDeterministic,
+        EvidenceTier::Heuristic,
+        Verdict::Pass,
+    );
+    let weak_det_pass = sample_verification_envelope(
+        Bucket::Deterministic,
+        EvidenceTier::DynamicTest,
+        Verdict::Pass,
+    );
+    let strong_det_pass = sample_verification_envelope(
+        Bucket::Deterministic,
+        EvidenceTier::FormalProof,
+        Verdict::Pass,
+    );
+
+    assert!(!heur_pass.may_override(&det_fail));
+    assert!(!weak_det_pass.may_override(&det_fail));
+    assert!(strong_det_pass.may_override(&det_fail));
+    assert!(strong_det_pass.is_pass());
+}
+
+#[test]
+fn secrets_and_fixed_bytes_and_serde_repr_wire_contracts() {
+    let tok = CapabilityToken::from_bytes([0xAB; 32]);
+    assert!(tok.ct_eq(&[0xAB; 32]));
+    assert!(!tok.ct_eq(&[0xAC; 32]));
+
+    let secret = ReconnectSecret::from_bytes([0x11; 32]);
+    let mac_a = match secret.compute_challenge_mac(&[0x22; 32], &[0x33; 32]) {
+        Ok(m) => m,
+        Err(e) => panic!("mac failed: {e}"),
+    };
+    let mac_b = match secret.compute_challenge_mac(&[0x22; 32], &[0x34; 32]) {
+        Ok(m) => m,
+        Err(e) => panic!("mac failed: {e}"),
+    };
+    assert_ne!(mac_a, mac_b);
+
+    // serde_repr encodes unit #[repr(u8)] enums as exact single discriminant bytes in postcard.
+    let plane_bytes = match postcard::to_allocvec(&SocketPlane::Admin) {
+        Ok(b) => b,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+    assert_eq!(plane_bytes, vec![3]);
+    let mdm_bytes = match postcard::to_allocvec(&ConfigLayer::OrgMdm) {
+        Ok(b) => b,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+    assert_eq!(mdm_bytes, vec![4]);
+    let plan_field_bytes = match postcard::to_allocvec(&PlanScalarField::Labels) {
+        Ok(b) => b,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+    assert_eq!(plan_field_bytes, vec![5]);
+
+    // Fixed 48-byte and 64-byte helpers round-trip in both postcard and JSON.
+    let receipt = DeclassificationReceipt {
+        receipt_id: [1u8; 16],
+        source_digest: ContentDigest([2u8; 32]),
+        destination_scope: "plan/tasks/t-demo.md".into(),
+        action_risk: ActionRisk::ExternalMutation,
+        approved_by: "sarvex".into(),
+        expires_ns: 99,
+        signature: [0xCD; 64],
+    };
+    let pc = match postcard::to_allocvec(&receipt) {
+        Ok(b) => b,
+        Err(e) => panic!("postcard encode failed: {e}"),
+    };
+    let back_pc: DeclassificationReceipt = match postcard::from_bytes(&pc) {
+        Ok(r) => r,
+        Err(e) => panic!("postcard decode failed: {e}"),
+    };
+    assert_eq!(back_pc, receipt);
+
+    let json = match serde_json::to_string(&receipt) {
+        Ok(j) => j,
+        Err(e) => panic!("json encode failed: {e}"),
+    };
+    assert!(json.contains(&"cd".repeat(64)));
+    let back_json: DeclassificationReceipt = match serde_json::from_str(&json) {
+        Ok(r) => r,
+        Err(e) => panic!("json decode failed: {e}"),
+    };
+    assert_eq!(back_json, receipt);
+
+    let d48 = Sha384Digest([0xEF; 48]);
+    let j48 = match serde_json::to_string(&d48) {
+        Ok(j) => j,
+        Err(e) => panic!("json encode failed: {e}"),
+    };
+    let b48: Sha384Digest = match serde_json::from_str(&j48) {
+        Ok(d) => d,
+        Err(e) => panic!("json decode failed: {e}"),
+    };
+    assert_eq!(b48, d48);
+}
+
+#[test]
+fn push_box_cap_and_plan_contracts() {
+    let small_box = EncryptedPushBox {
+        version: 1,
+        box_id: [1u8; 16],
+        device_id: [2u8; 16],
+        sender_node_id: [3u8; 32],
+        sender_ephemeral_x25519: [4u8; 32],
+        nonce: [5u8; 12],
+        expires_ns: 100,
+        ciphertext: vec![0xAA; 128],
+        ed25519_sig: [6u8; 64],
+    };
+    assert_eq!(small_box.encoded_len_within_cap(), Ok(true));
+
+    let mut huge_box = small_box;
+    huge_box.ciphertext = vec![0xAA; MAX_PUSH_BOX_BYTES];
+    assert_eq!(huge_box.encoded_len_within_cap(), Ok(false));
+
+    let summary = PlanItemSummary {
+        schema_version: 1,
+        id: PlanItemId([7u8; 16]),
+        key: "t-7k3m9p".into(),
+        kind: PlanKind::Task,
+        title: "Sugiyama layout".into(),
+        git_status: PlanStatus::Todo,
+        priority: PlanPriority::P1,
+        epic: Some("e-4c8x2q".into()),
+        depends_on: vec!["t-2m9k4a".into()],
+        labels: vec!["ui".into()],
+        frontmatter_sha256: Sha256Digest([8u8; 32]),
+        content_blake3: ContentDigest([9u8; 32]),
+    };
+    let encoded = match postcard::to_allocvec(&summary) {
+        Ok(b) => b,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+    let decoded: PlanItemSummary = match postcard::from_bytes(&encoded) {
+        Ok(s) => s,
+        Err(e) => panic!("decode failed: {e}"),
+    };
+    assert_eq!(decoded, summary);
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_uds_transport_round_trip_and_fd_limit() {
+    use std::os::fd::OwnedFd;
+    let (a, b) = match srx_proto_sys::socketpair_cloexec() {
+        Ok(p) => p,
+        Err(e) => panic!("socketpair failed: {e}"),
+    };
+    let (extra_a, _extra_b) = match srx_proto_sys::socketpair_cloexec() {
+        Ok(p) => p,
+        Err(e) => panic!("extra socketpair failed: {e}"),
+    };
+    let transport = UnixUdsTransport;
+    let cred = match transport.query_peer_evidence(&a) {
+        Ok(c) => c,
+        Err(e) => panic!("peer cred failed: {e}"),
+    };
+    match cred {
+        PeerEvidence::Linux { pid, .. } | PeerEvidence::MacOs { pid, .. } => {
+            assert_eq!(pid, std::process::id());
+        }
+        PeerEvidence::Windows { .. } => panic!("unexpected windows peer evidence"),
+    }
+
+    let env = sample_envelope(rpc_kind::PLAN_SYNC, b"ok".to_vec(), Vec::new());
+    let frame = match encode_frame(SocketPlane::Client, FrameFlags::HAS_FD, 0, &env, false) {
+        Ok(f) => f,
+        Err(e) => panic!("encode failed: {e}"),
+    };
+    let fd: OwnedFd = extra_a.into();
+    if let Err(e) = transport.send_frame(&a, &frame, &[fd]) {
+        panic!("send_frame failed: {e}");
+    }
+    let (raw, fds) = match transport.recv_frame(&b, 1024) {
+        Ok(res) => res,
+        Err(e) => panic!("recv_frame failed: {e}"),
+    };
+    assert_eq!(fds.len(), 1);
+    let mut seq = StreamSeqTracker::new();
+    let (_, decoded) = match decode_frame(&raw, false, &mut seq) {
+        Ok(res) => res,
+        Err(e) => panic!("decode failed: {e}"),
+    };
+    assert_eq!(decoded, env);
+}
+
+proptest! {
+    #[test]
+    fn prop_frame_codec_round_trip(
+        kind in any::<u16>(),
+        seq_id in 0u64..1_000_000u64,
+        body in prop::collection::vec(any::<u8>(), 0..256),
+        ext in prop::collection::vec(any::<u8>(), 0..64),
+    ) {
+        let env = sample_envelope(kind, body, ext);
+        let encoded = match encode_frame(SocketPlane::Client, FrameFlags::empty(), seq_id, &env, false) {
+            Ok(b) => b,
+            Err(e) => return Err(TestCaseError::fail(format!("encode failed: {e}"))),
+        };
+        let hdr = match decode_frame_header(&encoded, false) {
+            Ok(h) => h,
+            Err(e) => return Err(TestCaseError::fail(format!("header decode failed: {e}"))),
+        };
+        prop_assert_eq!(hdr.seq_id, seq_id);
+        prop_assert_eq!(hdr.payload_len as usize, encoded.len() - FRAME_HEADER_LEN);
+    }
+
+    #[test]
+    fn prop_byte_span_validity(a in any::<u64>(), b in any::<u64>(), rev in any::<u64>()) {
+        let span = ByteSpan { start: ByteOffset(a), end: ByteOffset(b), rev: BufferRev(rev) };
+        prop_assert_eq!(span.is_valid(), a <= b);
+    }
+}

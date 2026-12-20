@@ -1,0 +1,242 @@
+//! Protocol constants, versions, capability bits, RPC kind ranges, and errors.
+
+use alloc::string::String;
+use bitflags::bitflags;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// Current wire protocol major version.
+pub const PROTO_MAJOR: u16 = 1;
+
+/// Current wire protocol minor version.
+pub const PROTO_MINOR: u16 = 0;
+
+/// Frame magic bytes (`"SRX\x01"`).
+pub const FRAME_MAGIC: [u8; 4] = [b'S', b'R', b'X', 0x01];
+
+/// Threshold above which payloads move to an `SCM_RIGHTS` ring.
+pub const INLINE_PAYLOAD_CAP: usize = 64 * 1024;
+
+/// Hard cap for any unauthenticated handshake frame.
+pub const MAX_HANDSHAKE_FRAME_BYTES: usize = 4 * 1024;
+
+/// Absolute cap for any single authenticated framed control message.
+pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+/// Hard envelope ceiling for E2E-encrypted mobile push boxes.
+pub const MAX_PUSH_BOX_BYTES: usize = 2_600;
+
+/// Socket plane selector.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum SocketPlane {
+    Client = 1,
+    Worker = 2,
+    Admin = 3,
+}
+
+impl SocketPlane {
+    /// Decodes a raw wire plane byte.
+    pub const fn from_wire(raw: u8) -> Option<Self> {
+        match raw {
+            1 => Some(Self::Client),
+            2 => Some(Self::Worker),
+            3 => Some(Self::Admin),
+            _ => None,
+        }
+    }
+}
+
+/// Wire protocol version tuple.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtoVersion {
+    pub major: u16,
+    pub minor: u16,
+}
+
+impl ProtoVersion {
+    /// Returns the current workspace wire version.
+    pub const CURRENT: Self = Self {
+        major: PROTO_MAJOR,
+        minor: PROTO_MINOR,
+    };
+
+    /// Negotiates a local worker or CLI session using the `N-1` minor skew rule.
+    pub fn negotiate_local_n1(self, peer_min: Self, peer_max: Self) -> Result<Self, ProtoError> {
+        Self::negotiate_with_skew(self, peer_min, peer_max, 1)
+    }
+
+    /// Negotiates a remote App Store or MDM surface using the `N-4` minor skew rule.
+    pub fn negotiate_compat_n4(self, peer_min: Self, peer_max: Self) -> Result<Self, ProtoError> {
+        Self::negotiate_with_skew(self, peer_min, peer_max, 4)
+    }
+
+    fn negotiate_with_skew(
+        local: Self,
+        peer_min: Self,
+        peer_max: Self,
+        max_minor_skew: u16,
+    ) -> Result<Self, ProtoError> {
+        if peer_min > peer_max || peer_min.major != local.major || peer_max.major != local.major {
+            return Err(ProtoError::VersionMismatch {
+                peer: peer_max,
+                local,
+            });
+        }
+        let lower_bound = local.minor.saturating_sub(max_minor_skew);
+        let upper_bound = local.minor.saturating_add(max_minor_skew);
+        let high = peer_max.minor.min(upper_bound);
+        let low = peer_min.minor.max(lower_bound);
+        if low > high || high > local.minor.saturating_add(max_minor_skew) {
+            return Err(ProtoError::VersionMismatch {
+                peer: peer_max,
+                local,
+            });
+        }
+        let chosen_minor = high.min(local.minor);
+        if chosen_minor < peer_min.minor {
+            return Err(ProtoError::VersionMismatch {
+                peer: peer_min,
+                local,
+            });
+        }
+        Ok(Self {
+            major: local.major,
+            minor: chosen_minor,
+        })
+    }
+}
+
+/// Canonical wire, handshake, and IPC errors.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ProtoError {
+    #[error("invalid frame magic")]
+    InvalidMagic,
+    #[error("unsupported frame header version: {0}")]
+    UnsupportedHeaderVersion(u8),
+    #[error("invalid socket plane byte: {0}")]
+    InvalidPlane(u8),
+    #[error("reserved frame flag bits set: {0:#06x}")]
+    ReservedFlagsSet(u16),
+    #[error("header checksum mismatch")]
+    HeaderChecksumMismatch,
+    #[error("payload checksum mismatch")]
+    PayloadChecksumMismatch,
+    #[error("frame payload length {len} exceeds cap {cap}")]
+    FrameTooLarge { len: usize, cap: usize },
+    #[error("inline payload length {len} requires SHM_REF above {cap}")]
+    InlineCapExceeded { len: usize, cap: usize },
+    #[error("truncated frame: need {needed} bytes, have {available}")]
+    TruncatedFrame { needed: usize, available: usize },
+    #[error("protocol version mismatch: peer {peer:?}, local {local:?}")]
+    VersionMismatch {
+        peer: ProtoVersion,
+        local: ProtoVersion,
+    },
+    #[error("peer authentication failed: {reason}")]
+    PeerAuthFailed { reason: &'static str },
+    #[error("capability token invalid or expired")]
+    InvalidToken,
+    #[error("token plane mismatch: expected {expected:?}, got {actual:?}")]
+    PlaneMismatch {
+        expected: SocketPlane,
+        actual: SocketPlane,
+    },
+    #[error("fd count {count} exceeds limit {limit}")]
+    TooManyFds { count: usize, limit: usize },
+    #[error("postcard codec failure: {0}")]
+    Codec(String),
+    #[error("idempotency key conflict for request digest")]
+    IdempotencyConflict,
+    #[error("unknown field rejected by strict schema")]
+    UnknownField,
+    #[error("unsupported required extension tag: {0}")]
+    UnsupportedExtension(u16),
+    #[error("stream or ring would block due to back-pressure")]
+    WouldBlock,
+    #[error("non-canonical OID padding bytes rejected")]
+    NonCanonicalOid,
+    #[error("sequence violation: expected {expected}, got {actual}")]
+    SequenceViolation { expected: u64, actual: u64 },
+    #[error("io failure: {0}")]
+    Io(String),
+}
+
+bitflags! {
+    /// Capability negotiation bitfield carried in `ClientHello` and `ServerHello`.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+    pub struct CapFlags: u64 {
+        const EXT_TLV_V1            = 1 << 0;
+        const SHM_VIEWPORT_V1       = 1 << 1;
+        const THREAD_RAIL_V1        = 1 << 2;
+        const PROVENANCE_V1         = 1 << 3;
+        const MULTIBUFFER_DIFF_V1   = 1 << 4;
+        const MCP_APPS_HOST_V1      = 1 << 5;
+        const DRIVE_CONTROL_V1      = 1 << 6;
+        const COLLAB_PRESENCE_V1    = 1 << 7;
+        const VOICE_DRAFT_V1        = 1 << 8;
+        const MOBILE_APPROVAL_V1    = 1 << 9;
+        const STYLUS_MARKUP_V1      = 1 << 10;
+        const WEB_SHARE_READONLY_V1 = 1 << 11;
+        const TV_WALLBOARD_V1       = 1 << 12;
+        const PIN_ORDER_V1          = 1 << 13;
+        const WEB_TRANSPORT_V1      = 1 << 14;
+        const PLAN_V1               = 1 << 15;
+    }
+}
+
+/// Partitioned `RpcEnvelope::kind` constants (`0x0000..=0x0EFF`).
+pub mod rpc_kind {
+    pub const CMD_OPEN_VIEWPORT_SHM: u16 = 0x000A;
+    pub const CMD_REBIND_VIEWPORT_SHM: u16 = 0x000B;
+    pub const CMD_ADOPT_HANDOVER: u16 = 0x000C;
+
+    pub const PROJECT_ACTIVITY_START: u16 = 0x0110;
+    pub const PROJECT_ACTIVITY_END: u16 = 0x0113;
+    pub const TAB_REF_RESOLVE: u16 = 0x0120;
+    pub const PLAN_LIST: u16 = 0x0130;
+    pub const PLAN_GET: u16 = 0x0131;
+    pub const PLAN_MUTATE: u16 = 0x0132;
+    pub const PLAN_PROPOSE: u16 = 0x0133;
+    pub const PLAN_DISPATCH: u16 = 0x0134;
+    pub const PLAN_SYNC: u16 = 0x0135;
+    pub const PLAN_DELTA: u16 = 0x0136;
+
+    pub const POLICY_RANGE_START: u16 = 0x0200;
+    pub const PREVIEW_PROXY_START: u16 = 0x0210;
+    pub const PREVIEW_PROXY_END: u16 = 0x0217;
+
+    pub const AGENT_RANGE_START: u16 = 0x0300;
+    pub const PROVENANCE_START: u16 = 0x0410;
+    pub const VCS_TIMELINE_START: u16 = 0x0412;
+    pub const VCS_STACK_START: u16 = 0x0420;
+    pub const REFINERY_START: u16 = 0x0430;
+    pub const DIFF_START: u16 = 0x0501;
+    pub const THREAD_START: u16 = 0x0601;
+    pub const PTY_START: u16 = 0x0701;
+    pub const INDEX_RANGE_START: u16 = 0x0800;
+    pub const VERIFY_RANGE_START: u16 = 0x0900;
+    pub const COLLAB_START: u16 = 0x0A01;
+    pub const VOICE_START: u16 = 0x0A20;
+    pub const DREAM_START: u16 = 0x0BE0;
+    pub const DESIGN_RANGE_START: u16 = 0x0C00;
+    pub const PAIR_START: u16 = 0x0D01;
+    pub const APPROVAL_START: u16 = 0x0D10;
+    pub const HANDOFF_START: u16 = 0x0D20;
+    pub const STYLUS_START: u16 = 0x0D30;
+    pub const WEB_SHARE_START: u16 = 0x0D40;
+    pub const TV_START: u16 = 0x0D50;
+    pub const PUSH_START: u16 = 0x0D60;
+    pub const DRIVE_RANGE_START: u16 = 0x0E00;
+    pub const DRIVE_RANGE_END: u16 = 0x0EFF;
+}

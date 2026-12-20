@@ -1,0 +1,97 @@
+#![deny(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Audited platform leaf for OS peer credentials, socket directory checks, and FD passing.
+
+use std::fmt;
+use std::io;
+
+/// Maximum number of ancillary file descriptors per IPC frame.
+pub const MAX_ANCILLARY_FDS: usize = 4;
+
+/// Platform-specific peer authentication evidence returned by the OS kernel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OsPeerCred {
+    /// Linux `SO_PEERCRED` evidence.
+    Linux { pid: u32, uid: u32, gid: u32 },
+    /// macOS `LOCAL_PEERCRED`, `LOCAL_PEERPID`, and `LOCAL_PEERTOKEN` evidence.
+    MacOs {
+        pid: u32,
+        uid: u32,
+        gid: u32,
+        audit_token: [u32; 8],
+    },
+    /// Windows Named Pipe client PID and token user SID bytes.
+    Windows { pid: u32, user_sid: Vec<u8> },
+}
+
+/// Cross-platform socket or pipe ownership probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OsSocketProbe {
+    /// Unix directory device and inode pair.
+    UnixDir { dev: u64, ino: u64 },
+    /// Windows pipe instance identifier and hashed owner SID.
+    WindowsPipe {
+        instance_id: u64,
+        owner_sid_sha256: [u8; 32],
+    },
+}
+
+/// Typed error returned by platform IPC leaf operations.
+#[derive(Debug)]
+pub enum SysIpcError {
+    /// Rejected a symlink in a private socket directory path.
+    SymlinkRejected(String),
+    /// Rejected a directory with group or world access bits.
+    InsecurePermissions { path: String, mode: u32 },
+    /// Ancillary descriptor count exceeded [`MAX_ANCILLARY_FDS`].
+    TooManyFds { count: usize, limit: usize },
+    /// Operating system I/O error.
+    Io(io::Error),
+    /// Capability is not available on this platform.
+    Unsupported(&'static str),
+}
+
+impl fmt::Display for SysIpcError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SymlinkRejected(path) => write!(f, "symlink rejected: {path}"),
+            Self::InsecurePermissions { path, mode } => {
+                write!(f, "insecure directory mode {mode:#o}: {path}")
+            }
+            Self::TooManyFds { count, limit } => {
+                write!(f, "descriptor count {count} exceeds limit {limit}")
+            }
+            Self::Io(err) => write!(f, "os ipc error: {err}"),
+            Self::Unsupported(msg) => write!(f, "unsupported platform capability: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for SysIpcError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(err) => Some(err),
+            _ => None,
+        }
+    }
+}
+
+impl From<io::Error> for SysIpcError {
+    fn from(err: io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+pub use unix::{
+    query_unix_peer_cred, recv_with_fds, send_with_fds, socketpair_cloexec,
+    verify_private_socket_dir,
+};
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{probe_windows_pipe_owner, query_windows_pipe_peer};

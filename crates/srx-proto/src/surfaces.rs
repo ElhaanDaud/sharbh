@@ -1,0 +1,509 @@
+//! Multi-surface manifests, viewport SHM cells, push boxes, receipts, and shared traits.
+
+use crate::{
+    BufferRev, ChangeId, CharOffset, ContentDigest, IdempotencyKey, LeaseId, Oid, ProtoError,
+    ProtoVersion, SeqId, SessionId, Sha256Digest, WorkspaceGroupId,
+};
+use alloc::string::String;
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+/// Active-span duration bucket for receipt and telemetry accounting.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum SpanBucket {
+    Llm = 1,
+    RemoteCompute = 2,
+    Queue = 3,
+    HumanWait = 4,
+    LocalTool = 5,
+}
+
+/// Typed internal telemetry span mapped by `srx-telemetry` only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdeSpanEvent {
+    pub trace_id: [u8; 16],
+    pub span_id: [u8; 8],
+    pub parent_span_id: Option<[u8; 8]>,
+    pub change_id: Option<ChangeId>,
+    pub session_id: SessionId,
+    pub bucket: SpanBucket,
+    pub operation: String,
+    pub start_unix_ns: i64,
+    pub end_unix_ns: i64,
+    pub status_ok: bool,
+    pub dropped_spans_total: u64,
+    /// Structured attributes; prompt and tool args stay off by default.
+    pub attrs: Vec<(String, String)>,
+}
+
+/// Active VT parser backend identifier.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum VtBackendKind {
+    AlacrittyTerminal = 1,
+    LibGhosttyVt = 2,
+}
+
+/// Durable reconnect descriptor emitted by `srxd` and `srx-pty`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionManifest {
+    pub session_id: SessionId,
+    pub workspace_group_id: WorkspaceGroupId,
+    pub shim_pid: u32,
+    pub ctl_sock: String,
+    pub vt_backend: VtBackendKind,
+    pub vt_blob_format_ver: u16,
+    pub last_seq_id: SeqId,
+    pub child_exit_status: (u8, i32),
+    pub proto_version: ProtoVersion,
+}
+
+/// Canonical client surface identifier.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum SurfaceKind {
+    Cli = 1,
+    Tui = 2,
+    DesktopGui = 3,
+    Web = 4,
+    Mobile = 5,
+    Tablet = 6,
+    TvKiosk = 7,
+}
+
+/// Paired peer role bound immutably at pairing time.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum PeerRole {
+    Operator = 1,
+    Collaborator = 2,
+    Observer = 3,
+    KioskViewer = 4,
+    ClusterNode = 5,
+}
+
+/// Hardware-backed biometric or enclave signature envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum HardwareSig {
+    /// Apple Secure Enclave or Android StrongBox (`secp256r1`).
+    EcdsaP256Der(Vec<u8>),
+    /// Desktop software or hardware Ed25519 key.
+    Ed25519(#[serde(with = "crate::codec::fixed_bytes_64")] [u8; 64]),
+}
+
+/// Canonical approval decision enum across Desktop, Web, Mobile, and Tablet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ApprovalDecision {
+    ApproveOnce,
+    AllowForSession { grant_scope: String, ttl_s: u32 },
+    Deny,
+    DenyWithSteer { note: String },
+    DeferToDesktop,
+    SelectOption { option_idx: u8 },
+    WaiveAvailabilityHold { reason: String },
+}
+
+/// Canonical approval prompt payload pushed by `srxd`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalCard {
+    pub request_id: [u8; 16],
+    pub session_id: SessionId,
+    pub worktree_label: String,
+    pub agent_label: String,
+    pub action_digest: ContentDigest,
+    pub challenge_nonce: [u8; 32],
+    pub card_display_digest: Sha256Digest,
+    pub determining_policy_ids: Vec<String>,
+    pub scope_summary: String,
+    pub command_preview: String,
+    pub diff_hunks: Vec<String>,
+    pub impacted_file_count: u32,
+    pub impacted_symbol_count: u32,
+    pub top_impacted_paths: Vec<String>,
+    pub action_risk: u8,
+    pub reversible: bool,
+    pub tainted: bool,
+    pub session_scope_eligible: bool,
+    pub prompt_options: Vec<String>,
+    pub arming_deadzone_ms: u32,
+    pub expires_ns: i64,
+}
+
+/// Signed human approval receipt verified before `Cedar` evaluation.
+/// Plan and wave approvals bind `action_digest` (BLAKE3) and `card_display_digest` (`Sha256Digest`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalReceipt {
+    pub receipt_id: [u8; 16],
+    pub host_node_id: [u8; 32],
+    pub device_id: [u8; 16],
+    pub session_id: SessionId,
+    pub request_id: [u8; 16],
+    pub challenge_nonce: [u8; 32],
+    pub card_display_digest: Sha256Digest,
+    pub action_digest: ContentDigest,
+    pub decision: ApprovalDecision,
+    pub expires_ns: i64,
+    /// Signs `SHA-256("srx.bio.v1" || canonical receipt fields)`.
+    pub signature: HardwareSig,
+}
+
+/// Unified signed handoff and teleport manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferManifest {
+    pub schema_ver: u16,
+    pub manifest_id: [u8; 16],
+    pub transfer_nonce: [u8; 32],
+    pub fencing_epoch: u64,
+    pub session_id: SessionId,
+    pub source_node_id: [u8; 32],
+    pub target_node_id: [u8; 32],
+    pub source_surface: SurfaceKind,
+    pub target_surface: SurfaceKind,
+    pub repo_id: String,
+    pub change_id: ChangeId,
+    pub ghost_commit_oid: Option<Oid>,
+    pub state_bundle_digest: Option<ContentDigest>,
+    pub crdt_version: Vec<u8>,
+    pub pty_last_seq_id: SeqId,
+    pub autonomy_mode: u8,
+    pub sandbox_tier: u8,
+    pub egress_tier: u8,
+    pub tainted_by_untrusted_read: bool,
+    pub viewport_char_offset: Option<CharOffset>,
+    pub viewport_buffer_rev: Option<BufferRev>,
+    pub expires_ns: i64,
+    pub signature: Vec<u8>,
+    pub ext_bytes: Vec<u8>,
+}
+
+/// Canonical QR pairing ticket (`45-60 s` TTL, never shown on public TV walls).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairingTicket {
+    pub ticket_id: [u8; 16],
+    pub host_node_id: [u8; 32],
+    pub intended_surface: SurfaceKind,
+    pub max_role: PeerRole,
+    pub lan_hint: Option<String>,
+    pub relay_hint: Option<String>,
+    pub nonce: [u8; 32],
+    pub expires_ns: i64,
+    #[serde(with = "crate::codec::fixed_bytes_64")]
+    pub host_sig: [u8; 64],
+}
+
+/// Opaque single-use TV step-up claim pointer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepUpChallenge {
+    pub host_id_prefix: [u8; 8],
+    pub request_id: [u8; 16],
+    pub challenge_id: [u8; 16],
+    pub match_code: String,
+    pub expires_ns: i64,
+}
+
+/// Canonical MCP App widget manifest shared across all hosts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpAppManifest {
+    pub mcp_server_id: String,
+    pub widget_uri: String,
+    pub title: String,
+    pub max_payload_bytes: u32,
+    pub requires_iframe: bool,
+    pub fallback_schema_ver: u16,
+}
+
+/// Fixed 16-byte GPU terminal cell inside [`PackedViewportFrameV1`].
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackedCell {
+    pub codepoint_or_pool_idx: u32,
+    pub fg: u32,
+    pub bg: u32,
+    pub attrs_flags: u32,
+}
+
+/// Canonical double-buffered SHM viewport header (`ring_kind = 1`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackedViewportFrameV1 {
+    pub magic: u32,
+    pub version: u16,
+    pub cols: u16,
+    pub rows: u16,
+    pub cursor_col: u16,
+    pub cursor_row: u16,
+    pub cursor_style: u8,
+    pub flags: u8,
+    pub active_slot_gen: u64,
+    pub sync_frame_gen: u64,
+    pub palette_gen: u32,
+    pub grapheme_pool_off: u32,
+    pub image_count: u32,
+    pub dirty_row_bitmap_len: u32,
+}
+
+/// Cross-platform socket or pipe ownership probe.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SocketOwnershipProbe {
+    UnixDir {
+        dev: u64,
+        ino: u64,
+    },
+    WindowsPipe {
+        instance_id: u64,
+        owner_sid_sha256: [u8; 32],
+    },
+}
+
+/// Canonical incident alert payload emitted by telemetry and webhook ingestion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IncidentAlert {
+    pub alert_id: [u8; 16],
+    pub source_system: String,
+    pub severity: u8,
+    pub service_name: String,
+    pub fingerprint: Sha256Digest,
+    pub summary_redacted: String,
+    pub cas_ref: Option<ContentDigest>,
+    pub received_ns: i64,
+}
+
+/// Canonical resource grant issued by `srxd` `ResourceLeaseBroker`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceGrant {
+    pub grant_id: LeaseId,
+    pub owner_worker: String,
+    pub cpu_mb: u32,
+    pub vram_mb: u32,
+    pub priority: u8,
+    pub expires_ns: i64,
+}
+
+/// Canonical voice vocabulary packet exported by `srx-index` for active dictation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceVocab {
+    pub terms: Vec<String>,
+    pub aliases: Vec<(String, String)>,
+    pub max_terms: u32,
+}
+
+/// Canonical filtered DevTools capture summary emitted by `srx-debug`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DevToolsCaptureSummary {
+    pub capture_id: [u8; 16],
+    pub console_error_count: u32,
+    pub network_failure_count: u32,
+    pub cas_ref: Option<ContentDigest>,
+    pub captured_ns: i64,
+}
+
+/// Typed tab reference resolved strictly within one workspace UUIDv7 scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabRef {
+    pub workspace_id: [u8; 16],
+    pub tab_id: [u8; 16],
+}
+
+/// Canonical three-value tool output envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolOutputEnvelope {
+    pub ephemeral_cas: Option<ContentDigest>,
+    pub durable_summary: String,
+    pub metadata_jcs: String,
+}
+
+/// Push payload kind encoded inside ciphertext (opaque to `srx-relay`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum PushEventKind {
+    Permission = 1,
+    Form = 2,
+    Turn = 3,
+    Plugin = 4,
+    Clear = 5,
+}
+
+/// Authenticated E2E-encrypted push box (`<= 2,600 B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EncryptedPushBox {
+    pub version: u8,
+    pub box_id: [u8; 16],
+    pub device_id: [u8; 16],
+    pub sender_node_id: [u8; 32],
+    pub sender_ephemeral_x25519: [u8; 32],
+    pub nonce: [u8; 12],
+    pub expires_ns: i64,
+    pub ciphertext: Vec<u8>,
+    #[serde(with = "crate::codec::fixed_bytes_64")]
+    pub ed25519_sig: [u8; 64],
+}
+
+impl EncryptedPushBox {
+    /// Returns true when the encoded `postcard` representation fits in [`crate::MAX_PUSH_BOX_BYTES`].
+    pub fn encoded_len_within_cap(&self) -> Result<bool, ProtoError> {
+        let encoded =
+            postcard::to_allocvec(self).map_err(|e| ProtoError::Codec(alloc::format!("{e}")))?;
+        Ok(encoded.len() <= crate::MAX_PUSH_BOX_BYTES)
+    }
+}
+
+/// Route class for compute dispatch.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum ComputeClass {
+    Build = 1,
+    Container = 2,
+    Test = 3,
+    Eval = 4,
+    Gpu = 5,
+    Dev = 6,
+}
+
+/// Target kind for compute execution.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum TargetKind {
+    Local = 1,
+    Ssh = 2,
+    K8s = 3,
+    EvalRunner = 4,
+    CloudVm = 5,
+}
+
+/// Native platform descriptor.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformTag {
+    pub os: String,
+    pub arch: String,
+}
+
+/// Millisecond totals partitioned by active-span bucket.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActiveSpanBuckets {
+    pub llm_ms: u64,
+    pub remote_compute_ms: u64,
+    pub queue_ms: u64,
+    pub human_wait_ms: u64,
+    pub local_tool_ms: u64,
+}
+
+/// Immutable execution receipt written to `srx-audit.db`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComputeReceipt {
+    pub receipt_id: [u8; 16],
+    pub idempotency_key: IdempotencyKey,
+    pub request_digest: ContentDigest,
+    pub change_id: ChangeId,
+    pub class: ComputeClass,
+    pub target_id: String,
+    pub target_kind: TargetKind,
+    pub platform: PlatformTag,
+    pub input_digest: ContentDigest,
+    pub output_digest: Option<ContentDigest>,
+    pub exit_code: Option<i32>,
+    pub availability_hold: bool,
+    pub duration_ms: u64,
+    pub span_buckets: ActiveSpanBuckets,
+    pub cost_micro_usd: u64,
+}
+
+/// Shared principal identity trait.
+pub trait Principal: Send + Sync {
+    fn principal_id(&self) -> &str;
+    fn peer_role(&self) -> PeerRole;
+}
+
+/// Shared redacted telemetry sink trait.
+pub trait TelemetrySink: Send + Sync {
+    fn emit_redacted(&self, event_name: &str, cas_ref: Option<ContentDigest>);
+}
+
+/// Shared digest signer trait.
+pub trait ArtifactSigner: Send + Sync {
+    fn sign_digest(&self, namespace: &str, digest: &[u8]) -> Result<Vec<u8>, ProtoError>;
+}
