@@ -5,13 +5,18 @@
 
 pub mod app;
 pub mod render;
+pub mod report;
 pub mod theme;
 
 pub use app::{
     ApprovalDecisionOption, ApprovalModal, ComposerCycleMode, ComposerState, ContextAuditOverlay,
     ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController,
-    DiffScopeMode, ResourceMetricKind, ResourceSparkline, SubmitAction, TuiApp, TuiDiffReview,
-    TuiError, TuiPane, UndoToast,
+    DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, ResourceMetricKind, ResourceSparkline,
+    SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview, TuiError, TuiPane, UndoToast,
 };
-pub use render::{render_app, smoke_render_summary};
-pub use theme::ansi_to_ratatui;
+pub use render::{render_app, smoke_render_mini_summary, smoke_render_summary};
+pub use report::{ReportComposerModal, ReportField};
+pub use theme::{
+    MAX_THEME_JSON_BYTES, MIN_THEME_CONTRAST_RATIO, ThemeSchemaColors, ThemeSchemaDocument,
+    ansi_to_ratatui, validate_theme_json, wcag_contrast_ratio,
+};

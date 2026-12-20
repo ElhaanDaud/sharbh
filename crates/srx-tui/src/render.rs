@@ -1,7 +1,8 @@
 //! Ratatui rendering for all 5 panes, approval modal, undo toast, and smoke render.
 
+use crate::report::ReportComposerModal;
 use crate::theme::{fg_style, idx256_for_role, safety_badge_style, safety_border_style};
-use crate::{ApprovalDecisionOption, TuiApp, TuiError, TuiPane};
+use crate::{ApprovalDecisionOption, LayoutMode, LeaderGroup, TuiApp, TuiError, TuiPane};
 use ratatui::Frame;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -11,51 +12,93 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Sparkline, Wrap};
 use srx_icons::{DefaultIconRegistry, IconRegistry};
 
-/// Renders the full `srx-tui` layout into `frame`.
+/// Renders the full 5-pane layout or compact `srx mini` layout into `frame`.
 pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
     let area = frame.area();
-    let vertical = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Min(8),
-            Constraint::Length(3),
-        ])
-        .split(area);
+    let use_mini = app.layout_mode == LayoutMode::Mini || area.width < 96 || area.height < 28;
+    if use_mini {
+        render_mini_layout(frame, area, app);
+    } else {
+        let vertical = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(3),
+                Constraint::Min(8),
+                Constraint::Length(3),
+            ])
+            .split(area);
 
-    render_header(frame, vertical[0], app);
+        render_header(frame, vertical[0], app);
 
-    let middle = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(22),
-            Constraint::Percentage(46),
-            Constraint::Percentage(32),
-        ])
-        .split(vertical[1]);
+        let middle = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(22),
+                Constraint::Percentage(46),
+                Constraint::Percentage(32),
+            ])
+            .split(vertical[1]);
 
-    render_sessions(frame, middle[0], app);
-    render_chat(frame, middle[1], app);
+        render_sessions(frame, middle[0], app);
+        render_chat(frame, middle[1], app);
 
-    let right = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Percentage(34),
-            Constraint::Percentage(33),
-            Constraint::Percentage(33),
-        ])
-        .split(middle[2]);
+        let right = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Percentage(34),
+                Constraint::Percentage(33),
+                Constraint::Percentage(33),
+            ])
+            .split(middle[2]);
 
-    render_dag(frame, right[0], app);
-    render_diff(frame, right[1], app);
-    render_mcp_app(frame, right[2], app);
-    render_footer(frame, vertical[2], app);
+        render_dag(frame, right[0], app);
+        render_diff(frame, right[1], app);
+        render_mcp_app(frame, right[2], app);
+        render_footer(frame, vertical[2], app);
+    }
 
     if let Some(modal) = &app.approval_modal {
         render_approval_modal(frame, area, app, modal);
+    } else if let Some(report) = &app.report_modal {
+        render_report_modal(frame, area, app, report);
     } else if app.context_overlay.visible {
         render_context_overlay(frame, area, app);
+    } else if app.leader_hud.active {
+        render_leader_hud(frame, area, app);
     }
+}
+
+fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let vertical = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(4),
+            Constraint::Length(1),
+        ])
+        .split(area);
+
+    let header_text = format!(
+        "Sharbh Mini | Mode: {} | Pane: {} | Theme: {}",
+        app.composer.mode.label(),
+        app.active_pane.title(),
+        theme_header_label(app),
+    );
+    frame.render_widget(Paragraph::new(header_text), vertical[0]);
+
+    match app.active_pane {
+        TuiPane::Sessions => render_sessions(frame, vertical[1], app),
+        TuiPane::ChatPty => render_chat(frame, vertical[1], app),
+        TuiPane::DagPlan => render_dag(frame, vertical[1], app),
+        TuiPane::DiffReview => render_diff(frame, vertical[1], app),
+        TuiPane::McpApp => render_mcp_app(frame, vertical[1], app),
+    }
+
+    let footer_text = format!(
+        "> {}  [Tab=Pane Ctrl+K=Leader /report /mini]",
+        app.scrub_text(&app.composer.buffer)
+    );
+    frame.render_widget(Paragraph::new(footer_text), vertical[2]);
 }
 
 fn pane_block(pane: TuiPane, app: &TuiApp) -> Block<'static> {
@@ -312,6 +355,89 @@ fn render_approval_modal(
     frame.render_widget(widget, popup);
 }
 
+fn render_report_modal(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    app: &TuiApp,
+    modal: &ReportComposerModal,
+) {
+    let popup = centered_rect(72, 60, area);
+    frame.render_widget(Clear, popup);
+
+    let symptom_label = match modal.symptom_kind {
+        Some(s) => format!("{s:?}"),
+        None => "None".to_owned(),
+    };
+    let digest_line = match modal.preview_sha256 {
+        Some(d) => srx_kernel::sha256_lower_hex(&d),
+        None => "(not prepared)".to_owned(),
+    };
+    let confirm_label = if modal.confirmed_sha256.is_some() {
+        "confirmed"
+    } else {
+        "unconfirmed"
+    };
+
+    let mut lines = vec![
+        Line::from(format!(
+            "Kind: {:?} | Symptom: {symptom_label} | Surface: {:?}",
+            modal.kind, modal.surface
+        )),
+        Line::from(format!("Title: {}", app.scrub_text(&modal.title))),
+        Line::from(format!("Body: {}", app.scrub_text(&modal.body))),
+        Line::from(format!("body_sha256: {digest_line} ({confirm_label})")),
+        Line::from(format!(
+            "Redactions: paths={} secrets={} | Egress: {:?}",
+            modal.path_redaction_count, modal.secret_redaction_count, modal.egress
+        )),
+    ];
+    for warn in &modal.warnings {
+        lines.push(Line::from(format!("WARN: {}", app.scrub_text(warn))));
+    }
+    if let Some(err) = &modal.last_error {
+        lines.push(Line::from(format!("ERROR: {}", app.scrub_text(err))));
+    }
+    lines.push(Line::from("[Esc=Close]"));
+
+    let widget = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .title("/report Composer")
+                .borders(Borders::ALL),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(widget, popup);
+}
+
+fn render_leader_hud(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let popup = centered_rect(48, 36, area);
+    frame.render_widget(Clear, popup);
+    let (title, entries): (&str, &[&str]) = match app.leader_hud.group {
+        LeaderGroup::Root => (
+            "Leader (SPC / Ctrl+K)",
+            &[
+                "h  Help / Report",
+                "u  UI / Theme",
+                "w  Window / Mini",
+                "a  Agent / Sessions",
+                "Esc  Cancel",
+            ],
+        ),
+        LeaderGroup::Help => ("Leader > Help", &["r  Open /report", "Esc  Cancel"]),
+        LeaderGroup::Ui => ("Leader > UI", &["t  Cycle theme", "Esc  Cancel"]),
+        LeaderGroup::Window => (
+            "Leader > Window",
+            &["m  Toggle srx mini mode", "Esc  Cancel"],
+        ),
+        LeaderGroup::Agent => ("Leader > Agent", &["a  Focus Sessions", "Esc  Cancel"]),
+    };
+    let lines: Vec<Line<'_>> = entries.iter().map(|e| Line::from(*e)).collect();
+    let widget = Paragraph::new(lines)
+        .block(Block::default().title(title).borders(Borders::ALL))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(widget, popup);
+}
+
 fn render_context_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let popup = centered_rect(56, 40, area);
     frame.render_widget(Clear, popup);
@@ -368,4 +494,19 @@ pub fn smoke_render_summary() -> Result<String, TuiError> {
         Err(e) => match e {},
     }
     Ok("srx-tui smoke render OK: 120x40, 5 panes, mode=PairXp".to_owned())
+}
+
+/// Renders one headless `80x24` compact `srx mini` frame and returns a summary line.
+pub fn smoke_render_mini_summary() -> Result<String, TuiError> {
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = match Terminal::new(backend) {
+        Ok(t) => t,
+        Err(e) => match e {},
+    };
+    let app = TuiApp::new().with_layout_mode(LayoutMode::Mini);
+    match terminal.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    Ok("srx-tui mini smoke render OK: 80x24, layout=Mini, mode=PairXp".to_owned())
 }

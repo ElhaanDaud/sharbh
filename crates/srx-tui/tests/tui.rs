@@ -367,3 +367,270 @@ fn context_overlay_scrubs_secrets_and_modal_fails_closed() {
     modal.selected_index = 99;
     assert_eq!(modal.confirm(), ApprovalDecisionOption::Deny);
 }
+
+#[test]
+fn mini_mode_renders_cleanly_at_80x24_and_cycles_panes() {
+    let mut app = TuiApp::new().with_layout_mode(srx_tui::LayoutMode::Mini);
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = match Terminal::new(backend) {
+        Ok(t) => t,
+        Err(e) => match e {},
+    };
+    match terminal.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    let screen = buffer_text(&terminal);
+    assert!(screen.contains("Sharbh Mini"));
+    assert!(screen.contains("Chat/PTY"));
+
+    app.active_pane = app.active_pane.next();
+    match terminal.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    let screen2 = buffer_text(&terminal);
+    assert!(screen2.contains("DAG Plan"));
+
+    // Narrow terminals auto-select compact mini layout even when LayoutMode::Full is set.
+    let auto_mini = TuiApp::new();
+    let narrow_backend = TestBackend::new(80, 24);
+    let mut narrow_term = match Terminal::new(narrow_backend) {
+        Ok(t) => t,
+        Err(e) => match e {},
+    };
+    match narrow_term.draw(|f| render_app(f, &auto_mini)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    assert!(buffer_text(&narrow_term).contains("Sharbh Mini"));
+
+    let summary =
+        srx_tui::smoke_render_mini_summary().unwrap_or_else(|e| panic!("mini smoke: {e}"));
+    assert!(summary.contains("80x24"));
+
+    // CLI binary smoke-test for --mini --smoke-render.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_srx-tui"))
+        .args(["--mini", "--smoke-render"])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-tui --mini --smoke-render: {e}"));
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("layout=Mini"));
+}
+
+#[test]
+fn report_composer_slash_commands_leader_hud_and_offline_export() {
+    use srx_kernel::PathRedactionContext;
+    use srx_policy::LinearSecretMatcher;
+    use srx_proto::{EgressTier, ReportKind, ReportSymptomKind, SurfaceKind};
+
+    let ctx = PathRedactionContext {
+        repo_root: Some("/work/sharbh".to_owned()),
+        home_dir: Some("/Users/alice".to_owned()),
+    };
+    let matcher = LinearSecretMatcher::new();
+    let mut app = TuiApp::new();
+
+    // Leader HUD navigation: SPC h r opens /report, SPC w m toggles mini, SPC u t cycles theme.
+    app.open_leader();
+    assert!(app.leader_hud.active);
+    let root_backend = TestBackend::new(120, 40);
+    let mut term = match Terminal::new(root_backend) {
+        Ok(t) => t,
+        Err(e) => match e {},
+    };
+    match term.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    assert!(buffer_text(&term).contains("Leader (SPC / Ctrl+K)"));
+
+    app.handle_leader_key('h', ctx.clone());
+    assert_eq!(app.leader_hud.group, srx_tui::LeaderGroup::Help);
+    assert_eq!(
+        app.handle_leader_key('r', ctx.clone()),
+        srx_tui::SlashCommandResult::OpenedReport(ReportKind::Bug)
+    );
+    assert!(!app.leader_hud.active);
+    assert!(app.report_modal.is_some());
+
+    app.open_leader();
+    app.handle_leader_key('w', ctx.clone());
+    assert_eq!(
+        app.handle_leader_key('m', ctx.clone()),
+        srx_tui::SlashCommandResult::ToggledMini(srx_tui::LayoutMode::Mini)
+    );
+    assert_eq!(app.layout_mode, srx_tui::LayoutMode::Mini);
+
+    app.open_leader();
+    app.handle_leader_key('u', ctx.clone());
+    let theme_res = app.handle_leader_key('t', ctx.clone());
+    assert_eq!(
+        theme_res,
+        srx_tui::SlashCommandResult::ThemeChanged("light".to_owned())
+    );
+
+    // Esc cancels leader HUD cleanly.
+    app.open_leader();
+    app.cancel_leader();
+    assert!(!app.leader_hud.active);
+
+    // Slash commands /feature and /bug open correct modal kinds.
+    assert_eq!(
+        app.handle_slash_command("/feature Add sparklines", ctx.clone()),
+        srx_tui::SlashCommandResult::OpenedReport(ReportKind::Feature)
+    );
+    assert_eq!(
+        app.report_modal.as_ref().map(|m| m.kind),
+        Some(ReportKind::Feature)
+    );
+    assert_eq!(
+        app.handle_slash_command("/bug Crash report", ctx.clone()),
+        srx_tui::SlashCommandResult::OpenedReport(ReportKind::Bug)
+    );
+    let modal = app
+        .report_modal
+        .as_mut()
+        .unwrap_or_else(|| panic!("expected report modal"));
+    modal.set_body(
+        "Secret ghp_1234567890abcdefghij1234567890123456 in /Users/alice/dev and /work/sharbh/src/lib.rs",
+    );
+    let sha = modal
+        .prepare_preview(&matcher)
+        .unwrap_or_else(|e| panic!("prepare_preview: {e}"));
+    assert_eq!(sha.len(), 64);
+    assert_eq!(modal.secret_redaction_count, 1);
+    assert_eq!(modal.path_redaction_count, 2);
+    assert!(modal.body.contains("<HOME>"));
+    assert!(modal.body.contains("<REPO>"));
+    assert!(!modal.body.contains("ghp_1234567890"));
+
+    // Rendered modal shows digest and zero leaked secrets.
+    match term.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    let modal_screen = buffer_text(&term);
+    assert!(modal_screen.contains("/report Composer"));
+    assert!(modal_screen.contains(&sha[..16]));
+    assert!(!modal_screen.contains("ghp_1234567890"));
+
+    // Digest confirmation enforces constant-time exact match and invalidates on edits (INV-SURF-25).
+    let modal = app
+        .report_modal
+        .as_mut()
+        .unwrap_or_else(|| panic!("expected report modal"));
+    assert!(modal.confirm_digest(&"0".repeat(64)).is_err());
+    assert!(modal.export_offline_bundle(&matcher).is_err());
+    modal
+        .confirm_digest(&sha)
+        .unwrap_or_else(|e| panic!("confirm_digest: {e}"));
+    let bundle = modal
+        .export_offline_bundle(&matcher)
+        .unwrap_or_else(|e| panic!("export_offline_bundle: {e}"));
+    assert!(bundle.markdown.contains("<HOME>"));
+    assert!(bundle.json_jcs.contains("<REPO>"));
+    assert!(modal.authorize_online(&matcher).is_err()); // AirgapLocal blocked online.
+
+    // Any body edit clears confirmation.
+    modal.set_body("Updated body text");
+    assert!(modal.confirmed_sha256.is_none());
+    assert!(modal.export_offline_bundle(&matcher).is_err());
+
+    // Strict validation rejects unredacted secrets without auto-scrubbing.
+    let mut strict = srx_tui::ReportComposerModal::open(ReportKind::Bug, ctx.clone());
+    strict.set_title("Secret leak");
+    strict.set_body("token ghp_1234567890abcdefghij1234567890123456");
+    assert!(strict.validate_strict(&matcher).is_err());
+
+    // TV kiosk surface is denied (INV-SURF-10).
+    let mut tv = srx_tui::ReportComposerModal::open(ReportKind::Bug, ctx.clone())
+        .with_surface(SurfaceKind::TvKiosk);
+    tv.set_title("TV");
+    tv.set_body("Cannot submit");
+    assert!(tv.prepare_preview(&matcher).is_err());
+
+    // SecurityPolicy online filing is blocked even on InternetRelay.
+    let mut sec = srx_tui::ReportComposerModal::open(ReportKind::Bug, ctx)
+        .with_egress(EgressTier::InternetRelay);
+    sec.set_title("Security defect");
+    sec.set_body("Repro steps");
+    sec.set_symptom(Some(ReportSymptomKind::SecurityPolicy));
+    let sec_sha = sec
+        .prepare_preview(&matcher)
+        .unwrap_or_else(|e| panic!("sec prepare: {e}"));
+    sec.confirm_digest(&sec_sha)
+        .unwrap_or_else(|e| panic!("sec confirm: {e}"));
+    assert!(sec.authorize_online(&matcher).is_err());
+}
+
+#[test]
+fn json_theme_schema_validator_enforces_strict_data_and_wcag_contrast() {
+    let valid_dark = r##"{
+        "schema_version": 1,
+        "slug": "forged-obsidian",
+        "name": "Forged Obsidian",
+        "is_dark": true,
+        "cvd_safe": true,
+        "colors": {
+            "bg": "#0F1117",
+            "fg": "#F5F7FA",
+            "accent": "#4DA3FF",
+            "border": "#2A2F3A",
+            "status_pass": "#3FB950",
+            "status_warn": "#D29922",
+            "status_fail": "#F85149"
+        }
+    }"##;
+    let parsed = srx_tui::validate_theme_json(valid_dark)
+        .unwrap_or_else(|e| panic!("valid dark theme: {e}"));
+    assert_eq!(parsed.slug, "forged-obsidian");
+
+    let valid_light = r##"{
+        "schema_version": 1,
+        "slug": "paper-light",
+        "name": "Paper Light",
+        "is_dark": false,
+        "cvd_safe": false,
+        "colors": {
+            "bg": "#FFFFFF",
+            "fg": "#111827",
+            "accent": "#1D4ED8",
+            "border": "#CBD5E1",
+            "status_pass": "#15803D",
+            "status_warn": "#B45309",
+            "status_fail": "#B91C1C"
+        }
+    }"##;
+    assert!(srx_tui::validate_theme_json(valid_light).is_ok());
+
+    // Rejects unknown / executable script fields.
+    let with_script = valid_dark.replace(
+        "\"cvd_safe\": true,",
+        "\"cvd_safe\": true, \"script\": \"alert(1)\",",
+    );
+    assert!(srx_tui::validate_theme_json(&with_script).is_err());
+
+    // Rejects invalid hex color, wrong schema_version, invalid slug, low contrast, and oversize.
+    let bad_hex = valid_dark.replace("#4DA3FF", "#zzz");
+    assert!(srx_tui::validate_theme_json(&bad_hex).is_err());
+
+    let bad_ver = valid_dark.replace("\"schema_version\": 1", "\"schema_version\": 2");
+    assert!(srx_tui::validate_theme_json(&bad_ver).is_err());
+
+    let bad_slug = valid_dark.replace("forged-obsidian", "Bad Slug!");
+    assert!(srx_tui::validate_theme_json(&bad_slug).is_err());
+
+    let low_contrast = valid_dark
+        .replace("#0F1117", "#666666")
+        .replace("#F5F7FA", "#777777");
+    assert!(srx_tui::validate_theme_json(&low_contrast).is_err());
+
+    let oversize = format!(
+        "{}{}",
+        " ".repeat(srx_tui::MAX_THEME_JSON_BYTES + 1),
+        valid_dark
+    );
+    assert!(srx_tui::validate_theme_json(&oversize).is_err());
+}

@@ -18,6 +18,7 @@ workspace = true
 [dependencies]
 srx-proto.workspace = true
 srx-policy.workspace = true
+srx-kernel.workspace = true
 srx-mcp.workspace = true
 srx-icons = { workspace = true, default-features = false }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29", "layout-cache"] }

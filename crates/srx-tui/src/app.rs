@@ -1,15 +1,28 @@
 //! State model for the 5-pane `srx-tui` surface, approval modal, composer, and undo toast.
 
+use crate::report::ReportComposerModal;
 use serde::{Deserialize, Serialize};
 use srx_icons::IconMode;
 use srx_icons::theme::{OutputCapability, ResolveInput, ResolvedTheme, ThemeResolver};
+use srx_kernel::PathRedactionContext;
 use srx_mcp::McpAppManifest;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
-use srx_proto::{ApprovalCard, ContentDigest};
+use srx_proto::{ApprovalCard, ContentDigest, ReportKind};
 use thiserror::Error;
 
 /// Default undo toast lifetime after batch `Reject All` (`U-01`).
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
+
+/// Built-in theme slugs cycled by `SPC u t`.
+const THEME_CYCLE: [&str; 7] = [
+    "dark",
+    "light",
+    "hc-dark",
+    "hc-light",
+    "parchment",
+    "twilight",
+    "oled",
+];
 
 /// Typed errors emitted by `srx-tui`.
 #[derive(Debug, Error)]
@@ -19,6 +32,46 @@ pub enum TuiError {
     ToastNotFound,
     #[error("render failed: {detail}")]
     RenderFailed { detail: String },
+    #[error("report rejected: {detail}")]
+    ReportRejected { detail: String },
+    #[error("invalid theme schema: {detail}")]
+    InvalidThemeSchema { detail: String },
+}
+
+/// Terminal layout mode (`FF-063`: full 5-pane workspace or compact `srx mini` mode).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LayoutMode {
+    #[default]
+    Full,
+    Mini,
+}
+
+/// Active mnemonic group in the `<leader>` (`SPC` / `Ctrl+K`) HUD (`FF-064`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LeaderGroup {
+    #[default]
+    Root,
+    Help,
+    Ui,
+    Window,
+    Agent,
+}
+
+/// Stateful `<leader>` overlay state (`specs/surfaces.md` Section 3.7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LeaderHud {
+    pub active: bool,
+    pub group: LeaderGroup,
+}
+
+/// Outcome returned after executing a slash command or `<leader>` chord.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SlashCommandResult {
+    None,
+    OpenedReport(ReportKind),
+    ToggledContext,
+    ToggledMini(LayoutMode),
+    ThemeChanged(String),
 }
 
 /// Five canonical `srx-tui` panes.
@@ -339,6 +392,8 @@ pub struct ResourceSparkline {
 /// Complete state container for the `srx-tui` application.
 pub struct TuiApp {
     pub active_pane: TuiPane,
+    pub layout_mode: LayoutMode,
+    pub leader_hud: LeaderHud,
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
     pub dag_lines: Vec<String>,
@@ -346,6 +401,7 @@ pub struct TuiApp {
     pub mcp_app: Option<McpAppManifest>,
     pub composer: ComposerState,
     pub approval_modal: Option<ApprovalModal>,
+    pub report_modal: Option<ReportComposerModal>,
     pub context_overlay: ContextAuditOverlay,
     pub sparkline: Option<ResourceSparkline>,
     pub theme: ResolvedTheme,
@@ -376,6 +432,8 @@ impl TuiApp {
         });
         Self {
             active_pane: TuiPane::ChatPty,
+            layout_mode: LayoutMode::Full,
+            leader_hud: LeaderHud::default(),
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
@@ -383,6 +441,7 @@ impl TuiApp {
             mcp_app: None,
             composer: ComposerState::default(),
             approval_modal: None,
+            report_modal: None,
             context_overlay: ContextAuditOverlay::default(),
             sparkline: Some(ResourceSparkline {
                 kind: ResourceMetricKind::RamBytes,
@@ -423,6 +482,143 @@ impl TuiApp {
             os_prefers_dark: Some(self.theme.selection.id.is_dark()),
             explicit_cvd_safe: cvd_safe,
         });
+    }
+
+    /// Selects the initial [`LayoutMode`] (`Full` or `Mini`).
+    pub fn with_layout_mode(mut self, mode: LayoutMode) -> Self {
+        self.layout_mode = mode;
+        self
+    }
+
+    /// Toggles between [`LayoutMode::Full`] and [`LayoutMode::Mini`].
+    pub fn toggle_layout_mode(&mut self) -> LayoutMode {
+        self.layout_mode = match self.layout_mode {
+            LayoutMode::Full => LayoutMode::Mini,
+            LayoutMode::Mini => LayoutMode::Full,
+        };
+        self.layout_mode
+    }
+
+    /// Opens the `/report` composer modal for `kind`.
+    pub fn open_report_composer(&mut self, kind: ReportKind, ctx: PathRedactionContext) {
+        self.report_modal = Some(ReportComposerModal::open(kind, ctx));
+    }
+
+    /// Closes the `/report` composer modal.
+    pub fn close_report_composer(&mut self) {
+        self.report_modal = None;
+    }
+
+    /// Opens the `<leader>` HUD at the root group.
+    pub fn open_leader(&mut self) {
+        self.leader_hud = LeaderHud {
+            active: true,
+            group: LeaderGroup::Root,
+        };
+    }
+
+    /// Dismisses the `<leader>` HUD and resets to [`LeaderGroup::Root`].
+    pub fn cancel_leader(&mut self) {
+        self.leader_hud = LeaderHud::default();
+    }
+
+    /// Processes one mnemonic keypress while the `<leader>` HUD is active.
+    pub fn handle_leader_key(&mut self, ch: char, ctx: PathRedactionContext) -> SlashCommandResult {
+        if !self.leader_hud.active {
+            return SlashCommandResult::None;
+        }
+        match (self.leader_hud.group, ch) {
+            (LeaderGroup::Root, 'h') => {
+                self.leader_hud.group = LeaderGroup::Help;
+                SlashCommandResult::None
+            }
+            (LeaderGroup::Root, 'u') => {
+                self.leader_hud.group = LeaderGroup::Ui;
+                SlashCommandResult::None
+            }
+            (LeaderGroup::Root, 'w') => {
+                self.leader_hud.group = LeaderGroup::Window;
+                SlashCommandResult::None
+            }
+            (LeaderGroup::Root, 'a') => {
+                self.leader_hud.group = LeaderGroup::Agent;
+                SlashCommandResult::None
+            }
+            (LeaderGroup::Help, 'r') => {
+                self.cancel_leader();
+                self.open_report_composer(ReportKind::Bug, ctx);
+                SlashCommandResult::OpenedReport(ReportKind::Bug)
+            }
+            (LeaderGroup::Window, 'm') => {
+                self.cancel_leader();
+                let mode = self.toggle_layout_mode();
+                SlashCommandResult::ToggledMini(mode)
+            }
+            (LeaderGroup::Ui, 't') => {
+                self.cancel_leader();
+                let cur = self.theme.selection.id.slug();
+                let next_idx = THEME_CYCLE
+                    .iter()
+                    .position(|s| *s == cur)
+                    .map_or(0, |i| (i + 1) % THEME_CYCLE.len());
+                let next_slug = THEME_CYCLE[next_idx];
+                self.set_theme(next_slug, None);
+                SlashCommandResult::ThemeChanged(next_slug.to_owned())
+            }
+            (LeaderGroup::Agent, 'a') => {
+                self.cancel_leader();
+                self.active_pane = TuiPane::Sessions;
+                SlashCommandResult::None
+            }
+            _ => {
+                self.cancel_leader();
+                SlashCommandResult::None
+            }
+        }
+    }
+
+    /// Dispatches TUI slash commands (`/report`, `/bug`, `/feature`, `/mini`, `/context`, `/theme`).
+    pub fn handle_slash_command(
+        &mut self,
+        input: &str,
+        ctx: PathRedactionContext,
+    ) -> SlashCommandResult {
+        let trimmed = input.trim();
+        let (cmd, rest) = match trimmed.split_once(char::is_whitespace) {
+            Some((c, r)) => (c, r.trim()),
+            None => (trimmed, ""),
+        };
+        match cmd {
+            "/report" | "/bug" => {
+                let mut modal = ReportComposerModal::open(ReportKind::Bug, ctx);
+                if !rest.is_empty() {
+                    modal.set_title(rest);
+                }
+                self.report_modal = Some(modal);
+                SlashCommandResult::OpenedReport(ReportKind::Bug)
+            }
+            "/feature" => {
+                let mut modal = ReportComposerModal::open(ReportKind::Feature, ctx);
+                if !rest.is_empty() {
+                    modal.set_title(rest);
+                }
+                self.report_modal = Some(modal);
+                SlashCommandResult::OpenedReport(ReportKind::Feature)
+            }
+            "/mini" => {
+                let mode = self.toggle_layout_mode();
+                SlashCommandResult::ToggledMini(mode)
+            }
+            "/context" => {
+                self.context_overlay.visible = !self.context_overlay.visible;
+                SlashCommandResult::ToggledContext
+            }
+            "/theme" if !rest.is_empty() => {
+                self.set_theme(rest, None);
+                SlashCommandResult::ThemeChanged(self.theme.selection.id.slug().to_owned())
+            }
+            _ => SlashCommandResult::None,
+        }
     }
 
     /// Scrubs secret tokens before displaying terminal or chat text (`K-INV-12`).

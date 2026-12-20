@@ -10,8 +10,11 @@ use crossterm::terminal::{
 };
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use srx_kernel::PathRedactionContext;
 use srx_tui::theme::detect_runtime_theme;
-use srx_tui::{TuiApp, render_app, smoke_render_summary};
+use srx_tui::{
+    LayoutMode, SubmitAction, TuiApp, render_app, smoke_render_mini_summary, smoke_render_summary,
+};
 use std::env;
 use std::io;
 use std::process::ExitCode;
@@ -21,6 +24,7 @@ struct CliOptions {
     help: bool,
     version: bool,
     smoke_render: bool,
+    mini: bool,
     theme: Option<String>,
     cvd_safe: Option<bool>,
     ascii_icons: bool,
@@ -39,6 +43,7 @@ fn parse_args(args: &[String]) -> Result<CliOptions, String> {
         help: false,
         version: false,
         smoke_render: false,
+        mini: false,
         theme: None,
         cvd_safe: None,
         ascii_icons: false,
@@ -52,6 +57,8 @@ fn parse_args(args: &[String]) -> Result<CliOptions, String> {
             opts.version = true;
         } else if arg == "--smoke-render" {
             opts.smoke_render = true;
+        } else if arg == "--mini" {
+            opts.mini = true;
         } else if arg == "--ascii-icons" {
             opts.ascii_icons = true;
         } else if arg == "--theme" {
@@ -85,13 +92,16 @@ fn print_help() {
     println!("srx-tui - Pure-Rust terminal UI for Sharbh");
     println!();
     println!("USAGE:");
-    println!("  srx-tui [--theme <slug>] [--cvd-safe[=true|false]] [--ascii-icons]");
-    println!("  srx-tui --smoke-render");
+    println!("  srx-tui [--mini] [--theme <slug>] [--cvd-safe[=true|false]] [--ascii-icons]");
+    println!("  srx-tui [--mini] --smoke-render");
     println!("  srx-tui --help");
     println!("  srx-tui --version");
     println!();
     println!("FLAGS:");
-    println!("  --theme <slug>      Set theme (dark, light, hc-dark, hc-light, parchment, twilight, oled, system)");
+    println!("  --mini              Start in compact single-pane mode for 80x24 SSH sessions");
+    println!(
+        "  --theme <slug>      Set theme (dark, light, hc-dark, hc-light, parchment, twilight, oled, system)"
+    );
     println!("  --cvd-safe          Enable CVD-safe signal colors");
     println!("  --ascii-icons       Force ASCII-only status icons");
 }
@@ -115,15 +125,40 @@ fn run_interactive(opts: &CliOptions) -> io::Result<()> {
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
-    let mut app = TuiApp::new().with_theme(resolved, output_cap, icon_mode);
+    let layout_mode = if opts.mini {
+        LayoutMode::Mini
+    } else {
+        LayoutMode::Full
+    };
+    let mut app = TuiApp::new()
+        .with_theme(resolved, output_cap, icon_mode)
+        .with_layout_mode(layout_mode);
+
+    let default_ctx = PathRedactionContext {
+        repo_root: env::current_dir()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned()),
+        home_dir: env::var("HOME").ok().filter(|s| !s.is_empty()),
+    };
 
     loop {
         terminal.draw(|f| render_app(f, &app))?;
         if event::poll(Duration::from_millis(100))?
             && let Event::Key(key) = event::read()?
         {
+            if app.leader_hud.active {
+                match key.code {
+                    KeyCode::Esc => app.cancel_leader(),
+                    KeyCode::Char(c) => {
+                        let _ = app.handle_leader_key(c, default_ctx.clone());
+                    }
+                    _ => app.cancel_leader(),
+                }
+                continue;
+            }
             match (key.code, key.modifiers) {
                 (KeyCode::Char('q'), KeyModifiers::CONTROL) => break,
+                (KeyCode::Char('k'), KeyModifiers::CONTROL) => app.open_leader(),
                 (KeyCode::Tab, KeyModifiers::NONE) => {
                     app.active_pane = app.active_pane.next();
                 }
@@ -132,10 +167,18 @@ fn run_interactive(opts: &CliOptions) -> io::Result<()> {
                     let _ = app.composer.submit_steer();
                 }
                 (KeyCode::Enter, _) => {
-                    let _ = app.composer.submit_queue();
+                    if let Some(SubmitAction::Queue(text)) = app.composer.submit_queue()
+                        && text.starts_with('/')
+                    {
+                        let _ = app.handle_slash_command(&text, default_ctx.clone());
+                    }
                 }
                 (KeyCode::Esc, _) => {
-                    let _ = app.composer.tap_escape();
+                    if app.report_modal.is_some() {
+                        app.close_report_composer();
+                    } else {
+                        let _ = app.composer.tap_escape();
+                    }
                 }
                 (KeyCode::Backspace, _) => {
                     app.composer.buffer.pop();
@@ -168,7 +211,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if opts.smoke_render {
-        return match smoke_render_summary() {
+        let result = if opts.mini {
+            smoke_render_mini_summary()
+        } else {
+            smoke_render_summary()
+        };
+        return match result {
             Ok(line) => {
                 println!("{line}");
                 ExitCode::SUCCESS
