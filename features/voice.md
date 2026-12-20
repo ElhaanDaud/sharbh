@@ -59,4 +59,4 @@ flowchart LR
 
 ## 5. Verification Gates (`VOC-01` to `VOC-08`)
 
-Full pass criteria live in [specs/collab.md](../specs/collab.md). Key gates cover audio unplug and BT HFP resets (`VOC-01`), `5 s` `ort::RunOptions::terminate()` child-exit reclaim (`VOC-02`), download resume and tamper checks (`VOC-03`), cross-OS loopback (`VOC-04`), `<= 150 ms` barge-in (`VOC-05`), `Miri` `ringbuf` overrun (`VOC-06`), zero-`espeak-ng` G2P fuzz (`VOC-07`), and nightly real-weight `Parakeet`/`Kokoro` checks (`VOC-08`).
+Full pass criteria live in [specs/collab.md](../specs/collab.md). Key gates test unplug resets (`VOC-01`), `ort::RunOptions::terminate()` reclaim (`VOC-02`), and tamper checks (`VOC-03`). They also test cross-OS loopback (`VOC-04`), barge-in (`VOC-05`), and `Miri` `ringbuf` (`VOC-06`). Final gates run G2P fuzz (`VOC-07`) and real-weight `Parakeet`/`Kokoro` checks (`VOC-08`).

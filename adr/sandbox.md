@@ -14,7 +14,7 @@ Two runtimes qualify: `WASI 0.3` (`wasmtime 48.0.x` LTS) and `psychoscript` (`MI
 
 Sharbh defers `srx-wasm` and `srx-wit` to `v0.4.0`, cuts `psychoscript`, and removes `OPA`/`Z3` from `srx-policy`:
 
-1. **Durable extensions (`srx-wasm`, `v0.4.0`):** Run strictly on **`WASI 0.3` (`wasmtime >= 48.0.12` LTS, `Apache-2.0 WITH LLVM-exception`)** with install-time AOT `.cwasm`, `sharbh:core@1.0.0`, `fuel` caps, `16 MiB` `put-blob` caps, and immutable CAS FD loading.
+1. **Durable extensions (`srx-wasm`, `v0.4.0`):** Run on **`WASI 0.3` (`wasmtime >= 48.0.12` LTS)** with AOT `.cwasm` and `sharbh:core@1.0.0`. Enforce `fuel` caps, `16 MiB` `put-blob` caps, and immutable CAS FD loads.
 2. **Formal policy checks (`srx-verify`):** Run `cedar-policy-symcc 0.8+` against external `cvc5` (`BSD-3-Clause`, `Interop`) inside `VerifyLane::Lane1`, not inside `srx-policy`.
 
 Neither runtime acts as a sole security boundary. Every host tool call crosses Sharbh's single **`AgentPolicyGate`** (`Cedar` with uniform `SecurityContext` and Step 0 receipt verification).

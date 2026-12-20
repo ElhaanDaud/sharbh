@@ -52,7 +52,7 @@ flowchart TD
 
 ## 4. Local Voice Dictation (`srx-voice`)
 
-See [voice.md](./voice.md) for full `srx-voice` contracts (`Hold Fn`/`RightAlt` PTT default, 4 voice status icons, `srx-vad` parent + disposable `srx-speech` child, `Parakeet INT8` + `Kokoro-82M INT8` on `srx-onnx` `ort = "=2.0.0-rc.15"`, `loqui-g2p 0.4.0`, `<= 150 ms` barge-in, and `ApprovalReceipt` gating).
+See [voice.md](./voice.md) for full `srx-voice` contracts. Default activation uses `Hold Fn`/`RightAlt` PTT with four voice icons. Split `srx-vad` runs beside disposable `srx-speech` (`Parakeet`/`Kokoro`, `loqui-g2p 0.4.0`, `ort = "=2.0.0-rc.15"`). Barge-in meets `<= 150 ms` behind `ApprovalReceipt` gating.
 
 ---
 
