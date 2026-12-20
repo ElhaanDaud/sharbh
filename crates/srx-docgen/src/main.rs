@@ -1,3 +1,4 @@
+use srx_docgen::deferred::check_deferred_gate;
 use srx_docgen::scan::scan_repo;
 use srx_docgen::{check_all, sync_repo};
 use std::env;
@@ -13,6 +14,7 @@ fn print_help() {
         "  srx-docgen check [--repo <path>]  Validate sync blocks, headers, links, and rules."
     );
     println!("  srx-docgen stats [--repo <path>]  Print repository facts derived from disk.");
+    println!("  srx-docgen deferred-check [--repo <path>] [--base-ref <ref>] [--baseline <n>]");
     println!("  srx-docgen --help                 Show this help text.");
     println!("  srx-docgen --version              Show tool version.");
 }
@@ -115,6 +117,7 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "deferred-check" => cmd_deferred_check(&args[1..]),
         "stats" => {
             let repo = match parse_repo_arg(&args[1..]) {
                 Ok(p) => p,
@@ -164,6 +167,86 @@ fn main() -> ExitCode {
         other => {
             eprintln!("ERROR: unknown command: {other}");
             print_help();
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_deferred_check(args: &[String]) -> ExitCode {
+    let mut repo = match env::current_dir() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("ERROR: failed to read current dir: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut base_ref: Option<String> = None;
+    let mut baseline: Option<usize> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("ERROR: missing path value after --repo");
+                    return ExitCode::FAILURE;
+                };
+                repo = PathBuf::from(val);
+                i += 2;
+            }
+            "--base-ref" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("ERROR: missing git ref after --base-ref");
+                    return ExitCode::FAILURE;
+                };
+                base_ref = Some(val.clone());
+                i += 2;
+            }
+            "--baseline" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("ERROR: missing count after --baseline");
+                    return ExitCode::FAILURE;
+                };
+                match val.parse::<usize>() {
+                    Ok(n) => baseline = Some(n),
+                    Err(_) => {
+                        eprintln!("ERROR: invalid integer after --baseline: {val}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 2;
+            }
+            other => {
+                eprintln!("ERROR: unknown argument: {other}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    match check_deferred_gate(&repo, base_ref.as_deref(), baseline) {
+        Ok(res) if res.passed => {
+            let tag = if res.adr_recorded {
+                "OK (ADR-recorded)"
+            } else {
+                "OK"
+            };
+            println!(
+                "{tag}: deferred open={} closed={} total={} (baseline={})",
+                res.current.open_rows,
+                res.current.closed_rows,
+                res.current.total_rows,
+                res.baseline_open
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(res) => {
+            eprintln!(
+                "FAIL [DEFERRED_REGRESSION]: DEFERRED.md open rows increased from {} to {} without an ADR in adr/*.md.",
+                res.baseline_open, res.current.open_rows
+            );
+            ExitCode::FAILURE
+        }
+        Err(msg) => {
+            eprintln!("ERROR: deferred-check failed: {msg}");
             ExitCode::FAILURE
         }
     }

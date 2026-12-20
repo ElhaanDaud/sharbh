@@ -275,3 +275,102 @@ fn nested_fences_and_longer_close_and_plan_dir_are_handled() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ste_glossary_loads_banned_terms_and_suggests_replacements() {
+    let dir = temp_repo("glossary");
+    seed_minimal_repo(&dir);
+    let _ = sync_repo(&dir);
+    fs::create_dir_all(dir.join(".srx")).ok();
+    fs::write(
+        dir.join(".srx/ste-glossary.toml"),
+        "schema_version = 1\n\
+         banned_terms = [\n  \"commence\",\n  \"utilize\",\n]\n\n\
+         [[preferred_replacements]]\n\
+         forbidden = \"commence\"\n\
+         replacement = \"start\"\n",
+    )
+    .ok();
+    fs::write(
+        dir.join("README.md"),
+        "# Sharbh\n\nPlease commence the build.\n\n\
+         <!-- srx:sync:start:readme_roadmap_summary -->\n\
+         All `44` crates map across four releases (`25 + 9 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).\n\
+         <!-- srx:sync:end:readme_roadmap_summary -->\n",
+    )
+    .ok();
+
+    let (_facts, violations) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    let style_hit = violations.iter().find(|v| v.code == "FORBIDDEN_STYLE");
+    assert!(
+        style_hit.is_some(),
+        "expected FORBIDDEN_STYLE: {violations:?}"
+    );
+    let msg = style_hit.map(|v| v.message.as_str()).unwrap_or("");
+    assert!(
+        msg.contains("commence") && msg.contains("start"),
+        "expected replacement suggestion, got: {msg}"
+    );
+
+    fs::write(
+        dir.join("README.md"),
+        "# Sharbh\n\nPlease start the build.\n\n\
+         <!-- srx:sync:start:readme_roadmap_summary -->\n\
+         All `44` crates map across four releases (`25 + 9 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).\n\
+         <!-- srx:sync:end:readme_roadmap_summary -->\n",
+    )
+    .ok();
+    let _ = sync_repo(&dir);
+    let (_facts, after) = check_all(&dir).unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(
+        after.is_empty(),
+        "unexpected violations after fix: {after:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn deferred_register_tracks_open_rows_and_blocks_regression() {
+    let dir = temp_repo("deferred");
+    seed_minimal_repo(&dir);
+    let _ = sync_repo(&dir);
+
+    let deferred_ok = "# Deferred\n\n\
+        * **Author:** Test\n\
+        * **Version:** `0.0.1`\n\
+        * **Status:** Active\n\
+        * **Standard:** ASD-STE100 Issue 9\n\n\
+        | ID | Spec Ref | Enforced By | Rationale |\n\
+        | :--- | :--- | :--- | :--- |\n\
+        | `DEF-001` | `specs/proto.md` | | Pending 0A. |\n\
+        | `DEF-002` | `specs/kernel.md` | `tests/audit.rs` | Done. |\n\
+        | `DEF-003` | `specs/verify.md` | | Pending 0F. |\n";
+    fs::write(dir.join("DEFERRED.md"), deferred_ok).ok();
+
+    let (report, issues) = srx_docgen::deferred::parse_deferred_md(deferred_ok);
+    assert!(issues.is_empty(), "unexpected issues: {issues:?}");
+    assert_eq!(report.total_rows, 3);
+    assert_eq!(report.open_rows, 2);
+    assert_eq!(report.closed_rows, 1);
+
+    let regressed = srx_docgen::deferred::check_deferred_gate(&dir, None, Some(1))
+        .unwrap_or_else(|e| panic!("gate failed: {e}"));
+    assert!(!regressed.passed, "expected regression failure");
+    assert_eq!(regressed.baseline_open, 1);
+    assert_eq!(regressed.current.open_rows, 2);
+
+    let passing = srx_docgen::deferred::check_deferred_gate(&dir, None, Some(2))
+        .unwrap_or_else(|e| panic!("gate2 failed: {e}"));
+    assert!(passing.passed, "expected pass at equal baseline");
+
+    let dup_doc = format!("{deferred_ok}| `DEF-001` | `specs/proto.md` | | Duplicate. |\n");
+    fs::write(dir.join("DEFERRED.md"), dup_doc).ok();
+    let (_facts, violations) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(
+        violations.iter().any(|v| v.code == "DEFERRED_FORMAT"),
+        "expected DEFERRED_FORMAT for duplicate ID: {violations:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

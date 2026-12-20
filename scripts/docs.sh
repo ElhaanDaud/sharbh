@@ -14,7 +14,7 @@ if [ "$#" -gt 0 ]; then
 fi
 
 case "$CMD" in
-  sync|check|stats)
+  sync|check|stats|deferred-check)
     cd "$REPO_ROOT"
     if [ "${SRX_NO_PREBUILT:-0}" != "1" ]; then
       if [ -x "${HOME:-}/.local/bin/srx-docgen" ]; then
@@ -32,11 +32,11 @@ case "$CMD" in
     echo "OK: Configured core.hooksPath=.githooks"
     ;;
   -h|--help|help)
-    echo "Usage: scripts/docs.sh [sync|check|stats|install-hooks]"
+    echo "Usage: scripts/docs.sh [sync|check|stats|deferred-check|install-hooks]"
     ;;
   *)
     echo "ERROR: Unknown subcommand: $CMD" >&2
-    echo "Usage: scripts/docs.sh [sync|check|stats|install-hooks]" >&2
+    echo "Usage: scripts/docs.sh [sync|check|stats|deferred-check|install-hooks]" >&2
     exit 1
     ;;
 esac

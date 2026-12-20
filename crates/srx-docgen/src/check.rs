@@ -37,6 +37,7 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "GOVERNANCE.md",
     "MAINTAINERS.md",
     "CONDUCT.md",
+    "DEFERRED.md",
     "design/INDEX.md",
     "adr/README.md",
     "specs/README.md",
@@ -64,6 +65,20 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
     // 1b. Standalone crate manifest version parity with VERSION.
     check_crate_versions(root, &facts.version, &mut violations)?;
+
+    // 1c. Load project STE-100 glossary (falls back to built-in defaults on error).
+    let glossary = match crate::glossary::load_glossary(root) {
+        Ok(g) => g,
+        Err(msg) => {
+            violations.push(Violation {
+                file: ".srx/ste-glossary.toml".to_owned(),
+                line: 1,
+                code: "GLOSSARY_PARSE",
+                message: msg,
+            });
+            crate::glossary::SteGlossary::default()
+        }
+    };
 
     // 2. Check all authored markdown files for sync blocks, headers, links, Mermaid, arXiv, style.
     let all_md = collect_markdown_files(root)?;
@@ -95,7 +110,19 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
         }
 
         if STYLE_STRICT_DOCS.contains(&rel.as_str()) {
-            check_forbidden_style(&rel, &text, &mut violations);
+            check_forbidden_style(&rel, &text, &glossary, &mut violations);
+        }
+
+        if rel == "DEFERRED.md" {
+            let (_report, issues) = crate::deferred::parse_deferred_md(&text);
+            for issue in issues {
+                violations.push(Violation {
+                    file: rel.clone(),
+                    line: issue.line,
+                    code: "DEFERRED_FORMAT",
+                    message: issue.message,
+                });
+            }
         }
     }
 
@@ -189,7 +216,7 @@ pub fn rel_path(root: &Path, path: &Path) -> String {
 }
 
 pub fn is_header_required(rel: &str) -> bool {
-    if rel == "scripts/README.md" {
+    if rel == "scripts/README.md" || rel == "DEFERRED.md" {
         return true;
     }
     let parts: Vec<&str> = rel.split('/').collect();
@@ -627,24 +654,42 @@ fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {
     }
 }
 
-fn check_forbidden_style(rel: &str, text: &str, out: &mut Vec<Violation>) {
+fn check_forbidden_style(
+    rel: &str,
+    text: &str,
+    glossary: &crate::glossary::SteGlossary,
+    out: &mut Vec<Violation>,
+) {
     let mut in_fence = false;
     let mut fence_marker = String::new();
-    let banned = [
-        "utilize", "leverage", "ensure", "don't", "won't", "can't", "it's", "isn't", "aren't",
-    ];
+    let contractions = ["don't", "won't", "can't", "it's", "isn't", "aren't"];
     for (idx, line) in text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
         }
         let cleaned = strip_inline_code(line).to_lowercase();
-        for term in banned {
+        for term in contractions {
             if contains_word(&cleaned, term) {
                 out.push(Violation {
                     file: rel.to_owned(),
                     line: idx + 1,
                     code: "FORBIDDEN_STYLE",
                     message: format!("Forbidden ASD-STE100 term `{term}`."),
+                });
+            }
+        }
+        for term in &glossary.banned_terms {
+            if contains_word(&cleaned, term) {
+                let message = if let Some(repl) = glossary.replacements.get(term) {
+                    format!("Forbidden ASD-STE100 term `{term}` (use `{repl}` instead).")
+                } else {
+                    format!("Forbidden ASD-STE100 term `{term}`.")
+                };
+                out.push(Violation {
+                    file: rel.to_owned(),
+                    line: idx + 1,
+                    code: "FORBIDDEN_STYLE",
+                    message,
                 });
             }
         }
