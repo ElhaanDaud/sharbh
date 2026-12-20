@@ -13,12 +13,14 @@ use ratatui::backend::CrosstermBackend;
 use srx_kernel::PathRedactionContext;
 use srx_tui::theme::detect_runtime_theme;
 use srx_tui::{
-    LayoutMode, SubmitAction, TuiApp, render_app, smoke_render_mini_summary, smoke_render_summary,
+    DaemonBridge, LayoutMode, SubmitAction, TuiApp, render_app, smoke_render_mini_summary,
+    smoke_render_summary,
 };
 use std::env;
 use std::io;
+use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 struct CliOptions {
     help: bool,
@@ -28,6 +30,7 @@ struct CliOptions {
     theme: Option<String>,
     cvd_safe: Option<bool>,
     ascii_icons: bool,
+    state_dir: Option<PathBuf>,
 }
 
 fn parse_bool(raw: &str) -> Result<bool, String> {
@@ -47,6 +50,7 @@ fn parse_args(args: &[String]) -> Result<CliOptions, String> {
         theme: None,
         cvd_safe: None,
         ascii_icons: false,
+        state_dir: None,
     };
     let mut idx = 0;
     while idx < args.len() {
@@ -80,6 +84,14 @@ fn parse_args(args: &[String]) -> Result<CliOptions, String> {
             }
         } else if let Some(val) = arg.strip_prefix("--cvd-safe=") {
             opts.cvd_safe = Some(parse_bool(val)?);
+        } else if arg == "--state-dir" {
+            idx += 1;
+            let Some(val) = args.get(idx) else {
+                return Err("missing value for --state-dir".to_owned());
+            };
+            opts.state_dir = Some(PathBuf::from(val));
+        } else if let Some(val) = arg.strip_prefix("--state-dir=") {
+            opts.state_dir = Some(PathBuf::from(val));
         } else {
             return Err(format!("unknown argument: {arg}"));
         }
@@ -92,7 +104,9 @@ fn print_help() {
     println!("srx-tui - Pure-Rust terminal UI for Sharbh");
     println!();
     println!("USAGE:");
-    println!("  srx-tui [--mini] [--theme <slug>] [--cvd-safe[=true|false]] [--ascii-icons]");
+    println!(
+        "  srx-tui [--mini] [--theme <slug>] [--cvd-safe[=true|false]] [--ascii-icons] [--state-dir <path>]"
+    );
     println!("  srx-tui [--mini] --smoke-render");
     println!("  srx-tui --help");
     println!("  srx-tui --version");
@@ -104,6 +118,7 @@ fn print_help() {
     );
     println!("  --cvd-safe          Enable CVD-safe signal colors");
     println!("  --ascii-icons       Force ASCII-only status icons");
+    println!("  --state-dir <path>  Connect to a live srxd daemon state directory");
 }
 
 struct RawTerminalGuard;
@@ -141,7 +156,19 @@ fn run_interactive(opts: &CliOptions) -> io::Result<()> {
         home_dir: env::var("HOME").ok().filter(|s| !s.is_empty()),
     };
 
+    let mut bridge = opts.state_dir.clone().map(DaemonBridge::new);
+    if let Some(b) = bridge.as_mut() {
+        let _ = b.sync_into(&mut app);
+    }
+    let mut last_sync = Instant::now();
+
     loop {
+        if let Some(b) = bridge.as_mut()
+            && last_sync.elapsed() >= Duration::from_secs(2)
+        {
+            let _ = b.sync_into(&mut app);
+            last_sync = Instant::now();
+        }
         terminal.draw(|f| render_app(f, &app))?;
         if event::poll(Duration::from_millis(100))?
             && let Event::Key(key) = event::read()?

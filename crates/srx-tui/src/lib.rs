@@ -4,6 +4,7 @@
 //! Pure-Rust Ratatui terminal surface for Sharbh (`srx-tui`).
 
 pub mod app;
+pub mod daemon;
 pub mod render;
 pub mod report;
 pub mod theme;
@@ -14,6 +15,7 @@ pub use app::{
     DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, ResourceMetricKind, ResourceSparkline,
     SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview, TuiError, TuiPane, UndoToast,
 };
+pub use daemon::DaemonBridge;
 pub use render::{render_app, smoke_render_mini_summary, smoke_render_summary};
 pub use report::{ReportComposerModal, ReportField};
 pub use theme::{

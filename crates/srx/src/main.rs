@@ -3,6 +3,8 @@
 
 //! Scriptable Sharbh CLI (`srx`).
 
+mod client;
+mod orca_cli;
 mod report;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -103,25 +105,74 @@ enum Commands {
         #[command(subcommand)]
         action: report::ReportAction,
     },
+    /// Manage isolated Git worktree cards.
+    Worktree {
+        #[command(subcommand)]
+        action: orca_cli::WorktreeAction,
+    },
+    /// Manage multi-agent orchestration runs.
+    Run {
+        #[command(subcommand)]
+        action: orca_cli::RunAction,
+    },
+    /// Manage DAG tasks inside an orchestration run.
+    Task {
+        #[command(subcommand)]
+        action: orca_cli::TaskAction,
+    },
+    /// Start or settle worker dispatches.
+    Worker {
+        #[command(subcommand)]
+        action: orca_cli::WorkerAction,
+    },
+    /// Exchange FIFO messages across workers.
+    Inbox {
+        #[command(subcommand)]
+        action: orca_cli::InboxAction,
+    },
+    /// Create and resolve first-wins decision gates.
+    Gate {
+        #[command(subcommand)]
+        action: orca_cli::GateAction,
+    },
+    /// Spawn and control live OS PTY sessions.
+    Session {
+        #[command(subcommand)]
+        action: orca_cli::SessionAction,
+    },
+    /// Review and decide pending approvals.
+    Approval {
+        #[command(subcommand)]
+        action: orca_cli::ApprovalAction,
+    },
+    /// Manage paired mobile, tablet, web, and TV devices.
+    Pair {
+        #[command(subcommand)]
+        action: orca_cli::PairAction,
+    },
 }
 
 #[derive(Debug, Subcommand)]
 enum DaemonAction {
-    /// Print startup command for srxd.
+    /// Start the local resident srxd daemon.
     Start {
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
+        workspace: Option<PathBuf>,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
         json: bool,
     },
-    /// Inspect local daemon state directory status.
+    /// Inspect live status of the local srxd daemon.
     Status {
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
-    /// Print stop instructions for srxd.
+    /// Stop the local srxd daemon over the Admin socket.
     Stop {
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -443,6 +494,42 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             cmd_surface(tui, ui, web, kiosk_tv, json)?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Worktree { action } => {
+            orca_cli::cmd_worktree(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Run { action } => {
+            orca_cli::cmd_run(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Task { action } => {
+            orca_cli::cmd_task(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Worker { action } => {
+            orca_cli::cmd_worker(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Inbox { action } => {
+            orca_cli::cmd_inbox(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Gate { action } => {
+            orca_cli::cmd_gate(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Session { action } => {
+            orca_cli::cmd_session(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Approval { action } => {
+            orca_cli::cmd_approval(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Pair { action } => {
+            orca_cli::cmd_pair(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Report { action } => {
             report::cmd_report(action)?;
             Ok(ExitCode::SUCCESS)
@@ -539,47 +626,84 @@ fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<()
 
 fn cmd_daemon(action: DaemonAction) -> Result<(), String> {
     match action {
-        DaemonAction::Start { state_dir, json } => {
+        DaemonAction::Start {
+            state_dir,
+            workspace,
+            dry_run,
+            json,
+        } => {
             let dir = state_dir.unwrap_or_else(default_state_dir);
+            let ws = workspace
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+            if dry_run {
+                let out = serde_json::json!({
+                    "action": "start",
+                    "state_dir": dir.display().to_string(),
+                    "command": format!("srxd --state-dir {}", dir.display()),
+                });
+                return print_or_json(
+                    &out,
+                    json,
+                    &format!("Start daemon: srxd --state-dir {}", dir.display()),
+                );
+            }
+            let sock = client::ensure_daemon_running(&dir, &ws)?;
             let out = serde_json::json!({
                 "action": "start",
+                "running": true,
                 "state_dir": dir.display().to_string(),
-                "command": format!("srxd --state-dir {}", dir.display()),
+                "client_sock": sock.display().to_string(),
             });
-            print_or_json(
-                &out,
-                json,
-                &format!("Start daemon: srxd --state-dir {}", dir.display()),
-            )
+            print_or_json(&out, json, &format!("srxd running at {}", sock.display()))
         }
         DaemonAction::Status { state_dir, json } => {
             let dir = state_dir.unwrap_or_else(default_state_dir);
-            let exists = dir.join("srxd.lock").exists();
-            let out = serde_json::json!({
-                "action": "status",
-                "state_dir": dir.display().to_string(),
-                "lock_present": exists,
-            });
-            print_or_json(
-                &out,
-                json,
-                &format!(
-                    "Daemon state dir: {} (lock_present={exists})",
-                    dir.display()
-                ),
-            )
+            let live: Result<serde_json::Value, String> =
+                client::rpc_call_empty(&dir, srx_proto::SocketPlane::Client, srx_proto::CMD_PING);
+            match live {
+                Ok(status) => {
+                    let out = serde_json::json!({
+                        "action": "status",
+                        "running": true,
+                        "state_dir": dir.display().to_string(),
+                        "status": status,
+                    });
+                    print_or_json(
+                        &out,
+                        json,
+                        &format!("srxd running (state_dir={})", dir.display()),
+                    )
+                }
+                Err(_) => {
+                    let exists = dir.join("srxd.lock").exists();
+                    let out = serde_json::json!({
+                        "action": "status",
+                        "running": false,
+                        "state_dir": dir.display().to_string(),
+                        "lock_present": exists,
+                    });
+                    print_or_json(
+                        &out,
+                        json,
+                        &format!(
+                            "srxd stopped (state_dir={}, lock_present={exists})",
+                            dir.display()
+                        ),
+                    )
+                }
+            }
         }
         DaemonAction::Stop { state_dir, json } => {
             let dir = state_dir.unwrap_or_else(default_state_dir);
-            let out = serde_json::json!({
-                "action": "stop",
-                "state_dir": dir.display().to_string(),
-                "admin_sock": dir.join("admin.sock").display().to_string(),
-            });
+            let resp: serde_json::Value = client::rpc_call_empty(
+                &dir,
+                srx_proto::SocketPlane::Admin,
+                srx_proto::CMD_SHUTDOWN,
+            )?;
             print_or_json(
-                &out,
+                &resp,
                 json,
-                &format!("Send CMD_SHUTDOWN to {}", dir.join("admin.sock").display()),
+                &format!("srxd shutdown sent to {}", dir.join("admin.sock").display()),
             )
         }
     }
