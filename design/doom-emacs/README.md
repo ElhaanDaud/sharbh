@@ -1,7 +1,7 @@
-# Doom Emacs (`doomemacs/doomemacs`)
+# Doom Emacs (`doomemacs/core`)
 
 * **Category:** Track 3 — Code Editors and Full IDEs
-* **Source Repository:** `https://github.com/doomemacs/doomemacs`
+* **Source Repository:** [doomemacs/core](https://github.com/doomemacs/core) *(renamed from `doomemacs/doomemacs`)*
 * **Access and License:** **`MIT`** configuration framework atop **GNU Emacs (`GPL-3.0-or-later`)** — clean-room UX reference only; zero `GPL-3.0` Emacs or Elisp code copied
 * **Language / Stack:** Emacs Lisp modules, `Evil` modal layer, `Magit`, `Org-mode`, `Vertico`/`Consult` narrowing, and declarative `doom` CLI
 * **Sharbh Verdict:** **`Supersede`**

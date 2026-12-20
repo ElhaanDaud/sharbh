@@ -1,7 +1,7 @@
-# NanoClaw (`qwibitai/nanoclaw`)
+# NanoClaw (`nanocoai/nanoclaw`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Source / Distribution:** [qwibitai/nanoclaw](https://github.com/qwibitai/nanoclaw)
+* **Source / Distribution:** [nanocoai/nanoclaw](https://github.com/nanocoai/nanoclaw) *(renamed from `qwibitai/nanoclaw`)*
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript / Node.js (~3k LOC host process), Docker container-per-agent runtime (running Bun/Node agent SDK inside), SQLite mailbox files (`inbound.db`, `outbound.db`, `journal_mode=DELETE`)
 * **Sharbh Verdict:** **Supersede**

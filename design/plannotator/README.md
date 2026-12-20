@@ -2,7 +2,7 @@
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
 * **Source / Distribution:** `https://github.com/backnotprop/plannotator` (`plannotator.ai` installer, agent plugin marketplace)
-* **Access & License:** **MIT**
+* **Access & License:** **Apache-2.0** *(verified via GitHub SPDX API; earlier listed MIT)*
 * **Language / Stack:** Local-first **TypeScript** server, browser review UI, and agent lifecycle hooks
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->

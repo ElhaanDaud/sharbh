@@ -1,7 +1,7 @@
 # mprocs
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
-* **Source / Distribution:** [pvolok/mprocs](https://github.com/pvolok/mprocs)
+* **Source / Distribution:** [pvolok/dekit](https://github.com/pvolok/dekit) *(renamed from `pvolok/mprocs`)*
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Rust TUI, YAML, TCP JSON control API
 * **Sharbh Verdict:** **Supersede**

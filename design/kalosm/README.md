@@ -1,7 +1,7 @@
-# Kalosm (`floneum/floneum`)
+# Kalosm (`floneum/kalosm`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
-* **Source / Distribution:** [floneum/floneum](https://github.com/floneum/floneum)
+* **Source / Distribution:** [floneum/kalosm](https://github.com/floneum/kalosm) *(renamed from `floneum/floneum`)*
 * **Access & License:** Open-source, dual **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust** (built on Candle / `llama.cpp` bindings + SurrealDB)
 * **Sharbh Verdict:** **Supersede**

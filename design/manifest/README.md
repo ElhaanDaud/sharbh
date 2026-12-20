@@ -1,7 +1,7 @@
 # Manifest
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
-* **Source / Distribution:** `https://github.com/mnfst/manifest` (`mnfst/manifest`, self-hosted gateway and dashboard)
+* **Source / Distribution:** [mnfst/llm-gateway](https://github.com/mnfst/llm-gateway) *(renamed from `mnfst/manifest`, self-hosted gateway and dashboard)*
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **TypeScript** (**NestJS 11** backend, **SQLite** via TypeORM, web dashboard)
 * **Sharbh Verdict:** **Supersede**

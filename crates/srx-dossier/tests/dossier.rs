@@ -379,3 +379,29 @@ fn scaffold_and_sources_parser_work() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn extracts_dotted_github_url_repos_and_rejects_docs_subdomain() {
+    use srx_dossier::model::extract_github_repo;
+
+    assert_eq!(
+        extract_github_repo("https://github.com/EricLBuehler/mistral.rs"),
+        Some("EricLBuehler/mistral.rs".to_owned())
+    );
+    assert_eq!(
+        extract_github_repo("https://github.com/nats-io/nats.rs"),
+        Some("nats-io/nats.rs".to_owned())
+    );
+    assert_eq!(
+        extract_github_repo("https://github.com/agentsmd/agents.md"),
+        Some("agentsmd/agents.md".to_owned())
+    );
+    assert_eq!(
+        extract_github_repo("https://docs.github.com/en/copilot"),
+        None
+    );
+    assert_eq!(
+        extract_header_upstream_repo(&["# ACP (Zed/JetBrains)", "* **Source:** none"]),
+        None
+    );
+}

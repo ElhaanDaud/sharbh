@@ -1,7 +1,7 @@
 # Sandbox Runtime
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Source / Distribution:** `https://github.com/anthropic-experimental/sandbox-runtime` (`@anthropic-ai/sandbox-runtime`, `srt` CLI)
+* **Source / Distribution:** [anthropics/sandbox-runtime](https://github.com/anthropics/sandbox-runtime) *(renamed from `anthropic-experimental/sandbox-runtime`; `@anthropic-ai/sandbox-runtime`, `srt` CLI)*
 * **Access & License:** **Apache-2.0** (experimental research preview)
 * **Language / Stack:** **TypeScript / Node.js** wrapper over native OS sandbox primitives
 * **Sharbh Verdict:** **Supersede**

@@ -2,7 +2,7 @@
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 * **Source / Distribution:** [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
-* **Access & License:** Open-source, **Apache-2.0**
+* **Access & License:** Open-source, **BSD-3-Clause** *(verified via GitHub SPDX API; earlier listed Apache-2.0)*
 * **Language / Stack:** **Node.js** + Chromium DevTools Protocol (CDP) MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Chrome DevTools MCP**

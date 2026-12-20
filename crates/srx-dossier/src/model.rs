@@ -409,7 +409,7 @@ pub fn extract_github_repo(text: &str) -> Option<String> {
                 let repo = repo_raw
                     .trim_end_matches(['.', ','])
                     .trim_end_matches(".git");
-                if is_valid_repo_pair(owner, repo) {
+                if is_valid_github_url_pair(owner, repo) {
                     return Some(format!("{owner}/{repo}"));
                 }
             }
@@ -470,7 +470,19 @@ fn extract_owner_repo_token(line: &str) -> Option<String> {
     None
 }
 
+/// Validate an explicit `github.com/<owner>/<repo>` URL pair.
+/// Allows repo names ending in `.rs`, `.md`, `.js`, etc. (e.g. `EricLBuehler/mistral.rs`).
+pub fn is_valid_github_url_pair(owner: &str, repo: &str) -> bool {
+    is_valid_repo_pair_inner(owner, repo, false)
+}
+
+/// Validate a bare `owner/repo` token extracted from prose or tables.
+/// Rejects file-like suffixes (`.rs`, `.md`, `.ts`, `.json`, `.toml`).
 pub fn is_valid_repo_pair(owner: &str, repo: &str) -> bool {
+    is_valid_repo_pair_inner(owner, repo, true)
+}
+
+fn is_valid_repo_pair_inner(owner: &str, repo: &str, reject_file_ext: bool) -> bool {
     const OWNER_DENY: &[&str] = &[
         "http",
         "https",
@@ -557,11 +569,12 @@ pub fn is_valid_repo_pair(owner: &str, repo: &str) -> bool {
     if OWNER_DENY.contains(&owner_lower.as_str()) {
         return false;
     }
-    if repo.ends_with(".md")
-        || repo.ends_with(".rs")
-        || repo.ends_with(".ts")
-        || repo.ends_with(".json")
-        || repo.ends_with(".toml")
+    if reject_file_ext
+        && (repo.ends_with(".md")
+            || repo.ends_with(".rs")
+            || repo.ends_with(".ts")
+            || repo.ends_with(".json")
+            || repo.ends_with(".toml"))
     {
         return false;
     }

@@ -2,7 +2,7 @@
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
 * **Source / Distribution:** `https://github.com/coder/agentapi` (Go binary with embedded web chat UI)
-* **Access & License:** **Open Source** (`Apache-2.0`)
+* **Access & License:** **Open Source** (`MIT` per GitHub SPDX API; archived `2026-09-13`)
 * **Language / Stack:** **Go** (`lib/termexec`, `lib/screentracker`, `lib/httpapi`) plus embedded **Next.js** web UI
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->

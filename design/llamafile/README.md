@@ -1,7 +1,7 @@
 # Llamafile
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
-* **Source / Distribution:** [Mozilla-Ocho/llamafile](https://github.com/Mozilla-Ocho/llamafile)
+* **Source / Distribution:** [mozilla-ai/llamafile](https://github.com/mozilla-ai/llamafile) *(renamed from `Mozilla-Ocho/llamafile`)*
 * **Access & License:** Main repo (`Mozilla-Ocho/llamafile`, maintained under Mozilla.ai) **Apache-2.0**; upstream modifications/deltas to `llama.cpp` and `whisper.cpp` **MIT**
 * **Language / Stack:** C/C++, **Cosmopolitan Libc** (Actually Portable Executable / APE format), `llama.cpp` (plus `whisper.cpp` via `whisperfile`); `v0.10.x` restructured build to track upstream `llama.cpp` closely
 * **Sharbh Verdict:** **Interop**
