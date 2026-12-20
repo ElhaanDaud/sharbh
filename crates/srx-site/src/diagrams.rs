@@ -147,109 +147,584 @@ pub fn render_subtrack_heatmap_svg(
     out
 }
 
-/// Pure-Rust compiler for simple `flowchart TD` / `flowchart LR` Mermaid blocks.
-/// Returns `None` for unsupported graph shapes so `markdown.rs` falls back cleanly.
-pub fn render_mermaid_flowchart_svg(src: &str) -> Option<String> {
-    let mut lines = src
+/// Hard node cap matching `srx-kit` `PlanBoardModel` (`VER-SURF-60`).
+pub const MAX_MERMAID_NODES: usize = 250;
+/// Hard byte cap for Mermaid DAG source (`32 KiB`, `VER-SURF-60`).
+pub const MAX_MERMAID_BYTES: usize = 32 * 1024;
+
+/// Axis-aligned bounding box of a laid-out Mermaid node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayoutRect {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
+}
+
+/// Returns `true` if two bounding boxes overlap (strictly positive intersection area).
+pub fn rects_overlap(a: LayoutRect, b: LayoutRect) -> bool {
+    a.x < b.x.saturating_add(b.w)
+        && a.x.saturating_add(a.w) > b.x
+        && a.y < b.y.saturating_add(b.h)
+        && a.y.saturating_add(a.h) > b.y
+}
+
+/// Strips dangerous Mermaid directives (`click`, `href`, `%%{init}%%`, URLs, raw HTML) (`VER-SURF-60`).
+/// Returns `None` if `raw` exceeds `MAX_MERMAID_BYTES`.
+pub fn sanitize_mermaid_block(raw: &str) -> Option<String> {
+    if raw.len() > MAX_MERMAID_BYTES {
+        return None;
+    }
+    let mut kept = Vec::new();
+    for line in raw.lines() {
+        if line.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+            continue;
+        }
+        let trimmed = line.trim();
+        let blocked = is_dangerous_mermaid_segment(trimmed)
+            || trimmed
+                .split(';')
+                .any(|seg| is_dangerous_mermaid_segment(seg.trim()));
+        if blocked {
+            continue;
+        }
+        kept.push(line);
+    }
+    Some(kept.join("\n"))
+}
+
+fn is_dangerous_mermaid_segment(segment: &str) -> bool {
+    let lower = segment.to_ascii_lowercase();
+    let stripped_arrows = segment
+        .replace("-.->", "")
+        .replace("-->", "")
+        .replace("==>", "")
+        .replace("->", "");
+    lower == "click"
+        || lower.starts_with("click ")
+        || lower.starts_with("click\t")
+        || lower.starts_with("%%{")
+        || lower.contains("href")
+        || lower.contains("javascript:")
+        || lower.contains("vbscript:")
+        || lower.contains("data:")
+        || lower.contains("url(")
+        || lower.contains("callback")
+        || lower.contains("&#")
+        || ((lower.starts_with("classdef")
+            || lower.starts_with("style")
+            || lower.starts_with("linkstyle"))
+            && (lower.contains("http") || lower.contains("url(")))
+        || segment.contains('<')
+        || stripped_arrows.contains('>')
+}
+
+#[derive(Debug, Clone)]
+struct FlowEdge {
+    from: usize,
+    to: usize,
+    dashed: bool,
+    cycle: bool,
+}
+
+#[derive(Debug, Clone)]
+struct FlowSubgraph {
+    label: String,
+    members: Vec<usize>,
+}
+
+/// Pure-Rust Sugiyama layered DAG compiler for Mermaid flowcharts (`VER-SURF-60`).
+/// Returns laid-out node bounding boxes (for zero-overlap verification) and inline SVG.
+pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
+    let clean = sanitize_mermaid_block(src)?;
+    let mut lines = clean
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with("%%"));
     let header = lines.next()?;
-    let is_lr = if header.starts_with("flowchart LR") || header.starts_with("graph LR") {
+    let h_upper = header.to_ascii_uppercase();
+    let is_lr = if h_upper.starts_with("FLOWCHART LR")
+        || h_upper.starts_with("FLOWCHART RL")
+        || h_upper.starts_with("GRAPH LR")
+        || h_upper.starts_with("GRAPH RL")
+    {
         true
-    } else if header.starts_with("flowchart TD") || header.starts_with("graph TD") {
+    } else if h_upper.starts_with("FLOWCHART TD")
+        || h_upper.starts_with("FLOWCHART TB")
+        || h_upper.starts_with("GRAPH TD")
+        || h_upper.starts_with("GRAPH TB")
+    {
         false
     } else {
         return None;
     };
 
     let mut nodes: Vec<(String, String)> = Vec::new();
-    let mut edges: Vec<(usize, usize)> = Vec::new();
+    let mut edges: Vec<FlowEdge> = Vec::new();
+    let mut subgraphs: Vec<FlowSubgraph> = Vec::new();
+    let mut sg_stack: Vec<usize> = Vec::new();
 
     for line in lines {
-        if line.starts_with("subgraph ")
-            || line == "end"
-            || line.starts_with("classDef ")
-            || line.starts_with("style ")
-            || line.starts_with("linkStyle ")
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("classdef ")
+            || lower.starts_with("style ")
+            || lower.starts_with("linkstyle ")
+            || lower.starts_with("class ")
+            || lower.starts_with("direction ")
         {
-            return None;
-        }
-        let sep = if line.contains("-->") {
-            "-->"
-        } else if line.contains("---") {
-            "---"
-        } else {
             continue;
-        };
-        let mut parts = line.split(sep).map(str::trim);
-        let first = parts.next()?;
-        let mut prev_idx = upsert_node(&mut nodes, first)?;
-        for part in parts {
-            let cleaned = strip_edge_label(part);
-            let next_idx = upsert_node(&mut nodes, cleaned)?;
-            edges.push((prev_idx, next_idx));
-            prev_idx = next_idx;
         }
-    }
+        if lower.starts_with("subgraph ") {
+            let rest = line[9..].trim();
+            let (_id, lbl) = parse_node_token(rest);
+            let idx = subgraphs.len();
+            subgraphs.push(FlowSubgraph {
+                label: lbl,
+                members: Vec::new(),
+            });
+            sg_stack.push(idx);
+            continue;
+        }
+        if lower == "end" {
+            sg_stack.pop();
+            continue;
+        }
 
-    if nodes.is_empty() || nodes.len() > 16 || edges.is_empty() {
-        return None;
+        let segments = split_edge_segments(line);
+        if segments.len() == 1 {
+            // Standalone node declaration (e.g., P4["Plane 04: Six Surfaces"]).
+            for part in split_fanout(segments[0].1) {
+                let _ = upsert_node_tracked(&mut nodes, part, &mut subgraphs, &sg_stack);
+            }
+            continue;
+        }
+
+        let mut prev_group: Vec<usize> = Vec::new();
+        for (i, (sep, raw_part)) in segments.iter().enumerate() {
+            let cleaned = strip_edge_label(raw_part);
+            let mut cur_group = Vec::new();
+            for part in split_fanout(cleaned) {
+                if let Some(id) = upsert_node_tracked(&mut nodes, part, &mut subgraphs, &sg_stack) {
+                    cur_group.push(id);
+                }
+            }
+            if i > 0 {
+                let dashed = *sep == "-.->";
+                for &from in &prev_group {
+                    for &to in &cur_group {
+                        edges.push(FlowEdge {
+                            from,
+                            to,
+                            dashed,
+                            cycle: false,
+                        });
+                    }
+                }
+            }
+            prev_group = cur_group;
+        }
     }
 
     let n = nodes.len();
-    let (node_w, node_h, gap) = if is_lr { (148, 44, 34) } else { (260, 42, 26) };
-    let (svg_w, svg_h) = if is_lr {
-        let cols = n.min(5);
-        let rows = n.div_ceil(cols);
-        (cols * (node_w + gap) + 40, rows * (node_h + 44) + 32)
-    } else {
-        (360, n * (node_h + gap) + 28)
-    };
+    if n == 0 || n > MAX_MERMAID_NODES {
+        return None;
+    }
 
-    let mut coords: Vec<(usize, usize)> = Vec::with_capacity(n);
-    for idx in 0..n {
-        if is_lr {
-            let cols = n.min(5);
-            let c = idx % cols;
-            let r = idx / cols;
-            coords.push((20 + c * (node_w + gap), 20 + r * (node_h + 44)));
-        } else {
-            coords.push(((svg_w - node_w) / 2, 16 + idx * (node_h + gap)));
+    // 1. Bounded longest-path layering + cycle edge detection.
+    let mut layer = vec![0usize; n];
+    let max_iters = n.clamp(1, MAX_MERMAID_NODES);
+    for _ in 0..max_iters {
+        let mut changed = false;
+        for e in &edges {
+            let cand = layer[e.from] + 1;
+            if cand > layer[e.to] && cand <= max_iters {
+                layer[e.to] = cand;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for e in &mut edges {
+        if e.from == e.to || layer[e.from] >= layer[e.to] {
+            e.cycle = true;
+        }
+    }
+    let max_layer = layer.iter().copied().max().unwrap_or(0);
+    let num_layers = max_layer + 1;
+
+    // 2. Barycenter crossing reduction (2 deterministic forward/backward sweeps).
+    let mut layers: Vec<Vec<usize>> = vec![Vec::new(); num_layers];
+    for (idx, &l) in layer.iter().enumerate() {
+        layers[l].push(idx);
+    }
+    let mut pos_in_layer = vec![0usize; n];
+    let refresh_pos = |ls: &[Vec<usize>], pos: &mut [usize]| {
+        for group in ls {
+            for (rank, &nid) in group.iter().enumerate() {
+                pos[nid] = rank;
+            }
+        }
+    };
+    refresh_pos(&layers, &mut pos_in_layer);
+
+    for _ in 0..2 {
+        for l in 1..num_layers {
+            layers[l].sort_by(|&a, &b| {
+                let ba = barycenter(a, l - 1, &edges, &layer, &pos_in_layer, false);
+                let bb = barycenter(b, l - 1, &edges, &layer, &pos_in_layer, false);
+                ba.total_cmp(&bb).then_with(|| a.cmp(&b))
+            });
+            refresh_pos(&layers, &mut pos_in_layer);
+        }
+        for l in (0..max_layer).rev() {
+            layers[l].sort_by(|&a, &b| {
+                let ba = barycenter(a, l + 1, &edges, &layer, &pos_in_layer, true);
+                let bb = barycenter(b, l + 1, &edges, &layer, &pos_in_layer, true);
+                ba.total_cmp(&bb).then_with(|| a.cmp(&b))
+            });
+            refresh_pos(&layers, &mut pos_in_layer);
         }
     }
 
+    // 3. Dynamic sizing & guaranteed zero-overlap coordinates.
+    let node_h = 44usize;
+    let max_chars = if is_lr { 30 } else { 44 };
+    let labels: Vec<String> = nodes
+        .iter()
+        .map(|(_, l)| truncate_label(l, max_chars))
+        .collect();
+    let widths: Vec<usize> = labels
+        .iter()
+        .map(|l| (l.chars().count() * 8 + 36).clamp(124, 380))
+        .collect();
+
+    let mut rects = vec![
+        LayoutRect {
+            x: 0,
+            y: 0,
+            w: 0,
+            h: node_h,
+        };
+        n
+    ];
+
+    let pad = 24usize;
+    let (svg_w, svg_h) = if !is_lr {
+        let gap_x = 24usize;
+        let gap_y = 48usize;
+        let row_widths: Vec<usize> = layers
+            .iter()
+            .map(|group| {
+                if group.is_empty() {
+                    0
+                } else {
+                    group.iter().map(|&id| widths[id]).sum::<usize>()
+                        + gap_x * group.len().saturating_sub(1)
+                }
+            })
+            .collect();
+        let max_row_w = row_widths.iter().copied().max().unwrap_or(160);
+        let total_w = max_row_w + pad * 2;
+        for (l_idx, group) in layers.iter().enumerate() {
+            let mut x = (total_w - row_widths[l_idx]) / 2;
+            let y = pad + l_idx * (node_h + gap_y);
+            for &nid in group {
+                rects[nid] = LayoutRect {
+                    x,
+                    y,
+                    w: widths[nid],
+                    h: node_h,
+                };
+                x += widths[nid] + gap_x;
+            }
+        }
+        let total_h = pad * 2 + num_layers * node_h + max_layer * gap_y;
+        (total_w, total_h)
+    } else {
+        let gap_x = 48usize;
+        let gap_y = 22usize;
+        let col_widths: Vec<usize> = layers
+            .iter()
+            .map(|group| group.iter().map(|&id| widths[id]).max().unwrap_or(112))
+            .collect();
+        let col_heights: Vec<usize> = layers
+            .iter()
+            .map(|group| {
+                if group.is_empty() {
+                    0
+                } else {
+                    group.len() * node_h + gap_y * group.len().saturating_sub(1)
+                }
+            })
+            .collect();
+        let max_col_h = col_heights.iter().copied().max().unwrap_or(node_h);
+        let total_h = max_col_h + pad * 2;
+        let mut x = pad;
+        for (l_idx, group) in layers.iter().enumerate() {
+            let col_w = col_widths[l_idx];
+            let mut y = (total_h - col_heights[l_idx]) / 2;
+            for &nid in group {
+                let nx = x + (col_w - widths[nid]) / 2;
+                rects[nid] = LayoutRect {
+                    x: nx,
+                    y,
+                    w: widths[nid],
+                    h: node_h,
+                };
+                y += node_h + gap_y;
+            }
+            x += col_w + gap_x;
+        }
+        let total_w = x - gap_x + pad;
+        (total_w, total_h)
+    };
+
+    // 4. Emit pure-geometry SVG (zero <defs>, zero duplicate IDs, zero inline style=").
     let mut out = format!(
         "<svg class=\"mmd-svg\" viewBox=\"0 0 {svg_w} {svg_h}\" width=\"{svg_w}\" height=\"{svg_h}\" role=\"img\" aria-label=\"Flowchart diagram\">\n"
     );
-    for (a, b) in &edges {
-        let (ax, ay) = coords[*a];
-        let (bx, by) = coords[*b];
-        let (x1, y1, x2, y2) = if is_lr {
-            if ay == by {
-                (ax + node_w, ay + node_h / 2, bx, by + node_h / 2)
-            } else {
-                (ax + node_w / 2, ay + node_h, bx + node_w / 2, by)
-            }
-        } else {
-            (ax + node_w / 2, ay + node_h, bx + node_w / 2, by)
+
+    // Optional subgraph frames (only drawn if padded box avoids non-member nodes).
+    for sg in &subgraphs {
+        if sg.members.is_empty() {
+            continue;
+        }
+        let min_x = sg
+            .members
+            .iter()
+            .map(|&i| rects[i].x)
+            .min()
+            .unwrap_or(0)
+            .saturating_sub(12);
+        let min_y = sg
+            .members
+            .iter()
+            .map(|&i| rects[i].y)
+            .min()
+            .unwrap_or(0)
+            .saturating_sub(20);
+        let max_x = sg
+            .members
+            .iter()
+            .map(|&i| rects[i].x + rects[i].w)
+            .max()
+            .unwrap_or(0)
+            + 12;
+        let max_y = sg
+            .members
+            .iter()
+            .map(|&i| rects[i].y + rects[i].h)
+            .max()
+            .unwrap_or(0)
+            + 10;
+        let gbox = LayoutRect {
+            x: min_x,
+            y: min_y,
+            w: max_x.saturating_sub(min_x),
+            h: max_y.saturating_sub(min_y),
         };
-        out.push_str(&format!(
-            "<line class=\"mmd-edge\" x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke-width=\"1.6\"/>\n"
-        ));
+        let collides_foreign =
+            (0..n).any(|idx| !sg.members.contains(&idx) && rects_overlap(gbox, rects[idx]));
+        if !collides_foreign {
+            out.push_str(&format!(
+                "<g class=\"mmd-group\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"12\"/><text x=\"{}\" y=\"{}\">{}</text></g>\n",
+                gbox.x,
+                gbox.y,
+                gbox.w,
+                gbox.h,
+                gbox.x + 10,
+                gbox.y + 13,
+                html_escape(&truncate_label(&sg.label, 28))
+            ));
+        }
     }
-    for (idx, (_id, label)) in nodes.iter().enumerate() {
-        let (x, y) = coords[idx];
-        let display = truncate_label(label, if is_lr { 20 } else { 36 });
+
+    // Cubic Bezier edges + pure-geometry arrowheads.
+    for e in &edges {
+        let a = rects[e.from];
+        let b = rects[e.to];
+        let is_dashed = e.dashed || e.cycle;
+        let edge_cls = if is_dashed {
+            "mmd-edge mmd-edge--dashed"
+        } else {
+            "mmd-edge"
+        };
+        let arr_cls = if is_dashed {
+            "mmd-arrow mmd-arrow--dashed"
+        } else {
+            "mmd-arrow"
+        };
+        if !is_lr {
+            let x1 = a.x + a.w / 2;
+            let y1 = a.y + a.h;
+            let x2 = b.x + b.w / 2;
+            let y2 = b.y;
+            let mid_y = (y1 as isize + y2 as isize) / 2;
+            out.push_str(&format!(
+                "<path class=\"{edge_cls}\" d=\"M{x1} {y1} C{x1} {mid_y}, {x2} {mid_y}, {x2} {y2}\"/>\n"
+            ));
+            let ay = y2.saturating_sub(6);
+            out.push_str(&format!(
+                "<polygon class=\"{arr_cls}\" points=\"{x2},{y2} {},{ay} {},{ay}\"/>\n",
+                x2.saturating_sub(4),
+                x2.saturating_add(4)
+            ));
+        } else {
+            let x1 = a.x + a.w;
+            let y1 = a.y + a.h / 2;
+            let x2 = b.x;
+            let y2 = b.y + b.h / 2;
+            let mid_x = (x1 as isize + x2 as isize) / 2;
+            out.push_str(&format!(
+                "<path class=\"{edge_cls}\" d=\"M{x1} {y1} C{mid_x} {y1}, {mid_x} {y2}, {x2} {y2}\"/>\n"
+            ));
+            let ax = x2.saturating_sub(6);
+            out.push_str(&format!(
+                "<polygon class=\"{arr_cls}\" points=\"{x2},{y2} {ax},{} {ax},{}\"/>\n",
+                y2.saturating_sub(4),
+                y2.saturating_add(4)
+            ));
+        }
+    }
+
+    for (idx, display) in labels.iter().enumerate() {
+        let r = rects[idx];
         out.push_str(&format!(
-            "<g class=\"mmd-node\"><rect x=\"{x}\" y=\"{y}\" width=\"{node_w}\" height=\"{node_h}\" rx=\"9\"/><text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text></g>\n",
-            x + node_w / 2,
-            y + node_h / 2 + 4,
-            html_escape(&display)
+            "<g class=\"mmd-node\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"9\"/><text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text></g>\n",
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            r.x + r.w / 2,
+            r.y + r.h / 2 + 4,
+            html_escape(display)
         ));
     }
     out.push_str("</svg>\n");
-    Some(out)
+    Some((rects, out))
+}
+
+/// Pure-Rust compiler for Mermaid `flowchart` / `graph` blocks (delegates to Sugiyama engine).
+pub fn render_mermaid_flowchart_svg(src: &str) -> Option<String> {
+    compile_mermaid_layout(src).map(|(_, svg)| svg)
+}
+
+fn barycenter(
+    node: usize,
+    adj_layer: usize,
+    edges: &[FlowEdge],
+    layer: &[usize],
+    pos_in_layer: &[usize],
+    use_outgoing: bool,
+) -> f64 {
+    let mut sum = 0usize;
+    let mut count = 0usize;
+    for e in edges {
+        let neighbor = if use_outgoing && e.from == node && layer[e.to] == adj_layer {
+            Some(e.to)
+        } else if !use_outgoing && e.to == node && layer[e.from] == adj_layer {
+            Some(e.from)
+        } else {
+            None
+        };
+        if let Some(nb) = neighbor {
+            sum += pos_in_layer[nb];
+            count += 1;
+        }
+    }
+    if count == 0 {
+        pos_in_layer[node] as f64
+    } else {
+        sum as f64 / count as f64
+    }
+}
+
+fn split_edge_segments(line: &str) -> Vec<(&'static str, &str)> {
+    let bytes = line.as_bytes();
+    let mut out = Vec::new();
+    let mut in_quotes = false;
+    let mut bracket_depth = 0usize;
+    let mut start = 0usize;
+    let mut pending_sep: &'static str = "";
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' {
+            in_quotes = !in_quotes;
+            i += 1;
+            continue;
+        }
+        if !in_quotes {
+            match b {
+                b'[' | b'(' | b'{' => {
+                    bracket_depth += 1;
+                    i += 1;
+                    continue;
+                }
+                b']' | b')' | b'}' => {
+                    bracket_depth = bracket_depth.saturating_sub(1);
+                    i += 1;
+                    continue;
+                }
+                _ => {}
+            }
+            if bracket_depth == 0 {
+                let tail = &line[i..];
+                let mut matched = false;
+                for sep in ["-.->", "==>", "-->", "---"] {
+                    if tail.starts_with(sep) {
+                        out.push((pending_sep, line[start..i].trim()));
+                        pending_sep = sep;
+                        i += sep.len();
+                        start = i;
+                        matched = true;
+                        break;
+                    }
+                }
+                if matched {
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out.push((pending_sep, line[start..].trim()));
+    out
+}
+
+fn split_fanout(raw: &str) -> Vec<&str> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::new();
+    let mut in_quotes = false;
+    let mut bracket_depth = 0usize;
+    let mut start = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'"' {
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if !in_quotes {
+            match b {
+                b'[' | b'(' | b'{' => bracket_depth += 1,
+                b']' | b')' | b'}' => bracket_depth = bracket_depth.saturating_sub(1),
+                b'&' if bracket_depth == 0 => {
+                    let s = raw[start..i].trim();
+                    if !s.is_empty() {
+                        out.push(s);
+                    }
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    let tail = raw[start..].trim();
+    if !tail.is_empty() {
+        out.push(tail);
+    }
+    out
 }
 
 fn strip_edge_label(raw: &str) -> &str {
@@ -262,31 +737,65 @@ fn strip_edge_label(raw: &str) -> &str {
     s
 }
 
-fn upsert_node(nodes: &mut Vec<(String, String)>, raw: &str) -> Option<usize> {
+fn parse_node_token(raw: &str) -> (String, String) {
     let s = raw.trim();
     if s.is_empty() {
-        return None;
+        return (String::new(), String::new());
     }
-    let (id, label) = if let Some((a, b)) = s.split_once('[') {
-        let lbl = b.trim_end_matches(']').trim().trim_matches('"');
-        (a.trim().to_owned(), lbl.to_owned())
-    } else if let Some((a, b)) = s.split_once('(') {
-        let lbl = b.trim_end_matches(')').trim().trim_matches('"');
-        (a.trim().to_owned(), lbl.to_owned())
-    } else {
-        (s.to_owned(), s.to_owned())
-    };
+    let split_pos = s.find(['[', '(', '{']);
+    if let Some(pos) = split_pos {
+        let id = s[..pos].trim();
+        let rest = s[pos..].trim();
+        let inner = rest
+            .strip_prefix("([")
+            .and_then(|t| t.strip_suffix("])"))
+            .or_else(|| rest.strip_prefix("((").and_then(|t| t.strip_suffix("))")))
+            .or_else(|| rest.strip_prefix('[').and_then(|t| t.strip_suffix(']')))
+            .or_else(|| rest.strip_prefix('(').and_then(|t| t.strip_suffix(')')))
+            .or_else(|| rest.strip_prefix('{').and_then(|t| t.strip_suffix('}')))
+            .unwrap_or(rest);
+        let label = inner.trim().trim_matches('"').trim();
+        if !id.is_empty() {
+            return (
+                id.to_owned(),
+                if label.is_empty() {
+                    id.to_owned()
+                } else {
+                    label.to_owned()
+                },
+            );
+        }
+        return (label.to_owned(), label.to_owned());
+    }
+    let clean = s.trim_matches('"').trim();
+    (clean.to_owned(), clean.to_owned())
+}
+
+fn upsert_node_tracked(
+    nodes: &mut Vec<(String, String)>,
+    raw: &str,
+    subgraphs: &mut [FlowSubgraph],
+    sg_stack: &[usize],
+) -> Option<usize> {
+    let (id, label) = parse_node_token(raw);
     if id.is_empty() {
         return None;
     }
-    if let Some(pos) = nodes.iter().position(|(k, _)| k == &id) {
+    let idx = if let Some(pos) = nodes.iter().position(|(k, _)| k == &id) {
         if nodes[pos].1 == id && label != id {
             nodes[pos].1 = label;
         }
-        return Some(pos);
+        pos
+    } else {
+        let new_idx = nodes.len();
+        nodes.push((id, label));
+        new_idx
+    };
+    if let Some(&active_sg) = sg_stack.last()
+        && !subgraphs[active_sg].members.contains(&idx)
+    {
+        subgraphs[active_sg].members.push(idx);
     }
-    let idx = nodes.len();
-    nodes.push((id, label));
     Some(idx)
 }
 

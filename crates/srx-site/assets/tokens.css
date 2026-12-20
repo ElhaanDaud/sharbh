@@ -986,9 +986,15 @@ pre code { background: none; border: 0; padding: 0; font-size: 0.84rem; line-hei
 .h-anchor { opacity: 0; text-decoration: none; font-size: 0.85em; color: var(--srx-muted); margin-left: 0.25rem; transition: opacity 140ms ease; }
 h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; color: var(--srx-accent-hi); }
 
-/* --- Mermaid Compiled Inline SVGs --- */
-.mmd-svg { width: 100%; max-width: 780px; height: auto; display: block; margin: 0 auto; }
-.mmd-edge { stroke: var(--srx-accent-hi); stroke-dasharray: 6 4; animation: packet-flow 5s linear infinite; }
+/* --- Mermaid Compiled Inline SVGs (Sugiyama Layered DAG) --- */
+.diagram-wrap { overflow-x: auto; padding: 0.75rem 0; }
+.mmd-svg { width: auto; max-width: none; height: auto; display: block; margin: 0 auto; }
+.mmd-edge { fill: none; stroke: var(--srx-accent-hi); stroke-width: 1.6; }
+.mmd-edge--dashed { stroke-dasharray: 6 4; stroke: var(--srx-info); }
+.mmd-arrow { fill: var(--srx-accent-hi); }
+.mmd-arrow--dashed { fill: var(--srx-info); }
+.mmd-group rect { fill: rgba(255, 255, 255, 0.025); stroke: var(--srx-border); stroke-dasharray: 4 3; }
+.mmd-group text { fill: var(--srx-muted); font-size: 10px; font-weight: 700; font-family: var(--srx-font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
 .mmd-node rect { fill: var(--srx-elevated); stroke: var(--srx-border-strong); stroke-width: 1.4; }
 .mmd-node text { fill: var(--srx-ink); font-size: 11.5px; font-weight: 600; font-family: var(--srx-font-mono); }
 .mermaid-block { background: var(--srx-elevated); border: 1px solid var(--srx-border); border-radius: 10px; padding: 0.65rem 0.9rem; margin: 1rem 0; }

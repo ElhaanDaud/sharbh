@@ -557,3 +557,112 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
     let _ = fs::remove_dir_all(&gh_b);
     let _ = fs::remove_dir_all(&web_out);
 }
+
+fn extract_mermaid_blocks(md: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut in_mermaid = false;
+    let mut cur = String::new();
+    for line in md.lines() {
+        let trimmed = line.trim();
+        if !in_mermaid && trimmed.starts_with("```mermaid") {
+            in_mermaid = true;
+            cur.clear();
+        } else if in_mermaid && trimmed.starts_with("```") {
+            in_mermaid = false;
+            if !cur.trim().is_empty() {
+                blocks.push(cur.clone());
+            }
+        } else if in_mermaid {
+            cur.push_str(line);
+            cur.push('\n');
+        }
+    }
+    blocks
+}
+
+#[test]
+fn mermaid_sugiyama_compiles_all_repo_flowcharts_with_zero_overlap() {
+    use srx_site::diagrams::{compile_mermaid_layout, rects_overlap};
+
+    let root = repo_root();
+    let mut total = 0usize;
+    let mut failures = Vec::new();
+    for subdir in ["design", "specs", "adr", "features", "learn", "research"] {
+        let dir = root.join(subdir);
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("md"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            for (idx, block) in extract_mermaid_blocks(&text).iter().enumerate() {
+                total += 1;
+                let Some((rects, svg)) = compile_mermaid_layout(block) else {
+                    failures.push(format!("{}:block#{idx} failed to compile", path.display()));
+                    continue;
+                };
+                assert!(
+                    !rects.is_empty(),
+                    "{}:block#{idx} empty rects",
+                    path.display()
+                );
+                for i in 0..rects.len() {
+                    for j in (i + 1)..rects.len() {
+                        assert!(
+                            !rects_overlap(rects[i], rects[j]),
+                            "{}:block#{idx} overlap between node {i} ({:?}) and {j} ({:?})",
+                            path.display(),
+                            rects[i],
+                            rects[j]
+                        );
+                    }
+                }
+                assert!(!svg.contains("<script"));
+                assert!(!svg.contains("style=\""));
+                assert!(!svg.contains("<defs"));
+            }
+        }
+    }
+    assert!(
+        total >= 70,
+        "expected >= 70 Mermaid flowcharts, found {total}"
+    );
+    assert!(
+        failures.is_empty(),
+        "Mermaid compile failures:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn mermaid_sanitizer_strips_dangerous_directives_ver_surf_60() {
+    use srx_site::diagrams::compile_mermaid_layout;
+
+    let hostile = "\
+flowchart LR
+%%{init: {'theme':'dark'}}%%
+A[\"Safe Input\"] --> B[\"Safe Output\"]
+click A \"javascript:alert(1)\"
+href \"https://evil.example\"
+C[\"<script>alert(1)</script>\"] --> B
+style A fill:url(http://evil.example/x.svg)
+";
+    let (rects, svg) = compile_mermaid_layout(hostile)
+        .unwrap_or_else(|| panic!("expected sanitized Mermaid flowchart to compile"));
+    assert_eq!(rects.len(), 2);
+    assert!(svg.contains("Safe Input"));
+    assert!(svg.contains("Safe Output"));
+    let lower = svg.to_ascii_lowercase();
+    assert!(!lower.contains("javascript:"));
+    assert!(!lower.contains("<script"));
+    assert!(!lower.contains("click"));
+    assert!(!lower.contains("evil.example"));
+    assert!(!lower.contains("href"));
+}
