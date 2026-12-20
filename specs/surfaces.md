@@ -952,7 +952,7 @@ reduced_motion = "system"       # "system" | "always" (relaxation to "never" req
 
 # UserGlobal / OrgMdm / Cli only (rejected in repo-local .srx/config.toml per INV-SURF-02):
 [theme]
-theme = "dark"                  # dark, light, hc-dark, hc-light, parchment, twilight, oled, system, cvd-safe
+theme = "system"                # 10 families x dark/light + hc-dark/hc-light, aliases (dark, light, parchment, twilight, oled, eink, shulini, sn, pratyangira, prx), system, cvd-safe
 cvd_safe = false                # Composable CVD-safe modifier across all 7 polarities
 auto_hc = true                  # Honor OS High Contrast (overrides oled to hc-dark)
 
@@ -1301,7 +1301,7 @@ pub trait ComputerControl: Send + Sync {
 | `VER-SURF-60` | `srx-kit`, `srx-ui` | Layout `250`-node DAG with a cycle; render Mermaid with `click`/`href`/`%%{init}%%` | Off-thread layout finishes without errors; paint stays `< 4 ms` with `0` extra redraws; renderer ignores dangerous directives. |
 | `VER-SURF-61` | `srx-mobile`, `srx-tui` | Open `plan/` offline on `80x24` SSH and `< 600 px` mobile | Tree and tabbed list render without text overflow; mobile disables offline dispatch. |
 | `VER-SURF-62` | `srx`, `srx-kit`, `srx-ui`, `srx-tui` | Submit `/report` with canary secret, host path, stale `body_sha256`, `AirgapLocal`, and TV kiosk role | Secret fails closed; host path redacts to `<REPO>`/`<HOME>`; stale digest rejects; offline writes sanitized bundle; TV kiosk denies submission. |
-| `VER-SURF-63` | `srx-docgen`, `brand/` | Validate strict `brand/tokens.toml` schema, OKLCH gamut clamp, WCAG 2.1 matrix (separate focus ring column), Machado CVD `ΔE_OK >= 0.12`, and Markdown/SVG/`tokens.rs` drift | All 7 polarity themes and `cvd_safe = true` pass zero errors; `tokens.rs` compiles standalone under `rustc --edition 2024 -D warnings`. |
+| `VER-SURF-63` | `srx-docgen`, `brand/` | Validate strict `schema_version = 2` `brand/tokens.toml` + `brand/themes/*.toml`, OKLCH gamut clamp, WCAG 2.1 matrix (4 elevation surfaces), Machado CVD `ΔE_OK >= 0.12`, anti-camouflage `>= 0.08`, canvas separation `>= 0.020`, `ansi256` collision, `ink_max_l`, and Markdown/SVG/`tokens.rs` drift | All 10 families + 2 HC baselines (22 themes / 44 `cvd_safe` states) and 4 hoisted capsules pass zero errors; `tokens.rs` compiles standalone under `rustc --edition 2024 -D warnings`. |
 | `VER-SURF-64` | `srx-docgen`, `srx-ui` | Checkpoint `0D` Gate 2 CI check of `brand/fonts/go/MANIFEST.toml`, SHA-256, `BSD-3-Clause` SPDX, SFNT `name` IDs `0, 8, 10, 13, 14`, `NOTICE`, and CycloneDX `1.6` SBOM | Fails closed on `OFL` / `Open Font License`; asserts `0 B` font binaries in `srx-icons` and `srx-web`. |
 | `VER-SURF-65` | `srx-icons`, `srx-kit`, `srx` | Supply repo-local `[theme]`, `[fonts]`, `reduced_motion = "never"`, `nerd-font`, unknown built-in slug, and legacy `[icons].theme` | Rejects repo keys (`INV-SURF-02`), keeps `SafetyCapsuleStyle` sealed, falls back to `system`/`dark` with `theme_fallback_reason`, emits scrubbed `UiTelemetryEvent`. |
 | `VER-SURF-66` | `srx`, `srx-tui`, `srx-ui` | Run terminal fallback (`NO_COLOR`/`TERM=dumb` > `ANSI-16` > `ANSI-256` > `TrueColor`), static size assertions, and 3-tier `pixeldiff` pyramid | Static tables `< 20 KiB`, `srx-icons < 1 MB`, `srx-web <= 2.0 MiB`; PR checks math, TUI snapshots, baseline `pixeldiff`, and 1 swatch sheet per curated theme. |

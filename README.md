@@ -252,10 +252,16 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
 ## Why the Name Sharbh?
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-armed, eight-legged winged Sharabheshwara with golden crown, Trishula, Abhaya mudra, crescent moon, and cobra before a golden halo" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-armed, eight-legged winged Sharabheshwara with marbled sapphire-blue and golden-ivory body, dual-color wings, Mundamala and Rudraksha garlands, cobra, and trident" width="100%" />
 </p>
 
 In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-armed, eight-legged winged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
+
+<p align="center">
+  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing Prangri on the left wing, Sharbh at the center, and Shulni on the right wing" width="100%" />
+</p>
+
+The **Sharbh Trinity** pairs **Sharbh (`srx`, center)** with two private wing repositories: **Prangri (`prx`, left wing)**, a pure-Rust GPU GUI toolkit, and **Shulni (`.sn`, right wing)**, a systems and AI-native programming language.
 
 ---
 

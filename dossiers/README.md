@@ -29,7 +29,7 @@
 | [gui.md](../design/gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
 | [renderer.md](../design/renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
 | [portal.md](../design/portal.md) | Reviewed Three-Surface Web Platform Design (`sarvex.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-HTML/CSS Rust website with persona tracks/drills + `v0.3.0` `app.sharbh.dev` handoff; ready for Phase 0-1 implementation) |
-| [brand.md](../design/brand.md) | Approved `/egm-draft` + EGM Stages 5-9 Dedicated Design System in `./brand/` (`brand/tokens.toml`, OKLCH ramps, 7 polarity themes + `cvd_safe`, `0B` leaf `srx-icons`, desktop `Go` sidecar fonts, Sealed Safety Capsules, and zero-dep `srx-docgen` gates) |
+| [brand.md](../design/brand.md) | Approved Sharbh Trinity Dedicated Design System in `./brand/` (`schema_version = 2`, 10 symmetric families + 2 HC baselines = 22 themes / 44 states, zero-relocation `.rodata`, `srx-icons` at `0B`, and private `shulni`/`prangri` submodules) |
 | [shulini.md](../design/shulini.md) | Draft Two-Track Architecture (`Track A` Rust/`gpui` baseline and `Track B` `Sharbh -> srx-sbc / Pratyangira -> Shulini (.sn)`, Misery Floor, `PQC` boundary, `30+14=44` roadmap + `7` host tools, Gates `G0`–`G17`; EGM Stages 5–9 reviewed) |
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [settings.md](../design/settings.md) | Cross-ADE Application Settings, Precedence, Fail-Closed Defaults, and Keybindings Matrix (`-> .srx/config.toml`) |
@@ -37,7 +37,7 @@
 | [landscape.md](../design/landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
 | [adr/README.md](../adr/README.md) | Ten Frozen Architecture Decision Records (ADR-0001 through ADR-0010, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
-| [../brand/DESIGN.md](../brand/DESIGN.md) | Canonical Sharbh visual design system (`brand/tokens.toml`, 7 polarity themes + `cvd_safe`, typography, motion, and Safety Capsule rules) |
+| [../brand/DESIGN.md](../brand/DESIGN.md) | Canonical Sharbh Trinity visual design system (`schema_version = 2`, 10 families, 22 themes / 44 CVD states, typography, motion, and Safety Capsule rules) |
 | [../brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
 | [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`20` feature docs including `plan.md`, `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
 | [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-131` plus `31` cut anti-features across `ORCA`, `RSCode`, and `OpenCode v2.6.4`) |

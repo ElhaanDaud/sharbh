@@ -483,6 +483,22 @@ flowchart TD
 
 ---
 
+## Sharbh Trinity Expansion (`schema_version = 2`)
+
+This section records the shipped `schema_version = 2` upgrade that supersedes the initial 7-theme flat layout above:
+
+* **Three-pillar Trinity and private submodules:**
+  * **`Sharbh` (`srx`, Center):** Marbled sapphire-blue and golden-ivory lion-centaur with `Ashtabhuja` (`8` upper hands), `Ashtapada` (`8` lion legs: `2` grounded hind + `6` raised weapon-bearing front), dual-color wings, and both `Mundamala` and `Rudraksha` garlands.
+  * **`Prangri` (`prx`, Left Wing — *Vamacara / Aghora*):** Wingless sapphire-blue lion-headed goddess with `8` arms and `Mundamala` skull garland only. Hosted in private submodule `prangri/` (`git@github.com:sarvex/prangri.git`).
+  * **`Shulni` (`.sn`, Right Wing — *Dakshinacara*):** Wingless fair golden-ivory goddess with `8` arms and `Rudraksha` garland only. Hosted in private submodule `shulni/` (`git@github.com:sarvex/shulni.git`).
+* **Martial vestments and feminine proportions:** All three pillars wear a tall helmet-crown (`Kirita-Mukuta`), gold `Kamarbandh`, metal wrist bracelets (`Kankana`), bicep `Rudraksha` wraps, and a coiled hooded cobra (`Naga` / `Vasuki`) around the neck. Feminine pillars keep smooth, slender, tapered hourglass (`simha-madhya`) waists without heavy six-pack abs.
+* **10 symmetric families + 2 HC baselines (`22` themes / `44` CVD states):** `sharbh`, `patra`, `sandhya`, `shunya`, `sutra`, `aranya`, `nalanda`, `yantra`, `shulni`, and `prangri` live under `brand/themes/*.toml`; `hc-dark` and `hc-light` live in `brand/themes/contrast.toml`. Four hoisted sealed `SafetyCapsuleSet` palettes live solely in `brand/tokens.toml`.
+* **Zero-relocation `.rodata` tables (`< 20 KiB`):** `brand/generated/tokens.rs` uses compact `u8` index handles (`CHROME[44]`, `SAFETY_CAPSULES[4]`, `DIFF[44]`, `ANSI[22]`, `SYNTAX[22]`, `SPECS[44]`, `THEMES[[u8; 2]; 22]`) with zero PIE relocations.
+* **Hardened validation and surfaces:** `crates/srx-docgen` enforces per-theme capsule rejection (`TOKEN_SAFETY_CAPSULE_DRIFT`), family symmetry (`TOKEN_FAMILY_ASYMMETRY`), pairwise canvas separation (`ΔE_OK >= 0.020`), anti-camouflage (`ΔE_OK >= 0.08`), `ansi256` collision checks, `true_black_canvas`, `ink_max_l`, and per-pillar SVG hex scopes. `crates/srx-site` publishes all 21 gallery assets, `og:image = social-banner.jpg`, and Trinity hero banners on both `gh-pages` and `sharbh.dev`. Historical and generated artwork drafts reside in `brand/drafts/`.
+* **CLI, TUI, and `INV-SURF-02` parity:** `srx-kernel::parse_style_config_layers` unifies `OrgMdm` + `UserGlobal` + untrusted repo rejection across `srx` and `srx-tui`, rejects dotted `theme.*`/`fonts.*` repo keys, and suppresses legacy `[icons].theme` when `[theme]` has any key. `srx theme list|current|preview` renders a Shulni (`.sn`) specimen; `srx-tui` `SPC u t` flips polarity within the active family via `ThemeId::counterpart()`.
+
+---
+
 <!-- Provenance: EGM generated the initial draft structure. -->
 
 *Reviewed with EGM (Stages 5-9)*
