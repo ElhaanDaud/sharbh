@@ -257,3 +257,119 @@ fn db_introspect_guard_rejects_raw_urls_and_writes() {
         Err(DbIntrospectError::ReadOnlyViolation)
     ));
 }
+
+#[test]
+fn launcher_blocks_windows_suffixes_shells_subcommands_and_traversal() {
+    for (bin, args) in [
+        (r"C:\tools\npx.exe", vec!["-y", "pkg"]),
+        ("/usr/bin/uvx.cmd", vec!["tool"]),
+        ("/usr/bin/pwsh", vec![]),
+        ("/bin/bash", vec![]),
+        ("/usr/bin/npm", vec!["exec", "pkg"]),
+        ("/usr/bin/pnpm", vec!["dlx", "pkg"]),
+        ("/opt/srx/../evil/mcp", vec![]),
+    ] {
+        let spec = McpServerSpec {
+            server_id: "bad".to_owned(),
+            binary_path: bin.to_owned(),
+            expected_sha256: Some(ContentDigest([1u8; 32])),
+            args: args.into_iter().map(str::to_owned).collect(),
+            env_allowlist: Vec::new(),
+        };
+        assert!(
+            matches!(validate_launcher(&spec), Err(McpError::UnpinnedLauncher { .. })),
+            "expected launcher rejection for {bin}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn default_cedar_policy_and_hardened_guards() {
+    let mut router =
+        McpRouter::with_default_policy([0u8; 32]).unwrap_or_else(|e| panic!("policy init: {e}"));
+    router
+        .register_server(McpServerSpec {
+            server_id: "alpha".to_owned(),
+            binary_path: "/opt/srx/bin/alpha".to_owned(),
+            expected_sha256: Some(ContentDigest([2u8; 32])),
+            args: Vec::new(),
+            env_allowlist: Vec::new(),
+        })
+        .unwrap_or_else(|e| panic!("register alpha: {e}"));
+
+    let schema = r#"{"type":"object"}"#;
+    let ro_stub = router
+        .register_tool("alpha", "read_ok", "Read.", schema, ActionRisk::ReadOnly)
+        .unwrap_or_else(|e| panic!("register read_ok: {e}"));
+    let rw_stub = router
+        .register_tool(
+            "alpha",
+            "write_it",
+            "Write.",
+            schema,
+            ActionRisk::LocalStateWrite,
+        )
+        .unwrap_or_else(|e| panic!("register write_it: {e}"));
+
+    let build = scope(&["alpha"]);
+    assert!(router.mcp_search(&build, "", 0).unwrap_or_default().is_empty());
+
+    let permit = router
+        .authorize_tool_call(&build, "alpha", "read_ok", ro_stub.schema_digest, false, 0)
+        .unwrap_or_else(|e| panic!("expected cedar permit: {e}"));
+    assert!(matches!(
+        router
+            .call_tool(&EchoSecretTransport, &permit, "{not-json")
+            .await,
+        Err(McpError::TransportFailed { .. })
+    ));
+
+    let plan = McpScopePolicy {
+        mode: "plan".to_owned(),
+        ..build
+    };
+    assert!(matches!(
+        router.authorize_tool_call(&plan, "alpha", "write_it", rw_stub.schema_digest, false, 0),
+        Err(McpError::PolicyDenied { .. })
+    ));
+
+    for bad_uri in ["ui://../evil", "ui://app@evil", "ui://bad space"] {
+        let m = McpAppManifest {
+            uri: bad_uri.to_owned(),
+            title: "Bad".to_owned(),
+            tui_fallback: "fallback".to_owned(),
+            schema_digest: ContentDigest([0u8; 32]),
+        };
+        assert!(
+            matches!(validate_app_manifest(&m), Err(McpError::InvalidAppManifest { .. })),
+            "expected manifest rejection for {bad_uri}"
+        );
+    }
+
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_proxy_alias("host=db.internal dbname=prod"),
+        Err(DbIntrospectError::RawSecretUrlBlocked)
+    ));
+    assert!(matches!(
+        ReadOnlyDbGuard::validate_proxy_alias("prod\nsecret"),
+        Err(DbIntrospectError::RawSecretUrlBlocked)
+    ));
+
+    for bad_sql in [
+        "SELECT * INTO tmp FROM t",
+        "EXPLAIN ANALYZE SELECT 1",
+        "SELECT 1; --",
+        "SELECT /* c */ 1",
+        "SELECT 1;;",
+        "CALL evil()",
+        "SET role = admin",
+    ] {
+        assert!(
+            matches!(
+                ReadOnlyDbGuard::validate_read_only_sql(bad_sql),
+                Err(DbIntrospectError::ReadOnlyViolation)
+            ),
+            "expected SQL rejection for {bad_sql}"
+        );
+    }
+}

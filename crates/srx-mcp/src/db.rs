@@ -66,12 +66,11 @@ impl ReadOnlyDbGuard {
     /// Rejects raw connection URLs or credential snippets passed in place of a proxy alias.
     pub fn validate_proxy_alias(proxy_alias: &str) -> Result<(), DbIntrospectError> {
         let trimmed = proxy_alias.trim();
-        let lower = trimmed.to_ascii_lowercase();
         if trimmed.is_empty()
-            || lower.contains("://")
-            || lower.contains("password=")
-            || lower.contains("secret=")
-            || lower.contains('@')
+            || trimmed.len() > 128
+            || !trimmed
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         {
             return Err(DbIntrospectError::RawSecretUrlBlocked);
         }
@@ -81,17 +80,75 @@ impl ReadOnlyDbGuard {
     /// Rejects multi-statement SQL and all DDL or DML write keywords.
     pub fn validate_read_only_sql(sql: &str) -> Result<(), DbIntrospectError> {
         let trimmed = sql.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty()
+            || trimmed.contains('\0')
+            || trimmed.contains("--")
+            || trimmed.contains("/*")
+            || trimmed.contains("*/")
+        {
             return Err(DbIntrospectError::ReadOnlyViolation);
         }
-        let body = trimmed.trim_end_matches(';');
+        let body = trimmed.strip_suffix(';').unwrap_or(trimmed);
         if body.contains(';') {
             return Err(DbIntrospectError::ReadOnlyViolation);
         }
 
         const FORBIDDEN: &[&str] = &[
-            "insert", "update", "delete", "drop", "alter", "create", "truncate", "grant", "revoke",
-            "copy", "merge", "replace", "vacuum", "pragma", "attach", "detach",
+            "insert",
+            "update",
+            "delete",
+            "drop",
+            "alter",
+            "create",
+            "truncate",
+            "grant",
+            "revoke",
+            "copy",
+            "merge",
+            "replace",
+            "upsert",
+            "vacuum",
+            "pragma",
+            "attach",
+            "detach",
+            "into",
+            "call",
+            "exec",
+            "execute",
+            "do",
+            "set",
+            "reset",
+            "load",
+            "import",
+            "prepare",
+            "deallocate",
+            "lock",
+            "begin",
+            "commit",
+            "rollback",
+            "savepoint",
+            "release",
+            "start",
+            "analyze",
+            "reindex",
+            "cluster",
+            "refresh",
+            "checkpoint",
+            "discard",
+            "notify",
+            "listen",
+            "unlisten",
+            "comment",
+            "reassign",
+            "security",
+            "dblink",
+            "pg_read_file",
+            "pg_write_file",
+            "lo_import",
+            "lo_export",
+            "pg_terminate_backend",
+            "pg_cancel_backend",
+            "set_config",
         ];
 
         for token in body.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {

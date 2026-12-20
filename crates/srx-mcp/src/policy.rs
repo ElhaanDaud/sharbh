@@ -82,34 +82,88 @@ pub fn compute_schema_digest(schema_json: &str) -> ContentDigest {
 /// Rejects unpinned launchers (`npx -y`, `uvx`, `pnpx`, `bunx`, `pipx`, shell wrappers, relative paths).
 pub fn validate_launcher(spec: &McpServerSpec) -> Result<(), McpError> {
     let trimmed = spec.binary_path.trim();
-    if trimmed.is_empty() || trimmed.contains('\0') {
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .any(|c| c == '\0' || c.is_whitespace() || c.is_control())
+    {
         return Err(McpError::UnpinnedLauncher {
-            reason: "binary path is empty or contains NUL".to_owned(),
+            reason: "binary path is empty or contains invalid characters".to_owned(),
+        });
+    }
+    if trimmed.ends_with('/') || trimmed.ends_with('\\') {
+        return Err(McpError::UnpinnedLauncher {
+            reason: "binary path cannot end with a path separator".to_owned(),
+        });
+    }
+    if trimmed.split(['/', '\\']).any(|seg| seg == "..") {
+        return Err(McpError::UnpinnedLauncher {
+            reason: "binary path cannot contain parent traversal segments".to_owned(),
+        });
+    }
+    if spec.args.iter().any(|a| a.contains('\0')) {
+        return Err(McpError::UnpinnedLauncher {
+            reason: "launcher argument contains NUL".to_owned(),
         });
     }
 
     let path = Path::new(trimmed);
-    let base = path
-        .file_name()
-        .and_then(|n| n.to_str())
+    let raw_base = trimmed
+        .rsplit(['/', '\\'])
+        .next()
         .unwrap_or(trimmed)
         .to_ascii_lowercase();
+    let base = [".exe", ".cmd", ".bat", ".ps1", ".com"]
+        .iter()
+        .find_map(|ext| raw_base.strip_suffix(ext))
+        .unwrap_or(raw_base.as_str());
 
     const BANNED_LAUNCHERS: &[&str] = &["npx", "uvx", "pnpx", "bunx", "pipx"];
-    if BANNED_LAUNCHERS.contains(&base.as_str()) {
+    if BANNED_LAUNCHERS.contains(&base) {
         return Err(McpError::UnpinnedLauncher {
             reason: format!("launcher {base} is banned; use a pinned binary path"),
         });
     }
 
-    if matches!(base.as_str(), "sh" | "bash" | "zsh" | "cmd" | "powershell")
-        && spec
-            .args
-            .iter()
-            .any(|a| matches!(a.as_str(), "-c" | "/c" | "/C" | "-Command"))
-    {
+    const BANNED_SHELLS: &[&str] = &[
+        "sh",
+        "bash",
+        "zsh",
+        "dash",
+        "ash",
+        "ksh",
+        "fish",
+        "csh",
+        "tcsh",
+        "nu",
+        "cmd",
+        "powershell",
+        "pwsh",
+        "wscript",
+        "cscript",
+        "mshta",
+    ];
+    if BANNED_SHELLS.contains(&base) {
         return Err(McpError::UnpinnedLauncher {
             reason: format!("shell wrapper {base} is banned for MCP spawns"),
+        });
+    }
+
+    let first_subcmd = spec
+        .args
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .map(|a| a.to_ascii_lowercase());
+    let banned_subcmd = matches!(
+        (base, first_subcmd.as_deref()),
+        ("npm", Some("exec" | "x"))
+            | ("pnpm", Some("dlx" | "exec"))
+            | ("yarn", Some("dlx"))
+            | ("bun", Some("x"))
+    );
+    if banned_subcmd {
+        return Err(McpError::UnpinnedLauncher {
+            reason: format!("package runner subcommand for {base} is banned"),
         });
     }
 
@@ -186,9 +240,20 @@ pub struct McpAppManifest {
 
 /// Validates an [`McpAppManifest`]: requires `ui://` scheme, title, and non-empty TUI fallback.
 pub fn validate_app_manifest(manifest: &McpAppManifest) -> Result<(), McpError> {
-    if !manifest.uri.starts_with("ui://") || manifest.uri.len() <= "ui://".len() {
+    let Some(rest) = manifest.uri.strip_prefix("ui://") else {
         return Err(McpError::InvalidAppManifest {
             reason: "manifest URI must start with ui://".to_owned(),
+        });
+    };
+    if rest.is_empty()
+        || rest.starts_with('/')
+        || rest
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '\\' | '@'))
+        || rest.split('/').any(|seg| seg == "..")
+    {
+        return Err(McpError::InvalidAppManifest {
+            reason: "manifest URI contains invalid host or path characters".to_owned(),
         });
     }
     if manifest.title.trim().is_empty() {
@@ -251,7 +316,6 @@ pub struct McpRouter {
     default_autonomy: AutonomyMode,
     default_sandbox: SandboxTier,
     default_egress: EgressTier,
-    default_agent_mode: AgentMode,
     default_surface: SurfaceKind,
 }
 
@@ -275,7 +339,6 @@ impl McpRouter {
             default_autonomy: AutonomyMode::PairXp,
             default_sandbox: SandboxTier::Tier2OsSandbox,
             default_egress: EgressTier::AirgapLocal,
-            default_agent_mode: AgentMode::Build,
             default_surface: SurfaceKind::Cli,
         }
     }
@@ -400,6 +463,9 @@ impl McpRouter {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(String, ToolStub)>, McpError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let needle = query.trim().to_ascii_lowercase();
         let mut hits = Vec::new();
         for server_id in &scope.allowed_servers {
@@ -503,18 +569,32 @@ impl McpRouter {
             });
         }
 
+        let agent_mode = match scope.mode.trim().to_ascii_lowercase().as_str() {
+            "build" => AgentMode::Build,
+            "general" => AgentMode::General,
+            "explore" => AgentMode::Explore,
+            _ => AgentMode::Plan,
+        };
+        if matches!(agent_mode, AgentMode::Plan | AgentMode::Explore)
+            && entry.action_risk != ActionRisk::ReadOnly
+        {
+            return Err(McpError::PolicyDenied {
+                reason: "read-only agent mode forbids mutating MCP tool".to_owned(),
+            });
+        }
+
         let req = PolicyRequest {
-            principal_type: "Srx::Session".to_owned(),
+            principal_type: "Agent".to_owned(),
             principal_id: hex_session(&scope.session_id),
-            action: "Srx::Action::\"McpInvoke\"".to_owned(),
-            resource_type: "Srx::Tool".to_owned(),
+            action: "CallMcp".to_owned(),
+            resource_type: "Tool".to_owned(),
             resource_id: format!("{server_id}:{tool_name}"),
             context: PolicyContext {
                 session_id: scope.session_id,
                 autonomy_mode: self.default_autonomy,
                 sandbox_tier: self.default_sandbox,
                 egress_tier: self.default_egress,
-                agent_mode: self.default_agent_mode,
+                agent_mode,
                 tainted_by_untrusted_read: false,
                 action_consumes_tainted_input: false,
                 target_is_pinned_llm_provider: false,
@@ -591,6 +671,11 @@ impl McpRouter {
                 tool_name: permit.tool_name.clone(),
             });
         }
+        serde_json::from_str::<serde_json::Value>(args_json).map_err(|_| {
+            McpError::TransportFailed {
+                detail: "invalid JSON arguments".to_owned(),
+            }
+        })?;
         let raw = transport
             .call(&permit.server_id, &permit.tool_name, args_json)
             .await?;
