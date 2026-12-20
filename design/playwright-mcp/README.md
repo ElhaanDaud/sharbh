@@ -54,6 +54,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.0.88` (`pushed 2026-12-17`, `41,252` stars, `Apache-2.0`):** Matured accessibility-tree-first browser automation (`ref=e14`) across Chromium, Firefox, and WebKit with ephemeral `--isolated` profiles and standalone HTTP/SSE server mode (`--port`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Option | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Launch command** | `npx @playwright/mcp@latest` | Runs over `stdio` or HTTP/SSE MCP | Optional out-of-process `Interop` |
+| **Browser engine** | `--browser <chrome\|firefox\|webkit\|msedge>` | Defaults to `chrome` | Cross-browser E2E matrix |
+| **Headless & isolation** | `--headless`, `--isolated` | Off-screen browser; ephemeral memory profile discarded on exit | Fail-closed QA sandbox |
+| **Persistent profile** | `--user-data-dir <path>` | Preserves logins/cookies (opt-in risk) | Disabled by default |
+| **Server port** | `--port <port>` (for example `8931`) | Standalone HTTP/SSE server transport | Leased local QA port |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Isolated launch:** Host starts `@playwright/mcp --headless --isolated` behind `Cedar` (avoiding co-loading `chrome-devtools-mcp`).
+2. **Structured snapshot:** Agent reads compact accessibility-tree nodes mapped to stable element refs (`ref=e14`) with zero vision model required.
+3. **Cross-browser checks:** Agent clicks buttons and fills forms identically across Chromium, Firefox, and WebKit.
+4. **Verification recording:** Pass/fail E2E results flow into `VerificationEnvelope` bound to the active `ChangeId`, while page text stays tagged `UntrustedExternal`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `41,252` GitHub stars (`microsoft/playwright-mcp`, release `v0.0.88`, pushed `2026-12-17`).

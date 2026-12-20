@@ -38924,9 +38924,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Sub-Second Lazy Snapshot Restore (~150 ms)
-    summary: "Boots Firecracker microVMs from pre-built memory + disk template snapshots stored in object storage using Linux userfaultfd lazy paging and copy-on-write rootfs overlays, avoidi..."
+    summary: Boots Firecracker microVMs from memory and disk template snapshots in object storage via userfaultfd lazy paging and CoW rootfs overlays.
     origin: dossier
-    origin_ref: design/e2b/README.md#L19
+    origin_ref: design/e2b/README.md#L40
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -38964,9 +38964,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: SNI / Host Egress Firewall (nftables)
-    summary: Decouples control and data planes while filtering outbound microVM traffic using nftables paired with TLS SNI and HTTP Host header inspection.
+    summary: Decouples control and data planes while filtering outbound traffic using nftables paired with TLS SNI and HTTP Host header checks.
     origin: dossier
-    origin_ref: design/e2b/README.md#L21
+    origin_ref: design/e2b/README.md#L42
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -38986,7 +38986,7 @@ items:
     title: Fully Apache-2.0 runtime/control plane delivering ~150 ms Firecracker snapshot restore ...
     summary: Fully Apache-2.0 runtime/control plane delivering ~150 ms Firecracker snapshot restore and live sandbox forking.
     origin: dossier
-    origin_ref: design/e2b/README.md#L36
+    origin_ref: design/e2b/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -39117,6 +39117,46 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked upstream Foundation or Interop release note; inherited on dependency upgrade.
     fingerprint: eeb334584df110cb
+  - id: FEAT-E2B-011
+    kind: feature
+    source_slug: e2b
+    source_name: E2B
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Pause, resume, and live forking"
+    summary: "Diffs dirty guest memory pages and disk blocks back to object storage to suspend, resume, or fork active sandboxes in place."
+    origin: dossier
+    origin_ref: design/e2b/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 385c0dec79022cc8
+  - id: FEAT-E2B-012
+    kind: feature
+    source_slug: e2b
+    source_name: E2B
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Shows practical nftables + SNI/Host inspection egress filtering for microVMs.
+    summary: Shows practical nftables + SNI/Host inspection egress filtering for microVMs.
+    origin: dossier
+    origin_ref: design/e2b/README.md#L107
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 53c7ca90604c393c
   - id: FEAT-EARTHLY-001
     kind: feature
     source_slug: earthly
@@ -52886,7 +52926,7 @@ items:
     title: Persistent background runtime
     summary: "herdr-core owns PTYs and agent processes outside client windows. Sessions survive closed terminals, dropped SSH links, and restarts."
     origin: dossier
-    origin_ref: design/herdr/README.md#L31
+    origin_ref: design/herdr/README.md#L38
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -52906,7 +52946,7 @@ items:
     title: Agent lifecycle states
     summary: "A sidebar marks each pane as working, blocked, or idle. Alerts show when an agent requests input or permission approval."
     origin: dossier
-    origin_ref: design/herdr/README.md#L32
+    origin_ref: design/herdr/README.md#L39
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -52926,7 +52966,7 @@ items:
     title: Agent-native socket API
     summary: Agents call the CLI and local socket API to spawn peer panes. They also wait on blocks and exchange prompts.
     origin: dossier
-    origin_ref: design/herdr/README.md#L33
+    origin_ref: design/herdr/README.md#L40
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -52946,7 +52986,7 @@ items:
     title: Multi-host SSH views
     summary: One TUI aggregates local panes and remote SSH sessions inside grouped workspaces.
     origin: dossier
-    origin_ref: design/herdr/README.md#L34
+    origin_ref: design/herdr/README.md#L41
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -52966,7 +53006,7 @@ items:
     title: Companion GUI clients
     summary: Sheprd (formerly Herdr UI) connects to herdr-core as a Rust and GPUI desktop client with sidebar layouts and Git worktree views.
     origin: dossier
-    origin_ref: design/herdr/README.md#L35
+    origin_ref: design/herdr/README.md#L42
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -52986,7 +53026,7 @@ items:
     title: Plugin ecosystem
     summary: "Repositories under the herdr-plugin topic extend panes. For example, persiyanov/herdr-reviewr adds a syntax-colored diff pane for line comments sent back to the agent."
     origin: dossier
-    origin_ref: design/herdr/README.md#L36
+    origin_ref: design/herdr/README.md#L43
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -53006,7 +53046,7 @@ items:
     title: "Replaces raw tmux text streams with an agent-aware Rust daemon that tracks working, blo..."
     summary: "Replaces raw tmux text streams with an agent-aware Rust daemon that tracks working, blocked, and idle states."
     origin: dossier
-    origin_ref: design/herdr/README.md#L54
+    origin_ref: design/herdr/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -53026,7 +53066,7 @@ items:
     title: Exposes a clean CLI and socket API so agents spawn peer panes and coordinate work direc...
     summary: Exposes a clean CLI and socket API so agents spawn peer panes and coordinate work directly.
     origin: dossier
-    origin_ref: design/herdr/README.md#L55
+    origin_ref: design/herdr/README.md#L111
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -53057,6 +53097,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: bb91fbec25db160c
+  - id: FEAT-HERDR-010
+    kind: feature
+    source_slug: herdr
+    source_name: Herdr
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Shows practical community extensions through Sheprd and persiyanov/herdr-reviewr.
+    summary: Shows practical community extensions through Sheprd and persiyanov/herdr-reviewr.
+    origin: dossier
+    origin_ref: design/herdr/README.md#L112
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b865caa267d121f
   - id: FEAT-HERMES-AGENT-001
     kind: feature
     source_slug: hermes-agent
@@ -59824,9 +59884,9 @@ items:
     verdict: Interop
     domain: Terminal and Multiplexer
     title: Kitty Graphics Protocol (APC _ G ... ST)
-    summary: "Standard Application Program Command (ESC _ ... ESC \\) protocol enabling terminal applications to transmit PNG, JPEG, or raw RGB/RGBA raster images inline with chunked transfer,..."
+    summary: "Standard Application Program Command (ESC _ ... ESC \\) protocol letting terminal apps draw PNG, JPEG, or raw RGB/RGBA raster images inline with chunked transfer, alpha blending,..."
     origin: dossier
-    origin_ref: design/kitty/README.md#L17
+    origin_ref: design/kitty/README.md#L38
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: deferred
@@ -59844,9 +59904,9 @@ items:
     verdict: Interop
     domain: Terminal and Multiplexer
     title: Kitty Keyboard Protocol (CSI > flags u)
-    summary: "Progressive enhancement protocol fixing legacy terminal input ambiguities (such as Ctrl+I vs. Tab, Ctrl+M vs. Enter, or independent Shift/Alt/Ctrl/Super chords). Uses CSI > flag..."
+    summary: "Progressive enhancement protocol fixing legacy input ambiguities (Ctrl+I vs. Tab, Ctrl+M vs. Enter) and encoding press, repeat, and release events as CSI keycode ; modifiers u."
     origin: dossier
-    origin_ref: design/kitty/README.md#L18
+    origin_ref: design/kitty/README.md#L39
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: deferred
@@ -59864,9 +59924,9 @@ items:
     verdict: Interop
     domain: Terminal and Multiplexer
     title: Remote-Control Socket API (kitty @)
-    summary: "Unix-domain-socket automation interface allowing scripts and external tools to launch windows/tabs, inspect scrollback, send keystrokes, and adjust layouts programmatically."
+    summary: "Unix-domain-socket interface allowing scripts and tools to launch windows/tabs, inspect scrollback, send keystrokes, and adjust layouts programmatically."
     origin: dossier
-    origin_ref: design/kitty/README.md#L19
+    origin_ref: design/kitty/README.md#L40
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: deferred
@@ -59906,7 +59966,7 @@ items:
     title: Defines the two most widely adopted modern terminal wire specifications — the Kitty gra...
     summary: Defines the two most widely adopted modern terminal wire specifications — the Kitty graphics protocol (APC _ G ... ST) and the Kitty keyboard protocol (CSI > flags u) — supporte...
     origin: dossier
-    origin_ref: design/kitty/README.md#L36
+    origin_ref: design/kitty/README.md#L108
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: deferred
@@ -59957,6 +60017,46 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream tag stub, dependency bump, or release boilerplate; not a product feature."
     fingerprint: 13013f4cc5f1a378
+  - id: FEAT-KITTY-008
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: GPU terminal and kittens
+    summary: "Combines a C/OpenGL rendering core with Python and Go helpers (\"kittens\") for diffs, Unicode pickers, image viewing, and SSH shell integration."
+    origin: dossier
+    origin_ref: design/kitty/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6cc73dd00bb09b29
+  - id: FEAT-KITTY-009
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Shows practical local Unix-socket automation (kitty @) for scripting terminal windows a...
+    summary: Shows practical local Unix-socket automation (kitty @) for scripting terminal windows and inspecting output.
+    origin: dossier
+    origin_ref: design/kitty/README.md#L109
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 016a4adacfdf210f
   - id: FEAT-KODO-001
     kind: feature
     source_slug: kodo
@@ -61424,9 +61524,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Floem Reactive UI (MIT)
-    summary: Uses fine-grained reactive signals to drive partial view updates directly on wgpu without a DOM or Electron runtime. Floem continues to see more active maintenance than Lapce it...
+    summary: Uses fine-grained reactive signals to drive partial view updates directly on wgpu without a DOM or Electron runtime.
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L19
+    origin_ref: design/lapce-floem/README.md#L40
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -61444,9 +61544,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: lapce-proxy Remote Split
-    summary: "Separates filesystem watching, syntax parsing, terminal hosting, and LSP processes into a standalone lapce-proxy backend executable. The same binary runs locally or over SSH/rem..."
+    summary: "Separates filesystem watching, syntax parsing, terminal hosting, and LSP processes into a standalone executable running locally or over SSH."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L20
+    origin_ref: design/lapce-floem/README.md#L41
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -61464,9 +61564,9 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Sandboxed WASI Plugin Model
-    summary: "Extensions compile to WebAssembly targeting WASI (from Rust, C, AssemblyScript, or other toolchains) and communicate with the host through typed messages for LSP registration, d..."
+    summary: "Compiles extensions from Rust, C, or AssemblyScript to WebAssembly communicating through typed host messages."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L21
+    origin_ref: design/lapce-floem/README.md#L42
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: approved
@@ -61506,7 +61606,7 @@ items:
     title: Cleanly isolates untrusted extensions inside sandboxed WASI WebAssembly instances rathe...
     summary: Cleanly isolates untrusted extensions inside sandboxed WASI WebAssembly instances rather than unrestricted Node.js scripts.
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L38
+    origin_ref: design/lapce-floem/README.md#L109
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -61526,7 +61626,7 @@ items:
     title: Uses a single local/remote proxy executable pattern (lapce-proxy) to decouple heavy I/O...
     summary: Uses a single local/remote proxy executable pattern (lapce-proxy) to decouple heavy I/O and LSP processes from the UI render loop.
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L39
+    origin_ref: design/lapce-floem/README.md#L110
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -61557,6 +61657,46 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream tag stub, dependency bump, or release boilerplate; not a product feature."
     fingerprint: 927aaa91cd95934d
+  - id: FEAT-LAPCE-FLOEM-008
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Built-in modal editing
+    summary: Provides Vim-style modal bindings natively without third-party emulation plugins.
+    origin: dossier
+    origin_ref: design/lapce-floem/README.md#L43
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6787f688b76217ea
+  - id: FEAT-LAPCE-FLOEM-009
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu.
+    summary: Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu.
+    origin: dossier
+    origin_ref: design/lapce-floem/README.md#L108
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2fcaa3846a6cec12
   - id: FEAT-LAZYVIM-001
     kind: feature
     source_slug: lazyvim
@@ -69326,7 +69466,7 @@ items:
     title: "Eliminates Python/vLLM server overhead for local MIT Rust inference with ISQ, PagedAtte..."
     summary: "Eliminates Python/vLLM server overhead for local MIT Rust inference with ISQ, PagedAttention, Metal default support (v0.9.5), and native llguidance grammar masking."
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L86
+    origin_ref: design/mistral-rs/README.md#L113
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -69346,7 +69486,7 @@ items:
     title: Speaks both OpenAI and Anthropic /v1/messages APIs directly out of process.
     summary: Speaks both OpenAI and Anthropic /v1/messages APIs directly out of process.
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L87
+    origin_ref: design/mistral-rs/README.md#L114
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -72004,9 +72144,9 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Composable modal grammar
-    summary: "Combines operators, motions, text objects, marks, registers, and keyboard macros for high-speed editing."
+    summary: "Combines operators, motions, text objects, marks, registers, and keyboard macros for fast keyboard-only editing."
     origin: dossier
-    origin_ref: design/neovim/README.md#L18
+    origin_ref: design/neovim/README.md#L39
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: approved
@@ -72024,9 +72164,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Headless MessagePack-RPC
-    summary: "Separates the editor engine from UI clients so terminals, GUIs, and browsers attach over one protocol."
+    summary: "Separates the editor engine from UI clients so terminals, GUIs, and test harnesses attach over one protocol."
     origin: dossier
-    origin_ref: design/neovim/README.md#L19
+    origin_ref: design/neovim/README.md#L40
     sharbh_owner: srx-proto
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -72044,9 +72184,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Built-in Tree-sitter and LSP
-    summary: "Ships incremental syntax parsing, structural queries, diagnostics, and language-server wiring in core."
+    summary: "Ships incremental syntax parsing, structural queries, diagnostics, and native vim.lsp.config / vim.lsp.enable wiring in core."
     origin: dossier
-    origin_ref: design/neovim/README.md#L20
+    origin_ref: design/neovim/README.md#L41
     sharbh_owner: srx-index
     sharbh_spec: features/editor.md
     status: approved
@@ -72066,7 +72206,7 @@ items:
     title: Fast terminal launch
     summary: Starts in under 20 ms in SSH and headless sessions with low RAM use.
     origin: dossier
-    origin_ref: design/neovim/README.md#L21
+    origin_ref: design/neovim/README.md#L42
     sharbh_owner: srx-proto
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -72086,7 +72226,7 @@ items:
     title: "Sets the standard for composable modal text editing, keyboard macros, and headless clie..."
     summary: "Sets the standard for composable modal text editing, keyboard macros, and headless client-server RPC separation."
     origin: dossier
-    origin_ref: design/neovim/README.md#L38
+    origin_ref: design/neovim/README.md#L110
     sharbh_owner: srx-proto
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -72106,7 +72246,7 @@ items:
     title: Delivers sub-20 ms SSH launch speed with first-class Tree-sitter and LSP integration.
     summary: Delivers sub-20 ms SSH launch speed with first-class Tree-sitter and LSP integration.
     origin: dossier
-    origin_ref: design/neovim/README.md#L39
+    origin_ref: design/neovim/README.md#L111
     sharbh_owner: srx-index
     sharbh_spec: features/editor.md
     status: approved
@@ -74646,7 +74786,7 @@ items:
     title: Replaces brittle whole-file rewrites and line-number search/replace blocks with content...
     summary: Replaces brittle whole-file rewrites and line-number search/replace blocks with content-hash line anchors emitted alongside file reads.
     origin: dossier
-    origin_ref: design/omp/README.md#L18
+    origin_ref: design/omp/README.md#L39
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -74664,9 +74804,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Models address target lines by explicit short content hash rather than fragile line num...
-    summary: Models address target lines by explicit short content hash rather than fragile line numbers or copied multi-line context blocks; edits fail closed if the file mutated concurrent...
+    summary: "Models address target lines by explicit short content hash rather than fragile line numbers; edits fail closed if files mutate concurrently, cutting edit output tokens by up to ..."
     origin: dossier
-    origin_ref: design/omp/README.md#L19
+    origin_ref: design/omp/README.md#L40
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -74684,9 +74824,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: LSP-wired editing
-    summary: "Exposes semantic go-to-definition, reference tracking, diagnostics, and symbol renames (workspace/willRenameFiles), propagating updates across re-exports, barrel files, and alia..."
+    summary: "Exposes semantic go-to-definition, references, diagnostics, and symbol renames (workspace/willRenameFiles) across re-exports and aliased imports."
     origin: dossier
-    origin_ref: design/omp/README.md#L22
+    origin_ref: design/omp/README.md#L43
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -74704,9 +74844,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: DAP debugger hooks
-    summary: "Integrates debug adapters (dlv, debugpy, lldb-dap/lldb) so the agent can attach to binaries, set breakpoints, step execution, inspect stack frames, and evaluate variables on han..."
+    summary: "Integrates dlv, debugpy, and lldb-dap/lldb so agents attach, set breakpoints, step execution, and inspect stack frames."
     origin: dossier
-    origin_ref: design/omp/README.md#L23
+    origin_ref: design/omp/README.md#L44
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -74726,7 +74866,7 @@ items:
     title: Spawns isolated subagents in separate Git worktrees returning schema-validated results ...
     summary: Spawns isolated subagents in separate Git worktrees returning schema-validated results to the parent.
     origin: dossier
-    origin_ref: design/omp/README.md#L26
+    origin_ref: design/omp/README.md#L47
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -74746,7 +74886,7 @@ items:
     title: Runs persistent Python and Bun execution kernels capable of calling back into agent too...
     summary: Runs persistent Python and Bun execution kernels capable of calling back into agent tools across turns.
     origin: dossier
-    origin_ref: design/omp/README.md#L27
+    origin_ref: design/omp/README.md#L48
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -74826,7 +74966,7 @@ items:
     title: Hash-anchored edits cut output tokens and stop malformed-diff retries while failing clo...
     summary: Hash-anchored edits cut output tokens and stop malformed-diff retries while failing closed against stale concurrent writes.
     origin: dossier
-    origin_ref: design/omp/README.md#L48
+    origin_ref: design/omp/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -74846,7 +74986,7 @@ items:
     title: First-class LSP semantic editing and DAP live debugging move coding agents from blind t...
     summary: First-class LSP semantic editing and DAP live debugging move coding agents from blind text manipulation to compiler- and runtime-grounded engineering.
     origin: dossier
-    origin_ref: design/omp/README.md#L49
+    origin_ref: design/omp/README.md#L116
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -76446,7 +76586,7 @@ items:
     title: Bridges popular team chat platforms cleanly to MCP/skill endpoints via an MIT-licensed ...
     summary: Bridges popular team chat platforms cleanly to MCP/skill endpoints via an MIT-licensed WebSocket gateway.
     origin: dossier
-    origin_ref: design/openclaw/README.md#L38
+    origin_ref: design/openclaw/README.md#L105
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: deferred
@@ -76557,6 +76697,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked upstream Foundation or Interop release note; inherited on dependency upgrade.
     fingerprint: 9cf464db111ae89f
+  - id: FEAT-OPENCLAW-012
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Chat-channel WebSocket gateway
+    summary: "Bridges Slack, Discord, Telegram, and WhatsApp into MCP servers, skill playbooks, and coding-agent backends on port 18789."
+    origin: dossier
+    origin_ref: design/openclaw/README.md#L38
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abc0dc022733e454
+  - id: FEAT-OPENCLAW-013
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Token Optimization
+    title: Local vs. remote gateway modes
+    summary: "mode = \"local\" binds strictly to 127.0.0.1; mode = \"remote\" enforces token auth across Tailscale or Teleport links."
+    origin: dossier
+    origin_ref: design/openclaw/README.md#L39
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c62bff3241f6c922
+  - id: FEAT-OPENCLAW-014
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Multi-surface dashboard and tray
+    summary: "Combines Vite/Solid Control Web UI, native ClawX desktop tray, and iOS/Android companion apps."
+    origin: dossier
+    origin_ref: design/openclaw/README.md#L40
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1d77fc9afdc04699
   - id: FEAT-OPENCODE-001
     kind: feature
     source_slug: opencode
@@ -88086,7 +88286,7 @@ items:
     title: "Clean accessibility-tree-first design enabling fast, deterministic cross-browser automa..."
     summary: "Clean accessibility-tree-first design enabling fast, deterministic cross-browser automation (Chromium, Firefox, WebKit) with zero vision model required."
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L86
+    origin_ref: design/playwright-mcp/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -88106,7 +88306,7 @@ items:
     title: "Permissive Apache-2.0 licensing backed by Microsoft's Playwright team."
     summary: "Permissive Apache-2.0 licensing backed by Microsoft's Playwright team."
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L87
+    origin_ref: design/playwright-mcp/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -93104,9 +93304,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: sugarloaf Cross-Platform GPU Engine
-    summary: "Custom pure-Rust rendering library built on wgpu targeting Metal (macOS), Vulkan (Linux), DX12 (Windows), and WebGPU/WASM in browsers with unified text shaping and atlas rendering."
+    summary: "Pure-Rust rendering crate built on wgpu targeting Metal (macOS), Vulkan (Linux), DX12 (Windows), and WebGPU/WASM with unified text shaping and atlas rendering."
     origin: dossier
-    origin_ref: design/rio/README.md#L17
+    origin_ref: design/rio/README.md#L38
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -93124,9 +93324,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: "Modular Crates (rio-vt, librio)"
-    summary: "Separates the ANSI/VT parser (derived from Alacritty's vte) and core terminal state from the desktop windowing shell."
+    summary: "Separates the ANSI/VT parser (derived from Alacritty's vte) and terminal state from windowing chrome."
     origin: dossier
-    origin_ref: design/rio/README.md#L18
+    origin_ref: design/rio/README.md#L39
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -93186,7 +93386,7 @@ items:
     title: "Cleanly factors VT emulation (rio-vt, librio) away from presentation chrome under permi..."
     summary: "Cleanly factors VT emulation (rio-vt, librio) away from presentation chrome under permissive MIT terms."
     origin: dossier
-    origin_ref: design/rio/README.md#L36
+    origin_ref: design/rio/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -93206,7 +93406,7 @@ items:
     title: Supports native GPU-accelerated pane splits with low per-frame rendering cost.
     summary: Supports native GPU-accelerated pane splits with low per-frame rendering cost.
     origin: dossier
-    origin_ref: design/rio/README.md#L37
+    origin_ref: design/rio/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -93237,6 +93437,46 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream tag stub, dependency bump, or release boilerplate; not a product feature."
     fingerprint: 85ccd1cabaa738b6
+  - id: FEAT-RIO-008
+    kind: feature
+    source_slug: rio
+    source_name: Rio
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Native splits and shader pipeline
+    summary: "Provides horizontal and vertical pane splits, Kitty graphics/keyboard protocol support, and optional slang-shaders."
+    origin: dossier
+    origin_ref: design/rio/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f8c83cef18989af
+  - id: FEAT-RIO-009
+    kind: feature
+    source_slug: rio
+    source_name: Rio
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Proves pure-Rust wgpu text rendering (sugarloaf) spans macOS, Linux, Windows, and brows..."
+    summary: "Proves pure-Rust wgpu text rendering (sugarloaf) spans macOS, Linux, Windows, and browser/WASM targets from one codebase."
+    origin: dossier
+    origin_ref: design/rio/README.md#L106
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e24d950aa77ee2b
   - id: FEAT-RMCP-001
     kind: feature
     source_slug: rmcp
@@ -108386,7 +108626,7 @@ items:
     title: Batched AST-mapped visual inspection removes repetitive multi-turn prompts during front...
     summary: Batched AST-mapped visual inspection removes repetitive multi-turn prompts during frontend polish.
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L88
+    origin_ref: design/v0-bolt-lovable/README.md#L114
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -108406,7 +108646,7 @@ items:
     title: Automatic capture of dev-server and console errors speeds tight UI repair loops.
     summary: Automatic capture of dev-server and console errors speeds tight UI repair loops.
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L89
+    origin_ref: design/v0-bolt-lovable/README.md#L115
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -114006,7 +114246,7 @@ items:
     title: Low-friction hotkey dictation with mode formatting turns messy speech into clean techni...
     summary: Low-friction hotkey dictation with mode formatting turns messy speech into clean technical prose.
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L87
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L113
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -114026,7 +114266,7 @@ items:
     title: "Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack..."
     summary: "Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and bracket sequences."
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L88
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L114
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -146304,9 +146544,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Linux/KVM server footprint
-    summary: "Requires Linux hosts with /dev/kvm, nftables, object storage, and a multi-service Go control plane—mismatched to a single local desktop binary."
+    summary: "Requires Linux hosts with /dev/kvm, nftables, object storage, and a multi-service Go control plane — mismatched to a single local desktop binary."
     origin: dossier
-    origin_ref: design/e2b/README.md#L27
+    origin_ref: design/e2b/README.md#L97
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -146326,7 +146566,7 @@ items:
     title: No native macOS host support
     summary: Cannot run locally on macOS without a nested Linux VM.
     origin: dossier
-    origin_ref: design/e2b/README.md#L28
+    origin_ref: design/e2b/README.md#L98
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -146346,7 +146586,7 @@ items:
     title: Networked cloud offload cost/privacy
     summary: Sending repository state to managed E2B Cloud crosses the local-first boundary unless self-hosted on user-controlled Linux infrastructure.
     origin: dossier
-    origin_ref: design/e2b/README.md#L29
+    origin_ref: design/e2b/README.md#L99
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -146366,7 +146606,7 @@ items:
     title: "Deploying Go orchestrators, object storage, and userfaultfd snapshot servers just to is..."
     summary: "Deploying Go orchestrators, object storage, and userfaultfd snapshot servers just to isolate a solo developer laptop."
     origin: dossier
-    origin_ref: design/e2b/README.md#L44
+    origin_ref: design/e2b/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -146386,7 +146626,7 @@ items:
     title: Moving source code to remote microVM clouds by default when local Tier 1/2 sandboxes co...
     summary: Moving source code to remote microVM clouds by default when local Tier 1/2 sandboxes cover daily development.
     origin: dossier
-    origin_ref: design/e2b/README.md#L45
+    origin_ref: design/e2b/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -158446,7 +158686,7 @@ items:
     title: Fragmented client stack
     summary: "Process ownership, TUI, herdr-app, Sheprd, and plugins live in separate repos with uneven UX and release cadences."
     origin: dossier
-    origin_ref: design/herdr/README.md#L42
+    origin_ref: design/herdr/README.md#L98
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -158466,7 +158706,7 @@ items:
     title: No IDE or VCS core
     summary: "Herdr manages terminal panes only. It omits an integrated ropey editor, ChangeId stacked diffs, and native CoW worktrees."
     origin: dossier
-    origin_ref: design/herdr/README.md#L43
+    origin_ref: design/herdr/README.md#L99
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -158486,7 +158726,7 @@ items:
     title: Weak isolation boundary
     summary: Socket API access lacks default-deny Cedar capability policies and OS sandbox wrappers per agent pane.
     origin: dossier
-    origin_ref: design/herdr/README.md#L44
+    origin_ref: design/herdr/README.md#L100
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -158506,7 +158746,7 @@ items:
     title: "No web, mobile, tablet, or TV clients"
     summary: Remote supervision requires SSH access to the TUI or a desktop app link.
     origin: dossier
-    origin_ref: design/herdr/README.md#L45
+    origin_ref: design/herdr/README.md#L101
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -158526,7 +158766,7 @@ items:
     title: No blind verification loop
     summary: "Agent self-report and manual herdr-reviewr comments lack blind srx-oracle proofs, property tests, or SARIF gates."
     origin: dossier
-    origin_ref: design/herdr/README.md#L46
+    origin_ref: design/herdr/README.md#L102
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -158546,7 +158786,7 @@ items:
     title: "Split maintenance across daemon, TUI, desktop shell, third-party GUI clients, and exter..."
     summary: "Split maintenance across daemon, TUI, desktop shell, third-party GUI clients, and external review plugins."
     origin: dossier
-    origin_ref: design/herdr/README.md#L67
+    origin_ref: design/herdr/README.md#L123
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -158566,7 +158806,7 @@ items:
     title: "Terminal-only scope that forces users to stitch external editors, diff tools, and sandb..."
     summary: "Terminal-only scope that forces users to stitch external editors, diff tools, and sandboxes together."
     origin: dossier
-    origin_ref: design/herdr/README.md#L68
+    origin_ref: design/herdr/README.md#L124
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -158586,7 +158826,7 @@ items:
     title: Unrestricted pane-to-pane socket control without capability-scoped authorization.
     summary: Unrestricted pane-to-pane socket control without capability-scoped authorization.
     origin: dossier
-    origin_ref: design/herdr/README.md#L69
+    origin_ref: design/herdr/README.md#L125
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -158606,7 +158846,7 @@ items:
     title: Clean-room boundary
     summary: "Sharbh copies zero source code, prompts, or templates from Herdr, Sheprd, or herdr-reviewr."
     origin: dossier
-    origin_ref: design/herdr/README.md#L70
+    origin_ref: design/herdr/README.md#L126
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: rejected
@@ -163706,7 +163946,7 @@ items:
     title: GPL-3.0 Copyleft Incompatibility
     summary: "Strict GPL-3.0 licensing prohibits linking, vendoring, or copying Kitty source code into Sharbh's MIT core binaries."
     origin: dossier
-    origin_ref: design/kitty/README.md#L26
+    origin_ref: design/kitty/README.md#L98
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163726,7 +163966,7 @@ items:
     title: Multi-Language Runtime Stack (C + Python + Go)
     summary: "Requires C compilation, a Python runtime for kittens, and Go helpers rather than a single memory-safe Rust binary."
     origin: dossier
-    origin_ref: design/kitty/README.md#L27
+    origin_ref: design/kitty/README.md#L99
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163746,7 +163986,7 @@ items:
     title: Host-Socket Security Boundary
     summary: Generic remote-control sockets (kitty @) exposing arbitrary text injection and screen capture expand local privilege-escalation risk unless gated by explicit per-launch authenti...
     origin: dossier
-    origin_ref: design/kitty/README.md#L28
+    origin_ref: design/kitty/README.md#L100
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163766,7 +164006,7 @@ items:
     title: Terminal-Only Scope
     summary: "Lacks integrated code editing (ropey + Tree-sitter), persistent daemon restart survival independent of GUI windows, CoW worktree orchestration, and Cedar-verified sandboxing."
     origin: dossier
-    origin_ref: design/kitty/README.md#L29
+    origin_ref: design/kitty/README.md#L101
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163806,7 +164046,7 @@ items:
     title: C + Python + Go runtime footprint inside core terminal tooling.
     summary: C + Python + Go runtime footprint inside core terminal tooling.
     origin: dossier
-    origin_ref: design/kitty/README.md#L46
+    origin_ref: design/kitty/README.md#L118
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163826,7 +164066,7 @@ items:
     title: Unauthenticated or coarse-grained remote-control socket APIs allowing arbitrary child s...
     summary: Unauthenticated or coarse-grained remote-control socket APIs allowing arbitrary child sessions to hijack sibling panes.
     origin: dossier
-    origin_ref: design/kitty/README.md#L47
+    origin_ref: design/kitty/README.md#L119
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163846,7 +164086,7 @@ items:
     title: Clean-room boundary
     summary: "Sharbh targets public wire specifications strictly; zero Kitty source code, kittens, or verbatim schemas are included."
     origin: dossier
-    origin_ref: design/kitty/README.md#L48
+    origin_ref: design/kitty/README.md#L120
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -163857,6 +164097,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 0f7fdae9e1cc49b7
+  - id: PAIN-KITTY-009
+    kind: pain-point
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: GPL-3.0 copyleft licensing contaminating permissive MIT distribution.
+    summary: GPL-3.0 copyleft licensing contaminating permissive MIT distribution.
+    origin: dossier
+    origin_ref: design/kitty/README.md#L117
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e53fc1acda9e3d4e
   - id: PAIN-KODO-001
     kind: pain-point
     source_slug: kodo
@@ -165326,7 +165586,7 @@ items:
     title: Maintenance-mode upstream
     summary: "lapce/lapce shifted primarily to bug fixes and dependency updates through 2025–2026, making direct adoption of the full editor a maintenance risk."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L27
+    origin_ref: design/lapce-floem/README.md#L98
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -165346,7 +165606,7 @@ items:
     title: Small plugin catalog
     summary: "The WASI extension ecosystem remains far smaller than Open VSX or VS Code's marketplace."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L28
+    origin_ref: design/lapce-floem/README.md#L99
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -165366,7 +165626,7 @@ items:
     title: Proxy-versus-buffer latency risk
     summary: "Moving too much editor-local parsing across an async proxy boundary can reintroduce the coordinate lag documented in xi-editor unless the buffer, cursor, and viewport remain syn..."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L29
+    origin_ref: design/lapce-floem/README.md#L100
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -165386,7 +165646,7 @@ items:
     title: No agentic control plane
     summary: "Lacks multi-agent worktree orchestration, Cedar policy authorization, OS sandboxing for shell tools, blind holdout evaluation, or Git 3.0 ChangeId provenance."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L30
+    origin_ref: design/lapce-floem/README.md#L101
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -165406,7 +165666,7 @@ items:
     title: Building a product core on a maintenance-mode upstream editor (lapce/lapce).
     summary: Building a product core on a maintenance-mode upstream editor (lapce/lapce).
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L47
+    origin_ref: design/lapce-floem/README.md#L118
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -165426,7 +165686,7 @@ items:
     title: "Allowing proxy IPC latency or eventual-consistency caches to drift keystrokes, selectio..."
     summary: "Allowing proxy IPC latency or eventual-consistency caches to drift keystrokes, selections, or scrollbars on local files."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L48
+    origin_ref: design/lapce-floem/README.md#L119
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -165446,7 +165706,7 @@ items:
     title: "Running un-metered or unsigned plugins without fuel bounds, sigstore attestation, or Ce..."
     summary: "Running un-metered or unsigned plugins without fuel bounds, sigstore attestation, or Cedar policy gates."
     origin: dossier
-    origin_ref: design/lapce-floem/README.md#L49
+    origin_ref: design/lapce-floem/README.md#L120
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -172226,7 +172486,7 @@ items:
     title: Heavy compile-time footprint
     summary: Must stay isolated inside lazy srx-llm worker binaries — never linked into minimal <50 MB srxd.
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L75
+    origin_ref: design/mistral-rs/README.md#L102
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -172246,7 +172506,7 @@ items:
     title: Built-in server tool surface
     summary: "Enabling mistral.rs's optional Python/shell/search loop bypasses ADE Cedar gating unless disabled explicitly."
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L76
+    origin_ref: design/mistral-rs/README.md#L103
     sharbh_owner: srx-llm
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -172266,7 +172526,7 @@ items:
     title: CUDA/Metal driver matrix
     summary: Custom mistralrs-flash-attn kernels add GPU driver and toolchain pinning overhead outside pure CPU Cargo builds.
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L77
+    origin_ref: design/mistral-rs/README.md#L104
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -172286,7 +172546,7 @@ items:
     title: Weight provenance
     summary: "Requires external SHA-256 digest pinning and user-cache separation outside Sharbh's MIT release archive."
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L78
+    origin_ref: design/mistral-rs/README.md#L105
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -172306,7 +172566,7 @@ items:
     title: Linking heavy GPU/CUDA inference crates into the <50 MB srxd daemon.
     summary: Linking heavy GPU/CUDA inference crates into the <50 MB srxd daemon.
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L96
+    origin_ref: design/mistral-rs/README.md#L123
     sharbh_owner: srxd
     sharbh_spec: specs/compute.md
     status: approved
@@ -172326,7 +172586,7 @@ items:
     title: Running un-gated Python or shell tools inside the inference server process.
     summary: Running un-gated Python or shell tools inside the inference server process.
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L97
+    origin_ref: design/mistral-rs/README.md#L124
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -172346,7 +172606,7 @@ items:
     title: Bundling external model weights directly inside Sharbh release archives.
     summary: Bundling external model weights directly inside Sharbh release archives.
     origin: dossier
-    origin_ref: design/mistral-rs/README.md#L98
+    origin_ref: design/mistral-rs/README.md#L125
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -174306,7 +174566,7 @@ items:
     title: C memory-safety debt
     summary: Retains a large legacy C codebase vulnerable to pointer and buffer bugs compared with pure Rust.
     origin: dossier
-    origin_ref: design/neovim/README.md#L27
+    origin_ref: design/neovim/README.md#L99
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -174326,7 +174586,7 @@ items:
     title: Single-threaded LuaJIT loop
     summary: Blocking plugin calls stall UI frames and input responsiveness.
     origin: dossier
-    origin_ref: design/neovim/README.md#L28
+    origin_ref: design/neovim/README.md#L100
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -174346,7 +174606,7 @@ items:
     title: Unsandboxed plugins
     summary: "Arbitrary Lua and Vimscript plugins inherit full user filesystem, process, and network access with zero Cedar or WASI 0.3 guards."
     origin: dossier
-    origin_ref: design/neovim/README.md#L29
+    origin_ref: design/neovim/README.md#L101
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -174366,7 +174626,7 @@ items:
     title: No built-in ADE plane
     summary: "Lacks native Task DAG orchestration, local LLM routing, srx-oracle blind holdouts, persistent PTY mux, or built-in P2P A/V collaboration."
     origin: dossier
-    origin_ref: design/neovim/README.md#L30
+    origin_ref: design/neovim/README.md#L102
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -174386,7 +174646,7 @@ items:
     title: Legacy C editor core and Vimscript compatibility weight.
     summary: Legacy C editor core and Vimscript compatibility weight.
     origin: dossier
-    origin_ref: design/neovim/README.md#L49
+    origin_ref: design/neovim/README.md#L121
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -174406,7 +174666,7 @@ items:
     title: Unsandboxed Lua plugins sharing the main UI thread and host credentials.
     summary: Unsandboxed Lua plugins sharing the main UI thread and host credentials.
     origin: dossier
-    origin_ref: design/neovim/README.md#L50
+    origin_ref: design/neovim/README.md#L122
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -174426,7 +174686,7 @@ items:
     title: "Absence of policy gates, blind holdouts, and persistent terminal multiplexing."
     summary: "Absence of policy gates, blind holdouts, and persistent terminal multiplexing."
     origin: dossier
-    origin_ref: design/neovim/README.md#L51
+    origin_ref: design/neovim/README.md#L123
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -176646,7 +176906,7 @@ items:
     title: Hybrid TS/Bun + Rust split
     summary: "Keeping the outer agent loop and tool host in TypeScript on Bun retains JS runtime memory overhead, cross-FFI serialization, and Bun toolchain coupling alongside the ~80k LOC Ru..."
     origin: dossier
-    origin_ref: design/omp/README.md#L38
+    origin_ref: design/omp/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -176666,7 +176926,7 @@ items:
     title: LSP/DAP RAM pressure under parallel worktrees
     summary: Launching full language servers (400 MB–2 GB each) and debug adapters per subagent worktree quickly saturates 16 GB laptops without a centralized LRU/Resource Lease Broker.
     origin: dossier
-    origin_ref: design/omp/README.md#L39
+    origin_ref: design/omp/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -176686,7 +176946,7 @@ items:
     title: Unconfined persistent kernels
     summary: Persistent stateful kernels with direct callback access expand the blast radius of prompt injection unless tightly boxed inside OS namespaces/microVMs and Cedar capability polic...
     origin: dossier
-    origin_ref: design/omp/README.md#L40
+    origin_ref: design/omp/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -176706,7 +176966,7 @@ items:
     title: Single-agent harness scope
     summary: "Lacks a unified desktop/TUI IDE shell, Task DAG IR, sequential Refinery merge queue, Git 3.0 ChangeId provenance, and blind holdout srx-oracle."
     origin: dossier
-    origin_ref: design/omp/README.md#L41
+    origin_ref: design/omp/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -176726,7 +176986,7 @@ items:
     title: Carrying a Bun/TypeScript orchestration runtime in front of an 80k LOC Rust core.
     summary: Carrying a Bun/TypeScript orchestration runtime in front of an 80k LOC Rust core.
     origin: dossier
-    origin_ref: design/omp/README.md#L58
+    origin_ref: design/omp/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -176746,7 +177006,7 @@ items:
     title: Spawning unmanaged per-worktree LSP/DAP processes with no host-wide RAM/LRU broker.
     summary: Spawning unmanaged per-worktree LSP/DAP processes with no host-wide RAM/LRU broker.
     origin: dossier
-    origin_ref: design/omp/README.md#L59
+    origin_ref: design/omp/README.md#L126
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -176766,7 +177026,7 @@ items:
     title: "Ambient-privilege persistent REPL kernels lacking fuel/memory limits, Cedar deny-wins p..."
     summary: "Ambient-privilege persistent REPL kernels lacking fuel/memory limits, Cedar deny-wins policies, or OS egress tiers."
     origin: dossier
-    origin_ref: design/omp/README.md#L60
+    origin_ref: design/omp/README.md#L127
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -178186,7 +178446,7 @@ items:
     title: Coupling external messaging webhooks directly into the trusted local orchestration kernel.
     summary: Coupling external messaging webhooks directly into the trusted local orchestration kernel.
     origin: dossier
-    origin_ref: design/openclaw/README.md#L46
+    origin_ref: design/openclaw/README.md#L113
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: approved
@@ -178206,7 +178466,7 @@ items:
     title: Allowing unverified chat messages to trigger mutating or Tier 3 agent actions without e...
     summary: Allowing unverified chat messages to trigger mutating or Tier 3 agent actions without explicit human/Cedar gating.
     origin: dossier
-    origin_ref: design/openclaw/README.md#L47
+    origin_ref: design/openclaw/README.md#L114
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: approved
@@ -178257,6 +178517,46 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked upstream Foundation or Interop failure mode to guard in Sharbh wrapper.
     fingerprint: 117033c00441a2fb
+  - id: PAIN-OPENCLAW-007
+    kind: pain-point
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Expanded prompt-injection and network attack surface
+    summary: "Exposing coding agents directly to external messaging webhooks, group chats, and untrusted user input invites privilege escalation if coupled closely to the local host kernel."
+    origin: dossier
+    origin_ref: design/openclaw/README.md#L97
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9df1dcac82195571
+  - id: PAIN-OPENCLAW-008
+    kind: pain-point
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Node.js runtime and non-reversible side effects
+    summary: External chat messages sent by an agent cannot be rolled back by Git or SQLite checkpoints; adds a Node.js service process outside core coding workflows.
+    origin: dossier
+    origin_ref: design/openclaw/README.md#L98
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ccd58d70baec11a4
   - id: PAIN-OPENCODE-001
     kind: pain-point
     source_slug: opencode
@@ -187166,7 +187466,7 @@ items:
     title: Pre-1.0 release numbering (v0.0.88)
     summary: Tool names and snapshot formats still iterate rapidly.
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L76
+    origin_ref: design/playwright-mcp/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -187186,7 +187486,7 @@ items:
     title: External Node.js stack
     summary: Adds subprocess startup and memory overhead outside srxd.
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L77
+    origin_ref: design/playwright-mcp/README.md#L104
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187206,7 +187506,7 @@ items:
     title: Unbounded parallel browsers
     summary: Concurrent worktrees spawning multiple browsers exhaust laptop RAM rapidly without Resource Lease Broker gating.
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L78
+    origin_ref: design/playwright-mcp/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -187226,7 +187526,7 @@ items:
     title: "Never bundle Node.js or multi-hundred-MB browser binaries inside Sharbh's core MIT inst..."
     summary: "Never bundle Node.js or multi-hundred-MB browser binaries inside Sharbh's core MIT installer."
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L97
+    origin_ref: design/playwright-mcp/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -187246,7 +187546,7 @@ items:
     title: Never mount personal authenticated cookies into automated QA sessions by default.
     summary: Never mount personal authenticated cookies into automated QA sessions by default.
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L98
+    origin_ref: design/playwright-mcp/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -187266,7 +187566,7 @@ items:
     title: Never stack duplicate Playwright and DevTools action schemas simultaneously in agent pr...
     summary: Never stack duplicate Playwright and DevTools action schemas simultaneously in agent prompts.
     origin: dossier
-    origin_ref: design/playwright-mcp/README.md#L99
+    origin_ref: design/playwright-mcp/README.md#L126
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -190984,9 +191284,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: No Persistent Session Daemon
-    summary: "Closing the Rio window terminates child shells unless the user manually nests tmux, screen, or mosh inside it."
+    summary: "Closing the Rio window terminates child shells unless the user nests tmux, screen, or mosh inside it."
     origin: dossier
-    origin_ref: design/rio/README.md#L25
+    origin_ref: design/rio/README.md#L96
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191006,7 +191306,7 @@ items:
     title: Shader Backend Asymmetry
     summary: RetroArch slang-shaders filters depend on the wgpu WebGPU backend and do not run across native Metal or Vulkan fast paths.
     origin: dossier
-    origin_ref: design/rio/README.md#L26
+    origin_ref: design/rio/README.md#L97
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191026,7 +191326,7 @@ items:
     title: Custom terminfo SSH Friction
     summary: Advertising custom xterm-rio or rio TERM entries causes capability errors on remote SSH hosts lacking the matching terminfo database installed.
     origin: dossier
-    origin_ref: design/rio/README.md#L27
+    origin_ref: design/rio/README.md#L98
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191046,7 +191346,7 @@ items:
     title: Terminal-Only Scope
     summary: "Omits built-in code editing, semantic command blocks (OSC 133/7501/7577), multi-agent worktree orchestration, session persistence, and OS sandbox/policy governance."
     origin: dossier
-    origin_ref: design/rio/README.md#L28
+    origin_ref: design/rio/README.md#L99
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191066,7 +191366,7 @@ items:
     title: Window-bound PTY lifetime where closing or crashing the GUI kills running shells and ag...
     summary: Window-bound PTY lifetime where closing or crashing the GUI kills running shells and agents.
     origin: dossier
-    origin_ref: design/rio/README.md#L46
+    origin_ref: design/rio/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191086,7 +191386,7 @@ items:
     title: Non-portable custom TERM identifiers (xterm-rio/rio) that break unconfigured remote SSH...
     summary: Non-portable custom TERM identifiers (xterm-rio/rio) that break unconfigured remote SSH hosts.
     origin: dossier
-    origin_ref: design/rio/README.md#L47
+    origin_ref: design/rio/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191106,7 +191406,7 @@ items:
     title: Backend-dependent shader features and terminal-only product boundaries lacking persiste...
     summary: "Backend-dependent shader features and terminal-only product boundaries lacking persistence, editor integration, or agent orchestration."
     origin: dossier
-    origin_ref: design/rio/README.md#L48
+    origin_ref: design/rio/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -191126,7 +191426,7 @@ items:
     title: Clean-room boundary
     summary: "Sharbh may reference MIT sugarloaf GPU rendering ideas during the UI framework ADR without inheriting Rio's standalone terminal architecture."
     origin: dossier
-    origin_ref: design/rio/README.md#L49
+    origin_ref: design/rio/README.md#L120
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -204766,7 +205066,7 @@ items:
     title: Strict React/Next.js bias
     summary: "Optimized for TypeScript web prototypes rather than Rust, Go, C++, mobile native, or embedded repositories."
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L77
+    origin_ref: design/v0-bolt-lovable/README.md#L103
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -204786,7 +205086,7 @@ items:
     title: Closed SaaS and WebContainer lock-in
     summary: StackBlitz commercial terms restrict self-hosted competing WebContainer backends; Vercel and Lovable tie deployments to hosted clouds.
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L78
+    origin_ref: design/v0-bolt-lovable/README.md#L104
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -204806,7 +205106,7 @@ items:
     title: No local daemon or database toolchain
     summary: "Browser WASM sandboxes cannot run native PostgreSQL, Docker, or platform compilers offline."
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L79
+    origin_ref: design/v0-bolt-lovable/README.md#L105
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -204826,7 +205126,7 @@ items:
     title: "Unverified \"vibe-coded\" output"
     summary: "Generates runnable demos without srx-oracle blind holdouts, Cedar authorization checks, or rustsec/osv-scanner gates."
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L80
+    origin_ref: design/v0-bolt-lovable/README.md#L106
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -204846,7 +205146,7 @@ items:
     title: "Never lock visual editing, previewing, or deployment to proprietary SaaS clouds or non-..."
     summary: "Never lock visual editing, previewing, or deployment to proprietary SaaS clouds or non-commercial WebContainer clauses."
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L100
+    origin_ref: design/v0-bolt-lovable/README.md#L126
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -204866,7 +205166,7 @@ items:
     title: Never ship unverified generated schemas with open RLS defaults or leaked client-side se...
     summary: Never ship unverified generated schemas with open RLS defaults or leaked client-side secrets.
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L101
+    origin_ref: design/v0-bolt-lovable/README.md#L127
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -204886,7 +205186,7 @@ items:
     title: Never assume every software repository targets React/Next.js only.
     summary: Never assume every software repository targets React/Next.js only.
     origin: dossier
-    origin_ref: design/v0-bolt-lovable/README.md#L102
+    origin_ref: design/v0-bolt-lovable/README.md#L128
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -211666,7 +211966,7 @@ items:
     title: Textbox scraping instead of AST awareness
     summary: "Cannot query live local SCIP symbols, file paths, types, or compiler diagnostics accurately."
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L77
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L103
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -211686,7 +211986,7 @@ items:
     title: No transcript confirmation gate
     summary: Injecting misrecognized shell commands or destructive editor actions directly risks silent mistakes.
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L78
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L104
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -211706,7 +212006,7 @@ items:
     title: Fragmented cross-OS support
     summary: Wayland gaps and proprietary desktop dependencies prevent uniform macOS/Linux parity.
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L79
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L105
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -211726,7 +212026,7 @@ items:
     title: Never upload raw microphone audio or visible editor source code to third-party dictatio...
     summary: Never upload raw microphone audio or visible editor source code to third-party dictation clouds by default.
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L99
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L125
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -211746,7 +212046,7 @@ items:
     title: Never ship X11-only Linux binaries that break on Wayland desktops.
     summary: Never ship X11-only Linux binaries that break on Wayland desktops.
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L100
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L126
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -211766,7 +212066,7 @@ items:
     title: "Never copy proprietary voice cores, prompts, or EULA-restricted grammar engines."
     summary: "Never copy proprietary voice cores, prompts, or EULA-restricted grammar engines."
     origin: dossier
-    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L101
+    origin_ref: design/wispr-flow-talon-superwhisper/README.md#L127
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved

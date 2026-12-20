@@ -54,6 +54,32 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **2026 visual builder baseline:** Covers **v0 Design Mode** (Vercel Sandbox Firecracker microVMs), **Bolt.new Inspector** (StackBlitz commercial WASM WebContainers), and **Lovable Visual Edits** (automated Supabase Cloud Postgres/Auth/RLS/Edge Functions; historical `CVE-2025-48757` advisory reference).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Product Feature | Default / Architecture | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Visual AST edit** | v0 Design Mode / Bolt.new Inspector | Clicks DOM nodes mapped to JSX/TSX AST spans | Framework-agnostic `srx-ui` Design Mode |
+| **Execution sandbox** | WebContainers (WASM) vs. Vercel Firecracker | Client browser sandbox vs. cloud microVM | Local Tier 2 OS / Tier 1 microVM |
+| **Managed backend** | Lovable Supabase Cloud sync | Scaffolds Postgres, Auth, RLS, Storage, Edge Functions | Optional `DbBranchProvider` (`Interop`) |
+| **Git export** | GitHub branch/PR sync | Exports prototype code for manual review | Direct local CoW worktrees |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Prompt initial UI:** Developer generates a React/Tailwind prototype inside a hosted browser studio.
+2. **Batched visual edits:** Developer clicks rendered DOM nodes in Design Mode or Inspector to apply style and copy tweaks in one turn.
+3. **Auto-repair loop:** Dev-server stdout and browser console errors stream back into the generator automatically.
+4. **Security audit before deploy:** Team exports to GitHub and audits generated RLS policies, auth checks, and client-bundle env vars before production.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Security defect rates:** Independent comparative scans across AI-generated apps repeatedly flag missing server-side auth, open RLS tables, and leaked client-bundle secrets; exact standardized 2026 failure percentages vary by dataset (`Unmeasured` inside Sharbh harnesses).

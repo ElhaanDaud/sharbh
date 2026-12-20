@@ -54,6 +54,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.9.5` (`pushed 2026-12-04`, `7,954` stars, `MIT`):** Enabled `PagedAttention` by default on supported Metal models with automated unified-memory planning, added Anthropic `/v1/messages` and `/v1/messages/count_tokens` parity alongside OpenAI `/v1/chat`/`/v1/responses`/`/v1/skills`, and added CUDA 13.4 / H100 / B200 / GB10 FlashAttention-2 builds.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Format / Endpoint | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Serve CLI flags** | `mistralrs serve --isq <type> --port <port>` | `--isq` (`Q4_0`, `Q4_K_M`, `Q8_0`, `fp8`); local port | Lazy VRAM-leased `srx-llm` |
+| **Quantization formats** | `ISQ`, `GGUF`, `GPTQ`, `AWQ`, `HQQ`, `FP8`, `Bnb` | Dynamic load-time quantization cuts VRAM | SHA-256 cached weights |
+| **HTTP API endpoints** | `/v1/chat`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/skills` | Dual OpenAI and Anthropic wire compatibility | `srx-llm` local endpoint |
+| **Constrained decoding** | `llguidance` | Native CFG and JSON Schema token masking | `srx-llm` grammar gate |
+| **Server tool safety** | Built-in Python/shell/web loop | Disabled in Sharbh so `Cedar` stays sole boundary | `AgentPolicyGate` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Lazy worker launch:** Supervisor starts `mistralrs serve --isq Q4_K_M --port 1234` (or embeds `mistralrs-core`) under a VRAM lease with built-in server tools disabled.
+2. **In-situ quantization:** Server quantizes safetensors weights dynamically on load to fit laptop unified memory or GPU VRAM.
+3. **Prefix-cached decoding:** Agents hit `/v1/chat` or `/v1/messages` with `PagedAttention` prefix reuse and `llguidance` JSON Schema constraints.
+4. **Clean eviction:** When idle or under memory pressure, the Resource Lease Broker unloads the worker cleanly.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `7,954` GitHub stars (`EricLBuehler/mistral.rs`, `v0.9.5`, pushed `2026-12-04`).

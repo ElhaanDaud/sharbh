@@ -54,6 +54,32 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **2026 voice coding baseline:** Contrasts Wispr Flow (`Canto-2` cloud STT + LLM prose cleanup), Talon Voice (offline C/C++ core + embedded CPython 3 `.talon` grammars + Tobii 4C/5; Linux X11-only), and Superwhisper (local `Whisper`/`Parakeet`/`Cohere Transcribe` modes + screenshot dictation + `10,000`-word/30-day free Linux cloud tier).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Product Feature / File | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Context & dictionary** | Wispr Flow `Context Awareness` + `Dictionary` | Sends visible textbox snippets to cloud (ZDR enterprise-only) | Offline `SCIP` + `tree-sitter` hotwords |
+| **Deterministic grammars** | Talon `.talon` (`talonhub/community`) | Offline context-scoped commands + pops/hisses; X11-only | Pure-Rust `srx-voice` grammars |
+| **Local model modes** | Superwhisper per-app modes | Selects `Whisper`, `Parakeet`, or `Cohere Transcribe` | `sherpa-onnx` + `Parakeet TDT 0.6B` |
+| **Screenshot dictation** | Superwhisper visual capture | Pairs annotated screenshots with spoken prompts | `srx-voice` + `srx-ui` canvas |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Hotkey prose dictation:** Developer holds global dictation hotkey (Wispr Flow or Superwhisper) to convert natural speech into formatted prompt prose.
+2. **Deterministic symbol control:** Hands-free developer speaks `.talon` grammar rules so flags, brackets, and symbols execute with zero LLM hallucination.
+3. **Preview before injection:** Reviewing recognized text in a buffer prevents destructive misheard shell commands.
+4. **Offline AST boost:** Sharbh replaces cloud textbox scraping with local `SCIP` and `tree-sitter` hotwords across macOS and Linux Wayland.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **End-to-end latency:** Exact speech-to-cursor p95 latency across Wispr Flow, Talon Conformer, and Superwhisper local models remains `Unmeasured` inside Sharbh harnesses.
