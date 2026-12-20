@@ -165,12 +165,12 @@ All file-backed commands run when `srxd` is offline (`INV-SURF-16`). They suppor
 
 | Crate | Plan Ownership |
 | :--- | :--- |
-| `srx-proto` | `PlanItemId`, `PlanScalarField`, `PlanOp`, `PlanMutateRequest`, `PlanOverlayMismatch`, `0x0130..=0x013F`, `CAP_PLAN_V1` bit `15`. |
+| `srx-proto` | `PlanItemId`, `PlanScalarField`, `PlanOp` (`body_cas: Option<ContentDigest>` on `CreateTask`), `PlanProposalBatch`, `PlanMutateRequest`, `PlanOverlayMismatch`, `0x0130..=0x013F`, `CapFlags::PLAN_V1` bit `15`. |
 | `srx-kernel` | Pure `PlanEngine` (zero `PathBuf`, zero HTTP, zero YAML; internal TOML DTO, `blake3`, `toml_edit`). |
 | `srx-sys` | Root-confined `OsFs`, `ConfinedDir`, shared `FileLock`, atomic `.git/srx-tmp/` writes, `75 ms` `EventCoalescer`. |
 | `srx-vcs` | `HEAD` reads, `Refinery` merge-boundary `plan/README.md` sync, `srx plan resolve` driver. |
 | `srx-store` | `plan_exec_links` (`STRICT` DDL, FKs, `link_state`, `content_blake3`). |
-| `srx-policy` | `Cedar` Invariants 3c, 3e, 4, 8, and 9 (`MutatePlan` and `DispatchPlanTask`). |
+| `srx-policy` | `Cedar` Invariants 3c, 3e, 4, 8, 9, and `9b` (`inv-9b-plan-explore-write-tools`, `MutatePlan`, and `DispatchPlanTask`; see [design/swarm.md](../design/swarm.md) and `FF-133`). |
 | `srx-kit`, `srx-icons` | `PlanBoardModel`, off-thread Sugiyama layout, and §5.5 status glyphs. |
 | `srx-agent`, `srx-bots`, `srx-sandbox` (`srx-proxy`) | `v0.2.0` one-way tracker import, `SecretMatcher` scrub, read-only OS-sandbox `plan/**` mounts. |
 | `srx-collab` | `v0.3.0` sharded `loro` CRDT, `iroh-blobs` snapshots, `export --materialize`. |

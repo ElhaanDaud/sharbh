@@ -836,6 +836,12 @@ forbid (
 ) when {
     context.agentMode in ["Plan", "Explore"]
 };
+
+// Invariant 9b (`FF-133`): Plan and Explore block write MCP/tool/A2A calls and non-LLM secret injection.
+// `context.actionRisk` is `Long` (`0..=5`, where `ReadOnly = 0` and `NetworkRead = 3`).
+// Unpinned external MCP `readOnlyHint` annotations are untrusted; allow only `McpScopePolicy::plan_readonly_allowlist`.
+// External Scouts receive zero private repository files and zero `/map` symbols; Lane-C uses
+// `PinnedAllowRule { max_redirects: 0, credential_slot: "" }` with one upfront `ApprovalReceipt`.
 ```
 
 * **Windows `AppContainer` airgap rule:** Under `AirgapLocal`, Windows AppContainers omit `INTERNET_CLIENT` and `PRIVATE_NETWORK_CLIENT_SERVER` SIDs for unprivileged socket denial. Windows `Tier1MicroVm` routes through optional out-of-process `microsoft/nvx` (`MIT`, `Interop`) per [ADR-0008](../adr/0008-microvm.md). Guest Linux kernels remain external and SHA-256 verified.

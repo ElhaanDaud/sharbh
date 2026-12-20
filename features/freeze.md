@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-131)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-136)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     F --> W1["v0.1.0: 30 crates (0A-0F)"]
@@ -46,7 +46,7 @@ flowchart LR
 | `FF-014` | Preflight checks and environment doctor | ORCA `src/main/preflight`, `src/main/environment-doctor`, `src/cli/diagnostics` | `srx-sys`, `srx` | `v0.1.0` | Supersede. Report OS sandbox tier, daemon health, tool versions, and disk space. Do not mutate host state. |
 | `FF-015` | Native OS Copy-on-Write worktree clones | ORCA `native/worktree-cow-clone` | `srx-vcs`, `srx-sys` | `v0.1.0` | Supersede. Use APFS `clonefile`, Linux `FICLONE`, and Windows Dev Drive ReFS CoW with fallback copy. Never hardlink writable files. |
 | `FF-016` | Durable crash-safe SQLite storage with hash-chained audit DB | ORCA `src/main/sqlite`; OpenCode `packages/effect-drizzle-sqlite` | `srx-store` | `v0.1.0` | Foundation (`rusqlite`, `WAL`, `STRICT`). Split mutable `srx-kernel.db` (`54` tables across `user_version = 1..4`) from `7`-table `srx-audit.db`. |
-| `FF-017` | Trigram and hybrid semantic code index | RSCode `docs/files-and-search.md`; ORCA `src/main/ripgrep` | `srx-index`, `srx-index-sys`, `srx-onnx` | `v0.2.0` | Supersede + Foundation (`ort = "=2.0.0-rc.15"`). Respect `.gitignore`, unload ONNX via `ResourceLeaseBroker`, and never index `.env` files. |
+| `FF-017` | Trigram and hybrid semantic code index | RSCode `docs/files-and-search.md`; ORCA `src/main/ripgrep` | `srx-index`, `srx-index-sys`, `srx-onnx` | `v0.2.0` | Supersede + Foundation (`ort = "=2.0.0-rc.15"`). Checkpoint `0F` ships `GraphCompleteness::Partial` hybrid search and `/map` in `v0.1.0`; `FF-017` expands full semantic call graphs in `v0.2.0`. Respect `.gitignore` and never index `.env` files. |
 | `FF-018` | Ephemeral artifact store and quota eviction | ORCA `src/main/artifacts`, `src/cli/artifacts`, `src/cli/screenshots` | `srx-store`, `srx-kernel` | `v0.1.0` | Supersede. Address artifacts by BLAKE3 digest and evict oldest unpinned entries past workspace quota. |
 
 ---
@@ -59,7 +59,7 @@ flowchart LR
 | `FF-020` | Three-value `ToolOutputEnvelope` (`ephemeral_cas`, `durable_summary`, `metadata_jcs`) | OpenCode `packages/core` | `srx-proto`, `srx-agent` | `v0.1.0` | Supersede. Unify with `ToolResult`. Keep oversized ephemeral output out of prompt history. |
 | `FF-021` | `Cedar` 4-state `PolicyVerdict` over closed `ConfigLayer` lattice | OpenCode `packages/core`; ORCA `src/main/agent-hooks` | `srx-policy`, `srx-sandbox` | `v0.1.0` | Supersede (`cedar-policy`). Order `BuiltIn < UserGlobal < TrustedRepoHead < Cli < OrgMdm`. Lower-trust layers only narrow permissions. |
 | `FF-022` | Durable SQLite `session_inbox` (`steer` or `queue`) | OpenCode `packages/core` | `srx-store`, `srx-agent` | `v0.1.0` | Supersede. Persist inbox items across daemon restarts. Keep `instruction_blob` Zstd sync cut in `v0.1.0` per `specs/agent.md` Section 5.1. |
-| `FF-023` | `/goal` loop (`MAX_ROUNDS=10` in `v0.1.0`, `50` in `v0.2.0`; `MAX_STALLS=3`) | OpenCode `packages/core` | `srx-agent`, `srx-kernel` | `v0.1.0` | Supersede. Require explicit user start. Bind to `BreakerLedger` caps and halt on stall cap or policy deny. |
+| `FF-023` | `/goal` loop (`10` generations in `v0.1.0`, `50` in `v0.2.0`; `V01_GOAL_MAX_STALLS = 3`) | OpenCode `packages/core` | `srx-agent`, `srx-kernel` | `v0.1.0` | Supersede. Require explicit user start. Persist `GoalLoopGuard` and `LoopThrashGuard` across restarts; unify into `/loop` in `v0.2.0` (`FF-135`). |
 | `FF-024` | `btw` side questions with zero main transcript mutation | OpenCode `packages/core`, `packages/tui` | `srx-agent`, `srx-tui`, `srx-ui` | `v0.1.0` | Supersede. Run on a read-only context snapshot. Do not invoke write tools or append to the main transcript. |
 | `FF-025` | Session `fork`, `move`, `export --sanitize`, `import`, and `stats` | OpenCode `packages/core`, `packages/cli` | `srx-store`, `srx-agent`, `srx` | `v0.1.0` | Supersede. `export --sanitize` strips secrets via `SecretMatcher`, auth headers, and local user paths before write. |
 | `FF-026` | Proportional background compaction (`V-AGT-15`) and overflow retries | OpenCode `packages/core` | `srx-agent`, `srx-llm` | `v0.1.0` | Supersede. Trigger at `clamp(round(effective * 0.20), 4_096, 60_000)`. Retry at `[0.85, 0.7, 0.5, 0.35]`. Preserve pinned policy rules. |
@@ -226,6 +226,11 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-129` | Interactive Desktop/TUI Kanban + off-thread Sugiyama + Manhattan DAG canvas + `srx-index.db` plan cache | Sharbh [features/plan.md](./plan.md) | `srx-kit`, `srx-ui`, `srx-tui`, `srx-index` | `v0.2.0` | Supersede. `< 4 ms` frustum-culled `PartView`, `80x24` tree/tabbed TUI, `F6`/`SPC p` keyboard parity; mobile view/approve-only. |
 | `FF-130` | One-way GitHub, Linear, and Jira import plus clickable `external_ref` links into `plan/` | Sharbh [features/plan.md](./plan.md) | `srx-agent`, `srx-bots`, `srx-sandbox` | `v0.2.0` | Supersede. Fetch via `srx-proxy --broker`, scrub with `SecretMatcher`, require human confirm, and clamp to `TrustRank::UntrustedExternal` (`0`). |
 | `FF-131` | Sharded `loro` CRDT over `plan/` that subsumes `refs/sharbh/{issues,boards}/*` COBs | Sharbh [features/plan.md](./plan.md) | `srx-collab` | `v0.3.0` | Foundation (`loro`). `1` `plan-index:<genesis_oid_hex>` doc + `<= 8` hot `LoroText` prose docs, `iroh-blobs` sync, full-SCC cycle quarantine, `export --materialize`. |
+| `FF-132` | Development Plane `/hyperplan`, `/brainstorm`, and `/map` doors (`12` doors / `72` files) | Sharbh [design/swarm.md](../design/swarm.md) | `srx-flow`, `srx-docgen` | `v0.0.1` | Supersede. Lean `ux_hygiene` read-only doors (`<= 3,500 B`), `disable-model-invocation: true`, `.srx/runs/` gitignored, synced `agent_doors_summary`. |
+| `FF-133` | `PlanProposalBatch` (`0x0133`, `body_cas`) and `Cedar` `inv-9b` read-only planning | Sharbh [design/swarm.md](../design/swarm.md) | `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store` | `v0.1.0` | Supersede. Reuse `CapFlags::PLAN_V1`, `Long` `actionRisk` (`0..=5`), Lane-C `PinnedAllowRule`, `DeclassificationReceipt`, and re-validation on `select` or `edit`. |
+| `FF-134` | `6+2` functional role profiles and `SkillStub.manual_only` `Zone 0` cap | Sharbh [design/swarm.md](../design/swarm.md); `oh-my-opencode-slim` | `srx-agent`, `srx-proto`, `srx-kit` | `v0.1.0` | Supersede. Six built-in roles plus disabled `Observer` and `Council` (`0` `Zone 0` tokens when off); `!manual_only` filter keeps `<= 8` inline stubs. |
+| `FF-135` | Multi-task `/work` DAG fan-out and unified persistent `/loop` (`FF-023` merge) | Sharbh [design/swarm.md](../design/swarm.md) | `srx-agent`, `srx-kernel`, `srx-store` | `v0.2.0` | Supersede. `DagNode.generation` (`10..50`), `AttemptCap = 3` inner retries, `file_edit_intents` (`user_version = 2`), Failure-Digest Handoff, mandatory `Bucket D` `--verify`. |
+| `FF-136` | Opt-in `--council` firewall, `Observer`, and `UserGlobal` `[presets]` and `[aliases]` | Sharbh [design/swarm.md](../design/swarm.md) | `srx-agent`, `srx-kernel`, `srx-kit`, `srx-ui` | `v0.2.0` | Supersede. `CapFlags::SWARM_V1` (bit `16`), deterministic zero-LLM Debate-to-Artifact Firewall, `30%` Cold Audit reserve, `ConfigWeakenDenied` on repo overrides. |
 
 ---
 

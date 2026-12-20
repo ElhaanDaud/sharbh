@@ -20,7 +20,7 @@ This folder defines every Sharbh product capability. Each specification maps use
 | Document | Primary Owner | Frozen ADRs | Scope |
 | :--- | :--- | :--- | :--- |
 | [matrix.md](./matrix.md) | All crates | `ADR-0001`–`0007` | Master cross-ADE matrix, token-saving matrix, auth-rotation matrix, and binary ownership table. |
-| [freeze.md](./freeze.md) | All `44` crates | `ADR-0001`–`0008` | Full pre-code feature freeze ledger (`FF-001`–`FF-131` plus cut anti-features) across `ORCA`, `RSCode`, `OpenCode v2.6.4`, and Git-native PM. |
+| [freeze.md](./freeze.md) | All `44` crates | `ADR-0001`–`0008` | Full pre-code feature freeze ledger (`FF-001`–`FF-136` plus cut anti-features) across `ORCA`, `RSCode`, `OpenCode v2.6.4`, Git-native PM, and swarm lifecycle. |
 | [plan.md](./plan.md) | `srx-kernel`, `srx-kit`, `srx-sys`, `srx-vcs`, `srx-policy`, `srx-collab` | `ADR-0001`–`0004` | Git-native Markdown + Mermaid project management (`plan/tasks/*.md`, `<!-- srx:plan:meta -->`, `Refinery` sync, `v0.1.0`–`v0.3.0`). |
 | [unified.md](./unified.md) | `srx-track` | `ADR-0001`–`0007` | Generated unified matrix for all `design/` tools, ADE pain points, feature requests, and pending approvals (`features/ledger.yaml`). |
 | [tokens.md](./tokens.md) | `srx-agent`, `srx-pty`, `srx-index` | `ADR-0003`, `ADR-0006` | Six-stage context compression, lossless `CAS`, prefix stabilization, and `ADEMark` budgets. |

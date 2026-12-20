@@ -52,6 +52,10 @@ Sharbh may author a first-party pure-Rust typed `srx-ptc` bytecode interpreter b
 * **`psychoscript` (`MIT`, removed from scope):** Weaker ABI typing and lacks shared `srx-wit` portability to `wasmCloud`.
 * **`OPA`/`Z3` inside `srx-policy`:** Pulls extra policy engines and banned `z3-sys` instead of `Cedar` plus out-of-process `cvc5` in `srx-verify`.
 
+## Addendum (`2026-12-21`, `design/swarm.md`)
+
+`Cedar` Invariant `9b` (`inv-9b-plan-explore-write-tools`, `FF-133`) uses `Long` `context.actionRisk` (`0..=5`) to block unpinned write MCP, tool, and A2A calls and non-LLM `InjectSecret` in `Plan` and `Explore` mode. Lane-C External Scouts receive zero private repository or `/map` symbols and use `PinnedAllowRule { max_redirects: 0, credential_slot: "" }`.
+
 ## Exit Trigger
 
 Author `srx-ptc` or evaluate another `WASI` runtime if `wasmtime` LTS incurs an unpatched sandbox-escape CVE or misses startup budgets in CI.

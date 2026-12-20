@@ -9,7 +9,7 @@
 
 Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party add-on), `Partial` (limited scope), `Cloud` (hosted service required), `External` (separate runtime or CLI), and `None` (absent).
 
-For the locked pre-code feature freeze across `ORCA`, `RSCode`, and `OpenCode v2.6.4` (`FF-001`–`FF-131` plus refused anti-features), see [freeze.md](./freeze.md). For the generated catalog of all analyzed `design/` tools, ADE pain points, feature requests, and `pending-approval` items, see [unified.md](./unified.md) (`./scripts/track.sh`).
+For the locked pre-code feature freeze across `ORCA`, `RSCode`, `OpenCode v2.6.4`, and the swarm lifecycle (`FF-001`–`FF-136` plus refused anti-features), see [freeze.md](./freeze.md). For the generated catalog of all analyzed `dossiers/` tools, ADE pain points, feature requests, and `pending-approval` items, see [unified.md](./unified.md) (`cargo xtask track`).
 
 ---
 
@@ -256,7 +256,7 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, and `OpenCode v2
 
 | Capability | Sharbh Native Pipeline | Headroom | RTK | Context Mode | Caveman | LLMLingua-2 | Repomix / Code2Prompt |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **License** | `MIT OR Apache-2.0` | `Apache-2.0` | `Apache-2.0` (+ Pro) | **`ELv2`** (non-OSI) | `Apache-2.0` (`v3+`) | `MIT` | `MIT` |
+| **License** | `MIT` | `Apache-2.0` | `Apache-2.0` (+ Pro) | **`ELv2`** (non-OSI) | `Apache-2.0` (`v3+`) | `MIT` | `MIT` |
 | **Verdict** | First-party core | `Supersede` | `Supersede` | `Supersede` | `Supersede` | `Supersede` | `Supersede` |
 | **Shell stdout filter** | `Native` (`OSC 133`) | `Partial` | `Native` (`60–90%`) | `Native` (`ctx_execute`) | `Partial` (proxy) | `None` | `None` |
 | **Structured JSON collapse** | `Native` (Rust) | `Native` (`SmartCrusher`) | `Partial` | `Native` (FTS5) | `Partial` | `None` | `None` |
@@ -277,7 +277,7 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, and `OpenCode v2
 
 | Capability | Sharbh Proxy + LLM Worker | OpenCode `v2.6.4` Core | OmO (`SUL-1.0`) | `balancer` / `failover` Plugins | `antigravity-auth` Plugin | CLIProxyAPI | Bifrost / Portkey |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **License** | `MIT OR Apache-2.0` | `MIT` | `SUL-1.0` | `MIT` | `MIT` | `MIT` (ToS risk) | `Apache-2.0` / `MIT` |
+| **License** | `MIT` | `MIT` | `SUL-1.0` | `MIT` | `MIT` | `MIT` (ToS risk) | `Apache-2.0` / `MIT` |
 | **Verdict** | First-party core | `Supersede` | `Supersede` | `Supersede` | `Supersede` | **`Disqualified`** | `Interop` |
 | **Multi-key / multi-org pool** | `Native` | `None` (single active) | `External` (plugin) | `Plugin` | `Plugin` | `Native` | `Native` |
 | **OAuth PKCE/DPoP refresh** | `Native` (single-flight) | `Partial` (race risk) | `External` | `Partial` | `Plugin` | `Native` | `Partial` |

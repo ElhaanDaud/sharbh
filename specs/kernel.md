@@ -1599,6 +1599,13 @@ Worker crash backoff and quarantine rules:
 * Set `WorkerState::Quarantined` when crash count reaches `5` inside `60 s`.
 * Block new lease claims for quarantined workers until an operator runs `clear_quarantine`.
 
+#### Swarm Lifecycle and `UserGlobal` Config Reconciliation (`design/swarm.md`)
+
+* **Table counts and revert safety:** Keep `srx-kernel.db` at `46` `v0.1.0` tables (`54` cumulative through `user_version = 4`) and `srx-audit.db` frozen at `7` tables (`14` triggers). `spend_reservations` lives in `srx-kernel.db` and survives checkpoint reverts.
+* **`DagNode.generation` vs `attempt`:** Map `/loop` iterations onto `DagNode.generation` (`max_generations = 10..50`) and inner retries onto `attempt` (`AttemptCap = 3` per `(TaskId, Generation)`). Record only terminal `/loop` outcomes in `rolling_clean_window`. Create a synthetic `NodeKind::Plan` `dag_nodes` row for standalone `/hyperplan` runs.
+* **`cas_pins` lifecycle:** Unpin `hyperplan_run` payloads on batch settle or discard, and sweep stale pins after `7 d` inside `run_orphan_gc`.
+* **`UserGlobal` config validation (`K-INV-13`):** Validate `[aliases]`, `[presets.<name>]`, and `[roles]` inside `crates/srx-kernel/src/config.rs` with `#[serde(deny_unknown_fields)]`. Reject repo-scoped definitions in `.srx/config.toml` with `ConfigWeakenDenied`. Expand aliases before `Cedar`, forbid `--autonomy`, `--sandbox`, `--egress`, and `--tier3-override` flags inside alias values, and obey `OrgMdm` tighten-only locks.
+
 ### 3.6 Host-Wide Resource Lease Broker Protocol
 
 The broker controls four dimensions across all local workers: CPU RSS bytes, GPU VRAM (or unified memory), codec slots, and priority (`Interactive > Foreground > Batch`).

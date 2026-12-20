@@ -593,6 +593,28 @@ pub struct PlanMutateRequest {
     pub op: PlanOp,
 }
 
+/// Atomic multi-entry read-only planning proposal (`rpc_kind::PLAN_PROPOSE = 0x0133`, `CapFlags::PLAN_V1`).
+/// `PlanOp::CreateTask` carries optional metadata and `body_cas: Option<ContentDigest>` to stay under
+/// `INLINE_PAYLOAD_CAP = 64 KiB`. `CapFlags::SWARM_V1 = 1 << 16` stays reserved for `v0.2.0` extensions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposalEntry {
+    pub expected_blake3: Option<ContentDigest>,
+    pub op: PlanOp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposalBatch {
+    pub entries: Vec<PlanProposalEntry>,
+    pub tainted_sources: Vec<ContentDigest>,
+    pub bundle_blake3: ContentDigest,
+}
+// `no_std` TLV extension tags inside `crates/srx-proto/src/codec.rs`:
+// `0x0010` trace_id (16 B), `0x0011` parent_span_id (8 B),
+// `0x0012` campaign_id (16 B), `0x0013` run_id (16 B).
+// Mark `NodeKind` `#[non_exhaustive]` before the `v0.1.0` freeze.
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlanOverlayMismatch {

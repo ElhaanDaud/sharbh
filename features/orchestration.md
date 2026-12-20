@@ -32,11 +32,12 @@ flowchart TD
 
 ## 2. Core Mechanisms
 
-* **Single-active-lease claiming:** Store leases inside `srx-kernel.db` with `UNIQUE WHERE released_at IS NULL` so two workers never execute one task concurrently.
+* **Single-active-lease claiming:** Store leases inside `srx-kernel.db` with `UNIQUE WHERE released_ns IS NULL` so two workers never execute one task concurrently.
 * **Unified ORCA-core model (`v0.1.0`):** Map `Run` to `orchestration_runs`, `Task` to `dag_nodes`, `Dispatch` to `task_leases` (`parent_dispatch_id`, `nesting_depth <= 4`), FIFO `run_mailbox`, and atomic `decision_gates` (`first-wins`). Split `Settled` (`NodeState`) from `WorkerLifecycle`. Add `local_automations` capped by budget and `AutonomyMode`. Self-hosted `srx-bots` (webhooks, `SOUL.md`/`MEMORY.md` trust ranks, Slack/Linear/GitHub bridges) arrives in `v0.2.0`.
 * **Parallel fan-out (`ultrawork` / `mass ulw` equivalent):** Expand complex specs into dependency DAGs across isolated CoW worktrees with zero `SUL-1.0` code copied from `OmO`.
 * **Live DAG view (`Herdr`-style):** Stream `OSC 7501` and `AdeSpanEvent` updates into both GPU and TUI DAG panes.
-* **Cold-context EGM review:** Replace prompt-heavy `/hyperplan` personas with fresh-context Goldfish reviewers that receive zero builder conversation summary.
+* **Cold-context EGM review and `/hyperplan`:** Default `/hyperplan` to two stages (Stage 1 parallel scouts and Stage 2 blind cold audit, `B2`). Gate the bounded two-round `--council` Debate-to-Artifact Firewall behind opt-in `v0.2.0` benchmarks (`FF-133`, `FF-136`).
+* **Five-command lifecycle and `6+2` functional roles:** Ship read-only `/brainstorm`, `/hyperplan`, and `/map` doors in `v0.0.1` (`FF-132`), `PlanProposalBatch` (`0x0133`) and `6+2` functional roles (`Observer` and `Council` off by default, `0` `Zone 0` tokens) in `v0.1.0` (`FF-133`, `FF-134`), and multi-task `/work` plus unified `/loop` (`FF-023` merge) in `v0.2.0` (`FF-135`, `FF-136`). See [design/swarm.md](../design/swarm.md).
 * **Read-only advisory sidecar:** Run a zero-write watcher inspired by `Kibitzer` that queries `srx-index`, `srx-audit.db`, and `.srx/taste.md` under `TrustRank` non-amplification.
 * **Host-wide Resource Lease Broker:** Track CPU RSS, GPU VRAM, codec slots, and priority (`Interactive > Foreground > Batch`). Age queued `Batch` requests to stop starvation and attach TTLs to parent-donated slots.
 * **Five persistent SQLite circuit breakers:** Record spend, retry loops, clean-pass rates, wall time, and crash counts in append-only `srx-audit.db`. Quarantine any worker after 5 crashes in 60 s.

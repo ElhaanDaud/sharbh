@@ -53,6 +53,10 @@ If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh m
 * **Custom `reqwest` stack initially:** Duplicates 38 provider parsers and streaming edge cases without differentiating Sharbh.
 * **`async-openai` (`MIT`):** OpenAI-only coverage fails multi-provider and local-routing goals.
 
+## Addendum (`2026-12-21`, `design/swarm.md`)
+
+Read-only planning proposals reuse existing `rpc_kind::PLAN_PROPOSE` (`0x0133`) and `CapFlags::PLAN_V1` with `body_cas: Option<ContentDigest>` to stay under `INLINE_PAYLOAD_CAP = 64 KiB`. Trace metadata uses `no_std` TLV tags `0x0010..=0x0013` in `crates/srx-proto/src/codec.rs`, and `/map` crosses IPC (`0x0800..=0x08FF`) from `srx-agent` to `srx-index`.
+
 ## Exit Trigger
 
 Fork `opencode-ai`, build `srx-transport`, or switch to `genai` if `opencode-ai` stalls for 90 days, weakens `#![deny(unsafe_code)]`, or adds non-permissive dependencies.

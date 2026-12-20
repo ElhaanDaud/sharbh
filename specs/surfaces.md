@@ -1305,3 +1305,9 @@ pub trait ComputerControl: Send + Sync {
 | `VER-SURF-64` | `srx-docgen`, `srx-ui` | Checkpoint `0D` Gate 2 CI check of `brand/fonts/go/MANIFEST.toml`, SHA-256, `BSD-3-Clause` SPDX, SFNT `name` IDs `0, 8, 10, 13, 14`, `NOTICE`, and CycloneDX `1.6` SBOM | Fails closed on `OFL` / `Open Font License`; asserts `0 B` font binaries in `srx-icons` and `srx-web`. |
 | `VER-SURF-65` | `srx-icons`, `srx-kit`, `srx` | Supply repo-local `[theme]`, `[fonts]`, `reduced_motion = "never"`, `nerd-font`, unknown built-in slug, and legacy `[icons].theme` | Rejects repo keys (`INV-SURF-02`), keeps `SafetyCapsuleStyle` sealed, falls back to `system`/`dark` with `theme_fallback_reason`, emits scrubbed `UiTelemetryEvent`. |
 | `VER-SURF-66` | `srx`, `srx-tui`, `srx-ui` | Run terminal fallback (`NO_COLOR`/`TERM=dumb` > `ANSI-16` > `ANSI-256` > `TrueColor`), static size assertions, and 3-tier `pixeldiff` pyramid | Static tables `< 20 KiB`, `srx-icons < 1 MB`, `srx-web <= 2.0 MiB`; PR checks math, TUI snapshots, baseline `pixeldiff`, and 1 swatch sheet per curated theme. |
+
+### Swarm Dispatch and `PlanProposalBatch` Surface Contract (`design/swarm.md`)
+
+* **IPC-only slash dispatch:** `srx`, `srx-tui`, `srx-kit`, and `srx-ui` never depend on `srx-agent`. Parse slash commands in `srx-proto` and `srx-kit` and send IPC requests to `srxd`.
+* **`PlanProposalBatch` review UX (`v0.1.0`):** Present `apply all`, `select` or `edit`, and `discard` with `tainted_sources`, expanded alias text, and `DeclassificationReceipt` confirmation. Interactive `select` or `edit` re-runs `PlanEngine::validate_graph`, `SecretMatcher`, and computes a fresh `bundle_blake3`.
+* **Live DAG and council panes (`v0.2.0`):** Subscribe strictly to push `ProviderRelay` (`OSC 7501`, `AdeSpanEvent`, `K-INV-16`) with zero SQLite polling.

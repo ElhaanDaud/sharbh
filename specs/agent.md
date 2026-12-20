@@ -888,7 +888,7 @@ base_change_id = "00000000000000000000000000000000"
 * Prefer explicit Result propagation over unwrap in production modules.
 ```
 
-`Auto-Wiki` writes immutable Markdown trees under `refs/sharbh/docs/<branch-slug>`. It never dirties the user working tree or default branch history.
+`Auto-Wiki` writes immutable Markdown trees under `refs/sharbh/wiki/<branch-slug>`. It never dirties the user working tree or default branch history.
 
 ### 3.5 Configuration Schema (`.srx/config.toml`)
 
@@ -911,7 +911,7 @@ models_catalog_offline = true
 [index]
 rrf_k = 60
 lsp_max_rss_mb = 1024            # clamped to [400, 2048]
-auto_wiki_ref = "refs/sharbh/docs"
+auto_wiki_ref = "refs/sharbh/wiki/<branch-slug>"
 
 [dream]
 enabled = true
@@ -922,6 +922,13 @@ taste_extract = true
 require_hypothesis_before_edit = true
 block_promotion_with_probes = true
 ```
+
+### 3.6 Swarm Role Profiles, `SkillStub.manual_only`, and `/map` Seam (`design/swarm.md`)
+
+* **`SkillStub.manual_only`:** Filter `!manual_only` before computing both `inline_skills` and `overflow_skill_count` inside `PromptAssembler::assemble` so `Zone 0` stays at `<= 8` inline stubs (`< 1,000` startup tokens).
+* **`6+2` functional roles (`FF-134`, `FF-136`):** Built-in roles cover `Session Root / Conductor`, `Planner`, `Scout` (Local and Lane-C External), `Auditor`, `Builder` (`Quick` and `Deep`), and `Advisory Sidecar`. Opt-in `Observer` and `v0.2.0` `Council` seats stay off by default (`0` `Zone 0` tokens).
+* **`MapProvider` IPC seam:** `srx-agent` never links `srx-index` or `tree-sitter`. `/map` crosses IPC (`0x0800..=0x08FF`) to Checkpoint `0F` `srx-index` (`GraphCompleteness::Partial` until `FF-017` `v0.2.0`).
+* **Two-stage `/hyperplan` and durable guards:** Default `/hyperplan` to Stage 1 parallel scouts and Stage 2 blind cold audit (opt-in `--council` firewall in `v0.2.0`). Persist `GoalLoopGuard` and `LoopThrashGuard` (`V01_GOAL_MAX_STALLS = 3`) across restarts.
 
 Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kernel.md): `BuiltIn = 0`, `UserGlobal = 1`, `TrustedRepoHead = 2`, and `Cli = 3`. `TrustedRepoHead` configs load only from committed Git `HEAD` and tighten caps against `UserGlobal`. They cannot change provider URLs, disable `Cedar`, relax `TrustRank`, or raise `lsp_max_rss_mb` above `UserGlobal` caps.
 
