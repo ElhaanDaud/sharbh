@@ -1,13 +1,15 @@
-//! Pure-Rust color token palette, embedded SVG registry, TUI fallbacks, and
-//! `AccessKit` labels for Sharbh (`brand/ICONOGRAPHY.md`, `specs/surfaces.md` §2.7).
+//! Pure-Rust color token palette, static theme tables, `ThemeResolver`, embedded
+//! SVG registry, TUI fallbacks, and `AccessKit` labels for Sharbh
+//! (`brand/tokens.toml`, `brand/DESIGN.md`, `brand/ICONOGRAPHY.md`, `specs/surfaces.md` §2.7).
 //!
-//! Contains zero network calls, zero runtime font fetches, and compiles cleanly on `wasm32`.
+//! Contains zero network calls, zero filesystem I/O, zero runtime font fetches, and compiles cleanly on `wasm32`.
 
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
 pub mod glyphs;
 pub mod palette;
+pub mod theme;
 
 pub use glyphs::{
     GlyphGroup, GlyphSpec, IconMode, group_specs, resolve_reduced_motion, total_embedded_bytes,

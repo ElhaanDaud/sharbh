@@ -63,9 +63,17 @@ pub(crate) struct GlyphEntry {
     pub spec: GlyphSpec,
 }
 
+#[cfg(feature = "svg-assets")]
 const BRAND_MARK_SVG: &[u8] = include_bytes!("../../../brand/assets/mark.svg");
-const BRAND_MONO_SVG: &[u8] = include_bytes!("../../../brand/assets/mono.svg");
+#[cfg(not(feature = "svg-assets"))]
+const BRAND_MARK_SVG: &[u8] = b"";
 
+#[cfg(feature = "svg-assets")]
+const BRAND_MONO_SVG: &[u8] = include_bytes!("../../../brand/assets/mono.svg");
+#[cfg(not(feature = "svg-assets"))]
+const BRAND_MONO_SVG: &[u8] = b"";
+
+#[cfg(feature = "svg-assets")]
 macro_rules! srx_svg {
     ($body:expr) => {
         concat!(
@@ -74,6 +82,13 @@ macro_rules! srx_svg {
             "</svg>"
         )
         .as_bytes()
+    };
+}
+
+#[cfg(not(feature = "svg-assets"))]
+macro_rules! srx_svg {
+    ($body:expr) => {
+        b"".as_slice()
     };
 }
 

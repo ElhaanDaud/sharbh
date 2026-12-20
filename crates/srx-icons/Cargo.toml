@@ -11,5 +11,9 @@ description = "Canonical color tokens, embedded SVGs, TUI fallbacks, and AccessK
 [lints]
 workspace = true
 
+[features]
+default = ["svg-assets"]
+svg-assets = []
+
 [dependencies]
 serde.workspace = true

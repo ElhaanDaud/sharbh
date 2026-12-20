@@ -96,14 +96,25 @@ fn inv_surf_13_registry_integrity_unique_ids_and_embedded_cap() {
             spec.tui_ascii
         );
 
-        let svg = std::str::from_utf8(spec.svg_bytes).unwrap_or("");
+        #[cfg(feature = "svg-assets")]
+        {
+            let svg = std::str::from_utf8(spec.svg_bytes).unwrap_or("");
+            assert!(
+                svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"),
+                "invalid SVG wrapper on {}",
+                spec.id
+            );
+        }
+        #[cfg(not(feature = "svg-assets"))]
         assert!(
-            svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"),
-            "invalid SVG wrapper on {}",
+            spec.svg_bytes.is_empty(),
+            "expected empty SVG bytes without svg-assets on {}",
             spec.id
         );
         assert_eq!(reg.lookup(spec.id), Some(spec));
     }
+    #[cfg(not(feature = "svg-assets"))]
+    assert_eq!(total_embedded_bytes(), 0);
 
     // Group-internal uniqueness for semantic status tables.
     for group in [
