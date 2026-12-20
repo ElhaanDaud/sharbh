@@ -2,8 +2,8 @@
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 * **Source / Distribution:** [loft-sh/devpod](https://github.com/loft-sh/devpod)
-* **Access & License:** Open-source, **MPL-2.0** (`loft-sh/devpod`); **stalled mid-2025** *(not officially archived on GitHub, largely in maintenance mode after Loft Labs' rebrand to vCluster Labs)*
-* **Language / Stack:** **Go** CLI/core with desktop app wrapper
+* **Access & License:** Open-source, **`MPL-2.0`** (file-level copyleft; largely stalled in maintenance mode since late 2025 after Loft Labs' rebrand to vCluster Labs)
+* **Language / Stack:** **Go** client-only CLI/core + optional desktop wrapper + injected remote agent (`/tmp/devpod/agent`)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **DevPod** (`loft-sh/devpod`)
 <!-- srx:research:start -->
@@ -14,38 +14,100 @@
 
 ## Core Concepts & Technical Mechanisms
 
-DevPod implements client-only, agentless `devcontainer.json` workspace orchestration without requiring a central server like Coder.
+DevPod implements client-only, server-free **`devcontainer.json`** workspace orchestration across Docker, SSH, Kubernetes, and cloud VMs without deploying a central control plane like Coder.
 
-* **Pluggable Provider Model:** Launches reproducible DevContainer environments across Docker, SSH, Kubernetes, and cloud VMs using provider plugins configured directly on the developer's client.
-* **Agentless Server-Free Design:** Avoids PostgreSQL or persistent control-plane daemons by pushing a temporary helper over SSH/exec into the target environment.
+* **Client-only zero-server design:** Runs entirely on the developer's machine, wrapping `docker`, `kubectl`, SSH, and cloud CLIs with zero PostgreSQL or control-plane daemon.
+* **Client-agent tunnel architecture:** Injects a temporary agent binary (`/tmp/devpod/agent`) into the remote host and inner container, bridging gRPC, SSH, logs, and forwarded ports over a tunnel.
+* **Open `devcontainer.json` spec:** Parses standard `.devcontainer/devcontainer.json` files (packages, runtimes, IDE extensions, lifecycle hooks, Docker-in-Docker features).
+* **Language auto-detection:** Falls back to stack-appropriate default devcontainers when a repository omits `.devcontainer/devcontainer.json`.
+* **First-party provider plugins:** Ships built-in providers for `docker`, `kubernetes`, `ssh`, `aws`, `gcloud`, `azure`, and `digitalocean`.
+* **Custom `provider.yaml` extensibility:** Supports community providers (Hetzner, Scaleway, Vultr, Multipass) declared via YAML manifests or GitHub references.
+* **SSH transport toggle:** Offers `USE_BUILTIN_SSH=true` to bypass OS-specific SSH client quirks, especially on Windows hosts.
+* **Multi-IDE launcher:** Opens provisioned workspaces directly inside VS Code, JetBrains IDEs, or arbitrary editors over generated SSH config entries.
+* **Core CLI workflow:** Drives lifecycle operations through `devpod provider add <provider>` and `devpod up <repo>`.
+* **`v0.6.15` stability focus:** Recent maintenance fixes targeted IDE port mapping (e.g., RStudio port `8787`) and provider URL parsing.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Stalled maintenance since mid-2025:** Reduced maintainer activity raises dependency/CVE lag risks for core workspace plumbing.
-* **`MPL-2.0` file-level copyleft:** Modified Go source files remain `MPL-2.0`, conflicting with a uniform `MIT OR Apache-2.0` Rust workspace.
-* **External container dependency on macOS:** Relies on Docker Desktop, OrbStack, Colima, or remote Linux hosts rather than native `apple/containerization` microVMs.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Primary | Go binary (`devpod up`, `devpod stop`, `devpod provider add`, `devpod ssh`). |
+| TUI | Not shipped | Plain CLI output and log streaming. |
+| Desktop GUI | Supported (wrapper) | Desktop app wrapping the Go CLI for workspace and provider management. |
+| IDE | Launcher integration | Launches VS Code, JetBrains, or SSH-attached editors into containers. |
+| Web | Not shipped | No central web server (by client-only design). |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **SSH provider variables:** `USE_BUILTIN_SSH=true` switches between Go's built-in SSH client and system `ssh`; remote agent installs into `/tmp/devpod/agent`.
+* **CLI flags:** `devpod up --ide <name>`, `--dotfiles`, `--recreate`, and `--provider <name>` customize container provisioning.
+* **Community providers:** Configured externally via `provider.yaml` manifests referencing provider CLI binaries.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Local["Local DevPod CLI / Desktop (Go, MPL-2.0)"] --> Prov["Provider Plugin (provider.yaml)"]
+    Prov --> Target["Docker / SSH / K8s / Cloud VM"]
+    Local --> Tunnel["SSH / gRPC Tunnel (USE_BUILTIN_SSH)"]
+    Tunnel --> Agent["Injected /tmp/devpod/agent"]
+    Agent --> DC["devcontainer.json Container"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption & cadence baseline:** `v0.6.15` carries `15,378` GitHub stars, last pushed `2025-11-14` (over 13 months with minimal activity as of December 2026).
+* **Measured runtime benchmarks:** Upstream publishes no reproducible container boot-latency, SSH tunnel throughput, or idle-RSS benchmarks (`unmeasured` parity vs. Apple microVMs).
+* **Control-plane footprint:** Requires `0` persistent server databases or control-plane pods.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Stalled maintenance cadence:** Last push `2025-11-14` creates CVE and dependency lag risks across container, SSH, and cloud SDK tooling.
+* **`MPL-2.0` file-level copyleft:** Modified Go source files remain `MPL-2.0`, conflicting with Sharbh's `MIT` license allowlist (`AGENTS.md` Section 1).
+* **External Docker tax on macOS:** Demands Docker Desktop, OrbStack, or Colima locally instead of native Apple Silicon `apple/containerization` microVMs.
+* **Unsigned `/tmp/devpod/agent` push:** Copying helper binaries into `/tmp` over SSH lacks `sigstore` verification, peer credential checks, or `Cedar` authorization gates.
+* **Missing credential proxy & egress flags:** Lacks host-side secret injection or `Airgap-Local` egress policies required for safe coding-agent execution.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Proves reproducible `devcontainer.json` workflows do not require deploying a heavy central control plane or PostgreSQL database.
-* Clean pluggable-provider abstraction across local Docker, remote SSH, Kubernetes, and cloud VMs.
+
+* Proves reproducible `devcontainer.json` workflows need zero central server or PostgreSQL control plane.
+* Clean `provider.yaml` abstraction spanning local Docker, SSH, Kubernetes, and cloud VMs.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust `devcontainer.json` provider traits:** Sharbh supersedes DevPod by implementing `devcontainer.json` parsing and lifecycle orchestration natively in pure `MIT OR Apache-2.0` Rust behind `SandboxProvider` (or optionally shelling out to the standard `devcontainer` CLI), targeting local Linux (`Firecracker` / `Landlock`+`bwrap`), macOS 26+ Apple Silicon (`apple/containerization`), SSH, and optional `srx-cluster` K8s runners.
-* **Zero stalled Go/`MPL-2.0` dependency:** Eliminates both the maintenance-stalled Go binary and separate desktop wrapper in favor of Sharbh's single `srxd` and `srx-ui`.
-* **Integrated `Cedar` + credential proxy:** Adds host credential-injecting egress proxies, `Airgap-Local` egress flags, and `srx doctor` preflight checks that DevPod's plain container launchers omit.
+
+* **Native pure-Rust `devcontainer.json` traits (`Supersede`):** Sharbh parses and runs `devcontainer.json` lifecycles inside its `MIT` Rust workspace behind `SandboxProvider`—targeting Linux (`Firecracker`, `Landlock`+`bwrap`), macOS Apple Silicon (`apple/containerization`), SSH, and optional `srx-cluster` K8s runners.
+* **Zero `MPL-2.0` or stalled Go dependency:** Removes the maintenance-stalled Go binary and separate desktop wrapper completely.
+* **Integrated `Cedar` + host egress proxy:** Adds secret-injecting egress proxies, `Airgap-Local` offline flags, and `srx doctor` preflight diagnostics absent from DevPod.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Depending on a stalled `MPL-2.0` Go codebase for core container/workspace lifecycle handling.
-* Pushing ad-hoc helper binaries over SSH without `sigstore` verification, peer credential checks, or `Cedar` authorization.
-* Treating third-party Docker Desktop daemons as mandatory on Apple Silicon when `apple/containerization` exists natively.
+
+* Relying on a stalled `MPL-2.0` Go codebase for core sandbox lifecycle plumbing.
+* Pushing unverified helper binaries to `/tmp/devpod/agent` without `sigstore` or `Cedar` checks.
+* Requiring Docker Desktop on Apple Silicon when native microVM APIs exist.
 
 ---
+
+## Primary Sources
+
+* [loft-sh/devpod GitHub repository](https://github.com/loft-sh/devpod)
+* [DevPod official architecture documentation](https://devpod.sh/docs/what-is-devpod)
+* [DevPod providers reference](https://devpod.sh/docs/managing-providers/what-are-providers)
+* [DevContainer open specification](https://containers.dev)
 
 ## Cross-References
 
