@@ -625,7 +625,8 @@ namespace Srx {
     action ReadFile, WriteFile, ExecCommand, ForcePush, InstallPlugin,
            EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
            InvokeTool, CallMcp, CallA2a, ReadProvenance,
-           SuppressFinding, IngestInbox, MountWidget, ReadWallboard appliesTo {
+           SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
+           DispatchPlanTask appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext
@@ -705,12 +706,13 @@ forbid (
     !context.declassified
 };
 
-// Invariant 3c (AppSec / W-11): Canonical realpath + case-folded protectedPath covers
-// .srx/**, .cargo/**, Cargo.toml, deny.toml, build.rs, rust-toolchain*, .git/**, .github/workflows/**,
+// Invariant 3c (AppSec / W-11 / features/plan.md): Canonical realpath + case-folded protectedPath covers
+// .srx/**, plan/**, .cargo/**, Cargo.toml, deny.toml, build.rs, rust-toolchain*, .git/**, .github/workflows/**,
 // package.json, pnpm-workspace.yaml, pyproject.toml, setup.py, Makefile, justfile, CMakeLists.txt,
 // .envrc, .npmrc, .pip.conf, Dockerfile, Containerfile, AGENTS.md, CLAUDE.md, DESIGN.md,
 // **/SKILL.md, .claude/**, .codex/**, .cursor/**, and .mcp.json.
-// Scraped external DESIGN.md imports carry TrustRank::UntrustedExternal; committed HEAD DESIGN.md carries RepoUnverified.
+// Scraped external DESIGN.md imports carry TrustRank::UntrustedExternal; committed HEAD DESIGN.md and plan/** carry RepoUnverified.
+// Human DispatchPlanTask requires a content_blake3-pinned DeclassificationReceipt; AgentMode::Plan emits PlanOp proposals only.
 forbid (
     principal,
     action == Srx::Action::"WriteFile",

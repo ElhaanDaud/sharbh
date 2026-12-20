@@ -1674,7 +1674,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..4`. Version `1` (`v0.1.0`) holds `45` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`). Version `2` (`v0.2.0`) adds `3` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Total: `53` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `60` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..4`. Version `1` (`v0.1.0`) holds `46` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`). Version `2` (`v0.2.0`) adds `3` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Total: `54` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `61` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
@@ -1772,7 +1772,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 
 ## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, and `ProviderRelay`)
 
-These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md). Total `srx-kernel.db` tables equal `53` (`45 + 3 + 1 + 4 = 53`), plus `7` frozen `srx-audit.db` tables (`60` DDL tables total).
+These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md) and [features/plan.md](../features/plan.md). Total `srx-kernel.db` tables equal `54` (`46 + 3 + 1 + 4 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
 
 ### 6.1 Additional `STRICT` Tables (`user_version = 1`)
 
@@ -1816,6 +1816,15 @@ CREATE TABLE activity_events (
 ) STRICT;
 
 CREATE INDEX idx_activity_workspace_seq ON activity_events (workspace_id, event_seq);
+
+CREATE TABLE plan_exec_links (
+    plan_item_id BLOB NOT NULL CHECK (length(plan_item_id) = 16),
+    task_id BLOB NOT NULL CHECK (length(task_id) = 16),
+    run_id BLOB NOT NULL CHECK (length(run_id) = 16),
+    frontmatter_sha256 BLOB NOT NULL CHECK (length(frontmatter_sha256) = 32),
+    linked_ns INTEGER NOT NULL,
+    PRIMARY KEY (plan_item_id, task_id)
+) STRICT;
 ```
 
 ### 6.2 `srx-sys` API, `MdmPolicyLoader`, and `ProviderRelay`
@@ -1862,6 +1871,26 @@ pub trait ProviderRelay: Send + Sync {
     async fn detach_client(&self, session_id: SessionId, subscriber_id: u64) -> Result<(), KernelError>;
     fn active_subscriber_count(&self, session_id: SessionId) -> usize;
 }
+
+/// Pure in-memory Git-native project management engine (zero PathBuf, zero HTTP, zero YAML).
+pub trait PlanEngine: Send + Sync {
+    /// Parses a leading `<!-- srx:plan:meta -->` fenced `toml` block capped at 8 KiB.
+    fn parse_meta_slice(&self, bytes: &[u8]) -> Result<srx_proto::PlanItemSummary, KernelError>;
+    /// Runs Tarjan SCC cycle detection and flags cyclic edges without dropping valid nodes.
+    fn validate_graph(
+        &self,
+        items: &[srx_proto::PlanItemSummary],
+        edges: &[srx_proto::PlanEdge],
+    ) -> Vec<srx_proto::PlanDiagnostic>;
+    /// Emits deterministic guarded `<!-- srx:plan:start:* -->` blocks (`<= 40` nodes, `<= 32 KB`).
+    fn render_readme_blocks(
+        &self,
+        items: &[srx_proto::PlanItemSummary],
+        edges: &[srx_proto::PlanEdge],
+    ) -> Result<String, KernelError>;
+    /// Applies one `PlanOp` while preserving `[ext]` tables and raw body bytes/line endings.
+    fn apply_plan_op(&self, raw_doc: &[u8], op: &srx_proto::PlanOp) -> Result<Vec<u8>, KernelError>;
+}
 ```
 
 * **Desktop feature gate:** `srx-sys` gates GUI shell APIs (`tray`, `notifications`, `power`, `clipboard`) behind a default-off `desktop` Cargo feature. `srxd` compiles with zero GUI or HTTP crates.
@@ -1883,4 +1912,6 @@ pub trait ProviderRelay: Send + Sync {
 | `KRN-FF-05` | `srx-sys` | Scan loopback ports and run `TarArchive` extract on `../escape` | Blocks traversal; binds loopback only without LAN grant. |
 | `KRN-FF-06` | `srx-sys`, `srxd` | Launch two concurrent profile roots with traversal name | Isolates sockets, locks, and keyring slots; rejects traversal. |
 | `KRN-FF-07` | `srx-store` | Store artifacts past workspace quota | Evicts oldest unpinned BLAKE3 entries cleanly. |
-| `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` | All four Section 6.1 tables stay intact across revert. |
+| `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` | All four Section 6.1 non-rewindable tables stay intact across revert. |
+| `KRN-FF-09` | `srx-sys`, `srx-kernel` | Feed `5,000` plan files, symlink escape, `9 KiB` header, and `A -> B -> A` cycle | Rejects symlink, caps header at `8 KiB`, quarantines cycle, keeps `srxd` RAM `< 2 MB`. |
+| `KRN-FF-10` | `srx-kernel`, `srx-vcs` | Merge two parallel branches; drift frontmatter while lease stays active | `Refinery` outputs byte-identical `plan/README.md`; emits `PlanOverlayMismatch`. |

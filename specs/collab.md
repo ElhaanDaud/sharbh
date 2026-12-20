@@ -698,12 +698,13 @@ Shadow refs use `refs/sharbh/ghost/<change_id_hex>/<checkpoint_id>`.
 
 | Namespace | Content Type | Serialization | Signature |
 | :--- | :--- | :--- | :--- |
-| `refs/sharbh/docs/<doc_id>` | Markdown pages, YAML frontmatter, relational tables, backlinks | Canonical CBOR + `loro` shallow snapshot | `SSHSIG` per op |
-| `refs/sharbh/issues/<issue_id>` | Issues, epics, comments, labels, Task DAG links | Append-only COB DAG over `loro` | `SSHSIG` per op |
-| `refs/sharbh/boards/<board_id>` | Sprints, Kanban columns, card rank CRDT | Append-only COB DAG over `loro` | `SSHSIG` per op |
+| `refs/sharbh/docs/<doc_id>` | Markdown pages, TOML metadata, relational tables, backlinks | Canonical CBOR + `loro` shallow snapshot | `SSHSIG` per op |
+| `plan/` ([plan.md](../features/plan.md); subsumes `refs/sharbh/{issues,boards}/*` in `v0.3.0`) | Epics, tasks, dependencies, Kanban tables, Mermaid DAGs | Sharded `loro` (`1` `plan-index` doc + `<= 8` hot `LoroText` prose docs; `PeerID(0)` genesis) | `SSHSIG` per op |
 | `refs/sharbh/reviews/<change_id>` | Inline diff comments, EGM notes, `VerificationEnvelope` badges | Rebase-stable `ChangeId` COB | `SSHSIG` per op |
 | `loro` doc `srx:pins:v1` (`v0.3.0`) | Ordered desktop and mobile pinned thread IDs | `LoroMovableList` mirroring `thread_pins` | `SSHSIG` / MLS peer auth |
 | `.srx/blobs/<name>.torrent` | `BEP 52` SHA-256 Merkle-tree pointer manifest | Bencode; strict maximum `2048` bytes | Git commit + optional `SSHSIG` |
+
+Sharded `plan/` CRDT rules (`v0.3.0`): Bootstrap from committed Git `HEAD` using `PeerID(0)` in sorted `PlanItemId` order to prevent prose duplication. Accept merged edges convergently; run Tarjan SCC and flag newer `(hlc_ts, peer_id)` back-edges as `EdgeStatus::ConflictCycle` (blocking dispatch until human fix). Provide `srx plan export --materialize` for clean rollback to plain `v0.1.0` Git files.
 
 Three-tier `ChangeId` provenance rule: Git `COBs` and `srx-audit.db` hold digests only. Local encrypted CAS (`0600`) holds purgeable raw prompts. `Srx::Peer` click-through defaults to metadata-only and requires `RoomShared && ScrubStatus::Clean` plus `Cedar` `ReadProvenance`.
 

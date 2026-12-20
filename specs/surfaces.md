@@ -1238,3 +1238,14 @@ pub trait ComputerControl: Send + Sync {
 | `VER-SURF-54` | `srx-computer` | Click `Cedar` approval modal, send `Cmd+Q`, or pass forged manifest | Blocks input, pauses on modal, and rejects invalid manifest signature. |
 | `VER-SURF-55` | `srx-editor`, `srx-ui` | Run RSCode perf suite on `50k`-line file and `100k`-file tree | `<8 ms` scroll, `<16 ms` type/echo, `<150 ms` quick-open, `0` extra redraws. |
 | `VER-SURF-56` | `srx-mobile` | Deliver `2,600 B` push box, mismatch echo, and queue offline draft | Decrypts cleanly, reverts speculative echo, and replays draft once without auto-approval. |
+
+### 6.7 Git-Native Project Management Views (`features/plan.md`)
+
+* **`v0.1.0` lean wedge:** Reuse the `FF-051` Markdown + Mermaid preview inside `srx-ui` to render `plan/README.md` (`<= 40` nodes, `<= 32 KB` DAG, non-color `[WIP]`/`[BLK]`/`[TODO]`/`[DONE]` tags). Keep `srx-mobile` view and biometric-approval only; disable `[Dispatch Agent]` while offline (`OfflineApprovalRequiresLiveNonce`).
+* **`v0.2.0` interactive canvas (`srx-kit`):** Implement `PlanBoardModel` and an off-thread Sugiyama + Manhattan orthogonal router (Tarjan SCC cycle-break, longest-path layering, `<= 4` barycenter sweeps, Brandes-Köpf coordinates) cached by `(topology_digest, direction, collapsed_epics_hash)`. Frustum-cull in `srx-ui` (`< 4 ms` paint inside isolated `PartView`) and auto-collapse epics above `250` nodes.
+* **Small-screen & keyboard parity:** On `srx-tui` (`80x24`) and `srx-mobile` (`< 600 px`), default to a single-column status-tabbed list and indented topological tree. Register `KanbanBoard` and `TaskDag` as `F6` landmarks with roving tabindex, `H`/`L` moves, `[`/`]` edge traversal, and `SPC p` leader group.
+
+| Verification ID | Crate | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `VER-SURF-58` | `srx-kit`, `srx-ui` | Layout `250`-node DAG with a cycle and pan viewport | Off-thread layout finishes cleanly; paint stays `< 4 ms` with `0` extra redraws. |
+| `VER-SURF-59` | `srx-mobile`, `srx-tui` | Open `plan/` offline on `80x24` SSH and `< 600 px` mobile | Tree/tabbed list renders without clipping; mobile disables offline dispatch. |
