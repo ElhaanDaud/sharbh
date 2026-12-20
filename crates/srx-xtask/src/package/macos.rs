@@ -1,12 +1,181 @@
 use super::{
-    PackageOpts, V01_DESKTOP_BINS, ensure_runtime_crate, pass3_flags, reset_dir, run_cargo_build,
-    run_cmd,
+    CargoBuilder, PackageOpts, V01_DESKTOP_BINS, available_bundle_bins, copy_file, create_tar_gz,
+    create_tar_zst, deb, ensure_runtime_crate, has_desktop_crates, host_triple,
+    installed_rustup_targets, reset_dir, run_cmd, run_three_pass_cli_build, select_cargo_builder,
+    set_executable_if_unix, target_bin_dir,
 };
 use crate::dispatch::command_exists;
 use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+
+pub fn package_single_triple(
+    repo_root: &Path,
+    version: &str,
+    opts: &PackageOpts,
+    triple: &str,
+    builder: CargoBuilder,
+    already_built: bool,
+) -> Result<(), String> {
+    if env::consts::OS != "macos" {
+        return Err("macOS packaging requires a macOS host.".to_owned());
+    }
+    for tool in ["cargo", "hdiutil", "pkgbuild"] {
+        if !command_exists(tool) {
+            return Err(format!("Missing tool: {tool}"));
+        }
+    }
+    if !already_built {
+        run_three_pass_cli_build(repo_root, builder, &opts.profile, triple, false)?;
+    }
+
+    let bins = available_bundle_bins(repo_root);
+    let bin_dir = target_bin_dir(repo_root, triple, &opts.profile);
+    let stage = opts.out_dir.join(format!("stage-macos-{triple}"));
+    let payload_bin = stage.join("bin");
+    let payload_doc = stage.join("share/doc/sharbh");
+    reset_dir(&payload_bin)?;
+    fs::create_dir_all(&payload_doc)
+        .map_err(|e| format!("Cannot create {}: {e}", payload_doc.display()))?;
+
+    for bin in bins {
+        let dst = payload_bin.join(bin);
+        copy_file(&bin_dir.join(bin), &dst)?;
+        set_executable_if_unix(&dst)?;
+    }
+    for doc in ["LICENSE", "NOTICE", "README.md"] {
+        copy_file(&repo_root.join(doc), &payload_doc.join(doc))?;
+    }
+
+    sign_binaries_if_configured(&payload_bin)?;
+
+    let dmg_path = opts.out_dir.join(format!("sharbh-v{version}-{triple}.dmg"));
+    let pkg_path = opts.out_dir.join(format!("sharbh-v{version}-{triple}.pkg"));
+    let pkg_version = deb::semver_to_msi_version(version);
+
+    build_dmg(&stage, &dmg_path)?;
+    build_cli_pkg(&stage, &pkg_path, &pkg_version)?;
+    notarize_if_configured(&dmg_path)?;
+
+    let _ = fs::remove_dir_all(&stage);
+    Ok(())
+}
+
+pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    if opts.dry_run {
+        println!("[macos-universal v{version}] Dry-run plan:");
+        println!(
+            "  - Combine aarch64-apple-darwin and x86_64-apple-darwin binaries with lipo -> universal"
+        );
+        println!(
+            "  - Emit {}/sharbh-cli-v{version}-universal-apple-darwin.tar.gz (+ .tar.zst)",
+            opts.out_dir.display()
+        );
+        println!(
+            "  - Emit {}/sharbh-v{version}-macos-universal.pkg and .dmg",
+            opts.out_dir.display()
+        );
+        return Ok(());
+    }
+    if env::consts::OS != "macos" {
+        return Err("macOS universal merge requires a macOS host.".to_owned());
+    }
+    for tool in ["lipo", "hdiutil", "pkgbuild", "tar"] {
+        if !command_exists(tool) {
+            return Err(format!("Missing tool: {tool}"));
+        }
+    }
+    fs::create_dir_all(&opts.out_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", opts.out_dir.display()))?;
+
+    let arm_tar = opts
+        .out_dir
+        .join(format!("sharbh-cli-v{version}-aarch64-apple-darwin.tar.gz"));
+    let x64_tar = opts
+        .out_dir
+        .join(format!("sharbh-cli-v{version}-x86_64-apple-darwin.tar.gz"));
+    let work = opts.out_dir.join(".tmp-macos-universal");
+    let arm_dir = work.join("arm64");
+    let x64_dir = work.join("x86_64");
+    reset_dir(&arm_dir)?;
+    reset_dir(&x64_dir)?;
+
+    let (arm_bins, x64_bins) = if arm_tar.is_file() && x64_tar.is_file() {
+        extract_tar_gz(&arm_tar, &arm_dir)?;
+        extract_tar_gz(&x64_tar, &x64_dir)?;
+        (arm_dir.clone(), x64_dir.clone())
+    } else {
+        (
+            target_bin_dir(repo_root, "aarch64-apple-darwin", &opts.profile),
+            target_bin_dir(repo_root, "x86_64-apple-darwin", &opts.profile),
+        )
+    };
+
+    let bins = available_bundle_bins(repo_root);
+    let stage = work.join("stage");
+    let uni_cli_stage = work.join("cli-stage");
+    let payload_bin = stage.join("bin");
+    let payload_doc = stage.join("share/doc/sharbh");
+    reset_dir(&payload_bin)?;
+    reset_dir(&uni_cli_stage)?;
+    fs::create_dir_all(&payload_doc)
+        .map_err(|e| format!("Cannot create {}: {e}", payload_doc.display()))?;
+
+    for bin in bins {
+        let out_bin = payload_bin.join(bin);
+        let mut cmd = Command::new("lipo");
+        cmd.arg("-create")
+            .arg(arm_bins.join(bin))
+            .arg(x64_bins.join(bin))
+            .arg("-output")
+            .arg(&out_bin);
+        run_cmd(cmd, "lipo")?;
+        set_executable_if_unix(&out_bin)?;
+        copy_file(&out_bin, &uni_cli_stage.join(bin))?;
+        set_executable_if_unix(&uni_cli_stage.join(bin))?;
+    }
+
+    sign_binaries_if_configured(&payload_bin)?;
+    for bin in bins {
+        copy_file(&payload_bin.join(bin), &uni_cli_stage.join(bin))?;
+        set_executable_if_unix(&uni_cli_stage.join(bin))?;
+    }
+    for doc in ["LICENSE", "NOTICE", "README.md"] {
+        copy_file(&repo_root.join(doc), &payload_doc.join(doc))?;
+        copy_file(&repo_root.join(doc), &uni_cli_stage.join(doc))?;
+    }
+
+    create_tar_gz(
+        &uni_cli_stage,
+        &opts.out_dir.join(format!(
+            "sharbh-cli-v{version}-universal-apple-darwin.tar.gz"
+        )),
+    )?;
+    if command_exists("zstd") {
+        create_tar_zst(
+            &uni_cli_stage,
+            &opts.out_dir.join(format!(
+                "sharbh-cli-v{version}-universal-apple-darwin.tar.zst"
+            )),
+        )?;
+    }
+
+    let dmg_path = opts
+        .out_dir
+        .join(format!("sharbh-v{version}-macos-universal.dmg"));
+    let pkg_path = opts
+        .out_dir
+        .join(format!("sharbh-v{version}-macos-universal.pkg"));
+    let pkg_version = deb::semver_to_msi_version(version);
+
+    build_dmg(&stage, &dmg_path)?;
+    build_cli_pkg(&stage, &pkg_path, &pkg_version)?;
+    notarize_if_configured(&dmg_path)?;
+
+    let _ = fs::remove_dir_all(&work);
+    Ok(())
+}
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
     let app_dir = opts.out_dir.join("Sharbh.app");
@@ -16,29 +185,40 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     let pkg_path = opts
         .out_dir
         .join(format!("sharbh-v{version}-macos-universal.pkg"));
-    let bins_list = V01_DESKTOP_BINS.join(" ");
+    let desktop = has_desktop_crates(repo_root);
+    let bins_list = if desktop {
+        V01_DESKTOP_BINS.join(" ")
+    } else {
+        available_bundle_bins(repo_root).join(" ")
+    };
 
     if opts.dry_run {
         println!(
-            "[macos v{version}] Dry-run plan (3 isolated builds, 14 v0.1.0 binaries, excluding srx-drive; v0.2.0 expands to 16):"
+            "[macos v{version}] Dry-run plan (3 isolated builds, {} binaries):",
+            if desktop { 14 } else { 9 }
         );
         println!(
-            "  - Pass 1 (arm64 + x86_64): cargo build --release -p srxd --no-default-features"
+            "  - Pass 1 (arm64 + x86_64): cargo build --profile {} -p srxd --no-default-features",
+            opts.profile
         );
         println!(
-            "  - Pass 2 (arm64 + x86_64): cargo build --release -p srx-sandbox --bins --features proxy,jail"
+            "  - Pass 2 (arm64 + x86_64): cargo build --profile {} -p srx-sandbox --bins --features proxy,jail",
+            opts.profile
         );
         println!(
-            "  - Pass 3 (arm64 + x86_64): cargo build --release -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay"
+            "  - Pass 3 (arm64 + x86_64): remaining CLI/TUI{} crates",
+            if desktop { " + desktop" } else { "" }
         );
         println!("  - Combine with lipo -> universal binaries ({bins_list})");
-        println!(
-            "  - Generate Sharbh.icns from brand/assets/icon.jpg via sips -s format png + iconutil"
-        );
-        println!(
-            "  - Assemble {} with Info.plist CFBundleShortVersionString={version}",
-            app_dir.display()
-        );
+        if desktop {
+            println!(
+                "  - Generate Sharbh.icns from brand/assets/icon.jpg via sips -s format png + iconutil"
+            );
+            println!(
+                "  - Assemble {} with Info.plist CFBundleShortVersionString={version}",
+                app_dir.display()
+            );
+        }
         println!(
             "  - Optional inside-out codesign --options runtime --timestamp (no --deep; APPLE_SIGN_IDENTITY) and notarytool (APPLE_NOTARY_PROFILE)"
         );
@@ -51,6 +231,43 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         return Err("macOS packaging requires a macOS host.".to_owned());
     }
     ensure_runtime_crate(repo_root, "srxd")?;
+    fs::create_dir_all(&opts.out_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", opts.out_dir.display()))?;
+
+    if !desktop {
+        let host = host_triple();
+        let installed = installed_rustup_targets();
+        if let Some(ref explicit) = opts.triple {
+            let builder = select_cargo_builder(explicit, &host, &installed)?;
+            return package_single_triple(repo_root, version, opts, explicit, builder, false);
+        }
+        if opts.host_only {
+            let builder = select_cargo_builder(&host, &host, &installed)?;
+            return package_single_triple(repo_root, version, opts, &host, builder, false);
+        }
+        let mut built = Vec::new();
+        for t in ["aarch64-apple-darwin", "x86_64-apple-darwin"] {
+            if let Ok(builder) = select_cargo_builder(t, &host, &installed) {
+                run_three_pass_cli_build(repo_root, builder, &opts.profile, t, false)?;
+                built.push(t);
+            }
+        }
+        if built.len() == 2 {
+            return merge_universal(repo_root, version, opts);
+        }
+        if let Some(single) = built.first() {
+            return package_single_triple(
+                repo_root,
+                version,
+                opts,
+                single,
+                CargoBuilder::Native,
+                true,
+            );
+        }
+        return Err("No macOS targets available to build.".to_owned());
+    }
+
     for tool in ["cargo", "lipo", "sips", "iconutil", "hdiutil", "pkgbuild"] {
         if !command_exists(tool) {
             return Err(format!("Missing tool: {tool}"));
@@ -64,38 +281,17 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     fs::create_dir_all(&res_dir)
         .map_err(|e| format!("Cannot create {}: {e}", res_dir.display()))?;
 
-    let pass3 = pass3_flags();
     for t in ["aarch64-apple-darwin", "x86_64-apple-darwin"] {
-        run_cargo_build(
-            repo_root,
-            "cargo",
-            &["build"],
-            Some(t),
-            &["-p", "srxd", "--no-default-features"],
-        )?;
-        run_cargo_build(
-            repo_root,
-            "cargo",
-            &["build"],
-            Some(t),
-            &["-p", "srx-sandbox", "--bins", "--features", "proxy,jail"],
-        )?;
-        run_cargo_build(repo_root, "cargo", &["build"], Some(t), &pass3)?;
+        run_three_pass_cli_build(repo_root, CargoBuilder::Native, &opts.profile, t, true)?;
     }
 
+    let arm_dir = target_bin_dir(repo_root, "aarch64-apple-darwin", &opts.profile);
+    let x64_dir = target_bin_dir(repo_root, "x86_64-apple-darwin", &opts.profile);
     for bin in V01_DESKTOP_BINS {
         let mut cmd = Command::new("lipo");
         cmd.arg("-create")
-            .arg(
-                repo_root
-                    .join("target/aarch64-apple-darwin/release")
-                    .join(bin),
-            )
-            .arg(
-                repo_root
-                    .join("target/x86_64-apple-darwin/release")
-                    .join(bin),
-            )
+            .arg(arm_dir.join(bin))
+            .arg(x64_dir.join(bin))
             .arg("-output")
             .arg(macos_dir.join(bin));
         run_cmd(cmd, "lipo")?;
@@ -136,11 +332,48 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     fs::write(app_dir.join("Contents/Info.plist"), plist)
         .map_err(|e| format!("Cannot write Info.plist: {e}"))?;
 
+    sign_binaries_if_configured(&macos_dir)?;
     if let Ok(identity) = env::var("APPLE_SIGN_IDENTITY")
         && !identity.is_empty()
     {
-        for entry in fs::read_dir(&macos_dir)
-            .map_err(|e| format!("Cannot read {}: {e}", macos_dir.display()))?
+        let mut cs_app = Command::new("codesign");
+        cs_app
+            .args([
+                "--force",
+                "--options",
+                "runtime",
+                "--timestamp",
+                "--sign",
+                &identity,
+            ])
+            .arg(&app_dir);
+        run_cmd(cs_app, "codesign")?;
+    }
+
+    build_dmg(&app_dir, &dmg_path)?;
+    let mut pkg = Command::new("pkgbuild");
+    pkg.arg("--root")
+        .arg(&app_dir)
+        .args([
+            "--install-location",
+            "/Applications/Sharbh.app",
+            "--identifier",
+            "dev.sharbh.srx",
+            "--version",
+            &deb::semver_to_msi_version(version),
+        ])
+        .arg(&pkg_path);
+    run_cmd(pkg, "pkgbuild")?;
+    notarize_if_configured(&dmg_path)?;
+    Ok(())
+}
+
+fn sign_binaries_if_configured(bin_dir: &Path) -> Result<(), String> {
+    if let Ok(identity) = env::var("APPLE_SIGN_IDENTITY")
+        && !identity.is_empty()
+    {
+        for entry in fs::read_dir(bin_dir)
+            .map_err(|e| format!("Cannot read {}: {e}", bin_dir.display()))?
             .flatten()
         {
             let path = entry.path();
@@ -158,46 +391,47 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
                 run_cmd(cs, "codesign")?;
             }
         }
-        let mut cs_app = Command::new("codesign");
-        cs_app
-            .args([
-                "--force",
-                "--options",
-                "runtime",
-                "--timestamp",
-                "--sign",
-                &identity,
-            ])
-            .arg(&app_dir);
-        run_cmd(cs_app, "codesign")?;
     }
+    Ok(())
+}
 
+fn build_dmg(src_folder: &Path, dmg_path: &Path) -> Result<(), String> {
+    if dmg_path.exists() {
+        let _ = fs::remove_file(dmg_path);
+    }
     let mut dmg = Command::new("hdiutil");
     dmg.args(["create", "-volname", "Sharbh", "-srcfolder"])
-        .arg(&app_dir)
+        .arg(src_folder)
         .args(["-ov", "-format", "UDZO"])
-        .arg(&dmg_path);
-    run_cmd(dmg, "hdiutil")?;
+        .arg(dmg_path);
+    run_cmd(dmg, "hdiutil")
+}
 
+fn build_cli_pkg(payload_root: &Path, pkg_path: &Path, pkg_version: &str) -> Result<(), String> {
+    if pkg_path.exists() {
+        let _ = fs::remove_file(pkg_path);
+    }
     let mut pkg = Command::new("pkgbuild");
     pkg.arg("--root")
-        .arg(&app_dir)
+        .arg(payload_root)
         .args([
             "--install-location",
-            "/Applications/Sharbh.app",
+            "/usr/local",
             "--identifier",
-            "dev.sharbh.srx",
+            "dev.sharbh.srx.cli",
             "--version",
-            version,
+            pkg_version,
         ])
-        .arg(&pkg_path);
-    run_cmd(pkg, "pkgbuild")?;
+        .arg(pkg_path);
+    run_cmd(pkg, "pkgbuild")
+}
 
+fn notarize_if_configured(dmg_path: &Path) -> Result<(), String> {
     if let Ok(profile) = env::var("APPLE_NOTARY_PROFILE")
         && !profile.is_empty()
     {
         let mut notary = Command::new("xcrun");
-        notary.args(["notarytool", "submit"]).arg(&dmg_path).args([
+        notary.args(["notarytool", "submit"]).arg(dmg_path).args([
             "--keychain-profile",
             &profile,
             "--wait",
@@ -205,8 +439,14 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         run_cmd(notary, "xcrun notarytool")?;
 
         let mut stapler = Command::new("xcrun");
-        stapler.args(["stapler", "staple"]).arg(&dmg_path);
+        stapler.args(["stapler", "staple"]).arg(dmg_path);
         run_cmd(stapler, "xcrun stapler")?;
     }
     Ok(())
+}
+
+fn extract_tar_gz(archive: &Path, dst_dir: &Path) -> Result<(), String> {
+    let mut cmd = Command::new("tar");
+    cmd.arg("-xzf").arg(archive).arg("-C").arg(dst_dir);
+    run_cmd(cmd, "tar")
 }

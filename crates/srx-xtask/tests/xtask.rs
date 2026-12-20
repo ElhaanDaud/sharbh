@@ -426,3 +426,192 @@ fn release_semver_bumps_and_prepare_dry_run_and_apply() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn package_version_conversions_and_deb_arch_rpm_builders_work() {
+    use srx_xtask::dispatch::command_exists;
+    use srx_xtask::package::deb;
+
+    assert_eq!(deb::semver_to_deb_version("0.1.0-alpha.2"), "0.1.0~alpha.2");
+    assert_eq!(deb::semver_to_deb_version("1.2.3"), "1.2.3");
+    assert_eq!(
+        deb::semver_to_rpm_version_release("0.1.0-alpha.2"),
+        ("0.1.0".to_owned(), "0.1.alpha.2".to_owned())
+    );
+    assert_eq!(
+        deb::semver_to_rpm_version_release("1.2.3"),
+        ("1.2.3".to_owned(), "1".to_owned())
+    );
+    assert_eq!(deb::semver_to_arch_pkgver("0.1.0-alpha.2"), "0.1.0_alpha.2");
+    assert_eq!(deb::semver_to_msi_version("0.1.0-alpha.2"), "0.1.0.2");
+    assert_eq!(deb::semver_to_msi_version("0.1.0-beta.1"), "0.1.0.101");
+    assert_eq!(deb::semver_to_msi_version("0.1.0-rc.3"), "0.1.0.203");
+    assert_eq!(deb::semver_to_msi_version("0.1.0"), "0.1.0.0");
+
+    let spec = deb::render_rpm_spec("0.1.0-alpha.2", "x86_64", &["srx", "srxd"]);
+    assert!(spec.contains("Version: 0.1.0"));
+    assert!(spec.contains("Release: 0.1.alpha.2"));
+    assert!(spec.contains("/usr/bin/srx"));
+    assert!(spec.contains("/usr/bin/srxd"));
+
+    let dir = temp_dir("deb-arch");
+    let stage = dir.join("stage");
+    let usr_bin = stage.join("usr/bin");
+    let usr_doc = stage.join("usr/share/doc/sharbh");
+    if let Err(e) = fs::create_dir_all(&usr_bin) {
+        panic!("mkdir usr/bin: {e}");
+    }
+    if let Err(e) = fs::create_dir_all(&usr_doc) {
+        panic!("mkdir usr/share/doc/sharbh: {e}");
+    }
+    let _ = fs::write(usr_bin.join("srx"), b"#!/bin/sh\n");
+    let _ = fs::write(usr_doc.join("LICENSE"), b"MIT\n");
+
+    let out_deb = dir.join("sharbh-v0.1.0-alpha.2-amd64.deb");
+    deb::build_deb(&stage, &out_deb, "0.1.0-alpha.2", "amd64")
+        .unwrap_or_else(|e| panic!("build_deb failed: {e}"));
+    let deb_bytes = fs::read(&out_deb).unwrap_or_else(|e| panic!("read deb: {e}"));
+    assert!(deb_bytes.starts_with(b"!<arch>\n"));
+    let deb_lossy = String::from_utf8_lossy(&deb_bytes);
+    assert!(deb_lossy.contains("debian-binary"));
+    assert!(deb_lossy.contains("control.tar.gz"));
+    assert!(deb_lossy.contains("data.tar.gz"));
+
+    if command_exists("zstd") {
+        let out_arch = dir.join("sharbh-v0.1.0-alpha.2-x86_64.pkg.tar.zst");
+        deb::build_arch_pkg(&stage, &out_arch, "0.1.0-alpha.2", "x86_64")
+            .unwrap_or_else(|e| panic!("build_arch_pkg failed: {e}"));
+        let arch_bytes = fs::read(&out_arch).unwrap_or_else(|e| panic!("read arch pkg: {e}"));
+        // Zstandard frame magic bytes: 28 B5 2F FD
+        assert!(arch_bytes.len() > 4);
+        assert_eq!(&arch_bytes[..4], &[0x28, 0xB5, 0x2F, 0xFD]);
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
+    use srx_xtask::package::manifests;
+
+    let version = "0.1.0-alpha.2";
+    let dir = temp_dir("manifests");
+    let expected_archives = [
+        format!("sharbh-cli-v{version}-aarch64-apple-darwin.tar.gz"),
+        format!("sharbh-cli-v{version}-x86_64-apple-darwin.tar.gz"),
+        format!("sharbh-cli-v{version}-x86_64-unknown-linux-gnu.tar.gz"),
+        format!("sharbh-cli-v{version}-aarch64-unknown-linux-gnu.tar.gz"),
+        format!("sharbh-cli-v{version}-x86_64-pc-windows-msvc.zip"),
+        format!("sharbh-cli-v{version}-aarch64-pc-windows-msvc.zip"),
+    ];
+    for name in &expected_archives {
+        let _ = fs::write(dir.join(name), format!("payload-{name}"));
+    }
+
+    // Without .msi files, WinGet emits portable zip fallback with real uppercase hashes.
+    manifests::assemble_dir(version, &dir, false)
+        .unwrap_or_else(|e| panic!("assemble zip mode failed: {e}"));
+
+    let brew = fs::read_to_string(dir.join("sharbh.rb")).unwrap_or_default();
+    assert!(!brew.contains("<SHA256_PENDING>"));
+    assert!(brew.contains("  on_macos do\n"));
+    assert!(brew.contains("    on_arm do\n"));
+    assert!(brew.contains("aarch64-apple-darwin.tar.gz"));
+    assert!(brew.contains("x86_64-unknown-linux-gnu.tar.gz"));
+    assert!(brew.contains("bin.install"));
+
+    let scoop = fs::read_to_string(dir.join("sharbh.json")).unwrap_or_default();
+    assert!(!scoop.contains("<SHA256_PENDING>"));
+    assert!(scoop.contains("\"arm64\""));
+    assert!(scoop.contains("\"autoupdate\""));
+
+    let winget_zip = fs::read_to_string(dir.join("dev.sharbh.srx.yaml")).unwrap_or_default();
+    assert!(!winget_zip.contains("<SHA256_PENDING>"));
+    assert!(winget_zip.contains("  - Architecture: x64\n    InstallerType: zip\n"));
+    assert!(winget_zip.contains("NestedInstallerType: portable"));
+    assert!(winget_zip.contains("ManifestVersion: 1.6.0"));
+
+    let pkgbuild = fs::read_to_string(dir.join("manifests/aur/PKGBUILD")).unwrap_or_default();
+    assert!(!pkgbuild.contains("<SHA256_PENDING>"));
+    assert!(pkgbuild.contains("pkgname=sharbh-bin"));
+    assert!(pkgbuild.contains("pkgver=0.1.0_alpha.2"));
+
+    let srcinfo = fs::read_to_string(dir.join("manifests/aur/.SRCINFO")).unwrap_or_default();
+    assert!(srcinfo.contains("pkgbase = sharbh-bin"));
+    assert!(!srcinfo.contains("<SHA256_PENDING>"));
+
+    let nuspec =
+        fs::read_to_string(dir.join("manifests/chocolatey/sharbh.nuspec")).unwrap_or_default();
+    assert!(nuspec.contains("<id>sharbh</id>"));
+    let choco_ps1 =
+        fs::read_to_string(dir.join("manifests/chocolatey/tools/chocolateyinstall.ps1"))
+            .unwrap_or_default();
+    assert!(!choco_ps1.contains("<SHA256_PENDING>"));
+    assert!(choco_ps1.contains("Install-ChocolateyZipPackage"));
+
+    let nix = fs::read_to_string(dir.join("manifests/nix/sharbh.nix")).unwrap_or_default();
+    assert!(!nix.contains("<SHA256_PENDING>"));
+    assert!(nix.contains("stdenvNoCC.mkDerivation"));
+    let flake = fs::read_to_string(dir.join("manifests/nix/flake.nix")).unwrap_or_default();
+    assert!(flake.contains("callPackage ./sharbh.nix"));
+
+    let rel_yaml = fs::read_to_string(dir.join("release-manifest.yaml")).unwrap_or_default();
+    assert!(rel_yaml.contains("schema_version: 1"));
+    assert!(rel_yaml.contains("sharbh-cli-v0.1.0-alpha.2-aarch64-apple-darwin.tar.gz"));
+
+    let sums = fs::read_to_string(dir.join("SHA256SUMS")).unwrap_or_default();
+    assert!(sums.contains("sharbh.rb"));
+    assert!(sums.contains("release-manifest.yaml"));
+
+    // With .msi files present, WinGet switches to InstallerType: wix with real hashes.
+    let _ = fs::write(
+        dir.join(format!("sharbh-v{version}-x86_64-pc-windows-msvc.msi")),
+        b"msi-x64",
+    );
+    let _ = fs::write(
+        dir.join(format!("sharbh-v{version}-aarch64-pc-windows-msvc.msi")),
+        b"msi-arm64",
+    );
+    manifests::assemble_dir(version, &dir, false)
+        .unwrap_or_else(|e| panic!("assemble msi mode failed: {e}"));
+    let winget_msi = fs::read_to_string(dir.join("dev.sharbh.srx.yaml")).unwrap_or_default();
+    assert!(winget_msi.contains("InstallerType: wix"));
+    assert!(!winget_msi.contains("<SHA256_PENDING>"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn release_dist_assemble_and_notes_work() {
+    let dir = temp_dir("release-dist");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), "0.1.0-alpha.2\n");
+    let _ = fs::write(
+        dir.join("CHANGELOG.md"),
+        "# Changelog\n\n## [Unreleased]\n\n## [0.1.0-alpha.2] - 2026-12-20\n\n### Added\n\n* Added release pipeline.\n\n## [0.1.0-alpha.1] - 2026-12-19\n\n* Init.\n",
+    );
+
+    let notes = srx_xtask::release::extract_changelog_notes(
+        &fs::read_to_string(dir.join("CHANGELOG.md")).unwrap_or_default(),
+        "0.1.0-alpha.2",
+    );
+    assert!(notes.contains("Added release pipeline."));
+    assert!(!notes.contains("Init."));
+
+    let dist_dry: Vec<String> = ["dist", "--dry-run"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&dir, &dist_dry).is_ok());
+
+    let asm_dry: Vec<String> = ["assemble", "--dry-run"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&dir, &asm_dry).is_ok());
+
+    let notes_args: Vec<String> = ["notes"].into_iter().map(str::to_owned).collect();
+    assert!(srx_xtask::release::run(&dir, &notes_args).is_ok());
+
+    let _ = fs::remove_dir_all(&dir);
+}

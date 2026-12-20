@@ -108,3 +108,9 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_Threading",
 ] }
 proptest = "1"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

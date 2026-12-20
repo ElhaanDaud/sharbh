@@ -1,18 +1,29 @@
 pub mod cli;
+pub mod deb;
 pub mod linux;
 pub mod macos;
+pub mod manifests;
 pub mod mobile;
 pub mod relay;
 pub mod tv;
 pub mod web;
 pub mod windows;
 
-use crate::dispatch::read_version;
+use crate::dispatch::{command_exists, read_version};
 use crate::sha256::sha256_file;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+
+pub const SUPPORTED_TRIPLES: &[&str] = &[
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+];
 
 pub const V01_CLI_BINS: &[&str] = &[
     "srxd",
@@ -43,6 +54,15 @@ pub const V01_DESKTOP_BINS: &[&str] = &[
     "srx-relay",
 ];
 
+pub const PASS3_CLI_CRATES: &[&str] = &[
+    "srx-pty",
+    "srx-llm",
+    "srx-agent",
+    "srx-lint",
+    "srx",
+    "srx-tui",
+];
+
 pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-ui",
     "srx-pty",
@@ -57,6 +77,23 @@ pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-relay",
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CargoBuilder {
+    Native,
+    Zigbuild { glibc_floor: &'static str },
+    Xwin,
+}
+
+impl CargoBuilder {
+    pub fn display_label(self) -> &'static str {
+        match self {
+            Self::Native => "cargo build",
+            Self::Zigbuild { .. } => "cargo zigbuild",
+            Self::Xwin => "cargo xwin build",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PackageOpts {
     pub target: String,
@@ -65,6 +102,31 @@ pub struct PackageOpts {
     pub stage_dir: Option<PathBuf>,
     pub arch: String,
     pub require_tvos: bool,
+    pub triple: Option<String>,
+    pub host_only: bool,
+    pub strict_all: bool,
+    pub profile: String,
+    pub skip_manifests: bool,
+    pub skip_relay: bool,
+}
+
+impl PackageOpts {
+    pub fn default_for_dist(out_dir: PathBuf) -> Self {
+        Self {
+            target: "dist".to_owned(),
+            out_dir,
+            dry_run: false,
+            stage_dir: None,
+            arch: "all".to_owned(),
+            require_tvos: false,
+            triple: None,
+            host_only: false,
+            strict_all: false,
+            profile: "dist".to_owned(),
+            skip_manifests: false,
+            skip_relay: false,
+        }
+    }
 }
 
 pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<PackageOpts, String> {
@@ -74,6 +136,12 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
     let mut stage_dir: Option<PathBuf> = None;
     let mut arch = "all".to_owned();
     let mut require_tvos = false;
+    let mut triple: Option<String> = None;
+    let mut host_only = false;
+    let mut strict_all = false;
+    let mut profile = "release".to_owned();
+    let mut skip_manifests = false;
+    let mut skip_relay = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -89,14 +157,14 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
                 let val = args
                     .get(i + 1)
                     .ok_or_else(|| "--out requires a directory path.".to_owned())?;
-                out_dir = PathBuf::from(val);
+                out_dir = resolve_abs_path(Path::new(val))?;
                 i += 2;
             }
             "--stage-dir" => {
                 let val = args
                     .get(i + 1)
                     .ok_or_else(|| "--stage-dir requires a directory path.".to_owned())?;
-                stage_dir = Some(PathBuf::from(val));
+                stage_dir = Some(resolve_abs_path(Path::new(val))?);
                 i += 2;
             }
             "--arch" => {
@@ -110,6 +178,41 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
                 }
                 arch = val.clone();
                 i += 2;
+            }
+            "--triple" => {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| "--triple requires a Rust target triple.".to_owned())?;
+                triple = Some(val.clone());
+                i += 2;
+            }
+            "--profile" => {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| "--profile requires dist or release.".to_owned())?;
+                if !matches!(val.as_str(), "dist" | "release") {
+                    return Err(format!(
+                        "Invalid --profile value '{val}'. Use dist or release."
+                    ));
+                }
+                profile = val.clone();
+                i += 2;
+            }
+            "--host-only" => {
+                host_only = true;
+                i += 1;
+            }
+            "--strict-all" => {
+                strict_all = true;
+                i += 1;
+            }
+            "--skip-manifests" => {
+                skip_manifests = true;
+                i += 1;
+            }
+            "--skip-relay" => {
+                skip_relay = true;
+                i += 1;
             }
             "--dry-run" => {
                 dry_run = true;
@@ -132,7 +235,154 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
         stage_dir,
         arch,
         require_tvos,
+        triple,
+        host_only,
+        strict_all,
+        profile,
+        skip_manifests,
+        skip_relay,
     })
+}
+
+pub fn resolve_abs_path(path: &Path) -> Result<PathBuf, String> {
+    if path.is_absolute() {
+        return Ok(path.to_path_buf());
+    }
+    let cwd = env::current_dir().map_err(|e| format!("Cannot read current directory: {e}"))?;
+    Ok(cwd.join(path))
+}
+
+pub fn host_triple() -> String {
+    match (env::consts::ARCH, env::consts::OS) {
+        ("aarch64", "macos") => return "aarch64-apple-darwin".to_owned(),
+        ("x86_64", "macos") => return "x86_64-apple-darwin".to_owned(),
+        ("x86_64", "linux") => return "x86_64-unknown-linux-gnu".to_owned(),
+        ("aarch64", "linux") => return "aarch64-unknown-linux-gnu".to_owned(),
+        ("x86_64", "windows") => return "x86_64-pc-windows-msvc".to_owned(),
+        ("aarch64", "windows") => return "aarch64-pc-windows-msvc".to_owned(),
+        _ => {}
+    }
+    if let Ok(out) = Command::new("rustc").arg("-vV").output()
+        && out.status.success()
+    {
+        let text = String::from_utf8_lossy(&out.stdout);
+        for line in text.lines() {
+            if let Some(host) = line.strip_prefix("host:") {
+                let trimmed = host.trim();
+                if !trimmed.is_empty() {
+                    return trimmed.to_owned();
+                }
+            }
+        }
+    }
+    format!("{}-unknown-{}", env::consts::ARCH, env::consts::OS)
+}
+
+pub fn installed_rustup_targets() -> Vec<String> {
+    let Ok(out) = Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+pub fn has_desktop_crates(repo_root: &Path) -> bool {
+    ["srx-ui", "srx-index", "srx-verify", "srx-oracle"]
+        .iter()
+        .all(|c| repo_root.join("crates").join(c).is_dir())
+}
+
+pub fn available_bundle_bins(repo_root: &Path) -> &'static [&'static str] {
+    if has_desktop_crates(repo_root) {
+        V01_DESKTOP_BINS
+    } else {
+        V01_CLI_BINS
+    }
+}
+
+pub fn available_pass3_crates(repo_root: &Path) -> &'static [&'static str] {
+    if has_desktop_crates(repo_root) {
+        PASS3_DESKTOP_CRATES
+    } else {
+        PASS3_CLI_CRATES
+    }
+}
+
+pub fn select_cargo_builder(
+    triple: &str,
+    host: &str,
+    installed: &[String],
+) -> Result<CargoBuilder, String> {
+    if triple == host {
+        return Ok(CargoBuilder::Native);
+    }
+    let has_target = installed.iter().any(|t| t == triple);
+    if host.ends_with("-apple-darwin") && triple.ends_with("-apple-darwin") {
+        if has_target {
+            return Ok(CargoBuilder::Native);
+        }
+        return Err(format!(
+            "Target {triple} is not installed. Run: rustup target add {triple}"
+        ));
+    }
+    if triple.contains("-linux-gnu") {
+        if has_target && command_exists("cargo-zigbuild") && command_exists("zig") {
+            return Ok(CargoBuilder::Zigbuild {
+                glibc_floor: "2.35",
+            });
+        }
+        if host.contains("-linux-gnu") && has_target {
+            return Ok(CargoBuilder::Native);
+        }
+        let mut missing = Vec::new();
+        if !has_target {
+            missing.push(format!("rustup target add {triple}"));
+        }
+        if !host.contains("-linux-gnu") {
+            if !command_exists("zig") {
+                missing.push("install zig".to_owned());
+            }
+            if !command_exists("cargo-zigbuild") {
+                missing.push("cargo install cargo-zigbuild".to_owned());
+            }
+        }
+        return Err(format!(
+            "Cannot build {triple} on {host}. Needed: {}",
+            missing.join(", ")
+        ));
+    }
+    if triple.contains("-windows-msvc") {
+        if host.contains("-windows-msvc") && has_target {
+            return Ok(CargoBuilder::Native);
+        }
+        if has_target && command_exists("cargo-xwin") {
+            return Ok(CargoBuilder::Xwin);
+        }
+        let mut missing = Vec::new();
+        if !has_target {
+            missing.push(format!("rustup target add {triple}"));
+        }
+        if !host.contains("-windows-msvc") && !command_exists("cargo-xwin") {
+            missing.push("cargo install cargo-xwin".to_owned());
+        }
+        return Err(format!(
+            "Cannot build {triple} on {host}. Needed: {}",
+            missing.join(", ")
+        ));
+    }
+    Err(format!(
+        "Unsupported target triple '{triple}' on host '{host}'."
+    ))
 }
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -156,6 +406,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             mobile::run(repo_root, &version, &opts)?;
             tv::run(repo_root, &version, &opts)?;
             relay::run(repo_root, &version, &opts)?;
+            if !opts.skip_manifests {
+                manifests::generate_all(repo_root, &version, &opts)?;
+            }
         }
         "tablet" => {
             println!("NOTE: 'tablet' is merged into Universal 'mobile' packaging.");
@@ -163,15 +416,20 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         "cli" => cli::run(repo_root, &version, &opts)?,
         "macos" => macos::run(repo_root, &version, &opts)?,
+        "macos-universal" => macos::merge_universal(repo_root, &version, &opts)?,
         "linux" => linux::run(repo_root, &version, &opts)?,
         "windows" => windows::run(repo_root, &version, &opts)?,
         "web" => web::run(repo_root, &version, &opts)?,
         "mobile" => mobile::run(repo_root, &version, &opts)?,
         "tv" => tv::run(repo_root, &version, &opts)?,
         "relay" => relay::run(repo_root, &version, &opts)?,
+        "manifests" => {
+            manifests::generate_all(repo_root, &version, &opts)?;
+            return Ok(());
+        }
         other => {
             return Err(format!(
-                "Invalid target '{other}'. Use all|cli|macos|linux|windows|web|mobile|tablet|tv|relay."
+                "Invalid target '{other}'. Use all|cli|macos|macos-universal|linux|windows|web|mobile|tablet|tv|relay|manifests."
             ));
         }
     }
@@ -195,10 +453,17 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     }
 
     write_sha256sums(&opts.out_dir)?;
+    sign_sha256sums_if_configured(&opts.out_dir)?;
+
+    println!("==> Packaging complete: {}", opts.out_dir.display());
+    Ok(())
+}
+
+pub fn sign_sha256sums_if_configured(out_dir: &Path) -> Result<(), String> {
     if let Ok(key) = env::var("SHARBH_SIGNING_KEY")
         && !key.is_empty()
     {
-        let sums_path = opts.out_dir.join("SHA256SUMS");
+        let sums_path = out_dir.join("SHA256SUMS");
         let status = Command::new("ssh-keygen")
             .args(["-Y", "sign", "-f", &key, "-n", "file"])
             .arg(&sums_path)
@@ -209,8 +474,6 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         println!("==> Signed {}.sig", sums_path.display());
     }
-
-    println!("==> Packaging complete: {}", opts.out_dir.display());
     Ok(())
 }
 
@@ -273,7 +536,98 @@ pub fn run_cargo_build(
     run_cmd(cmd, program)
 }
 
+pub fn run_cargo_build_profile(
+    repo_root: &Path,
+    builder: CargoBuilder,
+    profile: &str,
+    target: Option<&str>,
+    extra_args: &[&str],
+) -> Result<(), String> {
+    let mut cmd = Command::new("cargo");
+    match builder {
+        CargoBuilder::Native => {
+            cmd.arg("build");
+        }
+        CargoBuilder::Zigbuild { .. } => {
+            cmd.arg("zigbuild");
+        }
+        CargoBuilder::Xwin => {
+            cmd.args(["xwin", "build"]);
+        }
+    }
+    if profile == "release" {
+        cmd.arg("--release");
+    } else {
+        cmd.args(["--profile", profile]);
+    }
+    let zig_target;
+    if let Some(t) = target {
+        match builder {
+            CargoBuilder::Zigbuild { glibc_floor } if t.contains("-linux-gnu") => {
+                zig_target = format!("{t}.{glibc_floor}");
+                cmd.args(["--target", &zig_target]);
+            }
+            _ => {
+                cmd.args(["--target", t]);
+            }
+        }
+    }
+    cmd.args(extra_args).current_dir(repo_root);
+    run_cmd(cmd, builder.display_label())
+}
+
+pub fn target_bin_dir(repo_root: &Path, triple: &str, profile: &str) -> PathBuf {
+    let clean_triple = triple.strip_suffix(".2.35").unwrap_or(triple);
+    repo_root.join("target").join(clean_triple).join(profile)
+}
+
+pub fn run_three_pass_cli_build(
+    repo_root: &Path,
+    builder: CargoBuilder,
+    profile: &str,
+    triple: &str,
+    include_relay: bool,
+) -> Result<(), String> {
+    // Pass 1: srxd without optional proxy/jail crates (K-INV-15).
+    run_cargo_build_profile(
+        repo_root,
+        builder,
+        profile,
+        Some(triple),
+        &["-p", "srxd", "--no-default-features"],
+    )?;
+
+    // Pass 2: isolated srx-proxy and srx-jail binaries (K-INV-15).
+    run_cargo_build_profile(
+        repo_root,
+        builder,
+        profile,
+        Some(triple),
+        &["-p", "srx-sandbox", "--bins", "--features", "proxy,jail"],
+    )?;
+
+    // Pass 3: remaining CLI/TUI (and desktop if present) binaries.
+    let mut pass3: Vec<&str> = Vec::new();
+    for pkg in available_pass3_crates(repo_root) {
+        pass3.push("-p");
+        pass3.push(pkg);
+    }
+    if include_relay
+        && !has_desktop_crates(repo_root)
+        && repo_root.join("crates/srx-relay").is_dir()
+    {
+        pass3.push("-p");
+        pass3.push("srx-relay");
+    }
+    run_cargo_build_profile(repo_root, builder, profile, Some(triple), &pass3)?;
+    Ok(())
+}
+
 pub fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
     fs::copy(src, dst)
         .map(|_| ())
         .map_err(|e| format!("Cannot copy {} to {}: {e}", src.display(), dst.display()))
@@ -287,19 +641,99 @@ pub fn reset_dir(path: &Path) -> Result<(), String> {
 }
 
 pub fn create_tar_gz(stage: &Path, out_archive: &Path) -> Result<(), String> {
+    let abs_out = resolve_abs_path(out_archive)?;
+    let abs_stage = resolve_abs_path(stage)?;
+    if let Some(parent) = abs_out.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
     let mut cmd = Command::new("tar");
     cmd.arg("-czf")
-        .arg(out_archive)
+        .arg(&abs_out)
         .arg("-C")
-        .arg(stage)
+        .arg(&abs_stage)
         .arg(".");
     run_cmd(cmd, "tar")
 }
 
+pub fn create_tar_zst(stage: &Path, out_archive: &Path) -> Result<(), String> {
+    if !command_exists("zstd") {
+        return Err("zstd not found.".to_owned());
+    }
+    let abs_out = resolve_abs_path(out_archive)?;
+    let abs_stage = resolve_abs_path(stage)?;
+    if let Some(parent) = abs_out.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
+    let mut tar = Command::new("tar")
+        .arg("-C")
+        .arg(&abs_stage)
+        .args(["-cf", "-", "."])
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to start tar: {e}"))?;
+    let Some(tar_stdout) = tar.stdout.take() else {
+        return Err("Failed to capture tar stdout.".to_owned());
+    };
+    let zstd_status = Command::new("zstd")
+        .args(["-19", "-f", "-q", "-o"])
+        .arg(&abs_out)
+        .stdin(Stdio::from(tar_stdout))
+        .status()
+        .map_err(|e| format!("Failed to start zstd: {e}"))?;
+    let tar_status = tar
+        .wait()
+        .map_err(|e| format!("Failed waiting for tar: {e}"))?;
+    if !tar_status.success() {
+        return Err("tar failed while creating .tar.zst archive.".to_owned());
+    }
+    if !zstd_status.success() {
+        return Err("zstd failed while creating .tar.zst archive.".to_owned());
+    }
+    Ok(())
+}
+
 pub fn create_zip(stage: &Path, out_archive: &Path) -> Result<(), String> {
-    let mut cmd = Command::new("zip");
-    cmd.arg("-qr").arg(out_archive).arg(".").current_dir(stage);
-    run_cmd(cmd, "zip")
+    let abs_out = resolve_abs_path(out_archive)?;
+    let abs_stage = resolve_abs_path(stage)?;
+    if let Some(parent) = abs_out.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
+    if abs_out.exists() {
+        let _ = fs::remove_file(&abs_out);
+    }
+    if command_exists("zip") {
+        let mut cmd = Command::new("zip");
+        cmd.arg("-qr")
+            .arg(&abs_out)
+            .arg(".")
+            .current_dir(&abs_stage);
+        return run_cmd(cmd, "zip");
+    }
+    if cfg!(windows) {
+        if command_exists("tar") {
+            let mut cmd = Command::new("tar");
+            cmd.args(["-a", "-cf"])
+                .arg(&abs_out)
+                .arg("-C")
+                .arg(&abs_stage)
+                .arg(".");
+            if run_cmd(cmd, "tar").is_ok() {
+                return Ok(());
+            }
+        }
+        let ps_cmd = format!(
+            "Compress-Archive -Path '{}' -DestinationPath '{}' -Force",
+            abs_stage.join("*").display(),
+            abs_out.display()
+        );
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-Command", &ps_cmd]);
+        return run_cmd(cmd, "powershell Compress-Archive");
+    }
+    Err("zip not found.".to_owned())
 }
 
 pub fn ensure_runtime_crate(repo_root: &Path, crate_name: &str) -> Result<(), String> {
@@ -318,4 +752,34 @@ pub fn pass3_flags() -> Vec<&'static str> {
         out.push(pkg);
     }
     out
+}
+
+pub fn dir_size_bytes(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut total = 0u64;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            total = total.saturating_add(dir_size_bytes(&path));
+        } else if let Ok(meta) = fs::metadata(&path) {
+            total = total.saturating_add(meta.len());
+        }
+    }
+    total
+}
+
+pub fn set_executable_if_unix(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("Cannot chmod 0755 {}: {e}", path.display()))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+    Ok(())
 }

@@ -213,6 +213,11 @@ fn print_usage() {
     println!(
         "  prepare <--bump <tier> | --version <semver>> [--dry-run] [--date YYYY-MM-DD] [--skip-verify]"
     );
+    println!(
+        "  dist [--out <dir>] [--triple <t>] [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--dry-run]"
+    );
+    println!("  assemble [--out <dir>] [--dry-run]");
+    println!("  notes [--version <semver>]");
     println!("Bumps: alpha, beta, rc, graduate, patch, minor, major");
 }
 
@@ -229,7 +234,220 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         "status" => cmd_status(repo_root, rest),
         "prepare" => cmd_prepare(repo_root, rest),
+        "dist" => cmd_dist(repo_root, rest),
+        "assemble" => cmd_assemble(repo_root, rest),
+        "notes" => cmd_notes(repo_root, rest),
         other => Err(format!("Unknown release subcommand '{other}'.")),
+    }
+}
+
+fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let version = dispatch::read_version(repo_root)?;
+    let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
+    let mut triple: Option<String> = None;
+    let mut host_only = false;
+    let mut strict_all = false;
+    let mut profile = "dist".to_owned();
+    let mut skip_manifests = false;
+    let mut skip_relay = false;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                let raw = next_val(args, &mut i, "--out")?;
+                out_dir = package::resolve_abs_path(Path::new(raw))?;
+            }
+            "--triple" => {
+                triple = Some(next_val(args, &mut i, "--triple")?.to_owned());
+            }
+            "--profile" => {
+                let raw = next_val(args, &mut i, "--profile")?;
+                if !matches!(raw, "dist" | "release") {
+                    return Err(format!(
+                        "Invalid --profile value '{raw}'. Use dist or release."
+                    ));
+                }
+                profile = raw.to_owned();
+            }
+            "--host-only" => host_only = true,
+            "--strict-all" => strict_all = true,
+            "--skip-manifests" => skip_manifests = true,
+            "--skip-relay" => skip_relay = true,
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("Unknown release dist argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    let mut opts = package::PackageOpts::default_for_dist(out_dir);
+    opts.dry_run = dry_run;
+    opts.triple = triple;
+    opts.host_only = host_only;
+    opts.strict_all = strict_all;
+    opts.profile = profile;
+    opts.skip_manifests = skip_manifests;
+    opts.skip_relay = skip_relay;
+
+    println!(
+        "==> Sharbh Release Dist v{version} (profile={}, dry_run={}, out={})",
+        opts.profile,
+        u8::from(opts.dry_run),
+        opts.out_dir.display()
+    );
+
+    if opts.dry_run {
+        package::cli::run(repo_root, &version, &opts)?;
+        package::macos::run(repo_root, &version, &opts)?;
+        package::linux::run(repo_root, &version, &opts)?;
+        package::windows::run(repo_root, &version, &opts)?;
+        if !opts.skip_relay {
+            package::relay::run(repo_root, &version, &opts)?;
+        }
+        if !opts.skip_manifests {
+            package::manifests::assemble_dir(&version, &opts.out_dir, true)?;
+        }
+        println!("==> Dry-run complete for release dist v{version}");
+        return Ok(());
+    }
+
+    package::ensure_runtime_crate(repo_root, "srxd")?;
+    if !dispatch::command_exists("cargo") {
+        return Err("cargo not found.".to_owned());
+    }
+    fs::create_dir_all(&opts.out_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", opts.out_dir.display()))?;
+
+    let targets = package::cli::resolve_triples(&opts)?;
+    let mut darwin_built: Vec<String> = Vec::new();
+    let include_relay = !opts.skip_relay && repo_root.join("crates/srx-relay").is_dir();
+
+    for (target, builder) in &targets {
+        println!(
+            "==> [dist] Building {target} via {} (profile={})",
+            builder.display_label(),
+            opts.profile
+        );
+        package::run_three_pass_cli_build(
+            repo_root,
+            *builder,
+            &opts.profile,
+            target,
+            include_relay,
+        )?;
+        package::cli::package_triple(repo_root, &version, &opts, target, *builder, true)?;
+
+        if target.contains("-apple-darwin") {
+            if std::env::consts::OS == "macos" {
+                package::macos::package_single_triple(
+                    repo_root, &version, &opts, target, *builder, true,
+                )?;
+                darwin_built.push(target.clone());
+            } else {
+                println!("SKIP macOS .pkg/.dmg for {target}: requires a macOS host.");
+            }
+        } else if target.contains("-linux-gnu") {
+            package::linux::package_triple(repo_root, &version, &opts, target, *builder, true)?;
+        } else if target.contains("-windows-msvc") {
+            package::windows::package_triple(repo_root, &version, &opts, target, *builder, true)?;
+        }
+
+        if include_relay {
+            package::relay::package_triple(repo_root, &version, &opts, target, *builder, true)?;
+        }
+    }
+
+    if darwin_built.len() == 2 && std::env::consts::OS == "macos" {
+        println!("==> [dist] Merging macOS universal binaries (arm64 + x86_64)");
+        package::macos::merge_universal(repo_root, &version, &opts)?;
+    }
+
+    if !opts.skip_manifests {
+        package::manifests::assemble_dir(&version, &opts.out_dir, false)?;
+        package::sign_sha256sums_if_configured(&opts.out_dir)?;
+    } else {
+        package::write_sha256sums(&opts.out_dir)?;
+    }
+
+    let built_names: Vec<&str> = targets.iter().map(|(t, _)| t.as_str()).collect();
+    println!(
+        "==> Release dist complete for v{version}: {} (targets: {})",
+        opts.out_dir.display(),
+        built_names.join(", ")
+    );
+    Ok(())
+}
+
+fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let version = dispatch::read_version(repo_root)?;
+    let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                let raw = next_val(args, &mut i, "--out")?;
+                out_dir = package::resolve_abs_path(Path::new(raw))?;
+            }
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("Unknown release assemble argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    package::manifests::assemble_dir(&version, &out_dir, dry_run)?;
+    if !dry_run {
+        package::sign_sha256sums_if_configured(&out_dir)?;
+        println!(
+            "==> Assembled manifests and SHA256SUMS in {}",
+            out_dir.display()
+        );
+    }
+    Ok(())
+}
+
+fn cmd_notes(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let mut version_opt: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--version" => {
+                version_opt = Some(next_val(args, &mut i, "--version")?.to_owned());
+            }
+            other => return Err(format!("Unknown release notes argument '{other}'.")),
+        }
+        i += 1;
+    }
+    let version = match version_opt {
+        Some(v) => v,
+        None => dispatch::read_version(repo_root)?,
+    };
+    let changelog_path = repo_root.join("CHANGELOG.md");
+    let text = fs::read_to_string(&changelog_path).unwrap_or_default();
+    let notes = extract_changelog_notes(&text, &version);
+    println!("{notes}");
+    Ok(())
+}
+
+pub fn extract_changelog_notes(text: &str, version: &str) -> String {
+    let heading = format!("## [{version}]");
+    let Some(start_idx) = text.find(&heading) else {
+        return format!("Release v{version} of Sharbh.");
+    };
+    let after = &text[start_idx..];
+    let body_start = after.find('\n').map(|p| p + 1).unwrap_or(after.len());
+    let body = &after[body_start..];
+    let section = match body.find("\n## [") {
+        Some(end) => &body[..end],
+        None => body,
+    };
+    let trimmed = section.trim();
+    if trimmed.is_empty() {
+        format!("Release v{version} of Sharbh.")
+    } else {
+        trimmed.to_owned()
     }
 }
 

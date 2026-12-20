@@ -1,53 +1,158 @@
 use super::{
-    PackageOpts, V01_CLI_BINS, copy_file, create_tar_gz, create_zip, ensure_runtime_crate,
-    reset_dir, run_cargo_build,
+    CargoBuilder, PackageOpts, SUPPORTED_TRIPLES, V01_CLI_BINS, copy_file, create_tar_gz,
+    create_tar_zst, create_zip, ensure_runtime_crate, host_triple, installed_rustup_targets,
+    manifests, reset_dir, run_three_pass_cli_build, select_cargo_builder, set_executable_if_unix,
+    target_bin_dir,
 };
 use crate::dispatch::command_exists;
 use std::fs;
 use std::path::Path;
 
-const TRIPLES: &[&str] = &[
-    "aarch64-apple-darwin",
-    "x86_64-apple-darwin",
-    "x86_64-unknown-linux-gnu",
-    "aarch64-unknown-linux-gnu",
-    "x86_64-pc-windows-msvc",
-    "aarch64-pc-windows-msvc",
-];
+pub fn resolve_triples(opts: &PackageOpts) -> Result<Vec<(String, CargoBuilder)>, String> {
+    let host = host_triple();
+    let installed = installed_rustup_targets();
+
+    if let Some(ref explicit) = opts.triple {
+        let builder = select_cargo_builder(explicit, &host, &installed)?;
+        return Ok(vec![(explicit.clone(), builder)]);
+    }
+    if opts.host_only {
+        let builder = select_cargo_builder(&host, &host, &installed)?;
+        return Ok(vec![(host, builder)]);
+    }
+
+    let mut selected = Vec::new();
+    let mut skipped = Vec::new();
+    for triple in SUPPORTED_TRIPLES {
+        match select_cargo_builder(triple, &host, &installed) {
+            Ok(builder) => selected.push(((*triple).to_owned(), builder)),
+            Err(reason) => skipped.push(((*triple).to_owned(), reason)),
+        }
+    }
+    if opts.strict_all && !skipped.is_empty() {
+        let lines: Vec<String> = skipped
+            .iter()
+            .map(|(t, r)| format!("  - {t}: {r}"))
+            .collect();
+        return Err(format!(
+            "Missing toolchains for --strict-all:\n{}",
+            lines.join("\n")
+        ));
+    }
+    for (triple, reason) in &skipped {
+        println!("SKIP target {triple}: {reason}");
+    }
+    if selected.is_empty() {
+        return Err("No buildable target triples found on this host.".to_owned());
+    }
+    Ok(selected)
+}
+
+pub fn package_triple(
+    repo_root: &Path,
+    version: &str,
+    opts: &PackageOpts,
+    triple: &str,
+    builder: CargoBuilder,
+    already_built: bool,
+) -> Result<(), String> {
+    let stage = opts.out_dir.join(format!("stage-cli-{triple}"));
+    reset_dir(&stage)?;
+    if !already_built {
+        run_three_pass_cli_build(repo_root, builder, &opts.profile, triple, false)?;
+    }
+
+    for doc in ["LICENSE", "NOTICE", "README.md"] {
+        copy_file(&repo_root.join(doc), &stage.join(doc))?;
+    }
+    let bin_dir = target_bin_dir(repo_root, triple, &opts.profile);
+    let is_win = triple.contains("windows");
+    for bin in V01_CLI_BINS {
+        let name = if is_win {
+            format!("{bin}.exe")
+        } else {
+            (*bin).to_owned()
+        };
+        let dst = stage.join(&name);
+        copy_file(&bin_dir.join(&name), &dst)?;
+        if !is_win {
+            set_executable_if_unix(&dst)?;
+        }
+    }
+
+    if is_win {
+        create_zip(
+            &stage,
+            &opts
+                .out_dir
+                .join(format!("sharbh-cli-v{version}-{triple}.zip")),
+        )?;
+    } else {
+        create_tar_gz(
+            &stage,
+            &opts
+                .out_dir
+                .join(format!("sharbh-cli-v{version}-{triple}.tar.gz")),
+        )?;
+        if command_exists("zstd") {
+            create_tar_zst(
+                &stage,
+                &opts
+                    .out_dir
+                    .join(format!("sharbh-cli-v{version}-{triple}.tar.zst")),
+            )?;
+        }
+    }
+    let _ = fs::remove_dir_all(&stage);
+    Ok(())
+}
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
     let bins_list = V01_CLI_BINS.join(" ");
     if opts.dry_run {
-        println!("[cli v{version}] Dry-run plan (9 binaries across 3 isolated Cargo passes):");
-        for t in TRIPLES {
+        println!(
+            "[cli v{version}] Dry-run plan (9 binaries across 3 isolated Cargo passes, profile={}):",
+            opts.profile
+        );
+        let triples: Vec<&str> = if let Some(ref t) = opts.triple {
+            vec![t.as_str()]
+        } else if opts.host_only {
+            vec!["<host>"]
+        } else {
+            SUPPORTED_TRIPLES.to_vec()
+        };
+        for t in triples {
+            let profile_flag = if opts.profile == "release" {
+                "--release".to_owned()
+            } else {
+                format!("--profile {}", opts.profile)
+            };
             println!("  - Target {t}:");
             println!(
-                "      Pass 1: cargo build --release --target {t} -p srxd --no-default-features"
+                "      Pass 1: cargo build {profile_flag} --target {t} -p srxd --no-default-features"
             );
             println!(
-                "      Pass 2: cargo build --release --target {t} -p srx-sandbox --bins --features proxy,jail"
+                "      Pass 2: cargo build {profile_flag} --target {t} -p srx-sandbox --bins --features proxy,jail"
             );
             println!(
-                "      Pass 3: cargo build --release --target {t} -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui"
+                "      Pass 3: cargo build {profile_flag} --target {t} -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui"
             );
             let ext = if t.contains("windows") {
                 "zip"
             } else {
-                "tar.gz"
+                "tar.gz (+ .tar.zst)"
             };
             println!(
                 "      Archive ({bins_list}) -> {}/sharbh-cli-v{version}-{t}.{ext}",
                 opts.out_dir.display()
             );
         }
-        println!(
-            "  - Emit Homebrew formula template (9 binaries) -> {}/sharbh.rb",
-            opts.out_dir.display()
-        );
-        println!(
-            "  - Emit Scoop manifest template (9 binaries) -> {}/sharbh.json",
-            opts.out_dir.display()
-        );
+        if !opts.skip_manifests {
+            println!(
+                "  - Emit Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix manifests -> {}/manifests/",
+                opts.out_dir.display()
+            );
+        }
         return Ok(());
     }
 
@@ -58,85 +163,18 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("Cannot create {}: {e}", opts.out_dir.display()))?;
 
-    for t in TRIPLES {
-        run_cargo_build(
-            repo_root,
-            "cargo",
-            &["build"],
-            Some(t),
-            &["-p", "srxd", "--no-default-features"],
-        )?;
-        run_cargo_build(
-            repo_root,
-            "cargo",
-            &["build"],
-            Some(t),
-            &["-p", "srx-sandbox", "--bins", "--features", "proxy,jail"],
-        )?;
-        run_cargo_build(
-            repo_root,
-            "cargo",
-            &["build"],
-            Some(t),
-            &[
-                "-p",
-                "srx-pty",
-                "-p",
-                "srx-llm",
-                "-p",
-                "srx-agent",
-                "-p",
-                "srx-lint",
-                "-p",
-                "srx",
-                "-p",
-                "srx-tui",
-            ],
-        )?;
-
-        let stage = opts.out_dir.join(format!("stage-cli-{t}"));
-        reset_dir(&stage)?;
-        for doc in ["LICENSE", "NOTICE", "README.md"] {
-            copy_file(&repo_root.join(doc), &stage.join(doc))?;
-        }
-        let is_win = t.contains("windows");
-        for bin in V01_CLI_BINS {
-            let name = if is_win {
-                format!("{bin}.exe")
-            } else {
-                (*bin).to_owned()
-            };
-            copy_file(
-                &repo_root.join("target").join(t).join("release").join(&name),
-                &stage.join(&name),
-            )?;
-        }
-        if is_win {
-            create_zip(
-                &stage,
-                &opts.out_dir.join(format!("sharbh-cli-v{version}-{t}.zip")),
-            )?;
-        } else {
-            create_tar_gz(
-                &stage,
-                &opts
-                    .out_dir
-                    .join(format!("sharbh-cli-v{version}-{t}.tar.gz")),
-            )?;
-        }
-        let _ = fs::remove_dir_all(&stage);
+    let targets = resolve_triples(opts)?;
+    for (triple, builder) in &targets {
+        println!(
+            "==> [cli] Building {triple} via {} (profile={})",
+            builder.display_label(),
+            opts.profile
+        );
+        package_triple(repo_root, version, opts, triple, *builder, false)?;
     }
 
-    let brew = format!(
-        "class Sharbh < Formula\n  desc \"Modular pure-Rust Agentic Development Environment (CLI and TUI)\"\n  homepage \"https://github.com/sarvex/sharbh\"\n  version \"{version}\"\n  license \"MIT\"\n  url \"https://github.com/sarvex/sharbh/releases/download/v{version}/sharbh-cli-v{version}-aarch64-apple-darwin.tar.gz\"\n  def install\n    bin.install \"srxd\", \"srx-proxy\", \"srx-jail\", \"srx-pty\", \"srx-llm\", \"srx-agent\", \"srx-lint\", \"srx\", \"srx-tui\"\n  end\nend\n"
-    );
-    fs::write(opts.out_dir.join("sharbh.rb"), brew)
-        .map_err(|e| format!("Cannot write sharbh.rb: {e}"))?;
-
-    let scoop = format!(
-        "{{\n  \"version\": \"{version}\",\n  \"description\": \"Modular pure-Rust Agentic Development Environment (CLI and TUI)\",\n  \"homepage\": \"https://github.com/sarvex/sharbh\",\n  \"license\": \"MIT\",\n  \"architecture\": {{\n    \"64bit\": {{\n      \"url\": \"https://github.com/sarvex/sharbh/releases/download/v{version}/sharbh-cli-v{version}-x86_64-pc-windows-msvc.zip\",\n      \"bin\": [\"srxd.exe\", \"srx-proxy.exe\", \"srx-jail.exe\", \"srx-pty.exe\", \"srx-llm.exe\", \"srx-agent.exe\", \"srx-lint.exe\", \"srx.exe\", \"srx-tui.exe\"]\n    }}\n  }}\n}}\n"
-    );
-    fs::write(opts.out_dir.join("sharbh.json"), scoop)
-        .map_err(|e| format!("Cannot write sharbh.json: {e}"))?;
+    if !opts.skip_manifests {
+        manifests::assemble_dir(version, &opts.out_dir, false)?;
+    }
     Ok(())
 }
