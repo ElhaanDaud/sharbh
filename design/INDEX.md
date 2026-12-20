@@ -30,6 +30,7 @@
 | [renderer.md](./renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
 | [portal.md](./portal.md) | Reviewed Three-Surface Web Platform Design (`sarvex.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-HTML/CSS Rust website with persona tracks/drills + `v0.3.0` `app.sharbh.dev` handoff; ready for Phase 0-1 implementation) |
 | [brand.md](./brand.md) | Approved `/egm-draft` + EGM Stages 5-9 Dedicated Design System in `./brand/` (`brand/tokens.toml`, OKLCH ramps, 7 polarity themes + `cvd_safe`, `0B` leaf `srx-icons`, desktop `Go` sidecar fonts, Sealed Safety Capsules, and zero-dep `srx-docgen` gates) |
+| [shulini.md](./shulini.md) | Draft Two-Track Architecture (`Track A` Rust/`gpui` baseline and `Track B` `Sharbh -> srx-sbc / Pratyangira -> Shulini (.sn)`, Misery Floor, `PQC` boundary, `30+14=44` roadmap + `7` host tools, Gates `G0`–`G17`; EGM Stages 5–9 reviewed) |
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [settings.md](./settings.md) | Cross-ADE Application Settings, Precedence, Fail-Closed Defaults, and Keybindings Matrix (`-> .srx/config.toml`) |
 | [journeys.md](./journeys.md) | End-to-End Developer Workflow and Journey Analysis (12 canonical daily developer workflows and build gaps) |
