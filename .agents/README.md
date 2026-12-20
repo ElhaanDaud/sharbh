@@ -15,7 +15,7 @@ Do not edit generated files under `AGENTS.md`, `.claude/`, `.gemini/`, `.opencod
 
 ## Projected Runtime Files
 
-Run `./scripts/flow.sh agents render` (alias: `./scripts/flow.sh doors render`) to project changes across all Core 6 runtimes:
+Run `cargo xtask flow agents render` (alias: `cargo xtask flow doors render`) to project changes across all Core 6 runtimes:
 
 * **Rules:** `AGENTS.md`, `GEMINI.md`, `.claude/rules/sharbh.md`, `.cursor/rules/sharbh.mdc`.
 * **Skills:** `.claude/skills/<skill>/SKILL.md` (mirrored from hand-authored `.agents/skills/`).
@@ -24,5 +24,5 @@ Run `./scripts/flow.sh agents render` (alias: `./scripts/flow.sh doors render`) 
 
 ## Verification
 
-Run `./scripts/flow.sh agents check` to verify zero drift, zero orphans, size caps, and ASD-STE100 rules.
+Run `cargo xtask flow agents check` to verify zero drift, zero orphans, size caps, and ASD-STE100 rules.
 Both `.githooks/pre-commit` and `.github/workflows/docs.yml` run this check automatically.

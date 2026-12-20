@@ -53,8 +53,9 @@ Run each Sharbh agent task in a dedicated Git worktree under `~/Knowledge/worktr
 3. Make scoped edits and run verification checks inside the worktree:
 
    ```bash
-   ./scripts/docs.sh check
-   ./scripts/track.sh check
+   cargo xtask docs check
+   cargo xtask track check
+   cargo xtask validate
    ```
 
    Run crate checks (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`) for touched crates.
@@ -99,14 +100,14 @@ Run each Sharbh agent task in a dedicated Git worktree under `~/Knowledge/worktr
 
 ## Parallel Refinery Mode
 
-When running multiple concurrent workers, use `./scripts/flow.sh` (`crates/srx-flow`, standalone zero-dependency tool):
+When running multiple concurrent workers, use `cargo xtask flow` (`crates/srx-flow`, standalone zero-dependency tool):
 
 ```bash
-./scripts/flow.sh start <slug>
-./scripts/flow.sh enqueue <slug>
-./scripts/flow.sh step
-./scripts/flow.sh promote
-./scripts/flow.sh cleanup <slug>
+cargo xtask flow start <slug>
+cargo xtask flow enqueue <slug>
+cargo xtask flow step
+cargo xtask flow promote
+cargo xtask flow cleanup <slug>
 ```
 
 Workers create unsigned local commits inside isolated worktrees under `~/Knowledge/worktrees/sharbh-<slug>`. Refinery verifies candidate batches on `refinery/verified`. A human promotes the verified wave onto `origin/main` with one SSH-signed commit bound to the `promote` manifest.

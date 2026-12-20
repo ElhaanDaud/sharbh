@@ -4,55 +4,55 @@ description: >-
   Audits research depth across ./design/, ranks shallow dossiers, refreshes
   live upstream GitHub metadata, discovers emerging tools from
   design/sources.md, scaffolds new dossiers, and runs unified docs/tracker
-  sync via ./scripts/design.sh. Use when updating, refreshing, or deepening
+  sync via cargo xtask design. Use when updating, refreshing, or deepening
   tool dossiers in ./design/.
 ---
 
 # Design Dossier Refresh Workflow
 
-Use `./scripts/design.sh` (`crates/srx-dossier`, zero external crates) as the single front-door to inspect, refresh, and validate `./design/`.
+Use `cargo xtask design` (`crates/srx-dossier`, zero external crates) as the single front-door to inspect, refresh, and validate `./design/`.
 
 ## Core Commands
 
 1. Check overall research depth and Tier-1 scores:
 
    ```bash
-   ./scripts/design.sh audit
-   ./scripts/design.sh audit --tier tier1
+   cargo xtask design audit
+   cargo xtask design audit --tier tier1
    ```
 
 2. List shallowest dossiers to upgrade next:
 
    ```bash
-   ./scripts/design.sh queue --tier tier1 --limit 15
-   ./scripts/design.sh queue --below 70 --limit 25
+   cargo xtask design queue --tier tier1 --limit 15
+   cargo xtask design queue --below 70 --limit 25
    ```
 
 3. Refresh live upstream metadata (requires network and optional `gh` auth):
 
    ```bash
-   ./scripts/design.sh refresh --tier all --write
-   ./scripts/design.sh refresh --slug warp --write
+   cargo xtask design refresh --tier all --write
+   cargo xtask design refresh --slug warp --write
    ```
 
 4. Discover emerging uncataloged tools from `design/sources.md`:
 
    ```bash
-   ./scripts/design.sh discover --limit 30
-   ./scripts/design.sh discover --offline
+   cargo xtask design discover --limit 30
+   cargo xtask design discover --offline
    ```
 
 5. Scaffold a new dossier with the Full Reverse-Engineering Standard:
 
    ```bash
-   ./scripts/design.sh scaffold <slug> --verdict Supersede --github <owner/repo>
+   cargo xtask design scaffold <slug> --verdict Supersede --github <owner/repo>
    ```
 
 6. Run unified sync and verification across `design/`, `srx-docgen`, and `srx-track`:
 
    ```bash
-   ./scripts/design.sh sync --offline
-   ./scripts/design.sh check --min-tier1-score 85
+   cargo xtask design sync --offline
+   cargo xtask design check --min-tier1-score 85
    ```
 
 ## Full Reverse-Engineering Standard

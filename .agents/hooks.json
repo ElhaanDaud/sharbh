@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "./scripts/flow.sh hook-guard --runtime antigravity",
+            "command": "cargo xtask flow hook-guard --runtime antigravity",
             "timeout": 15
           }
         ]

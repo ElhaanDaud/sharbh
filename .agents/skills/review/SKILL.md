@@ -9,7 +9,7 @@ Arguments: `<argument>` (commit SHA, branch range, PR number, or `HEAD`).
 1. Inspect only the target diff and affected contracts. Avoid unrelated workspace state.
 2. Check every changed file against Sharbh invariants:
    - License allowlist (`deny.toml` and `AGENTS.md` Section 1); zero copyleft or source-available code copied.
-   - Clean-room pure Rust with zero third-party deps in `srx-docgen`, `srx-track`, and `srx-flow`.
+   - Clean-room pure Rust with zero third-party deps in `srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, and `srx-dossier`.
    - `#![forbid(unsafe_code)]`, `rust_2018_idioms`, and zero `unwrap`/`expect` calls.
    - ASD-STE100 Issue 9 prose in docs, specs, door templates, CLI help, and error messages.
    - Security fail-closed defaults, `K-INV-12` secret redaction, and zero raw host paths leaked.
