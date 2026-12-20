@@ -735,9 +735,9 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
         "---\ndescription: Run alpha checks.\nmanual: true\n---\n\nRun check for $ARGUMENTS.\n",
     )?;
 
-    // 6 door outputs + 3 rule outputs + 4 hook outputs = 13.
+    // 6 door outputs + 4 rule outputs (incl. GEMINI.md) + 2 mirrored skills + 4 hook outputs = 16.
     let touched = render_doors(&fix.repo, false)?;
-    assert_eq!(touched.len(), 13);
+    assert_eq!(touched.len(), 16);
     assert!(check_doors(&fix.repo)?.is_empty());
 
     // Verify canonical rules projection.
@@ -746,8 +746,21 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
         "# Canonical Rules\n\nFollow MIT rules.\n"
     );
     assert_eq!(
+        fs::read_to_string(fix.repo.join("GEMINI.md"))?,
+        "# Canonical Rules\n\nFollow MIT rules.\n"
+    );
+    assert_eq!(
         fs::read_to_string(fix.repo.join(".claude/rules/sharbh.md"))?,
         "# Canonical Rules\n\nFollow MIT rules.\n"
+    );
+    // Verify mirrored hand-authored skills under .claude/skills/.
+    assert_eq!(
+        fs::read_to_string(fix.repo.join(".claude/skills/worktree-commit/SKILL.md"))?,
+        "# Hand Authored\n"
+    );
+    assert_eq!(
+        fs::read_to_string(fix.repo.join(".claude/skills/research/SKILL.md"))?,
+        "# Research Skill\n"
     );
     let cursor_rule = fs::read_to_string(fix.repo.join(".cursor/rules/sharbh.mdc"))?;
     assert!(cursor_rule.contains("alwaysApply: true"));
@@ -789,6 +802,19 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     let _ = render_doors(&fix.repo, false)?;
     assert!(check_doors(&fix.repo)?.is_empty());
 
+    fs::write(fix.repo.join("GEMINI.md"), "drifted\n")?;
+    assert!(!check_doors(&fix.repo)?.is_empty());
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    fs::write(
+        fix.repo.join(".claude/skills/worktree-commit/SKILL.md"),
+        "drifted\n",
+    )?;
+    assert!(!check_doors(&fix.repo)?.is_empty());
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(check_doors(&fix.repo)?.is_empty());
+
     fs::write(fix.repo.join(".claude/settings.json"), "{}\n")?;
     assert!(!check_doors(&fix.repo)?.is_empty());
     let _ = render_doors(&fix.repo, false)?;
@@ -799,6 +825,9 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     fs::write(&stale_cmd, "stale\n")?;
     let stale_rule = fix.repo.join(".claude/rules/old.md");
     fs::write(&stale_rule, "old rule\n")?;
+    let stale_claude_skill_dir = fix.repo.join(".claude/skills/obsolete");
+    fs::create_dir_all(&stale_claude_skill_dir)?;
+    fs::write(stale_claude_skill_dir.join("SKILL.md"), "old skill\n")?;
     let stale_skill_dir = fix.repo.join(".agents/skills/old-door");
     fs::create_dir_all(&stale_skill_dir)?;
     fs::write(
@@ -808,6 +837,11 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     let issues = check_doors(&fix.repo)?;
     assert!(issues.iter().any(|i| i.contains("stale.md")));
     assert!(issues.iter().any(|i| i.contains(".claude/rules/old.md")));
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.contains(".claude/skills/obsolete/SKILL.md"))
+    );
     assert!(issues.iter().any(|i| i.contains("old-door")));
     assert!(!issues.iter().any(|i| i.contains("worktree-commit")));
     assert!(!issues.iter().any(|i| i.contains("research")));
@@ -815,6 +849,7 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     let _ = render_doors(&fix.repo, false)?;
     assert!(!stale_cmd.exists());
     assert!(!stale_rule.exists());
+    assert!(!stale_claude_skill_dir.exists());
     assert!(!stale_skill_dir.exists());
     assert_eq!(fs::read_to_string(&hand_skill)?, "# Hand Authored\n");
     assert_eq!(fs::read_to_string(&research_skill)?, "# Research Skill\n");

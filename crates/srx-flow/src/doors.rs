@@ -482,11 +482,48 @@ fn render_rules(repo: &Path) -> Result<BTreeMap<String, String>, String> {
         }
     }
     out.insert("AGENTS.md".to_owned(), normalized.clone());
+    out.insert("GEMINI.md".to_owned(), normalized.clone());
     out.insert(".claude/rules/sharbh.md".to_owned(), normalized.clone());
     out.insert(
         ".cursor/rules/sharbh.mdc".to_owned(),
         format!("{CURSOR_RULE_HEADER}{normalized}"),
     );
+    Ok(out)
+}
+
+fn render_hand_authored_skills(
+    repo: &Path,
+    door_stems: &BTreeSet<&str>,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    let skills_dir = repo.join(".agents/skills");
+    if !skills_dir.is_dir() {
+        return Ok(out);
+    }
+    let rd = fs::read_dir(&skills_dir)
+        .map_err(|e| format!("failed to read {}: {e}", skills_dir.display()))?;
+    for entry in rd {
+        let entry = entry.map_err(|e| format!("failed to read directory entry: {e}"))?;
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if door_stems.contains(name.as_str()) {
+            continue;
+        }
+        let skill_path = path.join("SKILL.md");
+        if !skill_path.is_file() {
+            continue;
+        }
+        let raw = fs::read_to_string(&skill_path)
+            .map_err(|e| format!("failed to read {}: {e}", skill_path.display()))?;
+        if raw.contains(GENERATED_MARKER) {
+            continue;
+        }
+        let normalized = raw.replace("\r\n", "\n");
+        out.insert(format!(".claude/skills/{name}/SKILL.md"), normalized);
+    }
     Ok(out)
 }
 
@@ -519,8 +556,10 @@ fn render_expected(
     repo: &Path,
     sources: &[DoorSource],
 ) -> Result<BTreeMap<String, String>, String> {
+    let door_stems: BTreeSet<&str> = sources.iter().map(|s| s.stem.as_str()).collect();
     let mut expected = render_all(sources);
     expected.extend(render_rules(repo)?);
+    expected.extend(render_hand_authored_skills(repo, &door_stems)?);
     expected.extend(render_hooks(repo)?);
     Ok(expected)
 }
@@ -583,6 +622,41 @@ fn find_orphans(repo: &Path, expected: &BTreeMap<String, String>) -> Vec<String>
         }
     }
 
+    // Check .claude/skills/ for stale mirrored skill files or unexpected entries.
+    let claude_skills_dir = repo.join(".claude/skills");
+    if claude_skills_dir.is_dir()
+        && let Ok(rd) = fs::read_dir(&claude_skills_dir)
+    {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let rel = format!(".claude/skills/{}", entry.file_name().to_string_lossy());
+                if !expected_keys.contains(rel.as_str()) {
+                    found.push(rel);
+                }
+                continue;
+            }
+            if !path.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let Ok(inner_rd) = fs::read_dir(&path) {
+                for inner in inner_rd.flatten() {
+                    let inner_path = inner.path();
+                    if inner_path.is_file() {
+                        let rel = format!(
+                            ".claude/skills/{name}/{}",
+                            inner.file_name().to_string_lossy()
+                        );
+                        if !expected_keys.contains(rel.as_str()) {
+                            found.push(rel);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     found.sort();
     found
 }
@@ -635,15 +709,18 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
         if !dry_run {
             let abs = repo.join(&rel);
             let _ = fs::remove_file(&abs);
-            if let Some(parent) = abs.parent()
-                && parent.starts_with(repo.join(".agents/skills"))
-            {
-                let _ = fs::remove_dir(parent);
-                if let Some(grand) = parent.parent()
-                    && grand.starts_with(repo.join(".agents/skills"))
-                    && grand != repo.join(".agents/skills")
+            for skills_root_rel in [".agents/skills", ".claude/skills"] {
+                let skills_root = repo.join(skills_root_rel);
+                if let Some(parent) = abs.parent()
+                    && parent.starts_with(&skills_root)
                 {
-                    let _ = fs::remove_dir(grand);
+                    let _ = fs::remove_dir(parent);
+                    if let Some(grand) = parent.parent()
+                        && grand.starts_with(&skills_root)
+                        && grand != skills_root
+                    {
+                        let _ = fs::remove_dir(grand);
+                    }
                 }
             }
         }
