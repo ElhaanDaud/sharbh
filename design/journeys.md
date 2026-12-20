@@ -35,7 +35,7 @@ flowchart LR
 ### 1. Cold Start, Repo Onboarding, and Trust Gate
 * **Steps:** Open repository -> verify environment -> approve/deny repo hooks, MCP servers, and `.git/config` helpers -> build local symbol/file index.
 * **Target:** `<100 ms` CLI/TUI ready; `<1 s` Desktop window; zero untrusted code executed before approval.
-* **Rival Benchmark:** Zed opens in `0.61 s` (`2.36 s` ready on M1 Max). RSCode opens in `0.65 s` (`1.79 s` ready on M1 Max). Cursor peer Merkle reuse cuts team indexing to seconds. Claude `claude doctor`, Grok `grok inspect`, and Hermes `--safe-mode` diagnose broken configs immediately.
+* **Rival Benchmark:** Zed opens in `0.61 s` (`2.36 s` ready on M1 Max). RSCode opens in `0.65 s` (`1.79 s` ready on M1 Max). Cursor peer Merkle reuse cuts team indexing to seconds. Claude `claude doctor`, Grok `grok inspect`, and Hermes `--safe-mode` diagnose broken configs; Copilot CLI gates repos via `trustedFolders` and Kilo Code shares `kilo.jsonc` across surfaces.
 * **Pain Points:** `CVE-2025-59536` (pre-trust hooks), `CVE-2026-19592` (`core.fsmonitor`), and `CVE-2026-44465` (`.git/config` RCE) all struck during repo open. Conductor and Paradev execute setup scripts on creation.
 * **Sharbh Target & Gap:** `srx-kernel` + `srx-index` + `srx doctor` with fail-closed local Merkle SQLite index (`AirgapLocal`). **Gap:** `srx doctor` sandbox/keyring parity and pre-trust UI card still pending in `v0.1.0`.
 
@@ -49,14 +49,14 @@ flowchart LR
 ### 3. Spec and Plan Drafting with Approval Gate
 * **Steps:** Submit goal -> read-only exploration & clarifying questions -> inspect roadmap artifact -> approve with explicit gate -> begin writes.
 * **Target:** Zero mutating tool calls during planning phase; deterministic plan diff.
-* **Rival Benchmark:** Verdent read-only `Plan Mode` Q&A (`Shift+Tab`); Antigravity `Carbon -> Hydrogen` planner/executor split; OpenCode Markdown agent profiles (`reviewer` denies `edit`); Kiro `.kiro/specs/` (`requirements.md`, `design.md`, `tasks.md`) feeding `PostFileSave`/`PreToolUse`/`Stop` hooks; Cline `Plan Mode` -> `Act Mode`.
+* **Rival Benchmark:** Verdent read-only `Plan Mode` (`Shift+Tab`); Antigravity `Carbon -> Hydrogen` split; OpenCode Markdown profiles; Kiro `.kiro/specs/` + hooks; Cline `Plan Mode` -> `Act Mode`; Factory Droid tiered `--auto low|medium|high`; Roo Code `.roomodes` (`Architect`, `Code`, `Ask`, `Debug`).
 * **Pain Points:** Prompt-only "plan mode" breaks when injected files persuade models to edit anyway.
 * **Sharbh Target & Gap:** OS-enforced read-only `srx-sandbox` during planning + SHA-256 `ApprovalReceipt` bound to plan digest (`ADR-0003`). **Gap:** Wire interactive plan-approval UI card across Desktop/TUI/Mobile.
 
 ### 4. Multi-Worktree Parallel Swarm
 * **Steps:** Create 3–10 isolated tasks -> clone workspace cheaply -> allocate non-colliding dev ports -> launch parallel agents -> monitor status rollups.
 * **Target:** `<500 ms` CoW worktree creation; zero port collisions; zero shared mutable `node_modules`.
-* **Rival Benchmark:** Agentastic "one task = one worktree = one terminal"; Paradev dynamic dev-server port routing; Kepler multi-repo `Task` container + Live Agent Graph; Antigravity `/swarm`; Vibe Kanban card-to-worktree `setup` scripts; Orca APFS/FICLONE CoW dispatch (`--on <server>`); VelaTerm nested collections + `vkb`; Gas Town `gt sling`/`bd ready` Dolt graph + `Refinery`; Rex `OSC 7501` + SSH/Tailscale.
+* **Rival Benchmark:** Agentastic "one task = one worktree = one terminal"; Paradev dynamic port routing; Kepler Live Agent Graph; Antigravity `/swarm`; Vibe Kanban `setup` scripts; Orca CoW dispatch (`--on <server>`); VelaTerm collections + `vkb`; Gas Town `gt sling`/`bd ready` + `Refinery`; Rex `OSC 7501`; Amp read-only `Oracle`/`Librarian` + `Orbs`; Devin `/handoff` + `otterlink`.
 * **Pain Points:** AiderDesk symlinked `node_modules` and Kepler `.worktreeinclude` `.env` copying leak state and secrets across tasks; Electron swarms saturate 16 GB laptops.
 * **Sharbh Target & Gap:** `srx-vcs` APFS/Btrfs/ReFS CoW clones + `PortLeaseRegistry` (`W-02`) + `ResourceLeaseBroker` (`ADR-0002`, `ADR-0004`). **Gap:** Expose live Agent Graph + per-worktree budget meter in `srx-ui`.
 
@@ -77,7 +77,7 @@ flowchart LR
 ### 7. Checkpointing, Rewind, Undo, and Session Forking
 * **Steps:** Detect wrong turn -> rewind files + chat + DB branch atomically OR fork transcript at turn N to a new worktree / different model provider.
 * **Target:** Zero orphaned file edits when rewinding a bad turn.
-* **Rival Benchmark:** OpenCode two-phase shadow-Git `stage`/`clear`/`commit` revert; Cline default shadow-Git checkpoints; Gemini CLI `/restore` from `~/.gemini/history/<project_hash>`; Aider auto-commit + `/undo`; Jujutsu `jj op log` + `jj undo`; Hermes `--checkpoints` + `/rollback`; Antigravity Dec 2026 local conversation forking; Kepler cross-provider fork (`Claude` -> `Codex`).
+* **Rival Benchmark:** OpenCode shadow-Git revert; Cline shadow-Git checkpoints; Roo Code pre-mutation shadow-Git snapshots; Gemini CLI `/restore`; Aider `/undo`; Jujutsu `jj op log` + `jj undo`; Hermes `--checkpoints` + `/rollback`; Pi `/tree` + `/fork` JSONL DAG (`cacheRetention: "none"`); Antigravity local fork; Kepler cross-provider fork.
 * **Pain Points:** Windsurf Cascade users report weak mid-stream recovery; OpenCode shadow-Git skips files over `2 MiB`.
 * **Sharbh Target & Gap:** `HolisticCheckpoint` binding files, chat, PTY marker, and DB branch (`ADR-0002`, `ADR-0007`). **Gap:** Add one-click cross-model turn forking in `srx-ui` and `srx-tui`.
 
@@ -91,7 +91,7 @@ flowchart LR
 ### 9. Long-Running AFK Execution and Mobile Remote Steering
 * **Steps:** Kick off overnight task -> receive exception-only push notification -> approve/deny command or choose `Queue` vs. `Send now` on phone -> resume cleanly on desktop.
 * **Target:** Zero laptop sleep dropouts when enabled; end-to-end encrypted relay; instant kill switch.
-* **Rival Benchmark:** JetBrains Air `Remote`/`Cloud` tabs + `Queue`/`Send now` + `Agent Hosts` kill switch; Cursor Remote Control `Keep this computer awake` + iOS Beta; Conductor QR pairing; Paradev mobile diff/merge; Warp local-to-Oz cloud handoff (`WARP_API_KEY`); Zellij auto-resurrecting web URLs; Orca E2EE v2 relay; Iroh `v1.7` PQ QUIC Multipath + `srx-relay`; Rex iOS/iPadOS apps.
+* **Rival Benchmark:** JetBrains Air `Remote`/`Cloud` tabs + `Queue`/`Send now` + `Agent Hosts` kill switch; Cursor Remote Control + iOS Beta; Conductor QR pairing; Paradev mobile diff/merge; Warp Oz handoff (`WARP_API_KEY`); Zellij auto-resurrecting web URLs; Orca E2EE v2 relay; Iroh `v1.7` PQ QUIC Multipath; Rex iOS/iPadOS; Devin bidirectional `/handoff`; Trae `IDE` vs. `SOLO` cloud tasks.
 * **Pain Points:** Cloud-only steering ties local worktrees to vendor servers (highlighted by Conductor Cloud shutting down after Meta's Nov 2026 acquisition).
 * **Sharbh Target & Gap:** Self-hosted `srxd` + `srx-relay` (`QUIC`/`HTTP3`/`MLS`) + `srx-mobile` approval cards (`ADR-0004`). **Gap:** Ship `Queue`/`Send now` toggle and `Agent Hosts` master disconnect inside `srx-mobile` (`v0.2.0`).
 
@@ -112,7 +112,7 @@ flowchart LR
 ### 12. Team Rules, Skills, Shared MCPs, and Air-Gapped Compliance
 * **Steps:** Author canonical rules/skills once -> enforce org policy locks -> distribute MCP tools centrally -> block unauthorized egress -> export verifiable audit trails offline.
 * **Target:** Zero drift across agent runtimes; `100%` offline `AirgapLocal` startup.
-* **Rival Benchmark:** Claude `allowManagedHooksOnly`/`allowedHttpHookUrls`; Cursor Team Marketplaces & Service Accounts; OpenCode `policies`; Goose YAML Recipes; Gemini `BeforeTool` exit `2`; Cedar `v4.16` + Z3/Lean; MCP `2026-07-28` + `RFC 8707`; ACP `v2` Session Config Options; Firecracker `v1.19` MMIO + `jailer`; Sharbh `.agents/` -> 6-runtime renderer (`srx-flow`).
+* **Rival Benchmark:** Claude `allowManagedHooksOnly`; Cursor Team Marketplaces; OpenCode `policies`; Goose YAML Recipes; Gemini `BeforeTool` exit `2`; Cedar `v4.16` + Z3/Lean; MCP `2026-07-28` + `RFC 8707`; ACP `v2` Config Options; Firecracker `v1.19` MMIO + `jailer`; Auggie `--mcp` Context Engine; OpenHands V1 `openhands acp` + Docker/K8s; Sharbh `.agents/` -> 6-runtime renderer (`srx-flow`).
 * **Pain Points:** Proprietary cloud indexes and dynamic quota pools block air-gapped enterprises; fragmented `.cursor`/`.claude`/`.codex`/`.zed` rule files drift constantly.
 * **Sharbh Target & Gap:** Canonical `.agents/` + `cargo xtask flow agents check` + `Cedar` enterprise locks + `AuditStore` Merkle hash chain (`rfc:9162`). **Gap:** Add signed org policy bundle import (`srx policy import`) and offline audit verifier CLI.
 
