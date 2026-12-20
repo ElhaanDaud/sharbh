@@ -2,48 +2,112 @@
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
 * **Source / Distribution:** [Graphite](https://graphite.dev)
-* **Access & License:** **Proprietary** (Cursor acq.)
-* **Language / Stack:** Cloud SaaS + CLI
+* **Access & License:** **Proprietary** commercial SaaS and closed CLI (acquired by Anysphere / Cursor in December 2025)
+* **Language / Stack:** Cloud SaaS backend, `gt` CLI, GitHub-coupled web review inbox, stack-aware merge queue, and Graphite Agent (formerly Diamond)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Graphite**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `graphite.dev` (Cursor / Anysphere acquisition December 2025) | license `Proprietary` | CLI `gt` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Graphite popularized stacked pull-request workflows and review queues:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `gt` creates, modifies, syncs, restacks, and submits dependent branch stacks to GitHub. |
+| **TUI** | None | No dedicated full-screen terminal UI ships; terminal output stays command-driven. |
+| **Desktop GUI** | Indirect | Integrates into Cursor workflows after the December 2025 acquisition; no standalone Graphite desktop binary. |
+| **IDE** | Partial | Connects with editor workflows and AI agent stacks through GitHub PRs and Cursor synergy plans. |
+| **Web** | Full | Hosts PR review inbox, stack visualization, merge queue dashboard, and Graphite Agent review comments. |
+| **Mobile** | None | No native iOS or Android client; review relies on mobile web views or GitHub mobile. |
+| **Tablet** | None | No tablet-specific workspace layout beyond responsive web views. |
+| **TV** | None | No TV or wallboard client ships. |
 
-* **Stacked PR CLI (`gt`):** Breaks large changes into chains of small, dependent commits/branches, restacking child branches automatically when an earlier commit in the stack is amended.
-* **Web review inbox & stack-aware merge queue:** Groups related PRs visually so reviewers inspect small incremental diffs, while a merge queue validates and lands stacks atomically in dependency order.
-* **Automated AI code review:** Layers cloud-hosted AI PR review comments onto GitHub-hosted stacks.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Acquisition boundary:** Anysphere (Cursor) signed a definitive agreement to acquire Graphite in December 2025 to address the outer-loop code-review bottleneck.
+* **Product rebrand:** Graphite launched its codebase-aware AI reviewer as **Diamond** and later integrated it as **Graphite Agent / Chat**.
+* **Merge queue coupling:** Stack-aware validation and atomic landing depend on Graphite cloud webhooks and GitHub branch protection rules.
+* **Pricing tiers:** Existing dossier baseline records Hobby (`$0` personal), Starter (`$20`/user/mo annual), Team (`$40`/user/mo annual), and Enterprise custom; verify live pricing directly on `graphite.dev`.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Closed-source CLI (`gt`) coupled tightly to a proprietary cloud SaaS backend.
-* **Licensing & supply-chain posture:** **Proprietary** (acquired by Cursor / Anysphere). Freemium seat-based tiers (Hobby $0 personal, Starter $20/user/mo annual, Team $40/user/mo annual, Enterprise custom).
-* **Vendor & forge lock-in:** Requires a Graphite account/cloud, ties workflows primarily to GitHub, and sits under a competing proprietary AI IDE vendor (Anysphere/Cursor).
-* **Offline gap:** Local-first stacked review and merge orchestration cannot rely on a proprietary cloud merge queue or closed-source CLI.
-* **Verdict rationale:** Clean-room reverse-engineer stacked branch workflows natively atop `jj` `ChangeId` and Refinery (zero proprietary lock-in).
+* **Dependent branch stacks (`gt`):** Splits large changes into small sequential branches and automatically restacks child branches after lower commits amend.
+* **Stack-aware review inbox:** Groups dependent pull requests in one ordered view so reviewers inspect incremental diffs instead of large monolithic branches.
+* **Atomic merge queue:** Validates dependent stack slices in order and lands only green dependency chains.
+* **Outer-loop AI review (Diamond / Graphite Agent):** Scans pull requests for bugs, security risks, and logic flaws before human review, with planned convergence toward Cursor Bugbot.
+* **Account-bound GitHub sync:** Coordinates branch metadata, stack topology, and review status through Graphite cloud APIs instead of pure Git commit history.
+
+```mermaid
+flowchart LR
+    Dev["Local Branches (gt CLI)"] --> Restack["Auto-Restack Engine"]
+    Restack --> GitHub["GitHub Pull Requests"]
+    GitHub --> Inbox["Web Review Inbox"]
+    GitHub --> Agent["Graphite Agent (Diamond)"]
+    Inbox --> Queue["Cloud Stack Merge Queue"]
+    Agent --> Queue
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and revenue scale:** Exact active developer counts, PR throughput, and post-acquisition revenue figures remain `Undisclosed`.
+* **Restack latency vs. `srx-vcs`:** Comparative latency on large monorepo stacks against native `jj` `ChangeId` restacking remains `Unmeasured`.
+* **AI review precision and recall:** Independent head-to-head F1 scores for Graphite Agent (Diamond) versus local deterministic analyzers remain `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **No public CVE database entries for `gt`:** Specific CVE identifiers affecting the closed-source `gt` CLI are `Undisclosed`; cloud security posture depends on Graphite SaaS controls.
+* **Competing-vendor lock-in:** After Anysphere acquired Graphite, teams using non-Cursor editors or local-first ADEs face roadmap dependence on a rival proprietary vendor.
+* **Closed-source CLI and account gate:** Local branch restacking requires a proprietary client binary and cloud account tied mainly to GitHub.
+* **Cloud-only merge queue:** Offline developers and `Airgap-Local` repositories cannot execute stack validation or merge gating inside Graphite cloud.
+* **Source-code egress:** Automated AI PR review transmits diffs and repository context to cloud services unless enterprise controls restrict processing.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **GitHub-centric topology:** Multi-forge support and pure-local VCS portability stay secondary to GitHub PR APIs.
+* **Seat-based pricing model:** Per-developer monthly fees scale cost across teams for basic stack workflows that local VCS primitives handle directly.
+* **Late verification loop:** Post-push PR review occurs after branch submission rather than binding attestations directly to local worktree edits.
+* **No unified ADE kernel:** Graphite does not ship an editor, sandboxed agent runtime, Task DAG IR, or blind holdout verifier.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Keeps multi-part changes reviewable as small, dependency-ordered PR stacks with automatic restacking when lower commits change.
-* Coordinates stack-aware merge ordering and review triage in one inbox view.
+
+* Keeps multi-part changes small and reviewable as dependency-ordered stacks with automatic restacking.
+* Pairs stack visualization, automated AI pre-review, and ordered merge-queue validation inside one inbox.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room stacked workflows in `srx-vcs` + Refinery:** Implements stacked branch queues, automatic restacking, and priority review inboxes natively on top of `jj` `ChangeId` (with patch/AST hash fallback on plain Git 2.x/3.0 repos) and Sharbh's local Refinery merge queue — zero proprietary CLI or SaaS dependency.
-* **Integrated agent verification per stack slice:** Attaches `VerificationEnvelope` results, `Tier 0/1/2` cached checks, and `DeltaDB`-style thread provenance to each logical change in the stack rather than relying on cloud-only post-push webhooks.
-* **Forge-agnostic & offline-capable:** Works completely offline on local Git/Jujutsu repos across teams, pairing optionally with any external Git forge without seat-based lock-in.
+
+* **Clean-room stacking in `srx-vcs` and Refinery:** Implements stacked branch queues, automatic restacking, and priority review inboxes atop `jj` `ChangeId` (with patch and AST hash fallback on plain Git 2.x/3.0 repos) inside the local Refinery merge queue (`ADR-0001`, `ADR-0003`, `FF-VCS-001`).
+* **Local-first per-slice verification:** Attaches `VerificationEnvelope` records, cached `Tier 0/1/2` checks, and edit-to-prompt provenance directly to each stack slice before any remote push (`ADR-0004`, `ADR-0007`).
+* **Forge-agnostic and offline-ready:** Runs completely offline across local Git and Jujutsu repositories, pairing optionally with any Git forge without account gates or per-seat SaaS fees (`ADR-0002`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No closed-source CLI or account gate:** Core stacking, restacking, and local merge queues run purely in open `MIT OR Apache-2.0` Rust code.
-* **No competing-vendor cloud lock-in:** Keeps developer workflow history, stack topology, and review context local-first and Git/Jujutsu-portable.
-* **No per-seat cloud tax for basic stacking:** Delivers stack management and review triage natively inside Sharbh's unified kernel and UI.
+
+* Never ship a closed-source CLI or account gate for core stacking, restacking, or merge queues; Sharbh core stays pure Rust under `MIT`.
+* Never lock stack topology, review queues, or workflow history to a competing IDE vendor or single Git forge.
+* Never require cloud webhooks for local pre-push stack verification.
+
+---
+
+## Primary Sources
+
+* [Graphite Official Site](https://graphite.dev)
+* [Cursor Acquisition Announcement](https://cursor.com/blog/graphite)
+* [Contrary Research: Graphite Business Breakdown](https://research.contrary.com/company/graphite)
+* [SiliconANGLE: Stacked PRs and Cursor Integration](https://siliconangle.com/2025/12/19/cursor-acquires-graphite-to-accelerate-ai-code-review/)
 
 ---
 

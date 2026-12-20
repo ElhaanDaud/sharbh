@@ -3,7 +3,7 @@
 * **Category:** Section 3. Code Editors & Full IDEs
 * **Source / Distribution:** [helix-editor/helix](https://github.com/helix-editor/helix)
 * **Access & License:** Open-source, **MPL-2.0** (weak file-level copyleft)
-* **Language / Stack:** Rust TUI (`helix-core`, `helix-view`, `helix-term`, `helix-lsp`), Tree-sitter, Steel Scheme plugin branch (`steel-event-system`)
+* **Language / Stack:** **Rust** TUI (`helix-core`, `helix-view`, `helix-term`, `helix-lsp`), Tree-sitter, optional Steel Scheme plugin branch (`steel-event-system`, PR `#8675`)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Helix** (`helix-editor/helix`)
 <!-- srx:research:start -->
@@ -12,42 +12,102 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Helix is a terminal-first modal editor written in Rust that pairs Kakoune-style selection-first editing with built-in Tree-sitter and LSP integration.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Launches terminal sessions directly against files, paths, and health checks (`hx --health`). |
+| **TUI** | Full | Primary surface: modal selection-first editor with built-in pickers, LSP popups, and Tree-sitter highlights. |
+| **Desktop GUI** | None | No official native GPU desktop frontend ships inside `helix-editor/helix`. |
+| **IDE** | Partial | Delivers IDE-grade LSP, DAP (experimental), and Tree-sitter ergonomics inside a terminal. |
+| **Web** | None | No browser runtime ships. |
+| **Mobile** | None | Terminal emulator access only (for example Termux). |
+| **Tablet** | None | Terminal emulator access only. |
+| **TV** | None | No TV surface ships. |
 
-* **Workspace Split:** Cleanly divides buffer/transaction logic (`helix-core`), view/viewport state (`helix-view`), LSP client plumbing (`helix-lsp`), and terminal rendering (`helix-term`).
-* **Rope Buffer + Multi-Selection Transactions:** Every edit applies as an atomic `Transaction` mapping a set of `ChangeSet` operations across arbitrary simultaneous cursors/selections, keeping undo history and selection invariants consistent.
-* **Batteries-Included Tree-sitter and LSP:** Syntax highlighting, structural text objects, indentation, diagnostics, hover, and completion ship pre-wired rather than requiring third-party plugin stacks.
-* **Steel Scheme Plugin System:** Active development branches (`steel-event-system` / `cargo xtask steel`) embed Steel, a Rust-written Scheme dialect, with `.scm` plugins and the `forge` package manager *(verified usable via source builds; not confirmed merged to default `master` as of December 2026)*.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **`hx --health` diagnostics:** Reports active LSP servers, formatters, DAP adapters, and compiled Tree-sitter grammar availability per language.
+* **Experimental Steel Scheme branch (`steel-event-system`):** Long-running PR `#8675` embeds the `MIT OR Apache-2.0` Steel Scheme interpreter; users build forks from source or use rolling packages (`helix-steel-git`, `steelix`).
+* **Custom `languages.toml` overrides:** Configures multiple concurrent LSP servers, auto-format commands, and grammar pins without writing Lua or Vimscript.
+* **Stable release gap:** Official release `25.07.1` omits a built-in runtime plugin system; `.scm` plugins (`oil.hx`, `vim.hx`) remain branch-dependent.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **MPL-2.0 file-level copyleft:** Modifications to Helix source files must remain `MPL-2.0`, creating mixed-license maintenance overhead inside a strictly `MIT OR Apache-2.0` workspace.
-* **TUI-only surface:** No native GPU desktop canvas, embedded diff/DAG visualization, audio/video collaboration, or live browser preview surface.
-* **Plugin language friction:** Scheme (`Steel`) narrows contributor reach compared to `WASI 0.3` (multi-language), `MCP`, or `SKILL.md`.
-* **Standalone editor scope:** Lacks isolated agent worktrees, OS sandboxing, `Cedar` policy gating, `VerificationEnvelope` holdouts, and persistent daemon/PTY handover.
+* **Clean workspace crate split:** Separates buffer and transaction math (`helix-core`), viewport/document state (`helix-view`), LSP plumbing (`helix-lsp`), and terminal rendering (`helix-term`).
+* **Rope buffer + multi-selection transactions:** Applies every edit as an atomic `Transaction` mapping `ChangeSet` operations across arbitrary simultaneous cursors while keeping undo history consistent.
+* **Selection-first modal grammar:** Follows Kakoune ordering (select noun first, then apply verb) so visual feedback precedes destructive edits.
+* **Batteries-included Tree-sitter and LSP:** Ships syntax highlighting, structural text objects, indentation, diagnostics, hover, and completion out of the box.
+* **Steel Scheme embedding (experimental):** Bridges synchronous bytecode-evaluated Scheme plugins onto editor events via an external branch (`PR #8675`).
+
+```mermaid
+flowchart LR
+    Key["Terminal Input (crossterm)"] --> Term["helix-term (Event Loop)"]
+    Term --> View["helix-view (Selections / Viewports)"]
+    View --> Core["helix-core (Ropey + ChangeSet)"]
+    View --> Ts["Tree-sitter AST Queries"]
+    View --> Lsp["helix-lsp (Async Client)"]
+    Term -. "PR #8675 fork only" .-> Steel["Steel Scheme Engine"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release activity:** `47,333` GitHub stars (`helix-editor/helix`, release `25.07.1`, pushed `2026-11-30`).
+* **Keystroke latency vs. `srx-editor`:** Comparative p99 input-to-frame measurements on 50 MB source files remain `Unmeasured` inside Sharbh harnesses; Sharbh targets `<16 ms` end-to-end keystroke latency.
+* **Idle memory footprint:** Baseline RSS with multiple Tree-sitter grammars and LSP servers remains `Unmeasured` in standardized comparisons.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **No major CVEs verified in core editor:** No critical published CVEs are recorded in this dossier; LSP servers spawned from untrusted repos carry subprocess trust risks.
+* **`MPL-2.0` file-level copyleft:** Modifying copied Helix files forces `MPL-2.0` license propagation, which conflicts with Sharbh's strict `MIT` core and permissive dependency allowlist.
+* **Unmerged plugin ecosystem:** Years of waiting on PR `#8675` leaves stable users without official runtime extensibility or stable plugin API guarantees.
+* **Async threading friction in Steel:** Bridging a synchronous Scheme interpreter against async Rust background tasks limits heavy concurrent plugins.
+* **Sparse plugin documentation:** Writing non-trivial `.scm` plugins requires inspecting upstream PR diffs rather than finalized API references.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **TUI-only scope:** Lacks a GPU canvas for side-by-side DAG graphs, live browser previews, voice controls, and rich multimedia diff reviews.
+* **Single-language extension bet:** Scheme narrows contributor adoption compared to multi-language `WASI 0.3` components, `MCP` tools, and `SKILL.md` packs.
+* **No agent control plane:** Ships without isolated CoW worktrees, OS sandboxing, `Cedar` authorization, `VerificationEnvelope` holdouts, or daemon/PTY handover.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Reliable selection-first multi-cursor transaction model backed by a rope buffer.
-* Zero-config Tree-sitter text objects and built-in LSP ergonomics inside a low-memory terminal binary.
-* Clean workspace separation between pure text/transaction logic and terminal UI rendering.
+
+* Reliable atomic multi-selection `Transaction` and `ChangeSet` editing atop a rope buffer.
+* Zero-config Tree-sitter text objects and built-in LSP ergonomics inside a compact Rust binary.
+* Clean separation between pure text/transaction logic and terminal UI rendering.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure `MIT` `ropey` core with zero MPL-2.0 code:** Sharbh implements atomic multi-selection `Transaction` and `ChangeSet` primitives natively inside `srx-editor` atop `MIT` `ropey` and `tree-sitter`, keeping every crate `MIT OR Apache-2.0` and avoiding `MPL-2.0` file-level tracking.
-* **Shared core across TUI and GPU desktop:** Both the Ratatui TUI client (for SSH/CLI baseline) and the GPU desktop client (`srx-ui`) embed `srx-editor` in-process, avoiding the `xi-editor` async RPC trap while delivering unified keystroke undo, structural AST selection, and split diffs.
-* **Multi-language safe extension planes:** Instead of embedding a Scheme interpreter inside the editor process, Sharbh exposes `WASI 0.3` (`srx-wasm` on `wasmtime 48.0` LTS with `fuel`/memory caps), `MCP`, `ACP`, `SKILL.md`, and sandboxed `psychoscript` PTC.
+
+* **Pure `MIT` `ropey` core with zero `MPL-2.0` code:** Clean-room implements atomic multi-selection transactions inside `srx-editor` atop `MIT` `ropey` and `tree-sitter`, keeping every Sharbh core crate under `MIT` (`ADR-0001`, `ADR-0002`, `FF-EDT-001`).
+* **One editor core across TUI and GPU desktop:** Both the Ratatui SSH/CLI client and the GPU desktop shell (`srx-ui`) embed `srx-editor` in-process, delivering unified undo, AST text objects, and split diffs without async RPC lag (`ADR-0003`).
+* **Capability-bounded multi-language extensions:** Exposes `WASI 0.3` (`srx-wasm` with fuel and memory caps), `MCP`, `ACP`, `SKILL.md`, and sandboxed `psychoscript` PTC instead of an in-process Scheme fork (`ADR-0004`, `ADR-0005`, `ADR-0006`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* `MPL-2.0` file-level copyleft obligations inside core editing crates.
-* TUI-only constraints that prevent rich DAG review, Refinery queues, live previews, and visual diff overlays.
-* Niche single-language plugin runtimes lacking strict capability attenuation and memory/fuel limits.
+
+* Never copy or link `MPL-2.0` editor source files inside Sharbh's `MIT` core workspace.
+* Never restrict core editing to TUI-only layouts without DAG, preview, and visual review canvases.
+* Never rely on an unmerged single-language interpreter branch lacking capability attenuation.
+
+---
+
+## Primary Sources
+
+* [helix-editor/helix Repository](https://github.com/helix-editor/helix)
+* [Helix 25.07.1 Release Notes](https://github.com/helix-editor/helix/releases/tag/25.07.1)
+* [Helix Steel Plugin Tracking PR #8675](https://github.com/helix-editor/helix/pull/8675)
+* [mattwparas/steel Scheme Engine](https://github.com/mattwparas/steel)
 
 ---
 

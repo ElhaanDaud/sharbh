@@ -2,59 +2,81 @@
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
 * **Source / Distribution:** [CodeRabbit](https://www.coderabbit.ai)
-* **Access & License:** **Proprietary** SaaS, CLI binaries, IDE extensions, and MCP server (`.coderabbit.yaml` schemas and templates use permissive terms).
-* **Language / Stack:** Cloud ingress workers, TypeScript and YAML configuration, sandboxed `ast-grep`, ecosystem linters (`clippy`, `golangci-lint`, `eslint`), and LLM agents.
+* **Access & License:** **Proprietary** SaaS, CLI binaries, IDE extensions, and MCP server (`.coderabbit.yaml` schemas and templates use permissive terms)
+* **Language / Stack:** Cloud ingress workers, TypeScript and YAML configuration, sandboxed `ast-grep`, external linters (`clippy`, `golangci-lint`, `eslint`, `ruff`, `semgrep`, `gitleaks`, `trivy`), and LLM review agents
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **CodeRabbit** (Platform, CLI, IDE Extensions, MCP Server, Issue Planner)
-
----
-
-## Core Concepts & Technical Mechanisms
-
-CodeRabbit combines deterministic static tools with sandboxed LLM agents over a repository graph. It ships as a PR bot, a local CLI, an IDE extension, and a bi-directional MCP hub.
-
-* **Hybrid deterministic and agentic pipeline:** The platform runs `ast-grep` rules, language linters, and security scanners inside a sandbox. LLM agents then inspect those results with shell tools (`cat`, `grep`, `ast-grep`).
-* **Local pre-push CLI:** Developers run `coderabbit review --uncommitted`, `coderabbit review --committed`, or `coderabbit review --agent` before `git push`. The CLI emits structured text for agent workflows.
-* **Bi-directional MCP hub:** The hosted server at `mcp.coderabbit.ai` exposes more than 150 operations over OAuth and PKCE. As an MCP client, CodeRabbit connects to Jira, Linear, Confluence, and Datadog.
-* **`CodeGraph` MCP tools:** Five graph tools map repository structure and change impact: `explore`, `node`, `search`, `callers`, and `impact`.
-* **`Learnings` knowledge base:** Teams store review preferences and architectural rules in `AGENTS.md`, `CLAUDE.md`, and the hosted `Learnings` store.
-* **`Issue Planner`:** The planner reads tickets from Jira, Linear, GitHub Issues, or GitLab. It queries `CodeGraph` and outputs phased task plans and agent prompts.
-* **CI auto-fix loops:** After a PR review posts alerts, CodeRabbit monitors CI checks and dispatches follow-up patches to resolve failed steps.
-
-```mermaid
-flowchart LR
-  Diff["Git Diff or Local Tree"] --> Static["ast-grep and Linters"]
-  Static --> Graph["CodeGraph MCP Tools"]
-  MCP["External MCP (Jira, Linear, Confluence, Datadog)"] --> Agent["LLM Review Agent"]
-  Learn["Learnings (AGENTS.md, CLAUDE.md)"] --> Agent
-  Graph --> Agent
-  Agent --> Out["PR Comments, CLI --agent, CI Auto-Fix"]
-```
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `coderabbit.ai` | license `Proprietary` | plans `Free / Pro / Team / Advanced / Enterprise` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
 ## Surface Audit
 
-| Surface | Status | Observed Capabilities & Notes |
+| Surface | Support | Notes |
 | :--- | :--- | :--- |
-| `CLI` | Supported | Provides `coderabbit review --uncommitted`, `--committed`, and `--agent` for local pre-push reviews and agent loops. |
-| `TUI` | Unsupported | No dedicated full-screen terminal UI ships; terminal output stays linear or feeds another CLI agent. |
-| `Desktop GUI` | Unsupported | No standalone desktop application ships outside IDE hosts and web browsers. |
-| `IDE` | Supported | Ships extensions for VS Code, Cursor, Windsurf, and JetBrains IDEs (beta) with sidebar reviews and fix handoff. |
-| `Web` | Supported | Hosts PR dashboards, `Issue Planner` specs, `Learnings` records, analytics, and `mcp.coderabbit.ai` OAuth setup. |
-| `Mobile` | Unsupported | No native iOS or Android app ships; access relies on mobile web views or Git host apps. |
-| `Tablet` | Unsupported | No tablet-specific layout or touch workspace ships; access relies on responsive web pages. |
-| `TV` | Unsupported | No TV dashboard or big-screen wallboard client ships. |
+| **CLI** | Full | Runs `coderabbit review --uncommitted`, `--committed`, and `--agent` for local pre-push reviews and agent loops. |
+| **TUI** | None | No dedicated full-screen terminal UI ships; terminal output stays linear or feeds another CLI agent. |
+| **Desktop GUI** | None | No standalone desktop application ships outside IDE hosts and web browsers. |
+| **IDE** | Full | Ships extensions for VS Code, Cursor, Windsurf, and JetBrains IDEs (beta) with sidebar reviews and fix handoff. |
+| **Web** | Full | Hosts PR dashboards, `Issue Planner` specs, `Learnings` records, analytics, and `mcp.coderabbit.ai` OAuth setup. |
+| **Mobile** | None | No native iOS or Android app ships; access relies on mobile web views or Git host apps. |
+| **Tablet** | None | No tablet-specific layout or touch workspace ships; access relies on responsive web pages. |
+| **TV** | None | No TV dashboard or big-screen wallboard client ships. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Agent-ready CLI output:** `coderabbit review --agent` emits concise remediation output for coding agents before `git push`.
+* **Bi-directional MCP hub (`mcp.coderabbit.ai`):** Exposes more than 150 operations via OAuth and PKCE while acting as an MCP client to Jira, Linear, Confluence, and Datadog.
+* **`CodeGraph` MCP tool set:** Five structural tools expose impact queries: `explore`, `node`, `search`, `callers`, and `impact`.
+* **Seat accounting & pricing tiers:** Charges only PR-authoring developers (Free `$0`, Essentials/Pro `~$24-28`/dev/mo annual, Team `~$48`/dev/mo annual, Advanced `~$72`/dev/mo annual with `CodeRabbit Secure` blast-radius mapping, Enterprise custom; some tiers use usage-based "Carrots").
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed-source cloud dependency:** Source diffs and repository graph metadata leave the local host unless teams pay for self-hosted enterprise tiers.
-* **Quota and rate limits:** Frequent local `--uncommitted` runs and CI auto-fix loops hit per-developer rolling limits and slow iteration.
-* **Linter-config sensitivity:** Review depth drops on repositories without configured linters or on large diffs that exceed cloud context limits.
-* **Split MCP trust boundary:** Over 150 remote MCP tools plus outbound SaaS connectors widen credential scope and prompt-injection exposure.
-* **Weak ADE provenance:** Alerts live as PR comments or transient CLI output instead of immutable worktree `ChangeId` attestations or merge-queue gates.
+* **Hybrid deterministic and agentic pipeline:** Executes `ast-grep`, linters, and SAST scanners (`ruff`, `eslint`, `semgrep`, `gitleaks`, `trivy`) inside a sandbox, then invokes LLM agents with shell inspection tools.
+* **Pre-push local review loop:** Intercepts defects on uncommitted or committed diffs before CI round-trips through the local CLI and IDE extensions.
+* **`Learnings` and `.coderabbit.yaml`:** Stores review rules and team conventions inside `AGENTS.md`, `CLAUDE.md`, repository YAML files, and the hosted `Learnings` store.
+* **`Issue Planner`:** Ingests tickets from Jira, Linear, GitHub Issues, or GitLab, queries `CodeGraph`, and emits phased implementation plans.
+* **CI auto-fix loops:** Monitors failing CI steps after review comments post and proposes follow-up patches automatically.
+
+```mermaid
+flowchart LR
+    Diff["Git Diff or Local Tree"] --> Static["ast-grep, Linters, SAST"]
+    Static --> Graph["CodeGraph MCP Tools"]
+    Mcp["External MCP (Jira, Linear, Confluence, Datadog)"] --> Agent["LLM Review Agent"]
+    Learn["Learnings (AGENTS.md, CLAUDE.md)"] --> Agent
+    Graph --> Agent
+    Agent --> Out["PR Comments, CLI --agent, CI Auto-Fix"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Benchmark standing:** Ranks consistently among top-3 to top-5 AI PR review tools in public evaluations such as Martian's Code Review Bench alongside Greptile, Cubic, and Kody AI.
+* **Local static latency vs. `srx-verify`:** Cloud round-trip latency versus Sharbh's `<200 ms` local zero-token `VerifyLane 0` remains `Unmeasured` inside standardized harnesses.
+* **False-positive rate under strict policies:** Exact precision/recall deltas when `CodeRabbit Secure` and all external linters activate remain `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Cloud source-code egress:** Private diffs and graph metadata transmit to CodeRabbit cloud and third-party LLM providers unless teams purchase enterprise self-hosting.
+* **Alert noise and developer fatigue:** Strict SAST policies (`CodeRabbit Secure`) and uncalibrated linter stacks generate high volumes of low-severity comments on small PRs.
+* **Hourly caps and rolling quotas:** Rapid local `--uncommitted` runs and batch CI pipelines hit tier rate limits that stall iteration.
+* **Wide MCP credential surface:** Exposing 150+ remote MCP tools alongside outbound SaaS connectors enlarges token scope and indirect prompt-injection risk.
+* **Configuration overhead:** Tuning `.coderabbit.yaml` ignore lists and path filters is required to stop noisy comments on trivial or generated files.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed-source review engine:** Backends, prompt templates, and CLI binaries remain proprietary and unauditable.
+* **Linter-config sensitivity:** Review accuracy falls on repos lacking local linter configs or on very large diffs hitting cloud context ceilings.
+* **Transient comment provenance:** Findings stay tied to forge PR threads or CLI stdout rather than immutable worktree `ChangeId` attestations or merge-queue gates.
 
 ---
 
@@ -62,31 +84,38 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* It pairs deterministic `ast-grep` rules and native linters with LLM agents and tools over a cross-file graph.
-* Pre-push `--agent` mode catches defects before CI round-trips and feeds structured remediation tasks back to coding agents.
-* `Learnings` and `Issue Planner` connect ticket context, repository structure, and repeat defect rules in one workflow.
+* Combines deterministic `ast-grep` rules and native linters with LLM reasoning over a cross-file code graph.
+* Pre-push `--agent` mode catches defects early and emits structured tasks for coding agents.
+* Connects tickets, architectural rules, and repeat defect memory inside one review workflow.
 
 ### How Sharbh Outperforms or Uses It
 
-* **First-party pure-Rust review (`srx-verify`):** `VerifyLane 0` runs `ast-grep-core` and workspace linters in under 200 ms with zero tokens.
-* **Offline `CodeGraph` (`srx-index`):** Local `Tree-sitter` skeletons and 1–2 hop `scip_edges` queries replace hosted `explore`, `node`, `search`, `callers`, and `impact` tools.
-* **Compact `SKILL.md` stub:** Sharbh injects a tiny `SKILL.md` stub with graph lookup commands instead of 150+ remote MCP tool schemas.
-* **Defect-to-rule promotion:** Verified review defects promote into local `ast-grep-core` rules and `.srx/` policies instead of cloud-only `Learnings` records.
-* **`ChangeId` provenance:** Every finding binds to an immutable `ChangeId`, patch hash, and `Bucket D` or `Bucket N` evidence tier.
-* **Isolated fix handoff:** Agents fix defects inside copy-on-write worktrees tracked by the Refinery merge queue with zero external PR round-trip.
-* **Optional external interop:** Teams with active CodeRabbit seats may invoke the user-installed `coderabbit` CLI externally without a core runtime link.
+* **First-party pure-Rust review (`srx-verify`):** `VerifyLane 0` runs `ast-grep-core` and workspace linters in `<200 ms` locally with zero tokens and zero cloud egress (`ADR-0001`, `ADR-0004`, `FF-VRF-001`).
+* **Offline `CodeGraph` (`srx-index`):** Local `tree-sitter` skeletons and 1–2 hop `scip_edges` queries replace hosted `explore`, `node`, `search`, `callers`, and `impact` tools (`ADR-0002`).
+* **Compact `SKILL.md` stub:** Injects concise lookup commands instead of 150+ remote MCP schemas into agent context windows (`ADR-0005`).
+* **Defect-to-rule promotion with `ChangeId` provenance:** Promotes verified findings into local `ast-grep-core` rules bound to immutable `ChangeId`, patch hash, and `Bucket D` / `Bucket N` evidence tiers inside Refinery (`ADR-0003`, `ADR-0007`).
+* **Optional external interop:** Teams with active CodeRabbit seats may invoke the user-installed `coderabbit` CLI externally without linking it into Sharbh core (`ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Never upload private source code or git history to a proprietary review cloud by default.
-* Never gate pre-push reviews on rolling SaaS quotas or outbound network access.
+* Never gate pre-push reviews on rolling SaaS quotas, hourly caps, or network availability.
 * Never inject 150+ remote MCP schemas into agent context windows by default.
-* Never copy closed CodeRabbit backends, prompts, or CLI binaries; Sharbh stays strictly clean-room under `MIT`.
+* Never copy closed CodeRabbit backends, prompts, or binaries; Sharbh core stays strictly clean-room under `MIT`.
+
+---
+
+## Primary Sources
+
+* [CodeRabbit Official Site](https://www.coderabbit.ai)
+* [CodeRabbit Pricing Page](https://www.coderabbit.ai/pricing)
+* [CodeRabbit Documentation](https://docs.coderabbit.ai)
+* [Cubic: CodeRabbit vs. AI Review Alternatives](https://www.cubic.dev/)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -3,8 +3,8 @@
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Source / Distribution:** [earendil-works/pi](https://github.com/earendil-works/pi)
 * **Access & License:** Open-source, **MIT** (`pi.dev`)
-* **Language / Stack:** **TypeScript / Node.js** (also runnable on Bun), npm workspace monorepo (`pi-ai`, `pi-agent-core`, `pi-tui`, `pi-web-ui`, `pi-coding-agent`)
-* **Sharbh Verdict:** **Supersede** *(clean-room deliver `<1k`-token minimal mode, branchable session trees, and cache-safe compaction natively in Rust; optional `pi-acp` escape hatch)*
+* **Language / Stack:** **TypeScript / Node.js** (Bun compatible), npm workspace monorepo (`pi-ai`, `pi-agent-core`, `pi-tui`, `pi-web-ui`, `pi-coding-agent`)
+* **Sharbh Verdict:** **Supersede** *(clean-room deliver `<1k`-token minimal mode, branchable session trees, and cache-safe compaction in pure Rust; optional `pi-acp` escape hatch)*
 * **Source Entry:** **Pi** (`earendil-works/pi`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `earendil-works/pi` | SPDX `MIT` | release `v1.10.0` | stars `127,827` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
@@ -12,50 +12,103 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Minimalist `<1k`-Token Baseline & 4 Core Tools
-* Ships a `<1,000`-token system prompt paired with just four built-in tools (`read`, `write`, `edit`, `bash`), keeping baseline context overhead tiny and leaving token budget for code and local models.
-* Intentionally omits built-in subagents, plan mode, permission popups, MCP, and OS sandboxing from core, delegating them to third-party TypeScript extensions/packages (e.g., micro-VM extensions like Gondolin, or line-hash editing extensions like `pi-hashline-edit-pro`).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Primary runtime (`@earendil-works/pi-coding-agent`) with headless `--mode rpc` JSON-line stdio mode. |
+| **TUI** | Full | Interactive terminal workspace (`pi-tui`) with `/tree` and `/fork` branchable session navigation. |
+| **Desktop GUI** | Indirect | Community-built `pi-gui` adds an open-source desktop wrapper for worktrees outside core. |
+| **IDE** | Indirect | Bridges to ACP-capable editors via community `pi-acp` wrapping `--mode rpc`. |
+| **Web** | Partial | Ships `pi-web-ui` package and community `pi-web` browser interfaces. |
+| **Mobile** | None | No official native mobile client ships. |
+| **Tablet** | None | Browser-only via community web UIs. |
+| **TV** | None | No TV surface ships. |
 
-### Wire Normalization, Branchable JSONL Trees & Cache-Safe Compaction
-* **`pi-ai`:** Normalizes four major LLM wire protocols (OpenAI Completions, OpenAI Responses, Anthropic Messages, Google Generative AI).
-* **Branchable JSONL session trees (`/tree`, `/fork`):** Stores conversation history as a DAG/tree of JSONL nodes so developers can fork explorations, backtrack, and compare branches without losing prior paths.
-* **Headless RPC mode (`--mode rpc`):** Exposes JSON-line RPC over stdio; community **`pi-acp`** bridges RPC mode to ACP.
-* **Cache-safe compaction (`CompactionEntry`):** Explicitly sets `cacheRetention: "none"` on transient summarization calls so compaction requests never pollute or evict hot provider prompt caches.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Terminal CLI and `/tree`:** Exposes interactive sessions with `/tree` branchable session history and `--mode rpc` stdio output.
-* **`pi install` extensions:** Installs community packs such as `opencode-pi`, Git safety guardrails, quota recovery tools, and memory packs.
-* **Community GUIs:** Adds `pi-gui` (an open-source desktop app for worktrees) and `pi-web` (a browser UI).
+* **Headless RPC bridge (`--mode rpc`):** Emits newline-delimited JSON RPC frames over stdio, consumed by `pi-acp` and external orchestrators.
+* **Branchable session commands (`/tree`, `/fork`):** Navigates and forks append-only JSONL DAG transcripts without discarding earlier attempts.
+* **Extension loader (`pi install`):** Installs npm/git packs adding MCP, Codemode, virtual models, cache warming, sandboxes (for example Gondolin microVMs), or hash-anchored edits (`pi-hashline-edit-pro`).
+* **Oh My Pi (`omp`) fork:** Community fork by Can Bölük turns minimalist Pi into a batteries-included terminal IDE with LSP, debugger, browser, Python kernel, subagents, and multi-model role fallback chains.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Node.js/TypeScript runtime dependency:** Requires Node.js (or Bun) and npm package management, inflating idle RSS and complicating single-binary distribution relative to pure Rust.
-* **Security delegated to third-party npm packages:** Leaving OS sandboxing, MCP authorization, and permission boundaries entirely to community extensions produces uneven audit quality and fail-open gaps.
-* **Basic default edit format:** Ships basic replacement/patch editing unless users install third-party extensions such as `pi-hashline-edit-pro`.
-* **No unified IDE / worktree / verification surface:** Missing native CoW worktrees, LSP/DAP indexing, Task DAG IR, sequential Refinery merge queue, and blind holdout oracles.
+* **Minimalist `<1k`-token prompt and 4 core tools:** Ships a compact system prompt plus `read`, `write`, `edit`, and `bash`, preserving context budget for local models and deep code dumps.
+* **Multi-provider wire normalization (`pi-ai`):** Abstracts four wire protocols: OpenAI Completions, OpenAI Responses, Anthropic Messages, and Google Generative AI.
+* **Branchable JSONL session trees:** Stores conversation turns as linked DAG nodes so developers backtrack, fork, and compare trajectories cleanly.
+* **Cache-safe compaction (`CompactionEntry`):** Sets `cacheRetention: "none"` on transient summarization calls so compaction never pollutes or evicts hot provider prompt caches.
+* **Extension-first minimalism:** Deliberately omits core subagents, plan mode, permission popups, MCP, and OS sandboxing, shifting them to third-party packages (or forks such as `omp`).
+
+```mermaid
+flowchart LR
+    User["TUI (/tree, /fork) or --mode rpc"] --> Core["pi-agent-core (4 Core Tools)"]
+    Core --> Prompt["Minimal <1k-Token Prompt"]
+    Core --> Ai["pi-ai (4 Provider Wire Formats)"]
+    Core --> Log["JSONL Session DAG Tree"]
+    Core --> Comp["CompactionEntry (cacheRetention none)"]
+    Core -. "pi install (npm)" .-> Ext["Community Extensions / MCP / Sandboxes"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release velocity:** `127,827` GitHub stars (`earendil-works/pi`, release `v1.10.0`, pushed `2026-12-20`).
+* **Baseline prompt overhead:** Advertises `<1,000` system-prompt tokens compared to multi-kilotoken prompts in commercial CLI harnesses.
+* **Idle RSS vs. `srx-agent`:** Node.js/Bun runtime memory overhead against Sharbh's `<40 MB` pure-Rust target remains `Unmeasured` inside standardized harnesses.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Security delegated to third-party npm packages:** Leaving OS sandboxing, MCP authorization, and permission gates to community extensions produces uneven audit coverage and fail-open defaults.
+* **No default sandbox:** Running `bash` out of the box executes with host user privileges unless the user installs an external isolation pack.
+* **Node.js supply-chain surface:** Extending via `pi install` pulls arbitrary TypeScript/JavaScript dependencies without built-in Sigstore attestation or WASI capability limits.
+* **Basic default edit format:** Ships simple string replacement editing unless users add third-party extensions such as `pi-hashline-edit-pro`.
+* **Fragmented ecosystem (`pi` vs. `omp`):** Users split between ultra-lean vanilla Pi and heavily modified `omp` forks with divergent tooling, memory backends, and defaults.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Node.js/Bun runtime requirement:** Complicates single-binary static distribution and increases baseline idle memory versus pure Rust.
+* **No unified ADE primitives:** Lacks native copy-on-write worktrees, Tree-sitter/SCIP indexing, Task DAG IR, sequential Refinery merge queues, and blind holdout oracles.
+* **Disconnected session forks:** Branching a JSONL conversation tree does not automatically branch the Git worktree or database snapshot.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* **Minimal `<1k`-token prompt + 4-tool baseline** preserves context capacity for smaller local models and keeps behavior predictable.
-* **Branchable JSONL session trees** (`/tree`/`/fork`) and **cache-safe compaction (`cacheRetention: "none"`)** solve real long-session and prompt-cache-thrashing bugs.
+
+* Compact `<1k`-token prompt and 4-tool baseline preserves context space for local models and keeps behavior predictable.
+* Branchable JSONL session trees (`/tree`, `/fork`) solve exploratory backtracking cleanly.
+* Cache-safe compaction (`cacheRetention: "none"`) avoids evicting hot prompt caches during long sessions.
 
 ### How Sharbh Outperforms or Uses It
-* **Built-in `<1k`-token minimal mode in pure Rust:** Exposes an opt-in low-overhead profile inside `srx-agent` (`<40 MB` idle RSS, zero Node/Bun) delivering the 4-tool baseline with optional escalation to **hash-anchored edits**, LSP/DAP tooling, and PTC (`psychoscript` / `WASI 0.3`).
-* **SQLite/append-only branchable session trees + `ChangeId` provenance:** Persists forked/branched session trees alongside `HolisticCheckpoint` manifests and `srx-vcs` worktrees inside `srx-kernel.db` so branching a conversation can optionally pair with branching the CoW Git worktree and DB snapshot atomically.
-* **Cache-safe compaction by default:** Sets non-caching transient flags (`cacheRetention: "none"` semantics) across all compaction and summarization calls inside `AgentRuntime` while keeping prompt prefixes deterministically ordered.
-* **First-party kernel security instead of npm extensions:** Keeps `srx-sandbox` (`Landlock`/`seccomp`/microVM), `Cedar` policies, host egress proxies, and `sigstore`-verified `WASI 0.3` extensions immutable in core while leaving optional **`pi-acp`** interop available for developers with custom Pi extension stacks.
+
+* **Pure-Rust `<1k`-token minimal profile (`srx-agent`):** Ships an opt-in lean 4-tool baseline inside `<40 MB` idle RSS with zero Node.js/Bun runtime, escalating smoothly to hash-anchored edits, LSP/DAP, and `psychoscript` PTC (`ADR-0001`, `ADR-0002`, `FF-AGT-001`).
+* **Atomic worktree + session tree branching:** Stores forked session DAGs in `srx-kernel.db` linked to `HolisticCheckpoint` manifests and `srx-vcs` `ChangeId` worktrees so branching a thread can atomically branch code and DB state (`ADR-0003`).
+* **Cache-safe compaction by default:** Applies non-caching transient markers across summarization calls inside `AgentRuntime` with deterministic prompt prefix ordering (`ADR-0007`).
+* **First-party kernel security:** Keeps `srx-sandbox` (`Landlock`, `seccomp`, optional microVM), `Cedar` policies, egress proxies, and `sigstore`-verified `WASI 0.3` extensions immutable in core, while keeping optional `pi-acp` interop available (`ADR-0004`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Delegating OS sandboxing, MCP, and permission gating to unaudited third-party npm packages.
-* Requiring Node.js/Bun for a minimalist coding-agent loop.
-* Session forks disconnected from worktree state, `HolisticCheckpoint` manifests, and Refinery merge queues.
+
+* Never delegate OS sandboxing, permissions, or MCP authorization to unaudited third-party npm packages.
+* Never require Node.js or Bun to run a minimal coding-agent loop.
+* Never decouple session forks from worktree state, checkpoints, and merge-queue provenance.
+
+---
+
+## Primary Sources
+
+* [earendil-works/pi Repository](https://github.com/earendil-works/pi)
+* [Pi Official Site](https://pi.dev)
+* [npm: `@earendil-works/pi-coding-agent`](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+* [OMP Dossier](../omp/README.md)
 
 ---
 

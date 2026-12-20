@@ -1,50 +1,114 @@
 # v0 / Bolt.new / Lovable
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Source / Distribution:** [v0 (Vercel)](https://v0.dev)
-* **Access & License:** **Proprietary** commercial SaaS platforms (`v0.app` / Vercel; `bolt.new` / StackBlitz commercial terms prohibiting self-hosted competing backends; `lovable.dev` / GPT Engineer)
-* **Language / Stack:**
-  * **v0:** Composite LLM/RAG pipeline via Vercel AI Gateway; **Vercel Sandbox** on Firecracker microVMs running Node.js; outputs Next.js/React/Tailwind/`shadcn/ui`.
-  * **Bolt.new:** Browser-native **WebContainers** (WASM Node.js), virtual FS, npm/Vite/Next.js, default Supabase BaaS, Bolt Cloud hosting.
-  * **Lovable:** Cloud sandbox + in-browser AST compilation; outputs React/TypeScript/Tailwind + **Supabase Cloud** ("Lovable Cloud": Postgres, Auth/RLS, Storage, Edge Functions).
-  * *(Internal orchestrator languages unverified.)*
+* **Source / Distribution:** [v0 (Vercel)](https://v0.dev) / [Bolt.new](https://bolt.new) / [Lovable](https://lovable.dev)
+* **Access & License:** **Proprietary** commercial SaaS platforms (`v0.app` / Vercel; `bolt.new` / StackBlitz commercial WebContainer terms; `lovable.dev` / GPT Engineer)
+* **Language / Stack:** v0 (Vercel AI Gateway + Vercel Sandbox on Firecracker microVMs, Next.js/React/Tailwind/`shadcn/ui`); Bolt.new (browser WASM WebContainers Node.js runtime, Vite/Next.js, optional Supabase); Lovable (cloud sandbox + in-browser AST compilation, React/TypeScript/Tailwind + Supabase Cloud)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **v0 / Bolt.new / Lovable**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `v0.dev` / `bolt.new` / `lovable.dev` | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-These three commercial web-app builders pioneered tight visual feedback loops linking live rendered UI previews directly back to source code and AI edits.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | None | Core generation loops run inside hosted browser studios rather than native offline CLIs. |
+| **TUI** | None | Visual preview workflows target graphical web browsers only. |
+| **Desktop GUI** | None | No standalone offline desktop ADE ships; platforms run in hosted web tabs. |
+| **IDE** | Partial | Exports code to GitHub repositories or StackBlitz browser editors for follow-on manual edits. |
+| **Web** | Full | Primary surface across all three tools: prompt input, live preview iframe, AST visual inspector, and cloud deploy. |
+| **Mobile** | Partial | Responsive preview and light prompt monitoring via mobile browsers; no native mobile ADE. |
+| **Tablet** | Partial | Usable through browser tabs with limited devtools ergonomics. |
+| **TV** | None | No TV surface ships. |
 
-* **AST-Mapped Point-and-Click Visual Edits:** Clicking a rendered DOM element maps back to the owning React/JSX AST node so visual tweaks (text, layout, classes) apply directly to source—or batch multiple UI adjustments into a **single LLM round-trip** (`Bolt.new` Inspector, `Lovable` Visual Edits, `v0` Design Mode).
-* **Live Preview + Console Self-Correction:** Streams dev-server stdout and browser console errors back into the agent loop to fix build/runtime failures automatically.
-* **Managed Full-Stack Scaffolding:** Pairs frontend generation with automated GitHub branch/PR sync and hosted preview/BaaS provisioning (`Vercel Preview`, `Supabase Cloud` RLS/edge functions).
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **v0 Design Mode:** Maps rendered DOM selections back to React/JSX AST nodes inside Vercel Sandbox Firecracker microVMs.
+* **Bolt.new Inspector + WebContainers:** Executes Node.js, npm, and Vite inside an in-browser WASM operating sandbox that isolates host machines from direct server-side RCE.
+* **Lovable Visual Edits + Supabase Cloud:** Couples React/Tailwind generation directly to automated Supabase Postgres schemas, Auth, RLS, Storage, and Edge Functions.
+* **Historical CVE note (`CVE-2025-48757`):** Public security write-ups cite prompt-injection and misconfigured-backend hazards across AI full-stack builders including Lovable; verify advisory status directly before any production deployment.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed cloud & framework lock-in:** Strongly opinionated toward Next.js/React/Tailwind and proprietary hosted backends (Vercel Firecracker SaaS, WebContainers, Supabase Cloud).
-* **WebContainer toolchain limits:** Browser WASM sandboxes (`Bolt.new`) cannot run native database daemons or non-JS/WASM native toolchains locally.
-* **No multi-language local ADE:** Unsuitable for offline systems programming, Rust/C++/Go backends, mobile native builds, or `Airgap-Local` repositories.
+* **AST-mapped visual inspection:** Clicking a rendered DOM element locates the owning JSX/TSX AST node so style, copy, and layout tweaks apply cleanly or batch into one LLM round-trip.
+* **Live preview error feedback:** Streams dev-server stdout, build failures, and browser console errors back into the repair loop automatically.
+* **Managed backend scaffolding:** Pairs frontend generation with automated GitHub branch/PR sync and hosted database/auth provisioning (`Vercel Preview`, `Supabase Cloud`).
+* **Browser-resident vs. microVM execution:** Contrasts client-side WASM isolation (`Bolt.new` WebContainers) against server-side Firecracker microVMs (`v0` Vercel Sandbox).
+
+```mermaid
+flowchart LR
+    Prompt["User Prompt or Visual Click"] --> Ast["AST Node Mapper (Inspector)"]
+    Ast --> Batch["Batched Edit or Single LLM Turn"]
+    Batch --> Runtime["WebContainers (WASM) or Firecracker Sandbox"]
+    Runtime --> Preview["Live Browser Preview + Console"]
+    Preview --> AutoFix["Console / Build Error Loop"]
+    AutoFix --> Batch
+    Runtime --> BaaS["GitHub Sync / Supabase Cloud"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Security defect rates:** Independent comparative scans across AI-generated apps repeatedly flag missing server-side auth, open RLS tables, and leaked client-bundle secrets; exact standardized 2026 failure percentages vary by dataset (`Unmeasured` inside Sharbh harnesses).
+* **Visual edit round-trip latency:** Batched inspector edits cut turn counts versus N sequential chat prompts; exact end-to-end millisecond budgets remain `Undisclosed`.
+* **WebContainer toolchain ceiling:** Exact memory and compilation ceilings for large non-trivial JS/WASM builds depend on browser heap limits (`Unmeasured`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Broken access control and open RLS:** Automated full-stack generators (notably Lovable paired with Supabase) frequently initialize tables with overly permissive `anon` policies unless manually audited before launch.
+* **Client-bundle secret leakage:** AI builders often place private service keys or Stripe/OpenAI tokens inside public frontend environment variables.
+* **Supply-chain npm bloat:** Automated installs inside WebContainers pull unvetted public npm packages without pinned provenance checks.
+* **Frontend-only security gap (`v0`):** Omitting default backend/auth logic avoids database leaks during prototyping but defers authorization, CORS, and input sanitization entirely to the developer.
+* **Secondary prompt injection:** AI-generated parsers and MCP-enabled builder loops (such as `CVE-2025-48757` references) expose indirect prompt-injection paths when untrusted inputs are not sanitized.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Strict React/Next.js bias:** Optimized for TypeScript web prototypes rather than Rust, Go, C++, mobile native, or embedded repositories.
+* **Closed SaaS and WebContainer lock-in:** StackBlitz commercial terms restrict self-hosted competing WebContainer backends; Vercel and Lovable tie deployments to hosted clouds.
+* **No local daemon or database toolchain:** Browser WASM sandboxes cannot run native PostgreSQL, Docker, or platform compilers offline.
+* **Unverified "vibe-coded" output:** Generates runnable demos without `srx-oracle` blind holdouts, `Cedar` authorization checks, or `rustsec`/`osv-scanner` gates.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Batched AST-mapped visual DOM inspection cuts expensive multi-turn LLM round-trips during frontend polish.
-* Automatic console/build-error feedback inside a live preview eliminates manual DevTools copy-pasting.
+
+* Batched AST-mapped visual inspection removes repetitive multi-turn prompts during frontend polish.
+* Automatic capture of dev-server and console errors speeds tight UI repair loops.
 
 ### How Sharbh Outperforms or Uses It
-* **Framework-agnostic local preview inspector:** Sharbh clean-room delivers visual DOM selection, live preview, and console-error capture inside the unlockable *Design/Game* preset of `srx-ui` over open `MCP`/Playwright/CDP adapters, mapping selected elements to local source spans via `tree-sitter` and `ast-grep-core`—supporting React, Vue, Svelte, Leptos/Dioxus, and native stacks alike.
-* **Batched AST edits in `srx-editor` + `srx-agent`:** Collects multiple point-and-click inspector changes into a single typed batch patch applied atomically in-process or forwarded in one LLM turn rather than N sequential prompts.
-* **Local-first DB & backend parity:** Uses optional `DbBranchProvider` interop (`Dolt`/`DoltgreSQL`, `Supabase`, `Neon`) and local Tier 1/2 sandboxes instead of locking projects to proprietary hosted BaaS platforms.
+
+* **Framework-agnostic local inspector (`srx-ui` Design Mode):** Delivers point-and-click DOM selection, live preview, and console capture over open MCP, Playwright, and CDP adapters, mapping elements to source spans via `tree-sitter` and `ast-grep-core` across React, Vue, Svelte, Leptos, Dioxus, and native stacks (`ADR-0001`, `ADR-0002`, `FF-UI-003`).
+* **Batched atomic AST edits (`srx-editor` + `srx-agent`):** Aggregates multiple visual tweaks into one typed batch patch applied atomically in-process or sent in one LLM turn (`ADR-0003`).
+* **Security gates by default:** Runs `VerifyLane 0` secret scanning, `osv-scanner`/`rustsec` checks, and deterministic authorization audits before merging UI or backend changes (`ADR-0004`, `ADR-0007`).
+* **Local-first DB and sandbox parity:** Uses optional `DbBranchProvider` interop (`Dolt`, `DoltgreSQL`, `Supabase`, `Neon`) and local Tier 1/2 sandboxes instead of proprietary hosted BaaS lock-in (`ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary SaaS hosting lock-in, non-commercial WebContainer clauses, or mandatory Supabase Cloud coupling.
-* Single-framework (React/Next.js-only) assumptions that break systems, backend, mobile, and Rust frontend workflows.
+
+* Never lock visual editing, previewing, or deployment to proprietary SaaS clouds or non-commercial WebContainer clauses.
+* Never ship unverified generated schemas with open RLS defaults or leaked client-side secrets.
+* Never assume every software repository targets React/Next.js only.
+
+---
+
+## Primary Sources
+
+* [Vercel v0 Official Site](https://v0.dev)
+* [StackBlitz Bolt.new Official Site](https://bolt.new)
+* [Lovable Official Site](https://lovable.dev)
+* [NVD Entry: CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757)
 
 ---
 

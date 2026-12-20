@@ -2,50 +2,113 @@
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
 * **Source / Distribution:** [OpenAI Codex App](https://openai.com/codex/)
-* **Access & License:** Desktop app wrapper & hosted Codex Cloud **Proprietary** (tiered under ChatGPT Plus/Pro/Business/Enterprise); underlying CLI kernel **`openai/codex`** (`codex-rs`) **Apache-2.0**
-* **Language / Stack:** Electron desktop shell (`pnpm` monorepo; macOS, Windows with PowerShell/WSL2, Linux preview `.deb`/`.rpm` x64/ARM64) wrapping the Rust `openai/codex` execution kernel (~95–96% Rust)
+* **Access & License:** Desktop app wrapper and hosted Codex Cloud **Proprietary** (ChatGPT Plus / Pro / Business / Enterprise tiers); underlying CLI kernel **`openai/codex`** (`codex-rs`) **Apache-2.0**
+* **Language / Stack:** Electron desktop shell (`pnpm` monorepo; macOS, Windows PowerShell/WSL2, Linux preview `.deb`/`.rpm` x64/ARM64) wrapping the Rust `codex-app-server` kernel
 * **Sharbh Verdict:** **Supersede** *(clean-room replace the proprietary Electron desktop app; `openai/codex` CLI tracked separately in Section 4)*
 * **Source Entry:** **OpenAI Codex App**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `openai.com/codex` + `codex-rs/app-server` (`Apache-2.0`) | desktop shell `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Parallel Worktree Threads & Review Surface
-* Hosts multiple concurrent long-running coding agent threads, each isolated in a linked Git worktree so diffs, test logs, and branch outputs never clobber one another.
-* Centralizes review around structured diffs, test outputs, and PR handoffs rather than line-by-line manual editing.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `openai/codex` (`codex-rs`) provides headless agent loops, sandbox execution, and `codex app-server`. |
+| **TUI** | Full | Native Rust terminal client attaches directly to `codex-app-server` event streams. |
+| **Desktop GUI** | Full | Proprietary Electron command center inside the ChatGPT desktop ecosystem managing parallel worktree threads. |
+| **IDE** | Full | VS Code extension connects to the same local `codex-app-server` engine for diffs and approvals. |
+| **Web** | Partial | Codex Cloud runs background offloaded threads when the local laptop sleeps. |
+| **Mobile** | Indirect | Companion ChatGPT mobile app monitors cloud-backed tasks; no standalone local worktree client. |
+| **Tablet** | Indirect | Relies on ChatGPT tablet/web views for remote cloud task monitoring. |
+| **TV** | None | No TV client ships. |
 
-### Split Electron UI / Rust Execution Kernel + Cloud Escape Hatch
-* Delegates filesystem operations, shell execution, Git tracking, MCP connections, computer-use hooks, and OS sandbox/policy enforcement to the Apache-2.0 Rust `openai/codex` (`codex-rs`) kernel.
-* Offers a "Codex Cloud" handoff to offload background runs when a laptop sleeps or loses connectivity.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Local WebSocket listener:** `codex app-server --listen ws://127.0.0.1:4500` exposes the Rust core to remote UIs, VS Code extensions, and CLI harnesses.
+* **Managed worktree file rules:** `.worktreeinclude` controls which gitignored files copy into newly spawned agent worktrees.
+* **Full-duplex voice control (`GPT-Live`):** Voice shortcuts (such as `F8` toggle) let users interrupt, redirect, or query active background threads hands-free.
+* **OS packaging disparity:** macOS ships first-class builds; Windows relies on PowerShell/WSL2; Linux `.deb`/`.rpm` builds remain preview-tier.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Proprietary desktop shell & subscription lock-in:** The Electron GUI, cloud handoff, and orchestration surface are closed source and bound to OpenAI subscriptions and rate limits.
-* **Electron footprint & parallel resource spikes:** Chromium + Node desktop overhead compounds local CPU/RAM bursts when multiple worktree indexers and builds run simultaneously.
-* **Uneven cross-platform sandbox maturity:** OS sandboxing relies on host primitives with reported Windows edge cases; Linux packaging remains preview-tier relative to macOS.
-* **Diff-only ergonomics & laptop-uptime constraint:** Optimized for supervising bulk agent diffs rather than full sub-16 ms manual editing; local threads stall whenever the host sleeps unless pushed to OpenAI's proprietary cloud.
+* **Parallel linked Git worktrees:** Spawns each autonomous agent thread inside its own isolated Git worktree checkout sharing one `.git` object store to prevent file collisions.
+* **Split UI and Rust engine (`codex-app-server`):** Separates the closed Electron GUI from the open `Apache-2.0` Rust backend handling authentication, history, streaming events, diffs, MCP tools, and sandboxing.
+* **Visual diff review and Handoff:** Presents structured diff trees, test output, and inline comments per thread, with explicit Handoff merging changes back into the primary checkout.
+* **Full-duplex voice steering:** Layers real-time audio interaction (`GPT-Live`) over active threads so developers supervise background worktrees without switching windows.
+* **Codex Cloud offload:** Transfers long-running jobs to OpenAI-hosted cloud sandboxes whenever local machines sleep or disconnect.
+
+```mermaid
+flowchart LR
+    UI["Electron Desktop App (Proprietary)"] --> Server["codex-app-server (Rust, Apache-2.0)"]
+    Voice["GPT-Live Voice (F8)"] --> UI
+    Ext["VS Code / TUI Clients"] --> Server
+    Server --> WT1["Git Worktree A"]
+    Server --> WT2["Git Worktree B"]
+    Server --> Cloud["Codex Cloud Offload"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Desktop idle RSS vs. `srxd`:** Chromium plus Node memory overhead with multiple active worktree indexers remains `Unmeasured` in standardized Sharbh harnesses; Sharbh targets `<50 MB` daemon idle RSS.
+* **Worktree spin-up latency:** Exact macOS/Windows/Linux checkout provisioning times for `.worktreeinclude` repos remain `Unmeasured`.
+* **Voice barge-in latency:** End-to-end audio turn latency for `GPT-Live` steering remains `Undisclosed`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Closed desktop wrapper:** While `codex-rs` is `Apache-2.0` and auditable, the Electron UI shell, telemetry plumbing, and Codex Cloud orchestration remain proprietary.
+* **Platform sandbox variance:** OS confinement relies on native host primitives with documented Windows edge cases and preview-tier Linux packaging parity.
+* **Parallel resource contention:** Concurrent compilers, indexers, and Electron renderer processes spike RAM and CPU on 16 GB laptops without a unified host-wide lease broker.
+* **Subscription and rate-limit lock-in:** Heavy parallel agent execution exhausts ChatGPT tier quotas and requires vendor cloud connectivity for laptop-sleep handoff.
+* **Local voice privacy:** Full-duplex cloud voice (`GPT-Live`) routes audio to OpenAI servers rather than local on-device VAD/STT/TTS pipelines.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Electron runtime tax:** Shipping Chromium and Node duplicates browser engines and inflates idle memory relative to pure Rust.
+* **Diff-only editing ergonomics:** Optimized for supervising bulk diffs rather than sub-16 ms in-process manual editing inside the same surface.
+* **Single-vendor cloud dependency:** No pluggable open cluster burst target (`kagent`, `Argo`, `Tekton`, SSH) replaces Codex Cloud natively.
+* **Missing sequential merge queue:** Handoff merges threads per task rather than driving automated sequential Refinery integration with blind holdout oracles.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Clean split between a parallel worktree thread UI and a fast native Rust execution kernel (`codex-rs`) handling local tools, MCP, and OS sandbox policies.
-* Diff/test-log/PR-first supervision layout plus optional background cloud offloading for long-running tasks.
+
+* Clean decoupling between parallel worktree UI clients and a fast native Rust execution server (`codex-app-server`).
+* Native Git worktree isolation paired with visual diff review, Handoff merging, and full-duplex voice steering.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust UI + kernel replacing Electron:** Clean-room implements parallel worktree threads, centralized diff/test review, and PR workflows natively inside `srx-ui` (in-process `ropey` + Tree-sitter editor with sub-16 ms typing alongside agent panes) and `srxd` (`<50 MB` idle RSS) — zero Chromium/Electron wrapper and zero vendor subscription lock-in.
-* **Provider-neutral local + remote execution:** Runs local models (`srx-llm`) or any BYOK/remote API behind `srx-sandbox` egress proxies; replaces proprietary Codex Cloud with pluggable open `srx-cluster` bursts (`kagent`/`Argo`/`Tekton` or optional `E2B`/SSH targets) while keeping solo local workflows `Local-Full` offline.
-* **Resource Lease Broker & Refinery merge queue:** Coordinates parallel worktree builds, VRAM, and CPU priority (`Interactive > Foreground > Batch`) through the host-wide Resource Lease Broker, enforces single-lease claiming in `srx-kernel` Task DAG IR, and integrates parallel branches sequentially via **Refinery** + `srx-oracle` blind holdouts.
-* **Optional BYO-subscription interop:** Users with existing OpenAI subscriptions can still attach `codex` CLI (`codex-acp`) as an external `Interop` ACP worker without adopting the proprietary desktop shell.
+
+* **Pure-Rust UI and daemon (`srx-ui` + `srxd`):** Delivers parallel worktree threads, structured diff/test review, and an in-process `ropey` + `Tree-sitter` editor (`<16 ms` keystroke budget, `<50 MB` idle daemon RSS) with zero Electron or Chromium wrapper (`ADR-0001`, `ADR-0002`, `FF-UI-001`).
+* **Local-first voice pipeline:** Replaces cloud-bound audio steering with optional on-device `silero-vad`, `sherpa-onnx`, and `kokoro-82m-tts` pipelines inside `srx-voice` (`ADR-0005`).
+* **Resource Lease Broker and Refinery:** Arbitrates CPU, RAM, and VRAM across concurrent worktrees (`Interactive > Foreground > Batch`), executes Task DAG IR leases in `srx-kernel`, and integrates branches sequentially through Refinery plus `srx-oracle` blind holdouts (`ADR-0003`, `ADR-0004`, `ADR-0007`).
+* **Optional BYO-subscription interop:** Developers may attach `codex` CLI (`codex-acp`) as an external `Interop` ACP worker without installing the proprietary desktop shell (`ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Closed-source Electron shell tied to a single vendor's subscriptions, rate limits, and proprietary cloud offload.
-* Heavy desktop RAM footprint competing with concurrent local compilers, LSP servers, and LLM inference.
-* Asymmetric OS sandboxing without explicit `srx doctor` capability badging or fail-closed `Cedar` policy enforcement.
+
+* Never wrap a proprietary Electron shell or single-vendor subscription gate around open Rust execution kernels.
+* Never rely on cloud-only voice or proprietary cloud offload when local-first alternatives work offline.
+* Never ship asymmetric OS sandboxing without explicit `srx doctor` capability badging and fail-closed `Cedar` policy enforcement.
+
+---
+
+## Primary Sources
+
+* [OpenAI Codex Product Page](https://openai.com/codex/)
+* [openai/codex Repository (`codex-rs`)](https://github.com/openai/codex)
+* [OpenAI Codex App Server Documentation](https://developers.openai.com/codex/app-server/)
+* [OpenAI Help: Codex Worktrees and Handoff](https://help.openai.com/)
 
 ---
 
