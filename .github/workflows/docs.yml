@@ -67,7 +67,7 @@ jobs:
         run: ./scripts/track.sh check
 
       - name: Validate shell script syntax
-        run: bash -n scripts/*.sh .githooks/pre-commit
+        run: bash -n scripts/*.sh .githooks/*
 
       - name: Dry-run packaging orchestrator
         run: ./scripts/package.sh --target all --dry-run

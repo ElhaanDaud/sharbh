@@ -1,7 +1,12 @@
-use srx_flow::guard::{check_commit_env, eval_hook_guard, format_guard_output, run_doctor};
+use srx_flow::fragment::fold_changelog_fragments;
+use srx_flow::guard::{
+    check_commit_env, check_pre_push, check_ref_transaction, eval_hook_guard, format_guard_output,
+    run_doctor,
+};
 use srx_flow::queue::{enqueue, promote_manifest, status_summary, step_queue};
 use srx_flow::worktree::{cleanup_worktree, list_worktrees, start_worktree, sweep_worktrees};
 use std::env;
+use std::io::{self, Read as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -15,12 +20,17 @@ fn print_help() {
     println!("  srx-flow sweep [--max-age-hours <n>] [--base <ref>] [--repo <path>]");
     println!("  srx-flow enqueue <slug> [--target <ref>] [--repo <path>]");
     println!("  srx-flow status [--max-batch <n>] [--repo <path>]");
-    println!("  srx-flow step [--max-batch <n>] [--dry-run] [--repo <path>]");
+    println!(
+        "  srx-flow step [--max-batch <n>] [--max-bisect-depth <n>] [--verify-cmd <cmd>] [--dry-run] [--repo <path>]"
+    );
+    println!("  srx-flow fold-changelog [--dry-run] [--repo <path>]");
     println!("  srx-flow promote [--repo <path>]");
     println!(
         "  srx-flow hook-guard [--runtime antigravity|generic] [--target <path>] [--session <id>] [--guard-primary] [--repo <path>]"
     );
     println!("  srx-flow check-commit [--require-worktree] [--repo <path>]");
+    println!("  srx-flow check-push [--repo <path>]");
+    println!("  srx-flow check-ref-tx <prepared|committed|aborted>");
     println!("  srx-flow doctor [--repo <path>]");
 }
 
@@ -210,6 +220,8 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
         "step" => {
             let mut repo = default_repo()?;
             let mut max_batch = 1usize;
+            let mut max_bisect_depth = 4u8;
+            let mut verify_cmd: Option<String> = None;
             let mut dry_run = false;
             let mut i = 0;
             while i < args.len() {
@@ -221,19 +233,56 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
                             .parse::<usize>()
                             .map_err(|_| format!("invalid --max-batch: {raw}"))?;
                     }
+                    "--max-bisect-depth" => {
+                        let raw = next_val(args, &mut i, "--max-bisect-depth")?;
+                        max_bisect_depth = raw
+                            .parse::<u8>()
+                            .map_err(|_| format!("invalid --max-bisect-depth: {raw}"))?;
+                    }
+                    "--verify-cmd" => {
+                        verify_cmd = Some(next_val(args, &mut i, "--verify-cmd")?.to_owned());
+                    }
                     "--dry-run" => dry_run = true,
                     other => return Err(format!("unknown argument: {other}")),
                 }
                 i += 1;
             }
-            let report = step_queue(&repo, max_batch, dry_run)?;
+            let report = step_queue(
+                &repo,
+                max_batch,
+                max_bisect_depth,
+                dry_run,
+                verify_cmd.as_deref(),
+            )?;
             println!(
-                "OK: batch={} claimed={} attribution={} dry_run={} advanced_to={}",
+                "OK: batch={} claimed={} landed={} rejected={} conflicts={} attribution={} dry_run={} advanced_to={}",
                 report.batch_id,
                 report.claimed.len(),
+                report.landed.len(),
+                report.rejected.len(),
+                report.conflicts.len(),
                 report.attribution,
                 report.dry_run,
                 report.advanced_to.as_deref().unwrap_or("-")
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "fold-changelog" => {
+            let mut repo = default_repo()?;
+            let mut dry_run = false;
+            let mut i = 0;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+                    "--dry-run" => dry_run = true,
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            let report = fold_changelog_fragments(&repo, dry_run)?;
+            println!(
+                "OK: fragments_folded={} bullets_added={} files_removed={} dry_run={dry_run}",
+                report.fragments_folded, report.bullets_added, report.files_removed
             );
             Ok(ExitCode::SUCCESS)
         }
@@ -298,6 +347,37 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
             }
             check_commit_env(&repo, require_worktree)?;
             println!("OK: commit environment clean");
+            Ok(ExitCode::SUCCESS)
+        }
+        "check-push" => {
+            let mut repo = default_repo()?;
+            let mut i = 0;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            let mut stdin_text = String::new();
+            io::stdin()
+                .read_to_string(&mut stdin_text)
+                .map_err(|e| format!("failed to read stdin: {e}"))?;
+            check_pre_push(&repo, &stdin_text)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        "check-ref-tx" => {
+            let phase = args.first().ok_or_else(|| {
+                "missing phase argument: prepared, committed, or aborted".to_owned()
+            })?;
+            if args.len() > 1 {
+                return Err(format!("unknown argument: {}", args[1]));
+            }
+            let mut stdin_text = String::new();
+            io::stdin()
+                .read_to_string(&mut stdin_text)
+                .map_err(|e| format!("failed to read stdin: {e}"))?;
+            check_ref_transaction(phase, &stdin_text)?;
             Ok(ExitCode::SUCCESS)
         }
         "doctor" => {

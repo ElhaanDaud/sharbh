@@ -1,8 +1,13 @@
+use srx_flow::fragment::{CHANGELOG_DIR, fold_changelog_fragments};
 use srx_flow::guard::{
-    GuardDecision, check_commit_env_with, escape_json_str, eval_hook_guard, format_guard_output,
+    GuardDecision, check_commit_env_with, check_pre_push, check_ref_transaction, escape_json_str,
+    eval_hook_guard, format_guard_output,
 };
 use srx_flow::lock::FlowLock;
-use srx_flow::queue::{EVENTS_FILE_NAME, VERIFIED_REF, status_summary, step_queue};
+use srx_flow::queue::{
+    BisectOutcome, EVENTS_FILE_NAME, FailureAttribution, QueueRow, STAGE_WORKTREE_NAME,
+    VERIFIED_REF, bisect_batch, status_summary, step_queue,
+};
 use srx_flow::worktree::{
     META_FILE_NAME, cleanup_worktree, common_git_dir, list_worktrees, start_worktree,
     sweep_worktrees, validate_slug, validate_worktree_root,
@@ -252,12 +257,12 @@ fn worktree_lifecycle_and_refinery_queue_roundtrip() -> TestResult {
     // Step dry-run and real step -> advances refinery/verified.
     let status = status_summary(&fix.repo, 4)?;
     assert!(status.contains("ready_queue_len=1"));
-    let dry = step_queue(&fix.repo, 4, true)?;
+    let dry = step_queue(&fix.repo, 4, 4, true, None)?;
     assert!(dry.dry_run);
-    let real = step_queue(&fix.repo, 4, false)?;
-    assert!(real.advanced_to.is_some());
+    let real_out = run_bin(&["step", "--max-batch", "4", "--repo", &repo_s])?;
+    assert!(real_out.contains("landed=1"));
     let verified = fix.git(&["rev-parse", VERIFIED_REF])?;
-    assert_eq!(real.advanced_to.as_deref(), Some(verified.as_str()));
+    assert!(real_out.contains(&verified));
 
     let events_path = common_git_dir(&fix.repo)?
         .join("srx-flow")
@@ -313,4 +318,274 @@ fn enqueue_with_wt_root(
         .and_then(|s| s.split_whitespace().next())
         .ok_or("could not parse queue id")?;
     Ok(num.parse::<u64>()?)
+}
+
+fn make_row(id: u64, slug: &str) -> QueueRow {
+    QueueRow {
+        queue_id: id,
+        slug: slug.to_owned(),
+        head_oid: format!("{id:040x}"),
+        target_branch: "main".to_owned(),
+        state: "Queued".to_owned(),
+        enqueued_epoch: 100,
+        updated_epoch: 100,
+        note: "pending".to_owned(),
+    }
+}
+
+#[test]
+fn changelog_fragment_folding_and_idempotency() -> TestResult {
+    let fix = TempGitFixture::new("frag")?;
+    let changelog = fix.repo.join("CHANGELOG.md");
+    fs::write(
+        &changelog,
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n* Existing entry.\n\n## [0.0.1]\n\n### Added\n\n* Initial.\n",
+    )?;
+    let frag_dir = fix.repo.join(CHANGELOG_DIR);
+    fs::create_dir_all(&frag_dir)?;
+    fs::write(frag_dir.join("README.md"), "# Fragment instructions\n")?;
+    fs::write(
+        frag_dir.join("01-added.md"),
+        "- Existing entry.\n- New added entry.\n",
+    )?;
+    fs::write(
+        frag_dir.join("02-fixed.md"),
+        "section: Fixed\n* Fixed race condition.\n",
+    )?;
+
+    // Dry-run reports changes without modifying files.
+    let dry = fold_changelog_fragments(&fix.repo, true)?;
+    assert_eq!(dry.fragments_folded, 2);
+    assert_eq!(dry.bullets_added, 2);
+    assert_eq!(dry.files_removed, 0);
+    assert!(frag_dir.join("01-added.md").is_file());
+
+    // Real fold inserts deduplicated bullets, creates missing ### Fixed, removes fragments, keeps README.md.
+    let folded = fold_changelog_fragments(&fix.repo, false)?;
+    assert_eq!(folded.fragments_folded, 2);
+    assert_eq!(folded.bullets_added, 2);
+    assert_eq!(folded.files_removed, 2);
+    assert!(frag_dir.join("README.md").is_file());
+    assert!(!frag_dir.join("01-added.md").exists());
+    assert!(!frag_dir.join("02-fixed.md").exists());
+
+    let updated = fs::read_to_string(&changelog)?;
+    assert_eq!(updated.matches("* Existing entry.").count(), 1);
+    assert!(updated.contains("* New added entry."));
+    assert!(updated.contains("### Fixed"));
+    assert!(updated.contains("* Fixed race condition."));
+
+    // Second run is a no-op.
+    let again = fold_changelog_fragments(&fix.repo, false)?;
+    assert_eq!(again.fragments_folded, 0);
+    assert_eq!(again.bullets_added, 0);
+    assert_eq!(again.files_removed, 0);
+
+    // Reject conflict markers.
+    fs::write(
+        frag_dir.join("03-bad.md"),
+        "<<<<<<< HEAD\n* bad\n=======\n* worse\n>>>>>>> branch\n",
+    )?;
+    assert!(fold_changelog_fragments(&fix.repo, false).is_err());
+    Ok(())
+}
+
+#[test]
+fn bisect_batch_isolates_culprit_halts_on_toolchain_and_detects_interaction() {
+    let rows = vec![
+        make_row(1, "a"),
+        make_row(2, "b"),
+        make_row(3, "c"),
+        make_row(4, "d"),
+    ];
+
+    // 1. Single culprit isolated cleanly.
+    let out = bisect_batch(&rows, 4, &mut |subset| {
+        if subset.iter().any(|r| r.slug == "c") {
+            Err(FailureAttribution::CodeDefect)
+        } else {
+            Ok("tip-ok".to_owned())
+        }
+    });
+    match out {
+        BisectOutcome::Partial {
+            passed,
+            culprits,
+            interaction_conflicts,
+            ..
+        } => {
+            let p: Vec<&str> = passed.iter().map(|r| r.slug.as_str()).collect();
+            let c: Vec<&str> = culprits.iter().map(|r| r.slug.as_str()).collect();
+            assert_eq!(p, vec!["a", "b", "d"]);
+            assert_eq!(c, vec!["c"]);
+            assert!(interaction_conflicts.is_empty());
+        }
+        other => panic!("expected Partial, got {other:?}"),
+    }
+
+    // 2. Non-CodeDefect halts immediately without rejecting items.
+    let halt = bisect_batch(&rows, 4, &mut |_subset| {
+        Err(FailureAttribution::ToolchainFault)
+    });
+    assert!(matches!(
+        halt,
+        BisectOutcome::Halted {
+            attribution: FailureAttribution::ToolchainFault,
+            ref untouched,
+        } if untouched.len() == 4
+    ));
+
+    // 3. Interaction conflict: both halves pass solo, combined batch fails.
+    let pair = vec![make_row(1, "x"), make_row(2, "y")];
+    let interact = bisect_batch(&pair, 4, &mut |subset| {
+        if subset.len() == 2 {
+            Err(FailureAttribution::CodeDefect)
+        } else {
+            Ok("solo-ok".to_owned())
+        }
+    });
+    match interact {
+        BisectOutcome::Partial {
+            passed,
+            culprits,
+            interaction_conflicts,
+            ..
+        } => {
+            assert!(passed.is_empty());
+            assert!(culprits.is_empty());
+            assert_eq!(interaction_conflicts.len(), 2);
+        }
+        other => panic!("expected interaction Partial, got {other:?}"),
+    }
+}
+
+#[test]
+fn pre_push_and_ref_transaction_guards() -> TestResult {
+    let fix = TempGitFixture::new("guards")?;
+    let base_oid = fix.git(&["rev-parse", "HEAD"])?;
+    fix.git(&["checkout", "-b", "side"])?;
+    fs::write(fix.repo.join("side.txt"), "side\n")?;
+    fix.git(&["add", "side.txt"])?;
+    fix.git(&["commit", "-m", "feat: side"])?;
+    let side_oid = fix.git(&["rev-parse", "HEAD"])?;
+    fix.git(&["checkout", "main"])?;
+    fs::write(fix.repo.join("main.txt"), "main\n")?;
+    fix.git(&["add", "main.txt"])?;
+    fix.git(&["commit", "-m", "feat: main"])?;
+    let main_oid = fix.git(&["rev-parse", "HEAD"])?;
+
+    let zeros = "0".repeat(40);
+    // Deletion of refs/heads/main blocked.
+    let del_line = format!("(delete) {zeros} refs/heads/main {main_oid}\n");
+    assert!(check_pre_push(&fix.repo, &del_line).is_err());
+
+    // Non-FF push to refs/heads/main blocked.
+    let non_ff_line = format!("refs/heads/side {side_oid} refs/heads/main {main_oid}\n");
+    assert!(check_pre_push(&fix.repo, &non_ff_line).is_err());
+
+    // Fast-forward push to refs/heads/main allowed.
+    let ff_line = format!("refs/heads/main {main_oid} refs/heads/main {base_oid}\n");
+    assert!(check_pre_push(&fix.repo, &ff_line).is_ok());
+
+    // Non-main ref deletion allowed.
+    let other_del = format!("(delete) {zeros} refs/heads/feature {side_oid}\n");
+    assert!(check_pre_push(&fix.repo, &other_del).is_ok());
+
+    // reference-transaction blocks main deletion only in prepared phase.
+    let tx_del = format!("{main_oid} {zeros} refs/heads/main\n");
+    assert!(check_ref_transaction("prepared", &tx_del).is_err());
+    assert!(check_ref_transaction("committed", &tx_del).is_ok());
+    assert!(check_ref_transaction("aborted", &tx_del).is_ok());
+    let tx_upd = format!("{base_oid} {main_oid} refs/heads/main\n");
+    assert!(check_ref_transaction("prepared", &tx_upd).is_ok());
+    Ok(())
+}
+
+#[test]
+fn end_to_end_step_folds_changelog_and_advances_verified_ref() -> TestResult {
+    let fix = TempGitFixture::new("e2e-fold")?;
+    let wt_root_str = fix.wt_root.to_string_lossy().into_owned();
+    if wt_root_str.starts_with("/tmp") || wt_root_str.starts_with("/private/tmp") {
+        return Ok(());
+    }
+
+    fs::write(
+        fix.repo.join("CHANGELOG.md"),
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n* Base item.\n",
+    )?;
+    fix.git(&["add", "CHANGELOG.md"])?;
+    fix.git(&["commit", "-m", "docs: add base changelog"])?;
+
+    let bin = env!("CARGO_BIN_EXE_srx-flow");
+    let run_bin = |args: &[&str]| -> Result<String, Box<dyn std::error::Error>> {
+        let out = Command::new(bin)
+            .env("SRX_WORKTREE_ROOT", &fix.wt_root)
+            .args(args)
+            .output()?;
+        if !out.status.success() {
+            return Err(format!(
+                "srx-flow {:?} failed: {}",
+                args,
+                String::from_utf8_lossy(&out.stderr)
+            )
+            .into());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+
+    let repo_s = fix.repo.to_string_lossy().into_owned();
+    let wt_out = run_bin(&[
+        "start", "frag-wt", "--base", "main", "--owner", "worker-1", "--repo", &repo_s,
+    ])?;
+    let wt_path = PathBuf::from(&wt_out);
+    fs::create_dir_all(wt_path.join(CHANGELOG_DIR))?;
+    fs::write(
+        wt_path.join(CHANGELOG_DIR).join("demo.md"),
+        "- Added demo feature via Refinery.\n",
+    )?;
+    let wt_str = wt_path.to_string_lossy().into_owned();
+    let add_out = Command::new("git")
+        .args(["-C", &wt_str, "add", "CHANGELOG.d/demo.md"])
+        .output()?;
+    assert!(add_out.status.success());
+    let commit_out = Command::new("git")
+        .args([
+            "-C",
+            &wt_str,
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            "feat: add demo fragment",
+        ])
+        .output()?;
+    assert!(commit_out.status.success());
+
+    let _ = run_bin(&["enqueue", "frag-wt", "--target", "main", "--repo", &repo_s])?;
+    let step_out = run_bin(&[
+        "step",
+        "--max-batch",
+        "4",
+        "--max-bisect-depth",
+        "3",
+        "--verify-cmd",
+        "test -f CHANGELOG.md && test ! -f CHANGELOG.d/demo.md",
+        "--repo",
+        &repo_s,
+    ])?;
+    assert!(step_out.contains("landed=1"));
+    assert!(step_out.contains("attribution=Ok"));
+
+    let verified = fix.git(&["rev-parse", VERIFIED_REF])?;
+    let changelog_at_tip = fix.git(&["show", &format!("{verified}:CHANGELOG.md")])?;
+    assert!(changelog_at_tip.contains("* Added demo feature via Refinery."));
+
+    let tree_files = fix.git(&["ls-tree", "-r", "--name-only", &verified])?;
+    assert!(!tree_files.lines().any(|l| l == "CHANGELOG.d/demo.md"));
+
+    // Stage worktree must be cleaned up automatically.
+    assert!(!fix.wt_root.join(STAGE_WORKTREE_NAME).exists());
+
+    let _ = run_bin(&["cleanup", "frag-wt", "--repo", &repo_s])?;
+    Ok(())
 }

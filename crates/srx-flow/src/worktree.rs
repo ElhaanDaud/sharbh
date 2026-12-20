@@ -213,6 +213,11 @@ pub fn cleanup_worktree(
     if force || archive_ghost {
         git_run(repo, &["worktree", "remove", "--force", &dst_str])?;
     } else {
+        // Remove the ignored metadata marker so Git accepts non-forced removal of a clean worktree.
+        let meta_path = dst.join(META_FILE_NAME);
+        if meta_path.is_file() {
+            let _ = fs::remove_file(&meta_path);
+        }
         git_run(repo, &["worktree", "remove", &dst_str])?;
     }
     let _ = git_run(repo, &["worktree", "prune"]);

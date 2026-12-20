@@ -28,7 +28,7 @@ case "$CMD" in
   install-hooks)
     cd "$REPO_ROOT"
     git config core.hooksPath .githooks
-    chmod +x "$REPO_ROOT/.githooks/pre-commit"
+    chmod +x "$REPO_ROOT/.githooks/pre-commit" "$REPO_ROOT/.githooks/pre-push" "$REPO_ROOT/.githooks/reference-transaction"
     echo "OK: Configured core.hooksPath=.githooks"
     ;;
   -h|--help|help)

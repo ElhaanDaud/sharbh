@@ -204,6 +204,75 @@ pub fn check_commit_env(repo: &Path, require_worktree: bool) -> Result<(), Strin
     check_commit_env_with(repo, require_worktree, |k| env::var(k).ok())
 }
 
+fn is_zero_oid(oid: &str) -> bool {
+    !oid.is_empty() && oid.bytes().all(|b| b == b'0')
+}
+
+/// Validate `pre-push` hook stdin lines against force-push and deletion on `refs/heads/main`.
+pub fn check_pre_push(repo: &Path, stdin_text: &str) -> Result<(), String> {
+    check_commit_env(repo, false)?;
+    for line in stdin_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split_whitespace().collect();
+        if cols.len() < 4 {
+            continue;
+        }
+        let local_oid = cols[1];
+        let remote_ref = cols[2];
+        let remote_oid = cols[3];
+        if remote_ref != "refs/heads/main" {
+            continue;
+        }
+        if is_zero_oid(local_oid) {
+            return Err("Deletion of refs/heads/main is blocked by pre-push guard.".to_owned());
+        }
+        if !is_zero_oid(remote_oid) {
+            let ff_ok = Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(["merge-base", "--is-ancestor", remote_oid, local_oid])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !ff_ok {
+                return Err(
+                    "Non-fast-forward push to refs/heads/main is blocked. Rebase onto origin/main first."
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Validate `reference-transaction` hook stdin lines during the `prepared` phase.
+pub fn check_ref_transaction(phase: &str, stdin_text: &str) -> Result<(), String> {
+    if phase != "prepared" {
+        return Ok(());
+    }
+    for line in stdin_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split_whitespace().collect();
+        if cols.len() < 3 {
+            continue;
+        }
+        let new_val = cols[1];
+        let ref_name = cols[2];
+        if ref_name == "refs/heads/main" && is_zero_oid(new_val) {
+            return Err(
+                "Deletion of refs/heads/main is blocked by reference-transaction guard.".to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+
 pub fn run_doctor(repo: &Path) -> String {
     let mut lines = Vec::new();
     let ts = now_epoch_secs();
