@@ -21,6 +21,58 @@ const IDENTITY_OVERRIDE_CONFIG_KEYS: &[&str] = &[
     "include.path",
 ];
 
+/// Redact common API tokens and credentials per K-INV-12.
+pub fn redact_secrets(input: &str) -> String {
+    const PREFIXES: &[(&str, &str)] = &[
+        ("Bearer ", "Bearer [REDACTED]"),
+        ("github_pat_", "github_pat_[REDACTED]"),
+        ("ghp_", "ghp_[REDACTED]"),
+        ("gho_", "gho_[REDACTED]"),
+        ("sk-ant-", "sk-ant-[REDACTED]"),
+        ("sk-", "sk-[REDACTED]"),
+        ("AKIA", "AKIA[REDACTED]"),
+    ];
+
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+    let bytes = input.as_bytes();
+    while i < input.len() {
+        let rest = &input[i..];
+        let at_boundary = i == 0
+            || !matches!(
+                bytes[i - 1],
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-'
+            );
+        let mut matched = false;
+        if at_boundary {
+            for &(prefix, replacement) in PREFIXES {
+                if let Some(after) = rest.strip_prefix(prefix) {
+                    let body_len = after
+                        .char_indices()
+                        .take_while(|&(_, c)| {
+                            !c.is_whitespace()
+                                && !matches!(c, '"' | '\'' | ',' | ';' | ')' | ']' | '}' | '&')
+                        })
+                        .map(|(idx, c)| idx + c.len_utf8())
+                        .last()
+                        .unwrap_or(0);
+                    if body_len > 0 {
+                        out.push_str(replacement);
+                        i += prefix.len() + body_len;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if !matched && let Some(ch) = rest.chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
 /// Escape a UTF-8 string strictly for RFC-8259 JSON string literals.
 pub fn escape_json_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);

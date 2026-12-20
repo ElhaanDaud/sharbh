@@ -1,19 +1,21 @@
 use crate::fragment::fold_changelog_fragments;
-use crate::guard::escape_json_str;
+use crate::guard::{escape_json_str, redact_secrets};
 use crate::lock::{FlowLock, now_epoch_secs};
 use crate::worktree::{
     common_git_dir, git_output, git_run, resolve_worktree_root, validate_slug, worktree_path_for,
 };
+use std::env;
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub const QUEUE_FILE_NAME: &str = "queue.tsv";
 pub const EVENTS_FILE_NAME: &str = "events.jsonl";
 pub const VERIFIED_REF: &str = "refs/heads/refinery/verified";
 pub const STAGE_WORKTREE_NAME: &str = "sharbh-refinery-stage";
+pub const REFINERY_TARGET_DIR_NAME: &str = ".srx-target-refinery";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureAttribution {
@@ -277,7 +279,129 @@ fn save_rows(common: &Path, rows: &[QueueRow]) -> Result<(), String> {
     Ok(())
 }
 
-/// Append one AdeSpanEvent-aligned JSONL diagnostic line.
+/// Probe whether `sccache` is available on PATH.
+pub fn sccache_available() -> bool {
+    Command::new("sccache")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Build isolated environment variables for Refinery verification commands.
+pub fn build_env_for_stage(wt_root: &Path, stage: &Path) -> Vec<(String, String)> {
+    let mut vars = vec![
+        (
+            "CARGO_TARGET_DIR".to_owned(),
+            wt_root
+                .join(REFINERY_TARGET_DIR_NAME)
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        ("CARGO_INCREMENTAL".to_owned(), "0".to_owned()),
+    ];
+    if sccache_available() {
+        vars.push(("RUSTC_WRAPPER".to_owned(), "sccache".to_owned()));
+        vars.push((
+            "SCCACHE_BASEDIRS".to_owned(),
+            stage.to_string_lossy().into_owned(),
+        ));
+    }
+    vars
+}
+
+/// Return true when commits between `base_oid` and `HEAD` touch any Cargo manifest or lockfile.
+pub fn touches_dependency_manifests(stage: &Path, base_oid: &str) -> bool {
+    let diff = git_output(stage, &["diff", "--name-only", base_oid, "HEAD"]).unwrap_or_default();
+    diff.lines().any(|line| {
+        let p = line.trim();
+        p == "Cargo.toml"
+            || p == "Cargo.lock"
+            || p.ends_with("/Cargo.toml")
+            || p.ends_with("/Cargo.lock")
+    })
+}
+
+/// Run the Gate 1 dependency check when changes touch Cargo manifests or lockfiles.
+pub fn check_dependency_lane(
+    repo: &Path,
+    base_ref: &str,
+    require_deny: bool,
+) -> Result<String, FailureAttribution> {
+    let base_oid = git_output(repo, &["rev-parse", base_ref])
+        .map_err(|_| FailureAttribution::ToolchainFault)?
+        .trim()
+        .to_owned();
+    if !touches_dependency_manifests(repo, &base_oid) {
+        return Ok("clean: no Cargo manifest changes".to_owned());
+    }
+    if !repo.join("deny.toml").is_file() || !repo.join("Cargo.toml").is_file() {
+        return Ok("skipped: no workspace deny.toml".to_owned());
+    }
+    let deny_present = Command::new("cargo")
+        .args(["deny", "--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !deny_present {
+        if require_deny {
+            return Err(FailureAttribution::AvailabilityHold);
+        }
+        return Ok("advisory: cargo-deny unavailable (AvailabilityHold)".to_owned());
+    }
+    let out = Command::new("cargo")
+        .args(["deny", "check", "--config", "deny.toml"])
+        .current_dir(repo)
+        .output()
+        .map_err(|_| FailureAttribution::ToolchainFault)?;
+    if out.status.success() {
+        Ok("ok: cargo-deny passed".to_owned())
+    } else {
+        Err(FailureAttribution::CodeDefect)
+    }
+}
+
+/// Compute a lowercase 64-hex SHA-256 digest using OS tooling (`shasum` or `sha256sum`).
+pub fn sha256_bytes_via_os(data: &[u8]) -> Result<String, String> {
+    let candidates: &[(&str, &[&str])] = &[("shasum", &["-a", "256"]), ("sha256sum", &[])];
+    for &(bin, args) in candidates {
+        let mut child = match Command::new(bin)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(data)
+                .map_err(|e| format!("failed to write stdin to {bin}: {e}"))?;
+        }
+        let out = child
+            .wait_with_output()
+            .map_err(|e| format!("failed to wait for {bin}: {e}"))?;
+        if !out.status.success() {
+            continue;
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if let Some(hex) = stdout.split_whitespace().next()
+            && hex.len() == 64
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Ok(hex.to_ascii_lowercase());
+        }
+    }
+    Err("no SHA-256 tool succeeded (tried shasum -a 256 and sha256sum).".to_owned())
+}
+
+/// Append one AdeSpanEvent-aligned JSONL diagnostic line with secret redaction.
 pub fn emit_event(
     common: &Path,
     batch_id: u64,
@@ -296,14 +420,36 @@ pub fn emit_event(
     let ts = now_epoch_secs();
     let trace_id = format!("flow-{ts}");
     let span_id = format!("b{batch_id}-{ts}");
+    let session_id = env::var("SRX_SESSION_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "refinery".to_owned());
+    let ready_queue_len = load_rows(common)
+        .map(|rows| rows.iter().filter(|r| r.state == "Queued").count())
+        .unwrap_or(0);
+    let sccache_enabled = sccache_available();
+    let cargo_incremental_drift = env::var("CARGO_INCREMENTAL")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty() && v.trim() != "0");
+    let lock_pid = std::process::id();
+    let safe_slug = escape_json_str(&redact_secrets(slug));
+    let safe_session = escape_json_str(&redact_secrets(&session_id));
+    let safe_event = escape_json_str(&redact_secrets(event));
+    let safe_attr = escape_json_str(&redact_secrets(attribution));
     let line = format!(
-        "{{\"trace_id\":\"{}\",\"span_id\":\"{}\",\"batch_id\":{},\"worktree_slug\":\"{}\",\"event\":\"{}\",\"attribution\":\"{}\",\"ts_epoch\":{}}}\n",
+        "{{\"trace_id\":\"{}\",\"span_id\":\"{}\",\"parent_span_id\":null,\"change_id\":\"{}\",\"session_id\":\"{}\",\"span_bucket\":\"D\",\"dropped_spans_total\":0,\"batch_id\":{},\"worktree_slug\":\"{}\",\"lock_pid\":{},\"ready_queue_len\":{},\"sccache_enabled\":{},\"cargo_incremental_drift\":{},\"event\":\"{}\",\"attribution\":\"{}\",\"ts_epoch\":{}}}\n",
         escape_json_str(&trace_id),
         escape_json_str(&span_id),
+        safe_slug,
+        safe_session,
         batch_id,
-        escape_json_str(slug),
-        escape_json_str(event),
-        escape_json_str(attribution),
+        safe_slug,
+        lock_pid,
+        ready_queue_len,
+        sccache_enabled,
+        cargo_incremental_drift,
+        safe_event,
+        safe_attr,
         ts
     );
     file.write_all(line.as_bytes())
@@ -475,10 +621,18 @@ fn eval_subset(
         }
     }
 
+    if touches_dependency_manifests(stage, base_oid) {
+        let require_deny = env::var("SRX_REQUIRE_DENY").ok().as_deref() == Some("1");
+        let _ = check_dependency_lane(stage, base_oid, require_deny)?;
+    }
+
     if let Some(cmd) = verify_cmd {
+        let wt_root = stage_path.parent().unwrap_or(repo);
+        let env_vars = build_env_for_stage(wt_root, stage);
         let out = Command::new("sh")
             .args(["-c", cmd])
             .current_dir(stage)
+            .envs(env_vars)
             .output()
             .map_err(|_| FailureAttribution::ToolchainFault)?;
         if !out.status.success() {
@@ -730,26 +884,71 @@ pub fn step_queue(
     })
 }
 
-pub fn promote_manifest(repo: &Path) -> Result<String, String> {
+pub fn promote_manifest(repo: &Path, json: bool) -> Result<String, String> {
     let tip = git_output(repo, &["rev-parse", "--verify", VERIFIED_REF])
         .map_err(|_| "no refs/heads/refinery/verified tip found. Run `srx-flow step` first.")?;
     let tip = tip.trim();
-    let tree = git_output(repo, &["rev-parse", &format!("{tip}^{{tree}}")])?;
+    let tree = git_output(repo, &["rev-parse", &format!("{tip}^{{tree}}")])?
+        .trim()
+        .to_owned();
+    let changelog_blob = git_output(
+        repo,
+        &["rev-parse", "--verify", &format!("{tip}:CHANGELOG.md")],
+    )
+    .map(|s| s.trim().to_owned())
+    .unwrap_or_else(|_| "-".to_owned());
     let range = format!("origin/main..{tip}");
+    let mut commit_oids: Vec<String> = git_output(repo, &["rev-list", "--reverse", &range])
+        .unwrap_or_default()
+        .lines()
+        .map(|l| l.trim().to_owned())
+        .filter(|l| !l.is_empty())
+        .collect();
     let log = git_output(repo, &["log", "--oneline", &range]).unwrap_or_default();
+    let mut sorted_oids = commit_oids.clone();
+    sorted_oids.sort();
+    commit_oids.shrink_to_fit();
+
+    let mut canonical = String::new();
+    canonical.push_str(&format!("verified_ref={VERIFIED_REF}\n"));
+    canonical.push_str(&format!("head_oid={tip}\n"));
+    canonical.push_str(&format!("tree_oid={tree}\n"));
+    canonical.push_str(&format!("changelog_blob={changelog_blob}\n"));
+    for oid in &sorted_oids {
+        canonical.push_str(&format!("commit={oid}\n"));
+    }
+    let manifest_sha256 = sha256_bytes_via_os(canonical.as_bytes())?;
+
+    if json {
+        let commits_json: Vec<String> = commit_oids
+            .iter()
+            .map(|c| format!("\"{}\"", escape_json_str(c)))
+            .collect();
+        return Ok(format!(
+            "{{\"verified_ref\":\"{}\",\"head_oid\":\"{}\",\"tree_oid\":\"{}\",\"changelog_blob\":\"{}\",\"manifest_sha256\":\"{}\",\"commits\":[{}]}}",
+            escape_json_str(VERIFIED_REF),
+            escape_json_str(tip),
+            escape_json_str(&tree),
+            escape_json_str(&changelog_blob),
+            escape_json_str(&manifest_sha256),
+            commits_json.join(",")
+        ));
+    }
+
     let mut out = String::new();
     out.push_str("Sharbh Wave Promotion Manifest\n");
     out.push_str(&format!("  verified_ref: {VERIFIED_REF}\n"));
     out.push_str(&format!("  head_oid: {tip}\n"));
-    out.push_str(&format!("  tree_oid: {}\n", tree.trim()));
+    out.push_str(&format!("  tree_oid: {tree}\n"));
+    out.push_str(&format!("  changelog_blob: {changelog_blob}\n"));
+    out.push_str(&format!("  manifest_sha256: {manifest_sha256}\n"));
     out.push_str("  commits:\n");
     for line in log.lines() {
         out.push_str(&format!("    - {line}\n"));
     }
     out.push_str("  sign_and_push:\n");
     out.push_str(&format!(
-        "    git commit-tree {tree} -p origin/main -S -m \"chore(wave): promote verified Refinery batch\"  # or rebase + sign interactively\n",
-        tree = tree.trim()
+        "    git commit-tree {tree} -p origin/main -S -m \"chore(wave): promote verified Refinery batch\"  # or rebase + sign interactively\n"
     ));
     out.push_str(&format!("    git push origin {VERIFIED_REF}:main\n"));
     Ok(out.trim_end().to_owned())

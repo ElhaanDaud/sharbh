@@ -1,12 +1,13 @@
 use srx_flow::fragment::{CHANGELOG_DIR, fold_changelog_fragments};
 use srx_flow::guard::{
     GuardDecision, check_commit_env_with, check_pre_push, check_ref_transaction, escape_json_str,
-    eval_hook_guard, format_guard_output,
+    eval_hook_guard, format_guard_output, redact_secrets,
 };
 use srx_flow::lock::FlowLock;
 use srx_flow::queue::{
-    BisectOutcome, EVENTS_FILE_NAME, FailureAttribution, QueueRow, STAGE_WORKTREE_NAME,
-    VERIFIED_REF, bisect_batch, status_summary, step_queue,
+    BisectOutcome, EVENTS_FILE_NAME, FailureAttribution, QueueRow, REFINERY_TARGET_DIR_NAME,
+    STAGE_WORKTREE_NAME, VERIFIED_REF, bisect_batch, build_env_for_stage, check_dependency_lane,
+    promote_manifest, status_summary, step_queue, touches_dependency_manifests,
 };
 use srx_flow::worktree::{
     META_FILE_NAME, cleanup_worktree, common_git_dir, list_worktrees, start_worktree,
@@ -587,5 +588,102 @@ fn end_to_end_step_folds_changelog_and_advances_verified_ref() -> TestResult {
     assert!(!fix.wt_root.join(STAGE_WORKTREE_NAME).exists());
 
     let _ = run_bin(&["cleanup", "frag-wt", "--repo", &repo_s])?;
+    Ok(())
+}
+
+#[test]
+fn secret_redaction_and_build_env_isolation() -> TestResult {
+    let raw = "tok=ghp_abc123456 auth='Bearer eyJhbGci.xyz' key=sk-ant-999 aws=AKIAIOSFODNN7EXAMPLE disk-error ok";
+    let redacted = redact_secrets(raw);
+    assert!(redacted.contains("ghp_[REDACTED]"));
+    assert!(redacted.contains("Bearer [REDACTED]"));
+    assert!(redacted.contains("sk-ant-[REDACTED]"));
+    assert!(redacted.contains("AKIA[REDACTED]"));
+    assert!(!redacted.contains("abc123456"));
+    assert!(!redacted.contains("eyJhbGci.xyz"));
+    assert!(!redacted.contains("999"));
+    assert!(!redacted.contains("IOSFODNN7EXAMPLE"));
+    assert!(redacted.contains("disk-error ok"));
+
+    let fix = TempGitFixture::new("env-iso")?;
+    let stage = fix.wt_root.join(STAGE_WORKTREE_NAME);
+    let vars = build_env_for_stage(&fix.wt_root, &stage);
+    let expected_target = fix
+        .wt_root
+        .join(REFINERY_TARGET_DIR_NAME)
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        vars.iter()
+            .any(|(k, v)| k == "CARGO_TARGET_DIR" && v == &expected_target)
+    );
+    assert!(
+        vars.iter()
+            .any(|(k, v)| k == "CARGO_INCREMENTAL" && v == "0")
+    );
+    Ok(())
+}
+
+#[test]
+fn promote_manifest_deterministic_sha256_and_json() -> TestResult {
+    let fix = TempGitFixture::new("promote")?;
+    let base_oid = fix.git(&["rev-parse", "HEAD"])?;
+    fix.git(&["update-ref", "refs/remotes/origin/main", &base_oid])?;
+
+    fs::write(
+        fix.repo.join("CHANGELOG.md"),
+        "# Changelog\n\n## [Unreleased]\n\n* Ready.\n",
+    )?;
+    fix.git(&["add", "CHANGELOG.md"])?;
+    fix.git(&["commit", "-m", "feat: ready batch"])?;
+    let tip = fix.git(&["rev-parse", "HEAD"])?;
+    fix.git(&["update-ref", VERIFIED_REF, &tip])?;
+
+    let text1 = promote_manifest(&fix.repo, false)?;
+    let text2 = promote_manifest(&fix.repo, false)?;
+    assert_eq!(text1, text2);
+    let sha_line = text1
+        .lines()
+        .find(|l| l.trim_start().starts_with("manifest_sha256:"))
+        .ok_or("missing manifest_sha256 line")?;
+    let hex = sha_line
+        .split(':')
+        .nth(1)
+        .map(str::trim)
+        .ok_or("missing sha256 value")?;
+    assert_eq!(hex.len(), 64);
+    assert!(hex.bytes().all(|b| b.is_ascii_hexdigit()));
+
+    let json = promote_manifest(&fix.repo, true)?;
+    assert!(json.contains("\"manifest_sha256\":\""));
+    assert!(json.contains("\"tree_oid\":\""));
+    assert!(json.contains("\"head_oid\":\""));
+    assert!(json.contains(hex));
+    Ok(())
+}
+
+#[test]
+fn check_deps_detects_cargo_manifest_changes() -> TestResult {
+    let fix = TempGitFixture::new("deps")?;
+    let base_oid = fix.git(&["rev-parse", "HEAD"])?;
+
+    fs::write(fix.repo.join("notes.md"), "# Notes\n")?;
+    fix.git(&["add", "notes.md"])?;
+    fix.git(&["commit", "-m", "docs: notes"])?;
+    assert!(!touches_dependency_manifests(&fix.repo, &base_oid));
+    let clean_msg = check_dependency_lane(&fix.repo, &base_oid, false)
+        .map_err(|a| format!("unexpected failure: {a}"))?;
+    assert!(clean_msg.contains("clean"));
+
+    fs::write(
+        fix.repo.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n",
+    )?;
+    fix.git(&["add", "Cargo.toml"])?;
+    fix.git(&["commit", "-m", "chore: add Cargo.toml"])?;
+    assert!(touches_dependency_manifests(&fix.repo, &base_oid));
+    let skip_msg = check_dependency_lane(&fix.repo, &base_oid, false)
+        .map_err(|a| format!("unexpected failure: {a}"))?;
+    assert!(skip_msg.contains("skipped"));
     Ok(())
 }

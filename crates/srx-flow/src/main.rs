@@ -3,7 +3,9 @@ use srx_flow::guard::{
     check_commit_env, check_pre_push, check_ref_transaction, eval_hook_guard, format_guard_output,
     run_doctor,
 };
-use srx_flow::queue::{enqueue, promote_manifest, status_summary, step_queue};
+use srx_flow::queue::{
+    check_dependency_lane, enqueue, promote_manifest, status_summary, step_queue,
+};
 use srx_flow::worktree::{cleanup_worktree, list_worktrees, start_worktree, sweep_worktrees};
 use std::env;
 use std::io::{self, Read as _};
@@ -24,7 +26,8 @@ fn print_help() {
         "  srx-flow step [--max-batch <n>] [--max-bisect-depth <n>] [--verify-cmd <cmd>] [--dry-run] [--repo <path>]"
     );
     println!("  srx-flow fold-changelog [--dry-run] [--repo <path>]");
-    println!("  srx-flow promote [--repo <path>]");
+    println!("  srx-flow check-deps [--base <ref>] [--require-deny] [--repo <path>]");
+    println!("  srx-flow promote [--json] [--repo <path>]");
     println!(
         "  srx-flow hook-guard [--runtime antigravity|generic] [--target <path>] [--session <id>] [--guard-primary] [--repo <path>]"
     );
@@ -286,17 +289,41 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        "promote" => {
+        "check-deps" => {
             let mut repo = default_repo()?;
+            let mut base = "origin/main".to_owned();
+            let mut require_deny = false;
             let mut i = 0;
             while i < args.len() {
                 match args[i].as_str() {
                     "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+                    "--base" => base = next_val(args, &mut i, "--base")?.to_owned(),
+                    "--require-deny" => require_deny = true,
                     other => return Err(format!("unknown argument: {other}")),
                 }
                 i += 1;
             }
-            println!("{}", promote_manifest(&repo)?);
+            match check_dependency_lane(&repo, &base, require_deny) {
+                Ok(msg) => {
+                    println!("OK: {msg}");
+                    Ok(ExitCode::SUCCESS)
+                }
+                Err(attr) => Err(format!("dependency check failed ({attr})")),
+            }
+        }
+        "promote" => {
+            let mut repo = default_repo()?;
+            let mut json = false;
+            let mut i = 0;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+                    "--json" => json = true,
+                    other => return Err(format!("unknown argument: {other}")),
+                }
+                i += 1;
+            }
+            println!("{}", promote_manifest(&repo, json)?);
             Ok(ExitCode::SUCCESS)
         }
         "hook-guard" => {
