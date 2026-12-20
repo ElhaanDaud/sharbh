@@ -117,7 +117,7 @@ pub fn apply_hash_anchored_edit(
     out_lines.extend(edit.replacement.lines().map(str::to_owned));
     out_lines.extend(lines.drain(end_idx + 1..).map(str::to_owned));
     let mut updated = out_lines.join("\n");
-    if content.ends_with('\n') && !updated.ends_with('\n') {
+    if content.ends_with('\n') && !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
     Ok(HashAnchorOutcome {

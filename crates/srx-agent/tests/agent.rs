@@ -301,3 +301,75 @@ async fn v_agt_07_09_12_15_16_20_22_23_25_27_runtime_guards() {
         Err(AgentError::SecretBlocked)
     ));
 }
+
+#[test]
+fn hardening_origin_glob_prompt_discovery_and_edit_delete() {
+    let forge = ForgeOriginPolicy {
+        kind: ForgeKind::GitHub,
+        pinned_origin: "https://git.internal".to_owned(),
+        api_version: "7.1".to_owned(),
+    };
+    assert!(forge.check_redirect("https://GIT.INTERNAL:443/api").is_ok());
+    for bad_url in [
+        "https://git.internal.evil.com/x",
+        "https://git.internal@evil.com/x",
+        "https://git.internal:8443/x",
+        r"https://git.internal\@evil.com/x",
+        "https://git.internal/x\n",
+    ] {
+        assert!(
+            matches!(forge.check_redirect(bad_url), Err(AgentError::OriginMismatch { .. })),
+            "expected origin mismatch for {bad_url}"
+        );
+    }
+
+    let mut assembler = PromptAssembler::new();
+    let big_instr = "word ".repeat(1_200);
+    assert!(matches!(
+        assembler.assemble(PromptBudget::Minimal, "sys", &[], &big_instr),
+        Err(AgentError::PromptBudgetExceeded { .. })
+    ));
+    let retry = assembler
+        .assemble(PromptBudget::Full, "sys", &[], &big_instr)
+        .unwrap_or_else(|e| panic!("full assemble: {e}"));
+    assert!(matches!(retry.instruction, InstructionPayload::Full { .. }));
+
+    let rule = RuleLoader::from_committed_head(
+        ".srx/rules/ui.md",
+        RuleApplyMode::GlobMatch {
+            globs: vec!["apps/web/**".to_owned()],
+        },
+        "ui",
+    );
+    assert!(!RuleLoader::matches_path(&rule, "apps/web-evil/app.ts"));
+    assert!(RuleLoader::matches_path(&rule, "apps/web/sub/app.ts"));
+
+    let disc = CrossAgentDiscovery { enabled: true };
+    assert!(matches!(
+        disc.load_profile(".cursor/agents", "helper", 0),
+        Err(AgentError::PolicyDenied { .. })
+    ));
+    assert!(matches!(
+        disc.load_profile("/tmp/not-allowed", "helper", 2),
+        Err(AgentError::PolicyDenied { .. })
+    ));
+    assert!(matches!(
+        disc.load_profile(".cursor/agents", "../escape", 2),
+        Err(AgentError::PolicyDenied { .. })
+    ));
+    assert!(disc.load_profile("/repo/.claude/agents", "helper", 2).is_ok());
+
+    let src = "only line\n";
+    let (hash, tag) = compute_line_anchor("only line");
+    let del = HashAnchoredEdit {
+        file_id: "x.txt".to_owned(),
+        start_line: 1,
+        end_line: 1,
+        expected_line_hash: hash,
+        expected_tag: tag,
+        replacement: String::new(),
+    };
+    let out = apply_hash_anchored_edit(src, &del, 0)
+        .unwrap_or_else(|_| panic!("expected delete to succeed"));
+    assert_eq!(out.updated_content, "");
+}

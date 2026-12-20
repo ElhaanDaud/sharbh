@@ -209,9 +209,12 @@ impl ApprovalModal {
         self.selected_index = (self.selected_index + 1) % ApprovalDecisionOption::ALL.len();
     }
 
-    /// Confirms the highlighted choice.
+    /// Confirms the highlighted choice (fails closed to `Deny` if out of range).
     pub fn confirm(&mut self) -> ApprovalDecisionOption {
-        let decision = ApprovalDecisionOption::ALL[self.selected_index];
+        let decision = ApprovalDecisionOption::ALL
+            .get(self.selected_index)
+            .copied()
+            .unwrap_or(ApprovalDecisionOption::Deny);
         self.chosen = Some(decision);
         decision
     }

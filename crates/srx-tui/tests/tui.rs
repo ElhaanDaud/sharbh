@@ -316,3 +316,54 @@ fn ver_surf_65_66_tui_themes_safety_capsule_and_no_color_snapshots() {
     assert_eq!(alias_app.theme.selection.id, ThemeId::HcDark);
     assert!(alias_app.theme.deprecated_alias);
 }
+
+#[test]
+fn context_overlay_scrubs_secrets_and_modal_fails_closed() {
+    let mut app = TuiApp::new();
+    app.context_overlay.visible = true;
+    app.context_overlay.segments.push(srx_tui::ContextSegment {
+        kind: srx_tui::ContextSegmentKind::Memory,
+        label: "memo sk-proj-supersecret123456".to_owned(),
+        bytes: 32,
+        tokens: 8,
+    });
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = match Terminal::new(backend) {
+        Ok(t) => t,
+        Err(e) => match e {},
+    };
+    match terminal.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    let screen = buffer_text(&terminal);
+    assert!(screen.contains("[REDACTED:SRX]"));
+    assert!(!screen.contains("sk-proj-supersecret123456"));
+
+    let card = srx_proto::ApprovalCard {
+        request_id: [1u8; 16],
+        session_id: SessionId([2u8; 16]),
+        worktree_label: "wt".to_owned(),
+        agent_label: "srx-agent".to_owned(),
+        action_digest: ContentDigest([3u8; 32]),
+        challenge_nonce: [4u8; 32],
+        card_display_digest: Sha256Digest([5u8; 32]),
+        determining_policy_ids: vec![],
+        scope_summary: "op".to_owned(),
+        command_preview: "cmd".to_owned(),
+        diff_hunks: vec![],
+        impacted_file_count: 0,
+        impacted_symbol_count: 0,
+        top_impacted_paths: vec![],
+        action_risk: 1,
+        reversible: true,
+        tainted: false,
+        session_scope_eligible: false,
+        prompt_options: vec![],
+        arming_deadzone_ms: 0,
+        expires_ns: 0,
+    };
+    let mut modal = ApprovalModal::new(card);
+    modal.selected_index = 99;
+    assert_eq!(modal.confirm(), ApprovalDecisionOption::Deny);
+}

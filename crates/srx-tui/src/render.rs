@@ -117,9 +117,10 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             idx256_for_role(spec, role),
             app.output_cap,
         );
+        let start = sp.samples.len().saturating_sub(sp.max_samples);
         let spark = Sparkline::default()
             .block(Block::default().title("RSS MB").borders(Borders::ALL))
-            .data(&sp.samples)
+            .data(&sp.samples[start..])
             .style(spark_style);
         frame.render_widget(spark, cols[1]);
     }
@@ -321,7 +322,10 @@ fn render_context_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     for seg in &app.context_overlay.segments {
         lines.push(Line::from(format!(
             "{:?} {}: {} tok ({} B)",
-            seg.kind, seg.label, seg.tokens, seg.bytes
+            seg.kind,
+            app.scrub_text(&seg.label),
+            seg.tokens,
+            seg.bytes
         )));
     }
     let widget = Paragraph::new(lines).block(

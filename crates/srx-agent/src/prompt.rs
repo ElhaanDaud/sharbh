@@ -86,13 +86,14 @@ impl PromptAssembler {
         let overflow_skill_count = skills.len().saturating_sub(inline_skills.len());
 
         let digest = sha256_blob(instruction_body.as_bytes());
-        let instruction = if self.seen_instruction_digests.insert(digest) {
+        let already_seen = self.seen_instruction_digests.contains(&digest);
+        let instruction = if already_seen {
+            InstructionPayload::DigestRef { digest }
+        } else {
             InstructionPayload::Full {
                 digest,
                 body: instruction_body.to_owned(),
             }
-        } else {
-            InstructionPayload::DigestRef { digest }
         };
 
         let instr_tokens = match &instruction {
@@ -108,6 +109,9 @@ impl PromptAssembler {
 
         if budget == PromptBudget::Minimal && total >= MINIMAL_HELLO_TAX_TOKENS {
             return Err(AgentError::PromptBudgetExceeded { tokens: total });
+        }
+        if !already_seen {
+            self.seen_instruction_digests.insert(digest);
         }
 
         Ok(AssembledPrompt {
@@ -252,11 +256,36 @@ impl CrossAgentDiscovery {
                 reason: "cross_agent_discovery defaults to false".to_owned(),
             });
         }
-        if requested_sandbox_tier > 2 {
+        if requested_sandbox_tier == 0 || requested_sandbox_tier > 2 {
             return Err(AgentError::PolicyDenied {
                 reason: format!(
                     "untrusted profile {name} cannot request sandbox tier {requested_sandbox_tier}"
                 ),
+            });
+        }
+        if name.is_empty()
+            || name.contains('/')
+            || name.contains('\\')
+            || name.contains("..")
+            || name.contains('\0')
+        {
+            return Err(AgentError::PolicyDenied {
+                reason: format!("invalid profile name: {name}"),
+            });
+        }
+        let normalized_dir = source_dir.replace('\\', "/");
+        let trimmed_dir = normalized_dir.trim_end_matches('/');
+        let valid_dir = !trimmed_dir.contains('\0')
+            && !trimmed_dir.split('/').any(|seg| seg == "..")
+            && (matches!(
+                trimmed_dir,
+                ".claude/agents" | ".codex/agents" | ".cursor/agents"
+            ) || trimmed_dir.ends_with("/.claude/agents")
+                || trimmed_dir.ends_with("/.codex/agents")
+                || trimmed_dir.ends_with("/.cursor/agents"));
+        if !valid_dir {
+            return Err(AgentError::PolicyDenied {
+                reason: format!("unsupported discovery directory: {source_dir}"),
             });
         }
         Ok(DiscoveredProfile {
@@ -311,7 +340,11 @@ fn simple_glob_match(pattern: &str, path: &str) -> bool {
         return path.ends_with(suffix);
     }
     if let Some(prefix) = pattern.strip_suffix("/**") {
-        return path.starts_with(prefix);
+        let prefix = prefix.trim_end_matches('/');
+        if prefix.is_empty() {
+            return true;
+        }
+        return path == prefix || path.starts_with(&format!("{prefix}/"));
     }
     if let Some(ext) = pattern.strip_prefix("*.") {
         return path.ends_with(&format!(".{ext}"));

@@ -200,3 +200,40 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn protected_path_policy_and_report_title_redaction() -> Result<(), Box<dyn std::error::Error>> {
+    let pol = srx_cmd()
+        .args([
+            "policy",
+            "test",
+            "WriteFile",
+            "--principal",
+            "Agent",
+            "--tainted",
+            "--protected-path",
+            "--json",
+        ])
+        .output()?;
+    assert!(pol.status.success());
+    let doc: serde_json::Value = serde_json::from_slice(&pol.stdout)?;
+    assert!(doc["verdict"]["Forbid"].is_object());
+
+    let rep = srx_cmd()
+        .env("HOME", "/Users/alice")
+        .args([
+            "report",
+            "--title",
+            "Crash in /Users/alice/dev",
+            "--body",
+            "details",
+            "--json",
+        ])
+        .output()?;
+    assert!(rep.status.success());
+    let rep_doc: serde_json::Value = serde_json::from_slice(&rep.stdout)?;
+    let title = rep_doc["title"].as_str().unwrap_or_default();
+    assert!(!title.contains("/Users/alice"));
+    assert!(title.contains("<HOME>"));
+    Ok(())
+}

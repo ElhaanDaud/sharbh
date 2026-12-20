@@ -232,8 +232,23 @@ struct CliThemeContext {
 }
 
 fn load_toml_file(path: &Path) -> Option<toml::Value> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    toml::from_str::<toml::Value>(&raw).ok()
+    use std::io::Read;
+    const MAX_USER_CFG_BYTES: u64 = 256 * 1024;
+    let file = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take(MAX_USER_CFG_BYTES + 1).read_to_end(&mut buf).ok()?;
+    if (buf.len() as u64) > MAX_USER_CFG_BYTES {
+        return None;
+    }
+    let raw = std::str::from_utf8(&buf).ok()?;
+    toml::from_str::<toml::Value>(raw).ok()
+}
+
+fn load_confined_repo_toml(repo_root: &Path, rel_path: &str, max_bytes: u64) -> Option<toml::Value> {
+    let dir = ConfinedDir::open(repo_root).ok()?;
+    let bytes = NativeFs.read_capped_under(&dir, rel_path, max_bytes).ok()?;
+    let raw = std::str::from_utf8(&bytes).ok()?;
+    toml::from_str::<toml::Value>(raw).ok()
 }
 
 fn user_config_path() -> Option<PathBuf> {
@@ -304,7 +319,7 @@ fn resolve_cli_theme(
         .map(Path::to_path_buf)
         .or_else(|| std::env::current_dir().ok());
     if let Some(root) = repo_root
-        && let Some(val) = load_toml_file(&root.join(".srx/config.toml"))
+        && let Some(val) = load_confined_repo_toml(&root, ".srx/config.toml", 64 * 1024)
     {
         let scrubber = LinearSecretMatcher::new();
         let mut push_rejected = |key: &str| {
@@ -581,7 +596,7 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
             action,
             principal,
             tainted,
-            protected_path: _,
+            protected_path,
             autonomy,
             sandbox,
             egress,
@@ -591,8 +606,16 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
                 principal_type: principal,
                 principal_id: "cli-probe".to_owned(),
                 action,
-                resource_type: "Repo".to_owned(),
-                resource_id: "workspace".to_owned(),
+                resource_type: if protected_path {
+                    "File".to_owned()
+                } else {
+                    "Repo".to_owned()
+                },
+                resource_id: if protected_path {
+                    ".git/config".to_owned()
+                } else {
+                    "workspace".to_owned()
+                },
                 context: PolicyContext {
                     session_id: SessionId([0u8; 16]),
                     agent_mode: AgentMode::Build,
@@ -726,7 +749,27 @@ fn cmd_plan(action: PlanAction) -> Result<(), String> {
         }
         PlanAction::Check { repo, json } => {
             let items = load_plan_items(&repo)?;
-            let out = serde_json::json!({ "ok": true, "item_count": items.len() });
+            let diags = DefaultPlanEngine.validate_graph(&items, &[]);
+            if !diags.is_empty() {
+                if json {
+                    let out = serde_json::json!({
+                        "ok": false,
+                        "item_count": items.len(),
+                        "diagnostics": diags.len(),
+                        "errors": diags,
+                    });
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?
+                    );
+                }
+                return Err(format!("plan check found {} diagnostic(s)", diags.len()));
+            }
+            let out = serde_json::json!({
+                "ok": true,
+                "item_count": items.len(),
+                "diagnostics": diags.len(),
+            });
             print_or_json(
                 &out,
                 json,
@@ -810,16 +853,18 @@ fn cmd_surface(tui: bool, ui: bool, web: bool, kiosk_tv: bool, json: bool) -> Re
 
 fn cmd_report(title: &str, kind: ReportKind, body: &str, json: bool) -> Result<(), String> {
     let scrubber = LinearSecretMatcher::new();
-    let (clean_title, t_hits) = scrubber.redact(title);
+    let (mut clean_title, t_hits) = scrubber.redact(title);
     let (mut clean_body, b_hits) = scrubber.redact(body);
     if let Ok(home) = std::env::var("HOME")
         && !home.is_empty()
     {
+        clean_title = clean_title.replace(&home, "<HOME>");
         clean_body = clean_body.replace(&home, "<HOME>");
     }
     if let Ok(cwd) = std::env::current_dir() {
         let cwd_str = cwd.to_string_lossy();
         if !cwd_str.is_empty() {
+            clean_title = clean_title.replace(cwd_str.as_ref(), "<REPO>");
             clean_body = clean_body.replace(cwd_str.as_ref(), "<REPO>");
         }
     }

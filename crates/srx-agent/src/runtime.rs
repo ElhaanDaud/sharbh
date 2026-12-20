@@ -263,7 +263,17 @@ pub struct ForgeOriginPolicy {
 impl ForgeOriginPolicy {
     /// Rejects redirects that leave `pinned_origin`.
     pub fn check_redirect(&self, target_url: &str) -> Result<(), AgentError> {
-        if !target_url.starts_with(&self.pinned_origin) {
+        let Some(pinned) = parse_origin(&self.pinned_origin) else {
+            return Err(AgentError::OriginMismatch {
+                target: target_url.to_owned(),
+            });
+        };
+        let Some(target) = parse_origin(target_url) else {
+            return Err(AgentError::OriginMismatch {
+                target: target_url.to_owned(),
+            });
+        };
+        if pinned != target {
             return Err(AgentError::OriginMismatch {
                 target: target_url.to_owned(),
             });
@@ -279,6 +289,60 @@ impl ForgeOriginPolicy {
             _ => None,
         }
     }
+}
+
+fn parse_origin(url: &str) -> Option<(String, String, u16)> {
+    if url.is_empty()
+        || url
+            .chars()
+            .any(|c| c == '\0' || c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    let (scheme_raw, rest) = url.split_once("://")?;
+    let scheme = scheme_raw.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "http" => 80u16,
+        "https" => 443u16,
+        _ => return None,
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
+        return None;
+    }
+    let (host_raw, port) = if let Some(after_open) = authority.strip_prefix('[') {
+        let (ipv6, tail) = after_open.split_once(']')?;
+        if ipv6.is_empty() {
+            return None;
+        }
+        let port = if tail.is_empty() {
+            default_port
+        } else {
+            let port_str = tail.strip_prefix(':')?;
+            let p = port_str.parse::<u16>().ok()?;
+            if p == 0 {
+                return None;
+            }
+            p
+        };
+        (format!("[{ipv6}]"), port)
+    } else if let Some((h, port_str)) = authority.rsplit_once(':') {
+        if h.is_empty() || h.contains(':') {
+            return None;
+        }
+        let p = port_str.parse::<u16>().ok()?;
+        if p == 0 {
+            return None;
+        }
+        (h.to_owned(), p)
+    } else {
+        (authority.to_owned(), default_port)
+    };
+    if host_raw.is_empty() {
+        return None;
+    }
+    Some((scheme, host_raw.to_ascii_lowercase(), port))
 }
 
 /// Outcome of validating a `/report` draft (`V-AGT-27`).

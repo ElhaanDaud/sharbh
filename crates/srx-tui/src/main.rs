@@ -96,54 +96,58 @@ fn print_help() {
     println!("  --ascii-icons       Force ASCII-only status icons");
 }
 
+struct RawTerminalGuard;
+
+impl Drop for RawTerminalGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let mut stdout = io::stdout();
+        let _ = execute!(stdout, LeaveAlternateScreen, crossterm::cursor::Show);
+    }
+}
+
 fn run_interactive(opts: &CliOptions) -> io::Result<()> {
     let (resolved, output_cap, icon_mode) =
         detect_runtime_theme(opts.theme.as_deref(), opts.cvd_safe, opts.ascii_icons);
     enable_raw_mode()?;
+    let _guard = RawTerminalGuard;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     let mut app = TuiApp::new().with_theme(resolved, output_cap, icon_mode);
 
-    let result = (|| -> io::Result<()> {
-        loop {
-            terminal.draw(|f| render_app(f, &app))?;
-            if event::poll(Duration::from_millis(100))?
-                && let Event::Key(key) = event::read()?
-            {
-                match (key.code, key.modifiers) {
-                    (KeyCode::Char('q'), KeyModifiers::CONTROL) => break,
-                    (KeyCode::Tab, KeyModifiers::NONE) => {
-                        app.active_pane = app.active_pane.next();
-                    }
-                    (KeyCode::BackTab, _) => app.composer.shift_tab(),
-                    (KeyCode::Enter, KeyModifiers::ALT) => {
-                        let _ = app.composer.submit_steer();
-                    }
-                    (KeyCode::Enter, _) => {
-                        let _ = app.composer.submit_queue();
-                    }
-                    (KeyCode::Esc, _) => {
-                        let _ = app.composer.tap_escape();
-                    }
-                    (KeyCode::Backspace, _) => {
-                        app.composer.buffer.pop();
-                    }
-                    (KeyCode::Char(c), _) => {
-                        app.composer.buffer.push(c);
-                    }
-                    _ => {}
+    loop {
+        terminal.draw(|f| render_app(f, &app))?;
+        if event::poll(Duration::from_millis(100))?
+            && let Event::Key(key) = event::read()?
+        {
+            match (key.code, key.modifiers) {
+                (KeyCode::Char('q'), KeyModifiers::CONTROL) => break,
+                (KeyCode::Tab, KeyModifiers::NONE) => {
+                    app.active_pane = app.active_pane.next();
                 }
+                (KeyCode::BackTab, _) => app.composer.shift_tab(),
+                (KeyCode::Enter, KeyModifiers::ALT) => {
+                    let _ = app.composer.submit_steer();
+                }
+                (KeyCode::Enter, _) => {
+                    let _ = app.composer.submit_queue();
+                }
+                (KeyCode::Esc, _) => {
+                    let _ = app.composer.tap_escape();
+                }
+                (KeyCode::Backspace, _) => {
+                    app.composer.buffer.pop();
+                }
+                (KeyCode::Char(c), _) => {
+                    app.composer.buffer.push(c);
+                }
+                _ => {}
             }
         }
-        Ok(())
-    })();
-
-    let _ = disable_raw_mode();
-    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
-    let _ = terminal.show_cursor();
-    result
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
