@@ -276,6 +276,23 @@ swept:
     admitted: 10
     rejected: 5
     notes: "First closed full-battery 12-domain recent-window sweep via OpenAlex date filter, CrossRef, and arXiv; remaining 42 hits were broad overlaps or lower-relevance entries."
+  - from: 1966-03-01
+    to: 2026-12-20
+    run: 2026-12-20
+    battery: targeted
+    domains:
+      - security
+      - orchestration
+      - transport
+      - editor
+      - verification
+      - agents
+      - memory
+      - decoding
+    hits_evaluated: 24
+    admitted: 20
+    rejected: 0
+    notes: Targeted foundational classics and counter-evidence sweep backing principles P-01 to P-15.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -5997,6 +6014,844 @@ papers:
         sharbh_implication: Validate Sharbh coding agents with hidden property tests and mutation checks rather than pass-at-1 alone.
         target_artifact: specs/verify.md
     limitations: Focuses on research benchmarks; private enterprise repositories add further distribution shift.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1109/PROC.1975.9939
+    pinned_id: 10.1109/PROC.1975.9939
+    channel: doi
+    title: The protection of information in computer systems
+    authors:
+      - J.H. Saltzer
+      - M.D. Schroeder
+    published: 1975-01-01
+    venue: Proceedings of the IEEE
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/proc.1975.9939
+    pdf_url: null
+    doi: 10.1109/PROC.1975.9939
+    code_url: null
+    domain: security
+    subdomain: principles
+    sharbh_components:
+      - srx-policy
+      - srx-sandbox
+      - srxd
+    target_artifacts:
+      - principles/confinement.md
+      - specs/sandbox.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Defines classic design principles for secure computer systems including fail-safe defaults, least privilege, complete mediation, and economy of mechanism."
+    claims:
+      - id: C1
+        claim: "Fail-safe defaults, least privilege, and complete mediation form durable security boundaries."
+        evidence: Foundational Proceedings of the IEEE survey analyzing protection mechanisms in multi-user operating systems.
+        sharbh_implication: "Grounds Sharbh single-hop AgentPolicyGate mediation, zero ambient secrets, and tighten-only ConfigLayer defaults."
+        target_artifact: principles/confinement.md
+    limitations: Pre-dates LLM prompt injection and modern multi-agent indirect data flows.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/54289.871709
+    pinned_id: 10.1145/54289.871709
+    channel: doi
+    title: The Confused Deputy
+    authors:
+      - Norm Hardy
+    published: 1988-10-01
+    venue: ACM SIGOPS Operating Systems Review
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/54289.871709
+    pdf_url: null
+    doi: 10.1145/54289.871709
+    code_url: null
+    domain: security
+    subdomain: capabilities
+    sharbh_components:
+      - srx-policy
+      - srx-sandbox
+    target_artifacts:
+      - principles/confinement.md
+      - specs/sandbox.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Explains how ambient authority lets a privileged program misuse its own credentials on behalf of an untrusted caller.
+    claims:
+      - id: C1
+        claim: Separating designation from authority prevents confused-deputy privilege misuse.
+        evidence: Case study of a privileged compiler tricked into overwriting a billing file via ambient ACL authority.
+        sharbh_implication: Backs removing bearer keys from child processes in favor of ScopedReverseProxy and FD-only capability tokens.
+        target_artifact: principles/confinement.md
+    limitations: Short conceptual note without quantitative agent benchmark results.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/365230.365252
+    pinned_id: 10.1145/365230.365252
+    channel: doi
+    title: Programming semantics for multiprogrammed computations
+    authors:
+      - Jack B. Dennis
+      - Earl C. Van Horn
+    published: 1966-03-01
+    venue: Communications of the ACM
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/365230.365252
+    pdf_url: null
+    doi: 10.1145/365230.365252
+    code_url: null
+    domain: security
+    subdomain: capabilities
+    sharbh_components:
+      - srx-policy
+      - srx-sandbox
+      - srx-proto
+    target_artifacts:
+      - principles/confinement.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Introduces capability lists as unforgeable tokens binding object access rights inside multiprogrammed systems.
+    claims:
+      - id: C1
+        claim: Unforgeable capability tokens confine concurrent processes to explicit granted objects.
+        evidence: Formal abstract semantics for sphere-of-protection transitions and capability lists in CACM.
+        sharbh_implication: "Grounds inherited socketpair FDs, ephemeral CapabilityToken handles, and immutable CAS descriptors."
+        target_artifact: principles/confinement.md
+    limitations: Does not cover modern OS same-UID ptrace bypasses or network side channels.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/362375.362389
+    pinned_id: 10.1145/362375.362389
+    channel: doi
+    title: A note on the confinement problem
+    authors:
+      - Butler W. Lampson
+    published: 1973-10-01
+    venue: Communications of the ACM
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/362375.362389
+    pdf_url: null
+    doi: 10.1145/362375.362389
+    code_url: null
+    domain: security
+    subdomain: confinement-limits
+    sharbh_components:
+      - srx-sandbox
+      - srx-policy
+    target_artifacts:
+      - principles/confinement.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Classifies storage, legitimate, and covert channels that defeat naive process confinement."
+    claims:
+      - id: C1
+        claim: "Absolute confinement is impossible where shared timing, storage, or legitimate output channels persist."
+        evidence: Taxonomy of covert and storage channels across isolated service computations in CACM.
+        sharbh_implication: Requires Sharbh to disclose EgressEnforcement BestEffort limits and same-UID ptrace risk openly.
+        target_artifact: principles/confinement.md
+    limitations: Focuses on classical OS channels rather than LLM semantic steganography.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/224056.224075
+    pinned_id: 10.1145/224056.224075
+    channel: doi
+    title: On micro-kernel construction
+    authors:
+      - J. Liedtke
+    published: 1995-01-01
+    venue: "Proceedings of the fifteenth ACM symposium on Operating systems principles - SOSP '95"
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/224056.224075
+    pdf_url: null
+    doi: 10.1145/224056.224075
+    code_url: null
+    domain: orchestration
+    subdomain: microkernel
+    sharbh_components:
+      - srxd
+      - srx-kernel
+      - srx-pty
+    target_artifacts:
+      - principles/frugality.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "States the minimality principle for microkernels: include a concept inside the kernel only when moving it outside prevents required functionality."
+    claims:
+      - id: C1
+        claim: Minimizing resident kernel concepts lowers fault surface and preserves predictable IPC performance.
+        evidence: L4 design analysis and IPC measurements presented at SOSP 1995.
+        sharbh_implication: Justifies keeping srxd under 50 MB idle with lazy disposable workers for heavy runtimes.
+        target_artifact: principles/frugality.md
+    limitations: Operating-system kernel measurements do not translate linearly to userspace daemon IPC.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/168619.168629
+    pinned_id: 10.1145/168619.168629
+    channel: doi
+    title: The impact of operating system structure on memory system performance
+    authors:
+      - J. Bradley Chen
+      - Brian N. Bershad
+    published: 1993-01-01
+    venue: "Proceedings of the fourteenth ACM symposium on Operating systems principles - SOSP '93"
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/168619.168629
+    pdf_url: null
+    doi: 10.1145/168619.168629
+    code_url: null
+    domain: orchestration
+    subdomain: microkernel
+    sharbh_components:
+      - srxd
+      - srx-pty
+      - srx-proto
+    target_artifacts:
+      - principles/frugality.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Measures cache misses and memory-system overhead separating Mach microkernel servers from monolithic kernels.
+    claims:
+      - id: C1
+        claim: Splitting subsystems across address spaces adds measurable IPC and cache-miss overhead.
+        evidence: Hardware-monitored comparisons of Mach 3.0 and Ultrix workloads at SOSP 1993.
+        sharbh_implication: Motivates sealed SCM_RIGHTS shared-memory rings and direct PROT_READ viewport frames over byte-copy IPC.
+        target_artifact: principles/frugality.md
+    limitations: Historical Mach 3.0 IPC costs exceed modern shared-memory ring designs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/361598.361623
+    pinned_id: 10.1145/361598.361623
+    channel: doi
+    title: On the criteria to be used in decomposing systems into modules
+    authors:
+      - D. L. Parnas
+    published: 1972-12-01
+    venue: Communications of the ACM
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/361598.361623
+    pdf_url: null
+    doi: 10.1145/361598.361623
+    code_url: null
+    domain: orchestration
+    subdomain: modularity
+    sharbh_components:
+      - srx-proto
+      - srx-kit
+    target_artifacts:
+      - principles/cleanroom.md
+      - principles/toolkit.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Establishes information hiding: decompose modules around design decisions likely to change rather than execution order."
+    claims:
+      - id: C1
+        claim: Hiding volatile implementation choices behind narrow interfaces lowers change propagation cost.
+        evidence: Comparative KWIC indexing modularization analysis published in CACM.
+        sharbh_implication: Grounds wrapping Foundation crates behind internal Sharbh traits and StranglerSeam boundaries.
+        target_artifact: principles/cleanroom.md
+    limitations: Qualitative design study without modern software-repository churn metrics.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/357401.357402
+    pinned_id: 10.1145/357401.357402
+    channel: doi
+    title: End-to-end arguments in system design
+    authors:
+      - J. H. Saltzer
+      - D. P. Reed
+      - D. D. Clark
+    published: 1984-11-01
+    venue: ACM Transactions on Computer Systems
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/357401.357402
+    pdf_url: null
+    doi: 10.1145/357401.357402
+    code_url: null
+    domain: transport
+    subdomain: architecture
+    sharbh_components:
+      - srx-relay
+      - srx-proto
+      - srxd
+    target_artifacts:
+      - principles/offline.md
+      - principles/consent.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Argues correctness, integrity, and security functions belong at communicating endpoints rather than intermediate transport layers."
+    claims:
+      - id: C1
+        claim: Correctness and end-to-end encryption require verification at application endpoints.
+        evidence: "Case analyses of file transfer, encryption, duplicate suppression, and delivery guarantees in ACM TOCS."
+        sharbh_implication: Backs E2EE pairing across blind relays and endpoint validation of signed ApprovalReceipt objects.
+        target_artifact: principles/offline.md
+    limitations: Performance hints inside lower layers remain useful optimizations alongside endpoint checks.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: openalex:W2967772953
+    pinned_id: W2967772953
+    channel: proceedings
+    title: "in-toto: Providing farm-to-table guarantees for bits and bytes"
+    authors:
+      - Santiago Torres-Arias
+      - Hammad Afzali
+      - Trishank Karthik Kuppusamy
+      - Reza Curtmola
+      - Justin Cappos
+    published: 2019-01-01
+    venue: USENIX Security Symposium
+    peer_reviewed: true
+    primary_category: openalex
+    abs_url: https://openalex.org/W2967772953
+    pdf_url: null
+    doi: null
+    code_url: null
+    domain: security
+    subdomain: supply-chain
+    sharbh_components:
+      - srx-store
+      - srx-kernel
+    target_artifacts:
+      - principles/provenance.md
+      - specs/verify.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Defines signed layouts and link metadata attestations verifying every step of a software supply chain offline.
+    claims:
+      - id: C1
+        claim: Cryptographic step layouts and link attestations detect unauthorized tampering between build stages.
+        evidence: "USENIX Security 2019 protocol specification, formal threat analysis, and real-world deployment evaluation."
+        sharbh_implication: Grounds offline portable in-toto and DSSE provenance bundles emitted by srx audit export.
+        target_artifact: principles/provenance.md
+    limitations: Relies on secure key custody at signing boundaries and accurate step definitions.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1109/TVCG.2009.113
+    pinned_id: 10.1109/TVCG.2009.113
+    channel: doi
+    title: A Physiologically-based Model for Simulation of Color Vision Deficiency
+    authors:
+      - G.M. Machado
+      - M.M. Oliveira
+      - L. Fernandes
+    published: 2009-11-01
+    venue: IEEE Transactions on Visualization and Computer Graphics
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/tvcg.2009.113
+    pdf_url: null
+    doi: 10.1109/TVCG.2009.113
+    code_url: null
+    domain: editor
+    subdomain: accessibility
+    sharbh_components:
+      - srx-docgen
+      - srx-icons
+      - srx-tui
+    target_artifacts:
+      - principles/ergonomics.md
+      - brand/DESIGN.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Provides a physiological matrix model simulating protanopia, deuteranopia, and tritanopia across varying severity levels."
+    claims:
+      - id: C1
+        claim: Physiological CVD matrices quantify perceptual color separability for accessible palettes.
+        evidence: Model validated against human psychophysical color-matching measurements in IEEE TVCG.
+        sharbh_implication: Powers automated delta_e_ok checks across all seven polarity themes in brand/tokens.toml.
+        target_artifact: principles/ergonomics.md
+    limitations: Matrix simulation does not replace luminance contrast or non-color glyph cues.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1162/COLI_a_00168
+    pinned_id: 10.1162/COLI_a_00168
+    channel: doi
+    title: A Survey and Classification of Controlled Natural Languages
+    authors:
+      - Tobias Kuhn
+    published: 2014-03-01
+    venue: Computational Linguistics
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1162/coli_a_00168
+    pdf_url: null
+    doi: 10.1162/COLI_a_00168
+    code_url: null
+    domain: verification
+    subdomain: controlled-language
+    sharbh_components:
+      - srx-lint
+      - srx-docgen
+    target_artifacts:
+      - principles/legibility.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Surveys and classifies over 100 controlled natural languages by precision, expressiveness, naturalness, and simplicity."
+    claims:
+      - id: C1
+        claim: Human-oriented controlled natural languages reduce ambiguity in technical documentation and specifications.
+        evidence: Systematic PENS classification across more than 100 documented CNLs in Computational Linguistics.
+        sharbh_implication: "Grounds enforcing ASD-STE100 Issue 9 style rules via srx-lint on shipped docs, CLI help, and errors."
+        target_artifact: principles/legibility.md
+    limitations: Strict CNLs trade expressive flexibility against readability and require tooling support.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/1982185.1982510
+    pinned_id: 10.1145/1982185.1982510
+    channel: doi
+    title: A controlled natural language interface for authoring access control policies
+    authors:
+      - Leilei Shi
+      - David William Chadwick
+    published: 2011-03-21
+    venue: ACM Symposium on Applied Computing
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/1982185.1982510
+    pdf_url: null
+    doi: 10.1145/1982185.1982510
+    code_url: null
+    domain: verification
+    subdomain: controlled-language
+    sharbh_components:
+      - srx-lint
+      - srx-docgen
+    target_artifacts:
+      - principles/legibility.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Evaluates a controlled natural language authoring interface and reports vocabulary and grammar constraints users face when writing formal rules.
+    claims:
+      - id: C1
+        claim: Controlled natural language rules add authoring friction without guided local tooling and dictionaries.
+        evidence: Usability evaluation of CNL policy authoring reported at ACM SAC 2011.
+        sharbh_implication: Motivates tool-borne srx-lint diagnostics with preferred replacements and exempting informal PR prose.
+        target_artifact: principles/legibility.md
+    limitations: Focuses on access-control policy authoring rather than multi-contributor Rust documentation.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/1476589.1476628
+    pinned_id: 10.1145/1476589.1476628
+    channel: doi
+    title: Response time in man-computer conversational transactions
+    authors:
+      - Robert B. Miller
+    published: 1968-01-01
+    venue: "Proceedings of the December 9-11, 1968, fall joint computer conference, part I on - AFIPS '68 (Fall, part I)"
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/1476589.1476628
+    pdf_url: null
+    doi: 10.1145/1476589.1476628
+    code_url: null
+    domain: editor
+    subdomain: latency
+    sharbh_components:
+      - srx-editor
+      - srx-pty
+      - srx-tui
+    target_artifacts:
+      - principles/frugality.md
+      - principles/toolkit.md
+      - principles/ergonomics.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Catalogs human perceptual response-time thresholds separating instantaneous feedback, conversational flow, and attention loss."
+    claims:
+      - id: C1
+        claim: Interactive controls require sub-100 ms response times to preserve human continuity of thought.
+        evidence: Classic AFIPS 1968 synthesis of human-computer transaction response categories.
+        sharbh_implication: "Grounds FF-067 typing, scrolling, and quick-open latency budgets across terminal and desktop surfaces."
+        target_artifact: principles/frugality.md
+    limitations: Modern 120 Hz displays demand tighter 8 ms to 16 ms frame pacing than 1968 terminals.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1518/001872097778543886
+    pinned_id: 10.1518/001872097778543886
+    channel: doi
+    title: "Humans and Automation: Use, Misuse, Disuse, Abuse"
+    authors:
+      - Raja Parasuraman
+      - Victor Riley
+    published: 1997-06-01
+    venue: "Human Factors: The Journal of the Human Factors and Ergonomics Society"
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1518/001872097778543886
+    pdf_url: null
+    doi: 10.1518/001872097778543886
+    code_url: null
+    domain: agents
+    subdomain: human-factors
+    sharbh_components:
+      - srxd
+      - srx-tui
+      - srx-relay
+    target_artifacts:
+      - principles/consent.md
+      - principles/ergonomics.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Analyzes empirical failure modes of human-automation interaction including over-reliance (misuse), false-alarm neglect (disuse), and excessive automation (abuse)."
+    claims:
+      - id: C1
+        claim: Frequent low-value prompts induce disuse and blind approval of critical automation actions.
+        evidence: "Empirical synthesis of aviation, process-control, and monitoring studies in Human Factors."
+        sharbh_implication: Requires Sharbh to reserve consent prompts for real boundary crossings with concise blast-radius cards.
+        target_artifact: principles/consent.md
+    limitations: Drawn primarily from physical control domains rather than coding-agent approval UIs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1162/tacl_a_00638
+    pinned_id: 10.1162/tacl_a_00638
+    channel: doi
+    title: "Lost in the Middle: How Language Models Use Long Contexts"
+    authors:
+      - Nelson F. Liu
+      - Kevin Lin
+      - John Hewitt
+      - Ashwin Paranjape
+      - Michele Bevilacqua
+      - Fabio Petroni
+      - Percy Liang
+    published: 2024-02-23
+    venue: Transactions of the Association for Computational Linguistics
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1162/tacl_a_00638
+    pdf_url: null
+    doi: 10.1162/tacl_a_00638
+    code_url: null
+    domain: memory
+    subdomain: context-limits
+    sharbh_components:
+      - srx-agent
+      - srx-llm
+    target_artifacts:
+      - principles/tokens.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Finds large language model accuracy drops sharply when relevant information sits in the middle of long input contexts.
+    claims:
+      - id: C1
+        claim: Long uncompacted prompts degrade retrieval accuracy compared to concise positioned evidence.
+        evidence: Multi-document QA and key-value retrieval evaluations across open and closed models in TACL 2024.
+        sharbh_implication: "Backs pinning static rules first, active task tails last, and virtualizing large outputs into FTS5 and CAS."
+        target_artifact: principles/tokens.md
+    limitations: Evaluated QA and key-value retrieval rather than multi-file code editing directly.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/1538788.1538814
+    pinned_id: 10.1145/1538788.1538814
+    channel: doi
+    title: Formal verification of a realistic compiler
+    authors:
+      - Xavier Leroy
+    published: 2009-07-01
+    venue: Communications of the ACM
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/1538788.1538814
+    pdf_url: null
+    doi: 10.1145/1538788.1538814
+    code_url: null
+    domain: verification
+    subdomain: compilers
+    sharbh_components:
+      - srx-proto
+      - srx-agent
+    target_artifacts:
+      - principles/language.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Reports the design and multi-year verification of CompCert, a C compiler with a machine-checked semantic-preservation proof."
+    claims:
+      - id: C1
+        claim: Verified compilation is practical for targeted subsets but carries substantial multi-year engineering cost.
+        evidence: End-to-end Coq proof engineering metrics and performance benchmarks reported in CACM 2009.
+        sharbh_implication: Supports keeping Sharbh host code in stable Rust while treating verified compilers as out-of-process Interop.
+        target_artifact: principles/language.md
+    limitations: Targets a subset of C without concurrency or full systems-IDE runtime requirements.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1109/TSE.2023.3267446
+    pinned_id: 10.1109/TSE.2023.3267446
+    channel: doi
+    title: "MultiPL-E: A Scalable and Polyglot Approach to Benchmarking Neural Code Generation"
+    authors:
+      - Federico Cassano
+      - John Gouwar
+      - Daniel Nguyen
+      - Sydney Nguyen
+      - Luna Phipps-Costin
+      - Donald Pinckney
+      - Ming-Ho Yee
+      - Yangtian Zi
+      - Carolyn Jane Anderson
+      - Molly Q Feldman
+      - Arjun Guha
+      - Michael Greenberg
+      - Abhinav Jangda
+    published: 2023-07-01
+    venue: IEEE Transactions on Software Engineering
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/tse.2023.3267446
+    pdf_url: null
+    doi: 10.1109/TSE.2023.3267446
+    code_url: null
+    domain: agents
+    subdomain: polyglot-codegen
+    sharbh_components:
+      - srx-agent
+      - srx-llm
+    target_artifacts:
+      - principles/language.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Translates Python coding benchmarks across 18 programming languages and measures steep pass-rate variation between high-resource and low-resource languages.
+    claims:
+      - id: C1
+        claim: Neural code-generation accuracy drops sharply on low-resource languages relative to widely represented languages.
+        evidence: Cross-language pass@1 comparisons across 18 languages in IEEE TSE 2023.
+        sharbh_implication: Warns against betting core ADE development on a brand-new language lacking large training corpora.
+        target_artifact: principles/language.md
+    limitations: Function-level synthesis tasks differ from repository-scale verified refactoring.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1145/344949.344959
+    pinned_id: 10.1145/344949.344959
+    channel: doi
+    title: "Past, present, and future of user interface software tools"
+    authors:
+      - Brad Myers
+      - Scott E. Hudson
+      - Randy Pausch
+    published: 2000-03-01
+    venue: ACM Transactions on Computer-Human Interaction
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/344949.344959
+    pdf_url: null
+    doi: 10.1145/344949.344959
+    code_url: null
+    domain: editor
+    subdomain: ui-toolkits
+    sharbh_components:
+      - srx-editor
+      - srx-icons
+    target_artifacts:
+      - principles/toolkit.md
+      - adr/0001-ui.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Reviews decades of UI toolkit research, analyzing threshold-ceiling trade-offs, path dependence, and high cost of replacing platform toolkits."
+    claims:
+      - id: C1
+        claim: Custom UI toolkits suffer high ongoing maintenance cost as target platforms become moving targets.
+        evidence: Historical analysis across 25 years of UI toolkits in ACM TOCHI 2000.
+        sharbh_implication: Backs gating any clean-room srx-gui build behind a four-step escalation ladder and Hard Fail evidence.
+        target_artifact: principles/toolkit.md
+    limitations: Pre-dates modern GPU-accelerated WebGPU and Rust memory-safe UI frameworks.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: arxiv:2305.14314
+    pinned_id: 2305.14314v1
+    channel: arxiv
+    title: "QLoRA: Efficient Finetuning of Quantized LLMs"
+    authors:
+      - Tim Dettmers
+      - Artidoro Pagnoni
+      - Ari Holtzman
+      - Luke Zettlemoyer
+    published: 2023-05-23
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.LG
+    abs_url: https://arxiv.org/abs/2305.14314v1
+    pdf_url: https://arxiv.org/pdf/2305.14314v1
+    doi: null
+    code_url: null
+    domain: decoding
+    subdomain: quantization
+    sharbh_components:
+      - srx-llm
+    target_artifacts:
+      - principles/inference.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+      - indirectness
+    summary: Introduces NF4 double quantization and paged optimizers to fine-tune frozen 4-bit models into LoRA adapters on single high-VRAM GPUs.
+    claims:
+      - id: C1
+        claim: 4-bit quantized LoRA training cuts VRAM drastically yet still requires high-VRAM GPUs for large models.
+        evidence: 65B model fine-tuning shown on a single 48 GB GPU with 16-bit parity on Vicuna benchmarks.
+        sharbh_implication: Grounds gating offline LoRA adaptation to hosts with at least 32 GB unified memory or remote GPU targets.
+        target_artifact: principles/inference.md
+    limitations: Preprint evaluated primarily on CUDA server GPUs rather than 16 GB consumer laptops.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-20
+  - canonical_id: doi:10.1038/s41586-024-07566-y
+    pinned_id: 10.1038/s41586-024-07566-y
+    channel: doi
+    title: AI models collapse when trained on recursively generated data
+    authors:
+      - Ilia Shumailov
+      - Zakhar Shumaylov
+      - Yiren Zhao
+      - Nicolas Papernot
+      - Ross Anderson
+      - Yarin Gal
+    published: 2024-07-25
+    venue: Nature
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1038/s41586-024-07566-y
+    pdf_url: null
+    doi: 10.1038/s41586-024-07566-y
+    code_url: null
+    domain: decoding
+    subdomain: distillation
+    sharbh_components:
+      - srx-llm
+    target_artifacts:
+      - principles/inference.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Proves repeated training on uncurated model-generated data causes irreversible tail loss and degenerate model collapse.
+    claims:
+      - id: C1
+        claim: Training recursively on unfiltered synthetic outputs degrades model quality over generations.
+        evidence: "Theoretical analysis and empirical collapse experiments across LLMs, VAEs, and GMMs in Nature 2024."
+        sharbh_implication: "Requires offline LoRA adaptation to filter strictly for Bucket D-verified, clean, non-holdout traces with eval gates."
+        target_artifact: principles/inference.md
+    limitations: Pure recursive replacement overstates collapse compared to mixed human-plus-verified training corpora.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-20

@@ -1,0 +1,69 @@
+# P-01: Pure-Rust Clean-Room and Permissive Boundary
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-20
+* **Version:** `0.1.0-alpha.2`
+* **Status:** Normative
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Precedence:** Rank 1 — Hard Boundary
+* **Scope:** MIT core, closed SPDX allowlist, `#![forbid(unsafe_code)]`, trait-wrapped `Foundation`, and four-class `Interop` wall.
+* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md)
+
+---
+
+## 1. Normative Rule
+
+Sharbh ships core software under a single permissive license (`MIT`) and builds differentiating components cleanly from public specifications. Core code forbids unsafe memory operations and isolates external dependencies behind stable internal interfaces.
+
+* **Closed SPDX allowlist:** Linked Cargo crates allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Scoped exceptions cover `Unicode-3.0` transitive data tables, `CDLA-Permissive-2.0` certificate roots, `ring`, and attributed `CC-BY-4.0` docs or weights.
+* **Four-artifact-class boundary:** Separate (1) linked Cargo graphs, (2) native C-ABI and shared libraries, (3) external binaries, weights, and dictionaries, and (4) out-of-process `Interop` targets. Never bundle copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`), or proprietary code.
+* **Memory-safety wall:** Pure-Rust core crates set `#![forbid(unsafe_code)]`. Restrict `#![deny(unsafe_code)]` to audited OS and FFI leaf crates with documented `SAFETY:` contracts.
+* **Trait-wrapped foundations:** Wrap every reused permissive crate (`Foundation`) behind a first-party Sharbh trait so replacements never rewrite caller crates.
+
+## 2. Mechanism and Current Bindings
+
+* **Owned crates (`>= 2`):** All 21 existing runtime workspace crates (including `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, `srx-sandbox`, `srx-pty`, `srx-vcs`, `srx-agent`, `srx-llm`, `srx-mcp`, `srx-lint`, `srx-editor`, `srx-relay`) plus `-sys` FFI leaves (`srx-proto-sys`, `srx-sandbox-sys`, `srx-pty-sys`).
+* **Verdict taxonomy:** Classify every external tool as `Supersede`, `Foundation`, `Interop`, or `Disqualified` per [AGENTS.md](../AGENTS.md).
+* **Normative anchors:** [specs/README.md](../specs/README.md), [adr/README.md](../adr/README.md), `deny.toml`, and `NOTICE`.
+* **License audit scope:** Block `MPL-2.0` (`UniFFI`, `cbindgen`), `openssl-sys`, `zlib-rs`, `onig`/`onig_sys`, and `option-ext`.
+
+## 3. Enforcement Gates
+
+| Gate | Status | Owner / Check |
+| :--- | :--- | :--- |
+| SPDX license and ban allowlist | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
+| `K-INV-15` dependency wall | Live | `cargo tree` checks in `.github/workflows/ci.yml` |
+| Unsafe-code lint and `Miri` | Planned (`v0.1.0` `0F` / `v1.0.0`) | `#![forbid(unsafe_code)]` workspace attrs and `srx-verify` |
+| Non-Cargo SBOM and symbol audit | Planned (`v0.1.0` / `v1.0.0`) | `cargo-about` plus external binary manifest gate ([specs/verify.md](../specs/verify.md)) |
+
+## 4. Refused Anti-Patterns
+
+* Copyleft or source-available code copied from rival repos (including `omo` `SUL-1.0` and `unsloth` `AGPL-3.0` subdirectories). See [features/freeze.md](../features/freeze.md) Section 12.
+* Bundled `OFL-1.1` fonts, `espeak-ng` (`GPL-3.0`), `MPL-2.0` `UniFFI`/`cbindgen`, or copyrighted ASD-STE100 dictionary files.
+* Direct exposure of third-party crate types inside `srx-proto` or public traits.
+
+## 5. Trade-Offs and Conflict Precedence
+
+* **Accepted costs:** Clean-room reimplementation takes longer upfront than wrapping rivals. Maintaining `MIT` without `Apache-2.0` omits an explicit patent grant clause.
+* **Conflict precedence:** Under `M-01` Two-Phase Precedence in [principles/README.md](./README.md), `P-01` sits in Rank 1. Collisions with `P-02` (for example `bwrap`, Linux guest kernels, or `git` CLI) resolve across the four-artifact-class wall: linked code obeys `P-01`, and copyleft OS/microVM isolation runs strictly out-of-process as `Interop`.
+
+## 6. Evidence Base
+
+### 6.1 Supporting Literature
+
+| Paper | Venue / Year | Domain | Why It Supports `P-01` |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/361598.361623`](https://doi.org/10.1145/361598.361623) | CACM 1972 | [orchestration](../research/orchestration.md) | Parnas information hiding backs trait-wrapped `Foundation` boundaries so upstream swaps stay local. |
+| [`10.1145/3371109`](https://doi.org/10.1145/3371109) | POPL 2020 | [verification](../research/verification.md) | Stacked Borrows defines formal aliasing invariants for Rust `unsafe` leaf boundaries. |
+| [`10.1145/3735592`](https://doi.org/10.1145/3735592) | PLDI 2025 | [verification](../research/verification.md) | Tree Borrows refines soundness rules for auditing `#![deny(unsafe_code)]` FFI leaves. |
+| [`10.1145/3798277`](https://doi.org/10.1145/3798277) | TOSEM 2026 | [verification](../research/verification.md) | Empirical study shows encapsulation and tooling discipline govern unsafe Rust risk. |
+
+### 6.2 Counter-Evidence and Limits
+
+| Paper | Venue / Year | Domain | Limit and Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| [`2612.15912v1`](https://arxiv.org/abs/2612.15912v1) | arXiv 2026 | [verification](../research/verification.md) | FerroLens finds flawed `SAFETY:` comments hide soundness bugs; Sharbh confines `unsafe` to `-sys` leaves and requires executable checks (`Miri`, ABI assertions) rather than prose alone. |
+
+## 7. Cross-References
+
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [AGENTS.md](../AGENTS.md) · [adr/README.md](../adr/README.md) · [specs/README.md](../specs/README.md) · [features/freeze.md](../features/freeze.md)

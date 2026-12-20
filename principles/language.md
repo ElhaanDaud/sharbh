@@ -1,0 +1,71 @@
+# P-11: Stable Host Toolchain and Verified Language Interop
+
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-20
+* **Version:** `0.1.0-alpha.2`
+* **Status:** Normative
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Precedence:** Rank 3 — Runtime Architecture
+* **Scope:** Single stable host toolchain, out-of-process polyglot verified language `Interop`, proof caching, and post-`v1.0.0` guest-only language gate.
+* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [Rattle Dossier](../design/rattle/README.md) | [Landscape Section 8D](../design/landscape.md)
+
+---
+
+## 1. Normative Rule
+
+Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory-safe, permissively licensed systems language. Emerging contract-verified or agent-native languages run strictly out-of-process as optional external targets, never as a host runtime rewrite.
+
+* **Host-runtime freeze:** Keep core runtime binaries in stable Rust with mature cross-architecture (`arm64` and `x86_64`) and security ecosystems. Never bet ADE stability on preview-stage compilers.
+* **Out-of-process verified `Interop`:** Invoke external verified or agent-native languages strictly through CLI, LSP, or sandboxed `WASI` boundaries behind one language-neutral `VerificationEnvelope`. Report `Unsupported` or `Unknown` honestly when a platform or external verifier is absent.
+* **Incremental proof cache:** Cache verification obligations in `srx-oracle.db` by `(ast_hash, spec_hash, solver_version, flags)` so edit-verify loops re-check only dirty slices while interactive typing stays under `16 ms`.
+* **License quarantine:** Never bundle external compilers or provers with un-audited folder-specific license exceptions or source-available compiler components inside Sharbh release archives.
+* **Guest-only horizon gate:** Do not start a first-party clean-room language (`srx-lang`) before `v1.0.0` GA freeze. Any future proposal requires an ADR proving existing host toolchains plus verified `Interop` cannot meet sub-`100 ms` incremental proofs or cross-arch portability, scoping `srx-lang` strictly to `WASI` guest or DSL targets, and addressing low-resource LLM code-generation accuracy loss.
+
+## 2. Mechanism and Current Bindings
+
+* **Owned crates (`>= 2`):** `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), plus planned `srx-verify`, `srx-oracle` (`0F`), and `srx-wasm` (`v0.4.0`).
+* **Non-normative 2026 watchlist (`Interop`):** `Rattle`/`AnTT` (Dec 2026 `x86_64` Linux preview; folder-specific license exceptions quarantined), `Blood` (`MIT`; content-addressed AST concept informs cache keys), and `MoonBit` (source-available compiler strictly excluded from linking; external WASI guest only).
+* **Current host toolchain:** Rust Edition `2024`, rolling MSRV declared in [AGENTS.md](../AGENTS.md) Section 1 (`#![forbid(unsafe_code)]` cores plus `#![deny(unsafe_code)]` `-sys` leaves).
+* **Out-of-scope / owned elsewhere:** SPDX rules live in `P-01`; sandbox confinement lives in `P-02`; formal `Bucket D` precedence lives in `P-04`.
+
+## 3. Enforcement Gates
+
+| Gate | Status | Owner / Check |
+| :--- | :--- | :--- |
+| Host toolchain pin and edition compliance | Live | `rust-toolchain.toml` and `Cargo.toml` in `.github/workflows/ci.yml` |
+| External toolchain non-bundling check | Live | `deny.toml` and `crates/srx-xtask` packager manifests |
+| Content-addressed proof cache in `srx-oracle.db` | Deferred (`DEF-004`) | `srx-oracle` and `srx-verify` at Checkpoint `0F` |
+| `WASI` guest sandbox execution | Planned (`v0.4.0`) | `srx-wasm` and `srx-wit` ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
+
+## 4. Refused Anti-Patterns
+
+* Rewriting `srxd` or `srx-ui` in a preview-stage, single-architecture, or un-audited language.
+* Forcing user repositories off Rust, Python, TypeScript, or Go onto a bespoke language.
+* Bundling source-available compilers or un-audited license exceptions inside core `MIT` archives.
+* Blocking `srx-editor` typing on uncached formal-proof runs.
+
+## 5. Trade-Offs and Conflict Precedence
+
+* **Accepted costs:** Out-of-process `Interop` incurs IPC serialization and external version-tracking overhead compared to an in-process compiler query engine. Coarse AST cache keys can miss transitive dependency invalidations until full merge checks run.
+* **Conflict precedence:** Under `M-01` in [principles/README.md](./README.md), `P-11` sits in Rank 3. `P-01` (clean-room `MIT` Rust) and `P-06` (evidence-gated restraint) govern any future `srx-lang` proposal. Fast `VerifyLane 0` feedback pairs cleanly with local repair loops in `P-13`.
+
+## 6. Evidence Base
+
+### 6.1 Supporting Literature
+
+| Paper | Venue / Year | Domain | Why It Supports `P-11` |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1538788.1538814`](https://doi.org/10.1145/1538788.1538814) | CACM 2009 | [verification](../research/verification.md) | Leroy (`CompCert`) proves end-to-end verified compilation works—and shows its multi-year specialization cost. |
+| [`2303.05491v2`](https://arxiv.org/abs/2303.05491v2) | OOPSLA 2023 | [verification](../research/verification.md) | `Verus` brings SMT-checked formal contracts directly to mainstream Rust without a new host language. |
+| [`2612.24169v1`](https://arxiv.org/abs/2612.24169v1) | arXiv 2026 | [verification](../research/verification.md) | `PL-Bench` evaluates LLM proof construction across type-system metatheory tasks. |
+
+### 6.2 Counter-Evidence and Limits
+
+| Paper | Venue / Year | Domain | Limit and Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| [`10.1109/TSE.2023.3267446`](https://doi.org/10.1109/TSE.2023.3267446) | IEEE TSE 2023 | [agents](../research/agents.md) | `MultiPL-E` reveals sharp LLM code-generation accuracy drops on low-resource languages versus mainstream ecosystems; Sharbh keeps the host in widely represented Rust and gates any new guest language on solving that deficit. |
+| [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1) | arXiv 2026 | [verification](../research/verification.md) | Even mature verification tools carry soundness bugs; Sharbh treats external language provers as cache-versioned `Interop` oracles behind `two-halves` liveness checks. |
+
+## 7. Cross-References
+
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [design/rattle/README.md](../design/rattle/README.md) · [design/blood/README.md](../design/blood/README.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [specs/verify.md](../specs/verify.md)

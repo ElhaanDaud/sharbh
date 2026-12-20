@@ -17,7 +17,7 @@ Candidates include `opencode-ai` (`MIT`), `genai` (`MIT OR Apache-2.0`), `Goose`
 
 Sharbh builds a **first-party pure-Rust agent loop** inside `srx-agent`. Sharbh adopts **`opencode-ai`** (`MIT`, `packages/ai-rs/`) as the single **`LlmTransport`** backend inside `srx-llm`.
 
-`srx-llm` patches `opencode-ai` `.no_auth()` to block ambient credential reads, disables `rustls-ring`/`websocket`, and supplies Sharbh's local-CA transport. It routes traffic strictly through the two-tier `srx-proxy` (`--broker` sole OS Keyring holder with `oo7` on Linux, `--session` stripping `x-srx-*`). It bundles the 38-provider `models.dev` snapshot and maps HTTP `529` to `Cooldown`. It exposes `LlmTransport::stream(..., cancel)` with `idempotency_key` and keeps `v0.1.0` `srx-llm` lean (`<25 MB` RSS), isolating `mistral.rs` + `llguidance` in optional `srx-llm-local`.
+`srx-llm` patches `opencode-ai` `.no_auth()` to block ambient credential reads, disables `rustls-ring`/`websocket`, and supplies Sharbh's local-CA transport. It routes traffic strictly through the two-tier `srx-proxy` (`--broker` sole OS Keyring holder with `oo7` on Linux, `--session` stripping `x-srx-*`). It bundles the 38-provider `models.dev` snapshot and maps HTTP `529` to `Cooldown`. It exposes `LlmTransport::stream(..., cancel)` with `idempotency_key` and keeps `v0.1.0` `srx-llm` lean (`<25 MB` RSS), isolating `mistral.rs` + `llguidance` behind `srx-llm --features local-infer` (no 45th crate).
 
 ## Consequences
 

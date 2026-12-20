@@ -439,6 +439,59 @@
   relation: baseline
   sharbh_components: "srx-oracle, ADEMark"
   summary: SWE-bench defines repository-level issue resolution grounded in real GitHub issues and executable unit tests.
+- id: 10.1109/TSE.2023.3267446
+  canonical_id: doi:10.1109/TSE.2023.3267446
+  channel: doi
+  title: "MultiPL-E: A Scalable and Polyglot Approach to Benchmarking Neural Code Generation"
+  authors:
+    - Federico Cassano
+    - John Gouwar
+    - Daniel Nguyen
+    - Sydney Nguyen
+    - Luna Phipps-Costin
+    - Donald Pinckney
+    - Ming-Ho Yee
+    - Yangtian Zi
+    - Carolyn Jane Anderson
+    - Molly Q Feldman
+    - Arjun Guha
+    - Michael Greenberg
+    - Abhinav Jangda
+  published: 2023-07-01
+  venue: IEEE Transactions on Software Engineering
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/tse.2023.3267446
+  pdf_url: null
+  doi: 10.1109/TSE.2023.3267446
+  domain: agents
+  subdomain: polyglot-codegen
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-agent, srx-llm"
+  summary: Translates Python coding benchmarks across 18 programming languages and measures steep pass-rate variation between high-resource and low-resource languages.
+- id: 10.1518/001872097778543886
+  canonical_id: doi:10.1518/001872097778543886
+  channel: doi
+  title: "Humans and Automation: Use, Misuse, Disuse, Abuse"
+  authors:
+    - Raja Parasuraman
+    - Victor Riley
+  published: 1997-06-01
+  venue: "Human Factors: The Journal of the Human Factors and Ergonomics Society"
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1518/001872097778543886
+  pdf_url: null
+  doi: 10.1518/001872097778543886
+  domain: agents
+  subdomain: human-factors
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srxd, srx-tui, srx-relay"
+  summary: "Analyzes empirical failure modes of human-automation interaction including over-reliance (misuse), false-alarm neglect (disuse), and excessive automation (abuse)."
 - id: 2612.25996v1
   canonical_id: arxiv:2612.25996
   channel: arxiv
@@ -652,6 +705,67 @@
   relation: baseline
   sharbh_components: "srx-kernel, EGM"
   summary: MetaGPT encodes standard operating procedures across specialized LLM agent roles to curb cascading hallucinations.
+- id: 10.1145/224056.224075
+  canonical_id: doi:10.1145/224056.224075
+  channel: doi
+  title: On micro-kernel construction
+  authors:
+    - J. Liedtke
+  published: 1995-01-01
+  venue: "Proceedings of the fifteenth ACM symposium on Operating systems principles - SOSP '95"
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/224056.224075
+  pdf_url: null
+  doi: 10.1145/224056.224075
+  domain: orchestration
+  subdomain: microkernel
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srxd, srx-kernel, srx-pty"
+  summary: "States the minimality principle for microkernels: include a concept inside the kernel only when moving it outside prevents required functionality."
+- id: 10.1145/168619.168629
+  canonical_id: doi:10.1145/168619.168629
+  channel: doi
+  title: The impact of operating system structure on memory system performance
+  authors:
+    - J. Bradley Chen
+    - Brian N. Bershad
+  published: 1993-01-01
+  venue: "Proceedings of the fourteenth ACM symposium on Operating systems principles - SOSP '93"
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/168619.168629
+  pdf_url: null
+  doi: 10.1145/168619.168629
+  domain: orchestration
+  subdomain: microkernel
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srxd, srx-pty, srx-proto"
+  summary: Measures cache misses and memory-system overhead separating Mach microkernel servers from monolithic kernels.
+- id: 10.1145/361598.361623
+  canonical_id: doi:10.1145/361598.361623
+  channel: doi
+  title: On the criteria to be used in decomposing systems into modules
+  authors:
+    - D. L. Parnas
+  published: 1972-12-01
+  venue: Communications of the ACM
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/361598.361623
+  pdf_url: null
+  doi: 10.1145/361598.361623
+  domain: orchestration
+  subdomain: modularity
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-proto, srx-kit"
+  summary: "Establishes information hiding: decompose modules around design decisions likely to change rather than execution order."
 - id: 2612.27877v1
   canonical_id: arxiv:2612.27877
   channel: arxiv
@@ -1200,6 +1314,112 @@
   relation: adopt
   sharbh_components: srx-sandbox
   summary: "This VEE 2020 study evaluates isolation, boot latency, and resource overhead across Firecracker MicroVMs and gVisor."
+- id: W2967772953
+  canonical_id: openalex:W2967772953
+  channel: proceedings
+  title: "in-toto: Providing farm-to-table guarantees for bits and bytes"
+  authors:
+    - Santiago Torres-Arias
+    - Hammad Afzali
+    - Trishank Karthik Kuppusamy
+    - Reza Curtmola
+    - Justin Cappos
+  published: 2019-01-01
+  venue: USENIX Security Symposium
+  peer_reviewed: true
+  primary_category: openalex
+  abs_url: https://openalex.org/W2967772953
+  pdf_url: null
+  doi: null
+  domain: security
+  subdomain: supply-chain
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-store, srx-kernel"
+  summary: Defines signed layouts and link metadata attestations verifying every step of a software supply chain offline.
+- id: 10.1145/54289.871709
+  canonical_id: doi:10.1145/54289.871709
+  channel: doi
+  title: The Confused Deputy
+  authors:
+    - Norm Hardy
+  published: 1988-10-01
+  venue: ACM SIGOPS Operating Systems Review
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/54289.871709
+  pdf_url: null
+  doi: 10.1145/54289.871709
+  domain: security
+  subdomain: capabilities
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-policy, srx-sandbox"
+  summary: Explains how ambient authority lets a privileged program misuse its own credentials on behalf of an untrusted caller.
+- id: 10.1109/PROC.1975.9939
+  canonical_id: doi:10.1109/PROC.1975.9939
+  channel: doi
+  title: The protection of information in computer systems
+  authors:
+    - J.H. Saltzer
+    - M.D. Schroeder
+  published: 1975-01-01
+  venue: Proceedings of the IEEE
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/proc.1975.9939
+  pdf_url: null
+  doi: 10.1109/PROC.1975.9939
+  domain: security
+  subdomain: principles
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-policy, srx-sandbox, srxd"
+  summary: "Defines classic design principles for secure computer systems including fail-safe defaults, least privilege, complete mediation, and economy of mechanism."
+- id: 10.1145/362375.362389
+  canonical_id: doi:10.1145/362375.362389
+  channel: doi
+  title: A note on the confinement problem
+  authors:
+    - Butler W. Lampson
+  published: 1973-10-01
+  venue: Communications of the ACM
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/362375.362389
+  pdf_url: null
+  doi: 10.1145/362375.362389
+  domain: security
+  subdomain: confinement-limits
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srx-sandbox, srx-policy"
+  summary: "Classifies storage, legitimate, and covert channels that defeat naive process confinement."
+- id: 10.1145/365230.365252
+  canonical_id: doi:10.1145/365230.365252
+  channel: doi
+  title: Programming semantics for multiprogrammed computations
+  authors:
+    - Jack B. Dennis
+    - Earl C. Van Horn
+  published: 1966-03-01
+  venue: Communications of the ACM
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/365230.365252
+  pdf_url: null
+  doi: 10.1145/365230.365252
+  domain: security
+  subdomain: capabilities
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-policy, srx-sandbox, srx-proto"
+  summary: Introduces capability lists as unforgeable tokens binding object access rights inside multiprogrammed systems.
 - id: 2612.29125v1
   canonical_id: arxiv:2612.29125
   channel: arxiv
@@ -1504,6 +1724,67 @@
   relation: adopt
   sharbh_components: "srx-verify, Miri"
   summary: Stacked Borrows defines an operational aliasing model for Rust and underpins undefined-behavior detection in Miri.
+- id: 10.1162/COLI_a_00168
+  canonical_id: doi:10.1162/COLI_a_00168
+  channel: doi
+  title: A Survey and Classification of Controlled Natural Languages
+  authors:
+    - Tobias Kuhn
+  published: 2014-03-01
+  venue: Computational Linguistics
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1162/coli_a_00168
+  pdf_url: null
+  doi: 10.1162/COLI_a_00168
+  domain: verification
+  subdomain: controlled-language
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-lint, srx-docgen"
+  summary: "Surveys and classifies over 100 controlled natural languages by precision, expressiveness, naturalness, and simplicity."
+- id: 10.1145/1982185.1982510
+  canonical_id: doi:10.1145/1982185.1982510
+  channel: doi
+  title: A controlled natural language interface for authoring access control policies
+  authors:
+    - Leilei Shi
+    - David William Chadwick
+  published: 2011-03-21
+  venue: ACM Symposium on Applied Computing
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/1982185.1982510
+  pdf_url: null
+  doi: 10.1145/1982185.1982510
+  domain: verification
+  subdomain: controlled-language
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-lint, srx-docgen"
+  summary: Evaluates a controlled natural language authoring interface and reports vocabulary and grammar constraints users face when writing formal rules.
+- id: 10.1145/1538788.1538814
+  canonical_id: doi:10.1145/1538788.1538814
+  channel: doi
+  title: Formal verification of a realistic compiler
+  authors:
+    - Xavier Leroy
+  published: 2009-07-01
+  venue: Communications of the ACM
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/1538788.1538814
+  pdf_url: null
+  doi: 10.1145/1538788.1538814
+  domain: verification
+  subdomain: compilers
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-proto, srx-agent"
+  summary: "Reports the design and multi-year verification of CompCert, a C compiler with a machine-checked semantic-preservation proof."
 - id: 2612.21492v1
   canonical_id: arxiv:2612.21492
   channel: arxiv
@@ -1625,6 +1906,32 @@
   relation: adopt
   sharbh_components: "srx-index, srx-dream"
   summary: Zep models agent memory as a temporal knowledge graph tracking when facts become valid and superseded.
+- id: 10.1162/tacl_a_00638
+  canonical_id: doi:10.1162/tacl_a_00638
+  channel: doi
+  title: "Lost in the Middle: How Language Models Use Long Contexts"
+  authors:
+    - Nelson F. Liu
+    - Kevin Lin
+    - John Hewitt
+    - Ashwin Paranjape
+    - Michele Bevilacqua
+    - Fabio Petroni
+    - Percy Liang
+  published: 2024-02-23
+  venue: Transactions of the Association for Computational Linguistics
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1162/tacl_a_00638
+  pdf_url: null
+  doi: 10.1162/tacl_a_00638
+  domain: memory
+  subdomain: context-limits
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srx-agent, srx-llm"
+  summary: Finds large language model accuracy drops sharply when relevant information sits in the middle of long input contexts.
 - id: 2310.08560v2
   canonical_id: arxiv:2310.08560
   channel: arxiv
@@ -1911,6 +2218,31 @@
   relation: adopt
   sharbh_components: "srx-llm, llguidance"
   summary: Flexible and Efficient Grammar-Constrained Decoding compiles CFG masks with low per-token CPU latency.
+- id: 10.1038/s41586-024-07566-y
+  canonical_id: doi:10.1038/s41586-024-07566-y
+  channel: doi
+  title: AI models collapse when trained on recursively generated data
+  authors:
+    - Ilia Shumailov
+    - Zakhar Shumaylov
+    - Yiren Zhao
+    - Nicolas Papernot
+    - Ross Anderson
+    - Yarin Gal
+  published: 2024-07-25
+  venue: Nature
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1038/s41586-024-07566-y
+  pdf_url: null
+  doi: 10.1038/s41586-024-07566-y
+  domain: decoding
+  subdomain: distillation
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: srx-llm
+  summary: Proves repeated training on uncurated model-generated data causes irreversible tail loss and degenerate model collapse.
 - id: 2406.18665v4
   canonical_id: arxiv:2406.18665
   channel: arxiv
@@ -2017,6 +2349,29 @@
   relation: baseline
   sharbh_components: "srx-llm, llguidance"
   summary: This foundational paper enforces structured output syntax at decoding time without model fine-tuning.
+- id: 2305.14314v1
+  canonical_id: arxiv:2305.14314
+  channel: arxiv
+  title: "QLoRA: Efficient Finetuning of Quantized LLMs"
+  authors:
+    - Tim Dettmers
+    - Artidoro Pagnoni
+    - Ari Holtzman
+    - Luke Zettlemoyer
+  published: 2023-05-23
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.LG
+  abs_url: https://arxiv.org/abs/2305.14314v1
+  pdf_url: https://arxiv.org/pdf/2305.14314v1
+  doi: null
+  domain: decoding
+  subdomain: quantization
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: adopt
+  sharbh_components: srx-llm
+  summary: Introduces NF4 double quantization and paged optimizers to fine-tune frozen 4-bit models into LoRA adapters on single high-VRAM GPUs.
 - id: 2211.17192v2
   canonical_id: arxiv:2211.17192
   channel: arxiv
@@ -2522,6 +2877,28 @@
   relation: adopt
   sharbh_components: "srx-editor, tree-sitter"
   summary: This SPLASH 2019 work explores incremental scannerless generalized LR parsing for responsive syntax updates.
+- id: 10.1109/TVCG.2009.113
+  canonical_id: doi:10.1109/TVCG.2009.113
+  channel: doi
+  title: A Physiologically-based Model for Simulation of Color Vision Deficiency
+  authors:
+    - G.M. Machado
+    - M.M. Oliveira
+    - L. Fernandes
+  published: 2009-11-01
+  venue: IEEE Transactions on Visualization and Computer Graphics
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/tvcg.2009.113
+  pdf_url: null
+  doi: 10.1109/TVCG.2009.113
+  domain: editor
+  subdomain: accessibility
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-docgen, srx-icons, srx-tui"
+  summary: "Provides a physiological matrix model simulating protanopia, deuteranopia, and tritanopia across varying severity levels."
 - id: 10.1145/1073204.1073303
   canonical_id: doi:10.1145/1073204.1073303
   channel: doi
@@ -2543,6 +2920,28 @@
   relation: baseline
   sharbh_components: "srx-ui, srx-editor"
   summary: Loop and Blinn evaluate quadratic and cubic spline outlines directly in GPU fragment shaders for crisp resolution-independent glyphs.
+- id: 10.1145/344949.344959
+  canonical_id: doi:10.1145/344949.344959
+  channel: doi
+  title: "Past, present, and future of user interface software tools"
+  authors:
+    - Brad Myers
+    - Scott E. Hudson
+    - Randy Pausch
+  published: 2000-03-01
+  venue: ACM Transactions on Computer-Human Interaction
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/344949.344959
+  pdf_url: null
+  doi: 10.1145/344949.344959
+  domain: editor
+  subdomain: ui-toolkits
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-editor, srx-icons"
+  summary: "Reviews decades of UI toolkit research, analyzing threshold-ceiling trade-offs, path dependence, and high cost of replacing platform toolkits."
 - id: 10.1145/293677.293678
   canonical_id: doi:10.1145/293677.293678
   channel: doi
@@ -2586,6 +2985,26 @@
   relation: adopt
   sharbh_components: "srx-editor, ropey"
   summary: Boehm et al. introduce ropes as immutable balanced binary trees enabling logarithmic concatenation and slicing.
+- id: 10.1145/1476589.1476628
+  canonical_id: doi:10.1145/1476589.1476628
+  channel: doi
+  title: Response time in man-computer conversational transactions
+  authors:
+    - Robert B. Miller
+  published: 1968-01-01
+  venue: "Proceedings of the December 9-11, 1968, fall joint computer conference, part I on - AFIPS '68 (Fall, part I)"
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/1476589.1476628
+  pdf_url: null
+  doi: 10.1145/1476589.1476628
+  domain: editor
+  subdomain: latency
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-editor, srx-pty, srx-tui"
+  summary: "Catalogs human perceptual response-time thresholds separating instantaneous feedback, conversational flow, and attention loss."
 - id: "2606.28480"
   canonical_id: arxiv:2606.28480
   channel: arxiv
@@ -2996,6 +3415,28 @@
   relation: adopt
   sharbh_components: "srx-collab, srx-relay, iroh"
   summary: Ford et al. document UDP hole punching and NAT traversal trade-offs for direct peer-to-peer links.
+- id: 10.1145/357401.357402
+  canonical_id: doi:10.1145/357401.357402
+  channel: doi
+  title: End-to-end arguments in system design
+  authors:
+    - J. H. Saltzer
+    - D. P. Reed
+    - D. D. Clark
+  published: 1984-11-01
+  venue: ACM Transactions on Computer Systems
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/357401.357402
+  pdf_url: null
+  doi: 10.1145/357401.357402
+  domain: transport
+  subdomain: architecture
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-relay, srx-proto, srxd"
+  summary: "Argues correctness, integrity, and security functions belong at communicating endpoints rather than intermediate transport layers."
 - id: 2612.13684v1
   canonical_id: arxiv:2612.13684
   channel: arxiv
