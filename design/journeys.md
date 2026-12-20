@@ -42,7 +42,7 @@ flowchart LR
 ### 2. Micro-Loop: Next-Edit Prediction and Inline Refactor
 * **Steps:** Type code -> accept multi-line edit/jump prediction -> trigger inline refactor -> verify LSP diagnostics.
 * **Target:** `<16 ms` keystroke frame budget; `<300 ms` Tab prediction; `2–5 s` inline edit.
-* **Rival Benchmark:** Cursor 3-tier latency + `Priompt` packing; Windsurf `SWE-1.5` (`950 tok/s` on Cerebras) + Tab to Jump; Zed `Zeta2` open-weight prediction at `120 fps`; Aider watch-files (`# AI` comments) + `tree-sitter` repo-map; Helix `25.07` Tree-house + multi-selection `Transaction`; Neovim AI `avante.nvim` hunk diffs + `@lsp`; TabbyML `tree-sitter` FIM.
+* **Rival Benchmark:** Cursor 3-tier latency + `Priompt` packing; Windsurf `SWE-1.5` (`950 tok/s` on Cerebras) + Tab to Jump; Zed `Zeta2` open-weight prediction at `120 fps`; Aider watch-files (`# AI` comments) + `tree-sitter` repo-map; Helix `25.07` Tree-house + multi-selection `Transaction`; Neovim `v0.13.0` `vim.lsp.config` (`<20 ms` launch) + `avante.nvim` hunk diffs; OMP `hashline` (`~61%` edit token cut) + LSP `workspace/willRenameFiles`; TabbyML `tree-sitter` FIM.
 * **Pain Points:** OpenCode `v2.6.4` ships zero LSP runtime; pure orchestrators (Conductor, Kepler, Paradev) force bouncing back to an external IDE for manual edits.
 * **Sharbh Target & Gap:** `srx-editor` (`ropey` + `tree-sitter`) + `srx-llm` local FIM/edit-prediction router (`ADR-0001`). **Gap:** Wire local next-edit prediction benchmark and `Zeta`-class routing (`v0.2.0`).
 
@@ -56,7 +56,7 @@ flowchart LR
 ### 4. Multi-Worktree Parallel Swarm
 * **Steps:** Create 3–10 isolated tasks -> clone workspace cheaply -> allocate non-colliding dev ports -> launch parallel agents -> monitor status rollups.
 * **Target:** `<500 ms` CoW worktree creation; zero port collisions; zero shared mutable `node_modules`.
-* **Rival Benchmark:** Agentastic "one task = one worktree = one terminal"; Paradev port routing; Kepler Live Agent Graph; Antigravity `/swarm`; Vibe Kanban `setup` scripts; Orca CoW dispatch; VelaTerm `vkb`; Gas Town `gt sling` + `Refinery`; Rex `OSC 7501`; Amp `Oracle`/`Librarian` + `Orbs`; Devin `/handoff`; cmux vertical sidebar (`CMUX_SOCKET_MODE`, blocked rings); Canario Spaces + PiP.
+* **Rival Benchmark:** Agentastic "one task = one worktree = one terminal"; Paradev port routing; Kepler Live Agent Graph; Antigravity `/swarm`; Vibe Kanban `setup` scripts; Orca CoW dispatch; VelaTerm `vkb`; Gas Town `gt sling` + `Refinery`; Rex `OSC 7501`; Amp `Oracle`/`Librarian` + `Orbs`; Devin `/handoff`; cmux vertical sidebar (`CMUX_SOCKET_MODE`, blocked rings); Herdr `working`/`blocked`/`idle` + **Sheprd** GPUI; E2B `~150 ms` `userfaultfd` fork; Canario Spaces + PiP.
 * **Pain Points:** AiderDesk symlinked `node_modules` and Kepler `.worktreeinclude` `.env` copying leak state and secrets across tasks; Electron swarms saturate 16 GB laptops.
 * **Sharbh Target & Gap:** `srx-vcs` APFS/Btrfs/ReFS CoW clones + `PortLeaseRegistry` (`W-02`) + `ResourceLeaseBroker` (`ADR-0002`, `ADR-0004`). **Gap:** Expose live Agent Graph + per-worktree budget meter in `srx-ui`.
 
@@ -70,7 +70,7 @@ flowchart LR
 ### 6. Debugging and Failing-Test Self-Correction
 * **Steps:** Trigger test/build failure -> inspect structured trace or DAP breakpoint -> apply hypothesis instrumentation -> re-run targeted test -> strip instrumentation.
 * **Target:** Exact failing test reproduction without leaking holdout tests.
-* **Rival Benchmark:** Cursor Debug Mode runtime instrumentation; Zed native `DAP` debugger; JetBrains Air exposing debugger/DB tools over `MCP`.
+* **Rival Benchmark:** Cursor Debug Mode runtime instrumentation; Zed native `DAP` debugger; JetBrains Air exposing debugger/DB tools over `MCP`; OMP DAP hooks (`dlv`, `debugpy`, `lldb-dap`); Playwright MCP `--isolated` `ref=e14` accessibility snapshots.
 * **Pain Points:** Agents delete failing assertions or overfit to visible tests when no blind oracle exists.
 * **Sharbh Target & Gap:** `srx-verify` + isolated `srx-oracle` blind holdouts + native `DAP` client (`specs/verify.md`). **Gap:** Add automated instrumentation-cleanup check before `Refinery` merge.
 
@@ -91,14 +91,14 @@ flowchart LR
 ### 9. Long-Running AFK Execution and Mobile Remote Steering
 * **Steps:** Kick off overnight task -> receive exception-only push notification -> approve/deny command or choose `Queue` vs. `Send now` on phone -> resume cleanly on desktop.
 * **Target:** Zero laptop sleep dropouts when enabled; end-to-end encrypted relay; instant kill switch.
-* **Rival Benchmark:** JetBrains Air `Queue`/`Send now` + `Agent Hosts` kill switch; Cursor Remote Control + iOS Beta; Conductor QR pairing; Paradev mobile diff/merge; Warp Oz handoff; Zellij auto-resurrecting URLs; Orca E2EE v2 relay; Iroh `v1.7` PQ QUIC Multipath; Rex iOS/iPadOS; Devin `/handoff`; Trae `SOLO` cloud tasks; Factory Droid Computers; Claude Desktop post-Dispatch cloud Cowork retirement lesson.
+* **Rival Benchmark:** JetBrains Air `Queue`/`Send now` + `Agent Hosts` kill switch; Cursor Remote Control + iOS Beta; Conductor QR pairing; Paradev mobile diff/merge; Warp Oz handoff; Zellij auto-resurrecting URLs; Orca E2EE v2 relay; Iroh `v1.7` PQ QUIC Multipath; Rex iOS/iPadOS; Devin `/handoff`; Trae `SOLO` cloud tasks; Factory Droid Computers; OpenClaw `openclaw.json` gateway (untrusted ingress); Claude Desktop post-Dispatch cloud Cowork retirement lesson.
 * **Pain Points:** Cloud-only steering ties local worktrees to vendor servers (highlighted by Conductor Cloud shutting down after Meta's Nov 2026 acquisition).
 * **Sharbh Target & Gap:** Self-hosted `srxd` + `srx-relay` (`QUIC`/`HTTP3`/`MLS`) + `srx-mobile` approval cards (`ADR-0004`). **Gap:** Ship `Queue`/`Send now` toggle and `Agent Hosts` master disconnect inside `srx-mobile` (`v0.2.0`).
 
 ### 10. Voice, Browser QA, and Visual Design-to-Code
 * **Steps:** Hold hotkey to dictate or interrupt -> pick DOM elements visually -> draw/annotate UI -> verify screenshot regressions -> patch source files.
 * **Target:** Sub-`150 ms` voice turn-taking/barge-in; deterministic UI fixture reset.
-* **Rival Benchmark:** AmphionLive `80 ms` Thinker-Talker frontend; Cursor Voice Chat + Design Mode + Canvases; Antigravity `browser` subagent + **Add to Chat** + pinch-zoom; Agentastic embedded Chromium Design Mode.
+* **Rival Benchmark:** AmphionLive `80 ms` Thinker-Talker frontend; Cursor Voice Chat + Design Mode + Canvases; Wispr Flow `Canto-2`, Talon `.talon` grammars, and Superwhisper local STT; v0/Bolt.new/Lovable batched AST Design Mode; Antigravity `browser` subagent + **Add to Chat** + pinch-zoom; Agentastic embedded Chromium Design Mode.
 * **Pain Points:** Cloud voice leaks local context off-device; embedded Chromium balloons desktop RAM.
 * **Sharbh Target & Gap:** Local `srx-voice` (`silero-vad`, `sherpa-onnx`, `kokoro-82m-tts`) + lazy `v0.2.0` `srx-webview`/`srx-drive` + `srx-design` (`specs/collab.md`, `specs/surfaces.md`). **Gap:** Add **Add to Chat** element picker and mixed voice+code input handling.
 
@@ -112,7 +112,7 @@ flowchart LR
 ### 12. Team Rules, Skills, Shared MCPs, and Air-Gapped Compliance
 * **Steps:** Author canonical rules/skills once -> enforce org policy locks -> distribute MCP tools centrally -> block unauthorized egress -> export verifiable audit trails offline.
 * **Target:** Zero drift across agent runtimes; `100%` offline `AirgapLocal` startup.
-* **Rival Benchmark:** Claude `allowManagedHooksOnly`; OpenCode `policies`; Goose YAML Recipes; Gemini `BeforeTool` exit `2`; Cedar `v4.16` + Z3/Lean; MCP `2026-07-28` + `RFC 8707`; ACP `v2`; Firecracker `v1.19` MMIO; Auggie `--mcp`; OpenHands `openhands acp`; DevPod server-free `devcontainer.json` + `provider.yaml`; Atuin Desktop executable runbooks; Sharbh `.agents/` -> 6-runtime renderer (`srx-flow`).
+* **Rival Benchmark:** Claude `allowManagedHooksOnly`; OpenCode `policies`; Goose YAML Recipes; Gemini `BeforeTool` exit `2`; Cedar `v4.16` + Z3/Lean; MCP `2026-07-28` + `RFC 8707`; ACP `v2`; Firecracker `v1.19` MMIO; `mistral.rs` `v0.9.5` Metal `PagedAttention` + `--isq` + `llguidance`; Kitty wire protocol parity (`APC _ G`, `CSI > flags u`); Auggie `--mcp`; OpenHands `openhands acp`; DevPod server-free `devcontainer.json` + `provider.yaml`; Atuin Desktop executable runbooks; Sharbh `.agents/` -> 6-runtime renderer (`srx-flow`).
 * **Pain Points:** Proprietary cloud indexes and dynamic quota pools block air-gapped enterprises; fragmented `.cursor`/`.claude`/`.codex`/`.zed` rule files drift constantly.
 * **Sharbh Target & Gap:** Canonical `.agents/` + `cargo xtask flow agents check` + `Cedar` enterprise locks + `AuditStore` Merkle hash chain (`rfc:9162`). **Gap:** Add signed org policy bundle import (`srx policy import`) and offline audit verifier CLI.
 
