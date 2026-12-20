@@ -1,53 +1,115 @@
 # Agent Substrate
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
-* **Access & License:** CNCF Sandbox, **Apache-2.0** (Google / gVisor)
-* **Language / Stack:** Cluster runtime (gVisor / microVMs)
+* **Source / Distribution:** [kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) | [gVisor](https://github.com/google/gvisor) | [Kata Containers](https://github.com/kata-containers/kata-containers)
+* **Access & License:** CNCF Sandbox / Kubernetes SIG Apps, **Apache-2.0** (Google / gVisor lineage)
+* **Language / Stack:** **Go** Kubernetes controllers (`Sandbox`, `SandboxTemplate`, `SandboxWarmPool` CRDs) backed by `gVisor` user-space kernels or `Kata Containers` microVMs via `RuntimeClass`
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`Agent Substrate`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** composite CNCF `Agent Substrate` / `kubernetes-sigs/agent-sandbox` (`gVisor` / `Kata` `RuntimeClass`) | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Agent Substrate is a CNCF Sandbox (`Apache-2.0`, Google / gVisor lineage) high-density cluster sandboxing runtime engineered specifically for autonomous AI agent workloads:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Controlled via `kubectl` CRDs and `srx-cluster` burst adapters. |
+| **TUI** | None | Infrastructure controller only. |
+| **Desktop GUI** | None | Not a workstation application. |
+| **IDE** | None | Invoked transparently behind remote `SandboxProvider` endpoints. |
+| **Web** | None | Exposed through cluster operator dashboards only. |
+| **Mobile** | None | Not applicable. |
+| **Tablet** | None | Not applicable. |
+| **TV** | None | Not applicable. |
 
-* **Suspend-to-storage & `<500 ms` resume:** Snapshots idle agent sandbox memory and execution state to storage so clusters can pack far more dormant agents per node, resuming them in **`<500 ms`** when a webhook, review comment, or scheduled task wakes them up.
-* **Stronger kernel isolation:** Runs workloads inside `gVisor` user-space kernels or microVM backends rather than plain shared-kernel Linux containers.
-* **K8s-scale capability target:** Maps naturally onto Sharbh's `SandboxProvider` trait with **`supports_suspend_resume = true`**.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **CRD primitives (Kubernetes SIG Apps):** Exposes `Sandbox`, `SandboxTemplate`, and `SandboxWarmPool` resources to manage long-running isolated single-pod AI agent workloads cleanly.
+* **Suspend-to-storage resume target:** Snapshots idle agent memory and filesystem state to persistent storage to pack high ratios of dormant agents per cluster node, resuming in **`<500 ms`** on webhooks, review comments, or cron wakes.
+* **`RuntimeClass` kernel isolation:** Selects `gVisor` (syscall interception user-space kernel) or `Kata Containers` (hardware-virtualized microVMs) rather than plain shared-kernel Linux containers.
+* **`SandboxProvider` capability bit:** Maps cleanly to Sharbh's `supports_suspend_resume = true` trait contract on cluster nodes.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Cluster-scale runtime requiring Kubernetes + `gVisor`/microVM infrastructure — invoked strictly across **`srx-cluster`**, never embedded into `srxd`.
-* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox).
-* **Not suitable for solo laptops:** Requires cluster scheduling, persistent snapshot storage backends, and `gVisor`/microVM host support; solo Mac/Linux laptops use local `SandboxProvider` tiers (Tier 1 `apple/containerization` on macOS 26+ Apple Silicon / microVM on Linux, or Tier 2 Landlock/seccomp / Seatbelt).
-* **Snapshot secret/taint hygiene:** Suspended sandbox memory images can capture sensitive transient tokens or tainted files if long-lived credentials live inside the guest environment.
-* **Verdict rationale:** Optional K8s-scale `SandboxProvider` target (`supports_suspend_resume = true`).
+* **High-density agent packing:** Solves cluster economics for fleets of mostly-idle coding and PR-review agents through memory snapshot/restore instead of paying RAM for dormant pods.
+* **Stronger tenant boundary:** Replaces shared-kernel Linux containers with `gVisor` or `Kata` microVMs to confine untrusted agent shell executions.
+* **Warm-pool pre-allocation (`SandboxWarmPool`):** Keeps pre-initialized environments ready so burst tasks start rapidly without cold image pulls.
+* **Open CNCF `Apache-2.0` governance:** Avoids proprietary cloud sandbox SaaS lock-in for teams operating self-hosted Kubernetes clusters.
+
+```mermaid
+flowchart LR
+    Burst["srx-cluster Burst Request"] --> Crd["Sandbox / SandboxWarmPool CRD"]
+    Crd --> Rc["RuntimeClass (gVisor / Kata microVM)"]
+    Rc --> Active["Active Agent Pod"]
+    Active -- "Idle timeout" --> Snap["Suspend Snapshot (Storage)"]
+    Snap -- "<500 ms wake" --> Active
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Resume latency target:** Designed for **`<500 ms`** suspend-to-storage resume on warm cluster nodes (`Unmeasured` independently inside Sharbh CI).
+* **Node density ratio:** Exact dormant-to-active agent packing ratios vary by snapshot storage IOPS and agent heap size (`Unmeasured`).
+* **Local workstation fit:** Inapplicable to solo laptops due to Kubernetes control-plane and persistent snapshot-store requirements.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Snapshot secret hygiene:** Suspending sandbox memory to storage risks persisting transient credentials or tainted files inside disk snapshots if long-lived secrets ever enter the guest environment.
+* **Cluster ops overhead:** Requires Kubernetes scheduling, snapshot storage backends, and `gVisor`/microVM host support (`KVM` or nested virtualization).
+* **Kernel/runtime CVE tracking:** Operators must patch `gVisor`, `Kata`, and host kernels continuously; `RuntimeClass` isolation narrows but does not eliminate all guest-escape risks.
+* **Not solo-friendly:** Overkill for single-developer Mac/Linux laptops.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **External cluster target only:** Never embedded inside `srxd` or desktop installers.
+* **Persistent storage dependency:** Suspend/resume performance hinges on fast network/NVMe snapshot storage throughput.
+* **No unified ADE provenance:** Needs `srx-cluster` to relay `ChangeId`, `VerificationEnvelope`, and audit metadata back to the local kernel.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Solves cluster density economics for fleets of mostly-idle coding and review agents by suspending state cleanly and resuming in `<500 ms`.
-* Builds on CNCF `Apache-2.0` isolation primitives (`gVisor` / microVMs) rather than proprietary cloud sandbox SaaS.
+
+* Solves dormant-agent density economics with `<500 ms` suspend-to-storage resume on self-hosted clusters.
+* Built under CNCF `Apache-2.0` governance atop proven `gVisor` and `Kata Containers` isolation.
 
 ### How Sharbh Outperforms or Uses It
-* **Explicit `SandboxProvider` capability descriptor:** Sharbh models every sandbox backend with `{target_os_arch, supports_suspend_resume, egress_enforcement, fs_mode, max_latency_class}`. Agent Substrate plugs in optionally via `srx-cluster` declaring `supports_suspend_resume = true` — keeping laptop and cluster execution behind one trait with zero K8s tax locally.
-* **Zero plaintext secrets inside snapshots:** Sharbh never places long-lived bearer secrets inside child agent environments or `/proc/<pid>/environ`; host-side credential-injecting egress proxies insert auth headers only for pinned `(scheme, host, path_prefix)` allowlists, keeping suspended sandbox snapshots safer.
-* **Consistent policy & oracle isolation:** Applies the same `Cedar` policy schemas, `egress_tier` rules, and separate `srx-oracle` namespace boundaries whether an agent runs locally or resumes inside Agent Substrate.
+
+* **Optional K8s `SandboxProvider` target (`srx-cluster`):** Maps cleanly onto Sharbh's `SandboxProvider` trait (`supports_suspend_resume = true`) for remote burst fleets (`ADR-0004`, `ADR-0006`, `FF-CLU-001`).
+* **Zero-secret guest invariant:** Keeps all API keys and Git tokens outside guest pods inside host credential-injecting egress proxies so suspended memory images never capture raw credentials (`ADR-0005`, `ADR-0007`).
+* **Fast local workstation tiers:** Uses Tier 1 `apple/containerization` (macOS Apple Silicon) or local microVMs (Linux) and Tier 2 `Landlock`/`seccomp` or Seatbelt on solo laptops (`ADR-0001`, `ADR-0002`, `ADR-0003`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No mandatory cluster sandbox for local editing:** Local Tier 1/Tier 2 `SandboxProvider` backends work offline with zero Kubernetes cluster.
-* **No opaque proprietary sandbox lock-in:** Targets open CNCF `Apache-2.0` interfaces through `srx-cluster`.
-* **No credential leakage in hibernated state:** Keeps credentials outside guest memory images.
+
+* Never require Kubernetes, `gVisor`, or snapshot storage to run Sharbh on a solo laptop.
+* Never leave long-lived credentials inside guest sandbox RAM where suspend snapshots can capture them.
+* Never embed Go cluster controllers inside Sharbh's core `MIT` runtime.
+
+---
+
+## Primary Sources
+
+* [kubernetes-sigs/agent-sandbox Repository (`Apache-2.0`)](https://github.com/kubernetes-sigs/agent-sandbox)
+* [google/gvisor Repository (`Apache-2.0`)](https://github.com/google/gvisor)
+* [kata-containers/kata-containers Repository (`Apache-2.0`)](https://github.com/kata-containers/kata-containers)
+* [k3s / kind / Cilium / Tetragon / Prometheus Dossier](../k3s-kind-cilium-tetragon-prometheus/README.md)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16B, Section 18.1, Section 19)
+* [k3s / kind / Cilium / Tetragon / Prometheus Dossier](../k3s-kind-cilium-tetragon-prometheus/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16B)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
