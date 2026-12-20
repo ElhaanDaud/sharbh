@@ -3,10 +3,43 @@
 use crate::SurfaceError;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::StepUpChallenge;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Mandatory overscan safe-area inset percentage on TV wallboards (`INV-SURF-11`).
+pub const TV_OVERSCAN_PERCENT: u32 = 5;
 
 /// Disconnect threshold before TV wallboards escalate to `MutedAsh STALE` (`VER-SURF-49`).
 pub const TV_STALE_THRESHOLD_SECS: u64 = 60;
+
+/// Cardinal D-pad direction for TV kiosk navigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DpadDir {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+/// Safe viewport rectangle inset by `5%` overscan on all four edges (`INV-SURF-11`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SafeViewportRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Computes the `5%` overscan safe rectangle for a given pixel resolution.
+pub fn overscan_safe_rect(screen_w: u32, screen_h: u32) -> SafeViewportRect {
+    let inset_x = ((u64::from(screen_w) * u64::from(TV_OVERSCAN_PERCENT)) / 100) as u32;
+    let inset_y = ((u64::from(screen_h) * u64::from(TV_OVERSCAN_PERCENT)) / 100) as u32;
+    SafeViewportRect {
+        x: inset_x,
+        y: inset_y,
+        width: screen_w.saturating_sub(inset_x.saturating_mul(2)),
+        height: screen_h.saturating_sub(inset_y.saturating_mul(2)),
+    }
+}
 
 /// One logical tile slot inside [`NormalizedTileGrid`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,14 +80,96 @@ impl NormalizedTileGrid {
         (phase, -phase / 2)
     }
 
-    /// Proves every tile has a unique ID and is reachable via D-pad traversal (`VER-SURF-50`).
+    /// Computes monotonic spatial D-pad movement with deterministic `(row, col, id)` tie-break.
+    pub fn navigate(&self, from_id: u64, dir: DpadDir) -> Option<u64> {
+        let origin = self.tiles.iter().find(|t| t.id == from_id)?;
+        let origin_row_end = origin.row.saturating_add(origin.row_span.max(1));
+        let origin_col_end = origin.col.saturating_add(origin.col_span.max(1));
+
+        let mut candidates: Vec<(u32, u32, u8, u8, u64)> = Vec::new();
+        for other in &self.tiles {
+            if other.id == from_id {
+                continue;
+            }
+            let other_row_end = other.row.saturating_add(other.row_span.max(1));
+            let other_col_end = other.col.saturating_add(other.col_span.max(1));
+            let (primary, cross) = match dir {
+                DpadDir::Right => {
+                    if other.col < origin_col_end {
+                        continue;
+                    }
+                    (
+                        u32::from(other.col - origin_col_end),
+                        span_distance(origin.row, origin_row_end, other.row, other_row_end),
+                    )
+                }
+                DpadDir::Left => {
+                    if other_col_end > origin.col {
+                        continue;
+                    }
+                    (
+                        u32::from(origin.col - other_col_end),
+                        span_distance(origin.row, origin_row_end, other.row, other_row_end),
+                    )
+                }
+                DpadDir::Down => {
+                    if other.row < origin_row_end {
+                        continue;
+                    }
+                    (
+                        u32::from(other.row - origin_row_end),
+                        span_distance(origin.col, origin_col_end, other.col, other_col_end),
+                    )
+                }
+                DpadDir::Up => {
+                    if other_row_end > origin.row {
+                        continue;
+                    }
+                    (
+                        u32::from(origin.row - other_row_end),
+                        span_distance(origin.col, origin_col_end, other.col, other_col_end),
+                    )
+                }
+            };
+            candidates.push((primary, cross, other.row, other.col, other.id));
+        }
+        candidates.sort();
+        candidates.first().map(|entry| entry.4)
+    }
+
+    /// Retains focus after dynamic tile updates, falling back to lowest `(row, col, id)`.
+    pub fn retain_focus_after_update(&self, current: u64, new_tiles: &[TileSlot]) -> Option<u64> {
+        if new_tiles.iter().any(|t| t.id == current) {
+            return Some(current);
+        }
+        new_tiles
+            .iter()
+            .min_by_key(|t| (t.row, t.col, t.id))
+            .map(|t| t.id)
+    }
+
+    /// Proves every tile has a unique ID, valid bounds, cell visibility, and one Tarjan SCC (`VER-SURF-50`).
     pub fn verify_dpad_reachability(&self) -> bool {
         if self.tiles.is_empty() {
             return true;
         }
+        if self.cols == 0 || self.rows == 0 {
+            return false;
+        }
         let mut unique_ids = BTreeSet::new();
         for tile in &self.tiles {
             if !unique_ids.insert(tile.id) {
+                return false;
+            }
+            let row_ok = tile
+                .row
+                .checked_add(tile.row_span.max(1))
+                .is_some_and(|end| end <= self.rows);
+            let col_ok = tile
+                .col
+                .checked_add(tile.col_span.max(1))
+                .is_some_and(|end| end <= self.cols);
+            if !row_ok || !col_ok {
                 return false;
             }
         }
@@ -66,8 +181,97 @@ impl NormalizedTileGrid {
                 }
             }
         }
-        self.tiles.iter().all(|t| reachable.contains(&t.id))
+        if !self.tiles.iter().all(|t| reachable.contains(&t.id)) {
+            return false;
+        }
+
+        let id_to_idx: BTreeMap<u64, usize> = self
+            .tiles
+            .iter()
+            .enumerate()
+            .map(|(idx, t)| (t.id, idx))
+            .collect();
+        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); self.tiles.len()];
+        for (idx, tile) in self.tiles.iter().enumerate() {
+            for dir in [DpadDir::Up, DpadDir::Down, DpadDir::Left, DpadDir::Right] {
+                if let Some(target_id) = self.navigate(tile.id, dir)
+                    && let Some(&target_idx) = id_to_idx.get(&target_id)
+                {
+                    adj[idx].push(target_idx);
+                }
+            }
+        }
+
+        tarjan_scc_count(&adj) == 1
     }
+}
+
+fn span_distance(a_start: u8, a_end: u8, b_start: u8, b_end: u8) -> u32 {
+    if a_start < b_end && b_start < a_end {
+        0
+    } else if a_end <= b_start {
+        u32::from(b_start - a_end) + 1
+    } else {
+        u32::from(a_start - b_end) + 1
+    }
+}
+
+fn tarjan_scc_count(adj: &[Vec<usize>]) -> usize {
+    let n = adj.len();
+    let mut index: usize = 0;
+    let mut indices: Vec<Option<usize>> = vec![None; n];
+    let mut lowlink: Vec<usize> = vec![0; n];
+    let mut on_stack: Vec<bool> = vec![false; n];
+    let mut tarjan_stack: Vec<usize> = Vec::new();
+    let mut call_stack: Vec<(usize, usize)> = Vec::new();
+    let mut sccs: usize = 0;
+
+    for start in 0..n {
+        if indices[start].is_some() {
+            continue;
+        }
+        indices[start] = Some(index);
+        lowlink[start] = index;
+        index += 1;
+        tarjan_stack.push(start);
+        on_stack[start] = true;
+        call_stack.push((start, 0));
+
+        while let Some((v, next_edge)) = call_stack.last_mut() {
+            let v_id = *v;
+            if *next_edge < adj[v_id].len() {
+                let w = adj[v_id][*next_edge];
+                *next_edge += 1;
+                if indices[w].is_none() {
+                    indices[w] = Some(index);
+                    lowlink[w] = index;
+                    index += 1;
+                    tarjan_stack.push(w);
+                    on_stack[w] = true;
+                    call_stack.push((w, 0));
+                } else if on_stack[w]
+                    && let Some(w_idx) = indices[w]
+                {
+                    lowlink[v_id] = lowlink[v_id].min(w_idx);
+                }
+            } else {
+                call_stack.pop();
+                if let Some(&(parent, _)) = call_stack.last() {
+                    lowlink[parent] = lowlink[parent].min(lowlink[v_id]);
+                }
+                if indices[v_id] == Some(lowlink[v_id]) {
+                    sccs += 1;
+                    while let Some(w) = tarjan_stack.pop() {
+                        on_stack[w] = false;
+                        if w == v_id {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    sccs
 }
 
 fn scrub_tv_text(matcher: &LinearSecretMatcher, raw: &str) -> String {

@@ -8,6 +8,8 @@ repository = "https://github.com/sarvex/sharbh"
 authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Zero-dependency pure-Rust automation, hook, validation, and packaging runner for Sharbh."
 
+[workspace]
+
 [dependencies]
 
 [lints.rust]

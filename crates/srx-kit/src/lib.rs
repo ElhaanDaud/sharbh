@@ -19,13 +19,16 @@ pub use mcp_host::{
 pub use overlay::{
     A11yAdapter, A11ySemanticBlock, ContextKeyExpr, DefaultRenderGuard, KeybindingResolver,
     KeybindingRule, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, RenderBudget,
-    RenderGuard, ThrottledA11yAdapter,
+    RenderGuard, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, resolve_tab,
 };
 pub use plan::{
     LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,
     PlanNode, sanitize_mermaid_block,
 };
-pub use tv::{NormalizedTileGrid, TV_STALE_THRESHOLD_SECS, TileSlot, TvSanitizedView};
+pub use tv::{
+    DpadDir, NormalizedTileGrid, SafeViewportRect, TV_OVERSCAN_PERCENT, TV_STALE_THRESHOLD_SECS,
+    TileSlot, TvSanitizedView, overscan_safe_rect,
+};
 pub use types::{
     AllowScopedSession, ApprovalDecisionOption, CommandBlockCard, ComposerCycleMode,
     ContextAuditSnapshot, ContextSegment, ContextSegmentKind, CssTokenControl,
@@ -34,5 +37,6 @@ pub use types::{
     MermaidThemeTokens, NavHistory, PaneId, PaneKind, PreviewPinAnnotation, ResourceMetricKind,
     ResourceSparkline, ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel,
     SparklineProvider, StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector,
-    ThreadCardKind, UiStateStore, UndoToast, WorkspaceMode,
+    ThreadCardKind, UiStateStore, UndoToast, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
+    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode,
 };

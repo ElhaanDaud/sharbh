@@ -589,3 +589,88 @@ impl SurfaceSelector {
         SurfaceChoice::Gui
     }
 }
+
+/// Maximum `WebGPU` device re-initialization budget before falling back to `Canvas2D` (`CUJ 3`).
+pub const WEB_GPU_REINIT_BUDGET_MS: u64 = 2_000;
+
+/// Active browser render backend for `srx-web` (`CUJ 3`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebRenderBackend {
+    WebGpu,
+    Canvas2dFallback,
+}
+
+/// Reason `srx-web` transitioned from `WebGPU` to `Canvas2D` (`CUJ 3`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebGpuFallbackReason {
+    NoNavigatorGpu,
+    AdapterInitFailed,
+    DeviceLostTwice,
+    UserForced,
+}
+
+/// Failover state machine for `srx-web` `WebGPU` to `Canvas2D` (`CUJ 3`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebGpuFailoverState {
+    pub backend: WebRenderBackend,
+    pub fallback_reason: Option<WebGpuFallbackReason>,
+    pub loss_count: u32,
+    pub session_auth_intact: bool,
+    pub manifest_intact: bool,
+}
+
+impl Default for WebGpuFailoverState {
+    fn default() -> Self {
+        Self::new(true)
+    }
+}
+
+impl WebGpuFailoverState {
+    /// Initializes failover state from `navigator.gpu` availability.
+    pub fn new(navigator_gpu_available: bool) -> Self {
+        if navigator_gpu_available {
+            Self {
+                backend: WebRenderBackend::WebGpu,
+                fallback_reason: None,
+                loss_count: 0,
+                session_auth_intact: true,
+                manifest_intact: true,
+            }
+        } else {
+            Self {
+                backend: WebRenderBackend::Canvas2dFallback,
+                fallback_reason: Some(WebGpuFallbackReason::NoNavigatorGpu),
+                loss_count: 0,
+                session_auth_intact: true,
+                manifest_intact: true,
+            }
+        }
+    }
+
+    /// Handles adapter initialization failure during browser boot.
+    pub fn on_adapter_init_failed(&mut self) {
+        self.backend = WebRenderBackend::Canvas2dFallback;
+        self.fallback_reason = Some(WebGpuFallbackReason::AdapterInitFailed);
+    }
+
+    /// Handles a `GPUDevice.lost` event and returns `true` when re-init should run.
+    pub fn on_device_lost(&mut self, reinit_elapsed_ms: u64) -> bool {
+        if self.backend == WebRenderBackend::Canvas2dFallback {
+            return false;
+        }
+        self.loss_count = self.loss_count.saturating_add(1);
+        if self.loss_count == 1 && reinit_elapsed_ms <= WEB_GPU_REINIT_BUDGET_MS {
+            true
+        } else {
+            self.backend = WebRenderBackend::Canvas2dFallback;
+            self.fallback_reason = Some(WebGpuFallbackReason::DeviceLostTwice);
+            false
+        }
+    }
+
+    /// Forces `Canvas2D` fallback by user configuration.
+    pub fn force_canvas2d(&mut self) {
+        self.backend = WebRenderBackend::Canvas2dFallback;
+        self.fallback_reason = Some(WebGpuFallbackReason::UserForced);
+    }
+}

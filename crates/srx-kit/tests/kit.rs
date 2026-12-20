@@ -1,15 +1,18 @@
+use proptest::prelude::*;
 use srx_editor::KeymapMode;
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, BreakpointClass, ContextAuditSnapshot, ContextKeyExpr,
     ContextSegment, ContextSegmentKind, DefaultMcpAppHost, DefaultRenderGuard,
-    DiffReviewController, DiffScopeMode, HeadlessDiffReview, KeybindingResolver, LayoutTree,
-    MAX_NAV_HISTORY_ENTRIES, MAX_PENDING_A11Y_BLOCKS, MAX_WIDGET_FRAME_BYTES,
+    DiffReviewController, DiffScopeMode, DpadDir, HeadlessDiffReview, KeybindingResolver,
+    LayoutTree, MAX_NAV_HISTORY_ENTRIES, MAX_PENDING_A11Y_BLOCKS, MAX_WIDGET_FRAME_BYTES,
     MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri, NavHistory, NormalizedTileGrid,
     OverlayDispatcher, OverlayKind, PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode,
-    RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry, SrxCapRing,
-    SurfaceChoice, SurfaceError, SurfaceSelector, ThrottledA11yAdapter, TileSlot, TuiFallbackNode,
-    TvSanitizedView, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WorkspaceMode,
-    sanitize_mermaid_block,
+    RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry,
+    SafeViewportRect, SrxCapRing, SurfaceChoice, SurfaceError, SurfaceSelector,
+    TV_OVERSCAN_PERCENT, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TileSlot,
+    TuiFallbackNode, TvSanitizedView, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
+    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
+    WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::ChangeId;
 use std::collections::BTreeSet;
@@ -526,4 +529,243 @@ E[\"bad\x07ctrl\"]
     spark.push(1);
     spark.push(2);
     assert_eq!(spark.samples, vec![2]);
+}
+
+#[test]
+fn ver_surf_50_tv_navigation_overscan_focus_and_bounds() {
+    // Spanning left tile (id 1) sits beside stacked tiles (id 2 top, id 3 bottom).
+    let grid = NormalizedTileGrid {
+        cols: 2,
+        rows: 2,
+        tiles: vec![
+            TileSlot {
+                id: 1,
+                row: 0,
+                col: 0,
+                row_span: 2,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 2,
+                row: 0,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 3,
+                row: 1,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+        ],
+    };
+    assert!(grid.verify_dpad_reachability());
+    // Tie-break picks lowest (row, col, id).
+    assert_eq!(grid.navigate(1, DpadDir::Right), Some(2));
+    assert_eq!(grid.navigate(2, DpadDir::Down), Some(3));
+    assert_eq!(grid.navigate(3, DpadDir::Up), Some(2));
+    assert_eq!(grid.navigate(2, DpadDir::Left), Some(1));
+    assert_eq!(grid.navigate(3, DpadDir::Left), Some(1));
+    assert_eq!(grid.navigate(1, DpadDir::Left), None);
+
+    // Focus retention keeps live tile or falls back to lowest (row, col, id).
+    assert_eq!(grid.retain_focus_after_update(3, &grid.tiles), Some(3));
+    let updated = vec![grid.tiles[2].clone(), grid.tiles[1].clone()];
+    assert_eq!(grid.retain_focus_after_update(1, &updated), Some(2));
+    assert_eq!(grid.retain_focus_after_update(1, &[]), None);
+
+    // 5% overscan safe viewport for 1080p.
+    assert_eq!(TV_OVERSCAN_PERCENT, 5);
+    assert_eq!(
+        overscan_safe_rect(1920, 1080),
+        SafeViewportRect {
+            x: 96,
+            y: 54,
+            width: 1728,
+            height: 972,
+        }
+    );
+
+    // Zero dimensions rejected when tiles exist.
+    let zero_dims = NormalizedTileGrid {
+        cols: 0,
+        rows: 1,
+        tiles: vec![TileSlot {
+            id: 1,
+            row: 0,
+            col: 0,
+            row_span: 1,
+            col_span: 1,
+        }],
+    };
+    assert!(!zero_dims.verify_dpad_reachability());
+
+    // Out-of-bounds tile rejected.
+    let oob_grid = NormalizedTileGrid {
+        cols: 2,
+        rows: 2,
+        tiles: vec![TileSlot {
+            id: 1,
+            row: 0,
+            col: 1,
+            row_span: 1,
+            col_span: 2,
+        }],
+    };
+    assert!(!oob_grid.verify_dpad_reachability());
+
+    // Completely obscured tile rejected.
+    let obscured_grid = NormalizedTileGrid {
+        cols: 1,
+        rows: 1,
+        tiles: vec![
+            TileSlot {
+                id: 1,
+                row: 0,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 2,
+                row: 0,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+        ],
+    };
+    assert!(!obscured_grid.verify_dpad_reachability());
+}
+
+proptest! {
+    #[test]
+    fn dense_tv_grid_forms_single_tarjan_scc(cols in 1u8..=4, rows in 1u8..=4) {
+        let mut tiles = Vec::new();
+        let mut id = 1u64;
+        for r in 0..rows {
+            for c in 0..cols {
+                tiles.push(TileSlot {
+                    id,
+                    row: r,
+                    col: c,
+                    row_span: 1,
+                    col_span: 1,
+                });
+                id += 1;
+            }
+        }
+        let grid = NormalizedTileGrid { cols, rows, tiles };
+        prop_assert!(grid.verify_dpad_reachability());
+    }
+}
+
+#[test]
+fn u03_tab_arbitration_and_ctrl_space_reservation() {
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::LspFirst, false, false),
+        TabOwner::EditorIndent
+    );
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::LspFirst, true, false),
+        TabOwner::LspMenu
+    );
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::LspFirst, false, true),
+        TabOwner::Zeta2Prediction
+    );
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::LspFirst, true, true),
+        TabOwner::LspMenu
+    );
+
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::Zeta2First, false, false),
+        TabOwner::EditorIndent
+    );
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::Zeta2First, true, false),
+        TabOwner::LspMenu
+    );
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::Zeta2First, false, true),
+        TabOwner::Zeta2Prediction
+    );
+    assert_eq!(
+        resolve_tab(TabArbitrationPolicy::Zeta2First, true, true),
+        TabOwner::Zeta2Prediction
+    );
+
+    for lsp_open in [false, true] {
+        for zeta2_active in [false, true] {
+            assert_eq!(
+                resolve_tab(TabArbitrationPolicy::ExplicitOnly, lsp_open, zeta2_active),
+                TabOwner::EditorIndent
+            );
+        }
+    }
+
+    let resolver = KeybindingResolver::with_defaults();
+    let flags = BTreeSet::new();
+    for mode in [KeymapMode::Cua, KeymapMode::Vim, KeymapMode::Helix] {
+        assert_eq!(
+            resolver.resolve("Ctrl+Space", mode, &flags),
+            Some("lsp.complete")
+        );
+    }
+}
+
+#[test]
+fn cuj3_webgpu_failover_transitions_preserve_auth_and_manifest() {
+    let no_gpu = WebGpuFailoverState::new(false);
+    assert_eq!(no_gpu.backend, WebRenderBackend::Canvas2dFallback);
+    assert_eq!(
+        no_gpu.fallback_reason,
+        Some(WebGpuFallbackReason::NoNavigatorGpu)
+    );
+    assert!(no_gpu.session_auth_intact);
+    assert!(no_gpu.manifest_intact);
+
+    let mut init_fail = WebGpuFailoverState::default();
+    assert_eq!(init_fail.backend, WebRenderBackend::WebGpu);
+    init_fail.on_adapter_init_failed();
+    assert_eq!(init_fail.backend, WebRenderBackend::Canvas2dFallback);
+    assert_eq!(
+        init_fail.fallback_reason,
+        Some(WebGpuFallbackReason::AdapterInitFailed)
+    );
+    assert!(!init_fail.on_device_lost(100));
+
+    let mut lost_twice = WebGpuFailoverState::new(true);
+    assert!(lost_twice.on_device_lost(WEB_GPU_REINIT_BUDGET_MS));
+    assert_eq!(lost_twice.backend, WebRenderBackend::WebGpu);
+    assert_eq!(lost_twice.loss_count, 1);
+    assert!(!lost_twice.on_device_lost(500));
+    assert_eq!(lost_twice.backend, WebRenderBackend::Canvas2dFallback);
+    assert_eq!(
+        lost_twice.fallback_reason,
+        Some(WebGpuFallbackReason::DeviceLostTwice)
+    );
+    assert!(lost_twice.session_auth_intact);
+    assert!(lost_twice.manifest_intact);
+
+    let mut slow_reinit = WebGpuFailoverState::new(true);
+    assert!(!slow_reinit.on_device_lost(WEB_GPU_REINIT_BUDGET_MS + 1));
+    assert_eq!(slow_reinit.backend, WebRenderBackend::Canvas2dFallback);
+    assert_eq!(
+        slow_reinit.fallback_reason,
+        Some(WebGpuFallbackReason::DeviceLostTwice)
+    );
+
+    let mut forced = WebGpuFailoverState::new(true);
+    forced.force_canvas2d();
+    assert_eq!(forced.backend, WebRenderBackend::Canvas2dFallback);
+    assert_eq!(
+        forced.fallback_reason,
+        Some(WebGpuFallbackReason::UserForced)
+    );
+    assert!(forced.session_auth_intact);
+    assert!(forced.manifest_intact);
 }

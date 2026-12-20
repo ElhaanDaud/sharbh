@@ -118,6 +118,52 @@ pub struct KeybindingRule {
     pub command_id: String,
 }
 
+/// Policy resolving `Tab` collisions between LSP and `Zeta2` (`U-03`, `INV-SURF-18`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabArbitrationPolicy {
+    #[default]
+    LspFirst,
+    Zeta2First,
+    ExplicitOnly,
+}
+
+/// Exclusive owner for a `Tab` press.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabOwner {
+    LspMenu,
+    Zeta2Prediction,
+    EditorIndent,
+}
+
+/// Routes `Tab` to at most one owner per [`TabArbitrationPolicy`].
+pub const fn resolve_tab(
+    policy: TabArbitrationPolicy,
+    lsp_open: bool,
+    zeta2_active: bool,
+) -> TabOwner {
+    match policy {
+        TabArbitrationPolicy::LspFirst => {
+            if lsp_open {
+                TabOwner::LspMenu
+            } else if zeta2_active {
+                TabOwner::Zeta2Prediction
+            } else {
+                TabOwner::EditorIndent
+            }
+        }
+        TabArbitrationPolicy::Zeta2First => {
+            if zeta2_active {
+                TabOwner::Zeta2Prediction
+            } else if lsp_open {
+                TabOwner::LspMenu
+            } else {
+                TabOwner::EditorIndent
+            }
+        }
+        TabArbitrationPolicy::ExplicitOnly => TabOwner::EditorIndent,
+    }
+}
+
 /// Single root keystroke interceptor resolving `CUA`, `Vim`, and `Helix` chords.
 #[derive(Debug, Clone)]
 pub struct KeybindingResolver {
@@ -131,10 +177,16 @@ impl Default for KeybindingResolver {
 }
 
 impl KeybindingResolver {
-    /// Loads default Sharbh bindings (`Cmd+Alt+M`, `SPC w m`, `Shift+Esc`, `Ctrl+K`).
+    /// Loads default Sharbh bindings (`Cmd+Alt+M`, `SPC w m`, `Shift+Esc`, `Ctrl+K`, `Ctrl+Space`).
     pub fn with_defaults() -> Self {
         Self {
             rules: vec![
+                KeybindingRule {
+                    chord: "Ctrl+Space".to_owned(),
+                    mode: None,
+                    when: None,
+                    command_id: "lsp.complete".to_owned(),
+                },
                 KeybindingRule {
                     chord: "Cmd+Alt+M".to_owned(),
                     mode: Some(KeymapMode::Cua),
