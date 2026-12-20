@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 449 (7 manual source-level audits + 442 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 184 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
+* **Total Tool Dossiers:** 450 (7 manual source-level audits + 443 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 185 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 9 crate specs | 8 ADRs | 20 feature docs (16 subsystem) | 103 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -83,7 +83,7 @@
 | Developer Need | Reference Dossiers |
 | :--- | :--- |
 | Persistent terminal daemon and `OSC 7501` | [Herdr](./herdr/README.md), [Orca](./orca/README.md), [opencode-pty](./opencode-pty/README.md), [tty7](./tty7/README.md) |
-| Terminal safety, PiP, and image peek | [Canario](./canario/README.md), [Ghostty](./ghostty/README.md), [tmux-mux](./tmux-mux/README.md) |
+| Terminal safety, PiP, and image peek | [Canario](./canario/README.md), [Kaku](./kaku/README.md), [Ghostty](./ghostty/README.md), [tmux-mux](./tmux-mux/README.md) |
 | Multi-agent worktrees and minimal shell | [OpenChamber](./openchamber/README.md), [T3 Code](./t3code/README.md), [Emdash](./emdash/README.md), [Nimbalyst](./nimbalyst/README.md), [Worktrunk](./worktrunk/README.md) |
 | Pure-Rust / `GPUI` native peers | [Codewhale](./codewhale/README.md), [jcode](./jcode/README.md), [Hadron](./hadron/README.md), [Ghostex](./ghostex/README.md), [CodeNomad](./codenomad/README.md), [gpui-rust-ades](./gpui-rust-ades/README.md) |
 | Windows/Linux `Tier1MicroVm` and sandboxes | [nvx](./nvx/README.md), [microsandbox](./microsandbox/README.md), [sandbox-runtime](./sandbox-runtime/README.md), [Greywall](./greywall/README.md), [Firecracker](./firecracker/README.md) |
@@ -131,6 +131,7 @@
 | Ghostex | [ghostex](./ghostex/README.md) | Open-source, **MIT** | **Supersede** |
 | tmux & TUI Mux Cluster (39 repos) | [tmux-mux](./tmux-mux/README.md) | Mixed open-source *(grouped cluster)* | **Supersede** |
 | OpenRig | [openrig](./openrig/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Kaku | [kaku](./kaku/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 

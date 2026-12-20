@@ -30,14 +30,14 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Metric | Count |
 | :--- | ---: |
-| Total `design/` dossiers | 449 |
-| Sources with GitHub `owner/repo` | 356 |
-| Verdict `Supersede` | 184 |
+| Total `design/` dossiers | 450 |
+| Sources with GitHub `owner/repo` | 357 |
+| Verdict `Supersede` | 185 |
 | Verdict `Foundation` | 60 |
 | Verdict `Interop` | 158 |
 | Verdict `Disqualified` | 47 |
 | Poll tier `tier1-submodule` | 3 |
-| Poll tier `tier2-supersede` | 135 |
+| Poll tier `tier2-supersede` | 136 |
 | Poll tier `tier3-foundation` | 52 |
 | Poll tier `tier4-interop` | 129 |
 | Poll tier `none` | 130 |
@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 403 | 1918 | 0 | 0 | 1076 | 84 | 3481 |
-| `pain-point` | 225 | 3045 | 0 | 0 | 1 | 38 | 3309 |
+| `feature` | 414 | 1918 | 0 | 0 | 1076 | 84 | 3492 |
+| `pain-point` | 234 | 3045 | 0 | 0 | 1 | 38 | 3318 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **628** | **5123** | **0** | **0** | **1162** | **158** | **7071** |
+| **Total** | **648** | **5123** | **0** | **0** | **1162** | **158** | **7091** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-628 items wait for maintainer approval before implementation.
+648 items wait for maintainer approval before implementation.
 Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -111,6 +111,17 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-HERMES-AGENT-013` | `feature` | [hermes-agent](../design/hermes-agent/README.md) | Scheduled background Crons | `dossier` | `./scripts/track.sh approve FEAT-HERMES-AGENT-013` |
 | `FEAT-HERMES-AGENT-014` | `feature` | [hermes-agent](../design/hermes-agent/README.md) | Proves plain-Markdown durable memory (MEMORY.md / USER.md) plus SQLite FTS5 session sea... | `dossier` | `./scripts/track.sh approve FEAT-HERMES-AGENT-014` |
 | `FEAT-HERMES-AGENT-015` | `feature` | [hermes-agent](../design/hermes-agent/README.md) | Automates procedural skill distillation (SKILL.md) cleanly under MIT. | `dossier` | `./scripts/track.sh approve FEAT-HERMES-AGENT-015` |
+| `FEAT-KAKU-001` | `feature` | [kaku](../design/kaku/README.md) | Zero-config WezTerm preset | `dossier` | `./scripts/track.sh approve FEAT-KAKU-001` |
+| `FEAT-KAKU-002` | `feature` | [kaku](../design/kaku/README.md) | Native splits and restore | `dossier` | `./scripts/track.sh approve FEAT-KAKU-002` |
+| `FEAT-KAKU-003` | `feature` | [kaku](../design/kaku/README.md) | Optional tool shortcuts | `dossier` | `./scripts/track.sh approve FEAT-KAKU-003` |
+| `FEAT-KAKU-004` | `feature` | [kaku](../design/kaku/README.md) | Agent status indicators | `dossier` | `./scripts/track.sh approve FEAT-KAKU-004` |
+| `FEAT-KAKU-005` | `feature` | [kaku](../design/kaku/README.md) | Built-in LLM assistant | `dossier` | `./scripts/track.sh approve FEAT-KAKU-005` |
+| `FEAT-KAKU-006` | `feature` | [kaku](../design/kaku/README.md) | Shared chat store | `dossier` | `./scripts/track.sh approve FEAT-KAKU-006` |
+| `FEAT-KAKU-007` | `feature` | [kaku](../design/kaku/README.md) | Remote attach and scripting | `dossier` | `./scripts/track.sh approve FEAT-KAKU-007` |
+| `FEAT-KAKU-008` | `feature` | [kaku](../design/kaku/README.md) | Sibling ecosystem | `dossier` | `./scripts/track.sh approve FEAT-KAKU-008` |
+| `FEAT-KAKU-009` | `feature` | [kaku](../design/kaku/README.md) | Gives macOS developers a fast, zero-config WezTerm fork with JetBrains Mono, theme sync... | `dossier` | `./scripts/track.sh approve FEAT-KAKU-009` |
+| `FEAT-KAKU-010` | `feature` | [kaku](../design/kaku/README.md) | Integrates practical prompt-level AI helpers (Cmd+Shift+E, # translation, kaku chat) an... | `dossier` | `./scripts/track.sh approve FEAT-KAKU-010` |
+| `FEAT-KAKU-011` | `feature` | [kaku](../design/kaku/README.md) | Simplifies setup with kaku init, kaku doctor, kaku cli, and optional Yazi/Lazygit short... | `dossier` | `./scripts/track.sh approve FEAT-KAKU-011` |
 | `FEAT-SUPERSET-PARADEV-010` | `feature` | [superset-paradev](../design/superset-paradev/README.md) | Git worktree-per-workspace isolation | `dossier` | `./scripts/track.sh approve FEAT-SUPERSET-PARADEV-010` |
 | `FEAT-SUPERSET-PARADEV-011` | `feature` | [superset-paradev](../design/superset-paradev/README.md) | Dynamic port routing for concurrent previews | `dossier` | `./scripts/track.sh approve FEAT-SUPERSET-PARADEV-011` |
 | `FEAT-SUPERSET-PARADEV-012` | `feature` | [superset-paradev](../design/superset-paradev/README.md) | Unified review surface | `dossier` | `./scripts/track.sh approve FEAT-SUPERSET-PARADEV-012` |
@@ -192,6 +203,15 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `PAIN-HERMES-AGENT-012` | `pain-point` | [hermes-agent](../design/hermes-agent/README.md) | shell=True chat gateway slash commands and permissive localhost CORS token endpoints (C... | `dossier` | `./scripts/track.sh approve PAIN-HERMES-AGENT-012` |
 | `PAIN-HERMES-AGENT-013` | `pain-point` | [hermes-agent](../design/hermes-agent/README.md) | Untrusted auto-written skill documents executing with ambient host privileges. | `dossier` | `./scripts/track.sh approve PAIN-HERMES-AGENT-013` |
 | `PAIN-HERMES-AGENT-014` | `pain-point` | [hermes-agent](../design/hermes-agent/README.md) | Python interpreter startup overhead and unmanaged transitive packages. | `dossier` | `./scripts/track.sh approve PAIN-HERMES-AGENT-014` |
+| `PAIN-KAKU-001` | `pain-point` | [kaku](../design/kaku/README.md) | macOS-only lock-in | `dossier` | `./scripts/track.sh approve PAIN-KAKU-001` |
+| `PAIN-KAKU-002` | `pain-point` | [kaku](../design/kaku/README.md) | App-bound PTY lifetime | `dossier` | `./scripts/track.sh approve PAIN-KAKU-002` |
+| `PAIN-KAKU-003` | `pain-point` | [kaku](../design/kaku/README.md) | Embedded Lua runtime | `dossier` | `./scripts/track.sh approve PAIN-KAKU-003` |
+| `PAIN-KAKU-004` | `pain-point` | [kaku](../design/kaku/README.md) | External wrapper scope | `dossier` | `./scripts/track.sh approve PAIN-KAKU-004` |
+| `PAIN-KAKU-005` | `pain-point` | [kaku](../design/kaku/README.md) | macOS-only binary distribution without Linux, Windows, SSH TUI, Mobile, Tablet, or TV s... | `dossier` | `./scripts/track.sh approve PAIN-KAKU-005` |
+| `PAIN-KAKU-006` | `pain-point` | [kaku](../design/kaku/README.md) | Embedded Lua scripting runtime beside declarative configuration files. | `dossier` | `./scripts/track.sh approve PAIN-KAKU-006` |
+| `PAIN-KAKU-007` | `pain-point` | [kaku](../design/kaku/README.md) | Window-bound PTY lifetimes that terminate live agents on exit or crash. | `dossier` | `./scripts/track.sh approve PAIN-KAKU-007` |
+| `PAIN-KAKU-008` | `pain-point` | [kaku](../design/kaku/README.md) | Unconfined external CLI wrappers without Cedar policy or INV-SURF-24 link guards. | `dossier` | `./scripts/track.sh approve PAIN-KAKU-008` |
+| `PAIN-KAKU-009` | `pain-point` | [kaku](../design/kaku/README.md) | Clean-room boundary | `dossier` | `./scripts/track.sh approve PAIN-KAKU-009` |
 | `PAIN-SUPERSET-PARADEV-011` | `pain-point` | [superset-paradev](../design/superset-paradev/README.md) | Electron runtime footprint | `dossier` | `./scripts/track.sh approve PAIN-SUPERSET-PARADEV-011` |
 | `PAIN-SUPERSET-PARADEV-012` | `pain-point` | [superset-paradev](../design/superset-paradev/README.md) | Plain Git worktrees without CoW cloning | `dossier` | `./scripts/track.sh approve PAIN-SUPERSET-PARADEV-012` |
 | `PAIN-SUPERSET-PARADEV-013` | `pain-point` | [superset-paradev](../design/superset-paradev/README.md) | No native code editor, LSP, or sandbox | `dossier` | `./scripts/track.sh approve PAIN-SUPERSET-PARADEV-013` |
@@ -696,7 +716,7 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (536 features)
+### 3.1 Terminal and Multiplexer (547 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -963,6 +983,17 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-JCODE-008` | [jcode](../design/jcode/README.md) | Tracks concurrent file touches inside the daemon to catch stale edits early. | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-JCODE-009` | [jcode](../design/jcode/README.md) | Pairs compact lexical-plus-structural retrieval (agentgrep) with a clean NDJSON socket ... | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-K8SGPT-006` | [k8sgpt](../design/k8sgpt/README.md) | [v0.4.41] accept an empty storageClassName in StatefulSet claim templates (#1830) (642c... | `Interop` | `deferred` | `unassigned` |
+| `FEAT-KAKU-001` | [kaku](../design/kaku/README.md) | Zero-config WezTerm preset | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-002` | [kaku](../design/kaku/README.md) | Native splits and restore | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-003` | [kaku](../design/kaku/README.md) | Optional tool shortcuts | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-004` | [kaku](../design/kaku/README.md) | Agent status indicators | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-005` | [kaku](../design/kaku/README.md) | Built-in LLM assistant | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-006` | [kaku](../design/kaku/README.md) | Shared chat store | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-007` | [kaku](../design/kaku/README.md) | Remote attach and scripting | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-008` | [kaku](../design/kaku/README.md) | Sibling ecosystem | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-009` | [kaku](../design/kaku/README.md) | Gives macOS developers a fast, zero-config WezTerm fork with JetBrains Mono, theme sync... | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-010` | [kaku](../design/kaku/README.md) | Integrates practical prompt-level AI helpers (Cmd+Shift+E, # translation, kaku chat) an... | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-KAKU-011` | [kaku](../design/kaku/README.md) | Simplifies setup with kaku init, kaku doctor, kaku cli, and optional Yazi/Lazygit short... | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-KANI-010` | [kani](../design/kani/README.md) | [kani-0.68.0] Add progress indicator and log file output for concise terminal output by... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-KIMI-CODE-CLI-001` | [kimi-code-cli](../design/kimi-code-cli/README.md) | Provides an MIT-licensed terminal coding agent speaking ACP for editor/ADE attachment a... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-KIMI-CODE-CLI-002` | [kimi-code-cli](../design/kimi-code-cli/README.md) | Tuned around Kimi model endpoints for multi-step repository exploration and command exe... | `Interop` | `deferred` | `srx-sandbox` |
@@ -4256,7 +4287,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 3309 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 3318 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -5751,6 +5782,15 @@ This register lists 3309 pain points across analyzed ADEs, community reports, an
 | `PAIN-KAGENT-005` | [kagent](../design/kagent/README.md) | Verdict rationale | `approved` | `srx-cluster` |
 | `PAIN-KAGENT-006` | [kagent](../design/kagent/README.md) | No bidirectional CRD/local split-brain | `approved` | `srx-cluster` |
 | `PAIN-KAGENT-007` | [kagent](../design/kagent/README.md) | No Go/K8s control loop required for desktop agent loops | `approved` | `srx-cluster` |
+| `PAIN-KAKU-001` | [kaku](../design/kaku/README.md) | macOS-only lock-in | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-002` | [kaku](../design/kaku/README.md) | App-bound PTY lifetime | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-003` | [kaku](../design/kaku/README.md) | Embedded Lua runtime | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-004` | [kaku](../design/kaku/README.md) | External wrapper scope | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-005` | [kaku](../design/kaku/README.md) | macOS-only binary distribution without Linux, Windows, SSH TUI, Mobile, Tablet, or TV s... | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-006` | [kaku](../design/kaku/README.md) | Embedded Lua scripting runtime beside declarative configuration files. | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-007` | [kaku](../design/kaku/README.md) | Window-bound PTY lifetimes that terminate live agents on exit or crash. | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-008` | [kaku](../design/kaku/README.md) | Unconfined external CLI wrappers without Cedar policy or INV-SURF-24 link guards. | `pending-approval` | `srx-oracle` |
+| `PAIN-KAKU-009` | [kaku](../design/kaku/README.md) | Clean-room boundary | `pending-approval` | `srx-oracle` |
 | `PAIN-KALOSM-001` | [kalosm](../design/kalosm/README.md) | Heavy monostack coupling | `approved` | `srx-kernel` |
 | `PAIN-KALOSM-002` | [kalosm](../design/kalosm/README.md) | Never introduces SurrealDB or monolithic local AI bundle crates alongside Sharbh's disp... | `approved` | `srx-llm` |
 | `PAIN-KANI-001` | [kani](../design/kani/README.md) | BSD-4-Clause CBMC backend license trap | `approved` | `srx-verify` |
@@ -7871,7 +7911,7 @@ Sharbh rejects these 18 patterns based on developer feedback and security rules.
 
 ---
 
-## 7. Complete 449-Tool Design Coverage Matrix
+## 7. Complete 450-Tool Design Coverage Matrix
 
 Every analyzed dossier in `design/` has one row below with live counts from `features/ledger.json`.
 
@@ -8086,6 +8126,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [k3s-kind-cilium-tetragon-prometheus](../design/k3s-kind-cilium-tetragon-prometheus/README.md) | `Interop` | — | `none` | 6 | 7 | 0 | 0 | 8 |
 | [k8sgpt](../design/k8sgpt/README.md) | `Interop` | [k8sgpt-ai/k8sgpt](https://github.com/k8sgpt-ai/k8sgpt) | `tier4-interop` | 7 | 2 | 0 | 0 | 2 |
 | [kagent](../design/kagent/README.md) | `Interop` | [kagent-dev/kagent](https://github.com/kagent-dev/kagent) | `tier4-interop` | 4 | 7 | 0 | 0 | 7 |
+| [kaku](../design/kaku/README.md) | `Supersede` | [tw93/Kaku](https://github.com/tw93/Kaku) | `tier2-supersede` | 11 | 9 | 0 | 20 | 0 |
 | [kalosm](../design/kalosm/README.md) | `Supersede` | [floneum/floneum](https://github.com/floneum/floneum) | `tier2-supersede` | 6 | 2 | 0 | 0 | 8 |
 | [kani](../design/kani/README.md) | `Interop` | [model-checking/kani](https://github.com/model-checking/kani) | `tier4-interop` | 11 | 8 | 0 | 0 | 8 |
 | [kgateway](../design/kgateway/README.md) | `Interop` | [kgateway-dev/kgateway](https://github.com/kgateway-dev/kgateway) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |

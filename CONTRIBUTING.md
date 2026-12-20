@@ -9,7 +9,7 @@ Read these files first:
 <!-- srx:sync:start:contributing_start -->
 * [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.
 * [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all 8 accepted ADRs.
-* [design/INDEX.md](./design/INDEX.md) for all 449 cataloged tool dossiers.
+* [design/INDEX.md](./design/INDEX.md) for all 450 cataloged tool dossiers.
 * [specs/README.md](./specs/README.md) for all 9 normative crate specifications (44 planned crates).
 * [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.
 <!-- srx:sync:end:contributing_start -->

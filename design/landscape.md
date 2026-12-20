@@ -83,6 +83,7 @@
 | **Ghostex** (`ghostex`) | Open-source, **MIT** | Rust/GPUI + `libghostty` (macOS) | Native GPUI workspace with Ghostty terminals, browser/editor panes, Kanban, and mobile access. | **Supersede** | Deliver cross-platform `gpui` + pure-Rust `alacritty_terminal` default (optional `libghostty-vt`) in `srx-ui` (see [ghostex](./ghostex/README.md)). |
 | **tmux & TUI Mux Cluster (39 repos)** (`tmux-mux`) | Mixed open-source *(grouped cluster)* | Rust, Go, TS (`tmux` / PTY) | Covers `agent-deck`, `agent-manager`, `ccmanager`, `amux`, `repomon`, `calyx`, `roamgate`, `aoe`, `tuios`, and 30 peers. | **Supersede** | Replace nested `tmux` wrappers with crash-isolated `srx-pty`, Attention Inbox, and unified `srx top` (see [tmux-mux](./tmux-mux/README.md)). |
 | **OpenRig** (`openrig`) | Open-source, **Apache-2.0** | TypeScript (`npm` CLI, `tmux`) | YAML-defined lead-and-worker teams inside persistent `tmux` sessions (`9,135` stars). | **Supersede** | Replace `tmux` scraping with `srx-pty`, `srx-kernel` DAG, and `HEAD`-pinned `.srx/config.toml` (see [openrig](./openrig/README.md)). |
+| **Kaku** (`tw93/Kaku`) | Open-source, **MIT** | Rust (WezTerm/Metal fork), Lua, zsh | Zero-config macOS WezTerm preset with splits, `Yazi`/`Lazygit` shortcuts, `kaku ai`, `kaku chat`, `kaku remote`, and agent attention alerts (`6,315` stars). | **Supersede** | Replace macOS-only WezTerm/Lua shell with 3-OS `gpui`, `Ratatui` TUI, `<15 MB` `srx-pty` daemon, `iroh` E2EE attach, and `INV-SURF-24` link safety (see [kaku](./kaku/README.md)). |
 
 ---
 

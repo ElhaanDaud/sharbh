@@ -61,11 +61,11 @@ Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public spe
 
 Core code stays `MIT`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
-Across **449** dossiers (7 manual source-level audits and 442 track dossiers) in [INDEX.md](./INDEX.md):
+Across **450** dossiers (7 manual source-level audits and 443 track dossiers) in [INDEX.md](./INDEX.md):
 
 | Verdict | Count | Role in Sharbh |
 | :--- | ---: | :--- |
-| **`Supersede`** | 184 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
+| **`Supersede`** | 185 | Build differentiating ADE surfaces and agent workflows first-party in pure Rust. |
 | **`Foundation`** | 60 | Reuse permissive Rust crates, open specs (`DESIGN.md`, `MCP`, `ACP`, `LSP`, `SCIP`), and `harper-core` / `rustsec` / OSV 1.x schemas. |
 | **`Interop`** | 158 | Invoke optional external targets (`git` CLI, `nvx`, `microsandbox`, Xcode, Unity, Godot, Figma, Dolt, Neon, Lean 4, Verus, Kani, `Wiz`, `SonarQube`, `gh-aw`, cluster runners, `ACP` escape hatches). |
 | **`Disqualified`** | 47 | Do not bundle or link due to license, security, or archive status. Reimplement valid UX concepts clean-room under `Supersede` rows. |
