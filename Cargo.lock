@@ -3764,6 +3764,7 @@ dependencies = [
  "ratatui",
  "serde",
  "serde_json",
+ "srx-icons",
  "srx-mcp",
  "srx-policy",
  "srx-proto",

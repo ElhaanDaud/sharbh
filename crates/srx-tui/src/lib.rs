@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod render;
+pub mod theme;
 
 pub use app::{
     ApprovalDecisionOption, ApprovalModal, ComposerCycleMode, ComposerState, ContextAuditOverlay,
@@ -13,3 +14,4 @@ pub use app::{
     TuiError, TuiPane, UndoToast,
 };
 pub use render::{render_app, smoke_render_summary};
+pub use theme::ansi_to_ratatui;

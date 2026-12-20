@@ -1,13 +1,15 @@
 //! Ratatui rendering for all 5 panes, approval modal, undo toast, and smoke render.
 
+use crate::theme::{fg_style, idx256_for_role, safety_badge_style, safety_border_style};
 use crate::{ApprovalDecisionOption, TuiApp, TuiError, TuiPane};
 use ratatui::Frame;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Sparkline, Wrap};
+use srx_icons::{DefaultIconRegistry, IconRegistry};
 
 /// Renders the full `srx-tui` layout into `frame`.
 pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
@@ -56,18 +58,39 @@ pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
     }
 }
 
-fn pane_block(pane: TuiPane, active: TuiPane) -> Block<'static> {
-    let style = if pane == active {
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD)
+fn pane_block(pane: TuiPane, app: &TuiApp) -> Block<'static> {
+    let spec = app.theme.spec;
+    let style = if pane == app.active_pane {
+        let role = spec.ansi.role_accent;
+        fg_style(
+            role,
+            spec.chrome.focus_ring,
+            idx256_for_role(spec, role),
+            app.output_cap,
+        )
+        .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        let role = spec.ansi.role_muted;
+        fg_style(
+            role,
+            spec.chrome.border_default,
+            idx256_for_role(spec, role),
+            app.output_cap,
+        )
     };
     Block::default()
         .title(pane.title())
         .borders(Borders::ALL)
         .border_style(style)
+}
+
+fn theme_header_label(app: &TuiApp) -> String {
+    let slug = app.theme.selection.id.slug();
+    if app.theme.selection.cvd_safe {
+        format!("{slug}+cvd")
+    } else {
+        slug.to_owned()
+    }
 }
 
 fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
@@ -77,18 +100,27 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .split(area);
 
     let status = format!(
-        "Sharbh TUI | Mode: {} | Active: {}",
+        "Sharbh TUI | Mode: {} | Active: {} | Theme: {}",
         app.composer.mode.label(),
-        app.active_pane.title()
+        app.active_pane.title(),
+        theme_header_label(app),
     );
     let bar = Paragraph::new(status).block(Block::default().borders(Borders::ALL));
     frame.render_widget(bar, cols[0]);
 
     if let Some(sp) = &app.sparkline {
+        let spec = app.theme.spec;
+        let role = spec.ansi.role_pass;
+        let spark_style = fg_style(
+            role,
+            spec.chrome.status_pass,
+            idx256_for_role(spec, role),
+            app.output_cap,
+        );
         let spark = Sparkline::default()
             .block(Block::default().title("RSS MB").borders(Borders::ALL))
             .data(&sp.samples)
-            .style(Style::default().fg(Color::Green));
+            .style(spark_style);
         frame.render_widget(spark, cols[1]);
     }
 }
@@ -100,7 +132,7 @@ fn render_sessions(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .map(|s| Line::from(app.scrub_text(s)))
         .collect();
     let widget = Paragraph::new(lines)
-        .block(pane_block(TuiPane::Sessions, app.active_pane))
+        .block(pane_block(TuiPane::Sessions, app))
         .wrap(Wrap { trim: true });
     frame.render_widget(widget, area);
 }
@@ -112,7 +144,7 @@ fn render_chat(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .map(|s| Line::from(app.scrub_text(s)))
         .collect();
     let widget = Paragraph::new(lines)
-        .block(pane_block(TuiPane::ChatPty, app.active_pane))
+        .block(pane_block(TuiPane::ChatPty, app))
         .wrap(Wrap { trim: true });
     frame.render_widget(widget, area);
 }
@@ -124,29 +156,74 @@ fn render_dag(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .map(|s| Line::from(app.scrub_text(s)))
         .collect();
     let widget = Paragraph::new(lines)
-        .block(pane_block(TuiPane::DagPlan, app.active_pane))
+        .block(pane_block(TuiPane::DagPlan, app))
         .wrap(Wrap { trim: true });
     frame.render_widget(widget, area);
 }
 
 fn render_diff(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let spec = app.theme.spec;
     let mut lines: Vec<Line<'_>> = Vec::new();
     lines.push(Line::from(format!("Scope: {:?}", app.diff_review.scope)));
     if app.diff_review.hunks.is_empty() {
         lines.push(Line::from("No pending hunks."));
     } else {
         for h in &app.diff_review.hunks {
-            lines.push(Line::from(app.scrub_text(h)));
+            let clean = app.scrub_text(h);
+            if clean.starts_with("@@") {
+                let role = spec.ansi.role_hunk;
+                lines.push(Line::from(Span::styled(
+                    clean,
+                    fg_style(
+                        role,
+                        spec.diff.hunk_fg,
+                        idx256_for_role(spec, role),
+                        app.output_cap,
+                    ),
+                )));
+            } else if clean.starts_with('+') && !clean.starts_with("+++") {
+                let role = spec.ansi.role_diff_add;
+                lines.push(Line::from(Span::styled(
+                    clean,
+                    fg_style(
+                        role,
+                        spec.diff.add_fg,
+                        idx256_for_role(spec, role),
+                        app.output_cap,
+                    ),
+                )));
+            } else if clean.starts_with('-') && !clean.starts_with("---") {
+                let role = spec.ansi.role_diff_del;
+                lines.push(Line::from(Span::styled(
+                    clean,
+                    fg_style(
+                        role,
+                        spec.diff.del_fg,
+                        idx256_for_role(spec, role),
+                        app.output_cap,
+                    ),
+                )));
+            } else {
+                lines.push(Line::from(clean));
+            }
         }
     }
     if let Some(toast) = &app.diff_review.active_toast {
+        let role = spec.ansi.role_warn;
+        let toast_style = fg_style(
+            role,
+            spec.chrome.status_warn,
+            idx256_for_role(spec, role),
+            app.output_cap,
+        )
+        .add_modifier(Modifier::BOLD);
         lines.push(Line::from(Span::styled(
             format!("UndoToast ({} ms): press u to restore", toast.ttl_ms),
-            Style::default().fg(Color::Yellow),
+            toast_style,
         )));
     }
     let widget = Paragraph::new(lines)
-        .block(pane_block(TuiPane::DiffReview, app.active_pane))
+        .block(pane_block(TuiPane::DiffReview, app))
         .wrap(Wrap { trim: true });
     frame.render_widget(widget, area);
 }
@@ -161,7 +238,7 @@ fn render_mcp_app(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         None => vec![Line::from("No active ui:// app.")],
     };
     let widget = Paragraph::new(lines)
-        .block(pane_block(TuiPane::McpApp, app.active_pane))
+        .block(pane_block(TuiPane::McpApp, app))
         .wrap(Wrap { trim: true });
     frame.render_widget(widget, area);
 }
@@ -184,7 +261,24 @@ fn render_approval_modal(
     let popup = centered_rect(64, 48, area);
     frame.render_widget(Clear, popup);
 
-    let mut lines = vec![
+    let spec = app.theme.spec;
+    let icons = DefaultIconRegistry::new();
+    let mut lines: Vec<Line<'_>> = Vec::new();
+    if !modal.card.reversible {
+        let sym = icons.text_symbol("non-reversible", app.icon_mode);
+        lines.push(Line::from(Span::styled(
+            format!("[NON-REVERSIBLE] {sym}"),
+            safety_badge_style(spec, true, app.output_cap),
+        )));
+    }
+    if modal.card.tainted {
+        let sym = icons.text_symbol("context-tainted", app.icon_mode);
+        lines.push(Line::from(Span::styled(
+            format!("[TAINTED] {sym}"),
+            safety_badge_style(spec, true, app.output_cap),
+        )));
+    }
+    lines.extend([
         Line::from(format!(
             "Action: {}",
             app.scrub_text(&modal.card.scope_summary)
@@ -198,7 +292,7 @@ fn render_approval_modal(
             modal.card.impacted_file_count, modal.card.impacted_symbol_count
         )),
         Line::from(""),
-    ];
+    ]);
 
     for (idx, opt) in ApprovalDecisionOption::ALL.iter().enumerate() {
         let marker = if idx == modal.selected_index {
@@ -212,7 +306,7 @@ fn render_approval_modal(
     let block = Block::default()
         .title("Approval Required")
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Yellow));
+        .border_style(safety_border_style(spec, app.output_cap));
     let widget = Paragraph::new(lines).block(block).wrap(Wrap { trim: true });
     frame.render_widget(widget, popup);
 }

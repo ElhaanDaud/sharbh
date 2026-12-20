@@ -10,28 +10,101 @@ use crossterm::terminal::{
 };
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use srx_tui::theme::detect_runtime_theme;
 use srx_tui::{TuiApp, render_app, smoke_render_summary};
 use std::env;
 use std::io;
 use std::process::ExitCode;
 use std::time::Duration;
 
+struct CliOptions {
+    help: bool,
+    version: bool,
+    smoke_render: bool,
+    theme: Option<String>,
+    cvd_safe: Option<bool>,
+    ascii_icons: bool,
+}
+
+fn parse_bool(raw: &str) -> Result<bool, String> {
+    match raw {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(format!("invalid boolean for --cvd-safe: {other}")),
+    }
+}
+
+fn parse_args(args: &[String]) -> Result<CliOptions, String> {
+    let mut opts = CliOptions {
+        help: false,
+        version: false,
+        smoke_render: false,
+        theme: None,
+        cvd_safe: None,
+        ascii_icons: false,
+    };
+    let mut idx = 0;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if arg == "--help" || arg == "-h" {
+            opts.help = true;
+        } else if arg == "--version" || arg == "-V" {
+            opts.version = true;
+        } else if arg == "--smoke-render" {
+            opts.smoke_render = true;
+        } else if arg == "--ascii-icons" {
+            opts.ascii_icons = true;
+        } else if arg == "--theme" {
+            idx += 1;
+            let Some(val) = args.get(idx) else {
+                return Err("missing value for --theme".to_owned());
+            };
+            opts.theme = Some(val.clone());
+        } else if let Some(val) = arg.strip_prefix("--theme=") {
+            opts.theme = Some(val.to_owned());
+        } else if arg == "--cvd-safe" {
+            if let Some(next) = args.get(idx + 1)
+                && matches!(next.as_str(), "true" | "false" | "1" | "0")
+            {
+                opts.cvd_safe = Some(parse_bool(next)?);
+                idx += 1;
+            } else {
+                opts.cvd_safe = Some(true);
+            }
+        } else if let Some(val) = arg.strip_prefix("--cvd-safe=") {
+            opts.cvd_safe = Some(parse_bool(val)?);
+        } else {
+            return Err(format!("unknown argument: {arg}"));
+        }
+        idx += 1;
+    }
+    Ok(opts)
+}
+
 fn print_help() {
     println!("srx-tui - Pure-Rust terminal UI for Sharbh");
     println!();
     println!("USAGE:");
-    println!("  srx-tui [--smoke-render]");
+    println!("  srx-tui [--theme <slug>] [--cvd-safe[=true|false]] [--ascii-icons]");
+    println!("  srx-tui --smoke-render");
     println!("  srx-tui --help");
     println!("  srx-tui --version");
+    println!();
+    println!("FLAGS:");
+    println!("  --theme <slug>      Set theme (dark, light, hc-dark, hc-light, parchment, twilight, oled, system)");
+    println!("  --cvd-safe          Enable CVD-safe signal colors");
+    println!("  --ascii-icons       Force ASCII-only status icons");
 }
 
-fn run_interactive() -> io::Result<()> {
+fn run_interactive(opts: &CliOptions) -> io::Result<()> {
+    let (resolved, output_cap, icon_mode) =
+        detect_runtime_theme(opts.theme.as_deref(), opts.cvd_safe, opts.ascii_icons);
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
-    let mut app = TuiApp::new();
+    let mut app = TuiApp::new().with_theme(resolved, output_cap, icon_mode);
 
     let result = (|| -> io::Result<()> {
         loop {
@@ -75,15 +148,22 @@ fn run_interactive() -> io::Result<()> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    let opts = match parse_args(&args) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if opts.help {
         print_help();
         return ExitCode::SUCCESS;
     }
-    if args.iter().any(|a| a == "--version" || a == "-V") {
+    if opts.version {
         println!("srx-tui {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    if args.iter().any(|a| a == "--smoke-render") {
+    if opts.smoke_render {
         return match smoke_render_summary() {
             Ok(line) => {
                 println!("{line}");
@@ -96,7 +176,7 @@ fn main() -> ExitCode {
         };
     }
 
-    match run_interactive() {
+    match run_interactive(&opts) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");

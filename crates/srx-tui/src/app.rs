@@ -1,6 +1,8 @@
 //! State model for the 5-pane `srx-tui` surface, approval modal, composer, and undo toast.
 
 use serde::{Deserialize, Serialize};
+use srx_icons::IconMode;
+use srx_icons::theme::{OutputCapability, ResolveInput, ResolvedTheme, ThemeResolver};
 use srx_mcp::McpAppManifest;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{ApprovalCard, ContentDigest};
@@ -343,6 +345,9 @@ pub struct TuiApp {
     pub approval_modal: Option<ApprovalModal>,
     pub context_overlay: ContextAuditOverlay,
     pub sparkline: Option<ResourceSparkline>,
+    pub theme: ResolvedTheme,
+    pub output_cap: OutputCapability,
+    pub icon_mode: IconMode,
     secrets: LinearSecretMatcher,
 }
 
@@ -355,6 +360,17 @@ impl Default for TuiApp {
 impl TuiApp {
     /// Creates a default `srx-tui` state instance with clean sample placeholders.
     pub fn new() -> Self {
+        let theme = ThemeResolver::resolve(ResolveInput {
+            org_mdm_locked: None,
+            os_high_contrast: false,
+            auto_hc: true,
+            cli_theme: Some("dark"),
+            env_srx_theme: None,
+            user_global: None,
+            org_mdm_default: None,
+            os_prefers_dark: Some(true),
+            explicit_cvd_safe: Some(false),
+        });
         Self {
             active_pane: TuiPane::ChatPty,
             sessions: vec!["session-main (PairXp)".to_owned()],
@@ -371,8 +387,39 @@ impl TuiApp {
                 max_samples: 16,
                 source: "srx diag top",
             }),
+            theme,
+            output_cap: OutputCapability::TrueColor,
+            icon_mode: IconMode::BmpUnicode,
             secrets: LinearSecretMatcher::new(),
         }
+    }
+
+    /// Replaces resolved theme, terminal output capability, and icon mode.
+    pub fn with_theme(
+        mut self,
+        resolved: ResolvedTheme,
+        output_cap: OutputCapability,
+        icon_mode: IconMode,
+    ) -> Self {
+        self.theme = resolved;
+        self.output_cap = output_cap;
+        self.icon_mode = icon_mode;
+        self
+    }
+
+    /// Updates the active theme from a slug and optional explicit CVD-safe override.
+    pub fn set_theme(&mut self, slug: &str, cvd_safe: Option<bool>) {
+        self.theme = ThemeResolver::resolve(ResolveInput {
+            org_mdm_locked: None,
+            os_high_contrast: false,
+            auto_hc: true,
+            cli_theme: Some(slug),
+            env_srx_theme: None,
+            user_global: None,
+            org_mdm_default: None,
+            os_prefers_dark: Some(self.theme.selection.id.is_dark()),
+            explicit_cvd_safe: cvd_safe,
+        });
     }
 
     /// Scrubs secret tokens before displaying terminal or chat text (`K-INV-12`).
