@@ -303,3 +303,139 @@ fn pty_17_shm_viewport_seqlock_reader_bounds_retries() {
     assert!(err.is_err());
     assert_eq!(calls.get(), MAX_SEQLOCK_RETRIES);
 }
+
+#[test]
+fn ui_hardening_ssrf_osc8_drop_png_pdf_shm_and_report_bounds() {
+    // PreviewUrlGuard blocks userinfo SSRF, invalid/zero ports, and leading/trailing hyphens.
+    let purl = PreviewUrlGuard::new();
+    for bad in [
+        "http://feat-abc.localhost:80@169.254.169.254/",
+        "http://feat-abc.localhost:0/",
+        "http://feat-abc.localhost:abc/",
+        "http://feat-abc.localhost:80:80/",
+        "http://-feat.localhost/",
+        "http://feat-.localhost/",
+        "http://feat-abc.localhost\\@evil/",
+    ] {
+        assert!(purl.validate(bad).is_err(), "expected blocked URL: {bad}");
+    }
+    assert!(purl.validate("http://feat-abc.localhost:3000/app").is_ok());
+
+    // Osc8LinkGuard blocks prefix escapes, encoded traversal, control chars, and empty hosts.
+    let osc = Osc8LinkGuard::new("/work/repo");
+    for bad in [
+        "file:///work/repo-evil/a",
+        "file:///work/repo/%2e%2e/etc/passwd",
+        "file:///work/repo/a%00b",
+        "https://example.com/\nspoof",
+        "https://",
+        "http://",
+        "sharbh://v1/",
+    ] {
+        assert!(osc.validate(bad).is_err(), "expected blocked OSC8: {bad}");
+    }
+    assert!(osc.validate("file:///work/repo/src/lib.rs").is_ok());
+
+    // DropPasteGuard blocks Windows backslash dotfiles, traversal, C1 CSI paste, and forged PNG IHDR.
+    let dp = DropPasteGuard::new();
+    assert!(dp.validate_path("repo\\.env").is_err());
+    assert!(dp.validate_path("repo/../secret").is_err());
+    assert!(dp.validate_path("").is_err());
+    assert!(dp.sanitize_text("hi\u{009B}201~evil").is_err());
+    assert!(dp.sanitize_text("hi\u{009B}200~evil").is_err());
+    let forged_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x20\x00\x00\x00\x20\x00";
+    assert!(dp.sanitize_image(forged_png, 16, 16).is_err());
+
+    // PreviewRenderer rejects invalid PDF minor digit and huge PNG IHDR.
+    let pr = PreviewRenderer::new();
+    assert!(pr.inspect_pdf_header(b"%PDF-1.X\n").is_err());
+    assert!(pr.inspect_image_header(forged_png).is_err());
+
+    // Unclosed mermaid fence is still sanitized.
+    let unclosed = pr
+        .render_markdown("```MERMAID\nflowchart LR\nclick A \"https://evil\"\nA --> B\n")
+        .unwrap_or_else(|e| panic!("md unclosed: {e}"));
+    match unclosed {
+        PreviewRenderOutput::Markdown { mermaid_blocks, .. } => {
+            assert_eq!(mermaid_blocks.len(), 1);
+            assert!(!mermaid_blocks[0].contains("click"));
+            assert!(mermaid_blocks[0].contains("A --> B"));
+        }
+        other => panic!("unexpected markdown output: {other:?}"),
+    }
+
+    // HeadlessDesktopBackend rejects oversized dimensions.
+    let mut big_shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::new(
+            5000,
+            64,
+            GpuBackend::VulkanLavapipe,
+        )),
+        false,
+        ThemeId::Dark,
+    );
+    assert!(big_shell.render_frame(0).is_err());
+
+    // encode_viewport_frame rejects invalid magic and dimensions.
+    let bad_hdr = PackedViewportFrameV1 {
+        magic: 0xDEADBEEF,
+        version: VIEWPORT_VERSION,
+        cols: 1,
+        rows: 1,
+        cursor_col: 0,
+        cursor_row: 0,
+        cursor_style: 0,
+        flags: 0,
+        active_slot_gen: 0,
+        sync_frame_gen: 0,
+        palette_gen: 0,
+        grapheme_pool_off: 0,
+        image_count: 0,
+        dirty_row_bitmap_len: 0,
+    };
+    let one_cell = vec![PackedCell {
+        codepoint_or_pool_idx: 0,
+        fg: 0,
+        bg: 0,
+        attrs_flags: 0,
+    }];
+    assert!(encode_viewport_frame(&bad_hdr, &one_cell).is_err());
+
+    // DesktopShell::prepare_report_draft ignores "/" root and redacts crate_scope/labels.
+    let desktop = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    let mut draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::DesktopGui,
+        symptom_kind: Some(ReportSymptomKind::WrongResult),
+        title: "Bug in a/b".to_owned(),
+        rendered_body: "Path /Users/dev/repo/src".to_owned(),
+        crate_scope: Some("/Users/dev/repo/crates/srx-ui".to_owned()),
+        labels: vec!["/Users/dev/tmp".to_owned()],
+    };
+    desktop
+        .prepare_report_draft(&mut draft, "/Users/dev/repo/", "/Users/dev")
+        .unwrap_or_else(|e| panic!("report: {e}"));
+    assert_eq!(draft.rendered_body, "Path <REPO>/src");
+    assert_eq!(draft.crate_scope.as_deref(), Some("<REPO>/crates/srx-ui"));
+    assert_eq!(draft.labels, vec!["<HOME>/tmp".to_owned()]);
+    let mut root_draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::DesktopGui,
+        symptom_kind: Some(ReportSymptomKind::WrongResult),
+        title: "a/b".to_owned(),
+        rendered_body: "c/d".to_owned(),
+        crate_scope: None,
+        labels: vec![],
+    };
+    desktop
+        .prepare_report_draft(&mut root_draft, "/", "/")
+        .unwrap_or_else(|e| panic!("root report: {e}"));
+    assert_eq!(root_draft.title, "a/b");
+    assert_eq!(root_draft.rendered_body, "c/d");
+}

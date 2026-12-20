@@ -52,6 +52,9 @@ impl ShmViewportReader {
             let confirm = decode_header(&second)?;
             if confirm.active_slot_gen == header.active_slot_gen
                 && confirm.sync_frame_gen == header.sync_frame_gen
+                && confirm.cols == header.cols
+                && confirm.rows == header.rows
+                && confirm.palette_gen == header.palette_gen
             {
                 return Ok(ViewportSnapshot { header, cells });
             }
@@ -79,6 +82,28 @@ pub fn encode_viewport_frame(
     header: &PackedViewportFrameV1,
     cells: &[PackedCell],
 ) -> Result<Vec<u8>, SurfaceError> {
+    if header.magic != VIEWPORT_MAGIC {
+        return Err(SurfaceError::Platform(format!(
+            "invalid SHM viewport magic: {:#010x}",
+            header.magic
+        )));
+    }
+    if header.version != VIEWPORT_VERSION {
+        return Err(SurfaceError::Platform(format!(
+            "unsupported SHM viewport version: {}",
+            header.version
+        )));
+    }
+    if header.cols == 0
+        || header.rows == 0
+        || header.cols > MAX_VIEWPORT_COLS
+        || header.rows > MAX_VIEWPORT_ROWS
+    {
+        return Err(SurfaceError::Platform(format!(
+            "SHM viewport dimensions out of range: {}x{}",
+            header.cols, header.rows
+        )));
+    }
     let expected_cells = (header.cols as usize)
         .checked_mul(header.rows as usize)
         .ok_or_else(|| SurfaceError::Platform("viewport cell count overflow".to_owned()))?;
@@ -90,7 +115,14 @@ pub fn encode_viewport_frame(
             header.rows
         )));
     }
-    let mut out = Vec::with_capacity(VIEWPORT_HEADER_LEN + cells.len() * PACKED_CELL_LEN);
+    let cells_bytes = cells
+        .len()
+        .checked_mul(PACKED_CELL_LEN)
+        .ok_or_else(|| SurfaceError::Platform("viewport cell bytes overflow".to_owned()))?;
+    let total_bytes = VIEWPORT_HEADER_LEN
+        .checked_add(cells_bytes)
+        .ok_or_else(|| SurfaceError::Platform("viewport total bytes overflow".to_owned()))?;
+    let mut out = Vec::with_capacity(total_bytes);
     out.extend_from_slice(&header.magic.to_le_bytes());
     out.extend_from_slice(&header.version.to_le_bytes());
     out.extend_from_slice(&header.cols.to_le_bytes());

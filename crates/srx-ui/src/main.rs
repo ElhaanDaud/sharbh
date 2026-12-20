@@ -43,6 +43,9 @@ fn run() -> Result<(), String> {
                 frames = raw
                     .parse::<u64>()
                     .map_err(|_| format!("invalid --frames value: {raw}"))?;
+                if frames == 0 || frames > 1_000_000 {
+                    return Err("--frames must be between 1 and 1000000".to_owned());
+                }
                 i += 1;
             }
             "--theme" => {

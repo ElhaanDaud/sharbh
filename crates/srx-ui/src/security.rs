@@ -2,7 +2,6 @@
 
 use srx_kit::{SurfaceError, sanitize_mermaid_block};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
-use std::path::Path;
 
 /// Maximum accepted `sharbh://v1/` deep link length (`INV-GUI-01`).
 pub const MAX_DEEP_LINK_BYTES: usize = 2048;
@@ -103,7 +102,11 @@ impl DropPasteGuard {
 
     /// Validates and sanitizes dropped or pasted UTF-8 text (`INV-GUI-02`).
     pub fn sanitize_text(&self, input: &str) -> Result<DropPastePayload, SurfaceError> {
-        if input.contains("\x1b[201~") {
+        if input.contains("\x1b[201~")
+            || input.contains("\x1b[200~")
+            || input.contains("\u{009B}201~")
+            || input.contains("\u{009B}200~")
+        {
             return Err(SurfaceError::Platform(
                 "bracketed paste terminator rejected".to_owned(),
             ));
@@ -115,13 +118,17 @@ impl DropPasteGuard {
         Ok(DropPastePayload::Text(strip_html_tags(input)))
     }
 
-    /// Validates a dropped file path and blocks sensitive dotfiles (`.env`, `.ssh`, `.git`).
+    /// Validates a dropped file path and blocks sensitive dotfiles (`.env`, `.ssh`, `.git`) and traversal.
     pub fn validate_path(&self, path: &str) -> Result<DropPastePayload, SurfaceError> {
-        for component in Path::new(path).components() {
-            let name = component.as_os_str().to_string_lossy();
-            if name.starts_with('.') && name != "." && name != ".." {
+        if path.is_empty() || path.bytes().any(|b| b < 0x20 || b == 0x7F) {
+            return Err(SurfaceError::Platform(
+                "dropped path empty or contains control bytes".to_owned(),
+            ));
+        }
+        for name in path.split(['/', '\\']) {
+            if name == ".." || (name.starts_with('.') && name != ".") {
                 return Err(SurfaceError::Platform(format!(
-                    "dotfile drop blocked: {name}"
+                    "dotfile or traversal drop blocked: {name}"
                 )));
             }
         }
@@ -153,6 +160,18 @@ impl DropPasteGuard {
             });
         }
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            if bytes.len() < 24 || &bytes[12..16] != b"IHDR" {
+                return Err(SurfaceError::Platform(
+                    "truncated PNG IHDR header".to_owned(),
+                ));
+            }
+            let ihdr_w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+            let ihdr_h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+            if ihdr_w == 0 || ihdr_h == 0 || ihdr_w > MAX_IMAGE_DIM || ihdr_h > MAX_IMAGE_DIM {
+                return Err(SurfaceError::Platform(format!(
+                    "PNG IHDR dimensions out of cap: {ihdr_w}x{ihdr_h}"
+                )));
+            }
             return Ok(DropPastePayload::Image {
                 bytes: bytes.to_vec(),
                 format: "png",
@@ -203,6 +222,14 @@ impl Osc8LinkGuard {
 
     /// Validates an OSC 8 target URL (`INV-SURF-24`, `VER-SURF-58`).
     pub fn validate(&self, raw: &str) -> Result<Osc8LinkResult, SurfaceError> {
+        if raw.len() > 4096
+            || raw.bytes().any(|b| b < 0x20 || b == 0x7F)
+            || raw.chars().any(char::is_whitespace)
+        {
+            return Err(SurfaceError::PreviewHostBlocked {
+                url: raw.to_owned(),
+            });
+        }
         let lower = raw.to_ascii_lowercase();
         if lower.starts_with("smb://")
             || lower.starts_with("file://\\\\")
@@ -214,19 +241,47 @@ impl Osc8LinkGuard {
                 url: raw.to_owned(),
             });
         }
-        let kind = if lower.starts_with("https://") {
-            Osc8LinkKind::Https
-        } else if lower.starts_with("http://") {
-            Osc8LinkKind::Http
-        } else if lower.starts_with("sharbh://v1/") {
-            Osc8LinkKind::DeepLink
-        } else if let Some(path_part) = raw.strip_prefix("file://") {
-            if path_part.contains("..") || path_part.contains('\\') {
+        let kind = if let Some(rest) = lower.strip_prefix("https://") {
+            if rest.is_empty() || rest.starts_with('/') {
                 return Err(SurfaceError::PreviewHostBlocked {
                     url: raw.to_owned(),
                 });
             }
-            if !path_part.starts_with(&self.worktree_root) {
+            Osc8LinkKind::Https
+        } else if let Some(rest) = lower.strip_prefix("http://") {
+            if rest.is_empty() || rest.starts_with('/') {
+                return Err(SurfaceError::PreviewHostBlocked {
+                    url: raw.to_owned(),
+                });
+            }
+            Osc8LinkKind::Http
+        } else if let Some(rest) = lower.strip_prefix("sharbh://v1/") {
+            if rest.is_empty() || rest.starts_with('/') {
+                return Err(SurfaceError::PreviewHostBlocked {
+                    url: raw.to_owned(),
+                });
+            }
+            Osc8LinkKind::DeepLink
+        } else if let Some(path_part) = raw.strip_prefix("file://") {
+            let path_lower = path_part.to_ascii_lowercase();
+            if path_part.contains("..")
+                || path_part.contains('\\')
+                || path_lower.contains("%2e")
+                || path_lower.contains("%2f")
+                || path_lower.contains("%5c")
+                || path_lower.contains("%00")
+            {
+                return Err(SurfaceError::PreviewHostBlocked {
+                    url: raw.to_owned(),
+                });
+            }
+            let root_trimmed = self.worktree_root.trim_end_matches('/');
+            if root_trimmed.is_empty()
+                || !(path_part == root_trimmed
+                    || path_part
+                        .strip_prefix(root_trimmed)
+                        .is_some_and(|rest| rest.starts_with('/')))
+            {
                 return Err(SurfaceError::PreviewHostBlocked {
                     url: raw.to_owned(),
                 });
@@ -259,6 +314,13 @@ impl PreviewUrlGuard {
 
     /// Accepts only `<branch>-<hash>.localhost` origins and blocks raw loopback/metadata hosts.
     pub fn validate(&self, url: &str) -> Result<String, SurfaceError> {
+        if url.bytes().any(|b| b < 0x20 || b == 0x7F || b == b'\\')
+            || url.chars().any(char::is_whitespace)
+        {
+            return Err(SurfaceError::PreviewHostBlocked {
+                url: url.to_owned(),
+            });
+        }
         let lower = url.to_ascii_lowercase();
         let after_scheme = if let Some(rest) = lower.strip_prefix("https://") {
             rest
@@ -269,8 +331,26 @@ impl PreviewUrlGuard {
                 url: url.to_owned(),
             });
         };
-        let authority = after_scheme.split('/').next().unwrap_or("");
-        let host = authority.split(':').next().unwrap_or("");
+        let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+        if authority.contains('@') {
+            return Err(SurfaceError::PreviewHostBlocked {
+                url: url.to_owned(),
+            });
+        }
+        let host = match authority.split_once(':') {
+            Some((h, port_str)) => {
+                if port_str.is_empty()
+                    || !port_str.bytes().all(|b| b.is_ascii_digit())
+                    || port_str.parse::<u16>().ok().is_none_or(|p| p == 0)
+                {
+                    return Err(SurfaceError::PreviewHostBlocked {
+                        url: url.to_owned(),
+                    });
+                }
+                h
+            }
+            None => authority,
+        };
         if host.is_empty()
             || host == "127.0.0.1"
             || host == "0.0.0.0"
@@ -288,6 +368,9 @@ impl PreviewUrlGuard {
             });
         };
         let valid_label = !sub.is_empty()
+            && sub.len() <= 63
+            && !sub.starts_with('-')
+            && !sub.ends_with('-')
             && sub.contains('-')
             && sub
                 .bytes()
@@ -348,7 +431,7 @@ impl PreviewRenderer {
 
         for line in markdown.lines() {
             let trimmed = line.trim();
-            if !in_mermaid && trimmed.starts_with("```mermaid") {
+            if !in_mermaid && trimmed.to_ascii_lowercase().starts_with("```mermaid") {
                 in_mermaid = true;
                 current.clear();
                 continue;
@@ -367,6 +450,10 @@ impl PreviewRenderer {
                 text_out.push('\n');
             }
         }
+        if in_mermaid {
+            let cleaned = sanitize_mermaid_block(&current)?;
+            mermaid_blocks.push(cleaned);
+        }
         Ok(PreviewRenderOutput::Markdown {
             safe_text: text_out,
             mermaid_blocks,
@@ -375,9 +462,23 @@ impl PreviewRenderer {
 
     /// Parses basic PNG header dimensions without decoding compressed pixel data.
     pub fn inspect_image_header(&self, bytes: &[u8]) -> Result<PreviewRenderOutput, SurfaceError> {
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(SurfaceError::Platform(format!(
+                "image exceeds 10 MiB cap: {} B",
+                bytes.len()
+            )));
+        }
         if bytes.len() >= 24 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            if &bytes[12..16] != b"IHDR" {
+                return Err(SurfaceError::Platform("invalid PNG IHDR chunk".to_owned()));
+            }
             let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
             let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+            if width == 0 || height == 0 || width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM {
+                return Err(SurfaceError::Platform(format!(
+                    "PNG dimensions out of cap: {width}x{height}"
+                )));
+            }
             return Ok(PreviewRenderOutput::ImageMeta {
                 width,
                 height,
@@ -405,6 +506,12 @@ impl PreviewRenderer {
 
     /// Parses a `%PDF-1.x` or `%PDF-2.x` header in pure Rust without `mupdf`.
     pub fn inspect_pdf_header(&self, bytes: &[u8]) -> Result<PreviewRenderOutput, SurfaceError> {
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(SurfaceError::Platform(format!(
+                "PDF exceeds 10 MiB header cap: {} B",
+                bytes.len()
+            )));
+        }
         if bytes.len() < 8 || !bytes.starts_with(b"%PDF-") {
             return Err(SurfaceError::Platform("invalid PDF header".to_owned()));
         }
@@ -412,7 +519,9 @@ impl PreviewRenderer {
         let version = std::str::from_utf8(ver_bytes)
             .map_err(|_| SurfaceError::Platform("non-UTF8 PDF version".to_owned()))?
             .to_owned();
-        if !version.starts_with("1.") && !version.starts_with("2.") {
+        if (!version.starts_with("1.") && !version.starts_with("2."))
+            || !ver_bytes[2].is_ascii_digit()
+        {
             return Err(SurfaceError::Platform(format!(
                 "unsupported PDF version: {version}"
             )));

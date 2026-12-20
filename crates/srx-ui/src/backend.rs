@@ -136,7 +136,7 @@ pub struct RgbaFrame {
 impl RgbaFrame {
     /// Returns the pixel count (`width * height`).
     pub const fn pixel_count(&self) -> usize {
-        (self.width as usize) * (self.height as usize)
+        (self.width as usize).saturating_mul(self.height as usize)
     }
 
     /// Reads an RGBA8 pixel tuple at `(x, y)` if inside bounds.
@@ -144,8 +144,12 @@ impl RgbaFrame {
         if x >= self.width || y >= self.height {
             return None;
         }
-        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
-        let slice = self.pixels.get(idx..idx + 4)?;
+        let idx = (y as usize)
+            .checked_mul(self.width as usize)?
+            .checked_add(x as usize)?
+            .checked_mul(4)?;
+        let end = idx.checked_add(4)?;
+        let slice = self.pixels.get(idx..end)?;
         Some([slice[0], slice[1], slice[2], slice[3]])
     }
 }
@@ -207,10 +211,15 @@ impl SurfaceBackend for HeadlessDesktopBackend {
         theme: &ThemeSpec,
         mode: WorkspaceMode,
     ) -> Result<RgbaFrame, SurfaceError> {
-        if self.width == 0 || self.height == 0 {
-            return Err(SurfaceError::Platform(
-                "headless frame dimensions must be positive".to_owned(),
-            ));
+        if self.width == 0
+            || self.height == 0
+            || self.width > crate::security::MAX_IMAGE_DIM
+            || self.height > crate::security::MAX_IMAGE_DIM
+        {
+            return Err(SurfaceError::Platform(format!(
+                "headless frame dimensions out of range: {}x{}",
+                self.width, self.height
+            )));
         }
         let byte_len = (self.width as usize)
             .checked_mul(self.height as usize)

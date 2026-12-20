@@ -118,13 +118,27 @@ impl DesktopShell {
         if self.kiosk_tv || draft.surface == SurfaceKind::TvKiosk {
             return Err(SurfaceError::TvKioskReadOnly);
         }
-        if !repo_root.is_empty() {
-            draft.title = draft.title.replace(repo_root, "<REPO>");
-            draft.rendered_body = draft.rendered_body.replace(repo_root, "<REPO>");
+        let repo_trimmed = repo_root.trim_end_matches('/');
+        if !repo_trimmed.is_empty() && repo_trimmed != "/" {
+            draft.title = draft.title.replace(repo_trimmed, "<REPO>");
+            draft.rendered_body = draft.rendered_body.replace(repo_trimmed, "<REPO>");
+            if let Some(scope) = &mut draft.crate_scope {
+                *scope = scope.replace(repo_trimmed, "<REPO>");
+            }
+            for label in &mut draft.labels {
+                *label = label.replace(repo_trimmed, "<REPO>");
+            }
         }
-        if !home_dir.is_empty() {
-            draft.title = draft.title.replace(home_dir, "<HOME>");
-            draft.rendered_body = draft.rendered_body.replace(home_dir, "<HOME>");
+        let home_trimmed = home_dir.trim_end_matches('/');
+        if !home_trimmed.is_empty() && home_trimmed != "/" {
+            draft.title = draft.title.replace(home_trimmed, "<HOME>");
+            draft.rendered_body = draft.rendered_body.replace(home_trimmed, "<HOME>");
+            if let Some(scope) = &mut draft.crate_scope {
+                *scope = scope.replace(home_trimmed, "<HOME>");
+            }
+            for label in &mut draft.labels {
+                *label = label.replace(home_trimmed, "<HOME>");
+            }
         }
         let matcher = LinearSecretMatcher::default();
         validate_report_draft(draft, &matcher).map_err(|e| match e {
