@@ -1,0 +1,188 @@
+//! Clean-room Windows ConPTY and nested Job Object support.
+
+use crate::{PtySysError, SpawnPtyRequest, validate_windows_batch_args};
+use std::path::PathBuf;
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::System::Console::{
+    COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole,
+};
+use windows_sys::Win32::System::JobObjects::{
+    CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_PROCESS_ID_LIST,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject,
+};
+
+/// Handle to one Windows ConPTY session and nested Job Object.
+pub struct SpawnedPty {
+    pub pid: u32,
+    pub pgid: i32,
+    hpc: HPCON,
+    job: HANDLE,
+}
+
+impl SpawnedPty {
+    /// Resizes the ConPTY viewport.
+    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), PtySysError> {
+        let size = COORD {
+            X: i16::try_from(cols).unwrap_or(i16::MAX),
+            Y: i16::try_from(rows).unwrap_or(i16::MAX),
+        };
+        let hr = {
+            #[allow(unsafe_code)]
+            // SAFETY: `self.hpc` is an active owned pseudoconsole handle.
+            unsafe {
+                ResizePseudoConsole(self.hpc, size)
+            }
+        };
+        if hr != 0 {
+            return Err(PtySysError::Io(format!(
+                "ResizePseudoConsole failed: 0x{hr:x}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Queries the first active process ID inside the nested Job Object.
+    pub fn foreground_pid(&self) -> Result<u32, PtySysError> {
+        let mut list = JOBOBJECT_BASIC_PROCESS_ID_LIST {
+            NumberOfAssignedProcesses: 0,
+            NumberOfProcessIdsInList: 0,
+            ProcessIdList: [0; 1],
+        };
+        let mut ret_len: u32 = 0;
+        let ok = {
+            #[allow(unsafe_code)]
+            // SAFETY: `self.job` is a valid Job Object handle and `list` is initialized writable memory.
+            unsafe {
+                QueryInformationJobObject(
+                    self.job,
+                    JobObjectBasicProcessIdList,
+                    (&mut list as *mut JOBOBJECT_BASIC_PROCESS_ID_LIST).cast(),
+                    std::mem::size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() as u32,
+                    &mut ret_len,
+                )
+            }
+        };
+        if ok == 0 {
+            return Err(PtySysError::Io(
+                "QueryInformationJobObject failed".to_owned(),
+            ));
+        }
+        let pid = list.ProcessIdList[0];
+        u32::try_from(pid).map_err(|_| PtySysError::Io("invalid job pid".to_owned()))
+    }
+
+    /// Terminates the nested Job Object and closes the pseudoconsole on a worker thread.
+    pub fn terminate_and_close(self) -> Result<(), PtySysError> {
+        if !self.job.is_null() && self.job != INVALID_HANDLE_VALUE {
+            {
+                #[allow(unsafe_code)]
+                // SAFETY: `self.job` is an owned valid Job Object handle.
+                unsafe {
+                    TerminateJobObject(self.job, 1);
+                    CloseHandle(self.job);
+                }
+            }
+        }
+        let raw_hpc = self.hpc as usize;
+        let _ = std::thread::spawn(move || {
+            let hpc = raw_hpc as HPCON;
+            if !hpc.is_null() {
+                #[allow(unsafe_code)]
+                // SAFETY: Closing `HPCON` on a dedicated worker avoids draining deadlocks.
+                unsafe {
+                    ClosePseudoConsole(hpc);
+                }
+            }
+        })
+        .join();
+        Ok(())
+    }
+}
+
+/// Creates a nested Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+pub fn create_nested_kill_on_close_job() -> Result<HANDLE, PtySysError> {
+    let job = {
+        #[allow(unsafe_code)]
+        // SAFETY: Creating an anonymous Job Object with null attributes performs no global mutation.
+        unsafe {
+            CreateJobObjectW(std::ptr::null(), std::ptr::null())
+        }
+    };
+    if job.is_null() {
+        return Err(PtySysError::Io("CreateJobObjectW failed".to_owned()));
+    }
+    let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = {
+        #[allow(unsafe_code)]
+        // SAFETY: All-zero initialization is valid for this Win32 POD struct.
+        unsafe {
+            std::mem::zeroed()
+        }
+    };
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let ok = {
+        #[allow(unsafe_code)]
+        // SAFETY: `job` is valid and `info` has the exact struct size expected by the API.
+        unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            )
+        }
+    };
+    if ok == 0 {
+        {
+            #[allow(unsafe_code)]
+            // SAFETY: `job` is owned and must be closed on failure.
+            unsafe {
+                CloseHandle(job);
+            }
+        }
+        return Err(PtySysError::Io("SetInformationJobObject failed".to_owned()));
+    }
+    Ok(job)
+}
+
+/// Creates a ConPTY pseudoconsole over caller-supplied anonymous pipe handles.
+pub fn create_conpty_handle(
+    cols: u16,
+    rows: u16,
+    input_read: HANDLE,
+    output_write: HANDLE,
+) -> Result<HPCON, PtySysError> {
+    let size = COORD {
+        X: i16::try_from(cols).unwrap_or(i16::MAX),
+        Y: i16::try_from(rows).unwrap_or(i16::MAX),
+    };
+    let mut hpc: HPCON = std::ptr::null_mut();
+    let hr = {
+        #[allow(unsafe_code)]
+        // SAFETY: Pipe handles and `hpc` output pointer are valid for the duration of the call.
+        unsafe {
+            CreatePseudoConsole(size, input_read, output_write, 0, &mut hpc)
+        }
+    };
+    if hr != 0 || hpc.is_null() {
+        return Err(PtySysError::Io(format!(
+            "CreatePseudoConsole failed: 0x{hr:x}"
+        )));
+    }
+    Ok(hpc)
+}
+
+/// Validates batch arguments and returns a placeholder error until full Win32 launch wiring lands.
+pub fn spawn_pty(req: &SpawnPtyRequest) -> Result<SpawnedPty, PtySysError> {
+    validate_windows_batch_args(&req.program, &req.args)?;
+    let _job = create_nested_kill_on_close_job()?;
+    Err(PtySysError::Io(
+        "ConPTY child launch requires active Windows pipe setup".to_owned(),
+    ))
+}
+
+/// Formats a Windows owner-scoped Named Pipe path for one workspace group.
+pub fn format_socket_path(group_hex_16: &str) -> Result<PathBuf, PtySysError> {
+    Ok(PathBuf::from(format!(r"\\.\pipe\srx-pty-{group_hex_16}")))
+}

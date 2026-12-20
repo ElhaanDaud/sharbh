@@ -9,6 +9,8 @@ members = [
     "crates/srx-store",
     "crates/srx-sandbox-sys",
     "crates/srx-sandbox",
+    "crates/srx-pty-sys",
+    "crates/srx-pty",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -45,6 +47,7 @@ srx-proto = { path = "crates/srx-proto", version = "0.1.0-alpha.1" }
 srx-policy = { path = "crates/srx-policy", version = "0.1.0-alpha.1" }
 srx-kernel = { path = "crates/srx-kernel", version = "0.1.0-alpha.1" }
 srx-sandbox-sys = { path = "crates/srx-sandbox-sys", version = "0.1.0-alpha.1" }
+srx-pty-sys = { path = "crates/srx-pty-sys", version = "0.1.0-alpha.1" }
 
 cedar-policy = "4"
 aho-corasick = "1"

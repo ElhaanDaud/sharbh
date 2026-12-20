@@ -1,0 +1,24 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Persistent workspace-group terminal multiplexer, bounded OSC parser, and VT actor.
+
+mod actor;
+mod images;
+mod osc;
+mod server;
+mod shell_init;
+mod types;
+mod vt;
+
+pub use actor::{
+    ActorCommand, COMPOSER_QUIESCENCE_NS, ComposerGuard, DualChannelStatus,
+    HOOK_SILENCE_FALLBACK_NS, HibernationState, ReplayBuffer, VtActorHandle,
+    build_stdin_wait_prompt, evaluate_fenced_write,
+};
+pub use images::{InlineImageStore, MAX_SINGLE_IMAGE_BYTES, StoredImage};
+pub use osc::{BoundedOscParser, EscapeGuard, Osc8Verdict, validate_osc8_link};
+pub use server::{encode_manifests, negotiate_protocol_version, verify_reconnect_handshake};
+pub use shell_init::{ShellKind, generate_shell_init};
+pub use types::*;
+pub use vt::{AlacrittyBackendFactory, AlacrittyVtBackend, VtBackend, VtBackendFactory};

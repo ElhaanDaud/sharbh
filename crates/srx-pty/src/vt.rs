@@ -1,0 +1,184 @@
+//! `VtBackend` actor-owned trait, `VtBackendFactory`, and `alacritty_terminal` backend.
+
+use crate::{
+    BoundedOscParser, ByteOffset, GridSize, MAX_HANDOVER_BLOB_BYTES, ParseOutcome, PtyError, SeqId,
+    VtBackendKind, VtSnapshot,
+};
+use alacritty_terminal::Term;
+use alacritty_terminal::event::{Event, EventListener};
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::term::Config as TermConfig;
+use alacritty_terminal::vte::ansi::Processor;
+
+/// Actor-owned VT backend trait (intentionally not `Send`; lives on one actor thread).
+pub trait VtBackend: 'static {
+    fn kind(&self) -> VtBackendKind;
+    fn advance(&mut self, input: &[u8], max_bytes: usize) -> Result<ParseOutcome, PtyError>;
+    fn resize(&mut self, size: GridSize) -> Result<VtSnapshot, PtyError>;
+    fn snapshot(&self, seq_id: SeqId, max_bytes: usize) -> Result<VtSnapshot, PtyError>;
+    fn encode_handover(&self, max_bytes: usize) -> Result<Vec<u8>, PtyError>;
+    fn restore_handover(&mut self, blob: &[u8]) -> Result<(), PtyError>;
+}
+
+/// Thread-safe factory moved onto the dedicated sync VT actor thread.
+pub trait VtBackendFactory: Send + 'static {
+    type Backend: VtBackend;
+    fn build(self, size: GridSize) -> Result<Self::Backend, PtyError>;
+}
+
+#[derive(Clone, Copy)]
+struct TermDims {
+    cols: usize,
+    lines: usize,
+}
+
+impl Dimensions for TermDims {
+    fn total_lines(&self) -> usize {
+        self.lines
+    }
+
+    fn screen_lines(&self) -> usize {
+        self.lines
+    }
+
+    fn columns(&self) -> usize {
+        self.cols
+    }
+}
+
+#[derive(Default)]
+struct NoopListener;
+
+impl EventListener for NoopListener {
+    fn send_event(&self, _event: Event) {}
+}
+
+/// Pure-Rust `VtBackend` backed by `alacritty_terminal`.
+pub struct AlacrittyVtBackend {
+    term: Term<NoopListener>,
+    processor: Processor,
+    size: GridSize,
+    osc: BoundedOscParser,
+    seq_id: SeqId,
+    offset: ByteOffset,
+}
+
+/// Default factory constructing [`AlacrittyVtBackend`].
+pub struct AlacrittyBackendFactory {
+    pub session_cookie: [u8; 16],
+    pub hmac_key: [u8; 32],
+}
+
+impl VtBackendFactory for AlacrittyBackendFactory {
+    type Backend = AlacrittyVtBackend;
+
+    fn build(self, size: GridSize) -> Result<Self::Backend, PtyError> {
+        let dims = TermDims {
+            cols: usize::from(size.cols.max(1)),
+            lines: usize::from(size.rows.max(1)),
+        };
+        let term = Term::new(TermConfig::default(), &dims, NoopListener);
+        Ok(AlacrittyVtBackend {
+            term,
+            processor: Processor::new(),
+            size,
+            osc: BoundedOscParser::new(self.session_cookie, self.hmac_key),
+            seq_id: SeqId(0),
+            offset: ByteOffset(0),
+        })
+    }
+}
+
+impl VtBackend for AlacrittyVtBackend {
+    fn kind(&self) -> VtBackendKind {
+        VtBackendKind::AlacrittyTerminal
+    }
+
+    fn advance(&mut self, input: &[u8], max_bytes: usize) -> Result<ParseOutcome, PtyError> {
+        let slice = &input[..input.len().min(max_bytes)];
+        self.processor.advance(&mut self.term, slice);
+        self.seq_id = SeqId(self.seq_id.0.saturating_add(1));
+        let osc_events = self.osc.scan_stream(slice, self.seq_id, self.offset);
+        self.offset = ByteOffset(self.offset.0.saturating_add(slice.len() as u64));
+        Ok(ParseOutcome {
+            bytes_consumed: slice.len(),
+            dirty_rows: Vec::new(),
+            sync_frame_active: false,
+            osc_events,
+            title_update: None,
+            truncated_osc_count: self.osc.truncated_osc_count,
+        })
+    }
+
+    fn resize(&mut self, size: GridSize) -> Result<VtSnapshot, PtyError> {
+        let dims = TermDims {
+            cols: usize::from(size.cols.max(1)),
+            lines: usize::from(size.rows.max(1)),
+        };
+        self.term.resize(dims);
+        self.size = size;
+        self.snapshot(self.seq_id, 1024 * 1024)
+    }
+
+    fn snapshot(&self, seq_id: SeqId, max_bytes: usize) -> Result<VtSnapshot, PtyError> {
+        let grid = self.term.grid();
+        let rows = usize::from(self.size.rows.max(1));
+        let cols = usize::from(self.size.cols.max(1));
+        let mut lines = Vec::with_capacity(rows);
+        let mut used_bytes = 0usize;
+        for r in 0..rows {
+            let mut row_text = String::with_capacity(cols);
+            for c in 0..cols {
+                let ch = grid[Line(r as i32)][Column(c)].c;
+                row_text.push(ch);
+            }
+            let trimmed = row_text.trim_end().to_owned();
+            if used_bytes.saturating_add(trimmed.len()) > max_bytes {
+                break;
+            }
+            used_bytes = used_bytes.saturating_add(trimmed.len());
+            lines.push(trimmed);
+        }
+        let cursor = grid.cursor.point;
+        Ok(VtSnapshot {
+            seq_id,
+            size: self.size,
+            cursor_col: u16::try_from(cursor.column.0).unwrap_or(0),
+            cursor_row: u16::try_from(cursor.line.0.max(0)).unwrap_or(0),
+            alt_screen: false,
+            visible_lines: lines,
+            truncated_before: None,
+        })
+    }
+
+    fn encode_handover(&self, max_bytes: usize) -> Result<Vec<u8>, PtyError> {
+        let cap = max_bytes.min(MAX_HANDOVER_BLOB_BYTES);
+        let snap = self.snapshot(self.seq_id, cap)?;
+        let blob = postcard::to_allocvec(&snap).map_err(|e| PtyError::VtFailure {
+            reason: e.to_string(),
+        })?;
+        if blob.len() > cap {
+            return Err(PtyError::HandoverTooLarge { bytes: blob.len() });
+        }
+        Ok(blob)
+    }
+
+    fn restore_handover(&mut self, blob: &[u8]) -> Result<(), PtyError> {
+        if blob.len() > MAX_HANDOVER_BLOB_BYTES {
+            return Err(PtyError::HandoverTooLarge { bytes: blob.len() });
+        }
+        let snap: VtSnapshot = postcard::from_bytes(blob).map_err(|e| PtyError::VtFailure {
+            reason: e.to_string(),
+        })?;
+        let _ = self.resize(snap.size)?;
+        self.seq_id = snap.seq_id;
+        for (idx, line) in snap.visible_lines.iter().enumerate() {
+            if idx > 0 {
+                self.processor.advance(&mut self.term, b"\r\n");
+            }
+            self.processor.advance(&mut self.term, line.as_bytes());
+        }
+        Ok(())
+    }
+}

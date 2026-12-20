@@ -1,0 +1,31 @@
+[package]
+name = "srx-pty"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Persistent workspace-group terminal multiplexer, bounded OSC parser, and VT actor."
+
+[[bin]]
+name = "srx-pty"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-pty-sys.workspace = true
+srx-policy.workspace = true
+alacritty_terminal = "0.26"
+vte = "0.15"
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+postcard.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+hmac = { workspace = true, features = ["std"] }
+subtle.workspace = true
+zeroize.workspace = true
+thiserror = { workspace = true, features = ["std"] }
