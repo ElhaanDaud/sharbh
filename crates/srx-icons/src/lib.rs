@@ -70,10 +70,7 @@ impl IconRegistry for DefaultIconRegistry {
 
     fn text_symbol(&self, id: &str, mode: IconMode) -> &'static str {
         let Some(spec) = self.lookup(id) else {
-            return match mode {
-                IconMode::AsciiOnly => "?",
-                IconMode::BmpUnicode | IconMode::NerdFontOptIn => "?",
-            };
+            return "?";
         };
         match mode {
             IconMode::AsciiOnly => spec.tui_ascii,

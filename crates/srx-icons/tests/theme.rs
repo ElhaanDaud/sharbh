@@ -220,3 +220,35 @@ fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
     );
     assert_eq!(format_ansi_fg(AnsiColor::Reset), "");
 }
+
+#[test]
+fn icons_hardening_capsule_escape_sanitization_and_dumb_term() {
+    assert_eq!(
+        detect_output_capability(false, Some("DUMB"), Some("truecolor")),
+        OutputCapability::NoColor
+    );
+    assert_eq!(
+        detect_output_capability(false, Some(" dumb "), Some("truecolor")),
+        OutputCapability::NoColor
+    );
+
+    let line_no = format_safety_capsule_line(
+        "TAINT\x1b[31mED\n",
+        "!\r",
+        "msg\x1b[32mgreen\x07\nspoof",
+        AnsiColor::Reset,
+        OutputCapability::NoColor,
+    );
+    assert_eq!(line_no, "[TAINTED] ! msggreenspoof");
+    assert!(!line_no.contains('\x1b'));
+    assert!(!line_no.chars().any(char::is_control));
+
+    let line_tc = format_safety_capsule_line(
+        "WARN\x1b[2J",
+        "!\n",
+        "body\r\n\x1b[31mred",
+        AnsiColor::TrueColor(Rgba8::rgb(255, 0, 0)),
+        OutputCapability::TrueColor,
+    );
+    assert_eq!(line_tc, "\x1b[1m\x1b[38;2;255;0;0m[WARN] !\x1b[0m bodyred");
+}

@@ -175,6 +175,14 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
         IconMode::AsciiOnly
     );
     assert_eq!(
+        IconMode::resolve(false, Some("DUMB"), false, true),
+        IconMode::AsciiOnly
+    );
+    assert_eq!(
+        IconMode::resolve(false, Some(" dumb "), false, true),
+        IconMode::AsciiOnly
+    );
+    assert_eq!(
         IconMode::resolve(false, Some("xterm-256color"), true, true),
         IconMode::AsciiOnly
     );

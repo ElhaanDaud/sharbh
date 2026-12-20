@@ -39,7 +39,7 @@ pub fn detect_output_capability(
     term: Option<&str>,
     colorterm: Option<&str>,
 ) -> OutputCapability {
-    if no_color || term == Some("dumb") {
+    if no_color || term.is_some_and(|t| t.trim().eq_ignore_ascii_case("dumb")) {
         return OutputCapability::NoColor;
     }
     if let Some(ct) = colorterm {
@@ -74,6 +74,29 @@ pub fn format_ansi_fg(color: AnsiColor) -> String {
     }
 }
 
+/// Strips ANSI CSI/ESC escape sequences and control characters from untrusted capsule text.
+fn sanitize_capsule_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            if chars.peek() == Some(&'[') {
+                let _ = chars.next();
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if !ch.is_control() {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// Formats a terminal Safety Capsule line with bracketed marker and glyph silhouette (`INV-SURF-13`).
 ///
 /// Emits zero `\x1b[` SGR sequences under `OutputCapability::NoColor`.
@@ -84,6 +107,9 @@ pub fn format_safety_capsule_line(
     fg: AnsiColor,
     cap: OutputCapability,
 ) -> String {
+    let marker = sanitize_capsule_text(marker);
+    let glyph = sanitize_capsule_text(glyph);
+    let message = sanitize_capsule_text(message);
     if cap == OutputCapability::NoColor {
         return format!("[{marker}] {glyph} {message}");
     }

@@ -22,7 +22,7 @@ impl IconMode {
         no_color: bool,
         nerd_font_opt_in: bool,
     ) -> Self {
-        if ascii_flag || no_color || term == Some("dumb") {
+        if ascii_flag || no_color || term.is_some_and(|t| t.trim().eq_ignore_ascii_case("dumb")) {
             Self::AsciiOnly
         } else if nerd_font_opt_in {
             Self::NerdFontOptIn
