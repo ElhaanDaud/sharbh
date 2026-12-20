@@ -2,14 +2,14 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Version:** `0.0.1`
+* **Version:** `0.1.0-alpha.1`
 * **Status:** All 8 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 These eight records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 8 | **Version:** `0.0.1`
+* **Accepted Records:** 8 | **Version:** `0.1.0-alpha.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |

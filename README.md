@@ -27,7 +27,7 @@
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [449-tool audit](./design/INDEX.md), [103 papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.1.0-alpha.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [449-tool audit](./design/INDEX.md), [103 papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
 
 <p align="center">

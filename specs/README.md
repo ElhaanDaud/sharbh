@@ -2,13 +2,13 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Version:** `0.0.1`
+* **Version:** `0.1.0-alpha.1`
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [README](../README.md) | [Master Design](../design/architecture.md) | [Feature Specs](../features/README.md) | [ADR Index](../adr/README.md) | [Design Index](../design/INDEX.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:specs_index_summary -->
-* **Version:** `0.0.1` | **Normative Specs:** 9 | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`) | **Workspace Members:** 6
+* **Version:** `0.1.0-alpha.1` | **Normative Specs:** 9 | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`) | **Workspace Members:** 6
 <!-- srx:sync:end:specs_index_summary -->
 
 This folder holds nine normative pure-Rust crate specifications for Sharbh. Each document defines crate boundaries, Rust traits, wire or storage contracts, security invariants, and verification gates.

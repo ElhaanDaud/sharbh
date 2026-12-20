@@ -2,13 +2,13 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Version:** `0.0.1` (SemVer `MAJOR.MINOR.BUGFIX`, source: [VERSION](../VERSION))
+* **Version:** `0.1.0-alpha.1` (SemVer `MAJOR.MINOR.BUGFIX`, source: [VERSION](../VERSION))
 * **Status:** Active (Pre-Code Design Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Surfaces Spec](../features/surfaces.md) | [README](../README.md) | [ADRs](../adr/README.md)
 
 <!-- srx:sync:start:scripts_index_summary -->
-* **Version:** `0.0.1` | **Scripts and Manifests:** 16 (`cli.sh`, `design.sh`, `docs.sh`, `flow.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `research.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
+* **Version:** `0.1.0-alpha.1` | **Scripts and Manifests:** 16 (`cli.sh`, `design.sh`, `docs.sh`, `flow.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `research.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
 <!-- srx:sync:end:scripts_index_summary -->
 
 These scripts package Sharbh across all six interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`) and automate documentation sync and validation.

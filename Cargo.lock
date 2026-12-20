@@ -1684,7 +1684,7 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "srx-kernel"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "blake3",
  "serde",
@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "srx-policy"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "aho-corasick",
  "blake3",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "srx-proto"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "bitflags",
  "blake3",
@@ -1738,7 +1738,7 @@ dependencies = [
 
 [[package]]
 name = "srx-proto-sys"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "libc",
  "windows-sys 0.59.0",
@@ -1746,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "srx-store"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "ed25519-dalek",
  "rusqlite",
@@ -1761,7 +1761,7 @@ dependencies = [
 
 [[package]]
 name = "srx-sys"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "rustix",
  "thiserror",

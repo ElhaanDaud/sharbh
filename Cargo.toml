@@ -19,7 +19,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.92.0"
 license = "MIT"
@@ -37,10 +37,10 @@ expect_used = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
-srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.0.1" }
-srx-proto = { path = "crates/srx-proto", version = "0.0.1" }
-srx-policy = { path = "crates/srx-policy", version = "0.0.1" }
-srx-kernel = { path = "crates/srx-kernel", version = "0.0.1" }
+srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.1.0-alpha.1" }
+srx-proto = { path = "crates/srx-proto", version = "0.1.0-alpha.1" }
+srx-policy = { path = "crates/srx-policy", version = "0.1.0-alpha.1" }
+srx-kernel = { path = "crates/srx-kernel", version = "0.1.0-alpha.1" }
 
 cedar-policy = "4"
 aho-corasick = "1"

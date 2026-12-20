@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Version:** `0.0.1`
+* **Version:** `0.1.0-alpha.1`
 * **Status:** Approved
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Concept Brief](./sharbh.md) | [Specs Index](../specs/README.md) | [ADR Index](../adr/README.md) | [Wishlist](../features/wishlist.md) | [Design Index](./INDEX.md) | [Workspace Rules](../AGENTS.md)
