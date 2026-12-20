@@ -3588,6 +3588,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-kit"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "srx-editor",
+ "srx-icons",
+ "srx-policy",
+ "srx-proto",
+ "thiserror",
+]
+
+[[package]]
 name = "srx-lint"
 version = "0.1.0-alpha.2"
 dependencies = [

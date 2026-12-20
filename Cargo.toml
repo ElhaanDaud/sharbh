@@ -23,6 +23,7 @@ members = [
     "crates/srx-tui",
     "crates/srx-relay",
     "crates/srx-mobile",
+    "crates/srx-kit",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -71,6 +72,7 @@ srx-lint = { path = "crates/srx-lint", version = "0.1.0-alpha.2" }
 srx-vcs = { path = "crates/srx-vcs", version = "0.1.0-alpha.2" }
 srx-mcp = { path = "crates/srx-mcp", version = "0.1.0-alpha.2" }
 srx-llm = { path = "crates/srx-llm", version = "0.1.0-alpha.2" }
+srx-kit = { path = "crates/srx-kit", version = "0.1.0-alpha.2" }
 async-trait = "0.1"
 ropey = "1.6"
 unicode-segmentation = "1.12"

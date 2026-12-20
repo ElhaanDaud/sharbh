@@ -1,0 +1,314 @@
+//! `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, and throttled `AccessKit` adapter.
+
+use crate::{PaneId, PaneKind, SurfaceError};
+use srx_editor::KeymapMode;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+/// Overlay layer kinds managed by [`OverlayDispatcher`] (`VER-SURF-27`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayKind {
+    Palette,
+    Search,
+    Modal,
+    ApprovalCard,
+    UndoToast,
+    WebViewHost,
+}
+
+impl OverlayKind {
+    /// Returns `true` when `Esc` is forbidden from dismissing or denying this overlay.
+    pub const fn ignores_escape(self) -> bool {
+        matches!(self, Self::ApprovalCard | Self::UndoToast)
+    }
+
+    /// Returns `true` when opening this overlay must hide native child WebViews (`INV-GUI-08`).
+    pub const fn occludes_webview(self) -> bool {
+        matches!(
+            self,
+            Self::Palette | Self::Search | Self::Modal | Self::ApprovalCard
+        )
+    }
+}
+
+/// Strict LIFO overlay stack enforcing `Esc` safety and `WebViewOcclusion`.
+#[derive(Debug, Default)]
+pub struct OverlayDispatcher {
+    stack: Vec<OverlayKind>,
+}
+
+impl OverlayDispatcher {
+    /// Creates an empty overlay stack.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Pushes an overlay onto the top of the LIFO stack.
+    pub fn push(&mut self, kind: OverlayKind) {
+        self.stack.push(kind);
+    }
+
+    /// Returns `true` when any modal or approval card must hide native WebViews.
+    pub fn webview_occluded(&self) -> bool {
+        self.stack.iter().any(|k| k.occludes_webview())
+    }
+
+    /// Pops the top `Esc`-dismissible overlay while preserving `ApprovalCard` and `UndoToast`.
+    pub fn handle_escape(&mut self) -> Option<OverlayKind> {
+        let pos = self.stack.iter().rposition(|k| !k.ignores_escape())?;
+        Some(self.stack.remove(pos))
+    }
+
+    /// Returns the current stack depth.
+    pub fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    /// Returns `true` when no overlays remain open.
+    pub fn is_empty(&self) -> bool {
+        self.stack.is_empty()
+    }
+}
+
+/// Boolean context expression guarding keybinding activation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContextKeyExpr {
+    Flag(String),
+    Not(Box<ContextKeyExpr>),
+    And(Box<ContextKeyExpr>, Box<ContextKeyExpr>),
+    Or(Box<ContextKeyExpr>, Box<ContextKeyExpr>),
+}
+
+impl ContextKeyExpr {
+    /// Evaluates the expression against active context flags.
+    pub fn eval(&self, active_flags: &BTreeSet<String>) -> bool {
+        match self {
+            Self::Flag(name) => active_flags.contains(name),
+            Self::Not(inner) => !inner.eval(active_flags),
+            Self::And(a, b) => a.eval(active_flags) && b.eval(active_flags),
+            Self::Or(a, b) => a.eval(active_flags) || b.eval(active_flags),
+        }
+    }
+}
+
+/// One root keybinding rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeybindingRule {
+    pub chord: String,
+    pub mode: Option<KeymapMode>,
+    pub when: Option<ContextKeyExpr>,
+    pub command_id: String,
+}
+
+/// Single root keystroke interceptor resolving `CUA`, `Vim`, and `Helix` chords.
+#[derive(Debug, Clone)]
+pub struct KeybindingResolver {
+    rules: Vec<KeybindingRule>,
+}
+
+impl Default for KeybindingResolver {
+    fn default() -> Self {
+        Self::with_defaults()
+    }
+}
+
+impl KeybindingResolver {
+    /// Loads default Sharbh bindings (`Cmd+Alt+M`, `SPC w m`, `Shift+Esc`, `Ctrl+K`).
+    pub fn with_defaults() -> Self {
+        Self {
+            rules: vec![
+                KeybindingRule {
+                    chord: "Cmd+Alt+M".to_owned(),
+                    mode: Some(KeymapMode::Cua),
+                    when: None,
+                    command_id: "workspace.morph".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "SPC w m".to_owned(),
+                    mode: Some(KeymapMode::Vim),
+                    when: None,
+                    command_id: "workspace.morph".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "SPC w m".to_owned(),
+                    mode: Some(KeymapMode::Helix),
+                    when: None,
+                    command_id: "workspace.morph".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "Shift+Esc".to_owned(),
+                    mode: None,
+                    when: None,
+                    command_id: "terminal.toggle_raw_lock".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "Ctrl+K".to_owned(),
+                    mode: Some(KeymapMode::Cua),
+                    when: None,
+                    command_id: "palette.open".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "Shift+Tab".to_owned(),
+                    mode: None,
+                    when: None,
+                    command_id: "composer.cycle_safe_mode".to_owned(),
+                },
+            ],
+        }
+    }
+
+    /// Resolves one key chord inside `mode` and active context flags.
+    pub fn resolve(
+        &self,
+        chord: &str,
+        mode: KeymapMode,
+        active_flags: &BTreeSet<String>,
+    ) -> Option<&str> {
+        self.rules.iter().find_map(|rule| {
+            let mode_ok = rule.mode.is_none() || rule.mode == Some(mode);
+            let when_ok = rule
+                .when
+                .as_ref()
+                .is_none_or(|expr| expr.eval(active_flags));
+            (mode_ok && when_ok && rule.chord == chord).then_some(rule.command_id.as_str())
+        })
+    }
+}
+
+/// Automated paint and RSS budget enforced on every pane (`VER-SURF-05`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderBudget {
+    pub max_renders_per_keystroke: u32,
+    pub max_base_rss_bytes: u64,
+    pub target_frame_time: Duration,
+}
+
+impl Default for RenderBudget {
+    fn default() -> Self {
+        Self {
+            max_renders_per_keystroke: 1,
+            max_base_rss_bytes: 250 * 1024 * 1024,
+            target_frame_time: Duration::from_millis(8),
+        }
+    }
+}
+
+/// Per-pane render counter trait enforcing zero wasted redraws.
+pub trait RenderGuard: Send + Sync {
+    fn record_paint(&mut self, pane: PaneId, kind: PaneKind, damaged_area_px: u64);
+    fn reset_counters(&mut self);
+    fn assert_budget(&self, pane: PaneId, budget: &RenderBudget) -> Result<(), SurfaceError>;
+}
+
+/// Default in-memory [`RenderGuard`].
+#[derive(Debug, Default)]
+pub struct DefaultRenderGuard {
+    counts: BTreeMap<PaneId, (PaneKind, u32, u64)>,
+}
+
+impl RenderGuard for DefaultRenderGuard {
+    fn record_paint(&mut self, pane: PaneId, kind: PaneKind, damaged_area_px: u64) {
+        let entry = self.counts.entry(pane).or_insert((kind, 0, 0));
+        entry.1 = entry.1.saturating_add(1);
+        entry.2 = entry.2.saturating_add(damaged_area_px);
+    }
+
+    fn reset_counters(&mut self) {
+        self.counts.clear();
+    }
+
+    fn assert_budget(&self, pane: PaneId, budget: &RenderBudget) -> Result<(), SurfaceError> {
+        if let Some((_, count, _)) = self.counts.get(&pane)
+            && *count > budget.max_renders_per_keystroke
+        {
+            return Err(SurfaceError::RenderBudgetExceeded {
+                pane_id: pane.0,
+                reason: format!(
+                    "painted {count} times > max {}",
+                    budget.max_renders_per_keystroke
+                ),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Semantic accessibility block emitted to `AccessKit` (`INV-SURF-12`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct A11ySemanticBlock {
+    pub id: u64,
+    pub role: String,
+    pub label: String,
+    pub osc133_zone: Option<char>,
+    pub osc7501_state: Option<String>,
+    pub collapsed: bool,
+}
+
+/// Throttled `AccessKit` adapter (`10-15 Hz` streaming, `0 ms` focus/typing flush).
+pub trait A11yAdapter: Send + Sync {
+    fn min_commit_interval(&self) -> Duration;
+    fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock);
+    fn flush_if_due(&mut self, now_ms: u64) -> bool;
+    fn flush_focus_change(&mut self, node_id: u64);
+}
+
+/// Default coalescing `AccessKit` adapter (`INV-SURF-12`, `VER-SURF-06`).
+#[derive(Debug)]
+pub struct ThrottledA11yAdapter {
+    min_interval_ms: u64,
+    last_flush_ms: Option<u64>,
+    pending: Vec<A11ySemanticBlock>,
+    pub flushed_batches: u64,
+    pub immediate_focus_flushes: u64,
+}
+
+impl Default for ThrottledA11yAdapter {
+    fn default() -> Self {
+        Self::new(80) // 12.5 Hz inside the normative 66..=100 ms range.
+    }
+}
+
+impl ThrottledA11yAdapter {
+    /// Creates an adapter clamped inside the normative `66..=100 ms` range.
+    pub fn new(interval_ms: u64) -> Self {
+        Self {
+            min_interval_ms: interval_ms.clamp(66, 100),
+            last_flush_ms: None,
+            pending: Vec::new(),
+            flushed_batches: 0,
+            immediate_focus_flushes: 0,
+        }
+    }
+}
+
+impl A11yAdapter for ThrottledA11yAdapter {
+    fn min_commit_interval(&self) -> Duration {
+        Duration::from_millis(self.min_interval_ms)
+    }
+
+    fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock) {
+        self.pending.push(block);
+    }
+
+    fn flush_if_due(&mut self, now_ms: u64) -> bool {
+        if self.pending.is_empty() {
+            return false;
+        }
+        let due = match self.last_flush_ms {
+            None => true,
+            Some(prev) => now_ms.saturating_sub(prev) >= self.min_interval_ms,
+        };
+        if due {
+            self.pending.clear();
+            self.last_flush_ms = Some(now_ms);
+            self.flushed_batches = self.flushed_batches.saturating_add(1);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn flush_focus_change(&mut self, _node_id: u64) {
+        self.immediate_focus_flushes = self.immediate_focus_flushes.saturating_add(1);
+    }
+}

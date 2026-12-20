@@ -1,0 +1,268 @@
+use srx_editor::KeymapMode;
+use srx_kit::{
+    A11yAdapter, A11ySemanticBlock, BreakpointClass, ContextSegment, ContextSegmentKind,
+    DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController, DiffScopeMode, HeadlessDiffReview,
+    KeybindingResolver, LayoutTree, MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppHost,
+    McpAppManifest, McpAppUri, NavHistory, NormalizedTileGrid, OverlayDispatcher, OverlayKind,
+    PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
+    ResourceMetricKind, ResourceSparkline, ReviewHunkEntry, SrxCapRing, SurfaceChoice,
+    SurfaceError, SurfaceSelector, ThrottledA11yAdapter, TileSlot, TuiFallbackNode,
+    TvSanitizedView, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WorkspaceMode,
+    sanitize_mermaid_block,
+};
+use srx_proto::ChangeId;
+use std::collections::BTreeSet;
+
+#[test]
+fn ver_surf_06_07_26_27_a11y_mcp_morph_and_overlay() {
+    let mut a11y = ThrottledA11yAdapter::default();
+    a11y.enqueue_semantic_block(A11ySemanticBlock {
+        id: 1,
+        role: "log".to_owned(),
+        label: "Build".to_owned(),
+        osc133_zone: Some('C'),
+        osc7501_state: None,
+        collapsed: false,
+    });
+    assert!(a11y.flush_if_due(100));
+    a11y.enqueue_semantic_block(A11ySemanticBlock {
+        id: 2,
+        role: "log".to_owned(),
+        label: "Build".to_owned(),
+        osc133_zone: Some('C'),
+        osc7501_state: None,
+        collapsed: false,
+    });
+    assert!(!a11y.flush_if_due(120));
+    assert!(a11y.flush_if_due(200));
+    a11y.flush_focus_change(1);
+    assert_eq!(a11y.immediate_focus_flushes, 1);
+
+    let mut host = DefaultMcpAppHost::new();
+    assert!(matches!(
+        host.mount(McpAppManifest {
+            uri: McpAppUri("https://evil.example".to_owned()),
+            title: "Bad".to_owned(),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 1024,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        }),
+        Err(SurfaceError::InvalidWidgetUri { .. })
+    ));
+    let id = host
+        .mount(McpAppManifest {
+            uri: McpAppUri("ui://panel".to_owned()),
+            title: "Panel".to_owned(),
+            mime_type: "text/html;profile=mcp-app".to_owned(),
+            max_payload_bytes: 1024,
+            requested_caps: Vec::new(),
+            tui_fallback: vec![TuiFallbackNode::Heading("Summary".to_owned())],
+        })
+        .unwrap_or_else(|e| panic!("mount: {e}"));
+    assert!(matches!(
+        host.handle_widget_message(id, &vec![b'a'; MAX_WIDGET_FRAME_BYTES + 1], 1),
+        Err(SurfaceError::WidgetFrameTooLarge { .. })
+    ));
+    for _ in 0..MAX_WIDGET_MSGS_PER_SEC {
+        assert!(host.handle_widget_message(id, b"{}", 2).is_ok());
+    }
+    assert!(matches!(
+        host.handle_widget_message(id, b"{}", 2),
+        Err(SurfaceError::WidgetRateLimited { .. })
+    ));
+    assert_eq!(host.active_count(), 0);
+
+    // 50x ThreadFirst <-> IdeFull morph preserves cursor, PTY, and ChangeId.
+    let mut tree = LayoutTree::new(1440);
+    tree.panes[1].cursor_line = 77;
+    tree.panes[1].active_change_id = Some(ChangeId([9u8; 16]));
+    for _ in 0..50 {
+        let _ = tree.morph();
+    }
+    assert_eq!(tree.mode, WorkspaceMode::ThreadFirst);
+    assert_eq!(tree.panes[1].cursor_line, 77);
+    assert_eq!(tree.panes[1].active_change_id, Some(ChangeId([9u8; 16])));
+    assert_eq!(tree.panes[2].pty_session_id, Some(100));
+
+    // Overlay LIFO stack protects ApprovalCard and UndoToast from Esc.
+    let mut overlays = OverlayDispatcher::new();
+    overlays.push(OverlayKind::UndoToast);
+    overlays.push(OverlayKind::ApprovalCard);
+    overlays.push(OverlayKind::Palette);
+    assert!(overlays.webview_occluded());
+    assert_eq!(overlays.handle_escape(), Some(OverlayKind::Palette));
+    assert_eq!(overlays.handle_escape(), None);
+    assert_eq!(overlays.len(), 2);
+}
+
+#[test]
+fn ver_surf_15_19_21_23_33_49_50_60_tv_diff_dag_and_srxcap() {
+    let grid = NormalizedTileGrid {
+        cols: 2,
+        rows: 2,
+        tiles: vec![
+            TileSlot {
+                id: 1,
+                row: 0,
+                col: 0,
+                row_span: 2,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 2,
+                row: 0,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 3,
+                row: 1,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+        ],
+    };
+    assert!(grid.verify_dpad_reachability());
+    assert_eq!(grid.tile_at(1, 0), Some(1));
+    let tv = TvSanitizedView::new("CI", "OK", 2, 75, None);
+    assert_eq!(tv.overscan_margin_pct, 5);
+    assert!(tv.stale);
+    assert_eq!(tv.status_badge, "STALE");
+    assert_eq!(tv.authorize_mutation(), Err(SurfaceError::TvKioskReadOnly));
+
+    let mut diff = HeadlessDiffReview::default();
+    diff.set_scope(DiffScopeMode::LastTurnOnly);
+    diff.hunks.push(ReviewHunkEntry {
+        path: "a.rs".to_owned(),
+        text: "+human".to_owned(),
+        is_human_edit: true,
+        change_id: ChangeId([1u8; 16]),
+    });
+    diff.hunks.push(ReviewHunkEntry {
+        path: "b.rs".to_owned(),
+        text: "+agent".to_owned(),
+        is_human_edit: false,
+        change_id: ChangeId([2u8; 16]),
+    });
+    let toast = diff
+        .reject_all()
+        .unwrap_or_else(|e| panic!("reject_all: {e}"));
+    assert_eq!(diff.hunks.len(), 1);
+    assert!(diff.hunks[0].is_human_edit);
+    diff.set_toast_paused(true);
+    diff.tick_toast_ms(20_000);
+    assert!(diff.active_toast.is_some());
+    assert!(diff.restore_toast(toast.toast_id).is_ok());
+    assert_eq!(diff.hunks.len(), 2);
+
+    let mut spark = ResourceSparkline::new(ResourceMetricKind::RamBytes, 3);
+    spark.push(10);
+    spark.push(20);
+    spark.push(30);
+    spark.push(40);
+    assert_eq!(spark.samples, vec![20, 30, 40]);
+
+    let mut plan = PlanBoardModel::new();
+    plan.nodes.push(PlanNode {
+        id: "a".to_owned(),
+        label: "A".to_owned(),
+        epic: "e1".to_owned(),
+        status: "done".to_owned(),
+    });
+    plan.nodes.push(PlanNode {
+        id: "b".to_owned(),
+        label: "B".to_owned(),
+        epic: "e1".to_owned(),
+        status: "todo".to_owned(),
+    });
+    plan.edges.push(PlanEdge {
+        from: "a".to_owned(),
+        to: "b".to_owned(),
+        cycle_conflict: false,
+    });
+    plan.edges.push(PlanEdge {
+        from: "b".to_owned(),
+        to: "a".to_owned(),
+        cycle_conflict: false,
+    });
+    let layout = plan.compute_layout(true, &[]);
+    assert!(layout.cycle_edges >= 1);
+
+    let cleaned = sanitize_mermaid_block(
+        "flowchart LR\n%%{init: {}}%%\nclick A \"https://evil\"\nA[\"OK\"] --> B[\"Go\"]\n<div>x</div>",
+    )
+    .unwrap_or_else(|e| panic!("sanitize: {e}"));
+    assert!(!cleaned.contains("click "));
+    assert!(!cleaned.contains("init"));
+    assert!(!cleaned.contains("<div>"));
+    assert!(cleaned.contains("A[\"OK\"] --> B[\"Go\"]"));
+
+    let mut cap = SrxCapRing::default();
+    cap.record(UiTelemetryEvent {
+        timestamp_sec: 1,
+        category: "boot".to_owned(),
+        detail: "key=ghp_1234567890abcdef".to_owned(),
+        pinned_startup: true,
+    });
+    let exported = cap.export_lines().unwrap_or_else(|e| panic!("export: {e}"));
+    assert_eq!(exported.len(), 1);
+    assert!(exported[0].contains("[REDACTED:SRX]"));
+
+    let resolver = KeybindingResolver::with_defaults();
+    let flags = BTreeSet::new();
+    assert_eq!(
+        resolver.resolve("Cmd+Alt+M", KeymapMode::Cua, &flags),
+        Some("workspace.morph")
+    );
+    assert_eq!(
+        resolver.resolve("SPC w m", KeymapMode::Vim, &flags),
+        Some("workspace.morph")
+    );
+    assert_eq!(
+        SurfaceSelector::select(None, true, true, true, false),
+        SurfaceChoice::Tui
+    );
+    assert_eq!(
+        BreakpointClass::from_width_px(500),
+        BreakpointClass::Compact
+    );
+    assert_eq!(
+        BreakpointClass::from_width_px(1440),
+        BreakpointClass::Expanded
+    );
+
+    let mut nav = NavHistory::default();
+    nav.push("a.rs");
+    nav.push("b.rs");
+    assert_eq!(nav.back(), Some("a.rs"));
+    assert_eq!(nav.forward(), Some("b.rs"));
+
+    let mut guard = DefaultRenderGuard::default();
+    guard.record_paint(PaneId(1), PaneKind::Editor, 100);
+    assert!(
+        guard
+            .assert_budget(PaneId(1), &RenderBudget::default())
+            .is_ok()
+    );
+    guard.record_paint(PaneId(1), PaneKind::Editor, 100);
+    assert!(matches!(
+        guard.assert_budget(PaneId(1), &RenderBudget::default()),
+        Err(SurfaceError::RenderBudgetExceeded { .. })
+    ));
+
+    let state = UiStateStore::default();
+    let bytes = state
+        .encode_bounded()
+        .unwrap_or_else(|e| panic!("encode: {e}"));
+    assert_eq!(UiStateStore::decode_bounded(&bytes), Ok(state));
+
+    let _seg = ContextSegment {
+        kind: ContextSegmentKind::SystemPrompt,
+        label: "sys".to_owned(),
+        bytes: 100,
+        tokens: 25,
+    };
+}

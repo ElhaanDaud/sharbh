@@ -1,0 +1,29 @@
+[package]
+name = "srx-kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Headless wasm32-clean UI models, LayoutTree, breakpoints, TV grid, plan DAG, MCP host, and srxcap."
+
+[features]
+default = ["std"]
+std = ["srx-proto/std"]
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto = { workspace = true, default-features = false }
+srx-policy.workspace = true
+srx-icons.workspace = true
+srx-editor = { workspace = true, default-features = false }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest.workspace = true
