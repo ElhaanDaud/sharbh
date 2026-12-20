@@ -7,10 +7,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-if [ -x "${HOME:-}/.local/bin/srx-flow" ]; then
-  exec "$HOME/.local/bin/srx-flow" "$@"
-elif [ -x "${HOME:-}/.cargo/bin/srx-flow" ]; then
-  exec "$HOME/.cargo/bin/srx-flow" "$@"
+if [ "${SRX_NO_PREBUILT:-0}" != "1" ]; then
+  if [ -x "${HOME:-}/.local/bin/srx-flow" ]; then
+    exec "$HOME/.local/bin/srx-flow" "$@"
+  elif [ -x "${HOME:-}/.cargo/bin/srx-flow" ]; then
+    exec "$HOME/.cargo/bin/srx-flow" "$@"
+  fi
 fi
 
 cd "$REPO_ROOT"

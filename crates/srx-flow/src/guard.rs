@@ -6,14 +6,7 @@ use std::process::Command;
 
 pub const REQUIRED_SHARBH_EMAIL: &str = "sarvex.jatasra@gmail.com";
 
-const IDENTITY_OVERRIDE_VARS: &[&str] = &[
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_AUTHOR_NAME",
-    "GIT_AUTHOR_EMAIL",
-    "GIT_COMMITTER_NAME",
-    "GIT_COMMITTER_EMAIL",
-    "EMAIL",
-];
+const IDENTITY_OVERRIDE_VARS: &[&str] = &["GIT_CONFIG_PARAMETERS"];
 
 const IDENTITY_OVERRIDE_CONFIG_KEYS: &[&str] = &[
     "user.name",
@@ -142,6 +135,19 @@ where
             return Err(format!(
                 "IDENTITY_OVERRIDE: unset {var} before committing. Use repo-local git config instead."
             ));
+        }
+    }
+
+    // Git exports GIT_AUTHOR_EMAIL / GIT_COMMITTER_EMAIL into pre-commit hooks from repo config.
+    // Allow matching Sharbh email, reject any spoofed override.
+    for var in ["GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL"] {
+        if let Some(val) = get_env(var) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() && trimmed != REQUIRED_SHARBH_EMAIL {
+                return Err(format!(
+                    "IDENTITY_OVERRIDE: {var} is '{trimmed}'; expected '{REQUIRED_SHARBH_EMAIL}'."
+                ));
+            }
         }
     }
 

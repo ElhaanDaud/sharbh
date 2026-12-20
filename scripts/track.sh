@@ -9,6 +9,14 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 cd "$REPO_ROOT"
 
+if [ "${SRX_NO_PREBUILT:-0}" != "1" ]; then
+  if [ -x "${HOME:-}/.local/bin/srx-track" ]; then
+    exec "$HOME/.local/bin/srx-track" "$@"
+  elif [ -x "${HOME:-}/.cargo/bin/srx-track" ]; then
+    exec "$HOME/.cargo/bin/srx-track" "$@"
+  fi
+fi
+
 # Prefer workspace invocation when srx-track is a root workspace member;
 # otherwise invoke via --manifest-path so sibling scaffolding never blocks it.
 if grep -q '"crates/srx-track"' "$REPO_ROOT/Cargo.toml" 2>/dev/null; then

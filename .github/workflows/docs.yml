@@ -44,6 +44,12 @@ jobs:
           cargo clippy --manifest-path crates/srx-track/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/srx-track/Cargo.toml
 
+      - name: Check srx-flow formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-flow/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-flow/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-flow/Cargo.toml
+
       - name: Check documentation sync and standards
         run: cargo run --quiet --manifest-path crates/srx-docgen/Cargo.toml -- check
 
@@ -77,3 +83,11 @@ jobs:
           arguments: ""
           command-arguments: --config deny.toml
           manifest-path: crates/srx-track/Cargo.toml
+
+      - name: Check srx-flow against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-flow/Cargo.toml

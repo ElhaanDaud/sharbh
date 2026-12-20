@@ -16,6 +16,13 @@ fi
 case "$CMD" in
   sync|check|stats)
     cd "$REPO_ROOT"
+    if [ "${SRX_NO_PREBUILT:-0}" != "1" ]; then
+      if [ -x "${HOME:-}/.local/bin/srx-docgen" ]; then
+        exec "$HOME/.local/bin/srx-docgen" "$CMD" "$@"
+      elif [ -x "${HOME:-}/.cargo/bin/srx-docgen" ]; then
+        exec "$HOME/.cargo/bin/srx-docgen" "$CMD" "$@"
+      fi
+    fi
     exec cargo run --quiet --manifest-path "$MANIFEST" -- "$CMD" "$@"
     ;;
   install-hooks)

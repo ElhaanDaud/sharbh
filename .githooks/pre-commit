@@ -2,14 +2,21 @@
 set -euo pipefail
 
 # Auto-sync guarded documentation blocks and validate standards before commit.
-export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "ERROR: cargo not found on PATH. Install Rust or fix PATH to run srx-docgen." >&2
+if ! command -v cargo >/dev/null 2>&1 && ! command -v srx-docgen >/dev/null 2>&1; then
+  echo "ERROR: neither srx-docgen nor cargo found on PATH." >&2
   exit 1
+fi
+
+"$REPO_ROOT/scripts/flow.sh" check-commit
+
+if [ "${SRX_WORKER:-0}" = "1" ]; then
+  echo "srx-flow: worker mode skips global docs sync; Refinery runs docs.sh sync once per batch."
+  exit 0
 fi
 
 MODIFIED="$("$REPO_ROOT/scripts/docs.sh" sync)"

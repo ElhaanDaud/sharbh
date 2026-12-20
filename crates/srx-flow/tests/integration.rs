@@ -133,6 +133,8 @@ fn commit_env_guard_blocks_identity_override_and_allows_xdg() -> TestResult {
     env_ok.insert("XDG_CONFIG_HOME", "/custom/xdg");
     env_ok.insert("GIT_CONFIG_NOSYSTEM", "1");
     env_ok.insert("GIT_CONFIG_GLOBAL", "/dev/null");
+    env_ok.insert("GIT_AUTHOR_NAME", "Sarvex");
+    env_ok.insert("GIT_AUTHOR_EMAIL", "sarvex.jatasra@gmail.com");
     assert!(
         check_commit_env_with(&fix.repo, false, |k| env_ok.get(k).map(|s| (*s).to_owned())).is_ok()
     );
