@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 1105 | 3039 | 0 | 0 | 1342 | 133 | 5619 |
+| `feature` | 1106 | 3039 | 0 | 0 | 1342 | 133 | 5620 |
 | `pain-point` | 655 | 4166 | 0 | 0 | 1 | 39 | 4861 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **1760** | **7365** | **0** | **0** | **1428** | **208** | **10761** |
+| **Total** | **1761** | **7365** | **0** | **0** | **1428** | **208** | **10762** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-1760 items wait for maintainer approval before implementation.
+1761 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -282,6 +282,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SUPERPOWERS-018` | `feature` | [superpowers](../design/superpowers/README.md) | Zero runtime lock-in | `dossier` | `cargo xtask track approve FEAT-SUPERPOWERS-018` |
 | `FEAT-SUPERPOWERS-019` | `feature` | [superpowers](../design/superpowers/README.md) | Massive community adoption | `dossier` | `cargo xtask track approve FEAT-SUPERPOWERS-019` |
 | `FEAT-SUPERPOWERS-020` | `feature` | [superpowers](../design/superpowers/README.md) | Distills practical senior engineering habits (clarify -> worktree -> Red-Green-Refactor... | `dossier` | `cargo xtask track approve FEAT-SUPERPOWERS-020` |
+| `FEAT-TABBYML-015` | `feature` | [tabbyml](../design/tabbyml/README.md) | Clean historical Apache-2.0 Rust reference showing tree-sitter repository chunking tied... | `dossier` | `cargo xtask track approve FEAT-TABBYML-015` |
 | `FEAT-TRAYCER-004` | `feature` | [traycer](../design/traycer/README.md) | Extension-to-desktop pivot | `dossier` | `cargo xtask track approve FEAT-TRAYCER-004` |
 | `FEAT-TRAYCER-005` | `feature` | [traycer](../design/traycer/README.md) | Epic Mode & mini-specs | `dossier` | `cargo xtask track approve FEAT-TRAYCER-005` |
 | `FEAT-TRAYCER-006` | `feature` | [traycer](../design/traycer/README.md) | Four-stage phase loop | `dossier` | `cargo xtask track approve FEAT-TRAYCER-006` |
@@ -6072,7 +6073,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-011` | [wispr-flow-talon-superwhisper](../design/wispr-flow-talon-superwhisper/README.md) | Low-friction hotkey dictation with mode formatting turns messy speech into clean techni... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-012` | [wispr-flow-talon-superwhisper](../design/wispr-flow-talon-superwhisper/README.md) | Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack... | `Supersede` | `approved` | `srx-voice` |
 
-### 3.12 Skills and Specs (310 features)
+### 3.12 Skills and Specs (311 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6367,6 +6368,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-TABBYML-012` | [tabbyml](../design/tabbyml/README.md) | Scheduler & incremental sync | `Supersede` | `approved` | `srx-index` |
 | `FEAT-TABBYML-013` | [tabbyml](../design/tabbyml/README.md) | 2026 archival freeze | `Supersede` | `approved` | `srx-index` |
 | `FEAT-TABBYML-014` | [tabbyml](../design/tabbyml/README.md) | Clean historical Apache-2.0 Rust reference demonstrating tree-sitter repository chunkin... | `Supersede` | `approved` | `srx-index` |
+| `FEAT-TABBYML-015` | [tabbyml](../design/tabbyml/README.md) | Clean historical Apache-2.0 Rust reference showing tree-sitter repository chunking tied... | `Supersede` | `pending-approval` | `srx-index` |
 | `FEAT-TASKMASTER-001` | [taskmaster](../design/taskmaster/README.md) | Taskmaster parses Product Requirements Documents (PRDs) into JSON subtask graphs with s... | `Disqualified` | `approved` | `srx-oracle` |
 | `FEAT-TASKMASTER-002` | [taskmaster](../design/taskmaster/README.md) | Highlighted demand for structured PRD-to-task dependency graphs exposed directly to cod... | `Disqualified` | `approved` | `srx-oracle` |
 | `FEAT-TASKMASTER-003` | [taskmaster](../design/taskmaster/README.md) | Flat JSON task store (.taskmaster/tasks.json) | `Disqualified` | `approved` | `srx-oracle` |
@@ -13099,7 +13101,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [syft-grype](../design/syft-grype/README.md) | `Interop` | [anchore/syft](https://github.com/anchore/syft) | `tier4-interop` | 13 | 11 | 5 | 0 | 11 |
 | [t3code](../design/t3code/README.md) | `Supersede` | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
 | [tabby](../design/tabby/README.md) | `Disqualified` | [Eugeny/tabby](https://github.com/Eugeny/tabby) | `none` | 15 | 14 | 0 | 20 | 9 |
-| [tabbyml](../design/tabbyml/README.md) | `Supersede` | [TabbyML/tabby](https://github.com/TabbyML/tabby) | `tier2-supersede` | 14 | 13 | 5 | 0 | 28 |
+| [tabbyml](../design/tabbyml/README.md) | `Supersede` | [TabbyML/tabby](https://github.com/TabbyML/tabby) | `tier2-supersede` | 15 | 13 | 5 | 1 | 28 |
 | [taskmaster](../design/taskmaster/README.md) | `Disqualified` | [eyaltoledano/claude-task-master](https://github.com/eyaltoledano/claude-task-master) | `none` | 14 | 10 | 0 | 0 | 24 |
 | [tear](../design/tear/README.md) | `Foundation` | [anomalyco/tear](https://github.com/anomalyco/tear) | `tier3-foundation` | 24 | 15 | 0 | 19 | 15 |
 | [tempest](../design/tempest/README.md) | `Supersede` | [tempestai-dev/tempest](https://github.com/tempestai-dev/tempest) | `tier2-supersede` | 8 | 8 | 0 | 0 | 16 |

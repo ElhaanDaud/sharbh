@@ -65,6 +65,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.32.0` (`pushed 2026-06-30`, `33,922` stars, `ARCHIVED`):** Final release of the `Apache-2.0` Rust FIM server (`Tokio`, `tree-sitter`, `tantivy`, SQLite), multi-IDE extensions (VS Code, JetBrains, Neovim, Eclipse), and proprietary `ee/` enterprise modules before read-only archival.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Command / Flag | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **State directory** | `~/.tabby` | Config TOML, SQLite DB, `tantivy` segments, models | `XDG_DATA_HOME` / `.srx/` |
+| **Serve command** | `tabby serve --model <id> --device <cpu\|cuda\|metal>` | Runs completion, chat, and repo indexing APIs | `srx-llm` local router |
+| **Sync scheduler** | `tabby scheduler` | Periodically clones/pulls Git repos and updates indexes | Incremental `srx-index` watcher |
+| **Model backends** | `llama.cpp`, OpenAI-compatible HTTP | Serves local weights or proxies external endpoints | `mistral.rs` / Candle / BYOK |
+| **Enterprise split** | `ee/` directory | Proprietary SSO, RBAC, and audit modules | All `MIT` inside Sharbh |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Start local server:** Admin runs `tabby serve --model <id> --device <cpu|cuda|metal>` storing config and models under `~/.tabby`.
+2. **Index repositories:** `tabby scheduler` pulls Git remotes and chunks code via `tree-sitter` into `tantivy` full-text indexes.
+3. **IDE inline completion:** Developers install VS Code, JetBrains, Neovim, or Eclipse extensions to receive low-latency FIM ghost text.
+4. **Web Q&A console:** Teams inspect indexing logs and query the answer-engine chat UI over HTTP.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption & archival baseline:** Reached `33,922` GitHub stars before archiving (`v0.32.0`, final push `2026-06-30`).
@@ -87,7 +114,7 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Clean historical `Apache-2.0` Rust reference demonstrating `tree-sitter` repository chunking tied directly into low-latency `FIM` inline completions.
+* Clean historical `Apache-2.0` Rust reference showing `tree-sitter` repository chunking tied directly into low-latency `FIM` inline completions.
 
 ### How Sharbh Outperforms or Uses It
 

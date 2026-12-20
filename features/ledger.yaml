@@ -14086,7 +14086,7 @@ items:
     title: "Proved the ergonomics of uniting Markdown narrative with typed, stateful shell, SQL, HT..."
     summary: "Proved the ergonomics of uniting Markdown narrative with typed, stateful shell, SQL, HTTP, and metrics blocks inside one local-first artifact."
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L88
+    origin_ref: design/atuin-desktop/README.md#L114
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -23866,7 +23866,7 @@ items:
     title: "Provides a defense-in-depth confinement pattern combining lightweight hypervisors, gues..."
     summary: "Provides a defense-in-depth confinement pattern combining lightweight hypervisors, guest namespaces, folder-scoped mounts, and egress domain allowlists."
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L87
+    origin_ref: design/claude-desktop-cowork/README.md#L114
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -23886,7 +23886,7 @@ items:
     title: "Combines conversational steering, artifact inspection, and scheduled task workflows ins..."
     summary: "Combines conversational steering, artifact inspection, and scheduled task workflows inside one cohesive UI."
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L88
+    origin_ref: design/claude-desktop-cowork/README.md#L115
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -37646,7 +37646,7 @@ items:
     title: Proves reproducible devcontainer.json workflows need zero central server or PostgreSQL ...
     summary: Proves reproducible devcontainer.json workflows need zero central server or PostgreSQL control plane.
     origin: dossier
-    origin_ref: design/devpod/README.md#L88
+    origin_ref: design/devpod/README.md#L115
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -37666,7 +37666,7 @@ items:
     title: "Clean provider.yaml abstraction spanning local Docker, SSH, Kubernetes, and cloud VMs."
     summary: "Clean provider.yaml abstraction spanning local Docker, SSH, Kubernetes, and cloud VMs."
     origin: dossier
-    origin_ref: design/devpod/README.md#L89
+    origin_ref: design/devpod/README.md#L116
     sharbh_owner: srx-remote
     sharbh_spec: specs/compute.md
     status: approved
@@ -41226,7 +41226,7 @@ items:
     title: "Clean ticket-to-PR automation bridging Slack, Jira, Linear, and GitHub into persistent ..."
     summary: "Clean ticket-to-PR automation bridging Slack, Jira, Linear, and GitHub into persistent autonomous workspaces."
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L85
+    origin_ref: design/factory-saas/README.md#L112
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -41246,7 +41246,7 @@ items:
     title: "Consistent model-independent harness spanning CLI, TUI, desktop, and CI environments."
     summary: "Consistent model-independent harness spanning CLI, TUI, desktop, and CI environments."
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L86
+    origin_ref: design/factory-saas/README.md#L113
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -91706,7 +91706,7 @@ items:
     title: "Synchronized snapshots across files, conversation history, memory, and dev databases el..."
     summary: "Synchronized snapshots across files, conversation history, memory, and dev databases eliminate split-brain debugging after failed agent edits."
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L85
+    origin_ref: design/replit-agent/README.md#L112
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -91726,7 +91726,7 @@ items:
     title: Built-in browser self-testing closes the UI bug-fix loop cleanly without manual copy-pa...
     summary: Built-in browser self-testing closes the UI bug-fix loop cleanly without manual copy-paste.
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L86
+    origin_ref: design/replit-agent/README.md#L113
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -103897,6 +103897,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: f6ff29ecdb5e384a
+  - id: FEAT-TABBYML-015
+    kind: feature
+    source_slug: tabbyml
+    source_name: TabbyML (TabbyML/tabby)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Clean historical Apache-2.0 Rust reference showing tree-sitter repository chunking tied...
+    summary: Clean historical Apache-2.0 Rust reference showing tree-sitter repository chunking tied directly into low-latency FIM inline completions.
+    origin: dossier
+    origin_ref: design/tabbyml/README.md#L117
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9c55c6ee836f7f99
   - id: FEAT-TASKMASTER-001
     kind: feature
     source_slug: taskmaster
@@ -125126,7 +125146,7 @@ items:
     title: Archived upstream codebase
     summary: "Read-only repository leaves Tauri, webview JS packages, and SQL/HTTP drivers without ongoing security updates."
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L76
+    origin_ref: design/atuin-desktop/README.md#L102
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -125146,7 +125166,7 @@ items:
     title: Tauri webview UI overhead
     summary: Couples executable terminal workflows to webview chrome rather than a native GPU renderer sharing PTY blocks directly.
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L77
+    origin_ref: design/atuin-desktop/README.md#L103
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/pty.md
     status: approved
@@ -125166,7 +125186,7 @@ items:
     title: No ADE policy or sandbox gate
     summary: "Runs shell and SQL blocks without Cedar policy authorization, OS-level Landlock/microVM sandboxing, or TrustRank taint tracking."
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L78
+    origin_ref: design/atuin-desktop/README.md#L104
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -125186,7 +125206,7 @@ items:
     title: Disconnected from agent Task DAGs
     summary: Focuses on manual human-clicked runbooks rather than replayable agent-verified VerificationEnvelope procedures.
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L79
+    origin_ref: design/atuin-desktop/README.md#L105
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -125206,7 +125226,7 @@ items:
     title: Missing tamper-evident audit trails
     summary: Lacks unified srx-audit.db recording linking executed runbook steps to ChangeId commits and approver identities.
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L80
+    origin_ref: design/atuin-desktop/README.md#L106
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -125226,7 +125246,7 @@ items:
     title: Taking runtime dependencies on an archived upstream desktop repository.
     summary: Taking runtime dependencies on an archived upstream desktop repository.
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L98
+    origin_ref: design/atuin-desktop/README.md#L124
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -125246,7 +125266,7 @@ items:
     title: Embedding Tauri webviews into a native GPU ADE.
     summary: Embedding Tauri webviews into a native GPU ADE.
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L99
+    origin_ref: design/atuin-desktop/README.md#L125
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -125266,7 +125286,7 @@ items:
     title: Executing operational shell or SQL blocks outside default-deny srx-sandbox isolation.
     summary: Executing operational shell or SQL blocks outside default-deny srx-sandbox isolation.
     origin: dossier
-    origin_ref: design/atuin-desktop/README.md#L100
+    origin_ref: design/atuin-desktop/README.md#L126
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -133886,7 +133906,7 @@ items:
     title: Coarse VM granularity
     summary: Always-on VM isolation consumes gigabytes of RAM even for trivial read-only edits where Tier 2 OS namespaces suffice.
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L76
+    origin_ref: design/claude-desktop-cowork/README.md#L103
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -133906,7 +133926,7 @@ items:
     title: No open orchestration IR
     summary: "Lacks reusable multi-agent Task DAG specifications, ChangeId provenance logs, or sequential Refinery merge queues."
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L77
+    origin_ref: design/claude-desktop-cowork/README.md#L104
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -133926,7 +133946,7 @@ items:
     title: Zero offline local inference
     summary: Cannot swap seamlessly to local quantized weights or alternate BYOK providers when disconnected.
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L78
+    origin_ref: design/claude-desktop-cowork/README.md#L105
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -133946,7 +133966,7 @@ items:
     title: Opaque desktop runtime
     summary: "Proprietary Swift addons, Electron packaging, and cloud session routers block independent security verification."
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L79
+    origin_ref: design/claude-desktop-cowork/README.md#L106
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -133966,7 +133986,7 @@ items:
     title: Never mandate an always-on 4–8 GB Linux VM plus Electron Chromium shell for baseline de...
     summary: Never mandate an always-on 4–8 GB Linux VM plus Electron Chromium shell for baseline developer workflows.
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L99
+    origin_ref: design/claude-desktop-cowork/README.md#L126
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -133986,7 +134006,7 @@ items:
     title: Never retire local user-owned relay pairing in favor of forced cloud-hosted sessions.
     summary: Never retire local user-owned relay pairing in favor of forced cloud-hosted sessions.
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L100
+    origin_ref: design/claude-desktop-cowork/README.md#L127
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -134006,7 +134026,7 @@ items:
     title: "Never lock automation, artifacts, or scheduled tasks to one closed model vendor."
     summary: "Never lock automation, artifacts, or scheduled tasks to one closed model vendor."
     origin: dossier
-    origin_ref: design/claude-desktop-cowork/README.md#L101
+    origin_ref: design/claude-desktop-cowork/README.md#L128
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -144906,7 +144926,7 @@ items:
     title: MPL-2.0 file-level copyleft
     summary: "Modified Go source files remain MPL-2.0, conflicting with Sharbh's MIT license allowlist (AGENTS.md Section 1)."
     origin: dossier
-    origin_ref: design/devpod/README.md#L77
+    origin_ref: design/devpod/README.md#L104
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -145006,7 +145026,7 @@ items:
     title: Stalled maintenance cadence
     summary: "Last push 2025-11-14 creates CVE and dependency lag risks across container, SSH, and cloud SDK tooling."
     origin: dossier
-    origin_ref: design/devpod/README.md#L76
+    origin_ref: design/devpod/README.md#L103
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -145026,7 +145046,7 @@ items:
     title: External Docker tax on macOS
     summary: "Demands Docker Desktop, OrbStack, or Colima locally instead of native Apple Silicon apple/containerization microVMs."
     origin: dossier
-    origin_ref: design/devpod/README.md#L78
+    origin_ref: design/devpod/README.md#L105
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -145046,7 +145066,7 @@ items:
     title: Unsigned /tmp/devpod/agent push
     summary: "Copying helper binaries into /tmp over SSH lacks sigstore verification, peer credential checks, or Cedar authorization gates."
     origin: dossier
-    origin_ref: design/devpod/README.md#L79
+    origin_ref: design/devpod/README.md#L106
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -145066,7 +145086,7 @@ items:
     title: Missing credential proxy & egress flags
     summary: Lacks host-side secret injection or Airgap-Local egress policies required for safe coding-agent execution.
     origin: dossier
-    origin_ref: design/devpod/README.md#L80
+    origin_ref: design/devpod/README.md#L107
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -145086,7 +145106,7 @@ items:
     title: Relying on a stalled MPL-2.0 Go codebase for core sandbox lifecycle plumbing.
     summary: Relying on a stalled MPL-2.0 Go codebase for core sandbox lifecycle plumbing.
     origin: dossier
-    origin_ref: design/devpod/README.md#L99
+    origin_ref: design/devpod/README.md#L126
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -145106,7 +145126,7 @@ items:
     title: Pushing unverified helper binaries to /tmp/devpod/agent without sigstore or Cedar checks.
     summary: Pushing unverified helper binaries to /tmp/devpod/agent without sigstore or Cedar checks.
     origin: dossier
-    origin_ref: design/devpod/README.md#L100
+    origin_ref: design/devpod/README.md#L127
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -145126,7 +145146,7 @@ items:
     title: Requiring Docker Desktop on Apple Silicon when native microVM APIs exist.
     summary: Requiring Docker Desktop on Apple Silicon when native microVM APIs exist.
     origin: dossier
-    origin_ref: design/devpod/README.md#L101
+    origin_ref: design/devpod/README.md#L128
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -148406,7 +148426,7 @@ items:
     title: Closed cloud runtime
     summary: Unsuitable for Airgap-Local or strict sovereignty deployments requiring zero vendor control plane.
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L75
+    origin_ref: design/factory-saas/README.md#L102
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -148426,7 +148446,7 @@ items:
     title: No local-first Resource Lease Broker
     summary: Offloads concurrency to paid cloud VMs instead of arbitrating local CPU/RAM/VRAM first.
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L76
+    origin_ref: design/factory-saas/README.md#L103
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -148446,7 +148466,7 @@ items:
     title: Opaque verification pipeline
     summary: "Lacks open, cryptographically chained ChangeId attestations and independent blind holdouts."
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L77
+    origin_ref: design/factory-saas/README.md#L104
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -148466,7 +148486,7 @@ items:
     title: Never lock core autonomous mission orchestration behind a closed-source SaaS runtime.
     summary: Never lock core autonomous mission orchestration behind a closed-source SaaS runtime.
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L96
+    origin_ref: design/factory-saas/README.md#L123
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -148486,7 +148506,7 @@ items:
     title: Never mandate persistent vendor-hosted cloud VMs for tasks local worktrees run offline.
     summary: Never mandate persistent vendor-hosted cloud VMs for tasks local worktrees run offline.
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L97
+    origin_ref: design/factory-saas/README.md#L124
     sharbh_owner: srx-cluster
     sharbh_spec: specs/collab.md
     status: approved
@@ -148506,7 +148526,7 @@ items:
     title: Never charge $100-200/mo seat rent for open scheduling and merge-queue primitives.
     summary: Never charge $100-200/mo seat rent for open scheduling and merge-queue primitives.
     origin: dossier
-    origin_ref: design/factory-saas/README.md#L98
+    origin_ref: design/factory-saas/README.md#L125
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -189946,7 +189966,7 @@ items:
     title: Closed SaaS harness
     summary: "Cannot audit, fork, or self-host Replit Agent 3 inside MIT deployments."
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L75
+    origin_ref: design/replit-agent/README.md#L102
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -189966,7 +189986,7 @@ items:
     title: Cloud compute dependency
     summary: Even Replit Desktop ties orchestration and hosted DBs back to proprietary Replit services.
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L76
+    origin_ref: design/replit-agent/README.md#L103
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -189986,7 +190006,7 @@ items:
     title: High latency for local systems repos
     summary: "Poor fit for offline Rust, C++, embedded, or native mobile compiler loops."
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L77
+    origin_ref: design/replit-agent/README.md#L104
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -190006,7 +190026,7 @@ items:
     title: Never couple holistic checkpoints or dev DB branching to proprietary hosted SaaS contai...
     summary: Never couple holistic checkpoints or dev DB branching to proprietary hosted SaaS containers.
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L96
+    origin_ref: design/replit-agent/README.md#L123
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -190026,7 +190046,7 @@ items:
     title: "Never rewind audit logs, safety counters, or oracle probe budgets during workspace roll..."
     summary: "Never rewind audit logs, safety counters, or oracle probe budgets during workspace rollback."
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L97
+    origin_ref: design/replit-agent/README.md#L124
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -190046,7 +190066,7 @@ items:
     title: Never silently erase non-reversible external side effects without explicit pre-restore ...
     summary: Never silently erase non-reversible external side effects without explicit pre-restore warnings.
     origin: dossier
-    origin_ref: design/replit-agent/README.md#L98
+    origin_ref: design/replit-agent/README.md#L125
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -200666,7 +200686,7 @@ items:
     title: Archived codebase
     summary: "Read-only repository freezes model templates, IDE plugins, and Rust/TypeScript dependencies without security fixes."
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L78
+    origin_ref: design/tabbyml/README.md#L105
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -200686,7 +200706,7 @@ items:
     title: Open-core ee/ license trap
     summary: Repository aggregates Apache-2.0 core code with proprietary ee/ enterprise modules (SPDX NOASSERTION).
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L79
+    origin_ref: design/tabbyml/README.md#L106
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -200706,7 +200726,7 @@ items:
     title: tantivy unsafe mmap hazard
     summary: Deleting or truncating tantivy memory-mapped index files externally can trigger unrecoverable SIGBUS crashes inside daemon processes.
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L80
+    origin_ref: design/tabbyml/README.md#L107
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -200726,7 +200746,7 @@ items:
     title: Standalone team-server overhead
     summary: Requires running a dedicated Tabby server + scheduler beside the editor instead of sharing one local ADE daemon and index.
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L81
+    origin_ref: design/tabbyml/README.md#L108
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -200746,7 +200766,7 @@ items:
     title: No agentic worktree orchestration
     summary: Focused on inline FIM completion and Q&A rather than verified parallel multi-agent edits.
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L82
+    origin_ref: design/tabbyml/README.md#L109
     sharbh_owner: srx-index
     sharbh_spec: specs/collab.md
     status: approved
@@ -200766,7 +200786,7 @@ items:
     title: Depending on an archived open-core server containing proprietary ee/ modules.
     summary: Depending on an archived open-core server containing proprietary ee/ modules.
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L100
+    origin_ref: design/tabbyml/README.md#L127
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -200786,7 +200806,7 @@ items:
     title: Exposing the core daemon to unsafe mmap SIGBUS crashes via unguarded index files.
     summary: Exposing the core daemon to unsafe mmap SIGBUS crashes via unguarded index files.
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L101
+    origin_ref: design/tabbyml/README.md#L128
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -200806,7 +200826,7 @@ items:
     title: Running duplicate standalone Copilot servers disconnected from the Resource Lease Broker.
     summary: Running duplicate standalone Copilot servers disconnected from the Resource Lease Broker.
     origin: dossier
-    origin_ref: design/tabbyml/README.md#L102
+    origin_ref: design/tabbyml/README.md#L129
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved

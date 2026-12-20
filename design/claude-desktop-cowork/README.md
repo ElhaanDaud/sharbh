@@ -53,6 +53,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Dispatch retirement (`Dec 7–11, 2026`):** Anthropic phased out local mobile-to-desktop **Dispatch** relaying across all accounts in favor of cloud-backed **Cowork** and Projects (Beta), with a 30-day manual export window.
+* **Defense-in-depth VM sandbox:** Wraps Claude Code CLI and MCP connectors inside lightweight Linux VMs across macOS `Virtualization.framework` (`@ant/claude-swift`), Windows Hyper-V, and Linux `cowork-vm-service`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Setting / Layer | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Dispatch export** | `Settings > Desktop app` | `Copy to project` or `Download files` (`.zip`; HIPAA excluded) | User-owned local exports |
+| **Folder mounts** | `VirtioFS` host mount list | Folder-scoped directories only (no full home dir) | `srx-sandbox` explicit mount rules |
+| **Guest isolation** | Linux VM (`~2 GB` rootfs, `4–8 GB` RAM) + `bubblewrap` + `seccomp` | Adds egress domain allowlists and injection checks | Tier 2 OS default / Tier 1 microVM |
+| **Host-VM IPC** | `stdin`/`stdout` pipes | Bridges Electron shell and guest VM | Framed `srx-proto` over UDS/`vsock` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Folder approval:** Developer approves specific project directories exposed to guest sessions through `VirtioFS`.
+2. **Confined execution:** Electron shell dispatches Cowork tasks and schedules over `stdin`/`stdout` IPC into the guest VM running `bubblewrap`, `seccomp`, and egress allowlists.
+3. **Artifact inspection:** Developer reviews structured side-pane artifacts alongside conversational steering.
+4. **Cloud mobile steering:** Following Dispatch retirement, mobile and web apps monitor cloud-hosted Cowork and Projects sessions directly.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Baseline memory footprint:** Allocating 4–8 GB RAM for the guest Linux VM alongside Electron/Chromium heavily pressures 16 GB developer laptops; exact optimized peak RSS remains `Undisclosed`.

@@ -63,6 +63,32 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.2.20` (`pushed 2026-04-29`, `2,442` stars, `Apache-2.0`, `ARCHIVED`):** Shipped open-beta executable Markdown runbooks pairing a Rust/Tauri execution engine with local SQLite and optional Atuin Hub sync before entering read-only archival.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Mechanism / Block Type | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Local state store** | Local SQLite DB | Persists runbooks, block state, and execution history | `srx-kernel.db` WAL store |
+| **Team sync** | Atuin Hub sync tokens | Optional cloud sharing across team workspaces | P2P `iroh` + Git-versioned runbooks |
+| **Executable blocks** | Markdown, shell, SQL, HTTP, metrics | Runs Postgres/MySQL/SQLite queries and REST checks inline | `srx-pty` + `srx-sandbox` blocks |
+| **Variable chaining** | Template variables | Passes captured outputs into downstream blocks | Typed Task DAG outputs |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Open versioned runbook:** Operator loads a Markdown runbook inside the Tauri desktop app backed by local SQLite.
+2. **Run stateful blocks:** Operator clicks through shell scripts, SQL queries, and parameterized HTTP checks without switching windows.
+3. **Chain captured outputs:** Earlier block outputs populate downstream template variables inside the same incident or smoke-test document.
+4. **Record and share:** Execution history saves locally in SQLite, with optional Atuin Hub sync for team visibility.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption & archival baseline:** Reached `2,442` GitHub stars before archiving (`v0.2.20`, final push `2026-04-29`).

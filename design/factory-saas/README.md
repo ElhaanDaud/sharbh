@@ -52,6 +52,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`factory.ai` to `factory.com` and Droid 1.0:** Rebranded primary domain alongside the Droid 1.0 platform launch spanning CLI, TUI, macOS/Windows desktop apps, TypeScript SDK, and web portal.
+* **Managed Droid Computers:** Added persistent remote cloud workspaces (Plus+ tiers) that execute long-horizon refactors and CI repairs asynchronously via Jira, Linear, Slack, and GitHub triggers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Surface / Tier | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Portal triggers** | Jira, Linear, Slack, GitHub webhooks | Launches autonomous PR missions from tickets | `srx-flow` event triggers |
+| **Remote compute** | Droid Computers | Persistent cloud VMs (Plus+ tiers) | Optional `srx-cluster` burst |
+| **Shared harness** | Droid 1.0 | Model-independent loop across CLI, desktop, web, CI | Open `srx-agent` + Task DAG IR |
+| **Subscription baseline** | `Pro $20`, `Plus $100`, `Max $200`, Teams/Enterprise | Bundled compute and enterprise RBAC/audit | Zero-seat local-first `MIT` core |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Ticket trigger:** Issue or mention arrives through Jira, Linear, Slack, or GitHub webhooks into the Factory Cloud portal.
+2. **Remote VM provisioning:** Platform assigns a persistent Droid Computer running the model-independent Droid 1.0 harness.
+3. **Async execution and repair:** Agent edits multiple files, runs tests, and repairs CI failures while developer laptops sleep.
+4. **Cross-surface review:** Developer inspects mission logs across macOS/Windows desktop apps, CLI, or web and reviews the opened pull request.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and mission success rate:** Public marketing highlights high throughput on backlog automation; independent December 2026 SWE-bench / enterprise pass rates remain `Undisclosed` or vary by model.

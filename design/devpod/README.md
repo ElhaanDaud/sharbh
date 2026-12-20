@@ -63,6 +63,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.6.15` (`pushed 2025-11-14`, `15,378` stars, `MPL-2.0`):** Maintenance-mode release after Loft Labs rebranded to vCluster Labs; fixed IDE port mapping (such as RStudio port `8787`) and provider URL parsing.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag / Env | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Workspace spec** | `.devcontainer/devcontainer.json` | Packages, extensions, hooks; auto-detects stack if absent | Typed `srx-sandbox` lifecycle |
+| **Provider plugins** | `provider.yaml`, `devpod provider add` | Built-in `docker`, `kubernetes`, `ssh`, `aws`, `gcloud`, `azure`, `digitalocean` | `SandboxProvider` traits |
+| **SSH transport** | `USE_BUILTIN_SSH=true` | Switches Go built-in SSH vs. host `ssh` client | `srx-pty` + `iroh` / SSH |
+| **Remote agent** | `/tmp/devpod/agent` | Temporary injected helper bridging gRPC/SSH/ports | `sigstore`-verified worker |
+| **CLI lifecycle** | `devpod up --ide <name> --dotfiles --recreate --provider <name>`, `stop`, `ssh` | Provisions and attaches VS Code/JetBrains/SSH editors | `srx sandbox up` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Register provider:** Developer runs `devpod provider add` for Docker, SSH, Kubernetes, or a custom `provider.yaml` target.
+2. **Launch container:** Developer runs `devpod up <repo> --ide <name>`; DevPod parses `devcontainer.json` or falls back to language auto-detection.
+3. **Tunnel attach:** DevPod injects `/tmp/devpod/agent`, bridges ports and gRPC over SSH (`USE_BUILTIN_SSH=true` on Windows), and launches the chosen IDE.
+4. **Teardown:** Developer calls `devpod stop` with zero central server or PostgreSQL control plane to maintain.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption & cadence baseline:** `v0.6.15` carries `15,378` GitHub stars, last pushed `2025-11-14` (over 13 months with minimal activity as of December 2026).

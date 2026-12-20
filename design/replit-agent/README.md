@@ -53,6 +53,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Agent 3 extended autonomy:** Expanded continuous runs up to `200` minutes with built-in headless browser self-testing, holistic checkpoints (files, packages, chat, memory, and dev DB isolated from prod), and 4-stage scoped-token deployment.
+* **Replit Desktop local containers:** Added local Microsoft Execution Containers alongside cloud Agent Habitat (`replit.nix`) workspaces.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Mechanism | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Environment pin** | `replit.nix` | Declarative Nix packages and system libraries | Typed `srx-sandbox` recipes |
+| **Execution habitat** | Cloud Habitat vs. Desktop containers | Cloud microVM/container or local container | Tier 2 OS / Tier 1 microVM |
+| **Holistic checkpoints** | Files + packages + chat + memory + dev DB | Isolated from production database | Two-phase `HolisticCheckpoint` WAL |
+| **Deploy pipeline** | 4-stage token scopes | Provision, build, bundle, promote | Scoped `Cedar` deploy receipts |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Goal submission:** Developer describes an app or feature from web, desktop, or mobile and pins dependencies in `replit.nix`.
+2. **Autonomous build and self-test:** Agent 3 edits code, launches a headless browser, clicks UI controls, tests APIs, and repairs failures in a loop up to `200` minutes.
+3. **Atomic checkpointing:** Each milestone snapshots files, packages, conversation history, memory, and dev database state while keeping prod isolated.
+4. **Scoped promotion:** Accepted builds move through a 4-stage deployment pipeline with short-lived task-scoped tokens.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Max autonomous run length:** Official Agent 3 release notes report continuous autonomous runs up to **`200` minutes** (`Unmeasured` independently for success rate and token cost per run).
