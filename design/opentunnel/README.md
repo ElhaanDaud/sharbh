@@ -1,34 +1,84 @@
 # OpenTunnel (`anomalyco/opentunnel`)
 
 * **Category:** Track 16A — Collaboration, Native VCS/Git 3.0, Indexing, and Open Protocols
-* **Source Repository:** `https://github.com/anomalyco/opentunnel` (also inspected in `opencode/packages/cli/src/services/remote-tunnel.ts` and `opencode/packages/cli-rs/crates/service/src/delegate.rs`)
+* **Source / Distribution:** [anomalyco/opentunnel](https://github.com/anomalyco/opentunnel)
 * **Access & License:** Open-source, **`MIT`**
-* **Language / Stack:** Rust monorepo crates (`opentunnel`, `opentunnel-cli`, `opentunnel-server` on `tokio`, `hyper`, `rustls`, `sqlx`/PlanetScale on Fly.io) plus TypeScript SDK (`@opentunnel/client@0.6.2`, `@opentunnel/protocol@0.6.2` on `Effect`)
+* **Language / Stack:** **Rust** monorepo (`opentunnel`, `opentunnel-cli`, `opentunnel-server` on `tokio`, `hyper`, `rustls`/`ring`, `sqlx`/MySQL on Fly.io) + TypeScript SDK (`@opentunnel/client`, `@opentunnel/protocol` on `Effect`)
 * **Sharbh Verdict:** **`Supersede`**
+* **Source Entry:** **OpenTunnel** (`anomalyco/opentunnel`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `anomalyco/opentunnel` | SPDX `MIT` | release `v0.7.0` | stars `693` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Overview
+## Core Concepts & Technical Mechanisms
 
-OpenTunnel is an open-source blind-TLS tunnel service by AnomalyCo. It exposes local TCP services over public hostnames without inbound router ports. OpenCode uses OpenTunnel for `opencode pair --remote` and remote mobile access.
+OpenTunnel (`anomalyco/opentunnel`) is a blind-TLS SNI relay service that exposes local TCP services under public hostnames without opening router ports or exposing HTTP plaintext to the relay server.
 
-### Core Capabilities
-
-* **Blind-TLS SNI relay:** The relay parses TLS `ClientHello` SNI (`<route>.<id>.opentunnel.xyz`). It forwards raw encrypted bytes over an authenticated WebSocket bridge. The local client terminates TLS with its own key, so the relay never sees plaintext HTTP or private keys.
-* **Shared device tunnel and wildcard anti-enumeration:** Each device keeps one default tunnel under `${XDG_DATA_HOME}/opentunnel/default/`. That folder stores `tunnel.json`, `token`, `private-key.pem`, `certificate.pem`, and `chain.pem`. Because public Certificate Transparency logs reveal base device hostnames, each service claims a random `<route>` wildcard subdomain.
-* **Shared protocol vectors:** Rust and TypeScript clients share wire definitions in `docs/protocol.md` and test vectors in `spec/vectors`. Routes support optional `PROXY` protocol headers to preserve visitor IP addresses.
+* **Blind-TLS SNI relay:** Server (`crates/opentunnel-server`) reads only TLS `ClientHello` SNI (`<route>.<id>.opentunnel.xyz`) on port `443` and forwards encrypted bytes over a WebSocket bridge.
+* **Local TLS termination:** Client owns the TLS private key and terminates encryption locally, preventing the relay from reading plaintext HTTP traffic.
+* **Wildcard anti-enumeration:** Assigns random `<route>` subdomains under each device base ID because public Certificate Transparency (`CT`) logs expose base device hostnames.
+* **Device tunnel state directory:** Stores `tunnel.json`, `token`, `private-key.pem`, `certificate.pem`, and `chain.pem` under `${XDG_DATA_HOME}/opentunnel/default/`.
+* **Rust monorepo crates:** Splits `crates/opentunnel` (client library), `opentunnel-cli`, and `crates/opentunnel-server` (`tokio`, `hyper`, `rustls`/`ring`, `sqlx`/MySQL).
+* **v0.7 `Tunnel::ready()` lifecycle:** Resolves once the bridge attaches cleanly or returns typed fatal errors (`bad_token`, `cert_not_ready`) before serving traffic.
+* **Shared wire spec & vectors:** Aligns Rust and TypeScript (`@opentunnel/client`, `@opentunnel/protocol`) implementations via `docs/protocol.md` and `spec/vectors`.
+* **`PROXY` protocol support:** Optionally forwards visitor source IP metadata over the blind stream to local backends.
+* **Fly.io + MySQL server stack:** Runs the hosted relay cluster over Fly.io backed by MySQL/PlanetScale via `sqlx`.
+* **OpenCode remote pairing target:** Backs `opencode pair --remote` and mobile access workflows from OpenCode.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## Surface Audit
 
-* **Plaintext credentials on disk:** OpenCode writes `token` and `private-key.pem` as plaintext files in the XDG data folder. It does not place them inside an OS keyring.
-* **Certificate Transparency exposure and slow setup:** Public CT logs expose base device hostnames. Foreground ACME certificate setup waits up to `5 minutes` in `remote-tunnel.ts`.
-* **Dual-stack delegation and proxy gaps:** In OpenCode `v2.6.4`, `cli-rs` delegates `opencode service set remote true` back to TypeScript (`@opentunnel/client`). A `socks5://` `HTTPS_PROXY` fails fatally because the bridge rejects that scheme.
-* **No native peer-to-peer transport or policy attenuation:** OpenTunnel has no direct `QUIC` NAT hole-punching or offline encrypted mailboxes. It lacks scope-attenuated `Cedar` device permissions.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Primary | `opentunnel-cli` binary managing tunnel registration, certs, and bridge runtime. |
+| TUI | Not shipped | No interactive terminal UI. |
+| Desktop GUI | Not shipped | No standalone desktop app. |
+| IDE | Not shipped | Consumed indirectly via OpenCode pairing flows. |
+| Web | Relay endpoint only | Blind TLS TCP/443 SNI relay; no browser workspace UI. |
+| Mobile | Indirect target | Enables remote mobile browser/app connections into OpenCode hosts. |
+| Tablet | Indirect target | Same remote tunnel path as mobile clients. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Data directory:** `${XDG_DATA_HOME}/opentunnel/default/` holds `tunnel.json`, `token`, `private-key.pem`, `certificate.pem`, and `chain.pem`.
+* **Proxy limitation:** OpenCode's bridge historically rejected `socks5://` `HTTPS_PROXY` schemes fatally.
+* **Dual-stack delegation:** In OpenCode `v2.6.4`, `cli-rs` delegated `opencode service set remote true` back to TypeScript (`@opentunnel/client`).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Remote["Remote Mobile / Web Client"] --> TLS["TCP/443 TLS ClientHello (SNI)"]
+    TLS --> Relay["opentunnel-server (Blind SNI Relay on Fly.io)"]
+    Relay --> WS["Authenticated WebSocket Bridge"]
+    WS --> Local["Local opentunnel Client (Tunnel::ready)"]
+    Local --> Term["Local TLS Termination (private-key.pem)"]
+    Term --> App["Local ADE / HTTP Service"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository baseline:** `v0.7.0` carries `693` GitHub stars with active commits pushed `2026-12-17`.
+* **Certificate setup latency:** Foreground ACME certificate provisioning waits up to `5` minutes inside OpenCode's `remote-tunnel.ts` wrapper.
+* **Measured throughput benchmarks:** Upstream publishes no public sustained throughput, WebSocket tail-latency, or concurrent-tunnel RSS benchmarks (`unmeasured` relay scaling).
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Plaintext private keys on disk:** Writes `token` and `private-key.pem` directly into `${XDG_DATA_HOME}/opentunnel/default/` instead of sealing them inside an OS keyring.
+* **Certificate Transparency hostname leaks:** Public ACME issuance publishes base device hostnames to global CT logs, forcing random `<route>` subdomains as mitigation.
+* **Slow foreground ACME wait:** Waiting up to `5` minutes for initial certificate readiness degrades first-run pairing UX.
+* **`socks5://` proxy breakage:** Fails fatally when outbound corporate environments require `socks5://` `HTTPS_PROXY` URLs.
+* **No P2P hole-punching or `Cedar` attenuation:** Routes all bytes through hosted Fly.io + MySQL relays with no direct QUIC peer path or per-device capability scopes.
 
 ---
 
@@ -36,26 +86,28 @@ OpenTunnel is an open-source blind-TLS tunnel service by AnomalyCo. It exposes l
 
 ### What Makes It Effective Today
 
-* Blind-TLS SNI routing keeps private keys and HTTP plaintext strictly on the user machine.
-* Wildcard `<route>` subdomains reduce guessing of internal service endpoints after CT-log publication.
-* Shared wire specifications and test vectors keep the Rust and TypeScript clients aligned.
+* Blind-TLS SNI routing ensures relay operators never inspect HTTP plaintext or hold local TLS private keys.
+* Shared protocol docs (`docs/protocol.md`) and test vectors (`spec/vectors`) keep multi-language clients consistent.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Dual-path transport in `srx-collab`:** Sharbh uses `iroh` QUIC peer-to-peer links as the primary path. When corporate firewalls block UDP/QUIC, `srx-collab` falls back to a native pure-Rust blind-TLS TCP/443 SNI relay.
-* **OS-keyring key custody:** Sharbh stores tunnel identity keys and tokens inside the OS keyring. Zero plaintext PEM key files sit on disk.
-* **Zero public CT-log leaks:** Sharbh authenticates peers with raw Ed25519 NodeIDs and self-signed ephemeral sessions. Devices never publish base hostnames to public CT logs.
-* **Zero external SaaS coupling:** Sharbh defines a self-hosted pure-Rust `srx-relay` binary. Teams avoid Fly.io and PlanetScale dependencies.
-* **Attenuated `Cedar` capabilities:** Paired phones, tablets, and web sessions receive distinct `Cedar` identities with explicit per-action permissions and instant revocation.
+* **Dual-path P2P + relay (`srx-collab`):** Sharbh uses `iroh` QUIC peer-to-peer links first under `MIT`, falling back to a native pure-Rust blind-TLS TCP/443 SNI relay (`srx-relay`) only when corporate firewalls block UDP.
+* **OS-keyring custody & zero CT leaks:** Authenticates peers with Ed25519 NodeIDs and self-signed ephemeral sessions stored in OS keyrings—zero plaintext PEM files and zero CT-log leaks.
+* **Attenuated `Cedar` device scopes:** Each paired phone, tablet, or web session receives distinct `Cedar` permissions with instant revocation and zero Fly.io/MySQL dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Plaintext `token` and `private-key.pem` files under user data directories.
-* Mandatory TypeScript SDK delegation from a Rust CLI binary.
-* Fatal failure on `socks5://` outbound proxies.
-* Base device hostname publication through public Certificate Transparency logs.
+* Plaintext `token` and `private-key.pem` files sitting inside XDG directories.
+* Delegating Rust CLI pairing commands back to a TypeScript SDK.
+* Rejecting `socks5://` outbound proxies or exposing base hostnames via public CT logs.
 
 ---
+
+## Primary Sources
+
+* [anomalyco/opentunnel GitHub repository](https://github.com/anomalyco/opentunnel)
+* [OpenTunnel v0.7.0 release notes](https://github.com/anomalyco/opentunnel/releases/tag/v0.7.0)
+* [OpenTunnel protocol specification](https://github.com/anomalyco/opentunnel/blob/main/docs/protocol.md)
 
 ## Cross-References
 

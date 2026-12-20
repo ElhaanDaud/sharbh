@@ -2,8 +2,8 @@
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 * **Source / Distribution:** [TabbyML/tabby](https://github.com/TabbyML/tabby)
-* **Access & License:** Open-core — core **Apache-2.0**; `ee/` directory **Proprietary Enterprise License**
-* **Language / Stack:** **Rust** (Tokio, SQLite, Tree-sitter, Tantivy) + TypeScript web UI
+* **Access & License:** **Open-core (archived)** — core **`Apache-2.0`**; `ee/` directory **Proprietary Enterprise License** (GitHub SPDX `NOASSERTION`; repo archived in 2026)
+* **Language / Stack:** **Rust** (`Tokio`, SQLite, `tree-sitter`, `tantivy`) + TypeScript web UI + IDE extensions
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **TabbyML** (`TabbyML/tabby`)
 <!-- srx:research:start -->
@@ -14,31 +14,100 @@
 
 ## Core Concepts & Technical Mechanisms
 
-TabbyML is a self-hosted Rust coding assistant pairing local Fill-in-the-Middle (FIM) completion with Tree-sitter + Tantivy repository indexing and context retrieval.
+TabbyML (`TabbyML/tabby`) was a self-hosted Rust coding assistant pairing Fill-in-the-Middle (`FIM`) inline completions with repository context indexing via `tree-sitter` and `tantivy` until its 2026 archive (`v0.32.0`).
+
+* **Self-hosted Rust server (`tabby`):** Serves completion, chat, and repository indexing APIs over `Tokio` with Docker, CUDA, Metal, and CPU runtime builds.
+* **Fill-in-the-Middle (`FIM`) pipeline:** Formats prefix/suffix AST windows into model-specific FIM prompts to predict low-latency inline ghost text.
+* **`tree-sitter` + `tantivy` indexing:** Splits indexed Git repositories into syntax-aware chunks stored inside `tantivy` full-text indexes for retrieval-augmented completion.
+* **SQLite metadata layer:** Tracks user accounts, synced repository state, job history, and configuration metadata alongside the search index.
+* **Multi-IDE extensions:** Distributed plugins for VS Code, IntelliJ/JetBrains, Neovim, and Eclipse connecting over local/team HTTP APIs.
+* **OpenAI-compatible backend adapters:** Supported serving local weights (`llama.cpp`-based runners) or proxying external OpenAI-compatible inference servers.
+* **Built-in TypeScript web portal:** Exposed answer-engine chat, repository indexing logs, and admin configuration panels over HTTP.
+* **Open-core `ee/` separation:** Isolated SSO, team audit logs, RBAC, and governance controls inside the proprietary `ee/` directory (`Tabby Enterprise`).
+* **Scheduler & incremental sync:** Periodically cloned/pulled configured Git remotes and updated chunk indexes asynchronously.
+* **2026 archival freeze:** Marked read-only after final major release `v0.32.0` (last pushed `2026-06-30`), ending upstream security and model-adapter updates.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Open-core `ee/` boundary:** Team/enterprise governance features sit under proprietary licenses inside `ee/` (flagged explicitly in Section 17.2 hygiene).
-* **Separate client-server daemon:** Built as a standalone team Copilot server rather than an embedded ADE worker sharing `srx-index.db` and the Resource Lease Broker.
-* **`tantivy` `mmap` risk:** `tantivy` uses `unsafe mmap` (vulnerable to `SIGBUS` if index files are deleted externally); Sharbh defaults to SQLite FTS5 unless an ADR proves Tantivy necessary.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Primary (archived) | `tabby serve` and `tabby scheduler` Rust daemon subcommands. |
+| TUI | Not shipped | No interactive terminal UI. |
+| Desktop GUI | Not shipped | No native desktop IDE app. |
+| IDE | Supported (archived) | Extensions for VS Code, JetBrains, Neovim, and Eclipse. |
+| Web | Supported (archived) | Built-in TypeScript web console and answer-engine chat UI. |
+| Mobile | Not shipped | No mobile client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Core subcommands:** `tabby serve --model <id> --device <cpu|cuda|metal>` and `tabby scheduler` drive serving and background repo sync.
+* **Storage path:** Uses `~/.tabby` (config TOML, SQLite DB, `tantivy` index segments, and downloaded model artifacts).
+* **Open-core build gate:** Enterprise features under `ee/` require separate proprietary license terms excluded from `Apache-2.0` builds.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    IDE["VS Code / JetBrains / Neovim Extensions"] --> Server["tabby serve (Rust / Tokio, Archived)"]
+    Web["TypeScript Web Console"] --> Server
+    Server --> FIM["FIM Prompt Builder"]
+    Server --> Index["tree-sitter + tantivy Index (mmap)"]
+    Server --> Meta["SQLite Metadata DB"]
+    FIM --> Model["Local llama.cpp / External OpenAI API"]
+    EE["ee/ Proprietary Enterprise Modules"] -. "Excluded from OSS" .-> Server
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption & archival baseline:** Reached `33,922` GitHub stars before archiving (`v0.32.0`, final push `2026-06-30`).
+* **Measured runtime benchmarks:** No maintained post-`v0.32.0` p95 FIM latency or idle-RSS benchmarks exist against current `mistral.rs` / `llama.cpp` builds (`unmeasured` current overhead).
+* **Maintenance status:** `0` active upstream releases or security patches after archival.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Archived codebase:** Read-only repository freezes model templates, IDE plugins, and Rust/TypeScript dependencies without security fixes.
+* **Open-core `ee/` license trap:** Repository aggregates `Apache-2.0` core code with proprietary `ee/` enterprise modules (`SPDX NOASSERTION`).
+* **`tantivy` `unsafe mmap` hazard:** Deleting or truncating `tantivy` memory-mapped index files externally can trigger unrecoverable `SIGBUS` crashes inside daemon processes.
+* **Standalone team-server overhead:** Requires running a dedicated Tabby server + scheduler beside the editor instead of sharing one local ADE daemon and index.
+* **No agentic worktree orchestration:** Focused on inline FIM completion and Q&A rather than verified parallel multi-agent edits.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Apache-2.0 Rust reference for pairing Tree-sitter chunking with fast local repository indexing and FIM completion serving.
+
+* Clean historical `Apache-2.0` Rust reference demonstrating `tree-sitter` repository chunking tied directly into low-latency `FIM` inline completions.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust FIM + `srx-index` (`Supersede`):** Integrates Tree-sitter indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`srx-llm`) directly inside Sharbh's disposable worker topology—no standalone Tabby server, zero `ee/` proprietary code, and coordinated under the host Resource Lease Broker.
+
+* **Embedded pure-Rust FIM + `srx-index` (`Supersede`):** Integrates `tree-sitter` + `SCIP` indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`srx-llm`) directly inside Sharbh's `MIT` daemon/worker topology.
+* **Zero `ee/` proprietary code:** Ships full RBAC, `Cedar` policies, and audit trails cleanly under `MIT` with zero open-core enterprise walls.
+* **No `unsafe mmap` crash surface:** Uses SQLite FTS5 defaults inside `srx-index.db` instead of `tantivy` `mmap` inside `srxd`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Zero inclusion of `ee/` proprietary modules or separate Tabby daemon deployment overhead.
-* Avoids unguarded `unsafe mmap` crashes inside `srxd`.
+
+* Depending on an archived open-core server containing proprietary `ee/` modules.
+* Exposing the core daemon to `unsafe mmap` `SIGBUS` crashes via unguarded index files.
+* Running duplicate standalone Copilot servers disconnected from the Resource Lease Broker.
 
 ---
+
+## Primary Sources
+
+* [TabbyML/tabby GitHub repository (archived)](https://github.com/TabbyML/tabby)
+* [TabbyML official website](https://www.tabbyml.com)
+* [TabbyML v0.32.0 release page](https://github.com/TabbyML/tabby/releases/tag/v0.32.0)
 
 ## Cross-References
 

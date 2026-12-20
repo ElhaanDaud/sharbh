@@ -2,8 +2,8 @@
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
 * **Source / Distribution:** [anomalyco/opentui](https://github.com/anomalyco/opentui)
-* **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Zig core + Rust, TypeScript, React, Solid bindings
+* **Access & License:** Open-source, **`MIT`**
+* **Language / Stack:** **Zig** native core + C ABI (`opentui.h`) + Yoga Flexbox + **Rust** (`opentui`, `opentui-sys`), **TypeScript**, **React 19+**, and **Solid** bindings
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenTUI** (`anomalyco/opentui`)
 <!-- srx:research:start -->
@@ -14,40 +14,99 @@
 
 ## Core Concepts & Technical Mechanisms
 
-* **Native Zig Scene-Graph & Layout Core:** Pushes TUI layout calculation (Flexbox patterns), cell buffers, diff-based ANSI frame serialization, and animation primitives down into a native Zig engine (`@opentui/core` / Zig package via `build.zig.zon`).
-* **Multi-Language Bindings:** Exposes the Zig renderer through FFI bindings optimized for Bun/Node.js TypeScript, React, Solid, and Rust, powering OpenCode's interactive terminal UI and even experimental rich terminal views (such as Three.js terminal rendering).
-* **Standalone Zero-JS Zig Mode:** Allows Zig programs to pass an explicit allocator and I/O strategy directly to an OpenTUI `Context`, rendering frames synchronously to memory buffers, file descriptors, or `.ansi` snapshots with no JavaScript event loop.
+OpenTUI (`anomalyco/opentui`) replaces pure-JS terminal renderers with a native **Zig** scene-graph engine exposed through a C ABI (`opentui.h`) to **Rust**, **TypeScript/Bun**, **React 19+**, and **Solid**.
+
+* **Native Zig scene-graph core:** Pushes cell buffers, diff-based ANSI frame serialization, frame scheduling, raw mouse/keyboard routing, and animation timelines (`useTimeline`) into Zig.
+* **Yoga Flexbox layout engine:** Computes box sizing, nesting, and responsive positioning natively via Yoga bindings instead of JS layout passes.
+* **C ABI & FFI bindings (`opentui.h`):** Connects native Zig scene nodes synchronously to Bun FFI, experimental Node.js (`v26.4.0+`) FFI, and Rust crates (`opentui`, `opentui-sys`).
+* **JS/TS package family:** Ships `@opentui/core` (imperative `TextRenderable`/`Box` API), `@opentui/react` (`React 19+` JSX renderer), and `@opentui/solid` (fine-grained signal reactivity).
+* **v0.9 Slot Trees:** Allows extensions and plugins to inject UI safely into named nested slots across Core, React, Solid, and Rust trees.
+* **Satellite ecosystem packages:** Splits `@opentui/keymap` (command routing), `@opentui/qrcode`, `@opentui/ssh` (embedded SSH TUI hosting), and `@opentui/three` (WebGPU 3D bridge).
+* **Rich terminal media:** Supports Kitty graphics protocol extensions, native image/video pipelines, audio streaming, clipboard hooks, and a built-in debug console overlay.
+* **Zero-JS standalone Zig mode:** Accepts an explicit allocator and I/O handle to render frames straight to memory buffers, file descriptors, or `.ansi` snapshot files.
+* **No arbitrary FPS caps:** Bypasses Node Ink-style throttling timers to drive smooth animated dashboards and high-frequency agent streaming logs.
+* **Production proof in OpenCode:** Serves as the live interactive terminal UI powering OpenCode sessions under a permissive `MIT` license.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Mandatory Zig Toolchain & FFI Boundary:** Adopting OpenTUI inside a Rust workspace introduces a Zig compiler build requirement and C/FFI bindings (adding non-Cargo SBOM auditing overhead tracked in Section 17.2 of the landscape matrix).
-* **JS-Ecosystem Gravity:** Most ergonomics, component abstractions, and active binding churn target Bun/TypeScript, React, and Solid rather than pure-Rust `Send`/`Sync` widget trees.
-* **TUI-Only Output Model:** Targets character-cell terminal rendering rather than unified GPU vector rendering, crisp sub-pixel typography, inline rich previews, or native OS accessibility trees (`AccessKit`).
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Indirect | Library framework consumed by CLI/TUI applications such as OpenCode. |
+| TUI | Primary | Native Zig scene graph rendering over ANSI terminals and `@opentui/ssh`. |
+| Desktop GUI | Not shipped | Targets character-cell terminals rather than native desktop GPU windows. |
+| IDE | Not shipped | No standalone code editor surface. |
+| Web | Partial (`@opentui/keymap`) | Command routing helper and experimental WebGPU bridge; not a browser IDE. |
+| Mobile | Not shipped | No native iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Build toolchain (`build.zig.zon`):** Native builds require Zig plus Yoga dependencies; JS bindings target Bun FFI or Node.js `v26.4.0+` experimental FFI.
+* **Snapshot rendering:** Standalone Zig `Context` outputs deterministic `.ansi` frames for regression testing without a live TTY.
+* **Rust crates:** `opentui` and `opentui-sys` wrap the native C ABI for Rust callers; `@opentui/ssh` exposes TUIs directly over SSH.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Apps["Rust (opentui) / TS (@opentui/core) / React 19 / Solid"] --> FFI["C ABI (opentui.h / opentui-sys)"]
+    FFI --> Core["Native Zig Scene Graph & Slot Trees (v0.9)"]
+    Core --> Yoga["Yoga Flexbox Layout"]
+    Core --> Media["Kitty Graphics / Clipboard / Audio"]
+    Core --> Out["ANSI Cell Diff / @opentui/ssh / .ansi Snapshots"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** `v0.9.19` carries `14,178` GitHub stars with active commits pushed `2026-12-18`.
+* **Runtime requirement:** Node.js usage requires `v26.4.0+` experimental FFI; Bun uses native low-overhead FFI bindings.
+* **Measured runtime benchmarks:** Upstream publishes no standardized p99 frame-time or idle-RSS comparison against pure-Rust `Ratatui` (`unmeasured` head-to-head RSS/CPU).
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Mandatory Zig compiler + FFI boundary:** Introducing Zig (`build.zig.zon`) and C ABI wrappers (`opentui-sys`) adds non-Cargo toolchain friction and SBOM auditing burden inside a pure-Rust workspace.
+* **JS/TS ecosystem gravity:** Active component libraries, hooks (`useTimeline`), and API churn optimize for Bun/React/Solid rather than idiomatic `Send`/`Sync` Rust widgets.
+* **Character-cell ceiling:** Cannot match native desktop GPU vector rendering, sub-pixel font shaping, or OS accessibility trees (`AccessKit`).
+* **Experimental Node FFI stability:** Running outside Bun relies on Node.js experimental FFI surfaces subject to breaking runtime changes.
+* **Debugging cross-language crashes:** Memory bugs or allocator mismatches across Zig/C/Rust/JS boundaries complicate diagnostics compared to safe Rust.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Separates layout/scene-graph computation and ANSI cell diffing into a fast native engine capable of driving reactive TUIs across TypeScript, React, Solid, and Rust.
-* Supports deterministic snapshot rendering directly to `.ansi` buffers for automated visual testing.
-* Powers OpenCode's responsive terminal interface under a permissive MIT license.
+
+* Separates scene-graph layout (`Yoga`), Slot Trees (`v0.9`), and ANSI cell diffing into a fast `MIT`-licensed native core driving OpenCode cleanly.
+* Deterministic `.ansi` snapshot rendering simplifies automated TUI regression testing.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust `Ratatui` baseline:** Sharbh keeps `Ratatui` (`0.30.x`, modular `ratatui-core`/`widgets`/`crossterm`, MIT) as its pure-Rust SSH/CLI client baseline, pairing it with `taffy` (MIT) layout ideas where helpful. Contributors need only the standard Rust toolchain (`rustc` `1.88.0+`) — zero Zig compiler required for default builds.
-* **Dual GPU + TUI surface from one daemon:** While `Ratatui` covers headless SSH and minimal terminals cleanly, Sharbh's primary local desktop client uses a native GPU UI (ADR-gated `gpui`/`rune`/`iced`) with native `AccessKit` accessibility, `ropey` + Tree-sitter editing, and sub-16 ms scrolling — capabilities no ANSI cell buffer can match.
-* **Snapshot testability without JS FFI:** Both Sharbh's `Ratatui` test backend and headless GPU verification (e.g., `rune-drive` if selected) run natively in `cargo nextest` with zero Bun/Node/Zig cross-language debugging.
-* **Explicit non-Cargo gate:** Any future evaluation of OpenTUI's Zig core remains fenced behind Section 17.2's non-Cargo SBOM and license audit gate.
+
+* **Pure-Rust `Ratatui` baseline (`Supersede`):** Sharbh uses modular `Ratatui` (`ratatui-core`, `ratatui-widgets`, `crossterm`, `MIT`) plus `taffy` layout patterns inside its `MIT` core—requiring zero Zig compiler for default builds.
+* **Dual GPU + TUI from one daemon:** `srxd` feeds both headless SSH `Ratatui` clients and a native GPU desktop UI (`AccessKit`, `ropey`, `tree-sitter`, sub-16 ms scrolling).
+* **Pure-Rust snapshot tests:** `Ratatui` test backends execute inside `cargo nextest` with zero Bun, Node, or Zig FFI debugging.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Mandatory Zig compiler build dependency inside a pure-Rust default workspace.
-* Cross-language FFI overhead and API surface shaped around Bun/React/Solid bindings.
-* Relying exclusively on ANSI cell output for the primary desktop ADE experience.
-* Clean-room boundary: Sharbh studies OpenTUI's scene-graph layout and ANSI snapshot-testing concepts while keeping `Ratatui` pure Rust (`MIT OR Apache-2.0`).
+
+* Requiring a Zig compiler toolchain inside default pure-Rust builds.
+* Cross-language C ABI debugging overhead across Bun/React/Solid/Zig layers.
+* Limiting primary desktop ergonomics to character-cell ANSI grids.
 
 ---
+
+## Primary Sources
+
+* [anomalyco/opentui GitHub repository](https://github.com/anomalyco/opentui)
+* [OpenTUI official documentation](https://opentui.com)
+* [@opentui/core package on npm](https://www.npmjs.com/package/@opentui/core)
 
 ## Cross-References
 
