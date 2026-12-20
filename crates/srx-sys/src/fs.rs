@@ -267,11 +267,16 @@ mod imp {
         let mut cur = root.as_path().to_path_buf();
         for (idx, seg) in parts.iter().enumerate() {
             cur.push(seg);
-            if idx + 1 < parts.len() && cur.exists() {
-                let meta = fs::symlink_metadata(&cur)
-                    .map_err(|e| SysError::Io(format!("stat {}: {e}", cur.display())))?;
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                    return Err(SysError::PathTraversal(rel_path.to_owned()));
+            if idx + 1 < parts.len() {
+                match fs::symlink_metadata(&cur) {
+                    Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                        return Err(SysError::PathTraversal(rel_path.to_owned()));
+                    }
+                    Ok(_) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => {
+                        return Err(SysError::Io(format!("stat {}: {e}", cur.display())));
+                    }
                 }
             }
         }
@@ -309,11 +314,14 @@ mod imp {
             .ok_or_else(|| SysError::PathTraversal(rel_path.to_owned()))?;
         fs::create_dir_all(parent)
             .map_err(|e| SysError::Io(format!("mkdir {}: {e}", parent.display())))?;
-        if target.exists() {
-            let meta = fs::symlink_metadata(&target)
-                .map_err(|e| SysError::Io(format!("stat {}: {e}", target.display())))?;
-            if meta.file_type().is_symlink() {
+        match fs::symlink_metadata(&target) {
+            Ok(meta) if meta.file_type().is_symlink() => {
                 return Err(SysError::PathTraversal(rel_path.to_owned()));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(SysError::Io(format!("stat {}: {e}", target.display())));
             }
         }
         let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);

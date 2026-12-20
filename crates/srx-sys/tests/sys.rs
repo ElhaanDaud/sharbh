@@ -116,10 +116,12 @@ fn advisory_file_lock_denies_double_lock_and_releases() {
     let locker = AdvisoryFileLock::new();
     assert!(matches!(locker.try_lock_exclusive(&lock_str), Ok(true)));
     assert!(matches!(locker.try_lock_exclusive(&lock_str), Ok(false)));
+    let locker2 = AdvisoryFileLock::new();
+    assert!(matches!(locker2.try_lock_exclusive(&lock_str), Ok(false)));
     if let Err(e) = locker.unlock(&lock_str) {
         panic!("unlock failed: {e}");
     }
-    assert!(matches!(locker.try_lock_exclusive(&lock_str), Ok(true)));
+    assert!(matches!(locker2.try_lock_exclusive(&lock_str), Ok(true)));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -154,6 +156,17 @@ fn deterministic_tar_archive_is_reproducible_and_rejects_symlinks() {
         }
         assert!(matches!(
             archiver.write_deterministic(&src.to_string_lossy(), &tar1.to_string_lossy()),
+            Err(SysError::PathTraversal(_))
+        ));
+        let _ = fs::remove_file(src.join("link.txt"));
+
+        // Destination symlink rejected.
+        let dst_link = out.join("dst-link.tar");
+        if let Err(e) = std::os::unix::fs::symlink(out.join("real.tar"), &dst_link) {
+            panic!("dst symlink failed: {e}");
+        }
+        assert!(matches!(
+            archiver.write_deterministic(&src.to_string_lossy(), &dst_link.to_string_lossy()),
             Err(SysError::PathTraversal(_))
         ));
     }

@@ -10,7 +10,7 @@ type HeldLock = std::os::fd::OwnedFd;
 #[cfg(not(unix))]
 type HeldLock = std::fs::File;
 
-/// Advisory exclusive file lock table backed by `flock` on Unix.
+/// Advisory exclusive file lock table backed by `flock` on Unix and `File::try_lock` on non-Unix.
 #[derive(Debug, Default)]
 pub struct AdvisoryFileLock {
     held: Mutex<HashMap<PathBuf, HeldLock>>,
@@ -74,6 +74,12 @@ impl FileLock for AdvisoryFileLock {
         #[cfg(not(unix))]
         {
             use std::fs::OpenOptions;
+            if let Some(parent) = key.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| SysError::Io(format!("create lock dir failed: {e}")))?;
+            }
             let file = OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -81,8 +87,16 @@ impl FileLock for AdvisoryFileLock {
                 .truncate(false)
                 .open(&key)
                 .map_err(|e| SysError::Io(format!("open lock `{path}` failed: {e}")))?;
-            guard.insert(key, file);
-            Ok(true)
+            match file.try_lock() {
+                Ok(()) => {
+                    guard.insert(key, file);
+                    Ok(true)
+                }
+                Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+                Err(std::fs::TryLockError::Error(e)) => {
+                    Err(SysError::Io(format!("lock `{path}` failed: {e}")))
+                }
+            }
         }
     }
 }
