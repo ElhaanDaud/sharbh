@@ -26,6 +26,13 @@
 
 ---
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Daemon CLI pair:** `herdr` and `hc` drive `herdr-core` panes, wait on agent state transitions, and script multi-host SSH workspaces over local sockets.
+* **Companion ecosystem:** Separate repos host `herdr-app`, **Sheprd** (Rust/GPUI desktop workspace), and `herdr-plugin` add-ons such as `persiyanov/herdr-reviewr`.
+
+---
+
 ## Core Concepts and Technical Mechanisms
 
 * **Persistent background runtime:** `herdr-core` owns PTYs and agent processes outside client windows. Sessions survive closed terminals, dropped SSH links, and restarts.
@@ -34,6 +41,55 @@
 * **Multi-host SSH views:** One TUI aggregates local panes and remote SSH sessions inside grouped workspaces.
 * **Companion GUI clients:** **Sheprd** (formerly Herdr UI) connects to `herdr-core` as a Rust and GPUI desktop client with sidebar layouts and Git worktree views.
 * **Plugin ecosystem:** Repositories under the `herdr-plugin` topic extend panes. For example, `persiyanov/herdr-reviewr` adds a syntax-colored diff pane for line comments sent back to the agent.
+
+```mermaid
+flowchart LR
+    Tui["Ratatui TUI / herdr-app / Sheprd (GPUI)"] --> Core["herdr-core Daemon (Rust, Apache-2.0)"]
+    Cli["herdr / hc CLI + Socket API"] --> Core
+    Core --> Pty["Persistent PTYs (working / blocked / idle)"]
+    Core --> Ssh["Multi-Host SSH Workspaces"]
+    Core --> Rev["herdr-reviewr Diff Plugin"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v0.9.5` (`pushed 2026-12-05`, `55,973` stars, `Apache-2.0`):** Pairs the Rust `herdr-core` / `hc` background runtime and `Ratatui` TUI with companion `herdr-app`, **Sheprd** (Rust/GPUI desktop), and `herdr-plugin` add-ons (`persiyanov/herdr-reviewr`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Plugin / State | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Core CLI & socket** | `herdr`, `hc` | Spawns panes, sends prompts, waits on state changes | `srx pty` + `srx-proto` UDS |
+| **Sidebar lifecycle states** | `working`, `blocked`, `idle` | Marks panes awaiting input or approval | `OSC 7501` + hook fusion |
+| **TUI navigation** | tmux-style keybindings | Splits panes and groups local/SSH workspaces | `srx-tui` non-colliding chords |
+| **Desktop & review add-ons** | `herdr-app`, `Sheprd`, `herdr-reviewr` | Separate GUI and diff-comment plugin repos | Unified `srx-ui` + inline review |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Daemon start:** Developer starts persistent `herdr-core` so PTYs survive dropped SSH connections and client restarts.
+2. **Multi-host grouping:** Developer groups local and remote SSH panes inside the `Ratatui` TUI (or **Sheprd** GPUI desktop).
+3. **State triage:** Sidebar marks each agent `working`, `blocked`, or `idle` so operators respond to input requests promptly.
+4. **Diff feedback:** Developer opens `persiyanov/herdr-reviewr`, leaves line comments, and sends feedback straight back to the owning agent pane.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `55,973` GitHub stars (`herdrdev/herdr`, release `v0.9.5`, pushed `2026-12-05`).
+* **Daemon RSS:** Exact `herdr-core` baseline idle RSS versus Sharbh `srx-pty` (`<15 MB`) remains `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Socket boundary:** Agent-accessible local socket API lacks default-deny `Cedar` capability policies and per-pane OS sandbox wrappers.
+* **Fragmented repos (pain point):** Daemon, TUI, `herdr-app`, **Sheprd**, and plugins ship across separate repositories with uneven release cadences.
 
 ---
 
@@ -53,7 +109,7 @@
 
 * Replaces raw `tmux` text streams with an agent-aware Rust daemon that tracks `working`, `blocked`, and `idle` states.
 * Exposes a clean CLI and socket API so agents spawn peer panes and coordinate work directly.
-* Demonstrates practical community extensions through **Sheprd** and `persiyanov/herdr-reviewr`.
+* Shows practical community extensions through **Sheprd** and `persiyanov/herdr-reviewr`.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
@@ -68,6 +124,14 @@
 * Terminal-only scope that forces users to stitch external editors, diff tools, and sandboxes together.
 * Unrestricted pane-to-pane socket control without capability-scoped authorization.
 * Clean-room boundary: Sharbh copies zero source code, prompts, or templates from Herdr, Sheprd, or `herdr-reviewr`.
+
+---
+
+## Primary Sources
+
+* [herdrdev/herdr GitHub Repository](https://github.com/herdrdev/herdr)
+* [Herdr Releases (`v0.9.5`)](https://github.com/herdrdev/herdr/releases)
+* [sheprd-labs/sheprd Companion Client](https://github.com/sheprd-labs/sheprd)
 
 ---
 
