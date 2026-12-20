@@ -577,3 +577,130 @@ proptest! {
         let _ = decode_ext_tlv(&raw, &[1, 10, 42]);
     }
 }
+
+#[test]
+fn report_wire_roundtrip_bounds_and_digest() {
+    let draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::Cli,
+        symptom_kind: Some(ReportSymptomKind::WrongResult),
+        title: "[bug]: sample parser mismatch".into(),
+        rendered_body: "### Steps\n1. Run command\n".into(),
+        crate_scope: Some("srx-proto".into()),
+        labels: vec!["bug".into()],
+    };
+    assert_eq!(draft.validate_bounds(), Ok(()));
+
+    let digest_a = draft.body_sha256();
+    let digest_b = draft.body_sha256();
+    assert_eq!(digest_a, digest_b);
+
+    let encoded = match postcard::to_allocvec(&draft) {
+        Ok(b) => b,
+        Err(e) => panic!("postcard encode failed: {e}"),
+    };
+    let decoded: ReportDraft = match postcard::from_bytes(&encoded) {
+        Ok(v) => v,
+        Err(e) => panic!("postcard decode failed: {e}"),
+    };
+    assert_eq!(decoded, draft);
+
+    let json = match serde_json::to_string(&draft) {
+        Ok(s) => s,
+        Err(e) => panic!("json encode failed: {e}"),
+    };
+    let from_json: ReportDraft = match serde_json::from_str(&json) {
+        Ok(v) => v,
+        Err(e) => panic!("json decode failed: {e}"),
+    };
+    assert_eq!(from_json, draft);
+
+    let validation = ReportValidationResult {
+        scrub_status: ScrubStatus::Clean,
+        body_sha256: digest_a,
+        redaction_count: 1,
+        warnings: Vec::new(),
+    };
+    let receipt = ReportReceipt {
+        kind: ReportKind::Bug,
+        confirmed_body_sha256: validation.body_sha256,
+        issue_url: Some("https://github.com/sarvex/sharbh/issues/1".into()),
+        offline_bundle_path: None,
+    };
+    let receipt_bytes = match postcard::to_allocvec(&receipt) {
+        Ok(b) => b,
+        Err(e) => panic!("receipt encode failed: {e}"),
+    };
+    let receipt_dec: ReportReceipt = match postcard::from_bytes(&receipt_bytes) {
+        Ok(v) => v,
+        Err(e) => panic!("receipt decode failed: {e}"),
+    };
+    assert_eq!(receipt_dec, receipt);
+
+    // Bounds validation rejections.
+    let mut bad_empty = draft.clone();
+    bad_empty.title = "   ".into();
+    assert_eq!(
+        bad_empty.validate_bounds(),
+        Err(ReportBoundsError::EmptyTitle)
+    );
+
+    let mut bad_multi = draft.clone();
+    bad_multi.title = "line1\nline2".into();
+    assert_eq!(
+        bad_multi.validate_bounds(),
+        Err(ReportBoundsError::MultilineTitle)
+    );
+
+    let mut bad_len = draft.clone();
+    bad_len.title = "x".repeat(REPORT_TITLE_MAX_CHARS + 1);
+    assert_eq!(
+        bad_len.validate_bounds(),
+        Err(ReportBoundsError::TitleTooLong {
+            len: REPORT_TITLE_MAX_CHARS + 1,
+            cap: REPORT_TITLE_MAX_CHARS,
+        })
+    );
+
+    let mut bad_body_empty = draft.clone();
+    bad_body_empty.rendered_body = "".into();
+    assert_eq!(
+        bad_body_empty.validate_bounds(),
+        Err(ReportBoundsError::EmptyBody)
+    );
+
+    let mut bad_body_len = draft.clone();
+    bad_body_len.rendered_body = "b".repeat(REPORT_BODY_MAX_CHARS + 1);
+    assert_eq!(
+        bad_body_len.validate_bounds(),
+        Err(ReportBoundsError::BodyTooLong {
+            len: REPORT_BODY_MAX_CHARS + 1,
+            cap: REPORT_BODY_MAX_CHARS,
+        })
+    );
+
+    let mut bad_labels = draft.clone();
+    bad_labels.labels = vec!["l".into(); REPORT_MAX_LABELS + 1];
+    assert_eq!(
+        bad_labels.validate_bounds(),
+        Err(ReportBoundsError::TooManyLabels {
+            len: REPORT_MAX_LABELS + 1,
+            cap: REPORT_MAX_LABELS,
+        })
+    );
+
+    let mut bug_no_symptom = draft.clone();
+    bug_no_symptom.symptom_kind = None;
+    assert_eq!(
+        bug_no_symptom.validate_bounds(),
+        Err(ReportBoundsError::MissingBugSymptom)
+    );
+
+    let mut feat_with_symptom = draft;
+    feat_with_symptom.kind = ReportKind::Feature;
+    assert_eq!(
+        feat_with_symptom.validate_bounds(),
+        Err(ReportBoundsError::UnexpectedFeatureSymptom)
+    );
+}
