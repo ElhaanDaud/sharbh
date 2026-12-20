@@ -10,6 +10,7 @@
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
 * **Latest technology baseline:** Use stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`). Support `WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, and `WebTransport`.
 * **Pure-Rust automation and packaging:** Write all Sharbh runtime code, build automation, packaging, and benchmark fixtures in pure Rust (`crates/srx-xtask`, invoked with `cargo xtask`). Do not add `.sh`, `.bash`, or `.ps1` scripts under `scripts/` or `benches/`. Keep `.githooks/*` as minimal POSIX trampolines that call `cargo xtask hook`.
+* **Track B compiler exception (ADR-0009):** Keep Track A pure Rust with zero Track B build or runtime dependency. Excluded Track B package `crates/srx-sn` may emit strict ISO C11 (`-std=c11 -pedantic-errors -Werror`) under `adr/0009-shulini.md`.
 * **Principle of sensible defaults:** Ship zero-config, fail-closed, progressive-disclosure defaults across all six surfaces. Never let untrusted repository configs weaken security.
 
 ## 2. Canonical Verdict and Architecture Boundary
@@ -25,7 +26,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 ## 3. Design and Dossier Conventions (`design/`)
 
 * **Single-word naming:** Prefer single-word names for files, folders, modules, and identifiers. Keep standard ecosystem names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`dossiers/<tool-slug>/README.md`) and sequential 4-digit ADR names (`adr/NNNN-<slug>.md`, matching `# ADR-NNNN: <Title>`).
-* **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`.
+* **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`. Track B `srx-sbc` and `srx-gui` follow the `srx` prefix (no `prx` prefix).
 * **Full surface and feature audits:** Audit each tool across `CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, and `TV`. Include hidden flags and community wrappers.
 * Store Sharbh technical design Markdown files inside `design/` and external tool dossiers inside `dossiers/`:
   * Design index: `design/README.md`

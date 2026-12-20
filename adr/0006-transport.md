@@ -36,7 +36,7 @@ Sharbh builds a **first-party pure-Rust agent loop** inside `srx-agent`. Sharbh 
 
 ## First-Party Library and Fork Path
 
-If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh may fork `MIT` `opencode-ai` with attribution. Sharbh may also build a first-party `srx-transport` crate over `reqwest`, `rustls`, `models.dev` catalog schemas, and `tear-pbt` cassette replay.
+If `opencode-ai` stalls, relaxes `unsafe` lints, or breaks proxy hooks, Sharbh may fork `MIT` `opencode-ai` with attribution. Sharbh may also build a first-party `srx-transport` crate over `reqwest`, `rustls`, `models.dev` catalog schemas, and `tear-pbt` cassette replay. Under [ADR-0009](./0009-shulini.md), Track B scopes `srx-agent` and `srx-llm` migration to Wave 2 and keeps `LlmTransport` behind `FoundationBridge`.
 
 ## Future Enhancements
 
@@ -60,6 +60,7 @@ Fork `opencode-ai`, build `srx-transport`, or switch to `genai` if `opencode-ai`
 ## Cross-References
 
 * [ADR Index](./README.md)
+* [ADR-0009: Two-Track Architecture](./0009-shulini.md)
 * [Transport Research Brief](../research/transport.md)
 * [Decoding Research Brief](../research/decoding.md)
 * [`opencode-ai` Dossier](../dossiers/opencode-ai/README.md)

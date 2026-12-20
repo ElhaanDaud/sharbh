@@ -94,7 +94,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 * **Optional target language & `WASI` guest (`Interop`):** Developers authoring Blood projects run the external Blood compiler/LSP inside Sharbh worktrees and execute Blood-compiled `WASM` modules inside `srx-wasm` (`wasmtime 48.0.x` LTS) under `fuel` and linear-memory caps.
 * **Proof-cache architecture reuse:** Blood's Unison-style content-addressed hashing directly informs `srx-oracle.db` verification cache keys—`(ast_hash, spec_hash, solver_version, flags)`—skipping re-verification across whitespace or rename edits.
-* **Capability alignment:** Mirrors Sharbh's capability-passing model in `srx-sandbox` and `psychoscript`, requiring explicit `Cedar` / `AgentPolicyGate` grants for every external effect.
+* **Capability alignment:** Mirrors Sharbh's capability-passing model in `srx-sandbox` (`psychoscript` removed per `ADR-0007`), requiring explicit `Cedar` / `AgentPolicyGate` grants for every external effect.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No replacement of stable Rust (`1.100.x`, MSRV `1.92.0+`) as Sharbh's host language or sacrifice of Rust's security/UI crate ecosystem.
@@ -116,3 +116,4 @@ flowchart LR
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 8D, Section 18.1)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)
+* [ADR-0009: Two-Track Architecture](../../adr/0009-shulini.md)

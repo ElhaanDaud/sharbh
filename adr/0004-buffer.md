@@ -35,7 +35,7 @@ Sharbh wraps all buffer coordinates in three distinct Rust newtypes: `ByteOffset
 
 ## First-Party Library and Fork Path
 
-If `ropey` misses multi-cursor transactions, custom metrics, or byte-native speed, Sharbh may fork `MIT` `ropey` with attribution. Sharbh may also build a clean-room `srx-rope` (`MIT OR Apache-2.0`) B-tree rope with prefix-sum `SumTree` height and line metrics. Sharbh copies zero GPL or AGPL code from Zed or Warp.
+If `ropey` misses multi-cursor transactions, custom metrics, or byte-native speed, Sharbh may fork `MIT` `ropey` with attribution. Sharbh may also build a clean-room `srx-rope` (`MIT OR Apache-2.0`) B-tree rope with prefix-sum `SumTree` height and line metrics. Sharbh copies zero GPL or AGPL code from Zed or Warp. Under [ADR-0009](./0009-shulini.md), the `TextBuffer` trait wraps `ropey` behind `FoundationBridge` in Wave 2.
 
 ## Future Enhancements
 
@@ -57,6 +57,7 @@ Upgrade to `ropey 2.0.x` (or author `srx-rope`) after `2.0.0` exits beta, passes
 ## Cross-References
 
 * [ADR Index](./README.md)
+* [ADR-0009: Two-Track Architecture](./0009-shulini.md)
 * [Editor Research Brief](../research/editor.md)
 * [RSCode Dossier](../dossiers/rscode/README.md)
 * [ADE Landscape Matrix](../design/landscape.md)

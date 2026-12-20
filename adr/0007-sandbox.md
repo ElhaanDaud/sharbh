@@ -5,13 +5,13 @@
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-19
-* **Scope:** Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). `psychoscript` is cut.
+* **Scope:** Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`); `psychoscript` removed.
 
 ## Context
 
-Sharbh supports two distinct code-execution workloads: durable user-installed extensions and ephemeral LLM-generated scripts chaining multiple tool calls (PTC / Code Mode). Running both inside one untyped JS VM weakens isolation. Compiling every one-shot script to WebAssembly adds latency and friction.
+Sharbh isolates durable user-installed extensions from host OS access without duplicating policy engines. This ADR defers `WASI 0.3` (`wasmtime 48.0.x` LTS) to `v0.4.0` and keeps formal policy checks in `srx-verify`.
 
-Two runtimes qualify: `WASI 0.3` (`wasmtime 48.0.x` LTS) and `psychoscript` (`MIT`, confined JS bytecode VM).
+Sharbh removed `psychoscript` (confined JS bytecode VM) from scope to focus on one typed extension runtime and `AgentPolicyGate`.
 
 ## Decision
 
@@ -28,18 +28,16 @@ Neither runtime acts as a sole security boundary. Every host tool call crosses S
 
 * Polyglot durable plugins (Rust, MoonBit, Blood, Fire) run under LTS Cranelift CVE maintenance and capability-typed `srx-wit` contracts.
 * Shared `srx-wit` types deploy `async-distributable` components to optional cluster `wasmCloud` without rewriting interfaces.
-* Confined `psychoscript` runs batched multi-tool scripts with low startup cost and zero ambient OS access.
-* `toBytes` checkpoints allow paused PTC scripts to survive daemon restarts and human approval prompts.
+* Single-runtime `WASI 0.3` scope avoids maintaining a second untyped JS bytecode VM.
 
 ### Trade-offs and Mitigations
 
-* Maintaining two runtimes widens CI security testing. CI runs adversarial escape, `fuel`, timeout, and `AgentPolicyGate` bypass tests against both engines.
+* Single-runtime `WASI 0.3` focuses CI adversarial escape, `fuel`, timeout, and `AgentPolicyGate` bypass tests on one engine.
 * `wasmtime` ships frequent major versions with periodic Cranelift CVEs. Sharbh pins the `48.0.x` LTS branch and tracks patch releases.
-* `psychoscript` lacks hardware virtualization or `srx-wit` typing. Host mediation and worker OS confinement remain mandatory for every script.
 
 ## First-Party Library and Fork Path
 
-If `psychoscript` incurs sandbox CVEs or lacks checkpoint hooks, Sharbh may fork `MIT` `psychoscript` with attribution. Sharbh may also author a first-party pure-Rust typed `srx-ptc` bytecode interpreter bound directly to `srx-wit` schemas and `AgentPolicyGate`.
+Sharbh may author a first-party pure-Rust typed `srx-ptc` bytecode interpreter bound directly to `srx-wit` schemas and `AgentPolicyGate` if short-lived scripts need faster startup than `wasmtime`. Under [ADR-0009](./0009-shulini.md), the `Shulini` `sn-host` (`wasm32`/`WASI 0.3`) backend waits for `v0.4.0` `srx-wasm`.
 
 ## Future Enhancements
 
@@ -51,16 +49,16 @@ If `psychoscript` incurs sandbox CVEs or lacks checkpoint hooks, Sharbh may fork
 
 ## Alternatives Rejected
 
-* **`WASI 0.3` only:** Adds compilation and startup friction for short-lived LLM-generated multi-tool scripts.
-* **`psychoscript` primary for durable plugins:** Weaker ABI typing and lacks shared `srx-wit` portability to `wasmCloud`.
+* **`psychoscript` (`MIT`, removed from scope):** Weaker ABI typing and lacks shared `srx-wit` portability to `wasmCloud`.
+* **`OPA`/`Z3` inside `srx-policy`:** Pulls extra policy engines and banned `z3-sys` instead of `Cedar` plus out-of-process `cvc5` in `srx-verify`.
 
 ## Exit Trigger
 
-Remove `psychoscript` (or replace it with `srx-ptc`) if it incurs an unpatched sandbox-escape CVE or if `WASI 0.3` guest-JS startup matches within `5 ms` in CI.
+Author `srx-ptc` or evaluate another `WASI` runtime if `wasmtime` LTS incurs an unpatched sandbox-escape CVE or misses startup budgets in CI.
 
 ## Cross-References
 
 * [ADR Index](./README.md)
-* [`psychoscript` Dossier](../dossiers/psychoscript/README.md)
+* [ADR-0009: Two-Track Architecture](./0009-shulini.md)
 * [Security Research Brief](../research/security.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

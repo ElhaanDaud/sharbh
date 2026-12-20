@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.1.0-alpha.2`
-* **Status:** All 8 Accepted
+* **Status:** All 9 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These eight records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These nine records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 8 | **Version:** `0.1.0-alpha.2`
+* **Accepted Records:** 9 | **Version:** `0.1.0-alpha.2`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -19,8 +19,9 @@ These eight records lock Sharbh's foundation crates and runtime boundaries. Each
 | [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |
 | [ADR-0005](./0005-vt.md) | VT Parser Backend | **Accepted** | `srx-pty` `VtBackend` trait and terminal escape parsing |
 | [ADR-0006](./0006-transport.md) | Agent Runtime and LLM Transport | **Accepted** | `srx-agent` loop and `srx-llm` `LlmTransport` |
-| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). `psychoscript` is cut. |
+| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`); `psychoscript` removed. |
 | [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Sandbox Interop | **Accepted** | Optional out-of-process `Tier1MicroVm` `SandboxProvider` using `microsoft/nvx` (`MIT`, `Interop`) on Windows WHP and Linux KVM. |
+| [ADR-0009](./0009-shulini.md) | Two-Track Architecture (Track A Baseline and Track B Shulini) | **Accepted** | Track A Rust baseline isolation and excluded Track B (`srx-sn`, `srx-sbc`, `Shulini`, `Pratyangira`) |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -43,6 +44,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0006](./0006-transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + patched `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
 | [ADR-0007](./0007-sandbox.md) | Extension and Policy Boundary | **Accepted** | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `Apache-2.0 WITH LLVM-exception` | `srx-wasm` (`psychoscript` cut) |
 | [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Interop | **Accepted** | Out-of-process `microsoft/nvx` (`Interop`, zero `GPL-2.0` bundle) | `MIT` (external guest kernel) | `srx-sandbox` Windows WHP `Tier1MicroVm` |
+| [ADR-0009](./0009-shulini.md) | Two-Track Architecture | **Accepted** | Track A Rust baseline + excluded Track B (`srx-sn` ISO C11, `srx-sbc`) | `MIT` | [design/shulini.md](../design/shulini.md) (`G0`–`G17`) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -54,8 +56,9 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0004](./0004-buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srx-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |
 | [ADR-0005](./0005-vt.md) | Kitty gaps on pure-Rust default; optional Zig SBOM | Feature-gate `libghostty-vt` behind `VtBackend` | Fork `alacritty_terminal` or build `srx-vt` | Pure-Rust Kitty parity, `DEC 2026`, LZ4 scrollback, `100 KB/5 KB` `FlowControl` |
 | [ADR-0006](./0006-transport.md) | Pre-1.0 (`0.1.1`) churn; block `.from_env()` | Pin revisions behind `LlmTransport`; use `.no_auth()` | Fork `opencode-ai` or build `srx-transport` | Fallback chains, `60k`-lead compaction, local+remote router, `CAS` `read_cas_span` |
-| [ADR-0007](./0007-sandbox.md) | Two runtimes widen test matrix; Cranelift CVEs | Pin `wasmtime 48.0.x` LTS; run `AgentPolicyGate` | Build clean-room `srx-ptc` (`psychoscript` cut) | WASI 0.3 async streams, `SCM_RIGHTS` SHM, `toBytes` resume, `wasmCloud` burst |
+| [ADR-0007](./0007-sandbox.md) | `WASI 0.3` LTS Cranelift CVEs | Pin `wasmtime 48.0.x` LTS; run `AgentPolicyGate` | Build clean-room `srx-ptc` (`psychoscript` removed) | WASI 0.3 async streams, `SCM_RIGHTS` SHM, `toBytes` resume, `wasmCloud` burst |
 | [ADR-0008](./0008-microvm.md) | Alpha CLI churn; external Linux guest kernel | Pin CLI version; external SHA-256/`sigstore` image | Switch `SandboxProvider` to `Firecracker`/`microsandbox` | Warm VM pools, unified `sigstore` manifest, VSOCK `srx-proto` |
+| [ADR-0009](./0009-shulini.md) | Dual-track drift; C11 toolchain pin; bus factor | `G16` `N-1` decoders, `OQ-1` digests, `G0`/`G2`/`G14` stop-losses | Pure-Rust Track A stays intact if gates fail | `OQ-5` native emitters vs. C11, RFC split, SLSA attestation |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -69,6 +72,7 @@ flowchart LR
     ADR6["ADR-0006: opencode-ai"] --> S6["srx-agent + srx-llm"]
     ADR7["ADR-0007: WASI 0.3 AOT (v0.4.0)"] --> S7["srx-wasm + Cedar/cvc5"]
     ADR8["ADR-0008: nvx MicroVM Interop"] --> S8["srx-sandbox Windows WHP Tier 1"]
+    ADR9["ADR-0009: Two-Track Shulini"] --> S9["Excluded Track B (srx-sn + srx-sbc)"]
 ```
 
 ## Cross-References

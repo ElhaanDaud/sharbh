@@ -29,13 +29,13 @@ Sharbh is a local-first Agentic Development Environment (`ADE`). This design tar
 
 | Phase / Stage | Roadmap Milestone | Scope / Candidate | Trigger / Exit |
 | :--- | :--- | :--- | :--- |
-| **Phase A** | Kickoff (`0A` / pre-`0D`) | Reconcile `adr/0001-ui.md`, `adr/README.md`, `specs/surfaces.md`, `landscape.md`, `architecture.md`, `roadmap.md`, `scripts/README.md`, `gui.md` banner, `INDEX.md` status note, and kickoff files (`deny.toml`, `NOTICE`, `.srx/ste-glossary.toml`). | `./scripts/docs.sh check` exits `0`. |
+| **Phase A** | Kickoff (`0A` / pre-`0D`) | Reconcile `adr/0001-ui.md`, `adr/README.md`, `specs/surfaces.md`, `landscape.md`, `architecture.md`, `roadmap.md`, `scripts/README.md`, `gui.md` banner, `INDEX.md` status note, and kickoff files (`deny.toml`, `NOTICE`, `.srx/ste-glossary.toml`). | `cargo xtask docs check` exits `0`. |
 | **Phase B1 (Stage 1)** | Checkpoint `0D` (`v0.1.0`) | **Candidate A:** Patched `gpui 0.3.x` plus custom `srx-grid` paint element behind `srx-kit`. | Run `W1`–`W4`, `VER-SURF-06`, and `VER-SURF-36`. Stop if all Phase B1 Hard Fail gates pass. |
 | **Phase B2 (Stage 2)** | Conditional contingency | `< 200 LOC` IME/`1x`-DPI spike. If IME passes, evaluate **Candidate B** (3-crate `srx-gui`). If `winit` IME fails, drop both `srx-gui` and `masonry`. | Starts only after a Phase B1 Hard Fail. |
-| **Web Milestone** | `v0.3.0` | `srx-web` single bundle, `W5` browser check, and `scripts/web.sh` / `scripts/tv.sh`. | `<= 2.0 MiB` gzip and `<= 1.5 s` failover. |
+| **Web Milestone** | `v0.3.0` | `srx-web` single bundle, `W5` browser check, and `cargo xtask package --target web|tv`. | `<= 2.0 MiB` gzip and `<= 1.5 s` failover. |
 | **Telemetry Ring** | `v0.4.0` | `srx-telemetry` attaches downstream to the `srx-kit::UiTelemetrySink` trait. | Zero forward coupling in `v0.1.0`. |
 
-*Roadmap crate partition (`30 + 4 + 2 + 8 = 44`):* `30` crates in `v0.1.0`, `4` in `v0.2.0`, `2` in `v0.3.0`, and `8` in `v0.4.0`. Unregistered `srx:sync` markers are omitted until `srx-docgen` adds a dedicated sync ID (see [gui.md](./gui.md) line 23).
+*Roadmap crate partition (`30 + 4 + 2 + 8 = 44`):* `30` crates in `v0.1.0`, `4` in `v0.2.0`, `2` in `v0.3.0`, and `8` in `v0.4.0`. Under [ADR-0009](../adr/0009-shulini.md), Wave 2 Track B `srx-sbc` (minimal KMS/DRM `.sn` client) stays separate from the conditional Phase B2 Rust desktop fallback (`srx-gui`). Unregistered `srx:sync` markers are omitted until `srx-docgen` adds a dedicated sync ID (see [gui.md](./gui.md) line 23).
 
 *(Workload, verification ID, and `TN` lookup tables live in [Appendix: Reference Tables](#appendix-reference-tables) at the end of this document.)*
 
@@ -101,7 +101,7 @@ This design does not:
 ### Resolved Decisions
 
 * **`zlib-rs` and allowlist policy:** Follow [AGENTS.md](../AGENTS.md) Section 1. Select `miniz_oxide` with Cargo feature flags and reject `zlib-rs`, `0BSD`, `MIT-0`, and `BSL-1.0` inside `deny.toml` (no allowlist expansion). Verify with `cargo tree -i zlib-rs`.
-* **Phase B2 crate promotion:** If Phase B2 promotes `srx-gui`, keep the `3`-crate split (`srx-gui-core`, `srx-gui-render`, `srx-gui-platform`) as a `44 -> 47` workspace update in [roadmap.md](./roadmap.md) (synced via `./scripts/docs.sh sync`).
+* **Phase B2 crate promotion:** If Phase B2 promotes `srx-gui`, keep the `3`-crate split (`srx-gui-core`, `srx-gui-render`, `srx-gui-platform`) as a `44 -> 47` workspace update in [roadmap.md](./roadmap.md) (synced via `cargo xtask docs sync`).
 
 ## Critical User Journeys (CUJs)
 
@@ -199,7 +199,7 @@ flowchart LR
 `srx-web` renders only the instanced `GlyphGrid` on WebGPU (static vertex+fragment WGSL shader; zero compute shaders, zero `naga` translation).
 
 * **Direct `web-sys` WebGPU shim:** Drive `navigator.gpu` via an isolated internal module (~400–800 LOC covering async `requestAdapter`/`requestDevice`, `device.lost`, `ResizeObserver`, shelf-packed atlas `writeTexture`, dynamic buffers, and Safari/Firefox quirks). Own the standalone WGSL shader inside `srx-web` (share with `srx-gui-render` only if Phase B2 triggers). Isolate `--cfg=web_sys_unstable_apis` in `benches/gui/web/.cargo/config.toml` (`RUSTFLAGS`) with pinned `web-sys = "0.3"` minor upgrades.
-* **Bundle composition (`<= 2.0 MiB` gzip):** Semantic DOM chrome (`leptos` `MIT`), `Canvas2D` fallback (`< 200 KiB`), `web-sys` WebGPU `GlyphGrid` (`< 100 KiB`), `WebTransport`/`WebSocket` + `postcard` transport, and `srx-kit`. Propagate a non-default Cargo feature named **`native-treesitter`** (enabled by default in `srx-editor`; disabled via `default-features = false` in `srx-web`) through `srx-editor -> srx-kit -> srx-web` so native C grammars stay out of `wasm32`. CSP requires `'wasm-unsafe-eval'`.
+* **Bundle composition (`<= 2.0 MiB` gzip):** Semantic DOM chrome (`leptos` `MIT`), `Canvas2D` fallback (`< 200 KiB`), `web-sys` WebGPU `GlyphGrid` (`< 100 KiB`), `WebTransport`/`WebSocket` + `postcard` transport, and `srx-kit`. Propagate a non-default Cargo feature named **`native-ts`** (enabled by default in `srx-editor`; disabled via `default-features = false` in `srx-web`) through `srx-editor -> srx-kit -> srx-web` so native C grammars stay out of `wasm32`. CSP requires `'wasm-unsafe-eval'`.
 * **PTY viewport accessibility/IME/`Cmd+F`:** Use a hidden DOM textarea overlay synchronized to the active caret for IME placement and paste, plus an ARIA live region and virtualized search hook (`Cmd+F` queries `srx-kit` text directly rather than pixel canvas).
 * **`GPUDevice.lost` failover state machine:** On `loss #1`, attempt bounded adapter re-init (`<= 500 ms`) and atlas rebuild. On `loss #2` (or timeout), latch `Canvas2D` (`<= 1.5 s` measured from `loss #2` to first painted `Canvas2D` frame), preserve `WebSessionAuth` and `SessionManifest`, and record `web_gpu_fallback_reason` (`NoNavigatorGpu` | `AdapterInitFailed` | `DeviceLostTwice` | `UserForced`). Test with a test-only `window.__srxInjectGpuLoss()` hook calling `device.destroy()` in Playwright across Chromium, Firefox, and Safari.
 
@@ -234,7 +234,7 @@ All 29 libraries from [gui.md](./gui.md) Section 3 are accounted for below (dire
 | Phase B1 `gpui` paste quarantine / Wayland occlusion | Malicious HTML/image paste or WebView covering `Cedar` modal. | Medium | Wire `INV-GUI-02` sanitizer and `INV-GUI-08` `OverlayDispatcher` occlusion inside `crates/srx-ui/` during Phase B1 (verify in `0D` tests). |
 | `scene.h` ABI drift on `gpui` upgrade | Silent Objective-C/Metal UB when removing `cbindgen`. | Medium | Require compile-time `size_of` and `offset_of!` assertions on every `gpui` bump ([adr/0001-ui.md](../adr/0001-ui.md)). |
 | `web_sys_unstable_apis` breakage | Minor `web-sys` bump breaks `srx-web` build. | High | Isolate unstable calls inside one module, pin `web-sys`, and isolate `RUSTFLAGS` per target. |
-| `srx-web` `<= 2.0 MiB` gzip overflow | `srx-editor`/`tree-sitter` C grammars breach core cap. | Medium | Disable `native-treesitter` through `srx-editor` -> `srx-kit` -> `srx-web`; enforce CI byte check per module on `scripts/web.sh`. |
+| `srx-web` `<= 2.0 MiB` gzip overflow | `srx-editor`/`tree-sitter` C grammars breach core cap. | Medium | Disable `native-ts` through `srx-editor` -> `srx-kit` -> `srx-web`; enforce CI byte check per module on `cargo xtask package --target web`. |
 | `wgpu`/`vello_hybrid` version skew | Phase B2 upgrade blocks CVE fixes. | High | Pin lockstep versions in `benches/gui/srx-gui/Cargo.toml` and keep `RenderBackend` trait narrow. |
 | Compliant non-`OFL-1.1` test fonts missing | `W4`/`VER-SURF-36` CJK+ZWJ fixtures lack `MIT`/`Apache-2.0`/`CC0-1.0` fonts. | Medium | Fetch unbundled test fonts with pinned SHA-256 checksums at CI runtime if no allowlisted font covers ZWJ/CJK. |
 
@@ -300,7 +300,7 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 ##### 5. `0D` Surface Wiring and Isolated Candidate A Harness (Create / Modify at `0D`)
 * **Type / Scope:** `0D` Production Seam plus Standalone Harness Outside Root `Cargo.toml`.
 * **Exact Paths:**
-  * `0D` production targets: `crates/srx-editor/Cargo.toml` (`native-treesitter` default feature), `crates/srx-kit/src/telemetry.rs` (`UiTelemetrySink`), `crates/srx-kit/src/tv.rs` (`NormalizedTileGrid`), `crates/srx-ui/src/grid.rs` (`srx-grid` paint element + SHM seqlock), `crates/srx-ui/src/clipboard.rs` (`INV-GUI-02`), `crates/srx-ui/src/overlay.rs` (`INV-GUI-08`).
+  * `0D` production targets: `crates/srx-editor/Cargo.toml` (`native-ts` default feature), `crates/srx-kit/src/telemetry.rs` (`UiTelemetrySink`), `crates/srx-kit/src/tv.rs` (`NormalizedTileGrid`), `crates/srx-ui/src/grid.rs` (`srx-grid` paint element + SHM seqlock), `crates/srx-ui/src/clipboard.rs` (`INV-GUI-02`), `crates/srx-ui/src/overlay.rs` (`INV-GUI-08`).
   * Standalone harness workspace: `benches/gui/gpui/Cargo.toml`, `benches/gui/gpui/src/main.rs`, `benches/gui/gpui/vendor/gpui_platform_apple/build.rs`, `benches/gui/gpui/vendor/gpui_platform_apple/scene.h`, pure-Rust `benches/gui/fixtures/{Cargo.toml,src/main.rs}`, and `.gitignore` entry `benches/gui/out/`.
 * **Proposed Changes:**
   * In `benches/gui/gpui/Cargo.toml`: declare `[workspace]` with `path = "../../../crates/srx-proto"` and `path = "../../../crates/srx-drive"`. Pin `gpui = "0.3"` and apply `[patch.crates-io]` to `vendor/gpui_platform_apple`.
@@ -331,12 +331,12 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 ##### 9. `benches/gui/web/` (Create at `v0.3.0`)
 * **Type / Scope:** `W5` Browser Size and Failover Harness.
 * **Exact Paths:** `benches/gui/web/Cargo.toml`, `benches/gui/web/.cargo/config.toml` (`RUSTFLAGS="--cfg=web_sys_unstable_apis"`), `benches/gui/web/src/lib.rs`, `benches/gui/web/playwright.config.ts`.
-* **Proposed Changes:** Build `srx-web` with `default-features = false` (`native-treesitter` off) and pinned `web-sys = "0.3"`. Run `wasm-opt -Oz` and `gzip -9`. Invoke `window.__srxInjectGpuLoss()` twice in Playwright across Chromium, Firefox, and Safari. Verify `Canvas2D` failover in `<= 1.5 s`, intact `WebSessionAuth` and `SessionManifest`, `Cmd+F`, and hidden-textarea IME.
+* **Proposed Changes:** Build `srx-web` with `default-features = false` (`native-ts` off) and pinned `web-sys = "0.3"`. Run `wasm-opt -Oz` and `gzip -9`. Invoke `window.__srxInjectGpuLoss()` twice in Playwright across Chromium, Firefox, and Safari. Verify `Canvas2D` failover in `<= 1.5 s`, intact `WebSessionAuth` and `SessionManifest`, `Cmd+F`, and hidden-textarea IME.
 
 ### Verification Plan (By Phase)
 
 * **Phase A (Document Verification):**
-  * Run `cargo xtask docs sync` and `cargo xtask docs check`. Both must exit `0` (`version=0.1.0-alpha.1`, `crates=44`).
+  * Run `cargo xtask docs sync` and `cargo xtask docs check`. Both must exit `0` (`version=0.1.0-alpha.2`, `crates=44`).
 * **Phase B1 (`0D` Baseline Gate — Candidate A):**
   * Run `cargo deny --manifest-path benches/gui/gpui/Cargo.toml check licenses bans sources`.
   * Run `cargo tree --manifest-path benches/gui/gpui/Cargo.toml -i zlib-rs` (must return empty).

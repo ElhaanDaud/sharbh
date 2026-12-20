@@ -30,7 +30,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 | **Lion head and crown** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, side tusks (`damstra`), and an ornate golden horned `jata-mukuta` crown. | Sovereign strength of the immutable `srxd` kernel. |
 | **Crescent moon (`Chandra`)** | Upright glowing silver-white crescent moon anchored on the top center of the crown and brow. | Calm precision, observability, and cold verification. |
 | **Cobra serpent** | Dark coiled cobra framing the neck and shoulders with a flared hood. | Guarded trust boundaries and fail-closed security gates. |
-| **Golden feathered wings** | Two broad glowing golden-amber wings (`Shoolini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
+| **Golden feathered wings** | Two broad glowing golden-amber wings (`Shulini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
 | **Eight arms and hands (`Ashtabhuja`)** | Four muscular arms on each side (eight hands total) holding the `Trishula`, `Vajra`, `Parashu`, `Pasha`, sacred flame (`Agni`), sword (`Khadga`), `Abhaya mudra`, and `Varada mudra`. | Concurrent control across all planes and orthogonal security axes. |
 | **Eight feline legs (`Ashtapada`) and tail** | Six front clawed lion legs (two grounded forelegs and four uplifted forelegs, `utkshipta`), two grounded hind legs, and one curved lion tail. Zero legs attach to the back or rear rump. | Supernatural speed and grounded native execution across hardware targets. |
 | **Sacred halo (`prabhamandala`)** | Concentric golden halo behind the crown on dark obsidian stone. | Single calm, immutable kernel boundary. |

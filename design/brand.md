@@ -33,7 +33,7 @@ Sharbh has no unified token system today. Five defects block multi-surface parit
 
 ## Goals
 
-* **Single canonical token source (`0.1.0-alpha.1`):** Author `brand/tokens.toml` as the single source. It drives `brand/DESIGN.md` front matter and tables, [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2, and hash-stamped `brand/generated/tokens.rs` with zero drift.
+* **Single canonical token source (`0.1.0-alpha.2`):** Author `brand/tokens.toml` as the single source. It drives `brand/DESIGN.md` front matter and tables, [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2, and hash-stamped `brand/generated/tokens.rs` with zero drift.
 * **Perceptual `OKLCH` color system:** Keep the 10 Sharabheshwara anchors (`forged-rust`, `molten-amber`, `luminous-gold`, `silver-crescent`, and others) plus `#DC2626` (`crimson-fill`) and 8 promoted SVG tones. Expand them into `OKLCH` ramps for four elevation surfaces, borders, interactive states, `Safety Capsule` styles, diff tints, `ANSI-16` colors, 20 Tree-sitter syntax roles, and `MermaidThemeTokens` (`INV-SURF-20`).
 * **Seven polarity themes plus `CVD` mode (`v0.1.0`):** Ship four baseline themes (`dark`, `light`, `hc-dark`, `hc-light`) and three curated themes (`parchment`, `twilight`, `oled`), plus `system` auto-select, in `< 20 KiB` static tables. This amends [surfaces.md](../specs/surfaces.md) (`1248`). Use `hc-dark` and `hc-light` as canonical slugs, and keep `high-contrast-dark` and `high-contrast-light` as deprecated aliases. Compose `cvd_safe = true` across every polarity (14 materialized states), and keep `cvd-safe` as a preset alias.
 * **Deterministic accessibility and downgrade checks:** Verify in `srx-docgen check` that foreground and blended background pairs pass `WCAG` 2.1. Require `>= 4.5:1` for standard text, syntax, `ANSI 0..=15`, and Mermaid. Require `>= 7.0:1` for `hc-*` text and `hc-*` focus rings. Require `>= 3.0:1` for standard borders, icons, focus rings, and disabled text. Require Machado (2009) `CVD` separation `ΔE_OK >= 0.12` for `cvd_safe` and `Safety Capsule` pairs. Verify `OKLab` `ANSI-256` (`16..=255`), explicit `ANSI-16`, and `NO_COLOR` fallback. Use a three-tier CI verification pyramid instead of full PR screenshot suites.
@@ -165,7 +165,7 @@ Generated tokens inside `srx-kit::theme` would create a Cargo cycle (`srx-kit` d
 
 | Checkpoint | Owner | Role |
 | :--- | :--- | :--- |
-| `0.1.0-alpha.1` (pre-`0B`) | `brand/generated/tokens.rs` | Committed hash-stamped Rust token file, compile-checked by `rustc --crate-type lib`. Zero new crates. |
+| `0.1.0-alpha.2` (pre-`0B`) | `brand/generated/tokens.rs` | Committed hash-stamped Rust token file, compile-checked by `rustc --crate-type lib`. Zero new crates. |
 | `0B` | `srx-icons::theme` | Zero-dep leaf crate with static tokens and pure headless `ThemeResolver`. Preserves 10-variant `ColorToken`. |
 | `0D` | `srx-kit::theme` | Re-exports `srx_icons::theme`. Adds responsive breakpoints and `srx-kit::tv` scale rules. |
 
@@ -356,7 +356,7 @@ flowchart TD
   * Keep `0 B` of font binaries in `srx-icons` (`< 350 KiB` with `svg-assets`, `< 1 MB` cap), `srx` (`< 20 MB` RSS), and `srx-tui` (`< 30 MB` RSS). Keep `0 B` in `srx-mobile-nse` (`<= 12 MiB` RAM) and `srx-web` (`<= 2.0 MiB` gzip).
   * Map desktop `srx-ui` sidecar fonts on demand. Keep `srx-docgen check` token math under `100 ms` on a reference CI runner.
 * **Rollout, Compatibility, and Rollback:**
-  * Stage delivery across four milestones: `0.1.0-alpha.1` (Stage 1) and `0B`/`0C` (`srx-icons`, `srx`, `srx-tui`). Follow with `0D`/`0E` (`srx-kit`, `srx-ui`, `srx-mobile`, TV) and `v0.2.0`/`v0.3.0` (`srx-design`, `srx-web`, custom `.toml` overrides).
+  * Stage delivery across four milestones: `0.1.0-alpha.2` (Stage 1) and `0B`/`0C` (`srx-icons`, `srx`, `srx-tui`). Follow with `0D`/`0E` (`srx-kit`, `srx-ui`, `srx-mobile`, TV) and `v0.2.0`/`v0.3.0` (`srx-design`, `srx-web`, custom `.toml` overrides).
   * Keep the 10-variant `srx_icons::ColorToken` enum and deprecated `high-contrast-*` aliases. Fall back to `system` or `dark` on unknown built-in slugs and log `theme_fallback_reason`.
 
 ---
@@ -367,6 +367,7 @@ flowchart TD
 * **`v0.2.0` `srx-design` live audit:** Check target workspace `DESIGN.md` tokens against Sharbh contrast rules. Never alter `ADE` chrome.
 * **`v0.4.0` `WASI` theme packs:** Allow sandboxed user theme plugins inside `srx-wasm` while `SafetyCapsuleStyle` stays sealed at compile time.
 * **First-party `MIT` typeface track:** Evaluate original Sharbh `MIT` sans and monospace fonts if desktop coverage needs expand beyond `Go` and `Go Mono`.
+* **Wave 2 `brand/generated/tokens.sn` emission (`ADR-0009`):** After Gates `G0`, `G2`, and `G14` pass, emit hash-stamped `tokens.sn` (with `RGB565` and `DRM_FORMAT_C8` LUT checks) outside `.githooks/pre-commit`.
 
 ---
 
@@ -398,7 +399,7 @@ flowchart TD
 
 ### Target Files to Create and Modify
 
-#### Stage 1 (`0.1.0-alpha.1` pre-`0B` — Tokens, Zero-Dep `srx-docgen`, Docs, and Spec Sync)
+#### Stage 1 (`0.1.0-alpha.2` pre-`0B` — Tokens, Zero-Dep `srx-docgen`, Docs, and Spec Sync)
 
 1. **`brand/tokens.toml` (`[Create]`)**
    * Author the `schema_version = 1` TOML subset with all anchors, ramps, 7 polarity themes, `cvd_overlay`, and 12 `safety_locked` capsules. Include diff/hunk tints, `ANSI-16` maps, 20 syntax roles, Mermaid tokens, `system-native` and `sharbh-go` profiles, spacing, radii, and `[motion]`.

@@ -120,3 +120,4 @@ flowchart LR
 * [ADE Landscape Matrix](../../design/landscape.md) (Sections 8D, 14, 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)
+* [ADR-0009: Two-Track Architecture](../../adr/0009-shulini.md)
