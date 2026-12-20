@@ -7,7 +7,11 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-const USER_AGENT: &str = "SharbhResearch/0.0.1 (mailto:sarvex.jatasra@gmail.com)";
+const USER_AGENT: &str = concat!(
+    "SharbhResearch/",
+    env!("CARGO_PKG_VERSION"),
+    " (mailto:sarvex.jatasra@gmail.com)"
+);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchOutcome {

@@ -1,4 +1,6 @@
 use crate::json::JsonValue;
+use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -267,6 +269,18 @@ impl DomainSpec {
             axes: val.get_string_vec("axes"),
         })
     }
+
+    pub fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("slug", JsonValue::String(self.slug.clone()));
+        obj.set("title", JsonValue::String(self.title.clone()));
+        obj.set("specs", JsonValue::string_array(&self.specs));
+        obj.set("adrs", JsonValue::string_array(&self.adrs));
+        obj.set("components", JsonValue::string_array(&self.components));
+        obj.set("scope", JsonValue::String(self.scope.clone()));
+        obj.set("axes", JsonValue::string_array(&self.axes));
+        obj
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -296,6 +310,20 @@ impl SweptWindow {
             notes: val.get_str("notes").unwrap_or("").to_owned(),
         })
     }
+
+    pub fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("from", JsonValue::String(self.from.clone()));
+        obj.set("to", JsonValue::String(self.to.clone()));
+        obj.set("run", JsonValue::String(self.run.clone()));
+        obj.set("battery", JsonValue::String(self.battery.clone()));
+        obj.set("domains", JsonValue::string_array(&self.domains));
+        obj.set("hits_evaluated", JsonValue::Int(self.hits_evaluated as i64));
+        obj.set("admitted", JsonValue::Int(self.admitted as i64));
+        obj.set("rejected", JsonValue::Int(self.rejected as i64));
+        obj.set("notes", JsonValue::String(self.notes.clone()));
+        obj
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,6 +344,22 @@ impl ClaimCard {
             sharbh_implication: req_str(val, "sharbh_implication", "claim")?,
             target_artifact: req_str(val, "target_artifact", "claim")?,
         })
+    }
+
+    pub fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("id", JsonValue::String(self.id.clone()));
+        obj.set("claim", JsonValue::String(self.claim.clone()));
+        obj.set("evidence", JsonValue::String(self.evidence.clone()));
+        obj.set(
+            "sharbh_implication",
+            JsonValue::String(self.sharbh_implication.clone()),
+        );
+        obj.set(
+            "target_artifact",
+            JsonValue::String(self.target_artifact.clone()),
+        );
+        obj
     }
 }
 
@@ -395,6 +439,79 @@ impl PaperRecord {
         })
     }
 
+    pub fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("canonical_id", JsonValue::String(self.canonical_id.clone()));
+        obj.set("pinned_id", JsonValue::String(self.pinned_id.clone()));
+        obj.set(
+            "channel",
+            JsonValue::String(self.channel.as_str().to_owned()),
+        );
+        obj.set("title", JsonValue::String(self.title.clone()));
+        obj.set("authors", JsonValue::string_array(&self.authors));
+        obj.set("published", JsonValue::String(self.published.clone()));
+        obj.set("venue", JsonValue::String(self.venue.clone()));
+        obj.set("peer_reviewed", JsonValue::Bool(self.peer_reviewed));
+        obj.set(
+            "primary_category",
+            JsonValue::String(self.primary_category.clone()),
+        );
+        obj.set("abs_url", JsonValue::String(self.abs_url.clone()));
+        obj.set("pdf_url", JsonValue::opt_string(self.pdf_url.as_deref()));
+        obj.set("doi", JsonValue::opt_string(self.doi.as_deref()));
+        obj.set("code_url", JsonValue::opt_string(self.code_url.as_deref()));
+        obj.set("domain", JsonValue::String(self.domain.clone()));
+        obj.set("subdomain", JsonValue::String(self.subdomain.clone()));
+        obj.set(
+            "sharbh_components",
+            JsonValue::string_array(&self.sharbh_components),
+        );
+        obj.set(
+            "target_artifacts",
+            JsonValue::string_array(&self.target_artifacts),
+        );
+        obj.set(
+            "relation",
+            JsonValue::String(self.relation.as_str().to_owned()),
+        );
+        obj.set(
+            "trust_tier",
+            JsonValue::String(self.trust_tier.as_str().to_owned()),
+        );
+        obj.set(
+            "adjudication",
+            JsonValue::String(self.adjudication.as_str().to_owned()),
+        );
+        obj.set(
+            "liveness",
+            JsonValue::String(self.liveness.as_str().to_owned()),
+        );
+        obj.set(
+            "grade_confidence",
+            JsonValue::String(self.grade_confidence.as_str().to_owned()),
+        );
+        obj.set(
+            "confidence_domains",
+            JsonValue::string_array(&self.confidence_domains),
+        );
+        obj.set("summary", JsonValue::String(self.summary.clone()));
+        obj.set(
+            "claims",
+            JsonValue::Array(self.claims.iter().map(ClaimCard::to_json).collect()),
+        );
+        obj.set("limitations", JsonValue::String(self.limitations.clone()));
+        obj.set(
+            "cache_pdf_sha256",
+            JsonValue::opt_string(self.cache_pdf_sha256.as_deref()),
+        );
+        obj.set(
+            "cache_text_sha256",
+            JsonValue::opt_string(self.cache_text_sha256.as_deref()),
+        );
+        obj.set("admitted_on", JsonValue::String(self.admitted_on.clone()));
+        obj
+    }
+
     pub fn bibtex_key(&self) -> String {
         let mut raw = String::new();
         for ch in self.canonical_id.chars() {
@@ -430,6 +547,21 @@ impl RejectedRecord {
             reason: req_str(val, "reason", "rejected")?,
             evaluated_on: req_str(val, "evaluated_on", "rejected")?,
         })
+    }
+
+    pub fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("canonical_id", JsonValue::String(self.canonical_id.clone()));
+        obj.set("title", JsonValue::String(self.title.clone()));
+        obj.set("url", JsonValue::String(self.url.clone()));
+        obj.set(
+            "source_domain",
+            JsonValue::String(self.source_domain.clone()),
+        );
+        obj.set("reason_code", JsonValue::String(self.reason_code.clone()));
+        obj.set("reason", JsonValue::String(self.reason.clone()));
+        obj.set("evaluated_on", JsonValue::String(self.evaluated_on.clone()));
+        obj
     }
 }
 
@@ -484,6 +616,205 @@ impl Catalog {
             papers,
             rejected,
         })
+    }
+
+    pub fn to_json(&self) -> JsonValue {
+        let mut obj = JsonValue::empty_object();
+        obj.set("schema", JsonValue::String(self.schema.clone()));
+        obj.set("updated", JsonValue::String(self.updated.clone()));
+        obj.set(
+            "domains",
+            JsonValue::Array(self.domains.iter().map(DomainSpec::to_json).collect()),
+        );
+        obj.set(
+            "swept",
+            JsonValue::Array(self.swept.iter().map(SweptWindow::to_json).collect()),
+        );
+        obj.set(
+            "papers",
+            JsonValue::Array(self.papers.iter().map(PaperRecord::to_json).collect()),
+        );
+        obj.set(
+            "rejected",
+            JsonValue::Array(self.rejected.iter().map(RejectedRecord::to_json).collect()),
+        );
+        obj
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        }
+        fs::write(path, self.to_json().to_pretty_string())
+            .map_err(|e| format!("failed to write {}: {e}", path.display()))
+    }
+
+    pub fn admit_paper(&mut self, root: &Path, paper: PaperRecord) -> Result<(), String> {
+        if self
+            .papers
+            .iter()
+            .any(|p| p.canonical_id == paper.canonical_id)
+        {
+            return Err(format!(
+                "paper `{}` is already admitted",
+                paper.canonical_id
+            ));
+        }
+        if self
+            .rejected
+            .iter()
+            .any(|r| r.canonical_id == paper.canonical_id)
+        {
+            return Err(format!(
+                "paper `{}` is already present in rejected ledger",
+                paper.canonical_id
+            ));
+        }
+        if !self.domains.iter().any(|d| d.slug == paper.domain) {
+            return Err(format!(
+                "paper `{}` uses unregistered domain `{}`",
+                paper.canonical_id, paper.domain
+            ));
+        }
+        if matches!(
+            paper.trust_tier,
+            TrustTier::T0 | TrustTier::T6 | TrustTier::T7
+        ) {
+            return Err(format!(
+                "paper `{}` cannot use sole anchor tier `{}`",
+                paper.canonical_id,
+                paper.trust_tier.as_str()
+            ));
+        }
+        validate_grade(
+            paper.trust_tier,
+            paper.grade_confidence,
+            &paper.confidence_domains,
+        )
+        .map_err(|msg| format!("paper `{}`: {msg}", paper.canonical_id))?;
+        if paper.claims.is_empty() {
+            return Err(format!("paper `{}` has zero claims", paper.canonical_id));
+        }
+        if let Some(issue) = find_shallow_prose_issue(&paper.summary) {
+            return Err(format!("paper `{}` summary: {issue}", paper.canonical_id));
+        }
+        if let Some(term) = find_ste_violation(&paper.summary) {
+            return Err(format!(
+                "paper `{}` summary contains forbidden STE term `{term}`",
+                paper.canonical_id
+            ));
+        }
+        if !paper.limitations.is_empty()
+            && let Some(term) = find_ste_violation(&paper.limitations)
+        {
+            return Err(format!(
+                "paper `{}` limitations contains forbidden STE term `{term}`",
+                paper.canonical_id
+            ));
+        }
+        for artifact in &paper.target_artifacts {
+            if !root.join(artifact).exists() {
+                return Err(format!(
+                    "paper `{}` references missing artifact `{artifact}`",
+                    paper.canonical_id
+                ));
+            }
+        }
+        for c in &paper.claims {
+            if c.claim.trim().is_empty()
+                || c.evidence.trim().is_empty()
+                || c.sharbh_implication.trim().is_empty()
+            {
+                return Err(format!(
+                    "paper `{}` claim `{}` has empty required field",
+                    paper.canonical_id, c.id
+                ));
+            }
+            for (field, val) in [
+                ("claim", &c.claim),
+                ("evidence", &c.evidence),
+                ("sharbh_implication", &c.sharbh_implication),
+            ] {
+                if let Some(issue) = find_shallow_prose_issue(val) {
+                    return Err(format!(
+                        "paper `{}` claim `{}` {field}: {issue}",
+                        paper.canonical_id, c.id
+                    ));
+                }
+                if let Some(term) = find_ste_violation(val) {
+                    return Err(format!(
+                        "paper `{}` claim `{}` {field} contains forbidden STE term `{term}`",
+                        paper.canonical_id, c.id
+                    ));
+                }
+            }
+            if !root.join(&c.target_artifact).exists() {
+                return Err(format!(
+                    "paper `{}` claim `{}` references missing artifact `{}`",
+                    paper.canonical_id, c.id, c.target_artifact
+                ));
+            }
+        }
+        self.papers.push(paper);
+        self.updated = today_utc();
+        Ok(())
+    }
+
+    pub fn reject_paper(&mut self, rec: RejectedRecord) -> Result<(), String> {
+        if self
+            .papers
+            .iter()
+            .any(|p| p.canonical_id == rec.canonical_id)
+        {
+            return Err(format!(
+                "id `{}` is already admitted in papers",
+                rec.canonical_id
+            ));
+        }
+        if self
+            .rejected
+            .iter()
+            .any(|r| r.canonical_id == rec.canonical_id)
+        {
+            return Err(format!(
+                "id `{}` is already present in rejected ledger",
+                rec.canonical_id
+            ));
+        }
+        self.rejected.push(rec);
+        self.updated = today_utc();
+        Ok(())
+    }
+
+    pub fn record_sweep(&mut self, mut window: SweptWindow) -> Result<(), String> {
+        if !matches!(window.battery.as_str(), "full" | "targeted" | "seed") {
+            return Err(format!(
+                "invalid sweep battery `{}`; expected full, targeted, or seed",
+                window.battery
+            ));
+        }
+        let known: HashSet<&str> = self.domains.iter().map(|d| d.slug.as_str()).collect();
+        if window.domains.len() == 1 && window.domains[0] == "all" {
+            window.domains = self.domains.iter().map(|d| d.slug.clone()).collect();
+        } else {
+            if window.domains.is_empty() {
+                return Err("sweep must specify at least one domain or `all`".to_owned());
+            }
+            for d in &window.domains {
+                if !known.contains(d.as_str()) {
+                    return Err(format!("sweep references unregistered domain `{d}`"));
+                }
+            }
+        }
+        if !window.notes.is_empty()
+            && let Some(term) = find_ste_violation(&window.notes)
+        {
+            return Err(format!("sweep notes contains forbidden STE term `{term}`"));
+        }
+        self.swept.push(window);
+        self.updated = today_utc();
+        Ok(())
     }
 }
 

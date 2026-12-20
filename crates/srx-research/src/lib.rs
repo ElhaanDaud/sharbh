@@ -10,7 +10,10 @@ pub mod stopping;
 
 pub use check::{Violation, audit_repo_citations, check_repo, read_version};
 pub use fetch::{FetchOutcome, fetch_paper};
-pub use model::{CATALOG_REL_PATH, Catalog, PaperRecord, RECEIPTS_REL_PATH};
+pub use model::{
+    CATALOG_REL_PATH, Catalog, ClaimCard, PaperRecord, RECEIPTS_REL_PATH, RejectedRecord,
+    SweptWindow, today_utc,
+};
 pub use policy::{DueStatus, check_ledger_due};
 pub use query::{
     query_arxiv, query_openalex, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc,

@@ -25,7 +25,7 @@ flowchart LR
 
 * `research/catalog.json` (`sharbh.research-catalog/v1`) is the single source of record.
 * `srx-research render` generates `research/README.md`, all twelve `research/<domain>.md` briefs, `research/papers.json`, and `research/references.bib`.
-* Do not edit generated views by hand. Update `research/catalog.json` and run `./scripts/research.sh sync`.
+* Do not edit generated views by hand. Update `research/catalog.json` and run `cargo xtask research sync`.
 * `research/receipts.jsonl` (`sharbh.research-receipt/v1`) records every discovery and resolution query as append-only JSONL.
 
 ## 2. Twelve-Domain Sharbh Registry
@@ -94,26 +94,32 @@ Assign `grade_confidence` (`high`, `moderate`, `low`, `very-low`) and list at le
 
 ## 7. Bounded Stopping Rule and Reuse Policy
 
-Evaluate serial query sweeps with `scripts/research.sh stop-eval` (`research_stop/v1`):
+Evaluate serial query sweeps with `cargo xtask research stop-eval` (`research_stop/v1`):
 
 * Minimum queries per sweep: `3`; maximum queries per sweep: `25`; citation hop cap: `1`.
 * Rolling window: `k = 2`; marginal yield threshold: `0.10` novel claims per evaluated candidate.
 * Stop reasons: `marginal_yield_below_threshold`, `max_queries_reached`, `rate-limited`, `anti-bot-deferred`.
 
-Check source freshness with `scripts/research.sh due --class <source-class> --query <q>` before firing network calls:
+Check source freshness with `cargo xtask research due --class <source-class> --query <q>` before firing network calls:
 
 * Immutable (`arxiv-versioned`, `doi-published`, `standards-rfc`, `pinned-commit`): never due again once fetched.
 * `24h` TTL: `arxiv-listing`, `openalex-query`, `crossref-query`.
 * `72h` TTL: `openreview-forum`, `leaderboard`, `model-card`.
 * `7d` TTL: `web-spec`.
 
-## 8. Window Coverage Ledger (`swept[]`)
+## 8. Window Coverage Ledger (`swept[]`) and CLI Mutations
 
 Record every sweep in `catalog.json` under `swept[]` with `from`, `to`, `run`, `battery`, `domains`, `hits_evaluated`, `admitted`, `rejected`, and `notes`. A `targeted` or `seed` sweep never closes a `full`-battery date window.
 
+Use the validated `srx-research` mutation subcommands instead of hand edits to `research/catalog.json`:
+
+* `cargo xtask research admit --file <paper-or-array.json>` validates Trust Tier, GRADE rules, claims, artifact paths, and STE prose before admission.
+* `cargo xtask research reject --id <canonical-id> --title <t> --url <u> --domain <d> --code <reason_code> --reason <text>` adds negative-dedup entries.
+* `cargo xtask research record-sweep --from <YYYY-MM-DD> --to <YYYY-MM-DD> --battery full|targeted|seed --domains <d1,d2|all> --hits <n> --admitted <n> --rejected <n> --notes <text>` logs sweep coverage.
+
 ## 9. Clean-Room Local Full-Text Cache
 
-* Run `./scripts/research.sh fetch --id <canonical-id>` to download a PDF and extract text locally.
+* Run `cargo xtask research fetch --id <canonical-id> --write-digests` to download a PDF, extract text locally, and record SHA-256 digests in `catalog.json`.
 * Files land in gitignored `.srx/research-cache/<domain>/<stem>.pdf` and `.md`.
 * `srx-research` computes pure-Rust SHA-256 digests and stores metadata in `.srx/research-cache/index.json`.
 * `srx-research check` fails closed if any `.pdf` file appears inside `research/`.
@@ -121,11 +127,11 @@ Record every sweep in `catalog.json` under `swept[]` with `from`, `to`, `run`, `
 ## 10. Pre-Commit Validation Commands
 
 ```bash
-./scripts/research.sh sync
-./scripts/research.sh check
-./scripts/research.sh audit-citations
-./scripts/docs.sh sync
-./scripts/docs.sh check
+cargo xtask research sync
+cargo xtask research check
+cargo xtask research audit-citations
+cargo xtask docs sync
+cargo xtask docs check
 ```
 
 ## Cross-References

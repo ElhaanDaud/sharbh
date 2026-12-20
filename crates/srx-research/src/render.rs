@@ -116,6 +116,12 @@ fn render_readme(catalog: &Catalog, version: &str) -> String {
     let paper_count = catalog.papers.len();
     let domain_count = catalog.domains.len();
     let rejected_count = catalog.rejected.len();
+    let total_claims: usize = catalog.papers.iter().map(|p| p.claims.len()).sum();
+    let cached_pdfs = catalog
+        .papers
+        .iter()
+        .filter(|p| p.cache_pdf_sha256.is_some())
+        .count();
 
     let _ = writeln!(out, "# Sharbh Research Index");
     let _ = writeln!(out);
@@ -196,7 +202,7 @@ fn render_readme(catalog: &Catalog, version: &str) -> String {
     );
     let _ = writeln!(
         out,
-        "| [catalog.json](./catalog.json) | Single authoritative catalog ({paper_count} admitted, {rejected_count} rejected, {} swept windows) |",
+        "| [catalog.json](./catalog.json) | Single authoritative catalog ({paper_count} admitted, {total_claims} claims, {cached_pdfs} cached PDFs, {rejected_count} rejected, {} swept windows) |",
         catalog.swept.len()
     );
     let _ = writeln!(
@@ -385,6 +391,13 @@ fn render_domain_brief(catalog: &Catalog, domain: &DomainSpec, version: &str) ->
         }
         if !p.limitations.is_empty() {
             let _ = writeln!(out, "* **Limitations:** {}", p.limitations);
+        }
+        if let Some(sha) = &p.cache_pdf_sha256 {
+            let short_sha = sha.get(..16).unwrap_or(sha.as_str());
+            let _ = writeln!(
+                out,
+                "* **Local Cache Verification:** PDF SHA-256 `{short_sha}` (verified locally under gitignored `.srx/research-cache/`)"
+            );
         }
     }
     let _ = writeln!(out);

@@ -1,4 +1,6 @@
-use srx_research::model::{CATALOG_REL_PATH, GradeConfidence, TrustTier};
+use srx_research::model::{
+    CATALOG_REL_PATH, Catalog, GradeConfidence, PaperRecord, RejectedRecord, SweptWindow, TrustTier,
+};
 use srx_research::policy::{
     DueStatus, evaluate_due, find_shallow_prose_issue, find_ste_violation, lookup_source_class,
     validate_grade,
@@ -356,4 +358,99 @@ fn live_workspace_research_catalog_is_valid() {
         cit_violations.is_empty(),
         "uncataloged repo citations: {cit_violations:?}"
     );
+}
+
+#[test]
+fn catalog_json_roundtrip_is_lossless() {
+    let parsed = srx_research::json::JsonValue::parse(valid_catalog_json())
+        .unwrap_or_else(|e| panic!("json parse failed: {e}"));
+    let original = Catalog::from_json(&parsed).unwrap_or_else(|e| panic!("from_json failed: {e}"));
+    let serialized = original.to_json().to_pretty_string();
+    let reparsed = srx_research::json::JsonValue::parse(&serialized)
+        .unwrap_or_else(|e| panic!("reparse failed: {e}"));
+    let roundtrip =
+        Catalog::from_json(&reparsed).unwrap_or_else(|e| panic!("roundtrip from_json failed: {e}"));
+    assert_eq!(original, roundtrip);
+}
+
+#[test]
+fn admit_reject_and_record_sweep_enforce_invariants() {
+    let dir = temp_repo("mutations");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    let mut catalog =
+        Catalog::load(&dir.join(CATALOG_REL_PATH)).unwrap_or_else(|e| panic!("load failed: {e}"));
+
+    // Build a valid new paper record by cloning and changing IDs.
+    let mut dup = catalog.papers[0].clone();
+    assert!(catalog.admit_paper(&dir, dup.clone()).is_err());
+
+    // Collision with rejected ledger fails.
+    dup.canonical_id = catalog.rejected[0].canonical_id.clone();
+    assert!(catalog.admit_paper(&dir, dup.clone()).is_err());
+
+    // Fresh valid paper admits cleanly.
+    dup.canonical_id = "arxiv:2501.00001".to_owned();
+    dup.pinned_id = "2501.00001v1".to_owned();
+    assert!(catalog.admit_paper(&dir, dup).is_ok());
+    assert_eq!(catalog.papers.len(), 2);
+
+    // Rejecting an already admitted ID fails.
+    let bad_rej = RejectedRecord {
+        canonical_id: "arxiv:2501.00001".to_owned(),
+        title: "Dup".to_owned(),
+        url: "https://arxiv.org/abs/2501.00001v1".to_owned(),
+        source_domain: "security".to_owned(),
+        reason_code: "OFF_DOMAIN".to_owned(),
+        reason: "Already admitted.".to_owned(),
+        evaluated_on: "2026-12-20".to_owned(),
+    };
+    assert!(catalog.reject_paper(bad_rej).is_err());
+
+    // Valid rejection succeeds.
+    let good_rej = RejectedRecord {
+        canonical_id: "arxiv:2501.00002".to_owned(),
+        title: "Off Topic".to_owned(),
+        url: "https://arxiv.org/abs/2501.00002v1".to_owned(),
+        source_domain: "security".to_owned(),
+        reason_code: "OFF_DOMAIN".to_owned(),
+        reason: "Outside Sharbh scope.".to_owned(),
+        evaluated_on: "2026-12-20".to_owned(),
+    };
+    assert!(catalog.reject_paper(good_rej).is_ok());
+    assert_eq!(catalog.rejected.len(), 2);
+
+    // Invalid battery rejected.
+    let bad_sweep = SweptWindow {
+        from: "2026-11-01".to_owned(),
+        to: "2026-12-20".to_owned(),
+        run: "2026-12-20".to_owned(),
+        battery: "partial".to_owned(),
+        domains: vec!["all".to_owned()],
+        hits_evaluated: 10,
+        admitted: 1,
+        rejected: 1,
+        notes: "Bad battery.".to_owned(),
+    };
+    assert!(catalog.record_sweep(bad_sweep).is_err());
+
+    // Valid `full` sweep with `all` expands to registered domains.
+    let good_sweep = SweptWindow {
+        from: "2026-11-01".to_owned(),
+        to: "2026-12-20".to_owned(),
+        run: "2026-12-20".to_owned(),
+        battery: "full".to_owned(),
+        domains: vec!["all".to_owned()],
+        hits_evaluated: 10,
+        admitted: 1,
+        rejected: 1,
+        notes: "Clean full sweep.".to_owned(),
+    };
+    assert!(catalog.record_sweep(good_sweep).is_ok());
+    assert_eq!(
+        catalog.swept.last().map(|w| w.domains.clone()),
+        Some(vec!["security".to_owned()])
+    );
+
+    let _ = PaperRecord::bibtex_key;
+    let _ = fs::remove_dir_all(&dir);
 }

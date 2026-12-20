@@ -1,8 +1,9 @@
 use srx_research::json::JsonValue;
 use srx_research::{
-    BatchObservation, CATALOG_REL_PATH, Catalog, StoppingRuleConfig, audit_repo_citations,
-    check_ledger_due, check_repo, evaluate_stopping_rule, fetch_paper, query_arxiv, query_openalex,
-    read_version, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, write_rendered_views,
+    BatchObservation, CATALOG_REL_PATH, Catalog, PaperRecord, RejectedRecord, StoppingRuleConfig,
+    SweptWindow, audit_repo_citations, check_ledger_due, check_repo, evaluate_stopping_rule,
+    fetch_paper, query_arxiv, query_openalex, read_version, resolve_arxiv_ids,
+    resolve_crossref_doi, resolve_rfc, today_utc, write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::env;
@@ -17,7 +18,16 @@ fn print_help() {
         "  srx-research query --substrate arxiv|openalex --query <q> [--domain <d>] [--max <n>] [--sort date|relevance] [--repo <path>]"
     );
     println!("  srx-research resolve --id <id1,id2|doi|rfc:NNNN> [--domain <d>] [--repo <path>]");
-    println!("  srx-research fetch [--id <canonical-id> | --domain <d> | --all] [--repo <path>]");
+    println!(
+        "  srx-research fetch [--id <canonical-id> | --domain <d> | --all] [--write-digests] [--repo <path>]"
+    );
+    println!("  srx-research admit --file <paper-or-array.json> [--repo <path>]");
+    println!(
+        "  srx-research reject --id <canonical-id> --title <t> --url <u> --domain <d> --code <reason_code> --reason <text> [--repo <path>]"
+    );
+    println!(
+        "  srx-research record-sweep --from <YYYY-MM-DD> --to <YYYY-MM-DD> --battery full|targeted|seed --domains <d1,d2|all> --hits <n> --admitted <n> --rejected <n> --notes <text> [--repo <path>]"
+    );
     println!("  srx-research due --class <source-class> --query <q> [--repo <path>]");
     println!(
         "  srx-research stop-eval --batches <eval:admit,...> --axes <axis=count,...> [--min-queries <n>] [--max-queries <n>] [--window-k <n>] [--threshold <f>] [--deferred <reason>] [--exhausted]"
@@ -52,6 +62,9 @@ fn main() -> ExitCode {
         "query" => cmd_query(rest),
         "resolve" => cmd_resolve(rest),
         "fetch" => cmd_fetch(rest),
+        "admit" => cmd_admit(rest),
+        "reject" => cmd_reject(rest),
+        "record-sweep" => cmd_record_sweep(rest),
         "due" => cmd_due(rest),
         "stop-eval" => cmd_stop_eval(rest),
         "render" => cmd_render(rest),
@@ -167,6 +180,7 @@ fn cmd_fetch(args: &[String]) -> Result<(), String> {
     let mut id_filter: Option<String> = None;
     let mut domain_filter: Option<String> = None;
     let mut fetch_all = false;
+    let mut write_digests = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -174,6 +188,7 @@ fn cmd_fetch(args: &[String]) -> Result<(), String> {
             "--id" => id_filter = Some(next_val(args, &mut i, "--id")?.to_owned()),
             "--domain" => domain_filter = Some(next_val(args, &mut i, "--domain")?.to_owned()),
             "--all" => fetch_all = true,
+            "--write-digests" => write_digests = true,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
@@ -181,9 +196,11 @@ fn cmd_fetch(args: &[String]) -> Result<(), String> {
     if id_filter.is_none() && domain_filter.is_none() && !fetch_all {
         return Err("pass --id <canonical-id>, --domain <slug>, or --all".to_owned());
     }
-    let catalog = Catalog::load(&repo.join(CATALOG_REL_PATH))?;
+    let catalog_path = repo.join(CATALOG_REL_PATH);
+    let mut catalog = Catalog::load(&catalog_path)?;
     let mut fetched = 0usize;
-    for paper in &catalog.papers {
+    let mut digests_updated = 0usize;
+    for paper in &mut catalog.papers {
         if let Some(id) = &id_filter
             && paper.canonical_id != *id
             && paper.pinned_id != *id
@@ -200,6 +217,20 @@ fn cmd_fetch(args: &[String]) -> Result<(), String> {
         }
         let outcome = fetch_paper(&repo, paper)?;
         fetched += 1;
+        if write_digests {
+            let mut changed = false;
+            if paper.cache_pdf_sha256.as_deref() != Some(outcome.pdf_sha256.as_str()) {
+                paper.cache_pdf_sha256 = Some(outcome.pdf_sha256.clone());
+                changed = true;
+            }
+            if outcome.text_sha256.is_some() && paper.cache_text_sha256 != outcome.text_sha256 {
+                paper.cache_text_sha256 = outcome.text_sha256.clone();
+                changed = true;
+            }
+            if changed {
+                digests_updated += 1;
+            }
+        }
         println!(
             "OK: {} pdf_sha256={} text_sha256={} extractor={}",
             outcome.canonical_id,
@@ -211,7 +242,165 @@ fn cmd_fetch(args: &[String]) -> Result<(), String> {
             eprintln!("WARN: {w}");
         }
     }
+    if write_digests && digests_updated > 0 {
+        catalog.updated = today_utc();
+        catalog.save(&catalog_path)?;
+        println!("--- updated digests for {digests_updated} paper(s) in {CATALOG_REL_PATH}");
+    }
     println!("--- fetched {fetched} paper(s) into .srx/research-cache/");
+    Ok(())
+}
+
+fn cmd_admit(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut file_arg: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--file" => file_arg = Some(PathBuf::from(next_val(args, &mut i, "--file")?)),
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let path = file_arg.ok_or_else(|| "missing --file".to_owned())?;
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let parsed =
+        JsonValue::parse(&raw).map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
+    let entries: Vec<PaperRecord> = match parsed {
+        JsonValue::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in &items {
+                out.push(PaperRecord::from_json(item)?);
+            }
+            out
+        }
+        obj @ JsonValue::Object(_) => vec![PaperRecord::from_json(&obj)?],
+        _ => return Err("expected a JSON object or array of PaperRecord objects".to_owned()),
+    };
+    let catalog_path = repo.join(CATALOG_REL_PATH);
+    let mut catalog = Catalog::load(&catalog_path)?;
+    let mut admitted = 0usize;
+    for paper in entries {
+        let cid = paper.canonical_id.clone();
+        catalog.admit_paper(&repo, paper)?;
+        admitted += 1;
+        println!("OK: admitted {cid}");
+    }
+    catalog.save(&catalog_path)?;
+    println!("--- admitted {admitted} paper(s) into {CATALOG_REL_PATH}");
+    Ok(())
+}
+
+fn cmd_reject(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut id: Option<String> = None;
+    let mut title: Option<String> = None;
+    let mut url: Option<String> = None;
+    let mut domain: Option<String> = None;
+    let mut code: Option<String> = None;
+    let mut reason: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--id" => id = Some(next_val(args, &mut i, "--id")?.to_owned()),
+            "--title" => title = Some(next_val(args, &mut i, "--title")?.to_owned()),
+            "--url" => url = Some(next_val(args, &mut i, "--url")?.to_owned()),
+            "--domain" => domain = Some(next_val(args, &mut i, "--domain")?.to_owned()),
+            "--code" => code = Some(next_val(args, &mut i, "--code")?.to_owned()),
+            "--reason" => reason = Some(next_val(args, &mut i, "--reason")?.to_owned()),
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let rec = RejectedRecord {
+        canonical_id: id.ok_or_else(|| "missing --id".to_owned())?,
+        title: title.ok_or_else(|| "missing --title".to_owned())?,
+        url: url.ok_or_else(|| "missing --url".to_owned())?,
+        source_domain: domain.ok_or_else(|| "missing --domain".to_owned())?,
+        reason_code: code.ok_or_else(|| "missing --code".to_owned())?,
+        reason: reason.ok_or_else(|| "missing --reason".to_owned())?,
+        evaluated_on: today_utc(),
+    };
+    let cid = rec.canonical_id.clone();
+    let catalog_path = repo.join(CATALOG_REL_PATH);
+    let mut catalog = Catalog::load(&catalog_path)?;
+    catalog.reject_paper(rec)?;
+    catalog.save(&catalog_path)?;
+    println!("OK: rejected {cid}");
+    Ok(())
+}
+
+fn cmd_record_sweep(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut battery: Option<String> = None;
+    let mut domains_raw: Option<String> = None;
+    let mut hits: Option<u64> = None;
+    let mut admitted: Option<u64> = None;
+    let mut rejected: Option<u64> = None;
+    let mut notes = String::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--from" => from = Some(next_val(args, &mut i, "--from")?.to_owned()),
+            "--to" => to = Some(next_val(args, &mut i, "--to")?.to_owned()),
+            "--battery" => battery = Some(next_val(args, &mut i, "--battery")?.to_owned()),
+            "--domains" => domains_raw = Some(next_val(args, &mut i, "--domains")?.to_owned()),
+            "--hits" => {
+                let raw = next_val(args, &mut i, "--hits")?;
+                hits = Some(
+                    raw.parse::<u64>()
+                        .map_err(|_| format!("invalid --hits: {raw}"))?,
+                );
+            }
+            "--admitted" => {
+                let raw = next_val(args, &mut i, "--admitted")?;
+                admitted = Some(
+                    raw.parse::<u64>()
+                        .map_err(|_| format!("invalid --admitted: {raw}"))?,
+                );
+            }
+            "--rejected" => {
+                let raw = next_val(args, &mut i, "--rejected")?;
+                rejected = Some(
+                    raw.parse::<u64>()
+                        .map_err(|_| format!("invalid --rejected: {raw}"))?,
+                );
+            }
+            "--notes" => notes = next_val(args, &mut i, "--notes")?.to_owned(),
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let domains: Vec<String> = domains_raw
+        .ok_or_else(|| "missing --domains".to_owned())?
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let window = SweptWindow {
+        from: from.ok_or_else(|| "missing --from".to_owned())?,
+        to: to.ok_or_else(|| "missing --to".to_owned())?,
+        run: today_utc(),
+        battery: battery.ok_or_else(|| "missing --battery".to_owned())?,
+        domains,
+        hits_evaluated: hits.ok_or_else(|| "missing --hits".to_owned())?,
+        admitted: admitted.ok_or_else(|| "missing --admitted".to_owned())?,
+        rejected: rejected.ok_or_else(|| "missing --rejected".to_owned())?,
+        notes,
+    };
+    let label = format!("{}..{} ({})", window.from, window.to, window.battery);
+    let catalog_path = repo.join(CATALOG_REL_PATH);
+    let mut catalog = Catalog::load(&catalog_path)?;
+    catalog.record_sweep(window)?;
+    catalog.save(&catalog_path)?;
+    println!("OK: recorded sweep {label}");
     Ok(())
 }
 
@@ -451,16 +640,46 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
         by_domain.insert(d.slug.clone(), 0);
     }
     let mut by_tier: BTreeMap<String, usize> = BTreeMap::new();
+    let mut by_relation: BTreeMap<String, usize> = BTreeMap::new();
+    let mut total_claims = 0usize;
+    let mut multi_claim_papers = 0usize;
+    let mut cached_pdfs = 0usize;
+    let mut peer_reviewed = 0usize;
     for p in &catalog.papers {
         *by_domain.entry(p.domain.clone()).or_insert(0) += 1;
         *by_tier.entry(p.trust_tier.as_str().to_owned()).or_insert(0) += 1;
+        *by_relation
+            .entry(p.relation.as_str().to_owned())
+            .or_insert(0) += 1;
+        total_claims += p.claims.len();
+        if p.claims.len() >= 2 {
+            multi_claim_papers += 1;
+        }
+        if p.cache_pdf_sha256.is_some() {
+            cached_pdfs += 1;
+        }
+        if p.peer_reviewed {
+            peer_reviewed += 1;
+        }
     }
+    let full_swept_windows = catalog.swept.iter().filter(|w| w.battery == "full").count();
     if as_json {
         let mut root = JsonValue::empty_object();
         root.set("domains", JsonValue::Int(catalog.domains.len() as i64));
         root.set("papers", JsonValue::Int(catalog.papers.len() as i64));
+        root.set("total_claims", JsonValue::Int(total_claims as i64));
+        root.set(
+            "multi_claim_papers",
+            JsonValue::Int(multi_claim_papers as i64),
+        );
+        root.set("cached_pdfs", JsonValue::Int(cached_pdfs as i64));
+        root.set("peer_reviewed", JsonValue::Int(peer_reviewed as i64));
         root.set("rejected", JsonValue::Int(catalog.rejected.len() as i64));
         root.set("swept", JsonValue::Int(catalog.swept.len() as i64));
+        root.set(
+            "full_swept_windows",
+            JsonValue::Int(full_swept_windows as i64),
+        );
         let mut dom_obj = JsonValue::empty_object();
         for (k, v) in &by_domain {
             dom_obj.set(k, JsonValue::Int(*v as i64));
@@ -471,17 +690,33 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
             tier_obj.set(k, JsonValue::Int(*v as i64));
         }
         root.set("by_tier", tier_obj);
+        let mut rel_obj = JsonValue::empty_object();
+        for (k, v) in &by_relation {
+            rel_obj.set(k, JsonValue::Int(*v as i64));
+        }
+        root.set("by_relation", rel_obj);
         print!("{}", root.to_pretty_string());
     } else {
         println!(
-            "domains={} papers={} rejected={} swept={}",
+            "domains={} papers={} claims={} multi_claim={} cached_pdfs={} peer_reviewed={} rejected={} swept={} full_swept={}",
             catalog.domains.len(),
             catalog.papers.len(),
+            total_claims,
+            multi_claim_papers,
+            cached_pdfs,
+            peer_reviewed,
             catalog.rejected.len(),
-            catalog.swept.len()
+            catalog.swept.len(),
+            full_swept_windows,
         );
         for (k, v) in &by_domain {
             println!("  {k}: {v}");
+        }
+        if !by_relation.is_empty() {
+            println!("relations:");
+            for (k, v) in &by_relation {
+                println!("  {k}: {v}");
+            }
         }
     }
     Ok(())

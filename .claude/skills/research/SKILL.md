@@ -29,12 +29,17 @@ Follow [research/protocol.md](../../../research/protocol.md) for all literature 
    cargo xtask research resolve --id rfc:9000 --domain transport
    ```
 
-3. Apply Two-Gate triage (`Gate 1` relevance to Sharbh specs/ADRs; `Gate 2` falsifiable `claims[]` with existing `target_artifact` paths). Assign `trust_tier`, `adjudication`, `liveness`, `grade_confidence`, `confidence_domains`, `relation`, `summary`, and `limitations`. Put off-domain hits in `rejected[]` with a `reason_code`.
-
-4. Optionally fetch PDF and extracted text into the gitignored local cache:
+3. Apply Two-Gate triage (`Gate 1` relevance to Sharbh specs/ADRs; `Gate 2` falsifiable `claims[]` with existing `target_artifact` paths). Admit or reject candidates with validated CLI mutations:
 
    ```bash
-   cargo xtask research fetch --id arxiv:2503.18813
+   cargo xtask research admit --file <paper-or-array.json>
+   cargo xtask research reject --id <canonical-id> --title "<title>" --url "<url>" --domain <slug> --code <CODE> --reason "<reason>"
+   ```
+
+4. Optionally fetch PDF and extracted text into the gitignored local cache and write SHA-256 digests into `research/catalog.json`:
+
+   ```bash
+   cargo xtask research fetch --id arxiv:2503.18813 --write-digests
    ```
 
    Never place `.pdf` files under `research/`.
@@ -45,9 +50,10 @@ Follow [research/protocol.md](../../../research/protocol.md) for all literature 
    cargo xtask research stop-eval --batches 10:3,10:1,10:0 --axes foundational=1,recent=2,threat=1
    ```
 
-6. Append an honest `swept[]` entry to `research/catalog.json`, then regenerate and verify all views:
+6. Record the sweep window in `research/catalog.json`, then regenerate and verify all views:
 
    ```bash
+   cargo xtask research record-sweep --from <YYYY-MM-DD> --to <YYYY-MM-DD> --battery full|targeted|seed --domains all --hits <n> --admitted <n> --rejected <n> --notes "<notes>"
    cargo xtask research sync
    cargo xtask research audit-citations
    cargo xtask docs sync
