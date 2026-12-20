@@ -1,45 +1,109 @@
-# Factory SaaS
+# Factory SaaS (`factory.com` / Droid 1.0)
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Source / Distribution:** [Factory](https://factory.ai)
-* **Access & License:** **Proprietary** SaaS (`factory.com`, formerly `factory.ai`; Pro $20/mo, Plus $100/mo, Max $200/mo, Teams/Enterprise) *(distinct from Factory Droid CLI in Section 4)*
-* **Language / Stack:** Proprietary Droid 1.0 harness, CLI, desktop apps, TypeScript SDK, managed cloud environments ("Droid Computers" on Plus+) *(internal runtime language unverified)*
+* **Source / Distribution:** [Factory](https://factory.com) | [Factory Docs](https://docs.factory.com)
+* **Access & License:** **Proprietary** commercial SaaS (`factory.com`, formerly `factory.ai`; existing baseline plans record Pro `$20`/mo, Plus `$100`/mo, Max `$200`/mo, Teams/Enterprise) *(distinct from Factory Droid CLI tracked in Section 4)*
+* **Language / Stack:** Proprietary Droid 1.0 harness, CLI, desktop apps (macOS/Windows), TypeScript SDK, and managed remote "Droid Computers" (internal runtime implementation unverified)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Factory SaaS**
+<!-- srx:research:start -->
+* **Verified Snapshot:** source `factory.com` (Droid 1.0 + Droid Computers) | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Factory SaaS packages specialized autonomous software-engineering "droids" running inside managed cloud environments integrated with team chat, issue trackers, and CI pipelines.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `droid` CLI runs terminal agent loops locally or headless in CI pipelines. |
+| **TUI** | Full | Terminal UI streams mission steps, tool calls, and diff approvals. |
+| **Desktop GUI** | Full | Dedicated macOS and Windows desktop apps manage parallel Droid sessions. |
+| **IDE** | Partial | Integrates with local developer editors and PR workflows. |
+| **Web** | Full | Cloud portal triggers long-horizon missions from Jira, Linear, Slack, and GitHub. |
+| **Mobile** | Indirect | Triggered indirectly through Slack, Linear, or GitHub mobile notifications. |
+| **Tablet** | None | Web-only responsive access. |
+| **TV** | None | No TV surface ships. |
 
-* **Model-Independent Routing ("Droid Core Pool"):** Automatically routes tasks across frontier models and open-weight fallback pools with Zero Data Retention (ZDR) enterprise options.
-* **Script-Mode Tool Calling:** Replaces fragile turn-by-turn text/JSON tool loops with structured programmatic script execution against a typed API layer.
-* **Markdown-Defined Custom Subagents:** Encodes repository rules, checks, and domain checklists as Markdown specs triggered from Slack, Jira, Linear, or CI events.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Domain rebrand:** Migrated primary web presence from `factory.ai` to `factory.com` alongside the Droid 1.0 platform launch.
+* **Managed remote environments ("Droid Computers"):** Persistent cloud workspaces (available on Plus+ tiers) execute long-horizon refactoring and CI missions asynchronously when laptops sleep.
+* **Model-independent harness:** Droid 1.0 abstracts frontier LLM providers behind one mission execution loop across CLI, desktop, IDE, and CI.
+* **Enterprise triggers:** Connects Slack, Jira, Linear, and GitHub webhooks to launch autonomous pull-request workflows from backlog tickets.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed-source SaaS & rolling rate limits:** Proprietary harness and subscription tiers lock teams into Factory's hosted control plane and "Droid Computers" infrastructure.
-* **No local open sandbox runtime:** Does not offer a permissive `MIT OR Apache-2.0` self-hostable local execution kernel.
+* **Autonomous engineering "Droids":** Specializes agents for coding, multi-file refactoring, testing, CI repair, and backlog triage inside persistent cloud environments.
+* **Cross-surface continuity:** Shares one mission model across terminal CLI, desktop app, cloud portal, and CI webhooks.
+* **Ticket-to-PR automation:** Reads issue context from Jira/Linear, executes code edits inside remote Droid Computers, runs tests, and opens reviewable pull requests.
+* **Commercial managed compute:** Bundles token/usage tiers, persistent remote sandboxes, and enterprise RBAC/audit portals inside SaaS subscriptions.
+
+```mermaid
+flowchart LR
+    Trigger["Slack / Jira / Linear / GitHub"] --> Portal["Factory Cloud Portal (Droid 1.0)"]
+    Desktop["macOS / Windows App / CLI"] --> Portal
+    Portal --> Droid["Droid Harness (Proprietary)"]
+    Droid --> Comp["Droid Computer (Managed Cloud VM)"]
+    Comp --> Pr["Tests + Pull Request"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and mission success rate:** Public marketing highlights high throughput on backlog automation; independent December 2026 SWE-bench / enterprise pass rates remain `Undisclosed` or vary by model.
+* **Pricing vs. local execution:** Fixed subscription tiers (`$20`-`$200`/mo baseline) add recurring platform margin atop underlying model inference cost; exact live credit tables should be verified on `factory.com`.
+* **Sandbox cold-start latency:** Exact Droid Computer provisioning timings remain `Undisclosed`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **No published CVEs verified:** Proprietary runtime and cloud infrastructure prevent independent source or binary audit.
+* **Remote source-code and secret custody:** Running persistent Droid Computers requires hosting private repositories, CI tokens, and tool credentials inside vendor cloud infrastructure.
+* **Subscription and platform lock-in:** Deep workflow coupling to Factory's proprietary Droid 1.0 harness and managed cloud blocks seamless migration to self-hosted or air-gapped runners.
+* **High recurring cost for teams:** Multi-tier SaaS seats (`$100-200`/mo) compound total spend relative to pure local execution plus BYOK/local weights.
+* **Closed mission IR:** Teams cannot inspect, diff, or replay proprietary mission DAG graphs outside Factory's UI.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed cloud runtime:** Unsuitable for `Airgap-Local` or strict sovereignty deployments requiring zero vendor control plane.
+* **No local-first Resource Lease Broker:** Offloads concurrency to paid cloud VMs instead of arbitrating local CPU/RAM/VRAM first.
+* **Opaque verification pipeline:** Lacks open, cryptographically chained `ChangeId` attestations and independent blind holdouts.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Script-mode programmatic tool calling reduces token overhead and parsing errors compared to verbose turn-by-turn JSON round-trips.
-* Markdown-defined subagents keep domain playbooks readable and Git-versioned alongside code.
-* Model-independent fallback pools prevent single-vendor outage stalls.
+
+* Clean ticket-to-PR automation bridging Slack, Jira, Linear, and GitHub into persistent autonomous workspaces.
+* Consistent model-independent harness spanning CLI, TUI, desktop, and CI environments.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust `srx-agent`:** Sharbh clean-room delivers multi-agent workflows natively via Task DAG IR waves, `SKILL.md` Markdown subagent/playbook directories (CAS-pinned + `sigstore`-verified), and sandboxed **Programmatic Tool Calling (PTC)** (`psychoscript` / `WASI 0.3` with zero ambient OS access).
-* **Local-first model fallback & optional cluster burst:** `srx-llm` routes across local open-weight models and BYOK cloud fallbacks under Resource Lease Broker limits, bursting to optional `srx-cluster` (`k3s`/`kind`/`Argo`/`kagent` CRDs) only when configured—with zero SaaS subscription lock-in.
+
+* **Open local-first Task DAG IR (`srx-kernel`):** Replaces closed Droid mission graphs with auditable, deterministic DAG nodes across `srx` CLI, TUI, `srx-ui` desktop, and CI (`ADR-0001`, `ADR-0002`, `FF-ORC-001`).
+* **Self-hosted cluster burst (`srx-cluster`):** Replaces proprietary Droid Computers with optional open `kagent`, `Argo`, `Tekton`, SSH, or `E2B` targets while keeping solo work `Local-Full` offline (`ADR-0005`, `ADR-0006`).
+* **Zero-custody credentials + `srx-verify`:** Keeps secrets sealed in the OS keyring and gates every merged slice sequentially through Refinery and `srx-oracle` blind holdouts (`ADR-0003`, `ADR-0004`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary hosted droid control planes and rolling subscription rate limits.
-* Copying closed Factory harness internals, prompts, or SaaS schemas.
+
+* Never lock core autonomous mission orchestration behind a closed-source SaaS runtime.
+* Never mandate persistent vendor-hosted cloud VMs for tasks local worktrees run offline.
+* Never charge `$100-200`/mo seat rent for open scheduling and merge-queue primitives.
+
+---
+
+## Primary Sources
+
+* [Factory Official Site (`factory.com`)](https://factory.com)
+* [Factory Documentation](https://docs.factory.com)
+* [Factory Droid CLI Repository / Guides](https://github.com/Factory-AI)
 
 ---
 

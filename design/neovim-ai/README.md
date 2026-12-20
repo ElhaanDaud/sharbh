@@ -1,51 +1,117 @@
-# Neovim AI
+# Neovim AI (`avante.nvim`, `codecompanion.nvim`)
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Open-source, **Apache-2.0** (`yetone/avante.nvim` under `avante-corp` and `olimorris/codecompanion.nvim`)
-* **Language / Stack:** Lua (Neovim APIs, `nui.nvim`, Tree-sitter, LSP diagnostics) + Rust/Python helpers in `avante.nvim`
+* **Source / Distribution:** [yetone/avante.nvim](https://github.com/yetone/avante.nvim) | [olimorris/codecompanion.nvim](https://github.com/olimorris/codecompanion.nvim)
+* **Access & License:** Open-source, **Apache-2.0** (both `avante.nvim` and `codecompanion.nvim`)
+* **Language / Stack:** Lua (Neovim APIs, `nui.nvim`, Tree-sitter, LSP diagnostics), optional Rust/Python helper binaries in `avante.nvim`
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Neovim AI (`avante.nvim`, `codecompanion.nvim`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repos `yetone/avante.nvim` + `olimorris/codecompanion.nvim` | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-These two `Apache-2.0` Neovim plugins pioneered lightweight terminal-native AI editing and clean protocol boundaries without Electron.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Runs inside terminal Neovim invocations; headless automation requires custom Lua scripts. |
+| **TUI** | Full | Primary surface: sidebar diff panels (`avante.nvim`) and native chat split buffers (`codecompanion.nvim`). |
+| **Desktop GUI** | Indirect | Inherits graphical wrappers such as Neovide without native GPU diff/DAG canvases. |
+| **IDE** | Partial | Delivers IDE-like AI editing atop Neovim's LSP, Tree-sitter, and picker plugins. |
+| **Web** | None | No browser runtime ships. |
+| **Mobile** | None | Terminal emulator access only (for example Termux). |
+| **Tablet** | None | Terminal emulator access only. |
+| **TV** | None | No TV surface ships. |
 
-* **`avante.nvim`:** Delivers a sidebar (`:AvanteAsk`) and inline edit (`:AvanteEdit`) workflow with selective hunk-level unified diff apply/reject, `@`/`#` context mentions, `avante.md` repo rules, fast-apply edit models, and MCP tool calling. Uses mixed Lua plus Rust/Python helpers for parsing and token/tool work.
-* **`codecompanion.nvim`:** Separates provider **Adapters** from **Interactions** and acts as a native **ACP (Agent Client Protocol)** client hosting external CLI agents (Claude Code via bridge, Codex, Gemini CLI, Goose, OpenCode) alongside native MCP support, slash-command context injection, and `CLAUDE.md` / `.cursor/rules` parsing.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Repository instruction file (`avante.md`):** `avante.nvim` injects project-scoped markdown instructions from the repo root into agent prompts alongside MCP tools.
+* **LSP context variables (`codecompanion.nvim`):** Injects live diagnostics and symbol buffers via `@lsp` variables inside plain editable Neovim chat buffers.
+* **ACP adapter support (`codecompanion.nvim`):** Bridges external CLI coding agents (such as `OpenCode` via `opencode.nvim`) into Neovim workflows through Agent Client Protocol adapters.
+* **Native Rust build helper (`avante.nvim`):** Compiles an optional Rust template/token helper crate for prompt processing and fast diff application.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Bound to Neovim's buffer/split model:** Cannot provide GPU-rendered worktree DAGs, embedded audio/video collab rooms, Refinery queues, or live visual DOM previews.
-* **Mixed-language packaging:** `avante.nvim` combines Lua, Rust, and Python helper builds, increasing local install fragility.
-* **Missing kernel isolation:** Runs inside the editor's host user context without `srx-sandbox` OS confinement, `Cedar` policy authorization, or non-rewindable audit ledgers.
+* **Cursor-style hunk diff sidebar (`avante.nvim`):** Selects visual ranges, prompts an LLM, and renders inline accept/reject hunk diffs inside Neovim splits.
+* **Buffer-native chat and inline actions (`codecompanion.nvim`):** Treats prompts as standard modal-editable Vim buffers wired to adapters for Anthropic, OpenAI, Ollama, and ACP.
+* **Lightweight terminal footprint:** Avoids Chromium and Electron completely by building directly atop Neovim's Lua runtime and LSP/Tree-sitter ecosystem.
+* **Zero-vendor lock-in:** Swaps freely across cloud APIs, local Ollama weights, and external ACP agents.
+
+```mermaid
+flowchart LR
+    Buf["Neovim Buffer + LSP Diagnostics"] --> Avante["avante.nvim (Sidebar Hunk Diff)"]
+    Buf --> CC["codecompanion.nvim (Chat Buffer + @lsp)"]
+    Avante --> Mcp["avante.md + MCP Tools"]
+    CC --> Acp["Multi-Adapter / ACP Bridge"]
+    Mcp --> Model["Cloud API / Local Ollama"]
+    Acp --> Model
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Startup and memory profile:** Exact RSS with full plugin stacks (Lazy.nvim, Telescope, Tree-sitter, Mason, LSP, AI plugins) remains `Unmeasured` inside Sharbh harnesses.
+* **Keystroke latency:** Depends on Neovim core and Lua callback latency on large buffers (`Unmeasured` against Sharbh's `<16 ms` target).
+* **Diff application accuracy:** Comparative hunk-repair success rates versus hash-anchored edits remain `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **No published CVEs verified in core Lua plugins:** Third-party plugin ecosystems and MCP tool hooks expand host execution exposure.
+* **No built-in OS sandbox:** Shell and file tools invoked by AI plugins run with full user host privileges unless wrapped externally.
+* **Plugin configuration churn:** Coordinating breaking Neovim API updates, Lua dependencies, `avante.nvim` Rust/Make builds, and MCP servers creates maintenance fragility.
+* **Untrusted `avante.md` risk:** Automatically reading repository-local instruction files without `TrustRank` tagging exposes indirect prompt-injection paths.
+* **Missing worktree isolation:** In-place buffer editing can collide with concurrent terminal agents editing the same checkout.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **TUI-bound layout:** Cannot render GPU-accelerated Task DAG graphs, live DOM visual previews, or rich voice/collab canvases natively.
+* **No persistent daemon:** Closing the Neovim process interrupts active agent loops and loses live PTY handover.
+* **No verification or merge-queue kernel:** Lacks `VerificationEnvelope` holdouts, `ChangeId` provenance, and sequential Refinery integration.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Selective hunk-level diff apply/reject keeps human review fast and surgical right inside the buffer.
-* `codecompanion.nvim`'s Adapter/Interaction split cleanly isolates external coding agents behind ACP and MCP boundaries.
-* Lightweight terminal-first ergonomics avoid Electron/Chromium memory overhead.
+
+* Proves lightweight modal editing, inline hunk diffs, and `@lsp` context injection work cleanly without Electron.
+* Treats chat prompts as first-class editable buffers and connects cleanly to ACP agents and local models.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust hunk-level diff UX:** `srx-editor` and `srx-ui` (GPU desktop + Ratatui TUI baseline) deliver hunk-level selective apply/reject, `@`/`#` symbol mentions backed by `srx-index` (SCIP/LSP/FTS5), and `AGENTS.md` rules with zero Lua or Python glue.
-* **Clean-room ACP/MCP ports:** Sharbh exposes `rmcp` MCP hosting inside `srx-agent` and optional BYO-subscription `ACP` bridges strictly as out-of-process escape hatches—keeping all first-party editing and agent loops in pure Rust.
-* **Hardened execution & undo:** Diff acceptance connects directly to `srx-vcs` (`ChangeId` provenance, `.srx/taste.md` learning from accepted/rejected hunks) and `HolisticCheckpoint` rollback behind `srx-sandbox`.
+
+* **Zero-config pure-Rust editor (`srx-editor`):** Ships modal selection editing, hunk diffs, Tree-sitter AST context, and LSP injection built into both Ratatui TUI and GPU desktop `srx-ui` with zero Lua plugin assembly (`ADR-0001`, `ADR-0002`, `FF-EDT-001`).
+* **Daemon-backed persistent sessions (`srxd`):** Keeps agent loops, PTYs, and ACP workers running across SSH disconnects and client switches (`ADR-0003`).
+* **Sandboxed worktrees + `TrustRank`:** Isolates every agent edit inside CoW worktrees confined by `srx-sandbox` and `Cedar` policies, tagging repo instruction files as lower trust than user commands (`ADR-0004`, `ADR-0007`).
+* **Hash-anchored diffs + Refinery:** Prevents fuzzy patch corruption and gates merges sequentially through `srx-verify` (`ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Coupling agent workflows to Neovim-only Lua APIs and split-buffer UI limits.
-* Multi-language Lua/Rust/Python build toolchains per plugin install.
-* Unsandboxed editor-child tool execution without `Cedar` deny-wins policies or `Airgap-Local` egress controls.
+
+* Never push OS sandboxing, permissions, or plugin dependency wrangling onto end-user Lua configs.
+* Never auto-trust repository markdown instruction files without provenance rank checks.
+* Never run concurrent AI edits directly in the user's primary dirty working tree by default.
+
+---
+
+## Primary Sources
+
+* [yetone/avante.nvim Repository](https://github.com/yetone/avante.nvim)
+* [olimorris/codecompanion.nvim Repository](https://github.com/olimorris/codecompanion.nvim)
+* [Neovim Official Site](https://neovim.io)
 
 ---
 
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
+* [Helix Dossier](../helix/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,61 +1,119 @@
-# Closed PR Review Bots
+# Closed PR Review Bots (`Greptile`, `BugBot`, `Sourcery`, `Cubic`, `Ellipsis`, `Bito`)
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Access & License:** **Proprietary** commercial SaaS platforms (Bito offers a limited free tier + IDE/CLI plugins; Sourcery offers free tier for OSS; Greptile, Cursor BugBot, Cubic, and Ellipsis are closed commercial products)
-* **Language / Stack:** Closed cloud code-graph indexers, vector stores, proprietary AST engines, and Git-host PR bots / autonomous cloud PR agents
+* **Source / Distribution:** [Greptile](https://www.greptile.com) | [Cursor Bugbot](https://cursor.com/bugbot) | [Sourcery](https://sourcery.ai) | [Cubic](https://www.cubic.dev) | [Ellipsis](https://www.ellipsis.dev) | [Bito](https://bito.ai)
+* **Access & License:** **Proprietary** commercial SaaS platforms (Bito offers a limited free tier plus IDE/CLI plugins; Sourcery offers free OSS tiers; Greptile, Cursor Bugbot, Cubic, and Ellipsis are closed commercial products)
+* **Language / Stack:** Closed cloud code-graph indexers, vector stores, proprietary AST engines, Git-host PR bots, and cloud VM autofix agents
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Greptile / Cursor BugBot / Sourcery / Cubic / Ellipsis / Bito**
+<!-- srx:research:start -->
+* **Verified Snapshot:** composite `Greptile / Cursor Bugbot / Sourcery / Cubic / Ellipsis / Bito` | license `Proprietary` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-This group covers six proprietary PR review bots whose strongest technical ideas inform Sharbh's native clean-room reviewer:
-
-| Tool | Distinct Mechanism | Trade-off |
+| Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **Greptile** | Clones and indexes full repository into cloud vector + code-graph storage to flag cross-file PR impact and architectural drift. | Closed SaaS; requires uploading full repository state. |
-| **Cursor BugBot** | Single-pass PR logic, concurrency, and state-mutation bug detector paired with one-click handoff back into Cursor IDE for auto-fix. | Locked to Cursor subscriptions and GitHub PRs. |
-| **Sourcery** | Deterministic AST refactoring rules (historically Python-deep) layered with LLM review comments. | Closed engine; weaker outside Python. |
-| **Cubic** | Low-noise, concise PR diff review tuned to avoid comment spam. | Cloud-only SaaS with no open core or local mode. |
-| **Ellipsis** | Asynchronous cloud agent that responds to PR review threads and pushes follow-up fix commits. | Proprietary cloud runner; no local sandbox custody. |
-| **Bito** | Fast PR summaries, inline security checks, and companion IDE chat plugins. | Closed SaaS platform with no reusable open runtime. |
+| **CLI** | Partial | Bito ships local CLI/plugin tools; most bots trigger primarily via remote GitHub/GitLab webhooks. |
+| **TUI** | None | No dedicated full-screen terminal UI ships. |
+| **Desktop GUI** | Indirect | Cursor Bugbot ties tightly into Cursor IDE; other platforms remain web/forge-centric. |
+| **IDE** | Partial | Bito, Sourcery, and Cursor Bugbot offer editor integration for pre-PR feedback and autofix handoff. |
+| **Web** | Full | Cloud dashboards manage review rules, PR metrics, codebase graphs, and team billing. |
+| **Mobile** | None | Reviewed inside GitHub/GitLab mobile web views only. |
+| **Tablet** | None | Same web-only review surface. |
+| **TV** | None | No TV wallboard ships. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Whole-codebase graph indexing (`Greptile`):** Indexes full repository symbols and cross-file dependencies instead of reviewing isolated diff hunks alone.
+* **Cloud VM autofix (`Cursor Bugbot Autofix`):** Spins up ephemeral cloud virtual machines to generate and push remediation patches for flagged defects.
+* **Multi-agent consensus filters (`Cubic`):** Uses secondary review/ranking passes to cut noisy stylistic comments and boost signal-to-noise ratio.
+* **Rule-driven PR gates (`Ellipsis`, `Sourcery`, `Bito`):** Enforces custom plain-English repository rules and style conventions posted directly into PR review threads.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Mandatory cloud code ingestion:** Requires sending full repositories or diffs to third-party servers, conflicting with Sharbh's `Airgap-Local` egress posture and solo offline mode.
-* **Editor & VCS lock-in:** Features like BugBot's one-click fix handoff trap developers inside a single proprietary IDE and GitHub PR workflow.
-* **No cryptographic provenance or holdout gate:** Comment bots emit advisory prose without linking findings to `ChangeId`, `EvidenceTier`, or reproducible local test failures.
-* **Opaque prompts & pricing:** Credit/seat pricing and silent cloud prompt updates prevent reproducible CI quality gates.
+* **Repo-wide semantic context:** Pulls callers, types, and cross-file invariants beyond the changed lines to spot multi-file regressions.
+* **Closed cloud ingestion pipeline:** Clones or indexes private repositories inside vendor infrastructure to build embeddings and call graphs.
+* **Automated patch loops:** Pairs PR comment generation with one-click suggestions or autonomous cloud VM autofix branches.
+* **Team rule memory:** Learns recurring team feedback to suppress false positives and repeat known anti-patterns.
+
+```mermaid
+flowchart LR
+    Pr["GitHub / GitLab PR Webhook"] --> Index["Cloud Code Graph + Vector Index"]
+    Index --> Review["Multi-Agent LLM Reviewer"]
+    Rules["Team Rules / History"] --> Review
+    Review --> Comments["PR Comments + Severity Triage"]
+    Comments --> Fix["Cloud VM Autofix Branch"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Relative benchmark standing:** Public suites such as Martian's Code Review Bench compare Greptile, CodeRabbit, Cubic, and peers on bug recall versus noise; exact rankings shift per release (`Unmeasured` inside Sharbh harnesses).
+* **Local pre-push latency vs. webhook review:** Cloud indexing plus webhook queues introduce multi-second to multi-minute delays versus Sharbh's `<200 ms` local `VerifyLane 0` (`Unmeasured`).
+* **Cost per PR at scale:** Per-seat and metered review fees vary significantly across plans (`Undisclosed` fixed table).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Private source-code egress:** Requires granting third-party SaaS apps GitHub/GitLab repository read/write access and cloud indexing storage.
+* **Vendor cloud VM execution:** Autonomous autofix bots run project code and build scripts inside third-party VMs requiring secret scoping.
+* **Comment fatigue and false positives:** Aggressive bots flood large PRs with speculative warnings, slowing human review queues instead of accelerating them.
+* **Closed-source opacity:** Detection prompts, graph indexes, and ranking logic cannot be audited, self-hosted freely, or reproduced offline.
+* **Late feedback timing:** Catching defects after opening remote PRs wastes CI cycles and context-switches developers back from later tasks.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Per-seat commercial rent:** Stacks extra monthly subscriptions atop IDE and LLM provider spend.
+* **No local offline mode:** Fails completely inside `Airgap-Local` or strict-sovereignty repositories.
+* **Disconnected from merge-queue provenance:** Review verdicts live in ephemeral forge comments rather than immutable `ChangeId` attestations.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* **Greptile** shows cross-file graph impact outperforms diff-only prompting.
-* **Cursor BugBot** shows one-click transition from a high-signal concurrency/logic finding to a local IDE fix session removes review friction.
-* **Sourcery** confirms deterministic AST transforms complement LLM checks, while **Cubic** shows concise, deduplicated noise budgets keep developers reading findings.
+
+* Whole-codebase call-graph context catches multi-file logic bugs missed by diff-only prompts.
+* Multi-agent filtering and learned team rules lower PR comment noise.
+* Automated remediation turns flagged issues directly into candidate fix patches.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room pure-Rust synthesis inside `srx-verify` + `srx-index`:**
-  * Replicates **Greptile-style** cross-file impact analysis locally using Tree-sitter + SCIP/LSP + PageRank symbol graphs inside `srx-index.db`—zero cloud cloning.
-  * Replicates **BugBot-style** logic/concurrency/state-mutation inspection via focused adversarial subagent lenses backed by `EGM` fresh-context rules and deterministic static checks.
-  * Replicates **Sourcery-style** deterministic rewrites cross-language via MIT `ast-grep-core` (`Tier 0 <200 ms`) and LSP code actions.
-  * Implements **BugBot/Ellipsis-style** finding-to-fix handoff natively inside Sharbh's workspace: clicking any finding spawns an isolated CoW worktree task (`APFS clonefile` / Linux `FICLONE`), verifies the fix in `srx-oracle`, and queues it in Refinery.
-  * Enforces **Cubic-style** signal budgets by deduplicating against Tier 0 hits and suppressing unverified speculative prose outside explicit confidence/evidence thresholds.
+
+* **Zero-egress local `CodeGraph` (`srx-index`):** Builds offline `tree-sitter` skeletons and `scip_edges` indexes on-device for 1–2 hop caller/impact queries (`ADR-0001`, `ADR-0002`, `FF-VRF-001`).
+* **Tiered local review (`srx-verify`):** Runs `VerifyLane 0` deterministic checks (`ast-grep-core`, linters, `srx-lint`) in `<200 ms` with zero tokens, escalating to `srx-oracle` blind holdouts before merge (`ADR-0004`, `ADR-0007`).
+* **Isolated CoW autofix (`Refinery`):** Fixes verified defects inside sandboxed local worktrees bound to immutable `ChangeId` attestations instead of remote cloud VMs (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Zero proprietary SaaS dependencies, mandatory accounts, or cloud repository mirrors.
-* Zero IDE lock-in or GitHub-only review triggers—Sharbh reviews local uncommitted diffs, `jj` revisions, stacked branches, and CI patches identically.
-* Zero opaque comment-spam pipelines lacking structured `SARIF 2.1.0` / `EvidenceTier` backing.
+
+* Never upload private source trees to proprietary PR-bot clouds by default.
+* Never wait for remote forge webhooks when local pre-push review catches defects first.
+* Never run unauditable closed-source review prompts or copy proprietary bot code.
+
+---
+
+## Primary Sources
+
+* [Greptile Official Site](https://www.greptile.com)
+* [Cursor Bugbot Documentation](https://cursor.com/bugbot)
+* [Cubic Official Site](https://www.cubic.dev)
+* [Sourcery Official Site](https://sourcery.ai)
+* [Ellipsis Official Site](https://www.ellipsis.dev)
+* [Bito Official Site](https://bito.ai)
 
 ---
 
 ## Cross-References
 
+* [CodeRabbit Dossier](../coderabbit/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
