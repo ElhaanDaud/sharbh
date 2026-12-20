@@ -1,0 +1,15 @@
+[package]
+name = "srx-icons"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Canonical color tokens, embedded SVGs, TUI fallbacks, and AccessKit labels for Sharbh."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

@@ -1,0 +1,85 @@
+//! Pure-Rust color token palette, embedded SVG registry, TUI fallbacks, and
+//! `AccessKit` labels for Sharbh (`brand/ICONOGRAPHY.md`, `specs/surfaces.md` §2.7).
+//!
+//! Contains zero network calls, zero runtime font fetches, and compiles cleanly on `wasm32`.
+
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+pub mod glyphs;
+pub mod palette;
+
+pub use glyphs::{
+    GlyphGroup, GlyphSpec, IconMode, group_specs, resolve_reduced_motion, total_embedded_bytes,
+};
+pub use palette::{
+    ColorToken, Rgb, ThemeVariant, contrast_ratio, meets_wcag_aa, meets_wcag_aaa,
+    relative_luminance,
+};
+
+use glyphs::{ALL_GLYPH_SPECS, GLYPH_ENTRIES};
+
+/// Canonical glyph registry trait (`specs/surfaces.md` Section 2.7).
+pub trait IconRegistry: Send + Sync {
+    /// Looks up a glyph by canonical ID or icon alias.
+    fn lookup(&self, id: &str) -> Option<&'static GlyphSpec>;
+
+    /// Resolves the terminal text symbol for a glyph and mode.
+    fn text_symbol(&self, id: &str, mode: IconMode) -> &'static str;
+
+    /// Returns all registered canonical glyph specifications.
+    fn all_specs(&self) -> &'static [GlyphSpec];
+}
+
+/// Zero-size default registry backed by compile-time embedded Sharbh glyphs.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DefaultIconRegistry;
+
+impl DefaultIconRegistry {
+    /// Creates a handle to the static embedded glyph registry.
+    pub const fn new() -> Self {
+        Self
+    }
+
+    /// Returns `(symbol, a11y_label, color)` so status never relies on color alone (`INV-SURF-13`).
+    pub fn status_label(
+        &self,
+        id: &str,
+        mode: IconMode,
+        reduced_motion: bool,
+    ) -> Option<(&'static str, &'static str, ColorToken)> {
+        let resolved_id = resolve_reduced_motion(id, reduced_motion);
+        let spec = self.lookup(resolved_id)?;
+        let symbol = match mode {
+            IconMode::AsciiOnly => spec.tui_ascii,
+            IconMode::BmpUnicode | IconMode::NerdFontOptIn => spec.tui_unicode,
+        };
+        Some((symbol, spec.a11y_label, spec.color))
+    }
+}
+
+impl IconRegistry for DefaultIconRegistry {
+    fn lookup(&self, id: &str) -> Option<&'static GlyphSpec> {
+        GLYPH_ENTRIES
+            .iter()
+            .position(|entry| entry.spec.id == id || entry.alias == Some(id))
+            .and_then(|idx| ALL_GLYPH_SPECS.get(idx))
+    }
+
+    fn text_symbol(&self, id: &str, mode: IconMode) -> &'static str {
+        let Some(spec) = self.lookup(id) else {
+            return match mode {
+                IconMode::AsciiOnly => "?",
+                IconMode::BmpUnicode | IconMode::NerdFontOptIn => "?",
+            };
+        };
+        match mode {
+            IconMode::AsciiOnly => spec.tui_ascii,
+            IconMode::BmpUnicode | IconMode::NerdFontOptIn => spec.tui_unicode,
+        }
+    }
+
+    fn all_specs(&self) -> &'static [GlyphSpec] {
+        ALL_GLYPH_SPECS
+    }
+}

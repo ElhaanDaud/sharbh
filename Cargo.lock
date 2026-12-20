@@ -2123,6 +2123,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-icons"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "srx-kernel"
 version = "0.1.0-alpha.1"
 dependencies = [

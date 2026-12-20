@@ -1,0 +1,935 @@
+//! Embedded SVG marks, semantic glyph specs, and terminal fallback modes (`brand/ICONOGRAPHY.md`).
+
+use crate::palette::ColorToken;
+use serde::{Deserialize, Serialize};
+
+/// Terminal icon rendering mode (`specs/surfaces.md` Section 2.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum IconMode {
+    #[default]
+    BmpUnicode,
+    AsciiOnly,
+    NerdFontOptIn,
+}
+
+impl IconMode {
+    /// Resolves icon fallback mode from CLI flag and environment variables.
+    ///
+    /// Forces `AsciiOnly` when `--ascii-icons`, `NO_COLOR`, or `TERM=dumb` is active.
+    pub fn resolve(
+        ascii_flag: bool,
+        term: Option<&str>,
+        no_color: bool,
+        nerd_font_opt_in: bool,
+    ) -> Self {
+        if ascii_flag || no_color || term == Some("dumb") {
+            Self::AsciiOnly
+        } else if nerd_font_opt_in {
+            Self::NerdFontOptIn
+        } else {
+            Self::BmpUnicode
+        }
+    }
+}
+
+/// Semantic icon group from `brand/ICONOGRAPHY.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GlyphGroup {
+    BrandMark,
+    CustomDomain,
+    AgentLifecycle,
+    ControlAxis,
+    VerificationStatus,
+    SafetyVoiceCollab,
+    PlanTaskStatus,
+    MotionFallback,
+}
+
+/// Canonical immutable glyph specification (`specs/surfaces.md` Section 2.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GlyphSpec {
+    pub id: &'static str,
+    pub svg_bytes: &'static [u8],
+    pub tui_unicode: &'static str,
+    pub tui_ascii: &'static str,
+    pub color: ColorToken,
+    pub a11y_label: &'static str,
+    pub license_tag: &'static str,
+}
+
+pub(crate) struct GlyphEntry {
+    pub group: GlyphGroup,
+    pub alias: Option<&'static str>,
+    pub spec: GlyphSpec,
+}
+
+const BRAND_MARK_SVG: &[u8] = include_bytes!("../../../brand/assets/mark.svg");
+const BRAND_MONO_SVG: &[u8] = include_bytes!("../../../brand/assets/mono.svg");
+
+macro_rules! srx_svg {
+    ($body:expr) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">"#,
+            $body,
+            "</svg>"
+        )
+        .as_bytes()
+    };
+}
+
+/// Complete static catalog of Sharbh semantic glyphs (`53` entries).
+pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
+    // 1. Brand marks (2)
+    GlyphEntry {
+        group: GlyphGroup::BrandMark,
+        alias: Some("mark"),
+        spec: GlyphSpec {
+            id: "sharbh-mark",
+            svg_bytes: BRAND_MARK_SVG,
+            tui_unicode: "Ψ",
+            tui_ascii: "SRX",
+            color: ColorToken::ForgedRust,
+            a11y_label: "Sharbh mark",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::BrandMark,
+        alias: Some("mono"),
+        spec: GlyphSpec {
+            id: "sharbh-mono",
+            svg_bytes: BRAND_MONO_SVG,
+            tui_unicode: "ψ",
+            tui_ascii: "srx",
+            color: ColorToken::SilverCrescent,
+            a11y_label: "Sharbh tray mark",
+            license_tag: "MIT",
+        },
+    },
+    // 2. Custom first-party domain glyphs (7)
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-trishula",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3v18"/><path d="M7 5c0 4 2 6 5 6s5-2 5-6"/><path d="M9 17h6"/>"#
+            ),
+            tui_unicode: "ψ",
+            tui_ascii: "DAEMON",
+            color: ColorToken::ForgedRust,
+            a11y_label: "Kernel daemon",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-change-id",
+            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5"/>"#),
+            tui_unicode: "⊙",
+            tui_ascii: "CHG",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Change identifier",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-checkpoint",
+            svg_bytes: srx_svg!(
+                r#"<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M9 14l2 2 4-4"/>"#
+            ),
+            tui_unicode: "◫",
+            tui_ascii: "CHK",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Holistic checkpoint",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-oracle",
+            svg_bytes: srx_svg!(
+                r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/>"#
+            ),
+            tui_unicode: "◉",
+            tui_ascii: "ORC",
+            color: ColorToken::LuminousGold,
+            a11y_label: "Blind oracle barrier",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-egress-lattice",
+            svg_bytes: srx_svg!(
+                r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>"#
+            ),
+            tui_unicode: "⊞",
+            tui_ascii: "EGL",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Egress lattice posture",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-ste-lint",
+            svg_bytes: srx_svg!(
+                r#"<path d="M6 4h9l3 3v13H6z"/><path d="M9 12h6M9 16l1.5 1.5L14 14"/>"#
+            ),
+            tui_unicode: "§",
+            tui_ascii: "STE",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Technical English lint",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: None,
+        spec: GlyphSpec {
+            id: "sharbh-lease",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>"#
+            ),
+            tui_unicode: "⚷",
+            tui_ascii: "LSE",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Resource lease slot",
+            license_tag: "MIT",
+        },
+    },
+    // 3. OSC 7501 agent lifecycle states (7) — strictly disjoint from PlanTaskStatus
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("circle"),
+        spec: GlyphSpec {
+            id: "agent-idle",
+            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="8"/>"#),
+            tui_unicode: "○",
+            tui_ascii: "o",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Agent idle",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("sparkles"),
+        spec: GlyphSpec {
+            id: "agent-thinking",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>"#
+            ),
+            tui_unicode: "◐",
+            tui_ascii: "~",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Agent thinks",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("loader-circle"),
+        spec: GlyphSpec {
+            id: "agent-running-tool",
+            svg_bytes: srx_svg!(r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#),
+            tui_unicode: "⟳",
+            tui_ascii: "*",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Tool active",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("hand"),
+        spec: GlyphSpec {
+            id: "agent-awaiting-approval",
+            svg_bytes: srx_svg!(
+                r#"<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5m0-6a1.5 1.5 0 0 1 3 0v6m0-4a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-12 0v-3"/>"#
+            ),
+            tui_unicode: "◈",
+            tui_ascii: "?",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Approval needed",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("octagon-x"),
+        spec: GlyphSpec {
+            id: "agent-blocked",
+            svg_bytes: srx_svg!(
+                r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M9 9l6 6M15 9l-6 6"/>"#
+            ),
+            tui_unicode: "✖",
+            tui_ascii: "!",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Agent blocked",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("check-circle-2"),
+        spec: GlyphSpec {
+            id: "agent-completed",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#
+            ),
+            tui_unicode: "●",
+            tui_ascii: "+",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Task complete",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::AgentLifecycle,
+        alias: Some("skull"),
+        spec: GlyphSpec {
+            id: "agent-crashed",
+            svg_bytes: srx_svg!(
+                r#"<path d="M9 17v3h6v-3M6 12a6 6 0 1 1 12 0c0 2.5-1.5 4-3 5H9c-1.5-1-3-2.5-3-5z"/><circle cx="9.5" cy="11.5" r="1"/><circle cx="14.5" cy="11.5" r="1"/>"#
+            ),
+            tui_unicode: "◆",
+            tui_ascii: "X",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Worker crash",
+            license_tag: "MIT",
+        },
+    },
+    // 4. Three orthogonal control axes (11)
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("user"),
+        spec: GlyphSpec {
+            id: "autonomy-manual",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>"#
+            ),
+            tui_unicode: "M",
+            tui_ascii: "M",
+            color: ColorToken::SilverCrescent,
+            a11y_label: "Autonomy manual",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("users"),
+        spec: GlyphSpec {
+            id: "autonomy-pair",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 5 5"/>"#
+            ),
+            tui_unicode: "P",
+            tui_ascii: "P",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Autonomy pair",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("layers"),
+        spec: GlyphSpec {
+            id: "autonomy-wave",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/>"#
+            ),
+            tui_unicode: "W",
+            tui_ascii: "W",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Autonomy wave",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("factory"),
+        spec: GlyphSpec {
+            id: "autonomy-dark-factory",
+            svg_bytes: srx_svg!(r#"<path d="M3 20V10l6 4v-4l6 4V6h6v14z"/>"#),
+            tui_unicode: "D",
+            tui_ascii: "D",
+            color: ColorToken::ForgedRust,
+            a11y_label: "Autonomy dark factory",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("shield-check"),
+        spec: GlyphSpec {
+            id: "sandbox-tier1",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#
+            ),
+            tui_unicode: "1",
+            tui_ascii: "S1",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Sandbox tier 1 microVM",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("shield"),
+        spec: GlyphSpec {
+            id: "sandbox-tier2",
+            svg_bytes: srx_svg!(r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#),
+            tui_unicode: "2",
+            tui_ascii: "S2",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Sandbox tier 2 OS",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("shield-alert"),
+        spec: GlyphSpec {
+            id: "sandbox-tier3",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/>"#
+            ),
+            tui_unicode: "3",
+            tui_ascii: "S3",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Sandbox tier 3 worktree",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("wifi-off"),
+        spec: GlyphSpec {
+            id: "egress-airgap",
+            svg_bytes: srx_svg!(
+                r#"<path d="M3 3l18 18"/><path d="M5 12a10 10 0 0 1 6-3M15.5 9.8a10 10 0 0 1 3.5 2.2M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8"/>"#
+            ),
+            tui_unicode: "⊘",
+            tui_ascii: "AG",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Egress airgap local",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("network"),
+        spec: GlyphSpec {
+            id: "egress-lan",
+            svg_bytes: srx_svg!(
+                r#"<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>"#
+            ),
+            tui_unicode: "◇",
+            tui_ascii: "LN",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Egress LAN mesh",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("globe"),
+        spec: GlyphSpec {
+            id: "egress-internet",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#
+            ),
+            tui_unicode: "◎",
+            tui_ascii: "IN",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Egress internet relay",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::ControlAxis,
+        alias: Some("alert-triangle"),
+        spec: GlyphSpec {
+            id: "context-tainted",
+            svg_bytes: srx_svg!(r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#),
+            tui_unicode: "⚠",
+            tui_ascii: "TN",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Context tainted",
+            license_tag: "MIT",
+        },
+    },
+    // 5. Eight VerificationEnvelope statuses (8)
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("check"),
+        spec: GlyphSpec {
+            id: "verify-pass",
+            svg_bytes: srx_svg!(r#"<path d="M4 12l5 5 11-11"/>"#),
+            tui_unicode: "✓",
+            tui_ascii: "OK",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Check pass",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("x"),
+        spec: GlyphSpec {
+            id: "verify-fail",
+            svg_bytes: srx_svg!(r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+            tui_unicode: "✗",
+            tui_ascii: "FL",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Check fail",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("help-circle"),
+        spec: GlyphSpec {
+            id: "verify-unknown",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 2-2.5 2.5-2.5 4M12 17h.01"/>"#
+            ),
+            tui_unicode: "?",
+            tui_ascii: "UN",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Check unknown",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("clock-alert"),
+        spec: GlyphSpec {
+            id: "verify-timeout",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="11" cy="12" r="8"/><path d="M11 8v4l3 2M20 8v5M20 16h.01"/>"#
+            ),
+            tui_unicode: "◷",
+            tui_ascii: "TO",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Check timeout",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("gauge"),
+        spec: GlyphSpec {
+            id: "verify-resource-exhausted",
+            svg_bytes: srx_svg!(r#"<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/>"#),
+            tui_unicode: "⊞",
+            tui_ascii: "RE",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Resource limit hit",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("ban"),
+        spec: GlyphSpec {
+            id: "verify-cancelled",
+            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>"#),
+            tui_unicode: "⊗",
+            tui_ascii: "CN",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Check cancel",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("minus-circle"),
+        spec: GlyphSpec {
+            id: "verify-skipped",
+            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>"#),
+            tui_unicode: "–",
+            tui_ascii: "SK",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Check skip",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::VerificationStatus,
+        alias: Some("slash"),
+        spec: GlyphSpec {
+            id: "verify-not-applicable",
+            svg_bytes: srx_svg!(r#"<path d="M18 5L6 19"/>"#),
+            tui_unicode: "·",
+            tui_ascii: "NA",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Not applicable",
+            license_tag: "MIT",
+        },
+    },
+    // 6. Safety, voice, collaboration, and cluster badges (10)
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("zap-off"),
+        spec: GlyphSpec {
+            id: "breaker-open",
+            svg_bytes: srx_svg!(r#"<path d="M3 3l18 18"/><path d="M13 3l-4 7h4l-2 11 5-8h-3"/>"#),
+            tui_unicode: "⚡",
+            tui_ascii: "CB",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Breaker open",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("flame"),
+        spec: GlyphSpec {
+            id: "non-reversible",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 1-5 1-7z"/>"#
+            ),
+            tui_unicode: "▲",
+            tui_ascii: "NR",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Action irreversible",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("mic-off"),
+        spec: GlyphSpec {
+            id: "voice-off",
+            svg_bytes: srx_svg!(
+                r#"<path d="M3 3l18 18"/><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#
+            ),
+            tui_unicode: "◌",
+            tui_ascii: "OFF",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Voice off",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("ear"),
+        spec: GlyphSpec {
+            id: "voice-vad-standby",
+            svg_bytes: srx_svg!(
+                r#"<path d="M6 10a6 6 0 0 1 12 0c0 5-4 6-4 9a2 2 0 0 1-4 0"/><path d="M10 10a2 2 0 0 1 4 0"/>"#
+            ),
+            tui_unicode: "◎",
+            tui_ascii: "VAD",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Voice listening standby",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: None,
+        spec: GlyphSpec {
+            id: "voice-waking-model",
+            svg_bytes: srx_svg!(r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#),
+            tui_unicode: "⟳",
+            tui_ascii: "WK",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Voice loading model",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("mic"),
+        spec: GlyphSpec {
+            id: "voice-mic-live",
+            svg_bytes: srx_svg!(
+                r#"<rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#
+            ),
+            tui_unicode: "◉",
+            tui_ascii: "MIC",
+            color: ColorToken::ForgedRust,
+            a11y_label: "Microphone live",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("video"),
+        spec: GlyphSpec {
+            id: "live-av-collab",
+            svg_bytes: srx_svg!(
+                r#"<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>"#
+            ),
+            tui_unicode: "▶",
+            tui_ascii: "AV",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Call active",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("cloud-upload"),
+        spec: GlyphSpec {
+            id: "cluster-burst",
+            svg_bytes: srx_svg!(
+                r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16"/><path d="M12 12v8M9 15l3-3 3 3"/>"#
+            ),
+            tui_unicode: "↑",
+            tui_ascii: "CL",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Cluster burst active",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("cloud-off"),
+        spec: GlyphSpec {
+            id: "degraded-queued",
+            svg_bytes: srx_svg!(
+                r#"<path d="M3 3l18 18"/><path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 9-2.8"/>"#
+            ),
+            tui_unicode: "◴",
+            tui_ascii: "DQ",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Offline queue mode",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::SafetyVoiceCollab,
+        alias: Some("hard-drive"),
+        spec: GlyphSpec {
+            id: "local-full",
+            svg_bytes: srx_svg!(
+                r#"<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2-8h10l2 8M7 16.5h.01M11 16.5h.01"/>"#
+            ),
+            tui_unicode: "▣",
+            tui_ascii: "LF",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Local full mode",
+            license_tag: "MIT",
+        },
+    },
+    // 7. Plan task status glyphs (7) — strictly disjoint from OSC 7501 AgentLifecycle
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("inbox"),
+        spec: GlyphSpec {
+            id: "task-backlog",
+            svg_bytes: srx_svg!(
+                r#"<path d="M4 13l2-8h12l2 8v6H4z"/><path d="M4 13h5l1.5 2h3L15 13h5"/>"#
+            ),
+            tui_unicode: "☐",
+            tui_ascii: "BKLG",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Task status backlog",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("circle-dashed"),
+        spec: GlyphSpec {
+            id: "task-todo",
+            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>"#),
+            tui_unicode: "□",
+            tui_ascii: "TODO",
+            color: ColorToken::SilverCrescent,
+            a11y_label: "Task status todo",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("loader"),
+        spec: GlyphSpec {
+            id: "task-in-progress",
+            svg_bytes: srx_svg!(
+                r#"<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>"#
+            ),
+            tui_unicode: "◔",
+            tui_ascii: "WIP",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Task status in progress",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("git-pull-request"),
+        spec: GlyphSpec {
+            id: "task-in-review",
+            svg_bytes: srx_svg!(
+                r#"<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M13 6h3a2 2 0 0 1 2 2v7.5"/>"#
+            ),
+            tui_unicode: "◩",
+            tui_ascii: "REV",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Task status in review",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("octagon-alert"),
+        spec: GlyphSpec {
+            id: "task-blocked",
+            svg_bytes: srx_svg!(
+                r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 8v5M12 16h.01"/>"#
+            ),
+            tui_unicode: "⊠",
+            tui_ascii: "BLK",
+            color: ColorToken::CrimsonFury,
+            a11y_label: "Task status blocked",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("check-square"),
+        spec: GlyphSpec {
+            id: "task-done",
+            svg_bytes: srx_svg!(
+                r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.5 2.5 4.5-5"/>"#
+            ),
+            tui_unicode: "☑",
+            tui_ascii: "DONE",
+            color: ColorToken::EmeraldSeal,
+            a11y_label: "Task status done",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::PlanTaskStatus,
+        alias: Some("x-square"),
+        spec: GlyphSpec {
+            id: "task-cancelled",
+            svg_bytes: srx_svg!(
+                r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/>"#
+            ),
+            tui_unicode: "☒",
+            tui_ascii: "CANC",
+            color: ColorToken::MutedAsh,
+            a11y_label: "Task status cancelled",
+            license_tag: "MIT",
+        },
+    },
+    // 8. Reduced-motion static fallback (1)
+    GlyphEntry {
+        group: GlyphGroup::MotionFallback,
+        alias: Some("hourglass"),
+        spec: GlyphSpec {
+            id: "reduced-motion-wait",
+            svg_bytes: srx_svg!(r#"<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"/>"#),
+            tui_unicode: "⌛",
+            tui_ascii: "..",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Operation waiting",
+            license_tag: "MIT",
+        },
+    },
+];
+
+/// Flat array of all canonical `GlyphSpec` items.
+pub(crate) const ALL_GLYPH_SPECS: &[GlyphSpec] = &[
+    GLYPH_ENTRIES[0].spec,
+    GLYPH_ENTRIES[1].spec,
+    GLYPH_ENTRIES[2].spec,
+    GLYPH_ENTRIES[3].spec,
+    GLYPH_ENTRIES[4].spec,
+    GLYPH_ENTRIES[5].spec,
+    GLYPH_ENTRIES[6].spec,
+    GLYPH_ENTRIES[7].spec,
+    GLYPH_ENTRIES[8].spec,
+    GLYPH_ENTRIES[9].spec,
+    GLYPH_ENTRIES[10].spec,
+    GLYPH_ENTRIES[11].spec,
+    GLYPH_ENTRIES[12].spec,
+    GLYPH_ENTRIES[13].spec,
+    GLYPH_ENTRIES[14].spec,
+    GLYPH_ENTRIES[15].spec,
+    GLYPH_ENTRIES[16].spec,
+    GLYPH_ENTRIES[17].spec,
+    GLYPH_ENTRIES[18].spec,
+    GLYPH_ENTRIES[19].spec,
+    GLYPH_ENTRIES[20].spec,
+    GLYPH_ENTRIES[21].spec,
+    GLYPH_ENTRIES[22].spec,
+    GLYPH_ENTRIES[23].spec,
+    GLYPH_ENTRIES[24].spec,
+    GLYPH_ENTRIES[25].spec,
+    GLYPH_ENTRIES[26].spec,
+    GLYPH_ENTRIES[27].spec,
+    GLYPH_ENTRIES[28].spec,
+    GLYPH_ENTRIES[29].spec,
+    GLYPH_ENTRIES[30].spec,
+    GLYPH_ENTRIES[31].spec,
+    GLYPH_ENTRIES[32].spec,
+    GLYPH_ENTRIES[33].spec,
+    GLYPH_ENTRIES[34].spec,
+    GLYPH_ENTRIES[35].spec,
+    GLYPH_ENTRIES[36].spec,
+    GLYPH_ENTRIES[37].spec,
+    GLYPH_ENTRIES[38].spec,
+    GLYPH_ENTRIES[39].spec,
+    GLYPH_ENTRIES[40].spec,
+    GLYPH_ENTRIES[41].spec,
+    GLYPH_ENTRIES[42].spec,
+    GLYPH_ENTRIES[43].spec,
+    GLYPH_ENTRIES[44].spec,
+    GLYPH_ENTRIES[45].spec,
+    GLYPH_ENTRIES[46].spec,
+    GLYPH_ENTRIES[47].spec,
+    GLYPH_ENTRIES[48].spec,
+    GLYPH_ENTRIES[49].spec,
+    GLYPH_ENTRIES[50].spec,
+    GLYPH_ENTRIES[51].spec,
+    GLYPH_ENTRIES[52].spec,
+];
+
+/// Maps spinning icon IDs to the static hourglass under `reduced_motion`.
+pub fn resolve_reduced_motion(id: &str, reduced_motion: bool) -> &str {
+    if reduced_motion
+        && matches!(
+            id,
+            "agent-running-tool" | "voice-waking-model" | "loader-circle"
+        )
+    {
+        "reduced-motion-wait"
+    } else {
+        id
+    }
+}
+
+/// Returns all glyphs belonging to one semantic group.
+pub fn group_specs(group: GlyphGroup) -> Vec<&'static GlyphSpec> {
+    GLYPH_ENTRIES
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.group == group)
+        .filter_map(|(idx, _)| ALL_GLYPH_SPECS.get(idx))
+        .collect()
+}
+
+/// Total size in bytes of all embedded SVG payloads.
+pub fn total_embedded_bytes() -> usize {
+    ALL_GLYPH_SPECS.iter().map(|s| s.svg_bytes.len()).sum()
+}

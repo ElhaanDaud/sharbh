@@ -13,6 +13,7 @@ members = [
     "crates/srx-pty",
     "crates/srxd",
     "crates/srx",
+    "crates/srx-icons",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -54,6 +55,7 @@ srx-store = { path = "crates/srx-store", version = "0.1.0-alpha.1" }
 srx-sandbox-sys = { path = "crates/srx-sandbox-sys", version = "0.1.0-alpha.1" }
 srx-sandbox = { path = "crates/srx-sandbox", version = "0.1.0-alpha.1", default-features = false }
 srx-pty-sys = { path = "crates/srx-pty-sys", version = "0.1.0-alpha.1" }
+srx-icons = { path = "crates/srx-icons", version = "0.1.0-alpha.1" }
 
 cedar-policy = "4"
 aho-corasick = "1"
