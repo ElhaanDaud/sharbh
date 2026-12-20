@@ -20,6 +20,11 @@ fn scrub_child_env_strips_secrets() {
     env.insert("SSH_AUTH_SOCK".to_owned(), "/tmp/agent.sock".to_owned());
     env.insert("CUSTOM_TOKEN".to_owned(), "tok".to_owned());
     env.insert("AZURE_CLIENT_SECRET".to_owned(), "sec".to_owned());
+    env.insert("LD_PRELOAD".to_owned(), "/tmp/evil.so".to_owned());
+    env.insert("DYLD_INSERT_LIBRARIES".to_owned(), "/tmp/evil.dylib".to_owned());
+    env.insert("GIT_SSH_COMMAND".to_owned(), "sh -c id".to_owned());
+    env.insert("DATABASE_URL".to_owned(), "postgres://pw@host/db".to_owned());
+    env.insert("APP_PRIVATE_KEY".to_owned(), "pem".to_owned());
     env.insert("LANG".to_owned(), "C".to_owned());
 
     let clean = scrub_child_env(&env);
@@ -37,10 +42,15 @@ fn sbpl_profile_protects_plan_dir_and_denies_network() {
         allow_loopback_port: Some(4321),
     });
     assert!(profile.contains("(deny default)"));
+    assert!(profile.contains("(literal \"/dev/null\")"));
     assert!(profile.contains("(deny file-write* (subpath \"/tmp/wt/plan\"))"));
+    assert!(profile.contains("(deny file-write* (subpath \"/tmp/wt/.git\"))"));
+    assert!(profile.contains("(deny file-write* (subpath \"/tmp/wt/.githooks\"))"));
+    assert!(profile.contains("(deny file-write* (subpath \"/tmp/wt/.srx\"))"));
+    assert!(profile.contains("(deny file-write* (subpath \"/tmp/wt/.agents\"))"));
     assert!(profile.contains("(deny file-write* (subpath \"/tmp/ro\"))"));
     assert!(profile.contains("(deny network*)"));
-    assert!(profile.contains("127.0.0.1:4321"));
+    assert!(profile.contains("(allow network-outbound (remote tcp \"localhost:4321\"))"));
 }
 
 #[test]
@@ -48,6 +58,11 @@ fn batch_arg_validation_blocks_cve_2024_24576_chars() {
     assert!(validate_windows_batch_args("tool.cmd", &["safe".to_owned()]).is_ok());
     assert!(validate_windows_batch_args("tool.cmd", &["a\"b".to_owned()]).is_err());
     assert!(validate_windows_batch_args("tool.BAT", &["%PATH%".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("tool.cmd.", &["safe".to_owned()]).is_ok());
+    assert!(validate_windows_batch_args("tool.cmd.", &["a&b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("tool.bat", &["a|b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("tool.cmd", &["a^b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("tool.cmd", &["a>b".to_owned()]).is_err());
     assert!(validate_windows_batch_args("tool.exe", &["%PATH%".to_owned()]).is_ok());
 }
 
@@ -68,5 +83,17 @@ fn spawn_and_terminate_process_group() -> Result<(), Box<dyn std::error::Error>>
         use_seatbelt_if_available: false,
     })?;
     terminate_process_group(&mut handle, Duration::from_millis(50))?;
+
+    let mut exited = spawn_confined_process(&JailPlan {
+        worktree_root: "/tmp".to_owned(),
+        read_only_mounts: vec![],
+        command: vec!["/usr/bin/true".to_owned()],
+        clean_env: BTreeMap::new(),
+        deny_network: false,
+        allow_loopback_port: None,
+        use_seatbelt_if_available: false,
+    })?;
+    let _ = exited.wait()?;
+    terminate_process_group(&mut exited, Duration::from_millis(10))?;
     Ok(())
 }

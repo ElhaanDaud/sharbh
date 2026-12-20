@@ -1,6 +1,8 @@
-//! macOS Seatbelt (SBPL) profile generator with read-only `plan/**` protection.
+//! macOS Seatbelt (SBPL) profile generator with read-only `plan/**` and config protection.
 
 use std::path::Path;
+
+const PROTECTED_SUBDIRS: &[&str] = &["plan", ".git", ".githooks", ".srx", ".agents"];
 
 /// Input parameters for macOS Seatbelt profile generation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,13 +26,23 @@ fn escape_sbpl_string(raw: &str) -> String {
     out
 }
 
+fn expand_canonical_variants(raw: &str) -> Vec<String> {
+    let mut variants = vec![raw.to_owned()];
+    if let Ok(canonical) = std::fs::canonicalize(raw) {
+        let canon_str = canonical.to_string_lossy().into_owned();
+        if canon_str != raw {
+            variants.push(canon_str);
+        }
+    }
+    variants
+}
+
 /// Generates a minimal default-deny macOS Seatbelt profile.
 ///
-/// Keeps `plan/**` read-only inside the worktree and restricts Mach lookups.
+/// Keeps `plan/**`, `.git/**`, `.githooks/**`, `.srx/**`, and `.agents/**` read-only
+/// inside the worktree and restricts Mach lookups.
 pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
-    let wt = escape_sbpl_string(&cfg.worktree_root);
-    let plan_dir = Path::new(&cfg.worktree_root).join("plan");
-    let plan_path = escape_sbpl_string(&plan_dir.to_string_lossy());
+    let wt_variants = expand_canonical_variants(&cfg.worktree_root);
 
     let mut lines = vec![
         "(version 1)".to_owned(),
@@ -40,25 +52,36 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
         "(allow signal (target self))".to_owned(),
         "(allow sysctl-read)".to_owned(),
         "(allow file-read-metadata)".to_owned(),
-        "(allow file-read* (subpath \"/usr\") (subpath \"/bin\") (subpath \"/System\") (subpath \"/Library\") (subpath \"/private/var/db/dyld\") (subpath \"/dev/null\") (subpath \"/dev/urandom\") (subpath \"/dev/tty\"))".to_owned(),
-        format!("(allow file-read* (subpath \"{wt}\"))"),
-        format!("(allow file-write* (subpath \"{wt}\"))"),
-        format!("(deny file-write* (subpath \"{plan_path}\"))"),
-        "(allow file-write* (literal \"/dev/null\") (literal \"/dev/tty\"))".to_owned(),
-        "(allow mach-lookup (global-name \"com.apple.system.logger\") (global-name \"com.apple.CoreServices.coreservicesd\"))".to_owned(),
+        "(allow file-read* (subpath \"/usr\") (subpath \"/bin\") (subpath \"/System\") (subpath \"/Library\") (subpath \"/private/var/db/dyld\") (literal \"/dev/null\") (literal \"/dev/urandom\") (literal \"/dev/tty\"))".to_owned(),
     ];
 
-    for ro in &cfg.read_only_mounts {
-        let escaped = escape_sbpl_string(ro);
+    for wt in &wt_variants {
+        let escaped = escape_sbpl_string(wt);
         lines.push(format!("(allow file-read* (subpath \"{escaped}\"))"));
-        lines.push(format!("(deny file-write* (subpath \"{escaped}\"))"));
+        lines.push(format!("(allow file-write* (subpath \"{escaped}\"))"));
+        for sub in PROTECTED_SUBDIRS {
+            let sub_path = Path::new(wt).join(sub);
+            let sub_escaped = escape_sbpl_string(&sub_path.to_string_lossy());
+            lines.push(format!("(deny file-write* (subpath \"{sub_escaped}\"))"));
+        }
+    }
+
+    lines.push("(allow file-write* (literal \"/dev/null\") (literal \"/dev/tty\"))".to_owned());
+    lines.push("(allow mach-lookup (global-name \"com.apple.system.logger\") (global-name \"com.apple.CoreServices.coreservicesd\"))".to_owned());
+
+    for ro in &cfg.read_only_mounts {
+        for variant in expand_canonical_variants(ro) {
+            let escaped = escape_sbpl_string(&variant);
+            lines.push(format!("(allow file-read* (subpath \"{escaped}\"))"));
+            lines.push(format!("(deny file-write* (subpath \"{escaped}\"))"));
+        }
     }
 
     if cfg.deny_network {
         if let Some(port) = cfg.allow_loopback_port {
             lines.push("(deny network*)".to_owned());
             lines.push(format!(
-                "(allow network-outbound (remote ip \"127.0.0.1:{port}\"))"
+                "(allow network-outbound (remote tcp \"localhost:{port}\"))"
             ));
         } else {
             lines.push("(deny network*)".to_owned());

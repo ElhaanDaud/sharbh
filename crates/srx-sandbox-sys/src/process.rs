@@ -44,14 +44,21 @@ impl ChildProcessHandle {
     }
 }
 
-/// Validates `.cmd` and `.bat` arguments against CVE-2024-24576 command injection.
+/// Validates `.cmd`, `.bat`, and `cmd.exe` arguments against CVE-2024-24576 command injection.
 pub fn validate_windows_batch_args(program: &str, args: &[String]) -> Result<(), SandboxSysError> {
-    let lower = program.to_ascii_lowercase();
-    if !(lower.ends_with(".cmd") || lower.ends_with(".bat")) {
+    let trimmed = program.trim_end_matches([' ', '.']).to_ascii_lowercase();
+    let basename = trimmed.rsplit(['\\', '/']).next().unwrap_or(&trimmed);
+    let is_batch = trimmed.ends_with(".cmd")
+        || trimmed.ends_with(".bat")
+        || basename == "cmd"
+        || basename == "cmd.exe";
+    if !is_batch {
         return Ok(());
     }
     for arg in args {
-        if arg.contains(['\r', '\n', '\0', '"', '%']) {
+        if arg.contains([
+            '\r', '\n', '\0', '"', '%', '&', '|', '<', '>', '^', '!', '(', ')', ';',
+        ]) {
             return Err(SandboxSysError::UnsafeBatchArgument(arg.clone()));
         }
     }
@@ -133,6 +140,9 @@ pub fn terminate_process_group(
 ) -> Result<(), SandboxSysError> {
     #[cfg(unix)]
     {
+        if handle.try_wait()?.is_some() {
+            return Ok(());
+        }
         let _ = {
             #[allow(unsafe_code)]
             // SAFETY: Negative pgid targets the isolated child process group created in `pre_exec`.
@@ -146,6 +156,9 @@ pub fn terminate_process_group(
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(10));
+        }
+        if handle.try_wait()?.is_some() {
+            return Ok(());
         }
         let _ = {
             #[allow(unsafe_code)]
@@ -175,18 +188,32 @@ pub fn terminate_process_group(
 #[cfg(all(target_os = "linux", feature = "jail"))]
 pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), SandboxSysError> {
     use landlock::{
-        ABI, Access, AccessFs, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr,
-        RulesetCreatedAttr,
+        ABI, Access, AccessFs, AccessNet, CompatLevel, Compatible, NetPort, PathBeneath, PathFd,
+        Ruleset, RulesetAttr, RulesetCreatedAttr,
     };
     use std::path::Path;
 
     let abi = ABI::V5;
-    let mut ruleset = Ruleset::default()
+    let mut builder = Ruleset::default()
         .set_compatibility(CompatLevel::BestEffort)
         .handle_access(AccessFs::from_all(abi))
-        .map_err(|e| SandboxSysError::JailFailed(format!("landlock handle_access: {e}")))?
+        .map_err(|e| SandboxSysError::JailFailed(format!("landlock handle_access: {e}")))?;
+    if plan.deny_network {
+        builder = builder
+            .handle_access(AccessNet::from_all(abi))
+            .map_err(|e| SandboxSysError::JailFailed(format!("landlock handle_net: {e}")))?;
+    }
+    let mut ruleset = builder
         .create()
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock create: {e}")))?;
+
+    if plan.deny_network
+        && let Some(port) = plan.allow_loopback_port
+    {
+        ruleset = ruleset
+            .add_rule(NetPort::new(port, AccessNet::ConnectTcp))
+            .map_err(|e| SandboxSysError::JailFailed(format!("landlock net port {port}: {e}")))?;
+    }
 
     for ro in ["/usr", "/bin", "/lib", "/lib64", "/etc", "/dev/null"] {
         if Path::new(ro).exists() {
@@ -218,13 +245,30 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
         .restrict_self()
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock restrict_self: {e}")))?;
 
+    let nnp_rc = {
+        #[allow(unsafe_code)]
+        // SAFETY: PR_SET_NO_NEW_PRIVS takes constant integer arguments and cannot cause UB.
+        unsafe {
+            libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+        }
+    };
+    if nnp_rc != 0 {
+        return Err(SandboxSysError::JailFailed(format!(
+            "prctl PR_SET_NO_NEW_PRIVS failed: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
+
     apply_seccomp_filter()?;
     Ok(())
 }
 
 #[cfg(all(target_os = "linux", feature = "jail"))]
 fn apply_seccomp_filter() -> Result<(), SandboxSysError> {
-    use seccompiler::{BpfMap, SeccompAction, SeccompFilter, TargetArch, apply_filter};
+    use seccompiler::{
+        BpfMap, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
+        SeccompRule, TargetArch, apply_filter,
+    };
     use std::collections::BTreeMap;
 
     let arch = if cfg!(target_arch = "x86_64") {
@@ -249,6 +293,13 @@ fn apply_seccomp_filter() -> Result<(), SandboxSysError> {
     ] {
         rules.insert(nr, vec![]);
     }
+
+    // Block TIOCSTI (0x5412) terminal input injection via ioctl.
+    let tiocsti_cond = SeccompCondition::new(1, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, 0x5412)
+        .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tiocsti cond: {e}")))?;
+    let tiocsti_rule = SeccompRule::new(vec![tiocsti_cond])
+        .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tiocsti rule: {e}")))?;
+    rules.insert(libc::SYS_ioctl, vec![tiocsti_rule]);
 
     let filter = SeccompFilter::new(
         rules,

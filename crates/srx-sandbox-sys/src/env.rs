@@ -21,9 +21,37 @@ const BLOCKED_EXACT: &[&str] = &[
     "PYPI_API_TOKEN",
     "DOCKER_AUTH_CONFIG",
     "KUBECONFIG",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "LD_AUDIT",
+    "DYLD_INSERT_LIBRARIES",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FRAMEWORK_PATH",
+    "BASH_ENV",
+    "ENV",
+    "PROMPT_COMMAND",
+    "GIT_SSH_COMMAND",
+    "GIT_ASKPASS",
+    "SSH_ASKPASS",
+    "NODE_OPTIONS",
+    "PYTHONSTARTUP",
+    "RUBYOPT",
+    "PERL5OPT",
+    "RUSTC_WRAPPER",
+    "DATABASE_URL",
 ];
 
-const BLOCKED_SUFFIXES: &[&str] = &["_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_CREDENTIAL"];
+const BLOCKED_SUFFIXES: &[&str] = &[
+    "_API_KEY",
+    "_TOKEN",
+    "_SECRET",
+    "_PASSWORD",
+    "_CREDENTIAL",
+    "_PRIVATE_KEY",
+    "_COOKIE",
+    "_DSN",
+    "_AUTH",
+];
 
 const BLOCKED_PREFIXES: &[&str] = &["AZURE_", "SRX_RECONNECT_", "SRX_MASTER_KEY"];
 
