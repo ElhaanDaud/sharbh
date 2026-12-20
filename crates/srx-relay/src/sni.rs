@@ -60,7 +60,7 @@ pub fn parse_client_hello_sni(buf: &[u8]) -> Result<String, RelayError> {
             detail: "incomplete TLS record header".to_owned(),
         });
     }
-    if buf[0] != 0x16 {
+    if buf[0] != 0x16 || buf[1] != 0x03 {
         return Err(RelayError::ConfigInvalid {
             detail: "expected TLS handshake record".to_owned(),
         });
@@ -139,6 +139,11 @@ pub fn parse_client_hello_sni(buf: &[u8]) -> Result<String, RelayError> {
                         detail: "SNI name out of bounds".to_owned(),
                     })?;
                 if name_type == 0x00 {
+                    if name_len == 0 {
+                        return Err(RelayError::ConfigInvalid {
+                            detail: "SNI name is empty".to_owned(),
+                        });
+                    }
                     let sni = std::str::from_utf8(&body[ep..name_end]).map_err(|_| {
                         RelayError::ConfigInvalid {
                             detail: "SNI name is not valid UTF-8".to_owned(),
@@ -198,6 +203,16 @@ pub fn build_test_client_hello(sni: &str) -> Vec<u8> {
     record
 }
 
+struct StreamSlotGuard {
+    active: Arc<AtomicU32>,
+}
+
+impl Drop for StreamSlotGuard {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Blind-TLS SNI forwarder using a static route map (zero DNS dials, zero TLS termination).
 #[derive(Clone)]
 pub struct BlindTlsRelayServer {
@@ -227,15 +242,23 @@ impl BlindTlsRelayServer {
 
     /// Accepts and forwards one inbound blind-TLS connection.
     pub async fn handle_stream(&self, mut inbound: TcpStream) -> Result<(), RelayError> {
-        let current = self.active_streams.fetch_add(1, Ordering::SeqCst);
-        if current >= self.config.max_streams_per_tenant {
-            self.active_streams.fetch_sub(1, Ordering::SeqCst);
-            return Err(RelayError::BackpressureExceeded);
+        loop {
+            let cur = self.active_streams.load(Ordering::SeqCst);
+            if cur >= self.config.max_streams_per_tenant {
+                return Err(RelayError::BackpressureExceeded);
+            }
+            if self
+                .active_streams
+                .compare_exchange(cur, cur + 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                break;
+            }
         }
-
-        let res = self.handle_stream_inner(&mut inbound).await;
-        self.active_streams.fetch_sub(1, Ordering::SeqCst);
-        res
+        let _slot = StreamSlotGuard {
+            active: Arc::clone(&self.active_streams),
+        };
+        self.handle_stream_inner(&mut inbound).await
     }
 
     async fn handle_stream_inner(&self, inbound: &mut TcpStream) -> Result<(), RelayError> {
@@ -293,12 +316,13 @@ impl BlindTlsRelayServer {
         };
 
         // Dial strictly by pre-registered SocketAddr (zero DNS dial).
-        let mut outbound = TcpStream::connect(target_addr)
+        let mut outbound = tokio::time::timeout(timeout, TcpStream::connect(target_addr))
             .await
+            .map_err(|_| RelayError::Io("backend connect timed out".to_owned()))?
             .map_err(|e| RelayError::Io(e.to_string()))?;
-        outbound
-            .write_all(&buf[..filled])
+        tokio::time::timeout(timeout, outbound.write_all(&buf[..filled]))
             .await
+            .map_err(|_| RelayError::Io("backend write timed out".to_owned()))?
             .map_err(|e| RelayError::Io(e.to_string()))?;
         let _ = tokio::io::copy_bidirectional(inbound, &mut outbound)
             .await

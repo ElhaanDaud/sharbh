@@ -4,7 +4,7 @@ use srx_relay::{
     BlindTlsRelayServer, BridgeSession, InMemoryRelayHub, MAX_PAIRING_TTL_NS, RelayConfig,
     RelayError, RelayPushTransport, SseFanoutHub, build_test_client_hello,
     clear_event_signing_bytes, connect_via_http_proxy, connect_via_socks5_domain,
-    parse_client_hello_sni, seal_push_box,
+    pairing_ticket_signing_bytes, parse_client_hello_sni, seal_push_box,
 };
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -233,9 +233,10 @@ async fn clb_09_http_connect_and_socks5_domain_and_pairing_guard() {
     let mut airgap_bridge = BridgeSession::new(EgressTier::AirgapLocal);
     let mut lan_bridge = BridgeSession::new(EgressTier::LanVpnMesh);
     let now_ns = 10_000_000_000i64;
-    let ticket = PairingTicket {
+    let host = SigningKey::from_bytes(&[2u8; 32]);
+    let mut ticket = PairingTicket {
         ticket_id: [1u8; 16],
-        host_node_id: [2u8; 32],
+        host_node_id: host.verifying_key().to_bytes(),
         intended_surface: SurfaceKind::Mobile,
         max_role: PeerRole::Operator,
         lan_hint: None,
@@ -244,13 +245,191 @@ async fn clb_09_http_connect_and_socks5_domain_and_pairing_guard() {
         expires_ns: now_ns + MAX_PAIRING_TTL_NS,
         host_sig: [0u8; 64],
     };
+    ticket.host_sig = host.sign(&pairing_ticket_signing_bytes(&ticket)).to_bytes();
     assert_eq!(
         airgap_bridge.accept_pairing_ticket(&ticket, now_ns),
         Err(RelayError::AirgapBlocked)
+    );
+    let mut forged_ticket = ticket.clone();
+    forged_ticket.host_sig[0] ^= 0xff;
+    assert_eq!(
+        lan_bridge.accept_pairing_ticket(&forged_ticket, now_ns),
+        Err(RelayError::ChallengeFailed)
+    );
+    let mut tampered_hint = ticket.clone();
+    tampered_hint.relay_hint = Some("wss://evil.example".to_owned());
+    assert_eq!(
+        lan_bridge.accept_pairing_ticket(&tampered_hint, now_ns),
+        Err(RelayError::ChallengeFailed)
     );
     assert!(lan_bridge.accept_pairing_ticket(&ticket, now_ns).is_ok());
     assert_eq!(
         lan_bridge.accept_pairing_ticket(&ticket, now_ns),
         Err(RelayError::NonceReplayed)
+    );
+}
+
+#[tokio::test]
+async fn relay_hardening_replay_proxy_smuggling_config_and_sse() {
+    let now_ns = 1_000_000_000i64;
+    let hub = InMemoryRelayHub::with_clock(1024, Arc::new(move || now_ns));
+    let sender = SigningKey::from_bytes(&[7u8; 32]);
+    let attacker = SigningKey::from_bytes(&[8u8; 32]);
+    let aead_key = [9u8; 32];
+    let device_id = [3u8; 16];
+    let box_id = [5u8; 16];
+
+    let valid = seal_push_box(
+        box_id,
+        device_id,
+        &sender,
+        &aead_key,
+        [1u8; 12],
+        now_ns + 60_000_000_000,
+        PushEventKind::Permission,
+        b"approve",
+    )
+    .unwrap_or_else(|e| panic!("seal: {e}"));
+    assert!(hub.enqueue_push_box(device_id, &valid).await.is_ok());
+    // Duplicate box_id and attacker sender overwrite are rejected.
+    assert_eq!(
+        hub.enqueue_push_box(device_id, &valid).await,
+        Err(RelayError::NonceReplayed)
+    );
+    let spoof = seal_push_box(
+        box_id,
+        device_id,
+        &attacker,
+        &aead_key,
+        [2u8; 12],
+        now_ns + 60_000_000_000,
+        PushEventKind::Permission,
+        b"spoof",
+    )
+    .unwrap_or_else(|e| panic!("seal spoof: {e}"));
+    assert_eq!(
+        hub.enqueue_push_box(device_id, &spoof).await,
+        Err(RelayError::NonceReplayed)
+    );
+
+    // Unregistered box_id fails closed; oversize ciphertext rejected.
+    assert_eq!(
+        hub.submit_inline_reply([99u8; 16], [1u8; 16], b"x").await,
+        Err(RelayError::InlineApprovalForbidden)
+    );
+    assert!(matches!(
+        hub.submit_inline_reply(box_id, [2u8; 16], &vec![0u8; 2_601])
+            .await,
+        Err(RelayError::PushBoxTooLarge { .. })
+    ));
+
+    // Cleared box_id cannot be re-enqueued or replied to.
+    let clear_sig = sender.sign(&clear_event_signing_bytes(&box_id)).to_bytes();
+    assert!(hub.broadcast_clear(box_id, &clear_sig).await.is_ok());
+    assert_eq!(
+        hub.enqueue_push_box(device_id, &valid).await,
+        Err(RelayError::NonceReplayed)
+    );
+    assert_eq!(
+        hub.submit_inline_reply(box_id, [3u8; 16], b"late").await,
+        Err(RelayError::NonceReplayed)
+    );
+
+    // HTTP proxy smuggling and malformed status rejection.
+    let dummy_addr: std::net::SocketAddr = "127.0.0.1:9"
+        .parse()
+        .unwrap_or_else(|e| panic!("addr: {e}"));
+    assert!(matches!(
+        connect_via_http_proxy(EgressTier::InternetRelay, dummy_addr, "relay.example", 0).await,
+        Err(RelayError::ConfigInvalid { .. })
+    ));
+    assert!(matches!(
+        connect_via_http_proxy(
+            EgressTier::InternetRelay,
+            dummy_addr,
+            "evil.com:443 HTTP/1.1",
+            443
+        )
+        .await,
+        Err(RelayError::ConfigInvalid { .. })
+    ));
+
+    let bad_status = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind bad status: {e}"));
+    let bad_status_addr = bad_status
+        .local_addr()
+        .unwrap_or_else(|e| panic!("local addr: {e}"));
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = bad_status.accept().await {
+            let mut buf = [0u8; 256];
+            let _ = s.read(&mut buf).await;
+            let _ = s.write_all(b"HTTP/1.1 2000 OK\r\n\r\n").await;
+        }
+    });
+    assert!(
+        connect_via_http_proxy(
+            EgressTier::InternetRelay,
+            bad_status_addr,
+            "relay.example",
+            443
+        )
+        .await
+        .is_err()
+    );
+
+    let unterminated = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind unterminated: {e}"));
+    let unterminated_addr = unterminated
+        .local_addr()
+        .unwrap_or_else(|e| panic!("local addr: {e}"));
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = unterminated.accept().await {
+            let mut buf = [0u8; 256];
+            let _ = s.read(&mut buf).await;
+            let _ = s.write_all(&vec![b'A'; 4096]).await;
+        }
+    });
+    assert!(
+        connect_via_http_proxy(
+            EgressTier::InternetRelay,
+            unterminated_addr,
+            "relay.example",
+            443
+        )
+        .await
+        .is_err()
+    );
+
+    // Config validation rejects non-SocketAddr listen_addr and zero limits.
+    let bad_addr_cfg = RelayConfig {
+        listen_addr: "not-a-socket".to_owned(),
+        ..RelayConfig::default()
+    };
+    assert!(bad_addr_cfg.validate().is_err());
+    let zero_bw_cfg = RelayConfig {
+        max_bandwidth_mbps: 0,
+        ..RelayConfig::default()
+    };
+    assert!(zero_bw_cfg.validate().is_err());
+    let zero_ttl_cfg = RelayConfig {
+        mailbox_ttl_days: 0,
+        ..RelayConfig::default()
+    };
+    assert!(zero_ttl_cfg.validate().is_err());
+
+    // SSE broadcast escapes embedded newlines so attackers cannot inject fake events.
+    let mut fanout = SseFanoutHub::new(256);
+    let sub = fanout.subscribe();
+    let _ = fanout.broadcast(1, b"ok\n\nevent: spoof\ndata: evil");
+    let frame = fanout
+        .poll(sub)
+        .unwrap_or_else(|e| panic!("poll: {e}"))
+        .unwrap_or_else(|| panic!("expected frame"));
+    let text = String::from_utf8_lossy(&frame);
+    assert_eq!(
+        text,
+        "id: 1\ndata: ok\ndata: \ndata: event: spoof\ndata: data: evil\n\n"
     );
 }

@@ -63,6 +63,33 @@ pub fn push_box_signing_bytes(push_box: &EncryptedPushBox) -> Vec<u8> {
     msg
 }
 
+/// Canonical signing payload for a [`PairingTicket`] (shared with `srx-mobile`).
+pub fn pairing_ticket_signing_bytes(ticket: &PairingTicket) -> Vec<u8> {
+    let mut out = Vec::with_capacity(11 + 16 + 32 + 1 + 1 + 32 + 8 + 16);
+    out.extend_from_slice(b"srx.pair.v1");
+    out.extend_from_slice(&ticket.ticket_id);
+    out.extend_from_slice(&ticket.host_node_id);
+    out.push(ticket.intended_surface as u8);
+    out.push(ticket.max_role as u8);
+    push_opt_str(&mut out, ticket.lan_hint.as_deref());
+    push_opt_str(&mut out, ticket.relay_hint.as_deref());
+    out.extend_from_slice(&ticket.nonce);
+    out.extend_from_slice(&ticket.expires_ns.to_le_bytes());
+    out
+}
+
+fn push_opt_str(out: &mut Vec<u8>, value: Option<&str>) {
+    match value {
+        None => out.push(0),
+        Some(s) => {
+            let bytes = s.as_bytes();
+            out.push(1);
+            out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(bytes);
+        }
+    }
+}
+
 /// Computes the canonical signing payload for a cross-device `PushEventKind::Clear` frame.
 pub fn clear_event_signing_bytes(box_id: &[u8; 16]) -> [u8; 28] {
     let mut out = [0u8; 28];
@@ -137,6 +164,9 @@ pub fn verify_push_box_envelope(
             bytes: encoded.len(),
         });
     }
+    if push_box.version != 1 || push_box.ciphertext.len() < 17 {
+        return Err(RelayError::ChallengeFailed);
+    }
     if push_box.expires_ns <= now_ns {
         return Err(RelayError::NonceReplayed);
     }
@@ -194,9 +224,14 @@ impl SseFanoutHub {
     /// Encodes `payload` once into `Arc<Vec<u8>>` and pushes to all live subscribers.
     pub fn broadcast(&mut self, seq: u64, payload: &[u8]) -> Vec<u64> {
         let mut frame = Vec::with_capacity(payload.len() + 32);
-        frame.extend_from_slice(format!("id: {seq}\ndata: ").as_bytes());
-        frame.extend_from_slice(payload);
-        frame.extend_from_slice(b"\n\n");
+        frame.extend_from_slice(format!("id: {seq}\n").as_bytes());
+        for line in payload.split(|&b| b == b'\n') {
+            let clean = line.strip_suffix(b"\r").unwrap_or(line);
+            frame.extend_from_slice(b"data: ");
+            frame.extend_from_slice(clean);
+            frame.push(b'\n');
+        }
+        frame.push(b'\n');
         let shared = Arc::new(frame);
         let frame_len = shared.len();
         self.encode_count = self.encode_count.saturating_add(1);
@@ -350,6 +385,11 @@ impl RelayPushTransport for InMemoryRelayHub {
             return Err(RelayError::ChallengeFailed);
         }
         let mut guard = self.state.lock().await;
+        if guard.cleared_boxes.contains(&push_box.box_id)
+            || guard.boxes.contains_key(&push_box.box_id)
+        {
+            return Err(RelayError::NonceReplayed);
+        }
         guard.boxes.insert(push_box.box_id, push_box.clone());
         guard
             .device_queues
@@ -365,11 +405,19 @@ impl RelayPushTransport for InMemoryRelayHub {
         nonce: [u8; 16],
         ciphertext: &[u8],
     ) -> Result<(), RelayError> {
+        if ciphertext.len() > MAX_PUSH_BOX_BYTES {
+            return Err(RelayError::PushBoxTooLarge {
+                bytes: ciphertext.len(),
+            });
+        }
         let mut guard = self.state.lock().await;
-        if let Some((risk, is_approve)) = guard.box_risks.get(&box_id).copied()
-            && is_approve
-            && risk >= ActionRisk::LocalStateWrite
-        {
+        if guard.cleared_boxes.contains(&box_id) {
+            return Err(RelayError::NonceReplayed);
+        }
+        let Some((risk, is_approve)) = guard.box_risks.get(&box_id).copied() else {
+            return Err(RelayError::InlineApprovalForbidden);
+        };
+        if is_approve && risk >= ActionRisk::LocalStateWrite {
             return Err(RelayError::InlineApprovalForbidden);
         }
         if !guard.seen_reply_nonces.insert(nonce) {
@@ -406,7 +454,11 @@ impl RelayPushTransport for InMemoryRelayHub {
         let mut payload = Vec::with_capacity(17);
         payload.push(PushEventKind::Clear as u8);
         payload.extend_from_slice(&box_id);
-        guard.fanout.broadcast(seq, &payload);
+        let mut hex = String::with_capacity(payload.len() * 2);
+        for b in payload {
+            hex.push_str(&format!("{b:02x}"));
+        }
+        guard.fanout.broadcast(seq, hex.as_bytes());
         Ok(())
     }
 }
@@ -441,6 +493,12 @@ impl BridgeSession {
         {
             return Err(RelayError::NonceReplayed);
         }
+        let pk = VerifyingKey::from_bytes(&ticket.host_node_id)
+            .map_err(|_| RelayError::ChallengeFailed)?;
+        let sig = Signature::from_bytes(&ticket.host_sig);
+        let msg = pairing_ticket_signing_bytes(ticket);
+        pk.verify(&msg, &sig)
+            .map_err(|_| RelayError::ChallengeFailed)?;
         if !self.used_nonces.insert(ticket.nonce) {
             return Err(RelayError::NonceReplayed);
         }

@@ -46,10 +46,24 @@ impl RelayConfig {
         Ok(cfg)
     }
 
-    /// Loads and validates a `srx-relay.toml` file from disk.
+    /// Loads and validates a `srx-relay.toml` file from disk (capped at `64 KiB`).
     pub fn load_file(path: &Path) -> Result<Self, RelayError> {
-        let raw = std::fs::read_to_string(path).map_err(|e| RelayError::Io(e.to_string()))?;
-        Self::parse_toml(&raw)
+        use std::io::Read;
+        const MAX_CONFIG_BYTES: u64 = 64 * 1024;
+        let file = std::fs::File::open(path).map_err(|e| RelayError::Io(e.to_string()))?;
+        let mut buf = Vec::new();
+        file.take(MAX_CONFIG_BYTES + 1)
+            .read_to_end(&mut buf)
+            .map_err(|e| RelayError::Io(e.to_string()))?;
+        if (buf.len() as u64) > MAX_CONFIG_BYTES {
+            return Err(RelayError::ConfigInvalid {
+                detail: format!("relay config exceeds {MAX_CONFIG_BYTES}-byte limit"),
+            });
+        }
+        let raw = std::str::from_utf8(&buf).map_err(|_| RelayError::ConfigInvalid {
+            detail: "relay config is not valid UTF-8".to_owned(),
+        })?;
+        Self::parse_toml(raw)
     }
 
     /// Enforces version and hard security caps on relay configuration.
@@ -59,9 +73,11 @@ impl RelayConfig {
                 detail: format!("unsupported config_version {}", self.config_version),
             });
         }
-        if self.listen_addr.trim().is_empty() {
+        if self.listen_addr.trim().is_empty()
+            || self.listen_addr.parse::<std::net::SocketAddr>().is_err()
+        {
             return Err(RelayError::ConfigInvalid {
-                detail: "listen_addr is empty".to_owned(),
+                detail: "listen_addr must be a valid socket address".to_owned(),
             });
         }
         if self.max_client_hello_bytes == 0
@@ -85,6 +101,16 @@ impl RelayConfig {
         if self.max_streams_per_tenant == 0 {
             return Err(RelayError::ConfigInvalid {
                 detail: "max_streams_per_tenant must be at least 1".to_owned(),
+            });
+        }
+        if self.max_bandwidth_mbps == 0 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "max_bandwidth_mbps must be at least 1".to_owned(),
+            });
+        }
+        if self.mailbox_ttl_days == 0 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "mailbox_ttl_days must be at least 1".to_owned(),
             });
         }
         Ok(())

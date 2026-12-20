@@ -55,6 +55,10 @@ async fn main() -> ExitCode {
 
     if mode == "bridge" {
         let egress = parse_flag_value(&args, "--egress").unwrap_or_else(|| "airgap".to_owned());
+        if !matches!(egress.as_str(), "airgap" | "lan" | "relay") {
+            eprintln!("error: invalid --egress value '{egress}' (expected airgap, lan, or relay)");
+            return ExitCode::FAILURE;
+        }
         if egress == "airgap" && !dry_run {
             eprintln!("error: bridge sockets stay closed in airgap mode");
             return ExitCode::FAILURE;

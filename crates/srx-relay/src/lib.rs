@@ -14,8 +14,9 @@ pub use config::{MAX_ALLOWED_CLIENT_HELLO_BYTES, MAX_ALLOWED_HANDSHAKE_TIMEOUT_M
 pub use proxy::{connect_via_http_proxy, connect_via_socks5_domain};
 pub use push::{
     BridgeSession, EncryptedPushBox, InMemoryRelayHub, MAX_PAIRING_TTL_NS, MAX_PUSH_BOX_BYTES,
-    PushEventKind, RelayPushTransport, SseFanoutHub, clear_event_signing_bytes, push_box_aad,
-    push_box_signing_bytes, seal_push_box, verify_push_box_envelope,
+    PushEventKind, RelayPushTransport, SseFanoutHub, clear_event_signing_bytes,
+    pairing_ticket_signing_bytes, push_box_aad, push_box_signing_bytes, seal_push_box,
+    verify_push_box_envelope,
 };
 pub use sni::{
     BlindTlsRelayServer, build_test_client_hello, parse_client_hello_sni, validate_sni_hostname,
