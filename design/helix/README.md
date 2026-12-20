@@ -54,6 +54,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`25.07.1` (`pushed 2026-11-30`, `47,333` stars, `MPL-2.0`):** Replaced the Tree-sitter layer with **Tree-house**, added the hierarchical File Explorer picker (`<space> e`), added LSP `textDocument/documentColor` inline swatches, and introduced `:!` / `:|` command shorthands.
+* **Plugin branch status:** Steel Scheme runtime extensibility remains unmerged on PR `#8675` (`helix-steel-git`, `steelix`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Key / Command | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **User config** | `~/.config/helix/config.toml` (`%APPDATA%\helix\config.toml`) | Editor UI, theme, and modal `[keys.normal]` / `[keys.normal.space]` tables | `.srx/config.toml` key maps |
+| **Language & LSP config** | `languages.toml`, `.helix/languages.toml` | `[language-server.*]` and `[[language]]` multi-LSP overrides | `srx-index` LSP registry |
+| **Health check** | `hx --health` | Lists active LSPs, formatters, DAP adapters, and grammars | `srx doctor` |
+| **Pickers** | `<space> f`, `<space> e` | Recursive fuzzy file picker vs. hierarchical File Explorer | `Mod+P` / tree drawer |
+| **Command shorthands** | `:!`, `:|` | Runs shell command or pipes active selection | `srx-editor` pipe action |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Environment check:** Developer runs `hx --health` and pins per-project language servers inside `.helix/languages.toml`.
+2. **File navigation:** Developer jumps directly with `<space> f` or browses directory structure using `<space> e`.
+3. **Selection-first editing:** Developer selects AST nouns or multi-cursor ranges first, then applies atomic `Transaction` / `ChangeSet` verbs.
+4. **Shell piping and LSP check:** Developer transforms selections via `:|` and reads inline LSP diagnostics and `documentColor` swatches in place.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release activity:** `47,333` GitHub stars (`helix-editor/helix`, release `25.07.1`, pushed `2026-11-30`).

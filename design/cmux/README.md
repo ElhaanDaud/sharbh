@@ -66,6 +66,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **License transition (`AGPL-3.0` to `GPL-3.0-or-later`):** Moved to `GPL-3.0-or-later`; GitHub API reports `NOASSERTION`, blocking code reuse in Sharbh's `MIT` core.
+* **`v0.65.2.2` (`pushed 2026-12-20`, `29,252` stars):** Pairs `Swift`/`AppKit` + `libghostty` with `cmux ssh` remote workspaces, `cmux claude-teams` teammate splits, session restore hooks (`Codex`, `Claude Code`, `OpenCode`), and the companion iOS mirror app.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Path / Flag / Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Terminal visual config** | `~/.config/ghostty/config` | Reused directly for fonts, themes, and padding | Typed `.srx/config.toml` |
+| **App settings** | `~/.config/cmux/cmux.json`, `Cmd+,` | Workspace layout, rules, and custom triggers | `srx-ui` settings pane |
+| **Unix socket path & mode** | `/tmp/cmux.sock`, `CMUX_SOCKET_PATH`, `CMUX_SOCKET_MODE` | `cmuxOnly` default, `allowAll`, or `off`; newline JSON RPC | Partitioned `client`/`worker`/`admin` UDS |
+| **Automation CLI** | `cmux ping`, `capabilities --json`, `list-workspaces`, `new-workspace`, `select-workspace`, `notify`, `custom-commands` | 1:1 CLI wrapper over local Unix socket | `srx` CLI over `srx-proto` |
+| **Remote & team helpers** | `cmux ssh`, `cmux claude-teams` | Routes browser preview through remote host; spawns teammate splits | `srx-pty` + `srx-orchestrator` |
+| **Global shortcuts** | `Cmd+Shift+U`, `Cmd+Shift+P` | Jumps to next unread/blocked agent pane; command palette | `srx-ui` blocked-agent jump |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Workspace launch:** Developer opens `cmux` reading `~/.config/ghostty/config` and groups parallel agents into sidebar workspaces showing Git branch, PR status, `cwd`, and open TCP ports.
+2. **Unread triage:** When background agents turn blue (waiting), green (done), or red (error), developer presses `Cmd+Shift+U` to jump directly to the next blocked pane.
+3. **Scripted control and remote preview:** Scripts call `cmux notify` or `cmux list-workspaces --json` via `CMUX_SOCKET_MODE=cmuxOnly`; `cmux ssh` tunnels remote browser previews alongside drag-and-drop `scp` uploads.
+4. **Session restore:** On relaunch, `cmux` restores workspace layouts, directories, and supported agent resume hooks across macOS and companion iOS mirroring.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `29,252` GitHub stars, release `v0.65.2.2`, pushed `2026-12-20`, GitHub API SPDX `NOASSERTION` (`GPL-3.0-or-later`).

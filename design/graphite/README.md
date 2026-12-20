@@ -54,6 +54,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **December 2025 Cursor acquisition:** Anysphere (Cursor) signed a definitive agreement to acquire Graphite to solve the outer-loop code-review bottleneck.
+* **Diamond rebrand:** Renamed the codebase-aware AI PR reviewer **Diamond** into **Graphite Agent / Chat** alongside the stack-aware review inbox and cloud merge queue.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Surface | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Stack creation** | `gt create` | Creates a dependent child branch atop the current branch | `srx-vcs` `ChangeId` slice |
+| **Stack submission** | `gt submit` | Publishes or updates GitHub PRs for the current stack | `srx-vcs` forge adapter (`Interop`) |
+| **Trunk sync & restack** | `gt sync`, `gt restack` | Pulls trunk updates and rebases dependent child branches | `jj`-style auto-restack |
+| **Cloud queue & pricing** | GitHub webhooks, `Hobby $0`, `Starter $20`, `Team $40`, Enterprise | Branch protection + atomic stack landing | Local zero-fee `Refinery` queue |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Slice work into small branches:** Developer calls `gt create` to stack dependent features instead of opening one large PR.
+2. **Amend and restack:** After modifying a lower branch, developer runs `gt restack` to rebase dependent child branches automatically.
+3. **Sync trunk:** Developer runs `gt sync` to pull upstream `main` updates across local stacks.
+4. **Submit and land:** Developer publishes PRs with `gt submit`, resolves Graphite Agent review notes inside the inbox, and lands green chains via the cloud merge queue.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and revenue scale:** Exact active developer counts, PR throughput, and post-acquisition revenue figures remain `Undisclosed`.

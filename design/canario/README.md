@@ -53,6 +53,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **August 2026 source closure:** Closed source into a proprietary macOS 14 Sonoma+ Apple Silicon binary distributed on SourceForge (historical lineage in `raphamorim/rio`).
+* **Agentic terminal ergonomics:** Shipped browser-style Spaces, pointer-hover live pane previews, PiP pop-out panes, punycode phishing cards, Live Text OCR, and confirm-gated `canario://` deep links.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Shortcut / URI | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **CLI launch flags** | `-e`/`--command`, `-w`/`--working-dir` | Inherited Rio execution and cwd flags | `srx` launch flags |
+| **Deep links** | `canario://quick`, `canario://new?space=Work&cwd=~/api` | Requires explicit confirmation before executing commands | Confirm-gated `sharbh://` links |
+| **Link safety** | `Shift+Cmd+U`, hover card | Shows resolved ASCII punycode hostnames to block IDN phishing | `Cmd+Shift+U` link hints (`srx-ui`) |
+| **Command palette & PiP** | `Cmd+K`, Quick Terminal, PiP pop-out | Fuzzy pane jump, global drop-down, always-on-top pane | `srx pane float` + Quick Terminal |
+| **Inline graphics** | Sixel, Kitty, `OSC 1337` | Inline preview plus Live Text OCR and drag-out | `srx-ui` image peek |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Space organization:** Developer sorts projects into color-coded Spaces and checks agent tabs (`Claude Code`, `Codex`, `OpenCode`) via live hover previews.
+2. **PiP monitoring:** Developer pops a long-running build or agent log into an always-on-top PiP window while editing elsewhere.
+3. **Safe link handling:** Developer inspects suspicious URLs with punycode hover cards and `Shift+Cmd+U` keyboard link hints.
+4. **Launcher automation:** Raycast or Shortcuts opens workspaces via confirm-gated `canario://` URLs with zero telemetry collected.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Platform coverage:** macOS 14+ Apple Silicon only (`0%` native Linux, Windows, Intel macOS, SSH, Web, Mobile, Tablet, TV coverage).

@@ -54,6 +54,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Multi-surface review expansion:** Added local CLI modes (`--uncommitted`, `--committed`, `--agent`), IDE extensions (VS Code, Cursor, Windsurf, JetBrains beta), `Issue Planner`, and `CodeRabbit Secure`.
+* **Bi-directional MCP hub (`mcp.coderabbit.ai`):** Exposed `150+` OAuth/PKCE operations plus five `CodeGraph` tools (`explore`, `node`, `search`, `callers`, `impact`) while connecting as an MCP client to Jira, Linear, Confluence, and Datadog.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag / Tool | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Auto-review block** | `.coderabbit.yaml` `reviews.auto_review` | `enabled`, `drafts`, `incremental_reviews` flags | `srx-verify` trigger policy |
+| **Path filtering** | `.coderabbit.yaml` `path_filters` | Globs such as `!**/dist/**`, `!**/*.lock`, `!**/generated/**` | `srx-verify` ignore rules |
+| **Rules & memory** | `AGENTS.md`, `CLAUDE.md`, `Learnings` | Repo conventions and team feedback memory | Canonical `.agents/` + `TrustRank` |
+| **Local CLI flags** | `coderabbit review --uncommitted \| --committed \| --agent` | Pre-push local review emitting agent-ready fixes | Local `VerifyLane 0` (`<200 ms`) |
+| **`CodeGraph` MCP** | `explore`, `node`, `search`, `callers`, `impact` | Structural blast-radius queries over OAuth/PKCE | Offline `srx-index` `scip_edges` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Noise filtering:** Team configures `.coderabbit.yaml` with `path_filters` and `reviews.auto_review` (`drafts: false`, `incremental_reviews: true`).
+2. **Pre-push local review:** Developer runs `coderabbit review --uncommitted --agent` locally and feeds findings into their coding agent before `git push`.
+3. **Hybrid PR review:** On push, sandboxed `ast-grep`, linters, and SAST run alongside `CodeGraph` queries and LLM reasoning.
+4. **CI auto-fix loop:** Failed CI steps trigger automated follow-up patches until checks pass.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Benchmark standing:** Ranks consistently among top-3 to top-5 AI PR review tools in public evaluations such as Martian's Code Review Bench alongside Greptile, Cubic, and Kody AI.

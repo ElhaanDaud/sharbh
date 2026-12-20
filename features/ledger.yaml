@@ -20206,7 +20206,7 @@ items:
     title: "Combines browser-style Spaces, live hover previews, PiP pop-out panes, and a summonable..."
     summary: "Combines browser-style Spaces, live hover previews, PiP pop-out panes, and a summonable Quick Terminal cleanly."
     origin: dossier
-    origin_ref: design/canario/README.md#L85
+    origin_ref: design/canario/README.md#L113
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -20226,7 +20226,7 @@ items:
     title: Ships thoughtful safety ergonomics
     summary: "punycode URL hover cards, keyboard link hints, and confirmation-gated canario:// deep links."
     origin: dossier
-    origin_ref: design/canario/README.md#L86
+    origin_ref: design/canario/README.md#L114
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -26266,7 +26266,7 @@ items:
     title: "Surfaces branch, PR status, cwd, and listening ports inside one crisp vertical sidebar ..."
     summary: "Surfaces branch, PR status, cwd, and listening ports inside one crisp vertical sidebar eliminating tab-hunting across parallel agents."
     origin: dossier
-    origin_ref: design/cmux/README.md#L90
+    origin_ref: design/cmux/README.md#L119
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -26286,7 +26286,7 @@ items:
     title: "Attention rings and Cmd+Shift+U global unread jump solve \"wall-of-panes\" blindness clea..."
     summary: "Attention rings and Cmd+Shift+U global unread jump solve \"wall-of-panes\" blindness cleanly."
     origin: dossier
-    origin_ref: design/cmux/README.md#L91
+    origin_ref: design/cmux/README.md#L120
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -26306,7 +26306,7 @@ items:
     title: libghostty integration and cmux ssh deliver responsive macOS UX.
     summary: libghostty integration and cmux ssh deliver responsive macOS UX.
     origin: dossier
-    origin_ref: design/cmux/README.md#L92
+    origin_ref: design/cmux/README.md#L121
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -27726,7 +27726,7 @@ items:
     title: Combines deterministic ast-grep rules and native linters with LLM reasoning over a cros...
     summary: Combines deterministic ast-grep rules and native linters with LLM reasoning over a cross-file code graph.
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L87
+    origin_ref: design/coderabbit/README.md#L115
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -27746,7 +27746,7 @@ items:
     title: Pre-push --agent mode catches defects early and emits structured tasks for coding agents.
     summary: Pre-push --agent mode catches defects early and emits structured tasks for coding agents.
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L88
+    origin_ref: design/coderabbit/README.md#L116
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -27766,7 +27766,7 @@ items:
     title: "Connects tickets, architectural rules, and repeat defect memory inside one review workf..."
     summary: "Connects tickets, architectural rules, and repeat defect memory inside one review workflow."
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L89
+    origin_ref: design/coderabbit/README.md#L117
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -50286,7 +50286,7 @@ items:
     title: Keeps multi-part changes small and reviewable as dependency-ordered stacks with automat...
     summary: Keeps multi-part changes small and reviewable as dependency-ordered stacks with automatic restacking.
     origin: dossier
-    origin_ref: design/graphite/README.md#L88
+    origin_ref: design/graphite/README.md#L115
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -50306,7 +50306,7 @@ items:
     title: "Pairs stack visualization, automated AI pre-review, and ordered merge-queue validation ..."
     summary: "Pairs stack visualization, automated AI pre-review, and ordered merge-queue validation inside one inbox."
     origin: dossier
-    origin_ref: design/graphite/README.md#L89
+    origin_ref: design/graphite/README.md#L116
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -52826,7 +52826,7 @@ items:
     title: Reliable atomic multi-selection Transaction and ChangeSet editing atop a rope buffer.
     summary: Reliable atomic multi-selection Transaction and ChangeSet editing atop a rope buffer.
     origin: dossier
-    origin_ref: design/helix/README.md#L87
+    origin_ref: design/helix/README.md#L115
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -52846,7 +52846,7 @@ items:
     title: Zero-config Tree-sitter text objects and built-in LSP ergonomics inside a compact Rust ...
     summary: Zero-config Tree-sitter text objects and built-in LSP ergonomics inside a compact Rust binary.
     origin: dossier
-    origin_ref: design/helix/README.md#L88
+    origin_ref: design/helix/README.md#L116
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -52866,7 +52866,7 @@ items:
     title: Clean separation between pure text/transaction logic and terminal UI rendering.
     summary: Clean separation between pure text/transaction logic and terminal UI rendering.
     origin: dossier
-    origin_ref: design/helix/README.md#L89
+    origin_ref: design/helix/README.md#L117
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -72386,7 +72386,7 @@ items:
     title: "Proves lightweight modal editing, inline hunk diffs, and @lsp context injection work cl..."
     summary: "Proves lightweight modal editing, inline hunk diffs, and @lsp context injection work cleanly without Electron."
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L86
+    origin_ref: design/neovim-ai/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -72406,7 +72406,7 @@ items:
     title: Treats chat prompts as first-class editable buffers and connects cleanly to ACP agents ...
     summary: Treats chat prompts as first-class editable buffers and connects cleanly to ACP agents and local models.
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L87
+    origin_ref: design/neovim-ai/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -130486,7 +130486,7 @@ items:
     title: Closed binary distribution
     summary: Incompatible with MIT auditable open-source packaging.
     origin: dossier
-    origin_ref: design/canario/README.md#L75
+    origin_ref: design/canario/README.md#L103
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -130506,7 +130506,7 @@ items:
     title: Terminal-only surface
     summary: "Missing ropey editor, ChangeId stacked diffs, CoW worktrees, blind srx-oracle proofs, and P2P collaboration."
     origin: dossier
-    origin_ref: design/canario/README.md#L76
+    origin_ref: design/canario/README.md#L104
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -130526,7 +130526,7 @@ items:
     title: Single-OS native lock-in
     summary: Heavy AppKit coupling prevents cross-platform portability.
     origin: dossier
-    origin_ref: design/canario/README.md#L77
+    origin_ref: design/canario/README.md#L105
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -130546,7 +130546,7 @@ items:
     title: Never close terminal source code or block independent security audits.
     summary: Never close terminal source code or block independent security audits.
     origin: dossier
-    origin_ref: design/canario/README.md#L96
+    origin_ref: design/canario/README.md#L124
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -130566,7 +130566,7 @@ items:
     title: Never bind live agent PTY lifetimes to a single GUI window process.
     summary: Never bind live agent PTY lifetimes to a single GUI window process.
     origin: dossier
-    origin_ref: design/canario/README.md#L97
+    origin_ref: design/canario/README.md#L125
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -130586,7 +130586,7 @@ items:
     title: "Never copy proprietary Canario code, assets, or binaries; Sharbh stays strictly clean-r..."
     summary: "Never copy proprietary Canario code, assets, or binaries; Sharbh stays strictly clean-room MIT."
     origin: dossier
-    origin_ref: design/canario/README.md#L98
+    origin_ref: design/canario/README.md#L126
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -136106,7 +136106,7 @@ items:
     title: GPL-3.0-or-later copyleft
     summary: "Strictly blocks code reuse, vendoring, or linking inside Sharbh's MIT pure-Rust core."
     origin: dossier
-    origin_ref: design/cmux/README.md#L79
+    origin_ref: design/cmux/README.md#L108
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -136126,7 +136126,7 @@ items:
     title: macOS-only lock-in
     summary: Swift/AppKit excludes Linux workstations and headless CI/SSH environments natively.
     origin: dossier
-    origin_ref: design/cmux/README.md#L80
+    origin_ref: design/cmux/README.md#L109
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -136146,7 +136146,7 @@ items:
     title: App-restart PTY fragility
     summary: App updates or crashes can send SIGHUP to app-bound child PTYs; sleeping or closing the laptop halts local agents unless remote-hosted.
     origin: dossier
-    origin_ref: design/cmux/README.md#L81
+    origin_ref: design/cmux/README.md#L110
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -136166,7 +136166,7 @@ items:
     title: Browser cookie + socket exposure
     summary: Importing cookies from 20+ browsers into a WebKit pane accessible from local automation sockets widens prompt-injection and credential-exfiltration blast radius.
     origin: dossier
-    origin_ref: design/cmux/README.md#L82
+    origin_ref: design/cmux/README.md#L111
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -136186,7 +136186,7 @@ items:
     title: "No integrated editor, sandboxing, or merge queue"
     summary: "Lacks ropey/LSP editing, OS sandboxing (Landlock/microVM), Cedar policies, and blind holdout verification (srx-oracle)."
     origin: dossier
-    origin_ref: design/cmux/README.md#L83
+    origin_ref: design/cmux/README.md#L112
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -136206,7 +136206,7 @@ items:
     title: "No GPL-3.0-or-later copyleft code inside Sharbh's MIT codebase."
     summary: "No GPL-3.0-or-later copyleft code inside Sharbh's MIT codebase."
     origin: dossier
-    origin_ref: design/cmux/README.md#L101
+    origin_ref: design/cmux/README.md#L130
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -136226,7 +136226,7 @@ items:
     title: No macOS-only Swift/AppKit architecture excluding Linux developers.
     summary: No macOS-only Swift/AppKit architecture excluding Linux developers.
     origin: dossier
-    origin_ref: design/cmux/README.md#L102
+    origin_ref: design/cmux/README.md#L131
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -136246,7 +136246,7 @@ items:
     title: No app-update SIGHUP loss of running agent PTYs or ambient browser-cookie exposure.
     summary: No app-update SIGHUP loss of running agent PTYs or ambient browser-cookie exposure.
     origin: dossier
-    origin_ref: design/cmux/README.md#L103
+    origin_ref: design/cmux/README.md#L132
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -137266,7 +137266,7 @@ items:
     title: Linter-config sensitivity
     summary: Review accuracy falls on repos lacking local linter configs or on very large diffs hitting cloud context ceilings.
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L78
+    origin_ref: design/coderabbit/README.md#L106
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -137326,7 +137326,7 @@ items:
     title: Never upload private source code or git history to a proprietary review cloud by default.
     summary: Never upload private source code or git history to a proprietary review cloud by default.
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L101
+    origin_ref: design/coderabbit/README.md#L129
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -137366,7 +137366,7 @@ items:
     title: Never inject 150+ remote MCP schemas into agent context windows by default.
     summary: Never inject 150+ remote MCP schemas into agent context windows by default.
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L103
+    origin_ref: design/coderabbit/README.md#L131
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -137406,7 +137406,7 @@ items:
     title: Closed-source review engine
     summary: "Backends, prompt templates, and CLI binaries remain proprietary and unauditable."
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L77
+    origin_ref: design/coderabbit/README.md#L105
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -137426,7 +137426,7 @@ items:
     title: Transient comment provenance
     summary: Findings stay tied to forge PR threads or CLI stdout rather than immutable worktree ChangeId attestations or merge-queue gates.
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L79
+    origin_ref: design/coderabbit/README.md#L107
     sharbh_owner: srx-verify
     sharbh_spec: specs/collab.md
     status: approved
@@ -137446,7 +137446,7 @@ items:
     title: "Never gate pre-push reviews on rolling SaaS quotas, hourly caps, or network availability."
     summary: "Never gate pre-push reviews on rolling SaaS quotas, hourly caps, or network availability."
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L102
+    origin_ref: design/coderabbit/README.md#L130
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -137466,7 +137466,7 @@ items:
     title: "Never copy closed CodeRabbit backends, prompts, or binaries; Sharbh core stays strictly..."
     summary: "Never copy closed CodeRabbit backends, prompts, or binaries; Sharbh core stays strictly clean-room under MIT."
     origin: dossier
-    origin_ref: design/coderabbit/README.md#L104
+    origin_ref: design/coderabbit/README.md#L132
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -156546,7 +156546,7 @@ items:
     title: GitHub-centric topology
     summary: Multi-forge support and pure-local VCS portability stay secondary to GitHub PR APIs.
     origin: dossier
-    origin_ref: design/graphite/README.md#L77
+    origin_ref: design/graphite/README.md#L104
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -156566,7 +156566,7 @@ items:
     title: Seat-based pricing model
     summary: Per-developer monthly fees scale cost across teams for basic stack workflows that local VCS primitives handle directly.
     origin: dossier
-    origin_ref: design/graphite/README.md#L78
+    origin_ref: design/graphite/README.md#L105
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -156586,7 +156586,7 @@ items:
     title: Late verification loop
     summary: Post-push PR review occurs after branch submission rather than binding attestations directly to local worktree edits.
     origin: dossier
-    origin_ref: design/graphite/README.md#L79
+    origin_ref: design/graphite/README.md#L106
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -156606,7 +156606,7 @@ items:
     title: No unified ADE kernel
     summary: "Graphite does not ship an editor, sandboxed agent runtime, Task DAG IR, or blind holdout verifier."
     origin: dossier
-    origin_ref: design/graphite/README.md#L80
+    origin_ref: design/graphite/README.md#L107
     sharbh_owner: srx-vcs
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -156626,7 +156626,7 @@ items:
     title: "Never ship a closed-source CLI or account gate for core stacking, restacking, or merge ..."
     summary: "Never ship a closed-source CLI or account gate for core stacking, restacking, or merge queues; Sharbh core stays pure Rust under MIT."
     origin: dossier
-    origin_ref: design/graphite/README.md#L99
+    origin_ref: design/graphite/README.md#L126
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -156646,7 +156646,7 @@ items:
     title: "Never lock stack topology, review queues, or workflow history to a competing IDE vendor..."
     summary: "Never lock stack topology, review queues, or workflow history to a competing IDE vendor or single Git forge."
     origin: dossier
-    origin_ref: design/graphite/README.md#L100
+    origin_ref: design/graphite/README.md#L127
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -156666,7 +156666,7 @@ items:
     title: Never require cloud webhooks for local pre-push stack verification.
     summary: Never require cloud webhooks for local pre-push stack verification.
     origin: dossier
-    origin_ref: design/graphite/README.md#L101
+    origin_ref: design/graphite/README.md#L128
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -158306,7 +158306,7 @@ items:
     title: TUI-only scope
     summary: "Lacks a GPU canvas for side-by-side DAG graphs, live browser previews, voice controls, and rich multimedia diff reviews."
     origin: dossier
-    origin_ref: design/helix/README.md#L77
+    origin_ref: design/helix/README.md#L105
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -158326,7 +158326,7 @@ items:
     title: Single-language extension bet
     summary: "Scheme narrows contributor adoption compared to multi-language WASI 0.3 components, MCP tools, and SKILL.md packs."
     origin: dossier
-    origin_ref: design/helix/README.md#L78
+    origin_ref: design/helix/README.md#L106
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -158346,7 +158346,7 @@ items:
     title: No agent control plane
     summary: "Ships without isolated CoW worktrees, OS sandboxing, Cedar authorization, VerificationEnvelope holdouts, or daemon/PTY handover."
     origin: dossier
-    origin_ref: design/helix/README.md#L79
+    origin_ref: design/helix/README.md#L107
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -158366,7 +158366,7 @@ items:
     title: "Never copy or link MPL-2.0 editor source files inside Sharbh's MIT core workspace."
     summary: "Never copy or link MPL-2.0 editor source files inside Sharbh's MIT core workspace."
     origin: dossier
-    origin_ref: design/helix/README.md#L99
+    origin_ref: design/helix/README.md#L127
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -158386,7 +158386,7 @@ items:
     title: "Never restrict core editing to TUI-only layouts without DAG, preview, and visual review..."
     summary: "Never restrict core editing to TUI-only layouts without DAG, preview, and visual review canvases."
     origin: dossier
-    origin_ref: design/helix/README.md#L100
+    origin_ref: design/helix/README.md#L128
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -158406,7 +158406,7 @@ items:
     title: Never rely on an unmerged single-language interpreter branch lacking capability attenua...
     summary: Never rely on an unmerged single-language interpreter branch lacking capability attenuation.
     origin: dossier
-    origin_ref: design/helix/README.md#L101
+    origin_ref: design/helix/README.md#L129
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174546,7 +174546,7 @@ items:
     title: TUI-bound layout
     summary: "Cannot render GPU-accelerated Task DAG graphs, live DOM visual previews, or rich voice/collab canvases natively."
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L76
+    origin_ref: design/neovim-ai/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174566,7 +174566,7 @@ items:
     title: No persistent daemon
     summary: Closing the Neovim process interrupts active agent loops and loses live PTY handover.
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L77
+    origin_ref: design/neovim-ai/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -174586,7 +174586,7 @@ items:
     title: No verification or merge-queue kernel
     summary: "Lacks VerificationEnvelope holdouts, ChangeId provenance, and sequential Refinery integration."
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L78
+    origin_ref: design/neovim-ai/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174606,7 +174606,7 @@ items:
     title: "Never push OS sandboxing, permissions, or plugin dependency wrangling onto end-user Lua..."
     summary: "Never push OS sandboxing, permissions, or plugin dependency wrangling onto end-user Lua configs."
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L98
+    origin_ref: design/neovim-ai/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -174626,7 +174626,7 @@ items:
     title: Never auto-trust repository markdown instruction files without provenance rank checks.
     summary: Never auto-trust repository markdown instruction files without provenance rank checks.
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L99
+    origin_ref: design/neovim-ai/README.md#L126
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174646,7 +174646,7 @@ items:
     title: "Never run concurrent AI edits directly in the user's primary dirty working tree by defa..."
     summary: "Never run concurrent AI edits directly in the user's primary dirty working tree by default."
     origin: dossier
-    origin_ref: design/neovim-ai/README.md#L100
+    origin_ref: design/neovim-ai/README.md#L127
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved

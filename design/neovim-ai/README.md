@@ -53,6 +53,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`yetone/avante.nvim` (`Apache-2.0`):** Matured Cursor-style sidebar hunk diffs, `avante.md` repo-root instructions, MCP tool integration, and an optional Rust prompt/diff helper crate.
+* **`olimorris/codecompanion.nvim` (`Apache-2.0`):** Added buffer-native chat splits, `@lsp` diagnostics/symbol context variables, and ACP adapters (such as `opencode.nvim`) connecting external CLI agents.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Variable / Stack | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Repo instructions** | `avante.md` | Project-scoped Markdown instructions injected into prompts | `TrustRank`-tagged `.agents/rules/` |
+| **`avante.nvim` setup** | Lua plugin config (`nui.nvim`) | Optional Rust helper crate + MCP server wiring | Native `srx-editor` + `srx-mcp` |
+| **`codecompanion.nvim` adapters** | Anthropic, OpenAI, Ollama, ACP | Swaps cloud APIs, local weights, and external ACP CLIs | `srx-llm` + optional `ACP` |
+| **Context variables** | `@lsp` | Injects active LSP diagnostics and symbol context into chat buffers | Built-in `srx-index` LSP context |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Buffer and LSP load:** Developer opens code in terminal Neovim with active LSP diagnostics and Tree-sitter highlights.
+2. **Hunk diff edit (`avante.nvim`):** Developer highlights a visual range, submits a prompt guided by `avante.md`, and accepts or rejects inline sidebar hunks.
+3. **Editable chat buffer (`codecompanion.nvim`):** Developer opens a modal-editable chat split referencing `@lsp`, switches between Ollama and cloud adapters, or bridges an ACP CLI agent.
+4. **In-place iteration:** Developer stays inside Neovim with zero Electron/Chromium window overhead.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Startup and memory profile:** Exact RSS with full plugin stacks (Lazy.nvim, Telescope, Tree-sitter, Mason, LSP, AI plugins) remains `Unmeasured` inside Sharbh harnesses.
