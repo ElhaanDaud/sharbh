@@ -170,9 +170,13 @@ fn release_manifest_activates_downloads_page() {
     let dl_html = fs::read_to_string(out.join("downloads/index.html"))
         .unwrap_or_else(|e| panic!("read downloads failed: {e}"));
     assert!(dl_html.contains("sharbh-linux.tar.gz"));
+    assert!(dl_html.contains("cli-card"));
+    assert!(dl_html.contains(".srx/allowed_signers"));
+    assert!(dl_html.contains("ssh-keygen -Y verify"));
     let home_html = fs::read_to_string(out.join("index.html"))
         .unwrap_or_else(|e| panic!("read home failed: {e}"));
     assert!(home_html.contains("Signed Release Active"));
+    assert!(!home_html.contains("Target Budget · Pre-Code"));
 
     let _ = fs::remove_dir_all(&dir);
 }

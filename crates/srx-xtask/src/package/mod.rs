@@ -485,6 +485,38 @@ pub fn sign_sha256sums_if_configured(out_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn verify_sha256sums_sig(
+    out_dir: &Path,
+    allowed_signers: &Path,
+    principal: &str,
+) -> Result<(), String> {
+    let sums_path = out_dir.join("SHA256SUMS");
+    let sig_path = out_dir.join("SHA256SUMS.sig");
+    if !sums_path.is_file() {
+        return Err(format!("Missing {}", sums_path.display()));
+    }
+    if !sig_path.is_file() {
+        return Err(format!("Missing {}", sig_path.display()));
+    }
+    if !allowed_signers.is_file() {
+        return Err(format!("Missing {}", allowed_signers.display()));
+    }
+    let sums_file = fs::File::open(&sums_path)
+        .map_err(|e| format!("Cannot open {}: {e}", sums_path.display()))?;
+    let status = Command::new("ssh-keygen")
+        .args(["-Y", "verify", "-f"])
+        .arg(allowed_signers)
+        .args(["-I", principal, "-n", "file", "-s"])
+        .arg(&sig_path)
+        .stdin(Stdio::from(sums_file))
+        .status()
+        .map_err(|e| format!("Failed to execute ssh-keygen: {e}"))?;
+    if !status.success() {
+        return Err("ssh-keygen signature verification failed for SHA256SUMS.".to_owned());
+    }
+    Ok(())
+}
+
 pub fn write_sha256sums(out_dir: &Path) -> Result<(), String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
     let mut files = Vec::new();

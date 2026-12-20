@@ -1654,7 +1654,9 @@ fn build_website(
 
     let downloads_body = match &data.release_manifest {
         None => format!(
-            "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>Pre-GA Status:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n<p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
+            "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>Pre-GA Status:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n\
+<p class=\"prose\">Inspect the authorized SSH release signing key in <a href=\"https://github.com/sarvex/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>.</p>\n\
+<p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
             html_escape(&data.facts.version),
             resolver.href("/roadmap/"),
             icon("arrow-right")
@@ -1679,7 +1681,13 @@ fn build_website(
                     icon("download")
                 ));
             }
-            s.push_str("</div>\n<h2>Verify Signatures</h2>\n<pre><code>sha256sum -c SHA256SUMS\nssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</code></pre>\n");
+            s.push_str(
+                "</div>\n<h2>Verify Signatures</h2>\n\
+<p class=\"prose\">Download <code>SHA256SUMS</code>, <code>SHA256SUMS.sig</code>, and <a href=\"https://github.com/sarvex/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>, then run:</p>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">sha256sum -c SHA256SUMS</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n",
+            );
             s
         }
     };

@@ -10,6 +10,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     check_wxs_manifest(repo_root, &mut errors);
     check_brand_svgs(repo_root, &mut errors);
     check_git_hooks(repo_root, &mut errors);
+    check_allowed_signers(repo_root, &mut errors);
 
     if !errors.is_empty() {
         for err in &errors {
@@ -411,6 +412,27 @@ fn check_git_hooks(repo_root: &Path, errors: &mut Vec<String>) {
         if !content.contains("cargo xtask hook") && !content.contains("srx-xtask hook") {
             errors.push(format!(
                 "Git hook '{rel}' must delegate to 'cargo xtask hook' or 'srx-xtask hook'."
+            ));
+        }
+    }
+}
+
+fn check_allowed_signers(repo_root: &Path, errors: &mut Vec<String>) {
+    let path = repo_root.join(".srx/allowed_signers");
+    if !path.is_file() {
+        return;
+    }
+    let Ok(content) = fs::read_to_string(&path) else {
+        errors.push("Cannot read .srx/allowed_signers.".to_owned());
+        return;
+    };
+    if content.contains("PRIVATE KEY") {
+        errors.push(".srx/allowed_signers must never contain a private key.".to_owned());
+    }
+    for required in ["sarvex@sharbh", "namespaces=\"file,git\"", "ssh-ed25519 "] {
+        if !content.contains(required) {
+            errors.push(format!(
+                ".srx/allowed_signers missing required entry '{required}'."
             ));
         }
     }

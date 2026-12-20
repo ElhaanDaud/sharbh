@@ -15,6 +15,7 @@ on:
       - "research/**"
       - "brand/**"
       - "learn/**"
+      - ".srx/allowed_signers"
       - "crates/srx-site/**"
       - "crates/srx-xtask/**"
       - ".github/workflows/website.yml"
@@ -43,21 +44,67 @@ jobs:
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Resolve and verify signed release manifest
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No published release found; building pre-GA website."
+            echo "manifest_path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rm -rf /tmp/srx-release
+          mkdir -p /tmp/srx-release
+          if ! gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -p "release-${TAG}.json" -D /tmp/srx-release; then
+            if [ "${{ github.event_name }}" = "release" ]; then
+              echo "ERROR: Published release ${TAG} missing signed SHA256SUMS / release-${TAG}.json."
+              exit 1
+            fi
+            echo "Notice: Release ${TAG} lacks signed release-${TAG}.json; staying in pre-GA mode."
+            echo "manifest_path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s /tmp/srx-release/SHA256SUMS.sig < /tmp/srx-release/SHA256SUMS
+          (cd /tmp/srx-release && grep -F "  release-${TAG}.json" SHA256SUMS | sha256sum -c -)
+          echo "manifest_path=/tmp/srx-release/release-${TAG}.json" >> "$GITHUB_OUTPUT"
+
       - name: Build dedicated website (sharbh.dev)
         env:
           SRX_GIT_SHA: ${{ github.sha }}
+          REL_MANIFEST: ${{ steps.rel.outputs.manifest_path }}
+        shell: bash
         run: |
+          EXTRA=()
+          if [ -n "$REL_MANIFEST" ]; then
+            EXTRA=(--release-manifest "$REL_MANIFEST")
+          fi
           SRX_NO_PREBUILT=1 cargo xtask site build \
             --target website \
             --mode full \
             --repo . \
             --out dist/website \
             --origin https://sharbh.dev \
-            --base-path /
+            --base-path / \
+            "${EXTRA[@]}"
 
       - name: Verify website target and _headers
+        env:
+          REL_MANIFEST: ${{ steps.rel.outputs.manifest_path }}
+        shell: bash
         run: |
-          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target website --mode full
+          EXTRA=()
+          if [ -n "$REL_MANIFEST" ]; then
+            EXTRA=(--release-manifest "$REL_MANIFEST")
+          fi
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target website --mode full "${EXTRA[@]}"
           test -f dist/website/_headers
 
       - name: Check Cloudflare Pages credentials

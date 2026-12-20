@@ -59,6 +59,8 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
             "manifests/nix/sharbh.nix",
             "manifests/nix/flake.nix",
             "release-manifest.yaml",
+            "release-v<VERSION>.json",
+            "releases/v<VERSION>.json",
             "SHA256SUMS",
         ] {
             println!("  - Emit {}/{rel}", out_dir.display());
@@ -110,6 +112,22 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
     let release_yaml = render_release_manifest_yaml(version, &artifacts, &manifest_paths);
     fs::write(out_dir.join("release-manifest.yaml"), release_yaml)
         .map_err(|e| format!("Cannot write release-manifest.yaml: {e}"))?;
+
+    let published_at = std::env::var("SHARBH_PUBLISHED_AT")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "unreleased".to_owned());
+    let release_json = render_release_manifest_json(version, &artifacts, &published_at);
+    let releases_dir = out_dir.join("releases");
+    fs::create_dir_all(&releases_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", releases_dir.display()))?;
+    fs::write(releases_dir.join(format!("v{version}.json")), &release_json)
+        .map_err(|e| format!("Cannot write releases/v{version}.json: {e}"))?;
+    fs::write(
+        out_dir.join(format!("release-v{version}.json")),
+        &release_json,
+    )
+    .map_err(|e| format!("Cannot write release-v{version}.json: {e}"))?;
 
     write_sha256sums(out_dir)?;
     Ok(())
@@ -171,7 +189,8 @@ pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>,
                 | "sharbh.rb"
                 | "sharbh.json"
                 | "dev.sharbh.srx.yaml"
-        ) {
+        ) || (name.starts_with("release-v") && name.ends_with(".json"))
+        {
             continue;
         }
         let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
@@ -654,4 +673,62 @@ pub fn render_release_manifest_yaml(
         out.push_str(&format!("  - \"{rel}\"\n"));
     }
     out
+}
+
+fn json_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn map_target_os_arch(target: &str) -> Option<(&'static str, &'static str)> {
+    match target {
+        "universal-apple-darwin" => Some(("macOS", "universal")),
+        "aarch64-apple-darwin" => Some(("macOS", "aarch64")),
+        "x86_64-apple-darwin" => Some(("macOS", "x86_64")),
+        "x86_64-unknown-linux-gnu" => Some(("Linux", "x86_64")),
+        "aarch64-unknown-linux-gnu" => Some(("Linux", "aarch64")),
+        "x86_64-pc-windows-msvc" => Some(("Windows", "x86_64")),
+        "aarch64-pc-windows-msvc" => Some(("Windows", "aarch64")),
+        _ => None,
+    }
+}
+
+pub fn render_release_manifest_json(
+    version: &str,
+    artifacts: &BTreeMap<String, ArtifactEntry>,
+    published_at: &str,
+) -> String {
+    let mut items = Vec::new();
+    for entry in artifacts.values() {
+        let Some((os, arch)) = map_target_os_arch(&entry.target) else {
+            continue;
+        };
+        let url = dl_url(version, &entry.name);
+        items.push(format!(
+            "    {{\"os\":\"{}\",\"arch\":\"{}\",\"filename\":\"{}\",\"bytes\":{},\"sha256\":\"{}\",\"url\":\"{}\"}}",
+            json_escape(os),
+            json_escape(arch),
+            json_escape(&entry.name),
+            entry.bytes,
+            json_escape(&entry.sha256),
+            json_escape(&url)
+        ));
+    }
+    format!(
+        "{{\n  \"schema_version\": 1,\n  \"version\": \"{}\",\n  \"tag\": \"v{}\",\n  \"published_at\": \"{}\",\n  \"artifacts\": [\n{}\n  ]\n}}\n",
+        json_escape(version),
+        json_escape(version),
+        json_escape(published_at),
+        items.join(",\n")
+    )
 }

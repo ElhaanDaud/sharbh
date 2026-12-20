@@ -665,6 +665,60 @@ fn release_dist_assemble_and_notes_work() {
     let sums = fs::read_to_string(bundle_dir.join("SHA256SUMS")).unwrap_or_default();
     assert!(sums.contains("sharbh-manifests-v0.1.0-alpha.2.tar.gz"));
     assert!(sums.contains("PKGBUILD"));
+    assert!(sums.contains("release-v0.1.0-alpha.2.json"));
+
+    let rel_json_nested = bundle_dir.join("releases/v0.1.0-alpha.2.json");
+    let rel_json_top = bundle_dir.join("release-v0.1.0-alpha.2.json");
+    assert!(rel_json_nested.is_file());
+    assert!(rel_json_top.is_file());
+    let json_text = fs::read_to_string(&rel_json_top).unwrap_or_default();
+    assert!(json_text.contains("\"schema_version\": 1"));
+    assert!(json_text.contains("\"os\":\"macOS\""));
+    assert!(json_text.contains("\"arch\":\"aarch64\""));
+    assert!(json_text.contains("sharbh-cli-v0.1.0-alpha.2-aarch64-apple-darwin.tar.gz"));
+    assert!(
+        !json_text.contains("\"filename\":\"release-v0.1.0-alpha.2.json\""),
+        "manifest JSON must not list itself as an artifact"
+    );
+
+    // Round-trip SSHSIG signing & verification with an ephemeral Ed25519 key.
+    let key_path = dir.join("ephemeral_ed25519");
+    let keygen = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key_path)
+        .status()
+        .unwrap_or_else(|e| panic!("ssh-keygen failed: {e}"));
+    assert!(keygen.success());
+
+    let pub_key = fs::read_to_string(dir.join("ephemeral_ed25519.pub"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let signers_path = dir.join("allowed_signers");
+    let _ = fs::write(
+        &signers_path,
+        format!("sarvex@sharbh namespaces=\"file\" {pub_key}\n"),
+    );
+
+    let sign_status = std::process::Command::new("ssh-keygen")
+        .args(["-Y", "sign", "-f"])
+        .arg(&key_path)
+        .args(["-n", "file"])
+        .arg(bundle_dir.join("SHA256SUMS"))
+        .status()
+        .unwrap_or_else(|e| panic!("ssh-keygen sign failed: {e}"));
+    assert!(sign_status.success());
+
+    srx_xtask::package::verify_sha256sums_sig(&bundle_dir, &signers_path, "sarvex@sharbh")
+        .unwrap_or_else(|e| panic!("expected valid signature: {e}"));
+
+    // Tampering with SHA256SUMS must fail verification.
+    let _ = fs::write(bundle_dir.join("SHA256SUMS"), format!("{sums}\ntampered\n"));
+    assert!(
+        srx_xtask::package::verify_sha256sums_sig(&bundle_dir, &signers_path, "sarvex@sharbh")
+            .is_err(),
+        "tampered SHA256SUMS must fail verification"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
