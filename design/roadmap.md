@@ -70,7 +70,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | `rscode/diff` (0 deps) | **Port** | `srx-editor::diff` behind `ropey` slices and `ADR-0004` typed offsets. |
 | `rscode/treesitter` `TokenStore` | **Adapt** | Port 2-3 tree + `TextSource` over `ropey` with native compiled `tree-sitter` (zero `wasmtime`). |
-| `rscode/search` matchers | **Port** | Behind `WorkspaceSearch` for `v0.1.0` Jump Anywhere and instant grep (`srx-index` extends in `v0.2.0`). |
+| `rscode/search` matchers | **Port** | Behind `WorkspaceSearch` for `v0.1.0` Jump Anywhere and instant grep (`srx-index` ships `GraphCompleteness::Partial` at Checkpoint `0F`, then expands full semantic call graphs in `v0.2.0` `FF-017`). |
 | `rscode/pixeldiff` | **Port** | Dev/CI visual regression helper inside `srx-drive` only. |
 | `rscode/app` `PartView`/keybinding/contextkey | **Pattern** | Clean-room `RenderGuard`, `KeybindingResolver`, and `ContextKeyExpr` inside `srx-kit` over upstream `gpui`. |
 | `rscode/files` encoding/atomic write | **Adapt** | Combine with clean-room `orca-sidecar` 50 ms Linux `inotify`/`eventfd` watcher and health canary. |

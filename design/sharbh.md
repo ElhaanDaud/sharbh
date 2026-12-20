@@ -89,7 +89,7 @@ Across **450** dossiers (7 manual source-level audits and 443 track dossiers) in
 
 `OmO` ([dossier](../dossiers/omo/README.md)) uses `SUL-1.0`, which bars commercial redistribution. Sharbh treats it as a clean-room `Supersede` target with zero copied code or prompts.
 
-Sharbh reimplements its orchestration patterns in pure Rust. It maps `ultrawork`/`mass ulw` into `srx-kernel` Task DAG IR. It drives `Herdr`-style DAG views via `OSC 7501` and `AdeSpanEvent`. It routes model fallbacks inside `srx-llm`. It replaces `/hyperplan` with `Apache-2.0` EGM cold review. It runs a read-only `Kibitzer`-style sidecar under `TrustRank` rules.
+Sharbh reimplements these orchestration patterns in pure Rust inside [swarm.md](./swarm.md). It ships three read-only Development Plane doors (`/hyperplan`, `/brainstorm`, `/map`) in `v0.0.1` (`A3`) and defaults `/hyperplan` to a two-stage blind-only pipeline (`B2`), with opt-in `--council` deferred to `v0.2.0`. It compresses `OmO`'s 13 personas into `6+2` functional roles (`E1`, informed clean-room by `MIT` [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md)), maps fan-out into `srx-kernel` Task DAG IR, routes `ModelIntent` presets inside `srx-llm`, and runs a `TrustRank`-clamped Advisory Sidecar.
 
 `senpi` (`MIT` fork of `pi-mono`) stays optional external `Interop` only.
 

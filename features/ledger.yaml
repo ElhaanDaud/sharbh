@@ -3396,6 +3396,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: oh-my-opencode-slim
+    name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    track: "Track 7 — Agent Skills, Spec-Driven Methodologies and Planning Harnesses"
+    verdict: Supersede
+    license: "Open-source, MIT (clean-room concept reference; Sharbh builds a pure-Rust MIT runtime)"
+    dossier_path: dossiers/oh-my-opencode-slim/README.md
+    local_checkout: null
+    upstream_repo: alvinunreal/oh-my-opencode-slim
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: ollama
     name: Ollama
     track: Section 8A. Local LLM Inference Engines
@@ -3433,8 +3445,8 @@ sources:
     last_release_tag: null
     last_polled_at: null
   - slug: omo
-    name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) & senpi
-    track: "Track 7 — Agent Skills, Spec-Driven Methodologies & Planning Harnesses (with senpi tracked in Tra..."
+    name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    track: "Track 7 — Agent Skills, Spec-Driven Methodologies and Planning Harnesses (senpi tracked in Track ..."
     verdict: Supersede
     license: ""
     dossier_path: dossiers/omo/README.md
@@ -84897,6 +84909,186 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: 6bf596429dc43746
+  - id: FEAT-OH-MY-OPENCODE-SLIM-001
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Compressed 6+2 functional role roster
+    summary: "Replaces OmO's 13 mythological personas with focused functional roles: Orchestrator, Explorer, Librarian, Oracle, Fixer, and Designer, plus optional Observer (vision) and dynami..."
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f650d85150bb540c
+  - id: FEAT-OH-MY-OPENCODE-SLIM-002
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Ordered _modelArray fallback chains
+    summary: Configures each role with an ordered array of model identifiers so provider rate limits or transient outages advance cleanly to the next model tier.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eacedf7ebbc739c6
+  - id: FEAT-OH-MY-OPENCODE-SLIM-003
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Interactive /interview command
+    summary: "Clarifies scope, constraints, and acceptance checks before the orchestrator starts code edits."
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ed10d4eee0815fdb
+  - id: FEAT-OH-MY-OPENCODE-SLIM-004
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Named /preset profiles
+    summary: "Switches model-to-role assignments across local, balanced, and deep-reasoning profiles from user-local config."
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1322c1eddbbaf7df
+  - id: FEAT-OH-MY-OPENCODE-SLIM-005
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Token Optimization
+    title: Repository codemap.md summaries
+    summary: Generates compact codebase maps to lower repeated exploration tokens across subagents.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L50
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3760a2de93e0328f
+  - id: FEAT-OH-MY-OPENCODE-SLIM-006
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Multi-seat council mode
+    summary: Runs configured councillor-* agents in parallel to compare competing plans before execution.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L51
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2212fa6c50d93b09
+  - id: FEAT-OH-MY-OPENCODE-SLIM-007
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Rust companion monitor
+    summary: Uses oh-my-opencode-companion to observe active sessions without adding UI code to the TypeScript plugin loop.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L52
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ac851f58d0e6ade5
+  - id: FEAT-OH-MY-OPENCODE-SLIM-008
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: "Proves that OmO's 13 overlapping personas compress cleanly into 6+2 functional roles (O..."
+    summary: "Proves that OmO's 13 overlapping personas compress cleanly into 6+2 functional roles (Orchestrator, Explorer, Librarian, Oracle, Fixer, Designer, opt-in Observer, and dynamic co..."
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L174
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aefd9ffa4f2ed236
+  - id: FEAT-OH-MY-OPENCODE-SLIM-009
+    kind: feature
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Pairs simple /interview and /preset ergonomics with ordered _modelArray fallback chains...
+    summary: Pairs simple /interview and /preset ergonomics with ordered _modelArray fallback chains and an external Rust monitor (oh-my-opencode-companion).
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 187d5b49228456f6
   - id: FEAT-OLLAMA-001
     kind: feature
     source_slug: ollama
@@ -85840,13 +86032,13 @@ items:
   - id: FEAT-OMO-006
     kind: feature
     source_slug: omo
-    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) & senpi
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
     verdict: Supersede
     domain: Skills and Specs
     title: /hyperplan
-    summary: "Multi-persona adversarial cross-critique (deep, ultrabrain, artistry) stress-testing plans before execution."
+    summary: "Multi-persona cross-critique (deep, ultrabrain, artistry) checks plans before execution."
     origin: dossier
-    origin_ref: dossiers/omo/README.md#L26
+    origin_ref: dossiers/omo/README.md#L72
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -85860,13 +86052,13 @@ items:
   - id: FEAT-OMO-007
     kind: feature
     source_slug: omo
-    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) & senpi
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
     verdict: Supersede
     domain: Skills and Specs
     title: Kibitzer sidecar memory
-    summary: Resident read-only sidecar agent recalling past session context and nudging the active agent when it approaches repeated mistakes.
+    summary: Read-only sidecar recalls past session context and warns before repeated errors.
     origin: dossier
-    origin_ref: dossiers/omo/README.md#L27
+    origin_ref: dossiers/omo/README.md#L73
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -85880,13 +86072,13 @@ items:
   - id: FEAT-OMO-008
     kind: feature
     source_slug: omo
-    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) & senpi
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: OmO Herdr DAG
-    summary: "Live visual Directed Acyclic Graph monitoring parallel agent execution, dependencies, and status."
+    summary: "Live visual Directed Acyclic Graph displays parallel agent tasks, dependencies, and status."
     origin: dossier
-    origin_ref: dossiers/omo/README.md#L28
+    origin_ref: dossiers/omo/README.md#L74
     sharbh_owner: srx-ui
     sharbh_spec: features/orchestration.md
     status: approved
@@ -86017,6 +86209,86 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream dependency bump, merge log, or report link; not a product feature."
     fingerprint: 668ea3e375f03f05
+  - id: FEAT-OMO-015
+    kind: feature
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Originally shipped as *Oh My OpenCode* (an OpenCode plugin). Version v5.x migrated to t...
+    summary: Originally shipped as *Oh My OpenCode* (an OpenCode plugin). Version v5.x migrated to the standalone omo harness atop senpi (MIT fork of badlogic/pi-mono) while retaining OpenCo...
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L49
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5fd5a2706d55740f
+  - id: FEAT-OMO-016
+    kind: feature
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: ultrawork (ulw) and mass ulw
+    summary: "One prompt decomposes goals, explores the repository, dispatches parallel worker agents, and runs checks until done."
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L70
+    sharbh_owner: srx-kernel
+    sharbh_spec: features/orchestration.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee6ef74e10101e46
+  - id: FEAT-OMO-017
+    kind: feature
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Multi-model fallback chains
+    summary: Maps task intents to ordered model chains so rate limits switch to the next provider without aborting the run.
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L71
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a22e0fec4addca60
+  - id: FEAT-OMO-018
+    kind: feature
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Validated workflow ideas for single-prompt multi-model work
+    summary: "parallel DAG fan-out, provider rate-limit fallback chains, /hyperplan critique, Kibitzer read-only mistake warnings, and Herdr live DAG views."
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L192
+    sharbh_owner: srx-ui
+    sharbh_spec: features/orchestration.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e489ede7fce023b
   - id: FEAT-OMP-001
     kind: feature
     source_slug: omp
@@ -198937,6 +199209,86 @@ items:
     approved_at: 2026-12-20
     decision_note: "Dossier metadata heading, not an actionable requirement."
     fingerprint: c2920295f63ffe79
+  - id: PAIN-OH-MY-OPENCODE-SLIM-001
+    kind: pain-point
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Unsandboxed host plugin execution with zero Cedar policy gates.
+    summary: Unsandboxed host plugin execution with zero Cedar policy gates.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L184
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bfe4a468b868bab7
+  - id: PAIN-OH-MY-OPENCODE-SLIM-002
+    kind: pain-point
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: "Missing persistent spend reservations, attempt breakers, and blind holdout verification."
+    summary: "Missing persistent spend reservations, attempt breakers, and blind holdout verification."
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c6d8a498ea9eb50c
+  - id: PAIN-OH-MY-OPENCODE-SLIM-003
+    kind: pain-point
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Tracked codemap.md file churn inside Git repositories.
+    summary: Tracked codemap.md file churn inside Git repositories.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cfefd3e49f1923b6
+  - id: PAIN-OH-MY-OPENCODE-SLIM-004
+    kind: pain-point
+    source_slug: oh-my-opencode-slim
+    source_name: oh-my-opencode-slim (alvinunreal/oh-my-opencode-slim)
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Unbounded multi-seat fan-out without local VRAM serialization or Cold Audit budget rese...
+    summary: Unbounded multi-seat fan-out without local VRAM serialization or Cold Audit budget reserves.
+    origin: dossier
+    origin_ref: dossiers/oh-my-opencode-slim/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 983cc1c10c94244c
   - id: PAIN-OLLAMA-001
     kind: pain-point
     source_slug: ollama
@@ -199780,13 +200132,13 @@ items:
   - id: PAIN-OMO-005
     kind: pain-point
     source_slug: omo
-    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) & senpi
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
     verdict: Supersede
     domain: Skills and Specs
     title: SUL-1.0 non-OSI commercial redistribution restrictions.
     summary: SUL-1.0 non-OSI commercial redistribution restrictions.
     origin: dossier
-    origin_ref: dossiers/omo/README.md#L54
+    origin_ref: dossiers/omo/README.md#L202
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: approved
@@ -199877,6 +200229,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Fail-safe TUI startup and clean Windows wheel scroll separation.
     fingerprint: 25040ef0c4cb933d
+  - id: PAIN-OMO-010
+    kind: pain-point
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Bun/TypeScript runtime overhead and unsandboxed multi-agent execution.
+    summary: Bun/TypeScript runtime overhead and unsandboxed multi-agent execution.
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L203
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4faf1421fe9c80b
+  - id: PAIN-OMO-011
+    kind: pain-point
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Skills and Specs
+    title: 13 overlapping mythological prompt personas instead of compiled Rust subsystems.
+    summary: 13 overlapping mythological prompt personas instead of compiled Rust subsystems.
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L204
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e51c96336d7ed8d7
+  - id: PAIN-OMO-012
+    kind: pain-point
+    source_slug: omo
+    source_name: OmO / Oh My OpenAgent (code-yeongyu/oh-my-openagent) and senpi
+    verdict: Supersede
+    domain: Token Optimization
+    title: Unbounded parallel token spend lacking persistent SQLite circuit breakers and blind hol...
+    summary: Unbounded parallel token spend lacking persistent SQLite circuit breakers and blind holdout isolation.
+    origin: dossier
+    origin_ref: dossiers/omo/README.md#L205
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fdb1f6e02fa93f20
   - id: PAIN-OMP-001
     kind: pain-point
     source_slug: omp

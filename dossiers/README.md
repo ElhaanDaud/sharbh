@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 458 (7 manual source-level audits + 451 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 193 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
+* **Total Tool Dossiers:** 459 (7 manual source-level audits + 452 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 194 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 9 ADRs | 20 feature docs (16 subsystem) | 144 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -344,6 +344,7 @@
 | AGENTS.md | [agents-md](./agents-md/README.md) | Open convention (AAIF) | **Foundation** |
 | EGM (Elephant-Goldfish Model) | [egm](./egm/README.md) | Open-source, **Apache-2.0** | **Foundation** |
 | OmO / Oh My OpenAgent | [omo](./omo/README.md) | Source-available **`SUL-1.0`** *(non-OSI commercial redistribution ban; `senpi` runtime is **MIT**)* | **Supersede** |
+| oh-my-opencode-slim | [oh-my-opencode-slim](./oh-my-opencode-slim/README.md) | Open-source, **MIT** | **Supersede** |
 | Get Shit Done | [get-shit-done](./get-shit-done/README.md) | Open-source, **MIT** | **Supersede** |
 | Superpowers | [superpowers](./superpowers/README.md) | Open-source, **MIT** | **Supersede** |
 | OMC | [omc](./omc/README.md) | Open-source, **MIT** | **Supersede** |

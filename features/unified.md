@@ -30,14 +30,14 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Metric | Count |
 | :--- | ---: |
-| Total `dossiers/` entries | 458 |
-| Sources with GitHub `owner/repo` | 404 |
-| Verdict `Supersede` | 193 |
+| Total `dossiers/` entries | 459 |
+| Sources with GitHub `owner/repo` | 405 |
+| Verdict `Supersede` | 194 |
 | Verdict `Foundation` | 60 |
 | Verdict `Interop` | 158 |
 | Verdict `Disqualified` | 47 |
 | Poll tier `tier1-submodule` | 3 |
-| Poll tier `tier2-supersede` | 159 |
+| Poll tier `tier2-supersede` | 160 |
 | Poll tier `tier3-foundation` | 54 |
 | Poll tier `tier4-interop` | 145 |
 | Poll tier `none` | 97 |
@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 835 | 3587 | 0 | 0 | 1875 | 158 | 6455 |
-| `pain-point` | 511 | 4821 | 0 | 0 | 1 | 39 | 5372 |
+| `feature` | 848 | 3587 | 0 | 0 | 1875 | 158 | 6468 |
+| `pain-point` | 518 | 4821 | 0 | 0 | 1 | 39 | 5379 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **1346** | **8568** | **0** | **0** | **1961** | **233** | **12108** |
+| **Total** | **1366** | **8568** | **0** | **0** | **1961** | **233** | **12128** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-1346 items wait for maintainer approval before implementation.
+1366 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -150,6 +150,15 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-MINI-SWE-AGENT-014` | `feature` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | Flat linear histories make checkpointing, debugging, and replay straightforward. | `dossier` | `cargo xtask track approve FEAT-MINI-SWE-AGENT-014` |
 | `FEAT-MULTICA-008` | `feature` | [multica](../dossiers/multica/README.md) | Daemon CLI discovery | `dossier` | `cargo xtask track approve FEAT-MULTICA-008` |
 | `FEAT-MULTICA-009` | `feature` | [multica](../dossiers/multica/README.md) | Headless SSH onboarding | `dossier` | `cargo xtask track approve FEAT-MULTICA-009` |
+| `FEAT-OH-MY-OPENCODE-SLIM-001` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Compressed 6+2 functional role roster | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-001` |
+| `FEAT-OH-MY-OPENCODE-SLIM-002` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Ordered _modelArray fallback chains | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-002` |
+| `FEAT-OH-MY-OPENCODE-SLIM-003` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Interactive /interview command | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-003` |
+| `FEAT-OH-MY-OPENCODE-SLIM-004` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Named /preset profiles | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-004` |
+| `FEAT-OH-MY-OPENCODE-SLIM-005` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Repository codemap.md summaries | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-005` |
+| `FEAT-OH-MY-OPENCODE-SLIM-006` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Multi-seat council mode | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-006` |
+| `FEAT-OH-MY-OPENCODE-SLIM-007` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Rust companion monitor | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-007` |
+| `FEAT-OH-MY-OPENCODE-SLIM-008` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Proves that OmO's 13 overlapping personas compress cleanly into 6+2 functional roles (O... | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-008` |
+| `FEAT-OH-MY-OPENCODE-SLIM-009` | `feature` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Pairs simple /interview and /preset ergonomics with ordered _modelArray fallback chains... | `dossier` | `cargo xtask track approve FEAT-OH-MY-OPENCODE-SLIM-009` |
 | `FEAT-OMC-008` | `feature` | [omc](../dossiers/omc/README.md) | Staged team pipeline | `dossier` | `cargo xtask track approve FEAT-OMC-008` |
 | `FEAT-OMC-009` | `feature` | [omc](../dossiers/omc/README.md) | Bounded fix cycle concept | `dossier` | `cargo xtask track approve FEAT-OMC-009` |
 | `FEAT-OMC-010` | `feature` | [omc](../dossiers/omc/README.md) | Specialized agent personas | `dossier` | `cargo xtask track approve FEAT-OMC-010` |
@@ -159,6 +168,10 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-OMC-014` | `feature` | [omc](../dossiers/omc/README.md) | Lifecycle hooks (hooks/hooks.json) | `dossier` | `cargo xtask track approve FEAT-OMC-014` |
 | `FEAT-OMC-015` | `feature` | [omc](../dossiers/omc/README.md) | Clear four-stage operational vocabulary (plan, exec, verify, fix) that cuts variance co... | `dossier` | `cargo xtask track approve FEAT-OMC-015` |
 | `FEAT-OMC-016` | `feature` | [omc](../dossiers/omc/README.md) | Proven multi-provider worker delegation across architect, executor, QA, and security ro... | `dossier` | `cargo xtask track approve FEAT-OMC-016` |
+| `FEAT-OMO-015` | `feature` | [omo](../dossiers/omo/README.md) | Originally shipped as *Oh My OpenCode* (an OpenCode plugin). Version v5.x migrated to t... | `dossier` | `cargo xtask track approve FEAT-OMO-015` |
+| `FEAT-OMO-016` | `feature` | [omo](../dossiers/omo/README.md) | ultrawork (ulw) and mass ulw | `dossier` | `cargo xtask track approve FEAT-OMO-016` |
+| `FEAT-OMO-017` | `feature` | [omo](../dossiers/omo/README.md) | Multi-model fallback chains | `dossier` | `cargo xtask track approve FEAT-OMO-017` |
+| `FEAT-OMO-018` | `feature` | [omo](../dossiers/omo/README.md) | Validated workflow ideas for single-prompt multi-model work | `dossier` | `cargo xtask track approve FEAT-OMO-018` |
 | `FEAT-ONLOOK-009` | `feature` | [onlook](../dossiers/onlook/README.md) | Standard Tailwind/PostCSS parsing | `dossier` | `cargo xtask track approve FEAT-ONLOOK-009` |
 | `FEAT-OPENCODE-MOBILE-011` | `feature` | [opencode-mobile](../dossiers/opencode-mobile/README.md) | Zero local agent runtime | `dossier` | `cargo xtask track approve FEAT-OPENCODE-MOBILE-011` |
 | `FEAT-OPENCODE-MOBILE-012` | `feature` | [opencode-mobile](../dossiers/opencode-mobile/README.md) | Live session and diff streaming | `dossier` | `cargo xtask track approve FEAT-OPENCODE-MOBILE-012` |
@@ -280,12 +293,19 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-MINI-SWE-AGENT-011` | `pain-point` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | No Python + unpinned uvx/LiteLLM supply-chain stack in core eval or headless loops. | `dossier` | `cargo xtask track approve PAIN-MINI-SWE-AGENT-011` |
 | `PAIN-MINI-SWE-AGENT-012` | `pain-point` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | No brittle Markdown fence regex parsing or uncompacted transcripts overflowing small lo... | `dossier` | `cargo xtask track approve PAIN-MINI-SWE-AGENT-012` |
 | `PAIN-MINI-SWE-AGENT-013` | `pain-point` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | No unconfined host subprocesses bypassing Cedar rules or egress proxies. | `dossier` | `cargo xtask track approve PAIN-MINI-SWE-AGENT-013` |
+| `PAIN-OH-MY-OPENCODE-SLIM-001` | `pain-point` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Unsandboxed host plugin execution with zero Cedar policy gates. | `dossier` | `cargo xtask track approve PAIN-OH-MY-OPENCODE-SLIM-001` |
+| `PAIN-OH-MY-OPENCODE-SLIM-002` | `pain-point` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Missing persistent spend reservations, attempt breakers, and blind holdout verification. | `dossier` | `cargo xtask track approve PAIN-OH-MY-OPENCODE-SLIM-002` |
+| `PAIN-OH-MY-OPENCODE-SLIM-003` | `pain-point` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Tracked codemap.md file churn inside Git repositories. | `dossier` | `cargo xtask track approve PAIN-OH-MY-OPENCODE-SLIM-003` |
+| `PAIN-OH-MY-OPENCODE-SLIM-004` | `pain-point` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Unbounded multi-seat fan-out without local VRAM serialization or Cold Audit budget rese... | `dossier` | `cargo xtask track approve PAIN-OH-MY-OPENCODE-SLIM-004` |
 | `PAIN-OMC-008` | `pain-point` | [omc](../dossiers/omc/README.md) | Wrapper stack overhead | `dossier` | `cargo xtask track approve PAIN-OMC-008` |
 | `PAIN-OMC-009` | `pain-point` | [omc](../dossiers/omc/README.md) | Prompt-level role separation | `dossier` | `cargo xtask track approve PAIN-OMC-009` |
 | `PAIN-OMC-010` | `pain-point` | [omc](../dossiers/omc/README.md) | Unwanted network checks | `dossier` | `cargo xtask track approve PAIN-OMC-010` |
 | `PAIN-OMC-011` | `pain-point` | [omc](../dossiers/omc/README.md) | No Node.js orchestration wrapper stacked atop closed-source vendor CLIs as primary runt... | `dossier` | `cargo xtask track approve PAIN-OMC-011` |
 | `PAIN-OMC-012` | `pain-point` | [omc](../dossiers/omc/README.md) | No unbounded verify/fix loops lacking persistent circuit breakers and probe caps. | `dossier` | `cargo xtask track approve PAIN-OMC-012` |
 | `PAIN-OMC-013` | `pain-point` | [omc](../dossiers/omc/README.md) | No offline-breaking npm registry checks fired automatically on session start. | `dossier` | `cargo xtask track approve PAIN-OMC-013` |
+| `PAIN-OMO-010` | `pain-point` | [omo](../dossiers/omo/README.md) | Bun/TypeScript runtime overhead and unsandboxed multi-agent execution. | `dossier` | `cargo xtask track approve PAIN-OMO-010` |
+| `PAIN-OMO-011` | `pain-point` | [omo](../dossiers/omo/README.md) | 13 overlapping mythological prompt personas instead of compiled Rust subsystems. | `dossier` | `cargo xtask track approve PAIN-OMO-011` |
+| `PAIN-OMO-012` | `pain-point` | [omo](../dossiers/omo/README.md) | Unbounded parallel token spend lacking persistent SQLite circuit breakers and blind hol... | `dossier` | `cargo xtask track approve PAIN-OMO-012` |
 | `PAIN-OPENCODE-MOBILE-008` | `pain-point` | [opencode-mobile](../dossiers/opencode-mobile/README.md) | Plaintext tunnel key storage | `dossier` | `cargo xtask track approve PAIN-OPENCODE-MOBILE-008` |
 | `PAIN-OPENCODE-MOBILE-009` | `pain-point` | [opencode-mobile](../dossiers/opencode-mobile/README.md) | Public CT-log leakage | `dossier` | `cargo xtask track approve PAIN-OPENCODE-MOBILE-009` |
 | `PAIN-OPENCODE-MOBILE-010` | `pain-point` | [opencode-mobile](../dossiers/opencode-mobile/README.md) | Coarse bearer-token auth | `dossier` | `cargo xtask track approve PAIN-OPENCODE-MOBILE-010` |
@@ -2723,7 +2743,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-009` | [zenterm](../dossiers/zenterm/README.md) | [v2.1.0] Add a Linux machine over SSH, and work in its workspaces, panes and agents fro... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-ZENTERM-010` | [zenterm](../dossiers/zenterm/README.md) | [v2.1.0] Open a site, a local dev server or a file as a page in a pane, tab, drawer or ... | `Supersede` | `approved` | `srx-ui` |
 
-### 3.3 Multi-Agent Orchestration (424 features)
+### 3.3 Multi-Agent Orchestration (426 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2996,6 +3016,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OMO-003` | [omo](../dossiers/omo/README.md) | ultrawork (ulw) & mass ulw | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-OMO-008` | [omo](../dossiers/omo/README.md) | OmO Herdr DAG | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-OMO-009` | [omo](../dossiers/omo/README.md) | Workflow patterns for single-prompt multi-model coordination | `Supersede` | `approved` | `srx-kernel` |
+| `FEAT-OMO-016` | [omo](../dossiers/omo/README.md) | ultrawork (ulw) and mass ulw | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-OMO-018` | [omo](../dossiers/omo/README.md) | Validated workflow ideas for single-prompt multi-model work | `Supersede` | `pending-approval` | `srx-ui` |
 | `FEAT-OMP-012` | [omp](../dossiers/omp/README.md) | [v19.8.6] AgentTelemetryConfig.userId and AgentTelemetryConfig.sessionId stamp every sp... | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-OPENAI-CODEX-APP-002` | [openai-codex-app](../dossiers/openai-codex-app/README.md) | Centralizes review around structured diffs, test outputs, and PR handoffs rather than l... | `Supersede` | `approved` | `srx-cluster` |
 | `FEAT-OPENAI-CODEX-APP-004` | [openai-codex-app](../dossiers/openai-codex-app/README.md) | Offers a "Codex Cloud" handoff to offload background runs when a laptop sleeps or loses... | `Supersede` | `approved` | `srx-cluster` |
@@ -3152,7 +3174,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZED-012` | [zed](../dossiers/zed/README.md) | [v1.34.0-pre] Added a tooltip showing the full thread title when you hover over a threa... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-ZED-014` | [zed](../dossiers/zed/README.md) | [v1.34.0-pre] Improved the agent's project-wide grep searches by skipping symlinked fil... | `Foundation` | `deferred` | `unassigned` |
 
-### 3.4 Token Optimization (297 features)
+### 3.4 Token Optimization (298 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3334,6 +3356,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-NX-MCP-003` | [nx-mcp](../dossiers/nx-mcp/README.md) | Token Discipline | `Interop` | `deferred` | `srxd` |
 | `FEAT-NX-MCP-005` | [nx-mcp](../dossiers/nx-mcp/README.md) | Clean architectural split between lean dynamic MCP tools and static portable agent skil... | `Interop` | `deferred` | `srxd` |
 | `FEAT-OFFICIAL-MCP-REGISTRY-012` | [official-mcp-registry](../dossiers/official-mcp-registry/README.md) | Publisher CLI (mcp-publisher) | `Supersede` | `approved` | `srxd` |
+| `FEAT-OH-MY-OPENCODE-SLIM-005` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Repository codemap.md summaries | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OLLAMA-010` | [ollama](../dossiers/ollama/README.md) | Parallel inference slots (OLLAMA_NUM_PARALLEL) | `Interop` | `deferred` | `srx-kernel` |
 | `FEAT-OMP-010` | [omp](../dossiers/omp/README.md) | Hash-anchored edits cut output tokens and stop malformed-diff retries while failing clo... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-OMP-013` | [omp](../dossiers/omp/README.md) | [v19.8.6] Fixed planProgressiveShake with targetTokens so it now drops thinking content... | `Supersede` | `approved` | `srx-agent` |
@@ -6121,7 +6144,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-011` | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | Low-friction hotkey dictation with mode formatting turns messy speech into clean techni... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-012` | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack... | `Supersede` | `approved` | `srx-voice` |
 
-### 3.12 Skills and Specs (423 features)
+### 3.12 Skills and Specs (433 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6406,6 +6429,14 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-MOONBIT-014` | [moonbit](../dossiers/moonbit/README.md) | Native inline test blocks | `Interop` | `pending-approval` | `srx-wasm` |
 | `FEAT-MOONBIT-015` | [moonbit](../dossiers/moonbit/README.md) | Trait-based generic interfaces | `Interop` | `pending-approval` | `srx-wasm` |
 | `FEAT-MOONBIT-017` | [moonbit](../dossiers/moonbit/README.md) | Apache-2.0 standard libraries and unrestricted output artifacts allow safe runtime exec... | `Interop` | `pending-approval` | `srx-wasm` |
+| `FEAT-OH-MY-OPENCODE-SLIM-001` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Compressed 6+2 functional role roster | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-002` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Ordered _modelArray fallback chains | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-003` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Interactive /interview command | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-004` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Named /preset profiles | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-006` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Multi-seat council mode | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-007` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Rust companion monitor | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-008` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Proves that OmO's 13 overlapping personas compress cleanly into 6+2 functional roles (O... | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OH-MY-OPENCODE-SLIM-009` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Pairs simple /interview and /preset ergonomics with ordered _modelArray fallback chains... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OMC-001` | [omc](../dossiers/omc/README.md) | Role specialization | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-OMC-002` | [omc](../dossiers/omc/README.md) | Bounded fix loop | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-OMC-003` | [omc](../dossiers/omc/README.md) | Zero-config onboarding | `Supersede` | `approved` | `srx-oracle` |
@@ -6426,6 +6457,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OMO-005` | [omo](../dossiers/omo/README.md) | Specialized subagent roles | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-OMO-006` | [omo](../dossiers/omo/README.md) | /hyperplan | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-OMO-007` | [omo](../dossiers/omo/README.md) | Kibitzer sidecar memory | `Supersede` | `approved` | `srx-kernel` |
+| `FEAT-OMO-015` | [omo](../dossiers/omo/README.md) | Originally shipped as *Oh My OpenCode* (an OpenCode plugin). Version v5.x migrated to t... | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-OMO-017` | [omo](../dossiers/omo/README.md) | Multi-model fallback chains | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-OMX-001` | [omx](../dossiers/omx/README.md) | .omx/ persistent project state | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-OMX-006` | [omx](../dossiers/omx/README.md) | Non-destructive Codex layering | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-OMX-007` | [omx](../dossiers/omx/README.md) | .omx/ durable state directory | `Supersede` | `approved` | `srx-kernel` |
@@ -7948,7 +7981,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 5372 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 5379 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -11169,6 +11202,10 @@ This register lists 5372 pain points across analyzed ADEs, community reports, an
 | `PAIN-OH-MY-HERMES-005` | [oh-my-hermes](../dossiers/oh-my-hermes/README.md) | Coupling orchestration logic to one Python agent harness. | `approved` | `srx-oracle` |
 | `PAIN-OH-MY-HERMES-006` | [oh-my-hermes](../dossiers/oh-my-hermes/README.md) | Soft prompt-only completion rules without cryptographic receipts. | `approved` | `srx-oracle` |
 | `PAIN-OH-MY-HERMES-007` | [oh-my-hermes](../dossiers/oh-my-hermes/README.md) | Clean-room boundary | `rejected` | `srx-oracle` |
+| `PAIN-OH-MY-OPENCODE-SLIM-001` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Unsandboxed host plugin execution with zero Cedar policy gates. | `pending-approval` | `srx-sandbox` |
+| `PAIN-OH-MY-OPENCODE-SLIM-002` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Missing persistent spend reservations, attempt breakers, and blind holdout verification. | `pending-approval` | `srx-sandbox` |
+| `PAIN-OH-MY-OPENCODE-SLIM-003` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Tracked codemap.md file churn inside Git repositories. | `pending-approval` | `srx-sandbox` |
+| `PAIN-OH-MY-OPENCODE-SLIM-004` | [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | Unbounded multi-seat fan-out without local VRAM serialization or Cold Audit budget rese... | `pending-approval` | `srx-sandbox` |
 | `PAIN-OLLAMA-001` | [ollama](../dossiers/ollama/README.md) | Duplicate daemon & memory contention | `approved` | `srx-index` |
 | `PAIN-OLLAMA-002` | [ollama](../dossiers/ollama/README.md) | Opaque model pull cache | `approved` | `srx-index` |
 | `PAIN-OLLAMA-003` | [ollama](../dossiers/ollama/README.md) | Never requires installing a separate Go daemon to run local inference (mistral.rs / lla... | `approved` | `srx-index` |
@@ -11216,6 +11253,9 @@ This register lists 5372 pain points across analyzed ADEs, community reports, an
 | `PAIN-OMO-007` | [omo](../dossiers/omo/README.md) | Unbounded parallel token spend lacking persistent SQLite circuit breakers. | `approved` | `srx-kernel` |
 | `PAIN-OMO-008` | [omo](../dossiers/omo/README.md) | Prompt-only delegation without OS mount-namespace holdout isolation or formal verificat... | `approved` | `srx-kernel` |
 | `PAIN-OMO-009` | [omo](../dossiers/omo/README.md) | #3363: macOS: enabling oh-my-openagent causes opencode 1.4.3 to show no usable TUI on s... | `approved` | `srx-tui` |
+| `PAIN-OMO-010` | [omo](../dossiers/omo/README.md) | Bun/TypeScript runtime overhead and unsandboxed multi-agent execution. | `pending-approval` | `srx-kernel` |
+| `PAIN-OMO-011` | [omo](../dossiers/omo/README.md) | 13 overlapping mythological prompt personas instead of compiled Rust subsystems. | `pending-approval` | `srx-kernel` |
+| `PAIN-OMO-012` | [omo](../dossiers/omo/README.md) | Unbounded parallel token spend lacking persistent SQLite circuit breakers and blind hol... | `pending-approval` | `srx-kernel` |
 | `PAIN-OMP-001` | [omp](../dossiers/omp/README.md) | Hybrid TS/Bun + Rust split | `approved` | `srx-sandbox` |
 | `PAIN-OMP-002` | [omp](../dossiers/omp/README.md) | LSP/DAP RAM pressure under parallel worktrees | `approved` | `srx-sandbox` |
 | `PAIN-OMP-003` | [omp](../dossiers/omp/README.md) | Unconfined persistent kernels | `approved` | `srx-sandbox` |
@@ -13626,7 +13666,7 @@ Sharbh rejects these 18 patterns based on developer feedback and security rules.
 
 ---
 
-## 7. Complete 458-Tool Design Coverage Matrix
+## 7. Complete 459-Tool Design Coverage Matrix
 
 Every analyzed dossier in `dossiers/` has one row below with live counts from `features/ledger.yaml`.
 
@@ -13915,10 +13955,11 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [nx-mcp](../dossiers/nx-mcp/README.md) | `Interop` | [nrwl/nx](https://github.com/nrwl/nx) | `tier4-interop` | 14 | 14 | 0 | 17 | 6 |
 | [official-mcp-registry](../dossiers/official-mcp-registry/README.md) | `Supersede` | [modelcontextprotocol/registry](https://github.com/modelcontextprotocol/registry) | `tier2-supersede` | 20 | 15 | 0 | 0 | 34 |
 | [oh-my-hermes](../dossiers/oh-my-hermes/README.md) | `Supersede` | [rlaope/oh-my-hermes](https://github.com/rlaope/oh-my-hermes) | `tier2-supersede` | 7 | 7 | 0 | 0 | 13 |
+| [oh-my-opencode-slim](../dossiers/oh-my-opencode-slim/README.md) | `Supersede` | [alvinunreal/oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) | `tier2-supersede` | 9 | 4 | 0 | 13 | 0 |
 | [ollama](../dossiers/ollama/README.md) | `Interop` | [ollama/ollama](https://github.com/ollama/ollama) | `tier4-interop` | 18 | 17 | 0 | 0 | 17 |
 | [omc](../dossiers/omc/README.md) | `Supersede` | [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | `tier2-supersede` | 16 | 13 | 0 | 15 | 14 |
 | [omnara](../dossiers/omnara/README.md) | `Supersede` | [omnara-ai/omnara](https://github.com/omnara-ai/omnara) | `tier2-supersede` | 8 | 8 | 0 | 0 | 16 |
-| [omo](../dossiers/omo/README.md) | `Supersede` | [code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent) | `tier2-supersede` | 14 | 9 | 5 | 0 | 25 |
+| [omo](../dossiers/omo/README.md) | `Supersede` | [code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent) | `tier2-supersede` | 18 | 12 | 5 | 7 | 25 |
 | [omp](../dossiers/omp/README.md) | `Supersede` | [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) | `tier2-supersede` | 16 | 7 | 1 | 0 | 21 |
 | [omx](../dossiers/omx/README.md) | `Supersede` | [Yeachan-Heo/oh-my-codex](https://github.com/Yeachan-Heo/oh-my-codex) | `tier2-supersede` | 16 | 14 | 0 | 0 | 30 |
 | [onlook](../dossiers/onlook/README.md) | `Supersede` | [onlook-dev/onlook](https://github.com/onlook-dev/onlook) | `tier2-supersede` | 9 | 8 | 0 | 1 | 16 |
