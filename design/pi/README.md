@@ -45,12 +45,41 @@
 ```mermaid
 flowchart LR
     User["TUI (/tree, /fork) or --mode rpc"] --> Core["pi-agent-core (4 Core Tools)"]
-    Core --> Prompt["Minimal <1k-Token Prompt"]
+    Core --> Prompt["Minimal Under-1k-Token Prompt"]
     Core --> Ai["pi-ai (4 Provider Wire Formats)"]
     Core --> Log["JSONL Session DAG Tree"]
     Core --> Comp["CompactionEntry (cacheRetention none)"]
     Core -. "pi install (npm)" .-> Ext["Community Extensions / MCP / Sandboxes"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Rename and monorepo split (`earendil-works/pi`, formerly `badlogic/pi-mono`):** Organized npm workspace into `pi-ai`, `pi-agent-core`, `pi-tui`, `pi-web-ui`, and `pi-coding-agent` under `MIT`.
+* **`v1.10.0` (`pushed 2026-12-20`, `127,827` stars):** Maintains the under-`1k`-token minimal prompt, headless `--mode rpc` JSON-line stdio bridge, branchable JSONL session trees (`/tree`, `/fork`), and cache-safe `CompactionEntry` (`cacheRetention: "none"`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Command / Package | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Core tool baseline** | `read`, `write`, `edit`, `bash` | Under-`1k`-token system prompt preserving context | Opt-in lean `srx-agent` profile |
+| **Headless RPC** | `--mode rpc` | Newline-delimited JSON RPC over stdio (consumed by `pi-acp`) | `srx-proto` binary IPC |
+| **Session DAG** | `/tree`, `/fork` | Navigates and branches append-only JSONL DAG transcripts | `HolisticCheckpoint` + `ChangeId` fork |
+| **Cache-safe compact** | `CompactionEntry` `cacheRetention: "none"` | Prevents transient summaries from evicting prompt caches | Default non-caching compact marker |
+| **Extension packs** | `pi install` | Adds npm/git packs (`pi-hashline-edit-pro`, MCP, Gondolin microVMs) | `WASI 0.3` + `sigstore` extensions |
+| **Wire normalizer** | `pi-ai` | OpenAI Completions/Responses, Anthropic Messages, Google GenAI | `srx-llm` unified provider trait |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Minimal session start:** Developer launches `pi` with four core tools and a compact prompt to keep context free for large code dumps or local models.
+2. **Branchable exploration:** Developer types `/tree` or `/fork` to test alternate fixes along separate JSONL DAG branches without losing earlier attempts.
+3. **Cache-safe compaction:** Long sessions run `CompactionEntry` with `cacheRetention: "none"` so summarization never pollutes hot prompt caches.
+4. **Optional extension or RPC hosting:** Teams add packs via `pi install` (or adopt the `omp` fork) and bridge editors through `--mode rpc` and `pi-acp`.
 
 ---
 

@@ -54,6 +54,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Windsurf integration into Devin Desktop:** Paired the acquired Windsurf IDE with Rust `Devin Local` over open ACP and added `Codemaps` plus `DeepWiki` MCP navigation.
+* **Bidirectional `/handoff` and SWE-2 tiers:** Enabled moving live sessions between local machines and cloud `otterlink` microVMs alongside SWE-2/Fusion cost tiers and `blockdiff` snapshot diffs.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Surface | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **CLI commands** | `/plan`, `/model`, `/handoff` | Plan mode, model switch, local-to-cloud microVM pivot | `Shift+Tab`, `srx-llm`, `FencedSessionPivot` |
+| **Local ACP bridge** | `Devin Local` | Rust local runner connected over open ACP | Native `srx-agent` + optional ACP |
+| **Repo wiki & MCP** | `DeepWiki` (`deepwiki.com`) | URL swap from `github.com` opens indexed wiki + MCP | Offline `srx-index` repo maps |
+| **Cloud plan tiers** | `Free $0`, `Pro $20`, `Max $200`, `Teams $80 + $40/seat`, Enterprise ACU | Controls cloud microVM sessions and ACU allowance | Local-first zero-ACU `srx` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Architecture onboarding:** Developer swaps `github.com` for `deepwiki.com` (or queries DeepWiki MCP) alongside `Codemaps` to inspect component boundaries.
+2. **Local planning:** Developer uses `/plan` inside Devin Desktop or CLI backed by `Devin Local` over ACP.
+3. **Cloud microVM handoff:** Developer calls `/handoff` to move heavy parallel worktree execution onto isolated `otterlink` microVMs.
+4. **Snapshot review and return:** Developer inspects `blockdiff` deltas and PRs, then hands the live session back locally when ready.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Pricing structure (`devin.ai/pricing`):** Free (`$0`), Pro (`$20`/mo), Max (`$200`/mo), Teams (`$80`/mo minimum, `$40`/full seat), and Enterprise ACU usage contracts.

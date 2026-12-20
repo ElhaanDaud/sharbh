@@ -51,6 +51,35 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`@augmentcode/auggie` and SDK expansion:** Added native ACP support across both CLI and SDK alongside folder-trust gating and prompt queuing.
+* **Context Engine MCP export:** Exposed multi-repo relationship-graph retrieval via `auggie --mcp` (`--mcp-auto-workspace`) and added custom Markdown subagents under `.augment/agents/`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Cache & config dir** | `~/.augment`, `--augment-cache-dir` | Relocates local cache and config storage | `XDG_CACHE_HOME` / `.srx/` |
+| **Session flags** | `-c/--continue`, `-r/--resume`, `--session`, `--no-session`, `--export <session.jsonl>` | Continues, resumes, or exports JSONL transcripts | `srx session` resume / export |
+| **Workspace flags** | `-w/--workspace-root`, `--add-workspace`, `--worktree [slug]`, `--allow-indexing` | Multi-root and worktree execution controls | `srx-vcs` CoW worktrees |
+| **Model controls** | `--model`, `--thinking <effort>` | Selects model and reasoning effort tier | `srx-llm` routing & budget tier |
+| **MCP export** | `auggie --mcp`, `--mcp-auto-workspace` | Exposes Context Engine to peer agents | Local `srx-index` MCP tool |
+| **Custom subagents** | `.augment/agents/` | Built-in `explore`/`plan` plus custom Markdown subagents | `.agents/` + `srx-agent` subagents |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Worktree or ACP launch:** Developer runs `auggie --worktree` in a terminal or attaches `@augmentcode/auggie` natively over ACP inside Zed, Neovim, or VS Code.
+2. **Context Engine sharing:** Developer plugs `auggie --mcp --mcp-auto-workspace` into peer tools such as Factory Droid to share relationship-graph search.
+3. **Subagent delegation:** Main session dispatches read-only research to `explore` and `plan` subagents under `.augment/agents/`.
+4. **Session archival:** Developer resumes threads via `-r/--resume` or exports JSONL logs with `--export` for CI audits.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Indexing scale claim:** Public marketing cites `500k`-file indexing at `<100 ms` retrieval latency (`Unmeasured` independently inside Sharbh CI).

@@ -52,6 +52,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Bun SEA standalone binary:** Packaged `droid` TUI and headless `droid exec` CI runner as a single executable (requiring `glibc` on Linux).
+* **Tiered autonomy and Missions:** Added explicit `--auto` levels (`low`, `medium`, `high`), repository-scoped `/droids`, `/skills`, `droid mcp add`, and `AGENTS.md` instruction loading.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Flag / Command | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **User settings** | `~/.factory/settings.json` (Windows: `%USERPROFILE%\.factory\settings.json`) | Interactive edits via `/settings` write immediately | `.srx/config.toml` user layer |
+| **Local overrides** | `~/.factory/settings.local.json`, `<project>/.factory/settings.local.json` | Uncommitted local overrides above shared settings | `.srx/config.local.toml` |
+| **Autonomy tiers** | `--auto low \| medium \| high` | Default read-only; `low` edits, `medium` build/commit, `high` push/deploy | Kernel-backed `Cedar` risk tiers |
+| **MCP helper** | `droid mcp add` | Registers external MCP servers (for example `auggie --mcp`) | `srx mcp add` |
+| **Extensibility** | `/droids`, `/skills`, `AGENTS.md` | Sub-droid Missions and shared repo rules | `.agents/skills/` + `AGENTS.md` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Interactive setup:** Developer opens `droid`, runs `/settings` to save preferences to `~/.factory/settings.json`, and wires MCP servers via `droid mcp add`.
+2. **Tiered exploration and edit:** Agent starts read-only, then steps up to `--auto low` for edits and `--auto medium` for builds, tests, and local commits.
+3. **Mission execution:** Specialized `/droids` run structured tasks guided by `AGENTS.md` and `/skills`.
+4. **CI parity:** Pipelines run `droid exec` non-interactively using the same repo instructions and MCP config.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Bun SEA binary footprint:** Single-file Bun executables carry larger disk and baseline RSS footprints than native Rust binaries (`Unmeasured` exact delta vs. `srx-agent` `<40 MB` target).

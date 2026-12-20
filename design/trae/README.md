@@ -53,6 +53,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Dual morphing `IDE` and `SOLO` modes:** Built atop `Code - OSS` / Electron to switch workspace chrome between hands-on editing and autonomous multi-file feature execution.
+* **Cloud model proxy and quota tiers:** Added multi-provider routing (`GPT`, `Gemini`, `DeepSeek`, ByteDance `Seed`) with concurrent cloud task limits across Free (`2`), Pro (`10`, `$20`/mo), Pro+ (`15`, `$60`/mo), and Ultra (`20`, `$200`/mo).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Mode / Setting / Tier | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Workspace mode** | `IDE Mode` / `SOLO Mode` | Switches editor-first vs. autonomous task layout | `srx-ui` progressive-disclosure views |
+| **Extension compat** | `Code - OSS` settings & extensions | Inherits VS Code editor, LSP, and debugger configs | Native `srx-editor` + LSP/DAP |
+| **Model routing** | `Auto` (Free) or multi-provider selector (Pro+) | Routes via closed ByteDance cloud proxy | Direct `srx-llm` local / BYOK |
+| **Quotas & concurrency** | `5,000` completions/mo (Free), `2`–`20` concurrent cloud tasks | Monthly allowance and parallel ceiling | Local Resource Lease Broker caps |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Editor-first start:** Developer works in `IDE Mode` on macOS or Windows reusing existing `Code - OSS` extensions and debuggers.
+2. **Switch to `SOLO Mode`:** For multi-file tasks, developer toggles into `SOLO Mode` so the layout highlights specs, diffs, and previews.
+3. **Concurrent cloud dispatch:** Developer queues background tasks up to the active plan cap (`2`–`20` parallel jobs).
+4. **Diff review and merge:** Developer reviews cloud-generated diffs inside the Electron desktop shell and applies accepted changes.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Pricing baseline (`trae.ai/pricing`):** Free (`$0`, `5k` completions, `2` tasks), Lite (`$3`/mo regional), Pro (`$20`/mo, `10` tasks), Pro+ (`$60`/mo, `15` tasks), Ultra (`$200`/mo, `20` tasks).

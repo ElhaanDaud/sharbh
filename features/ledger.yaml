@@ -10386,7 +10386,7 @@ items:
     title: Sharp role separation via read-only Oracle and Librarian subagents keeps main editing c...
     summary: Sharp role separation via read-only Oracle and Librarian subagents keeps main editing contexts focused.
     origin: dossier
-    origin_ref: design/amp/README.md#L84
+    origin_ref: design/amp/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -10406,7 +10406,7 @@ items:
     title: Thin CLI-first editor bridges avoid bloated IDE extension forks.
     summary: Thin CLI-first editor bridges avoid bloated IDE extension forks.
     origin: dossier
-    origin_ref: design/amp/README.md#L85
+    origin_ref: design/amp/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -13546,7 +13546,7 @@ items:
     title: Clean decoupling of a multi-repo relationship-graph Context Engine behind MCP (auggie -...
     summary: Clean decoupling of a multi-repo relationship-graph Context Engine behind MCP (auggie --mcp) paired with native ACP support.
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L83
+    origin_ref: design/augment-cli/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -13566,7 +13566,7 @@ items:
     title: "Polished CLI ergonomics (Ask Mode, prompt queuing, custom slash commands) bridging term..."
     summary: "Polished CLI ergonomics (Ask Mode, prompt queuing, custom slash commands) bridging terminal and CI pipelines."
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L84
+    origin_ref: design/augment-cli/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -34746,7 +34746,7 @@ items:
     title: Dedicated microVM isolation per session prevents cross-task filesystem contamination.
     summary: Dedicated microVM isolation per session prevents cross-task filesystem contamination.
     origin: dossier
-    origin_ref: design/devin/README.md#L86
+    origin_ref: design/devin/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -34766,7 +34766,7 @@ items:
     title: Block-level snapshot diffs accelerate pause/resume and post-hoc review of disk mutations.
     summary: Block-level snapshot diffs accelerate pause/resume and post-hoc review of disk mutations.
     origin: dossier
-    origin_ref: design/devin/README.md#L87
+    origin_ref: design/devin/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -34786,7 +34786,7 @@ items:
     title: Manager-worker delegation and bidirectional /handoff scale parallel worktree execution ...
     summary: Manager-worker delegation and bidirectional /handoff scale parallel worktree execution cleanly.
     origin: dossier
-    origin_ref: design/devin/README.md#L88
+    origin_ref: design/devin/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -38186,7 +38186,7 @@ items:
     title: "Clear tiered --auto autonomy ladder (low / medium / high) separates read-only, edit, lo..."
     summary: "Clear tiered --auto autonomy ladder (low / medium / high) separates read-only, edit, local-commit, and remote-push risk cleanly."
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L84
+    origin_ref: design/factory-droid/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -38206,7 +38206,7 @@ items:
     title: Smooth parity between interactive TUI (droid) and headless CI runner (droid exec) with ...
     summary: Smooth parity between interactive TUI (droid) and headless CI runner (droid exec) with AGENTS.md support.
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L85
+    origin_ref: design/factory-droid/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -81306,7 +81306,7 @@ items:
     title: Compact <1k-token prompt and 4-tool baseline preserves context space for local models a...
     summary: Compact <1k-token prompt and 4-tool baseline preserves context space for local models and keeps behavior predictable.
     origin: dossier
-    origin_ref: design/pi/README.md#L87
+    origin_ref: design/pi/README.md#L116
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -81326,7 +81326,7 @@ items:
     title: "Branchable JSONL session trees (/tree, /fork) solve exploratory backtracking cleanly."
     summary: "Branchable JSONL session trees (/tree, /fork) solve exploratory backtracking cleanly."
     origin: dossier
-    origin_ref: design/pi/README.md#L88
+    origin_ref: design/pi/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -81346,7 +81346,7 @@ items:
     title: Cache-safe compaction (cacheRetention
     summary: "\"none\") avoids evicting hot prompt caches during long sessions."
     origin: dossier
-    origin_ref: design/pi/README.md#L89
+    origin_ref: design/pi/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -99346,7 +99346,7 @@ items:
     title: Clean UX transition between hands-on editing (IDE Mode) and higher-autonomy task execut...
     summary: Clean UX transition between hands-on editing (IDE Mode) and higher-autonomy task execution (SOLO Mode).
     origin: dossier
-    origin_ref: design/trae/README.md#L85
+    origin_ref: design/trae/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -99366,7 +99366,7 @@ items:
     title: Aggressive entry pricing and broad model selection inside a familiar VS Code layout.
     summary: Aggressive entry pricing and broad model selection inside a familiar VS Code layout.
     origin: dossier
-    origin_ref: design/trae/README.md#L86
+    origin_ref: design/trae/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: rejected
@@ -114946,7 +114946,7 @@ items:
     title: Proprietary lock-in
     summary: "Cannot fork or self-host Amp's thread sync or Orb runner infrastructure offline."
     origin: dossier
-    origin_ref: design/amp/README.md#L74
+    origin_ref: design/amp/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -114966,7 +114966,7 @@ items:
     title: No local Task DAG or Refinery
     summary: Lacks open sequential merge-queue integration and blind holdout verification (srx-oracle).
     origin: dossier
-    origin_ref: design/amp/README.md#L75
+    origin_ref: design/amp/README.md#L103
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -114986,7 +114986,7 @@ items:
     title: Single-vendor UX stack
     summary: Team Spaces tie collaboration history to Amp accounts rather than Git-portable ChangeId provenance.
     origin: dossier
-    origin_ref: design/amp/README.md#L76
+    origin_ref: design/amp/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -115006,7 +115006,7 @@ items:
     title: "Never embed a Bun/JavaScript runtime inside Sharbh's pure-Rust core agent binary."
     summary: "Never embed a Bun/JavaScript runtime inside Sharbh's pure-Rust core agent binary."
     origin: dossier
-    origin_ref: design/amp/README.md#L95
+    origin_ref: design/amp/README.md#L123
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -115026,7 +115026,7 @@ items:
     title: Never require proprietary hosted thread sync for cross-device continuity.
     summary: Never require proprietary hosted thread sync for cross-device continuity.
     origin: dossier
-    origin_ref: design/amp/README.md#L96
+    origin_ref: design/amp/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -115046,7 +115046,7 @@ items:
     title: "Never ship opaque edit, caching, or compaction engines that users cannot audit."
     summary: "Never ship opaque edit, caching, or compaction engines that users cannot audit."
     origin: dossier
-    origin_ref: design/amp/README.md#L97
+    origin_ref: design/amp/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -117826,7 +117826,7 @@ items:
     title: Closed proprietary core
     summary: "Cannot audit, embed, or redistribute inside MIT Sharbh packages."
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L73
+    origin_ref: design/augment-cli/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -117846,7 +117846,7 @@ items:
     title: External runtime dependency
     summary: Requires Node.js and active vendor accounts for core retrieval.
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L74
+    origin_ref: design/augment-cli/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -117866,7 +117866,7 @@ items:
     title: No local-first airgap index
     summary: Cannot deliver zero-cost offline Airgap-Local semantic graph search.
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L75
+    origin_ref: design/augment-cli/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -117886,7 +117886,7 @@ items:
     title: "Never gate core code navigation behind proprietary, metered cloud indexing."
     summary: "Never gate core code navigation behind proprietary, metered cloud indexing."
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L94
+    origin_ref: design/augment-cli/README.md#L123
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -117906,7 +117906,7 @@ items:
     title: Never ship an unconfined CLI that pushes sandboxing responsibility onto end users.
     summary: Never ship an unconfined CLI that pushes sandboxing responsibility onto end users.
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L95
+    origin_ref: design/augment-cli/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -117926,7 +117926,7 @@ items:
     title: Never require Node.js/npm to run local semantic symbol retrieval.
     summary: Never require Node.js/npm to run local semantic symbol retrieval.
     origin: dossier
-    origin_ref: design/augment-cli/README.md#L96
+    origin_ref: design/augment-cli/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -136146,7 +136146,7 @@ items:
     title: Zero local-first otterlink parity
     summary: "Developers cannot self-host Devin's hypervisor or microVM orchestrator offline inside Airgap-Local networks."
     origin: dossier
-    origin_ref: design/devin/README.md#L76
+    origin_ref: design/devin/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136166,7 +136166,7 @@ items:
     title: Cloud-coupled wiki indexing
     summary: DeepWiki targets public GitHub repos freely while private repo indexing locks into paid Devin plans.
     origin: dossier
-    origin_ref: design/devin/README.md#L77
+    origin_ref: design/devin/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136186,7 +136186,7 @@ items:
     title: Proprietary desktop shell
     summary: Windsurf/Devin Desktop bundles closed commercial extensions rather than pure-Rust MIT components.
     origin: dossier
-    origin_ref: design/devin/README.md#L78
+    origin_ref: design/devin/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136206,7 +136206,7 @@ items:
     title: Never tie autonomous microVM orchestration or snapshot diffing to proprietary ACU cloud...
     summary: Never tie autonomous microVM orchestration or snapshot diffing to proprietary ACU cloud billing.
     origin: dossier
-    origin_ref: design/devin/README.md#L98
+    origin_ref: design/devin/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136226,7 +136226,7 @@ items:
     title: Never reuse or copy code from unlicensed repositories (CognitionAI/blockdiff).
     summary: Never reuse or copy code from unlicensed repositories (CognitionAI/blockdiff).
     origin: dossier
-    origin_ref: design/devin/README.md#L99
+    origin_ref: design/devin/README.md#L126
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136246,7 +136246,7 @@ items:
     title: Never ship an IDE/ADE requiring vendor cloud servers for basic repository mapping.
     summary: Never ship an IDE/ADE requiring vendor cloud servers for basic repository mapping.
     origin: dossier
-    origin_ref: design/devin/README.md#L100
+    origin_ref: design/devin/README.md#L127
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -139426,7 +139426,7 @@ items:
     title: Proprietary runtime boundary
     summary: "Cannot embed, modify, or redistribute inside MIT Sharbh packages."
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L74
+    origin_ref: design/factory-droid/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -139446,7 +139446,7 @@ items:
     title: Bundled Bun runtime weight
     summary: Heavier memory footprint and slower startup than pure Rust.
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L75
+    origin_ref: design/factory-droid/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -139466,7 +139466,7 @@ items:
     title: No local worktree DAG or Refinery
     summary: Relies on external Git/CI wrappers for sequential parallel-branch integration.
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L76
+    origin_ref: design/factory-droid/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -139486,7 +139486,7 @@ items:
     title: Never rely solely on CLI autonomy flags without OS-level sandbox and egress enforcement.
     summary: Never rely solely on CLI autonomy flags without OS-level sandbox and egress enforcement.
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L95
+    origin_ref: design/factory-droid/README.md#L123
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -139506,7 +139506,7 @@ items:
     title: Never ship Bun SEA binaries that break on musl/Alpine Linux containers.
     summary: Never ship Bun SEA binaries that break on musl/Alpine Linux containers.
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L96
+    origin_ref: design/factory-droid/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -139526,7 +139526,7 @@ items:
     title: "Never adopt a proprietary CLI as Sharbh's primary agent runtime."
     summary: "Never adopt a proprietary CLI as Sharbh's primary agent runtime."
     origin: dossier
-    origin_ref: design/factory-droid/README.md#L97
+    origin_ref: design/factory-droid/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -175646,7 +175646,7 @@ items:
     title: Node.js/Bun runtime requirement
     summary: Complicates single-binary static distribution and increases baseline idle memory versus pure Rust.
     origin: dossier
-    origin_ref: design/pi/README.md#L77
+    origin_ref: design/pi/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -175666,7 +175666,7 @@ items:
     title: No unified ADE primitives
     summary: "Lacks native copy-on-write worktrees, Tree-sitter/SCIP indexing, Task DAG IR, sequential Refinery merge queues, and blind holdout oracles."
     origin: dossier
-    origin_ref: design/pi/README.md#L78
+    origin_ref: design/pi/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -175686,7 +175686,7 @@ items:
     title: Disconnected session forks
     summary: Branching a JSONL conversation tree does not automatically branch the Git worktree or database snapshot.
     origin: dossier
-    origin_ref: design/pi/README.md#L79
+    origin_ref: design/pi/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -175706,7 +175706,7 @@ items:
     title: "Never delegate OS sandboxing, permissions, or MCP authorization to unaudited third-part..."
     summary: "Never delegate OS sandboxing, permissions, or MCP authorization to unaudited third-party npm packages."
     origin: dossier
-    origin_ref: design/pi/README.md#L100
+    origin_ref: design/pi/README.md#L129
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -175726,7 +175726,7 @@ items:
     title: Never require Node.js or Bun to run a minimal coding-agent loop.
     summary: Never require Node.js or Bun to run a minimal coding-agent loop.
     origin: dossier
-    origin_ref: design/pi/README.md#L101
+    origin_ref: design/pi/README.md#L130
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -175746,7 +175746,7 @@ items:
     title: "Never decouple session forks from worktree state, checkpoints, and merge-queue provenance."
     summary: "Never decouple session forks from worktree state, checkpoints, and merge-queue provenance."
     origin: dossier
-    origin_ref: design/pi/README.md#L102
+    origin_ref: design/pi/README.md#L131
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -191486,7 +191486,7 @@ items:
     title: Zero offline local-first mode
     summary: Core AI features depend on closed cloud infrastructure.
     origin: dossier
-    origin_ref: design/trae/README.md#L75
+    origin_ref: design/trae/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -191506,7 +191506,7 @@ items:
     title: Electron fork maintenance tax
     summary: Mirrors VS Code upstream churn while shipping zero pure-Rust primitives.
     origin: dossier
-    origin_ref: design/trae/README.md#L76
+    origin_ref: design/trae/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -191526,7 +191526,7 @@ items:
     title: No formal Cedar or blind-holdout kernel
     summary: "Lacks local Landlock/seccomp sandboxing, ChangeId provenance, and sequential Refinery merge queues."
     origin: dossier
-    origin_ref: design/trae/README.md#L77
+    origin_ref: design/trae/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191546,7 +191546,7 @@ items:
     title: Never route private developer code through a closed third-party cloud proxy by default.
     summary: Never route private developer code through a closed third-party cloud proxy by default.
     origin: dossier
-    origin_ref: design/trae/README.md#L96
+    origin_ref: design/trae/README.md#L123
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -191566,7 +191566,7 @@ items:
     title: Never wrap Code - OSS / Electron when pure Rust delivers lower idle RSS and faster late...
     summary: Never wrap Code - OSS / Electron when pure Rust delivers lower idle RSS and faster latency.
     origin: dossier
-    origin_ref: design/trae/README.md#L97
+    origin_ref: design/trae/README.md#L124
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -191586,7 +191586,7 @@ items:
     title: Never lock autonomous multi-file workflows behind opaque monthly credit tiers.
     summary: Never lock autonomous multi-file workflows behind opaque monthly credit tiers.
     origin: dossier
-    origin_ref: design/trae/README.md#L98
+    origin_ref: design/trae/README.md#L125
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved

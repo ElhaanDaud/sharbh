@@ -52,6 +52,34 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **CLI-first pivot (Amp Frontier Corporation):** Spun out of Sourcegraph and replaced thick IDE sidebar extensions with `@ampcode/cli` (Rust wrapper embedding Bun) plus thin VS Code and Neovim bridges.
+* **Subagents, Orbs, and Spaces:** Added read-only `Oracle` (deep reasoning) and `Librarian` (docs and repo search) subagents, isolated `Orbs` VM runners, and cross-device web Spaces.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Command | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **User config** | `~/.config/amp/settings.json` (`settings.jsonc`; Windows: `%USERPROFILE%\.config\amp\settings.json`) | Uses `$schema`: `https://ampcode.com/cli-settings.schema.json` | Typed `.srx/config.toml` |
+| **Workspace config** | `.amp/settings.json` | Walked upward from CWD to Git root | Repo-scoped `.srx/config.toml` |
+| **Settings namespace** | `amp.` keys (for example `amp.showCosts`) | Controls display, cost visibility, and preferences | `srx-ui` cost meter & prefs |
+| **Edit helper** | `amp config edit` | Opens active settings file directly | `srx config edit` |
+| **MCP servers** | Sourcegraph search / MCP config | Connects read-only search and external tools | `srx-mcp` lazy registry |
+
+---
+
+## Developer Workflow Analysis
+
+1. **CLI or thin-bridge launch:** Developer opens `@ampcode/cli` directly or attaches from VS Code or Neovim while reading `.amp/settings.json`.
+2. **Context-preserving delegation:** Main agent routes deep debugging to read-only `Oracle` and external doc lookups to `Librarian` to protect context budget.
+3. **Isolated Orb execution:** Heavy or untrusted workloads run inside `Orbs` local or remote VM runners.
+4. **Cross-device continuation:** Transcripts sync into Amp web Spaces for team review and continuation across devices.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Embedded Bun RSS overhead:** Bundling Bun inside a Rust wrapper keeps startup quick but carries higher idle memory than pure-Rust `srx-agent` (`<40 MB` target; `Unmeasured` head-to-head).
