@@ -2,11 +2,14 @@
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
-* **Phase:** Full Vision Induction (release slicing deferred)
+* **Version:** `0.0.1`
+* **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Features Index](./README.md) | [README](../README.md) | [Design Matrix](../design/landscape.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md)
+* **References:** [Features Index](./README.md) | [Unified Matrix](./unified.md) | [Wishlist](./wishlist.md) | [README](../README.md) | [Design Matrix](../design/landscape.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md)
 
 Status markers: `Native` (built-in pure Rust), `Plugin` (requires third-party add-on), `Partial` (limited scope), `Cloud` (hosted service required), `External` (separate runtime or CLI), and `None` (absent).
+
+For the full generated catalog of all analyzed `design/` tools, ADE pain points, feature requests, and `pending-approval` items, see [unified.md](./unified.md) (`./scripts/track.sh`).
 
 ---
 

@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Phase:** /egm-draft (Normative Specification)
+* **Version:** `0.0.1`
+* **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-mcp`
 * **Frozen ADRs:** [ADR-0006 (`transport.md`)](../adr/transport.md), [ADR-0007 (`sandbox.md`)](../adr/sandbox.md)

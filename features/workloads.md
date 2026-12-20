@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Phase:** Full Vision Induction (release slicing deferred)
+* **Version:** `0.0.1`
+* **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srxd`, `srx-vcs`, `srx-sandbox`, `srx-oracle`, `srx-index`, `srx-llm`, `srx-cluster`
 * **ADRs:** [ADR Index](../adr/README.md)

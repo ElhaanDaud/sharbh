@@ -1,11 +1,26 @@
 # Sharbh Architecture Decision Records (`adr/`)
 
-* **Author:** Sarvex
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Status:** All 7 gates **Accepted** (ready for `/egm-draft` normative specs)
+* **Version:** `0.0.1`
+* **Status:** All 7 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These seven records lock Sharbh's foundation crates and runtime boundaries before `/egm-draft` starts. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These seven records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+
+<!-- srx:sync:start:adr_index_summary -->
+* **Accepted Records:** 7 | **Version:** `0.0.1`
+
+| ID | Title | Status | Scope |
+| :--- | :--- | :--- | :--- |
+| [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | Desktop client and `AccessKit` wiring (`srx-ui`) |
+| [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `ChangeId` provenance, single-writer per-peer COB refs, and `srx-collab` sync schema |
+| [ADR-0003](./search.md) | Local Search Backend | **Accepted** | `srx-index` storage and crash contract (`srx-index.db`) |
+| [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |
+| [ADR-0005](./vt.md) | VT Parser Backend | **Accepted** | `srx-pty` `VtBackend` trait and terminal escape parsing |
+| [ADR-0006](./transport.md) | Agent Runtime and LLM Transport | **Accepted** | `srx-agent` loop and `srx-llm` `LlmTransport` |
+| [ADR-0007](./sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). `psychoscript` is cut. |
+<!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
 

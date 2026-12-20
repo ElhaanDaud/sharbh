@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
-* **Phase:** Full Vision Induction (release slicing deferred)
+* **Version:** `0.0.1`
+* **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Design Index](./INDEX.md) | [Concept Brief](./sharbh.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 

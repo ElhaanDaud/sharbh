@@ -1,5 +1,9 @@
 # Vulnerability Discovery and Fuzzing
 
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Verified Literature Brief
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Sharbh Components:** `srx-verify, VVAH, Strix, cargo-fuzz`
 * **Source:** arXiv API via `literature-search-arxiv` skill (2026-12-19)
 * **License Note:** Check each paper license on its arXiv page before reuse.

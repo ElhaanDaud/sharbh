@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Phase:** /egm-draft (Normative Specification)
+* **Version:** `0.0.1`
+* **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-proto`, `srx-proto-sys`, `srx-wit`
 * **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)

@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Phase:** Full Vision Induction (release slicing deferred)
+* **Version:** `0.0.1`
+* **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srxd`, `srx-ui`, `srx-tui`, `srx-agent`, `srx-index`, `srx-collab`, `srx-wasm`, `srx-llm`, `srx-voice`, `srx-kit`
 * **ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0004](../adr/buffer.md), [ADR-0005](../adr/vt.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)

@@ -1,16 +1,20 @@
 # Support
 
-Sharbh is currently in Full Vision Induction. Read the documentation below before you open a new issue.
+Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the documentation below before you open a new issue.
 
 ## Documentation
 
-* **Project overview:** [README.md](./README.md)
-* **Feature matrix and specs:** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)
-* **Architecture decisions:** [adr/README.md](./adr/README.md)
+<!-- srx:sync:start:support_docs -->
+* **Project overview (`0.0.1`):** [README.md](./README.md)
+* **Release roadmap (44 crates):** [design/roadmap.md](./design/roadmap.md)
+* **Normative crate specs (9 specs):** [specs/README.md](./specs/README.md)
+* **Feature matrix and specs (18 docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)
+* **Architecture decisions (7 ADRs):** [adr/README.md](./adr/README.md)
 * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)
 * **Brand and UI iconography:** [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md)
-* **Dossier catalog (345 tools):** [design/INDEX.md](./design/INDEX.md)
+* **Dossier catalog (364 tools):** [design/INDEX.md](./design/INDEX.md)
 * **Research literature (63 papers):** [research/README.md](./research/README.md)
+<!-- srx:sync:end:support_docs -->
 
 ## Where to Ask Questions
 

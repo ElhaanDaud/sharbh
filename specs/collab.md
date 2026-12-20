@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Phase:** `/egm-draft` (Normative Specification)
+* **Version:** `0.0.1`
+* **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-vcs`, `srx-collab`, `srx-voice` (plus optional self-hosted `srx-relay` binary)
 * **Frozen ADRs:** [ADR-0001](../adr/ui.md), [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md)

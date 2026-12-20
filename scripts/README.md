@@ -2,13 +2,18 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Version:** [VERSION](../VERSION) (`0.0.1`, SemVer `MAJOR.MINOR.BUGFIX`)
+* **Version:** `0.0.1` (SemVer `MAJOR.MINOR.BUGFIX`, source: [VERSION](../VERSION))
+* **Status:** Active (Pre-Code Design Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Surfaces Spec](../features/surfaces.md) | [README](../README.md) | [ADRs](../adr/README.md)
 
-These scripts package Sharbh across all six interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`) and all desktop operating systems (`macOS`, `Windows`, `Linux`).
+<!-- srx:sync:start:scripts_index_summary -->
+* **Version:** `0.0.1` | **Scripts and Manifests:** 13 (`cli.sh`, `docs.sh`, `linux.sh`, `macos.sh`, `mobile.sh`, `package.sh`, `relay.sh`, `sharbh.wxs`, `track.sh`, `tv.sh`, `web.sh`, `windows.ps1`, `windows.sh`)
+<!-- srx:sync:end:scripts_index_summary -->
 
-> **Phase Note:** Sharbh is in Full Vision Induction. Run `--dry-run` (or `-DryRun` on PowerShell) to preview build steps until workspace `Cargo.toml` crates land.
+These scripts package Sharbh across all six interfaces (`CLI`, `GUI`, `Web`, `Mobile`, `Tablet`, `TV`) and automate documentation sync and validation.
+
+> **Phase Note:** Runtime crates land in `v0.1.0` (`Checkpoint 0A`). Run `--dry-run` (or `-DryRun` on PowerShell) to preview package builds until each runtime crate lands. Run `./scripts/docs.sh sync` or `./scripts/docs.sh check` for documentation automation.
 
 ---
 
@@ -42,6 +47,8 @@ flowchart LR
 | Script | Interface / OS | Formats Produced | Required Host Tooling (Non-Dry-Run) |
 | :--- | :--- | :--- | :--- |
 | [package.sh](./package.sh) | All targets | `SHA256SUMS` and optional `SSHSIG` | POSIX `bash`, `shasum` or `sha256sum`, optional `ssh-keygen` |
+| [docs.sh](./docs.sh) | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
+| [track.sh](./track.sh) | Feature and pain-point tracker | `features/ledger.json`, `features/unified.md`, approval queue | `cargo`, `srx-track` (zero external crates), optional `curl`/`gh` |
 | [cli.sh](./cli.sh) | CLI and TUI (`macOS`, `Linux`, `Windows`) | `.tar.gz`, `.zip`, Homebrew formula, Scoop manifest | `cargo`, `tar`, `zip` |
 | [macos.sh](./macos.sh) | GUI Desktop (`macOS` Universal) | `Sharbh.app`, `.dmg`, `.pkg` | `cargo`, `lipo`, `sips`, `iconutil`, `hdiutil`, `pkgbuild` |
 | [linux.sh](./linux.sh) | GUI Desktop (`Linux` `x86_64`/`aarch64`) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` | `cargo`, `cargo-deb`, `cargo-generate-rpm`, `appimagetool`, `zstd` |

@@ -24,8 +24,10 @@
 
 </div>
 
+<!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Pre-code status (`VERSION 0.0.1`):** This repository holds frozen architecture specs, 7 accepted ADRs, and a release roadmap. No Rust binary ships yet. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [363-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Ships next (`v0.1.0`):** a 3-OS Desktop, TUI, and Mobile/Relay ORCA-core ADE (`25` crates; `9` CLI+TUI binaries, `11` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 7 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [364-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, and Mobile/Relay ORCA-core ADE (`25` crates; `9` CLI+TUI binaries, `11` desktop binaries, `srx-mobile`, and `srx-relay`).
+<!-- srx:sync:end:readme_status -->
 
 <p align="center">
   <img src="./design/assets/hero.jpg" alt="Sharbh: Winged lion-headed Sharabheshwara with a Trishula, crescent moon, and cobra under a cosmic mandala" width="100%" />
@@ -181,7 +183,9 @@ Key security and storage invariants:
 
 ## Roadmap
 
+<!-- srx:sync:start:readme_roadmap_summary -->
 All `44` crates map across four releases (`25 + 9 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).
+<!-- srx:sync:end:readme_roadmap_summary -->
 
 | Release | Crates | Scope | Platforms |
 | :--- | ---: | :--- | :--- |
@@ -209,13 +213,15 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 <details>
 <summary><strong>Research, Competitive Audit, and Brand Assets</strong></summary>
 
-* [design/INDEX.md](./design/INDEX.md) — Master index of 363 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
-* [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`114 Supersede`, `59 Foundation`, `145 Interop`, `45 Disqualified`), crate audit, and threat model.
-* [features/README.md](./features/README.md) — 17 feature docs (`15` subsystem specs, `matrix.md`, and `wishlist.md`).
+<!-- srx:sync:start:readme_research_drawer -->
+* [design/INDEX.md](./design/INDEX.md) — Master index of 364 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
+* [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`115 Supersede`, `59 Foundation`, `145 Interop`, `45 Disqualified`), crate audit, and threat model.
+* [features/README.md](./features/README.md) — 18 feature docs (`16` subsystem specs, `matrix.md`, and `wishlist.md`).
 * [research/README.md](./research/README.md) — 63 verified arXiv papers (`papers.json`, `references.bib`, and 8 topic briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [design/ICONOGRAPHY.md](./design/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
-* [scripts/README.md](./scripts/README.md) — Cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
+* [scripts/README.md](./scripts/README.md) — 13 automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
+<!-- srx:sync:end:readme_research_drawer -->
 
 </details>
 

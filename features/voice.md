@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Phase:** Release slicing reconciled (release target `v0.4.0`)
+* **Version:** `0.0.1`
+* **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-voice`, `srx-onnx`, `srx-index`, `srx-icons`
 * **References:** [Feature Matrix](./matrix.md) | [Collaboration](./collaboration.md) | [Surfaces](./surfaces.md) | [Collab Spec](../specs/collab.md) | [Agent Spec](../specs/agent.md) | [Iconography](../design/ICONOGRAPHY.md)

@@ -1,6 +1,9 @@
 # ADR-0004: Text Buffer Line
 
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
 * **Status:** Accepted
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-19
 * **Scope:** `srx-editor` text storage and offset conversions
 

@@ -2,8 +2,8 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Status:** Approved (`/egm-brainstorm`, 7 fresh-context Goldfish lenses, ORCA-core Desktop + TUI re-slice)
-* **Current `VERSION`:** `0.0.1` (held until Rust development starts)
+* **Version:** `0.0.1`
+* **Status:** Approved (ORCA-core Desktop + TUI + Mobile re-slice)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Cross-References:** [architecture.md](./architecture.md) | [sharbh.md](./sharbh.md) | [INDEX.md](./INDEX.md) | [orca/README.md](./orca/README.md) | [rscode/README.md](./rscode/README.md) | [specs/README.md](../specs/README.md) | [adr/README.md](../adr/README.md) | [AGENTS.md](../AGENTS.md)
 
@@ -14,7 +14,7 @@
 * **ORCA-core + Mobile first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Mobile/Relay ADE (`25` crates).
 * **Self-hosting gate:** Checkpoint `0C` (`18` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All seven ADRs frozen:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, and `WASI 0.3` AOT.
-* **No premature scaffolding:** `VERSION` stays `0.0.1`. Do not add `Cargo.toml`, `deny.toml`, `ci.yml`, or `crates/` before kickoff.
+* **No premature runtime scaffolding:** `crates/srx-docgen` runs as a standalone zero-dependency package (`--manifest-path crates/srx-docgen/Cargo.toml`) independent of the runtime Cargo workspace. Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
 * **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`25 + 9 + 2 + 8 = 44`).
 * **Fail-closed safety floor:** `v0.1.0` ships zero silent downgrades, zero default Full Access, zero plaintext secrets, and zero auto-trusted repository configs.
 

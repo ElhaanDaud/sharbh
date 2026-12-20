@@ -1,5 +1,15 @@
 # Sharbh arXiv Research Index
 
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-19
+* **Version:** `0.0.1`
+* **Status:** Verified Literature Index
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+
+<!-- srx:sync:start:research_index_summary -->
+* **Version:** `0.0.1` | **Verified arXiv Papers:** 63 | **Topic Briefs:** 8
+<!-- srx:sync:end:research_index_summary -->
+
 This directory stores curated arXiv literature metadata, BibTeX entries, and topic briefs for Sharbh. It uses ASD-STE100 Issue 9 prose.
 
 > [!IMPORTANT]

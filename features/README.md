@@ -1,10 +1,15 @@
 # Sharbh Feature Specifications Index
 
-* **Author:** Sarvex
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Phase:** Release slicing reconciled (`44` crates: `25 + 9 + 2 + 8` across `v0.1.0`–`v1.0.0`)
+* **Version:** `0.0.1`
+* **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Feature Matrix](./matrix.md) | [Normative Specs](../specs/README.md) | [README](../README.md) | [Design Index](../design/INDEX.md) | [ADR Index](../adr/README.md) | [Iconography](../design/ICONOGRAPHY.md) | [arXiv Research](../research/README.md)
+
+<!-- srx:sync:start:features_index_summary -->
+* **Version:** `0.0.1` | **Feature Docs:** 18 (`16` subsystem specs, `matrix.md`, `wishlist.md`) | **Planned Crates:** `44` (`25 + 9 + 2 + 8 = 44`)
+<!-- srx:sync:end:features_index_summary -->
 
 This folder defines every Sharbh product capability. Each specification maps user-facing features to pure-Rust binaries, frozen ADRs, security boundaries, and verification lanes.
 
@@ -15,6 +20,7 @@ This folder defines every Sharbh product capability. Each specification maps use
 | Document | Primary Owner | Frozen ADRs | Scope |
 | :--- | :--- | :--- | :--- |
 | [matrix.md](./matrix.md) | All crates | `ADR-0001`–`0007` | Master cross-ADE matrix, token-saving matrix, auth-rotation matrix, and binary ownership table. |
+| [unified.md](./unified.md) | `srx-track` | `ADR-0001`–`0007` | Generated unified matrix for all `design/` tools, ADE pain points, feature requests, and pending approvals (`features/ledger.json`). |
 | [tokens.md](./tokens.md) | `srx-agent`, `srx-pty`, `srx-index` | `ADR-0003`, `ADR-0006` | Six-stage context compression, lossless `CAS`, prefix stabilization, and `ADEMark` budgets. |
 | [auth.md](./auth.md) | `srx-sandbox` proxy, `srx-llm` | `ADR-0006` | OS-keyring vault, `sticky-cache` pinning, quarantine state machine, and intent fallback ladders. |
 | [terminal.md](./terminal.md) | `srx-pty` | `ADR-0005` | Workspace-group mux, `N-1` skew, `prepareHandover`, `OSC 133`/`7501`/`7577`, and `VtBackend`. |
@@ -53,4 +59,4 @@ flowchart TD
 
 ## Next Stage
 
-All nine normative Rust crate specifications from `/egm-draft` live in [specs/README.md](../specs/README.md). After final review, Sharbh starts release slicing and workspace scaffolding.
+All nine normative Rust crate specifications live in [specs/README.md](../specs/README.md). Release milestones and crate partitions live in [design/roadmap.md](../design/roadmap.md).

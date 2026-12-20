@@ -6,18 +6,23 @@ Thank you for your interest in Sharbh. Contact the lead maintainer at `sarvex.ja
 
 Read these files first:
 
+<!-- srx:sync:start:contributing_start -->
 * [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.
-* [README.md](./README.md) for full architecture context and frozen ADR decisions.
-* [design/INDEX.md](./design/INDEX.md) for all 349 cataloged dossiers.
+* [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all 7 accepted ADRs.
+* [design/INDEX.md](./design/INDEX.md) for all 364 cataloged tool dossiers.
+* [specs/README.md](./specs/README.md) for all 9 normative crate specifications (44 planned crates).
 * [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.
+<!-- srx:sync:end:contributing_start -->
 
 ## Contribution Workflow
 
 1. Fork the repository and create a branch from `main`.
-2. Group each commit around one logical change.
-3. Sign every commit with SSH or GPG and include a `Signed-off-by:` DCO line.
-4. Follow ASD-STE100 Issue 9 rules in all docs, ADRs, specs, UI labels, and error text.
-5. Open a pull request using the template in `.github/PULL_REQUEST_TEMPLATE.md`.
+2. Enable the repository pre-commit hook with `./scripts/docs.sh install-hooks`.
+3. Group each commit around one logical change.
+4. Sign every commit with SSH or GPG and include a `Signed-off-by:` DCO line.
+5. Follow ASD-STE100 Issue 9 rules in all docs, ADRs, specs, UI labels, and error text.
+6. Run `./scripts/docs.sh check` before pull requests (`.githooks/pre-commit` syncs guarded blocks automatically).
+7. Open a pull request using the template in `.github/PULL_REQUEST_TEMPLATE.md`.
 
 ## Mandatory Standards
 

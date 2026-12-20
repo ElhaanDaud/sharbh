@@ -1,6 +1,9 @@
 # ADR-0007: PTC and Extension Boundary
 
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
 * **Status:** Accepted
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-19
 * **Scope:** Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). `psychoscript` is cut.
 

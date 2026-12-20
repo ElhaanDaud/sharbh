@@ -1,6 +1,9 @@
 # ADR-0003: Local Search Backend
 
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
 * **Status:** Accepted
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-19
 * **Scope:** `srx-index` storage and crash contract (`srx-index.db`)
 

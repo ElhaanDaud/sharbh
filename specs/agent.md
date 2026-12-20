@@ -2,7 +2,8 @@
 
 * **Author:** Sarvex (sarvex.jatasra@gmail.com)
 * **Date:** 2026-12-19
-* **Phase:** /egm-draft (Normative Specification)
+* **Version:** `0.0.1`
+* **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug`
 * **Frozen ADRs:** [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)

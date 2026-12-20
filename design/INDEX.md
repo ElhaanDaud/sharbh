@@ -2,10 +2,16 @@
 
 * **Author:** Sarvex
 * **Date:** 2026-12-19
-* **Phase:** Full Vision Induction (release slicing deferred)
+* **Version:** `0.0.1`
+* **Status:** Active Index (Pre-Code Freeze)
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
-* **Total Tool Dossiers:** 363 (7 manual source-level audits + 356 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 114 | `Foundation`: 59 | `Interop`: 145 | `Disqualified`: 45
+<!-- srx:sync:start:design_index_stats -->
+* **Total Tool Dossiers:** 364 (7 manual source-level audits + 357 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 115 | `Foundation`: 59 | `Interop`: 145 | `Disqualified`: 45
+* **Roadmap Partition:** `25 + 9 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
+* **Core Artifacts:** 9 crate specs | 7 ADRs | 18 feature docs (16 subsystem) | 63 arXiv papers
+<!-- srx:sync:end:design_index_stats -->
 
 ---
 
@@ -16,6 +22,7 @@
 | [sharbh.md](./sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
 | [architecture.md](./architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
 | [roadmap.md](./roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`25 + 9 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay `v0.1.0`, exit gates, and pre-kickoff freeze) |
+| [gui.md](./gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
 | [landscape.md](./landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
 | [adr/README.md](../adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |

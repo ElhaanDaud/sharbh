@@ -2,19 +2,21 @@
 
 ## Governance Model
 
-Sharbh operates under a lead maintainer model during Full Vision Induction. As pure-Rust workspace crates mature, governance expands into a Core Maintainers team.
+<!-- srx:sync:start:governance_status -->
+Sharbh operates under a lead maintainer model at version `0.0.1` (`0` workspace crate(s); `44` planned crates). As runtime crates mature, governance expands into a Core Maintainers team.
+<!-- srx:sync:end:governance_status -->
 
 ## Roles
 
 * **Lead Maintainer:** Sets architecture direction, approves ADRs, enforces clean-room license boundaries, and stewards the Sharbh brand.
 * **Contributors:** Submit documentation, dossiers, ADRs, specifications, tests, and code through pull requests.
-* **Cold Reviewers:** Perform fresh-context EGM reviews for architectural decisions and security-sensitive changes.
+* **Cold Reviewers:** Perform fresh-context reviews for architectural decisions and security-sensitive changes.
 
 ## Decision Process
 
 * **Minor changes (typos, links, wording):** Approve via lazy consensus and passing verification checks.
 * **Subsystem specs and dossiers:** Require review against [AGENTS.md](./AGENTS.md), license rules, and ASD-STE100 Issue 9 standards.
-* **Architecture or security changes:** Require an ADR in [adr/README.md](./adr/README.md), a cold EGM review, and Lead Maintainer approval.
+* **Architecture or security changes:** Require an ADR in [adr/README.md](./adr/README.md), a fresh-context review, and Lead Maintainer approval.
 * **Releases:** Releases follow SemVer (`MAJOR.MINOR.BUGFIX`) with SSH-signed `vMAJOR.MINOR.BUGFIX` tags.
 
 ## Brand and Clean-Room Stewardship

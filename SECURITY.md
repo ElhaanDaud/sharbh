@@ -2,12 +2,13 @@
 
 ## Supported Versions
 
-Sharbh is at version `0.0.1` in Full Vision Induction. Security reports apply to `0.0.x`, `main`, and active architecture specifications.
+<!-- srx:sync:start:security_versions -->
+Sharbh is at version `0.0.1`. Security reports apply to `0.0.1`, `main`, and active architecture specifications.
 
 | Version | Supported |
 | :--- | :--- |
-| `0.0.x` (`0.0.1`) | Yes |
-| `main` (Full Vision Induction) | Yes |
+| `main` (`0.0.1`) | Yes |
+<!-- srx:sync:end:security_versions -->
 
 ## Report a Vulnerability
 
@@ -33,9 +34,9 @@ Include these details in your report:
 Reports on these boundaries receive top priority:
 
 * `srxd` Unix-socket peer credentials and inherited capability tokens.
-* `srx-sandbox` `Cedar` policy evaluation, deny-wins `OPA` logic, local-CA proxy, and SSRF guards.
+* `srx-sandbox` `Cedar` policy evaluation, `ScopedReverseProxy` / `OptInLocalCaMitm`, and SSRF guards.
 * `srx-oracle` separate mount-namespace isolation and `srx-oracle.db` budget rules.
-* `WASI 0.3` and `psychoscript` sandbox escapes inside `srx-wasm`.
+* `WASI 0.3` AOT sandbox escapes inside `srx-wasm`.
 * `BEP 27` `private=1` swarm isolation and `Egress Tier` leak paths in `BlobSwarm`.
 * Supply-chain or license violations against the Cargo allowlist in [AGENTS.md](./AGENTS.md).
 * Plaintext credential leaks in SQLite tables, logs, or child process environments.
