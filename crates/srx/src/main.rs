@@ -3,8 +3,9 @@
 
 //! Scriptable Sharbh CLI (`srx`).
 
+mod report;
+
 use clap::{Parser, Subcommand, ValueEnum};
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{
     AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256, ThemeResolver,
@@ -97,16 +98,10 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Create a secret-redacted offline bug or feature report draft.
+    /// Draft, validate, redact, and file bug or feature reports.
     Report {
-        #[arg(long)]
-        title: String,
-        #[arg(long, value_enum, default_value_t = ReportKind::Bug)]
-        kind: ReportKind,
-        #[arg(long, default_value = "")]
-        body: String,
-        #[arg(long)]
-        json: bool,
+        #[command(subcommand)]
+        action: report::ReportAction,
     },
 }
 
@@ -217,13 +212,6 @@ enum ShellArg {
     Fish,
     Nushell,
     Sh,
-}
-
-#[derive(Debug, Clone, Copy, ValueEnum, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum ReportKind {
-    Bug,
-    Feature,
 }
 
 fn main() -> ExitCode {
@@ -455,13 +443,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             cmd_surface(tui, ui, web, kiosk_tv, json)?;
             Ok(ExitCode::SUCCESS)
         }
-        Commands::Report {
-            title,
-            kind,
-            body,
-            json,
-        } => {
-            cmd_report(&title, kind, &body, json)?;
+        Commands::Report { action } => {
+            report::cmd_report(action)?;
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -1281,49 +1264,6 @@ fn cmd_surface(tui: bool, ui: bool, web: bool, kiosk_tv: bool, json: bool) -> Re
     print_or_json(&out, json, selected)
 }
 
-fn cmd_report(title: &str, kind: ReportKind, body: &str, json: bool) -> Result<(), String> {
-    let scrubber = LinearSecretMatcher::new();
-    let (mut clean_title, t_hits) = scrubber.redact(title);
-    let (mut clean_body, b_hits) = scrubber.redact(body);
-    if let Ok(home) = std::env::var("HOME")
-        && !home.is_empty()
-    {
-        clean_title = clean_title.replace(&home, "<HOME>");
-        clean_body = clean_body.replace(&home, "<HOME>");
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        let cwd_str = cwd.to_string_lossy();
-        if !cwd_str.is_empty() {
-            clean_title = clean_title.replace(cwd_str.as_ref(), "<REPO>");
-            clean_body = clean_body.replace(cwd_str.as_ref(), "<REPO>");
-        }
-    }
-    let rendered = format!("# {clean_title}\n\n{clean_body}\n");
-    let mut hasher = Sha256::new();
-    hasher.update(rendered.as_bytes());
-    let body_sha256: String = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let out = serde_json::json!({
-        "kind": kind,
-        "title": clean_title,
-        "body": clean_body,
-        "body_sha256": body_sha256,
-        "redacted_secrets": t_hits.saturating_add(b_hits),
-        "egress_tier": "AirgapLocal",
-    });
-    print_or_json(
-        &out,
-        json,
-        &format!(
-            "Report draft ready (body_sha256={body_sha256}, redacted={})",
-            t_hits + b_hits
-        ),
-    )
-}
-
 fn shell_init_script(shell: ShellArg) -> &'static str {
     match shell {
         ShellArg::Zsh => {
@@ -1361,7 +1301,7 @@ fn parse_sandbox(raw: &str) -> Result<SandboxTier, String> {
     }
 }
 
-fn parse_egress(raw: &str) -> Result<EgressTier, String> {
+pub(crate) fn parse_egress(raw: &str) -> Result<EgressTier, String> {
     match raw {
         "AirgapLocal" => Ok(EgressTier::AirgapLocal),
         "LanVpnMesh" => Ok(EgressTier::LanVpnMesh),
@@ -1370,7 +1310,7 @@ fn parse_egress(raw: &str) -> Result<EgressTier, String> {
     }
 }
 
-fn default_state_dir() -> PathBuf {
+pub(crate) fn default_state_dir() -> PathBuf {
     if let Some(xdg) = std::env::var_os("XDG_STATE_HOME") {
         return PathBuf::from(xdg).join("srx/daemon");
     }
@@ -1380,7 +1320,11 @@ fn default_state_dir() -> PathBuf {
     std::env::temp_dir().join("srx-daemon")
 }
 
-fn print_or_json(val: &serde_json::Value, json: bool, human: &str) -> Result<(), String> {
+pub(crate) fn print_or_json(
+    val: &serde_json::Value,
+    json: bool,
+    human: &str,
+) -> Result<(), String> {
     if json {
         println!(
             "{}",

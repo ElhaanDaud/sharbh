@@ -3528,8 +3528,10 @@ dependencies = [
  "srx-policy",
  "srx-proto",
  "srx-sandbox",
+ "srx-store",
  "srx-sys",
  "toml",
+ "uuid",
 ]
 
 [[package]]

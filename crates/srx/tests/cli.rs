@@ -70,24 +70,490 @@ fn report_redacts_secrets_and_home_and_surface_resolves() -> Result<(), Box<dyn 
         .env("HOME", "/Users/alice")
         .args([
             "report",
+            "prepare",
+            "--bug",
+            "--symptom",
+            "crash",
             "--title",
             "Crash",
             "--body",
-            "Found ghp_1234567890abcdefghij1234567890123456 in /Users/alice/dev",
+            "Found ghp_1234567890abcdefghij1234567890123456 in /Users/alice/dev and /repo/src/lib.rs",
+            "--repo",
+            "/repo",
             "--json",
         ])
         .output()?;
-    assert!(rep_out.status.success());
+    assert!(
+        rep_out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&rep_out.stderr)
+    );
     let rep: serde_json::Value = serde_json::from_slice(&rep_out.stdout)?;
     let body = rep["body"].as_str().unwrap_or_default();
     assert!(!body.contains("ghp_1234567890"));
     assert!(body.contains("<HOME>"));
+    assert!(body.contains("<REPO>"));
     assert!(rep["body_sha256"].as_str().is_some_and(|h| h.len() == 64));
+    assert_eq!(rep["secret_redaction_count"], 1);
+    assert_eq!(rep["path_redaction_count"], 2);
+    assert_eq!(rep["egress_tier"], "AirgapLocal");
 
     let surf_out = srx_cmd().args(["surface", "--tui", "--json"]).output()?;
     assert!(surf_out.status.success());
     let surf: serde_json::Value = serde_json::from_slice(&surf_out.stdout)?;
     assert_eq!(surf["selected"], "Tui");
+    Ok(())
+}
+
+#[test]
+fn report_prepare_validate_file_and_audit_outbox_idempotency()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_kernel::{AuditLedger, BreakerConfig, OutboxRelay};
+    use srx_store::{AuditStore, KernelStore, SqliteOutboxRelay};
+    use uuid::Uuid;
+
+    let base = std::env::temp_dir().join(format!(
+        "srx-report-flow-{}-{}",
+        std::process::id(),
+        Uuid::now_v7()
+    ));
+    let out_dir = base.join("bundle");
+    let state_dir = base.join("state");
+    let draft_path = base.join("draft.json");
+    std::fs::create_dir_all(&base)?;
+
+    let title_sentinel = "private-cli-report-title";
+    let body_sentinel = "private-cli-report-body-detail";
+    let event_id = Uuid::now_v7().to_string();
+
+    // 1. Prepare with secret + HOME + REPO + diagnostics.
+    let prep = srx_cmd()
+        .env("HOME", "/Users/alice")
+        .args([
+            "report",
+            "prepare",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--crate-scope",
+            "srx",
+            "--label",
+            "bug",
+            "--title",
+            title_sentinel,
+            "--body",
+            &format!(
+                "{body_sentinel} token=ghp_1234567890abcdefghij1234567890123456 home=/Users/alice/cfg repo=/work/sharbh/Cargo.toml"
+            ),
+            "--repo",
+            "/work/sharbh",
+            "--attach-diagnostics",
+            "--out",
+            &draft_path.display().to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        prep.status.success(),
+        "prepare failed: {}",
+        String::from_utf8_lossy(&prep.stderr)
+    );
+    let prep_json: serde_json::Value = serde_json::from_slice(&prep.stdout)?;
+    let prep_sha = prep_json["body_sha256"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert_eq!(prep_sha.len(), 64);
+    assert!(draft_path.is_file());
+
+    // 2. Validate saved draft.
+    let val = srx_cmd()
+        .args([
+            "report",
+            "validate",
+            "--draft",
+            &draft_path.display().to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        val.status.success(),
+        "validate failed: {}",
+        String::from_utf8_lossy(&val.stderr)
+    );
+    let val_json: serde_json::Value = serde_json::from_slice(&val.stdout)?;
+    assert_eq!(val_json["scrub_status"], "Clean");
+    assert_eq!(val_json["body_sha256"], prep_sha);
+
+    // 3. File offline bundle and enqueue/relay metadata-only audit entry.
+    let file1 = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--draft",
+            &draft_path.display().to_string(),
+            "--confirm-sha256",
+            &prep_sha,
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+            "--actor",
+            "sarvex",
+            "--event-id",
+            &event_id,
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        file1.status.success(),
+        "file1 failed: {}",
+        String::from_utf8_lossy(&file1.stderr)
+    );
+    let file1_json: serde_json::Value = serde_json::from_slice(&file1.stdout)?;
+    let stem = file1_json["filename_stem"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert_eq!(file1_json["audit_drained"], 1);
+    assert_eq!(file1_json["audit_pending"], 0);
+    assert_eq!(file1_json["audit_head_seq"], 1);
+
+    let md = std::fs::read_to_string(out_dir.join(format!("{stem}.md")))?;
+    let json_txt = std::fs::read_to_string(out_dir.join(format!("{stem}.json")))?;
+    for content in [&md, &json_txt] {
+        assert!(!content.contains("ghp_1234567890"));
+        assert!(content.contains("<HOME>"));
+        assert!(content.contains("<REPO>"));
+        assert!(content.contains("## Diagnostics"));
+    }
+
+    // Verify SQLite outbox drained and audit hash chain valid with zero raw title/body (INV-GUI-09).
+    {
+        let kernel = KernelStore::open(&state_dir.join("srx-kernel.db"))?;
+        let audit = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())?;
+        let relay = SqliteOutboxRelay::new(&kernel, &audit);
+        assert_eq!(relay.pending_count()?, 0);
+        assert_eq!(audit.verify_chain(1, None)?, 1);
+    }
+
+    let audit_bytes = std::fs::read(state_dir.join("srx-audit.db"))?;
+    assert!(
+        !audit_bytes
+            .windows(title_sentinel.len())
+            .any(|w| w == title_sentinel.as_bytes()),
+        "raw title leaked into srx-audit.db"
+    );
+    assert!(
+        !audit_bytes
+            .windows(body_sentinel.len())
+            .any(|w| w == body_sentinel.as_bytes()),
+        "raw body leaked into srx-audit.db"
+    );
+
+    // 4. Retry with identical event-id stays strictly idempotent.
+    let file2 = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--draft",
+            &draft_path.display().to_string(),
+            "--confirm-sha256",
+            &prep_sha,
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+            "--actor",
+            "sarvex",
+            "--event-id",
+            &event_id,
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        file2.status.success(),
+        "file2 failed: {}",
+        String::from_utf8_lossy(&file2.stderr)
+    );
+    let file2_json: serde_json::Value = serde_json::from_slice(&file2.stdout)?;
+    assert_eq!(file2_json["outbox_seq"], file1_json["outbox_seq"]);
+    assert_eq!(file2_json["audit_drained"], 0);
+    assert_eq!(file2_json["audit_pending"], 0);
+    assert_eq!(file2_json["audit_head_seq"], 1);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn report_security_invariants_fail_closed() -> Result<(), Box<dyn std::error::Error>> {
+    use uuid::Uuid;
+
+    let base = std::env::temp_dir().join(format!(
+        "srx-report-sec-{}-{}",
+        std::process::id(),
+        Uuid::now_v7()
+    ));
+    let out_dir = base.join("out");
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&base)?;
+
+    // Unredacted secret fails validate (INV-SURF-25).
+    let secret_val = srx_cmd()
+        .args([
+            "report",
+            "validate",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Leak",
+            "--body",
+            "token ghp_1234567890abcdefghij1234567890123456",
+        ])
+        .output()?;
+    assert!(!secret_val.status.success());
+
+    // TV kiosk denied on validate and file (INV-SURF-10).
+    let tv_val = srx_cmd()
+        .args([
+            "report",
+            "validate",
+            "--surface",
+            "tv-kiosk",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "TV report",
+            "--body",
+            "Should be denied",
+        ])
+        .output()?;
+    assert!(!tv_val.status.success());
+
+    let tv_file = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--surface",
+            "tv-kiosk",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "TV report",
+            "--body",
+            "Should be denied",
+            "--dry-run",
+        ])
+        .output()?;
+    assert!(!tv_file.status.success());
+
+    // Missing confirm-sha256 without --dry-run fails closed.
+    let no_sha = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "No sha",
+            "--body",
+            "Body text",
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+        ])
+        .output()?;
+    assert!(!no_sha.status.success());
+    assert!(!out_dir.exists());
+    assert!(!state_dir.exists());
+
+    // Wrong confirm-sha256 fails closed without writing files or DBs.
+    let bad_sha = "0".repeat(64);
+    let mismatch = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Mismatch",
+            "--body",
+            "Body text",
+            "--confirm-sha256",
+            &bad_sha,
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+        ])
+        .output()?;
+    assert!(!mismatch.status.success());
+    assert!(!out_dir.exists());
+    assert!(!state_dir.exists());
+
+    // Prepare a valid security-policy draft to test public online block vs offline export.
+    let sec_prep = srx_cmd()
+        .args([
+            "report",
+            "prepare",
+            "--bug",
+            "--symptom",
+            "security-policy",
+            "--title",
+            "Sec issue",
+            "--body",
+            "Repro steps",
+            "--json",
+        ])
+        .output()?;
+    assert!(sec_prep.status.success());
+    let sec_json: serde_json::Value = serde_json::from_slice(&sec_prep.stdout)?;
+    let sec_sha = sec_json["body_sha256"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+
+    // Online filing blocked for security-policy reports.
+    let sec_online = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "security-policy",
+            "--title",
+            "Sec issue",
+            "--body",
+            "Repro steps",
+            "--confirm-sha256",
+            &sec_sha,
+            "--egress",
+            "InternetRelay",
+        ])
+        .output()?;
+    assert!(!sec_online.status.success());
+
+    // Offline bundle allowed in AirgapLocal with SECURITY.md warning.
+    let sec_offline = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "security-policy",
+            "--title",
+            "Sec issue",
+            "--body",
+            "Repro steps",
+            "--confirm-sha256",
+            &sec_sha,
+            "--egress",
+            "AirgapLocal",
+            "--offline-out",
+            &out_dir.display().to_string(),
+            "--state-dir",
+            &state_dir.display().to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        sec_offline.status.success(),
+        "sec_offline failed: {}",
+        String::from_utf8_lossy(&sec_offline.stderr)
+    );
+    let sec_off_json: serde_json::Value = serde_json::from_slice(&sec_offline.stdout)?;
+    assert!(sec_off_json["warnings"].as_array().is_some_and(|w| {
+        w.iter()
+            .any(|v| v.as_str().is_some_and(|s| s.contains("SECURITY.md")))
+    }));
+
+    // Dry run creates zero files and zero DBs.
+    let dry_out = base.join("dry-out");
+    let dry_state = base.join("dry-state");
+    let dry = srx_cmd()
+        .args([
+            "report",
+            "file",
+            "--bug",
+            "--symptom",
+            "crash",
+            "--title",
+            "Dry",
+            "--body",
+            "Body text",
+            "--dry-run",
+            "--offline-out",
+            &dry_out.display().to_string(),
+            "--state-dir",
+            &dry_state.display().to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(dry.status.success());
+    assert!(!dry_out.exists());
+    assert!(!dry_state.exists());
+
+    // Symlinked --offline-out and --state-dir fail closed on Unix.
+    #[cfg(unix)]
+    {
+        let real_dir = base.join("real");
+        std::fs::create_dir_all(&real_dir)?;
+        let link_out = base.join("link-out");
+        let link_state = base.join("link-state");
+        std::os::unix::fs::symlink(&real_dir, &link_out)?;
+        std::os::unix::fs::symlink(&real_dir, &link_state)?;
+
+        let sym_out = srx_cmd()
+            .args([
+                "report",
+                "file",
+                "--bug",
+                "--symptom",
+                "security-policy",
+                "--title",
+                "Sec issue",
+                "--body",
+                "Repro steps",
+                "--confirm-sha256",
+                &sec_sha,
+                "--offline-out",
+                &link_out.display().to_string(),
+                "--state-dir",
+                &base.join("sym-state-ok").display().to_string(),
+            ])
+            .output()?;
+        assert!(!sym_out.status.success());
+
+        let sym_state = srx_cmd()
+            .args([
+                "report",
+                "file",
+                "--bug",
+                "--symptom",
+                "security-policy",
+                "--title",
+                "Sec issue",
+                "--body",
+                "Repro steps",
+                "--confirm-sha256",
+                &sec_sha,
+                "--offline-out",
+                &base.join("sym-out-ok").display().to_string(),
+                "--state-dir",
+                &link_state.display().to_string(),
+            ])
+            .output()?;
+        assert!(!sym_state.status.success());
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
 
@@ -239,6 +705,10 @@ fn protected_path_policy_and_report_title_redaction() -> Result<(), Box<dyn std:
         .env("HOME", "/Users/alice")
         .args([
             "report",
+            "prepare",
+            "--bug",
+            "--symptom",
+            "crash",
             "--title",
             "Crash in /Users/alice/dev",
             "--body",
