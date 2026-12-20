@@ -292,12 +292,12 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
 ### Staging Checklist for `/egm-draft`
 
 1. **Wave-2 Goldfish audit (Complete):** Reconciled 4/4 cold reviews. Added STE-100, benchmark, token-saver, auth-rotation, Git/torrent collab, editor, and `opentunnel` dossiers (347 total). Converted §19 to Mermaid and indexed arXiv papers in `research/`.
-2. **Freeze the 7 ADR gates (Complete):** Published [ADR-0001 through ADR-0007](../adr/README.md) with status `Accepted` and explicit exit triggers.
+2. **Freeze the 8 ADR gates (Complete):** Published [ADR-0001 through ADR-0008](../adr/README.md) with status `Accepted` and explicit exit triggers.
 3. **Draft normative specs in strict ASD-STE100 Issue 9 (Complete):** Published and reconciled nine specifications in [specs/README.md](../specs/README.md):
    * `srx-proto`: framed UDS, `SO_PEERCRED`/`LOCAL_PEERCRED`/`LOCAL_PEERPID`/`LOCAL_PEERTOKEN`, FD-only tokens, daemon-to-shim secret, `SCM_RIGHTS` rings, typed offsets, OIDs, `VerificationEnvelope` (incl. `Unsupported`), `AdeSpanEvent`, distillation JSONL.
    * `srx-kernel`: Task DAG IR, 4-DB split, audit-writer task + outbox + hash chain, transactional idempotency, single-lease claiming, `HolisticCheckpoint` + orphan GC, 5 breaker thresholds, Resource Lease Broker.
-   * `srx-sandbox` and `srx-policy`: `Cedar` schema, `@advice` middleware, `OPA` deny-wins, scoped reverse proxy (plus opt-in local-CA mode), SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srx doctor`.
+   * `srx-sandbox` and `srx-policy`: `Cedar` schema, `@advice` middleware, `Cedar` deny-wins, scoped reverse proxy (plus opt-in local-CA mode), SSRF rules, zeroized `Argon2id` helper, `SandboxProvider` descriptors, `srx doctor`.
    * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
-4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`25 + 9 + 2 + 8 = 44` crates, `0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay GA). Locked RSCode `Apache-2.0` reuse allowlist, 3-tier BYO CLI security, and `FencedSessionPivot`. `VERSION` remains `0.0.1` until development starts.
+4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`30 + 4 + 2 + 8 = 44` crates, `0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay/`0F` Verify + Index + Oracle GA). Locked RSCode `Apache-2.0` reuse allowlist, 3-tier BYO CLI security, and `FencedSessionPivot`. `VERSION` remains `0.0.1` until development starts.

@@ -157,6 +157,7 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0005](./adr/vt.md) | `alacritty_terminal` + `srx-pty-sys` | VT parser backend (`libghostty-vt` optional). |
 | [ADR-0006](./adr/transport.md) | Patched `opencode-ai` (`MIT`, `.no_auth()`) | Multi-provider LLM transport behind `srx-llm`. |
 | [ADR-0007](./adr/sandbox.md) | `WASI 0.3` (`wasmtime >= 48.0.12` LTS) | AOT extensions (`psychoscript` cut from core). |
+| [ADR-0008](./adr/microvm.md) | Out-of-process `microsoft/nvx` (`MIT`, `Interop`) | Optional Windows WHP and Linux KVM `Tier1MicroVm` backend. |
 
 </details>
 
@@ -207,7 +208,7 @@ Full exit gates live in [design/roadmap.md](./design/roadmap.md).
 | [specs/README.md](./specs/README.md) | Nine normative Rust crate specifications, workspace DAG, and config map. |
 | [design/architecture.md](./design/architecture.md) | Master system architecture, CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Cross-ADE feature matrix, token-overhead matrix, and auth-rotation matrix. |
-| [adr/README.md](./adr/README.md) | Seven accepted Architecture Decision Records and exit triggers. |
+| [adr/README.md](./adr/README.md) | Eight accepted Architecture Decision Records and exit triggers. |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |
 
 <details>
