@@ -46,8 +46,8 @@ jobs:
       - name: Build isolated srx-proxy and srx-jail binaries
         run: cargo build -p srx-sandbox --bins --features proxy,jail
 
-      - name: Build remaining CLI and TUI binaries (Pass 3 of 9-binary bundle)
-        run: cargo build -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui
+      - name: Build remaining v0.1.0 runtime binaries (Pass 3 of 14-binary bundle)
+        run: cargo build -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay
 
       - name: Smoke-test srx-tui headless render
         run: cargo run -p srx-tui -- --smoke-render
@@ -69,6 +69,9 @@ jobs:
         run: |
           cargo run -p srx-verify -- --self-test
           cargo run -p srx-oracle -- --self-test
+
+      - name: Smoke-test srx-index hybrid FTS5 fallback
+        run: cargo run -p srx-index -- smoke
 
       - name: Verify srx-mobile C11 8-symbol C-ABI harness
         if: matrix.os != 'windows-latest'
@@ -98,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-verify srx-oracle; do
+          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-verify srx-oracle srx-index-sys srx-onnx srx-index; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
               MODES="--no-default-features"
             else
@@ -197,6 +200,24 @@ jobs:
               if [ "$pkg" = "srx-kit" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-drive" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|native-tls|uniffi|cbindgen|libduckdb-sys|gtk4-sys|webkit2gtk-sys|fltk-sys|mupdf|wry|tao|srxd)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden surface/UI crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-index-sys" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|native-tls|srxd|srx-agent|srx-oracle)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-index-sys crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-onnx" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|native-tls|srxd|srx-agent|srx-oracle|fastembed|parakeet)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-onnx crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-index" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(srxd|srx-agent|srx-oracle|rustls|native-tls|fastembed|parakeet)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-index crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi
