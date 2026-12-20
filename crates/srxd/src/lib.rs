@@ -3,6 +3,12 @@
 
 //! Resident `srxd` control-plane daemon (`< 50 MB` idle RSS, `< 150 ms` cold start).
 
+pub mod orchestration;
+pub mod pty_mgr;
+pub mod server;
+
+use orchestration::OrchestrationStore;
+use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ConfigResolver,
@@ -11,8 +17,21 @@ use srx_kernel::{
 };
 use srx_policy::{CedarPolicyEngine, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict};
 use srx_proto::{
-    AutonomyMode, ClientHello, EgressTier, HandshakeAuth, PlanItemSummary, ProtoVersion, Ready,
-    RpcEnvelope, SandboxTier, ServerHello, SessionId, SocketPlane,
+    ApprovalDecideReq, AutonomyMode, ClientHello, EgressTier, GateCreateReq, GateListReq,
+    GateResolveReq, HandshakeAuth, MailboxCheckReq, MailboxSendReq, PairCreateReq, PairRevokeReq,
+    PlanItemSummary, ProtoVersion, Ready, RpcEnvelope, RunCreateReq, SandboxTier, ServerHello,
+    SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
+    SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkerDoneReq, WorkerStartReq,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq,
+};
+pub use srx_proto::{
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
+    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND,
+    CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+    CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_TASK_CREATE,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{AuditStore, KernelStore, SqliteOutboxRelay};
@@ -23,15 +42,6 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use thiserror::Error;
-
-/// Normative `srxd` RPC command kinds (`RpcEnvelope::kind`).
-pub const CMD_PING: u16 = 0x0010;
-pub const CMD_DOCTOR: u16 = 0x0011;
-pub const CMD_CONFIG_SHOW: u16 = 0x0012;
-pub const CMD_POLICY_EVAL: u16 = 0x0013;
-pub const CMD_PLAN_GRAPH: u16 = 0x0014;
-pub const CMD_HOOK_STATUS: u16 = 0x0015;
-pub const CMD_SHUTDOWN: u16 = 0x0016;
 
 /// Current wire protocol version spoken by `srxd`.
 pub const DAEMON_PROTO_VERSION: ProtoVersion = ProtoVersion { major: 1, minor: 0 };
@@ -104,6 +114,8 @@ pub struct DaemonRuntime {
     pub axes: SecurityAxes,
     pub client_sock: PathBuf,
     pub admin_sock: PathBuf,
+    pub orch: OrchestrationStore,
+    pub pty_mgr: LivePtyManager,
     started_at: Instant,
     next_audit_seq: AtomicU64,
     _lock: AdvisoryFileLock,
@@ -160,12 +172,16 @@ impl DaemonRuntime {
 
         let client_sock = config.state_dir.join("client.sock");
         let admin_sock = config.state_dir.join("admin.sock");
+        let orch = OrchestrationStore::open(&config.state_dir, config.workspace_root.clone())?;
+        let pty_mgr = LivePtyManager::new();
 
         Ok(Self {
             config,
             axes,
             client_sock,
             admin_sock,
+            orch,
+            pty_mgr,
             started_at: Instant::now(),
             next_audit_seq: AtomicU64::new(head_seq.saturating_add(1)),
             _lock: lock,
@@ -309,6 +325,134 @@ impl DaemonRuntime {
                 let _ = self.drain_outbox()?;
                 Ok((b"{\"status\":\"stopping\"}".to_vec(), true))
             }
+            CMD_WORKTREE_CREATE => {
+                let req: WorktreeCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worktree_create(&req)?)
+            }
+            CMD_WORKTREE_LIST => encode_json(&self.orch.worktree_list()?),
+            CMD_WORKTREE_STATUS => {
+                let req: WorktreeStatusReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worktree_status(&req)?)
+            }
+            CMD_WORKTREE_UPDATE_CARD => {
+                let req: WorktreeCardUpdateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worktree_update_card(&req)?)
+            }
+            CMD_WORKTREE_REMOVE => {
+                let req: WorktreeRemoveReq = decode_json(&env.body_bytes)?;
+                self.orch.worktree_remove(&req)?;
+                Ok((b"{\"removed\":true}".to_vec(), false))
+            }
+            CMD_RUN_CREATE => {
+                let req: RunCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.run_create(&req)?)
+            }
+            CMD_RUN_LIST => encode_json(&self.orch.run_list()?),
+            CMD_TASK_CREATE => {
+                let req: TaskCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.task_create(&req)?)
+            }
+            CMD_TASK_UPDATE => {
+                let req: TaskUpdateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.task_update(&req)?)
+            }
+            CMD_TASK_LIST => {
+                let req: TaskListReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.task_list(&req)?)
+            }
+            CMD_WORKER_START => {
+                let req: WorkerStartReq = decode_json(&env.body_bytes)?;
+                let session_id = if !req.command.is_empty() {
+                    let cwd = req.worktree_id.as_deref().and_then(|id| {
+                        self.orch
+                            .worktree_status(&WorktreeStatusReq { id: id.to_owned() })
+                            .ok()
+                            .map(|s| s.record.path)
+                    });
+                    let spawned = self.pty_mgr.spawn(
+                        &SessionSpawnReq {
+                            worktree_id: req.worktree_id.clone(),
+                            cwd,
+                            program: Some(req.command[0].clone()),
+                            args: req.command[1..].to_vec(),
+                            cols: Some(100),
+                            rows: Some(30),
+                        },
+                        &self.config.workspace_root.to_string_lossy(),
+                    )?;
+                    Some(spawned.session_id)
+                } else {
+                    None
+                };
+                encode_json(&self.orch.worker_start(&req, session_id)?)
+            }
+            CMD_WORKER_DONE => {
+                let req: WorkerDoneReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worker_done(&req)?)
+            }
+            CMD_MAILBOX_SEND => {
+                let req: MailboxSendReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.mailbox_send(&req)?)
+            }
+            CMD_MAILBOX_CHECK => {
+                let req: MailboxCheckReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.mailbox_check(&req)?)
+            }
+            CMD_GATE_CREATE => {
+                let req: GateCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.gate_create(&req)?)
+            }
+            CMD_GATE_RESOLVE => {
+                let req: GateResolveReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.gate_resolve(&req)?)
+            }
+            CMD_GATE_LIST => {
+                let req: GateListReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.gate_list(&req)?)
+            }
+            CMD_SESSION_SPAWN => {
+                let req: SessionSpawnReq = decode_json(&env.body_bytes)?;
+                encode_json(
+                    &self
+                        .pty_mgr
+                        .spawn(&req, &self.config.workspace_root.to_string_lossy())?,
+                )
+            }
+            CMD_SESSION_LIST => encode_json(&self.pty_mgr.list()?),
+            CMD_SESSION_WRITE => {
+                let req: SessionWriteReq = decode_json(&env.body_bytes)?;
+                self.pty_mgr.write(&req)?;
+                Ok((b"{\"written\":true}".to_vec(), false))
+            }
+            CMD_SESSION_READ => {
+                let req: SessionReadReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.pty_mgr.read(&req)?)
+            }
+            CMD_SESSION_RESIZE => {
+                let req: SessionResizeReq = decode_json(&env.body_bytes)?;
+                self.pty_mgr.resize(&req)?;
+                Ok((b"{\"resized\":true}".to_vec(), false))
+            }
+            CMD_SESSION_KILL => {
+                let req: SessionKillReq = decode_json(&env.body_bytes)?;
+                self.pty_mgr.kill(&req)?;
+                Ok((b"{\"killed\":true}".to_vec(), false))
+            }
+            CMD_APPROVAL_LIST => encode_json(&self.orch.approval_list()?),
+            CMD_APPROVAL_DECIDE => {
+                let req: ApprovalDecideReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.approval_decide(&req)?)
+            }
+            CMD_PAIR_CREATE => {
+                let req: PairCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.pair_create(&req)?)
+            }
+            CMD_PAIR_LIST => encode_json(&self.orch.pair_list()?),
+            CMD_PAIR_REVOKE => {
+                let req: PairRevokeReq = decode_json(&env.body_bytes)?;
+                self.orch.pair_revoke(&req)?;
+                Ok((b"{\"revoked\":true}".to_vec(), false))
+            }
             other => Err(DaemonError::BadRequest(format!(
                 "unknown RPC kind {other:#06x}"
             ))),
@@ -451,4 +595,13 @@ pub fn load_confined_plan_items(
         }
     }
     Ok(items)
+}
+
+fn decode_json<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, DaemonError> {
+    serde_json::from_slice(bytes).map_err(|e| DaemonError::BadRequest(e.to_string()))
+}
+
+fn encode_json<T: Serialize>(value: &T) -> Result<(Vec<u8>, bool), DaemonError> {
+    let bytes = serde_json::to_vec(value).map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok((bytes, false))
 }

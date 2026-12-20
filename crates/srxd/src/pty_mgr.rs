@@ -1,0 +1,326 @@
+//! Live OS PTY session manager inside `srxd` backed by `srx-pty-sys` (zero `unsafe`).
+
+use crate::DaemonError;
+use srx_proto::{
+    LiveSessionInfo, SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq,
+    SessionSpawnReq, SessionWriteReq,
+};
+use srx_sys::{OsClock, SystemClock};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+
+/// Maximum buffered scrollback bytes retained per live PTY session (`4 MiB`).
+const MAX_RING_BYTES: usize = 4 * 1024 * 1024;
+/// Default max bytes returned by one `CMD_SESSION_READ` poll (`64 KiB`).
+const DEFAULT_READ_BYTES: usize = 64 * 1024;
+
+#[derive(Default)]
+struct SessionBuffer {
+    chunks: VecDeque<(u64, Vec<u8>)>,
+    total_bytes: usize,
+    next_seq: u64,
+    alive: bool,
+    exit_code: Option<i32>,
+}
+
+impl SessionBuffer {
+    fn push(&mut self, bytes: Vec<u8>) {
+        if bytes.is_empty() {
+            return;
+        }
+        let seq = self.next_seq;
+        self.next_seq = self.next_seq.saturating_add(1);
+        self.total_bytes = self.total_bytes.saturating_add(bytes.len());
+        self.chunks.push_back((seq, bytes));
+        while self.total_bytes > MAX_RING_BYTES {
+            let Some((_, oldest)) = self.chunks.pop_front() else {
+                break;
+            };
+            self.total_bytes = self.total_bytes.saturating_sub(oldest.len());
+        }
+    }
+
+    fn read_after(&self, after_seq: u64, max_bytes: usize) -> (u64, Vec<u8>) {
+        let mut out = Vec::new();
+        let mut cursor = after_seq;
+        for (seq, bytes) in &self.chunks {
+            if *seq < after_seq {
+                continue;
+            }
+            if !out.is_empty() && out.len().saturating_add(bytes.len()) > max_bytes {
+                break;
+            }
+            out.extend_from_slice(bytes);
+            cursor = seq.saturating_add(1);
+        }
+        (cursor, out)
+    }
+}
+
+struct ManagedPty {
+    info: LiveSessionInfo,
+    buffer: Arc<Mutex<SessionBuffer>>,
+    #[cfg(unix)]
+    writer: std::fs::File,
+    #[cfg(unix)]
+    pgid: i32,
+}
+
+/// Manages live interactive PTY child sessions across client disconnects.
+#[derive(Default)]
+pub struct LivePtyManager {
+    sessions: Mutex<BTreeMap<String, ManagedPty>>,
+}
+
+impl LivePtyManager {
+    /// Creates an empty live PTY session manager.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Spawns a real OS PTY child process and begins buffering output chunks.
+    pub fn spawn(
+        &self,
+        req: &SessionSpawnReq,
+        default_cwd: &str,
+    ) -> Result<LiveSessionInfo, DaemonError> {
+        let cols = req.cols.unwrap_or(100).clamp(20, 400);
+        let rows = req.rows.unwrap_or(30).clamp(5, 200);
+        let cwd = req
+            .cwd
+            .clone()
+            .filter(|c| !c.is_empty())
+            .unwrap_or_else(|| default_cwd.to_owned());
+        let program = req
+            .program
+            .clone()
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned()));
+        let session_id = uuid::Uuid::now_v7().to_string();
+        let now_ns = SystemClock.now_ns();
+
+        #[cfg(unix)]
+        {
+            let mut pty_env = BTreeMap::new();
+            for key in ["PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL"] {
+                if let Ok(val) = std::env::var(key) {
+                    pty_env.insert(key.to_owned(), val);
+                }
+            }
+            pty_env
+                .entry("PATH".to_owned())
+                .or_insert_with(|| "/usr/bin:/bin:/usr/sbin:/sbin".to_owned());
+            pty_env
+                .entry("TERM".to_owned())
+                .or_insert_with(|| "xterm-256color".to_owned());
+
+            let mut spawned = srx_pty_sys::spawn_pty(&srx_pty_sys::SpawnPtyRequest {
+                program: program.clone(),
+                args: req.args.clone(),
+                cwd: cwd.clone(),
+                env: pty_env,
+                cols,
+                rows,
+                cell_width_px: 8,
+                cell_height_px: 16,
+            })
+            .map_err(|e| DaemonError::Io(format!("spawn_pty failed: {e}")))?;
+
+            let pid = spawned.pid;
+            let pgid = spawned.pgid;
+            let mut reader_file = std::fs::File::from(
+                spawned
+                    .master
+                    .try_clone()
+                    .map_err(|e| DaemonError::Io(format!("clone pty reader failed: {e}")))?,
+            );
+            let writer = std::fs::File::from(
+                spawned
+                    .master
+                    .try_clone()
+                    .map_err(|e| DaemonError::Io(format!("clone pty writer failed: {e}")))?,
+            );
+
+            let buffer = Arc::new(Mutex::new(SessionBuffer {
+                alive: true,
+                ..SessionBuffer::default()
+            }));
+            let reader_buf = Arc::clone(&buffer);
+            std::thread::spawn(move || {
+                use std::io::Read;
+                let mut tmp = [0u8; 4096];
+                loop {
+                    match reader_file.read(&mut tmp) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            if let Ok(mut guard) = reader_buf.lock() {
+                                guard.push(tmp[..n].to_vec());
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let exit_code = spawned.wait().ok();
+                if let Ok(mut guard) = reader_buf.lock() {
+                    guard.alive = false;
+                    guard.exit_code = exit_code;
+                }
+            });
+
+            let info = LiveSessionInfo {
+                session_id: session_id.clone(),
+                worktree_id: req.worktree_id.clone(),
+                cwd,
+                program,
+                pid,
+                cols,
+                rows,
+                last_seq: 0,
+                alive: true,
+                exit_code: None,
+                created_ns: now_ns,
+            };
+            let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
+            guard.insert(
+                session_id,
+                ManagedPty {
+                    info: info.clone(),
+                    buffer,
+                    writer,
+                    pgid,
+                },
+            );
+            Ok(info)
+        }
+
+        #[cfg(not(unix))]
+        {
+            let _ = (cols, rows, cwd, program, session_id, now_ns);
+            Err(DaemonError::Io(
+                "Windows ConPTY live wiring lands in Phase 1B".to_owned(),
+            ))
+        }
+    }
+
+    /// Lists all active and recently exited PTY sessions.
+    pub fn list(&self) -> Result<Vec<LiveSessionInfo>, DaemonError> {
+        let guard = self.sessions.lock().map_err(|_| lock_err())?;
+        let mut out = Vec::with_capacity(guard.len());
+        for entry in guard.values() {
+            let mut info = entry.info.clone();
+            if let Ok(buf) = entry.buffer.lock() {
+                info.last_seq = buf.next_seq;
+                info.alive = buf.alive;
+                info.exit_code = buf.exit_code;
+            }
+            out.push(info);
+        }
+        Ok(out)
+    }
+
+    /// Writes UTF-8 bytes to a live PTY session's master input descriptor.
+    pub fn write(&self, req: &SessionWriteReq) -> Result<(), DaemonError> {
+        #[cfg(unix)]
+        {
+            use std::io::Write;
+            let guard = self.sessions.lock().map_err(|_| lock_err())?;
+            let entry = guard.get(&req.session_id).ok_or_else(|| {
+                DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+            })?;
+            let mut writer_ref = &entry.writer;
+            writer_ref
+                .write_all(req.data_utf8.as_bytes())
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            writer_ref
+                .flush()
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            Ok(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = req;
+            Err(DaemonError::Io("PTY write unavailable".to_owned()))
+        }
+    }
+
+    /// Reads sequenced output chunks produced at or after `req.after_seq`.
+    pub fn read(&self, req: &SessionReadReq) -> Result<SessionReadResp, DaemonError> {
+        let guard = self.sessions.lock().map_err(|_| lock_err())?;
+        let entry = guard.get(&req.session_id).ok_or_else(|| {
+            DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+        })?;
+        let max_bytes = req
+            .max_bytes
+            .unwrap_or(DEFAULT_READ_BYTES)
+            .clamp(64, MAX_RING_BYTES);
+        let buf = entry.buffer.lock().map_err(|_| lock_err())?;
+        let (next_seq, raw) = buf.read_after(req.after_seq, max_bytes);
+        Ok(SessionReadResp {
+            session_id: req.session_id.clone(),
+            next_seq,
+            data_utf8: String::from_utf8_lossy(&raw).into_owned(),
+            alive: buf.alive,
+            exit_code: buf.exit_code,
+        })
+    }
+
+    /// Resizes a live PTY session window (`TIOCSWINSZ`).
+    pub fn resize(&self, req: &SessionResizeReq) -> Result<(), DaemonError> {
+        #[cfg(unix)]
+        {
+            let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
+            let entry = guard.get_mut(&req.session_id).ok_or_else(|| {
+                DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+            })?;
+            let cols = req.cols.clamp(20, 400);
+            let rows = req.rows.clamp(5, 200);
+            let cloned_fd: std::os::fd::OwnedFd = entry
+                .writer
+                .try_clone()
+                .map_err(|e| DaemonError::Io(e.to_string()))?
+                .into();
+            srx_pty_sys::resize_pty(&cloned_fd, cols, rows, 8, 16)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            entry.info.cols = cols;
+            entry.info.rows = rows;
+            Ok(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = req;
+            Err(DaemonError::Io("PTY resize unavailable".to_owned()))
+        }
+    }
+
+    /// Terminates a live PTY process group and removes it from the registry.
+    pub fn kill(&self, req: &SessionKillReq) -> Result<(), DaemonError> {
+        #[cfg(unix)]
+        {
+            let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
+            let entry = guard.remove(&req.session_id).ok_or_else(|| {
+                DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+            })?;
+            let _ = srx_pty_sys::terminate_group(entry.pgid, 200);
+            Ok(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = req;
+            Err(DaemonError::Io("PTY kill unavailable".to_owned()))
+        }
+    }
+
+    /// Terminates all active PTY sessions on daemon shutdown.
+    pub fn kill_all(&self) {
+        #[cfg(unix)]
+        if let Ok(mut guard) = self.sessions.lock() {
+            for (_, entry) in std::mem::take(&mut *guard) {
+                let _ = srx_pty_sys::terminate_group(entry.pgid, 100);
+            }
+        }
+    }
+}
+
+fn lock_err() -> DaemonError {
+    DaemonError::Io("pty manager mutex poisoned".to_owned())
+}

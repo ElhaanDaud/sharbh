@@ -3938,11 +3938,14 @@ dependencies = [
 name = "srxd"
 version = "0.1.0-alpha.2"
 dependencies = [
+ "postcard",
+ "rusqlite",
  "serde",
  "serde_json",
  "srx-kernel",
  "srx-policy",
  "srx-proto",
+ "srx-pty-sys",
  "srx-sandbox",
  "srx-store",
  "srx-sys",

@@ -1,0 +1,1024 @@
+//! Durable ORCA-parity worktree, orchestration DAG, mailbox, gate, approval, and pairing store.
+
+use crate::DaemonError;
+use rusqlite::{Connection, OptionalExtension, params};
+use srx_proto::{
+    ApprovalDecideReq, DispatchRecord, GateCreateReq, GateListReq, GateRecord, GateResolveReq,
+    GateResolveResp, GateStatus, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
+    PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, RunCreateReq,
+    RunRecord, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq,
+    WorkerStartReq, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
+    WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
+};
+use srx_sys::{CowClone, NativeCowClone, OsClock, SystemClock};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+
+const ORCH_SCHEMA_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS worktrees (
+    id          TEXT PRIMARY KEY,
+    slug        TEXT NOT NULL UNIQUE,
+    branch      TEXT NOT NULL,
+    path        TEXT NOT NULL,
+    base_ref    TEXT NOT NULL,
+    card_state  TEXT NOT NULL CHECK (card_state IN ('todo', 'in-progress', 'in-review', 'completed')),
+    created_ns  INTEGER NOT NULL,
+    updated_ns  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS runs (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    worktree_id TEXT,
+    max_depth   INTEGER NOT NULL CHECK (max_depth BETWEEN 1 AND 8),
+    status      TEXT NOT NULL,
+    created_ns  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id           TEXT PRIMARY KEY,
+    run_id       TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    spec         TEXT NOT NULL,
+    depends_json TEXT NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked')),
+    note         TEXT,
+    created_ns   INTEGER NOT NULL,
+    updated_ns   INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS dispatches (
+    dispatch_id TEXT PRIMARY KEY,
+    run_id      TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    worktree_id TEXT,
+    session_id  TEXT,
+    agent       TEXT NOT NULL,
+    depth       INTEGER NOT NULL,
+    status      TEXT NOT NULL,
+    summary     TEXT,
+    created_ns  INTEGER NOT NULL,
+    settled_ns  INTEGER
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS mailbox (
+    id         TEXT PRIMARY KEY,
+    run_id     TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    sender     TEXT NOT NULL,
+    recipient  TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    read       INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS gates (
+    id           TEXT PRIMARY KEY,
+    run_id       TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    task_id      TEXT,
+    question     TEXT NOT NULL,
+    options_json TEXT NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('open', 'resolved')),
+    decision     TEXT,
+    resolved_by  TEXT,
+    note         TEXT,
+    created_ns   INTEGER NOT NULL,
+    resolved_ns  INTEGER
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS approvals (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT,
+    title       TEXT NOT NULL,
+    scope       TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('pending', 'allowed', 'denied')),
+    actor       TEXT,
+    note        TEXT,
+    created_ns  INTEGER NOT NULL,
+    decided_ns  INTEGER
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS paired_devices (
+    id          TEXT PRIMARY KEY,
+    surface     TEXT NOT NULL,
+    ticket_code TEXT NOT NULL,
+    revoked     INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+    created_ns  INTEGER NOT NULL,
+    expires_ns  INTEGER NOT NULL
+) STRICT;
+"#;
+
+/// Single-writer SQLite WAL store backing `srxd` live ORCA-parity commands.
+pub struct OrchestrationStore {
+    conn: Mutex<Connection>,
+    workspace_root: PathBuf,
+    worktrees_dir: PathBuf,
+}
+
+impl OrchestrationStore {
+    /// Opens or creates `srx-orchestration.db` inside `state_dir`.
+    pub fn open(state_dir: &Path, workspace_root: PathBuf) -> Result<Self, DaemonError> {
+        let db_path = state_dir.join("srx-orchestration.db");
+        let worktrees_dir = state_dir.join("worktrees");
+        std::fs::create_dir_all(&worktrees_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let conn = Connection::open(&db_path).map_err(store_err)?;
+        #[cfg(unix)]
+        if db_path.exists() {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o600));
+        }
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;",
+        )
+        .map_err(store_err)?;
+        conn.execute_batch(ORCH_SCHEMA_SQL).map_err(store_err)?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+            workspace_root,
+            worktrees_dir,
+        })
+    }
+
+    /// Creates an isolated Git worktree (or seeded directory fallback) and persists its card.
+    pub fn worktree_create(&self, req: &WorktreeCreateReq) -> Result<WorktreeRecord, DaemonError> {
+        validate_slug(&req.slug)?;
+        let branch = req
+            .branch
+            .clone()
+            .unwrap_or_else(|| format!("task/{}", req.slug));
+        if branch.starts_with('-') || branch.contains("..") {
+            return Err(DaemonError::BadRequest(format!("invalid branch: {branch}")));
+        }
+        let base_ref = req.base_ref.clone().unwrap_or_else(|| "HEAD".to_owned());
+        if base_ref.starts_with('-') {
+            return Err(DaemonError::BadRequest(format!(
+                "invalid base_ref: {base_ref}"
+            )));
+        }
+        let target_path = self.worktrees_dir.join(&req.slug);
+        if target_path.exists() {
+            return Err(DaemonError::BadRequest(format!(
+                "worktree target already exists: {}",
+                target_path.display()
+            )));
+        }
+
+        // Run real `git worktree add` when workspace_root is a Git repository.
+        if self.workspace_root.join(".git").exists() {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(&self.workspace_root)
+                .arg("worktree")
+                .arg("add")
+                .arg("-b")
+                .arg(&branch)
+                .arg("--")
+                .arg(&target_path)
+                .arg(&base_ref)
+                .output()
+                .map_err(|e| DaemonError::Io(format!("git worktree add failed: {e}")))?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+                return Err(DaemonError::Io(format!("git worktree add: {stderr}")));
+            }
+        } else if req.cow_seed {
+            let _ = NativeCowClone.clone_tree(
+                &self.workspace_root.to_string_lossy(),
+                &target_path.to_string_lossy(),
+            );
+        } else {
+            std::fs::create_dir_all(&target_path).map_err(|e| DaemonError::Io(e.to_string()))?;
+        }
+
+        let now_ns = SystemClock.now_ns();
+        let rec = WorktreeRecord {
+            id: uuid::Uuid::now_v7().to_string(),
+            slug: req.slug.clone(),
+            branch,
+            path: target_path.to_string_lossy().into_owned(),
+            base_ref,
+            card_state: WorktreeCardState::Todo,
+            created_ns: now_ns,
+            updated_ns: now_ns,
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO worktrees (id, slug, branch, path, base_ref, card_state, created_ns, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                rec.id,
+                rec.slug,
+                rec.branch,
+                rec.path,
+                rec.base_ref,
+                rec.card_state.as_str(),
+                rec.created_ns,
+                rec.updated_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    pub fn worktree_list(&self) -> Result<Vec<WorktreeRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, slug, branch, path, base_ref, card_state, created_ns, updated_ns
+                 FROM worktrees ORDER BY created_ns DESC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(WorktreeRecord {
+                    id: r.get(0)?,
+                    slug: r.get(1)?,
+                    branch: r.get(2)?,
+                    path: r.get(3)?,
+                    base_ref: r.get(4)?,
+                    card_state: parse_card_state(&r.get::<_, String>(5)?),
+                    created_ns: r.get(6)?,
+                    updated_ns: r.get(7)?,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn worktree_status(
+        &self,
+        req: &WorktreeStatusReq,
+    ) -> Result<WorktreeStatusResp, DaemonError> {
+        let record = self.find_worktree(&req.id)?;
+        let path = Path::new(&record.path);
+        let exists = path.exists();
+        let (dirty_files, head_oid) = if exists && path.join(".git").exists() {
+            let dirty = Command::new("git")
+                .arg("-C")
+                .arg(path)
+                .arg("status")
+                .arg("--porcelain")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .filter(|l| !l.trim().is_empty())
+                        .count() as u32
+                })
+                .unwrap_or(0);
+            let head = Command::new("git")
+                .arg("-C")
+                .arg(path)
+                .arg("rev-parse")
+                .arg("HEAD")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+            (dirty, head)
+        } else {
+            (0, None)
+        };
+        Ok(WorktreeStatusResp {
+            record,
+            exists,
+            dirty_files,
+            head_oid,
+        })
+    }
+
+    pub fn worktree_update_card(
+        &self,
+        req: &WorktreeCardUpdateReq,
+    ) -> Result<WorktreeRecord, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = conn
+            .execute(
+                "UPDATE worktrees SET card_state = ?1, updated_ns = ?2 WHERE id = ?3 OR slug = ?3",
+                params![req.card_state.as_str(), now_ns, req.id],
+            )
+            .map_err(store_err)?;
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "worktree not found: {}",
+                req.id
+            )));
+        }
+        drop(conn);
+        self.find_worktree(&req.id)
+    }
+
+    pub fn worktree_remove(&self, req: &WorktreeRemoveReq) -> Result<(), DaemonError> {
+        let rec = self.find_worktree(&req.id)?;
+        let path = Path::new(&rec.path);
+        if path.exists() {
+            if self.workspace_root.join(".git").exists() {
+                let mut cmd = Command::new("git");
+                cmd.arg("-C")
+                    .arg(&self.workspace_root)
+                    .arg("worktree")
+                    .arg("remove");
+                if req.force {
+                    cmd.arg("--force");
+                }
+                let _ = cmd.arg("--").arg(path).output();
+            }
+            if path.exists() {
+                std::fs::remove_dir_all(path).map_err(|e| DaemonError::Io(e.to_string()))?;
+            }
+        }
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute("DELETE FROM worktrees WHERE id = ?1", params![rec.id])
+            .map_err(store_err)?;
+        Ok(())
+    }
+
+    pub fn run_create(&self, req: &RunCreateReq) -> Result<RunRecord, DaemonError> {
+        if req.name.trim().is_empty() {
+            return Err(DaemonError::BadRequest(
+                "run name cannot be empty".to_owned(),
+            ));
+        }
+        let max_depth = req.max_depth.unwrap_or(4).clamp(1, 8);
+        let rec = RunRecord {
+            id: uuid::Uuid::now_v7().to_string(),
+            name: req.name.clone(),
+            worktree_id: req.worktree_id.clone(),
+            max_depth,
+            status: "active".to_owned(),
+            created_ns: SystemClock.now_ns(),
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO runs (id, name, worktree_id, max_depth, status, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                rec.id,
+                rec.name,
+                rec.worktree_id,
+                rec.max_depth as i64,
+                rec.status,
+                rec.created_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    pub fn run_list(&self) -> Result<Vec<RunRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, worktree_id, max_depth, status, created_ns
+                 FROM runs ORDER BY created_ns DESC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(RunRecord {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    worktree_id: r.get(2)?,
+                    max_depth: r.get::<_, i64>(3)?.max(1) as u32,
+                    status: r.get(4)?,
+                    created_ns: r.get(5)?,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn task_create(&self, req: &TaskCreateReq) -> Result<TaskRecord, DaemonError> {
+        if req.title.trim().is_empty() {
+            return Err(DaemonError::BadRequest(
+                "task title cannot be empty".to_owned(),
+            ));
+        }
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let initial_status = if deps_completed(&conn, &req.depends_on)? {
+            OrchTaskStatus::Ready
+        } else {
+            OrchTaskStatus::Pending
+        };
+        let now_ns = SystemClock.now_ns();
+        let rec = TaskRecord {
+            id: uuid::Uuid::now_v7().to_string(),
+            run_id: req.run_id.clone(),
+            title: req.title.clone(),
+            spec: req.spec.clone(),
+            depends_on: req.depends_on.clone(),
+            status: initial_status,
+            note: None,
+            created_ns: now_ns,
+            updated_ns: now_ns,
+        };
+        let deps_json =
+            serde_json::to_string(&rec.depends_on).map_err(|e| DaemonError::Io(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO tasks (id, run_id, title, spec, depends_json, status, note, created_ns, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8)",
+            params![
+                rec.id,
+                rec.run_id,
+                rec.title,
+                rec.spec,
+                deps_json,
+                rec.status.as_str(),
+                rec.created_ns,
+                rec.updated_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    pub fn task_update(&self, req: &TaskUpdateReq) -> Result<TaskRecord, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let run_id: String = conn
+            .query_row(
+                "SELECT run_id FROM tasks WHERE id = ?1",
+                params![req.task_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(store_err)?
+            .ok_or_else(|| DaemonError::BadRequest(format!("task not found: {}", req.task_id)))?;
+        conn.execute(
+            "UPDATE tasks SET status = ?1, note = ?2, updated_ns = ?3 WHERE id = ?4",
+            params![req.status.as_str(), req.note, now_ns, req.task_id],
+        )
+        .map_err(store_err)?;
+        if req.status == OrchTaskStatus::Completed {
+            promote_ready_tasks(&conn, &run_id, now_ns)?;
+        }
+        get_task(&conn, &req.task_id)
+    }
+
+    pub fn task_list(&self, req: &TaskListReq) -> Result<Vec<TaskRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, run_id, title, spec, depends_json, status, note, created_ns, updated_ns
+                 FROM tasks WHERE run_id = ?1 ORDER BY created_ns ASC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map(params![req.run_id], map_task_row)
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn worker_start(
+        &self,
+        req: &WorkerStartReq,
+        session_id: Option<String>,
+    ) -> Result<DispatchRecord, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let max_depth: u32 = conn
+            .query_row(
+                "SELECT max_depth FROM runs WHERE id = ?1",
+                params![req.run_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()
+            .map_err(store_err)?
+            .ok_or_else(|| DaemonError::BadRequest(format!("run not found: {}", req.run_id)))?
+            .max(1) as u32;
+        let next_depth = req.parent_depth.saturating_add(1);
+        if next_depth > max_depth {
+            return Err(DaemonError::BadRequest(format!(
+                "nested worker depth {next_depth} exceeds max_depth {max_depth}"
+            )));
+        }
+        let rec = DispatchRecord {
+            dispatch_id: uuid::Uuid::now_v7().to_string(),
+            run_id: req.run_id.clone(),
+            task_id: req.task_id.clone(),
+            worktree_id: req.worktree_id.clone(),
+            session_id,
+            agent: req.agent.clone(),
+            depth: next_depth,
+            status: "dispatched".to_owned(),
+            summary: None,
+            created_ns: now_ns,
+            settled_ns: None,
+        };
+        conn.execute(
+            "INSERT INTO dispatches (dispatch_id, run_id, task_id, worktree_id, session_id, agent, depth, status, summary, created_ns, settled_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, NULL)",
+            params![
+                rec.dispatch_id,
+                rec.run_id,
+                rec.task_id,
+                rec.worktree_id,
+                rec.session_id,
+                rec.agent,
+                rec.depth as i64,
+                rec.status,
+                rec.created_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        conn.execute(
+            "UPDATE tasks SET status = 'dispatched', updated_ns = ?1 WHERE id = ?2",
+            params![now_ns, req.task_id],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    pub fn worker_done(&self, req: &WorkerDoneReq) -> Result<DispatchRecord, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let (run_id, task_id): (String, String) = conn
+            .query_row(
+                "SELECT run_id, task_id FROM dispatches WHERE dispatch_id = ?1",
+                params![req.dispatch_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(store_err)?
+            .ok_or_else(|| {
+                DaemonError::BadRequest(format!("dispatch not found: {}", req.dispatch_id))
+            })?;
+        // ORCA invariant: worker_done requires BOTH matching task_id and dispatch_id.
+        if task_id != req.task_id {
+            return Err(DaemonError::BadRequest(format!(
+                "dispatch {} belongs to task {}, not {}",
+                req.dispatch_id, task_id, req.task_id
+            )));
+        }
+        conn.execute(
+            "UPDATE dispatches SET status = 'settled', summary = ?1, settled_ns = ?2 WHERE dispatch_id = ?3",
+            params![req.summary, now_ns, req.dispatch_id],
+        )
+        .map_err(store_err)?;
+        conn.execute(
+            "UPDATE tasks SET status = ?1, note = ?2, updated_ns = ?3 WHERE id = ?4",
+            params![req.outcome.as_str(), req.summary, now_ns, req.task_id],
+        )
+        .map_err(store_err)?;
+        if req.outcome == OrchTaskStatus::Completed {
+            promote_ready_tasks(&conn, &run_id, now_ns)?;
+        }
+        conn.query_row(
+            "SELECT dispatch_id, run_id, task_id, worktree_id, session_id, agent, depth, status, summary, created_ns, settled_ns
+             FROM dispatches WHERE dispatch_id = ?1",
+            params![req.dispatch_id],
+            |r| {
+                Ok(DispatchRecord {
+                    dispatch_id: r.get(0)?,
+                    run_id: r.get(1)?,
+                    task_id: r.get(2)?,
+                    worktree_id: r.get(3)?,
+                    session_id: r.get(4)?,
+                    agent: r.get(5)?,
+                    depth: r.get::<_, i64>(6)?.max(0) as u32,
+                    status: r.get(7)?,
+                    summary: r.get(8)?,
+                    created_ns: r.get(9)?,
+                    settled_ns: r.get(10)?,
+                })
+            },
+        )
+        .map_err(store_err)
+    }
+
+    pub fn mailbox_send(&self, req: &MailboxSendReq) -> Result<MailboxMessage, DaemonError> {
+        let msg = MailboxMessage {
+            id: uuid::Uuid::now_v7().to_string(),
+            run_id: req.run_id.clone(),
+            sender: req.sender.clone(),
+            recipient: req.recipient.clone(),
+            body: req.body.clone(),
+            read: false,
+            created_ns: SystemClock.now_ns(),
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO mailbox (id, run_id, sender, recipient, body, read, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
+            params![
+                msg.id,
+                msg.run_id,
+                msg.sender,
+                msg.recipient,
+                msg.body,
+                msg.created_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(msg)
+    }
+
+    pub fn mailbox_check(&self, req: &MailboxCheckReq) -> Result<Vec<MailboxMessage>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, run_id, sender, recipient, body, read, created_ns
+                 FROM mailbox
+                 WHERE run_id = ?1 AND read = 0 AND (recipient = ?2 OR recipient = '@all' OR recipient = '@idle')
+                 ORDER BY created_ns ASC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map(params![req.run_id, req.recipient], |r| {
+                Ok(MailboxMessage {
+                    id: r.get(0)?,
+                    run_id: r.get(1)?,
+                    sender: r.get(2)?,
+                    recipient: r.get(3)?,
+                    body: r.get(4)?,
+                    read: r.get::<_, i64>(5)? == 1,
+                    created_ns: r.get(6)?,
+                })
+            })
+            .map_err(store_err)?;
+        let msgs = rows.collect::<Result<Vec<_>, _>>().map_err(store_err)?;
+        if req.mark_read {
+            for msg in &msgs {
+                conn.execute("UPDATE mailbox SET read = 1 WHERE id = ?1", params![msg.id])
+                    .map_err(store_err)?;
+            }
+        }
+        Ok(msgs)
+    }
+
+    pub fn gate_create(&self, req: &GateCreateReq) -> Result<GateRecord, DaemonError> {
+        let rec = GateRecord {
+            id: uuid::Uuid::now_v7().to_string(),
+            run_id: req.run_id.clone(),
+            task_id: req.task_id.clone(),
+            question: req.question.clone(),
+            options: req.options.clone(),
+            status: GateStatus::Open,
+            decision: None,
+            resolved_by: None,
+            note: None,
+            created_ns: SystemClock.now_ns(),
+            resolved_ns: None,
+        };
+        let opts_json =
+            serde_json::to_string(&rec.options).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO gates (id, run_id, task_id, question, options_json, status, decision, resolved_by, note, created_ns, resolved_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'open', NULL, NULL, NULL, ?6, NULL)",
+            params![
+                rec.id,
+                rec.run_id,
+                rec.task_id,
+                rec.question,
+                opts_json,
+                rec.created_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    pub fn gate_resolve(&self, req: &GateResolveReq) -> Result<GateResolveResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let existing = get_gate(&conn, &req.gate_id)?;
+        // First-wins semantics: return conflict=true if a second decision disagrees.
+        if existing.status == GateStatus::Resolved {
+            let conflict = existing.decision.as_deref() != Some(req.decision.as_str());
+            return Ok(GateResolveResp {
+                gate: existing,
+                conflict,
+            });
+        }
+        conn.execute(
+            "UPDATE gates SET status = 'resolved', decision = ?1, resolved_by = ?2, note = ?3, resolved_ns = ?4
+             WHERE id = ?5",
+            params![req.decision, req.actor, req.note, now_ns, req.gate_id],
+        )
+        .map_err(store_err)?;
+        Ok(GateResolveResp {
+            gate: get_gate(&conn, &req.gate_id)?,
+            conflict: false,
+        })
+    }
+
+    pub fn gate_list(&self, req: &GateListReq) -> Result<Vec<GateRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, run_id, task_id, question, options_json, status, decision, resolved_by, note, created_ns, resolved_ns
+                 FROM gates WHERE run_id = ?1 ORDER BY created_ns ASC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map(params![req.run_id], map_gate_row)
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn approval_list(&self) -> Result<Vec<PendingApprovalRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, session_id, title, scope, status, created_ns, decided_ns
+                 FROM approvals ORDER BY created_ns DESC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(PendingApprovalRecord {
+                    id: r.get(0)?,
+                    session_id: r.get(1)?,
+                    title: r.get(2)?,
+                    scope: r.get(3)?,
+                    status: r.get(4)?,
+                    created_ns: r.get(5)?,
+                    decided_ns: r.get(6)?,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn approval_decide(
+        &self,
+        req: &ApprovalDecideReq,
+    ) -> Result<PendingApprovalRecord, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let status = if req.allow { "allowed" } else { "denied" };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = conn
+            .execute(
+                "UPDATE approvals SET status = ?1, actor = ?2, note = ?3, decided_ns = ?4 WHERE id = ?5",
+                params![status, req.actor, req.note, now_ns, req.approval_id],
+            )
+            .map_err(store_err)?;
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "approval not found: {}",
+                req.approval_id
+            )));
+        }
+        conn.query_row(
+            "SELECT id, session_id, title, scope, status, created_ns, decided_ns
+             FROM approvals WHERE id = ?1",
+            params![req.approval_id],
+            |r| {
+                Ok(PendingApprovalRecord {
+                    id: r.get(0)?,
+                    session_id: r.get(1)?,
+                    title: r.get(2)?,
+                    scope: r.get(3)?,
+                    status: r.get(4)?,
+                    created_ns: r.get(5)?,
+                    decided_ns: r.get(6)?,
+                })
+            },
+        )
+        .map_err(store_err)
+    }
+
+    pub fn pair_create(&self, req: &PairCreateReq) -> Result<PairedDeviceRecord, DaemonError> {
+        let ttl = req.ttl_secs.unwrap_or(120).clamp(30, 120);
+        let now_ns = SystemClock.now_ns();
+        let id = uuid::Uuid::now_v7().to_string();
+        let code_short = id.split('-').next().unwrap_or("0000").to_ascii_uppercase();
+        let rec = PairedDeviceRecord {
+            id,
+            surface: req.surface.clone(),
+            ticket_code: format!("SRX-{code_short}"),
+            revoked: false,
+            created_ns: now_ns,
+            expires_ns: now_ns.saturating_add((ttl as i64) * 1_000_000_000),
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO paired_devices (id, surface, ticket_code, revoked, created_ns, expires_ns)
+             VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+            params![
+                rec.id,
+                rec.surface,
+                rec.ticket_code,
+                rec.created_ns,
+                rec.expires_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    pub fn pair_list(&self) -> Result<Vec<PairedDeviceRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, surface, ticket_code, revoked, created_ns, expires_ns
+                 FROM paired_devices ORDER BY created_ns DESC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(PairedDeviceRecord {
+                    id: r.get(0)?,
+                    surface: r.get(1)?,
+                    ticket_code: r.get(2)?,
+                    revoked: r.get::<_, i64>(3)? == 1,
+                    created_ns: r.get(4)?,
+                    expires_ns: r.get(5)?,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn pair_revoke(&self, req: &PairRevokeReq) -> Result<(), DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = conn
+            .execute(
+                "UPDATE paired_devices SET revoked = 1 WHERE id = ?1",
+                params![req.device_id],
+            )
+            .map_err(store_err)?;
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "paired device not found: {}",
+                req.device_id
+            )));
+        }
+        Ok(())
+    }
+
+    fn find_worktree(&self, id_or_slug: &str) -> Result<WorktreeRecord, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.query_row(
+            "SELECT id, slug, branch, path, base_ref, card_state, created_ns, updated_ns
+             FROM worktrees WHERE id = ?1 OR slug = ?1",
+            params![id_or_slug],
+            |r| {
+                Ok(WorktreeRecord {
+                    id: r.get(0)?,
+                    slug: r.get(1)?,
+                    branch: r.get(2)?,
+                    path: r.get(3)?,
+                    base_ref: r.get(4)?,
+                    card_state: parse_card_state(&r.get::<_, String>(5)?),
+                    created_ns: r.get(6)?,
+                    updated_ns: r.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(store_err)?
+        .ok_or_else(|| DaemonError::BadRequest(format!("worktree not found: {id_or_slug}")))
+    }
+}
+
+fn validate_slug(slug: &str) -> Result<(), DaemonError> {
+    if slug.is_empty()
+        || slug.len() > 64
+        || slug.starts_with('-')
+        || slug.starts_with('.')
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+    {
+        return Err(DaemonError::BadRequest(format!(
+            "invalid worktree slug: {slug}"
+        )));
+    }
+    Ok(())
+}
+
+fn deps_completed(conn: &Connection, deps: &[String]) -> Result<bool, DaemonError> {
+    for dep in deps {
+        let status: Option<String> = conn
+            .query_row(
+                "SELECT status FROM tasks WHERE id = ?1",
+                params![dep],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(store_err)?;
+        if status.as_deref() != Some("completed") {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn promote_ready_tasks(conn: &Connection, run_id: &str, now_ns: i64) -> Result<(), DaemonError> {
+    let mut stmt = conn
+        .prepare("SELECT id, depends_json FROM tasks WHERE run_id = ?1 AND status = 'pending'")
+        .map_err(store_err)?;
+    let rows = stmt
+        .query_map(params![run_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(store_err)?;
+    let pending: Vec<(String, String)> = rows.collect::<Result<Vec<_>, _>>().map_err(store_err)?;
+    for (task_id, deps_json) in pending {
+        let deps: Vec<String> = serde_json::from_str(&deps_json).unwrap_or_default();
+        if deps_completed(conn, &deps)? {
+            conn.execute(
+                "UPDATE tasks SET status = 'ready', updated_ns = ?1 WHERE id = ?2",
+                params![now_ns, task_id],
+            )
+            .map_err(store_err)?;
+        }
+    }
+    Ok(())
+}
+
+fn get_task(conn: &Connection, task_id: &str) -> Result<TaskRecord, DaemonError> {
+    conn.query_row(
+        "SELECT id, run_id, title, spec, depends_json, status, note, created_ns, updated_ns
+         FROM tasks WHERE id = ?1",
+        params![task_id],
+        map_task_row,
+    )
+    .optional()
+    .map_err(store_err)?
+    .ok_or_else(|| DaemonError::BadRequest(format!("task not found: {task_id}")))
+}
+
+fn get_gate(conn: &Connection, gate_id: &str) -> Result<GateRecord, DaemonError> {
+    conn.query_row(
+        "SELECT id, run_id, task_id, question, options_json, status, decision, resolved_by, note, created_ns, resolved_ns
+         FROM gates WHERE id = ?1",
+        params![gate_id],
+        map_gate_row,
+    )
+    .optional()
+    .map_err(store_err)?
+    .ok_or_else(|| DaemonError::BadRequest(format!("gate not found: {gate_id}")))
+}
+
+fn map_task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TaskRecord> {
+    let deps_json: String = r.get(4)?;
+    let depends_on: Vec<String> = serde_json::from_str(&deps_json).unwrap_or_default();
+    Ok(TaskRecord {
+        id: r.get(0)?,
+        run_id: r.get(1)?,
+        title: r.get(2)?,
+        spec: r.get(3)?,
+        depends_on,
+        status: parse_task_status(&r.get::<_, String>(5)?),
+        note: r.get(6)?,
+        created_ns: r.get(7)?,
+        updated_ns: r.get(8)?,
+    })
+}
+
+fn map_gate_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<GateRecord> {
+    let opts_json: String = r.get(4)?;
+    let options: Vec<String> = serde_json::from_str(&opts_json).unwrap_or_default();
+    let status = if r.get::<_, String>(5)? == "resolved" {
+        GateStatus::Resolved
+    } else {
+        GateStatus::Open
+    };
+    Ok(GateRecord {
+        id: r.get(0)?,
+        run_id: r.get(1)?,
+        task_id: r.get(2)?,
+        question: r.get(3)?,
+        options,
+        status,
+        decision: r.get(6)?,
+        resolved_by: r.get(7)?,
+        note: r.get(8)?,
+        created_ns: r.get(9)?,
+        resolved_ns: r.get(10)?,
+    })
+}
+
+fn parse_card_state(raw: &str) -> WorktreeCardState {
+    match raw {
+        "in-progress" => WorktreeCardState::InProgress,
+        "in-review" => WorktreeCardState::InReview,
+        "completed" => WorktreeCardState::Completed,
+        _ => WorktreeCardState::Todo,
+    }
+}
+
+fn parse_task_status(raw: &str) -> OrchTaskStatus {
+    match raw {
+        "ready" => OrchTaskStatus::Ready,
+        "dispatched" => OrchTaskStatus::Dispatched,
+        "completed" => OrchTaskStatus::Completed,
+        "failed" => OrchTaskStatus::Failed,
+        "blocked" => OrchTaskStatus::Blocked,
+        _ => OrchTaskStatus::Pending,
+    }
+}
+
+fn store_err(err: rusqlite::Error) -> DaemonError {
+    DaemonError::Store(err.to_string())
+}
+
+fn lock_err() -> DaemonError {
+    DaemonError::Store("orchestration mutex poisoned".to_owned())
+}

@@ -13,7 +13,7 @@ These nine records lock Sharbh's foundation crates and runtime boundaries. Each 
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
-| [ADR-0001](./0001-ui.md) | GPU UI Framework | **Accepted** | Desktop client and `AccessKit` wiring (`srx-ui`) |
+| [ADR-0001](./0001-ui.md) | GPU UI Framework | **Accepted** | Desktop client (`srx-ui`), `AccessKit`, and multi-surface UI strategy |
 | [ADR-0002](./0002-crdt.md) | CRDT Engine | **Accepted** | `ChangeId` provenance, single-writer per-peer COB refs, and `srx-collab` sync schema |
 | [ADR-0003](./0003-search.md) | Local Search Backend | **Accepted** | `srx-index` storage and crash contract (`srx-index.db`) |
 | [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |

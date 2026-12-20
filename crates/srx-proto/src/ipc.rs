@@ -163,3 +163,184 @@ impl LocalIpcTransport for WindowsPipeTransport {
         Err(ProtoError::Io("windows pipe frame io lands in 0B".into()))
     }
 }
+
+/// Wire kind tag for [`crate::ClientHello`] handshake frames.
+pub const KIND_CLIENT_HELLO: u16 = 0x0001;
+/// Wire kind tag for [`crate::ServerHello`] handshake frames.
+pub const KIND_SERVER_HELLO: u16 = 0x0002;
+/// Wire kind tag for [`crate::Ready`] handshake frames.
+pub const KIND_READY: u16 = 0x0003;
+
+/// Writes one length-prefixed framed [`crate::RpcEnvelope`] to a synchronous stream.
+pub fn write_wire_frame<W: std::io::Write>(
+    writer: &mut W,
+    plane: crate::SocketPlane,
+    flags: crate::FrameFlags,
+    seq_id: u64,
+    envelope: &crate::RpcEnvelope,
+    handshake: bool,
+) -> Result<(), ProtoError> {
+    let encoded = crate::encode_frame(plane, flags, seq_id, envelope, handshake)?;
+    let len = u32::try_from(encoded.len()).map_err(|_| ProtoError::FrameTooLarge {
+        len: encoded.len(),
+        cap: crate::MAX_FRAME_BYTES,
+    })?;
+    writer
+        .write_all(&len.to_le_bytes())
+        .map_err(|e| ProtoError::Io(e.to_string()))?;
+    writer
+        .write_all(&encoded)
+        .map_err(|e| ProtoError::Io(e.to_string()))?;
+    writer.flush().map_err(|e| ProtoError::Io(e.to_string()))?;
+    Ok(())
+}
+
+/// Reads one length-prefixed framed [`crate::RpcEnvelope`] from a synchronous stream.
+pub fn read_wire_frame<R: std::io::Read>(
+    reader: &mut R,
+    handshake: bool,
+    seq: &mut crate::StreamSeqTracker,
+) -> Result<(crate::FrameHeader, crate::RpcEnvelope), ProtoError> {
+    let mut len_buf = [0u8; 4];
+    reader
+        .read_exact(&mut len_buf)
+        .map_err(|e| ProtoError::Io(e.to_string()))?;
+    let total_len = u32::from_le_bytes(len_buf) as usize;
+    let cap = if handshake {
+        crate::MAX_HANDSHAKE_FRAME_BYTES + crate::FRAME_HEADER_LEN
+    } else {
+        crate::MAX_FRAME_BYTES + crate::FRAME_HEADER_LEN
+    };
+    if total_len < crate::FRAME_HEADER_LEN || total_len > cap {
+        return Err(ProtoError::FrameTooLarge {
+            len: total_len,
+            cap,
+        });
+    }
+    let mut buf = vec![0u8; total_len];
+    reader
+        .read_exact(&mut buf)
+        .map_err(|e| ProtoError::Io(e.to_string()))?;
+    crate::decode_frame(&buf, handshake, seq)
+}
+
+/// Synchronous zero-`tokio` Unix domain socket RPC client for `srx`, `srx-tui`, and tests.
+#[cfg(unix)]
+pub struct LocalRpcClient {
+    stream: std::os::unix::net::UnixStream,
+    plane: crate::SocketPlane,
+    send_seq: u64,
+    recv_seq: crate::StreamSeqTracker,
+    pub negotiated: crate::ProtoVersion,
+}
+
+#[cfg(unix)]
+impl LocalRpcClient {
+    /// Connects to `socket_path` and completes the framed `ClientHello` handshake.
+    pub fn connect(
+        socket_path: &std::path::Path,
+        plane: crate::SocketPlane,
+    ) -> Result<Self, ProtoError> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket_path)
+            .map_err(|e| ProtoError::Io(format!("connect {}: {e}", socket_path.display())))?;
+        let hello = crate::ClientHello {
+            min_ver: crate::ProtoVersion::CURRENT,
+            max_ver: crate::ProtoVersion::CURRENT,
+            plane,
+            client_nonce: [0x5Au8; 32],
+            client_caps: 0,
+            auth: crate::HandshakeAuth::OsPeerCredOnly,
+        };
+        let hello_bytes =
+            postcard::to_allocvec(&hello).map_err(|e| ProtoError::Codec(e.to_string()))?;
+        let env = crate::RpcEnvelope {
+            proto_version: crate::ProtoVersion::CURRENT,
+            kind: KIND_CLIENT_HELLO,
+            body_bytes: hello_bytes,
+            ext_bytes: Vec::new(),
+        };
+        write_wire_frame(
+            &mut stream,
+            plane,
+            crate::FrameFlags::empty(),
+            0,
+            &env,
+            true,
+        )?;
+
+        let mut recv_seq = crate::StreamSeqTracker::new();
+        let (_hdr, resp_env) = read_wire_frame(&mut stream, true, &mut recv_seq)?;
+        if resp_env.kind != KIND_SERVER_HELLO {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "expected ServerHello frame",
+            });
+        }
+        let server_hello: crate::ServerHello = postcard::from_bytes(&resp_env.body_bytes)
+            .map_err(|e| ProtoError::Codec(e.to_string()))?;
+
+        let ready = crate::Ready {
+            negotiated: server_hello.negotiated,
+            reconnect_mac: None,
+        };
+        let ready_bytes =
+            postcard::to_allocvec(&ready).map_err(|e| ProtoError::Codec(e.to_string()))?;
+        let ready_env = crate::RpcEnvelope {
+            proto_version: server_hello.negotiated,
+            kind: KIND_READY,
+            body_bytes: ready_bytes,
+            ext_bytes: Vec::new(),
+        };
+        write_wire_frame(
+            &mut stream,
+            plane,
+            crate::FrameFlags::empty(),
+            1,
+            &ready_env,
+            true,
+        )?;
+
+        Ok(Self {
+            stream,
+            plane,
+            send_seq: 2,
+            recv_seq,
+            negotiated: server_hello.negotiated,
+        })
+    }
+
+    /// Sends one raw RPC command and returns the response payload bytes.
+    pub fn call_raw(&mut self, kind: u16, body_bytes: Vec<u8>) -> Result<Vec<u8>, ProtoError> {
+        let env = crate::RpcEnvelope {
+            proto_version: self.negotiated,
+            kind,
+            body_bytes,
+            ext_bytes: Vec::new(),
+        };
+        let seq = self.send_seq;
+        self.send_seq = self.send_seq.saturating_add(1);
+        write_wire_frame(
+            &mut self.stream,
+            self.plane,
+            crate::FrameFlags::empty(),
+            seq,
+            &env,
+            false,
+        )?;
+        let (hdr, resp) = read_wire_frame(&mut self.stream, false, &mut self.recv_seq)?;
+        if hdr.flags.contains(crate::FrameFlags::ERROR) {
+            let msg = String::from_utf8_lossy(&resp.body_bytes).into_owned();
+            return Err(ProtoError::Io(msg));
+        }
+        Ok(resp.body_bytes)
+    }
+
+    /// Sends a JSON request body and decodes the JSON response body.
+    #[cfg(feature = "std")]
+    pub fn call_bytes_checked(
+        &mut self,
+        kind: u16,
+        body_bytes: &[u8],
+    ) -> Result<Vec<u8>, ProtoError> {
+        self.call_raw(kind, body_bytes.to_vec())
+    }
+}

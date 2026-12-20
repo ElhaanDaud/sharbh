@@ -24,9 +24,12 @@ srx-policy.workspace = true
 srx-sys.workspace = true
 srx-kernel.workspace = true
 srx-store.workspace = true
+srx-pty-sys.workspace = true
 srx-sandbox = { workspace = true, default-features = false }
-tokio = { version = "1", default-features = false, features = ["rt", "net", "sync", "time", "signal", "macros"] }
+rusqlite.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "net", "sync", "time", "signal", "macros", "io-util"] }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
+postcard = { workspace = true, features = ["use-std"] }
 uuid.workspace = true
 thiserror = { workspace = true, features = ["std"] }

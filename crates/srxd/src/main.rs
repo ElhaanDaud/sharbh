@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! Resident `srxd` control-plane daemon binary.
+//! Resident `srxd` control-plane daemon binary serving `client.sock` and `admin.sock`.
 
 use srxd::{DaemonConfig, DaemonRuntime};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
+use tokio::sync::Notify;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
@@ -24,7 +26,7 @@ async fn main() -> ExitCode {
     let once_ready_print = args.iter().any(|a| a == "--once-ready-print");
 
     let runtime = match DaemonRuntime::open(DaemonConfig::zero_config(state_dir, workspace_root)) {
-        Ok(rt) => rt,
+        Ok(rt) => Arc::new(rt),
         Err(err) => {
             eprintln!("ERROR: {err}");
             return ExitCode::FAILURE;
@@ -48,11 +50,30 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    if let Err(err) = tokio::signal::ctrl_c().await {
-        eprintln!("ERROR: signal handler failed: {err}");
-        return ExitCode::FAILURE;
+    #[cfg(unix)]
+    {
+        let shutdown = Arc::new(Notify::new());
+        let sig_notify = Arc::clone(&shutdown);
+        tokio::spawn(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            sig_notify.notify_waiters();
+        });
+        if let Err(err) = srxd::server::serve_daemon(Arc::clone(&runtime), shutdown).await {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
     }
-    let _ = runtime.drain_outbox();
+
+    #[cfg(not(unix))]
+    {
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            eprintln!("ERROR: signal handler failed: {err}");
+            return ExitCode::FAILURE;
+        }
+        runtime.pty_mgr.kill_all();
+        let _ = runtime.drain_outbox();
+    }
+
     ExitCode::SUCCESS
 }
 

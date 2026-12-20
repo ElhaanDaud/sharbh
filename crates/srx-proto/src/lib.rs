@@ -8,6 +8,7 @@ extern crate alloc;
 
 pub mod auth;
 pub mod codec;
+pub mod daemon_rpc;
 pub mod ids;
 #[cfg(feature = "std")]
 pub mod ipc;
@@ -26,13 +27,17 @@ pub use codec::{
     FrameHeader, StreamSeqTracker, crc32c_pure, decode_ext_tlv, decode_frame, decode_frame_header,
     encode_ext_tlv, encode_frame,
 };
+pub use daemon_rpc::*;
 pub use ids::*;
-#[cfg(all(feature = "std", unix))]
-pub use ipc::UnixUdsTransport;
 #[cfg(all(feature = "std", windows))]
 pub use ipc::WindowsPipeTransport;
 #[cfg(feature = "std")]
-pub use ipc::{LocalIpcTransport, OwnedIpcHandle};
+pub use ipc::{
+    KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LocalIpcTransport, OwnedIpcHandle,
+    read_wire_frame, write_wire_frame,
+};
+#[cfg(all(feature = "std", unix))]
+pub use ipc::{LocalRpcClient, UnixUdsTransport};
 pub use offsets::*;
 pub use osc::{MAX_OSC_BYTES, Osc133Marker, Osc7501State, OscEvent, parse_osc_sequence};
 pub use plan::*;

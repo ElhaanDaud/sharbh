@@ -1,0 +1,445 @@
+//! Canonical live control-plane RPC commands and payloads for `srxd`, `srx`, `srx-tui`, and UIs.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+// Core daemon RPC opcodes (0x0010..=0x001F).
+pub const CMD_PING: u16 = 0x0010;
+pub const CMD_DOCTOR: u16 = 0x0011;
+pub const CMD_CONFIG_SHOW: u16 = 0x0012;
+pub const CMD_POLICY_EVAL: u16 = 0x0013;
+pub const CMD_PLAN_GRAPH: u16 = 0x0014;
+pub const CMD_HOOK_STATUS: u16 = 0x0015;
+pub const CMD_SHUTDOWN: u16 = 0x0016;
+
+// Worktree RPC opcodes (0x0020..=0x002F).
+pub const CMD_WORKTREE_CREATE: u16 = 0x0020;
+pub const CMD_WORKTREE_LIST: u16 = 0x0021;
+pub const CMD_WORKTREE_STATUS: u16 = 0x0022;
+pub const CMD_WORKTREE_UPDATE_CARD: u16 = 0x0023;
+pub const CMD_WORKTREE_REMOVE: u16 = 0x0024;
+
+// Orchestration RPC opcodes (0x0030..=0x003F).
+pub const CMD_RUN_CREATE: u16 = 0x0030;
+pub const CMD_RUN_LIST: u16 = 0x0031;
+pub const CMD_TASK_CREATE: u16 = 0x0032;
+pub const CMD_TASK_UPDATE: u16 = 0x0033;
+pub const CMD_TASK_LIST: u16 = 0x0034;
+pub const CMD_WORKER_START: u16 = 0x0035;
+pub const CMD_WORKER_DONE: u16 = 0x0036;
+pub const CMD_MAILBOX_SEND: u16 = 0x0037;
+pub const CMD_MAILBOX_CHECK: u16 = 0x0038;
+pub const CMD_GATE_CREATE: u16 = 0x0039;
+pub const CMD_GATE_RESOLVE: u16 = 0x003A;
+pub const CMD_GATE_LIST: u16 = 0x003B;
+
+// Live PTY session RPC opcodes (0x0040..=0x004F).
+pub const CMD_SESSION_SPAWN: u16 = 0x0040;
+pub const CMD_SESSION_LIST: u16 = 0x0041;
+pub const CMD_SESSION_WRITE: u16 = 0x0042;
+pub const CMD_SESSION_READ: u16 = 0x0043;
+pub const CMD_SESSION_RESIZE: u16 = 0x0044;
+pub const CMD_SESSION_KILL: u16 = 0x0045;
+
+// Approval and pairing RPC opcodes (0x0050..=0x005F).
+pub const CMD_APPROVAL_LIST: u16 = 0x0050;
+pub const CMD_APPROVAL_DECIDE: u16 = 0x0051;
+pub const CMD_PAIR_CREATE: u16 = 0x0052;
+pub const CMD_PAIR_LIST: u16 = 0x0053;
+pub const CMD_PAIR_REVOKE: u16 = 0x0054;
+
+/// Structured error body returned on `FrameFlags::ERROR` responses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RpcErrorPayload {
+    pub code: String,
+    pub message: String,
+}
+
+/// ORCA-parity worktree board status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WorktreeCardState {
+    Todo,
+    InProgress,
+    InReview,
+    Completed,
+}
+
+impl WorktreeCardState {
+    /// Returns the kebab-case string representation.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Todo => "todo",
+            Self::InProgress => "in-progress",
+            Self::InReview => "in-review",
+            Self::Completed => "completed",
+        }
+    }
+}
+
+/// Request to create an isolated Git worktree card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeCreateReq {
+    pub slug: String,
+    pub branch: Option<String>,
+    pub base_ref: Option<String>,
+    pub cow_seed: bool,
+}
+
+/// Persisted worktree metadata record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeRecord {
+    pub id: String,
+    pub slug: String,
+    pub branch: String,
+    pub path: String,
+    pub base_ref: String,
+    pub card_state: WorktreeCardState,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeStatusReq {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeStatusResp {
+    pub record: WorktreeRecord,
+    pub exists: bool,
+    pub dirty_files: u32,
+    pub head_oid: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeCardUpdateReq {
+    pub id: String,
+    pub card_state: WorktreeCardState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeRemoveReq {
+    pub id: String,
+    pub force: bool,
+}
+
+/// Orchestration task lifecycle state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OrchTaskStatus {
+    Pending,
+    Ready,
+    Dispatched,
+    Completed,
+    Failed,
+    Blocked,
+}
+
+impl OrchTaskStatus {
+    /// Returns the kebab-case string representation.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Ready => "ready",
+            Self::Dispatched => "dispatched",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Blocked => "blocked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunCreateReq {
+    pub name: String,
+    pub worktree_id: Option<String>,
+    pub max_depth: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunRecord {
+    pub id: String,
+    pub name: String,
+    pub worktree_id: Option<String>,
+    pub max_depth: u32,
+    pub status: String,
+    pub created_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskCreateReq {
+    pub run_id: String,
+    pub title: String,
+    pub spec: String,
+    pub depends_on: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskUpdateReq {
+    pub task_id: String,
+    pub status: OrchTaskStatus,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskListReq {
+    pub run_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskRecord {
+    pub id: String,
+    pub run_id: String,
+    pub title: String,
+    pub spec: String,
+    pub depends_on: Vec<String>,
+    pub status: OrchTaskStatus,
+    pub note: Option<String>,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerStartReq {
+    pub run_id: String,
+    pub task_id: String,
+    pub worktree_id: Option<String>,
+    pub agent: String,
+    pub command: Vec<String>,
+    pub parent_depth: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DispatchRecord {
+    pub dispatch_id: String,
+    pub run_id: String,
+    pub task_id: String,
+    pub worktree_id: Option<String>,
+    pub session_id: Option<String>,
+    pub agent: String,
+    pub depth: u32,
+    pub status: String,
+    pub summary: Option<String>,
+    pub created_ns: i64,
+    pub settled_ns: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerDoneReq {
+    pub task_id: String,
+    pub dispatch_id: String,
+    pub outcome: OrchTaskStatus,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailboxSendReq {
+    pub run_id: String,
+    pub sender: String,
+    pub recipient: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailboxCheckReq {
+    pub run_id: String,
+    pub recipient: String,
+    pub mark_read: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailboxMessage {
+    pub id: String,
+    pub run_id: String,
+    pub sender: String,
+    pub recipient: String,
+    pub body: String,
+    pub read: bool,
+    pub created_ns: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GateStatus {
+    Open,
+    Resolved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateCreateReq {
+    pub run_id: String,
+    pub task_id: Option<String>,
+    pub question: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateResolveReq {
+    pub gate_id: String,
+    pub actor: String,
+    pub decision: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateResolveResp {
+    pub gate: GateRecord,
+    pub conflict: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateListReq {
+    pub run_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateRecord {
+    pub id: String,
+    pub run_id: String,
+    pub task_id: Option<String>,
+    pub question: String,
+    pub options: Vec<String>,
+    pub status: GateStatus,
+    pub decision: Option<String>,
+    pub resolved_by: Option<String>,
+    pub note: Option<String>,
+    pub created_ns: i64,
+    pub resolved_ns: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionSpawnReq {
+    pub worktree_id: Option<String>,
+    pub cwd: Option<String>,
+    pub program: Option<String>,
+    pub args: Vec<String>,
+    pub cols: Option<u16>,
+    pub rows: Option<u16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveSessionInfo {
+    pub session_id: String,
+    pub worktree_id: Option<String>,
+    pub cwd: String,
+    pub program: String,
+    pub pid: u32,
+    pub cols: u16,
+    pub rows: u16,
+    pub last_seq: u64,
+    pub alive: bool,
+    pub exit_code: Option<i32>,
+    pub created_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionWriteReq {
+    pub session_id: String,
+    pub data_utf8: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionReadReq {
+    pub session_id: String,
+    pub after_seq: u64,
+    pub max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionReadResp {
+    pub session_id: String,
+    pub next_seq: u64,
+    pub data_utf8: String,
+    pub alive: bool,
+    pub exit_code: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionResizeReq {
+    pub session_id: String,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionKillReq {
+    pub session_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PendingApprovalRecord {
+    pub id: String,
+    pub session_id: Option<String>,
+    pub title: String,
+    pub scope: String,
+    pub status: String,
+    pub created_ns: i64,
+    pub decided_ns: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalDecideReq {
+    pub approval_id: String,
+    pub allow: bool,
+    pub actor: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairCreateReq {
+    pub surface: String,
+    pub ttl_secs: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairedDeviceRecord {
+    pub id: String,
+    pub surface: String,
+    pub ticket_code: String,
+    pub revoked: bool,
+    pub created_ns: i64,
+    pub expires_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairRevokeReq {
+    pub device_id: String,
+}
