@@ -9,6 +9,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
+* Added standalone zero-dependency `crates/srx-flow` (`scripts/flow.sh`) for persistent worktrees, single-writer bisecting Refinery queues, `CHANGELOG.d/` fragment folding, isolated Refinery build targets with optional `sccache`, Gate 1 dependency checks, SHA-256 wave promotion manifests, `AdeSpanEvent` JSONL with secret redaction, and `.githooks/{pre-commit,pre-push,reference-transaction}`.
 * Added dynamic `.srx/ste-glossary.toml` banned-term loading and the `DEFERRED.md` non-increasing open-row gate (`srx-docgen deferred-check`), and wired `srx-flow` checks and `cargo-deny` into `.github/workflows/docs.yml`.
 * Added pre-kickoff supply-chain and meta-tooling baseline (`deny.toml`, `.srx/ste-glossary.toml`, `rust-toolchain.toml`, `DEFERRED.md`), synced `srx-track` across all `449` dossiers, and added `srx-track`, TOML/SVG, and `cargo-deny` CI checks.
 * Completed live GitHub GraphQL enrichment of `272` tail repos from `andyrewlee/awesome-agent-orchestrators`. All three Tier-1 sources now reach `100.0%` verified accounting (`449` total: `184 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`). Added `16` standalone dossiers, routed `249` repos into verdict-homogeneous clusters, and logged `6` `GONE` plus `8` alias rows.

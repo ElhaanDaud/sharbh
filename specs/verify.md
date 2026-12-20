@@ -760,7 +760,7 @@ CI generates Apache-2.0 `NOTICE` bundles via `cargo-about`. It also emits a Cycl
 
 #### Gate 3: External Binary, Weight, and Attestation Policy
 
-Release archives never bundle external copyleft, source-available, EULA, or proprietary binaries. Excluded tools include `git`, `bwrap`, `semgrep`, `shannon`, `cbmc`, `espeak-ng`, `codeql`, `atlas`, and `unsloth_cli`. They also include `vvaharness`, `strix`, `lean`, `verus`, `kani`, `dafny`, `cosign`, `nats-server`, `agentgateway`, and `cargo-nextest`. `srx doctor` discovers user-installed `Interop` binaries at runtime.
+Release archives never bundle external copyleft, source-available, EULA, or proprietary binaries. Excluded tools include `git`, `bwrap`, `semgrep`, `shannon`, `cbmc`, `espeak-ng`, `codeql`, `atlas`, and `unsloth_cli`. They also include `vvaharness`, `strix`, `lean`, `verus`, `kani`, `dafny`, `cosign`, `nats-server`, `agentgateway`, and `cargo-nextest`. `srx doctor` discovers user-installed `Interop` binaries at runtime. Optional `Apache-2.0` `sccache` acts as a user-installed `Interop` build cache that `srx-flow doctor` discovers at runtime and release archives exclude.
 
 External model weight manifests track `CC-BY-4.0` (Parakeet), `Apache-2.0` (Kokoro/Mellum), and `MIT` (Silero/GLM-5) with attribution. Restricted `LiveKit` turn-detection weights stay excluded from standalone Rust builds.
 

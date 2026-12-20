@@ -34,7 +34,7 @@ One resident daemon (`srxd`) coordinates crash-isolated OS peers (`srx-pty`, `sr
 | `OSC` / `DEC ?2026` | Terminal Operating System Commands (`133` shell marks, `7501` agent state, `7577` UX, `1337` images); synchronized output mode `?2026`. |
 | `VVAH` / `Strix` | Vulnerability Verification Agentic Harness and security scanner run read-only in `VerifyLane 2`. |
 | `RTK` / `ESBT` / `COBs` | Command-output filter class (`RTK`), Event-Sourced Binary Trace (`ESBT`), Git Collaborative Objects (`COBs`). |
-| `ADR-0001`–`0007` | Accepted decisions: `0001` `gpui`, `0002` `loro`, `0003` SQLite FTS5, `0004` `ropey`, `0005` `alacritty_terminal`/`libghostty-vt`, `0006` `opencode-ai`, `0007` `WASI 0.3` AOT. |
+| `ADR-0001`–`0008` | Accepted decisions: `0001` `gpui`, `0002` `loro`, `0003` SQLite FTS5, `0004` `ropey`, `0005` `alacritty_terminal`/`libghostty-vt`, `0006` `opencode-ai`, `0007` `WASI 0.3` AOT, `0008` `nvx` microVM. |
 | `ADEMark` / `ADE-bench` / `adebench` | Three distinct suites: `zqkra/ademark` (perf/tokens), `dbt-labs/ade-bench` (dbt/DuckDB), `adecubed/adebench` (55-point SQLite recall). |
 
 ## The Problem
