@@ -63,6 +63,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v3.1.0` (verified `2026-12-20`, `18,852` stars):** Advances `NVIDIA-NeMo/Speech` (`Apache-2.0` code; `CC-BY-4.0` model weights) with `v2` English and `v3` multilingual TDT checkpoints.
+* **INT8 ONNX quantization parity:** Keeps `~2.16% WER` on LibriSpeech `test-clean` while cutting active RAM from `~2.6–5.1 GB` FP32 down to `~1.5–2.0 GB`.
+* **Rust backend diversity:** Supports both `parakeet-rs` (`ort` or `burn` Metal/Vulkan/WGPU/CPU) and `sherpa-onnx` C/Rust execution.
+* **Hardware scaling:** Scales from `~18–29x RT` on CPU INT8 up to `~128x RT` on CUDA FP32 and `~159x RT` on TensorRT mixed FP16/FP32.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Variant (`v2` EN / `v3` multi) | Model pack | Selects English-only or multilingual TDT weights | `.srx/voice.yaml` `asr_variant` |
+| Precision (`INT8` / `FP32`) | Model pack | `~1.5–2.0 GB` INT8 vs. `~2.6–5.1 GB` FP32 | `INT8` default inside `srx-voice` |
+| Backend (`sherpa-onnx` / `parakeet-rs`) | Worker build | Picks ONNX Runtime C API, `ort`, or `burn` | Confined behind `VoiceEngine` trait |
+| Idle eviction TTL | Resource policy | Releases RAM/VRAM when dictation pauses | Managed by `ResourceLeaseBroker` |
+| `RT` / `RTF` telemetry keys | Profiler | Logs speed multiplier and inverse ratio together | Recorded by `srx-voice` benchmark harness |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Opt-in pack download:** Users enable Parakeet TDT once; Sharbh fetches `INT8` ONNX weights with SHA-256 checks and `CC-BY-4.0` attribution into user cache.
+2. **Silence-gated dictation:** `Silero VAD v6.3` trims silence before speech chunks reach the `600M`-parameter TDT decoder.
+3. **Sub-second transcript delivery:** CPU INT8 delivers `~0.35–0.4 s` short-chunk P50 latency with zero cloud audio upload.
+4. **Dynamic VRAM eviction:** After idle timeout, `ResourceLeaseBroker` evicts the `~1.5–2.0 GB` ASR session so local coding LLMs reclaim memory.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `18,852` GitHub stars, release `v3.1.0`, pushed `2026-12-20`, SPDX license `Apache-2.0` (`NVIDIA-NeMo/Speech`; weights `CC-BY-4.0`).
@@ -78,6 +108,70 @@ flowchart LR
 * **Hotword boosting uncertainty:** Code-identifier Aho-Corasick hotword boosting inside `parakeet-rs` remains unverified compared with `sherpa-onnx` transducer beam-search tooling.
 * **Unprofiled Apple Silicon power draw:** Local Metal/CoreML profiling is required before enabling default GPU offload on laptops.
 * **Metric inversion trap:** Mixing `RT` (higher is faster) and `RTF` (lower is faster) silently breaks routing thresholds unless both are logged explicitly.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Low `~2.16% WER` preserved in INT8; fast `~18–29x RT` CPU and `~128–159x RT` GPU decoding; dual Rust paths (`parakeet-rs` and `sherpa-onnx`); active `NVIDIA-NeMo/Speech` (`v3.1.0`, `18,852` stars). |
+| **Weaknesses** | `~1.5–2.0 GB` INT8 footprint (`~2.6–5.1 GB` FP32); `CC-BY-4.0` weights require external download with attribution; Apple Silicon Metal/CoreML numbers unverified. |
+| **Opportunities** | Delivers accurate offline English and multilingual coding dictation inside `srx-voice` with zero cloud voice subscriptions. |
+| **Threats** | Memory contention with local LLMs on `8–16 GB` laptops; faster/smaller streaming ASR rivals (`Zipformer`, `Moonshine`); unverified hotword boosting in `parakeet-rs`. |
+
+### Strategic Takeaways
+
+* **SO:** Ship `INT8` Parakeet TDT as the default downloadable local ASR pack paired with `Silero VAD v6.3`.
+* **WO:** Profile Apple Silicon CoreML and `burn` Metal throughput before setting default macOS GPU offload flags.
+* **ST:** Gate the `~1.5–2.0 GB` session behind `ResourceLeaseBroker` idle TTL eviction so coding LLMs keep priority.
+* **WT:** Keep `CC-BY-4.0` weights and NVIDIA attribution notices strictly outside Sharbh's `MIT` binary archives.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Parakeet TDT `0.6B` ONNX | Alternatives (`Whisper`, `Zipformer`/`Moonshine`, Cloud STT) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free weights (`CC-BY-4.0`); local compute | Cloud STT bills per minute; `Whisper` slower on CPU | Zero subscription fee |
+| **Idle Footprint** | `~1.5–2.0 GB` INT8 active; `0 MB` when evicted | `Moonshine`/`Zipformer` smaller; cloud `0 MB` local | Lazy load + idle TTL eviction |
+| **Offline / Air-Gap** | `100%` offline after opt-in weight download | Cloud STT requires internet | `AirgapLocal` default |
+| **Extensibility** | `v2` EN / `v3` multi via `sherpa-onnx` or `parakeet-rs` | Cloud APIs add custom vocab | `VoiceEngine` trait (`FF-028`) |
+| **Governance / License** | Weights `CC-BY-4.0`; runtime `Apache-2.0`/`MIT` | Proprietary cloud data retention | `MIT` core + external attribution |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Hands-Free Developer** | Dictate accurate prompts without cloud audio leaks | Cloud dictation sends repo context off-machine | Low; opt-in local pack swap | `~2.16% WER` offline via `srx-voice` |
+| **Laptop Engineer (`16 GB` RAM)** | Use voice steering alongside local coding LLMs | Resident FP32 ASR wastes `2.6–5.1 GB` RAM | Low via `ResourceLeaseBroker` | INT8 default + automatic TTL eviction |
+| **Compliance Reviewer** | Distribute voice support under clean licenses | Bundling weights blurs `MIT` license scope | Low when weights stay external | External cache + `CC-BY-4.0` notice |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Altered model weights impersonating Parakeet TDT | SHA-256 digest check on download and load | Host filesystem compromise |
+| **Tampering** | Adversarial audio or corrupted ONNX weights | Checksum gate + isolated `srx-voice` worker | Prompt-injection via spoken text |
+| **Repudiation** | Unrecorded transcript edits into agent prompts | Audit prompt origin (`voice`) in `srx-audit.db` | User manually edits transcript |
+| **Information Disclosure** | Microphone audio sent to cloud STT vendors | Strictly local decoding; zero cloud egress | Local audio temp buffers if spilled |
+| **Denial of Service** | Continuous mic noise loops waste CPU/RAM | `Silero VAD` silence gate + idle worker TTL | Heavy background speech load |
+| **Elevation of Privilege** | Runtime memory bug inside ONNX decoder | Disposable low-privilege `srx-voice` worker | OS sandbox bypass risk |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **RAM/VRAM contention with local LLM** | High | Medium | Slow generation / OOM | `ResourceLeaseBroker` budget | Evict ASR worker; fall back to smaller STT |
+| **Inverted `RT` vs. `RTF` routing logic** | Medium | Low | Wrong backend selected | Dual-metric benchmark assertions | Always store both `RT` and `RTF` |
+| **Missing `CC-BY-4.0` attribution notice** | Medium | Low | License compliance gap | Packaging SBOM / notice check | Bundle attribution sidecar with cache |
+| **Misrecognized code identifiers** | Low | Medium | Wrong prompt tokens | User preview before submit | Require user confirm + hotword check |
 
 ---
 

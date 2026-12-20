@@ -64,6 +64,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.0.0-rc.15` (verified `2026-12-20`, `2,661` stars):** Continues the active `2.0.0-rc.*` line under `MIT OR Apache-2.0`, aligned to upstream `microsoft/onnxruntime` (`v1.32.0`).
+* **Multiversion `api-*` gating (`rc.12+`):** Separates C API surface (`api-17` through `api-24`) from default feature sets so hosts match installed runtime versions explicitly.
+* **Dynamic shared-library strategy:** Standardizes `load-dynamic` plus `ORT_DYLIB_PATH` for clean GPU provider swaps without static linker conflicts.
+* **Custom `ThreadManager` hooks:** Exposes host-controlled thread dispatch for latency-sensitive audio and indexing workers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `api-17` .. `api-24` | Cargo feature | Gates ONNX Runtime C API symbols (`ORT 1.17–1.31+`) | Pinned once inside `srx-onnx/Cargo.toml` |
+| `download-binaries` | Cargo feature | Downloads prebuilt binaries in `build.rs` | Disabled in offline CI and release builds |
+| `load-dynamic` | Cargo feature | Calls `dlopen()` on system `libonnxruntime` | Default strategy inside `srx-onnx` |
+| `ORT_DYLIB_PATH` | Environment | Overrides shared-library path at runtime | Set per worker profile by `ResourceLeaseBroker` |
+| Execution providers | Runtime config | Selects CPU, CoreML, CUDA, TensorRT, or DirectML | Chosen by hardware probe in `srx-onnx` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Offline CI build:** Release pipelines disable `download-binaries` and verify the matching `api-*` flag against the audited `libonnxruntime` artifact.
+2. **Dynamic worker boot:** When indexing or voice dictation starts, `srx-onnx` loads `ORT_DYLIB_PATH` inside a disposable worker process.
+3. **Shared model execution:** `fastembed-rs`, `Silero VAD`, and lightweight routing heads reuse one `ort` pin instead of duplicating C++ runtimes.
+4. **Clean eviction:** When jobs end, `ResourceLeaseBroker` stops the worker so `srxd` keeps idle RSS below `50 MB`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `2,661` GitHub stars, release `v2.0.0-rc.15`, pushed `2026-12-20`, SPDX license `Apache-2.0` (`pykeio/ort`).
@@ -79,6 +109,70 @@ flowchart LR
 * **`sherpa-onnx` symbol clash:** Loading `sherpa-onnx`'s embedded C++ ONNX Runtime inside the same process as `ort` triggers duplicate symbol or ABI crashes.
 * **Offline build breakage:** Enabling `download-binaries` breaks air-gapped CI builds and introduces unverified network fetches at compile time.
 * **Runtime ABI mismatch:** Shipping an `api-*` compile flag newer than the user's installed `libonnxruntime` causes hard startup failures.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Permissive `MIT OR Apache-2.0` Rust API; multiversion `api-17..api-24` feature gating; `load-dynamic` + `ORT_DYLIB_PATH` avoids static symbol collisions; broad CPU/CUDA/TensorRT/CoreML/DirectML provider coverage (`2,661` stars, `v2.0.0-rc.15`). |
+| **Weaknesses** | Pre-release `2.0.0-rc.*` API churn; `download-binaries` breaks offline builds when left enabled; C++ `libonnxruntime` sits outside `cargo-deny` inspection. |
+| **Opportunities** | Consolidates `fastembed-rs`, `Silero VAD`, `Kokoro-82M`, and routing classifiers behind one dynamic runtime inside `srx-onnx`. |
+| **Threats** | ABI/symbol collisions when paired in-process with `sherpa-onnx`; upstream `onnxruntime` C++ security advisories; pure-Rust alternatives (`burn`, `candle`) reducing ONNX dependence over time. |
+
+### Strategic Takeaways
+
+* **SO:** Pin `ort` once inside `srx-onnx` with `load-dynamic` so every non-LLM model shares one hardware-accelerated runtime.
+* **WO:** Disable `download-binaries` in CI and stage SHA-256-verified `libonnxruntime` builds to eliminate offline build failures.
+* **ST:** Isolate `ort` inside disposable worker processes so `sherpa-onnx` never shares a process address space with conflicting symbols.
+* **WT:** Wrap `Session` and `Tensor` behind first-party Sharbh traits (`ADR-0002`) so future `2.0` changes or `candle` swaps stay contained.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `ort` (`pykeio/ort`) | Alternatives (`candle`, `tract`, Python `onnxruntime`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`) | Free OSS; Python adds venv/runtime maintenance cost | Zero runtime license fee |
+| **Idle Footprint** | Heavy if linked into `srxd` (`Unmeasured` worker RSS) | `candle` pure Rust; Python adds high RSS overhead | `0 MB` in idle `srxd`; lazy `srx-onnx` worker |
+| **Offline / Air-Gap** | Full once `download-binaries` is disabled | `candle`/`tract` compile offline natively | `AirgapLocal` with pinned `ORT_DYLIB_PATH` |
+| **Extensibility** | CPU, CoreML, CUDA, TensorRT, DirectML | `candle` CPU/Metal/CUDA/WASM; `tract` CPU-centric | Unified `srx-onnx` trait behind `ResourceLeaseBroker` |
+| **Governance / License** | `MIT OR Apache-2.0` (MS `MIT` runtime) | Permissive `MIT`/`Apache-2.0` | `MIT` core + non-Cargo SBOM for `libonnxruntime` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **ADE Runtime Engineer** | Run embeddings, VAD, and classifiers without Python | `2.0.0-rc.*` churn and `api-*` mismatch errors | Low behind `srx-onnx` wrapper trait | Single pinned crate shared across 3 workers |
+| **Air-Gapped Build Engineer** | Compile reproducible offline binaries in CI | Hidden `download-binaries` fetches in `build.rs` | Low once system `ORT_DYLIB_PATH` is staged | Fail-closed offline profile + SBOM check |
+| **Voice & Search Operator** | Swap CPU/CoreML/CUDA providers per workstation | Static archive bloat and `sherpa-onnx` collisions | Medium if C++ symbols collide in-process | Dynamic `dlopen()` loader + process isolation |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious `libonnxruntime` swapped via `ORT_DYLIB_PATH` | Explicit allowlisted path and SHA-256 verification | Local user root/env tampering |
+| **Tampering** | Poisoned `.onnx` weights loaded from cache | SHA-256 digest pin before session load | Compromised upstream model card |
+| **Repudiation** | Unlogged hardware provider or model-version switches | `srx-audit.db` logs model hash and provider | Missing telemetry in external scripts |
+| **Information Disclosure** | Prompt or code chunks leaked by telemetry or crashes | Pure local inference; zero outbound egress | Core dumps holding sensitive tensors |
+| **Denial of Service** | Crafted `.onnx` graph exhausts RAM or GPU VRAM | Disposable `srx-onnx` worker + `ResourceLeaseBroker` | Transient worker restart latency |
+| **Elevation of Privilege** | C++ memory-safety bug inside `libonnxruntime` parser | Separate low-privilege worker process (`srx-sandbox`) | Kernel exploit if sandbox bypassed |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`api-*` symbol mismatch on load** | High | Medium | `srx-onnx` worker boot | Startup `dlopen()` error check | Pin `api-*` in CI matrix; fall back to FTS5 |
+| **Duplicate symbol crash with `sherpa-onnx`** | Critical | Low | Shared worker process | Crash exit / dynamic loader check | Separate processes or shared `ORT_DYLIB_PATH` |
+| **Offline CI fails on `download-binaries`** | Medium | High | Release build pipeline | CI `--offline` Cargo gate | Disable feature; stage audited native lib |
+| **OOM during concurrent LLM + ONNX load** | High | Medium | Local GPU/RAM budget | `ResourceLeaseBroker` ceiling | Evict idle worker and downgrade to CPU |
 
 ---
 

@@ -64,6 +64,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.21.4` (verified `2026-12-20`, `5,209` stars):** Continues active pure-Rust WebRTC protocol maintenance under `MIT OR Apache-2.0` (`Apache-2.0` SPDX).
+* **Pure-Rust ICE/DTLS/SCTP stack:** Maintains Tokio-native async data channels interoperable with standard browser `RTCPeerConnection` APIs.
+* **Clean TLS separation:** Avoids BoringSSL/`openssl-sys` linkage collisions, aligning with Sharbh's workspace-wide `rustls` policy.
+* **Scoped media boundary:** Keeps data-channel plumbing lean while leaving production AEC/NS/simulcast codecs to dedicated SFU stacks (`livekit-webrtc`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `SCTP` channel mode | Session config | Ordered, unordered, or unreliable low-latency | Selected per payload (`Loro` vs. cursors) |
+| STUN/TURN relay URLs | Network config | Configures NAT traversal endpoints | Disabled under `AirgapLocal` mode |
+| `collab-livekit` feature | Cargo build | Default-off feature for multi-party A/V | Keeps `webrtc-rs` lean for data channels |
+| `Srx::Peer` + `Cedar` policy | Security gate | Authorizes peer channel reads and writes | Enforced inside `srx-collab` boundary |
+| Solo-mode lazy spawn | Daemon policy | Skips `srx-collab` when no rooms exist | Keeps `<50 MB` `srxd` unaffected |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Solo zero-overhead start:** When working alone, `srx-collab` stays unspawned and `webrtc-rs` allocates zero sockets or threads.
+2. **Browser-friendly room join:** To share a diff or cursor session, `srx-collab` opens an ICE/DTLS/SCTP channel compatible with native browser WebRTC.
+3. **Authorized delta sync:** Peers verify `Srx::Peer` identities and `Cedar` policies before exchanging `Loro` deltas or terminal mirror frames.
+4. **Heavy A/V handoff:** Multi-party voice/video rooms opt into external LiveKit SFUs via default-off `collab-livekit` rather than DIY DSP.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `5,209` GitHub stars, release `v0.21.4`, pushed `2026-12-20`, SPDX license `Apache-2.0` (`webrtc-rs/webrtc`).
@@ -79,6 +109,70 @@ flowchart LR
 * **Complex DTLS/SCTP surface:** Parsing untrusted UDP peer packets exposes network attack surface unless strictly isolated inside `srx-collab`.
 * **Slow-consumer queue growth:** Unbounded application buffers above `SCTP` reassembly queues can still bloat RAM if backpressure signals are ignored.
 * **API churn across `0.x` releases:** Tracking `v0.21.x` minor upgrades and the Sans-I/O `rtc` transition requires wrapping behind a first-party Sharbh trait.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust Cargo build (`5,209` stars, `v0.21.4`); zero `libwebrtc`/`gn`/`ninja` or BoringSSL drift; native browser `RTCDataChannel` interop; `MIT OR Apache-2.0` licensing. |
+| **Weaknesses** | No production AEC/NS/FlexFEC or hardware video codecs; symmetric NATs still require TURN relays; less battle-tested for high-bitrate video than C++ `libwebrtc`. |
+| **Opportunities** | Delivers lightweight browser-compatible data channels (cursors, diffs, `Loro` sync) inside `srx-collab` alongside `iroh`. |
+| **Threats** | DTLS/SCTP parser bugs from untrusted remote peers; `openssl-sys` creep from transitive crates; over-extending data-channel stack into full video DSP. |
+
+### Strategic Takeaways
+
+* **SO:** Pair `webrtc-rs` data channels with `iroh` inside `srx-collab` (`ADR-0005`, `FF-040`) for browser and NAT interop.
+* **WO:** Isolate heavy multi-party A/V inside default-off `collab-livekit` so standard builds stay pure Rust.
+* **ST:** Keep `webrtc-rs` sockets airlocked inside `srx-collab` behind `Srx::Peer` + `Cedar` checks and workspace `rustls`.
+* **WT:** Spawn `srx-collab` only when rooms activate so solo developers incur zero network surface or RAM cost.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `webrtc-rs` (`v0.21.4`) | Alternatives (`libwebrtc` C++, `iroh` QUIC-only) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`); TURN optional | `libwebrtc` high C++ build/CI cost | Zero license fee; lean Cargo CI |
+| **Idle Footprint** | `0 MB` in solo mode (`srx-collab` unspawned) | `libwebrtc` adds `40–100+ MB` static binary | Lazy spawn on active room only |
+| **Offline / Air-Gap** | LAN/disabled under `AirgapLocal` | `iroh` LAN discovery works offline | Zero egress unless user joins room |
+| **Extensibility** | Standard browser `RTCDataChannel` interop | `iroh` non-browser native QUIC | `webrtc-rs` + `iroh` dual transport |
+| **Governance / License** | `MIT OR Apache-2.0` (no BoringSSL clash) | `libwebrtc` BSD + heavy third-party deps | `MIT` core + `rustls` CI check |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pairing Developer** | Share live cursors and diffs with browser guests | C++ `libwebrtc` breaks clean Cargo builds | Low behind `srx-collab` trait | Pure-Rust `RTCDataChannel` interop |
+| **Build Maintainer** | Keep CI offline-friendly without `gn`/`ninja` | `40–100+ MB` static archive downloads | Low; no `libwebrtc` lock-in | Cargo-only build with `rustls` |
+| **Security Engineer** | Keep solo sessions free of listening sockets | Always-on collab daemons enlarge attack surface | Low; opt-in room spawn | Airlocked `srx-collab` worker |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Impersonated peer joins WebRTC session | `Srx::Peer` key auth + DTLS fingerprint check | Compromised peer device key |
+| **Tampering** | In-flight delta modification or replay | DTLS/SCTP encryption + `MLS`/`Loro` integrity | Malicious authorized peer |
+| **Repudiation** | Disputed collaborative edits or approvals | Signed `Srx::Peer` entries in `srx-audit.db` | Unrecorded screen-share actions |
+| **Information Disclosure** | SDP/ICE leaks local IP addresses to peers | Explicit room opt-in; disabled in `AirgapLocal` | Peer IP visible during direct ICE |
+| **Denial of Service** | Flooded SCTP frames exhaust collab memory | Bounded channel queues + airlocked worker | TURN bandwidth amplification |
+| **Elevation of Privilege** | Malformed DTLS/SCTP packet attacks host | Memory-safe Rust + isolated `srx-collab` worker | Logical auth bug in `Cedar` policy |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Symmetric NAT blocks direct ICE** | Medium | High | Room connection fails | ICE candidate timeout | Fall back to `iroh` relay or TURN |
+| **Poor A/V if misused for video calls** | High | Low | Bad call quality | Architecture review gate | Route A/V to `collab-livekit` SFU |
+| **Transitive `openssl-sys` creeps in** | Medium | Low | TLS mismatch / build break | CI `cargo tree` gate | Reject crate; enforce `rustls` |
+| **Stale peer room stays open** | Low | Medium | Open network socket | Room idle heartbeat TTL | Auto-close channel and exit worker |
 
 ---
 

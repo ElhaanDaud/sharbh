@@ -52,6 +52,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`accesskit_winit-v0.34.3` (verified `2026-12-19`, `1,589` stars):** Advances cross-platform Rust accessibility adapters (`UIA`, `NSAccessibility`, `AT-SPI`, `accesskit_android`).
+* **Incremental `TreeUpdate` model:** Transmits only changed `Node` deltas per frame instead of rebuilding full UI hierarchies.
+* **Multi-language adapter crates:** Maintains `accesskit-c` and `accesskit-python` bindings alongside Rust crates (`egui`, `Slint`, `Bevy`, `Xilem`, `niri`).
+* **License metadata check:** Repo root SPDX reports `BSD-3-Clause` while core Rust crates carry `MIT OR Apache-2.0`; both fit Sharbh's allowlist.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| OS adapters (`windows`/`macos`/`unix`/`android`) | Cargo crate | Bridges `UIA`, `NSAccessibility`, `AT-SPI`, Android | Enabled per target inside `srx-ui` |
+| Lazy activation | Runtime | Builds full OS tree only when screen reader attaches | Zero idle overhead when no AT runs |
+| `TreeUpdate` coalescing rate (`~10–30 Hz`) | Host config | Batches high-frequency output updates | Mandatory throttle inside `srx-ui` |
+| `Role::PasswordInput` | Node attribute | Marks sensitive inputs so AT/agents hide values | Applied to all token/secret fields |
+| `ActionHandler` trait | Host callback | Routes `Click`, `SetValue`, `Focus`, `Scroll` back | Mapped to `srx-ui` semantic actions |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-cost idle state:** Developers without active screen readers pay near-zero overhead because AccessKit activates lazily on OS AT queries.
+2. **Screen-reader navigation:** VoiceOver, NVDA, or Orca reads panes, diff drawers, and approval cards via semantic `NodeId` and `Role` trees.
+3. **Throttled log streaming:** During heavy agent output floods, `srx-ui` coalesces `TreeUpdate` deltas (`~10–30 Hz`) so AT-SPI/UIA stays responsive.
+4. **Secret field masking:** Password and API-key inputs carry `Role::PasswordInput` so assistive tools never speak or expose raw credentials.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and cadence:** `1,589` GitHub stars (`AccessKit/accesskit`, `accesskit_winit-v0.34.3`, pushed `2026-12-19`).
@@ -73,6 +103,70 @@ flowchart LR
 * **Heavy streaming throttling required:** Needs explicit host-side coalescing (`~10–30 Hz`) so rapid agent logs do not stall AT-SPI/NVDA/VoiceOver threads.
 * **No web DOM/ARIA target:** Browser clients (`srx-web`) must emit semantic ARIA trees directly rather than routing through OS AccessKit adapters.
 * **Platform `unsafe` OS glue:** Windows COM/UIA and macOS Objective-C FFI stay encapsulated inside OS adapter crates (`accesskit_windows`, `accesskit_macos`).
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Single Rust API over Windows `UIA`, macOS `NSAccessibility`, Linux `AT-SPI`, and Android; lazy activation; incremental `TreeUpdate` deltas; adopted by `egui`, `Slint`, `Bevy`, `Xilem`, and `niri` (`1,589` stars). |
+| **Weaknesses** | No web DOM/ARIA target; unthrottled streaming floods saturate AT-SPI/UIA IPC; root SPDX `BSD-3-Clause` vs. crate `MIT OR Apache-2.0` metadata split. |
+| **Opportunities** | Delivers native screen-reader accessibility for Sharbh's custom GPU `srx-ui` without Electron or GTK/AppKit widget rewrites. |
+| **Threats** | High-frequency PTY/token output starving frame budgets if unthrottled; platform COM/Objective-C `unsafe` glue maintenance across OS upgrades. |
+
+### Strategic Takeaways
+
+* **SO:** Wrap `accesskit` inside `srx-ui` (`ADR-0001`, `ADR-0002`) for native cross-OS accessibility at `120 fps`.
+* **WO:** Emit native DOM/ARIA trees directly inside `srx-web` to cover browser accessibility separately.
+* **ST:** Coalesce `TreeUpdate` batches (`~10–30 Hz`) so heavy agent logs never stall VoiceOver, NVDA, or Orca.
+* **WT:** Verify per-crate `LICENSE` headers in `cargo-deny` and enforce `Role::PasswordInput` on all secret fields.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `AccessKit` (`v0.34.3`) | Alternatives (3 Custom OS Backends, Electron/ARIA) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0` / `BSD-3-Clause`) | Custom OS glue carries high engineering cost | Zero license fee; single adapter layer |
+| **Idle Footprint** | Near-zero via lazy activation | Electron adds hundreds of MiB baseline RSS | `<=250 MiB` `srx-ui` GPU target |
+| **Offline / Air-Gap** | `100%` local OS IPC | Local only | `AirgapLocal` native IPC |
+| **Extensibility** | Rust + C + Python; `gpui`/`winit` compatible | Tied to webview or toolkit | `FF-014` semantic UI actions |
+| **Governance / License** | Permissive (`MIT`/`Apache-2.0`/`BSD-3-Clause`) | Proprietary OS SDK constraints | `MIT` core + `cargo-deny` check |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Screen-Reader Developer** | Operate panes, diffs, and approvals reliably | Custom GPU editors often ship zero AT support | Low; works with VoiceOver, NVDA, Orca | Native OS AT tree + `Role::PasswordInput` |
+| **Desktop UI Engineer** | Ship accessibility on 3 OSes without Chromium | Maintaining UIA, NSAccessibility, and AT-SPI separately | Low behind `srx-ui` bridge | One incremental `TreeUpdate` trait |
+| **Accessibility Auditor** | Verify secret masking and responsive updates | Token floods stall screen readers | Low via throttled coalescer tests | `~10–30 Hz` coalesced delta gate |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue AT client queries UI tree | OS-level accessibility permission prompts | Granted OS AT tools can read visible text |
+| **Tampering** | Malicious automation injects `SetValue` actions | `ActionHandler` routes through `srx-ui` guards | Approved AT apps act as local user |
+| **Repudiation** | Automated UI clicks trigger approvals silently | Log approval actions with origin in `srx-audit.db` | Local user-level input spoofing |
+| **Information Disclosure** | Screen reader or UI script reads secret tokens | `Role::PasswordInput` + secret redaction flags | Unmarked custom secret labels |
+| **Denial of Service** | Per-character PTY floods saturate AT-SPI/UIA | `~10–30 Hz` `TreeUpdate` coalescing | Brief lag spikes under huge dumps |
+| **Elevation of Privilege** | Unsafe COM/ObjC FFI bug inside OS adapter | Confined inside adapter crates; updated regularly | Host UI process memory fault |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **AT-SPI/UIA stall on token flood** | High | Medium | Frozen desktop UI / reader | Frame-budget telemetry | Drop intermediate deltas; coalesce `10–30 Hz` |
+| **Unmarked secret input exposed** | High | Low | Credential leak to AT IPC | UI widget lint check | Require `Role::PasswordInput` on secret nodes |
+| **OS update breaks adapter FFI** | Medium | Low | Accessibility on one OS | Cross-OS smoke test | Pin/patch adapter crate promptly |
+| **Missing web ARIA parity** | Low | Medium | Browser UI accessibility | `srx-web` ARIA audit | Generate semantic DOM directly in `srx-web` |
 
 ---
 

@@ -51,6 +51,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v8.0.0` (verified `2026-12-17`, `1,075` stars):** Unifies dense text/code embeddings, sparse SPLADE-style vectors, and cross-encoder reranking under one `Apache-2.0` Rust API.
+* **Quantized small-model presets:** Adds `INT8` and `FP32` options for `BGE`, `AllMiniLM`, `Nomic`, `Jina`, and `MultilingualE5` models suited to CPU laptops.
+* **ONNX Runtime provider forwarding:** Delegates CPU, CUDA, CoreML, DirectML, and OpenVINO selection to underlying `ort` feature flags.
+* **Rapid major SemVer cadence:** Iterates rapidly through `v8.0.0`, requiring isolation behind a stable internal trait boundary.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Model preset (`BGE`/`AllMiniLM`/`Nomic`/`Jina`/`MultilingualE5`) | Runtime config | Picks dense, sparse, or reranker ONNX model | `.srx/index.yaml` `embedding_model` |
+| Local cache directory override | Runtime config | Stores downloaded ONNX weights outside project tree | Pinned Sharbh cache path with SHA-256 check |
+| `ort` execution provider flags | Cargo build | Selects CPU, CUDA, CoreML, DirectML, or OpenVINO | Inherited from single `srx-onnx` pin |
+| Quantization mode (`INT8` / `FP32`) | Model option | Shrinks RAM and boosts CPU throughput | `INT8` default inside `srx-onnx` |
+| Hybrid retrieval fusion (`FTS5` + `sqlite-vec`) | Query stage | Combines BM25 keyword and vector hits via RRF | `srx-index` pure-FTS5 fallback when offline |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-ONNX fallback start:** `srx-index` runs `FTS5`/`BM25`, `SCIP`, and `tree-sitter` PageRank out of the box with no weights downloaded.
+2. **Opt-in local vector index:** Developers enable local embeddings once; `srx-onnx` verifies model SHA-256 digests and indexes Merkle-changed chunks.
+3. **Cross-encoder reranking:** Queries fuse keyword and vector hits via RRF, then rerank top-K slices locally before spending LLM context tokens.
+4. **Memory release:** After indexing finishes, `ResourceLeaseBroker` terminates the lazy `srx-onnx` worker to free RAM.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `1,075` GitHub stars (`anush008/fastembed-rs`, `v8.0.0`, pushed `2026-12-17`).
@@ -73,6 +103,70 @@ flowchart LR
 * **Build-time network download trap:** Default `ort` setup can hit the network during compilation; Sharbh must enforce offline vendored/system `ort` or clean fallback to pure FTS5/BM25 + `SCIP` + `tree-sitter`.
 * **External model weights:** Weights carry their own licenses and must stay outside Sharbh release archives.
 * **Rapid major SemVer cadence:** Pin versions tightly behind an internal trait wall.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Zero-Python `Apache-2.0` Rust API (`v8.0.0`); combines dense embeddings, sparse vectors, and cross-encoder rerankers; `INT8` presets fit commodity CPUs; keeps proprietary code local under `AirgapLocal`. |
+| **Weaknesses** | Depends on C++ `ort` / ONNX Runtime (cannot link into `<50 MB` `srxd`); rapid major SemVer churn through `v8.0.0`; default `ort` build can trigger network downloads. |
+| **Opportunities** | Pairs directly with `sqlite-vec` and `FTS5`/`BM25` inside `srx-index.db` for private hybrid code retrieval with zero cloud embedding spend. |
+| **Threats** | `ort` `build.rs` download failures in air-gapped CI; pure-Rust `candle` embedders reducing ONNX needs; unverified external Hugging Face weight licenses. |
+
+### Strategic Takeaways
+
+* **SO:** Run `fastembed-rs` inside lazy `srx-onnx` to boost `srx-index` recall without Python or cloud APIs.
+* **WO:** Keep pure `FTS5`/`BM25` + `SCIP` + `tree-sitter` working with zero weights so first-run UX never waits on model downloads.
+* **ST:** Pin `fastembed-rs` and `ort` behind `EmbeddingEngine` (`ADR-0002`) to absorb `v8.x` breaking changes in one crate.
+* **WT:** Verify SHA-256 digests and license metadata for every downloaded ONNX weight before caching.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `fastembed-rs` (`v8.0.0`) | Alternatives (`SentenceTransformers`, Cloud Embed APIs, `FTS5`-only) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0`); local compute only | Cloud APIs bill per token; Python adds venv cost | Zero per-token fee; local opt-in |
+| **Idle Footprint** | `Unmeasured` worker RSS; `0 MB` when evicted | Python sidecar heavy; `FTS5`-only minimal | `<50 MB` `srxd`; lazy `srx-onnx` worker |
+| **Offline / Air-Gap** | Full once weights and `ort` are pre-staged | Cloud APIs fail offline; `FTS5` always offline | `AirgapLocal` with `FTS5` default |
+| **Extensibility** | Dense, sparse, and cross-encoder rerankers | Cloud APIs vary; `FTS5` keyword-only | Unified `EmbeddingEngine` trait (`FF-014`) |
+| **Governance / License** | `Apache-2.0` crate; separate weight licenses | Cloud SaaS terms send code off-device | `MIT` core + digest-pinned weights |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Privacy-Focused Developer** | Search code semantically without cloud uploads | Cloud embedding APIs leak repo chunks | Low; index rebuilds locally via Merkle hashes | `AirgapLocal` local `sqlite-vec` + `FTS5` |
+| **Python-Free Rust Team** | Embed and rerank chunks inside native binaries | SentenceTransformers needs PyTorch sidecars | Low behind `EmbeddingEngine` trait | Single `srx-onnx` Rust worker |
+| **Enterprise CI Maintainer** | Build offline search indexes reproducibly | Hidden `ort` downloads and `v8.x` API churn | Low when pinned in one crate | Offline `load-dynamic` + pure-FTS5 fallback |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Substituted embedding model file in cache | SHA-256 digest pin verified before load | Host filesystem tampering |
+| **Tampering** | Malicious `.onnx` graph or repo chunks | Digest check + isolated `srx-onnx` worker | Upstream model-hub compromise |
+| **Repudiation** | Unrecorded embedding model changes skewing recall | Store model hash/version in `srx-index.db` | Manual external re-index scripts |
+| **Information Disclosure** | Source code sent to remote embedding endpoints | Strictly local inference; zero cloud calls | Local swap/cache files on disk |
+| **Denial of Service** | Massive repo flood saturates CPU/RAM during embed | Merkle incremental delta + `ResourceLeaseBroker` | Long initial index on huge monorepos |
+| **Elevation of Privilege** | Native C++ ONNX Runtime parsing flaw | Disposable low-privilege worker process | Kernel bug if OS sandbox bypassed |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Model weight download blocked offline** | Low | High | Vector lane unavailable | Missing cache / checksum check | Fall back cleanly to `FTS5`/`BM25` + `SCIP` |
+| **Breaking major version bump (`v9+`)** | Medium | High | `srx-onnx` compile | Cargo lock + CI build | Isolate update behind `EmbeddingEngine` |
+| **Stale vectors after model swap** | Medium | Medium | Degraded search ranking | Model hash mismatch in DB header | Rebuild changed table from Merkle index |
+| **ONNX worker crash on large file** | Medium | Low | Current indexing batch | Worker exit code + timeout | Restart worker; skip oversized chunk |
 
 ---
 

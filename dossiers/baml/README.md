@@ -64,6 +64,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`baml-language-0.28.1-nightly.20261218.a` (verified `2026-12-20`, `9,706` stars):** Continues active `Apache-2.0` compiler and bridge iteration inside `BoundaryML/baml`.
+* **Schema-Aligned Parsing (SAP):** Deterministically recovers typed objects from fenced or slightly malformed LLM JSON without extra LLM repair turns.
+* **Rust bridge split (`baml-bridge`, `baml-macros`):** Separates compile-time `.baml` Rust bindings from the prebuilt platform shared library under `$BAML_HOME/bridges`.
+* **Offline risk visibility:** Requires explicit `BAML_BRIDGE_DISABLE_DOWNLOAD=1` locking to prevent hidden first-run HTTP fetches.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `BAML_BRIDGE_DISABLE_DOWNLOAD=1` | Environment | Blocks runtime download of native shared library | Mandatory in all `srx-agent` and CI profiles |
+| `$BAML_HOME/bridges` | Cache path | Stores prebuilt `.so`/`.dylib` bridge binary | Pre-warmed in CI; hash-checked via SBOM |
+| `.baml` schema files | Build input | Declares typed classes, enums, and prompt templates | Scoped to complex extraction contracts only |
+| `baml-macros` / `baml-bridge` | Cargo crate | Generates Rust types and runs SAP parser | Never loads into idle `<50 MB` `srxd` |
+| Built-in HTTP client | Disabled | Upstream runtime ships its own LLM network stack | Bypassed; all traffic uses `srx-llm` `LlmTransport` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Trusted CI provisioning:** CI pre-warms `$BAML_HOME/bridges`, records its SHA-256 hash in the non-Cargo SBOM, and exports `BAML_BRIDGE_DISABLE_DOWNLOAD=1`.
+2. **Contract compilation:** Developers declare typed extraction schemas in `.baml`; `baml-macros` catches missing variables at compile time.
+3. **Single-hop LLM execution:** `srx-agent` renders prompts and sends requests through `srx-llm`'s single `LlmTransport` and credential-injecting proxy.
+4. **Deterministic output recovery:** Remote API replies pass through SAP parsing into typed Rust structs, while local models use `llguidance` masking.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `9,706` GitHub stars, release `baml-language-0.28.1-nightly.20261218.a`, pushed `2026-12-20`, SPDX license `Apache-2.0` (`BoundaryML/baml`).
@@ -79,6 +109,70 @@ flowchart LR
 * **Second HTTP stack collision:** Full BAML client runtimes ship their own retries, HTTP clients, and env-var key lookups — bypassing Sharbh's host egress proxy if invoked directly.
 * **DSL duplication overhead:** Maintaining `.baml` schemas parallel to Rust `serde`/`schemars` types adds upkeep unless limited to tricky extraction tasks.
 * **Nightly release volatility:** Fast-moving nightly builds can break macro output or bridge ABIs across minor bumps.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Compile-time typed `.baml` contracts (`9,706` stars, `Apache-2.0`); deterministic SAP output recovery reduces retry loops; works cleanly for remote APIs lacking grammar endpoints. |
+| **Weaknesses** | First-run `$BAML_HOME/bridges` download breaks offline builds; prebuilt native shared library escapes `cargo-deny`; duplicates `serde`/`schemars` if overused; nightly release churn. |
+| **Opportunities** | Complements `llguidance` (`~50 µs` local masking) as a remote-API fallback parser inside `srx-agent`. |
+| **Threats** | Accidental use of BAML's built-in HTTP client bypassing `srx-llm`'s egress proxy; supply-chain risk from unverified `.dylib`/`.so` downloads; grammar-constrained cloud APIs reducing SAP advantage. |
+
+### Strategic Takeaways
+
+* **SO:** Use BAML SAP solely as a typed prompt/output parser paired with `llguidance` for local models.
+* **WO:** Lock `BAML_BRIDGE_DISABLE_DOWNLOAD=1` everywhere and pre-warm `$BAML_HOME/bridges` strictly in audited CI.
+* **ST:** Route every network call exclusively through `srx-llm`'s single `LlmTransport` (`ADR-0002`) so credentials never leak to BAML's runtime.
+* **WT:** Restrict `.baml` usage to complex extraction prompts instead of duplicating every `serde`/`schemars` struct.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | BAML (`baml-bridge`) | Alternatives (`serde` + `schemars`, `llguidance`, `Outlines`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0`); cuts failed retry tokens | `serde` zero cost; `llguidance` `~50 µs` local | Token savings on non-grammar APIs |
+| **Idle Footprint** | `0 MB` in `srxd`; native lib in `srx-agent` only | `serde` zero overhead | Never loaded into `<50 MB` `srxd` |
+| **Offline / Air-Gap** | Needs `BAML_BRIDGE_DISABLE_DOWNLOAD=1` + pre-warm | `serde` and `llguidance` fully offline | Fail-closed offline guard |
+| **Extensibility** | Typed unions, enums, doc comments, SAP | `llguidance` enforces CFG/JSON during decode | Dual path: `llguidance` + SAP |
+| **Governance / License** | `Apache-2.0`; native bridge needs SBOM | Pure Cargo `MIT`/`Apache-2.0` | `MIT` core + Section 17.2 SBOM |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Agent Prompt Engineer** | Parse structured outputs reliably from smaller models | Ad-hoc JSON retries waste tokens and latency | Low; confined to extraction prompts | SAP recovery without extra LLM turns |
+| **Security & Egress Architect** | Keep all API keys inside one proxy | Secondary HTTP stacks bypass credential injection | Low when HTTP stack stays disabled | Single `srx-llm` `LlmTransport` |
+| **Supply-Chain Auditor** | Verify every shipped native binary offline | `cargo-deny` misses `$BAML_HOME/bridges` | Low with SBOM hash manifest | `BAML_BRIDGE_DISABLE_DOWNLOAD=1` |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Swapped `.so`/`.dylib` inside `$BAML_HOME/bridges` | SHA-256 hash check in non-Cargo SBOM | Local cache directory tampering |
+| **Tampering** | First-run HTTP download fetches rogue bridge | `BAML_BRIDGE_DISABLE_DOWNLOAD=1` fail-closed | Disabled guard in dev shells |
+| **Repudiation** | Hidden retries or raw prompt mutations unlogged | Log calls and parses through `srx-llm` / `srx-audit.db` | Unlogged upstream SAP quirks |
+| **Information Disclosure** | Built-in BAML client reads host API keys | Built-in HTTP client disabled; use `srx-llm` | Misconfigured standalone binary |
+| **Denial of Service** | Malformed huge LLM output stalls SAP parser | Output byte cap + parse timeout in `srx-agent` | Worst-case CPU spike on recovery |
+| **Elevation of Privilege** | Native memory flaw inside bridge shared library | Confined inside `srx-agent` worker (never `srxd`) | Worker compromise inside sandbox |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Missing bridge in air-gapped CI** | High | Medium | Extraction task boot fails | `BAML_BRIDGE_DISABLE_DOWNLOAD=1` error | Pre-warm `$BAML_HOME/bridges` artifact |
+| **Accidental use of BAML HTTP client** | Critical | Low | Egress/secret proxy bypass | CI lint / `srx-llm` boundary test | Reject import; route via `LlmTransport` |
+| **Nightly `0.28.x` DSL break** | Medium | High | `.baml` compile failure | Pinned version + CI build | Keep usage scoped behind parser trait |
+| **SAP coerces wrong enum variant** | Medium | Low | Semantic bug in tool args | Strict `serde` + policy validation | Reject unapproved values in `AgentPolicyGate` |
 
 ---
 
