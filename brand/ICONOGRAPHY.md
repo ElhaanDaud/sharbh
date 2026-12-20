@@ -15,20 +15,29 @@ This document defines the canonical visual grammar for Sharbh. It covers brand a
 
 Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mythological form of Shiva that restrained the unchecked fury of Narasimha.
 
+### Classical and Scriptural Sources
+
+* *Mahabharata* and *Sharabha Upanishad*: describe Sharabha as an eight-legged (`Ashtapada`), winged lion-bird form stronger than a lion.
+* *Kamikagama* and *Kalika Purana*: specify **eight clawed legs**—four grounded lion legs and four uplifted legs (`utkshipta`)—with two broad wings, a lion face with side tusks (`damstra`), and a crown (`jata-mukuta`).
+* *Shiva Purana* and *Sritattvanidhi*: describe multi-armed cosmic forms (from eight-armed `Ashtabhuja` temple forms to thirty-armed and thousand-armed ritual forms) that hold divine Shaiva weapons while subduing Narasimha.
+* Reference overview: [Sharabha on Wikipedia](https://en.wikipedia.org/wiki/Sharabha).
+
 ### Mandatory Symbolic Elements
 
 | Element | Visual Specification | Design Meaning |
 | :--- | :--- | :--- |
-| **Lion head and crown** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, fanged jaws, and an ornate golden horned Shaiva temple crown. | Sovereign strength of the immutable `srxd` kernel. |
+| **Lion head and crown** | Roaring dark-bronze lion head with a thick dark mane, amber eyes, side tusks (`damstra`), and an ornate golden horned `jata-mukuta` crown. | Sovereign strength of the immutable `srxd` kernel. |
 | **Crescent moon (`Chandra`)** | Upright glowing silver-white crescent moon anchored on the top center of the crown and brow. | Calm precision, observability, and cold verification. |
 | **Cobra serpent** | Dark coiled cobra framing the neck and shoulders with a flared hood. | Guarded trust boundaries and fail-closed security gates. |
 | **Golden feathered wings** | Two broad glowing golden-amber wings (`Shoolini` and `Pratyangira`) sweeping outward. | High-throughput parallel worker execution and speed. |
-| **Trishula and `Abhaya mudra`** | Tall dark-iron and gold trident held steady, paired with one open palm raised in `Abhaya mudra`. | Three orthogonal control axes (`Autonomy`, `Sandbox`, `Egress`) and protective restraint. |
-| **Eight-limbed lion-centaur (`Ashtapada`)** | Muscular dark-bronze torso with four clawed arms above a four-legged feline body and sweeping lion tail, framed by a golden `prabhamandala` halo on obsidian stone. | Concurrent control across editor, terminal, VCS, and proof planes on grounded native hardware. |
+| **Eight arms and hands (`Ashtabhuja`)** | Four muscular arms on each side (eight hands total) holding the `Trishula`, `Vajra`, `Parashu`, `Pasha`, sacred flame (`Agni`), sword (`Khadga`), `Abhaya mudra`, and `Varada mudra`. | Concurrent control across all planes and orthogonal security axes. |
+| **Eight feline legs (`Ashtapada`) and tail** | Four grounded clawed lion legs and four uplifted clawed lion legs (`utkshipta`), plus one curved sweeping lion tail. | Supernatural speed and grounded native execution across hardware targets. |
+| **Sacred halo (`prabhamandala`)** | Concentric golden halo behind the crown on dark obsidian stone. | Single calm, immutable kernel boundary. |
 | **Narasimha motif (optional)** | Roaring lion-headed warrior in a crimson-and-gold dhoti with a fallen golden mace, pinned underfoot on the obsidian temple floor in `containment.jpg`. | Unbounded autonomous agents contained inside policy boundaries. |
 
 ### Hard Prohibitions
 
+* Do not depict Sharabheshwara with fewer than eight hands or fewer than eight legs in full-body artwork.
 * Do not depict Sharabheshwara with a bird head or a bird beak.
 * Do not place text, letters, logos, watermarks, or UI badges inside raster artwork.
 * Do not copy, trace, download, or redistribute third-party copyrighted artwork. Generate original first-party art only.
