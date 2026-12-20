@@ -137,14 +137,29 @@ This cluster quarantines 92 ADE and orchestrator repositories blocked by Sharbh'
 
 ### What Makes This Cluster Notable
 
-* Public UX ideas such as orphan-process hygiene (`cleannest`), hash-chained context logs (`sprawling-agents`), and blind three-reviewer gates (`loki-mode`) remain valid industry patterns.
-* Cross-device session continuation (`tarobird`, `tlbx`, `Sesori`) highlights demand for unified desktop, web, and mobile control.
+Sharbh studies public observable UX and unique feature concepts across all 92 quarantined ADEs for clean-room `MIT` pure-Rust implementation inside `srx`. Zero source code, prompts, templates, assets, or verbatim schemas are copied.
+
+* **Orphan-process and worktree hygiene:** Reaps leaked MCP processes, stale Git worktrees, and occupied local ports cleanly (observed in `cleannest`; target: `srx-kernel`, `srx-pty`, `srx-flow`).
+* **Hash-chained offline-verifiable context logs:** Chains transcript and context events cryptographically for offline audit replay (observed in `sprawling-agents`; target: `srx-store`, `srx-audit.db`, `srx-verify`).
+* **KV-cache prefix tuning and session fork DAGs:** Tunes prompt-cache reuse and lets users branch conversations into visual fork DAGs (observed in `matou`; target: `srx-llm`, `srx-ui`, `srx-kernel`).
+* **Multi-view Focus, Grid, and Canvas layouts with one decision Inbox:** Switches terminal panes across Focus, Grid, and Spatial Canvas views while routing approvals into one Inbox (observed in `Novadeck`, `OmegaStar`, `herduck`; target: `srx-ui`, `srx-kit`).
+* **Exception-only zero-noise notifications:** Alerts users only when a task completes, fails, or blocks on a gate (observed in `Agentbox`; target: `srx-kernel`, `srx-ui`, `srx-mobile`).
+* **Cross-device encrypted PTY continuation and voice approvals:** Keeps live PTY sessions reachable from mobile/web clients with E2E-encrypted approval replies and voice responses (observed in `tarobird`, `tlbx`, `Sesori`, `ADE`, `Garcon`, `OpenTandem`, `Reemoat`; target: `srx-mobile`, `srx-relay`, `srx-pty`, `srx-voice`).
+* **Multi-account quota telemetry and automatic rate-limit spillover:** Shows remaining provider quota and shifts work automatically when one account hits rate limits (observed in `Antumi`, `Loopyard`; target: `srx-llm`, `features/auth.md`).
+* **Live subagent hierarchy tree with rolled-up summaries:** Renders spawned subagents as a live tree with detail drill-down and parent status rollups (observed in `Alchemist Coder`, `Vigil`; target: `srx-ui`, `srx-tui`, `srx-kernel`).
+* **Git-native orchestrator-less Kanban task boards:** Uses repository files for claiming, conflict checks, heartbeats, and hook-driven column transitions without a central server (observed in `gnap`, `swarm-protocol`, `kanzo`, `Kangentic`, `Ouijit`; target: `features/plan.md`, `srx-kernel`, `srx-vcs`).
+* **Cryptographic per-agent signing identity:** Binds task-board claims and handoff artifacts to signed agent identities (observed in `agent-kanban`; target: `srx-policy`, `srx-kernel`, `srx-vcs`).
+* **Durable wake-work-sleep checkpoint cycles:** Resumes overnight issue loops safely across restarts with human approval gates between cycles (observed in `AGX`, `automata`, `ralphy`, `Comma`, `Maestro`; target: `srx-kernel`, `HolisticCheckpoint`, `srx-dream`).
+* **Blind multi-reviewer diff gates and second-model review:** Splits work across worktrees and routes combined diffs through independent cold reviewers (observed in `loki-mode`, `Tivano`; target: `srx-verify`, `EGM`, `Refinery`).
+* **Chat-platform thread bridges and bot-to-bot handoffs:** Connects coding agents to Slack, Teams, Discord, and Telegram threads with E2E `@mention` delegation (observed in `Switch`, `kwant`, `lorca`, `codex-host`, `handoff`; target: `srx-bots`, `srx-agent`).
+* **Self-healing web and mobile QA loops:** Runs natural-language UI test suites with persistent regression memory across runs (observed in `agent-qa`; target: `srx-drive`, `srx-webview`, `srx-verify`).
+* **Multiplayer team context and live-session sync:** Shares project context, memories, skills, plans, and live sessions across team members (observed in `Thencee`, `Trina AX`, `Overlay`; target: `srx-collab`, `srx-index`).
 
 ### Why Sharbh Disqualifies Every Entry
 
-* **Strict `MIT` license boundary:** Sharbh excludes copyleft, source-available, and Commons Clause licenses to preserve unrestricted downstream adoption.
+* **Strict `MIT` license boundary:** Sharbh disqualifies source, prompt, template, schema, and runtime linkage from copyleft, source-available, and Commons Clause repositories while keeping full clean-room functional research rights.
 * **Supply-chain hygiene:** Deprecated and archived repos are disqualified so zero abandoned runtimes enter Sharbh's architecture.
-* **Independent clean-room design:** Sharbh implements equivalent capabilities natively in `MIT` Rust (`srx-pty`, `srx-ledger`, `srx-verify`, `srx-hygiene`).
+* **Independent clean-room design:** Sharbh implements equivalent capabilities natively in `MIT` Rust across `srx-pty`, `srx-kernel`, `srx-store`, `srx-verify`, `srx-collab`, `srx-ui`, and `srx-mobile`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

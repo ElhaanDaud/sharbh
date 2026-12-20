@@ -19,7 +19,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 * **`Foundation` (Reuse Permissive OSS, CNCF, Open Formats, and Protocols):** Reuse commodity blocks that do not differentiate the product. Examples include permissive crates: `tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `loro`, `llguidance`, `mistral.rs`, and `harper-core`. Examples also include Git formats, OCI, Kubernetes/CNCF, and open specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
   * Wrap every `Foundation` crate behind a first-party Sharbh trait. If a crate lacks needed features, fork permissive code with attribution. Alternatively, build a clean-room pure-Rust library crate. Document trade-offs, fork paths, and future plans in `adr/`.
 * **`Interop` (Optional External Targets Only):** Invoke external ecosystems that Sharbh does not replace. Examples include Xcode, Unity, Godot, Figma, Postgres/Dolt/Neon, `git` CLI (`GPL-2.0`), and `cvc5` (`BSD-3-Clause`). They also include `duckdb` CLI, Lean 4, Verus, Kani, and remote K8s cluster runners. Also allow optional BYO-subscription `ACP` escape hatches. Do not use `Interop` targets as the primary runtime.
-* **`Disqualified`:** Exclude tools with incompatible licenses, compromised supply chains, or archived status.
+* **`Disqualified`:** Exclude tools from code, prompt, template, schema, or runtime linkage due to incompatible licenses, compromised supply chains, or archived status. Still analyze public observable UX and unique functional concepts to build clean-room pure-Rust `MIT` equivalents inside `srx`.
 
 ## 3. Design and Dossier Conventions (`design/`)
 

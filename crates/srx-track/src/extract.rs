@@ -771,9 +771,9 @@ fn bootstrap_feature_status(
     }
     if verdict == "Disqualified" {
         return (
-            ItemStatus::Rejected,
-            Some("license-policy".to_owned()),
-            Some("Source tool is Disqualified in design dossier.".to_owned()),
+            ItemStatus::PendingApproval,
+            None,
+            Some("Clean-room concept candidate from Disqualified dossier: evaluate for MIT pure-Rust design with zero code, prompt, or schema reuse.".to_owned()),
         );
     }
     (ItemStatus::PendingApproval, None, None)

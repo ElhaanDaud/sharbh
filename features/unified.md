@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 243 | 1918 | 0 | 0 | 1076 | 229 | 3466 |
+| `feature` | 403 | 1918 | 0 | 0 | 1076 | 84 | 3481 |
 | `pain-point` | 225 | 3045 | 0 | 0 | 1 | 38 | 3309 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **468** | **5123** | **0** | **0** | **1162** | **303** | **7056** |
+| **Total** | **628** | **5123** | **0** | **0** | **1162** | **158** | **7071** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-468 items wait for maintainer approval before implementation.
+628 items wait for maintainer approval before implementation.
 Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -438,6 +438,39 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `PAIN-JUJUTSU-014` | `pain-point` | [jujutsu](../design/jujutsu/README.md) | Missing agent lease claiming, OS sandboxing, and blind holdout verification. | `dossier` | `./scripts/track.sh approve PAIN-JUJUTSU-014` |
 | `PAIN-MOONBIT-007` | `pain-point` | [moonbit](../design/moonbit/README.md) | Never bundles or links a Source-Available compiler into Sharbh's MIT distribution. | `dossier` | `./scripts/track.sh approve PAIN-MOONBIT-007` |
 | `PAIN-SHANNON-006` | `pain-point` | [shannon](../design/shannon/README.md) | Zero AGPL-3.0 source, prompt, or binary contamination inside Sharbh's MIT workspace. | `dossier` | `./scripts/track.sh approve PAIN-SHANNON-006` |
+| `FEAT-ASYNC-OPENAI-001` | `feature` | [async-openai](../design/async-openai/README.md) | async-openai provides typed Rust bindings for OpenAI REST/streaming APIs (Chat Completi... | `dossier` | `./scripts/track.sh approve FEAT-ASYNC-OPENAI-001` |
+| `FEAT-ASYNC-OPENAI-002` | `feature` | [async-openai](../design/async-openai/README.md) | Complete, MIT-licensed Rust bindings for pure OpenAI-wire integrations. | `dossier` | `./scripts/track.sh approve FEAT-ASYNC-OPENAI-002` |
+| `FEAT-ATLANTIS-001` | `feature` | [atlantis](../design/atlantis/README.md) | Atlantis is Team Atlanta's DARPA AIxCC-winning multi-language Cyber Reasoning System co... | `dossier` | `./scripts/track.sh approve FEAT-ATLANTIS-001` |
+| `FEAT-ATLANTIS-002` | `feature` | [atlantis](../design/atlantis/README.md) | Validated combining fuzzing, symbolic/static analysis, and LLM patch synthesis on large... | `dossier` | `./scripts/track.sh approve FEAT-ATLANTIS-002` |
+| `FEAT-BACON-001` | `feature` | [bacon](../design/bacon/README.md) | bacon (Canop/bacon) is a Rust terminal UI utility that watches project files and contin... | `dossier` | `./scripts/track.sh approve FEAT-BACON-001` |
+| `FEAT-BACON-002` | `feature` | [bacon](../design/bacon/README.md) | Responsive background cargo check / clippy feedback loop with clean diagnostic deduplic... | `dossier` | `./scripts/track.sh approve FEAT-BACON-002` |
+| `FEAT-BIG-SLEEP-XBOW-001` | `feature` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | Google Big Sleep (fka Project Naptime) | `dossier` | `./scripts/track.sh approve FEAT-BIG-SLEEP-XBOW-001` |
+| `FEAT-BIG-SLEEP-XBOW-002` | `feature` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | XBOW | `dossier` | `./scripts/track.sh approve FEAT-BIG-SLEEP-XBOW-002` |
+| `FEAT-BIG-SLEEP-XBOW-003` | `feature` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | Public Big Sleep writeups reinforce a concrete engineering lesson | `dossier` | `./scripts/track.sh approve FEAT-BIG-SLEEP-XBOW-003` |
+| `FEAT-BOLT-DIY-001` | `feature` | [bolt-diy](../design/bolt-diy/README.md) | Bolt.diy is an open-source full-stack web-app generator running Node.js inside browser ... | `dossier` | `./scripts/track.sh approve FEAT-BOLT-DIY-001` |
+| `FEAT-BOLT-DIY-002` | `feature` | [bolt-diy](../design/bolt-diy/README.md) | Zero-VM-provision live preview UX for JS/TS web apps with unified multi-provider LLM ro... | `dossier` | `./scripts/track.sh approve FEAT-BOLT-DIY-002` |
+| `FEAT-BRAINTRUST-001` | `feature` | [braintrust](../design/braintrust/README.md) | Hybrid control/data-plane split | `dossier` | `./scripts/track.sh approve FEAT-BRAINTRUST-001` |
+| `FEAT-BRAINTRUST-002` | `feature` | [braintrust](../design/braintrust/README.md) | Open peripheral utilities | `dossier` | `./scripts/track.sh approve FEAT-BRAINTRUST-002` |
+| `FEAT-BRAINTRUST-003` | `feature` | [braintrust](../design/braintrust/README.md) | Managed trace storage and scoring UX for cloud-first teams willing to depend on a comme... | `dossier` | `./scripts/track.sh approve FEAT-BRAINTRUST-003` |
+| `FEAT-BRAINTRUST-004` | `feature` | [braintrust](../design/braintrust/README.md) | Clean separation between reusable scorer formulas (autoevals) and backend ingestion. | `dossier` | `./scripts/track.sh approve FEAT-BRAINTRUST-004` |
+| `FEAT-BUTTERCUP-001` | `feature` | [buttercup](../design/buttercup/README.md) | Buttercup is Trail of Bits' DARPA AIxCC Cyber Reasoning System combining static analysi... | `dossier` | `./scripts/track.sh approve FEAT-BUTTERCUP-001` |
+| `FEAT-BUTTERCUP-002` | `feature` | [buttercup](../design/buttercup/README.md) | Proved at DARPA AIxCC scale that pairing fuzzers with LLM patching and PoV verification... | `dossier` | `./scripts/track.sh approve FEAT-BUTTERCUP-002` |
+| `FEAT-CAI-001` | `feature` | [cai](../design/cai/README.md) | CAI provides lightweight offensive/defensive agent orchestration in Python supporting 3... | `dossier` | `./scripts/track.sh approve FEAT-CAI-001` |
+| `FEAT-CAI-002` | `feature` | [cai](../design/cai/README.md) | Offered a multi-provider Python CLI for security researchers running quick offensive/de... | `dossier` | `./scripts/track.sh approve FEAT-CAI-002` |
+| `FEAT-CBMC-001` | `feature` | [cbmc](../design/cbmc/README.md) | CBMC (C Bounded Model Checker) is the C++ bounded model checking engine inside the CPRO... | `dossier` | `./scripts/track.sh approve FEAT-CBMC-001` |
+| `FEAT-CBMC-002` | `feature` | [cbmc](../design/cbmc/README.md) | Mature bit-precise symbolic execution and goto-program IR that powers Rust bounded mode... | `dossier` | `./scripts/track.sh approve FEAT-CBMC-002` |
+| `FEAT-CBMC-003` | `feature` | [cbmc](../design/cbmc/README.md) | Pluggable SAT/SMT solver backend architecture. | `dossier` | `./scripts/track.sh approve FEAT-CBMC-003` |
+| `FEAT-CLAUDE-AGENT-SDK-001` | `feature` | [claude-agent-sdk](../design/claude-agent-sdk/README.md) | Exposes programmatic bindings over the Claude Code harness (file editing, bash tool loo... | `dossier` | `./scripts/track.sh approve FEAT-CLAUDE-AGENT-SDK-001` |
+| `FEAT-CLAUDE-AGENT-SDK-002` | `feature` | [claude-agent-sdk](../design/claude-agent-sdk/README.md) | Battle-tested ergonomics for Claude-backed headless editing and permission-mode hooks. | `dossier` | `./scripts/track.sh approve FEAT-CLAUDE-AGENT-SDK-002` |
+| `FEAT-CLAUDE-FLOW-001` | `feature` | [claude-flow](../design/claude-flow/README.md) | Claude Flow (ruflo) layers multi-agent swarm topologies, vector memory, and MCP tools a... | `dossier` | `./scripts/track.sh approve FEAT-CLAUDE-FLOW-001` |
+| `FEAT-CLAUDE-FLOW-002` | `feature` | [claude-flow](../design/claude-flow/README.md) | Explores multi-agent coordination patterns and shared memory over MCP for users running... | `dossier` | `./scripts/track.sh approve FEAT-CLAUDE-FLOW-002` |
+| `FEAT-CLIPROXYAPI-001` | `feature` | [cliproxyapi](../design/cliproxyapi/README.md) | Multi-account pooling | `dossier` | `./scripts/track.sh approve FEAT-CLIPROXYAPI-001` |
+| `FEAT-CLIPROXYAPI-002` | `feature` | [cliproxyapi](../design/cliproxyapi/README.md) | Cluster scheduling | `dossier` | `./scripts/track.sh approve FEAT-CLIPROXYAPI-002` |
+| `FEAT-CLIPROXYAPI-003` | `feature` | [cliproxyapi](../design/cliproxyapi/README.md) | Unified protocol shim | `dossier` | `./scripts/track.sh approve FEAT-CLIPROXYAPI-003` |
+| `FEAT-CLIPROXYAPI-004` | `feature` | [cliproxyapi](../design/cliproxyapi/README.md) | Demonstrates strong demand for unified multi-account quota pooling and fill-first or we... | `dossier` | `./scripts/track.sh approve FEAT-CLIPROXYAPI-004` |
+| `FEAT-CODEQL-001` | `feature` | [codeql](../design/codeql/README.md) | GitHub CodeQL performs database-backed interprocedural semantic, taint, and dataflow an... | `dossier` | `./scripts/track.sh approve FEAT-CODEQL-001` |
+| `FEAT-CODEQL-002` | `feature` | [codeql](../design/codeql/README.md) | High-signal interprocedural taint and dataflow query libraries (MIT) covering vulnerabi... | `dossier` | `./scripts/track.sh approve FEAT-CODEQL-002` |
+| `FEAT-CODEQL-003` | `feature` | [codeql](../design/codeql/README.md) | Relational AST/IR database model makes complex multi-function security rules concise to... | `dossier` | `./scripts/track.sh approve FEAT-CODEQL-003` |
 | `FEAT-CONDUCTOR-006` | `feature` | [conductor](../design/conductor/README.md) | Git worktree-per-agent abstraction | `dossier` | `./scripts/track.sh approve FEAT-CONDUCTOR-006` |
 | `FEAT-CONDUCTOR-007` | `feature` | [conductor](../design/conductor/README.md) | Agent-agnostic local supervision | `dossier` | `./scripts/track.sh approve FEAT-CONDUCTOR-007` |
 | `FEAT-CONDUCTOR-008` | `feature` | [conductor](../design/conductor/README.md) | Unified diff and PR dashboard | `dossier` | `./scripts/track.sh approve FEAT-CONDUCTOR-008` |
@@ -445,6 +478,45 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-CONDUCTOR-010` | `feature` | [conductor](../design/conductor/README.md) | Worktree lifecycle cleanup | `dossier` | `./scripts/track.sh approve FEAT-CONDUCTOR-010` |
 | `FEAT-CONDUCTOR-011` | `feature` | [conductor](../design/conductor/README.md) | Popularized the clean, low-friction Git worktree-per-agent desktop UX paired with unifi... | `dossier` | `./scripts/track.sh approve FEAT-CONDUCTOR-011` |
 | `FEAT-CONDUCTOR-012` | `feature` | [conductor](../design/conductor/README.md) | Validated operator demand for vendor-neutral multi-agent supervision (running Claude Co... | `dossier` | `./scripts/track.sh approve FEAT-CONDUCTOR-012` |
+| `FEAT-CONTAINER-USE-001` | `feature` | [container-use](../design/container-use/README.md) | dagger/container-use paired each coding agent session with an isolated Dagger container... | `dossier` | `./scripts/track.sh approve FEAT-CONTAINER-USE-001` |
+| `FEAT-CONTAINER-USE-002` | `feature` | [container-use](../design/container-use/README.md) | Historically validated a clean two-part isolation pattern | `dossier` | `./scripts/track.sh approve FEAT-CONTAINER-USE-002` |
+| `FEAT-CONTINUE-001` | `feature` | [continue](../design/continue/README.md) | YAML Model & Context Config | `dossier` | `./scripts/track.sh approve FEAT-CONTINUE-001` |
+| `FEAT-CONTINUE-002` | `feature` | [continue](../design/continue/README.md) | Final Pre-Archive Cleanup | `dossier` | `./scripts/track.sh approve FEAT-CONTINUE-002` |
+| `FEAT-CONTINUE-003` | `feature` | [continue](../design/continue/README.md) | Early standardizer of BYOL YAML configuration, local inference routing (Ollama, llama.c... | `dossier` | `./scripts/track.sh approve FEAT-CONTINUE-003` |
+| `FEAT-COPYLEFT-ADES-002` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Public UX ideas such as orphan-process hygiene (cleannest), hash-chained context logs (... | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-002` |
+| `FEAT-COPYLEFT-ADES-003` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Cross-device session continuation (tarobird, tlbx, Sesori) highlights demand for unifie... | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-003` |
+| `FEAT-COPYLEFT-ADES-004` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Orphan-process and worktree hygiene | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-004` |
+| `FEAT-COPYLEFT-ADES-005` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Hash-chained offline-verifiable context logs | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-005` |
+| `FEAT-COPYLEFT-ADES-006` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | KV-cache prefix tuning and session fork DAGs | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-006` |
+| `FEAT-COPYLEFT-ADES-007` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Multi-view Focus, Grid, and Canvas layouts with one decision Inbox | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-007` |
+| `FEAT-COPYLEFT-ADES-008` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Exception-only zero-noise notifications | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-008` |
+| `FEAT-COPYLEFT-ADES-009` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Cross-device encrypted PTY continuation and voice approvals | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-009` |
+| `FEAT-COPYLEFT-ADES-010` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Multi-account quota telemetry and automatic rate-limit spillover | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-010` |
+| `FEAT-COPYLEFT-ADES-011` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Live subagent hierarchy tree with rolled-up summaries | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-011` |
+| `FEAT-COPYLEFT-ADES-012` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Git-native orchestrator-less Kanban task boards | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-012` |
+| `FEAT-COPYLEFT-ADES-013` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Cryptographic per-agent signing identity | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-013` |
+| `FEAT-COPYLEFT-ADES-014` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Durable wake-work-sleep checkpoint cycles | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-014` |
+| `FEAT-COPYLEFT-ADES-015` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Blind multi-reviewer diff gates and second-model review | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-015` |
+| `FEAT-COPYLEFT-ADES-016` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Chat-platform thread bridges and bot-to-bot handoffs | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-016` |
+| `FEAT-COPYLEFT-ADES-017` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Self-healing web and mobile QA loops | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-017` |
+| `FEAT-COPYLEFT-ADES-018` | `feature` | [copyleft-ades](../design/copyleft-ades/README.md) | Multiplayer team context and live-session sync | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-ADES-018` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-001` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records eleven repositories that Sharbh excludes from code reuse, runtime in... | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-001` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-002` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Public concept value | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-002` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-003` | `feature` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cross-surface coverage | `dossier` | `./scripts/track.sh approve FEAT-COPYLEFT-AUDIT-TOOLS-003` |
+| `FEAT-COSINE-001` | `feature` | [cosine](../design/cosine/README.md) | Cosine pairs custom fine-tuned software-engineering models (Genie / Lumen) with a close... | `dossier` | `./scripts/track.sh approve FEAT-COSINE-001` |
+| `FEAT-COSINE-002` | `feature` | [cosine](../design/cosine/README.md) | Demonstrates vertical alignment between fine-tuned SWE models and repository-scale task... | `dossier` | `./scripts/track.sh approve FEAT-COSINE-002` |
+| `FEAT-CREUSOT-ROCQ-001` | `feature` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot (creusot-rs/creusot) | `dossier` | `./scripts/track.sh approve FEAT-CREUSOT-ROCQ-001` |
+| `FEAT-CREUSOT-ROCQ-002` | `feature` | [creusot-rocq](../design/creusot-rocq/README.md) | The Rocq Prover (formerly Coq) | `dossier` | `./scripts/track.sh approve FEAT-CREUSOT-ROCQ-002` |
+| `FEAT-CREUSOT-ROCQ-003` | `feature` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot | `dossier` | `./scripts/track.sh approve FEAT-CREUSOT-ROCQ-003` |
+| `FEAT-CREUSOT-ROCQ-004` | `feature` | [creusot-rocq](../design/creusot-rocq/README.md) | Rocq | `dossier` | `./scripts/track.sh approve FEAT-CREUSOT-ROCQ-004` |
+| `FEAT-CRUSH-001` | `feature` | [crush](../design/crush/README.md) | Reactive Go TUI & granular prompts | `dossier` | `./scripts/track.sh approve FEAT-CRUSH-001` |
+| `FEAT-CRUSH-002` | `feature` | [crush](../design/crush/README.md) | MCP + push Channels, LSP & SKILL.md | `dossier` | `./scripts/track.sh approve FEAT-CRUSH-002` |
+| `FEAT-CRUSH-003` | `feature` | [crush](../design/crush/README.md) | No native ACP support | `dossier` | `./scripts/track.sh approve FEAT-CRUSH-003` |
+| `FEAT-CRUSH-004` | `feature` | [crush](../design/crush/README.md) | Polished Go Bubble Tea terminal UX combining real-time LSP context, MCP OAuth/Catalog s... | `dossier` | `./scripts/track.sh approve FEAT-CRUSH-004` |
+| `FEAT-CRYSTAL-NIMBALYST-001` | `feature` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Isolated parallel AI coding sessions (Claude Code, Codex CLI) inside separate Git workt... | `dossier` | `./scripts/track.sh approve FEAT-CRYSTAL-NIMBALYST-001` |
+| `FEAT-CRYSTAL-NIMBALYST-002` | `feature` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Successor Nimbalyst layers session kanban boards and multi-editor views combining code ... | `dossier` | `./scripts/track.sh approve FEAT-CRYSTAL-NIMBALYST-002` |
+| `FEAT-CRYSTAL-NIMBALYST-003` | `feature` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Early validation of parallel worktree session management paired with visual Kanban boar... | `dossier` | `./scripts/track.sh approve FEAT-CRYSTAL-NIMBALYST-003` |
+| `FEAT-CRYSTAL-NIMBALYST-004` | `feature` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Scope note | `dossier` | `./scripts/track.sh approve FEAT-CRYSTAL-NIMBALYST-004` |
 | `FEAT-CURSOR-014` | `feature` | [cursor](../design/cursor/README.md) | Three-tier latency architecture | `dossier` | `./scripts/track.sh approve FEAT-CURSOR-014` |
 | `FEAT-CURSOR-015` | `feature` | [cursor](../design/cursor/README.md) | Priompt-style priority context packing | `dossier` | `./scripts/track.sh approve FEAT-CURSOR-015` |
 | `FEAT-CURSOR-016` | `feature` | [cursor](../design/cursor/README.md) | Speculative intent prediction + RL filter | `dossier` | `./scripts/track.sh approve FEAT-CURSOR-016` |
@@ -453,6 +525,16 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-CURSOR-019` | `feature` | [cursor](../design/cursor/README.md) | Latency-tiered assistance (sub-300 ms Tab, fast inline edits, async multi-file agent) a... | `dossier` | `./scripts/track.sh approve FEAT-CURSOR-019` |
 | `FEAT-CURSOR-020` | `feature` | [cursor](../design/cursor/README.md) | Merkle-tree SHA-256 hashing with incremental subtree sync eliminates wasteful full-repo... | `dossier` | `./scripts/track.sh approve FEAT-CURSOR-020` |
 | `FEAT-CURSOR-021` | `feature` | [cursor](../design/cursor/README.md) | Graphite stacked diffs recognize that review queues — not raw typing — become the prima... | `dossier` | `./scripts/track.sh approve FEAT-CURSOR-021` |
+| `FEAT-EARTHLY-001` | `feature` | [earthly](../design/earthly/README.md) | Earthly combined Dockerfile-style syntax with Makefile-style DAG targets (Earthfile) at... | `dossier` | `./scripts/track.sh approve FEAT-EARTHLY-001` |
+| `FEAT-EARTHLY-002` | `feature` | [earthly](../design/earthly/README.md) | Historically demonstrated readable, target-composable Earthfile DAGs wrapping BuildKit ... | `dossier` | `./scripts/track.sh approve FEAT-EARTHLY-002` |
+| `FEAT-EXTRATERM-001` | `feature` | [extraterm](../design/extraterm/README.md) | Early Command-Frame Model | `dossier` | `./scripts/track.sh approve FEAT-EXTRATERM-001` |
+| `FEAT-EXTRATERM-002` | `feature` | [extraterm](../design/extraterm/README.md) | Inline Output Viewers & Hybrid UI | `dossier` | `./scripts/track.sh approve FEAT-EXTRATERM-002` |
+| `FEAT-EXTRATERM-003` | `feature` | [extraterm](../design/extraterm/README.md) | Validated early that treating command outputs as addressable, copyable "command frames"... | `dossier` | `./scripts/track.sh approve FEAT-EXTRATERM-003` |
+| `FEAT-FIREBASE-STUDIO-001` | `feature` | [firebase-studio](../design/firebase-studio/README.md) | Firebase Studio (formerly Project IDX) delivered reproducible Nix-defined (idx.nix) ful... | `dossier` | `./scripts/track.sh approve FEAT-FIREBASE-STUDIO-001` |
+| `FEAT-FIREBASE-STUDIO-002` | `feature` | [firebase-studio](../design/firebase-studio/README.md) | No longer viable for new workspaces; historically demonstrated clean Nix-pinned reprodu... | `dossier` | `./scripts/track.sh approve FEAT-FIREBASE-STUDIO-002` |
+| `FEAT-GLAMA-001` | `feature` | [glama](../design/glama/README.md) | Directory and grading | `dossier` | `./scripts/track.sh approve FEAT-GLAMA-001` |
+| `FEAT-GLAMA-002` | `feature` | [glama](../design/glama/README.md) | Managed proxy | `dossier` | `./scripts/track.sh approve FEAT-GLAMA-002` |
+| `FEAT-GLAMA-003` | `feature` | [glama](../design/glama/README.md) | Combines human-readable server grading with turnkey hosted OAuth token vaulting for clo... | `dossier` | `./scripts/track.sh approve FEAT-GLAMA-003` |
 | `FEAT-GOOGLE-ANTIGRAVITY-009` | `feature` | [google-antigravity](../design/google-antigravity/README.md) | Multi-surface unified agent engine | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-ANTIGRAVITY-009` |
 | `FEAT-GOOGLE-ANTIGRAVITY-010` | `feature` | [google-antigravity](../design/google-antigravity/README.md) | Parallel agents and /swarm | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-ANTIGRAVITY-010` |
 | `FEAT-GOOGLE-ANTIGRAVITY-011` | `feature` | [google-antigravity](../design/google-antigravity/README.md) | Autonomous browser and verification loop | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-ANTIGRAVITY-011` |
@@ -461,6 +543,10 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-GOOGLE-ANTIGRAVITY-014` | `feature` | [google-antigravity](../design/google-antigravity/README.md) | Open protocol bridge (agy acp + MCP) | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-ANTIGRAVITY-014` |
 | `FEAT-GOOGLE-ANTIGRAVITY-015` | `feature` | [google-antigravity](../design/google-antigravity/README.md) | Sets a high bar for multi-surface cohesion (standalone IDE, desktop mission control, ag... | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-ANTIGRAVITY-015` |
 | `FEAT-GOOGLE-ANTIGRAVITY-016` | `feature` | [google-antigravity](../design/google-antigravity/README.md) | Validates /swarm parallel execution, /btw side queries, artifact-oriented review, and i... | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-ANTIGRAVITY-016` |
+| `FEAT-GOOGLE-JULES-001` | `feature` | [google-jules](../design/google-jules/README.md) | Google Jules operated as an asynchronous background coding agent cloning GitHub reposit... | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-JULES-001` |
+| `FEAT-GOOGLE-JULES-002` | `feature` | [google-jules](../design/google-jules/README.md) | No longer viable for new adoption; serves only as a historical reference for issue-labe... | `dossier` | `./scripts/track.sh approve FEAT-GOOGLE-JULES-002` |
+| `FEAT-GPT4ALL-001` | `feature` | [gpt4all](../design/gpt4all/README.md) | GPT4All (nomic-ai/gpt4all) is a cross-platform desktop client bundling CPU/Metal/Vulkan... | `dossier` | `./scripts/track.sh approve FEAT-GPT4ALL-001` |
+| `FEAT-GPT4ALL-002` | `feature` | [gpt4all](../design/gpt4all/README.md) | Early MIT pioneer making local GGUF inference and basic offline document RAG (LocalDocs... | `dossier` | `./scripts/track.sh approve FEAT-GPT4ALL-002` |
 | `FEAT-KIRO-010` | `feature` | [kiro](../design/kiro/README.md) | Mandatory spec-driven workflow | `dossier` | `./scripts/track.sh approve FEAT-KIRO-010` |
 | `FEAT-KIRO-011` | `feature` | [kiro](../design/kiro/README.md) | Persistent steering context | `dossier` | `./scripts/track.sh approve FEAT-KIRO-011` |
 | `FEAT-KIRO-012` | `feature` | [kiro](../design/kiro/README.md) | Deterministic JSON lifecycle hooks | `dossier` | `./scripts/track.sh approve FEAT-KIRO-012` |
@@ -468,6 +554,56 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-KIRO-014` | `feature` | [kiro](../design/kiro/README.md) | Credit-metered AWS pricing | `dossier` | `./scripts/track.sh approve FEAT-KIRO-014` |
 | `FEAT-KIRO-015` | `feature` | [kiro](../design/kiro/README.md) | Proves structured Markdown specs (requirements, design, tasks) checked into Git dramati... | `dossier` | `./scripts/track.sh approve FEAT-KIRO-015` |
 | `FEAT-KIRO-016` | `feature` | [kiro](../design/kiro/README.md) | Demonstrates practical separation between persistent workspace steering rules and deter... | `dossier` | `./scripts/track.sh approve FEAT-KIRO-016` |
+| `FEAT-KODO-IDE-001` | `feature` | [kodo-ide](../design/kodo-ide/README.md) | Proprietary .NET desktop coding client packaging editor and agent workflows for desktop... | `dossier` | `./scripts/track.sh approve FEAT-KODO-IDE-001` |
+| `FEAT-KODO-IDE-002` | `feature` | [kodo-ide](../design/kodo-ide/README.md) | Serves desktop developers targeting its proprietary .NET ecosystem workflow. | `dossier` | `./scripts/track.sh approve FEAT-KODO-IDE-002` |
+| `FEAT-KODU-AI-001` | `feature` | [kodu-ai](../design/kodu-ai/README.md) | Autonomous coding-agent loop delivered directly inside the VS Code extension host API, ... | `dossier` | `./scripts/track.sh approve FEAT-KODU-AI-001` |
+| `FEAT-KODU-AI-002` | `feature` | [kodu-ai](../design/kodu-ai/README.md) | Accessible MIT-licensed autonomous coding UX for developers already committed to VS Code. | `dossier` | `./scripts/track.sh approve FEAT-KODU-AI-002` |
+| `FEAT-LITELLM-001` | `feature` | [litellm](../design/litellm/README.md) | March 24, 2026 supply-chain compromise (v1.82.7, v1.82.8) | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-001` |
+| `FEAT-LITELLM-002` | `feature` | [litellm](../design/litellm/README.md) | Triggered via an unpinned/compromised Trivy scanner inside LiteLLM's CI/CD workflow; tr... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-002` |
+| `FEAT-LITELLM-003` | `feature` | [litellm](../design/litellm/README.md) | v1.82.7 injected malicious code into litellm/proxy/proxy_server.py (executed on import). | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-003` |
+| `FEAT-LITELLM-004` | `feature` | [litellm](../design/litellm/README.md) | v1.82.8 planted a persistent Python startup hook (litellm_init.pth at the wheel root) t... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-004` |
+| `FEAT-LITELLM-005` | `feature` | [litellm](../design/litellm/README.md) | Payload | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-005` |
+| `FEAT-LITELLM-006` | `feature` | [litellm](../design/litellm/README.md) | October 21, 2026 release-pipeline breach (v1.107.0) | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-006` |
+| `FEAT-LITELLM-007` | `feature` | [litellm](../design/litellm/README.md) | Modified v1.107.0 wheels plus Docker tags (latest, main-latest, main-stable) remained l... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-007` |
+| `FEAT-LITELLM-008` | `feature` | [litellm](../design/litellm/README.md) | Attackers used stolen GitHub CLI OAuth tokens to trigger LiteLLM's private release work... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-008` |
+| `FEAT-LITELLM-009` | `feature` | [litellm](../design/litellm/README.md) | CVE-2026-42208 (Pre-authentication SQL injection) | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-009` |
+| `FEAT-LITELLM-010` | `feature` | [litellm](../design/litellm/README.md) | Affected 1.81.16–1.83.6 (patched in 1.83.7). | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-010` |
+| `FEAT-LITELLM-011` | `feature` | [litellm](../design/litellm/README.md) | API key verification concatenated the caller-supplied Bearer token from the Authorizati... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-011` |
+| `FEAT-LITELLM-012` | `feature` | [litellm](../design/litellm/README.md) | Allowed unauthenticated attackers to dump PostgreSQL contents (including API keys and c... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-012` |
+| `FEAT-LITELLM-013` | `feature` | [litellm](../design/litellm/README.md) | CVE-2026-42271 (Command injection / RCE via MCP endpoints, CISA KEV) | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-013` |
+| `FEAT-LITELLM-014` | `feature` | [litellm](../design/litellm/README.md) | Affected 1.74.2–1.83.6 (patched in 1.83.7 and subsequent releases). | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-014` |
+| `FEAT-LITELLM-015` | `feature` | [litellm](../design/litellm/README.md) | Flaws in MCP server preview/test endpoints (POST /mcp-rest/ stdio test handlers), combi... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-015` |
+| `FEAT-LITELLM-016` | `feature` | [litellm](../design/litellm/README.md) | Historically popular single-URL translation shim across dozens of commercial and open-w... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-016` |
+| `FEAT-LITELLM-017` | `feature` | [litellm](../design/litellm/README.md) | Following the 2026 incidents, maintainers moved toward isolated CI/CD v2 pipelines, key... | `dossier` | `./scripts/track.sh approve FEAT-LITELLM-017` |
+| `FEAT-LSIF-STACK-GRAPHS-001` | `feature` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | LSIF (Language Server Index Format) | `dossier` | `./scripts/track.sh approve FEAT-LSIF-STACK-GRAPHS-001` |
+| `FEAT-LSIF-STACK-GRAPHS-002` | `feature` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | stack-graphs (github/stack-graphs, Apache-2.0 OR MIT) | `dossier` | `./scripts/track.sh approve FEAT-LSIF-STACK-GRAPHS-002` |
+| `FEAT-LSIF-STACK-GRAPHS-003` | `feature` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | Historically pioneered compiler-offline symbol indexes (LSIF) and syntax-driven approxi... | `dossier` | `./scripts/track.sh approve FEAT-LSIF-STACK-GRAPHS-003` |
+| `FEAT-METAGPT-CHATDEV-001` | `feature` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | MetaGPT | `dossier` | `./scripts/track.sh approve FEAT-METAGPT-CHATDEV-001` |
+| `FEAT-METAGPT-CHATDEV-002` | `feature` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | ChatDev | `dossier` | `./scripts/track.sh approve FEAT-METAGPT-CHATDEV-002` |
+| `FEAT-METAGPT-CHATDEV-003` | `feature` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | Early academic/OSS proof points demonstrating that structured SOP handoffs outperform u... | `dossier` | `./scripts/track.sh approve FEAT-METAGPT-CHATDEV-003` |
+| `FEAT-MS-CREWAI-MASTRA-001` | `feature` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Microsoft Agent Framework (microsoft/agent-framework) | `dossier` | `./scripts/track.sh approve FEAT-MS-CREWAI-MASTRA-001` |
+| `FEAT-MS-CREWAI-MASTRA-002` | `feature` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | CrewAI (crewAIInc/crewAI) | `dossier` | `./scripts/track.sh approve FEAT-MS-CREWAI-MASTRA-002` |
+| `FEAT-MS-CREWAI-MASTRA-003` | `feature` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Mastra (mastra-ai/mastra) | `dossier` | `./scripts/track.sh approve FEAT-MS-CREWAI-MASTRA-003` |
+| `FEAT-MS-CREWAI-MASTRA-004` | `feature` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Serve teams building web backends or enterprise service agents natively inside .NET, Py... | `dossier` | `./scripts/track.sh approve FEAT-MS-CREWAI-MASTRA-004` |
+| `FEAT-NIGHTMAIL-001` | `feature` | [nightmail](../design/nightmail/README.md) | Product scope | `dossier` | `./scripts/track.sh approve FEAT-NIGHTMAIL-001` |
+| `FEAT-NIGHTMAIL-002` | `feature` | [nightmail](../design/nightmail/README.md) | Provides an MIT-licensed TypeScript reference project for email client workflows inside... | `dossier` | `./scripts/track.sh approve FEAT-NIGHTMAIL-002` |
+| `FEAT-OUTLINES-001` | `feature` | [outlines](../design/outlines/README.md) | Outlines (dottxt-ai/outlines) and its Rust engine (outlines-core) implement structured ... | `dossier` | `./scripts/track.sh approve FEAT-OUTLINES-001` |
+| `FEAT-OUTLINES-002` | `feature` | [outlines](../design/outlines/README.md) | Early Apache-2.0 reference implementation establishing FSM-vocabulary intersection for ... | `dossier` | `./scripts/track.sh approve FEAT-OUTLINES-002` |
+| `FEAT-PEARAI-001` | `feature` | [pearai](../design/pearai/README.md) | PearAI packaged existing open-source AI editor components—VS Code (Code - OSS), a forke... | `dossier` | `./scripts/track.sh approve FEAT-PEARAI-001` |
+| `FEAT-PEARAI-002` | `feature` | [pearai](../design/pearai/README.md) | Illustrates developer demand for zero-setup bundled chat, inline edit, and BYOK/routed ... | `dossier` | `./scripts/track.sh approve FEAT-PEARAI-002` |
+| `FEAT-PIPER-TTS-001` | `feature` | [piper-tts](../design/piper-tts/README.md) | Legacy rhasspy/piper (MIT) | `dossier` | `./scripts/track.sh approve FEAT-PIPER-TTS-001` |
+| `FEAT-PIPER-TTS-002` | `feature` | [piper-tts](../design/piper-tts/README.md) | Active OHF-Voice/piper1-gpl (Open Home Foundation) | `dossier` | `./scripts/track.sh approve FEAT-PIPER-TTS-002` |
+| `FEAT-PIPER-TTS-003` | `feature` | [piper-tts](../design/piper-tts/README.md) | Voice weights | `dossier` | `./scripts/track.sh approve FEAT-PIPER-TTS-003` |
+| `FEAT-PIPER-TTS-004` | `feature` | [piper-tts](../design/piper-tts/README.md) | Very fast local CPU-only VITS synthesis proven on low-power edge devices with no cloud ... | `dossier` | `./scripts/track.sh approve FEAT-PIPER-TTS-004` |
+| `FEAT-PIPER-TTS-005` | `feature` | [piper-tts](../design/piper-tts/README.md) | Broad multi-language voice catalog powered by espeak-ng G2P rules and community-trained... | `dossier` | `./scripts/track.sh approve FEAT-PIPER-TTS-005` |
+| `FEAT-PIPER-TTS-006` | `feature` | [piper-tts](../design/piper-tts/README.md) | Simple ONNX voice-file packaging format that remains a useful reference benchmark for l... | `dossier` | `./scripts/track.sh approve FEAT-PIPER-TTS-006` |
+| `FEAT-RA-AID-001` | `feature` | [ra-aid](../design/ra-aid/README.md) | Three-stage graph workflow | `dossier` | `./scripts/track.sh approve FEAT-RA-AID-001` |
+| `FEAT-RA-AID-002` | `feature` | [ra-aid](../design/ra-aid/README.md) | Added an MCP client in v0.18.4 (March 2025) alongside a basic WebUI/REST API. | `dossier` | `./scripts/track.sh approve FEAT-RA-AID-002` |
+| `FEAT-RA-AID-003` | `feature` | [ra-aid](../design/ra-aid/README.md) | Early Apache-2.0 demonstration of splitting coding runs into explicit *Research -> Plan... | `dossier` | `./scripts/track.sh approve FEAT-RA-AID-003` |
+| `FEAT-RENOVATE-001` | `feature` | [renovate](../design/renovate/README.md) | Renovate (renovatebot/renovate) is a widely deployed dependency automation bot covering... | `dossier` | `./scripts/track.sh approve FEAT-RENOVATE-001` |
+| `FEAT-RENOVATE-002` | `feature` | [renovate](../design/renovate/README.md) | Broadest package-manager coverage (90+ ecosystems) and expressive grouping/scheduling r... | `dossier` | `./scripts/track.sh approve FEAT-RENOVATE-002` |
+| `FEAT-RESTATE-001` | `feature` | [restate](../design/restate/README.md) | Restate combines log-centric durable execution with Virtual Objects for low-latency per... | `dossier` | `./scripts/track.sh approve FEAT-RESTATE-001` |
+| `FEAT-RESTATE-002` | `feature` | [restate](../design/restate/README.md) | Clean single-binary Rust design showing how virtual-actor step journaling cuts latency ... | `dossier` | `./scripts/track.sh approve FEAT-RESTATE-002` |
 | `FEAT-REX-013` | `feature` | [rex](../design/rex/README.md) | Decoupled client-server architecture | `dossier` | `./scripts/track.sh approve FEAT-REX-013` |
 | `FEAT-REX-014` | `feature` | [rex](../design/rex/README.md) | Embedded libghostty core | `dossier` | `./scripts/track.sh approve FEAT-REX-014` |
 | `FEAT-REX-015` | `feature` | [rex](../design/rex/README.md) | First-class remote transport | `dossier` | `./scripts/track.sh approve FEAT-REX-015` |
@@ -476,6 +612,28 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-REX-018` | `feature` | [rex](../design/rex/README.md) | Account-free distribution | `dossier` | `./scripts/track.sh approve FEAT-REX-018` |
 | `FEAT-REX-019` | `feature` | [rex](../design/rex/README.md) | Proves decoupled client-server multiplexing atop libghostty works cleanly across macOS,... | `dossier` | `./scripts/track.sh approve FEAT-REX-019` |
 | `FEAT-REX-020` | `feature` | [rex](../design/rex/README.md) | Popularizes clean OSC 7501 agent attention badges and ergonomic scriptable verbs (run, ... | `dossier` | `./scripts/track.sh approve FEAT-REX-020` |
+| `FEAT-SMITHERY-001` | `feature` | [smithery](../design/smithery/README.md) | Post-acquisition shutdown (August 2026) | `dossier` | `./scripts/track.sh approve FEAT-SMITHERY-001` |
+| `FEAT-SMITHERY-002` | `feature` | [smithery](../design/smithery/README.md) | Remaining surface | `dossier` | `./scripts/track.sh approve FEAT-SMITHERY-002` |
+| `FEAT-SMITHERY-003` | `feature` | [smithery](../design/smithery/README.md) | Copyleft CLI | `dossier` | `./scripts/track.sh approve FEAT-SMITHERY-003` |
+| `FEAT-SMITHERY-004` | `feature` | [smithery](../design/smithery/README.md) | Historically simplified early MCP server discovery before the Official MCP Registry (mo... | `dossier` | `./scripts/track.sh approve FEAT-SMITHERY-004` |
+| `FEAT-TABBY-001` | `feature` | [tabby](../design/tabby/README.md) | Multi-Protocol Connection Manager | `dossier` | `./scripts/track.sh approve FEAT-TABBY-001` |
+| `FEAT-TABBY-002` | `feature` | [tabby](../design/tabby/README.md) | Web-Technology Plugin Architecture | `dossier` | `./scripts/track.sh approve FEAT-TABBY-002` |
+| `FEAT-TABBY-003` | `feature` | [tabby](../design/tabby/README.md) | Combines everyday SSH, serial, and Telnet profile management with cross-platform tabs a... | `dossier` | `./scripts/track.sh approve FEAT-TABBY-003` |
+| `FEAT-TASKMASTER-001` | `feature` | [taskmaster](../design/taskmaster/README.md) | Taskmaster parses Product Requirements Documents (PRDs) into JSON subtask graphs with s... | `dossier` | `./scripts/track.sh approve FEAT-TASKMASTER-001` |
+| `FEAT-TASKMASTER-002` | `feature` | [taskmaster](../design/taskmaster/README.md) | Highlighted demand for structured PRD-to-task dependency graphs exposed directly to cod... | `dossier` | `./scripts/track.sh approve FEAT-TASKMASTER-002` |
+| `FEAT-TRUFFLEHOG-001` | `feature` | [trufflehog](../design/trufflehog/README.md) | Multi-source connectors | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-001` |
+| `FEAT-TRUFFLEHOG-002` | `feature` | [trufflehog](../design/trufflehog/README.md) | Detector library | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-002` |
+| `FEAT-TRUFFLEHOG-003` | `feature` | [trufflehog](../design/trufflehog/README.md) | Live credential verification | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-003` |
+| `FEAT-TRUFFLEHOG-004` | `feature` | [trufflehog](../design/trufflehog/README.md) | Copyleft license boundary | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-004` |
+| `FEAT-TRUFFLEHOG-005` | `feature` | [trufflehog](../design/trufflehog/README.md) | Ignore markers | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-005` |
+| `FEAT-TRUFFLEHOG-006` | `feature` | [trufflehog](../design/trufflehog/README.md) | Live verification distinguishes active leaked credentials from revoked keys or test fix... | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-006` |
+| `FEAT-TRUFFLEHOG-007` | `feature` | [trufflehog](../design/trufflehog/README.md) | Broad SaaS and cloud-storage connectors locate secrets outside Git repositories (bucket... | `dossier` | `./scripts/track.sh approve FEAT-TRUFFLEHOG-007` |
+| `FEAT-VANNA-001` | `feature` | [vanna](../design/vanna/README.md) | Vanna implemented RAG-based Text-to-SQL by indexing DDL, documentation, and verified SQ... | `dossier` | `./scripts/track.sh approve FEAT-VANNA-001` |
+| `FEAT-VANNA-002` | `feature` | [vanna](../design/vanna/README.md) | Historically demonstrated practical retrieval grounding of DDL plus verified SQL exempl... | `dossier` | `./scripts/track.sh approve FEAT-VANNA-002` |
+| `FEAT-VOID-001` | `feature` | [void](../design/void/README.md) | Direct-to-Provider Pipeline | `dossier` | `./scripts/track.sh approve FEAT-VOID-001` |
+| `FEAT-VOID-002` | `feature` | [void](../design/void/README.md) | Streaming Diff Services | `dossier` | `./scripts/track.sh approve FEAT-VOID-002` |
+| `FEAT-VOID-003` | `feature` | [void](../design/void/README.md) | Validated direct-to-provider local LLM routing (Ollama/vLLM) with zero intermediary ven... | `dossier` | `./scripts/track.sh approve FEAT-VOID-003` |
+| `FEAT-VOID-004` | `feature` | [void](../design/void/README.md) | Published Apache-2.0 streaming-diff (EditCodeService) and CSP-free local IPC reference ... | `dossier` | `./scripts/track.sh approve FEAT-VOID-004` |
 | `FEAT-WINDSURF-010` | `feature` | [windsurf](../design/windsurf/README.md) | Cascade flow-based agent (Devin Local) | `dossier` | `./scripts/track.sh approve FEAT-WINDSURF-010` |
 | `FEAT-WINDSURF-011` | `feature` | [windsurf](../design/windsurf/README.md) | Co-designed SWE-1.5 model | `dossier` | `./scripts/track.sh approve FEAT-WINDSURF-011` |
 | `FEAT-WINDSURF-012` | `feature` | [windsurf](../design/windsurf/README.md) | Ultra-fast Cerebras serving | `dossier` | `./scripts/track.sh approve FEAT-WINDSURF-012` |
@@ -483,6 +641,8 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 | `FEAT-WINDSURF-014` | `feature` | [windsurf](../design/windsurf/README.md) | Tiered quota pricing | `dossier` | `./scripts/track.sh approve FEAT-WINDSURF-014` |
 | `FEAT-WINDSURF-015` | `feature` | [windsurf](../design/windsurf/README.md) | Proves high-speed agent inference (950 tokens/s on Cerebras) changes developer workflow... | `dossier` | `./scripts/track.sh approve FEAT-WINDSURF-015` |
 | `FEAT-WINDSURF-016` | `feature` | [windsurf](../design/windsurf/README.md) | Shows tight coupling between editor signals (diagnostics, open tabs, navigation) and to... | `dossier` | `./scripts/track.sh approve FEAT-WINDSURF-016` |
+| `FEAT-ZEP-CE-001` | `feature` | [zep-ce](../design/zep-ce/README.md) | Legacy community-edition memory server for storing conversational history and entity su... | `dossier` | `./scripts/track.sh approve FEAT-ZEP-CE-001` |
+| `FEAT-ZEP-CE-002` | `feature` | [zep-ce](../design/zep-ce/README.md) | Historical reference only; active open-source engineering moved to getzep/graphiti. | `dossier` | `./scripts/track.sh approve FEAT-ZEP-CE-002` |
 | `PAIN-CONDUCTOR-008` | `pain-point` | [conductor](../design/conductor/README.md) | Closed-source acquisition risk | `dossier` | `./scripts/track.sh approve PAIN-CONDUCTOR-008` |
 | `PAIN-CONDUCTOR-009` | `pain-point` | [conductor](../design/conductor/README.md) | No local merge queue or blind verification | `dossier` | `./scripts/track.sh approve PAIN-CONDUCTOR-009` |
 | `PAIN-CONDUCTOR-010` | `pain-point` | [conductor](../design/conductor/README.md) | macOS lock-in | `dossier` | `./scripts/track.sh approve PAIN-CONDUCTOR-010` |
@@ -536,7 +696,7 @@ Run `./scripts/track.sh approve <ID>` to approve an item or `./scripts/track.sh 
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (535 features)
+### 3.1 Terminal and Multiplexer (536 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -681,10 +841,11 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTOUR-012` | [contour](../design/contour/README.md) | [v0.8.0.9335] Fixes closing a pane or tab keeping its session — terminal, scrollback an... | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-CONTOUR-014` | [contour](../design/contour/README.md) | [v0.8.0.9335] Adds the global option <code>snap_to_rows</code> to align window heights ... | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-CONTOUR-015` | [contour](../design/contour/README.md) | [v0.8.0.9335] Adds notification_close_timeout, for the one thing the notification porta... | `Supersede` | `approved` | `srx-pty` |
-| `FEAT-CRUSH-001` | [crush](../design/crush/README.md) | Reactive Go TUI & granular prompts | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-CRUSH-002` | [crush](../design/crush/README.md) | MCP + push Channels, LSP & SKILL.md | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-CRUSH-003` | [crush](../design/crush/README.md) | No native ACP support | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-CRUSH-004` | [crush](../design/crush/README.md) | Polished Go Bubble Tea terminal UX combining real-time LSP context, MCP OAuth/Catalog s... | `Disqualified` | `rejected` | `srx-sandbox` |
+| `FEAT-COPYLEFT-ADES-009` | [copyleft-ades](../design/copyleft-ades/README.md) | Cross-device encrypted PTY continuation and voice approvals | `Disqualified` | `pending-approval` | `srx-mobile` |
+| `FEAT-CRUSH-001` | [crush](../design/crush/README.md) | Reactive Go TUI & granular prompts | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-CRUSH-002` | [crush](../design/crush/README.md) | MCP + push Channels, LSP & SKILL.md | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-CRUSH-003` | [crush](../design/crush/README.md) | No native ACP support | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-CRUSH-004` | [crush](../design/crush/README.md) | Polished Go Bubble Tea terminal UX combining real-time LSP context, MCP OAuth/Catalog s... | `Disqualified` | `pending-approval` | `srx-sandbox` |
 | `FEAT-DBHUB-006` | [dbhub](../design/dbhub/README.md) | [v2.3.0] fix(ssh): reject an empty SSH_HOST_KEY_FINGERPRINT instead of skipping verific... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-DEEPSEEK-HARNESS-002` | [deepseek-harness](../design/deepseek-harness/README.md) | Enables hot-swapping components and Creator Mode workflows that synthesize, mount, and ... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-DEEPSEEK-HARNESS-003` | [deepseek-harness](../design/deepseek-harness/README.md) | Replaces turn-by-turn sequential JSON tool round-trips with Programmatic Tool Calling (... | `Supersede` | `approved` | `srx-sandbox` |
@@ -693,9 +854,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-DMUX-001` | [dmux](../design/dmux/README.md) | Parallel AI Agent Pane Orchestration | `Interop` | `deferred` | `srx-kernel` |
 | `FEAT-DMUX-005` | [dmux](../design/dmux/README.md) | Works across existing terminal setups where users already rely on tmux, Node.js, and git. | `Interop` | `deferred` | `srx-kernel` |
 | `FEAT-DMUX-006` | [dmux](../design/dmux/README.md) | [v5.11.1] Speed up terminal auto-naming and gate captures on pane activity &nbsp;-&nbsp... | `Interop` | `deferred` | `unassigned` |
-| `FEAT-EXTRATERM-001` | [extraterm](../design/extraterm/README.md) | Early Command-Frame Model | `Disqualified` | `rejected` | `srx-pty` |
-| `FEAT-EXTRATERM-002` | [extraterm](../design/extraterm/README.md) | Inline Output Viewers & Hybrid UI | `Disqualified` | `rejected` | `srx-pty` |
-| `FEAT-EXTRATERM-003` | [extraterm](../design/extraterm/README.md) | Validated early that treating command outputs as addressable, copyable "command frames"... | `Disqualified` | `rejected` | `srx-pty` |
+| `FEAT-EXTRATERM-001` | [extraterm](../design/extraterm/README.md) | Early Command-Frame Model | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EXTRATERM-002` | [extraterm](../design/extraterm/README.md) | Inline Output Viewers & Hybrid UI | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EXTRATERM-003` | [extraterm](../design/extraterm/README.md) | Validated early that treating command outputs as addressable, copyable "command frames"... | `Disqualified` | `pending-approval` | `srx-pty` |
 | `FEAT-FACTORY-DROID-001` | [factory-droid](../design/factory-droid/README.md) | Tiered autonomy flags (--auto) | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-FACTORY-DROID-002` | [factory-droid](../design/factory-droid/README.md) | MCP scoping, Custom Droids, hooks & ACP | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-FACTORY-DROID-003` | [factory-droid](../design/factory-droid/README.md) | Clear, scriptable --auto low/medium/high autonomy tiers paired with --only-tools headle... | `Interop` | `deferred` | `srx-sandbox` |
@@ -915,9 +1076,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-QWEN-CODE-001` | [qwen-code](../design/qwen-code/README.md) | Dual runtime & qwen serve ACP daemon | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-QWEN-CODE-003` | [qwen-code](../design/qwen-code/README.md) | CLI and desktop apps | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-QWEN-CODE-004` | [qwen-code](../design/qwen-code/README.md) | Web and IDE extensions | `Interop` | `deferred` | `srx-sandbox` |
-| `FEAT-RA-AID-001` | [ra-aid](../design/ra-aid/README.md) | Three-stage graph workflow | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-RA-AID-002` | [ra-aid](../design/ra-aid/README.md) | Added an MCP client in v0.18.4 (March 2025) alongside a basic WebUI/REST API. | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-RA-AID-003` | [ra-aid](../design/ra-aid/README.md) | Early Apache-2.0 demonstration of splitting coding runs into explicit *Research -> Plan... | `Disqualified` | `rejected` | `srx-sandbox` |
+| `FEAT-RA-AID-001` | [ra-aid](../design/ra-aid/README.md) | Three-stage graph workflow | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-RA-AID-002` | [ra-aid](../design/ra-aid/README.md) | Added an MCP client in v0.18.4 (March 2025) alongside a basic WebUI/REST API. | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-RA-AID-003` | [ra-aid](../design/ra-aid/README.md) | Early Apache-2.0 demonstration of splitting coding runs into explicit *Research -> Plan... | `Disqualified` | `pending-approval` | `srx-sandbox` |
 | `FEAT-RADICLE-001` | [radicle](../design/radicle/README.md) | Collaborative Objects (COBs) | `Foundation` | `approved` | `srx-pty` |
 | `FEAT-RADICLE-002` | [radicle](../design/radicle/README.md) | No central server lock-in | `Foundation` | `approved` | `srx-pty` |
 | `FEAT-RADICLE-003` | [radicle](../design/radicle/README.md) | Cryptographic authorship | `Foundation` | `approved` | `srx-pty` |
@@ -973,9 +1134,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SENPI-004` | [senpi](../design/senpi/README.md) | Preserves lightweight session-loop ergonomics and provider abstraction inherited from p... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-SUPERSET-PARADEV-002` | [superset-paradev](../design/superset-paradev/README.md) | Decoupling PTY ownership from the Electron renderer ensures active long-running agent s... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-SUPERSET-PARADEV-005` | [superset-paradev](../design/superset-paradev/README.md) | Newly permissive MIT license (Nov 2026) validates the decoupled Unix-socket PTY daemon ... | `Supersede` | `approved` | `srx-sandbox` |
-| `FEAT-TABBY-001` | [tabby](../design/tabby/README.md) | Multi-Protocol Connection Manager | `Disqualified` | `rejected` | `srx-wasm` |
-| `FEAT-TABBY-002` | [tabby](../design/tabby/README.md) | Web-Technology Plugin Architecture | `Disqualified` | `rejected` | `srx-wasm` |
-| `FEAT-TABBY-003` | [tabby](../design/tabby/README.md) | Combines everyday SSH, serial, and Telnet profile management with cross-platform tabs a... | `Disqualified` | `rejected` | `srx-wasm` |
+| `FEAT-TABBY-001` | [tabby](../design/tabby/README.md) | Multi-Protocol Connection Manager | `Disqualified` | `pending-approval` | `srx-wasm` |
+| `FEAT-TABBY-002` | [tabby](../design/tabby/README.md) | Web-Technology Plugin Architecture | `Disqualified` | `pending-approval` | `srx-wasm` |
+| `FEAT-TABBY-003` | [tabby](../design/tabby/README.md) | Combines everyday SSH, serial, and Telnet profile management with cross-platform tabs a... | `Disqualified` | `pending-approval` | `srx-wasm` |
 | `FEAT-TMUX-MUX-001` | [tmux-mux](../design/tmux-mux/README.md) | This cluster groups 39 tools that supervise multiple terminal coding agents in parallel. | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-TMUX-MUX-002` | [tmux-mux](../design/tmux-mux/README.md) | Per-session attention states (working, blocked, idle) reduce operator fatigue across la... | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-TMUX-MUX-003` | [tmux-mux](../design/tmux-mux/README.md) | Detached daemons keep long agent runs alive after SSH disconnects, laptop sleep, or UI ... | `Supersede` | `approved` | `srx-oracle` |
@@ -1117,9 +1278,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CLINE-020` | [cline](../design/cline/README.md) | Popularized the *Plan / Act* UX boundary, transparent per-category auto-approve toggles... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CLINE-021` | [cline](../design/cline/README.md) | Cleanly factored its core runtime into @cline/agents for cross-IDE reuse under permissi... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CMUX-010` | [cmux](../design/cmux/README.md) | [nightly-next] This build: cmux-nightly-next-macos-arm64-5056615861601.dmg | `Supersede` | `rejected` | `unassigned` |
-| `FEAT-CONTINUE-001` | [continue](../design/continue/README.md) | YAML Model & Context Config | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-CONTINUE-002` | [continue](../design/continue/README.md) | Final Pre-Archive Cleanup | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-CONTINUE-003` | [continue](../design/continue/README.md) | Early standardizer of BYOL YAML configuration, local inference routing (Ollama, llama.c... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-CONTINUE-001` | [continue](../design/continue/README.md) | YAML Model & Context Config | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-CONTINUE-002` | [continue](../design/continue/README.md) | Final Pre-Archive Cleanup | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-CONTINUE-003` | [continue](../design/continue/README.md) | Early standardizer of BYOL YAML configuration, local inference routing (Ollama, llama.c... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-CURSOR-001` | [cursor](../design/cursor/README.md) | Tiered Latency Architecture | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-CURSOR-002` | [cursor](../design/cursor/README.md) | Speculative Background Intent Prediction | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-CURSOR-004` | [cursor](../design/cursor/README.md) | Merkle-Tree SHA-256 Incremental Indexing | `Supersede` | `approved` | `srx-editor` |
@@ -1274,8 +1435,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENKODO-009` | [openkodo](../design/openkodo/README.md) | [v0.1.3-openkodo] Orca Cloud sign-in is gone. The cloud endpoints, profile sign-in surf... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-OPENKODO-011` | [openkodo](../design/openkodo/README.md) | [v0.1.3-openkodo] Docs, skills and locales rewritten for the new command name, includin... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-OPENSPEC-010` | [openspec](../design/openspec/README.md) | [v2.4.1] Project guidance - The OpenSpec skill now guides agents editing openspec/confi... | `Supersede` | `approved` | `srx-ui` |
-| `FEAT-PEARAI-001` | [pearai](../design/pearai/README.md) | PearAI packaged existing open-source AI editor components—VS Code (Code - OSS), a forke... | `Disqualified` | `rejected` | `srx-ui` |
-| `FEAT-PEARAI-002` | [pearai](../design/pearai/README.md) | Illustrates developer demand for zero-setup bundled chat, inline edit, and BYOK/routed ... | `Disqualified` | `rejected` | `srx-ui` |
+| `FEAT-PEARAI-001` | [pearai](../design/pearai/README.md) | PearAI packaged existing open-source AI editor components—VS Code (Code - OSS), a forke... | `Disqualified` | `pending-approval` | `srx-ui` |
+| `FEAT-PEARAI-002` | [pearai](../design/pearai/README.md) | Illustrates developer demand for zero-setup bundled chat, inline edit, and BYOK/routed ... | `Disqualified` | `pending-approval` | `srx-ui` |
 | `FEAT-ROO-CODE-001` | [roo-code](../design/roo-code/README.md) | Multi-Role Modes (.roomodes) | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-ROO-CODE-002` | [roo-code](../design/roo-code/README.md) | Shadow Git Repository Checkpoints | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-ROO-CODE-003` | [roo-code](../design/roo-code/README.md) | MCP & Model-Agnostic Routing | `Supersede` | `approved` | `srx-sandbox` |
@@ -1333,9 +1494,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-VELATERM-012` | [velaterm](../design/velaterm/README.md) | [v0.3.10] 🖥️ Added standalone vela-server distribution with one-line install scripts, b... | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-VLLM-003` | [vllm](../design/vllm/README.md) | [v0.35.0] New models: Kimi K3.1 Pro is now fully servable across NVIDIA Blackwell and A... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-VLLM-004` | [vllm](../design/vllm/README.md) | [v0.35.0] Python 3.14, CUDA 13.2, and ROCm 10.1: all release Docker images (CUDA, ROCm,... | `Interop` | `deferred` | `unassigned` |
-| `FEAT-VOID-001` | [void](../design/void/README.md) | Direct-to-Provider Pipeline | `Disqualified` | `rejected` | `srx-editor` |
-| `FEAT-VOID-003` | [void](../design/void/README.md) | Validated direct-to-provider local LLM routing (Ollama/vLLM) with zero intermediary ven... | `Disqualified` | `rejected` | `srx-editor` |
-| `FEAT-VOID-004` | [void](../design/void/README.md) | Published Apache-2.0 streaming-diff (EditCodeService) and CSP-free local IPC reference ... | `Disqualified` | `rejected` | `srx-editor` |
+| `FEAT-VOID-001` | [void](../design/void/README.md) | Direct-to-Provider Pipeline | `Disqualified` | `pending-approval` | `srx-editor` |
+| `FEAT-VOID-003` | [void](../design/void/README.md) | Validated direct-to-provider local LLM routing (Ollama/vLLM) with zero intermediary ven... | `Disqualified` | `pending-approval` | `srx-editor` |
+| `FEAT-VOID-004` | [void](../design/void/README.md) | Published Apache-2.0 streaming-diff (EditCodeService) and CSP-free local IPC reference ... | `Disqualified` | `pending-approval` | `srx-editor` |
 | `FEAT-VSCODE-COPILOT-AGENT-001` | [vscode-copilot-agent](../design/vscode-copilot-agent/README.md) | Unified Ask / Edit / Agent Loop | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-VSCODE-COPILOT-AGENT-002` | [vscode-copilot-agent](../design/vscode-copilot-agent/README.md) | Native MCP Discovery | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-VSCODE-COPILOT-AGENT-003` | [vscode-copilot-agent](../design/vscode-copilot-agent/README.md) | Open Prompt/Loop Reference | `Supersede` | `approved` | `srx-sandbox` |
@@ -1382,7 +1543,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-009` | [zenterm](../design/zenterm/README.md) | [v2.1.0] Add a Linux machine over SSH, and work in its workspaces, panes and agents fro... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-ZENTERM-010` | [zenterm](../design/zenterm/README.md) | [v2.1.0] Open a site, a local dev server or a file as a page in a pane, tab, drawer or ... | `Supersede` | `approved` | `srx-ui` |
 
-### 3.3 Multi-Agent Orchestration (287 features)
+### 3.3 Multi-Agent Orchestration (298 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -1438,10 +1599,21 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONDUCTOR-012` | [conductor](../design/conductor/README.md) | Validated operator demand for vendor-neutral multi-agent supervision (running Claude Co... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CONTEXT-MODE-010` | [context-mode](../design/context-mode/README.md) | [v2.2.22] fix: ctx_stats footer opens the plugin page (/engine), README frames the Gate... | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-COPYLEFT-ADES-001` | [copyleft-ades](../design/copyleft-ades/README.md) | This cluster quarantines 92 ADE and orchestrator repositories blocked by Sharbh's clean... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-COPYLEFT-ADES-002` | [copyleft-ades](../design/copyleft-ades/README.md) | Public UX ideas such as orphan-process hygiene (cleannest), hash-chained context logs (... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-COPYLEFT-ADES-003` | [copyleft-ades](../design/copyleft-ades/README.md) | Cross-device session continuation (tarobird, tlbx, Sesori) highlights demand for unifie... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CRYSTAL-NIMBALYST-002` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Successor Nimbalyst layers session kanban boards and multi-editor views combining code ... | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-CRYSTAL-NIMBALYST-004` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Scope note | `Disqualified` | `rejected` | `srx-kernel` |
+| `FEAT-COPYLEFT-ADES-002` | [copyleft-ades](../design/copyleft-ades/README.md) | Public UX ideas such as orphan-process hygiene (cleannest), hash-chained context logs (... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-COPYLEFT-ADES-003` | [copyleft-ades](../design/copyleft-ades/README.md) | Cross-device session continuation (tarobird, tlbx, Sesori) highlights demand for unifie... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-COPYLEFT-ADES-007` | [copyleft-ades](../design/copyleft-ades/README.md) | Multi-view Focus, Grid, and Canvas layouts with one decision Inbox | `Disqualified` | `pending-approval` | `srx-kit` |
+| `FEAT-COPYLEFT-ADES-008` | [copyleft-ades](../design/copyleft-ades/README.md) | Exception-only zero-noise notifications | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-ADES-010` | [copyleft-ades](../design/copyleft-ades/README.md) | Multi-account quota telemetry and automatic rate-limit spillover | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-COPYLEFT-ADES-011` | [copyleft-ades](../design/copyleft-ades/README.md) | Live subagent hierarchy tree with rolled-up summaries | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-ADES-012` | [copyleft-ades](../design/copyleft-ades/README.md) | Git-native orchestrator-less Kanban task boards | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-ADES-013` | [copyleft-ades](../design/copyleft-ades/README.md) | Cryptographic per-agent signing identity | `Disqualified` | `pending-approval` | `srx-policy` |
+| `FEAT-COPYLEFT-ADES-014` | [copyleft-ades](../design/copyleft-ades/README.md) | Durable wake-work-sleep checkpoint cycles | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-ADES-015` | [copyleft-ades](../design/copyleft-ades/README.md) | Blind multi-reviewer diff gates and second-model review | `Disqualified` | `pending-approval` | `srx-agent` |
+| `FEAT-COPYLEFT-ADES-016` | [copyleft-ades](../design/copyleft-ades/README.md) | Chat-platform thread bridges and bot-to-bot handoffs | `Disqualified` | `pending-approval` | `srx-agent` |
+| `FEAT-COPYLEFT-ADES-017` | [copyleft-ades](../design/copyleft-ades/README.md) | Self-healing web and mobile QA loops | `Disqualified` | `pending-approval` | `srx-webview` |
+| `FEAT-COPYLEFT-ADES-018` | [copyleft-ades](../design/copyleft-ades/README.md) | Multiplayer team context and live-session sync | `Disqualified` | `pending-approval` | `srx-collab` |
+| `FEAT-CRYSTAL-NIMBALYST-002` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Successor Nimbalyst layers session kanban boards and multi-editor views combining code ... | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-CRYSTAL-NIMBALYST-004` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Scope note | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-EMDASH-001` | [emdash](../design/emdash/README.md) | Ticket-to-PR pipeline | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-EMDASH-002` | [emdash](../design/emdash/README.md) | Local SQLite state | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-EMDASH-004` | [emdash](../design/emdash/README.md) | Remote SSH/SFTP boxes | `Supersede` | `approved` | `srx-oracle` |
@@ -1500,10 +1672,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-KODO-003` | [kodo](../design/kodo/README.md) | Architect role | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-KODO-004` | [kodo](../design/kodo/README.md) | Tester role (kodo test) | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-KODO-006` | [kodo](../design/kodo/README.md) | Separates *building* from *critique* and *behavioral testing* via independent Architect... | `Supersede` | `approved` | `srx-oracle` |
-| `FEAT-KODO-IDE-001` | [kodo-ide](../design/kodo-ide/README.md) | Proprietary .NET desktop coding client packaging editor and agent workflows for desktop... | `Disqualified` | `rejected` | `srx-pty` |
-| `FEAT-KODO-IDE-002` | [kodo-ide](../design/kodo-ide/README.md) | Serves desktop developers targeting its proprietary .NET ecosystem workflow. | `Disqualified` | `rejected` | `srx-pty` |
-| `FEAT-KODU-AI-001` | [kodu-ai](../design/kodu-ai/README.md) | Autonomous coding-agent loop delivered directly inside the VS Code extension host API, ... | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-KODU-AI-002` | [kodu-ai](../design/kodu-ai/README.md) | Accessible MIT-licensed autonomous coding UX for developers already committed to VS Code. | `Disqualified` | `rejected` | `srx-sandbox` |
+| `FEAT-KODO-IDE-001` | [kodo-ide](../design/kodo-ide/README.md) | Proprietary .NET desktop coding client packaging editor and agent workflows for desktop... | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-KODO-IDE-002` | [kodo-ide](../design/kodo-ide/README.md) | Serves desktop developers targeting its proprietary .NET ecosystem workflow. | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-KODU-AI-001` | [kodu-ai](../design/kodu-ai/README.md) | Autonomous coding-agent loop delivered directly inside the VS Code extension host API, ... | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-KODU-AI-002` | [kodu-ai](../design/kodu-ai/README.md) | Accessible MIT-licensed autonomous coding UX for developers already committed to VS Code. | `Disqualified` | `pending-approval` | `srx-sandbox` |
 | `FEAT-MINI-SWE-AGENT-001` | [mini-swe-agent](../design/mini-swe-agent/README.md) | Original SWE-agent introduced custom Agent-Computer Interface (ACI) viewing/editing too... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-MINI-SWE-AGENT-002` | [mini-swe-agent](../design/mini-swe-agent/README.md) | mini-swe-agent strips the harness down to roughly 100 lines of Python executing statele... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-MINI-SWE-AGENT-003` | [mini-swe-agent](../design/mini-swe-agent/README.md) | A flat, append-only linear history with independent per-turn commands simplifies trajec... | `Supersede` | `approved` | `srx-sandbox` |
@@ -1674,7 +1846,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZED-012` | [zed](../design/zed/README.md) | [v1.34.0-pre] Added a tooltip showing the full thread title when you hover over a threa... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-ZED-014` | [zed](../design/zed/README.md) | [v1.34.0-pre] Improved the agent's project-wide grep searches by skipping symlinked fil... | `Foundation` | `deferred` | `unassigned` |
 
-### 3.4 Token Optimization (168 features)
+### 3.4 Token Optimization (169 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -1700,7 +1872,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CAVEMAN-006` | [caveman](../design/caveman/README.md) | Cuts repeated session-start token overhead measured by benchmarks such as ADEMark. | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-CAVEMAN-010` | [caveman](../design/caveman/README.md) | [v5.1.0] Proxy prefix-cache & cross-session safety (proxy/internal/gateway/, proxy/inte... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-CLAUDE-CODE-018` | [claude-code](../design/claude-code/README.md) | Multi-tier cache-safe compaction | `Interop` | `pending-approval` | `srx-sandbox` |
-| `FEAT-CLIPROXYAPI-002` | [cliproxyapi](../design/cliproxyapi/README.md) | Cluster scheduling | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-CLIPROXYAPI-002` | [cliproxyapi](../design/cliproxyapi/README.md) | Cluster scheduling | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CODE2PROMPT-003` | [code2prompt](../design/code2prompt/README.md) | Token counting | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CODE2PROMPT-005` | [code2prompt](../design/code2prompt/README.md) | Proves pure-Rust repository traversal, glob filtering, and token counting stay fast and... | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CODEWHALE-004` | [codewhale](../design/codewhale/README.md) | Session receipts | `Supersede` | `approved` | `srx-oracle` |
@@ -1709,6 +1881,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTEXT-MODE-002` | [context-mode](../design/context-mode/README.md) | SQLite FTS5 + BM25 indexing | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CONTEXT-MODE-005` | [context-mode](../design/context-mode/README.md) | Replaces huge raw tool dumps with indexed SQLite FTS5/BM25 retrieval over local output ... | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CONTEXT7-003` | [context7](../design/context7/README.md) | Release mcpb-v4.9.15: context7.mcpb 4.9.15 | `Interop` | `rejected` | `unassigned` |
+| `FEAT-COPYLEFT-ADES-006` | [copyleft-ades](../design/copyleft-ades/README.md) | KV-cache prefix tuning and session fork DAGs | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-CURSOR-003` | [cursor](../design/cursor/README.md) | Priompt Priority Context Packing | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-DEEPSEEK-HARNESS-004` | [deepseek-harness](../design/deepseek-harness/README.md) | Returns only the condensed final result to the LLM context window, cutting turn latency... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-DEJA-VU-004` | [deja-vu](../design/deja-vu/README.md) | Index-time redaction | `Supersede` | `approved` | `srxd` |
@@ -1729,8 +1902,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-GH-AW-002` | [gh-aw](../design/gh-aw/README.md) | Read-only by default | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-GH-AW-006` | [gh-aw](../design/gh-aw/README.md) | Separates untrusted agent execution from privileged repository writes via read-only tok... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-GIT-BUG-010` | [git-bug](../design/git-bug/README.md) | [v0.12.0] #409 (2020): the cache of a hosted repository was not updated when someone pu... | `Supersede` | `approved` | `srx-agent` |
-| `FEAT-GLAMA-002` | [glama](../design/glama/README.md) | Managed proxy | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-GLAMA-003` | [glama](../design/glama/README.md) | Combines human-readable server grading with turnkey hosted OAuth token vaulting for clo... | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-GLAMA-002` | [glama](../design/glama/README.md) | Managed proxy | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-GLAMA-003` | [glama](../design/glama/README.md) | Combines human-readable server grading with turnkey hosted OAuth token vaulting for clo... | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-HAPPY-004` | [happy](../design/happy/README.md) | Bring-your-own subscriptions | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-HEADROOM-002` | [headroom](../design/headroom/README.md) | SmartCrusher | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-HEADROOM-006` | [headroom](../design/headroom/README.md) | CacheAligner | `Supersede` | `approved` | `srx-agent` |
@@ -1751,8 +1924,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-KIMI-CODE-CLI-005` | [kimi-code-cli](../design/kimi-code-cli/README.md) | Long-context workflows | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-LEAN-CTX-005` | [lean-ctx](../design/lean-ctx/README.md) | Evidence ledger | `Supersede` | `approved` | `srx-policy` |
 | `FEAT-LEAN-CTX-008` | [lean-ctx](../design/lean-ctx/README.md) | Proves that a fast Rust context gateway cuts redundant tokens before model calls. | `Supersede` | `approved` | `srx-policy` |
-| `FEAT-LITELLM-008` | [litellm](../design/litellm/README.md) | Attackers used stolen GitHub CLI OAuth tokens to trigger LiteLLM's private release work... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-011` | [litellm](../design/litellm/README.md) | API key verification concatenated the caller-supplied Bearer token from the Authorizati... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-LITELLM-008` | [litellm](../design/litellm/README.md) | Attackers used stolen GitHub CLI OAuth tokens to trigger LiteLLM's private release work... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-011` | [litellm](../design/litellm/README.md) | API key verification concatenated the caller-supplied Bearer token from the Authorizati... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-LIVEKIT-SFU-SERVER-002` | [livekit-sfu-server](../design/livekit-sfu-server/README.md) | Room & token coordination | `Interop` | `deferred` | `srx-collab` |
 | `FEAT-LLGUIDANCE-001` | [llguidance](../design/llguidance/README.md) | Earley CFG parser + derivative regex lexer (derivre) | `Foundation` | `approved` | `srx-llm` |
 | `FEAT-LLGUIDANCE-002` | [llguidance](../design/llguidance/README.md) | Latency profile | `Foundation` | `approved` | `srx-llm` |
@@ -1836,10 +2009,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-TEAR-005` | [tear](../design/tear/README.md) | Combines model-based PBT, whole-system DST, automatic step shrinking, and compact repla... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-TEMPEST-006` | [tempest](../design/tempest/README.md) | Shares a local Atlas code-knowledge graph across parallel agents to cut repeated scans ... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-TOKENECONOMIZER-001` | [tokeneconomizer](../design/tokeneconomizer/README.md) | Black-box cost control | `Supersede` | `approved` | `srx-oracle` |
-| `FEAT-TRUFFLEHOG-002` | [trufflehog](../design/trufflehog/README.md) | Detector library | `Disqualified` | `rejected` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-002` | [trufflehog](../design/trufflehog/README.md) | Detector library | `Disqualified` | `pending-approval` | `srx-telemetry` |
 | `FEAT-VLLM-006` | [vllm](../design/vllm/README.md) | [v0.35.0] AMD ROCm: ROCm 10.1 + AITER v0.1.30.post2 + MORI v1.2.4 (#62536, #69442); Dee... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-VLLM-007` | [vllm](../design/vllm/README.md) | [v0.35.0] Engine core and large-scale serving: DSpine speculative decoding (#67094), an... | `Interop` | `deferred` | `unassigned` |
-| `FEAT-VOID-002` | [void](../design/void/README.md) | Streaming Diff Services | `Disqualified` | `rejected` | `srx-editor` |
+| `FEAT-VOID-002` | [void](../design/void/README.md) | Streaming Diff Services | `Disqualified` | `pending-approval` | `srx-editor` |
 | `FEAT-WHISPER-RS-005` | [whisper-rs](../design/whisper-rs/README.md) | Vocabulary biasing mechanisms | `Foundation` | `approved` | `srx-kernel` |
 | `FEAT-WINDSURF-012` | [windsurf](../design/windsurf/README.md) | Ultra-fast Cerebras serving | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-WINDSURF-015` | [windsurf](../design/windsurf/README.md) | Proves high-speed agent inference (950 tokens/s on Cerebras) changes developer workflow... | `Supersede` | `pending-approval` | `srx-sandbox` |
@@ -1893,24 +2066,24 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AST-GREP-CORE-005` | [ast-grep-core](../design/ast-grep-core/README.md) | Pure-Rust, MIT-licensed library crate (0.51.x) already proven inside commercial reviewe... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-AST-GREP-CORE-007` | [ast-grep-core](../design/ast-grep-core/README.md) | Eliminates subprocess startup overhead and JSON serialization when linked directly into... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-ATHAS-007` | [athas](../design/athas/README.md) | Supports local, Docker, SSH, and cloud sandbox execution targets inside one lightweight... | `Supersede` | `approved` | `srx-oracle` |
-| `FEAT-ATLANTIS-001` | [atlantis](../design/atlantis/README.md) | Atlantis is Team Atlanta's DARPA AIxCC-winning multi-language Cyber Reasoning System co... | `Disqualified` | `rejected` | `srx-cluster` |
-| `FEAT-ATLANTIS-002` | [atlantis](../design/atlantis/README.md) | Validated combining fuzzing, symbolic/static analysis, and LLM patch synthesis on large... | `Disqualified` | `rejected` | `srx-cluster` |
+| `FEAT-ATLANTIS-001` | [atlantis](../design/atlantis/README.md) | Atlantis is Team Atlanta's DARPA AIxCC-winning multi-language Cyber Reasoning System co... | `Disqualified` | `pending-approval` | `srx-cluster` |
+| `FEAT-ATLANTIS-002` | [atlantis](../design/atlantis/README.md) | Validated combining fuzzing, symbolic/static analysis, and LLM patch synthesis on large... | `Disqualified` | `pending-approval` | `srx-cluster` |
 | `FEAT-ATLAS-COMMUNITY-006` | [atlas-community](../design/atlas-community/README.md) | [v1.4.0] Security Scanning for Databases - Vulnerability detection for your database se... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-BIFROST-007` | [bifrost](../design/bifrost/README.md) | [transports/v2.9.2] Client Disconnect Policy - Providers accept on_client_disconnect wi... | `Interop` | `deferred` | `unassigned` |
-| `FEAT-BIG-SLEEP-XBOW-001` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | Google Big Sleep (fka Project Naptime) | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-BIG-SLEEP-XBOW-002` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | XBOW | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-BIG-SLEEP-XBOW-003` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | Public Big Sleep writeups reinforce a concrete engineering lesson | `Disqualified` | `rejected` | `srx-oracle` |
+| `FEAT-BIG-SLEEP-XBOW-001` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | Google Big Sleep (fka Project Naptime) | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-BIG-SLEEP-XBOW-002` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | XBOW | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-BIG-SLEEP-XBOW-003` | [big-sleep-xbow](../design/big-sleep-xbow/README.md) | Public Big Sleep writeups reinforce a concrete engineering lesson | `Disqualified` | `pending-approval` | `srx-oracle` |
 | `FEAT-BLOOD-005` | [blood](../design/blood/README.md) | Combines three rare properties in one MIT-licensed toolchain | `Interop` | `deferred` | `srx-sandbox` |
-| `FEAT-BOLT-DIY-001` | [bolt-diy](../design/bolt-diy/README.md) | Bolt.diy is an open-source full-stack web-app generator running Node.js inside browser ... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-BOLT-DIY-002` | [bolt-diy](../design/bolt-diy/README.md) | Zero-VM-provision live preview UX for JS/TS web apps with unified multi-provider LLM ro... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-BOLT-DIY-001` | [bolt-diy](../design/bolt-diy/README.md) | Bolt.diy is an open-source full-stack web-app generator running Node.js inside browser ... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-BOLT-DIY-002` | [bolt-diy](../design/bolt-diy/README.md) | Zero-VM-provision live preview UX for JS/TS web apps with unified multi-provider LLM ro... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-BUBBLEWRAP-001` | [bubblewrap](../design/bubblewrap/README.md) | Namespace Construction | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-BUBBLEWRAP-003` | [bubblewrap](../design/bubblewrap/README.md) | Fast Per-Command Startup | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-BUBBLEWRAP-004` | [bubblewrap](../design/bubblewrap/README.md) | Battle-tested CLI for assembling minimal read-only/read-write mount namespaces and netw... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-BUBBLEWRAP-005` | [bubblewrap](../design/bubblewrap/README.md) | Used across Linux desktop sandboxes (Flatpak) and coding CLIs for fast local command is... | `Interop` | `deferred` | `srx-sandbox` |
-| `FEAT-BUTTERCUP-001` | [buttercup](../design/buttercup/README.md) | Buttercup is Trail of Bits' DARPA AIxCC Cyber Reasoning System combining static analysi... | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-BUTTERCUP-002` | [buttercup](../design/buttercup/README.md) | Proved at DARPA AIxCC scale that pairing fuzzers with LLM patching and PoV verification... | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-CAI-001` | [cai](../design/cai/README.md) | CAI provides lightweight offensive/defensive agent orchestration in Python supporting 3... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-CAI-002` | [cai](../design/cai/README.md) | Offered a multi-provider Python CLI for security researchers running quick offensive/de... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-BUTTERCUP-001` | [buttercup](../design/buttercup/README.md) | Buttercup is Trail of Bits' DARPA AIxCC Cyber Reasoning System combining static analysi... | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-BUTTERCUP-002` | [buttercup](../design/buttercup/README.md) | Proved at DARPA AIxCC scale that pairing fuzzers with LLM patching and PoV verification... | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-CAI-001` | [cai](../design/cai/README.md) | CAI provides lightweight offensive/defensive agent orchestration in Python supporting 3... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-CAI-002` | [cai](../design/cai/README.md) | Offered a multi-provider Python CLI for security researchers running quick offensive/de... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-CEDAR-POLICY-006` | [cedar-policy](../design/cedar-policy/README.md) | Default-deny forbid-overrides-permit semantics | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CEDAR-POLICY-007` | [cedar-policy](../design/cedar-policy/README.md) | Strongly typed schema validation | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CEDAR-POLICY-008` | [cedar-policy](../design/cedar-policy/README.md) | Bounded, loop-free evaluation | `Foundation` | `pending-approval` | `srx-sandbox` |
@@ -1999,8 +2172,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CODEX-CLOUD-003` | [codex-cloud](../design/codex-cloud/README.md) | Clean default-off network posture with opt-in domain allowlists and vault-managed secre... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CODEX-CLOUD-004` | [codex-cloud](../design/codex-cloud/README.md) | Parallel pre-warmed background tasks handing off clean PR diffs to GitHub/GitLab. | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CONTEXT-MODE-001` | [context-mode](../design/context-mode/README.md) | Polyglot sandbox (ctx_execute) | `Supersede` | `approved` | `srx-kernel` |
-| `FEAT-COPYLEFT-AUDIT-TOOLS-001` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records eleven repositories that Sharbh excludes from code reuse, runtime in... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-COPYLEFT-AUDIT-TOOLS-003` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cross-surface coverage | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-001` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | This group records eleven repositories that Sharbh excludes from code reuse, runtime in... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-003` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Cross-surface coverage | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CORGEA-001` | [corgea](../design/corgea/README.md) | Agentic false-positive triage | `Supersede` | `approved` | `srx-verify` |
 | `FEAT-CORGEA-002` | [corgea](../design/corgea/README.md) | Scanner ingestion | `Supersede` | `approved` | `srx-verify` |
 | `FEAT-CORGEA-003` | [corgea](../design/corgea/README.md) | Verified AutoFix PRs | `Supersede` | `approved` | `srx-verify` |
@@ -2071,8 +2244,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-FIRE-003` | [fire](../design/fire/README.md) | Native + WebAssembly output | `Interop` | `deferred` | `srx-oracle` |
 | `FEAT-FIRE-005` | [fire](../design/fire/README.md) | MIT license and WASM output target make guest sandboxing straightforward. | `Interop` | `deferred` | `srx-oracle` |
 | `FEAT-FIRE-006` | [fire](../design/fire/README.md) | [v0.0.3.9] Compiled-binary, runtime & pure-Fire CLI hardening (#99): Fixes Z3/codegen s... | `Interop` | `deferred` | `unassigned` |
-| `FEAT-FIREBASE-STUDIO-001` | [firebase-studio](../design/firebase-studio/README.md) | Firebase Studio (formerly Project IDX) delivered reproducible Nix-defined (idx.nix) ful... | `Disqualified` | `rejected` | `srx-sandbox` |
-| `FEAT-FIREBASE-STUDIO-002` | [firebase-studio](../design/firebase-studio/README.md) | No longer viable for new workspaces; historically demonstrated clean Nix-pinned reprodu... | `Disqualified` | `rejected` | `srx-sandbox` |
+| `FEAT-FIREBASE-STUDIO-001` | [firebase-studio](../design/firebase-studio/README.md) | Firebase Studio (formerly Project IDX) delivered reproducible Nix-defined (idx.nix) ful... | `Disqualified` | `pending-approval` | `srx-sandbox` |
+| `FEAT-FIREBASE-STUDIO-002` | [firebase-studio](../design/firebase-studio/README.md) | No longer viable for new workspaces; historically demonstrated clean Nix-pinned reprodu... | `Disqualified` | `pending-approval` | `srx-sandbox` |
 | `FEAT-FIRECRACKER-001` | [firecracker](../design/firecracker/README.md) | Hardware Virtualization & Minimal Device Model | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-FIRECRACKER-002` | [firecracker](../design/firecracker/README.md) | Companion jailer Isolation | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-FIRECRACKER-003` | [firecracker](../design/firecracker/README.md) | Snapshot / Restore & Sub-Second Boot | `Interop` | `deferred` | `srx-sandbox` |
@@ -2108,8 +2281,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-GITLEAKS-010` | [gitleaks](../design/gitleaks/README.md) | Linear-time Go RE2 execution avoids regex denial-of-service stalls on large diffs and b... | `Interop` | `deferred` | `srx-telemetry` |
 | `FEAT-GITLEAKS-011` | [gitleaks](../design/gitleaks/README.md) | Zero network calls keep local scans compatible with offline builds and air-gapped laptops. | `Interop` | `deferred` | `srx-telemetry` |
 | `FEAT-GITLEAKS-012` | [gitleaks](../design/gitleaks/README.md) | Standardized SARIF 2.1.0 reports integrate with code review queues and CI gates. | `Interop` | `deferred` | `srx-telemetry` |
-| `FEAT-GOOGLE-JULES-001` | [google-jules](../design/google-jules/README.md) | Google Jules operated as an asynchronous background coding agent cloning GitHub reposit... | `Disqualified` | `rejected` | `srx-cluster` |
-| `FEAT-GOOGLE-JULES-002` | [google-jules](../design/google-jules/README.md) | No longer viable for new adoption; serves only as a historical reference for issue-labe... | `Disqualified` | `rejected` | `srx-cluster` |
+| `FEAT-GOOGLE-JULES-001` | [google-jules](../design/google-jules/README.md) | Google Jules operated as an asynchronous background coding agent cloning GitHub reposit... | `Disqualified` | `pending-approval` | `srx-cluster` |
+| `FEAT-GOOGLE-JULES-002` | [google-jules](../design/google-jules/README.md) | No longer viable for new adoption; serves only as a historical reference for issue-labe... | `Disqualified` | `pending-approval` | `srx-cluster` |
 | `FEAT-GOOSE-019` | [goose](../design/goose/README.md) | Defense-in-depth checks | `Foundation` | `pending-approval` | `srx-oracle` |
 | `FEAT-GREYWALL-001` | [greywall](../design/greywall/README.md) | Deny-by-default sandbox | `Supersede` | `approved` | `srx-policy` |
 | `FEAT-GREYWALL-002` | [greywall](../design/greywall/README.md) | Transparent network proxy | `Supersede` | `approved` | `srx-policy` |
@@ -2152,7 +2325,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-MICROSANDBOX-011` | [microsandbox](../design/microsandbox/README.md) | Adds snapshot fork flows and MCP tool bindings for agent-driven execution. | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-MOONBIT-004` | [moonbit](../design/moonbit/README.md) | Small WASM artifact sizes and strict compiler feedback make MoonBit a practical target ... | `Interop` | `deferred` | `srx-wasm` |
 | `FEAT-NANOCLAW-009` | [nanoclaw](../design/nanoclaw/README.md) | [v2026.11.0] Each agent gets only the keys you give it. OneCLI moves to 1.45, where new... | `Supersede` | `approved` | `srx-sandbox` |
-| `FEAT-NIGHTMAIL-001` | [nightmail](../design/nightmail/README.md) | Product scope | `Disqualified` | `rejected` | `srx-collab` |
+| `FEAT-NIGHTMAIL-001` | [nightmail](../design/nightmail/README.md) | Product scope | `Disqualified` | `pending-approval` | `srx-collab` |
 | `FEAT-NVX-001` | [nvx](../design/nvx/README.md) | Hardware isolation | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-NVX-002` | [nvx](../design/nvx/README.md) | OpenVMM backend | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-NVX-003` | [nvx](../design/nvx/README.md) | Hypervisor targets | `Interop` | `deferred` | `srx-sandbox` |
@@ -2307,12 +2480,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-TRIVY-006` | [trivy](../design/trivy/README.md) | One command covers container images, OS packages, filesystems, Git repositories, IaC co... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-TRIVY-007` | [trivy](../design/trivy/README.md) | SARIF 2.1.0 output integrates into verification pipelines and editor diagnostics. | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-TRIVY-008` | [trivy](../design/trivy/README.md) | The Apache-2.0 binary and plugin ecosystem support broad cloud-native environments. | `Interop` | `deferred` | `srx-sandbox` |
-| `FEAT-TRUFFLEHOG-001` | [trufflehog](../design/trufflehog/README.md) | Multi-source connectors | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-TRUFFLEHOG-003` | [trufflehog](../design/trufflehog/README.md) | Live credential verification | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-TRUFFLEHOG-004` | [trufflehog](../design/trufflehog/README.md) | Copyleft license boundary | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-TRUFFLEHOG-005` | [trufflehog](../design/trufflehog/README.md) | Ignore markers | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-TRUFFLEHOG-006` | [trufflehog](../design/trufflehog/README.md) | Live verification distinguishes active leaked credentials from revoked keys or test fix... | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-TRUFFLEHOG-007` | [trufflehog](../design/trufflehog/README.md) | Broad SaaS and cloud-storage connectors locate secrets outside Git repositories (bucket... | `Disqualified` | `rejected` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-001` | [trufflehog](../design/trufflehog/README.md) | Multi-source connectors | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-003` | [trufflehog](../design/trufflehog/README.md) | Live credential verification | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-004` | [trufflehog](../design/trufflehog/README.md) | Copyleft license boundary | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-005` | [trufflehog](../design/trufflehog/README.md) | Ignore markers | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-006` | [trufflehog](../design/trufflehog/README.md) | Live verification distinguishes active leaked credentials from revoked keys or test fix... | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-TRUFFLEHOG-007` | [trufflehog](../design/trufflehog/README.md) | Broad SaaS and cloud-storage connectors locate secrets outside Git repositories (bucket... | `Disqualified` | `pending-approval` | `srx-telemetry` |
 | `FEAT-V0-BOLT-LOVABLE-001` | [v0-bolt-lovable](../design/v0-bolt-lovable/README.md) | AST-Mapped Point-and-Click Visual Edits | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-V0-BOLT-LOVABLE-002` | [v0-bolt-lovable](../design/v0-bolt-lovable/README.md) | Live Preview + Console Self-Correction | `Supersede` | `approved` | `srx-editor` |
 | `FEAT-V0-BOLT-LOVABLE-003` | [v0-bolt-lovable](../design/v0-bolt-lovable/README.md) | Managed Full-Stack Scaffolding | `Supersede` | `approved` | `srx-editor` |
@@ -2341,7 +2514,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZELLIJ-009` | [zellij](../design/zellij/README.md) | Pioneers sandboxed WASI UI plugins (zellij-tile) with declarative workspace layouts, fl... | `Supersede` | `approved` | `srx-collab` |
 | `FEAT-ZELLIJ-013` | [zellij](../design/zellij/README.md) | WASM-first UI architecture (zellij-tile) | `Supersede` | `pending-approval` | `srx-oracle` |
 
-### 3.7 Verification and Oracle (293 features)
+### 3.7 Verification and Oracle (294 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2395,10 +2568,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-BOLERO-TURMOIL-003` | [bolero-turmoil](../design/bolero-turmoil/README.md) | bolero | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-BOLERO-TURMOIL-004` | [bolero-turmoil](../design/bolero-turmoil/README.md) | turmoil | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-BOLERO-TURMOIL-005` | [bolero-turmoil](../design/bolero-turmoil/README.md) | Zero external Python/Docker/cluster services required to simulate multi-node failure mo... | `Foundation` | `approved` | `srx-verify` |
-| `FEAT-BRAINTRUST-001` | [braintrust](../design/braintrust/README.md) | Hybrid control/data-plane split | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-BRAINTRUST-002` | [braintrust](../design/braintrust/README.md) | Open peripheral utilities | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-BRAINTRUST-003` | [braintrust](../design/braintrust/README.md) | Managed trace storage and scoring UX for cloud-first teams willing to depend on a comme... | `Disqualified` | `rejected` | `srx-telemetry` |
-| `FEAT-BRAINTRUST-004` | [braintrust](../design/braintrust/README.md) | Clean separation between reusable scorer formulas (autoevals) and backend ingestion. | `Disqualified` | `rejected` | `srx-telemetry` |
+| `FEAT-BRAINTRUST-001` | [braintrust](../design/braintrust/README.md) | Hybrid control/data-plane split | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-BRAINTRUST-002` | [braintrust](../design/braintrust/README.md) | Open peripheral utilities | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-BRAINTRUST-003` | [braintrust](../design/braintrust/README.md) | Managed trace storage and scoring UX for cloud-first teams willing to depend on a comme... | `Disqualified` | `pending-approval` | `srx-telemetry` |
+| `FEAT-BRAINTRUST-004` | [braintrust](../design/braintrust/README.md) | Clean separation between reusable scorer formulas (autoevals) and backend ingestion. | `Disqualified` | `pending-approval` | `srx-telemetry` |
 | `FEAT-BROWSE-001` | [browse](../design/browse/README.md) | Extension-mediated real sessions | `Interop` | `deferred` | `srxd` |
 | `FEAT-BROWSE-002` | [browse](../design/browse/README.md) | Background "Agents" tab groups | `Interop` | `deferred` | `srxd` |
 | `FEAT-BROWSE-003` | [browse](../design/browse/README.md) | Explicit tab lending & human handoff | `Interop` | `deferred` | `srxd` |
@@ -2406,25 +2579,26 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-BROWSE-005` | [browse](../design/browse/README.md) | MIT license and standard MCP server surface make it easy to treat as an isolated extern... | `Interop` | `deferred` | `srxd` |
 | `FEAT-BROWSER-USE-001` | [browser-use](../design/browser-use/README.md) | Browser-Use merges DOM/accessibility-tree extraction with visual element bounding-box o... | `Interop` | `deferred` | `srx-mcp` |
 | `FEAT-BROWSER-USE-002` | [browser-use](../design/browser-use/README.md) | MIT-licensed visual + DOM hybrid loop effective for exploratory web QA when pure access... | `Interop` | `deferred` | `srx-mcp` |
-| `FEAT-CBMC-001` | [cbmc](../design/cbmc/README.md) | CBMC (C Bounded Model Checker) is the C++ bounded model checking engine inside the CPRO... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CBMC-002` | [cbmc](../design/cbmc/README.md) | Mature bit-precise symbolic execution and goto-program IR that powers Rust bounded mode... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CBMC-003` | [cbmc](../design/cbmc/README.md) | Pluggable SAT/SMT solver backend architecture. | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-CBMC-001` | [cbmc](../design/cbmc/README.md) | CBMC (C Bounded Model Checker) is the C++ bounded model checking engine inside the CPRO... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CBMC-002` | [cbmc](../design/cbmc/README.md) | Mature bit-precise symbolic execution and goto-program IR that powers Rust bounded mode... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CBMC-003` | [cbmc](../design/cbmc/README.md) | Pluggable SAT/SMT solver backend architecture. | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CHROME-DEVTOOLS-MCP-001` | [chrome-devtools-mcp](../design/chrome-devtools-mcp/README.md) | Exposes Chromium DevTools Protocol diagnostics—console logs, network requests, performa... | `Interop` | `deferred` | `srx-mcp` |
 | `FEAT-CHROME-DEVTOOLS-MCP-002` | [chrome-devtools-mcp](../design/chrome-devtools-mcp/README.md) | Gives agents precise runtime root-cause signals (stack traces, failed network calls, pe... | `Interop` | `deferred` | `srx-mcp` |
-| `FEAT-CLIPROXYAPI-001` | [cliproxyapi](../design/cliproxyapi/README.md) | Multi-account pooling | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CLIPROXYAPI-003` | [cliproxyapi](../design/cliproxyapi/README.md) | Unified protocol shim | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CLIPROXYAPI-004` | [cliproxyapi](../design/cliproxyapi/README.md) | Demonstrates strong demand for unified multi-account quota pooling and fill-first or we... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CODEQL-001` | [codeql](../design/codeql/README.md) | GitHub CodeQL performs database-backed interprocedural semantic, taint, and dataflow an... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CODEQL-002` | [codeql](../design/codeql/README.md) | High-signal interprocedural taint and dataflow query libraries (MIT) covering vulnerabi... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CODEQL-003` | [codeql](../design/codeql/README.md) | Relational AST/IR database model makes complex multi-function security rules concise to... | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-CLIPROXYAPI-001` | [cliproxyapi](../design/cliproxyapi/README.md) | Multi-account pooling | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CLIPROXYAPI-003` | [cliproxyapi](../design/cliproxyapi/README.md) | Unified protocol shim | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CLIPROXYAPI-004` | [cliproxyapi](../design/cliproxyapi/README.md) | Demonstrates strong demand for unified multi-account quota pooling and fill-first or we... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CODEQL-001` | [codeql](../design/codeql/README.md) | GitHub CodeQL performs database-backed interprocedural semantic, taint, and dataflow an... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CODEQL-002` | [codeql](../design/codeql/README.md) | High-signal interprocedural taint and dataflow query libraries (MIT) covering vulnerabi... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CODEQL-003` | [codeql](../design/codeql/README.md) | Relational AST/IR database model makes complex multi-function security rules concise to... | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-COGNEE-001` | [cognee](../design/cognee/README.md) | Cognee runs a modular ECL (Extract -> Cognify -> Load) pipeline combining vector embedd... | `Interop` | `deferred` | `srx-index` |
 | `FEAT-COGNEE-002` | [cognee](../design/cognee/README.md) | Flexible Apache-2.0 ingestion pipeline for organizations combining prose docs, tickets,... | `Interop` | `deferred` | `srx-index` |
 | `FEAT-CONTEXT7-001` | [context7](../design/context7/README.md) | Context7 injects version-specific library documentation and code snippets directly into... | `Interop` | `deferred` | `srx-index` |
 | `FEAT-CONTEXT7-002` | [context7](../design/context7/README.md) | Keeps coding agents aligned with current library APIs across rapidly moving frameworks. | `Interop` | `deferred` | `srx-index` |
-| `FEAT-CREUSOT-ROCQ-001` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot (creusot-rs/creusot) | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CREUSOT-ROCQ-002` | [creusot-rocq](../design/creusot-rocq/README.md) | The Rocq Prover (formerly Coq) | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CREUSOT-ROCQ-003` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-CREUSOT-ROCQ-004` | [creusot-rocq](../design/creusot-rocq/README.md) | Rocq | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-COPYLEFT-ADES-005` | [copyleft-ades](../design/copyleft-ades/README.md) | Hash-chained offline-verifiable context logs | `Disqualified` | `pending-approval` | `srxd` |
+| `FEAT-CREUSOT-ROCQ-001` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot (creusot-rs/creusot) | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CREUSOT-ROCQ-002` | [creusot-rocq](../design/creusot-rocq/README.md) | The Rocq Prover (formerly Coq) | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CREUSOT-ROCQ-003` | [creusot-rocq](../design/creusot-rocq/README.md) | Creusot | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-CREUSOT-ROCQ-004` | [creusot-rocq](../design/creusot-rocq/README.md) | Rocq | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CUA-001` | [cua](../design/cua/README.md) | Apple Silicon VMs | `Interop` | `deferred` | `srxd` |
 | `FEAT-CUA-002` | [cua](../design/cua/README.md) | Cross-OS driver | `Interop` | `deferred` | `srxd` |
 | `FEAT-CUA-003` | [cua](../design/cua/README.md) | Separate cursors | `Interop` | `deferred` | `srxd` |
@@ -2445,7 +2619,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-DEJA-VU-007` | [deja-vu](../design/deja-vu/README.md) | Solves cold-start agent memory by search over local transcripts on disk with zero cloud... | `Supersede` | `approved` | `srxd` |
 | `FEAT-DEJA-VU-008` | [deja-vu](../design/deja-vu/README.md) | Runs index-time secret redaction with [redacted:<kind>] markers and explicit audit comm... | `Supersede` | `approved` | `srxd` |
 | `FEAT-DEJA-VU-009` | [deja-vu](../design/deja-vu/README.md) | Unifies history across separate coding agents through one offline BM25 binary and MCP s... | `Supersede` | `approved` | `srxd` |
-| `FEAT-GLAMA-001` | [glama](../design/glama/README.md) | Directory and grading | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-GLAMA-001` | [glama](../design/glama/README.md) | Directory and grading | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-GRAPHITI-001` | [graphiti](../design/graphiti/README.md) | Graphiti constructs bi-temporal knowledge graphs that track when entities and facts bec... | `Interop` | `deferred` | `srx-index` |
 | `FEAT-GRAPHITI-002` | [graphiti](../design/graphiti/README.md) | Strong Apache-2.0 temporal invalidation model solving stale-fact contradictions in long... | `Interop` | `deferred` | `srx-index` |
 | `FEAT-HARBOR-TERMINAL-BENCH-001` | [harbor-terminal-bench](../design/harbor-terminal-bench/README.md) | Terminal-Bench | `Interop` | `deferred` | `srx-agent` |
@@ -2481,21 +2655,21 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-LETTA-003` | [letta](../design/letta/README.md) | Explicit tool-driven memory reads/writes are more auditable than opaque black-box RAG p... | `Supersede` | `approved` | `srx-index` |
 | `FEAT-LETTA-006` | [letta](../design/letta/README.md) | Letta Code CLI and harness | `Supersede` | `approved` | `srx-index` |
 | `FEAT-LETTA-007` | [letta](../design/letta/README.md) | Archived lettabot | `Supersede` | `approved` | `srx-index` |
-| `FEAT-LITELLM-001` | [litellm](../design/litellm/README.md) | March 24, 2026 supply-chain compromise (v1.82.7, v1.82.8) | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-002` | [litellm](../design/litellm/README.md) | Triggered via an unpinned/compromised Trivy scanner inside LiteLLM's CI/CD workflow; tr... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-003` | [litellm](../design/litellm/README.md) | v1.82.7 injected malicious code into litellm/proxy/proxy_server.py (executed on import). | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-004` | [litellm](../design/litellm/README.md) | v1.82.8 planted a persistent Python startup hook (litellm_init.pth at the wheel root) t... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-005` | [litellm](../design/litellm/README.md) | Payload | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-006` | [litellm](../design/litellm/README.md) | October 21, 2026 release-pipeline breach (v1.107.0) | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-007` | [litellm](../design/litellm/README.md) | Modified v1.107.0 wheels plus Docker tags (latest, main-latest, main-stable) remained l... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-009` | [litellm](../design/litellm/README.md) | CVE-2026-42208 (Pre-authentication SQL injection) | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-010` | [litellm](../design/litellm/README.md) | Affected 1.81.16–1.83.6 (patched in 1.83.7). | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-012` | [litellm](../design/litellm/README.md) | Allowed unauthenticated attackers to dump PostgreSQL contents (including API keys and c... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-013` | [litellm](../design/litellm/README.md) | CVE-2026-42271 (Command injection / RCE via MCP endpoints, CISA KEV) | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-014` | [litellm](../design/litellm/README.md) | Affected 1.74.2–1.83.6 (patched in 1.83.7 and subsequent releases). | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-015` | [litellm](../design/litellm/README.md) | Flaws in MCP server preview/test endpoints (POST /mcp-rest/ stdio test handlers), combi... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-016` | [litellm](../design/litellm/README.md) | Historically popular single-URL translation shim across dozens of commercial and open-w... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-LITELLM-017` | [litellm](../design/litellm/README.md) | Following the 2026 incidents, maintainers moved toward isolated CI/CD v2 pipelines, key... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-LITELLM-001` | [litellm](../design/litellm/README.md) | March 24, 2026 supply-chain compromise (v1.82.7, v1.82.8) | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-002` | [litellm](../design/litellm/README.md) | Triggered via an unpinned/compromised Trivy scanner inside LiteLLM's CI/CD workflow; tr... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-003` | [litellm](../design/litellm/README.md) | v1.82.7 injected malicious code into litellm/proxy/proxy_server.py (executed on import). | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-004` | [litellm](../design/litellm/README.md) | v1.82.8 planted a persistent Python startup hook (litellm_init.pth at the wheel root) t... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-005` | [litellm](../design/litellm/README.md) | Payload | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-006` | [litellm](../design/litellm/README.md) | October 21, 2026 release-pipeline breach (v1.107.0) | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-007` | [litellm](../design/litellm/README.md) | Modified v1.107.0 wheels plus Docker tags (latest, main-latest, main-stable) remained l... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-009` | [litellm](../design/litellm/README.md) | CVE-2026-42208 (Pre-authentication SQL injection) | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-010` | [litellm](../design/litellm/README.md) | Affected 1.81.16–1.83.6 (patched in 1.83.7). | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-012` | [litellm](../design/litellm/README.md) | Allowed unauthenticated attackers to dump PostgreSQL contents (including API keys and c... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-013` | [litellm](../design/litellm/README.md) | CVE-2026-42271 (Command injection / RCE via MCP endpoints, CISA KEV) | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-014` | [litellm](../design/litellm/README.md) | Affected 1.74.2–1.83.6 (patched in 1.83.7 and subsequent releases). | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-015` | [litellm](../design/litellm/README.md) | Flaws in MCP server preview/test endpoints (POST /mcp-rest/ stdio test handlers), combi... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-016` | [litellm](../design/litellm/README.md) | Historically popular single-URL translation shim across dozens of commercial and open-w... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-LITELLM-017` | [litellm](../design/litellm/README.md) | Following the 2026 incidents, maintainers moved toward isolated CI/CD v2 pipelines, key... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-LONGHORIZON-HARNESS-001` | [longhorizon-harness](../design/longhorizon-harness/README.md) | Fresh-context execution | `Supersede` | `approved` | `srx-computer` |
 | `FEAT-LONGHORIZON-HARNESS-002` | [longhorizon-harness](../design/longhorizon-harness/README.md) | Independent auditing | `Supersede` | `approved` | `srx-computer` |
 | `FEAT-LONGHORIZON-HARNESS-003` | [longhorizon-harness](../design/longhorizon-harness/README.md) | Verified checkpoints | `Supersede` | `approved` | `srx-computer` |
@@ -2583,10 +2757,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-PROPTEST-CARGO-FUZZ-005` | [proptest-cargo-fuzz](../design/proptest-cargo-fuzz/README.md) | Both operate completely offline once dependencies and toolchains are installed. | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-SKYVERN-001` | [skyvern](../design/skyvern/README.md) | Skyvern drives vision-and-LLM browser automation resilient to DOM churn across multi-st... | `Supersede` | `approved` | `srx-verify` |
 | `FEAT-SKYVERN-002` | [skyvern](../design/skyvern/README.md) | Demonstrates combining visual grounding with Playwright resilience when CSS/XPath selec... | `Supersede` | `approved` | `srx-verify` |
-| `FEAT-SMITHERY-001` | [smithery](../design/smithery/README.md) | Post-acquisition shutdown (August 2026) | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-SMITHERY-002` | [smithery](../design/smithery/README.md) | Remaining surface | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-SMITHERY-003` | [smithery](../design/smithery/README.md) | Copyleft CLI | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-SMITHERY-004` | [smithery](../design/smithery/README.md) | Historically simplified early MCP server discovery before the Official MCP Registry (mo... | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-SMITHERY-001` | [smithery](../design/smithery/README.md) | Post-acquisition shutdown (August 2026) | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-SMITHERY-002` | [smithery](../design/smithery/README.md) | Remaining surface | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-SMITHERY-003` | [smithery](../design/smithery/README.md) | Copyleft CLI | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-SMITHERY-004` | [smithery](../design/smithery/README.md) | Historically simplified early MCP server discovery before the Official MCP Registry (mo... | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-STAGEHAND-001` | [stagehand](../design/stagehand/README.md) | Stagehand provides three focused hybrid automation primitives—act, extract, and observe... | `Interop` | `deferred` | `srx-mcp` |
 | `FEAT-STEEL-BROWSER-001` | [steel-browser](../design/steel-browser/README.md) | Session-backed browsers | `Interop` | `deferred` | `srx-policy` |
 | `FEAT-STEEL-BROWSER-002` | [steel-browser](../design/steel-browser/README.md) | CDP WebSocket access | `Interop` | `deferred` | `srx-policy` |
@@ -2636,10 +2810,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-Z3-SMT-SOLVER-006` | [z3-smt-solver](../design/z3-smt-solver/README.md) | gh-release | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-Z3-SMT-SOLVER-007` | [z3-smt-solver](../design/z3-smt-solver/README.md) | MIT-licensed, battle-tested SMT engine spanning bit-vectors, strings, arrays, arithmeti... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-Z3-SMT-SOLVER-008` | [z3-smt-solver](../design/z3-smt-solver/README.md) | Official-quality Rust bindings (prove-rs/z3) expose structured AST/solver APIs rather t... | `Foundation` | `approved` | `srx-verify` |
-| `FEAT-ZEP-CE-001` | [zep-ce](../design/zep-ce/README.md) | Legacy community-edition memory server for storing conversational history and entity su... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-ZEP-CE-002` | [zep-ce](../design/zep-ce/README.md) | Historical reference only; active open-source engineering moved to getzep/graphiti. | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-ZEP-CE-001` | [zep-ce](../design/zep-ce/README.md) | Legacy community-edition memory server for storing conversational history and entity su... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-ZEP-CE-002` | [zep-ce](../design/zep-ce/README.md) | Historical reference only; active open-source engineering moved to getzep/graphiti. | `Disqualified` | `pending-approval` | `srx-verify` |
 
-### 3.8 VCS and Worktrees (230 features)
+### 3.8 VCS and Worktrees (231 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2676,11 +2850,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONDUCTOR-008` | [conductor](../design/conductor/README.md) | Unified diff and PR dashboard | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CONDUCTOR-010` | [conductor](../design/conductor/README.md) | Worktree lifecycle cleanup | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CONDUCTOR-011` | [conductor](../design/conductor/README.md) | Popularized the clean, low-friction Git worktree-per-agent desktop UX paired with unifi... | `Supersede` | `pending-approval` | `srx-sandbox` |
-| `FEAT-CONTAINER-USE-002` | [container-use](../design/container-use/README.md) | Historically validated a clean two-part isolation pattern | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-COPYLEFT-AUDIT-TOOLS-002` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Public concept value | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-CONTAINER-USE-002` | [container-use](../design/container-use/README.md) | Historically validated a clean two-part isolation pattern | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-ADES-004` | [copyleft-ades](../design/copyleft-ades/README.md) | Orphan-process and worktree hygiene | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-COPYLEFT-AUDIT-TOOLS-002` | [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | Public concept value | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-CORGEA-007` | [corgea](../design/corgea/README.md) | Automated patch generation closes the gap between vulnerability detection and developer... | `Supersede` | `approved` | `srx-verify` |
-| `FEAT-CRYSTAL-NIMBALYST-001` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Isolated parallel AI coding sessions (Claude Code, Codex CLI) inside separate Git workt... | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-CRYSTAL-NIMBALYST-003` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Early validation of parallel worktree session management paired with visual Kanban boar... | `Disqualified` | `rejected` | `srx-kernel` |
+| `FEAT-CRYSTAL-NIMBALYST-001` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Isolated parallel AI coding sessions (Claude Code, Codex CLI) inside separate Git workt... | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-CRYSTAL-NIMBALYST-003` | [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | Early validation of parallel worktree session management paired with visual Kanban boar... | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-CURSOR-018` | [cursor](../design/cursor/README.md) | Graphite acquisition (Dec 2025) | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-DAGGER-006` | [dagger](../design/dagger/README.md) | [v0.21.12] Fix Dockerfile COPY reading the whole image and keeping a hash record of it ... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-DAGGER-007` | [dagger](../design/dagger/README.md) | [v0.21.12] Fix gracefully stopped services being force-killed when a binding detaches d... | `Interop` | `deferred` | `unassigned` |
@@ -2906,8 +3081,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-FASTEMBED-RS-005` | [fastembed-rs](../design/fastembed-rs/README.md) | Apache-2.0 (v4.0+) pure-Rust API for dense embeddings, sparse embeddings, and cross-enc... | `Foundation` | `approved` | `srx-index` |
 | `FEAT-FASTEMBED-RS-006` | [fastembed-rs](../design/fastembed-rs/README.md) | Clean rayon parallel batching saturates CPU cores efficiently for background workspace ... | `Foundation` | `approved` | `srx-index` |
 | `FEAT-FASTEMBED-RS-007` | [fastembed-rs](../design/fastembed-rs/README.md) | Eliminates running external embedding HTTP servers (ollama/Qt GPT4All/Python FastAPI) j... | `Foundation` | `approved` | `srx-index` |
-| `FEAT-GPT4ALL-001` | [gpt4all](../design/gpt4all/README.md) | GPT4All (nomic-ai/gpt4all) is a cross-platform desktop client bundling CPU/Metal/Vulkan... | `Disqualified` | `rejected` | `srx-index` |
-| `FEAT-GPT4ALL-002` | [gpt4all](../design/gpt4all/README.md) | Early MIT pioneer making local GGUF inference and basic offline document RAG (LocalDocs... | `Disqualified` | `rejected` | `srx-index` |
+| `FEAT-GPT4ALL-001` | [gpt4all](../design/gpt4all/README.md) | GPT4All (nomic-ai/gpt4all) is a cross-platform desktop client bundling CPU/Metal/Vulkan... | `Disqualified` | `pending-approval` | `srx-index` |
+| `FEAT-GPT4ALL-002` | [gpt4all](../design/gpt4all/README.md) | Early MIT pioneer making local GGUF inference and basic offline document RAG (LocalDocs... | `Disqualified` | `pending-approval` | `srx-index` |
 | `FEAT-JAN-001` | [jan](../design/jan/README.md) | GGUF lifecycle & downloads | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-JAN-002` | [jan](../design/jan/README.md) | Engine auto-updates | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-JAN-004` | [jan](../design/jan/README.md) | Apache-2.0 Rust/Tauri reference pattern showing direct llama.cpp lifecycle management w... | `Supersede` | `approved` | `srx-kernel` |
@@ -2950,8 +3125,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ORT-005` | [ort](../design/ort/README.md) | MIT OR Apache-2.0 safe Rust API covering CPU, CUDA, TensorRT, CoreML, and DirectML thro... | `Foundation` | `approved` | `srx-index` |
 | `FEAT-ORT-006` | [ort](../design/ort/README.md) | api-* multiversioning plus load-dynamic + ORT_DYLIB_PATH let Sharbh ship clean dynamic-... | `Foundation` | `approved` | `srx-index` |
 | `FEAT-ORT-007` | [ort](../design/ort/README.md) | Single runtime foundation serving embeddings (fastembed-rs), Silero VAD, Kokoro-82M ONN... | `Foundation` | `approved` | `srx-index` |
-| `FEAT-OUTLINES-001` | [outlines](../design/outlines/README.md) | Outlines (dottxt-ai/outlines) and its Rust engine (outlines-core) implement structured ... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-OUTLINES-002` | [outlines](../design/outlines/README.md) | Early Apache-2.0 reference implementation establishing FSM-vocabulary intersection for ... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-OUTLINES-001` | [outlines](../design/outlines/README.md) | Outlines (dottxt-ai/outlines) and its Rust engine (outlines-core) implement structured ... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-OUTLINES-002` | [outlines](../design/outlines/README.md) | Early Apache-2.0 reference implementation establishing FSM-vocabulary intersection for ... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-TRL-001` | [trl](../design/trl/README.md) | SFTTrainer (SFTConfig) | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-TRL-002` | [trl](../design/trl/README.md) | DPOTrainer / KTOTrainer / ORPOTrainer | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-TRL-003` | [trl](../design/trl/README.md) | GRPOTrainer / AsyncGRPOTrainer & RLOOTrainer | `Interop` | `deferred` | `srx-verify` |
@@ -3071,9 +3246,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-LORO-AUTOMERGE-YRS-003` | [loro-automerge-yrs](../design/loro-automerge-yrs/README.md) | yrs (MIT) | `Foundation` | `approved` | `srx-vcs` |
 | `FEAT-LORO-AUTOMERGE-YRS-004` | [loro-automerge-yrs](../design/loro-automerge-yrs/README.md) | Enables offline-first collaborative editing, structured review threads, and determinist... | `Foundation` | `approved` | `srx-vcs` |
 | `FEAT-LORO-AUTOMERGE-YRS-005` | [loro-automerge-yrs](../design/loro-automerge-yrs/README.md) | Provides compact binary delta sync suitable for encrypted relay over iroh streams and b... | `Foundation` | `approved` | `srx-collab` |
-| `FEAT-LSIF-STACK-GRAPHS-001` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | LSIF (Language Server Index Format) | `Disqualified` | `rejected` | `srx-index` |
-| `FEAT-LSIF-STACK-GRAPHS-002` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | stack-graphs (github/stack-graphs, Apache-2.0 OR MIT) | `Disqualified` | `rejected` | `srx-index` |
-| `FEAT-LSIF-STACK-GRAPHS-003` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | Historically pioneered compiler-offline symbol indexes (LSIF) and syntax-driven approxi... | `Disqualified` | `rejected` | `srx-index` |
+| `FEAT-LSIF-STACK-GRAPHS-001` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | LSIF (Language Server Index Format) | `Disqualified` | `pending-approval` | `srx-index` |
+| `FEAT-LSIF-STACK-GRAPHS-002` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | stack-graphs (github/stack-graphs, Apache-2.0 OR MIT) | `Disqualified` | `pending-approval` | `srx-index` |
+| `FEAT-LSIF-STACK-GRAPHS-003` | [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | Historically pioneered compiler-offline symbol indexes (LSIF) and syntax-driven approxi... | `Disqualified` | `pending-approval` | `srx-index` |
 | `FEAT-LSP-DAP-002` | [lsp-dap](../design/lsp-dap/README.md) | DAP (JSON-RPC-like framed protocol, MIT SDKs / CC-BY-3.0–4.0 docs) | `Foundation` | `approved` | `srx-index` |
 | `FEAT-LSP-DAP-003` | [lsp-dap](../design/lsp-dap/README.md) | Stateful sync & memory cost | `Foundation` | `approved` | `srx-index` |
 | `FEAT-LSP-DAP-004` | [lsp-dap](../design/lsp-dap/README.md) | Broadest compiler-accurate ecosystem coverage for diagnostics, type-aware refactoring, ... | `Foundation` | `approved` | `srx-index` |
@@ -3091,7 +3266,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-MCP-011` | [mcp](../design/mcp/README.md) | Streamable HTTP transport | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-MCP-013` | [mcp](../design/mcp/README.md) | Client elicitation | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-MCP-014` | [mcp](../design/mcp/README.md) | Universal open standard connecting editors and agents to external tools, databases, bro... | `Foundation` | `pending-approval` | `srx-sandbox` |
-| `FEAT-NIGHTMAIL-002` | [nightmail](../design/nightmail/README.md) | Provides an MIT-licensed TypeScript reference project for email client workflows inside... | `Disqualified` | `rejected` | `srx-collab` |
+| `FEAT-NIGHTMAIL-002` | [nightmail](../design/nightmail/README.md) | Provides an MIT-licensed TypeScript reference project for email client workflows inside... | `Disqualified` | `pending-approval` | `srx-collab` |
 | `FEAT-OSC-7501-7577-133-002` | [osc-7501-7577-133](../design/osc-7501-7577-133/README.md) | state | `Foundation` | `approved` | `srx-pty` |
 | `FEAT-OSC-7501-7577-133-003` | [osc-7501-7577-133](../design/osc-7501-7577-133/README.md) | kind | `Foundation` | `approved` | `srx-pty` |
 | `FEAT-OSC-7501-7577-133-004` | [osc-7501-7577-133](../design/osc-7501-7577-133/README.md) | progress | `Foundation` | `approved` | `srx-pty` |
@@ -3184,12 +3359,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-PIPECAT-002` | [pipecat](../design/pipecat/README.md) | Pipeline stages receiving the interruption frame immediately halt TTS playback, flush t... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-PIPECAT-004` | [pipecat](../design/pipecat/README.md) | Composable pipeline abstraction allowing independent swapping of VAD, STT, LLM, and TTS... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-PIPECAT-005` | [pipecat](../design/pipecat/README.md) | Broad ecosystem of reference patterns for conversational turn-taking and interruption r... | `Supersede` | `approved` | `srx-voice` |
-| `FEAT-PIPER-TTS-001` | [piper-tts](../design/piper-tts/README.md) | Legacy rhasspy/piper (MIT) | `Disqualified` | `rejected` | `srx-voice` |
-| `FEAT-PIPER-TTS-002` | [piper-tts](../design/piper-tts/README.md) | Active OHF-Voice/piper1-gpl (Open Home Foundation) | `Disqualified` | `rejected` | `srx-voice` |
-| `FEAT-PIPER-TTS-003` | [piper-tts](../design/piper-tts/README.md) | Voice weights | `Disqualified` | `rejected` | `srx-voice` |
-| `FEAT-PIPER-TTS-004` | [piper-tts](../design/piper-tts/README.md) | Very fast local CPU-only VITS synthesis proven on low-power edge devices with no cloud ... | `Disqualified` | `rejected` | `srx-voice` |
-| `FEAT-PIPER-TTS-005` | [piper-tts](../design/piper-tts/README.md) | Broad multi-language voice catalog powered by espeak-ng G2P rules and community-trained... | `Disqualified` | `rejected` | `srx-voice` |
-| `FEAT-PIPER-TTS-006` | [piper-tts](../design/piper-tts/README.md) | Simple ONNX voice-file packaging format that remains a useful reference benchmark for l... | `Disqualified` | `rejected` | `srx-voice` |
+| `FEAT-PIPER-TTS-001` | [piper-tts](../design/piper-tts/README.md) | Legacy rhasspy/piper (MIT) | `Disqualified` | `pending-approval` | `srx-voice` |
+| `FEAT-PIPER-TTS-002` | [piper-tts](../design/piper-tts/README.md) | Active OHF-Voice/piper1-gpl (Open Home Foundation) | `Disqualified` | `pending-approval` | `srx-voice` |
+| `FEAT-PIPER-TTS-003` | [piper-tts](../design/piper-tts/README.md) | Voice weights | `Disqualified` | `pending-approval` | `srx-voice` |
+| `FEAT-PIPER-TTS-004` | [piper-tts](../design/piper-tts/README.md) | Very fast local CPU-only VITS synthesis proven on low-power edge devices with no cloud ... | `Disqualified` | `pending-approval` | `srx-voice` |
+| `FEAT-PIPER-TTS-005` | [piper-tts](../design/piper-tts/README.md) | Broad multi-language voice catalog powered by espeak-ng G2P rules and community-trained... | `Disqualified` | `pending-approval` | `srx-voice` |
+| `FEAT-PIPER-TTS-006` | [piper-tts](../design/piper-tts/README.md) | Simple ONNX voice-file packaging format that remains a useful reference benchmark for l... | `Disqualified` | `pending-approval` | `srx-voice` |
 | `FEAT-SHERPA-ONNX-001` | [sherpa-onnx](../design/sherpa-onnx/README.md) | Streaming and non-streaming ASR | `Foundation` | `approved` | `srx-voice` |
 | `FEAT-SHERPA-ONNX-002` | [sherpa-onnx](../design/sherpa-onnx/README.md) | Code-identifier hotword boosting | `Foundation` | `approved` | `srx-voice` |
 | `FEAT-SHERPA-ONNX-003` | [sherpa-onnx](../design/sherpa-onnx/README.md) | Supporting speech primitives | `Foundation` | `approved` | `srx-voice` |
@@ -3251,8 +3426,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CAVEMAN-003` | [caveman](../design/caveman/README.md) | Local proxy (@caveman-ai/cli) | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-CAVEMAN-004` | [caveman](../design/caveman/README.md) | Separates removable filler words from exact code, paths, commands, and error output. | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-CAVEMAN-005` | [caveman](../design/caveman/README.md) | Combines input compression (caveman-compress for session files) with lossless tool-outp... | `Supersede` | `approved` | `srx-agent` |
-| `FEAT-CLAUDE-FLOW-001` | [claude-flow](../design/claude-flow/README.md) | Claude Flow (ruflo) layers multi-agent swarm topologies, vector memory, and MCP tools a... | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-CLAUDE-FLOW-002` | [claude-flow](../design/claude-flow/README.md) | Explores multi-agent coordination patterns and shared memory over MCP for users running... | `Disqualified` | `rejected` | `srx-kernel` |
+| `FEAT-CLAUDE-FLOW-001` | [claude-flow](../design/claude-flow/README.md) | Claude Flow (ruflo) layers multi-agent swarm topologies, vector memory, and MCP tools a... | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-CLAUDE-FLOW-002` | [claude-flow](../design/claude-flow/README.md) | Explores multi-agent coordination patterns and shared memory over MCP for users running... | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-CODE2PROMPT-001` | [code2prompt](../design/code2prompt/README.md) | Fast Rust traversal | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CODE2PROMPT-002` | [code2prompt](../design/code2prompt/README.md) | Handlebars templates | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CODE2PROMPT-004` | [code2prompt](../design/code2prompt/README.md) | Git integration | `Supersede` | `approved` | `srx-index` |
@@ -3264,8 +3439,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CONTEXT-MODE-003` | [context-mode](../design/context-mode/README.md) | Query-driven slicing | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-CONTEXT-MODE-004` | [context-mode](../design/context-mode/README.md) | Session continuity | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-CONTEXT-MODE-006` | [context-mode](../design/context-mode/README.md) | Extends effective coding session duration by keeping active files and constraints visib... | `Supersede` | `approved` | `srx-kernel` |
-| `FEAT-COSINE-001` | [cosine](../design/cosine/README.md) | Cosine pairs custom fine-tuned software-engineering models (Genie / Lumen) with a close... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-COSINE-002` | [cosine](../design/cosine/README.md) | Demonstrates vertical alignment between fine-tuned SWE models and repository-scale task... | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-COSINE-001` | [cosine](../design/cosine/README.md) | Cosine pairs custom fine-tuned software-engineering models (Genie / Lumen) with a close... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-COSINE-002` | [cosine](../design/cosine/README.md) | Demonstrates vertical alignment between fine-tuned SWE models and repository-scale task... | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-CURSOR-020` | [cursor](../design/cursor/README.md) | Merkle-tree SHA-256 hashing with incremental subtree sync eliminates wasteful full-repo... | `Supersede` | `pending-approval` | `srx-agent` |
 | `FEAT-EGM-001` | [egm](../design/egm/README.md) | The Elephant (long-horizon authoring session) | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-EGM-002` | [egm](../design/egm/README.md) | The Goldfish (hard fresh-context reviewer) | `Foundation` | `approved` | `srx-verify` |
@@ -3305,9 +3480,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-LLMLINGUA-003` | [llmlingua](../design/llmlingua/README.md) | Task-agnostic filtering | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-LLMLINGUA-004` | [llmlingua](../design/llmlingua/README.md) | Shows measurable compression ratios on long natural-language RAG contexts and historica... | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-LMQL-001` | [lmql](../design/lmql/README.md) | LMQL embeds LLM prompting inside a SQL-like query DSL combining control flow with token... | `Supersede` | `approved` | `srx-agent` |
-| `FEAT-METAGPT-CHATDEV-001` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | MetaGPT | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-METAGPT-CHATDEV-002` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | ChatDev | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-METAGPT-CHATDEV-003` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | Early academic/OSS proof points demonstrating that structured SOP handoffs outperform u... | `Disqualified` | `rejected` | `srx-oracle` |
+| `FEAT-METAGPT-CHATDEV-001` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | MetaGPT | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-METAGPT-CHATDEV-002` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | ChatDev | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-METAGPT-CHATDEV-003` | [metagpt-chatdev](../design/metagpt-chatdev/README.md) | Early academic/OSS proof points demonstrating that structured SOP handoffs outperform u... | `Disqualified` | `pending-approval` | `srx-oracle` |
 | `FEAT-MOONBIT-001` | [moonbit](../design/moonbit/README.md) | Compact WASM/WASI output | `Interop` | `deferred` | `srx-wasm` |
 | `FEAT-MOONBIT-002` | [moonbit](../design/moonbit/README.md) | Strict static typing & diagnostics | `Interop` | `deferred` | `srx-wasm` |
 | `FEAT-MOONBIT-003` | [moonbit](../design/moonbit/README.md) | Multi-target backend | `Interop` | `deferred` | `srx-wasm` |
@@ -3357,8 +3532,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SUPERPOWERS-006` | [superpowers](../design/superpowers/README.md) | Prevents premature code generation and sloppy big-bang commits across arbitrary coding ... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-TABBYML-001` | [tabbyml](../design/tabbyml/README.md) | TabbyML is a self-hosted Rust coding assistant pairing local Fill-in-the-Middle (FIM) c... | `Supersede` | `approved` | `srx-index` |
 | `FEAT-TABBYML-002` | [tabbyml](../design/tabbyml/README.md) | Apache-2.0 Rust reference for pairing Tree-sitter chunking with fast local repository i... | `Supersede` | `approved` | `srx-index` |
-| `FEAT-TASKMASTER-001` | [taskmaster](../design/taskmaster/README.md) | Taskmaster parses Product Requirements Documents (PRDs) into JSON subtask graphs with s... | `Disqualified` | `rejected` | `srx-oracle` |
-| `FEAT-TASKMASTER-002` | [taskmaster](../design/taskmaster/README.md) | Highlighted demand for structured PRD-to-task dependency graphs exposed directly to cod... | `Disqualified` | `rejected` | `srx-oracle` |
+| `FEAT-TASKMASTER-001` | [taskmaster](../design/taskmaster/README.md) | Taskmaster parses Product Requirements Documents (PRDs) into JSON subtask graphs with s... | `Disqualified` | `pending-approval` | `srx-oracle` |
+| `FEAT-TASKMASTER-002` | [taskmaster](../design/taskmaster/README.md) | Highlighted demand for structured PRD-to-task dependency graphs exposed directly to cod... | `Disqualified` | `pending-approval` | `srx-oracle` |
 | `FEAT-TRAYCER-001` | [traycer](../design/traycer/README.md) | Traycer provides a Bring-Your-Own-Agent (BYOA) desktop workspace coordinating external ... | `Supersede` | `approved` | `srx-oracle` |
 
 ### 3.13 Database and Telemetry (64 features)
@@ -3422,8 +3597,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SUPABASE-MCP-002` | [supabase-mcp](../design/supabase-mcp/README.md) | Branching workflow | `Interop` | `deferred` | `srx-telemetry` |
 | `FEAT-SUPABASE-MCP-003` | [supabase-mcp](../design/supabase-mcp/README.md) | Practical read_only=true Postgres role enforcement and explicit features scoping reduce... | `Interop` | `deferred` | `srx-telemetry` |
 | `FEAT-SUPABASE-MCP-004` | [supabase-mcp](../design/supabase-mcp/README.md) | Clean Apache-2.0 licensing for both the MCP server and local core monorepo. | `Interop` | `deferred` | `srx-telemetry` |
-| `FEAT-VANNA-001` | [vanna](../design/vanna/README.md) | Vanna implemented RAG-based Text-to-SQL by indexing DDL, documentation, and verified SQ... | `Disqualified` | `rejected` | `srx-index` |
-| `FEAT-VANNA-002` | [vanna](../design/vanna/README.md) | Historically demonstrated practical retrieval grounding of DDL plus verified SQL exempl... | `Disqualified` | `rejected` | `srx-index` |
+| `FEAT-VANNA-001` | [vanna](../design/vanna/README.md) | Vanna implemented RAG-based Text-to-SQL by indexing DDL, documentation, and verified SQ... | `Disqualified` | `pending-approval` | `srx-index` |
+| `FEAT-VANNA-002` | [vanna](../design/vanna/README.md) | Historically demonstrated practical retrieval grounding of DDL plus verified SQL exempl... | `Disqualified` | `pending-approval` | `srx-index` |
 | `FEAT-WRENAI-001` | [wrenai](../design/wrenai/README.md) | Modeling Definition Language (MDL) | `Interop` | `deferred` | `srx-index` |
 | `FEAT-WRENAI-002` | [wrenai](../design/wrenai/README.md) | Rust query translation (wren-core) | `Interop` | `deferred` | `srx-index` |
 | `FEAT-WRENAI-003` | [wrenai](../design/wrenai/README.md) | Path-based multi-license boundary | `Interop` | `deferred` | `srx-index` |
@@ -3601,14 +3776,14 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ASYNC-NATS-003` | [async-nats](../design/async-nats/README.md) | Distinct from local IPC | `Foundation` | `approved` | `srxd` |
 | `FEAT-ASYNC-NATS-004` | [async-nats](../design/async-nats/README.md) | Compact, pure-Rust Tokio client supporting pub/sub, durable JetStream queues, KV state,... | `Foundation` | `approved` | `srx-cluster` |
 | `FEAT-ASYNC-NATS-005` | [async-nats](../design/async-nats/README.md) | Scales worker coordination cleanly across clusters without JVM operational weight. | `Foundation` | `approved` | `srx-cluster` |
-| `FEAT-ASYNC-OPENAI-001` | [async-openai](../design/async-openai/README.md) | async-openai provides typed Rust bindings for OpenAI REST/streaming APIs (Chat Completi... | `Disqualified` | `rejected` | `srx-llm` |
-| `FEAT-ASYNC-OPENAI-002` | [async-openai](../design/async-openai/README.md) | Complete, MIT-licensed Rust bindings for pure OpenAI-wire integrations. | `Disqualified` | `rejected` | `srx-llm` |
+| `FEAT-ASYNC-OPENAI-001` | [async-openai](../design/async-openai/README.md) | async-openai provides typed Rust bindings for OpenAI REST/streaming APIs (Chat Completi... | `Disqualified` | `pending-approval` | `srx-llm` |
+| `FEAT-ASYNC-OPENAI-002` | [async-openai](../design/async-openai/README.md) | Complete, MIT-licensed Rust bindings for pure OpenAI-wire integrations. | `Disqualified` | `pending-approval` | `srx-llm` |
 | `FEAT-ATLAS-COMMUNITY-008` | [atlas-community](../design/atlas-community/README.md) | [v1.4.0] Profiler for the Testing Framework - Measure the locks, rewrites, and space of... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-ATLAS-COMMUNITY-009` | [atlas-community](../design/atlas-community/README.md) | [v1.4.0] Drift Detection Between Deployments - atlas migrate drift reports every object... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-ATLAS-COMMUNITY-010` | [atlas-community](../design/atlas-community/README.md) | [v1.4.0] Schema Repositories in Your Own Storage - Store schema repositories in your ow... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-ATUIN-DESKTOP-003` | [atuin-desktop](../design/atuin-desktop/README.md) | [v0.2.20] SSH connection sometimes doesn't read until EOF (#375) | `Supersede` | `approved` | `srx-agent` |
-| `FEAT-BACON-001` | [bacon](../design/bacon/README.md) | bacon (Canop/bacon) is a Rust terminal UI utility that watches project files and contin... | `Disqualified` | `rejected` | `srxd` |
-| `FEAT-BACON-002` | [bacon](../design/bacon/README.md) | Responsive background cargo check / clippy feedback loop with clean diagnostic deduplic... | `Disqualified` | `rejected` | `srxd` |
+| `FEAT-BACON-001` | [bacon](../design/bacon/README.md) | bacon (Canop/bacon) is a Rust terminal UI utility that watches project files and contin... | `Disqualified` | `pending-approval` | `srxd` |
+| `FEAT-BACON-002` | [bacon](../design/bacon/README.md) | Responsive background cargo check / clippy feedback loop with clean diagnostic deduplic... | `Disqualified` | `pending-approval` | `srxd` |
 | `FEAT-BAKU-008` | [baku](../design/baku/README.md) | [v0.7.5] ba bake.physics --kind CLOTH/SOFT_BODY/RIGID_BODY (default solver:"AUTO"): rou... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-BAKU-009` | [baku](../design/baku/README.md) | [v0.7.5] ba bake.maps (ba.bake.maps): 9-map GPU BVH cage baker (normal_tangent/normal_o... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-BAKU-010` | [baku](../design/baku/README.md) | [v0.7.5] ba mesh evaluate/remesh/boolean/decimate (ba.mesh.{evaluate,remesh,boolean,dec... | `Interop` | `deferred` | `unassigned` |
@@ -3660,8 +3835,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CI-AGENT-RUNNERS-001` | [ci-agent-runners](../design/ci-agent-runners/README.md) | This group covers 15 official or reference CI runners that execute coding agents on rem... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CI-AGENT-RUNNERS-003` | [ci-agent-runners](../design/ci-agent-runners/README.md) | Zero-local-setup triggers | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CI-AGENT-RUNNERS-004` | [ci-agent-runners](../design/ci-agent-runners/README.md) | Enterprise cloud auth | `Interop` | `deferred` | `srx-sandbox` |
-| `FEAT-CLAUDE-AGENT-SDK-001` | [claude-agent-sdk](../design/claude-agent-sdk/README.md) | Exposes programmatic bindings over the Claude Code harness (file editing, bash tool loo... | `Disqualified` | `rejected` | `srx-agent` |
-| `FEAT-CLAUDE-AGENT-SDK-002` | [claude-agent-sdk](../design/claude-agent-sdk/README.md) | Battle-tested ergonomics for Claude-backed headless editing and permission-mode hooks. | `Disqualified` | `rejected` | `srx-agent` |
+| `FEAT-CLAUDE-AGENT-SDK-001` | [claude-agent-sdk](../design/claude-agent-sdk/README.md) | Exposes programmatic bindings over the Claude Code harness (file editing, bash tool loo... | `Disqualified` | `pending-approval` | `srx-agent` |
+| `FEAT-CLAUDE-AGENT-SDK-002` | [claude-agent-sdk](../design/claude-agent-sdk/README.md) | Battle-tested ergonomics for Claude-backed headless editing and permission-mode hooks. | `Disqualified` | `pending-approval` | `srx-agent` |
 | `FEAT-CLAUDE-CODE-010` | [claude-code](../design/claude-code/README.md) | Hidden agent modes | `Interop` | `approved` | `srx-dream` |
 | `FEAT-CLAUDE-CODE-011` | [claude-code](../design/claude-code/README.md) | Sharbh clean-room equivalents | `Interop` | `approved` | `srx-dream` |
 | `FEAT-CLAUDE-SQUAD-006` | [claude-squad](../design/claude-squad/README.md) | [v1.0.20] 2dd388e9857233e07712c8c5b3e2bf3b471b39fa: fix: record base commit for existin... | `Supersede` | `approved` | `srx-agent` |
@@ -3683,7 +3858,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-COMPOUND-ENGINEERING-007` | [compound-engineering](../design/compound-engineering/README.md) | [compound-engineering-v3.41.0] afg: verify local readiness during repository welcome (#... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-COMPOUND-ENGINEERING-008` | [compound-engineering](../design/compound-engineering/README.md) | [compound-engineering-v3.41.0] ce-ideate: ideate new things, not only improvements (#21... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-COMPOUND-ENGINEERING-009` | [compound-engineering](../design/compound-engineering/README.md) | [compound-engineering-v3.41.0] ce-retro: audit the instruction file for rules that do n... | `Supersede` | `approved` | `srx-agent` |
-| `FEAT-CONTAINER-USE-001` | [container-use](../design/container-use/README.md) | dagger/container-use paired each coding agent session with an isolated Dagger container... | `Disqualified` | `rejected` | `srx-kernel` |
+| `FEAT-CONTAINER-USE-001` | [container-use](../design/container-use/README.md) | dagger/container-use paired each coding agent session with an isolated Dagger container... | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-CONTAINERD-BUILDKIT-KATA-GVISOR-001` | [containerd-buildkit-kata-gvisor](../design/containerd-buildkit-kata-gvisor/README.md) | containerd (CNCF Graduated) | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CONTAINERD-BUILDKIT-KATA-GVISOR-002` | [containerd-buildkit-kata-gvisor](../design/containerd-buildkit-kata-gvisor/README.md) | BuildKit | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CONTAINERD-BUILDKIT-KATA-GVISOR-003` | [containerd-buildkit-kata-gvisor](../design/containerd-buildkit-kata-gvisor/README.md) | Kata Containers | `Interop` | `deferred` | `srx-sandbox` |
@@ -3730,8 +3905,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-DOOM-EMACS-007` | [doom-emacs](../design/doom-emacs/README.md) | Demonstrates unmatched cohesion across mnemonic SPC menus, Magit hunk/line staging, Org... | `Supersede` | `approved` | `unassigned` |
 | `FEAT-E2B-007` | [e2b](../design/e2b/README.md) | [2026.30] Remove database read-replica support — by @jakubno in `23ada3e` | `Interop` | `deferred` | `unassigned` |
 | `FEAT-E2B-010` | [e2b](../design/e2b/README.md) | [2026.30] Add feature-gated /secrets create, list, get, update, and delete operations b... | `Interop` | `deferred` | `unassigned` |
-| `FEAT-EARTHLY-001` | [earthly](../design/earthly/README.md) | Earthly combined Dockerfile-style syntax with Makefile-style DAG targets (Earthfile) at... | `Disqualified` | `rejected` | `srx-verify` |
-| `FEAT-EARTHLY-002` | [earthly](../design/earthly/README.md) | Historically demonstrated readable, target-composable Earthfile DAGs wrapping BuildKit ... | `Disqualified` | `rejected` | `srx-verify` |
+| `FEAT-EARTHLY-001` | [earthly](../design/earthly/README.md) | Earthly combined Dockerfile-style syntax with Makefile-style DAG targets (Earthfile) at... | `Disqualified` | `pending-approval` | `srx-verify` |
+| `FEAT-EARTHLY-002` | [earthly](../design/earthly/README.md) | Historically demonstrated readable, target-composable Earthfile DAGs wrapping BuildKit ... | `Disqualified` | `pending-approval` | `srx-verify` |
 | `FEAT-EGM-005` | [egm](../design/egm/README.md) | [v0.2.0] Use one OpenAI package for ChatGPT web and desktop, with nine skills. | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-EGM-009` | [egm](../design/egm/README.md) | [v0.2.0] Keep the Claude archive and repository-based coding-harness installs at eight ... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-EXO-007` | [exo](../design/exo/README.md) | [v1.0.71] Add Kimi K2.6, including support for multimodality (#1952) | `Interop` | `deferred` | `unassigned` |
@@ -3874,10 +4049,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-MISTRAL-VIBE-009` | [mistral-vibe](../design/mistral-vibe/README.md) | [v3.2.7] Vim d/c/y with h, l and Backspace (dl, yl, cl, dh, d<BS>...), with counts; Bac... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-MISTRAL-VIBE-011` | [mistral-vibe](../design/mistral-vibe/README.md) | [v3.2.7] On the experimental target runtime, a large tool result is saved to a file in ... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-MPROCS-006` | [mprocs](../design/mprocs/README.md) | Release canary: Latest master (canary) | `Supersede` | `rejected` | `unassigned` |
-| `FEAT-MS-CREWAI-MASTRA-001` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Microsoft Agent Framework (microsoft/agent-framework) | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-MS-CREWAI-MASTRA-002` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | CrewAI (crewAIInc/crewAI) | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-MS-CREWAI-MASTRA-003` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Mastra (mastra-ai/mastra) | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-MS-CREWAI-MASTRA-004` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Serve teams building web backends or enterprise service agents natively inside .NET, Py... | `Disqualified` | `rejected` | `srx-kernel` |
+| `FEAT-MS-CREWAI-MASTRA-001` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Microsoft Agent Framework (microsoft/agent-framework) | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-MS-CREWAI-MASTRA-002` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | CrewAI (crewAIInc/crewAI) | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-MS-CREWAI-MASTRA-003` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Mastra (mastra-ai/mastra) | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-MS-CREWAI-MASTRA-004` | [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | Serve teams building web backends or enterprise service agents natively inside .NET, Py... | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-NATS-SERVER-001` | [nats-server](../design/nats-server/README.md) | Low-ops distributed broker | `Interop` | `deferred` | `srx-cluster` |
 | `FEAT-NATS-SERVER-002` | [nats-server](../design/nats-server/README.md) | Optional cluster backbone | `Interop` | `deferred` | `srx-cluster` |
 | `FEAT-NATS-SERVER-003` | [nats-server](../design/nats-server/README.md) | Small, proven, single-binary distributed broker delivering pub/sub, JetStream durabilit... | `Interop` | `deferred` | `srx-cluster` |
@@ -3949,15 +4124,15 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-PSYCHOSCRIPT-003` | [psychoscript](../design/psychoscript/README.md) | Schema-described tool surface | `Foundation` | `approved` | `srx-kernel` |
 | `FEAT-PSYCHOSCRIPT-005` | [psychoscript](../design/psychoscript/README.md) | MIT license and zero ambient OS access align cleanly with Sharbh's least-privilege kern... | `Foundation` | `approved` | `srx-kernel` |
 | `FEAT-QWEN-CODE-007` | [qwen-code](../design/qwen-code/README.md) | Release sdk-typescript-v0.1.58: SDK TypeScript Release v0.1.58 | `Interop` | `deferred` | `unassigned` |
-| `FEAT-RENOVATE-001` | [renovate](../design/renovate/README.md) | Renovate (renovatebot/renovate) is a widely deployed dependency automation bot covering... | `Disqualified` | `rejected` | `srx-vcs` |
-| `FEAT-RENOVATE-002` | [renovate](../design/renovate/README.md) | Broadest package-manager coverage (90+ ecosystems) and expressive grouping/scheduling r... | `Disqualified` | `rejected` | `srx-vcs` |
+| `FEAT-RENOVATE-001` | [renovate](../design/renovate/README.md) | Renovate (renovatebot/renovate) is a widely deployed dependency automation bot covering... | `Disqualified` | `pending-approval` | `srx-vcs` |
+| `FEAT-RENOVATE-002` | [renovate](../design/renovate/README.md) | Broadest package-manager coverage (90+ ecosystems) and expressive grouping/scheduling r... | `Disqualified` | `pending-approval` | `srx-vcs` |
 | `FEAT-REPOMIX-007` | [repomix](../design/repomix/README.md) | [v1.19.0] The server exits cleanly when the client closes stdin, so no repomix --mcp pr... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-REPOMIX-008` | [repomix](../design/repomix/README.md) | [v1.19.0] The install pulls in about half as many packages (171 to 84), since the v1 SD... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-REPOMIX-009` | [repomix](../design/repomix/README.md) | [v1.19.0] Code from function bodies no longer leaks into the output as if it were a dec... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-REPOMIX-010` | [repomix](../design/repomix/README.md) | [v1.19.0] Duplicate lines are removed. | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-REPOMIX-011` | [repomix](../design/repomix/README.md) | [v1.19.0] Declarations that were silently dropped are kept, such as C/C++ typedef and #... | `Supersede` | `approved` | `srx-agent` |
-| `FEAT-RESTATE-001` | [restate](../design/restate/README.md) | Restate combines log-centric durable execution with Virtual Objects for low-latency per... | `Disqualified` | `rejected` | `srx-kernel` |
-| `FEAT-RESTATE-002` | [restate](../design/restate/README.md) | Clean single-binary Rust design showing how virtual-actor step journaling cuts latency ... | `Disqualified` | `rejected` | `srx-kernel` |
+| `FEAT-RESTATE-001` | [restate](../design/restate/README.md) | Restate combines log-centric durable execution with Virtual Objects for low-latency per... | `Disqualified` | `pending-approval` | `srx-kernel` |
+| `FEAT-RESTATE-002` | [restate](../design/restate/README.md) | Clean single-binary Rust design showing how virtual-actor step journaling cuts latency ... | `Disqualified` | `pending-approval` | `srx-kernel` |
 | `FEAT-RIG-001` | [rig](../design/rig/README.md) | Rig provides modular Rust traits uniting LLM providers, embedding models, vector stores... | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-RIG-002` | [rig](../design/rig/README.md) | Idiomatic MIT-licensed Rust trait patterns for composing tools, embeddings, and provide... | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-RIG-003` | [rig](../design/rig/README.md) | [v0.48.0-rc.2] (driver)* refuse transport launches at the total deadline (#3719) (by go... | `Supersede` | `approved` | `srx-agent` |
@@ -7733,15 +7908,15 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [asd-ste100-linters](../design/asd-ste100-linters/README.md) | `Supersede` | — | `none` | 6 | 4 | 0 | 0 | 10 |
 | [ast-grep-core](../design/ast-grep-core/README.md) | `Foundation` | [ast-grep/ast-grep](https://github.com/ast-grep/ast-grep) | `tier3-foundation` | 12 | 7 | 3 | 0 | 14 |
 | [async-nats](../design/async-nats/README.md) | `Foundation` | — | `none` | 5 | 7 | 0 | 0 | 12 |
-| [async-openai](../design/async-openai/README.md) | `Disqualified` | [64bit/async-openai](https://github.com/64bit/async-openai) | `none` | 2 | 2 | 0 | 0 | 2 |
+| [async-openai](../design/async-openai/README.md) | `Disqualified` | [64bit/async-openai](https://github.com/64bit/async-openai) | `none` | 2 | 2 | 0 | 2 | 2 |
 | [athas](../design/athas/README.md) | `Supersede` | [athasdev/athas](https://github.com/athasdev/athas) | `tier2-supersede` | 7 | 8 | 0 | 0 | 15 |
-| [atlantis](../design/atlantis/README.md) | `Disqualified` | — | `none` | 2 | 4 | 0 | 0 | 4 |
+| [atlantis](../design/atlantis/README.md) | `Disqualified` | — | `none` | 2 | 4 | 0 | 2 | 4 |
 | [atlas-community](../design/atlas-community/README.md) | `Interop` | [ariga/atlas](https://github.com/ariga/atlas) | `tier4-interop` | 10 | 6 | 2 | 0 | 6 |
 | [atuin-desktop](../design/atuin-desktop/README.md) | `Supersede` | [atuinsh/desktop](https://github.com/atuinsh/desktop) | `tier2-supersede` | 4 | 4 | 2 | 0 | 9 |
 | [augment-cli](../design/augment-cli/README.md) | `Interop` | — | `none` | 6 | 4 | 0 | 0 | 4 |
 | [aws-cao](../design/aws-cao/README.md) | `Supersede` | [awslabs/cli-agent-orchestrator](https://github.com/awslabs/cli-agent-orchestrator) | `tier2-supersede` | 8 | 8 | 0 | 0 | 16 |
 | [axolotl](../design/axolotl/README.md) | `Interop` | [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl) | `tier4-interop` | 6 | 7 | 0 | 0 | 7 |
-| [bacon](../design/bacon/README.md) | `Disqualified` | [Canop/bacon](https://github.com/Canop/bacon) | `none` | 2 | 5 | 0 | 0 | 5 |
+| [bacon](../design/bacon/README.md) | `Disqualified` | [Canop/bacon](https://github.com/Canop/bacon) | `none` | 2 | 5 | 0 | 2 | 5 |
 | [baku](../design/baku/README.md) | `Interop` | [anomalyco/baku](https://github.com/anomalyco/baku) | `tier4-interop` | 12 | 7 | 0 | 0 | 7 |
 | [baml](../design/baml/README.md) | `Foundation` | [BoundaryML/baml](https://github.com/BoundaryML/baml) | `tier3-foundation` | 7 | 6 | 0 | 1 | 11 |
 | [bazel](../design/bazel/README.md) | `Interop` | [bazelbuild/bazel](https://github.com/bazelbuild/bazel) | `tier4-interop` | 10 | 6 | 0 | 0 | 6 |
@@ -7749,48 +7924,48 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [bernstein](../design/bernstein/README.md) | `Supersede` | [sipyourdrink-ltd/bernstein](https://github.com/sipyourdrink-ltd/bernstein) | `tier2-supersede` | 7 | 7 | 0 | 0 | 13 |
 | [bevy-brp](../design/bevy-brp/README.md) | `Interop` | [bevyengine/bevy](https://github.com/bevyengine/bevy) | `tier4-interop` | 7 | 8 | 0 | 0 | 8 |
 | [bifrost](../design/bifrost/README.md) | `Interop` | [maximhq/bifrost](https://github.com/maximhq/bifrost) | `tier4-interop` | 11 | 5 | 0 | 0 | 5 |
-| [big-sleep-xbow](../design/big-sleep-xbow/README.md) | `Disqualified` | — | `none` | 3 | 3 | 0 | 0 | 3 |
+| [big-sleep-xbow](../design/big-sleep-xbow/README.md) | `Disqualified` | — | `none` | 3 | 3 | 0 | 3 | 3 |
 | [blood](../design/blood/README.md) | `Interop` | [anomalyco/blood](https://github.com/anomalyco/blood) | `tier4-interop` | 5 | 6 | 0 | 0 | 6 |
 | [bmad-method](../design/bmad-method/README.md) | `Supersede` | [bmad-code-org/BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) | `tier2-supersede` | 10 | 7 | 0 | 0 | 16 |
 | [bolero-turmoil](../design/bolero-turmoil/README.md) | `Foundation` | [tokio-rs/turmoil](https://github.com/tokio-rs/turmoil) | `tier3-foundation` | 5 | 8 | 0 | 0 | 13 |
-| [bolt-diy](../design/bolt-diy/README.md) | `Disqualified` | [stackblitz-labs/bolt.diy](https://github.com/stackblitz-labs/bolt.diy) | `none` | 2 | 5 | 0 | 0 | 5 |
-| [braintrust](../design/braintrust/README.md) | `Disqualified` | — | `none` | 4 | 5 | 0 | 0 | 5 |
+| [bolt-diy](../design/bolt-diy/README.md) | `Disqualified` | [stackblitz-labs/bolt.diy](https://github.com/stackblitz-labs/bolt.diy) | `none` | 2 | 5 | 0 | 2 | 5 |
+| [braintrust](../design/braintrust/README.md) | `Disqualified` | — | `none` | 4 | 5 | 0 | 4 | 5 |
 | [browse](../design/browse/README.md) | `Interop` | [anomalyco/browse](https://github.com/anomalyco/browse) | `tier4-interop` | 6 | 7 | 0 | 1 | 6 |
 | [browser-use](../design/browser-use/README.md) | `Interop` | [browser-use/browser-use](https://github.com/browser-use/browser-use) | `tier4-interop` | 6 | 2 | 1 | 0 | 2 |
 | [bubblewrap](../design/bubblewrap/README.md) | `Interop` | [containers/bubblewrap](https://github.com/containers/bubblewrap) | `tier4-interop` | 5 | 8 | 0 | 1 | 7 |
 | [buck2](../design/buck2/README.md) | `Interop` | [meta/buck2](https://github.com/meta/buck2) | `tier4-interop` | 7 | 6 | 5 | 0 | 6 |
 | [builder-io](../design/builder-io/README.md) | `Supersede` | — | `none` | 7 | 8 | 0 | 0 | 15 |
 | [buildkite](../design/buildkite/README.md) | `Interop` | — | `none` | 5 | 6 | 0 | 0 | 6 |
-| [buttercup](../design/buttercup/README.md) | `Disqualified` | [trailofbits/buttercup](https://github.com/trailofbits/buttercup) | `none` | 2 | 4 | 0 | 0 | 4 |
-| [cai](../design/cai/README.md) | `Disqualified` | [aliasrobotics/cai](https://github.com/aliasrobotics/cai) | `none` | 2 | 4 | 0 | 0 | 4 |
+| [buttercup](../design/buttercup/README.md) | `Disqualified` | [trailofbits/buttercup](https://github.com/trailofbits/buttercup) | `none` | 2 | 4 | 0 | 2 | 4 |
+| [cai](../design/cai/README.md) | `Disqualified` | [aliasrobotics/cai](https://github.com/aliasrobotics/cai) | `none` | 2 | 4 | 0 | 2 | 4 |
 | [canario](../design/canario/README.md) | `Supersede` | — | `none` | 12 | 8 | 0 | 0 | 20 |
 | [candle](../design/candle/README.md) | `Foundation` | [huggingface/candle](https://github.com/huggingface/candle) | `tier3-foundation` | 6 | 6 | 0 | 1 | 11 |
 | [canvas-ides](../design/canvas-ides/README.md) | `Supersede` | — | `none` | 4 | 9 | 0 | 0 | 13 |
 | [cargo-nextest](../design/cargo-nextest/README.md) | `Interop` | [nextest-rs/nextest](https://github.com/nextest-rs/nextest) | `tier4-interop` | 8 | 6 | 3 | 0 | 6 |
 | [caveman](../design/caveman/README.md) | `Supersede` | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | `tier2-supersede` | 11 | 7 | 1 | 0 | 18 |
-| [cbmc](../design/cbmc/README.md) | `Disqualified` | [diffblue/cbmc](https://github.com/diffblue/cbmc) | `none` | 3 | 7 | 0 | 0 | 7 |
+| [cbmc](../design/cbmc/README.md) | `Disqualified` | [diffblue/cbmc](https://github.com/diffblue/cbmc) | `none` | 3 | 7 | 0 | 3 | 7 |
 | [cedar-policy](../design/cedar-policy/README.md) | `Foundation` | [cedar-policy/cedar](https://github.com/cedar-policy/cedar) | `tier3-foundation` | 13 | 15 | 0 | 15 | 13 |
 | [centaur](../design/centaur/README.md) | `Supersede` | [paradigmxyz/centaur](https://github.com/paradigmxyz/centaur) | `tier2-supersede` | 7 | 7 | 0 | 0 | 13 |
 | [checkov](../design/checkov/README.md) | `Interop` | [bridgecrewio/checkov](https://github.com/bridgecrewio/checkov) | `tier4-interop` | 10 | 10 | 0 | 0 | 10 |
 | [chrome-devtools-mcp](../design/chrome-devtools-mcp/README.md) | `Interop` | [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | `tier4-interop` | 2 | 2 | 0 | 0 | 2 |
 | [ci-agent-runners](../design/ci-agent-runners/README.md) | `Interop` | — | `none` | 4 | 8 | 0 | 0 | 8 |
-| [claude-agent-sdk](../design/claude-agent-sdk/README.md) | `Disqualified` | [anthropics/claude-agent-sdk-python](https://github.com/anthropics/claude-agent-sdk-python) | `none` | 2 | 3 | 0 | 0 | 3 |
+| [claude-agent-sdk](../design/claude-agent-sdk/README.md) | `Disqualified` | [anthropics/claude-agent-sdk-python](https://github.com/anthropics/claude-agent-sdk-python) | `none` | 2 | 3 | 0 | 2 | 3 |
 | [claude-bulkhead](../design/claude-bulkhead/README.md) | `Supersede` | [dooly6276/claude-bulkhead](https://github.com/dooly6276/claude-bulkhead) | `tier2-supersede` | 10 | 7 | 0 | 0 | 17 |
 | [claude-code](../design/claude-code/README.md) | `Interop` | [agentclientprotocol/claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp) | `tier4-interop` | 21 | 14 | 0 | 15 | 9 |
 | [claude-code-security](../design/claude-code-security/README.md) | `Interop` | [anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review) | `tier4-interop` | 3 | 4 | 0 | 0 | 4 |
 | [claude-code-web](../design/claude-code-web/README.md) | `Interop` | — | `none` | 4 | 4 | 0 | 0 | 4 |
 | [claude-desktop-cowork](../design/claude-desktop-cowork/README.md) | `Supersede` | — | `none` | 4 | 7 | 0 | 0 | 11 |
-| [claude-flow](../design/claude-flow/README.md) | `Disqualified` | [ruvnet/ruflo](https://github.com/ruvnet/ruflo) | `none` | 2 | 3 | 0 | 0 | 3 |
+| [claude-flow](../design/claude-flow/README.md) | `Disqualified` | [ruvnet/ruflo](https://github.com/ruvnet/ruflo) | `none` | 2 | 3 | 0 | 2 | 3 |
 | [claude-squad](../design/claude-squad/README.md) | `Supersede` | [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad) | `tier2-supersede` | 7 | 9 | 0 | 1 | 15 |
 | [cline](../design/cline/README.md) | `Supersede` | [cline/cline](https://github.com/cline/cline) | `tier2-supersede` | 21 | 14 | 0 | 16 | 19 |
-| [cliproxyapi](../design/cliproxyapi/README.md) | `Disqualified` | [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) | `none` | 4 | 7 | 0 | 0 | 7 |
+| [cliproxyapi](../design/cliproxyapi/README.md) | `Disqualified` | [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) | `none` | 4 | 7 | 0 | 4 | 7 |
 | [closed-pr-review-bots](../design/closed-pr-review-bots/README.md) | `Supersede` | — | `none` | 4 | 7 | 0 | 0 | 11 |
 | [cloud-sandboxes](../design/cloud-sandboxes/README.md) | `Interop` | — | `none` | 4 | 9 | 0 | 0 | 9 |
 | [cloudflare-os](../design/cloudflare-os/README.md) | `Interop` | [cloudflare/cloudflare-os](https://github.com/cloudflare/cloudflare-os) | `tier4-interop` | 7 | 7 | 0 | 0 | 6 |
 | [cmux](../design/cmux/README.md) | `Supersede` | [manaflow-ai/cmux](https://github.com/manaflow-ai/cmux) | `tier2-supersede` | 11 | 13 | 5 | 0 | 25 |
 | [code2prompt](../design/code2prompt/README.md) | `Supersede` | [mufeedvh/code2prompt](https://github.com/mufeedvh/code2prompt) | `tier2-supersede` | 7 | 6 | 0 | 0 | 12 |
 | [codenomad](../design/codenomad/README.md) | `Supersede` | [NeuralNomadsAI/CodeNomad](https://github.com/NeuralNomadsAI/CodeNomad) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
-| [codeql](../design/codeql/README.md) | `Disqualified` | [github/codeql](https://github.com/github/codeql) | `none` | 3 | 6 | 0 | 0 | 6 |
+| [codeql](../design/codeql/README.md) | `Disqualified` | [github/codeql](https://github.com/github/codeql) | `none` | 3 | 6 | 0 | 3 | 6 |
 | [coder](../design/coder/README.md) | `Interop` | [coder/coder](https://github.com/coder/coder) | `tier4-interop` | 10 | 6 | 0 | 0 | 6 |
 | [coderabbit](../design/coderabbit/README.md) | `Supersede` | — | `none` | 10 | 9 | 0 | 0 | 19 |
 | [codewhale](../design/codewhale/README.md) | `Supersede` | [codewhale-hq/Codewhale](https://github.com/codewhale-hq/Codewhale) | `tier2-supersede` | 9 | 8 | 0 | 0 | 17 |
@@ -7800,22 +7975,22 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [command-code](../design/command-code/README.md) | `Supersede` | — | `none` | 10 | 6 | 0 | 0 | 16 |
 | [compound-engineering](../design/compound-engineering/README.md) | `Supersede` | [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | `tier2-supersede` | 9 | 6 | 0 | 0 | 15 |
 | [conductor](../design/conductor/README.md) | `Supersede` | — | `none` | 12 | 14 | 0 | 14 | 12 |
-| [container-use](../design/container-use/README.md) | `Disqualified` | [dagger/container-use](https://github.com/dagger/container-use) | `none` | 2 | 5 | 0 | 0 | 5 |
+| [container-use](../design/container-use/README.md) | `Disqualified` | [dagger/container-use](https://github.com/dagger/container-use) | `none` | 2 | 5 | 0 | 2 | 5 |
 | [containerd-buildkit-kata-gvisor](../design/containerd-buildkit-kata-gvisor/README.md) | `Interop` | [containerd/containerd](https://github.com/containerd/containerd) | `tier4-interop` | 6 | 6 | 0 | 0 | 6 |
 | [context-mode](../design/context-mode/README.md) | `Supersede` | [mksglu/context-mode](https://github.com/mksglu/context-mode) | `tier2-supersede` | 11 | 7 | 0 | 0 | 18 |
 | [context7](../design/context7/README.md) | `Interop` | [upstash/context7](https://github.com/upstash/context7) | `tier4-interop` | 3 | 3 | 0 | 0 | 3 |
-| [continue](../design/continue/README.md) | `Disqualified` | [continuedev/continue](https://github.com/continuedev/continue) | `none` | 3 | 4 | 0 | 0 | 4 |
+| [continue](../design/continue/README.md) | `Disqualified` | [continuedev/continue](https://github.com/continuedev/continue) | `none` | 3 | 4 | 0 | 3 | 4 |
 | [contour](../design/contour/README.md) | `Supersede` | [contour-terminal/contour](https://github.com/contour-terminal/contour) | `tier2-supersede` | 15 | 7 | 0 | 0 | 22 |
-| [copyleft-ades](../design/copyleft-ades/README.md) | `Disqualified` | — | `none` | 3 | 7 | 0 | 0 | 7 |
-| [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | `Disqualified` | — | `none` | 3 | 9 | 0 | 0 | 9 |
+| [copyleft-ades](../design/copyleft-ades/README.md) | `Disqualified` | — | `none` | 18 | 7 | 0 | 17 | 7 |
+| [copyleft-audit-tools](../design/copyleft-audit-tools/README.md) | `Disqualified` | — | `none` | 3 | 9 | 0 | 3 | 9 |
 | [corgea](../design/corgea/README.md) | `Supersede` | — | `none` | 8 | 8 | 0 | 0 | 16 |
 | [cosign](../design/cosign/README.md) | `Interop` | [sigstore/cosign](https://github.com/sigstore/cosign) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |
-| [cosine](../design/cosine/README.md) | `Disqualified` | [CosineAI/cli](https://github.com/CosineAI/cli) | `none` | 2 | 2 | 0 | 0 | 2 |
-| [creusot-rocq](../design/creusot-rocq/README.md) | `Disqualified` | [creusot-rs/creusot](https://github.com/creusot-rs/creusot) | `none` | 4 | 7 | 0 | 0 | 7 |
+| [cosine](../design/cosine/README.md) | `Disqualified` | [CosineAI/cli](https://github.com/CosineAI/cli) | `none` | 2 | 2 | 0 | 2 | 2 |
+| [creusot-rocq](../design/creusot-rocq/README.md) | `Disqualified` | [creusot-rs/creusot](https://github.com/creusot-rs/creusot) | `none` | 4 | 7 | 0 | 4 | 7 |
 | [crit](../design/crit/README.md) | `Supersede` | [tomasz-tomczyk/crit](https://github.com/tomasz-tomczyk/crit) | `tier2-supersede` | 10 | 7 | 0 | 0 | 17 |
 | [cross-lang-agent-sdks](../design/cross-lang-agent-sdks/README.md) | `Supersede` | — | `none` | 1 | 2 | 0 | 0 | 3 |
-| [crush](../design/crush/README.md) | `Disqualified` | [charmbracelet/crush](https://github.com/charmbracelet/crush) | `none` | 4 | 4 | 0 | 0 | 4 |
-| [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | `Disqualified` | [stravu/crystal](https://github.com/stravu/crystal) | `none` | 4 | 5 | 0 | 0 | 5 |
+| [crush](../design/crush/README.md) | `Disqualified` | [charmbracelet/crush](https://github.com/charmbracelet/crush) | `none` | 4 | 4 | 0 | 4 | 4 |
+| [crystal-nimbalyst](../design/crystal-nimbalyst/README.md) | `Disqualified` | [stravu/crystal](https://github.com/stravu/crystal) | `none` | 4 | 5 | 0 | 4 | 5 |
 | [cua](../design/cua/README.md) | `Interop` | [trycua/cua](https://github.com/trycua/cua) | `tier4-interop` | 8 | 7 | 0 | 0 | 7 |
 | [cursor](../design/cursor/README.md) | `Supersede` | — | `none` | 21 | 14 | 0 | 15 | 20 |
 | [dafny](../design/dafny/README.md) | `Interop` | [dafny-lang/dafny](https://github.com/dafny-lang/dafny) | `tier4-interop` | 5 | 9 | 0 | 0 | 9 |
@@ -7839,14 +8014,14 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [dsh-super-agent](../design/dsh-super-agent/README.md) | `Supersede` | [vicfei/dsh-super-agent](https://github.com/vicfei/dsh-super-agent) | `tier2-supersede` | 11 | 7 | 0 | 0 | 18 |
 | [duckdb](../design/duckdb/README.md) | `Foundation` | [duckdb/duckdb](https://github.com/duckdb/duckdb) | `tier3-foundation` | 8 | 7 | 0 | 0 | 15 |
 | [e2b](../design/e2b/README.md) | `Interop` | [e2b-dev/runtime](https://github.com/e2b-dev/runtime) | `tier4-interop` | 10 | 5 | 0 | 0 | 5 |
-| [earthly](../design/earthly/README.md) | `Disqualified` | [earthly/earthly](https://github.com/earthly/earthly) | `none` | 2 | 6 | 0 | 0 | 6 |
+| [earthly](../design/earthly/README.md) | `Disqualified` | [earthly/earthly](https://github.com/earthly/earthly) | `none` | 2 | 6 | 0 | 2 | 6 |
 | [egm](../design/egm/README.md) | `Foundation` | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | `tier3-foundation` | 9 | 6 | 0 | 0 | 10 |
 | [emdash](../design/emdash/README.md) | `Supersede` | [generalaction/emdash](https://github.com/generalaction/emdash) | `tier2-supersede` | 8 | 9 | 0 | 0 | 16 |
 | [endor-labs](../design/endor-labs/README.md) | `Supersede` | — | `none` | 8 | 9 | 0 | 0 | 17 |
 | [enterprise-appsec-cnapp](../design/enterprise-appsec-cnapp/README.md) | `Interop` | — | `none` | 7 | 9 | 0 | 0 | 9 |
 | [exo](../design/exo/README.md) | `Interop` | [exo-explore/exo](https://github.com/exo-explore/exo) | `tier4-interop` | 11 | 8 | 5 | 0 | 8 |
 | [expo-mcp](../design/expo-mcp/README.md) | `Interop` | [expo/expo-mcp](https://github.com/expo/expo-mcp) | `tier4-interop` | 5 | 7 | 0 | 1 | 6 |
-| [extraterm](../design/extraterm/README.md) | `Disqualified` | [sedwards2009/extraterm](https://github.com/sedwards2009/extraterm) | `none` | 3 | 6 | 0 | 0 | 6 |
+| [extraterm](../design/extraterm/README.md) | `Disqualified` | [sedwards2009/extraterm](https://github.com/sedwards2009/extraterm) | `none` | 3 | 6 | 0 | 3 | 6 |
 | [factory-droid](../design/factory-droid/README.md) | `Interop` | — | `none` | 3 | 4 | 0 | 0 | 4 |
 | [factory-saas](../design/factory-saas/README.md) | `Supersede` | — | `none` | 6 | 4 | 0 | 0 | 10 |
 | [falco](../design/falco/README.md) | `Interop` | [falcosecurity/falco](https://github.com/falcosecurity/falco) | `tier4-interop` | 11 | 9 | 0 | 0 | 9 |
@@ -7855,7 +8030,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [figma-code-connect](../design/figma-code-connect/README.md) | `Interop` | [figma/code-connect](https://github.com/figma/code-connect) | `tier4-interop` | 5 | 6 | 0 | 0 | 6 |
 | [figma-mcp](../design/figma-mcp/README.md) | `Interop` | — | `none` | 5 | 7 | 0 | 0 | 7 |
 | [fire](../design/fire/README.md) | `Interop` | [justrach/firelang](https://github.com/justrach/firelang) | `tier4-interop` | 9 | 6 | 0 | 0 | 6 |
-| [firebase-studio](../design/firebase-studio/README.md) | `Disqualified` | — | `none` | 2 | 4 | 0 | 0 | 4 |
+| [firebase-studio](../design/firebase-studio/README.md) | `Disqualified` | — | `none` | 2 | 4 | 0 | 2 | 4 |
 | [firecracker](../design/firecracker/README.md) | `Interop` | [firecracker-microvm/firecracker](https://github.com/firecracker-microvm/firecracker) | `tier4-interop` | 19 | 13 | 0 | 15 | 6 |
 | [fleet-swarms](../design/fleet-swarms/README.md) | `Supersede` | — | `none` | 4 | 9 | 0 | 0 | 13 |
 | [fletch](../design/fletch/README.md) | `Supersede` | [fwdai/fletch](https://github.com/fwdai/fletch) | `tier2-supersede` | 7 | 8 | 0 | 0 | 15 |
@@ -7878,13 +8053,13 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [github-copilot-coding-agent](../design/github-copilot-coding-agent/README.md) | `Interop` | [en/copilot](https://github.com/en/copilot) | `tier4-interop` | 4 | 4 | 0 | 0 | 4 |
 | [github-spec-kit](../design/github-spec-kit/README.md) | `Supersede` | [github/spec-kit](https://github.com/github/spec-kit) | `tier2-supersede` | 10 | 7 | 0 | 0 | 16 |
 | [gitleaks](../design/gitleaks/README.md) | `Interop` | [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks) | `tier4-interop` | 16 | 15 | 5 | 0 | 15 |
-| [glama](../design/glama/README.md) | `Disqualified` | — | `none` | 3 | 4 | 0 | 0 | 4 |
+| [glama](../design/glama/README.md) | `Disqualified` | — | `none` | 3 | 4 | 0 | 3 | 4 |
 | [glm-5](../design/glm-5/README.md) | `Interop` | — | `none` | 3 | 3 | 0 | 0 | 3 |
 | [godot-mcp](../design/godot-mcp/README.md) | `Interop` | [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp) | `tier4-interop` | 5 | 7 | 0 | 0 | 7 |
 | [google-antigravity](../design/google-antigravity/README.md) | `Supersede` | — | `none` | 16 | 14 | 0 | 15 | 15 |
-| [google-jules](../design/google-jules/README.md) | `Disqualified` | — | `none` | 2 | 4 | 0 | 0 | 4 |
+| [google-jules](../design/google-jules/README.md) | `Disqualified` | — | `none` | 2 | 4 | 0 | 2 | 4 |
 | [goose](../design/goose/README.md) | `Foundation` | [aaif-goose/goose](https://github.com/aaif-goose/goose) | `tier3-foundation` | 22 | 13 | 0 | 15 | 15 |
-| [gpt4all](../design/gpt4all/README.md) | `Disqualified` | [nomic-ai/gpt4all](https://github.com/nomic-ai/gpt4all) | `none` | 2 | 7 | 0 | 0 | 7 |
+| [gpt4all](../design/gpt4all/README.md) | `Disqualified` | [nomic-ai/gpt4all](https://github.com/nomic-ai/gpt4all) | `none` | 2 | 7 | 0 | 2 | 7 |
 | [gpui-rust-ades](../design/gpui-rust-ades/README.md) | `Supersede` | — | `none` | 4 | 9 | 0 | 0 | 13 |
 | [graphite](../design/graphite/README.md) | `Supersede` | — | `none` | 5 | 8 | 0 | 0 | 13 |
 | [graphiti](../design/graphiti/README.md) | `Interop` | [getzep/graphiti](https://github.com/getzep/graphiti) | `tier4-interop` | 7 | 4 | 0 | 0 | 4 |
@@ -7920,8 +8095,8 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [kiro-cli](../design/kiro-cli/README.md) | `Interop` | — | `none` | 2 | 3 | 0 | 0 | 3 |
 | [kitty](../design/kitty/README.md) | `Interop` | [kovidgoyal/kitty](https://github.com/kovidgoyal/kitty) | `tier4-interop` | 7 | 8 | 0 | 0 | 8 |
 | [kodo](../design/kodo/README.md) | `Supersede` | [ikamensh/kodo](https://github.com/ikamensh/kodo) | `tier2-supersede` | 6 | 7 | 0 | 0 | 13 |
-| [kodo-ide](../design/kodo-ide/README.md) | `Disqualified` | [ikamensh/kodo](https://github.com/ikamensh/kodo) | `none` | 2 | 4 | 0 | 0 | 4 |
-| [kodu-ai](../design/kodu-ai/README.md) | `Disqualified` | [kodu-ai/claude-coder](https://github.com/kodu-ai/claude-coder) | `none` | 2 | 3 | 0 | 0 | 3 |
+| [kodo-ide](../design/kodo-ide/README.md) | `Disqualified` | [ikamensh/kodo](https://github.com/ikamensh/kodo) | `none` | 2 | 4 | 0 | 2 | 4 |
+| [kodu-ai](../design/kodu-ai/README.md) | `Disqualified` | [kodu-ai/claude-coder](https://github.com/kodu-ai/claude-coder) | `none` | 2 | 3 | 0 | 2 | 3 |
 | [kokoro-82m-tts](../design/kokoro-82m-tts/README.md) | `Foundation` | [hexgrad/kokoro](https://github.com/hexgrad/kokoro) | `tier3-foundation` | 5 | 7 | 0 | 0 | 12 |
 | [kube-rs](../design/kube-rs/README.md) | `Foundation` | [kube-rs/kube](https://github.com/kube-rs/kube) | `tier3-foundation` | 4 | 7 | 0 | 0 | 11 |
 | [langfuse](../design/langfuse/README.md) | `Interop` | [langfuse/langfuse](https://github.com/langfuse/langfuse) | `tier4-interop` | 6 | 7 | 0 | 0 | 7 |
@@ -7932,7 +8107,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [lean-ctx](../design/lean-ctx/README.md) | `Supersede` | [yvgude/lean-ctx](https://github.com/yvgude/lean-ctx) | `tier2-supersede` | 10 | 7 | 0 | 0 | 17 |
 | [letta](../design/letta/README.md) | `Supersede` | [letta-ai/letta](https://github.com/letta-ai/letta) | `tier2-supersede` | 7 | 7 | 0 | 0 | 14 |
 | [linux-landlock-seccompiler](../design/linux-landlock-seccompiler/README.md) | `Foundation` | [landlock-lsm/linux](https://github.com/landlock-lsm/linux) | `tier3-foundation` | 9 | 7 | 0 | 0 | 16 |
-| [litellm](../design/litellm/README.md) | `Disqualified` | [BerriAI/litellm](https://github.com/BerriAI/litellm) | `none` | 17 | 6 | 0 | 0 | 6 |
+| [litellm](../design/litellm/README.md) | `Disqualified` | [BerriAI/litellm](https://github.com/BerriAI/litellm) | `none` | 17 | 6 | 0 | 17 | 6 |
 | [livekit-agents](../design/livekit-agents/README.md) | `Interop` | [livekit/agents](https://github.com/livekit/agents) | `tier4-interop` | 6 | 8 | 0 | 0 | 8 |
 | [livekit-sfu-server](../design/livekit-sfu-server/README.md) | `Interop` | [livekit/livekit](https://github.com/livekit/livekit) | `tier4-interop` | 5 | 6 | 0 | 0 | 6 |
 | [livekit-webrtc](../design/livekit-webrtc/README.md) | `Foundation` | [livekit/rust-sdks](https://github.com/livekit/rust-sdks) | `tier3-foundation` | 5 | 8 | 0 | 0 | 13 |
@@ -7946,7 +8121,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [local-hybrid-bm25-vector-rrf](../design/local-hybrid-bm25-vector-rrf/README.md) | `Foundation` | — | `none` | 6 | 9 | 0 | 0 | 15 |
 | [longhorizon-harness](../design/longhorizon-harness/README.md) | `Supersede` | [AMAP-ML/LongHorizon-Harness](https://github.com/AMAP-ML/LongHorizon-Harness) | `tier2-supersede` | 7 | 7 | 0 | 0 | 13 |
 | [loro-automerge-yrs](../design/loro-automerge-yrs/README.md) | `Foundation` | [loro-dev/loro](https://github.com/loro-dev/loro) | `tier3-foundation` | 5 | 8 | 0 | 0 | 13 |
-| [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | `Disqualified` | [github/stack-graphs](https://github.com/github/stack-graphs) | `none` | 3 | 6 | 0 | 0 | 6 |
+| [lsif-stack-graphs](../design/lsif-stack-graphs/README.md) | `Disqualified` | [github/stack-graphs](https://github.com/github/stack-graphs) | `none` | 3 | 6 | 0 | 3 | 6 |
 | [lsp-dap](../design/lsp-dap/README.md) | `Foundation` | — | `none` | 5 | 7 | 0 | 0 | 12 |
 | [macos-seatbelt](../design/macos-seatbelt/README.md) | `Interop` | — | `none` | 4 | 6 | 0 | 0 | 6 |
 | [manifest](../design/manifest/README.md) | `Supersede` | [mnfst/manifest](https://github.com/mnfst/manifest) | `tier2-supersede` | 8 | 8 | 0 | 0 | 16 |
@@ -7954,7 +8129,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [mem0](../design/mem0/README.md) | `Interop` | [mem0ai/mem0](https://github.com/mem0ai/mem0) | `tier4-interop` | 7 | 3 | 1 | 0 | 3 |
 | [mergify](../design/mergify/README.md) | `Supersede` | [Mergifyio/mergify](https://github.com/Mergifyio/mergify) | `tier2-supersede` | 5 | 7 | 0 | 0 | 12 |
 | [meta-infer](../design/meta-infer/README.md) | `Interop` | [meta/infer](https://github.com/meta/infer) | `tier4-interop` | 11 | 6 | 0 | 0 | 6 |
-| [metagpt-chatdev](../design/metagpt-chatdev/README.md) | `Disqualified` | [FoundationAgents/MetaGPT](https://github.com/FoundationAgents/MetaGPT) | `none` | 3 | 3 | 0 | 0 | 3 |
+| [metagpt-chatdev](../design/metagpt-chatdev/README.md) | `Disqualified` | [FoundationAgents/MetaGPT](https://github.com/FoundationAgents/MetaGPT) | `none` | 3 | 3 | 0 | 3 | 3 |
 | [microsandbox](../design/microsandbox/README.md) | `Interop` | [superradcompany/microsandbox](https://github.com/superradcompany/microsandbox) | `tier4-interop` | 11 | 7 | 0 | 0 | 7 |
 | [mini-swe-agent](../design/mini-swe-agent/README.md) | `Supersede` | [SWE-agent/mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) | `tier2-supersede` | 5 | 7 | 0 | 0 | 12 |
 | [miri](../design/miri/README.md) | `Interop` | [rust-lang/miri](https://github.com/rust-lang/miri) | `tier4-interop` | 6 | 8 | 0 | 0 | 8 |
@@ -7964,14 +8139,14 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [models-dev](../design/models-dev/README.md) | `Foundation` | [anomalyco/models.dev](https://github.com/anomalyco/models.dev) | `tier3-foundation` | 5 | 6 | 1 | 0 | 11 |
 | [moonbit](../design/moonbit/README.md) | `Interop` | [moonbitlang/moonbit-docs](https://github.com/moonbitlang/moonbit-docs) | `tier4-interop` | 5 | 7 | 0 | 1 | 6 |
 | [mprocs](../design/mprocs/README.md) | `Supersede` | [pvolok/mprocs](https://github.com/pvolok/mprocs) | `tier2-supersede` | 6 | 7 | 0 | 0 | 12 |
-| [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | `Disqualified` | — | `none` | 4 | 2 | 0 | 0 | 2 |
+| [ms-crewai-mastra](../design/ms-crewai-mastra/README.md) | `Disqualified` | — | `none` | 4 | 2 | 0 | 4 | 2 |
 | [multica](../design/multica/README.md) | `Supersede` | [multica-ai/multica](https://github.com/multica-ai/multica) | `tier2-supersede` | 7 | 7 | 0 | 0 | 13 |
 | [nanoclaw](../design/nanoclaw/README.md) | `Supersede` | [qwibitai/nanoclaw](https://github.com/qwibitai/nanoclaw) | `tier2-supersede` | 13 | 6 | 0 | 0 | 19 |
 | [nats-server](../design/nats-server/README.md) | `Interop` | [nats-io/nats-server](https://github.com/nats-io/nats-server) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |
 | [neon](../design/neon/README.md) | `Interop` | [neondatabase/neon](https://github.com/neondatabase/neon) | `tier4-interop` | 5 | 6 | 0 | 0 | 7 |
 | [neovim](../design/neovim/README.md) | `Supersede` | [neovim/neovim](https://github.com/neovim/neovim) | `tier2-supersede` | 10 | 7 | 0 | 0 | 13 |
 | [neovim-ai](../design/neovim-ai/README.md) | `Supersede` | — | `none` | 5 | 6 | 0 | 0 | 11 |
-| [nightmail](../design/nightmail/README.md) | `Disqualified` | [anomalyco/nightmail](https://github.com/anomalyco/nightmail) | `none` | 2 | 6 | 0 | 0 | 6 |
+| [nightmail](../design/nightmail/README.md) | `Disqualified` | [anomalyco/nightmail](https://github.com/anomalyco/nightmail) | `none` | 2 | 6 | 0 | 2 | 6 |
 | [nimbalyst](../design/nimbalyst/README.md) | `Supersede` | [nimbalyst/nimbalyst](https://github.com/nimbalyst/nimbalyst) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
 | [nvx](../design/nvx/README.md) | `Interop` | [microsoft/nvx](https://github.com/microsoft/nvx) | `tier4-interop` | 10 | 7 | 0 | 0 | 7 |
 | [nx-mcp](../design/nx-mcp/README.md) | `Interop` | [nrwl/nx](https://github.com/nrwl/nx) | `tier4-interop` | 5 | 6 | 0 | 0 | 6 |
@@ -8018,16 +8193,16 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [osc-7501-7577-133](../design/osc-7501-7577-133/README.md) | `Foundation` | — | `none` | 11 | 7 | 0 | 0 | 18 |
 | [oss-fuzz-gen](../design/oss-fuzz-gen/README.md) | `Interop` | [google/oss-fuzz-gen](https://github.com/google/oss-fuzz-gen) | `tier4-interop` | 3 | 5 | 0 | 0 | 5 |
 | [osv-scanner](../design/osv-scanner/README.md) | `Foundation` | [google/osv-scanner](https://github.com/google/osv-scanner) | `tier3-foundation` | 13 | 8 | 0 | 0 | 21 |
-| [outlines](../design/outlines/README.md) | `Disqualified` | [dottxt-ai/outlines](https://github.com/dottxt-ai/outlines) | `none` | 2 | 6 | 0 | 0 | 6 |
+| [outlines](../design/outlines/README.md) | `Disqualified` | [dottxt-ai/outlines](https://github.com/dottxt-ai/outlines) | `none` | 2 | 6 | 0 | 2 | 6 |
 | [parakeet-tdt-0-6b-onnx](../design/parakeet-tdt-0-6b-onnx/README.md) | `Foundation` | [NVIDIA-NeMo/Speech](https://github.com/NVIDIA-NeMo/Speech) | `tier3-foundation` | 13 | 7 | 0 | 0 | 20 |
 | [parallel-code](../design/parallel-code/README.md) | `Supersede` | [johannesjo/parallel-code](https://github.com/johannesjo/parallel-code) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
 | [paseo](../design/paseo/README.md) | `Supersede` | [getpaseo/paseo](https://github.com/getpaseo/paseo) | `tier2-supersede` | 8 | 9 | 0 | 0 | 16 |
-| [pearai](../design/pearai/README.md) | `Disqualified` | [trypear/pearai-master](https://github.com/trypear/pearai-master) | `none` | 2 | 5 | 0 | 0 | 5 |
+| [pearai](../design/pearai/README.md) | `Disqualified` | [trypear/pearai-master](https://github.com/trypear/pearai-master) | `none` | 2 | 5 | 0 | 2 | 5 |
 | [pencil-dev](../design/pencil-dev/README.md) | `Supersede` | — | `none` | 6 | 8 | 0 | 0 | 14 |
 | [penpot-mcp](../design/penpot-mcp/README.md) | `Interop` | [penpot/penpot-mcp](https://github.com/penpot/penpot-mcp) | `tier4-interop` | 5 | 6 | 0 | 0 | 6 |
 | [pi](../design/pi/README.md) | `Supersede` | [earendil-works/pi](https://github.com/earendil-works/pi) | `tier2-supersede` | 16 | 9 | 0 | 0 | 25 |
 | [pipecat](../design/pipecat/README.md) | `Supersede` | [pipecat-ai/pipecat](https://github.com/pipecat-ai/pipecat) | `tier2-supersede` | 5 | 9 | 0 | 0 | 14 |
-| [piper-tts](../design/piper-tts/README.md) | `Disqualified` | [rhasspy/piper](https://github.com/rhasspy/piper) | `none` | 6 | 7 | 0 | 0 | 7 |
+| [piper-tts](../design/piper-tts/README.md) | `Disqualified` | [rhasspy/piper](https://github.com/rhasspy/piper) | `none` | 6 | 7 | 0 | 6 | 7 |
 | [plandex](../design/plandex/README.md) | `Supersede` | [plandex-ai/plandex](https://github.com/plandex-ai/plandex) | `tier2-supersede` | 7 | 6 | 0 | 0 | 12 |
 | [planning-harnesses](../design/planning-harnesses/README.md) | `Supersede` | — | `none` | 4 | 9 | 0 | 0 | 13 |
 | [plannotator](../design/plannotator/README.md) | `Supersede` | [backnotprop/plannotator](https://github.com/backnotprop/plannotator) | `tier2-supersede` | 10 | 7 | 0 | 0 | 17 |
@@ -8039,14 +8214,14 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [proptest-cargo-fuzz](../design/proptest-cargo-fuzz/README.md) | `Foundation` | [proptest-rs/proptest](https://github.com/proptest-rs/proptest) | `tier3-foundation` | 5 | 7 | 0 | 0 | 12 |
 | [psychoscript](../design/psychoscript/README.md) | `Foundation` | [anomalyco/psychoscript](https://github.com/anomalyco/psychoscript) | `tier3-foundation` | 6 | 6 | 0 | 0 | 11 |
 | [qwen-code](../design/qwen-code/README.md) | `Interop` | [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code) | `tier4-interop` | 7 | 4 | 0 | 0 | 4 |
-| [ra-aid](../design/ra-aid/README.md) | `Disqualified` | [ai-christianson/RA.Aid](https://github.com/ai-christianson/RA.Aid) | `none` | 3 | 4 | 0 | 0 | 4 |
+| [ra-aid](../design/ra-aid/README.md) | `Disqualified` | [ai-christianson/RA.Aid](https://github.com/ai-christianson/RA.Aid) | `none` | 3 | 4 | 0 | 3 | 4 |
 | [radicle](../design/radicle/README.md) | `Foundation` | — | `none` | 6 | 5 | 0 | 0 | 11 |
 | [raijin](../design/raijin/README.md) | `Supersede` | [raijin-hq/raijin](https://github.com/raijin-hq/raijin) | `tier2-supersede` | 8 | 9 | 0 | 0 | 16 |
 | [rattle](../design/rattle/README.md) | `Interop` | [anthropics/rattle](https://github.com/anthropics/rattle) | `tier4-interop` | 5 | 7 | 0 | 0 | 7 |
-| [renovate](../design/renovate/README.md) | `Disqualified` | [renovatebot/renovate](https://github.com/renovatebot/renovate) | `none` | 2 | 5 | 0 | 0 | 5 |
+| [renovate](../design/renovate/README.md) | `Disqualified` | [renovatebot/renovate](https://github.com/renovatebot/renovate) | `none` | 2 | 5 | 0 | 2 | 5 |
 | [replit-agent](../design/replit-agent/README.md) | `Supersede` | — | `none` | 9 | 5 | 0 | 0 | 14 |
 | [repomix](../design/repomix/README.md) | `Supersede` | [yamadashy/repomix](https://github.com/yamadashy/repomix) | `tier2-supersede` | 11 | 7 | 4 | 0 | 22 |
-| [restate](../design/restate/README.md) | `Disqualified` | [restatedev/restate](https://github.com/restatedev/restate) | `none` | 2 | 2 | 0 | 0 | 2 |
+| [restate](../design/restate/README.md) | `Disqualified` | [restatedev/restate](https://github.com/restatedev/restate) | `none` | 2 | 2 | 0 | 2 | 2 |
 | [rex](../design/rex/README.md) | `Supersede` | — | `none` | 20 | 14 | 0 | 15 | 19 |
 | [rig](../design/rig/README.md) | `Supersede` | [0xPlaygrounds/rig](https://github.com/0xPlaygrounds/rig) | `tier2-supersede` | 7 | 2 | 0 | 0 | 9 |
 | [rio](../design/rio/README.md) | `Supersede` | [raphamorim/rio](https://github.com/raphamorim/rio) | `tier2-supersede` | 7 | 8 | 0 | 0 | 14 |
@@ -8073,7 +8248,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [silero-vad](../design/silero-vad/README.md) | `Foundation` | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | `tier3-foundation` | 6 | 8 | 0 | 0 | 14 |
 | [skill-catalogs](../design/skill-catalogs/README.md) | `Interop` | — | `none` | 3 | 8 | 0 | 0 | 8 |
 | [skyvern](../design/skyvern/README.md) | `Supersede` | [Skyvern-AI/skyvern](https://github.com/Skyvern-AI/skyvern) | `tier2-supersede` | 7 | 3 | 0 | 0 | 8 |
-| [smithery](../design/smithery/README.md) | `Disqualified` | — | `none` | 4 | 6 | 0 | 1 | 5 |
+| [smithery](../design/smithery/README.md) | `Disqualified` | — | `none` | 4 | 6 | 0 | 5 | 5 |
 | [snyk-agentic-security](../design/snyk-agentic-security/README.md) | `Interop` | [snyk/cli](https://github.com/snyk/cli) | `tier4-interop` | 3 | 4 | 0 | 0 | 4 |
 | [socket-dev](../design/socket-dev/README.md) | `Supersede` | — | `none` | 8 | 9 | 0 | 0 | 17 |
 | [sonarqube](../design/sonarqube/README.md) | `Supersede` | — | `none` | 10 | 9 | 0 | 0 | 19 |
@@ -8093,9 +8268,9 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [swe-smith](../design/swe-smith/README.md) | `Interop` | [SWE-bench/SWE-smith](https://github.com/SWE-bench/SWE-smith) | `tier4-interop` | 2 | 2 | 0 | 0 | 2 |
 | [syft-grype](../design/syft-grype/README.md) | `Interop` | [anchore/syft](https://github.com/anchore/syft) | `tier4-interop` | 13 | 11 | 5 | 0 | 11 |
 | [t3code](../design/t3code/README.md) | `Supersede` | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
-| [tabby](../design/tabby/README.md) | `Disqualified` | [Eugeny/tabby](https://github.com/Eugeny/tabby) | `none` | 3 | 6 | 0 | 0 | 6 |
+| [tabby](../design/tabby/README.md) | `Disqualified` | [Eugeny/tabby](https://github.com/Eugeny/tabby) | `none` | 3 | 6 | 0 | 3 | 6 |
 | [tabbyml](../design/tabbyml/README.md) | `Supersede` | [TabbyML/tabby](https://github.com/TabbyML/tabby) | `tier2-supersede` | 3 | 5 | 5 | 0 | 9 |
-| [taskmaster](../design/taskmaster/README.md) | `Disqualified` | [eyaltoledano/claude-task-master](https://github.com/eyaltoledano/claude-task-master) | `none` | 2 | 3 | 0 | 0 | 3 |
+| [taskmaster](../design/taskmaster/README.md) | `Disqualified` | [eyaltoledano/claude-task-master](https://github.com/eyaltoledano/claude-task-master) | `none` | 2 | 3 | 0 | 2 | 3 |
 | [tear](../design/tear/README.md) | `Foundation` | [anomalyco/tear](https://github.com/anomalyco/tear) | `tier3-foundation` | 12 | 8 | 0 | 0 | 15 |
 | [tempest](../design/tempest/README.md) | `Supersede` | [tempestai-dev/tempest](https://github.com/tempestai-dev/tempest) | `tier2-supersede` | 8 | 8 | 0 | 0 | 16 |
 | [temporal](../design/temporal/README.md) | `Interop` | [temporalio/temporal](https://github.com/temporalio/temporal) | `tier4-interop` | 7 | 2 | 5 | 0 | 2 |
@@ -8108,14 +8283,14 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [tree-sitter](../design/tree-sitter/README.md) | `Foundation` | [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter) | `tier3-foundation` | 5 | 7 | 0 | 0 | 12 |
 | [trivy](../design/trivy/README.md) | `Interop` | [aquasecurity/trivy](https://github.com/aquasecurity/trivy) | `tier4-interop` | 9 | 8 | 0 | 0 | 8 |
 | [trl](../design/trl/README.md) | `Interop` | [huggingface/trl](https://github.com/huggingface/trl) | `tier4-interop` | 7 | 6 | 0 | 0 | 6 |
-| [trufflehog](../design/trufflehog/README.md) | `Disqualified` | [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) | `none` | 7 | 9 | 0 | 0 | 9 |
+| [trufflehog](../design/trufflehog/README.md) | `Disqualified` | [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) | `none` | 7 | 9 | 0 | 7 | 9 |
 | [tty7](../design/tty7/README.md) | `Supersede` | [l0ng-ai/tty7](https://github.com/l0ng-ai/tty7) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
 | [turborepo](../design/turborepo/README.md) | `Interop` | [vercel/turborepo](https://github.com/vercel/turborepo) | `tier4-interop` | 5 | 6 | 0 | 0 | 6 |
 | [ui-tars](../design/ui-tars/README.md) | `Interop` | [bytedance/UI-TARS](https://github.com/bytedance/UI-TARS) | `tier4-interop` | 2 | 2 | 0 | 0 | 2 |
 | [unity-mcp](../design/unity-mcp/README.md) | `Interop` | — | `none` | 6 | 8 | 0 | 1 | 8 |
 | [unsloth](../design/unsloth/README.md) | `Interop` | [unslothai/unsloth](https://github.com/unslothai/unsloth) | `tier4-interop` | 11 | 7 | 0 | 0 | 7 |
 | [v0-bolt-lovable](../design/v0-bolt-lovable/README.md) | `Supersede` | — | `none` | 5 | 5 | 0 | 0 | 10 |
-| [vanna](../design/vanna/README.md) | `Disqualified` | [vanna-ai/vanna](https://github.com/vanna-ai/vanna) | `none` | 2 | 4 | 0 | 0 | 4 |
+| [vanna](../design/vanna/README.md) | `Disqualified` | [vanna-ai/vanna](https://github.com/vanna-ai/vanna) | `none` | 2 | 4 | 0 | 2 | 4 |
 | [velaterm](../design/velaterm/README.md) | `Supersede` | [vlinx-io/VelaTerm](https://github.com/vlinx-io/VelaTerm) | `tier2-supersede` | 23 | 15 | 0 | 15 | 23 |
 | [vendor-cua](../design/vendor-cua/README.md) | `Supersede` | — | `none` | 2 | 4 | 0 | 0 | 6 |
 | [vercel-board](../design/vercel-board/README.md) | `Interop` | [vercel/board](https://github.com/vercel/board) | `tier4-interop` | 6 | 6 | 0 | 0 | 5 |
@@ -8124,7 +8299,7 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [vibetunnel](../design/vibetunnel/README.md) | `Supersede` | [amantus-ai/vibetunnel](https://github.com/amantus-ai/vibetunnel) | `tier2-supersede` | 8 | 9 | 0 | 0 | 16 |
 | [visa-vvah](../design/visa-vvah/README.md) | `Interop` | [visa/visa-vulnerability-agentic-harness](https://github.com/visa/visa-vulnerability-agentic-harness) | `tier4-interop` | 6 | 7 | 0 | 0 | 7 |
 | [vllm](../design/vllm/README.md) | `Interop` | [vllm-project/vllm](https://github.com/vllm-project/vllm) | `tier4-interop` | 7 | 7 | 0 | 0 | 7 |
-| [void](../design/void/README.md) | `Disqualified` | [voideditor/void](https://github.com/voideditor/void) | `none` | 4 | 4 | 0 | 0 | 4 |
+| [void](../design/void/README.md) | `Disqualified` | [voideditor/void](https://github.com/voideditor/void) | `none` | 4 | 4 | 0 | 4 | 4 |
 | [vscode-copilot-agent](../design/vscode-copilot-agent/README.md) | `Supersede` | [microsoft/vscode-copilot-chat](https://github.com/microsoft/vscode-copilot-chat) | `tier2-supersede` | 7 | 6 | 0 | 0 | 12 |
 | [warp](../design/warp/README.md) | `Supersede` | [warpdotdev/warp](https://github.com/warpdotdev/warp) | `tier2-supersede` | 18 | 20 | 5 | 13 | 29 |
 | [wasm-wasi](../design/wasm-wasi/README.md) | `Foundation` | [WebAssembly/WASI](https://github.com/WebAssembly/WASI) | `tier3-foundation` | 5 | 7 | 0 | 0 | 12 |
@@ -8149,6 +8324,6 @@ Every analyzed dossier in `design/` has one row below with live counts from `fea
 | [zed-delta](../design/zed-delta/README.md) | `Supersede` | — | `none` | 6 | 7 | 0 | 0 | 13 |
 | [zellij](../design/zellij/README.md) | `Supersede` | [zellij-org/zellij](https://github.com/zellij-org/zellij) | `tier2-supersede` | 19 | 15 | 5 | 15 | 23 |
 | [zenterm](../design/zenterm/README.md) | `Supersede` | [praxis-labs-io/zen-term](https://github.com/praxis-labs-io/zen-term) | `tier2-supersede` | 13 | 8 | 0 | 0 | 21 |
-| [zep-ce](../design/zep-ce/README.md) | `Disqualified` | [getzep/zep](https://github.com/getzep/zep) | `none` | 2 | 2 | 0 | 0 | 2 |
+| [zep-ce](../design/zep-ce/README.md) | `Disqualified` | [getzep/zep](https://github.com/getzep/zep) | `none` | 2 | 2 | 0 | 2 | 2 |
 | [zoekt](../design/zoekt/README.md) | `Interop` | [sourcegraph/zoekt](https://github.com/sourcegraph/zoekt) | `tier4-interop` | 4 | 6 | 0 | 0 | 6 |
 

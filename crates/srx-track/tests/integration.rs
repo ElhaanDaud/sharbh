@@ -389,3 +389,27 @@ fn real_repo_dossier_coverage_smoke_test() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn disqualified_dossier_features_enter_as_clean_room_pending_candidates() -> TestResult {
+    let repo = TempRepo::new("disqualified-cleanroom")?;
+    repo.write(
+        "design/copyleft-example/README.md",
+        "# Copyleft Example\n\n* **Category:** Track 2\n* **Access & License:** AGPL-3.0\n* **Sharbh Verdict:** **Disqualified**\n\n## Core Concepts and Technical Mechanisms\n\n* **Hash-chained logs:** Records offline-verifiable context history for replay.\n",
+    )?;
+    let mut ledger = Ledger::new();
+    let report = scan_into_ledger(&repo.path, &mut ledger, true, "2026-12-20")?;
+    assert_eq!(report.new_features, 1);
+    let feat = ledger
+        .items
+        .iter()
+        .find(|i| i.source_slug == "copyleft-example" && i.kind == ItemKind::Feature)
+        .ok_or("missing clean-room feature candidate")?;
+    assert_eq!(feat.status, ItemStatus::PendingApproval);
+    assert!(
+        feat.decision_note
+            .as_deref()
+            .is_some_and(|n| n.contains("Clean-room concept candidate"))
+    );
+    Ok(())
+}
