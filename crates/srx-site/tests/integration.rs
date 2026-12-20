@@ -366,6 +366,11 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         .unwrap_or_else(|e| panic!("read web home failed: {e}"));
     for needle in [
         "surface-flagship",
+        "apple-hero",
+        "manifesto-line",
+        "stack-sticky",
+        "cinema-img",
+        "mega-stat",
         "id=\"quick-jump\"",
         "id=\"theme-drawer\"",
         "forge-beam",
@@ -375,6 +380,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
+    assert!(css.contains("#F5F5F7"));
+    assert!(css.contains("#000000"));
 
     let tok_game = fs::read_to_string(web_out.join("games/tokens/index.html"))
         .unwrap_or_else(|e| panic!("read tokens game failed: {e}"));

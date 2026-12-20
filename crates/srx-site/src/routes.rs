@@ -309,8 +309,8 @@ fn page_shell(
     let theme_drawer = format!(
         "<div id=\"theme-drawer\" class=\"theme-drawer\" popover=\"auto\">\
 <div class=\"pop-head\"><strong>{} Theme Studio</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"theme-drawer\" popovertargetaction=\"hide\">Esc</button></div>\
-<label class=\"theme-opt\" for=\"theme-obsidian\"><span class=\"theme-dot theme-dot--obsidian\"></span>Forged Obsidian</label>\
-<label class=\"theme-opt\" for=\"theme-light\"><span class=\"theme-dot theme-dot--light\"></span>Crisp Light</label>\
+<label class=\"theme-opt\" for=\"theme-obsidian\"><span class=\"theme-dot theme-dot--obsidian\"></span>Black Titanium</label>\
+<label class=\"theme-opt\" for=\"theme-light\"><span class=\"theme-dot theme-dot--light\"></span>Alabaster Light</label>\
 <label class=\"theme-opt\" for=\"theme-parchment\"><span class=\"theme-dot theme-dot--parchment\"></span>Parchment</label>\
 <label class=\"theme-opt\" for=\"theme-twilight\"><span class=\"theme-dot theme-dot--twilight\"></span>Twilight</label>\
 <label class=\"theme-opt\" for=\"theme-oled\"><span class=\"theme-dot theme-dot--oled\"></span>OLED Black</label>\
@@ -774,9 +774,7 @@ fn build_gh_pages(
         "<section class=\"hero-split\">\n\
 <div>\n\
 <div class=\"hero-pills\">\
-<span class=\"status-pill status-pill--accent\"><span class=\"beacon-dot\"></span>Telemetry Deck · v{}</span>\
-<span class=\"status-pill\">Commit {short_sha}</span>\
-<span class=\"status-pill status-pill--info\">{}</span>\
+<span class=\"status-pill\"><span class=\"beacon-dot\"></span>Telemetry Deck · v{} · {short_sha}</span>\
 </div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Engineering &amp; Specification Deck</span></h1>\n\
 <p class=\"lead\">Canonical Sharbh repository corpus: <strong>{total_docs} syntax-highlighted docs</strong>, {} verified papers, {}-tool clean-room audit, and <code>/llms.txt</code>.</p>\n\
@@ -822,7 +820,6 @@ fn build_gh_pages(
 <a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--danger\">{}</div><h3>Interactive Games (4)</h3><p>Cedar Gatekeeper, Token Golf, Trishula Lattice, and CAS /undo.</p></div><span class=\"card-foot\">Launch Arcade {}</span></a>\
 </div>\n",
         html_escape(&data.facts.version),
-        html_escape(&data.facts.roadmap.partition_label()),
         data.catalog.papers.len(),
         data.facts.dossiers.total,
         resolver.href("/docs/"),
@@ -1196,22 +1193,17 @@ fn build_website(
     };
 
     let home = format!(
-        "<section class=\"hero-split\">\n\
-<div>\n\
-<div class=\"hero-crest-row\">{}\
-<div class=\"hero-pills\"><span class=\"status-pill status-pill--accent\"><span class=\"beacon-dot\"></span>Pure Rust ADE</span>{pre_code_badge}</div>\
-</div>\n\
-<h1 class=\"clip-title\">Forge Code at <span class=\"gradient-text\">Zero Trust</span></h1>\n\
-<p class=\"lead\">One memory-safe Rust workspace combining a terminal multiplexer, GPU editor, OS sandbox, and policy-bound agent runtime across six native surfaces.</p>\n\
+        "<section class=\"apple-hero\">\n\
+{}\
+<div class=\"hero-pills\"><span class=\"eyebrow\">SHARBH · PURE-RUST ADE</span>{pre_code_badge}</div>\
+<h1 class=\"clip-title\"><span class=\"gradient-text\">Zero Trust. Native Speed.</span></h1>\
+<p class=\"lead\">One memory-safe Rust workspace combining a terminal multiplexer, GPU editor, OS sandbox, and policy-bound agent runtime across six native surfaces.</p>\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"#live-playground\">{} Try Live Containment {}</a>\
 <a class=\"btn\" href=\"{}\">{} Read {total_docs} Docs</a>\
 <a class=\"btn\" href=\"{}\">{} Play {total_rounds} Rounds</a>\
-</div>\n\
-<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\"><span class=\"syn-fn\">cargo</span> xtask site check <span class=\"syn-prop\">--verify-target</span> website</span></span></code></pre></div>\n\
-</div>\n\
-<div class=\"forge-beam\"><div class=\"ade-stage\">\
+</div>\
+<div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-2\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-3\">\
@@ -1236,11 +1228,15 @@ fn build_website(
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Runtime Crates</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">0 B</span><span class=\"rail-lbl\">JS / WASM</span></div>\
 </div></section>\n\
-<section id=\"live-playground\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} 10-SECOND SUPERPOWER DEMO</div><h2>Feel Sharbh Without Leaving the Page</h2><p class=\"muted\">Test fail-closed Cedar blocking, 6-stage token compression, and atomic <code>/undo</code> — zero JavaScript.</p></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\n\
-{}\n\
+<section class=\"manifesto-section\">\n\
+<div class=\"eyebrow\">ARCHITECTURE MANIFESTO</div>\
+<p class=\"manifesto-line\">Most ADEs wrap a browser and <span class=\"manifesto-accent\">trust every prompt</span>.</p>\
+<p class=\"manifesto-line\">Sharbh compiles to native Rust with <span class=\"manifesto-accent\">fail-closed Cedar policy</span>.</p>\
+<p class=\"manifesto-line\">Every command runs inside <span class=\"manifesto-accent\">isolated OS containment</span>.</p>\
+<p class=\"manifesto-line\">Every mistake reverts cleanly with <span class=\"manifesto-accent\">atomic /undo</span>.</p>\
 </section>\n\
-<section class=\"stack-stage reveal-card\">\n\
+<section class=\"stack-stage\">\n\
+<div class=\"stack-sticky\">\
 <div>\
 <div class=\"eyebrow\">SCROLL-DRIVEN 3D ARCHITECTURE</div>\
 <h2>Four Isolated Planes, One Daemon</h2>\
@@ -1252,14 +1248,16 @@ fn build_website(
 <div class=\"stack-layer stack-l2\"><span class=\"stack-tag\">PLANE 02 · KERNEL</span><span class=\"stack-title\">srxd · Cedar Gate · CAS /undo</span></div>\
 <div class=\"stack-layer stack-l3\"><span class=\"stack-tag\">PLANE 03 · TRANSPORT</span><span class=\"stack-title\">Typed IPC · srx-relay (E2EE)</span></div>\
 <div class=\"stack-layer stack-l4\"><span class=\"stack-tag\">PLANE 04 · SURFACES</span><span class=\"stack-title\">CLI · TUI · GUI · Web · Mobile · TV</span></div>\
-</div></div>\n\
+</div></div>\
+</div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} LIVE IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\n\
-<div class=\"topo-wrap\">{}</div>\n\
-</section>\n\
-<section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">TRUE-SCALE TELEMETRY</div><h2>38× Memory Efficiency at Real Ratio</h2></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">TRUE-SCALE TELEMETRY</div><h2>Engineered for Headroom</h2></div></div>\
+<div class=\"grid grid-3\">\
+<div class=\"card\"><span class=\"mega-stat\">38×</span><h3>Memory Efficiency</h3><p>11 MB PTY idle target versus 420+ MB Electron ADE baselines.</p></div>\
+<div class=\"card\"><span class=\"mega-stat\">842</span><h3>Base Prompt Tokens</h3><p>Six-stage lossless compression cuts bloat before inference starts.</p></div>\
+<div class=\"card\"><span class=\"mega-stat\">0 B</span><h3>Client JavaScript</h3><p>Zero runtime scripts or WASM on both static web surfaces.</p></div>\
+</div>\
 <div class=\"bento-12\">\
 <div class=\"card span-7\">\
 <div class=\"eyebrow\">TARGET IDLE MEMORY RATIO (TRUE SCALE)</div>\
@@ -1278,16 +1276,20 @@ fn build_website(
 <a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--dis\"></span><strong>{}</strong> Dis</a>\
 </div></div>\
 </div>\n\
-</section>\n\
-<section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">MYTHOS &amp; BRAND ARTWORK</div><h2>Forged Obsidian, Burnished Gold &amp; Cold Verification</h2></div><a class=\"btn\" href=\"{}\">Brand Kit {}</a></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} LIVE IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\
+<div class=\"topo-wrap\">{}</div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">BRAND ARTWORK</div><h2>Black Titanium, Brushed Champagne &amp; Containment</h2></div><a class=\"btn\" href=\"{}\">Brand Kit {}</a></div>\
 <div class=\"grid grid-2\">\
-<div class=\"media-frame\"><img src=\"{}\" alt=\"Sharbh flagship forged obsidian and burnished gold artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
-<div class=\"media-frame\"><img src=\"{}\" alt=\"Sharbh Trishula containment artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
+<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh flagship black titanium and brushed champagne artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
+<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh Trishula containment artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
 </div>\n\
 </section>\n\
+<section id=\"live-playground\" class=\"reveal-card\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} 10-SECOND SUPERPOWER DEMO</div><h2>Feel Sharbh Without Leaving the Page</h2><p class=\"muted\">Test fail-closed Cedar blocking, 6-stage token compression, and atomic <code>/undo</code> — zero JavaScript.</p></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\
+{}\n\
+</section>\n\
 <section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} HANDS-ON SIMULATORS</div><h2>Interactive Games Arcade</h2></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} HANDS-ON SIMULATORS</div><h2>Interactive Games Arcade</h2></div><a class=\"btn\" href=\"{}\">Open Full Arcade {}</a></div>\
 {}\n\
 </section>\n\
 <h2 id=\"key-terms\">Key Terms</h2>\n\
@@ -1321,14 +1323,6 @@ fn build_website(
         ),
         data.facts.dossiers.total,
         data.facts.roadmap.total,
-        icon("sparkles"),
-        resolver.href("/games/"),
-        icon("arrow-right"),
-        render_home_micro_playground(&|r| resolver.href(r)),
-        icon("cpu"),
-        resolver.href("/surfaces/"),
-        icon("arrow-right"),
-        render_ipc_topology_svg(),
         data.facts.dossiers.total,
         resolver.href("/tools/verdict/supersede/"),
         data.facts.dossiers.supersede,
@@ -1338,10 +1332,18 @@ fn build_website(
         data.facts.dossiers.interop,
         resolver.href("/tools/verdict/disqualified/"),
         data.facts.dossiers.disqualified,
+        icon("cpu"),
+        resolver.href("/surfaces/"),
+        icon("arrow-right"),
+        render_ipc_topology_svg(),
         resolver.href("/brand/"),
         icon("arrow-right"),
         resolver.asset("brand/hero.jpg"),
         resolver.asset("brand/containment.jpg"),
+        icon("sparkles"),
+        resolver.href("/games/"),
+        icon("arrow-right"),
+        render_home_micro_playground(&|r| resolver.href(r)),
         icon("gamepad-2"),
         resolver.href("/games/"),
         icon("arrow-right"),
@@ -1803,93 +1805,93 @@ fn insert_facet_pages(
 fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
     let tokens = [
         (
-            "obsidian-void",
+            "black-titanium",
             "--srx-bg",
             "swatch--bg-d",
-            "#07090F",
+            "#000000",
             "swatch--bg-l",
-            "#F8F9FC",
+            "#FFFFFF",
             "Canvas surface",
         ),
         (
-            "slate-panel",
+            "graphite-panel",
             "--srx-panel",
             "swatch--panel-d",
-            "#0E131D",
+            "#111319",
             "swatch--panel-l",
-            "#FFFFFF",
+            "#F5F5F7",
             "Panel and reader surface",
         ),
         (
-            "burnished-gold",
+            "brushed-champagne",
             "--srx-accent",
             "swatch--accent-d",
-            "#F59E0B",
+            "#C8A27A",
             "swatch--accent-l",
-            "#C2410C",
-            "Primary CTA (9.6:1 AAA dark ink)",
+            "#8A6642",
+            "Refined champagne-bronze accent",
         ),
         (
-            "molten-amber",
+            "champagne-light",
             "--srx-warn",
             "swatch--warn-d",
-            "#FBBF24",
+            "#DEC2A3",
             "swatch--warn-l",
-            "#92400E",
+            "#8A6642",
             "Warning and Interop signal",
         ),
         (
-            "luminous-gold",
+            "pro-blue",
             "--srx-focus",
             "swatch--focus-d",
-            "#FDE68A",
+            "#2997FF",
             "swatch--focus-l",
-            "#0369A1",
+            "#0066CC",
             "2 px keyboard focus ring",
         ),
         (
-            "crimson-rose",
+            "signal-red",
             "--srx-danger",
             "swatch--danger-d",
-            "#FB7185",
+            "#FF453A",
             "swatch--danger-l",
-            "#B91C1C",
+            "#D70015",
             "Fail, Blocked, Disqualified",
         ),
         (
-            "storm-cobalt",
+            "pro-blue-info",
             "--srx-info",
             "swatch--info-d",
-            "#60A5FA",
+            "#2997FF",
             "swatch--info-l",
-            "#0369A1",
+            "#0066CC",
             "Info and Foundation signal",
         ),
         (
-            "emerald-seal",
+            "signal-green",
             "--srx-ok",
             "swatch--ok-d",
-            "#34D399",
+            "#30D158",
             "swatch--ok-l",
-            "#15803D",
+            "#1D8348",
             "Pass and Airgap-Local",
         ),
         (
-            "silver-crescent",
+            "warm-white",
             "--srx-ink",
             "swatch--ink-d",
-            "#F8FAFC",
+            "#F5F5F7",
             "swatch--ink-l",
-            "#0F172A",
+            "#1D1D1F",
             "Primary headline ink",
         ),
         (
-            "muted-ash",
+            "titanium-muted",
             "--srx-muted",
             "swatch--muted-d",
-            "#94A3B8",
+            "#86868B",
             "swatch--muted-l",
-            "#475569",
+            "#6E6E73",
             "Secondary captions",
         ),
     ];
