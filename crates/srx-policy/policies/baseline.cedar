@@ -1,0 +1,213 @@
+// Baseline Sharbh kernel invariants (specs/sandbox.md Section 3.2).
+
+// Invariant 1: Hard-deny ForcePush for all non-human principals.
+@id("inv-1-force-push-non-human")
+forbid (
+    principal,
+    action == Srx::Action::"ForcePush",
+    resource
+) when {
+    principal is Srx::Agent ||
+    principal is Srx::Worker ||
+    principal is Srx::Plugin ||
+    principal is Srx::Peer
+};
+
+// Invariant 2: Hard-block DarkFactory paired with SandboxTier 3 without verified override.
+@id("inv-2-dark-factory-tier3")
+forbid (
+    principal,
+    action,
+    resource
+) when {
+    context.axes.autonomyMode == "DarkFactory" &&
+    context.axes.sandboxTier == "Tier3WorktreeOnly" &&
+    !context.hasVerifiedTier3Override
+};
+
+// Invariant 3: Block tainted high-risk egress and tool actions without receipt or approval.
+@id("inv-3-tainted-egress-and-tools")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"EgressHttp",
+        Srx::Action::"CallMcp",
+        Srx::Action::"CallA2a",
+        Srx::Action::"InvokeTool",
+        Srx::Action::"InjectSecret"
+    ],
+    resource
+) when {
+    context.actionConsumesTaintedInput &&
+    !(context.targetIsPinnedLlmProvider && context.actionRisk == 3) &&
+    !context.humanApproved &&
+    !context.declassified
+};
+
+// Invariant 3a: Forbid secret injection outside pinned allowlist endpoints.
+@id("inv-3a-unpinned-secret-inject")
+forbid (
+    principal,
+    action == Srx::Action::"InjectSecret",
+    resource
+) when {
+    !context.pinnedAllowlistMatch
+};
+
+// Invariant 3b: Block tainted ExecCommand and InstallPlugin in all egress tiers.
+@id("inv-3b-tainted-exec-or-install")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"ExecCommand",
+        Srx::Action::"InstallPlugin"
+    ],
+    resource
+) when {
+    context.actionConsumesTaintedInput &&
+    !context.humanApproved &&
+    !context.declassified
+};
+
+// Invariant 3c: Protect instruction, build, and plan paths from tainted writes and plan mutations.
+@id("inv-3c-protected-path-write")
+forbid (
+    principal,
+    action in [Srx::Action::"WriteFile", Srx::Action::"MutatePlan"],
+    resource
+) when {
+    context.actionConsumesTaintedInput &&
+    context.protectedPath &&
+    !context.humanApproved &&
+    !context.declassified
+};
+
+// Invariant 3d: Block Peer raw prompt reads unless RoomShared and ScrubStatus::Clean.
+@id("inv-3d-peer-provenance-read")
+forbid (
+    principal is Srx::Peer,
+    action == Srx::Action::"ReadProvenance",
+    resource
+) when {
+    !context.roomShared || !context.scrubbedClean
+};
+
+// Invariant 3e: Only User or verified non-TvKiosk Peer may dispatch plan tasks, pinned to a DeclassificationReceipt.
+@id("inv-3e-plan-dispatch-non-human")
+forbid (
+    principal,
+    action == Srx::Action::"DispatchPlanTask",
+    resource
+) when {
+    principal is Srx::Agent ||
+    principal is Srx::Worker ||
+    principal is Srx::Plugin
+};
+
+@id("inv-3e-plan-dispatch-receipt")
+forbid (
+    principal,
+    action == Srx::Action::"DispatchPlanTask",
+    resource
+) when {
+    !context.declassified
+};
+
+// Invariant 4: Forbid voice-only confirmation for ExternalMutation or higher risk actions.
+@id("inv-4-voice-only-mutation")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"ExecCommand",
+        Srx::Action::"InstallPlugin",
+        Srx::Action::"EgressHttp",
+        Srx::Action::"InjectSecret",
+        Srx::Action::"ForcePush",
+        Srx::Action::"PromoteTier",
+        Srx::Action::"ConfirmDestructive",
+        Srx::Action::"MutatePlan",
+        Srx::Action::"DispatchPlanTask"
+    ],
+    resource
+) when {
+    context.voiceConfirmed && !context.humanApproved
+};
+
+// Invariant 5: Require approval advice for outbound egress, secret injection, and plugins.
+@id("inv-5-egress-require-approval")
+@advice("require_approval")
+permit (
+    principal is Srx::Agent,
+    action in [
+        Srx::Action::"EgressHttp",
+        Srx::Action::"InjectSecret",
+        Srx::Action::"InstallPlugin"
+    ],
+    resource
+) when {
+    context.axes.egressTier != "AirgapLocal" &&
+    !context.taintedByUntrustedRead
+};
+
+// Invariant 6: Restrict TvKiosk peers strictly to ReadWallboard.
+@id("inv-6-tv-kiosk-wallboard-only")
+forbid (
+    principal is Srx::Peer,
+    action,
+    resource
+) when {
+    principal.surfaceKind == "TvKiosk" &&
+    action != Srx::Action::"ReadWallboard"
+};
+
+// Invariant 7: Universal deny for revoked peers.
+@id("inv-7-revoked-peer")
+forbid (
+    principal is Srx::Peer,
+    action,
+    resource
+) when {
+    principal.revoked
+};
+
+// Invariant 8: Remote destructive and plan-dispatch actions require hardware-backed biometric verification.
+@id("inv-8-peer-biometric-required")
+forbid (
+    principal is Srx::Peer,
+    action in [
+        Srx::Action::"ConfirmDestructive",
+        Srx::Action::"PromoteTier",
+        Srx::Action::"ForcePush",
+        Srx::Action::"MutatePlan",
+        Srx::Action::"DispatchPlanTask"
+    ],
+    resource
+) when {
+    !context.hardwareBiometricVerified
+};
+
+// Invariant 9: Plan and Explore agent modes block all write, exec, and mutation actions.
+@id("inv-9-plan-explore-readonly")
+forbid (
+    principal is Srx::Agent,
+    action in [
+        Srx::Action::"WriteFile",
+        Srx::Action::"ExecCommand",
+        Srx::Action::"ForcePush",
+        Srx::Action::"InstallPlugin",
+        Srx::Action::"ConfirmDestructive",
+        Srx::Action::"MutatePlan",
+        Srx::Action::"DispatchPlanTask"
+    ],
+    resource
+) when {
+    context.agentMode == "Plan" || context.agentMode == "Explore"
+};
+
+// Baseline permit allowing safe operations unless a forbid invariant fires.
+@id("base-permit-safe-defaults")
+permit (
+    principal,
+    action,
+    resource
+);

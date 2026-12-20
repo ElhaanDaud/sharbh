@@ -1,0 +1,145 @@
+//! Linear-time secret scanner and redactor (`K-INV-12`).
+
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
+use serde::{Deserialize, Serialize};
+
+/// Result of a secret scan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScrubStatus {
+    Clean,
+    SecretFound { match_count: u32 },
+}
+
+/// Linear-time secret scanner and redactor contract.
+pub trait SecretMatcher: Send + Sync {
+    /// Scans `bytes` for known secret prefixes or private key headers.
+    fn scan(&self, bytes: &[u8]) -> ScrubStatus;
+    /// Replaces detected secret tokens in `input` with `[REDACTED:SRX]`.
+    fn redact(&self, input: &str) -> (String, u32);
+}
+
+const SECRET_PREFIXES: &[&str] = &[
+    "AKIA",
+    "ASIA",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "ghr_",
+    "github_pat_",
+    "sk-ant-",
+    "sk-proj-",
+    "sk-",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "xoxs-",
+    "sk_live_",
+    "rk_live_",
+    "-----BEGIN ",
+];
+
+const REDACTION_TOKEN: &str = "[REDACTED:SRX]";
+
+/// `aho-corasick` DFA implementation of [`SecretMatcher`].
+#[derive(Debug)]
+pub struct LinearSecretMatcher {
+    automaton: AhoCorasick,
+}
+
+impl Default for LinearSecretMatcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LinearSecretMatcher {
+    /// Builds the linear-time secret matcher from the built-in prefix table.
+    pub fn new() -> Self {
+        let automaton = AhoCorasickBuilder::new()
+            .match_kind(MatchKind::LeftmostFirst)
+            .build(SECRET_PREFIXES)
+            .unwrap_or_else(|e| panic!("static secret prefix table must compile: {e}"));
+        Self { automaton }
+    }
+}
+
+fn is_token_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/')
+}
+
+fn find_pem_end(bytes: &[u8], start: usize) -> usize {
+    const MARKER: &[u8] = b"-----END ";
+    if let Some(rel) = bytes[start..]
+        .windows(MARKER.len())
+        .position(|w| w == MARKER)
+    {
+        let after = start + rel + MARKER.len();
+        if let Some(tail) = bytes[after..].windows(5).position(|w| w == b"-----") {
+            return after + tail + 5;
+        }
+    }
+    bytes.len()
+}
+
+impl SecretMatcher for LinearSecretMatcher {
+    fn scan(&self, bytes: &[u8]) -> ScrubStatus {
+        let mut count: u32 = 0;
+        let mut cursor = 0usize;
+        while cursor < bytes.len() {
+            let Some(m) = self.automaton.find(&bytes[cursor..]) else {
+                break;
+            };
+            let abs_start = cursor + m.start();
+            let abs_end = cursor + m.end();
+            let matched = &bytes[abs_start..abs_end];
+            count = count.saturating_add(1);
+            if matched == b"-----BEGIN " {
+                cursor = find_pem_end(bytes, abs_end);
+            } else {
+                let mut end = abs_end;
+                while end < bytes.len() && is_token_byte(bytes[end]) {
+                    end += 1;
+                }
+                cursor = end.max(abs_end);
+            }
+        }
+        if count == 0 {
+            ScrubStatus::Clean
+        } else {
+            ScrubStatus::SecretFound { match_count: count }
+        }
+    }
+
+    fn redact(&self, input: &str) -> (String, u32) {
+        let bytes = input.as_bytes();
+        let mut out = String::with_capacity(input.len());
+        let mut count: u32 = 0;
+        let mut cursor = 0usize;
+
+        while cursor < bytes.len() {
+            let Some(m) = self.automaton.find(&bytes[cursor..]) else {
+                out.push_str(&input[cursor..]);
+                break;
+            };
+            let abs_start = cursor + m.start();
+            let abs_end = cursor + m.end();
+            out.push_str(&input[cursor..abs_start]);
+            out.push_str(REDACTION_TOKEN);
+            count = count.saturating_add(1);
+
+            let matched = &bytes[abs_start..abs_end];
+            if matched == b"-----BEGIN " {
+                cursor = find_pem_end(bytes, abs_end);
+            } else {
+                let mut end = abs_end;
+                while end < bytes.len() && is_token_byte(bytes[end]) {
+                    end += 1;
+                }
+                cursor = end.max(abs_end);
+            }
+        }
+
+        (out, count)
+    }
+}

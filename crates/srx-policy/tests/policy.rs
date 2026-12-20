@@ -1,0 +1,372 @@
+use ed25519_dalek::{Signer, SigningKey};
+use srx_policy::*;
+
+fn signing_key() -> SigningKey {
+    SigningKey::from_bytes(&[0x42u8; 32])
+}
+
+fn base_ctx() -> PolicyContext {
+    PolicyContext {
+        session_id: SessionId([1u8; 16]),
+        autonomy_mode: AutonomyMode::PairXp,
+        sandbox_tier: SandboxTier::Tier2OsSandbox,
+        egress_tier: EgressTier::AirgapLocal,
+        agent_mode: AgentMode::Build,
+        tainted_by_untrusted_read: false,
+        action_consumes_tainted_input: false,
+        target_is_pinned_llm_provider: false,
+        source_trust_rank: TrustRank::OperatorSigned,
+        action_risk: ActionRisk::LocalStateWrite,
+        human_approved: false,
+        hardware_biometric_verified: false,
+        voice_confirmed: false,
+        has_verified_tier3_override: false,
+        pinned_allowlist_match: true,
+        room_shared: false,
+        scrubbed_clean: false,
+        surface_kind: SurfaceKind::DesktopGui,
+        peer_role: "Operator".into(),
+        peer_verified: true,
+        peer_revoked: false,
+        target_url_scheme: None,
+        target_url_host: None,
+        target_url_path: None,
+        expected_source_digest: None,
+        declassification: None,
+    }
+}
+
+fn engine() -> CedarPolicyEngine {
+    let key = signing_key().verifying_key().to_bytes();
+    match CedarPolicyEngine::new(key) {
+        Ok(e) => e,
+        Err(err) => panic!("engine init failed: {err}"),
+    }
+}
+
+fn make_receipt(scope: &str, digest: ContentDigest, expires_ns: i64) -> DeclassificationReceipt {
+    let sk = signing_key();
+    let mut receipt = DeclassificationReceipt {
+        receipt_id: [9u8; 16],
+        source_digest: digest,
+        destination_scope: scope.into(),
+        action_risk: ActionRisk::ExternalMutation,
+        approved_by: "sarvex".into(),
+        expires_ns,
+        signature: [0u8; 64],
+    };
+    let msg = {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(b"srx.declass.v1");
+        h.update(receipt.receipt_id);
+        h.update(receipt.source_digest.0);
+        h.update((receipt.destination_scope.len() as u64).to_le_bytes());
+        h.update(receipt.destination_scope.as_bytes());
+        h.update([receipt.action_risk as u8]);
+        h.update((receipt.approved_by.len() as u64).to_le_bytes());
+        h.update(receipt.approved_by.as_bytes());
+        h.update(receipt.expires_ns.to_le_bytes());
+        let d = h.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&d);
+        out
+    };
+    receipt.signature = sk.sign(&msg).to_bytes();
+    receipt
+}
+
+#[test]
+fn invariant_1_force_push_denied_for_non_human() {
+    let eng = engine();
+    for principal in ["Agent", "Worker", "Plugin", "Peer"] {
+        let req = PolicyRequest {
+            principal_type: principal.into(),
+            principal_id: "p1".into(),
+            action: "ForcePush".into(),
+            resource_type: "Repo".into(),
+            resource_id: "main".into(),
+            context: base_ctx(),
+        };
+        let res = match eng.evaluate(&req, 10) {
+            Ok(r) => r,
+            Err(e) => panic!("eval failed: {e}"),
+        };
+        assert!(matches!(res.verdict, PolicyVerdict::Forbid { .. }));
+    }
+}
+
+#[test]
+fn invariant_2_dark_factory_tier3_requires_override() {
+    let eng = engine();
+    let mut ctx = base_ctx();
+    ctx.autonomy_mode = AutonomyMode::DarkFactory;
+    ctx.sandbox_tier = SandboxTier::Tier3WorktreeOnly;
+    let req = PolicyRequest {
+        principal_type: "Agent".into(),
+        principal_id: "a1".into(),
+        action: "ReadFile".into(),
+        resource_type: "File".into(),
+        resource_id: "src/lib.rs".into(),
+        context: ctx.clone(),
+    };
+    let denied = match eng.evaluate(&req, 10) {
+        Ok(d) => d,
+        Err(e) => panic!("eval failed: {e}"),
+    };
+    assert!(matches!(denied.verdict, PolicyVerdict::Forbid { .. }));
+
+    ctx.has_verified_tier3_override = true;
+    let req2 = PolicyRequest {
+        context: ctx,
+        ..req
+    };
+    let allowed = match eng.evaluate(&req2, 10) {
+        Ok(d) => d,
+        Err(e) => panic!("eval failed: {e}"),
+    };
+    assert_eq!(allowed.verdict, PolicyVerdict::Permit);
+}
+
+#[test]
+fn invariant_3c_protected_paths_and_v29_v30() {
+    assert!(is_protected_path("AGENTS.md"));
+    assert!(is_protected_path("plan/tasks/t-7k3m9p.md"));
+    assert!(is_protected_path("PLAN/TASKS/t-7k3m9p.md"));
+    assert!(is_protected_path("skills/demo/SKILL.md"));
+    assert!(is_protected_path(".mcp.json"));
+    assert!(is_protected_path("Cargo.toml"));
+    assert!(is_protected_path("../escape"));
+    assert!(!is_protected_path("src/main.rs"));
+
+    let eng = engine();
+    for (action, path) in [
+        ("WriteFile", "AGENTS.md"),
+        ("WriteFile", "DESIGN.md"),
+        ("WriteFile", "sub/SKILL.md"),
+        ("WriteFile", ".mcp.json"),
+        ("MutatePlan", "plan/tasks/t-new.md"),
+    ] {
+        let mut ctx = base_ctx();
+        ctx.action_consumes_tainted_input = true;
+        ctx.expected_source_digest = Some(ContentDigest([0xAA; 32]));
+        let req = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: action.into(),
+            resource_type: "File".into(),
+            resource_id: path.into(),
+            context: ctx,
+        };
+        let dec = match eng.evaluate(&req, 10) {
+            Ok(d) => d,
+            Err(e) => panic!("eval failed: {e}"),
+        };
+        assert!(matches!(
+            dec.verdict,
+            PolicyVerdict::RequireDeclassification { .. }
+        ));
+    }
+}
+
+#[test]
+fn invariant_3e_plan_dispatch_receipt_gates() {
+    let eng = engine();
+    let digest = ContentDigest([0x77; 32]);
+    let scope = "plan/tasks/t-demo.md";
+
+    // Non-human Agent dispatch always forbidden.
+    let mut ctx = base_ctx();
+    ctx.expected_source_digest = Some(digest);
+    ctx.declassification = Some(make_receipt(scope, digest, 100));
+    let agent_req = PolicyRequest {
+        principal_type: "Agent".into(),
+        principal_id: "a1".into(),
+        action: "DispatchPlanTask".into(),
+        resource_type: "File".into(),
+        resource_id: scope.into(),
+        context: ctx,
+    };
+    let agent_dec = match eng.evaluate(&agent_req, 10) {
+        Ok(d) => d,
+        Err(e) => panic!("eval failed: {e}"),
+    };
+    assert!(matches!(agent_dec.verdict, PolicyVerdict::Forbid { .. }));
+
+    // Bare humanApproved without receipt fails closed.
+    let mut user_ctx = base_ctx();
+    user_ctx.human_approved = true;
+    let bare_req = PolicyRequest {
+        principal_type: "User".into(),
+        principal_id: "sarvex".into(),
+        action: "DispatchPlanTask".into(),
+        resource_type: "File".into(),
+        resource_id: scope.into(),
+        context: user_ctx.clone(),
+    };
+    let bare_dec = match eng.evaluate(&bare_req, 10) {
+        Ok(d) => d,
+        Err(e) => panic!("eval failed: {e}"),
+    };
+    assert!(matches!(bare_dec.verdict, PolicyVerdict::Forbid { .. }));
+
+    // Valid Ed25519 receipt permits human dispatch.
+    user_ctx.expected_source_digest = Some(digest);
+    user_ctx.declassification = Some(make_receipt(scope, digest, 100));
+    let ok_req = PolicyRequest {
+        context: user_ctx.clone(),
+        ..bare_req.clone()
+    };
+    let ok_dec = match eng.evaluate(&ok_req, 10) {
+        Ok(d) => d,
+        Err(e) => panic!("eval failed: {e}"),
+    };
+    assert_eq!(ok_dec.verdict, PolicyVerdict::Permit);
+
+    // Expired receipt fails closed with PolicyError::ReceiptExpired.
+    assert_eq!(eng.evaluate(&ok_req, 200), Err(PolicyError::ReceiptExpired));
+
+    // Tampered receipt signature fails closed.
+    let mut bad_receipt = make_receipt(scope, digest, 100);
+    bad_receipt.signature[0] ^= 0xFF;
+    user_ctx.declassification = Some(bad_receipt);
+    let bad_req = PolicyRequest {
+        context: user_ctx,
+        ..bare_req
+    };
+    assert_eq!(
+        eng.evaluate(&bad_req, 10),
+        Err(PolicyError::ReceiptInvalidSignature)
+    );
+}
+
+#[test]
+fn invariants_4_5_6_7_8_9() {
+    let eng = engine();
+
+    // Invariant 4: voice-only mutation denied.
+    let mut ctx4 = base_ctx();
+    ctx4.voice_confirmed = true;
+    let req4 = PolicyRequest {
+        principal_type: "User".into(),
+        principal_id: "sarvex".into(),
+        action: "MutatePlan".into(),
+        resource_type: "File".into(),
+        resource_id: "plan/tasks/t-1.md".into(),
+        context: ctx4,
+    };
+    assert!(matches!(
+        eng.evaluate(&req4, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Forbid { .. })
+    ));
+
+    // Invariant 5: @advice("require_approval") triggers RequireApproval.
+    let mut ctx5 = base_ctx();
+    ctx5.egress_tier = EgressTier::LanVpnMesh;
+    let req5 = PolicyRequest {
+        principal_type: "Agent".into(),
+        principal_id: "a1".into(),
+        action: "EgressHttp".into(),
+        resource_type: "Endpoint".into(),
+        resource_id: "api.example.com".into(),
+        context: ctx5,
+    };
+    assert!(matches!(
+        eng.evaluate(&req5, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::RequireApproval { .. })
+    ));
+
+    // Invariant 6: TvKiosk restricted to ReadWallboard.
+    let mut ctx6 = base_ctx();
+    ctx6.surface_kind = SurfaceKind::TvKiosk;
+    let tv_bad = PolicyRequest {
+        principal_type: "Peer".into(),
+        principal_id: "tv1".into(),
+        action: "WriteFile".into(),
+        resource_type: "File".into(),
+        resource_id: "src/lib.rs".into(),
+        context: ctx6.clone(),
+    };
+    assert!(matches!(
+        eng.evaluate(&tv_bad, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Forbid { .. })
+    ));
+    let tv_ok = PolicyRequest {
+        action: "ReadWallboard".into(),
+        ..tv_bad
+    };
+    assert_eq!(
+        eng.evaluate(&tv_ok, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Permit)
+    );
+
+    // Invariant 7: revoked peer denied even for ReadWallboard.
+    ctx6.peer_revoked = true;
+    let tv_revoked = PolicyRequest {
+        context: ctx6,
+        ..tv_ok
+    };
+    assert!(matches!(
+        eng.evaluate(&tv_revoked, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Forbid { .. })
+    ));
+
+    // Invariant 8: Peer DispatchPlanTask without biometric denied.
+    let mut ctx8 = base_ctx();
+    ctx8.surface_kind = SurfaceKind::Mobile;
+    ctx8.hardware_biometric_verified = false;
+    ctx8.expected_source_digest = Some(ContentDigest([1u8; 32]));
+    ctx8.declassification = Some(make_receipt(
+        "plan/tasks/t-1.md",
+        ContentDigest([1u8; 32]),
+        100,
+    ));
+    let peer_req = PolicyRequest {
+        principal_type: "Peer".into(),
+        principal_id: "mob1".into(),
+        action: "DispatchPlanTask".into(),
+        resource_type: "File".into(),
+        resource_id: "plan/tasks/t-1.md".into(),
+        context: ctx8,
+    };
+    assert!(matches!(
+        eng.evaluate(&peer_req, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Forbid { .. })
+    ));
+
+    // Invariant 9: Plan and Explore modes block mutations.
+    for mode in [AgentMode::Plan, AgentMode::Explore] {
+        let mut ctx9 = base_ctx();
+        ctx9.agent_mode = mode;
+        for action in ["WriteFile", "MutatePlan", "DispatchPlanTask"] {
+            let req9 = PolicyRequest {
+                principal_type: "Agent".into(),
+                principal_id: "a1".into(),
+                action: action.into(),
+                resource_type: "File".into(),
+                resource_id: "src/lib.rs".into(),
+                context: ctx9.clone(),
+            };
+            assert!(matches!(
+                eng.evaluate(&req9, 10).map(|d| d.verdict),
+                Ok(PolicyVerdict::Forbid { .. })
+            ));
+        }
+    }
+}
+
+#[test]
+fn secret_matcher_scans_and_redacts_in_linear_time() {
+    let matcher = LinearSecretMatcher::new();
+    assert_eq!(matcher.scan(b"ordinary source code"), ScrubStatus::Clean);
+    let sample = "token=ghp_1234567890abcdef and key=sk-proj-xyz987";
+    assert_eq!(
+        matcher.scan(sample.as_bytes()),
+        ScrubStatus::SecretFound { match_count: 2 }
+    );
+    let (redacted, count) = matcher.redact(sample);
+    assert_eq!(count, 2);
+    assert!(!redacted.contains("ghp_"));
+    assert!(!redacted.contains("sk-proj-"));
+    assert_eq!(redacted, "token=[REDACTED:SRX] and key=[REDACTED:SRX]");
+}

@@ -1,0 +1,22 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! `Cedar` policy engine, receipt verification, protected-path guards, and `K-INV-12` secret matcher.
+
+mod engine;
+mod paths;
+mod secrets;
+
+// Canonical shared contracts re-exported from srx-proto (see specs/proto.md).
+pub use srx_proto::{
+    ActionRisk, AgentMode, AutonomyMode, ChangeId, ConfigLayer, ContentDigest,
+    DeclassificationReceipt, EgressTier, IdempotencyKey, SandboxTier, SessionId,
+    SessionTierOverride, SurfaceKind, TrustRank,
+};
+
+pub use engine::{
+    CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyError, PolicyRequest,
+    PolicyVerdict, verify_declassification_receipt, verify_session_tier_override,
+};
+pub use paths::is_protected_path;
+pub use secrets::{LinearSecretMatcher, ScrubStatus, SecretMatcher};

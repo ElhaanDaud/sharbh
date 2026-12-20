@@ -1,0 +1,65 @@
+namespace Srx {
+    type AutonomyMode = String;
+    type SandboxTier = String;
+    type EgressTier = String;
+    type Axes = {
+        autonomyMode: AutonomyMode,
+        sandboxTier: SandboxTier,
+        egressTier: EgressTier,
+    };
+    type SecurityContext = {
+        axes: Axes,
+        agentMode: String,
+        taintedByUntrustedRead: Bool,
+        actionConsumesTaintedInput: Bool,
+        sourceTrustRank: Long,
+        actionRisk: Long,
+        targetIsPinnedLlmProvider: Bool,
+        hasVerifiedTier3Override: Bool,
+        humanApproved: Bool,
+        hardwareBiometricVerified: Bool,
+        voiceConfirmed: Bool,
+        declassified: Bool,
+        protectedPath: Bool,
+        pinnedAllowlistMatch: Bool,
+        roomShared: Bool,
+        scrubbedClean: Bool,
+    };
+
+    entity User;
+    entity Agent = {
+        sessionId: String,
+        trustRank: Long,
+    };
+    entity Worker = {
+        workerKind: String,
+        sandboxTier: String,
+    };
+    entity Plugin = {
+        casDigest: String,
+        signed: Bool,
+    };
+    entity Peer = {
+        peerId: String,
+        surfaceKind: String,
+        role: String,
+        verified: Bool,
+        revoked: Bool,
+    };
+
+    entity Repo;
+    entity File;
+    entity Tool;
+    entity Endpoint;
+    entity SecretSlot;
+
+    action ReadFile, WriteFile, ExecCommand, ForcePush, InstallPlugin,
+           EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
+           InvokeTool, CallMcp, CallA2a, ReadProvenance,
+           SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
+           MutatePlan, DispatchPlanTask appliesTo {
+        principal: [User, Agent, Worker, Plugin, Peer],
+        resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
+        context: SecurityContext
+    };
+}

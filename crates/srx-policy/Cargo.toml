@@ -1,0 +1,26 @@
+[package]
+name = "srx-policy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Cedar policy engine, receipt verification, protected-path guards, and K-INV-12 secret matcher."
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+cedar-policy.workspace = true
+aho-corasick.workspace = true
+ed25519-dalek.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+cedar-policy.workspace = true

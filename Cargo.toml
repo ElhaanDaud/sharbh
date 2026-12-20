@@ -3,6 +3,8 @@ resolver = "3"
 members = [
     "crates/srx-proto-sys",
     "crates/srx-proto",
+    "crates/srx-policy",
+    "crates/srx-sys",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -33,6 +35,12 @@ undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
 srx-proto-sys = { path = "crates/srx-proto-sys", version = "0.0.1" }
+srx-proto = { path = "crates/srx-proto", version = "0.0.1" }
+
+cedar-policy = "4"
+aho-corasick = "1"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+rustix = { version = "1", features = ["fs", "process"] }
 
 serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
 serde_repr = "0.1"

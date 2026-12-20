@@ -1,0 +1,629 @@
+//! `Cedar` policy evaluator, `@advice("require_approval")` middleware, and receipt verification.
+
+use crate::paths::is_protected_path;
+use cedar_policy::{
+    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
+    PolicySet, Request, RestrictedExpression, Schema,
+};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_proto::{
+    ActionRisk, AgentMode, AutonomyMode, ContentDigest, DeclassificationReceipt, EgressTier,
+    SandboxTier, SessionId, SessionTierOverride, SurfaceKind, TrustRank,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::str::FromStr;
+use thiserror::Error;
+
+const EMBEDDED_SCHEMA: &str = include_str!("../schema/srx.cedarschema");
+const EMBEDDED_BASELINE_POLICIES: &str = include_str!("../policies/baseline.cedar");
+
+/// Complete security evaluation context passed to `Cedar`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyContext {
+    pub session_id: SessionId,
+    pub autonomy_mode: AutonomyMode,
+    pub sandbox_tier: SandboxTier,
+    pub egress_tier: EgressTier,
+    pub agent_mode: AgentMode,
+    pub tainted_by_untrusted_read: bool,
+    pub action_consumes_tainted_input: bool,
+    pub target_is_pinned_llm_provider: bool,
+    pub source_trust_rank: TrustRank,
+    pub action_risk: ActionRisk,
+    pub human_approved: bool,
+    pub hardware_biometric_verified: bool,
+    pub voice_confirmed: bool,
+    pub has_verified_tier3_override: bool,
+    pub pinned_allowlist_match: bool,
+    pub room_shared: bool,
+    pub scrubbed_clean: bool,
+    pub surface_kind: SurfaceKind,
+    pub peer_role: String,
+    pub peer_verified: bool,
+    pub peer_revoked: bool,
+    pub target_url_scheme: Option<String>,
+    pub target_url_host: Option<String>,
+    pub target_url_path: Option<String>,
+    pub expected_source_digest: Option<ContentDigest>,
+    pub declassification: Option<DeclassificationReceipt>,
+}
+
+/// Canonical 4-state policy verdict exported by `srx-policy`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PolicyVerdict {
+    Permit,
+    RequireApproval {
+        advice_reason: String,
+    },
+    RequireDeclassification {
+        rule_id: String,
+        taint_origin: String,
+        source_digest: [u8; 32],
+        destination_scope: String,
+    },
+    Forbid {
+        rule_id: String,
+    },
+}
+
+/// Full policy decision returned by [`PolicyEngine::evaluate`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyDecision {
+    pub verdict: PolicyVerdict,
+    pub cedar_allow: bool,
+    pub cedar_forbid: bool,
+    pub advice_tags: BTreeSet<String>,
+    pub determining_policy_ids: Vec<String>,
+    pub deny_reason: Option<String>,
+}
+
+/// Typed policy request with canonicalized resource identifiers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyRequest {
+    pub principal_type: String,
+    pub principal_id: String,
+    pub action: String,
+    pub resource_type: String,
+    pub resource_id: String,
+    pub context: PolicyContext,
+}
+
+/// Typed policy evaluation and receipt verification errors.
+#[derive(Clone, Debug, PartialEq, Eq, Error, Serialize, Deserialize)]
+pub enum PolicyError {
+    #[error("cedar schema validation failed: {0}")]
+    SchemaValidation(String),
+    #[error("cedar entity parse failed: {0}")]
+    EntityParse(String),
+    #[error("declassification or override receipt expired")]
+    ReceiptExpired,
+    #[error("declassification or override receipt signature invalid")]
+    ReceiptInvalidSignature,
+    #[error("declassification receipt scope or digest mismatch")]
+    ReceiptScopeMismatch,
+    #[error("DarkFactory paired with SandboxTier 3 requires a verified SessionTierOverride")]
+    DarkFactoryTier3Blocked,
+}
+
+/// Canonical `PolicyEngine` trait defined once in `srx-policy`.
+pub trait PolicyEngine: Send + Sync {
+    /// Evaluates one typed policy request against baseline `Cedar` invariants.
+    fn evaluate(&self, request: &PolicyRequest, now_ns: i64)
+    -> Result<PolicyDecision, PolicyError>;
+    /// Reloads an additional tightening-only policy bundle by digest.
+    fn reload_bundle(&self, bundle_digest: [u8; 32]) -> Result<(), PolicyError>;
+}
+
+/// Verifies a [`DeclassificationReceipt`] Ed25519 signature, TTL, digest, and scope.
+pub fn verify_declassification_receipt(
+    receipt: &DeclassificationReceipt,
+    verifying_key_bytes: &[u8; 32],
+    expected_digest: &ContentDigest,
+    expected_scope: &str,
+    now_ns: i64,
+) -> Result<(), PolicyError> {
+    if receipt.expires_ns <= now_ns {
+        return Err(PolicyError::ReceiptExpired);
+    }
+    if &receipt.source_digest != expected_digest || receipt.destination_scope != expected_scope {
+        return Err(PolicyError::ReceiptScopeMismatch);
+    }
+    let msg = canonical_declassification_bytes(receipt);
+    verify_ed25519(verifying_key_bytes, &msg, &receipt.signature)
+}
+
+/// Computes canonical SHA-256 signing bytes for a [`DeclassificationReceipt`].
+pub fn canonical_declassification_bytes(receipt: &DeclassificationReceipt) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.declass.v1");
+    hasher.update(receipt.receipt_id);
+    hasher.update(receipt.source_digest.0);
+    hasher.update((receipt.destination_scope.len() as u64).to_le_bytes());
+    hasher.update(receipt.destination_scope.as_bytes());
+    hasher.update([receipt.action_risk as u8]);
+    hasher.update((receipt.approved_by.len() as u64).to_le_bytes());
+    hasher.update(receipt.approved_by.as_bytes());
+    hasher.update(receipt.expires_ns.to_le_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+/// Verifies a [`SessionTierOverride`] Ed25519 signature, session binding, and TTL.
+pub fn verify_session_tier_override(
+    ov: &SessionTierOverride,
+    verifying_key_bytes: &[u8; 32],
+    expected_session: SessionId,
+    now_ns: i64,
+) -> Result<(), PolicyError> {
+    if ov.expires_ns <= now_ns {
+        return Err(PolicyError::ReceiptExpired);
+    }
+    if ov.session_id != expected_session {
+        return Err(PolicyError::ReceiptScopeMismatch);
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.tier3_override.v1");
+    hasher.update(ov.override_id);
+    hasher.update(ov.session_id.0);
+    hasher.update((ov.approved_by.len() as u64).to_le_bytes());
+    hasher.update(ov.approved_by.as_bytes());
+    hasher.update(ov.expires_ns.to_le_bytes());
+    let digest = hasher.finalize();
+    let mut msg = [0u8; 32];
+    msg.copy_from_slice(&digest);
+    verify_ed25519(verifying_key_bytes, &msg, &ov.signature)
+}
+
+fn verify_ed25519(
+    key_bytes: &[u8; 32],
+    msg: &[u8],
+    sig_bytes: &[u8; 64],
+) -> Result<(), PolicyError> {
+    let key =
+        VerifyingKey::from_bytes(key_bytes).map_err(|_| PolicyError::ReceiptInvalidSignature)?;
+    let sig = Signature::from_bytes(sig_bytes);
+    key.verify(msg, &sig)
+        .map_err(|_| PolicyError::ReceiptInvalidSignature)
+}
+
+/// In-process `Cedar` policy engine enforcing Sharbh baseline invariants 1–9.
+pub struct CedarPolicyEngine {
+    schema: Schema,
+    policies: PolicySet,
+    authorizer: Authorizer,
+    receipt_verifying_key: [u8; 32],
+}
+
+impl CedarPolicyEngine {
+    /// Creates a policy engine loaded with the embedded schema and baseline policies.
+    pub fn new(receipt_verifying_key: [u8; 32]) -> Result<Self, PolicyError> {
+        let (schema, _) = Schema::from_cedarschema_str(EMBEDDED_SCHEMA)
+            .map_err(|e| PolicyError::SchemaValidation(e.to_string()))?;
+        let policies = PolicySet::from_str(EMBEDDED_BASELINE_POLICIES)
+            .map_err(|e| PolicyError::SchemaValidation(e.to_string()))?;
+        Ok(Self {
+            schema,
+            policies,
+            authorizer: Authorizer::new(),
+            receipt_verifying_key,
+        })
+    }
+
+    fn build_entities(&self, req: &PolicyRequest) -> Result<Entities, PolicyError> {
+        let mut list = Vec::with_capacity(2);
+        let p_uid = make_uid(&req.principal_type, &req.principal_id)?;
+        let p_attrs = match req.principal_type.as_str() {
+            "Agent" => {
+                let mut m = HashMap::new();
+                m.insert(
+                    "sessionId".to_owned(),
+                    RestrictedExpression::new_string(hex_16(&req.context.session_id.0)),
+                );
+                m.insert(
+                    "trustRank".to_owned(),
+                    RestrictedExpression::new_long(i64::from(req.context.source_trust_rank as u8)),
+                );
+                m
+            }
+            "Worker" => {
+                let mut m = HashMap::new();
+                m.insert(
+                    "workerKind".to_owned(),
+                    RestrictedExpression::new_string(req.principal_id.clone()),
+                );
+                m.insert(
+                    "sandboxTier".to_owned(),
+                    RestrictedExpression::new_string(sandbox_name(req.context.sandbox_tier).into()),
+                );
+                m
+            }
+            "Plugin" => {
+                let mut m = HashMap::new();
+                m.insert(
+                    "casDigest".to_owned(),
+                    RestrictedExpression::new_string(req.principal_id.clone()),
+                );
+                m.insert(
+                    "signed".to_owned(),
+                    RestrictedExpression::new_bool(req.context.peer_verified),
+                );
+                m
+            }
+            "Peer" => {
+                let mut m = HashMap::new();
+                m.insert(
+                    "peerId".to_owned(),
+                    RestrictedExpression::new_string(req.principal_id.clone()),
+                );
+                m.insert(
+                    "surfaceKind".to_owned(),
+                    RestrictedExpression::new_string(surface_name(req.context.surface_kind).into()),
+                );
+                m.insert(
+                    "role".to_owned(),
+                    RestrictedExpression::new_string(req.context.peer_role.clone()),
+                );
+                m.insert(
+                    "verified".to_owned(),
+                    RestrictedExpression::new_bool(req.context.peer_verified),
+                );
+                m.insert(
+                    "revoked".to_owned(),
+                    RestrictedExpression::new_bool(req.context.peer_revoked),
+                );
+                m
+            }
+            _ => HashMap::new(),
+        };
+        list.push(
+            Entity::new(p_uid, p_attrs, HashSet::new())
+                .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
+        );
+
+        let r_uid = make_uid(&req.resource_type, &req.resource_id)?;
+        if r_uid.type_name().to_string() == "Srx::Plugin" {
+            let mut m = HashMap::new();
+            m.insert(
+                "casDigest".to_owned(),
+                RestrictedExpression::new_string(req.resource_id.clone()),
+            );
+            m.insert("signed".to_owned(), RestrictedExpression::new_bool(false));
+            list.push(
+                Entity::new(r_uid, m, HashSet::new())
+                    .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
+            );
+        } else {
+            list.push(Entity::with_uid(r_uid));
+        }
+
+        Entities::from_entities(list, Some(&self.schema))
+            .map_err(|e| PolicyError::EntityParse(e.to_string()))
+    }
+
+    fn build_context(
+        &self,
+        req: &PolicyRequest,
+        declassified: bool,
+    ) -> Result<Context, PolicyError> {
+        let protected_path = if matches!(req.resource_type.as_str(), "File" | "Repo")
+            && matches!(req.action.as_str(), "WriteFile" | "MutatePlan")
+        {
+            is_protected_path(&req.resource_id)
+        } else {
+            false
+        };
+
+        let mut axes = BTreeMap::new();
+        axes.insert(
+            "autonomyMode".to_owned(),
+            RestrictedExpression::new_string(autonomy_name(req.context.autonomy_mode).into()),
+        );
+        axes.insert(
+            "sandboxTier".to_owned(),
+            RestrictedExpression::new_string(sandbox_name(req.context.sandbox_tier).into()),
+        );
+        axes.insert(
+            "egressTier".to_owned(),
+            RestrictedExpression::new_string(egress_name(req.context.egress_tier).into()),
+        );
+        let axes_expr = RestrictedExpression::new_record(axes)
+            .map_err(|e| PolicyError::EntityParse(e.to_string()))?;
+
+        let ctx_map = BTreeMap::from([
+            ("axes".to_owned(), axes_expr),
+            (
+                "agentMode".to_owned(),
+                RestrictedExpression::new_string(agent_mode_name(req.context.agent_mode).into()),
+            ),
+            (
+                "taintedByUntrustedRead".to_owned(),
+                RestrictedExpression::new_bool(req.context.tainted_by_untrusted_read),
+            ),
+            (
+                "actionConsumesTaintedInput".to_owned(),
+                RestrictedExpression::new_bool(req.context.action_consumes_tainted_input),
+            ),
+            (
+                "sourceTrustRank".to_owned(),
+                RestrictedExpression::new_long(i64::from(req.context.source_trust_rank as u8)),
+            ),
+            (
+                "actionRisk".to_owned(),
+                RestrictedExpression::new_long(i64::from(req.context.action_risk as u8)),
+            ),
+            (
+                "targetIsPinnedLlmProvider".to_owned(),
+                RestrictedExpression::new_bool(req.context.target_is_pinned_llm_provider),
+            ),
+            (
+                "hasVerifiedTier3Override".to_owned(),
+                RestrictedExpression::new_bool(req.context.has_verified_tier3_override),
+            ),
+            (
+                "humanApproved".to_owned(),
+                RestrictedExpression::new_bool(req.context.human_approved),
+            ),
+            (
+                "hardwareBiometricVerified".to_owned(),
+                RestrictedExpression::new_bool(req.context.hardware_biometric_verified),
+            ),
+            (
+                "voiceConfirmed".to_owned(),
+                RestrictedExpression::new_bool(req.context.voice_confirmed),
+            ),
+            (
+                "declassified".to_owned(),
+                RestrictedExpression::new_bool(declassified),
+            ),
+            (
+                "protectedPath".to_owned(),
+                RestrictedExpression::new_bool(protected_path),
+            ),
+            (
+                "pinnedAllowlistMatch".to_owned(),
+                RestrictedExpression::new_bool(req.context.pinned_allowlist_match),
+            ),
+            (
+                "roomShared".to_owned(),
+                RestrictedExpression::new_bool(req.context.room_shared),
+            ),
+            (
+                "scrubbedClean".to_owned(),
+                RestrictedExpression::new_bool(req.context.scrubbed_clean),
+            ),
+        ]);
+
+        Context::from_pairs(ctx_map).map_err(|e| PolicyError::EntityParse(e.to_string()))
+    }
+}
+
+impl PolicyEngine for CedarPolicyEngine {
+    fn evaluate(
+        &self,
+        request: &PolicyRequest,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        let mut declassified = false;
+        if let Some(receipt) = &request.context.declassification {
+            let expected_digest = request
+                .context
+                .expected_source_digest
+                .as_ref()
+                .ok_or(PolicyError::ReceiptScopeMismatch)?;
+            verify_declassification_receipt(
+                receipt,
+                &self.receipt_verifying_key,
+                expected_digest,
+                &request.resource_id,
+                now_ns,
+            )?;
+            declassified = true;
+        }
+
+        let p_uid = make_uid(&request.principal_type, &request.principal_id)?;
+        let a_uid = make_uid("Action", &request.action)?;
+        let r_uid = make_uid(&request.resource_type, &request.resource_id)?;
+        let entities = self.build_entities(request)?;
+        let context = self.build_context(request, declassified)?;
+
+        let cedar_req = Request::new(p_uid, a_uid, r_uid, context, Some(&self.schema))
+            .map_err(|e| PolicyError::EntityParse(e.to_string()))?;
+
+        let response = self
+            .authorizer
+            .is_authorized(&cedar_req, &self.policies, &entities);
+
+        let cedar_allow = response.decision() == Decision::Allow;
+        let mut cedar_forbid = false;
+        let mut advice_tags = BTreeSet::new();
+        let mut determining_policy_ids = Vec::new();
+        let mut forbid_rule_id = None;
+
+        let diag_errors: Vec<String> = response
+            .diagnostics()
+            .errors()
+            .map(ToString::to_string)
+            .collect();
+
+        for pid in response.diagnostics().reason() {
+            let pid_str = self
+                .policies
+                .policy(pid)
+                .and_then(|p| p.annotation("id"))
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| pid.to_string());
+            determining_policy_ids.push(pid_str.clone());
+            if let Some(policy) = self.policies.policy(pid) {
+                match policy.effect() {
+                    cedar_policy::Effect::Forbid => {
+                        cedar_forbid = true;
+                        if forbid_rule_id.is_none() {
+                            forbid_rule_id = Some(pid_str);
+                        }
+                    }
+                    cedar_policy::Effect::Permit => {
+                        if let Some(advice) = policy.annotation("advice") {
+                            advice_tags.insert(advice.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        determining_policy_ids.sort();
+
+        if !diag_errors.is_empty() {
+            return Ok(PolicyDecision {
+                verdict: PolicyVerdict::Forbid {
+                    rule_id: "cedar-diagnostic-error".to_owned(),
+                },
+                cedar_allow: false,
+                cedar_forbid: true,
+                advice_tags,
+                determining_policy_ids,
+                deny_reason: Some(diag_errors.join("; ")),
+            });
+        }
+
+        let raw_allow = cedar_allow && !cedar_forbid;
+        if !raw_allow {
+            let rule_id = forbid_rule_id.unwrap_or_else(|| "default-deny".to_owned());
+            if request.context.action_consumes_tainted_input
+                && !declassified
+                && matches!(
+                    rule_id.as_str(),
+                    "inv-3-tainted-egress-and-tools"
+                        | "inv-3b-tainted-exec-or-install"
+                        | "inv-3c-protected-path-write"
+                        | "inv-3e-plan-dispatch-receipt"
+                )
+                && let Some(expected_digest) = request.context.expected_source_digest
+            {
+                return Ok(PolicyDecision {
+                    verdict: PolicyVerdict::RequireDeclassification {
+                        rule_id: rule_id.clone(),
+                        taint_origin: request.principal_id.clone(),
+                        source_digest: expected_digest.0,
+                        destination_scope: request.resource_id.clone(),
+                    },
+                    cedar_allow,
+                    cedar_forbid,
+                    advice_tags,
+                    determining_policy_ids,
+                    deny_reason: Some(rule_id),
+                });
+            }
+            return Ok(PolicyDecision {
+                verdict: PolicyVerdict::Forbid {
+                    rule_id: rule_id.clone(),
+                },
+                cedar_allow,
+                cedar_forbid,
+                advice_tags,
+                determining_policy_ids,
+                deny_reason: Some(rule_id),
+            });
+        }
+
+        if advice_tags.contains("require_approval") && !request.context.human_approved {
+            return Ok(PolicyDecision {
+                verdict: PolicyVerdict::RequireApproval {
+                    advice_reason: "require_approval".to_owned(),
+                },
+                cedar_allow,
+                cedar_forbid,
+                advice_tags,
+                determining_policy_ids,
+                deny_reason: None,
+            });
+        }
+
+        let _ = PolicyId::new("unused");
+        Ok(PolicyDecision {
+            verdict: PolicyVerdict::Permit,
+            cedar_allow,
+            cedar_forbid,
+            advice_tags,
+            determining_policy_ids,
+            deny_reason: None,
+        })
+    }
+
+    fn reload_bundle(&self, _bundle_digest: [u8; 32]) -> Result<(), PolicyError> {
+        // Baseline invariants remain immutable; tightening bundles land with refinery policy packs.
+        Ok(())
+    }
+}
+
+fn make_uid(ty: &str, id: &str) -> Result<EntityUid, PolicyError> {
+    let qualified = format!("Srx::{ty}");
+    let type_name = EntityTypeName::from_str(&qualified)
+        .map_err(|e| PolicyError::EntityParse(e.to_string()))?;
+    Ok(EntityUid::from_type_name_and_id(
+        type_name,
+        EntityId::new(id),
+    ))
+}
+
+fn autonomy_name(v: AutonomyMode) -> &'static str {
+    match v {
+        AutonomyMode::Manual => "Manual",
+        AutonomyMode::PairXp => "PairXp",
+        AutonomyMode::SupervisedWave => "SupervisedWave",
+        AutonomyMode::DarkFactory => "DarkFactory",
+    }
+}
+
+fn sandbox_name(v: SandboxTier) -> &'static str {
+    match v {
+        SandboxTier::Tier1MicroVm => "Tier1MicroVm",
+        SandboxTier::Tier2OsSandbox => "Tier2OsSandbox",
+        SandboxTier::Tier3WorktreeOnly => "Tier3WorktreeOnly",
+    }
+}
+
+fn egress_name(v: EgressTier) -> &'static str {
+    match v {
+        EgressTier::AirgapLocal => "AirgapLocal",
+        EgressTier::LanVpnMesh => "LanVpnMesh",
+        EgressTier::InternetRelay => "InternetRelay",
+    }
+}
+
+fn agent_mode_name(v: AgentMode) -> &'static str {
+    match v {
+        AgentMode::Build => "Build",
+        AgentMode::Plan => "Plan",
+        AgentMode::General => "General",
+        AgentMode::Explore => "Explore",
+        _ => "Build",
+    }
+}
+
+fn surface_name(v: SurfaceKind) -> &'static str {
+    match v {
+        SurfaceKind::Cli => "Cli",
+        SurfaceKind::Tui => "Tui",
+        SurfaceKind::DesktopGui => "DesktopGui",
+        SurfaceKind::Web => "Web",
+        SurfaceKind::Mobile => "Mobile",
+        SurfaceKind::Tablet => "Tablet",
+        SurfaceKind::TvKiosk => "TvKiosk",
+    }
+}
+
+fn hex_16(bytes: &[u8; 16]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(32);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
