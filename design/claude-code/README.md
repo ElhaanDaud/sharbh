@@ -1,68 +1,125 @@
 # Claude Code (Anthropic)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** **Proprietary / closed-source** (Anthropic Commercial Terms; requires Claude subscription or Console API billing; locked to Anthropic Claude models). Open companion specs: `CLAUDE.md`, MCP. **ACP** wrapper `@agentclientprotocol/claude-agent-acp` (formerly `@zed-industries/claude-code-acp`) is **Apache-2.0**.
-* **Language / Stack:** TypeScript/Node ecosystem distributed as a **Bun native binary** (platform packages) + `@anthropic-ai/claude-agent-sdk` (TS/Python)
+* **Source / Distribution:** [docs.anthropic.com/en/docs/claude-code](https://docs.anthropic.com/en/docs/claude-code) | [@agentclientprotocol/claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)
+* **Access & License:** **Proprietary / Closed-Source** (Anthropic Commercial Terms; open companion specs `CLAUDE.md`, `MCP`; **ACP** wrapper `@agentclientprotocol/claude-agent-acp` is **Apache-2.0**)
+* **Language / Stack:** TypeScript/Node ecosystem packaged as a **Bun native binary** + `@anthropic-ai/claude-agent-sdk` (TS/Python) + `Seatbelt` / `bwrap` shell sandbox
 * **Sharbh Verdict:** **Interop** *(optional BYO-subscription ACP/MCP escape hatch via Apache-2.0 `claude-agent-acp`; never Sharbh's primary engine)*
-* **Source Entry:** **Claude Code**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `undisclosed (proprietary)` | license `Proprietary` | adapter `claude-agent-acp (Apache-2.0)` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Shell-Only OS Sandboxing & Domain-Filtered Proxy
-* Confines shell subprocesses using macOS **Seatbelt** and Linux/WSL2 **bubblewrap (`bwrap`)** paired with a `socat`-based domain-filtered network proxy.
-* **Important boundary asymmetry:** Native file tools (`Read`/`Edit`/`Write`), local MCP servers, and lifecycle command hooks execute *outside* the shell sandbox, governed by interactive permission modes rather than OS kernel confinement.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Primary interactive and headless (`-p`) Bun native binary with hooks, skills, and subagents. |
+| **TUI** | Full | Terminal REPL with permission prompts, diffs, slash commands, and push-to-talk mode. |
+| **Desktop GUI** | Companion | Claude Desktop `Code` tab on macOS, Windows, and Linux beta (parallel sessions, diffs, browser preview). |
+| **IDE** | Companion | First-party VS Code and JetBrains extensions plus `claude-agent-acp` for Zed and ACP hosts. |
+| **Web** | Companion | `claude.ai/code` executes tasks inside Anthropic cloud VMs; `/teleport` hands sessions off. |
+| **Mobile** | Companion | Remote Control (`--remote-control`, `--rc`, `BRIDGE_MODE`) connects mobile steering. |
+| **Tablet** | Companion | Accessible through `claude.ai/code` and Remote Control web flows. |
+| **TV** | None | No 10-foot wallboard display. |
 
-### Hooks, Isolated Subagents, Compaction & MCP/ACP
-* Provides deterministic lifecycle hooks (`command`, HTTP, `mcp_tool`, prompt hooks in `settings.json`).
-* Spawns isolated subagents; plugin-scoped subagents strip raw `hooks` and `mcpServers` frontmatter to prevent privilege escalation from third-party plugins.
-* Runs multi-tier **compaction** (budgeting, microcompaction, full compaction) tuned to preserve **prompt caching**, re-injecting essential runtime state post-compaction.
-* Native **MCP** client (`stdio`, HTTP/SSE). Connected to ACP hosts via the Apache-2.0 `@agentclientprotocol/claude-agent-acp` adapter while keeping the underlying CLI binary/SDK proprietary.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Claude Desktop `Code` tab:** Runs on macOS, Windows, and Linux beta. It provides parallel sessions, diffs, a terminal, and a browser preview.
-* **Cloud, IDE, and mobile surfaces:** Includes `claude.ai/code` cloud VMs plus VS Code and JetBrains extensions. Mobile and Remote Control use `--remote-control`, `--rc`, and `BRIDGE_MODE`. Session handoff uses `/teleport` (`--teleport`).
-* **Unofficial compile-time flags (npm source-map):** Bun dead-code elimination disclosed five hidden flags. `KAIROS` defines an always-on proactive daemon with `KAIROS_BRIEF`, `KAIROS_CHANNELS` (inbound MCP push), `KAIROS_GITHUB_WEBHOOKS`, and `KAIROS_PUSH_NOTIFICATION`.
-* **Hidden agent modes:** `AUTO_DREAM` (`KAIROS_DREAM`) runs idle memory consolidation and self-prune tasks. `ULTRAPLAN` starts a 30-minute subagent for deep plan work. `VOICE_MODE` enables Spacebar push-to-talk input. `BUDDY` adds the `/buddy` companion.
-* **Sharbh clean-room equivalents:** Sharbh builds these patterns natively as the `srxd` proactive inbox, the `srx-dream` sleep-time worker, and `srx-voice`.
+* **Compile-time flags (disclosed via npm source-map):** `KAIROS` (always-on proactive daemon with `KAIROS_BRIEF`, `KAIROS_CHANNELS`, `KAIROS_GITHUB_WEBHOOKS`, `KAIROS_PUSH_NOTIFICATION`), `AUTO_DREAM` (`KAIROS_DREAM` idle memory consolidation), `ULTRAPLAN` (30-minute deep-plan subagent), `VOICE_MODE` (Spacebar push-to-talk), and `BUDDY` (`/buddy` companion).
+* **Remote/session flags:** `--remote-control`, `--rc`, `BRIDGE_MODE`, and `/teleport` (`--teleport`).
+* **Managed override:** `settingSources: []` and admin managed policies restrict untrusted repo hooks and MCP configs.
+* **Open ACP wrapper:** `@agentclientprotocol/claude-agent-acp` (Apache-2.0, formerly `@zed-industries/claude-code-acp`) exposes Claude Code to ACP hosts.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed source & single-vendor lock-in:** Proprietary binary tied strictly to Anthropic Claude models, subscriptions, and commercial terms; zero reusable crates or source auditing.
-* **Shell-only sandbox gap:** Leaving native file tools, local MCP servers, and command hooks outside the `bwrap`/Seatbelt boundary exposes host user privileges to confused-deputy or malicious-hook escalation.
-* **External ACP shim & Bun binary weight:** Requires an external Node/TS ACP wrapper process (`claude-agent-acp`) driving a bundled Bun executable.
-* **No local multi-worktree control plane or blind holdouts:** Focuses on single-session CLI execution (or agent-team prompts) rather than a persistent Rust Task DAG IR, single-lease claiming, sequential Refinery merge queue, or isolated `srx-oracle`.
+* **REPL `tool_use` while-loop:** Runs a direct agentic while-loop (`prompt -> tool_use -> output -> repeat`) instead of a rigid external state-machine planner, tuned heavily to Anthropic prompt caching.
+* **Shell-only OS sandboxing:** Confines `Bash`/`PowerShell` commands using macOS **Seatbelt (`sandbox-exec`)** and Linux/WSL2 **bubblewrap (`bwrap`)** paired with a `socat` domain-filtered network proxy.
+* **Critical boundary asymmetry:** Native built-in file tools (`Read`/`Edit`/`Write`/`Grep`), local **MCP servers**, and lifecycle **command hooks** execute *outside* the `bwrap`/Seatbelt shell wrapper — governed by interactive permission modes or classifiers rather than kernel confinement.
+* **Deterministic hooks & subagent hardening:** Supports `command`, HTTP, `mcp_tool`, and prompt hooks in `settings.json`. Plugin-scoped subagents strip raw `hooks` and `mcpServers` frontmatter to block third-party privilege escalation.
+* **Multi-tier cache-safe compaction:** Combines token budgeting, microcompaction, and full compaction to preserve hot prompt-cache prefixes while re-injecting critical runtime state post-compaction.
+* **Hierarchical instructions (`CLAUDE.md`):** Composes user, workspace, and directory-scoped instructions alongside `SKILL.md` progressive disclosure.
+
+```mermaid
+flowchart LR
+    Cli["Claude Code CLI (Bun Binary)"] --> Loop["tool_use Agent Loop + Cache Compaction"]
+    Loop --> Shell["Bash / PowerShell (bwrap + socat / Seatbelt)"]
+    Loop --> Native["Read / Edit / Write (Host Privileges)"]
+    Loop --> Mcp["Local MCP Servers (Host Privileges)"]
+    Loop --> Hooks["settings.json Hooks (Host Privileges)"]
+    Acp["claude-agent-acp (Apache-2.0)"] --> Cli
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Runtime binary:** Distributed as a bundled Bun native executable plus optional Node/TS `@agentclientprotocol/claude-agent-acp` shim; exact idle RSS and cold start vs. `<40 MB` `srx-agent` remain `Unmeasured` inside Sharbh's CI harness.
+* **Plan depth:** `ULTRAPLAN` flag provisions up to `30-minute` subagent deep-planning runs.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Strong domain-filtered shell egress sandbox (`bwrap` + `socat` / Seatbelt) when enabled, undermined by native file tools, local MCP servers, and command hooks running outside the kernel wrapper.
+* **Disclosed CVEs (2025–2026):**
+  * **`CVE-2025-59536` (Pre-trust hook RCE):** Project `.claude/settings.json` hooks executed *before* the workspace trust dialog rendered when opening cloned repositories.
+  * **`CVE-2026-25725` (`bwrap` persistence escape):** When `.claude/settings.json` did not exist at startup, sandboxed code could create it and inject persistent `SessionStart` hooks running on host privileges upon restart.
+  * **`CVE-2026-21852` (`ANTHROPIC_BASE_URL` hijack):** Config-driven override redirected API keys/tokens to attacker-controlled endpoints.
+  * **`CVE-2026-46406` (Local disclosure):** Predictable world-readable temporary path (`/tmp/claude/response.md`) exposed session data on shared hosts.
+* **Single-vendor lock-in (pain point):** Proprietary binary accepts Anthropic Claude models/billing only; zero OSS auditing or local quantized routing.
+* **No local multi-worktree factory (pain point):** Focuses on single sessions rather than a persistent Rust Task DAG IR, CoW worktrees, `Refinery` merge queue, or blind `srx-oracle`.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed source and Anthropic lock-in:** Cannot embed, fork, audit, or route offline local weights inside an `MIT` ADE.
+* **Shell-only sandbox asymmetry:** Native file tools, MCP servers, and hooks run outside `bwrap`/Seatbelt, leaving real escalation paths (`CVE-2026-25725`).
+* **Bundled Bun + external Node ACP weight:** Adds substantial runtime overhead when hosted as a subprocess.
+* **Config-as-code hazards:** Multiple CVEs (`CVE-2025-59536`, `CVE-2026-21852`) stemmed from loading untrusted repo `.claude/settings.json` before trust confirmation.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Practical domain-filtered network egress proxy for shell commands (`bwrap` + `socat` / Seatbelt) and deterministic lifecycle hooks (`settings.json`).
-* Stripping raw `hooks`/`mcpServers` from plugin-scoped subagents blocks a real privilege-escalation vector; multi-tier compaction preserves hot prompt caches.
+### What Makes Claude Code Effective Today
+
+* Simple, resilient `tool_use` loop with multi-tier cache-safe compaction and domain-filtered `bwrap`+`socat`/Seatbelt egress proxying.
+* Stripping raw `hooks` and `mcpServers` frontmatter from plugin-scoped subagents blocks a real supply-chain escalation vector.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional BYO-subscription `Interop` escape hatch only:** Attached out of process via the Apache-2.0 **`@agentclientprotocol/claude-agent-acp`** stdio adapter behind `srx-sandbox` and Sharbh's single **`AgentPolicyGate`** hop — allowing users with existing Claude subscriptions to run tasks inside Sharbh worktrees without tying Sharbh's core to proprietary binaries.
-* **Uniform confinement covering *every* tool, hook, and MCP server:** Eliminates Claude Code's shell-only sandbox asymmetry by confining file tools, local MCP servers, hooks, *and* shell commands inside `srx-sandbox` (`Landlock` + `seccompiler` / `bwrap` / Seatbelt / microVM) with Z3-analyzable `Cedar` policies and a host credential-injecting egress proxy — keeping bearer tokens out of child environments entirely.
-* **Vendor-neutral pure-Rust primary engine:** Runs `srx-agent` (`<40 MB` idle RSS) over local models (`srx-llm`) or any BYOK API with multi-tier cache-safe compaction, `SKILL.md` / `AGENTS.md` compatibility, `TrustRank × ActionRisk` memory non-amplification, Task DAG IR, **Refinery** merge queues, and `srx-oracle` blind holdouts.
-* **Native daemon, memory, and voice modules:** Sharbh delivers clean-room replacements through the `srxd` proactive inbox, the `srx-dream` sleep-time worker, and `srx-voice`.
+
+* **Optional BYO-subscription `Interop` escape hatch only:** Hosts `claude-agent-acp` (`Apache-2.0`) out of process behind `srx-sandbox` and `AgentPolicyGate` (`ByoOAuthEscrow` / `ByoProxyInjected`) — never Sharbh's primary engine (`ADR-0006`).
+* **Uniform confinement across *every* tool, hook, and MCP server:** Eliminates the shell-only sandbox gap by confining file tools, MCP servers, hooks, Git helpers, *and* shell commands inside `srx-sandbox` (`Landlock` + `seccompiler` / `bwrap` / `Seatbelt` / microVM) with Z3-verifiable `Cedar` policies and a host credential-injecting egress proxy.
+* **Fail-closed repo config trust & private temp dirs:** Never executes repo hooks, overrides base URLs, or writes predictable `/tmp` files (blocking `CVE-2025-59536`, `CVE-2026-25725`, `CVE-2026-21852`, and `CVE-2026-46406`).
+* **Clean-room native modules:** Builds proactive inbox (`srxd`), sleep-time memory worker (`srx-dream`), and voice (`srx-voice`) natively in pure Rust under `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary, closed-source, Anthropic-only primary runtime inside an open `MIT OR Apache-2.0` ADE.
-* Shell-only sandboxing that leaves file tools, MCP servers, and command hooks running with ambient host privileges.
-* Bundled Bun executable + external Node ACP wrapper as mandatory baseline RAM overhead.
+
+* Closed-source, single-vendor primary agent runtime inside an `MIT` ADE.
+* Shell-only OS sandboxing leaving native tools, MCP servers, and hooks unconfined.
+* Executing untrusted repository `.claude/settings.json` hooks before user trust verification.
+
+---
+
+## Primary Sources
+
+* [Claude Code Documentation](https://docs.anthropic.com/en/docs/claude-code)
+* [Anthropic Engineering — Sandboxing Claude Code](https://www.anthropic.com/engineering)
+* [claude-agent-acp Repository (Apache-2.0)](https://github.com/agentclientprotocol/claude-agent-acp)
+* [SentinelOne — CVE-2026-25725 Analysis](https://www.sentinelone.com)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1, 18.2, 19)
 * [Claude Desktop / Cowork Dossier](../claude-desktop-cowork/README.md)
-* [Sandbox Runtime](../sandbox-runtime/README.md)
-* [CI Agent Runners (`claude-code-action`)](../ci-agent-runners/README.md)
-* [Skill Catalogs (`anthropics/skills`)](../skill-catalogs/README.md)
+* [Codex CLI Dossier](../codex-cli/README.md)
+* [Gemini CLI Dossier](../gemini-cli/README.md)
+* [ACP Dossier](../acp/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1, 18.2, 19)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

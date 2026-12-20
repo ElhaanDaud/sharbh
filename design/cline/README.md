@@ -1,60 +1,123 @@
 # Cline
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Open-source, **Apache-2.0** (core repo, CLI, and `@cline/sdk`)
-* **Language / Stack:** TypeScript standalone agent runtime SDK (`@cline/sdk`) driving thin clients for VS Code, JetBrains, CLI, and Kanban
+* **Source / Distribution:** [cline/cline](https://github.com/cline/cline) | [cline.bot](https://cline.bot)
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **TypeScript** (`@cline/agents` Cline SDK, VS Code/JetBrains/Zed/Neovim hosts, standalone desktop app and CLI)
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Cline** (`cline/cline`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `cline/cline` | SPDX `Apache-2.0` | release `v4.1.30` | stars `72,254` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Cline began as an in-IDE coding agent extension and evolved into a decoupled TypeScript agent runtime (`@cline/sdk`) serving multiple thin clients (VS Code, JetBrains, CLI, and Kanban surfaces).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Standalone Cline CLI powered by the modular `@cline/agents` SDK. |
+| **TUI** | Partial | Terminal interaction through the Node/TS CLI surface. |
+| **Desktop GUI** | Native/Webview | Standalone desktop app built over the shared Cline SDK. |
+| **IDE** | Full | Extensions for VS Code (`saoudrizwan.claude-dev`), JetBrains, Cursor, Windsurf, Zed, and Neovim. |
+| **Web** | None | No first-party hosted browser IDE. |
+| **Mobile** | None | No native mobile app. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-* **Decoupled Agent Loop:** Extracting `@cline/sdk` out of the VS Code extension host allows agent sessions to survive IDE window reloads and run identically from headless CLI/CI pipelines.
-* **Plan Mode vs. Act Mode:** Separates read-only planning turns from mutating execution turns, with step-level human approval prompts before file edits or terminal commands.
-* **Workspace Checkpoints & Rollback:** Captures workspace snapshots during agent runs so users can compare diffs and restore prior states after failed edits.
-* **Native MCP Host:** Supports both `stdio` and Streamable HTTP/SSE MCP transports with dynamic tool discovery and an integrated MCP marketplace.
-* **Headless CI & Cron:** Exposes structured JSON execution modes and scheduled runs for automated tasks.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Acquisition status:** Replit acquired Cline as a multi-surface agent product.
-* **CLI (`@cline/cli`):** Offers an interactive terminal mode plus headless `--json` output for CI runs.
-* **IDE and orchestration surfaces:** Provides VS Code and JetBrains extensions plus Kanban workflows for task orchestration.
+* **Rule files (`.clinerules`):** Loads project-level markdown instructions automatically into system prompts.
+* **MCP config (`cline_mcp_settings.json`):** Registers stdio and remote MCP servers with per-tool auto-approve flags.
+* **Legacy extension ID:** Preserves `saoudrizwan.claude-dev` from its original *Claude Dev* release for marketplace continuity.
+* **Fork lineage:** Spawned *Roo Code* (archived May 2026) and *Kilo Code*.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Node.js / TypeScript runtime weight:** Ships a JS/TS runtime instead of a single native Rust binary, increasing baseline RSS and startup latency when multiplied across concurrent agents.
-* **Coarse binary mode split:** A two-state Plan/Act toggle conflates autonomy level, OS sandbox isolation, and network egress permission rather than separating them as independent policy axes.
-* **Context growth and approval fatigue:** Step-by-step approval loops and uncompacted tool outputs drive latency and token spend upward on long tasks.
-* **Host-process trust boundary:** Without kernel-level `Landlock`/microVM confinement or credential-injecting egress proxies, shell tools execute under the developer's ambient OS credentials and filesystem view.
+* **Modular Cline SDK (`@cline/agents`):** Decoupled the core agent loop from the VS Code sidebar extension host so desktop, CLI, JetBrains, Zed, and Neovim share one runtime.
+* **Plan vs. Act mode separation:** Splits reasoning into read-only *Plan* turns (AST inspection, codebase search, design strategy) and mutating *Act* turns (file writes, shell commands, MCP calls).
+* **Shadow Git Checkpoints:** Maintains an isolated shadow Git repository separate from the user's real `.git/` history. Every tool execution commits a snapshot automatically, enabling zero-cost UI diffs and instant rollback without losing chat history.
+* **Granular auto-approve matrix:** Separates approval toggles for reading project files, editing project files, running safe commands, invoking MCP tools, and unrestricted auto-run modes.
+* **Prompt-cache optimization:** Recent `v4.1.x` releases truncate oversized tool outputs by default, bound media payloads, and batch outdated-read rewrites to preserve provider prefix caches.
+* **Broad model adapter layer:** Supports Anthropic, OpenAI, DeepSeek reasoning streams, Gemini, Fireworks AI, xAI Grok, and local OpenAI-compatible endpoints.
+* **Browser and AST tool primitives:** Bundles file search, symbol listing, diff editing, and browser preview actions inside the core tool registry.
+
+```mermaid
+flowchart LR
+    Ide["VS Code / JetBrains / CLI / Desktop"] --> Sdk["Cline SDK (@cline/agents)"]
+    Sdk --> Plan["Plan Mode (Read-Only)"]
+    Sdk --> Act["Act Mode (Auto-Approve Matrix)"]
+    Act --> Shadow["Shadow Git Checkpoints"]
+    Act --> Mcp["MCP Servers (cline_mcp_settings.json)"]
+    Act --> Shell["Host Terminal / Files"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption scale:** `72,254` GitHub stars (`cline/cline`, `v4.1.30`, `2026-12-18`).
+* **Runtime footprint:** Exact idle RSS for the VS Code extension host plus Node runtime and shadow-Git checkpoint latency are `Unmeasured` inside Sharbh's benchmark harness (expected multi-hundred-MB Node/Electron baseline compared to `<50 MB` `srxd`).
+* **Checkpoint cost:** Shadow Git commits add per-step filesystem scanning overhead on large monorepos.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Relies on interactive permission toggles and workspace trust rather than OS kernel confinement (`Landlock`, `bwrap`, `Seatbelt`, or microVMs). Approved commands and local MCP servers run with ambient host user privileges.
+* **CVEs and advisories:** Ecosystem deep-link and MCP config registration flaws (`CVE-2026-41613`) prompted stricter validation on environment variables and automated tool install dialogs. Changelogs also ship routine transitive dependency patches (`@xmldom/xmldom`, `axios`, `basic-ftp`, `undici`).
+* **Token burn on auto-read loops (pain point):** Large tool outputs and repeated full-file reads historically inflated token usage before `v4.1.x` introduced default truncation and prefix-cache batching.
+* **Shadow-Git overhead (pain point):** Running snapshot commits after every tool call slows responsiveness on repositories with large untracked build artifacts.
+* **No native worktree parallelism (pain point):** Single-session extension design lacks a multi-worktree Task DAG orchestrator or sequential merge queue.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Node/TypeScript extension runtime:** Carries Electron/VS Code extension-host memory overhead and continuous npm supply-chain patching.
+* **Prompt-level permission gates:** Interactive approval toggles cannot block confused-deputy or malicious-MCP escalations once approved.
+* **Single-agent focus:** Lacks parallel CoW worktrees, single-lease SQLite claiming, `Refinery` merge queues, and blind `srx-oracle` verification.
+* **Large-repo shadow-Git risk:** Full-directory Git snapshots degrade on monorepos without strict size caps and ignore guards.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Decoupling the agent loop from IDE UI lifecycles lets sessions survive client restarts and run headlessly in CI.
-* Clear Plan-versus-Act separation and intermediate checkpoints make destructive edits inspectable before commit.
-* First-class MCP host support (`stdio` + Streamable HTTP/SSE) lowers tool integration friction.
+### What Makes Cline Effective Today
+
+* Popularized the *Plan / Act* UX boundary, transparent per-category auto-approve toggles, and isolated shadow-Git checkpoints for safe one-click rewind.
+* Cleanly factored its core runtime into `@cline/agents` for cross-IDE reuse under permissive `Apache-2.0`.
 
 ### How Sharbh Outperforms or Uses It
-* **Native Rust `srx-agent`:** Replaces `@cline/sdk` with a lazy disposable Rust worker (target `<40 MB` idle RSS) speaking framed UDS RPC to `srxd`, paired with `rmcp` MCP hosting and zero Node.js runtime tax.
-* **Three orthogonal control axes compiled to `Cedar`:** Replaces binary Plan/Act with independent **Autonomy Mode** (`Manual` -> `Pair/XP` -> `Supervised Wave` -> `Dark Factory`), **Sandbox Tier** (`Tier 1 microVM` | `Tier 2 OS NS/LSM` | `Tier 3 worktree-only`), and **Egress Tier** (`Airgap-Local` | `LAN/VPN-Mesh` | `Internet-Relay`), blocking unsafe cells such as `Dark Factory × Tier 3` and taint-to-egress paths.
-* **Two-phase `HolisticCheckpoint` and circuit breakers:** Replaces ad-hoc workspace snapshots with a WAL manifest binding worktree tree OIDs, session offsets, and DB branches—while keeping `srx-audit.db`, 5 SQLite circuit breakers, and `srx-oracle` probe counts strictly non-rewindable.
+
+* **Pure-Rust `srx-agent` + `HolisticCheckpoint`:** Replaces Node/TS `@cline/agents` with `<40 MB` idle RSS Rust workers, adding two-phase `HolisticCheckpoint` rollback spanning files, chat history, and DB branches (`ADR-0002`, `ADR-0007`).
+* **Kernel-enforced `Cedar` policy:** Replaces UI-only auto-approve toggles with Z3-analyzable `Cedar` policies and OS isolation (`srx-sandbox`), keeping credentials inside the host egress proxy across file tools, MCP servers, and shell commands.
+* **CoW worktrees & blind verification:** Scales from one IDE sidebar chat to parallel `APFS clonefile` / `FICLONE` worktrees (`srx-vcs`), sequential `Refinery` queues, and isolated `srx-oracle` tests. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding Node.js/TypeScript runtimes per client or agent session.
-* Collapsing approval policy, filesystem isolation, and network egress into a single UI mode toggle.
-* Allowing dynamic unpinned MCP marketplace installs without `sigstore` verification, single-hop `AgentPolicyGate`, or `Cedar` deny-wins checks.
+
+* Heavy Node/npm dependency surface requiring constant transitive CVE churn.
+* UI-only permission prompts without kernel sandboxing around MCP servers and shells.
+* Single-workspace shadow-Git snapshotting with no multi-agent DAG or merge queue.
+
+---
+
+## Primary Sources
+
+* [Cline GitHub Repository](https://github.com/cline/cline)
+* [Cline Official Documentation](https://docs.cline.bot)
+* [Cline Releases and Changelog](https://github.com/cline/cline/releases)
+* [CVE-2026-41613 Advisory Coverage](https://www.oasis.security)
 
 ---
 
 ## Cross-References
 
+* [Roo Code Dossier](../roo-code/README.md)
+* [Kilo Code Dossier](../kilo-code/README.md)
+* [Cursor Dossier](../cursor/README.md)
+* [OpenCode Dossier](../opencode/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

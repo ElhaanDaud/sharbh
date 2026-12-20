@@ -1,58 +1,118 @@
-# Windsurf
+# Windsurf (Devin Desktop / Cognition)
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** **Proprietary** *(formerly Codeium; acquired by Cognition AI in late 2025 for ~$250M after collapsed OpenAI bid and Google DeepMind licensing/talent deals)*
-* **Language / Stack:** TypeScript, Electron `Code - OSS` fork; proprietary cloud retrieval/indexing and hybrid model backend
+* **Source / Distribution:** [windsurf.com](https://windsurf.com) (redirects to [devin.ai](https://devin.ai); rebranded **Devin Desktop** June 2026 after Cognition AI acquisition)
+* **Access & License:** **Proprietary / Closed-Source** (commercial subscription tiers: Free, Pro `$20`, Teams `$40/user`, Max `$200`, Enterprise)
+* **Language / Stack:** TypeScript, **Electron** fork of `Code - OSS`; proprietary **Cascade** / *Devin Local* harness + **SWE-1.5** model served on **Cerebras**
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Windsurf**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `undisclosed (proprietary)` | license `Proprietary` | status `REBRANDED (Devin Desktop Jun 2026)` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Windsurf pairs a `Code - OSS` desktop editor with a stateful multi-step agent engine (`Cascade`) and custom completion models.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Integrates with Devin/local terminal sessions inside the desktop IDE. |
+| **TUI** | None | Electron GUI-first editor. |
+| **Desktop GUI** | Native (Electron) | macOS, Linux, and Windows `Code - OSS` fork rebranded OTA to *Devin Desktop* in June 2026. |
+| **IDE** | Full | Primary IDE surface with VS Code extension support, Supercomplete, and Cascade flows. |
+| **Web** | Companion | Cloud Devin sessions pair with desktop workflows via `devin.ai`. |
+| **Mobile** | None | No native mobile IDE. |
+| **Tablet** | None | No native tablet app. |
+| **TV** | None | No 10-foot wallboard display. |
 
-* **`Cascade` Agent Engine:** Maintains continuous awareness of open editors, recent edits, terminal output, and linter/compiler feedback across multi-file agent loops so users do not have to re-explain repository state each turn.
-* **Hybrid Fast/Frontier Model Pairing:** Pairs low-latency proprietary `Supercomplete` / `Windsurf Tab` models for cursor-local edits with frontier planning models inside `Cascade`.
-* **Devin Convergence Direction:** Following late-2025 acquisition by Cognition AI (creators of Devin), Windsurf's roadmap shifted toward bridging interactive desktop editing with Devin's asynchronous cloud microVM runs.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Devin Desktop rebrand:** Cognition consolidated and rebranded Windsurf as **Devin Desktop**.
-* **Devin Local (replaces Cascade):** Legacy `Cascade` reached end of life. **Devin Local** replaces it with a Rust rewrite on open ACP.
-* **Codemaps and Arena Mode:** Codemaps generate SWE-1.5 architecture and data-flow maps. Arena Mode and Fusion route tasks across lead and sidekick models.
-* **Unofficial `windsurf-unlocked` configs:** Community configurations add Graph RAG, vault memories, and ACP multi-provider profiles.
+* **OTA brand migration:** June 2026 over-the-air update renamed *Windsurf* to *Devin Desktop* and redirected `windsurf.com` to `devin.ai`, preserving user settings, extensions, and rules.
+* **Agent-model co-design (`SWE-1.5`):** Trained end-to-end with reinforcement learning directly inside the Cascade execution harness and served at zero-quota consumption on Pro plans.
+* **Corporate lineage (July 2025):** Following OpenAI's `$3B` offer and Google DeepMind's `$2.4B` reverse-acquihire of original Codeium founders, Cognition AI acquired the Windsurf product, IP, and team (`~$250M`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Closed-source Electron footprint:** Inherits Chromium/Node.js RAM consumption, startup latency, and VS Code fork maintenance overhead.
-* **Corporate transition risk:** Multiple high-profile M&A events in 2025 (collapsed OpenAI acquisition, Google DeepMind deal, Cognition AI acquisition) create product continuity and licensing uncertainty for teams building workflows around it.
-* **Cloud-bound context engine:** Proprietary retrieval/indexing and custom Tab/Supercomplete models prevent offline or strictly local-first execution.
-* **No independent sandbox/policy proof:** Lacks user-auditable OS-level confinement profiles (`Landlock`/microVM), `Cedar` authorization rules, or blind holdout verification.
+* **Cascade flow-based agent (`Devin Local`):** Tightly couples editor signals (open tabs, LSP/compiler diagnostics, recent cursor navigation) with multi-file editing, terminal commands, and persistent multi-day project memory.
+* **Co-designed `SWE-1.5` model:** Trained via end-to-end RL on real software-engineering tasks inside the exact Cascade tool harness rather than bolted onto a generic chat API.
+* **Ultra-fast Cerebras serving:** Serves `SWE-1.5` on Cerebras inference hardware at up to `950 tokens/s` for paid plans, cutting the latency gap between deep reasoning turns and instant autocomplete.
+* **Supercomplete:** Predicts multi-line edits and cursor jumps beyond single-line ghost text using local navigation and edit context.
+* **Tiered quota pricing:** Shifted to hybrid daily/weekly quotas (`Free $0`, `Pro $20` with zero-quota `SWE-1.5`, `Teams $40/seat`, `Max $200`, `Enterprise $60+/seat` with SOC 2/HIPAA/RBAC).
+
+```mermaid
+flowchart LR
+    Editor["Devin Desktop / Windsurf (Electron)"] --> Signals["Local Signals (Tabs, Diagnostics, Nav)"]
+    Signals --> Cascade["Cascade / Devin Local Harness"]
+    Cascade --> Swe["SWE-1.5 on Cerebras (950 tok/s)"]
+    Cascade --> Ext["3rd-Party Frontier Models (Claude / GPT)"]
+    Cascade --> Cloud["Devin Cloud Sessions (devin.ai)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Inference throughput:** Cognition reports `SWE-1.5` served on Cerebras reaches up to `950 tokens/s` on paid plans (`~6x–13x` faster than comparable cloud frontier models at launch).
+* **Acquisition valuation:** `~$250M` Cognition asset/IP deal following Google DeepMind's `$2.4B` licensing/talent deal (July 2025).
+* **Idle RSS and startup:** Exact idle RSS is `Unmeasured` inside Sharbh's harness (Electron + Chromium + Node extension host baseline vs. `<50 MB` `srxd`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Closed Electron/`Code - OSS` desktop app; commands execute on the host unless routed through cloud Devin sandboxes. Free tier lacks enterprise SOC 2 compliance guarantees.
+* **CVEs and advisories:** Inherits standard upstream Electron/`Code - OSS` advisories patched via OTA updates. No single catastrophic RCE CVE unique to `SWE-1.5` dominated public NVD listings as of `2026-12-20`, though closed source blocks independent auditing.
+* **Corporate churn anxiety (pain point):** Rapid succession of OpenAI bid, Google reverse-acquihire, Cognition buyout, and June 2026 rebrand to *Devin Desktop* created enterprise roadmap uncertainty.
+* **Free-tier privacy boundary (pain point):** SOC 2 and strict enterprise privacy controls are gated behind paid Pro/Enterprise plans.
+* **Mid-stream Cascade recovery (pain point):** Complex multi-file loops lack seamless transactional rollback when an agent drifts mid-task, sometimes forcing full task restarts.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed-source vertical lock-in:** Co-designing `SWE-1.5` + Cerebras + Cascade optimizes vendor speed at the cost of zero self-hosting, zero source audits, and vendor lock-in.
+* **Electron runtime tax:** Inherits Chromium + Node memory overhead and continuous `Code - OSS` rebase cost.
+* **No local multi-worktree DAG or blind oracle:** Parallel background autonomy pushes users toward paid cloud Devin seats rather than local CoW worktrees and `srx-oracle`.
+* **Weak transactional rollback:** Mid-loop recovery lags two-phase checkpoint systems.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Continuous `Cascade`-style context sharing across editor actions, terminal errors, and agent steps reduces manual copy-pasting of diagnostics.
-* Combining small low-latency edit models with larger planning models keeps interactive typing responsive while reserving frontier budgets for multi-file reasoning.
+### What Makes Windsurf / Devin Desktop Effective Today
+
+* Proves high-speed agent inference (`950 tokens/s` on Cerebras) changes developer workflow from passive waiting to tight interactive loops.
+* Shows tight coupling between editor signals (diagnostics, open tabs, navigation) and tool harnesses improves patch relevance.
 
 ### How Sharbh Outperforms or Uses It
-* **Event-driven continuous context inside `srxd`:** Sharbh replaces proprietary `Cascade` state with structured events flowing between `srx-editor`, `srx-pty` (`OSC 133`/`7501` shell command boundaries and exit codes), and LRU LSP diagnostics in `srx-index`. Agents consume live structured context without screen scraping or cloud indexing.
-* **Native Rust hybrid model router:** `srx-llm` routes fast completions/FIM to local small models (`mistral.rs`, `mlx-lm`, `llama-server`, or `Apache-2.0` Mellum weights) and reserves multi-step planning for larger local or BYOK frontier endpoints—all under explicit VRAM leases.
-* **One runtime for interactive and async work:** Instead of stitching a desktop IDE fork to a separate SaaS microVM vendor, Sharbh runs interactive `Pair/XP` turns and asynchronous `Supervised Wave` / `Dark Factory` worktree DAGs over the same `srx-kernel` Task DAG IR and local/cluster `SandboxProvider`.
+
+* **Local-first open `MIT` ADE (`srx-editor` + `srx-llm`):** Avoids acquisition/rebrand churn and vendor lock-in completely while delivering sub-300 ms local inference routing (`mistral.rs`, `llama-server`, `mlx-lm`) or fast remote APIs (`Cerebras`/`Groq`/BYOK) with zero mandatory SaaS account.
+* **Two-phase `HolisticCheckpoint` (`srx-store` + `srx-vcs`):** Solves Cascade's mid-stream recovery gap by atomically rewinding files, chat history, and DB branch state together (`ADR-0002`, `ADR-0007`).
+* **Zero-tier-gated security (`srx-policy` + `srx-sandbox`):** Ships `AirgapLocal` privacy, `Cedar` fail-closed policies, and OS confinement to *every* free local user — never gating safety behind Enterprise seats. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Electron/Chromium desktop overhead and closed-source cloud retrieval dependencies.
-* Vendor lock-in exposed to corporate M&A pivots, pricing changes, or abrupt product discontinuations.
-* Unbounded ambient context injection without `TrustRank × ActionRisk` taint checks or secret redaction.
+
+* Proprietary Electron IDE susceptible to sudden corporate acquisitions and forced rebrands.
+* Gating baseline privacy and security isolation behind paid Pro/Enterprise plans.
+* Tight lock-in to one closed harness + hosted fast-inference endpoint.
+
+---
+
+## Primary Sources
+
+* [Windsurf / Devin Desktop](https://devin.ai)
+* [Cognition Blog — SWE-1.5 Announcement](https://cognition.ai/blog)
+* [VentureBeat — Cognition Acquires Windsurf](https://venturebeat.com)
+* [DevOps.com — Windsurf Acquisition Timeline](https://devops.com)
 
 ---
 
 ## Cross-References
 
+* [Devin Dossier](../devin/README.md)
+* [Cursor Dossier](../cursor/README.md)
+* [Google Antigravity Dossier](../google-antigravity/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,57 +1,121 @@
 # Google Antigravity
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** **Proprietary** Google product (closed-source `Code - OSS`/Electron desktop fork, IDE extensions, `agy` CLI, Python SDK)
-* **Language / Stack:** TypeScript/Electron desktop fork + proprietary Shared Agent Harness, cloud sync, Gemini-tuned runtime *(internal harness implementation unverified)*
+* **Source / Distribution:** [antigravity.google](https://antigravity.google) (Google; IDE, 2.0 desktop app, `agy` CLI, and Python SDK)
+* **Access & License:** **Proprietary / Closed-Source** (Google AI plans: Individual `$0`, Pro `$19.99/mo`, Ultra `$99.99–$199.99/mo`, Enterprise `~$30+/seat`)
+* **Language / Stack:** VS Code-derived standalone IDE + desktop control center (macOS, Windows, Linux) + `agy` CLI (`agy acp` server) + Python SDK; Gemini 4 + optional Claude 5.5
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Google Antigravity**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `undisclosed (proprietary)` | license `Proprietary` | status `Active (v2.0 ecosystem)` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Google Antigravity inverts the traditional IDE layout by promoting an asynchronous **Agent Manager** alongside the synchronous code editor.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `agy` CLI for interactive shells, headless CI, SSH sessions, and `agy acp` server. |
+| **TUI** | Partial | Terminal interaction through `agy` CLI. |
+| **Desktop GUI** | Native (Electron/Webview) | Antigravity 2.0 control center (macOS, Windows, Linux) for parallel agents, diffs, and workspaces. |
+| **IDE** | Full | Standalone VS Code-derived IDE plus extensions for VS Code, Visual Studio, JetBrains, Android Studio, Xcode, and Zed. |
+| **Web** | Partial | Remote agents and cloud integrations; core workspace runs locally or across extensions. |
+| **Mobile** | None | No native mobile IDE. |
+| **Tablet** | None | No native tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-* **Dual Manager / Editor Surfaces:** Users dispatch and monitor multiple concurrent agent conversations in the Agent Manager while dropping into the synchronous Editor View for manual inspection or edits.
-* **Parallel Dynamic Subagents:** Spawns specialized child agents inside a durable Plan-Execute-Verify loop.
-* **Native Browser Actuation:** Launches dev servers, drives Chrome directly to exercise rendered flows, and captures console logs, screenshots, and video recordings as verification evidence.
-* **Artifact-Driven Review:** Replaces raw scrolling chat logs with structured Markdown plans, diagrams, diffs, and walkthrough artifacts rendered for human sign-off.
-* **Ecosystem Primitives (Antigravity 2.0):** Adds `AGENTS.md` instruction loading, modular skills, MCP tool support, and **Scheduled Tasks** (cron/interval/one-shot runs).
+### Hidden Flags, Environment Variables, and Wrappers
 
-Internal implementation details of Google's closed-source Shared Agent Harness are not publicly documented and could not be verified as of December 2026.
+* **Embedded ACP server (`agy acp`):** Lets third-party ACP hosts (such as Zed) spawn and steer the Antigravity agent directly inside native panels.
+* **Built-in slash commands:** Exposes `/swarm` for parallel background agent teams, `/btw` for non-disruptive side queries, and `/compact` for context management.
+* **Extension marketplace:** Supports plugins, custom agents, and MCP connectors alongside a Python SDK for programmatic workflows and evaluations.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Proprietary Google/Gemini coupling:** Closed-source binary, cloud sync, and Gemini-tuned harness tie core functionality to Google infrastructure and Terms of Service.
-* **Electron fork overhead:** Ships Chromium/Node.js alongside an actuated browser instance, amplifying memory footprint on 16 GB developer laptops.
-* **Uncredited fork scrutiny:** Initial launch drew community scrutiny over `Code - OSS` attribution handling.
-* **Opaque sandboxing and verification:** Does not expose auditable `Cedar` policy graphs, blind holdout isolation (`srx-oracle`), or open `MIT OR Apache-2.0` kernel internals.
+* **Multi-surface unified agent engine:** Shares one synchronized agent core across the standalone IDE, Antigravity 2.0 desktop control center, `agy` CLI, IDE extensions, and Python SDK — letting developers switch surfaces without losing workspace state.
+* **Parallel agents and `/swarm`:** Runs multiple background agents concurrently across components or branches, pairing autonomous coding with live diff inspection inside mission-control views.
+* **Autonomous browser and verification loop:** Spins up local dev servers (`localhost`), interacts with virtual displays/browsers, browses docs, and runs tests to self-verify patches.
+* **Artifact and context discipline:** Structures outputs as inspectable artifacts with rule/skill config layers and `/compact` context trimming to keep long sessions coherent.
+* **Cross-vendor paid model access:** Optimizes primarily for Google Gemini 4 models while exposing optional frontier alternatives (such as Claude 5.5) on paid tiers.
+* **Open protocol bridge (`agy acp` + `MCP`):** Connects outward to third-party editors via ACP and external tools/data via MCP.
+
+```mermaid
+flowchart LR
+    Surfaces["IDE / 2.0 App / agy CLI / Extensions"] --> Engine["Antigravity Agent Engine"]
+    Engine --> Swarm["Parallel /swarm Subagents"]
+    Engine --> Browser["Integrated Browser + Test Loop"]
+    Engine --> Acp["agy acp Server (Zed / External Hosts)"]
+    Engine --> Mcp["MCP Plugins + Marketplace"]
+    Engine --> Cloud["Google AI Quotas (Gemini 4 / Claude 5.5)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Quota window model:** Pro (`$19.99/mo`) refreshes dynamic rate-limit pools every `5 hours`; Ultra tiers (`$99.99/mo` and `$199.99/mo`) scale rate allowances `5x` and `20x` over Pro.
+* **Exact token caps and RSS:** Google publishes zero hard numerical token caps; exact idle RSS and startup timings are `Unmeasured` inside Sharbh's benchmark suite.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Closed proprietary runtime tied to Google cloud accounts and dynamic server-side rate limits. Offers marketplace MCP connectors and local browser/shell execution without publicly auditable `Cedar` policies or open-source sandbox verification.
+* **CVEs and advisories:** No standalone public CVE assigned directly in NVD summaries as of `2026-12-20`; inherits standard closed-source auditability limits and upstream VS Code/Electron patch cadence.
+* **Opaque quota pools (pain point):** Absence of published hard token caps prevents predictable budgeting before hitting sudden throttling walls.
+* **Custom agent quota penalty (pain point):** Community measurements show custom/specialized subagent definitions burn dynamic rate-limit pools significantly faster than the default agent due to multi-step reasoning overhead.
+* **Workspace account friction (pain point):** Consumer Pro/Ultra tiers require personal Google accounts rather than standard Google Workspace business accounts unless admins provision enterprise seats explicitly.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed-source platform lock-in:** Zero auditable core crates, proprietary control plane, and account-bound quotas prevent offline `AirgapLocal` self-hosting.
+* **Opaque billing dynamics:** Dynamic 5-hour quota pools obscure exact cost-per-task and penalize custom agent experiments unpredictably.
+* **Heavy multi-surface JS/Electron footprint:** Standalone VS Code-derived IDE carries far higher idle RAM than a native pure-Rust kernel.
+* **Enterprise account split:** Friction between personal Google accounts and Workspace/Cloud IAM policies complicates team adoption.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Promoting an asynchronous Agent Manager next to the editor view matches multi-agent supervision workflows better than single-sidebar chat.
-* Structured review artifacts (plans, diffs, diagrams, walkthroughs) reduce cognitive load compared to raw terminal transcripts.
-* Closing the loop with live browser actuation (dev server + DOM/console/screenshot checks) and scheduled tasks catches UI regressions early.
+### What Makes Google Antigravity Effective Today
+
+* Sets a high bar for multi-surface cohesion (standalone IDE, desktop mission control, `agy` CLI, `agy acp`, Python SDK, and broad IDE extensions).
+* Validates `/swarm` parallel execution, `/btw` side queries, artifact-oriented review, and integrated browser self-verification.
 
 ### How Sharbh Outperforms or Uses It
-* **Native progressive-disclosure surfaces (`srx-ui`):** Sharbh delivers three core views (*Code/Diff*, *Terminal/Agents*, *Review/Factory*) inside a single GPU-accelerated Rust client (`gpui`/`rune`/`iced`/`floem`) plus Ratatui TUI baseline, keeping `srxd` `<50 MB` idle RSS and avoiding two stacked Chromium engines for routine editing.
-* **Open browser QA via MCP + isolated `srx-oracle`:** Instead of proprietary browser actuation wired into a closed harness, Sharbh integrates Playwright/CDP/browse through standard `MCP` boundaries (`rmcp` + `agentgateway`), gated by `Cedar` policies and Resource Lease Broker caps, while isolating blind holdout tests inside `srx-oracle` with `VerificationEnvelope` summaries.
-* **First-party DAG, `AGENTS.md`, `SKILL.md`, and scheduler:** `srx-kernel` manages parallel subagents as durable Task DAG IR waves in CoW worktrees with 5 SQLite circuit breakers, native `AGENTS.md` + CAS-pinned `SKILL.md` loading, and cron/event triggers—all offline-capable with zero cloud vendor lock-in.
+
+* **Open `MIT` pure-Rust multi-surface stack (`srxd` + `srx-ui` + `srx-tui` + `srx-web` + `srx-mobile`):** Matches multi-surface unity across Desktop, TUI, Web, Mobile, Tablet, and TV with `<50 MB` idle RSS and zero proprietary cloud quotas (`ADR-0001`, `ADR-0002`).
+* **Transparent local cost governance:** Replaces opaque 5-hour quota pools with exact per-task token/dollar accounting, five hard circuit breakers, and offline local inference routing (`srx-llm`).
+* **Auditable `Cedar` + `srx-oracle` verification:** Replaces closed browser/shell loops with OS-enforced `srx-sandbox`, Z3-verifiable `Cedar` rules, and isolated blind-holdout `srx-oracle` tests.
+* **Optional `ACP` coexistence:** Users with existing subscriptions can interoperate via `agy acp` behind `AgentPolicyGate` without tying Sharbh core to Google accounts. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary Google cloud/model lock-in or closed Shared Agent Harness binaries.
-* Running duplicate Electron/Chromium shells for idle editing and chat management.
-* Unisolated browser actuation capable of leaking credentials or violating `Airgap-Local` egress limits.
+
+* Opaque dynamic quota pools with unpublished token limits and custom-agent multipliers.
+* Mandatory personal or Google Cloud account authentication for core local workflows.
+* Closed-source Electron IDE stack blocking independent security audits.
+
+---
+
+## Primary Sources
+
+* [Google Antigravity Official Site](https://antigravity.google)
+* [Google Antigravity Documentation](https://antigravity.google/docs)
+* [Google Antigravity — Wikipedia](https://en.wikipedia.org/wiki/Google_Antigravity)
+* [Antigravity Pricing and Quotas Analysis](https://developersdigest.tech)
 
 ---
 
 ## Cross-References
 
+* [Gemini CLI Dossier](../gemini-cli/README.md)
+* [Cursor Dossier](../cursor/README.md)
+* [Kiro Dossier](../kiro/README.md)
+* [ACP Dossier](../acp/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

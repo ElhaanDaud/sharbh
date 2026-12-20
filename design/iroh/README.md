@@ -1,56 +1,119 @@
-# iroh
+# Iroh (`n0-computer/iroh`)
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
-* **Access & License:** **MIT OR Apache-2.0**
-* **Language / Stack:** **Rust** (`n0-computer/iroh`)
+* **Source / Distribution:** [n0-computer/iroh](https://github.com/n0-computer/iroh) | [iroh.computer](https://www.iroh.computer)
+* **Access & License:** Open-source, **Apache-2.0 OR MIT** *(pulls `webpki-roots` `CDLA-Permissive-2.0` transitively — scoped strictly per `AGENTS.md`)*
+* **Language / Stack:** **Rust** + **`noq` `1.7.0`** (pure-Rust QUIC Multipath + post-quantum key exchange) + Magic Socket + WebSocket-over-TLS relays + `ALPN` muxing
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **`iroh`** (`n0-computer/iroh`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `n0-computer/iroh` | SPDX `Apache-2.0` | release `v1.7.0` | stars `13,384` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-`iroh` provides peer-to-peer QUIC networking addressed by Ed25519 public-key node IDs rather than DNS hostnames or stable IP addresses. Core mechanisms relevant to Sharbh include:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Companion tools (`iroh-relay`, diagnostics); primary artifact is an embeddable Rust networking crate. |
+| **TUI** | None | Transport library only. |
+| **Desktop GUI** | Library | Runs natively inside macOS, Linux, and Windows Rust apps. |
+| **IDE** | Library | Embeds inside collaborative ADEs for P2P session sync and pairing. |
+| **Web** | Library | Connects browser peers via WebSocket-over-TLS relays and WebTransport-compatible paths. |
+| **Mobile** | Library | Compiles cleanly for iOS and Android (`srx-mobile` pairing). |
+| **Tablet** | Library | Shares mobile builds seamlessly. |
+| **TV** | Library | Supports low-footprint wallboard pairing and ESP32-class targets. |
 
-* **Direct QUIC transport with NAT traversal:** Establishes encrypted QUIC connections via UDP hole-punching, falling back automatically to DERP-style HTTP/WebSocket relay servers (`iroh-relay`) when symmetric NATs or restrictive firewalls block direct paths.
-* **Content-addressed blob sync (`iroh-blobs`):** Moves immutable bytes verified by BLAKE3 hashes with incremental range requests and verified streaming, avoiding re-transmission of shared file snapshots, diffs, or bundle payloads.
-* **WebRTC transport option (`iroh-webrtc-transport`):** Bridges browser or WebRTC-only environments onto the same peer identity layer where native UDP QUIC is blocked.
-* **Offline store-and-forward pattern:** Because pure P2P drops packets when peers sleep or go offline, Sharbh layers blind, end-to-end encrypted mailboxes on top of `iroh-relay` / storage nodes so mobile approvals, comments, and thread updates survive disconnected laptops.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Decoupled sub-protocols (`1.x`):** Blobs (`iroh-blobs`), docs, and gossip (`iroh-gossip`) live in separate repositories to keep core `iroh` minimal.
+* **Custom `ALPN` multiplexing:** Negotiates sub-protocols directly inside the TLS 1.3 handshake (`b"sharbh/collab/1"`, etc.) before opening application streams.
+* **Post-quantum default (`v1.7.0`):** Enables post-quantum key exchange by default alongside `noq 1.7.0` to protect against harvest-now-decrypt-later threats.
+* **Self-hostable relay:** `iroh-relay` runs strictly over standard WebSockets inside TLS (HTTPS) to traverse corporate firewalls and middleboxes.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Pure **Rust** async stack built on Tokio and QUIC (`quinn`). Isolated inside the lazy `srx-collab` binary so relay sockets, blob caches, and P2P keepalives do not inflate `srxd` (`<50 MB` idle RSS).
-* **Licensing & supply-chain posture:** **MIT OR Apache-2.0** (`cargo-deny` allowlisted). Workspace TLS rules require `rustls` (no `openssl-sys`).
-* **Symmetric NAT dependency:** Direct hole-punching fails behind carrier-grade or symmetric corporate NATs. Teams need a self-hosted `iroh-relay` deployment; public default relays introduce metadata leakage (IP addresses, connection timing, traffic volume) and external availability risk.
-* **Security & airlock constraint:** Collaboration sockets must never sit inside the same OS network namespace or mount space as `srx-sandbox` untrusted agent execution.
-* **Verdict rationale:** Primary P2P transport for `srx-collab`, blind offline mailboxes, and desktop-mobile pairing.
+* **"Dial keys, not IPs":** Identifies every endpoint cryptographically by an Ed25519 `NodeId` instead of static IP addresses or DNS names. Connections survive Wi-Fi/cellular roaming and IP changes.
+* **Custom `noq` QUIC Multipath stack:** Replaced upstream `quinn` forks with `noq` (`1.7.0`), a pure-Rust QUIC implementation built with native **QUIC Multipath** and NAT traversal visibility.
+* **Relay-as-a-Path (Magic Socket):** Treats WebSocket-over-TLS relay tunnels as *just another path* inside QUIC Multipath alongside direct hole-punched UDP paths. Seamless fallback drops zero application streams across symmetric NATs.
+* **QUIC-bit=`0` hole-punching trick:** Distinguishes coordination/hole-punching datagrams from standard QUIC v1 packets (`QUIC bit = 1`) by clearing the first-byte QUIC bit to `0` inside Magic Socket.
+* **Modular `1.x` footprint:** Replaced heavy DNS resolvers with `n0-dns-resolver`, cutting binary sizes by over `10%` — enabling embedded deployments on ESP32 (`4 MiB` flash).
+* **End-to-end encrypted relays:** Relays forward opaque TLS 1.3 / QUIC ciphertext only and never decrypt application payloads.
+
+```mermaid
+flowchart LR
+    PeerA["Device A (Ed25519 NodeId)"] --> Magic["Magic Socket (noq 1.7.0 Multipath)"]
+    Magic -->|"Direct UDP (Hole-Punched)"| PeerB["Device B (Ed25519 NodeId)"]
+    Magic -->|"Fallback Path (WS over TLS)"| Relay["iroh-relay / srx-relay"]
+    Relay --> PeerB
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Embedded footprint:** Runs on ESP32-class targets with `4 MiB` flash after `n0-dns-resolver` cut binary size by `>10%`.
+* **Adoption and release pace:** `13,384` GitHub stars (`n0-computer/iroh`, `v1.7.0`, pushed `2026-12-17`).
+* **Relay vs. direct throughput:** Exact LAN direct vs. cross-region relay throughput and handshake latency inside `srx-relay` remain `Unmeasured` until Checkpoint `0E`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Pure authenticated transport layer (TLS 1.3 + Ed25519 `NodeId` + PQ key exchange in `v1.7.0`). Application authorization (who may approve actions or read worktrees) stays the host's responsibility.
+* **Disclosed hardening (`v1.4.x`):** Automated OSS security audits caught WebSocket ping-flood DoS vectors, empty-datagram queue stalls, and reset-stream memory exhaustion bugs — all patched ahead of `v1.7.0`.
+* **No standalone NVD CVE crisis:** Tracked proactively inside `iroh` security advisories and `v1.4.x`+ releases.
+* **Transitive `CDLA-Permissive-2.0` (pain point):** Pulls `webpki-roots` transitively, requiring explicit crate-scoped `cargo-deny` allowlisting per `AGENTS.md`.
+* **Heavy `rustls` compile weight (pain point):** Must stay isolated inside `srx-relay` / `srx-collab`, never linked into minimal `srxd --no-default-features`.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Transport only:** Requires pairing with `loro` CRDTs, MLS group keys, and `Cedar` auth rules for full collaborative ADE security.
+* **Dependency isolation required:** `rustls`, `iroh`, and `webpki-roots` add binary weight and compile time if leaked into `srxd`.
+* **Corporate UDP blocking:** Restrictive firewalls still push traffic onto WebSocket-over-TLS relay fallback, making self-hostable `srx-relay` mandatory for enterprise parity.
+* **Fast `1.x` release cadence:** Rapid evolution from `1.0` to `1.7` requires disciplined version pinning and regression tests.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Eliminates central broker servers for encrypted peer-to-peer transport, NAT traversal, and BLAKE3-verified content transfer in pure Rust.
-* Decouples peer identity (cryptographic node keys) from fluctuating laptop and mobile network addresses.
-* Supports optional self-hosted `iroh-relay` fallback and `iroh-webrtc-transport` without pulling C++ `libwebrtc` into the core transport path.
+### What Makes Iroh Effective Today
+
+* Eliminates centralized account servers and fragile port forwarding via Ed25519 `NodeId` dialing, Magic Socket UDP hole punching, and `noq` QUIC Multipath.
+* `v1.7.0` delivers post-quantum key exchange by default, `ESP32`-class lean binaries, and WebSocket-over-TLS corporate firewall traversal.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation` inside `srx-collab`:** Handles desktop-to-desktop multiplayer sync, desktop-mobile pairing, and encrypted store-and-forward offline mailboxes behind a dedicated internal transport trait so upstream `iroh` pre-1.0 churn stays isolated.
-* **Airlocked from execution sandboxes:** `srx-collab` operates outside `srx-sandbox`, enforcing the 3-tier OS egress lattice (`Airgap-Local` -> `LAN/VPN-Mesh` -> `Internet-Relay`). Solo local sessions disable relay sockets entirely when `Airgap-Local` is active.
-* **Cryptographic peer authorization:** Pairs `iroh` node keypairs with MLS group state, device linking, key rotation, revocation, and `Srx::Peer` `Cedar` policy attenuation so remote peers or paired phones cannot raise agent autonomy or approve `Tier 3` destructive commands without local confirmation rules.
-* **One-channel transport reuse:** Shares the same authenticated transport layer for CRDT deltas, content-addressed diff artifacts, and signed session handoffs instead of stacking separate WebSocket servers, REST relays, and proprietary sync SaaS clients.
+
+* **`Foundation` P2P transport (`srx-relay` + `srx-collab`):** Isolates `iroh` + `rustls` + `webpki-roots` strictly outside `srxd` (`ADR-0004`, `ADR-0005`), enabling zero-SaaS QR pairing across Desktop, Web, Mobile (`srx-mobile`), Tablet, and TV.
+* **Adds MLS + `Loro` + `Cedar`:** Layers MLS group encryption, `Loro` CRDT state sync, and signed `ApprovalReceipt` authorization atop Iroh `ALPN` streams.
+* **Self-hostable `srx-relay`:** Ships `scripts/relay.sh` and `Containerfile.relay` so enterprises run private relays with zero third-party metadata leakage. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No silent fallback to third-party public relays:** Enterprise and privacy-conscious deployments can pin self-hosted `iroh-relay` URLs or lock down `Airgap-Local`; metadata exposure to unconfigured external relays is rejected by default.
-* **No unauthenticated peer trust:** Transport reachability never implies authorization; every inbound stream passes peer-identity lookup and `Cedar` capability checks, and inbound peer chat requires an explicit human gate before entering agent prompts.
-* **No `srxd` coupling:** Relay reconnect loops, blob verification I/O, and TLS handshakes live in `srx-collab` (disposable worker topology), protecting live PTY sessions in `srx-pty`.
+
+* Linking `iroh` or `rustls` directly into the minimal `<50 MB` `srxd` daemon.
+* Allowing unpinned `webpki-roots` `CDLA-Permissive-2.0` to spread globally across `deny.toml`.
+* Relying on third-party hosted relay clouds with no self-hostable container target.
+
+---
+
+## Primary Sources
+
+* [Iroh GitHub Repository](https://github.com/n0-computer/iroh)
+* [Iroh Official Documentation](https://www.iroh.computer/docs)
+* [Iroh Blog — Iroh 1.7 / Post-Quantum & noq](https://www.iroh.computer/blog)
+* [Iroh Releases (`v1.7.0`)](https://github.com/n0-computer/iroh/releases)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16A, Section 17.1, Section 18)
+* [Loro / Automerge / Yrs Dossier](../loro-automerge-yrs/README.md)
+* [webrtc-rs Dossier](../webrtc-rs/README.md)
+* [Collaboration Specification](../../specs/collab.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

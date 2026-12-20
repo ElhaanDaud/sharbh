@@ -1,53 +1,124 @@
-# cedar-policy (Cedar)
+# Cedar Policy (`cedar-policy/cedar`)
 
-* **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
-* **Access & License:** CNCF Sandbox (Oct 2025), **Apache-2.0**
-* **Language / Stack:** **Rust** (policy language + evaluator)
+* **Category:** Section 6. Sandboxing, MicroVMs, Policy & Security
+* **Source / Distribution:** [cedar-policy/cedar](https://github.com/cedar-policy/cedar) | [cedarpolicy.com](https://www.cedarpolicy.com)
+* **Access & License:** Open-source, **Apache-2.0** (CNCF Sandbox project)
+* **Language / Stack:** **Rust** (`cedar-policy` crate, `cedar-policy-core`, `cedar-policy-validator`, `cedar-policy-symcc` SMT/Lean proofs)
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **`cedar-policy` (Cedar)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `cedar-policy/cedar` | SPDX `Apache-2.0` | release `v4.16.0` | stars `1,967` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Cedar (`cedar-policy`) is a CNCF Sandbox (accepted October 2025) open-source authorization policy language and evaluator implemented in pure Rust (`Apache-2.0`).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `cedar` CLI validates schemas, formats policies, runs authorization checks, and invokes analysis. |
+| **TUI** | None | Embeddable policy engine library and validation CLI. |
+| **Desktop GUI** | None | No desktop UI. |
+| **IDE** | Partial | VS Code extension and LSP tooling provide syntax highlighting and schema diagnostics. |
+| **Web** | Library | Compiles to `wasm32` for client-side policy validation in browser playgrounds. |
+| **Mobile** | Library | Pure Rust crate embeds cleanly across iOS and Android targets. |
+| **Tablet** | None | Library only. |
+| **TV** | None | Library only. |
 
-* **Default-deny & `forbid`-overrides-`permit`:** Evaluation starts from deny, requires an explicit matching `permit` rule, and guarantees any matching `forbid` rule overrides all permits unconditionally — removing ordering bugs common in ad-hoc approval enums or imperative `if/else` chains.
-* **Schema-typed & Z3-verifiable:** Policies validate statically against entity/action schemas and compile into an analyzable slice suitable for **SMT / Z3 formal verification** (checking privilege-escalation reachability, dead rules, or invariant violations before deployment).
-* **Zero-network in-process evaluation:** Links directly as a Rust crate inside `srxd`, evaluating principal/action/resource/context tuples in microseconds with zero sidecar daemon, HTTP hop, or GC pause.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Language vs. SDK versions:** Cedar Language `4.7` pairs with Rust SDK `v4.16.0` (`2026-12-18`), supporting RFC 71 trailing commas in schemas.
+* **Type-Aware Partial Evaluation (TPE):** Experimental TPE generates residual policies when only partial entity/context attributes are known ahead of runtime.
+* **Formal proof companion:** `cedar-spec` ships Lean formal models and SMT/Z3 symbolic compilation (`cedar-policy-symcc`) for static policy invariant proofs.
+* **Multi-language FFI wrappers:** Ships Go and Java (`cedar-java`) bindings over the Rust core.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Pure **Rust** evaluator linked directly into **`srxd`** (part of the Immutable Trusted Kernel, `<50 MB` idle RSS).
-* **Licensing & supply-chain posture:** **Apache-2.0** (CNCF Sandbox, Oct 2025). Pin version in `Cargo.lock`; Z3 formal analysis runs offline/dev-time via `srx-verify` rather than on the hot runtime path.
-* **Policy-authoring boundary:** Mistaken policies outside the Z3-checked slice remain a residual risk; teams using enterprise Rego/OPA rules need monotonic deny-wins composition rather than translating complex Rego idioms blindly into Cedar.
-* **No arbitrary external I/O during eval:** By design, Cedar forbids network calls inside policy evaluation — callers must pass verified context facts (e.g., `egress_tier`, `trust_rank`, `action_risk`, `voice_confirmed`) cleanly into each request.
-* **Verdict rationale:** Linked in `srxd` (zero network/daemon overhead) for unified local and cluster policy evaluation.
+* **Default-deny `forbid`-overrides-`permit` semantics:** Evaluates every matching `permit` and `forbid` rule deterministically. One matching `forbid` rule overrides any number of `permit` rules — matching fail-closed ADE security invariants naturally.
+* **Strongly typed schema validation:** Validates entity hierarchies, action groups, and context attributes statically before policies reach production, catching typoed resource names or type errors at compile/load time.
+* **Bounded, loop-free evaluation:** Omits Turing-complete loops and arbitrary I/O side effects (unlike general-purpose policy languages), guaranteeing predictable low-latency evaluation per tool call.
+* **Automated reasoning (`Lean` + `SMT` / `Z3`):** Translates policies and schemas into SMT-LIB formulas to prove safety properties formally (for example, proving no rule grants `SecretRead` + `NetworkWrite` without a `DeclassificationReceipt`).
+* **Type-Aware Partial Evaluation (TPE):** Evaluates static authorization slices once and emits minimized residual policies (fixing IPv4-mapped IPv6 edge cases in `v4.16`).
+* **Zero runtime external dependencies:** Pure-Rust engine compiles cleanly into `srx-policy` with zero daemon, HTTP sidecar, or garbage collector overhead.
+
+```mermaid
+flowchart LR
+    Req["Action Request (Principal, Action, Resource, Context)"] --> Engine["cedar-policy Evaluator (Rust)"]
+    Policies["Policies (permit / forbid)"] --> Engine
+    Schema["Cedar Schema (RFC 71)"] --> Val["Static Validator"]
+    Val --> Engine
+    Policies --> Sym["SymCC / Z3 / Lean Proofs"]
+    Engine --> Dec["Allow / Deny + Diagnostics"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Latency class:** Purpose-built for real-time microsecond-scale authorization checks inside hot request paths without GC pauses or IPC hops.
+* **Adoption:** `1,967` GitHub stars (`cedar-policy/cedar`, `v4.16.0`, pushed `2026-12-18`); powers AWS Verified Permissions and CNCF authorization workloads.
+* **Exact Sharbh gate latency:** End-to-end `AgentPolicyGate` latency including `Z3` pre-flight check timings remains `Unmeasured` until `srx-policy` lands in `v0.1.0`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Pure in-process policy evaluator with zero filesystem or network I/O. Security relies on callers constructing typed entities/requests safely and never interpolating untrusted text into policy strings.
+* **Disclosed CVEs (2026 — `cedar-java` FFI wrapper only):**
+  * **`CVE-2026-55772` (Type confusion):** Reserved JSON keys (`__entity`, `__extn`) inside `CedarMap` built from caller metadata could masquerade as entity refs across FFI (patched in `cedar-java` `2.3.6`, `3.4.1`, `4.9+`).
+  * **`CVE-2026-55773` (Policy injection):** Unescaped `"` or `\` in `toCedarExpr()` allowed expression injection when building policy strings from user input.
+  * **`CVE-2026-55771`:** Inverted equality logic in `EntityIdentifier.equals()`.
+  * *Core Rust engine:* Zero memory-corruption CVEs disclosed as of `2026-12-20`.
+* **No built-in HTTP/Rego ecosystem (pain point):** Users migrating from OPA/Rego miss existing Kubernetes admission libraries and HTTP data-fetching built-ins (intentional non-goal for determinism).
+* **TPE maturity (pain point):** Type-Aware Partial Evaluation remains experimental and required IPv4-mapped IPv6 fixes in `v4.16`.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Policy-only scope:** Evaluates authorization decisions only; cannot enforce OS isolation, file descriptors, or egress TLS inspection by itself.
+* **Static schema maintenance:** Strongly typed schemas require explicit versioned updates whenever new ADE tool actions or attributes land.
+* **FFI serialization hazards:** Non-Rust wrappers show how raw JSON key confusion (`__entity` / `__extn`) can bypass type guarantees if callers skip typed Rust builders (`CVE-2026-55772`).
+* **External solver dependency for proofs:** Static invariant proofs require an external SMT solver (`Z3` or `cvc5` via `Interop`) at policy-authoring/doctor time, not on the hot runtime path.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Replaces fragile approval enums and scattered permission checks with a fast, deterministic, `forbid`-overrides-`permit` engine in pure Rust.
-* Enables static schema checking and Z3-backed security proofs over authorization rules across both solo laptops and cluster deployments.
+### What Makes Cedar Effective Today
+
+* `forbid`-overrides-`permit`, fail-closed defaults, typed schemas, and formal `Lean`/`SMT` verification fit safety-critical agent tool gating better than Turing-complete scripting rules.
+* Pure-Rust `Apache-2.0` crate runs in-process with zero GC or sidecar overhead.
 
 ### How Sharbh Outperforms or Uses It
-* **Single in-process policy kernel in `srxd`:** Evaluates every sensitive boundary uniformly — `MCP` tool calls (`AgentPolicyGate`), `ACP` permission requests, `Srx::Peer` remote collaboration capabilities, `srx-voice` destructive-command confirmation gates, `srx-cluster` delegations, and OS egress tier promotions.
-* **Monotonic composition with optional enterprise `OPA`:** Composes via strict deny-wins (`cedar_allow AND !cedar_forbid AND opa_allow`), failing closed offline when signed OPA bundles are absent or stale — guaranteeing an external overlay can never weaken local Cedar `forbid` rules.
-* **Non-amplification context inputs:** Pairs Cedar evaluation with `TrustRank × ActionRisk` taint tracking and signed scoped declassification receipts so prompt-injected agent memory cannot satisfy high-risk `permit` conditions.
+
+* **Core `Foundation` behind `PolicyEngine` (`srx-policy`):** Wraps `cedar-policy` directly in pure Rust (`ADR-0003`, `ADR-0006`) using strongly typed Rust entity constructors — eliminating JSON string-building and FFI key-confusion classes (`CVE-2026-55772` / `CVE-2026-55773`).
+* **Formal ADE invariant checks:** Pairs `cedar-policy` with optional `Z3`/`cvc5` verification (`Interop`) to prove `TrustRank`, `ActionRisk`, `SecretRead`, and `DeclassificationReceipt` invariants before loading untrusted repo rules.
+* **Uniform `AgentPolicyGate`:** Enforces identical `Cedar` decisions across native tools, MCP servers, command hooks, PTY commands, and egress proxy requests. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No network-dependent policy sidecar for solo laptops:** Solo local workflows evaluate policies offline in microseconds without running OPA/Envoy/K8s daemons.
-* **No fragmented per-feature approval enums:** Unifies UI prompts, voice guards, P2P peers, and agent tool gates under one typed, auditable Cedar schema.
-* **No voice-only bypass for destructive rules:** Encodes rule separation explicitly so voice transcripts cannot confirm `Tier 3` destructive or egress-expanding actions without separate confirmation.
+
+* Building policy expressions by concatenating unescaped user strings (`toCedarExpr()` antipattern).
+* Passing untrusted JSON maps directly across FFI with reserved `__entity` / `__extn` keys.
+* Running policy checks without backing OS isolation (`srx-sandbox`).
+
+---
+
+## Primary Sources
+
+* [Cedar GitHub Repository](https://github.com/cedar-policy/cedar)
+* [Cedar Official Site](https://www.cedarpolicy.com)
+* [Cedar Releases (`v4.16.0`)](https://github.com/cedar-policy/cedar/releases)
+* [CedarJava Security Advisories](https://github.com/cedar-policy/cedar-java/security/advisories)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16B, Section 17.1, Section 18.2, Section 19)
+* [OPA Dossier](../opa/README.md)
+* [Z3 SMT Solver Dossier](../z3-smt-solver/README.md)
+* [Firecracker Dossier](../firecracker/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

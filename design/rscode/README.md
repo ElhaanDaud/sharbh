@@ -1,14 +1,39 @@
 # RSCode (`rokartur/rscode`)
 
 * **Category:** Track 3 — Code Editors & Full IDEs
+* **Source / Distribution:** [rokartur/rscode](https://github.com/rokartur/rscode)
 * **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/rscode/` (`git@github.com:rokartur/rscode.git`, `main`, commit `e34b3d0c3cb`, targeting VS Code `1.151.0`, release `1.151.0.4`)
 * **Access & License:** Open-source, **Apache-2.0** (`LICENSE.txt`, `native/Cargo.toml`); derived from Visual Studio Code (`MIT` preserved in `NOTICE.txt`, along with `site/` MIT credit). Vendored crate licenses (`native/vendor/README.md`): `gpui-fast` Apache-2.0 (fonts OFL), `onig` 6.5.3 MIT, `notify` 9.0.0 CC0-1.0.
 * **Language / Stack:** Rust Edition `2024` (pinned toolchain `1.100.0`, 11 workspace crates, 1,023 `.rs` files), `gpui-fast` Retained Mode fork, `libghostty-vt` `1.0.2` (Zig `0.17`), `wasmtime` `48.0.12`, OS-native webviews (`WKWebView`/`WebKitGTK`/`WebView2`), external Bun `1.4.5` (or Node.js `24`) VS Code extension host.
 * **Sharbh Verdict:** **Supersede** — **IMPORTANT: RSCode is NOT an ADE** (it explicitly deleted all AI/chat/agent/MCP/remote features); Sharbh supersedes it with a native Rust GPU editor *plus* the full 16-track Agentic Development Environment (selectively studying RSCode's pure Apache-2.0 crates)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `rokartur/rscode` | SPDX `Apache-2.0` | release `v1.151.0.4` | stars `13,912` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Launcher binary and build tooling (`port/tools/build/build-exthost`); no headless agent runner. |
+| **TUI** | None | Native desktop GPU editor only; zero SSH or headless terminal UI. |
+| **Desktop GUI** | Native (`gpui-fast`) | macOS, Linux, and Windows (Windows CI manual-only); no Electron/Chromium shell. |
+| **IDE** | Full (No AI) | Classic VS Code `1.151.0` workbench with unmodified Bun extension host; AI/MCP/remote removed. |
+| **Web** | None | No `wasm32` browser target shipped. |
+| **Mobile** | None | No iOS or Android client. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Upstream build variable:** `VSCODE_SRC` points to an external compiled `microsoft/vscode` `1.151.0` checkout used at build and unpackaged runtime.
+* **Extension telemetry stubbing:** `port/patches/src-extHostInertModules.patch` replaces `@vscode/extension-telemetry` and `vscode-tas-client` with inert no-op modules.
+* **Multi-store config:** `extensions.stores` defaults to Open VSX (`port/product.json`) and supports custom VSIX stores.
+
+---
+
+## Core Concepts and Technical Mechanisms
 
 > **Not an ADE:** RSCode explicitly removed **AI chat, coding agents, MCP, Copilot, language models, settings sync, and remote/SSH/WSL** by product decision. It is a native GPU replacement for VS Code's classic editor shell — not an Agentic Development Environment.
 
@@ -35,12 +60,35 @@
 * **Open VSX & Ed25519 VSIX verification:** Defaults to Open VSX (`port/product.json`) and supports multi-store `extensions.stores`. `exthost/src/sign.rs::verify` validates Ed25519 signatures against the public key URL returned by the store response over TLS (no pinned root key or certificate chain).
 
 ### Measured M1 Max Benchmarks (`port/results/project/benchmark.md`, `1.151.0.4`, median of 5)
+
+```mermaid
+flowchart LR
+    Wb["Workbench (Single GPUI Entity)"] --> Pv["PartView Retained Regions"]
+    Wb --> Ed["TextDocument (Vec String) + TokenStore"]
+    Wb --> Term["ghostty_vt (libghostty-vt 1.0.2)"]
+    Wb --> Eh["Bun 1.4.5 Extension Host (13-byte Frame)"]
+    Eh --> Vsx["Open VSX / VSIX (Ed25519 TLS)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+Measured M1 Max medians (`port/results/project/benchmark.md`, `1.151.0.4`, median of 5 runs):
 * `window_s`: RSCode `0.65 s` vs VS Code `0.87 s` vs Zed `0.61 s`
 * `ready_s`: RSCode `1.79 s` vs VS Code `11.99 s` vs Zed `2.36 s`
 * `cpu_s`: RSCode `1.41 s` vs VS Code `9.21 s` vs Zed `1.98 s`
 * `quit_s`: RSCode `0.12 s` vs VS Code `0.69 s` vs Zed `0.29 s`
 * `footprint_mib` at 90 s: RSCode `234 MiB` (`81 MiB` exthost) vs VS Code `741 MiB` (`107 MiB` exthost) vs Zed `176 MiB` (`0 MiB` exthost)
 * `rss_mib` at 90 s: RSCode `353 MiB` vs VS Code `1674 MiB` vs Zed `228 MiB`
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Extensions execute inside an unsandboxed Bun `1.4.5` extension host with full host user privileges. Nine of eleven Rust crates enforce `#![forbid(unsafe_code)]`; `unsafe` OS glue is inventoried inside `docs/memory-safety.md`.
+* **CVEs and advisories:** No standalone NVD CVE assigned directly to `rokartur/rscode` as of `2026-12-20`. Direct source audit flagged three hardening gaps: `exthost/src/sign.rs` trusts store-returned Ed25519 key URLs over TLS without pinned roots, `exthost/src/zip.rs` omits uncompressed zip-bomb byte caps, and `app/src/main.rs` calls `std::env::set_var` after thread spawn.
+* **User and builder pain points:** Coupling builds to external `VSCODE_SRC` (`1.151.0`), Bun `1.4.5`, Node `24`, and Zig `0.17` adds heavy uplift debt across `11` patches; `Vec<String>` disables syntax engines above `20 MB` / `300,000` lines; Windows CI remains manual-only.
 
 ---
 
@@ -68,13 +116,22 @@
 * **Native Rust Git 3.0 & LSP/DAP with zero Bun overhead:** Eliminates the `81 MiB` Bun extension host entirely for core coding workflows; Git/LSP/DAP run natively without waiting for JS extensions to activate.
 * **Rope/SumTree text buffer instead of `Vec<String>`:** Targets files larger than RSCode's 20 MB / 300k-line syntax cutoff by replacing `Vec<String>` with `ropey` (unbenchmarked target) using typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions.
 * **Crash-surviving PTYs & stronger supply-chain signing:** `srx-pty` outlives UI/daemon restarts; extension signing uses pinned Sigstore/OIDC roots and zip-bomb inflated-byte caps.
-* **Selective Apache-2.0 crate/pattern study:** `v0.1.0` ports `diff` (0 deps -> `srx-editor::diff` over `ropey`), `treesitter` `TokenStore` (native compiled `tree-sitter` only, zero `wasmtime`), `search` matchers (`WorkspaceSearch`), `pixeldiff` (dev/CI `srx-drive`), and `PartView`/keybinding/contextkey patterns (`srx-kit` over upstream `gpui`) with `NOTICE` attribution. Sharbh bans porting `textmate`/C `onig`, `gpui-fast` `OFL-1.1` fonts, `exthost`, `storage`, `config` precedence, and `treesitter`'s `wasmtime` path.
+* **Selective Apache-2.0 crate/pattern study:** `v0.1.0` ports `diff` (0 deps -> `srx-editor::diff` over `ropey`), `treesitter` `TokenStore` (native compiled `tree-sitter` only, zero `wasmtime`), `search` matchers (`WorkspaceSearch`), `pixeldiff` (dev/CI `srx-drive`), and `PartView`/keybinding/contextkey patterns (`srx-kit` over upstream `gpui`, `ADR-0001`, `ADR-0002`, `FF-014`) with `NOTICE` attribution. Core Sharbh code stays `MIT`. Sharbh bans porting `textmate`/C `onig`, `gpui-fast` `OFL-1.1` fonts, `exthost`, `storage`, `config` precedence, and `treesitter`'s `wasmtime` path.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Zero AI, agent, MCP, or remote/SSH capabilities.
 * Build/runtime coupling to an external compiled `microsoft/vscode` checkout (`VSCODE_SRC`) and permanent 442-unit upstream uplift debt.
 * Unsandboxed Bun `1.4.5` extension host (`~81 MiB`, no macOS watchdog, `Error.prepareStackTrace` bug) and zero native Git/LSP in Rust.
 * `Vec<String>` editor storage, single-struct monolithic `Workbench`, four vendored forks, and OS-view webviews requiring manual `covered` hiding.
+
+---
+
+## Primary Sources
+
+* [RSCode GitHub Repository](https://github.com/rokartur/rscode)
+* [RSCode Releases (`v1.151.0.4`)](https://github.com/rokartur/rscode/releases)
+* [RSCode Source Checkout (`port/results/project/benchmark.md`)](https://github.com/rokartur/rscode/blob/main/port/results/project/benchmark.md)
+* [RSCode Memory Safety Inventory](https://github.com/rokartur/rscode/blob/main/docs/memory-safety.md)
 
 ---
 

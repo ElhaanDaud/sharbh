@@ -1,59 +1,119 @@
-# Goose (`block/goose` / `aaif-goose/goose`)
+# Goose (`aaif-goose/goose`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** Open-source, **Apache-2.0** *(originally created by Block; governed under the Linux Foundation's Agentic AI Foundation — AAIF)*
-* **Language / Stack:** **Rust** (core runtime framework **`oi-kit`** / Open Intelligence Kit), supporting 85+ LLM providers plus in-process local model loading
+* **Source / Distribution:** [aaif-goose/goose](https://github.com/aaif-goose/goose) *(formerly `block/goose`; governed by Linux Foundation AAIF)* | [goose-docs.ai](https://goose-docs.ai)
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **Rust** core harness (`oi-kit`, `tokio` actors, native `OTLP`) + `MCP` / `MCP Apps` extensions + YAML Recipes + Electron desktop wrapper
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Goose** (`block/goose` / `aaif-goose/goose`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `aaif-goose/goose` | SPDX `Apache-2.0` | release `v1.64.0` | stars `57,915` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Vendor-Neutral Rust Agent Runtime (`oi-kit`)
-* Provides an Apache-2.0 pure-Rust agent execution loop governed under AAIF, decoupled from any single model vendor and wired to 85+ remote LLM providers plus local inference backends.
-* Implements native **MCP** client/extension hosting and native **ACP** server/client roles (driving editors such as Zed, JetBrains, and VS Code or delegating out to external ACP agents).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Pure-Rust interactive and headless CI runner executing YAML Recipes and MCP extensions. |
+| **TUI** | Partial | Terminal session REPL driven by the Rust CLI binary. |
+| **Desktop GUI** | Native (Electron) | Cross-platform desktop shell rendering interactive **MCP Apps** forms and buttons. |
+| **IDE** | Companion | Exposes `ACP` mode so external editors (Zed, JetBrains) attach directly to Goose. |
+| **Web** | Partial | Local web/desktop previews; `MCP Apps` render sandboxed UI widgets inside Goose Desktop. |
+| **Mobile** | None | No first-party native mobile app. |
+| **Tablet** | None | No native tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-### Subagents, Recipes & Template Compaction
-* Runs orchestrator-worker **subagents** with isolated context windows, instantiated either from ad-hoc prompts or reusable declarative recipes.
-* Manages long-horizon context thresholds using built-in **compaction** driven by `compaction.md` templates that retain diffs, modified file states, and handoff summaries.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Goose Desktop (`ui/desktop/`):** Provides an Electron and React GUI. It renders interactive widgets through `MCP-UI` and `MCP Apps` (`io.modelcontextprotocol/ui`). It also includes visual recipes and a task scheduler.
-* **`goosed` server and `goose` CLI:** Exposes HTTP, SSE, and ACP endpoints from `goosed` beside the `goose` CLI.
-* **Experimental environment variables:** `GOOSE_LEAD_MODEL` enables dual-model lead and worker routes. `GOOSE_RECIPE_PATH` sets custom directories for reusable recipe files.
+* **Org transfer verified:** Upstream repository migrated from `block/goose` to **`aaif-goose/goose`** under the Linux Foundation **Agentic AI Foundation (AAIF)**.
+* **Declarative Recipes (YAML):** Packages system prompts, required MCP extensions, typed parameters, retry policies, and subrecipes into Git-versioned YAML files.
+* **Modular `oi-kit` extraction:** Factors core agent execution primitives into reusable Rust building blocks (`oi-kit`).
+* **Native `OTLP` export:** Emits OpenTelemetry traces and metrics covering token burn, session duration, and tool-call latency.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Broad general-purpose scope:** Targets general developer and non-coding automation beyond pure code editing, pulling extra dependencies unless feature-gated or stripped inside a cargo workspace.
-* **Unverified OS kernel sandboxing depth:** Public documentation does not verify kernel-level confinement (`Landlock`/`seccomp`/Seatbelt/`bwrap`) comparable to `codex-rs`, so untrusted tool execution cannot rely on Goose alone.
-* **Single HTTP/prompt stack selection:** Linking Goose alongside other LLM client crates (`genai`, `opencode-ai`) would duplicate HTTP clients, retry policies, and prompt abstractions if not consolidated via an ADR.
+* **No-framework Rust runtime (`tokio`):** Avoids bloated third-party Python orchestration frameworks in favor of a direct `tokio` async actor loop with `Arc`/`Mutex` state and schema-validated structured outputs.
+* **MCP-everything extension model:** Connects `70+` built-in extensions and community MCP servers rather than proprietary plugin APIs, exposing tools, data sources, and interactive **MCP Apps** UI panels.
+* **Version-controlled YAML Recipes:** Turns repeatable engineering workflows (triage, migrations, doc audits) into shareable declarative artifacts executable identically in local shells and CI/CD pipelines.
+* **Parallel and sequential subagents:** Spawns isolated subagent instances with scoped extension allowlists and subrecipe profiles so specialized tasks do not pollute primary conversation context.
+* **Defense-in-depth checks:** Combines prompt-injection heuristics, permission gates, sandboxed Code Mode execution, and adversarial reviewer loops.
+* **ACP compatibility:** Acts as an ACP agent server so external editors reuse Goose sessions and MCP configs.
+
+```mermaid
+flowchart LR
+    Cli["goose CLI / Desktop / ACP Host"] --> Core["Rust Core (oi-kit + tokio actors)"]
+    Recipe["YAML Recipes + Subrecipes"] --> Core
+    Core --> Sub["Isolated Subagents"]
+    Core --> Mcp["70+ MCP Extensions + MCP Apps"]
+    Core --> Otel["Native OTLP Traces & Metrics"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `57,915` GitHub stars (`aaif-goose/goose`, `v1.64.0`, pushed `2026-12-19`).
+* **Extension ecosystem:** `70+` built-in MCP extensions alongside community servers.
+* **Idle RSS and startup:** Exact CLI idle RSS and `oi-kit` latency vs. Sharbh `srx-agent` remain `Unmeasured` inside Sharbh's benchmark harness (note desktop shell uses Electron).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Relies on human-in-the-loop permission prompts, prompt-injection heuristics, and optional sandboxed Code Mode. Local host extensions still execute inside host user context unless externally containerized or OS-jailed.
+* **CVEs and advisories:** No critical core Rust memory-corruption CVEs disclosed in NVD summaries as of `2026-12-20`; primary risk tracks untrusted third-party MCP server descriptions and broad local extension permissions.
+* **Electron desktop weight (pain point):** Ships an Electron shell for Goose Desktop despite having a lean pure-Rust agent core.
+* **No local multi-worktree DAG or blind oracle (pain point):** Recipes orchestrate sequential/parallel subagents inside one workspace rather than CoW worktrees, `Refinery` merge queues, and isolated `srx-oracle` custody.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Desktop shell mismatch:** Pairing a pure-Rust engine with an Electron desktop UI forfeits native `<50 MB` idle RSS on desktop.
+* **Heuristic vs. formal policy:** Prompt-injection detection and adversarial LLM review cannot guarantee the deterministic invariants of Z3-analyzable `Cedar` policies.
+* **No integrated editor, LSP, or VCS stack:** Focuses strictly on general-purpose agent execution and MCP extensions.
+* **Repo migration tracking:** Downstream tooling referencing `block/goose` should update to `aaif-goose/goose`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Apache-2.0, AAIF-governed Rust runtime (`oi-kit`) natively speaking both **MCP** and **ACP** across 85+ providers plus local models.
-* Reusable subagent recipes and template-driven context compaction preserving diffs and handoff state.
+### What Makes Goose Effective Today
+
+* Validates the pure-Rust, no-framework `tokio` agent core (`oi-kit`), native `OTLP` observability, and `Apache-2.0` Linux Foundation (`AAIF`) governance.
+* Sets the reference standard for `MCP Apps` interactive widgets and Git-versioned declarative YAML Recipes.
 
 ### How Sharbh Outperforms or Uses It
-* **ADR-gated `Foundation` candidate for `AgentRuntime`:** Sharbh evaluates `oi-kit` against `genai` + `opencode-ai` via ADR so **`srx-agent`** ships exactly one HTTP, streaming, and prompt-serialization stack — isolating upstream API churn behind Sharbh's internal `AgentRuntime` trait so `srxd` (`<50 MB` idle RSS) never carries LLM client dependencies.
-* **Hardened sandbox & policy wrapper:** Wraps every Goose tool invocation and subagent turn behind Sharbh's single **`AgentPolicyGate`** hop (`cedar-policy` monotonic deny-wins), `srx-sandbox` (`Landlock` + `seccompiler` / Seatbelt / microVM), and host credential-injecting egress proxy.
-* **Upgraded coding primitives:** Pairs Goose's loop with Sharbh's Task DAG IR, single-lease claiming, **hash-anchored edits**, LSP/DAP tool bindings, **PTC** (`psychoscript` / `WASI 0.3`), and `srx-oracle` blind holdout verification.
-* **Cache-safe compaction & provenance:** Adds `cacheRetention: "none"` transient compaction discipline, `TrustRank × ActionRisk` memory non-amplification, and `ChangeId`-keyed edit provenance.
+
+* **`Foundation` candidate behind `LlmTransport` / `srx-agent`:** Evaluates `oi-kit` (`Apache-2.0`) alongside `opencode-ai` (`MIT`) and `genai` inside Sharbh's `LlmTransport` ADR (`ADR-0002`, `ADR-0004`), adopting native `OTLP` (`AdeSpanEvent`) and `MCP Apps` with TUI fallback.
+* **Pure-Rust desktop without Electron:** Pairs the Rust agent core with native `gpui` / `Ratatui` surfaces (`srx-ui` / `srx-tui`) instead of Electron.
+* **Hard `Cedar` + OS sandboxing:** Replaces heuristic reviewer loops with Z3-verifiable `Cedar` policies, `Landlock`/`Seatbelt`/microVM confinement, and blind `srx-oracle` gates. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Unsandboxed tool execution without verified OS kernel confinement (`Landlock`/`seccomp`/microVM).
-* Feature creep from general-purpose automation dependencies inflating binary size or idle RSS.
-* Duplicating multiple competing HTTP/provider stacks inside the same ADE workspace.
+
+* Electron desktop UI wrapping a pure-Rust core runtime.
+* Heuristic prompt-injection guards standing in for deterministic OS + `Cedar` boundaries.
+* Single-workspace subagents lacking CoW worktrees and sequential `Refinery` merge queues.
+
+---
+
+## Primary Sources
+
+* [Goose GitHub Repository (`aaif-goose/goose`)](https://github.com/aaif-goose/goose)
+* [Goose Official Documentation](https://goose-docs.ai)
+* [Goose Subagents Documentation](https://goose-docs.ai)
+* [Goose Releases (`v1.64.0`)](https://github.com/aaif-goose/goose/releases)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 4, 17.1, 18.1, 19)
+* [MCP Dossier](../mcp/README.md)
+* [Codex CLI Dossier](../codex-cli/README.md)
+* [OpenCode Dossier](../opencode/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 4)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

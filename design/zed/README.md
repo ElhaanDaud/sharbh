@@ -1,71 +1,122 @@
-# Zed
+# Zed (`zed-industries/zed`)
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** Split: **`gpui` Apache-2.0** (`0.2.x–0.3.x`, standalone `zed-industries/gpui` Dec 2026); editor/rope/`sum_tree` **GPL-3.0-or-later**; server/collab (`crates/collab`) **AGPL-3.0-or-later** *(exact latest `Cargo.toml` header unverified)*
-* **Language / Stack:** Rust, GPUI (Metal/Vulkan/WASM), custom `Rope`/`SumTree` buffers, CRDT multiplayer, built-in voice/text/screen-share
-* **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Zed (`gpui`)** (`zed-industries/zed`)
+* **Source / Distribution:** [zed-industries/zed](https://github.com/zed-industries/zed) | [zed-industries/gpui](https://github.com/zed-industries/gpui) | [zed.dev](https://zed.dev)
+* **Access & License:** Split: standalone **`gpui` Apache-2.0**; editor/rope/`sum_tree` **GPL-3.0-or-later**; server/collab (`crates/collab`) **AGPL-3.0-or-later** *(classifier reports `NOASSERTION`)*
+* **Language / Stack:** **Rust**, **`gpui`** (Metal / DirectX 11 / Vulkan / WebGPU + `wasm32`, Taffy flexbox), custom `Rope`/`SumTree` CRDT buffers, `Zeta2` edit prediction, `ACP` host
+* **Sharbh Verdict:** **Foundation** *(standalone `Apache-2.0` `gpui` UI framework only; zero copyleft editor/collab crates)*
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `zed-industries/zed` | SPDX `NOASSERTION` | release `v1.33.0` | stars `97,277` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Zed is a native Rust code editor designed around a single-process, multithreaded in-memory core rather than the out-of-process RPC split pioneered by `xi-editor`. Keeping the text buffer, selection state, layout tree, and GPU renderer inside the same address space preserves atomic commits within a 16 ms frame budget (120 fps target on supported displays) and eliminates offset drift between cursors, scrollbars, and syntax highlighters.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | `zed` CLI opens workspaces, pipes stdin, and attaches SSH/remote projects. |
+| **TUI** | None | GPU desktop editor only; no SSH or headless TUI frontend. |
+| **Desktop GUI** | Native (`gpui`) | macOS, Linux, FreeBSD, and Windows targeting `120 fps` (`8.33 ms` frame budget). |
+| **IDE** | Full | Integrated `DAP` debugger, LSP client, `AgentPanel`, `ACP v2` host, and multiplayer channels. |
+| **Web** | Framework | Standalone `gpui` compiles to `wasm32-unknown-unknown` (WebGPU), powering companion apps like Delta. |
+| **Mobile** | None | No native mobile editor app. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-Key technical mechanisms verified against public releases through December 2026:
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Standalone `gpui` (`Apache-2.0`):** Zed Industries spun `gpui` out to `zed-industries/gpui` (`crates.io` v0.3.0) in December 2026, adding WebAssembly compilation alongside native Metal and Vulkan rendering backends.
-* **Custom `Rope`/`SumTree` and CRDT Buffers:** Zed tracks buffer text, display maps, and collaborative edits using rope-backed B-trees (`SumTree`) paired with CRDT identifiers for multiplayer channels and shared worktrees. These crates reside under copyleft licensing inside `zed-industries/zed`.
-* **`Zeta` Edit Prediction:** Built-in open-weight edit prediction delivers low-latency next-edit suggestions directly inside the editor viewport without waiting on multi-second chat turns.
-* **Native ACP Host:** Zed acts as a host for Agent Client Protocol (ACP) coding agents, decoupling external agent execution from the in-process editor buffer.
-
-### `xi-editor` Failure Modes Zed Avoids
-
-Raph Levien's 2020 `xi-editor` retrospective documented why routing keystrokes and plugin text caches across asynchronous JSON-RPC pipes broke down:
-
-* **Coordinate ambiguity:** Async latency between front-end input and `xi-core` mutations caused selection drift and split grapheme clusters whenever user edits raced background updates.
-* **Broken atomic frame guarantees:** Eventual-consistency RPC streams allowed coupled views (scrollbars, minimaps, editor lines) to desync inside a 16 ms frame.
-* **Out-of-process plugin cache tax:** Maintaining synchronized text caches inside external highlighter/plugin processes required fragile OT-like reconciliation protocols whose complexity outweighed raw Rust/rope speedups.
-
-### Surfaces and Unofficial / Power-User Variations
-
-* **Agent Protocol:** Zed supports `ACP v2` for external CLI agents and structured tool turns.
-* **Agent Panel:** The Agent Panel runs parallel native agents and external CLI agents in one pane.
-* **Debugger:** An integrated `DAP` debugger executes step control and breakpoint inspection inside the editor.
-* **Prediction Model:** `Zeta2` provides open-weight prediction for multi-line next edits inside the editor viewport.
+* **Standalone `gpui` spin-off:** Extracted into `zed-industries/gpui` (`Apache-2.0`) with independent `crates.io` releases and companion `gpui_platform` packages.
+* **Agent subsystem (`AgentPanel` / `AcpThread` / `AgentTool`):** Drives native models and external `ACP` CLIs (`claude-agent-acp`, `gemini-cli`, `agy acp`) inside one shared pane.
+* **`Zeta2` edit prediction:** Delivers open-weight multi-line next-edit suggestions inside the viewport.
+* **Integrated `DAP` debugger:** Runs step control and breakpoint inspection natively inside editor buffers.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Copyleft split inside `zed-industries/zed`:** While `gpui` is `Apache-2.0`, editor/core crates (`crates/rope`, `sum_tree`) carry `GPL-3.0-or-later`, and server-side collaboration (`crates/collab`) has been described in Zed's open-source announcement as `AGPL-3.0-or-later` (exact `license` field on the latest commit could not be directly inspected). Neither set of copyleft crates can enter Sharbh's `MIT OR Apache-2.0` core.
-* **Standalone `gpui` maturity:** At v0.3.0 standalone, `gpui` demands strict Rust borrow-checker patterns for retained entity handles, and leaves higher-level component kits and theme libraries to external repositories.
-* **Extension ecosystem gap:** Native extension support is narrower than VS Code's Open VSX catalog.
-* **Unverified hosted/binary terms:** Official Zed binaries and hosted AI/cloud services are governed by Zed Industries Terms of Service rather than OSS licenses.
+* **Single-process multithreaded core (vs. `xi-editor`):** Keeps text buffer, selections, layout tree, and GPU renderer in one address space to hit atomic `8.33 ms` (`120 fps`) commits and avoid `xi-editor`'s async RPC drift, split grapheme clusters, and OT-like plugin cache tax.
+* **Game-engine `gpui` pipeline (`Apache-2.0`):** Combines Tailwind-style Rust method chains with a retained entity tree (Taffy flexbox) and explicit invalidation (`cx.notify()`) on plain Rust structs — zero virtual DOM, zero Electron/Chromium. Renders directly via Metal, DirectX 11, Vulkan, and WebGPU (`wasm32`).
+* **Custom `Rope`/`SumTree` + CRDT buffers (`GPL-3.0-or-later`):** Tracks buffer text, display maps, and collaborative edits using B-tree ropes paired with Lamport/CRDT IDs for multiplayer channels.
+* **Native `ACP` host:** Isolates external coding agents across `stdio` JSON-RPC 2.0 while keeping keystroke editing synchronous in-process.
+* **Standalone `gpui` cross-platform maturity:** Supports desktop (macOS, Windows, Linux, FreeBSD) and browser `wasm32` targets under permissive `Apache-2.0`.
+
+```mermaid
+flowchart LR
+    Edit["Synchronous Buffer Edits (Rope / SumTree GPL)"] --> Layout["GPUI Retained Tree (Taffy + cx.notify)"]
+    Layout --> Gpu["Metal / DX11 / Vulkan / WebGPU (120 fps)"]
+    Panel["AgentPanel / AcpThread"] --> Acp["External ACP Agents (stdio)"]
+    Lsp["LSP / DAP / Zeta2 Prediction"] --> Edit
+    Collab["CRDT Sync (crates/collab AGPL)"] --> Edit
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Frame budget target:** Targets `120 fps` (`8.33 ms` frame budget) on desktop displays.
+* **M1 Max comparison (from RSCode `1.151.0.4` benchmark, median of 5):** `window_s 0.61 s`, `ready_s 2.36 s`, `cpu_s 1.98 s`, `quit_s 0.29 s`, `footprint_mib 176 MiB` (`0 MiB` exthost), `rss_mib 228 MiB` — compared to VS Code `741 MiB` footprint / `1,674 MiB` RSS.
+* **Adoption and release pace:** `97,277` GitHub stars (`zed-industries/zed`, `v1.33.0`, pushed `2026-12-19`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Local editor buffers and terminal/agent tools run with host user privileges unless externally confined. External ACP tools rely on command allowlists and interactive confirmation.
+* **Disclosed CVEs (2026):**
+  * **`CVE-2026-27976` (Extension tar symlink RCE):** Insecure `async_tar::Archive::unpack` extraction failed to guard Unix symlinks during extension installs, enabling arbitrary file writes.
+  * **`CVE-2026-44465` (`.git/config` `core.fsmonitor` RCE):** Opening untrusted folders containing malicious `.git/config` files triggered code execution even in untrusted mode.
+  * **`CVE-2026-44461` (SSH/WSL `exec env` injection):** Unvalidated env keys inside remote shell command strings permitted injection.
+  * **Terminal allowlist bypasses (mid-2026):** Bash arithmetic expansion (`$((...))`), variable expansion (`${var@P}`), and prepended env vars (`PAGER=...`) bypassed terminal tool allowlists.
+* **Copyleft split friction (pain point):** Commercial or permissive Rust forks must quarantine `GPL-3.0`/`AGPL-3.0` editor/collab crates away from `Apache-2.0` `gpui`.
+* **Extension catalog gap (pain point):** Narrower extension catalog than Open VSX / VS Code Marketplace.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Copyleft core inside `zed-industries/zed`:** `crates/rope`, `sum_tree` (`GPL-3.0-or-later`), and `crates/collab` (`AGPL-3.0-or-later`) cannot enter Sharbh's `MIT` workspace.
+* **Shell allowlist fragility:** Regex/prefix command allowlists cannot defeat POSIX shell expansion (`$((...))`, `${var@P}`, `PAGER`) — real isolation demands OS sandboxing (`Landlock`/`Seatbelt`/microVM) + `Cedar`.
+* **No headless SSH TUI:** Native GPU desktop focus excludes terminal-only SSH workflows.
+* **Vendor cloud coupling:** Official binaries tie hosted AI/collaboration services to Zed Industries Terms of Service.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Proves a single-process Rust editor core with GPU-accelerated rendering hits 120 fps frame targets without Electron/Chromium memory overhead.
-* Provides a standalone `Apache-2.0` GPU UI framework (`gpui`) with native Metal, Vulkan, and WASM backends.
-* Validates ACP as a clean editor-to-agent process boundary while keeping typing and layout synchronous in-process.
+### What Makes Zed Effective Today
+
+* Proves a single-process Rust GPU editor hits `120 fps` (`176 MiB` footprint vs. VS Code `741 MiB`) with zero Electron overhead.
+* Ships standalone `Apache-2.0` `gpui` (`zed-industries/gpui`) with native Metal, Vulkan, DX11, and WebGPU/`wasm32` backends.
 
 ### How Sharbh Outperforms or Uses It
-* **ADR-gated `Foundation` UI candidate:** Sharbh evaluates standalone `Apache-2.0` `gpui` inside `srx-ui` behind an Architecture Decision Record alongside `MIT` `rune`, `iced`, and `floem`, while shipping a Ratatui TUI baseline for headless/SSH workflows.
-* **Clean-room pure-Rust core (zero GPL/AGPL crates):** Sharbh builds `srx-editor` strictly from permissive crates (`MIT` `ropey`, `tree-sitter`) with in-process synchronous edits, disk-canonical worktree files, and `(client_id, lamport_ts)` batch sync guarded by `BufferRev` CAS and explicit file leases—keeping `srxd` below `<50 MB` idle RSS.
-* **Unified 16-track ADE boundary:** Rather than embedding collaboration servers or agent runtimes inside the editor binary, Sharbh isolates multiplayer (`srx-collab` on `iroh` + MLS), language servers (`srx-index`), PTYs (`srx-pty`), and untrusted execution (`srx-sandbox`) behind explicit framed UDS RPC and monotonic revision IDs.
+
+* **`Foundation` UI framework (`srx-ui`):** Uses standalone `Apache-2.0` `gpui` behind Sharbh's `StranglerSeam` (`ADR-0001`, `ADR-0002`, `FF-014`), paired with `Ratatui` (`srx-tui`) for SSH/headless Parity.
+* **Clean-room `MIT` core (zero GPL/AGPL crates):** Builds `srx-editor` strictly on permissive `ropey` + `tree-sitter` with atomic in-process edits and `BufferRev` CAS, and builds `srx-collab` on `iroh` + MLS + `Loro` CRDTs. Core Sharbh code stays `MIT`.
+* **Eliminates shell-allowlist & tar-symlink CVEs:** Replaces shell allowlists with OS `srx-sandbox` confinement, typed `argv` execution, symlink-safe extraction, and fail-closed repo `.git/config` trust gates (blocking `CVE-2026-27976`, `CVE-2026-44465`, and `CVE-2026-44461`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Strong copyleft (`GPL-3.0-or-later` / `AGPL-3.0-or-later`) contamination inside core editor buffers, rope/tree structures, or collaboration servers.
-* Tight coupling of official binaries to vendor-hosted cloud/AI Terms of Service or telemetry pipelines.
-* Out-of-process `xi-editor`-style async RPC on the local keystroke path; async IPC stays strictly at external peer boundaries (LSP, MCP, ACP, WASI).
+
+* `GPL-3.0` / `AGPL-3.0` copyleft crates inside core editor buffers or collaboration servers.
+* Shell-string command allowlists vulnerable to Bash expansion bypasses.
+* GPU-only desktop lock-in lacking a native SSH `Ratatui` TUI.
+
+---
+
+## Primary Sources
+
+* [Zed GitHub Repository](https://github.com/zed-industries/zed)
+* [Standalone GPUI Repository (`Apache-2.0`)](https://github.com/zed-industries/gpui)
+* [Zed Official Blog — GPUI & Architecture](https://zed.dev/blog)
+* [NVD — Zed 2026 CVEs (`CVE-2026-27976` / `44461` / `44465`)](https://nvd.nist.gov)
 
 ---
 
 ## Cross-References
 
+* [Cursor Dossier](../cursor/README.md)
+* [RSCode Dossier](../rscode/README.md)
+* [ACP Dossier](../acp/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

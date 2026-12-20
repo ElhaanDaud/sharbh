@@ -1,59 +1,121 @@
-# Kiro
+# Kiro (AWS)
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Access & License:** **Proprietary** AWS software (AWS Customer Agreement / AWS IP License; standalone IDE, VS Code extension, `kiro` CLI, Kiro Crew web/mobile)
-* **Language / Stack:** TypeScript/Electron `Code - OSS` fork using Open VSX; Amazon Bedrock backend (Claude / Amazon Nova); local `.kiro/` configuration directory
+* **Source / Distribution:** [kiro.dev](https://kiro.dev) | [kiro.dev/cli](https://kiro.dev/cli/) (AWS; succeeds Amazon Q Developer CLI flows)
+* **Access & License:** **Proprietary / Closed-Source** (credit plans: Free `$0/50`, Pro `$20/1,000`, Pro+ `$40`, Pro Max `$100`, Power `$200/10,000`; overage `~$0.04/credit`)
+* **Language / Stack:** **Electron** (`Code - OSS`-derived IDE) + `kiro` CLI V3+ (`--cloud`) + AWS cloud backend; `.kiro/{specs,steering,hooks}` schemas
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Kiro**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `undisclosed (proprietary)` | license `Proprietary` | status `Active (CLI V3+)` | verified `2026-12-20` (`manual`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Kiro structures AI coding around explicit file-backed specifications, scoped steering rules, and deterministic lifecycle hooks stored inside the repository.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `kiro` CLI V3+ runs identical specs, steering, and hooks in terminals and CI/CD pipelines. |
+| **TUI** | Partial | Interactive terminal agent loop inside `kiro` CLI. |
+| **Desktop GUI** | Native (Electron) | macOS, Linux, and Windows `Code - OSS`-based IDE focused on spec-driven development. |
+| **IDE** | Full | Primary surface with spec panels, diff review, hook automation, and VS Code extension compatibility. |
+| **Web** | Companion | Cloud-connected sessions (`--cloud`) sync via `app.kiro.dev/settings/cloud-config`. |
+| **Mobile** | None | No native mobile IDE. |
+| **Tablet** | None | No native tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-* **Spec-Driven Development (`.kiro/specs/`):** Generates three linked Markdown files—`requirements.md` (often using **EARS** notation: *When/While/If/Where... the system shall...*), `design.md`, and `tasks.md`—and executes tasks through a **dependency-graph wave scheduler**.
-* **Scoped Steering Files (`.kiro/steering/` + `AGENTS.md`):** Uses YAML frontmatter inclusion modes (`always`, `fileMatch`, `auto`, `manual`) to inject repository conventions selectively instead of dumping every rule into every prompt.
-* **Event-Driven JSON Hooks (`.kiro/hooks/`):** Binds lifecycle events (`PostFileSave`, `PreToolUse`, `PostToolUse`, `Stop`) to shell commands or prompt injections for automated lints, tests, and guardrails.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-
-* **Desktop IDE:** `Kiro IDE` offers spec views, rule files, and JSON hook panels.
-* **CLI Parity:** `Kiro CLI` matches `Kiro IDE` for EARS requirements, `steering` files, and agent hooks.
-* **Other Surfaces:** AWS also distributes a VS Code extension and Kiro Crew web and mobile clients.
+* **Spec file triplet (`.kiro/specs/<feature>/`):** Automatically generates `requirements.md` (or `bugfix.md`), `design.md`, and `tasks.md` before writing implementation code.
+* **Two-tier steering (`.kiro/steering/` vs. `~/.kiro/steering/`):** Workspace rules override global personal rules deterministically on conflict.
+* **JSON event hooks (`.kiro/hooks/` and `~/.kiro/hooks/`):** Triggers automated checks or gates on `PostFileSave` (linters/formatters), `PreToolUse` (policy gates), and task completion.
+* **Cloud sync flag (`--cloud`):** Syncs cloud sessions against `app.kiro.dev/settings/cloud-config`; local `~/.kiro/` configs do not transfer automatically without explicit sync.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Proprietary AWS licensing:** Governed by AWS Customer Agreement / AWS IP License terms rather than an OSI-permissive license.
-* **Bedrock ecosystem alignment:** Primary cloud inference targets Amazon Bedrock (Claude / Nova), limiting turnkey local-first offline workflows.
-* **Electron fork overhead:** Carries `Code - OSS` / Chromium RAM and startup costs.
-* **Hook safety boundary:** Shell commands triggered by JSON lifecycle hooks execute without Sharbh's `Cedar` deny-wins policy engine, OS `Landlock`/microVM sandboxing, or non-rewindable audit ledger.
+* **Mandatory spec-driven workflow:** Replaces jump-straight-to-code chat turns with a three-phase artifact pipeline (`requirements.md` -> `design.md` -> `tasks.md`) with acceptance criteria, sequence diagrams, and discrete trackable implementation tasks.
+* **Persistent steering context:** Injects workspace- and user-scoped Markdown rules across sessions so framework choices, coding conventions, and architectural boundaries persist without repeating prompts.
+* **Deterministic JSON lifecycle hooks:** Automates repeatable guardrails (`PostFileSave`, `PreToolUse`, test/doc generation) outside fragile LLM prompt reminders.
+* **IDE + CLI parity (`V3+`):** Shares identical spec, steering, and hook schemas between the desktop IDE and headless CI/terminal CLI executions.
+* **Credit-metered AWS pricing:** Charges per credit (`$0.04` overage) rather than flat unlimited seats, aligning billing directly to multi-step reasoning effort.
+
+```mermaid
+flowchart LR
+    Prompt["Feature / Bug Prompt"] --> Req["requirements.md / bugfix.md"]
+    Req --> Design["design.md (Architecture)"]
+    Design --> Tasks["tasks.md (Step Queue)"]
+    Steer[".kiro/steering + ~/.kiro/steering"] --> Tasks
+    Tasks --> Exec["IDE / kiro CLI V3+ Execution"]
+    Exec --> Hooks[".kiro/hooks (PreToolUse / PostFileSave)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Published credit tiers:** Free (`50 credits/mo`), Pro (`$20/mo`, `1,000 credits`), Pro+ (`$40/mo`), Pro Max (`$100/mo`), Power (`$200/mo`, `10,000 credits`), extra `~$0.04/credit`.
+* **Runtime footprint and speed:** Exact idle RSS, startup latency, and spec-generation token multipliers are `Unmeasured` inside Sharbh's harness (closed Electron binary).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Closed proprietary desktop IDE and AWS-hosted backend; local JSON hooks execute commands with host user privileges unless gated by `PreToolUse` policies.
+* **CVEs and advisories:** No standalone critical NVD CVE disclosed specifically for Kiro core as of `2026-12-20`; closed source limits third-party auditing.
+* **High credit burn (pain point):** Generating full `requirements.md`, `design.md`, and `tasks.md` triplets multiplies multi-step reasoning cost and depletes monthly credits faster than simple chat turns.
+* **Workflow rigidity (pain point):** Mandatory 3-phase spec scaffolding feels heavy and slow for trivial one-line bug fixes or quick scripts.
+* **Cloud sync drift (pain point):** Local `~/.kiro/` steering and hooks do not transfer automatically into cloud sandboxes (`--cloud`), causing inconsistent behavior between local and remote runs.
+* **Proprietary schema lock-in (pain point):** Deep adoption of `.kiro/` hooks and steering tightly couples repositories to AWS tooling.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Closed-source AWS ecosystem coupling:** Cannot self-host offline under `AirgapLocal` or audit proprietary agent internals.
+* **Heavy Electron IDE baseline:** Carries Chromium + Node memory overhead instead of a compact native Rust core.
+* **One-size-fits-all spec ceremony:** Lacks lightweight zero-ceremony paths for small fixes while lacking formal blind `srx-oracle` verification for large specs.
+* **Credit unpredictability:** Multi-phase planning burns credits steeply on large features.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* EARS-structured `requirements.md` -> `design.md` -> `tasks.md` files turn vague prompts into inspectable, Git-versioned specifications and DAG execution waves.
-* YAML inclusion modes (`always`, `fileMatch`, `auto`, `manual`) curb context bloat and keep rule loading deterministic.
-* Lifecycle hooks (`PreToolUse`, `PostToolUse`, `PostFileSave`, `Stop`) automate deterministic checks around agent actions.
+### What Makes Kiro Effective Today
+
+* Proves structured Markdown specs (`requirements`, `design`, `tasks`) checked into Git dramatically improve complex feature quality over ad-hoc chat prompts.
+* Demonstrates practical separation between persistent workspace steering rules and deterministic event hooks (`PreToolUse`, `PostFileSave`).
 
 ### How Sharbh Outperforms or Uses It
-* **Canonical `.srx/` + one-way `.kiro/specs/` importer:** Sharbh compiles `.kiro/specs/` (alongside `.planning/`, `.specify/`, OpenSpec, BMAD, and `.omx/`) into a single native Task DAG IR executed by `srx-kernel` with CoW worktree waves, single-lease claiming, and transactional `idempotency_key` fencing.
-* **Deterministic steering & lazy `SKILL.md`:** Replaces `.kiro/steering/` with `AGENTS.md`, `.srx/` settings, and lazy `SKILL.md` directories (50–100 token binary-queried stubs) plus `sigstore`-verified immutable CAS FD execution so loaded playbooks cannot suffer mutable-path TOCTOU edits.
-* **Policy-enforced Rust hooks:** Lifecycle hooks run inside `srx-sandbox` (`Landlock`/`seccompiler` or Tier 1 microVM) behind a single `AgentPolicyGate` hop enforcing Z3-analyzable `Cedar` policies and logging outcomes into non-rewindable `srx-audit.db`—with zero Bedrock or Electron dependency.
+
+* **Git-native Markdown + Mermaid planning (`features/plan.md`):** Adopts clean spec-driven workflows using open `AGENTS.md`, `SKILL.md`, and Git-tracked Markdown/Mermaid plans — zero proprietary `.kiro/` lock-in, with progressive disclosure (skip ceremony for trivial fixes, enforce full plan gates on large features).
+* **Open `MIT` pure-Rust core + `Cedar` hooks:** Replaces JS/JSON host hooks with kernel-confined `srx-sandbox` and Z3-analyzable `Cedar` policies (`ADR-0003`, `ADR-0006`) enforced identically on local, SSH, and remote workers (zero local/cloud sync drift).
+* **Transparent local routing & blind verification:** Lets developers run planning drafts on cheap local models (`srx-llm`) before executing verified tasks with `srx-oracle` blind holdouts. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Proprietary AWS licensing terms and Bedrock-centered cloud coupling.
-* Unsandboxed JSON shell hooks running with ambient developer credentials.
-* Maintaining a competing `Code - OSS` Electron fork and fragmented spec schemas outside one canonical Task DAG IR.
+
+* Proprietary `.kiro/` config lock-in coupled to AWS credit billing.
+* Mandatory heavy spec generation for trivial edits.
+* Local-vs-cloud hook drift that silently drops guardrails on remote runs.
+
+---
+
+## Primary Sources
+
+* [Kiro Official Site](https://kiro.dev)
+* [Kiro Documentation — Specs](https://kiro.dev/docs/specs/)
+* [Kiro Documentation — Steering & Hooks](https://kiro.dev/docs/hooks/)
+* [Kiro CLI Overview](https://kiro.dev/cli/)
 
 ---
 
 ## Cross-References
 
+* [Kiro CLI Dossier](../kiro-cli/README.md)
+* [Google Antigravity Dossier](../google-antigravity/README.md)
+* [Cursor Dossier](../cursor/README.md)
+* [GitHub Spec Kit Dossier](../github-spec-kit/README.md)
 * [ADE Landscape Matrix](../landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

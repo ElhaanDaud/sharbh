@@ -1,14 +1,40 @@
 # OpenCode (`anomalyco/opencode`)
 
 * **Category:** Track 4 — Terminal & Headless Coding Agents & Model-Vendor CLIs (plus Track 8B `opencode-ai` Rust SDK candidate and Track 1 `opencode-pty` reference)
-* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/opencode/` (`git@github.com:anomalyco/opencode.git`, branch `dev`, commit `72d4a096ce9048c9bd889c53f9aa622f7b00b471`, version `2.6.4`)
+* **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode)
+* **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode) | [opencode.ai](https://opencode.ai)
+* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/opencode/` (`git@github.com:anomalyco/opencode.git`, branch `dev`, commit `72d4a096ce9048c9bd889c53f9aa622f7b00b471`, version `2.6.4`; live upstream release `v2.6.6`)
 * **Access & License:** Open-source, **MIT** (verified in `LICENSE`, `package.json`, `packages/desktop/Cargo.toml`, `packages/ai-rs/Cargo.toml`, `packages/cli-rs/Cargo.toml`, and `packages/process-daemon/Cargo.toml`)
 * **Language / Stack:** TypeScript / Bun (`bun@1.4.4`, `effect@4.1.0`, `drizzle-orm`, `hono@4.13.13`, `zod@4.6.7`, Solid.js + OpenTUI) for core server/CLI/TUI/SDK; four separate Rust Edition 2024 workspaces (`packages/desktop/` on `anomalyco/rune`, `packages/ai-rs/`, `packages/cli-rs/`, and `packages/process-daemon/`)
 * **Sharbh Verdict:** **Supersede** (native pure-Rust agent kernel replaces TypeScript/Bun runtime; `opencode-ai` is evaluated separately as a `Foundation` candidate, and `opencode acp` remains optional BYO-subscription `Interop`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.6` | stars `234,617` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Primary `opencode` TypeScript/Bun CLI plus Rust `cli-rs` client (delegates `serve`/`uninstall`/`plugin`). |
+| **TUI** | Full | `OpenTUI` terminal interface in TypeScript and `packages/cli-rs` (`opentui = "=0.9.18"`). |
+| **Desktop GUI** | Native (`Rune`) | `packages/desktop` (76 Cargo members on `anomalyco/rune`) + 22 hot-reloadable Psychoscript plugins. |
+| **IDE** | Companion | Exposes `opencode acp` stdio server for external ACP editors; zero LSP runtime in `v2.6.4`. |
+| **Web** | Native (`wasm32`) | Compiles desktop shell (`apps/web`) to `wasm32`/WebGPU for browser sessions. |
+| **Mobile** | Companion | `anomalyco/opencode-mobile` ships iOS and Android apps with voice calls. |
+| **Tablet** | Companion | Supported via responsive mobile and `wasm32` web targets. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Managed policy hierarchy:** Evaluates `repo -> user -> org` over a closed action set (`provider.use`, `tool.use`, `integration.connect`, `integration.use`, `mcp.use`, `skill.use`, `plugin.use`, `websearch.use`).
+* **Compaction tuning:** Uses `PRECOMPUTE_LEAD = 60_000` tokens for background precomputed summaries and retries overflow across `[0.85, 0.7, 0.5, 0.35]`.
+* **Ecosystem clients & plugins:** [OpenChamber](../openchamber/README.md), [CodeNomad](../codenomad/README.md), [OpenTunnel](../opentunnel/README.md), and [OmO](../omo/README.md).
+
+---
+
+## Core Concepts and Technical Mechanisms
 
 ### Workspace Topology & Dependency Direction
 * `AGENTS.md` enforces downward package layering across the 31 `packages/` directories: `Schema -> Core & Protocol -> Server`; `Client` depends on `Schema` and `Protocol` only; `sdk` composes `Client`, `Core`, and `Server`.
@@ -40,6 +66,33 @@
 ### Codegen & Context Compaction
 * `packages/httpapi-codegen/` regenerates both TS clients (`packages/client/`) and Rust API types (`packages/cli-rs/crates/api-types/`) with forward-compatible `Unknown` enum variants and `Option<Option<T>>` for absent vs. `null`.
 * `SessionCompaction` (`packages/core/src/session/compaction.ts`) estimates size (~4 chars/token heuristic, `max(15%, 16k)` reserve), supports background precomputed summaries (`PRECOMPUTE_LEAD = 60_000` tokens while prompt cache stays warm), and retries overflow across `[0.85, 0.7, 0.5, 0.35]`.
+
+```mermaid
+flowchart LR
+    Clients["CLI / OpenTUI / Desktop (Rune) / Web / Mobile"] --> Feed["EventFeed (Single-Encode SSE)"]
+    Clients --> Inbox["session_inbox (steer / queue)"]
+    Inbox --> Exec["SessionExecution (SQLite 33 Tables)"]
+    Exec --> Llm["llm.stream (38 Providers / opencode-ai)"]
+    Exec --> Snap["Shadow-Git Snapshots (2 MiB Cap)"]
+    Exec --> Mcp["MCP / ACP + Psychoscript Code Mode"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Single-encode SSE fan-out:** Recorded median for `50` concurrent clients dropped from `553.9 ms` to `12.4 ms` (`specs/v2/event-stream-architecture.md`).
+* **Desktop release build cost:** Documents `25–60 minute` / `~10 GB` RAM fat-LTO release builds across 76 Cargo members (`packages/desktop`).
+* **Adoption scale:** `234,617` GitHub stars (`anomalyco/opencode`, live release `v2.6.6`, pushed `2026-12-20`).
+* **Idle RSS (TS/Bun server vs. `srxd`):** Exact idle RSS comparison remains `Unmeasured` inside Sharbh's CI harness until Checkpoint `0B`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Policy lattice (`deny > ask > allow`) and org rules govern tool/provider calls, but `specs/v2/provider-policy.md` states explicitly that policy rules do *not* sandbox arbitrary executable plugin code.
+* **CVEs and advisories:** No standalone critical NVD CVE disclosed in `v2.6.4` source checkout as of `2026-12-20`. Key risks noted in source audit: no durable offline cache for Console-managed policy, frame-count-only SSE backpressure (`4,096` frames unbounded in bytes), and zero automated tests in `packages/desktop` (`arch-check.sh` Rule 7).
+* **Builder/user pain points:** Split Bun/`Effect 4` + 4 Rust workspaces create dual-lockfile sync burden; `v2.6.4` omits an LSP runtime (`TODO` markers in `edit.ts` and `write.ts`).
 
 ### Surfaces and Unofficial / Power-User Variations
 
@@ -75,7 +128,7 @@
 * Permissive MIT Rust sub-workspaces: `opencode-ai` (`packages/ai-rs`, MSRV `1.88`, `#![deny(unsafe_code)]`, 38 providers, `rustls`) and `opencode-pty` (`packages/process-daemon`, `0.6.1`).
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
-* **One pure-Rust binary stack instead of TS/Bun + 4 Rust workspaces:** Sharbh replaces the Bun/`Effect 4`/Drizzle server directly with `srxd` (`<50 MB` idle RSS) and disposable Rust workers — no dual lockfiles, no 15 patched npm packages, no `cli-rs` delegating `serve` to a TypeScript binary.
+* **One pure-Rust binary stack instead of TS/Bun + 4 Rust workspaces:** Sharbh replaces the Bun/`Effect 4`/Drizzle server directly with `srxd` (`<50 MB` idle RSS) and disposable Rust workers (`ADR-0002`, `FF-014`) — no dual lockfiles, no 15 patched npm packages, no `cli-rs` delegating `serve` to a TypeScript binary. Core Sharbh code stays `MIT`.
 * **Byte-bounded event backpressure & distributed-ready fencing:** Sharbh preserves single-encode `Arc<str>`/`Bytes` fan-out while adding byte budgets alongside frame counts and `LocalIpcTransport` / `ClusterEventBus` idempotency keys.
 * **Native LSP, DAP, and Git 3.0 in core:** Unlike OpenCode v2.6.4 (schema-only LSP stubs), Sharbh binds real per-worktree LSP/DAP sessions, hash-anchored edits, `SCIP`, and Git 3.0 SHA-256/`reftable` support directly inside the Rust control plane.
 * **Hard OS sandboxing & blind holdouts:** Replaces prompt-level policy with Z3-verifiable `Cedar` policies, Linux Landlock/namespace or microVM isolation, host credential-injecting egress proxy, and isolated `srx-oracle` holdouts.
@@ -86,6 +139,15 @@
 * Missing LSP runtime in v2.6.4 and heuristic-only 4 chars/token compaction.
 * `packages/desktop`'s prohibition on automated tests (`arch-check.sh` Rule 7).
 * Frame-count-only SSE backpressure and process-local execution claims with no fencing or offline managed-policy cache.
+
+---
+
+## Primary Sources
+
+* [OpenCode GitHub Repository](https://github.com/anomalyco/opencode)
+* [OpenCode Official Site](https://opencode.ai)
+* [OpenCode Releases (`v2.6.6`)](https://github.com/anomalyco/opencode/releases)
+* [OpenCode Event Stream Spec](https://github.com/anomalyco/opencode/blob/dev/specs/v2/event-stream-architecture.md)
 
 ---
 

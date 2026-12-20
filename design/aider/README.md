@@ -1,59 +1,124 @@
 # Aider (`Aider-AI/aider`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Access & License:** Open-source, **Apache-2.0** *(BYOK / local models e.g. Ollama; upstream maintenance cadence slowed through 2025–2026, prompting community forks such as Aider CE)*
-* **Language / Stack:** **Python** (3.10–3.12), Tree-sitter, Git auto-commit loop
+* **Source / Distribution:** [Aider-AI/aider](https://github.com/Aider-AI/aider) | [aider.chat](https://aider.chat)
+* **Access & License:** Open-source, **Apache-2.0**
+* **Language / Stack:** **Python** + `tree-sitter` + `diskcache` (SQLite) + `networkx` (Personalized PageRank) + `litellm` + `git` CLI
 * **Sharbh Verdict:** **Supersede**
-* **Source Entry:** **Aider** (`Aider-AI/aider`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Aider-AI/aider` | SPDX `Apache-2.0` | release `v0.86.0` | stars `50,539` | pushed `2026-05-22` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-### Tree-Sitter PageRank Repo-Map (`repomap.py`)
-* Parses symbol definitions and references incrementally across dozens of languages using Tree-sitter queries, builds a cross-file dependency graph, and ranks nodes with **PageRank** weighted toward active chat files.
-* Packs the highest-signal signatures and file boundaries strictly inside a configurable token budget so small or frontier LLMs navigate large repositories without dumping whole files into context.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Primary terminal loop with `--model`, `--architect`, `--edit-format`, `--map-tokens`, and `--yes-always`. |
+| **TUI** | Partial | Interactive prompt-toolkit REPL with colorized diffs, slash commands (`/add`, `/drop`, `/undo`), and voice mode. |
+| **Desktop GUI** | None | No native desktop app. |
+| **IDE** | Minimal | Watch mode detects special `# AI` comments inside any external editor. |
+| **Web** | Partial | Experimental `--browser` Streamlit GUI wrapper. |
+| **Mobile** | None | No mobile companion app. |
+| **Tablet** | None | No tablet layout. |
+| **TV** | None | No 10-foot wallboard display. |
 
-### Model-Tuned Edit Formats & Prompt-Cache Prefix Ordering
-* Selects from four edit formats matched to model strengths: **`diff`** (search/replace conflict blocks), **`diff-fenced`** (filename embedded inside the code fence), **`udiff`** (simplified unified diff), and **`whole`**.
-* Orders prompt sections deterministically for Anthropic and DeepSeek **prompt caching**: *system prompt -> read-only files -> repo-map -> editable files*, paired with optional cache-warming pings to minimize TTFT and input token spend.
-* Closes each successful turn with a tight Git auto-commit loop.
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Surfaces and Unofficial / Power-User Variations
-* **Built-in web GUI:** Exposes a local web GUI through the `--browser` flag.
-* **Unofficial desktop GUI (`AiderDesk`):** Ships as an open-source (`Apache-2.0`) Electron app with a side-by-side diff viewer and multi-project tabs.
-* **Companion integrations:** `AiderDesk` adds token and cost dashboards, MCP support, and connectors for JetBrains and VS Code.
+* **Architect/Editor split:** `--architect --editor-model <m>` pairs a strong reasoning planner with a fast diff-emitting editor model.
+* **Edit formats:** `--edit-format` switches between `diff` (`SEARCH/REPLACE` blocks), `udiff`, `whole`, and `editor-diff`.
+* **Repo-map tuning:** `--map-tokens 1024` and `--map-refresh auto|always|files|manual` control Personalized PageRank packing budget.
+* **Slowed cadence note:** Latest GitHub push recorded `2026-05-22` (`v0.86.0`); maintenance pace slowed significantly relative to 2024–2025 peaks.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Missing protocol and isolation layers:** Core Aider has **no native MCP, no native ACP, no subagent orchestration, and no OS kernel sandboxing** (MCP exists only in third-party companions/forks).
-* **Slowed upstream cadence & Python runtime:** Packaging requires Python 3.10–3.12; upstream momentum slowed notably in 2025–2026 while the ecosystem standardized around MCP, ACP, and worktree agents.
-* **No semantic LSP/SCIP or multi-worktree execution:** Tree-sitter regex-like tag extraction misses full type-checked call graphs and symbol renames across generics/macros; auto-committing directly onto the user's active branch risks colliding with manual edits or parallel agents.
+* **Tree-sitter symbol extraction:** Parses source files across dozens of languages with `tree-sitter` query tags to extract symbol definitions (classes, functions, methods) and cross-file references rather than fragile regex scans.
+* **SQLite `diskcache` invalidation:** Persists parsed tag lists keyed by file modification time (`mtime`) inside local SQLite storage so incremental repo-map refreshes skip unchanged files.
+* **Personalized PageRank repo-map:** Builds a directed graph where files are nodes and symbol references are edges. Runs Personalized PageRank biased toward files currently in chat, then binary-searches the optimal top-K signature slice to fit inside `--map-tokens` (default `1,000` tokens).
+* **Model-tuned edit formats:** Uses `SEARCH/REPLACE` patch blocks by default to minimize output tokens and reduce rewrite errors; falls back to `whole` rewrite for weaker models and `udiff` for unified-diff-strong models.
+* **Architect / Editor dual-model loop:** Lets a high-reasoning model design the plan in natural language before a faster, cheaper model translates it into strict edit blocks.
+* **Git-native auto-commits:** Commits every successful edit batch directly to the active Git branch with descriptive messages and supports instant `/undo` via `git reset`.
+* **Polyglot benchmark leaderboard:** Maintains one of the industry's most cited multi-language code-editing benchmarks (`aider.chat/docs/leaderboards`), scoring models on real refactoring tasks across edit formats.
+
+```mermaid
+flowchart LR
+    Repo["Local Git Repo"] --> Ts["Tree-sitter Tag Extractor"]
+    Ts --> Cache["SQLite diskcache (mtime key)"]
+    Cache --> Pr["Personalized PageRank Graph"]
+    Pr --> Map["1,000-Token Repo Map"]
+    Map --> Arch["Architect / Chat LLM"]
+    Arch --> Edit["Edit Format Parser (SEARCH/REPLACE)"]
+    Edit --> Git["Auto-Commit / Lint / Test Loop"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Default repo-map budget:** Packs structurally central signatures into `~1,000` tokens by default (`--map-tokens`).
+* **Adoption:** `50,539` GitHub stars (`Aider-AI/aider`, `v0.86.0`, pushed `2026-05-22`).
+* **Benchmark asset:** Public Polyglot leaderboard tracks pass rates, cost per run, and edit-format conformance across frontier and local models.
+* **Idle RSS and parse latency:** Exact cold-start and repo-map build timings vs. Rust `srx-index` remain `Unmeasured` inside Sharbh's benchmark suite.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Executes with ambient host user privileges; relies on interactive confirmation before running shell commands or auto-test commands. No OS sandbox (`Landlock`, `bwrap`, `Seatbelt`), `Cedar` policy engine, or credential-injecting proxy.
+* **CVEs and advisories:** No critical core RCE CVEs disclosed in NVD search as of `2026-12-20`; supply-chain risk tracks Python transitive packages (`litellm`, HTTP clients, parsers) requiring `pip-audit` pinning.
+* **Slowed maintenance (pain point):** Zero pushes since `2026-05-22` (`v0.86.0`) leave newer 2026 protocols (`MCP 2026-07-28`, `ACP v2`, `OSC 7501`) unsupported natively.
+* **Python + `litellm` bloat (pain point):** Heavy Python environment and dependency churn slow startup and complicate offline distribution.
+* **Auto-commit pollution (pain point):** Direct commits on the user's active branch can tangle work-in-progress state unless users isolate branches manually.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Python runtime and stalled release velocity:** Cannot ship as a single `<50 MB` static binary and lags modern MCP/ACP/sandbox standards.
+* **No MCP, ACP, or LSP runtime:** Relies on `tree-sitter` syntax tags alone without type-aware `SCIP`/LSP symbol resolution or MCP extensibility.
+* **No worktree isolation or sandboxing:** Modifies the active checkout directly with host privileges and no blind verification gate.
+* **Fragile `SEARCH/REPLACE` matching:** Whitespace drift or repeated lines still cause patch-application retries without hash-anchored line identifiers.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* **PageRank repo-map** remains a concise, language-agnostic baseline for packing relevant repository structure into tight local-LLM token budgets.
-* Model-specific edit-format selection and **deterministic cache-ordered prompt prefixes** directly lower latency and API costs across long sessions.
+### What Makes Aider Effective Today
+
+* Pioneered the `tree-sitter` + Personalized PageRank `1,000`-token repo-map and disciplined `SEARCH/REPLACE` edit formats.
+* Demonstrated measurable value from Architect/Editor dual-model routing and public Polyglot editing leaderboards.
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust PageRank repo-map + SCIP/LSP upgrade inside `srx-index`:** Clean-room reimplements Tree-sitter PageRank ranking natively in Rust (zero Python, `<30 MB` idle RSS) and upgrades tag-only graphs with **SCIP** Protobuf symbol indexes, `SQLite FTS5` BM25 + vector **RRF (`k=60`)** fusion, and LRU-bounded LSP queries — giving small local models accurate cross-file subgraphs without stuffing context past ~30% fill.
-* **Unified native patch + hash-anchored edit engine:** Supports Aider's `diff`, `diff-fenced`, `udiff`, and `whole` parsers alongside `apply_patch` and **hash-anchored edits** inside `srx-agent`, verified via `llguidance` / `baml-bridge` decoding where needed.
-* **Worktree-safe Git 3.0 commits + full MCP/ACP/sandbox stack:** Replaces direct working-branch auto-commits with isolated APFS `clonefile` / Linux `FICLONE` CoW worktrees, immutable **`ChangeId`** provenance, and `HolisticCheckpoint` snapshots, backed by native **MCP** (`rmcp`), **ACP**, **Task DAG IR** subagents, deterministic prompt-cache prefix ordering, and `srx-sandbox` (`Landlock`/`seccomp`/microVM) isolation.
+
+* **Pure-Rust `srx-index` + `srx-editor`:** Clean-room reimplements Personalized PageRank repo-maps in Rust over SQLite (`srx-index.db` FTS5 + vector + `SCIP` + Merkle SHA-256 invalidation) — faster, type-aware, and zero Python/SQLite-`diskcache` dependency (`ADR-0002`, `FF-014`).
+* **Hash-anchored edits & dual-model routing:** Replaces fuzzy `SEARCH/REPLACE` text matching with hash-anchored line edits (`srx-editor`) and supports Architect/Editor tiering natively in `srx-llm`.
+* **CoW worktrees, `Cedar` sandbox & `ACP v2`:** Isolates every edit task in `srx-vcs` `ChangeId` stacks with `srx-sandbox` confinement and `srx-oracle` blind holdouts instead of mutating the user's active branch. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Python 3.10–3.12 runtime and stagnant upstream maintenance lacking MCP, ACP, subagents, or OS sandboxing.
-* Direct auto-commits mutating the human developer's active branch without isolated worktrees or blind holdout checks.
-* Tag-only AST maps ungrounded by SCIP/LSP type resolution.
+
+* Python/`litellm` runtime weight and stalled maintenance cadence (`2026-05-22`).
+* Direct commits onto the user's active branch without worktree or sandbox isolation.
+* Absence of LSP/`SCIP` semantic precision, `MCP`, `ACP v2`, and `Cedar` enforcement.
+
+---
+
+## Primary Sources
+
+* [Aider GitHub Repository](https://github.com/Aider-AI/aider)
+* [Aider Official Documentation — Repo Map](https://aider.chat/docs/repomap.html)
+* [Aider Polyglot Leaderboards](https://aider.chat/docs/leaderboards/)
+* [Aider Releases](https://github.com/Aider-AI/aider/releases)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Sections 4, 18.1 Tension #6, 19)
+* [Codex CLI Dossier](../codex-cli/README.md)
+* [Tree-sitter Dossier](../tree-sitter/README.md)
+* [SCIP Dossier](../scip/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 4)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

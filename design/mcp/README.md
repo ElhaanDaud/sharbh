@@ -1,54 +1,122 @@
-# MCP (AAIF)
+# Model Context Protocol (`MCP`)
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
-* **Access & License:** **Apache-2.0**
-* **Language / Stack:** JSON-RPC stdio / Streamable HTTP
+* **Source / Distribution:** [modelcontextprotocol/modelcontextprotocol](https://github.com/modelcontextprotocol/modelcontextprotocol) | [modelcontextprotocol.io](https://modelcontextprotocol.io)
+* **Access & License:** Open-source specification (**MIT** / CC-BY-4.0 docs; GitHub classifier reports `NOASSERTION`)
+* **Language / Stack:** JSON-RPC 2.0 specification (**`2026-07-28` stateless revision**), Streamable HTTP, `stdio`, OAuth 2.1 (`RFC 8707`, `RFC 9728`), `MCP Apps`
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **MCP** (AAIF)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `modelcontextprotocol/modelcontextprotocol` | SPDX `NOASSERTION` | release `2026-07-28` | stars `9,972` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-The Model Context Protocol (MCP) is the open tool, resource, and prompt bus connecting coding agents inward to external capabilities. Donated by Anthropic to the Linux Foundation's **Agentic AI Foundation (AAIF)** in December 2025 (`Apache-2.0` code/specs, `CC-BY-4.0` general docs).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `stdio` JSON-RPC 2.0 subprocess servers run cleanly across local CLI agents and hosts. |
+| **TUI** | Partial | Hosts expose `tui_fallback` text rendering for tools and `MCP Apps`. |
+| **Desktop GUI** | Full | Supported by Claude Desktop, Goose, Cursor, Zed, VS Code, and Sharbh `srx-ui`. |
+| **IDE** | Full | Standard integration boundary for databases, issue trackers, linters, and browser QA. |
+| **Web** | Full | **Streamable HTTP** (`2025`–`2026`) replaces legacy stateful HTTP+SSE transports. |
+| **Mobile** | Indirect | Accessed via host daemons or authenticated Streamable HTTP endpoints. |
+| **Tablet** | Indirect | Same host/HTTP surface as mobile. |
+| **TV** | None | Protocol specification only. |
 
-* **Standardized capability primitives:** Exposes `tools` (callable functions with JSON Schemas), `resources` (read-only context URIs), and `prompts` (parameterized templates) over JSON-RPC 2.0.
-* **Transport evolution (2025–2026):** Expanded from local `stdio`-only subprocess pipes to **Streamable HTTP** remote transports with OAuth/authorization hardening.
-* **Rust SDK boundary (`rmcp`):** Sharbh uses **`rmcp` `3.15.x`** (`Apache-2.0`, **MSRV `1.88.0`** — driving the workspace MSRV floor) wrapped behind an internal `srx-mcp` trait inside `srx-agent`.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Spec evolution timeline:** `2025-03-26` / `2025-06-18` / `2025-11-25` shifted to **Streamable HTTP**, OAuth 2.1, **RFC 8707** Resource Indicators, and **RFC 9728** Protected Resource Metadata.
+* **`2026-07-28` breaking paradigm shift:** Removed protocol-level sessions and initialization handshakes, making MCP **stateless per-request** with metadata carried on every call.
+* **Mandatory discovery & MRTR:** Added mandatory `server/discover` capability discovery and **Multi Round-Trip Requests (MRTR)**; moved Tasks out of core into official extensions.
+* **Interactive `MCP Apps`:** Allows servers to return structured UI views rendered safely by capable hosts (with text fallbacks for TUI/CLI).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Framed JSON-RPC over stdio or Streamable HTTP managed by `srx-agent` (`<40 MB` idle RSS).
-* **Licensing & supply-chain posture:** **Apache-2.0** under neutral AAIF governance. Third-party MCP servers vary widely in security hygiene and licensing.
-* **Context-window bloat:** Eagerly injecting full JSON schemas for dozens of connected MCP servers burns thousands of tokens before the user types a task — degrading small local LLM accuracy below the ~30% context-fill ceiling.
-* **Security & double-proxy hazard:** Uncurated third-party servers risk prompt injection, overly broad shell/FS permissions, or unpinned `npx`/`uvx` supply-chain execution. Remote HTTP MCP egress must pass **exactly one** `AgentPolicyGate` hop (never double-proxy `rmcp` and `agentgateway` policy layers).
-* **Verdict rationale:** Default tool protocol with progressive schema disclosure (~50–100 token stubs).
+* **Three core server primitives:**
+  * **Tools:** Model-invoked executable functions with typed JSON Schema inputs.
+  * **Resources:** Application-driven read-only context identified by URIs.
+  * **Prompts:** User-selected reusable prompt templates.
+* **Stateless `2026-07-28` wire model:** Every request embeds its own protocol version and capability metadata, eliminating sticky-session load-balancer nightmares and stale handshake desyncs across serverless and multi-instance deployments.
+* **Streamable HTTP transport:** Replaces fragile dual-endpoint HTTP+SSE channels with one unified HTTP endpoint streaming JSON-RPC 2.0 responses cleanly.
+* **Strict OAuth 2.1 binding:** Remote servers act as OAuth 2.1 Resource Servers; clients *must* send `resource` parameters (**RFC 8707**) so bearer tokens stay cryptographically bound to one intended MCP target (blocking confused-deputy token replay).
+* **Client elicitation:** Lets servers pause mid-call to request structured confirmation or missing parameters from the user through the host UI.
+
+```mermaid
+flowchart LR
+    Host["ADE Host (srx-mcp + AgentPolicyGate)"] -->|"stdio (sandboxed)"| Local["Local MCP Server"]
+    Host -->|"Streamable HTTP + OAuth 2.1 (RFC 8707)"| Remote["Remote MCP Server (2026-07-28 Stateless)"]
+    Remote --> Prims["Tools / Resources / Prompts / MCP Apps"]
+    Local --> Prims
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption scale:** `9,972` GitHub stars on the core spec repo (`modelcontextprotocol/modelcontextprotocol`, `2026-07-28`, pushed `2026-12-19`); adopted across virtually every major 2026 coding agent and IDE.
+* **Tool-schema token overhead:** Loading dozens of verbose MCP tool schemas unconditionally consumes thousands of idle context tokens — exact lazy-schema savings inside `srx-mcp` remain `Unmeasured` until Checkpoint `0C`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** MCP is a transport/schema spec only. Local `stdio` MCP servers inherit host privileges unless wrapped inside OS sandboxes (`Landlock`/`bwrap`/`Seatbelt`/microVMs). Tool descriptions act as untrusted prompt inputs (*tool poisoning* risk).
+* **Disclosed CVEs (2026 — reference SDKs):**
+  * **`CVE-2026-115563` (Python SDK OAuth):** Unattended OAuth client providers (`ClientCredentialsOAuthProvider`, `PrivateKeyJWTOAuthProvider`) could leak secrets, auth codes, or PKCE verifiers to an unauthorized authorization server when an explicit issuer was omitted.
+  * **`CVE-2026-119025` (PowerShell cmd injection):** Crafted OAuth `authorization_endpoint` URLs from untrusted MCP servers enabled `$(...)` subexpression injection when opened unescaped via PowerShell on Windows/WSL.
+* **Context bloat (pain point):** Injecting 50+ MCP tool definitions eagerly burns massive prompt budgets every turn.
+* **Spec churn (pain point):** Transitioning from stateful `2024`/`2025` HTTP+SSE servers to `2026-07-28` stateless discovery forces dual-mode adapters.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **No built-in sandbox or policy engine:** Requires host-side confinement (`srx-sandbox`) and authorization (`Cedar`).
+* **Prompt-injection surface:** Untrusted tool descriptions and returned resource text enter the model context directly unless tainted (`TrustRank`).
+* **Eager schema inflation:** Naive clients starve context windows unless they index and load MCP tools lazily.
+* **Rapid spec evolution:** Stateful legacy servers require adapter shims alongside `2026-07-28` stateless servers.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Neutral AAIF governance and broad ecosystem adoption across developer tools, browsers (Playwright/CDP MCP), databases, and cloud services eliminate bespoke per-tool plugins.
-* Streamable HTTP supports both zero-network local stdio tools and authenticated remote enterprise tool servers under one spec.
+### What Makes MCP Effective Today
+
+* Universal open standard connecting editors and agents to external tools, databases, browsers, and issue trackers without vendor-specific plugin silos.
+* `2026-07-28` stateless revision, Streamable HTTP, and RFC 8707/9728 OAuth bindings eliminate stateful SSE fragility and confused-deputy token replay.
 
 ### How Sharbh Outperforms or Uses It
-* **Progressive schema disclosure (`~50–100` token stubs):** Advertises lightweight tool stubs initially and expands full JSON Schemas on demand (paired with `llguidance`/`baml-bridge` decoding), preserving scarce context windows on local laptop models.
-* **Single `AgentPolicyGate` hop:** Routes tool calls through `srx-mcp` wrapped around `rmcp` `3.15.x` with in-process `cedar-policy` evaluation (`forbid`-overrides-`permit`). Remote HTTP egress can hand off to an optional `agentgateway` sidecar stamped with `srx.policy_applied=true` so PII masking, RBAC, and telemetry never double-run.
-* **Isolated `3.x` crate boundary:** Wrapping `rmcp` behind internal Sharbh traits prevents upstream breaking releases from leaking across workers.
-* **Hardened supply-chain execution:** Forbids unpinned `npx`/`uvx` MCP launchers; verifies local plugin/skill artifacts via `sigstore` offline bundles and CAS file-descriptor execution.
+
+* **`Foundation` boundary (`srx-mcp`):** Implements `2026-07-28` stateless MCP + Streamable HTTP + legacy `stdio` fallback natively in pure Rust (`ADR-0004`, `FF-030`).
+* **Sandboxed `stdio` + `Cedar` + `TrustRank`:** Confines *every* local MCP server inside `srx-sandbox`, strips bearer tokens via the host egress proxy, validates explicit OAuth issuers (blocking `CVE-2026-115563` and `CVE-2026-119025`), and tags MCP outputs as `TrustRank::ToolOutput`.
+* **Lazy schema loading & `tui_fallback` `MCP Apps`:** Indexes MCP tool catalogs lazily to keep Zone 0 under `1,000` tokens and renders interactive `MCP Apps` with clean `Ratatui` text fallbacks. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No eager full-schema dump into LLM prompts:** Keeps baseline tool overhead small even when 20+ servers are registered.
-* **No ambient host credentials in child MCP processes:** Injects secrets only at the host-side egress proxy for pinned `(scheme, host, path_prefix)` allowlists.
-* **No unattributed confused-deputy tool calls:** Tags every tool response with provenance and `TrustRank` so untrusted MCP payloads cannot silently elevate privileges.
+
+* Running local `stdio` MCP servers with ambient host privileges and raw `.env` secrets.
+* Passing untrusted OAuth endpoint URLs to shell command lines (`CVE-2026-119025`).
+* Dumping dozens of unused MCP tool JSON schemas into every prompt unconditionally.
+
+---
+
+## Primary Sources
+
+* [MCP Specification GitHub Repository](https://github.com/modelcontextprotocol/modelcontextprotocol)
+* [MCP Official Specification Docs (`2026-07-28`)](https://modelcontextprotocol.io)
+* [MCP Security & Authorization Guide (OAuth 2.1 / RFC 8707)](https://modelcontextprotocol.io)
+* [OpenCVE — MCP SDK CVEs](https://www.opencve.io)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16A, Section 17.1, Section 18.2)
+* [ACP Dossier](../acp/README.md)
+* [A2A Dossier](../a2a/README.md)
+* [Goose Dossier](../goose/README.md)
+* [Claude Code Dossier](../claude-code/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
