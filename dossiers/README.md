@@ -20,7 +20,6 @@
 | Document | Role |
 | :--- | :--- |
 | [../principles/README.md](../principles/README.md) | Fifteen Normative Core Principles (`P-01`–`P-15`), Two-Phase Precedence (`M-01`), TRIZ Matrix, and Verified Literature |
-<<<<<<< HEAD:dossiers/README.md
 | [principles.md](../design/principles.md) | Core Principles EGM Brainstorm Brief (Wave 1 7-Lens + Wave 2 3-Lens Review Ledgers, Rejected Options) |
 | [sharbh.md](../design/sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
 | [architecture.md](../design/architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
@@ -32,19 +31,6 @@
 | [portal.md](../design/portal.md) | Reviewed Three-Surface Web Platform Design (`sarvex.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-HTML/CSS Rust website with persona tracks/drills + `v0.3.0` `app.sharbh.dev` handoff; ready for Phase 0-1 implementation) |
 | [brand.md](../design/brand.md) | Approved `/egm-draft` + EGM Stages 5-9 Dedicated Design System in `./brand/` (`brand/tokens.toml`, OKLCH ramps, 7 polarity themes + `cvd_safe`, `0B` leaf `srx-icons`, desktop `Go` sidecar fonts, Sealed Safety Capsules, and zero-dep `srx-docgen` gates) |
 | [shulini.md](../design/shulini.md) | Draft Two-Track Architecture (`Track A` Rust/`gpui` baseline and `Track B` `Sharbh -> srx-sbc / Pratyangira -> Shulini (.sn)`, Misery Floor, `PQC` boundary, `30+14=44` roadmap + `7` host tools, Gates `G0`–`G17`; EGM Stages 5–9 reviewed) |
-=======
-| [principles.md](../design/principles.md) | Core Principles EGM Brainstorm Brief (Wave 1 7-Lens + Wave 2 3-Lens Review Ledgers, Rejected Options) |
-| [sharbh.md](../design/sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR) |
-| [architecture.md](../design/architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
-| [swarm.md](../design/swarm.md) | Finalized `/egm-draft` Swarm Command Lifecycle and Functional Role Architecture (`A3`/`B2`/`C1`/`D1`/`E1`/`F1`, 6+2 functional roles, 5 zero-LLM OR primitives, Core 6 harness matrix, `FLW-SWM`/`V-SWM` plan; ready for `/egm-review`) |
-| [inference.md](../design/inference.md) | Finalized `/egm-draft` Local-First Hybrid LLM Inference Design (16 GB Baseline, `SupervisedAirgap`, Single `srxd` Lease Broker, `srx-llm-local` Parity Gate, Pure-Rust `SrxContract`/`SAP`; ready for `/egm-review`) |
-| [roadmap.md](../design/roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`30 + 4 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`, exit gates, and pre-kickoff freeze) |
-| [gui.md](../design/gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
-| [renderer.md](../design/renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
-| [portal.md](../design/portal.md) | Reviewed Three-Surface Web Platform Design (`sarvex.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-HTML/CSS Rust website with persona tracks/drills + `v0.3.0` `app.sharbh.dev` handoff; ready for Phase 0-1 implementation) |
-| [brand.md](../design/brand.md) | Approved `/egm-draft` + EGM Stages 5-9 Dedicated Design System in `./brand/` (`brand/tokens.toml`, OKLCH ramps, 7 polarity themes + `cvd_safe`, `0B` leaf `srx-icons`, desktop `Go` sidecar fonts, Sealed Safety Capsules, and zero-dep `srx-docgen` gates) |
-| [shulini.md](../design/shulini.md) | Draft Two-Track Architecture (`Track A` Rust/`gpui` baseline and `Track B` `Sharbh -> srx-sbc / Pratyangira -> Shulini (.sn)`, Misery Floor, `PQC` boundary, `30+14=44` roadmap + `7` host tools, Gates `G0`–`G17`; EGM Stages 5–9 reviewed) |
->>>>>>> 77c9498 (refactor(dossiers): separate 458 tool dossiers from design/ into dossiers/):dossiers/README.md
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [settings.md](../design/settings.md) | Cross-ADE Application Settings, Precedence, Fail-Closed Defaults, and Keybindings Matrix (`-> .srx/config.toml`) |
 | [journeys.md](../design/journeys.md) | End-to-End Developer Workflow and Journey Analysis (12 canonical daily developer workflows and build gaps) |
