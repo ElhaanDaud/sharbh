@@ -178,7 +178,7 @@ pub fn ingest_repo(
     // Enforce strict dossier <-> ledger parity.
     if facts.dossiers.total != ledger.sources.len() {
         return Err(SiteError::ParityMismatch(format!(
-            "srx-docgen found {} dossiers, but features/ledger.json has {} sources.",
+            "srx-docgen found {} dossiers, but features/ledger.yaml has {} sources.",
             facts.dossiers.total,
             ledger.sources.len()
         )));

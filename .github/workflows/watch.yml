@@ -54,18 +54,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git diff --quiet features/ledger.json features/unified.md; then
+          if git diff --quiet features/ledger.yaml features/unified.md; then
             echo "No new features, pain points, or requests detected."
             exit 0
           fi
           git config user.name "sharbh-watch-bot"
           git config user.email "sarvex.jatasra@gmail.com"
           git checkout -B chore/feature-watch
-          git add features/ledger.json features/unified.md
+          git add features/ledger.yaml features/unified.md
           git commit -m "chore(features): record pending upstream features and pain points"
           git push --force-with-lease origin chore/feature-watch
           STATS=$(cargo xtask track stats)
-          BODY="Periodic \`srx-track\` run found updates in \`features/ledger.json\` and \`features/unified.md\`.
+          BODY="Periodic \`srx-track\` run found updates in \`features/ledger.yaml\` and \`features/unified.md\`.
 
           Summary: \`$STATS\`
 

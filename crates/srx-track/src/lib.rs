@@ -3,6 +3,7 @@ pub mod json;
 pub mod model;
 pub mod poll;
 pub mod render;
+pub mod yaml;
 
 use extract::{ScanReport, collect_dossier_paths, scan_into_ledger};
 use model::{
@@ -151,7 +152,7 @@ pub fn add_manual_item(
     };
     let id = ledger
         .upsert_item(cand, &today)
-        .ok_or_else(|| "an identical item already exists in features/ledger.json".to_owned())?;
+        .ok_or_else(|| "an identical item already exists in features/ledger.yaml".to_owned())?;
     ledger.save_to_path(&path)?;
     Ok(id)
 }

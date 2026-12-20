@@ -413,3 +413,66 @@ fn disqualified_dossier_features_enter_as_clean_room_pending_candidates() -> Tes
     );
     Ok(())
 }
+
+#[test]
+fn yaml_roundtrip_preserves_special_strings_and_nested_ledger() -> TestResult {
+    use srx_track::json::JsonValue;
+    use srx_track::yaml::{parse_yaml, to_yaml_pretty};
+
+    let mut obj = JsonValue::empty_object();
+    obj.set(
+        "url",
+        JsonValue::String("https://example.com/a:b".to_owned()),
+    );
+    obj.set(
+        "colon_space",
+        JsonValue::String("key: value # not comment".to_owned()),
+    );
+    obj.set(
+        "quotes",
+        JsonValue::String("say \"hi\" and 'bye'".to_owned()),
+    );
+    obj.set(
+        "multiline",
+        JsonValue::String("line1\nline2\tindented".to_owned()),
+    );
+    obj.set("bool_word", JsonValue::String("true".to_owned()));
+    obj.set("num_word", JsonValue::String("0042".to_owned()));
+    obj.set("empty_str", JsonValue::String(String::new()));
+    obj.set("flag", JsonValue::Bool(false));
+    obj.set("count", JsonValue::Int(42));
+    obj.set("missing", JsonValue::Null);
+    obj.set("empty_arr", JsonValue::Array(Vec::new()));
+    obj.set("empty_obj", JsonValue::empty_object());
+
+    let mut row = JsonValue::empty_object();
+    row.set("id", JsonValue::String("FEAT-DEMO-001".to_owned()));
+    row.set(
+        "tags",
+        JsonValue::Array(vec![
+            JsonValue::String("a".to_owned()),
+            JsonValue::String("b: c".to_owned()),
+        ]),
+    );
+    obj.set("items", JsonValue::Array(vec![row]));
+
+    let yaml = to_yaml_pretty(&obj);
+    let parsed = parse_yaml(&yaml)?;
+    assert_eq!(parsed, obj);
+
+    let repo = TempRepo::new("yaml-ledger-rt")?;
+    repo.write(
+        "design/demo-tool/README.md",
+        "# Demo Tool\n\n* **Category:** Track 1\n* **Access & License:** MIT\n* **Sharbh Verdict:** **Supersede**\n\n## Core Concepts and Technical Mechanisms\n\n* **Quoted \"feature\":** Handles https://example.com/a:b cleanly.\n",
+    )?;
+    let mut ledger = Ledger::new();
+    let _ = scan_into_ledger(&repo.path, &mut ledger, true, "2026-12-20")?;
+    let ledger_path = repo.path.join(LEDGER_REL_PATH);
+    ledger.save_to_path(&ledger_path)?;
+    let reloaded = Ledger::load_from_path(&ledger_path)?;
+    assert_eq!(reloaded.sources.len(), ledger.sources.len());
+    assert_eq!(reloaded.items.len(), ledger.items.len());
+    assert_eq!(reloaded.items[0].title, ledger.items[0].title);
+    assert_eq!(reloaded.items[0].summary, ledger.items[0].summary);
+    Ok(())
+}

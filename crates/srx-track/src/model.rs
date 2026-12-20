@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LEDGER_SCHEMA_VERSION: u32 = 1;
-pub const LEDGER_REL_PATH: &str = "features/ledger.json";
+pub const LEDGER_REL_PATH: &str = "features/ledger.yaml";
 pub const UNIFIED_REL_PATH: &str = "features/unified.md";
 pub const CACHE_REL_PATH: &str = ".srx/track-cache.json";
 
@@ -399,7 +399,7 @@ impl Ledger {
     pub fn load_from_path(path: &Path) -> Result<Self, String> {
         let text = fs::read_to_string(path)
             .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-        let root = JsonValue::parse(&text)
+        let root = crate::yaml::parse_yaml(&text)
             .map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
         let schema_version = root.get_u64("schema_version").unwrap_or(1) as u32;
         if schema_version != LEDGER_SCHEMA_VERSION {
@@ -445,7 +445,7 @@ impl Ledger {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
-        fs::write(path, root.to_pretty_string())
+        fs::write(path, crate::yaml::to_yaml_pretty(&root))
             .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
         Ok(())
     }
