@@ -40,6 +40,10 @@
 * **Strong ABI backwards compatibility:** Maintains wire and plugin ABI stability so older compiled `.wasm` plugins continue running across newer Zellij hosts.
 * **KDL declarative layouts:** Defines reproducible multi-pane, tab, and plugin layouts cleanly in human-readable KDL files.
 * **Kitty graphics + Sixel scaling:** Scales inline Kitty and Sixel images dynamically across pane resizes, scrolling, and fullscreen toggles.
+* **Unlock-first keybind preset (`0.41.0+`):** Avoids default modal `Ctrl+o` collisions with Vim and Neovim chords while offering an interactive wizard via `Ctrl+o` then `c`.
+* **Pinned floating panes and stacking (`0.42.0+`):** Pins floating panes above tiled layouts (`Ctrl+p` then `i`), resizes stacked panes, and toggles Zen mode fullscreen.
+* **Token-authenticated browser client (`0.43.0+`):** Serves multiplayer web sessions over HTTPS with bookmarkable auto-resurrecting session URLs and live `config.kdl` reload.
+* **Hardened session cleanup (`v0.46.0`+):** Patched `CVE-2026-138334` path traversal in `delete_dead_session_and_reply` inside `zellij_exports.rs` while adding seamless nested sessions and `FocusLastPane`.
 
 ```mermaid
 flowchart LR
@@ -106,6 +110,71 @@ flowchart LR
 * **Host-boundary path validation bugs:** `CVE-2026-138334` shows how host exports exposed to WASM must canonicalize and confine every filesystem path.
 * **No integrated code editor, VCS, or agent policy layer:** Terminal multiplexer only — lacks `ropey` editing, CoW worktrees, `Cedar` gating, and blind `srx-oracle` verification.
 * **No native mobile app or `iroh` P2P:** Relies on HTTPS web client rather than native `srx-mobile` + Ed25519 `NodeId` pairing.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Mature `MIT` pure-Rust multiplexer (`36,729` stars, `v0.46.1`) with discoverable UX, floating/stacked panes, and Zen mode. | Embedding `wasmtime` inside the core server for built-in bars raises baseline RSS and startup latency. |
+| `zellij pipe`, `zellij events` JSON streaming, KDL layouts, and auto-resurrecting HTTPS web sessions. | `CVE-2026-138334` (`zellij_exports.rs` path traversal, fixed in `v0.46.0`) exposed host-export validation risk. |
+| Permission-gated `wasm32-wasip1` plugin system (`zellij-tile`) with strong ABI backwards compatibility. | Default modal keybindings collide with Neovim/Emacs chords unless users select unlock-first presets. |
+| Seamless nested sessions, Kitty/Sixel image scaling, and multi-client independent viewports. | No integrated code editor, CoW worktrees, `Cedar` policy engine, native mobile app, or blind oracle. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Adopt KDL-style declarative layouts, `pipe`/`events` automation, and unlock-first ergonomics inside `srx-tui`. | Remote URL `.wasm` plugins expand supply-chain risk when users blindly grant `RunCommands` rights. |
+| Keep `wasmtime` strictly isolated inside optional `srx-wasm` workers so `srx-pty` stays `<15 MB` base RSS. | Heavy resident WASM engine puts Zellij at an RSS disadvantage vs. C `tmux` or lean `srx-pty`. |
+| Replace token-authenticated HTTPS browser views with zero-config `iroh` Ed25519 pairing across six surfaces. | Multi-agent ADEs (`orca`, `rex`, Sharbh) bundle PTY persistence directly with diff review and worktrees. |
+| Upgrade binary manifest prompts into Z3-analyzable `Cedar` policies with canonicalized host paths. | Nested modal states and plugin breakage still add friction for terminal minimalists. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Replicate Zellij's discoverable layouts, pinned floating panes, and JSON `events`/`pipe` IPC inside `MIT` `srx-tui` + `srxd`.
+* **WO (Weaknesses + Opportunities):** Keep `wasmtime` completely out of `srxd --no-default-features` and `srx-pty`; isolate plugins inside optional `srx-wasm` workers.
+* **ST (Strengths + Threats):** Keep strong ABI versioning and non-colliding keybind presets while upgrading binary WASM grants to `Cedar` policies.
+* **WT (Weaknesses + Threats):** Canonicalize every filesystem path across IPC/plugin exports to prevent `CVE-2026-138334`-class traversal bugs.
+
+## Competitive Positioning and TCO
+
+| Dimension | Zellij (`v0.46.1`) | Direct Rivals (`wezterm` / `rex`) | Sharbh (`srx-pty` / `srx-tui` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source core; \$0 license with self-hosted HTTPS web client. | `wezterm`: `MIT`. `rex`: proprietary free binary (`Undisclosed` future terms). | `MIT` pure-Rust core; \$0 license with zero SaaS dependency. |
+| **Idle Footprint** | `Unmeasured` vs. `srx-pty` (`<15 MB`); resident `wasmtime` adds baseline RSS over C `tmux`. | `wezterm`: GUI + Lua 5.4. `rex`: closed `libghostty` daemon. | `<15 MB` `srx-pty` / `<50 MB` idle `srxd` with zero resident `wasmtime` in core. |
+| **Offline / Air-Gap** | Full offline local multiplexer and LAN HTTPS web client. | Both run offline locally (`rex` remote via SSH/Tailscale). | Full air-gapped local + `iroh` P2P remote across six surfaces. |
+| **Extensibility** | `wasm32-wasip1` (`zellij-tile`), KDL layouts, `zellij pipe`, `zellij events` JSON. | `wezterm`: Lua 5.4 scripts. `rex`: CLI verbs + `OSC 7501`. | Declarative TOML layouts, `srx-proto` IPC, `MCP`, and optional `WASI 0.3` `srx-wasm`. |
+| **Governance / License** | `MIT` open-source (`zellij-org/zellij`, `36,729` stars). | `wezterm`: `MIT` (`NOASSERTION` classifier). `rex`: proprietary. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **SSH / Devbox Engineer** | Persist multi-pane layouts across disconnects with Neovim-safe keybindings and Kitty/Sixel images. | Must switch away from colliding modal defaults and pay resident `wasmtime` RSS tax. | Low: KDL layout intent maps cleanly to declarative TOML recipes. | Unlock-first `srx-tui` (`Ratatui`) + `<15 MB` `srx-pty` with zero `wasmtime` in core. |
+| **Terminal Plugin Author** | Ship sandboxed extensions responding to pane/tab/key events without breaking on host upgrades. | Host-export path bugs (`CVE-2026-138334`) and coarse one-time `RunCommands` prompts. | Low: WASI concepts align directly with Sharbh's optional `srx-wasm` (`WASI 0.3`). | Isolated `srx-wasm` workers with Z3-checked `Cedar` policies and canonicalized paths. |
+| **Remote Pair Programmer** | Share a live terminal session over a bookmarkable URL with auto-resurrection after restarts. | Relies on HTTPS web client without native iOS/Android apps or `iroh` hole-punching. | Low: zero SaaS account or proprietary server data to export. | Native `srx-mobile`, `srx-web` (`wasm32`), and Ed25519 `iroh` multiplayer pairing. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Zellij | Current Mitigation (`v0.46.1`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unauthorized user guesses web client URL or sends spoofed IPC command. | Token-authenticated HTTPS multiplayer web client. | Mutual Ed25519 `iroh` `NodeId` pairing and permissioned `UDS` `srx-proto` IPC. |
+| **Tampering** | Malicious WASM plugin exploits path traversal in host exports (`CVE-2026-138334`). | Patched `delete_dead_session_and_reply` in `v0.46.0`. | Capability-scoped directory handles (`openat2`) and strict path canonicalization on all exports. |
+| **Repudiation** | Scripted `zellij action` / `pipe` or plugin `RunCommands` mutates panes without provenance. | `zellij events` JSON stream; no persistent tamper-evident audit log. | Hash-chained `srx-audit` WAL binding IPC calls, commands, and `OTLP` traces. |
+| **Information Disclosure** | Over-permissioned WASM plugin reads scrollback containing secrets via `ReadApplicationState`. | Explicit manifest permission prompt before loading plugin. | Fine-grained `Cedar` capability policies + redaction filters before plugin reads. |
+| **Denial of Service** | Heavy plugin allocations or multi-client state diffing spike resident `wasmtime` server CPU/RAM. | Separate WASM sandbox instances per plugin. | Isolate `wasmtime` outside `srx-pty`/`srxd` with strict fuel/memory caps per `srx-wasm` worker. |
+| **Elevation of Privilege** | Remote URL `.wasm` plugin granted `RunCommands` executes arbitrary host shell commands. | User approval dialog before plugin execution. | Run untrusted extensions inside `Tier2OsSandbox` with deny-by-default `Cedar` rules. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **WASM host-export path traversal (`CVE-2026-138334` class)** | Critical | Low | Dead-session deletion or filesystem access outside session dir. | Canonical path containment assertion failure. | Reject uncanonicalized paths fail-closed; enforce scoped `openat2` handles. |
+| **Resident `wasmtime` inflates server RSS/CPU** | Medium | High | Higher idle memory across persistent remote devboxes. | Process RSS telemetry vs. minimalist PTY daemon. | Compile `srxd --no-default-features` without `wasmtime`; spawn `srx-wasm` lazily. |
+| **Default modal chord hijacks Neovim/Emacs** | Low | High | Interrupted editing flow until user switches keybind preset. | User triggers unexpected multiplexer mode inside editor. | Ship non-colliding unlock-first leader key as the out-of-box default. |
+| **Blindly trusted remote URL `.wasm` runs malware** | Critical | Medium | Compromised host files via granted `RunCommands` permission. | Plugin manifest check or unexpected child process spawn. | Require pinned SHA-256 digests and `Cedar`-scoped sandbox execution. |
+| **Web client token leaked in shared bookmark/log** | High | Medium | Unauthorized observer attaches to active multiplayer session. | Unexpected attached client count in session UI. | Rotate tokens and prefer mutual Ed25519 `iroh` device pairing over bearer URLs. |
+| **Server crash loses ephemeral unsaved pane output** | Medium | Low | Lost scrollback and interrupted build monitoring. | Broken client pipe and resurrect prompt. | Persist session manifests + scrollback ring checkpoints in `srxd` SQLite WAL. |
 
 ---
 

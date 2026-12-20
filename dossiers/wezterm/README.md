@@ -40,6 +40,10 @@
 * **Embedded Lua 5.4 runtime:** Powers dynamic theming, keytables, status bars, and `mux-startup` layout scripts. Server-side `wezterm.lua` governs terminal emulation settings on remote mux hosts.
 * **Reusable Rust crates (`portable-pty`):** WezTerm's `portable-pty` crate became the ecosystem standard for cross-platform Unix PTY / Windows `ConPTY` spawning in pure Rust (used by `opencode-pty` and Sharbh `srx-pty`).
 * **Rich graphics & fonts:** Supports Sixel, iTerm2 (`OSC 1337`), Kitty graphics, HarfBuzz shaping, and font ligatures natively.
+* **Four isolated mux domains:** Separates `Local`, `Unix` socket, `SSH` remote auto-spawn, and mutual-TLS `TCP` (`pem_ca`, `pem_private_key`) domains under `wezterm.lua`.
+* **SSH agent forwarding controls:** Adds `mux_enable_ssh_agent` and `default_ssh_auth_sock` on active nightlies (`pushed 2026-12-18`) for controlled remote auth forwarding.
+* **Modal key tables and keyboard copy:** Exposes `ActivateKeyTable`, `PopKeyTable`, `ActivateCopyMode` (`CTRL-SHIFT-X`), and `QuickSelect` badge overlays for mouse-free workflows.
+* **Release-tag divergence:** Nearly three years separate the last stable snapshot (`20240203-110809-5046fc22`) from continuous nightly fixes on `main`.
 
 ```mermaid
 flowchart LR
@@ -109,6 +113,71 @@ flowchart LR
 * **Heavy monolithic crate graph:** Full WezTerm pulls large font/rendering/SSH/TLS dependencies unsuitable for embedding verbatim inside `srxd`.
 * **Unfrequent stable releases:** Long gap since `20240203` complicates distro packaging and reproducible release pins.
 * **No `iroh` P2P traversal:** Remote TCP/TLS domains require manual ports, VPNs, or SSH bastion hosts rather than hole-punched QUIC Multipath.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Donated `portable-pty` (`MIT`), the standard pure-Rust Unix PTY / Windows `ConPTY` crate across the ecosystem. | Turing-complete Lua 5.4 config creates an arbitrary RCE hazard if untrusted repo configs load. |
+| Pioneered decoupled `wezterm-mux-server` with `Local`, `Unix`, `SSH`, and mutual-TLS `rcgen` PKI domains. | Nearly three-year gap between stable tag `20240203-110809-5046fc22` and `2026-12-18` `main` commits. |
+| Native Sixel, Kitty graphics, `OSC 1337`, HarfBuzz shaping, ligatures, `QuickSelect`, and Copy Mode. | Heavy monolithic crate graph (Lua, fonts, TLS, SSH, GUI) unsuitable for embedding verbatim in `srxd`. |
+| Strong adoption (`29,947` stars, `MIT` license) and clean CVE history across core rendering. | Manual TCP/TLS cert management lacks hole-punched `iroh` P2P traversal; no `OSC 7501` or `Cedar` rules. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Reuse `portable-pty` (`MIT`) strictly inside `srx-pty` (`<15 MB` base RSS) with zero Lua runtime. | Split server-vs-client `wezterm.lua` semantics confuse operators deploying remote mux domains. |
+| Replace manual `rcgen` cert files and bastion ports with zero-config `iroh` Ed25519 `NodeId` pairing. | Multi-year stable tag lag forces distros and enterprises onto unpredictable nightly builds. |
+| Swap executable Lua configs for declarative typed TOML `ConfigLayer` immune to config-load RCE. | Newer terminals (`ghostty`, `rex`, Sharbh) deliver faster release cadences and agent-native protocols. |
+| Preserve `QuickSelect` badge overlays and keyboard Copy Mode cleanly in `srx-ui` and `srx-tui`. | Exposed `pem_ca` / `pem_private_key` certs risk unauthorized remote mux attachment. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt `portable-pty` as a `Foundation` crate inside `srx-pty` (`ADR-0002`, `FF-004`) paired with `prepareHandover` and `CMD_FENCED_WRITE`.
+* **WO (Weaknesses + Opportunities):** Replace executable Lua 5.4 configs and manual TLS PKI with typed TOML `ConfigLayer` and zero-config `iroh` QUIC pairing.
+* **ST (Strengths + Threats):** Keep Copy Mode, `QuickSelect`, and rich graphics ergonomics while shipping disciplined SemVer releases on `srx`.
+* **WT (Weaknesses + Threats):** Never pull WezTerm's monolithic GUI/Lua dependency tree into `srxd` or forward SSH agent sockets unrestrictedly.
+
+## Competitive Positioning and TCO
+
+| Dimension | WezTerm (`20240203` / nightly) | Direct Rivals (`alacritty` / `zellij`) | Sharbh (`srx-pty` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source (GitHub classifier reports `NOASSERTION`); \$0 license. | `alacritty`: `Apache-2.0 OR MIT`. `zellij`: `MIT`. | `MIT` pure-Rust core reusing `portable-pty` only. |
+| **Idle Footprint** | `Unmeasured` vs. `srx-pty` (`<15 MB`); full GUI + Lua 5.4 adds overhead over lean PTY daemons. | `alacritty`: minimal OpenGL emulator. `zellij`: resident `wasmtime` server. | `<15 MB` `srx-pty` / `<50 MB` idle `srxd` with zero Lua runtime. |
+| **Offline / Air-Gap** | 100% offline locally and over private LAN/SSH/TLS domains. | Both run 100% offline locally. | Full air-gapped local + `iroh` P2P LAN across six surfaces. |
+| **Extensibility** | Lua 5.4 (`wezterm.lua`), `mux-startup` hooks, `wezterm cli`, key tables. | `alacritty`: TOML + `msg`. `zellij`: WASM + KDL. | Non-executable TOML `ConfigLayer`, `srx-proto`, `MCP`, and optional `WASI 0.3`. |
+| **Governance / License** | `MIT` (`wezterm/wezterm`, `29,947` stars; slow stable tags). | Both actively tagged permissive Rust repos. | `MIT` core with disciplined SemVer release cadence. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Remote Devbox Engineer** | Attach graphical windows to persistent remote `wezterm-mux-server` hosts over SSH or TLS. | Manual `rcgen` certs, port forwarding, and confusing server-vs-client Lua configs. | Low: SSH hosts and mux habits map directly to `iroh` / SSH domains. | Zero-config Ed25519 `iroh` P2P domains + crash-surviving `srx-pty`. |
+| **Keyboard Power User** | Copy paths/errors fast (`QuickSelect` / Copy Mode) and run modal key tables with ligatures. | Nearly three-year stable tag lag forces nightly installs for Windows/SSH fixes. | Medium: custom `wezterm.lua` scripts must rewrite to declarative config. | Native Copy Mode, `QuickSelect`, ligatures, and safe TOML `ConfigLayer`. |
+| **Rust Terminal Author** | Spawn Unix PTYs and Windows `ConPTY` reliably from one cross-platform pure-Rust crate. | Must wrap lifecycle, write fencing, and handover separately above raw PTYs. | Low: `portable-pty` embeds directly behind Sharbh's PTY trait. | Hardened `srx-pty` adding `prepareHandover`, `CMD_FENCED_WRITE`, and `OSC 7501`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in WezTerm | Current Mitigation (`20240203` / nightly) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Attacker steals `pem_ca` / `pem_private_key` to impersonate or attach to TLS mux server. | Mutual TLS PKI generated via `rcgen` (`pem_ca`, `pem_private_key`). | Mutual Ed25519 `iroh` `NodeId` pairing stored in OS keychain with rotation support. |
+| **Tampering** | Untrusted cloned repo or copied snippet injects arbitrary Lua 5.4 code in `wezterm.lua`. | Relies on user trust; Lua config executes with full user privileges. | Strictly non-executable declarative TOML `ConfigLayer` (zero config-load RCE). |
+| **Repudiation** | Remote `wezterm cli` text injections or mux actions run without tamper-evident logs. | No built-in signed session audit ledger. | Hash-chained `srx-audit` WAL binding client `NodeId`, commands, and `OTLP` spans. |
+| **Information Disclosure** | Overly broad `mux_enable_ssh_agent` forwarding exposes host SSH keys to remote shells. | Explicit nightly options (`mux_enable_ssh_agent`, `default_ssh_auth_sock`). | Deny SSH agent forwarding by default; gate explicit requests via `Cedar`. |
+| **Denial of Service** | Unbounded mux buffers or stalled remote TCP/TLS streams degrade multi-client attachment. | Async custom binary mux protocol across domains. | Bounded backpressure ring buffers and QUIC multipath recovery via `iroh`. |
+| **Elevation of Privilege** | Executable `wezterm.lua` or unsandboxed shell runs arbitrary commands under host UID. | None; Lua config and child shells share host privileges. | Zero Lua execution + `Tier2OsSandbox` (`Landlock`/`Seatbelt`) on agent shells. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Malicious `wezterm.lua` executes arbitrary code** | Critical | Low | Host files and credentials compromised on config load. | Unexpected child process spawned during terminal start. | Use declarative non-executable TOML `ConfigLayer` in Sharbh. |
+| **Stale stable tag leaves bug unpatched for years** | Medium | High | Distro packages miss Windows TLS and SSH fixes. | Package version lags `main` commits since `20240203`. | Ship regular SemVer releases backed by automated CI packaging. |
+| **TLS cert exposure enables remote mux attach** | Critical | Low | Attacker gains interactive shell on remote devbox. | Unexpected attached mux client or auth log alert. | Revoke certs; replace manual PKI with keychain-backed `iroh` Ed25519 keys. |
+| **Forwarded SSH agent abused on compromised host** | High | Medium | Attacker authenticates to Git/infra hosts via forwarded socket. | Unexpected SSH sign requests on local agent. | Disable agent forwarding by default; require per-host `Cedar` opt-in. |
+| **Server-vs-client Lua split misconfigures emulation** | Low | High | Wrong fonts, colors, or keytables on remote domain. | Inconsistent terminal behavior between local and remote tabs. | Unify single typed TOML schema with explicit `srx config inspect`. |
+| **Firewall blocks raw TCP/TLS mux domain** | Medium | High | Remote attachment fails outside VPN or SSH bastion. | Connection timeout on configured TLS port. | Use hole-punched `iroh` QUIC P2P + optional encrypted `srx-relay`. |
 
 ---
 

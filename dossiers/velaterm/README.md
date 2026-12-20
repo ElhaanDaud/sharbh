@@ -41,6 +41,10 @@
 * **Cross-session memory (`vkb`):** Converts historical agent chats into a local searchable knowledge wiki paired with a symbol-indexing code graph (`v0.1.107+`).
 * **Built-in HTTPS remote access:** Serves encrypted browser and mobile views straight from the desktop process without mandatory SaaS relays.
 * **Machine resource metrics panel:** Displays live host resource usage alongside parallel agent sessions (`v0.1.106+`).
+* **Bundled agent helper suite:** Ships `vopen`, `vrefer`, `vsearch`, `vstat`, `vtell`, `vkb`, `vflow`, and `vcron` commands to connect agents across transcripts, messages, workflows, and schedules.
+* **Multi-agent official hooks (`v0.3.x`):** Binds lifecycle hooks for Antigravity, Claude Code, Codex, OpenCode, Cline, Cursor, Copilot CLI, and Pi instead of relying on fragile stdout parsing.
+* **Optional Linux Electron fallback:** Targets Tauri 2 on macOS, Windows, and Linux with an optional Electron shell for certain Linux desktop environments.
+* **Strict i18n and formatting rules:** Enforces English as canonical i18n source (missing keys fail type-checking) and uses manual Rust formatting with a no-`rustfmt` repo rule.
 
 ```mermaid
 flowchart LR
@@ -107,6 +111,71 @@ flowchart LR
 * **No `Cedar` policy or OS sandbox:** Wrapped CLIs share host credentials, dotfiles, and network egress unrestrictedly.
 * **Knowledge wiki poisoning risk:** Indexing raw agent transcripts into shared `vkb` memory without `TrustRank` tagging risks propagating prompt injections across sessions.
 * **No blind verification oracle:** Lacks isolated `srx-oracle` holdout tests and sequential `Refinery` merge verification.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Clean `MIT` Tauri 2 + async Rust backend (`v0.3.10`) with zero mandatory SaaS relay and active updates. | Rendering `30+` concurrent `xterm.js` instances inside Tauri WebView stresses CPU and frame budgets. |
+| Hierarchical collection, project, worktree, and parent-child session tree backed by SQLite transcripts. | Indexing raw transcripts into shared `vkb` wiki memory lacks `TrustRank` taint tags across sessions. |
+| Official-hook state detection across `9+` agents plus helper commands (`vrefer`, `vsearch`, `vtell`, `vkb`, `vflow`, `vcron`). | Spawns external agent CLIs unsandboxed with ambient host privileges and no `Cedar` egress proxy. |
+| Built-in HTTPS remote web server serves browser and iOS/Android companion wrappers straight from desktop. | No standalone SSH TUI, native GPU terminal grid, CoW worktrees, `Refinery` queue, or blind oracle. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Reuse hierarchical session trees, cross-session recall, and inline diff comments inside native `gpui` `srx-ui`. | Cross-session prompt-injection poisoning can propagate through unranked `vkb` wiki entries. |
+| Replace embedded desktop HTTPS serving with end-to-end encrypted `iroh` QUIC pairing across six surfaces. | External agents started outside VelaTerm miss automatic state tracking and hook registration. |
+| Add per-session AI router env bindings (LiteLLM / OmniRoute) requested in upstream issues. | Larger competitors (`orca`, `zellij`, `paradev`) compete with bigger ecosystems and desktop momentum (`382` stars). |
+| Layer `TrustRank` provenance and `srx-dream` compaction over searchable SQLite transcript stores. | Embedded HTTPS server plus inter-agent messaging helpers (`vtell`) widen local attack surface without `Cedar`. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt VelaTerm's nested project/worktree tree, inline diff comments, and `vrefer`/`vsearch` recall inside `MIT` pure-Rust `srxd` + `srx-ui`.
+* **WO (Weaknesses + Opportunities):** Replace Tauri WebView + `xterm.js` with pure-Rust `gpui` and crash-isolated `srx-pty` (`<15 MB` base RSS) to scale cleanly past `30+` panes.
+* **ST (Strengths + Threats):** Keep zero-SaaS local-first ownership while upgrading embedded HTTPS remote access to Ed25519-paired `iroh` QUIC across Web, Mobile, Tablet, and TV.
+* **WT (Weaknesses + Threats):** Never index raw agent transcripts into shared memory without `TrustRank` (`UserGlobal`, `RepoUnverified`, `ToolOutput`) and OS sandboxing.
+
+## Competitive Positioning and TCO
+
+| Dimension | VelaTerm (`v0.3.10`) | Direct Rivals (`rex` / `orca`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source core; \$0 license with zero mandatory SaaS relay. User pays BYO agent subscriptions. | `rex`: proprietary free binary (future terms `Undisclosed`). `orca`: Rust/desktop orchestrator. | `MIT` pure-Rust core; \$0 license with local `srx-llm` routing or BYO cloud keys. |
+| **Idle Footprint** | `Unmeasured` vs. `srxd` (`<50 MB`) + `srx-pty` (`<15 MB`); users report strain at `30+` `xterm.js` PTYs. | `rex`: closed `libghostty` client (`Unmeasured`). | `<50 MB` idle `srxd` + `<15 MB` `srx-pty` with native `gpui` rendering (zero `xterm.js`). |
+| **Offline / Air-Gap** | Local UI, SQLite transcripts, `vkb`, and HTTPS LAN access work offline; wrapped CLIs vary. | `rex`: local daemon works offline. | Full air-gapped local + `iroh` P2P remote + local `srx-llm` inference. |
+| **Extensibility** | `vopen`, `vrefer`, `vsearch`, `vstat`, `vtell`, `vkb`, `vflow`, `vcron`, plus `9+` CLI hooks. | `rex`: `rex run`/`wait`/`capture` + `OSC 7501`. | Open `srx` CLI, `MCP`, `ACP` v2, `.agents/` rules, and `WASI 0.3` plugins. |
+| **Governance / License** | `MIT` open-source (`vlinx-io/VelaTerm`, `382` stars). | `rex`: proprietary closed binary. | `MIT` pure-Rust core with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Multi-Agent Supervisor** | Organize `10–30+` agent sessions by project and worktree instead of flat tabs, with hook-based status badges. | `xterm.js` inside Tauri WebView strains CPU/RAM at `30+` live PTYs. | Low: Git worktrees and standard CLI hooks transfer directly. | Native `gpui` terminal grid + crash-isolated `srx-pty` (`<15 MB` base RSS). |
+| **Cross-Session Power User** | Search old agent transcripts, reuse a local code graph, and message peer sessions from helper CLIs. | Raw transcript indexing into `vkb` risks cross-session prompt-injection taint. | Low: SQLite transcripts and Markdown wiki entries export cleanly. | `TrustRank`-tagged `srx-dream` memory + `srx-index` AST/SCIP symbol graph. |
+| **Remote Mobile Reviewer** | Inspect active desktop sessions, leave inline diff comments, and check metrics from a phone or browser. | Embedded HTTPS server lacks `iroh` hole-punching and native SSH TUI fallback. | Low: zero proprietary cloud account to leave behind. | Zero-SaaS `iroh` QUIC pairing across `srx-web`, `srx-mobile`, Tablet, and TV. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in VelaTerm | Current Mitigation (`v0.3.10`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unauthorized LAN client reaches embedded HTTPS server or rogue session sends `vtell` message. | Encrypted HTTPS transport; no `Cedar` capability layer. | Mutual Ed25519 `iroh` `NodeId` pairing and authenticated `srx-proto` session tokens. |
+| **Tampering** | Prompt-injected agent writes poisoned instructions into shared `vkb` wiki or triggers peer via `vtell`. | Local SQLite storage without `TrustRank` provenance rules. | Tag all transcripts `TrustRank::ToolOutput`; gate `vtell`-class dispatch with `Cedar`. |
+| **Repudiation** | Parallel agent sessions run edits and `vcron` tasks with fragmented helper logs. | SQLite transcripts and helper lookup (`vrefer` / `vsearch`). | Hash-chained `srx-audit` WAL binding lease IDs, diffs, `OTLP` spans, and oracle receipts. |
+| **Information Disclosure** | External agent CLIs share host credentials, dotfiles, and unrestricted outbound network egress. | No per-session egress proxy or OS sandbox wrapper inside VelaTerm. | Host `ByoProxyInjected` proxy redacts secrets and enforces `Cedar` egress allowlists. |
+| **Denial of Service** | `30+` concurrent `xterm.js` panes saturate WebView CPU/RAM and freeze desktop UI. | Machine resource metrics panel exposes pressure manually. | Native `gpui` virtualized panes + `ResourceLeaseBroker` CPU/RAM/PTY caps. |
+| **Elevation of Privilege** | Wrapped CLI inside host PTY runs arbitrary commands with ambient user UID. | Official hooks track state only; zero OS confinement around shells. | Default `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` jail on every session. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`30+` `xterm.js` PTYs stall Tauri WebView** | Medium | High | High CPU/RAM usage and sluggish input across all sessions. | Machine resource metrics panel spike and dropped frames. | Replace `xterm.js` WebView with native `gpui` renderer and detached `srx-pty`. |
+| **Tainted transcript poisons `vkb` wiki memory** | High | Medium | Future unrelated sessions ingest malicious or bad guidance. | `TrustRank` audit check or anomalous tool call lineage. | Quarantine tainted entries; block `ToolOutput` promotion into executable rules. |
+| **Embedded HTTPS server exposed on untrusted LAN** | High | Medium | Local network peers probe active session endpoints. | Unexpected remote client connection log or TLS warning. | Replace open desktop HTTPS listener with Ed25519-pinned `iroh` QUIC pairing. |
+| **Per-session proxy env var misroutes API traffic** | Medium | Medium | Agents hit wrong router endpoint or fail authentication. | HTTP `401`/`403` errors inside session logs. | Bind explicit immutable egress profiles per worker lease in `srxd`. |
+| **External agent bypasses VelaTerm hook tracking** | Low | High | Active background agent runs invisible to status tree. | Process visible in OS monitor but absent from UI badges. | Fuse official hooks with `OSC 7501` status parsing inside `srx-pty`. |
+| **Unsandboxed agent edits host files outside repo** | Critical | Medium | User dotfiles, SSH keys, or sibling repos corrupted. | Unexpected file modifications outside worktree path. | Confine every session to disposable CoW worktrees inside `srx-sandbox`. |
 
 ---
 

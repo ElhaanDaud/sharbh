@@ -42,6 +42,9 @@
 * **Minimalist scope:** Refuses tabs, split panes, session servers, image rendering (Kitty graphics/Sixel), and built-in ligatures to keep code size and complexity low.
 * **Cross-platform windowing:** Uses `winit` and `glutin` across X11, Wayland, macOS, and Windows with IME preedit handling.
 * **Zero-width and reflow fixes:** Recent `v0.16`–`v0.17` releases hardened text reflow on resize, zero-width combining characters, and GPU robustness recovery.
+* **IPC socket control (`alacritty msg`):** Creates windows, queries settings (`get-config`), and applies live overrides (`config --reset`) over `ALACRITTY_SOCKET` or Windows named pipes.
+* **Keyboard-first Vi mode (`v0.16`–`v0.17`):** Supports `Ctrl+Shift+Space` Vi navigation with `*`, `#`, `{`, `}`, `Y` yank-to-EOL, and automatic X11 IME disabling inside Vi mode.
+* **TOML 1.1 and system fallback:** Loads `alacritty.toml` with `/etc/alacritty/alacritty.toml` fallback, live hot-reload, explicit `WheelUp`/`WheelDown` mouse bindings, and `alacritty migrate` YAML conversion.
 
 ```mermaid
 flowchart LR
@@ -108,6 +111,71 @@ flowchart LR
 * **Missing graphics protocols:** `alacritty_terminal` omits native Kitty graphics and Sixel decoding, requiring host-side extensions for inline agent previews and screenshots.
 * **OpenGL legacy dependency:** Relies on OpenGL 3.3 / GLES 2.0 rather than native Metal, Vulkan, DX12, or WebGPU pipelines.
 * **No ligature shaping:** Omits native font ligature shaping inside the cell renderer.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Dual-licensed `Apache-2.0 OR MIT` pure-Rust `alacritty_terminal` crate compiles offline with zero C/C++ or Zig deps. | Window-bound emulator with zero tabs, splits, session daemon, or crash persistence. |
+| High maturity (`66,541` stars, `v0.17.0`), clean `Term<T>` / `Grid<Cell>` / `FairMutex` split, and `ConPTY` support. | Omits native Kitty graphics, Sixel image decoding, and font ligature shaping. |
+| Memory-safe `vte` ANSI/OSC parser with custom OpenGL/GLES instanced shaders and dirty-frame damage tracking. | Relies on OpenGL 3.3 / GLES 2.0 rather than Metal, Vulkan, DX12, or WebGPU pipelines. |
+| Strict TOML 1.1 hot-reload config, `alacritty msg` IPC, and enhanced Vi mode (`v0.16`–`v0.17`). | Hybrid Linux GPU drivers (Optimus/Wayland) hit periodic context crashes and sparse guide docs. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Embed `alacritty_terminal` as Sharbh's default zero-C-ABI `VtBackend` inside crash-isolated `srx-pty`. | Modern GPU terminals (`ghostty`, `wezterm`, `warp`) ship tabs, splits, ligatures, and Kitty/Sixel natively. |
+| Layer `OSC 133`/`7501`/`7577` agent badges, Kitty `t=d` image peek, and punycode link cards on top of `Grid<Cell>`. | OpenGL driver deprecations (macOS/hybrid Linux) increase maintenance burden vs. `wgpu`/Metal/Vulkan. |
+| Pair `alacritty_terminal` with `srx-ui` native Metal/Vulkan/DX12/WebGPU and `Ratatui` SSH fallback. | Pure terminal scope pushes AI-era developers toward integrated agentic multiplexers. |
+| Benchmark `alacritty_terminal` directly against `libghostty-vt` inside Checkpoint `0B` to tune throughput. | Crafted `OSC 52` clipboard or escape floods still require host-side filtering policies. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Wrap `alacritty_terminal` (`Apache-2.0 OR MIT`) as Sharbh's default pure-Rust `VtBackend` inside `srx-pty` (`ADR-0002`, `FF-004`).
+* **WO (Weaknesses + Opportunities):** Replace Alacritty's standalone OpenGL loop and window-bound lifetime with `srxd` persistence plus `srx-ui` modern GPU rendering.
+* **ST (Strengths + Threats):** Keep Cargo-only offline builds while layering `OSC 7501`, Kitty/Sixel peek, and link-safety cards cleanly above the grid.
+* **WT (Weaknesses + Threats):** Never inherit window-bound PTYs, OpenGL-only coupling, or unsandboxed child shells in Sharbh.
+
+## Competitive Positioning and TCO
+
+| Dimension | Alacritty (`v0.17.0`) | Direct Rivals (`ghostty` / `wezterm`) | Sharbh (`srx-pty` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0 OR MIT`; \$0 license, tiny maintenance cost. | `ghostty`: `MIT`. `wezterm`: `MIT`. | `MIT` pure-Rust core; \$0 license wrapping `alacritty_terminal`. |
+| **Idle Footprint** | Per-byte throughput and idle RSS vs. `libghostty-vt` remain `Unmeasured` until Checkpoint `0B`. | `ghostty`: Zig SIMD VT + native Metal/GTK. `wezterm`: `wgpu`/GL + Lua 5.4. | `<15 MB` `srx-pty` daemon with headless `alacritty_terminal` (zero GL in daemon). |
+| **Offline / Air-Gap** | 100% offline local emulator and Cargo offline builds. | Both operate offline locally (`ghostty` requires Zig toolchain). | 100% offline Cargo builds across all six Sharbh surfaces. |
+| **Extensibility** | `alacritty.toml`, `alacritty msg` IPC, Vi/mouse bindings, `alacritty_terminal` crate. | `ghostty`: `libghostty` C ABI. `wezterm`: Lua 5.4 + mux domains. | Typed TOML `ConfigLayer`, `srx-proto`, `OSC 7501`, `MCP`, and `WASI 0.3`. |
+| **Governance / License** | `Apache-2.0 OR MIT` (`alacritty/alacritty`, `66,541` stars). | `ghostty`: `MIT`. `wezterm`: `MIT` (`NOASSERTION` classifier). | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Systems Builder** | Embed a clean, pure-Rust VT parser and cell grid offline with zero C/Zig toolchain. | Must build tabs, persistence, graphics, and agent protocols separately on top. | Low: `alacritty_terminal` crate embeds behind clean `VtBackend` trait. | Ships pre-integrated inside `srx-pty` with `prepareHandover` and `CMD_FENCED_WRITE`. |
+| **Minimalist Tiling User** | Tail huge build logs fast with Vi scrollback navigation and zero UI bloat. | Closing the window kills running shells; lacks native image previews and ligatures. | Low: `alacritty.toml` colors and Vi bindings translate cleanly to TOML. | Same fast keyboard scrollback paired with crash-surviving `srxd` sessions. |
+| **Hybrid-GPU Linux User** | Run a stable GPU terminal across X11/Wayland Optimus laptops without driver crashes. | OpenGL 3.3 / GLES 2.0 quirks trigger context failures or flicker on mixed GPUs. | Low: zero proprietary session state locked inside Alacritty. | Modern Metal/Vulkan/DX12/WebGPU `srx-ui` pipeline with clean `Ratatui` SSH fallback. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Alacritty | Current Mitigation (`v0.17.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Crafted terminal title, hyperlink, or punycode URL tricks user into clicking phishing target. | Standard OSC parsing; minimal built-in URL warning UI. | Punycode/homograph link-safety preview cards inside `srx-ui` before open. |
+| **Tampering** | Malicious ANSI/OSC flood corrupts terminal state or abuses `OSC 52` clipboard writes. | Memory-safe `vte` + `alacritty_terminal` parser and `OSC 52` controls. | Strict `OSC` allowlist, bounded parser buffers, and `Cedar`-gated clipboard policy. |
+| **Repudiation** | Unlogged shell commands run inside ephemeral window-bound PTYs disappear on close. | No built-in session audit ledger. | Hash-chained `srx-audit` WAL capturing PTY lifecycle and `OTLP` spans. |
+| **Information Disclosure** | Unauthorized local process connects to `ALACRITTY_SOCKET` or queries config/clipboard. | Local user socket permissions; `OSC 52` write/read controls. | Permissioned `srx-proto` `UDS` / Named Pipe with explicit client auth and read-deny defaults. |
+| **Denial of Service** | Massive stdout escape flood or GPU robustness error freezes/crashes terminal window. | Dirty damage tracking and `v0.17` GPU robustness recovery. | Headless `srx-pty` decouples parsing from GPU so UI crashes never kill running shells. |
+| **Elevation of Privilege** | Child shell or `alacritty msg` `-e` spawn executes arbitrary commands with user UID. | Pure emulator only; zero sandbox around child shells. | Wrap agent shells in `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm`. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **UI or OpenGL crash kills all running shells** | High | Medium | Active builds, SSH tunnels, and coding agents terminate abruptly. | OS crash dialog or missing window on Wayland/Optimus. | Run `alacritty_terminal` headless inside `srx-pty` daemon; reattach UI seamlessly. |
+| **Hybrid GPU driver triggers flicker or context loss** | Medium | High | Unusable terminal rendering until `LIBGL_ALWAYS_SOFTWARE` set. | OpenGL context error on startup or visual tearing. | Use native `wgpu`/Metal/Vulkan/DX12 renderer with automatic software/TUI fallback. |
+| **Missing Kitty/Sixel blocks inline agent visuals** | Low | High | Screenshots and diagrams fall back to external image viewers. | Missing image output from CLI agent tools. | Layer Kitty `t=d` and `OSC 1337` image peek above `VtBackend` grid in `srx-ui`. |
+| **Unfiltered `OSC 52` overwrites host clipboard** | Medium | Medium | Remote hostile output injects unintended paste payload. | Unexpected clipboard content after SSH/log `cat`. | Default `OSC 52` read-deny and explicit `Cedar`-gated clipboard write notices. |
+| **Malicious homograph URL deceives operator** | Medium | Low | User opens phishing or unintended external domain. | Visual check fails on punycode/IDN link. | Show decoded punycode destination card before launching system browser. |
+| **Sparse config docs cause invalid TOML errors** | Low | Medium | Startup warnings or dropped bindings after upgrade. | TOML parse error banner in window. | Provide validated TOML schema, `srx doctor`, and guided error diagnostics. |
 
 ---
 

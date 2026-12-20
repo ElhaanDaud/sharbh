@@ -6538,7 +6538,7 @@ items:
     title: Industry-standard Apache-2.0 protocol jointly backed by Zed and JetBrains that lets dev...
     summary: Industry-standard Apache-2.0 protocol jointly backed by Zed and JetBrains that lets developers keep existing BYO subscriptions inside third-party ADEs.
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L113
+    origin_ref: dossiers/acp/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -6558,7 +6558,7 @@ items:
     title: "ACP v2 preview adds subagents, background jobs, replay rules, and cleaner security boun..."
     summary: "ACP v2 preview adds subagents, background jobs, replay rules, and cleaner security boundaries via Session Config Options."
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L114
+    origin_ref: dossiers/acp/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -6569,6 +6569,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: c18ff194df6f9532
+  - id: FEAT-ACP-014
+    kind: feature
+    source_slug: acp
+    source_name: ACP (agentclientprotocol/agent-client-protocol)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Core lifecycle RPCs
+    summary: "Standardizes initialize, session/new, session/prompt, and session/cancel so editors swap external agents cleanly without custom glue."
+    origin: dossier
+    origin_ref: dossiers/acp/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: acd9f9381f1f9e2c
+  - id: FEAT-ACP-015
+    kind: feature
+    source_slug: acp
+    source_name: ACP (agentclientprotocol/agent-client-protocol)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Official adapter ecosystem
+    summary: "Ships @agentclientprotocol/claude-agent-acp (Apache-2.0), gemini-cli, opencode acp, and agy acp wrappers for major vendor CLIs."
+    origin: dossier
+    origin_ref: dossiers/acp/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 65674b77cf483165
+  - id: FEAT-ACP-016
+    kind: feature
+    source_slug: acp
+    source_name: ACP (agentclientprotocol/agent-client-protocol)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Background task and replay semantics (v2)
+    summary: "Formalizes background subagents, deterministic replay/retry rules, and explicit session-close cleanup inside ACP v2 preview."
+    origin: dossier
+    origin_ref: dossiers/acp/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6e1f5ae489e336bb
+  - id: FEAT-ACP-017
+    kind: feature
+    source_slug: acp
+    source_name: ACP (agentclientprotocol/agent-client-protocol)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Protocol-only trust boundary
+    summary: "Defines wire messages only — every host remains responsible for OS sandboxing, secret redaction, and orphan process reaping around spawned subprocesses."
+    origin: dossier
+    origin_ref: dossiers/acp/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 282137c3254ad8c1
   - id: FEAT-ADE-BENCH-001
     kind: feature
     source_slug: ade-bench
@@ -11558,7 +11638,7 @@ items:
     title: Dual-licensed Apache-2.0 OR MIT pure-Rust alacritty_terminal crate compiles offline wit...
     summary: Dual-licensed Apache-2.0 OR MIT pure-Rust alacritty_terminal crate compiles offline with zero Zig or C/C++ build dependencies.
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L118
+    origin_ref: dossiers/alacritty/README.md#L186
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -11578,7 +11658,7 @@ items:
     title: "Clean separation between Term<T> / Grid<Cell> state, FairMutex snapshots, and winit/glu..."
     summary: "Clean separation between Term<T> / Grid<Cell> state, FairMutex snapshots, and winit/glutin rendering makes it straightforward to embed headless inside srx-pty."
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L119
+    origin_ref: dossiers/alacritty/README.md#L187
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -11589,6 +11669,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: bc082352b1c72ee8
+  - id: FEAT-ALACRITTY-020
+    kind: feature
+    source_slug: alacritty
+    source_name: Alacritty
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: IPC socket control (alacritty msg)
+    summary: "Creates windows, queries settings (get-config), and applies live overrides (config --reset) over ALACRITTY_SOCKET or Windows named pipes."
+    origin: dossier
+    origin_ref: dossiers/alacritty/README.md#L45
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7322d0971226c1a
+  - id: FEAT-ALACRITTY-021
+    kind: feature
+    source_slug: alacritty
+    source_name: Alacritty
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Keyboard-first Vi mode (v0.16–v0.17)
+    summary: "Supports Ctrl+Shift+Space Vi navigation with *, #, {, }, Y yank-to-EOL, and automatic X11 IME disabling inside Vi mode."
+    origin: dossier
+    origin_ref: dossiers/alacritty/README.md#L46
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8cda0644be78956
+  - id: FEAT-ALACRITTY-022
+    kind: feature
+    source_slug: alacritty
+    source_name: Alacritty
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: TOML 1.1 and system fallback
+    summary: "Loads alacritty.toml with /etc/alacritty/alacritty.toml fallback, live hot-reload, explicit WheelUp/WheelDown mouse bindings, and alacritty migrate YAML conversion."
+    origin: dossier
+    origin_ref: dossiers/alacritty/README.md#L47
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74dd42f56e98214a
   - id: FEAT-AMP-001
     kind: feature
     source_slug: amp
@@ -129118,7 +129258,7 @@ items:
     title: "Proves hierarchical collection/project/worktree trees, cross-session transcript search ..."
     summary: "Proves hierarchical collection/project/worktree trees, cross-session transcript search (vrefer/vsearch), and inline diff comments dramatically improve multi-agent supervision."
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L117
+    origin_ref: dossiers/velaterm/README.md#L186
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -129138,7 +129278,7 @@ items:
     title: Clean MIT Tauri 2 + Rust foundation with zero mandatory SaaS relay.
     summary: Clean MIT Tauri 2 + Rust foundation with zero mandatory SaaS relay.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L118
+    origin_ref: dossiers/velaterm/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -129149,6 +129289,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 9504b8de46cdd30c
+  - id: FEAT-VELATERM-024
+    kind: feature
+    source_slug: velaterm
+    source_name: VelaTerm (vlinx-io/VelaTerm)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Bundled agent helper suite
+    summary: "Ships vopen, vrefer, vsearch, vstat, vtell, vkb, vflow, and vcron commands to connect agents across transcripts, messages, workflows, and schedules."
+    origin: dossier
+    origin_ref: dossiers/velaterm/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a67d173c3bbcdee
+  - id: FEAT-VELATERM-025
+    kind: feature
+    source_slug: velaterm
+    source_name: VelaTerm (vlinx-io/VelaTerm)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-agent official hooks (v0.3.x)
+    summary: "Binds lifecycle hooks for Antigravity, Claude Code, Codex, OpenCode, Cline, Cursor, Copilot CLI, and Pi instead of relying on fragile stdout parsing."
+    origin: dossier
+    origin_ref: dossiers/velaterm/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7f820f98de46bcb7
+  - id: FEAT-VELATERM-026
+    kind: feature
+    source_slug: velaterm
+    source_name: VelaTerm (vlinx-io/VelaTerm)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Optional Linux Electron fallback
+    summary: "Targets Tauri 2 on macOS, Windows, and Linux with an optional Electron shell for certain Linux desktop environments."
+    origin: dossier
+    origin_ref: dossiers/velaterm/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6aaa1cfb832188b7
+  - id: FEAT-VELATERM-027
+    kind: feature
+    source_slug: velaterm
+    source_name: VelaTerm (vlinx-io/VelaTerm)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Strict i18n and formatting rules
+    summary: Enforces English as canonical i18n source (missing keys fail type-checking) and uses manual Rust formatting with a no-rustfmt repo rule.
+    origin: dossier
+    origin_ref: dossiers/velaterm/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1f8ff5ab68db241b
   - id: FEAT-VENDOR-CUA-001
     kind: feature
     source_slug: vendor-cua
@@ -134258,7 +134478,7 @@ items:
     title: "Donated portable-pty (MIT), the premier cross-platform Unix PTY / Windows ConPTY crate ..."
     summary: "Donated portable-pty (MIT), the premier cross-platform Unix PTY / Windows ConPTY crate in pure Rust."
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L119
+    origin_ref: dossiers/wezterm/README.md#L188
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -134278,7 +134498,7 @@ items:
     title: Validated decoupled mux domains (Local/Unix/SSH/TLS) and multi-client graphical attachm...
     summary: Validated decoupled mux domains (Local/Unix/SSH/TLS) and multi-client graphical attachment years before agentic terminals emerged.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L120
+    origin_ref: dossiers/wezterm/README.md#L189
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -134289,6 +134509,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 278134f6e1f744eb
+  - id: FEAT-WEZTERM-015
+    kind: feature
+    source_slug: wezterm
+    source_name: WezTerm (wezterm/wezterm)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Four isolated mux domains
+    summary: "Separates Local, Unix socket, SSH remote auto-spawn, and mutual-TLS TCP (pem_ca, pem_private_key) domains under wezterm.lua."
+    origin: dossier
+    origin_ref: dossiers/wezterm/README.md#L43
+    sharbh_owner: srx-relay
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 85d4b4c87bf07a75
+  - id: FEAT-WEZTERM-016
+    kind: feature
+    source_slug: wezterm
+    source_name: WezTerm (wezterm/wezterm)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: SSH agent forwarding controls
+    summary: Adds mux_enable_ssh_agent and default_ssh_auth_sock on active nightlies (pushed 2026-12-18) for controlled remote auth forwarding.
+    origin: dossier
+    origin_ref: dossiers/wezterm/README.md#L44
+    sharbh_owner: srx-relay
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8fff29464d97c75
+  - id: FEAT-WEZTERM-017
+    kind: feature
+    source_slug: wezterm
+    source_name: WezTerm (wezterm/wezterm)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Modal key tables and keyboard copy
+    summary: "Exposes ActivateKeyTable, PopKeyTable, ActivateCopyMode (CTRL-SHIFT-X), and QuickSelect badge overlays for mouse-free workflows."
+    origin: dossier
+    origin_ref: dossiers/wezterm/README.md#L45
+    sharbh_owner: srx-relay
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6324cdf0db4bb3a7
+  - id: FEAT-WEZTERM-018
+    kind: feature
+    source_slug: wezterm
+    source_name: WezTerm (wezterm/wezterm)
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Release-tag divergence
+    summary: Nearly three years separate the last stable snapshot (20240203-110809-5046fc22) from continuous nightly fixes on main.
+    origin: dossier
+    origin_ref: dossiers/wezterm/README.md#L46
+    sharbh_owner: srx-relay
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e97d3cf9fbac840e
   - id: FEAT-WHISPER-RS-001
     kind: feature
     source_slug: whisper-rs
@@ -138418,7 +138718,7 @@ items:
     title: "Proves discoverable modal ergonomics, floating/stacked panes, KDL layouts, zellij pipe ..."
     summary: "Proves discoverable modal ergonomics, floating/stacked panes, KDL layouts, zellij pipe IPC, and zellij events JSON streaming make multiplexing approachable."
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L116
+    origin_ref: dossiers/zellij/README.md#L185
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -138458,7 +138758,7 @@ items:
     title: Shows practical permission-gated wasm32-wasip1 plugin extensibility under MIT.
     summary: Shows practical permission-gated wasm32-wasip1 plugin extensibility under MIT.
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L117
+    origin_ref: dossiers/zellij/README.md#L186
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -138469,6 +138769,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 375867218f480590
+  - id: FEAT-ZELLIJ-021
+    kind: feature
+    source_slug: zellij
+    source_name: Zellij (zellij-org/zellij)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Unlock-first keybind preset (0.41.0+)
+    summary: Avoids default modal Ctrl+o collisions with Vim and Neovim chords while offering an interactive wizard via Ctrl+o then c.
+    origin: dossier
+    origin_ref: dossiers/zellij/README.md#L43
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 299853fc27f44ffb
+  - id: FEAT-ZELLIJ-022
+    kind: feature
+    source_slug: zellij
+    source_name: Zellij (zellij-org/zellij)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Pinned floating panes and stacking (0.42.0+)
+    summary: "Pins floating panes above tiled layouts (Ctrl+p then i), resizes stacked panes, and toggles Zen mode fullscreen."
+    origin: dossier
+    origin_ref: dossiers/zellij/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 65d4b080c626048d
+  - id: FEAT-ZELLIJ-023
+    kind: feature
+    source_slug: zellij
+    source_name: Zellij (zellij-org/zellij)
+    verdict: Supersede
+    domain: Token Optimization
+    title: Token-authenticated browser client (0.43.0+)
+    summary: Serves multiplayer web sessions over HTTPS with bookmarkable auto-resurrecting session URLs and live config.kdl reload.
+    origin: dossier
+    origin_ref: dossiers/zellij/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a4bfb324f0c6b953
+  - id: FEAT-ZELLIJ-024
+    kind: feature
+    source_slug: zellij
+    source_name: Zellij (zellij-org/zellij)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Hardened session cleanup (v0.46.0+)
+    summary: Patched CVE-2026-138334 path traversal in delete_dead_session_and_reply inside zellij_exports.rs while adding seamless nested sessions and FocusLastPane.
+    origin: dossier
+    origin_ref: dossiers/zellij/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38dab0789e3fb3b4
   - id: FEAT-ZENTERM-001
     kind: feature
     source_slug: zenterm
@@ -140358,7 +140738,7 @@ items:
     title: Protocol without enforcement
     summary: Cannot replace Landlock/Seatbelt/microVM sandboxing or Cedar policy authorization.
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L102
+    origin_ref: dossiers/acp/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -140378,7 +140758,7 @@ items:
     title: Lowest-common-denominator capabilities
     summary: "Native agent loops expose richer state (KV-cache markers, hash-anchored edits, blind oracle envelopes) than generic ACP messages capture."
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L103
+    origin_ref: dossiers/acp/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -140398,7 +140778,7 @@ items:
     title: Subprocess lifecycle management
     summary: "Hosts must handle orphan cleanup, stdout corruption from noisy child logs, and protocol skew across third-party adapters."
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L104
+    origin_ref: dossiers/acp/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -140418,7 +140798,7 @@ items:
     title: Preview status of ACP v2
     summary: Schema fields in v2 preview continue evolving ahead of final freeze.
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L105
+    origin_ref: dossiers/acp/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -140438,7 +140818,7 @@ items:
     title: Treating external ACP adapters as trusted host processes without OS sandboxing.
     summary: Treating external ACP adapters as trusted host processes without OS sandboxing.
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L124
+    origin_ref: dossiers/acp/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -140458,7 +140838,7 @@ items:
     title: Relying on JSON-RPC stdio as the high-frequency internal daemon-to-UI bus.
     summary: Relying on JSON-RPC stdio as the high-frequency internal daemon-to-UI bus.
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L125
+    origin_ref: dossiers/acp/README.md#L194
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -140478,7 +140858,7 @@ items:
     title: "Mandatory Node/TS adapter shims on Sharbh's default pure-Rust execution path."
     summary: "Mandatory Node/TS adapter shims on Sharbh's default pure-Rust execution path."
     origin: dossier
-    origin_ref: dossiers/acp/README.md#L126
+    origin_ref: dossiers/acp/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -144238,7 +144618,7 @@ items:
     title: No multiplexer or crash persistence
     summary: Closing the OS window terminates every shell process running inside it.
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L107
+    origin_ref: dossiers/alacritty/README.md#L110
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144258,7 +144638,7 @@ items:
     title: Missing graphics protocols
     summary: "alacritty_terminal omits native Kitty graphics and Sixel decoding, requiring host-side extensions for inline agent previews and screenshots."
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L108
+    origin_ref: dossiers/alacritty/README.md#L111
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144278,7 +144658,7 @@ items:
     title: OpenGL legacy dependency
     summary: "Relies on OpenGL 3.3 / GLES 2.0 rather than native Metal, Vulkan, DX12, or WebGPU pipelines."
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L109
+    origin_ref: dossiers/alacritty/README.md#L112
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144298,7 +144678,7 @@ items:
     title: No ligature shaping
     summary: Omits native font ligature shaping inside the cell renderer.
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L110
+    origin_ref: dossiers/alacritty/README.md#L113
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144318,7 +144698,7 @@ items:
     title: Window-bound PTY lifetimes that kill active agent tasks on UI crash or update.
     summary: Window-bound PTY lifetimes that kill active agent tasks on UI crash or update.
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L129
+    origin_ref: dossiers/alacritty/README.md#L197
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144338,7 +144718,7 @@ items:
     title: "Absence of Kitty/Sixel graphics, ligatures, tabs, splits, and session persistence."
     summary: "Absence of Kitty/Sixel graphics, ligatures, tabs, splits, and session persistence."
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L130
+    origin_ref: dossiers/alacritty/README.md#L198
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144358,7 +144738,7 @@ items:
     title: OpenGL-only GPU coupling vulnerable to hybrid Linux driver quirks.
     summary: OpenGL-only GPU coupling vulnerable to hybrid Linux driver quirks.
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L131
+    origin_ref: dossiers/alacritty/README.md#L199
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -144378,7 +144758,7 @@ items:
     title: Unconfined child shells running without Cedar policies or OS sandboxes.
     summary: Unconfined child shells running without Cedar policies or OS sandboxes.
     origin: dossier
-    origin_ref: dossiers/alacritty/README.md#L132
+    origin_ref: dossiers/alacritty/README.md#L200
     sharbh_owner: srx-pty
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -237058,7 +237438,7 @@ items:
     title: Tauri WebView + xterm.js ceiling
     summary: Reaches browser DOM/WebView rendering overhead far earlier than native GPU terminal grids when running dozens of panes.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L106
+    origin_ref: dossiers/velaterm/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -237078,7 +237458,7 @@ items:
     title: No Cedar policy or OS sandbox
     summary: "Wrapped CLIs share host credentials, dotfiles, and network egress unrestrictedly."
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L107
+    origin_ref: dossiers/velaterm/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -237098,7 +237478,7 @@ items:
     title: Knowledge wiki poisoning risk
     summary: Indexing raw agent transcripts into shared vkb memory without TrustRank tagging risks propagating prompt injections across sessions.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L108
+    origin_ref: dossiers/velaterm/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -237118,7 +237498,7 @@ items:
     title: No blind verification oracle
     summary: Lacks isolated srx-oracle holdout tests and sequential Refinery merge verification.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L109
+    origin_ref: dossiers/velaterm/README.md#L113
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -237138,7 +237518,7 @@ items:
     title: xterm.js WebView rendering loops struggling at 30+ concurrent agent panes.
     summary: xterm.js WebView rendering loops struggling at 30+ concurrent agent panes.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L128
+    origin_ref: dossiers/velaterm/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -237158,7 +237538,7 @@ items:
     title: Unranked transcript-to-wiki memory indexing vulnerable to cross-session taint.
     summary: Unranked transcript-to-wiki memory indexing vulnerable to cross-session taint.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L129
+    origin_ref: dossiers/velaterm/README.md#L198
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -237178,7 +237558,7 @@ items:
     title: Unsandboxed agent sessions with no per-session egress proxy or Cedar policy gate.
     summary: Unsandboxed agent sessions with no per-session egress proxy or Cedar policy gate.
     origin: dossier
-    origin_ref: dossiers/velaterm/README.md#L130
+    origin_ref: dossiers/velaterm/README.md#L199
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -241578,7 +241958,7 @@ items:
     title: Arbitrary Lua config execution
     summary: Turing-complete Lua 5.4 config creates an untrusted-config RCE hazard if loaded from cloned repositories.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L108
+    origin_ref: dossiers/wezterm/README.md#L112
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -241598,7 +241978,7 @@ items:
     title: Heavy monolithic crate graph
     summary: Full WezTerm pulls large font/rendering/SSH/TLS dependencies unsuitable for embedding verbatim inside srxd.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L109
+    origin_ref: dossiers/wezterm/README.md#L113
     sharbh_owner: srxd
     sharbh_spec: specs/pty.md
     status: approved
@@ -241618,7 +241998,7 @@ items:
     title: Unfrequent stable releases
     summary: Long gap since 20240203 complicates distro packaging and reproducible release pins.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L110
+    origin_ref: dossiers/wezterm/README.md#L114
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -241638,7 +242018,7 @@ items:
     title: No iroh P2P traversal
     summary: "Remote TCP/TLS domains require manual ports, VPNs, or SSH bastion hosts rather than hole-punched QUIC Multipath."
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L111
+    origin_ref: dossiers/wezterm/README.md#L115
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -241658,7 +242038,7 @@ items:
     title: Executing Turing-complete Lua scripts on config load.
     summary: Executing Turing-complete Lua scripts on config load.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L130
+    origin_ref: dossiers/wezterm/README.md#L199
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -241678,7 +242058,7 @@ items:
     title: Multi-year gaps between stable tagged releases.
     summary: Multi-year gaps between stable tagged releases.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L131
+    origin_ref: dossiers/wezterm/README.md#L200
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -241698,7 +242078,7 @@ items:
     title: Manual TCP/TLS certificate setup for remote terminal attachment.
     summary: Manual TCP/TLS certificate setup for remote terminal attachment.
     origin: dossier
-    origin_ref: dossiers/wezterm/README.md#L132
+    origin_ref: dossiers/wezterm/README.md#L201
     sharbh_owner: srx-relay
     sharbh_spec: specs/pty.md
     status: approved
@@ -246978,7 +247358,7 @@ items:
     title: Resident wasmtime tax in core server
     summary: Running built-in UI bars inside wasmtime wastes RSS and startup latency compared to native Rust UI widgets + isolated optional srx-wasm.
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L105
+    origin_ref: dossiers/zellij/README.md#L109
     sharbh_owner: srx-wasm
     sharbh_spec: specs/pty.md
     status: approved
@@ -246998,7 +247378,7 @@ items:
     title: Host-boundary path validation bugs
     summary: CVE-2026-138334 shows how host exports exposed to WASM must canonicalize and confine every filesystem path.
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L106
+    origin_ref: dossiers/zellij/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -247018,7 +247398,7 @@ items:
     title: "No integrated code editor, VCS, or agent policy layer"
     summary: "Terminal multiplexer only — lacks ropey editing, CoW worktrees, Cedar gating, and blind srx-oracle verification."
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L107
+    origin_ref: dossiers/zellij/README.md#L111
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -247038,7 +247418,7 @@ items:
     title: No native mobile app or iroh P2P
     summary: Relies on HTTPS web client rather than native srx-mobile + Ed25519 NodeId pairing.
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L108
+    origin_ref: dossiers/zellij/README.md#L112
     sharbh_owner: srx-mobile
     sharbh_spec: specs/pty.md
     status: approved
@@ -247058,7 +247438,7 @@ items:
     title: Linking wasmtime into the base PTY/session daemon for built-in tab/status bars.
     summary: Linking wasmtime into the base PTY/session daemon for built-in tab/status bars.
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L127
+    origin_ref: dossiers/zellij/README.md#L196
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -247078,7 +247458,7 @@ items:
     title: Uncanonicalized host path arguments inside plugin export handlers (CVE-2026-138334).
     summary: Uncanonicalized host path arguments inside plugin export handlers (CVE-2026-138334).
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L128
+    origin_ref: dossiers/zellij/README.md#L197
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -247098,7 +247478,7 @@ items:
     title: Modal default keybindings that hijack editor chords inside terminal panes.
     summary: Modal default keybindings that hijack editor chords inside terminal panes.
     origin: dossier
-    origin_ref: dossiers/zellij/README.md#L129
+    origin_ref: dossiers/zellij/README.md#L198
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
