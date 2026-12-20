@@ -1,8 +1,9 @@
 # OpenKodo (`OpenKodo/openkodo`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Access & License:** Desktop client **MIT**; hosted API/license gateway **Commercial** (`api.openkodo.dev`)
-* **Language / Stack:** Forked desktop agent IDE (worktree editor, terminal mux, diff views, chat/CLI) paired with a commercial OpenAI/Anthropic-compatible subscription gateway (`https://api.openkodo.dev/v1`, `ok_live_...` keys) and editor-ecosystem quota plugins
+* **Source / Distribution:** [OpenKodo/openkodo](https://github.com/OpenKodo/openkodo)
+* **Access & License:** Desktop client **MIT**; hosted API/subscription gateway **Commercial** (`api.openkodo.dev`, `openkodo.ai`)
+* **Language / Stack:** Forked desktop agent IDE (worktree editor, terminal mux, diff view, chat/CLI) paired with OpenAI/Anthropic-compatible commercial gateway (`https://api.openkodo.dev/v1`, `ok_live_...` keys) and companion editor plugins
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenKodo** (`OpenKodo/openkodo`, `openkodo.ai`)
 <!-- srx:research:start -->
@@ -13,41 +14,102 @@
 
 ## Core Concepts & Technical Mechanisms
 
-### Unified Worktree-IDE Client
-* Bundles parallel AI coding agents executing inside isolated Git worktrees alongside a code editor, integrated terminal multiplexer, live diff views, and chat/CLI panes in a single desktop shell.
-* Simplifies multi-model onboarding by routing client authentication through one subscription token (`ok_live_...`) rather than requiring users to configure separate API keys per model vendor.
+OpenKodo (`v0.1.3-openkodo`) is a beta `MIT`-licensed desktop agent IDE forked from open-source agent-client architecture and paired with a commercial subscription gateway (`api.openkodo.dev`). It bundles parallel `Git` worktrees, editing, terminals, and multi-model quota management behind one SSO-provisioned key.
 
-### Hosted Multi-Model License Gateway
-* Terminates OpenAI- and Anthropic-compatible requests at `https://api.openkodo.dev/v1`, enforcing subscription plan tiers (*Go*, *Pro*) with rolling fixed-window quotas (5-hour, 7-day, and monthly limits).
-* Exposes companion plugin hooks so external editors and CLIs can display live plan status, quota consumption, and dynamic model catalogs.
+* **Unified worktree IDE layout:** Combines parallel coding agents running in isolated `Git` worktrees alongside a code editor, diff viewer, terminal mux, and chat/raw CLI panes.
+* **Single subscription key (`ok_live_...`):** Replaces juggling separate vendor API keys by authenticating through one OpenKodo key or subscription plan (*Go*, *Pro*).
+* **Browser-based `SSO` onboarding:** Provisions client credentials securely via browser SSO instead of hand-editing CLI config files.
+* **OpenAI/Anthropic-compatible gateway:** Routes traffic through `https://api.openkodo.dev/v1` serving a curated catalog of frontier and open models (`DeepSeek`, `Claude`, `GLM`).
+* **Rolling quota enforcement:** Tracks subscription usage across 5-hour, 7-day, and monthly fixed windows enforced server-side.
+* **Companion plugin ecosystem:** Ships helper integrations (such as `openkodo` npm package / `OpenKodo-magpie-plugin`) bridging external tools into the same gateway and quota HUD.
+* **Forked OSS desktop base:** Builds upon existing open-source agent IDE client shells (`MIT`) rather than writing a fresh native Rust engine.
+* **Dynamic model catalog:** Pulls available model rosters dynamically from the commercial gateway without rebuilding client apps.
+* **Early beta maturity:** Small community footprint (`32` GitHub stars, `v0.1.3-openkodo`) compared to mature desktop ADEs.
+* **Client/gateway split:** Open-source desktop shell carries `MIT` terms, while billing, model routing, and quota control remain proprietary SaaS.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Commercial gateway coupling:** Although the desktop shell carries an MIT license, its default model routing, billing, quota telemetry, and dynamic catalog depend on the proprietary `api.openkodo.dev` service.
-* **Forked desktop runtime weight:** Inherits the memory, native-addon fragility, and IPC overhead of forked web/Electron agent IDEs rather than a unified pure-Rust editor/daemon architecture.
-* **Single-point cloud egress:** Routing all prompts and repository context through a centralized commercial proxy conflicts with `Airgap-Local` privacy guarantees and offline solo operation.
-* **No local deterministic verification or OS isolation:** Focuses on IDE layout and subscription aggregation rather than `Cedar` capability policies, `Landlock`/microVM sandboxing, blind holdout oracles, or sequential merge queues.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Partial | Gateway compatible with external CLIs via `https://api.openkodo.dev/v1` and `ok_live_...` keys. |
+| TUI | None | Desktop GUI shell with raw CLI panes embedded inside tabs. |
+| Desktop GUI | Full | Primary forked desktop agent IDE (`v0.1.3-openkodo`) with editor, diffs, terminals, and worktrees. |
+| IDE | Full | Integrated worktree editor, diff viewer, and companion editor plugins. |
+| Web | Partial | Hosted billing, SSO onboarding, and quota dashboard at `openkodo.ai`. |
+| Mobile | None | No native mobile app. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Gateway endpoint override:** Compatible OpenAI/Anthropic clients target `https://api.openkodo.dev/v1` with `ok_live_...` bearer keys.
+* **Quota windows:** Plan tiers meter rolling 5-hour, 7-day, and monthly usage windows returned to companion HUD plugins.
+* **Plugin packages:** Companion JS/npm bridges (`openkodo` package / `magpie` plugin) expose OpenKodo routing inside third-party agent CLIs.
+* **License boundary:** Only the forked client repository carries `MIT`; backend gateway code and model routing rules stay closed-source commercial SaaS.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Dev["Developer Desktop"] --> IDE["OpenKodo Desktop Client (Forked OSS IDE, MIT)"]
+  IDE --> WT["Parallel Git Worktrees + Editor + Diff + Terminal"]
+  IDE --> SSO["Browser SSO Onboarding (ok_live_...)"]
+  IDE --> GW["Commercial Gateway (api.openkodo.dev/v1)"]
+  GW --> Quota["Rolling Quotas (5h / 7d / Monthly)"]
+  GW --> Models["DeepSeek / Claude / GLM Catalog"]
+```
+
+* Funnelling an `MIT` desktop shell through a single proprietary subscription proxy trades offline privacy and independence for turnkey onboarding.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `32` GitHub stars, release `v0.1.3-openkodo`, pushed `2026-12-15`, license `MIT` (desktop client only).
+* **Adoption stage:** Early beta (`0.1.x`) with a small public community relative to established open-source ADEs.
+* **Benchmark note:** Sharbh contains no measured idle-RSS, latency, or gateway throughput benchmark run against OpenKodo `v0.1.3-openkodo`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Commercial gateway lock-in:** Default routing, billing, quota telemetry, and dynamic model catalogs depend entirely on proprietary `api.openkodo.dev`.
+* **Cloud egress privacy conflict:** Sending all prompts and repository diffs through a centralized commercial proxy violates `Airgap-Local` privacy and offline solo workflows.
+* **Forked desktop shell weight:** Inherits Electron/web-shell memory overhead, native-addon fragility, and split IPC rather than a unified pure-Rust daemon/editor.
+* **No OS sandboxing or policy kernel:** Lacks `Cedar` capability enforcement, `Landlock`/microVM isolation, blind holdout oracles (`srx-oracle`), or sequential merge queues.
+* **Third-party proxy supply-chain risk:** Consolidating multiple vendors under one small third-party gateway concentrates credential and availability risk.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Combines parallel Git-worktree agent lanes, code editing, terminal multiplexing, and live diff inspection in one unified layout.
-* Abstracts multi-provider model switching behind a single OpenAI/Anthropic-compatible catalog and quota HUD.
+* Combines parallel `Git` worktrees, editing, terminals, and live diff inspection in one clean desktop layout.
+* Reduces multi-vendor key friction via browser SSO onboarding and unified quota windows.
+* Compatible OpenAI/Anthropic gateway works across both its client and external CLIs.
 
 ### How Sharbh Outperforms or Uses It
-* **Local-first unified worktree ADE in pure Rust:** Delivers the combined editor (`ropey` + Tree-sitter in-process), terminal mux (`srx-pty`), parallel CoW worktrees (`srx-vcs`), and live diff/Refinery views inside one native binary pair (`srxd <50 MB` idle RSS) with zero forked desktop shell overhead.
-* **Direct local and BYOK routing with zero commercial gateway lock-in:** Runs local weights inside lazily spawned `srx-llm` (`mistral.rs` / `Candle` / `llama-server` / `mlx-lm`) and routes optional remote providers through a host credential-injecting egress proxy pinned to explicit `(scheme, host, path_prefix)` allowlists — supporting `Airgap-Local` operation offline.
-* **Built-in quota and spend circuit breakers:** Tracks token budgets, rolling spend windows, and provider health inside `srxd`'s 5 persistent SQLite circuit breakers and `srx diag top` rather than remote subscription windows.
-* **Fail-closed orchestration:** Adds Task DAG IR scheduling, single-lease claiming (`UNIQUE WHERE released_at IS NULL`), `srx-oracle` blind holdouts, and `Cedar` policy enforcement across every worktree agent.
+* **Local-first pure-Rust ADE:** Ships unified editing (`ropey` + `Tree-sitter` in-process), terminal mux (`srx-pty`), parallel CoW worktrees (`srx-vcs`), and live diff/Refinery views inside one native binary pair (`srxd <50 MB` idle RSS) with zero forked web shell.
+* **Direct local and BYOK routing:** Runs local weights inside `srx-llm` (`mistral.rs`, `Candle`, `llama-server`, `mlx-lm`) and routes optional cloud keys via a host credential-injecting egress proxy pinned to explicit `(scheme, host, path_prefix)` allowlists—keeping `Airgap-Local` 100% offline.
+* **Local quota circuit breakers:** Tracks token spend, rolling budgets, and provider health inside `srxd`'s 5 persistent SQLite circuit breakers and `srx diag top` with zero remote proxy.
+* **Fail-closed orchestration:** Adds Task DAG IR scheduling, single-lease claiming, `srx-oracle` blind holdouts, and `Cedar` policies across every worktree agent.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Mandatory commercial API gateway (`api.openkodo.dev`) and proprietary `ok_live_...` key management inside a supposedly open ADE.
-* Forked Electron/web-shell memory footprint and split IPC between editor, terminal, and agent host.
-* Sending proprietary source code through a third-party aggregation proxy when local models or direct BYOK endpoints suffice.
+* No mandatory commercial proxy gateway (`api.openkodo.dev`) or proprietary `ok_live_...` keys inside an open ADE.
+* No forked Electron/web-shell memory bloat or split IPC.
+* No routing private source code through third-party commercial aggregation proxies when local models or direct BYOK suffice.
+
+---
+
+## Primary Sources
+
+* [OpenKodo/openkodo GitHub repository](https://github.com/OpenKodo/openkodo)
+* [OpenKodo official site](https://openkodo.ai/)
+* [OpenKodo/openkodo releases (v0.1.3-openkodo)](https://github.com/OpenKodo/openkodo/releases)
 
 ---
 

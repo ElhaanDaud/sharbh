@@ -2,8 +2,8 @@
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
 * **Source / Distribution:** [pvolok/dekit](https://github.com/pvolok/dekit) *(renamed from `pvolok/mprocs`)*
-* **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Rust TUI, YAML, TCP JSON control API
+* **Access & License:** Open-source, **MIT** *(verified on `pvolok/dekit` snapshot)*
+* **Language / Stack:** Rust TUI binary (`mprocs`/`dekit`), `YAML`/`JSON` config (`mprocs.yaml`), optional TCP JSON control API (`--server` / `--ctl`)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **mprocs** (`pvolok/mprocs`)
 <!-- srx:research:start -->
@@ -14,37 +14,102 @@
 
 ## Core Concepts & Technical Mechanisms
 
-* **Parallel Interactive Process Supervision:** Launches and manages multiple concurrent interactive commands, dev servers, watchers, and TUIs from a single declarative `mprocs.yaml` config, presenting each process in an isolated pane with independent scrollback, focus, stop, and restart controls.
-* **Scriptable TCP JSON Control Server:** Optional `--server` / `--ctl` interface exposing a JSON protocol over TCP so external scripts, editors, and automation pipelines can send keys, restart processes, add commands, or query status programmatically.
-* **Lightweight Rust TUI:** Renders process lists and multiplexed pseudo-terminals directly inside a host terminal with minimal startup time and MIT licensing. *(Search sources reference a continuation project named `dekit`, whose exact license was not separately verified.)*
+`mprocs` (now hosted at `pvolok/dekit`, `v0.12.0`) is a lightweight `MIT`-licensed Rust TUI that launches and supervises multiple concurrent interactive commands, dev servers, watchers, and CLI tools inside one terminal window.
+
+* **Isolated per-process panes:** Unlike line-prefixing runners (`concurrently`), assigns every command its own pseudo-terminal pane and independent scrollback buffer so logs never interleave.
+* **Interactive child control:** Lets developers switch focus into running child panes to scroll output or drive interactive CLIs and editors (`vim`, `nvim`, `jest --watch`).
+* **Declarative `mprocs.yaml` / JSON config:** Declares process names, shell commands, working directories (`cwd`), and environment variables (`env`) in one repository file.
+* **Dynamic runtime management:** Starts, stops, restarts, adds, or removes supervised processes live inside the TUI without editing config files.
+* **`package.json` script discovery:** Loads scripts automatically from `Node.js` `package.json` files for zero-config frontend/backend startup.
+* **Scriptable TCP JSON control (`--server` / `--ctl`):** Exposes a JSON control endpoint over TCP so external scripts, editors, or agents add processes, send keys, restart commands, or inspect status.
+* **Cross-platform Rust binary:** Compiles natively on Linux, macOS, and Windows with minimal startup overhead (`cargo install`, `brew`, `npm`, `AUR`).
+* **Repo rename (`pvolok/dekit`):** Continuation repository under `pvolok/dekit` carries `MIT` SPDX metadata, release `v0.12.0`, and active commits through `2026-12-19`.
+* **No detach/reattach durability:** Closing the TUI terminates all managed child processes unless nested manually inside `tmux` or `screen`.
+* **No agentic/ADE primitives:** Lacks CoW worktrees, OS sandboxing, `OSC 7501` status parsing, code editing, or merge queues.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **No Detach / Reattach Persistence:** Closing the `mprocs` TUI terminates all child processes. Users who need builds or servers to survive disconnects must nest `mprocs` inside `tmux` or `screen`.
-* **Control Socket Security & Scope:** The `--server` TCP listener acts as a command-control channel rather than a multi-client remote terminal server, and raw TCP lacks OS peer-credential enforcement (`SO_PEERCRED` / `LOCAL_PEERCRED`) and `Cedar` capability checks by default.
-* **Local-Only Process Model:** Lacks copy-on-write git worktrees, OS sandboxing (`Landlock`/microVM), egress filtering, `OSC 7501` status parsing, or integrated code editing/diff review.
+| Surface | Support | Notes |
+| --- | --- | --- |
+| CLI | Full | Binary flags select config files (`mprocs.yaml`), `--npm`, `--server`, and `--ctl` remote control. |
+| TUI | Full | Primary interactive Rust TUI showing process sidebar, live PTY viewport, and restart/stop controls. |
+| Desktop GUI | None | Terminal-only application. |
+| IDE | None | Invoked in external terminals or embedded IDE terminal panes; no native plugin. |
+| Web | None | No built-in web UI. |
+| Mobile | None | Reachable only indirectly over mobile `SSH`. |
+| Tablet | None | No tablet client. |
+| TV | None | No TV surface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Remote control flags:** `--server <addr:port>` binds the TCP JSON control server; `--ctl '<json>'` dispatches control commands from external scripts.
+* **`package.json` mode:** `--npm` imports npm scripts straight into the TUI process list without authoring `mprocs.yaml`.
+* **Distribution channels:** Ships on `crates.io` (`cargo install mprocs`), Homebrew (`pvolok/mprocs/mprocs`), `npm` binary wrapper, and Arch AUR.
+* **Nested persistence workaround:** Users commonly wrap `mprocs` inside `tmux` because closing the TUI kills child processes.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Cfg["mprocs.yaml / package.json"] --> TUI["mprocs / dekit TUI (Rust, MIT)"]
+  Ctl["External Scripts (--ctl JSON)"] --> TCP["Optional TCP Control Port (--server)"]
+  TCP --> TUI
+  TUI --> P1["Child PTY 1 (API Server)"]
+  TUI --> P2["Child PTY 2 (Bundler / Watcher)"]
+  TUI --> P3["Child PTY 3 (Test Runner / CLI)"]
+```
+
+* Binding child PTY lifetimes directly to the TUI process keeps architecture simple, yet drops crash-isolation, detach/reattach persistence, and authenticated IPC.
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Repository snapshot:** `2,857` GitHub stars, release `v0.12.0`, pushed `2026-12-19`, license `MIT` (`pvolok/dekit`).
+* **Startup profile:** Lightweight native Rust binary starts rapidly with far lower idle memory than Electron/Node.js supervisors.
+* **Benchmark note:** Sharbh contains no measured idle-RSS comparison between `pvolok/dekit` `v0.12.0` and `srx-pty`.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **No detach/reattach persistence:** Exiting the TUI kills every running server, watcher, and test suite, forcing users to nest `mprocs` inside `tmux` or `screen`.
+* **Unauthenticated TCP control port:** Raw TCP `--server` lacks kernel peer-credential checks (`SO_PEERCRED`/`LOCAL_PEERCRED`) and `Cedar` capability enforcement by default.
+* **No worktree scoping:** Processes run directly against the active directory with no CoW worktree isolation or per-task teardown groups.
+* **No OS sandboxing:** Managed commands inherit full host-user filesystem, environment, and network access.
+* **Missing semantic status:** Renders raw terminal panes without `OSC 133`/`7501` exit/blocked badges or integrated diff review.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Provides fast, declarative YAML-configured supervision of parallel dev servers and interactive commands with per-process scrollback and one-key restarts.
-* Demonstrates the utility of a machine-readable JSON control channel (`--ctl`) letting automation start, stop, or interact with sibling background processes.
+* Clean, fast `MIT` Rust TUI for supervising parallel dev servers, bundlers, and watchers with isolated scrollback and one-key restarts.
+* Declarative `mprocs.yaml` and `--ctl` JSON scripting validate the ergonomics of machine-controlled sibling processes.
+* Cross-platform native binary installs easily across `Cargo`, Homebrew, `npm`, and Linux distros.
 
 ### How Sharbh Outperforms or Uses It
-* **Persistent supervision inside `srx-pty`:** Sharbh folds `mprocs`-style parallel command supervision (both interactive `pty` processes and file-backed `pipe` processes) directly into `srx-pty` (`<15 MB` base RSS). Unlike `mprocs`, closing the GUI or SSH TUI never kills running servers or builds.
-* **Authenticated Unix-socket RPC instead of TCP:** Sharbh drops the parallel TCP JSON server in favor of `srxd`'s framed Unix domain sockets (`client`, `worker`, `admin`), enforcing kernel peer credentials (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`), per-launch capability tokens, and `Cedar` policy authorization.
-* **Worktree-aware process groups:** Supervised processes attach to specific CoW worktrees and `srx-kernel` lifecycle watchdogs (`Witness`-style health checks, automatic restart policies, and non-zero exit process-group cleanup with `SIGTERM` -> 3 s -> `SIGKILL`).
-* **Native ADE controls:** Both the GPU client and `Ratatui` SSH/CLI client display live `OSC 133`/`7501` exit/status marks alongside code diffs, port forwarding, and agent logs — removing the need to nest `mprocs` inside `tmux`.
+* **Persistent supervision inside `srx-pty`:** Integrates `mprocs`-style parallel command supervision (interactive `pty` plus file-backed `pipe` processes) natively in `srx-pty` (`<15 MB` base RSS). Closing GUIs or `SSH` clients never kills running servers.
+* **Authenticated `UDS` RPC replacing raw TCP:** Replaces `--server` TCP listeners with `srxd`'s partitioned Unix sockets (`client`, `worker`, `admin`) enforcing `SO_PEERCRED`/`LOCAL_PEERCRED` + `LOCAL_PEERPID`, per-launch capability tokens, and `Cedar` policies.
+* **Worktree-aware process groups:** Attaches supervised processes to specific CoW worktrees and `srx-kernel` lifecycle watchdogs (`SIGTERM` -> 3 s -> `SIGKILL` group cleanup).
+* **Unified ADE views:** GPU and `Ratatui` SSH/CLI clients display `OSC 133`/`7501` badges right beside code diffs, port forwarding, and agent logs—zero `tmux` nesting needed.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Ephemeral TUI-bound process lifetime with no detach/reattach durability.
-* Unauthenticated or parallel TCP control server duplicating the ADE's IPC boundary.
-* Unverified continuation dependencies (`dekit` license unverified — excluded from Sharbh's Cargo graph).
-* Clean-room boundary: Sharbh implements parallel process supervision natively inside `srx-pty` and `srx-kernel` under `MIT OR Apache-2.0`.
+* No ephemeral TUI-bound process lifetime lacking detach/reattach durability.
+* No unauthenticated parallel TCP control server duplicating the ADE's IPC boundary.
+* No un-sandboxed process runner lacking worktree scoping and group cleanup.
+
+---
+
+## Primary Sources
+
+* [pvolok/dekit GitHub repository (renamed from mprocs)](https://github.com/pvolok/dekit)
+* [mprocs crate on crates.io](https://crates.io/crates/mprocs)
+* [pvolok/dekit releases (v0.12.0)](https://github.com/pvolok/dekit/releases)
 
 ---
 
