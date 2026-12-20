@@ -539,6 +539,11 @@ fn render_hooks(repo: &Path) -> Result<BTreeMap<String, String>, String> {
                 "{CANONICAL_HOOKS_PATH}: expected YAML hook definition with PreToolUse and command entries"
             ));
         }
+        if raw.contains(".sh") {
+            return Err(format!(
+                "{CANONICAL_HOOKS_PATH}: legacy shell script hook forbidden; invoke `srx-flow hook-guard`."
+            ));
+        }
     } else {
         let legacy_path = repo.join(LEGACY_HOOKS_PATH);
         if !legacy_path.is_file() {

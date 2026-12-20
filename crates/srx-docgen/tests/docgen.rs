@@ -545,3 +545,59 @@ fn principles_validation_sync_and_style_exemption() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn agent_doors_summary_syncs_and_catches_stale_block() {
+    let dir = temp_repo("agent-doors");
+    seed_minimal_repo(&dir);
+    fs::create_dir_all(dir.join(".agents/doors")).ok();
+    fs::write(
+        dir.join(".agents/doors/brainstorm.md"),
+        "---\ndescription: Run ideation.\nmanual: true\n---\n\nBody.\n",
+    )
+    .ok();
+    fs::write(
+        dir.join(".agents/doors/hyperplan.md"),
+        "---\ndescription: Run swarm planning.\nmanual: true\n---\n\nBody.\n",
+    )
+    .ok();
+    fs::write(
+        dir.join(".agents/doors/map.md"),
+        "---\ndescription: Build codebase map.\nmanual: true\n---\n\nBody.\n",
+    )
+    .ok();
+    fs::write(
+        dir.join(".agents/README.md"),
+        "# Agents\n\n<!-- srx:sync:start:agent_doors_summary -->\nstale\n<!-- srx:sync:end:agent_doors_summary -->\n",
+    )
+    .ok();
+
+    let (_facts, before) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(
+        before
+            .iter()
+            .any(|v| v.code == "SYNC_DRIFT" && v.file == ".agents/README.md"),
+        "expected SYNC_DRIFT for stale agent_doors_summary: {before:?}"
+    );
+
+    let _ = sync_repo(&dir).unwrap_or_else(|e| panic!("sync failed: {e}"));
+    let synced = fs::read_to_string(dir.join(".agents/README.md")).unwrap_or_default();
+    assert!(synced.contains("`3` front-door command templates (`.agents/doors/*.md`):"));
+    assert!(synced.contains("| `/brainstorm` | Run ideation. |"));
+    assert!(synced.contains("| `/hyperplan` | Run swarm planning. |"));
+    assert!(synced.contains("| `/map` | Build codebase map. |"));
+    assert!(
+        !synced.contains("]("),
+        "block must stay link-free: {synced}"
+    );
+
+    let (_facts, after) = check_all(&dir).unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(
+        !after
+            .iter()
+            .any(|v| v.code == "SYNC_DRIFT" && v.file == ".agents/README.md"),
+        "unexpected SYNC_DRIFT after sync: {after:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

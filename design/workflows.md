@@ -177,6 +177,9 @@ All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md
 | `/report` | Draft, redact, preview (`body_sha256`), and file reports | `comprehension`, `codebase-details`, `style` | `report schema`, `prepare`, `validate`, `file` |
 | `/scout` | Discover ADEs and audit dossiers for build-grade product depth | `codebase-details`, `structural`, `comprehension`, `style`, `synthesizer` | `scout status`, `queue`, `discover`, `scaffold`, `sync` |
 | `/ship` | Pick a `plan/` feature, test extensively, and run a guarded release | Wave 1: 4 lenses; Wave 2: 4 lenses + `synthesizer` | `backlog next`, `pick`, `sync`, `release prepare` |
+| `/brainstorm` | Run read-only interactive ideation before planning or drafting | Read-only alignment | `ux_hygiene` prompt only |
+| `/hyperplan` | Run read-only two-stage swarm research and blind cold-context planning | 4-to-8-lens swarm + `synthesizer` | Read-only `.srx/runs/<run_id>/` |
+| `/map` | Build a read-only codebase and dependency map (zero `AGENTS.md` writes) | Read-only scope map | Read-only `.srx/runs/<run_id>/map.yaml` |
 
 These front-doors and `report` helpers graduate into `srx`, `srx-kit`, and `srx-agent` (`ForgeProvider`) at Checkpoint `0C` / `v0.1.0`.
 The standard Git-native feature backlog lives under `plan/` (`plan/epics/*.md`, `plan/tasks/*.md`, and generated `plan/README.md`) per [features/plan.md](../features/plan.md).

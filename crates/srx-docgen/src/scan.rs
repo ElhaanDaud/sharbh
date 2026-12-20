@@ -50,6 +50,12 @@ pub struct PrincipleEntry {
     pub scope: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoorEntry {
+    pub stem: String,
+    pub description: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepoFacts {
     pub version: String,
@@ -59,6 +65,7 @@ pub struct RepoFacts {
     pub spec_count: usize,
     pub adrs: Vec<AdrEntry>,
     pub principles: Vec<PrincipleEntry>,
+    pub doors: Vec<DoorEntry>,
     pub feature_doc_count: usize,
     pub subsystem_spec_count: usize,
     pub paper_count: usize,
@@ -75,6 +82,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let spec_count = count_md_excluding_readme(&root.join("specs"))?;
     let adrs = scan_adrs(root)?;
     let principles = scan_principles(root)?;
+    let doors = scan_doors(root)?;
     let (feature_doc_count, subsystem_spec_count) = scan_features(root)?;
     let paper_count = count_papers(root)?;
     let topic_brief_count = count_research_briefs(&root.join("research"))?;
@@ -95,6 +103,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         spec_count,
         adrs,
         principles,
+        doors,
         feature_doc_count,
         subsystem_spec_count,
         paper_count,
@@ -534,4 +543,56 @@ fn scan_scripts(root: &Path) -> io::Result<Vec<String>> {
     }
     out.sort();
     Ok(out)
+}
+
+fn scan_doors(root: &Path) -> io::Result<Vec<DoorEntry>> {
+    let dir = root.join(".agents/doors");
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let raw = fs::read_to_string(&path)?;
+        let description = parse_door_description(&raw);
+        out.push(DoorEntry {
+            stem: stem.to_owned(),
+            description,
+        });
+    }
+    out.sort_by(|a, b| a.stem.cmp(&b.stem));
+    Ok(out)
+}
+
+fn parse_door_description(raw: &str) -> String {
+    let normalized = raw.replace("\r\n", "\n");
+    let Some(rest) = normalized.strip_prefix("---\n") else {
+        return String::new();
+    };
+    let Some((frontmatter, _)) = rest.split_once("\n---\n") else {
+        return String::new();
+    };
+    for line in frontmatter.lines() {
+        if let Some(val) = line.strip_prefix("description:") {
+            let trimmed = val.trim();
+            let unquoted = trimmed
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .or_else(|| {
+                    trimmed
+                        .strip_prefix('\'')
+                        .and_then(|s| s.strip_suffix('\''))
+                })
+                .unwrap_or(trimmed);
+            return unquoted.to_owned();
+        }
+    }
+    String::new()
 }

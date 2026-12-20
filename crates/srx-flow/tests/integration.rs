@@ -730,7 +730,7 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
     let hooks_path = fix.repo.join(CANONICAL_HOOKS_PATH);
     fs::write(
         &hooks_path,
-        "sharbh-flow:\n  PreToolUse:\n    - matcher: \"run_command\"\n      hooks:\n        - type: command\n          command: \"./scripts/flow.sh hook-guard\"\n",
+        "sharbh-flow:\n  PreToolUse:\n    - matcher: \"run_command\"\n      hooks:\n        - type: command\n          command: \"srx-flow hook-guard --runtime antigravity\"\n",
     )?;
 
     fs::write(
@@ -888,6 +888,81 @@ fn doors_render_check_orphan_and_preserves_hand_authored_skills() -> TestResult 
         "---\ndescription: Ensure clean state.\n---\n\nLeverage tools.\n",
     )?;
     assert!(render_doors(&fix.repo, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn flw_swm_01_twelve_doors_disable_model_invocation_and_hook_guard() -> TestResult {
+    let fix = TempGitFixture::new("flw-swm-01")?;
+    let src_dir = fix.repo.join(DOOR_SOURCES_DIR);
+    fs::create_dir_all(&src_dir)?;
+
+    let rules_path = fix.repo.join(CANONICAL_RULE_PATH);
+    fs::create_dir_all(rules_path.parent().ok_or("no rule parent")?)?;
+    fs::write(&rules_path, "# Canonical Rules\n\nFollow MIT rules.\n")?;
+    let hooks_path = fix.repo.join(CANONICAL_HOOKS_PATH);
+    fs::write(
+        &hooks_path,
+        "sharbh-flow:\n  PreToolUse:\n    - matcher: \"run_command\"\n      hooks:\n        - type: command\n          command: \"srx-flow hook-guard --runtime antigravity\"\n",
+    )?;
+
+    let stems = [
+        "brainstorm",
+        "fix",
+        "hyperplan",
+        "land",
+        "map",
+        "promote",
+        "report",
+        "review",
+        "scout",
+        "ship",
+        "start",
+        "triage",
+    ];
+    for stem in stems {
+        fs::write(
+            src_dir.join(format!("{stem}.md")),
+            format!(
+                "---\ndescription: Run {stem} workflow.\nmanual: true\n---\n\nRun {stem} for $ARGUMENTS.\n"
+            ),
+        )?;
+    }
+
+    // 12 doors x 6 outputs (SKILL.md + openai.yaml + 4 command dirs) + 4 rules + 4 hooks = 80.
+    let touched = render_doors(&fix.repo, false)?;
+    assert_eq!(touched.len(), 80);
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    for stem in stems {
+        let skill = fs::read_to_string(fix.repo.join(format!(".agents/skills/{stem}/SKILL.md")))?;
+        assert!(skill.contains("disable-model-invocation: true"));
+        let policy = fs::read_to_string(
+            fix.repo
+                .join(format!(".agents/skills/{stem}/agents/openai.yaml")),
+        )?;
+        assert!(policy.contains("allow_implicit_invocation: false"));
+    }
+
+    // Planted fault 1: missing disable-model-invocation flag is caught.
+    let hyperplan_skill = fix.repo.join(".agents/skills/hyperplan/SKILL.md");
+    let stripped =
+        fs::read_to_string(&hyperplan_skill)?.replace("disable-model-invocation: true\n", "");
+    fs::write(&hyperplan_skill, stripped)?;
+    assert!(!check_doors(&fix.repo)?.is_empty());
+    let _ = render_doors(&fix.repo, false)?;
+    assert!(check_doors(&fix.repo)?.is_empty());
+
+    // Planted fault 2: legacy shell script hook in .agents/hooks.yaml is rejected.
+    fs::write(
+        &hooks_path,
+        "sharbh-flow:\n  PreToolUse:\n    - matcher: \"run_command\"\n      hooks:\n        - type: command\n          command: \"./scripts/flow.sh hook-guard --runtime antigravity\"\n",
+    )?;
+    let err = check_doors(&fix.repo).err().ok_or("expected .sh error")?;
+    assert!(
+        err.contains("legacy shell script hook forbidden"),
+        "unexpected error: {err}"
+    );
     Ok(())
 }
 

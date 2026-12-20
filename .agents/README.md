@@ -9,11 +9,32 @@ Do not edit generated files under `AGENTS.md`, `.claude/`, `.gemini/`, `.opencod
 | Path | Role |
 | :--- | :--- |
 | [rules/sharbh.md](./rules/sharbh.md) | Canonical workspace rules, license allowlist, ASD-STE100 standard, and Git workflow. |
-| [doors/](./doors/) | Nine front-door command templates (`start`, `fix`, `land`, `promote`, `triage`, `review`, `report`, `scout`, `ship`). |
+| [doors/](./doors/) | Canonical front-door command templates (see summary below). |
 | [skills/](./skills/) | Hand-authored skills (`worktree-commit/`, `research/`, `design-refresh/`) and generated door skills. |
 | [hooks.yaml](./hooks.yaml) | Canonical Antigravity `PreToolUse` hook config (best-effort UX hygiene). |
 
-All nine front-doors invoke parallel cold EGM Goldfish subagents (`egm-*`, compiled by `egm-synthesizer`) with zero prior reasoning shared. Deterministic `Bucket D` checks govern heuristic `Bucket N` findings (max disposition `Hold`). Offline `AirgapLocal` runs log `AvailabilityHold` explicitly.
+All front-doors invoke parallel cold EGM Goldfish subagents (`egm-*`, compiled by `egm-synthesizer`) with zero prior reasoning shared. Deterministic `Bucket D` checks govern heuristic `Bucket N` findings (max disposition `Hold`). Offline `AirgapLocal` runs log `AvailabilityHold` explicitly.
+
+## Front-Door Command Summary
+
+<!-- srx:sync:start:agent_doors_summary -->
+`12` front-door command templates (`.agents/doors/*.md`):
+
+| Door | Description |
+| :--- | :--- |
+| `/brainstorm` | Run read-only interactive ideation to align scope before planning or drafting. |
+| `/fix` | Triage, diagnose via EGM, fix, verify, and close open GitHub issues. |
+| `/hyperplan` | Run read-only two-stage swarm research and blind cold-context planning. |
+| `/land` | Verify, run a cold EGM pre-land audit, commit, land, and clean up a worktree. |
+| `/map` | Build a read-only codebase and dependency map without creating AGENTS.md files. |
+| `/promote` | Run a cold EGM wave audit and promote a verified Refinery wave to origin/main. |
+| `/report` | Draft, audit via cold EGM, redact, and file a bug report or feature request. |
+| `/review` | Run a multi-lens cold EGM Goldfish swarm review against Sharbh invariants. |
+| `/scout` | Discover ADEs, drill into workflows, and audit dossiers with cold EGM. |
+| `/ship` | Pick a backlog feature, run two-wave EGM review and tests, and release. |
+| `/start` | Start a dedicated Sharbh worktree with a cold EGM kickoff review. |
+| `/triage` | Triage pending srx-track, plan/, and GitHub issues with an EGM swarm. |
+<!-- srx:sync:end:agent_doors_summary -->
 
 ## Projected Runtime Files
 

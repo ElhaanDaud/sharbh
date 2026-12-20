@@ -13,7 +13,7 @@ Arguments: `$ARGUMENTS` (optional `--discover`, `--slug <slug>`, `--tier <tier>`
    - `## Application Settings, Keybindings, and Configuration Schema`
    - `## Developer Workflow Analysis`
    - All existing required sections, Mermaid diagram, `MIT` core license, and clickable primary URLs.
-5. Update cross-ADE synthesis maps (`design/settings.md`, `design/journeys.md`) and ground novel mechanisms in `research/catalog.json` via `cargo xtask research`.
+5. Update cross-ADE synthesis maps (`design/settings.md`, `design/journeys.md`) and ground novel mechanisms in `research/catalog.yaml` via `cargo xtask research`.
 6. Stop before file edits under `--plan-only`.
 7. Run a parallel cold EGM dossier audit (`egm-codebase-details`, `egm-structural`, `egm-comprehension`, `egm-style` compiled by `egm-synthesizer`) on each changed dossier to verify factual citations, schema accuracy, section symmetry, and ASD-STE100 clarity.
    `Bucket D` checks govern `Bucket N`. Log `AirgapLocal` `AvailabilityHold` explicitly if offline.

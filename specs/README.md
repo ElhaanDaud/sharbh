@@ -174,6 +174,10 @@ Wave 2 ran seven cold-context EGM Goldfish auditors against all nine specificati
 | `ByoExecutionTier` | Three-tier execution badge for native vs external CLI agents (`NativeCedar`, `ByoProxyInjected`, `ByoOAuthEscrow`). |
 | `FencedSessionPivot` | Turn-boundary switch between structured `stream-json`/`ACP v2` Chat-UI and interactive `srx-pty --resume <id>`. |
 | `HashAnchoredAnnotation` | Inline diff comment bound to `(file_path, base_oid, line_start..=line_end, line_blake3_prefix, trust_rank)`. |
+| `AgentMode` | Closed four-value execution mode enum (`Build`, `Plan`, `General`, `Explore`). |
+| `AvailabilityHold` | Non-fatal status recorded when optional scouts or subagents are unavailable offline (`AirgapLocal`). |
+| `hyperplan` | Read-only two-stage swarm research and blind cold-context planning workflow (opt-in `--council` in `v0.2.0`). |
+| `PlanOp` | Typed atomic mutation operation inside a `PlanProposalBatch` (`0x0133`). |
 
 ---
 
@@ -183,7 +187,7 @@ Security, sandbox, egress, and budget keys follow the canonical `ConfigLayer` la
 
 | File Path | Owner Spec | Scope | Untrusted Repo Rule |
 | :--- | :--- | :--- | :--- |
-| `~/.config/srx/config.toml` | [kernel.md](./kernel.md) | User-global defaults (`telemetry.otlp.enabled`, IPC, budgets) | Operator-owned (`0600`) |
+| `~/.config/srx/config.toml` | [kernel.md](./kernel.md) | User-global defaults (`telemetry.otlp.enabled`, IPC, budgets, `[aliases]`, `[presets.<name>]`, `[roles]`) | Operator-owned (`0600`) |
 | `.srx/config.toml` (at `HEAD`) | [kernel.md](./kernel.md) | Shared repo preferences and tighten-only limits | Tighten-only for security |
 | `.srx/policy.toml` (at `HEAD`) | [sandbox.md](./sandbox.md) | Repo `Cedar` overlay rules (`forbid` / `@advice` only) | Cannot loosen `UserGlobal` |
 | `.srx/compute.toml` (at `HEAD`) | [compute.md](./compute.md) | Repo compute routing hints and platform constraints | Tighten-only; no host bypass |

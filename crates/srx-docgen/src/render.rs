@@ -107,6 +107,16 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             fsub = facts.subsystem_spec_count,
             papers = facts.paper_count,
         ),
+        "agent_doors_summary" => {
+            let mut out = format!(
+                "`{}` front-door command templates (`.agents/doors/*.md`):\n\n| Door | Description |\n| :--- | :--- |\n",
+                facts.doors.len()
+            );
+            for door in &facts.doors {
+                out.push_str(&format!("| `/{}` | {} |\n", door.stem, door.description));
+            }
+            out.trim_end().to_owned()
+        }
         "adr_index_summary" => {
             let mut rows = format!(
                 "* **Accepted Records:** {adr_count} | **Version:** `{v}`\n\n\

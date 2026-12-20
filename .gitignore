@@ -38,5 +38,8 @@ rustc-ice-*.txt
 # srx-dossier GitHub API ETag cache (local only)
 .srx/dossier-cache.json
 
+# Ephemeral redacted /hyperplan, /brainstorm, and /map run artifacts (local only)
+.srx/runs/
+
 # Generated static portal and packaging outputs
 /dist/
