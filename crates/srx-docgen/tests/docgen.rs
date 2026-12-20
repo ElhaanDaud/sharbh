@@ -63,8 +63,8 @@ fn seed_minimal_repo(root: &Path) {
     )
     .ok();
     fs::write(
-        root.join("research/papers.json"),
-        "[\n  {\"id\": \"2612.29125v1\"}\n]\n",
+        root.join("research/papers.yaml"),
+        "- id: \"2612.29125v1\"\n",
     )
     .ok();
     fs::write(

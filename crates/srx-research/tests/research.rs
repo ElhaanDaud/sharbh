@@ -454,3 +454,15 @@ fn admit_reject_and_record_sweep_enforce_invariants() {
     let _ = PaperRecord::bibtex_key;
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn yaml_roundtrip_handles_research_catalog_fields() {
+    use srx_research::json::JsonValue;
+    use srx_research::yaml::{parse_yaml, to_yaml_pretty};
+
+    let orig =
+        JsonValue::parse(valid_catalog_json()).unwrap_or_else(|e| panic!("json parse failed: {e}"));
+    let yaml = to_yaml_pretty(&orig);
+    let round = parse_yaml(&yaml).unwrap_or_else(|e| panic!("yaml parse failed: {e}"));
+    assert_eq!(round, orig);
+}

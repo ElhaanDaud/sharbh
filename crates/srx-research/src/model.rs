@@ -7,9 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const CATALOG_SCHEMA: &str = "sharbh.research-catalog/v1";
 pub const RECEIPT_SCHEMA: &str = "sharbh.research-receipt/v1";
-pub const CATALOG_REL_PATH: &str = "research/catalog.json";
+pub const CATALOG_REL_PATH: &str = "research/catalog.yaml";
 pub const RECEIPTS_REL_PATH: &str = "research/receipts.jsonl";
-pub const PAPERS_JSON_REL_PATH: &str = "research/papers.json";
+pub const PAPERS_YAML_REL_PATH: &str = "research/papers.yaml";
 pub const BIBTEX_REL_PATH: &str = "research/references.bib";
 pub const README_REL_PATH: &str = "research/README.md";
 pub const PROTOCOL_REL_PATH: &str = "research/protocol.md";
@@ -579,7 +579,7 @@ impl Catalog {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = fs::read_to_string(path)
             .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-        let val = JsonValue::parse(&text)
+        let val = crate::yaml::parse_yaml(&text)
             .map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
         Self::from_json(&val)
     }
@@ -646,7 +646,7 @@ impl Catalog {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
-        fs::write(path, self.to_json().to_pretty_string())
+        fs::write(path, crate::yaml::to_yaml_pretty(&self.to_json()))
             .map_err(|e| format!("failed to write {}: {e}", path.display()))
     }
 

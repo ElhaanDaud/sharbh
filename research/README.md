@@ -10,7 +10,7 @@
 * **Version:** `0.1.0-alpha.2` | **Verified Papers:** 124 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
-This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.json](./catalog.json).
+This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
 
 > [!IMPORTANT]
 > Follow [protocol.md](./protocol.md) for all admissions. Check each paper license before reuse or redistribution. Sharbh commits zero third-party PDF files; local full-text cache files stay under gitignored `.srx/research-cache/`.
@@ -55,9 +55,9 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.json](./catalog.json) | Single authoritative catalog (124 admitted, 145 claims, 14 cached PDFs, 16 rejected, 5 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (124 admitted, 145 claims, 14 cached PDFs, 16 rejected, 5 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.json](./papers.json) | Flat machine-readable paper export (124 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (124 entries) |
 | [references.bib](./references.bib) | Deterministic BibTeX bibliography (124 entries) |
 
 ## Window Coverage Ledger
@@ -201,7 +201,7 @@ flowchart LR
 
 ## Rejected and Negative-Dedup Ledger
 
-The catalog tracks **16** rejected entries in [catalog.json](./catalog.json) so future sweeps do not re-triage off-domain or disqualified papers.
+The catalog tracks **16** rejected entries in [catalog.yaml](./catalog.yaml) so future sweeps do not re-triage off-domain or disqualified papers.
 
 ## Cross-References
 

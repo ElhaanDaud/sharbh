@@ -100,7 +100,7 @@ fn pre_commit(repo_root: &Path) -> Result<(), String> {
     )?;
 
     if repo_root.join("crates/srx-research/Cargo.toml").is_file()
-        && repo_root.join("research/catalog.json").is_file()
+        && repo_root.join("research/catalog.yaml").is_file()
     {
         run_tool(
             repo_root,

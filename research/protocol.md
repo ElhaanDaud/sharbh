@@ -15,7 +15,7 @@ flowchart LR
     Q["Multi-Channel Query Packs"] --> R["PRISMA-S Receipt Ledger"]
     R --> G["Two-Gate Triage and Trust Ladder"]
     G --> C["Local Full-Text Cache (.srx/research-cache)"]
-    G --> Cat["Authoritative catalog.json"]
+    G --> Cat["Authoritative catalog.yaml"]
     C --> Cat
     Cat --> V["Deterministic View Render"]
     V --> Chk["Fail-Closed srx-research check"]
@@ -23,9 +23,9 @@ flowchart LR
 
 ## 1. Authoritative Source and Generated Views
 
-* `research/catalog.json` (`sharbh.research-catalog/v1`) is the single source of record.
-* `srx-research render` generates `research/README.md`, all twelve `research/<domain>.md` briefs, `research/papers.json`, and `research/references.bib`.
-* Do not edit generated views by hand. Update `research/catalog.json` and run `cargo xtask research sync`.
+* `research/catalog.yaml` (`sharbh.research-catalog/v1`) is the single source of record.
+* `srx-research render` generates `research/README.md`, all twelve `research/<domain>.md` briefs, `research/papers.yaml`, and `research/references.bib`.
+* Do not edit generated views by hand. Update `research/catalog.yaml` and run `cargo xtask research sync`.
 * `research/receipts.jsonl` (`sharbh.research-receipt/v1`) records every discovery and resolution query as append-only JSONL.
 
 ## 2. Twelve-Domain Sharbh Registry
@@ -56,7 +56,7 @@ Query scholarly literature across four channels instead of arXiv alone:
 3. **OpenAlex (`openalex`):** Run broad discovery queries and citation checks using `mailto=sarvex.jatasra@gmail.com`.
 4. **IETF RFC Editor (`ietf-rfc`):** Resolve normative wire-protocol specifications (`RFC9000`, `RFC9114`, `RFC9420`).
 
-Deduplicate all admitted records on `canonical_id` (`arxiv:YYMM.NNNNN`, `doi:10.xxxx/...`, or `rfc:NNNN`). Record rejected candidates inside `rejected[]` in `research/catalog.json` so future sweeps skip them.
+Deduplicate all admitted records on `canonical_id` (`arxiv:YYMM.NNNNN`, `doi:10.xxxx/...`, or `rfc:NNNN`). Record rejected candidates inside `rejected[]` in `research/catalog.yaml` so future sweeps skip them.
 
 ## 4. Two-Gate Admission Contract
 
@@ -109,9 +109,9 @@ Check source freshness with `cargo xtask research due --class <source-class> --q
 
 ## 8. Window Coverage Ledger (`swept[]`) and CLI Mutations
 
-Record every sweep in `catalog.json` under `swept[]` with `from`, `to`, `run`, `battery`, `domains`, `hits_evaluated`, `admitted`, `rejected`, and `notes`. A `targeted` or `seed` sweep never closes a `full`-battery date window.
+Record every sweep in `catalog.yaml` under `swept[]` with `from`, `to`, `run`, `battery`, `domains`, `hits_evaluated`, `admitted`, `rejected`, and `notes`. A `targeted` or `seed` sweep never closes a `full`-battery date window.
 
-Use the validated `srx-research` mutation subcommands instead of hand edits to `research/catalog.json`:
+Use the validated `srx-research` mutation subcommands instead of hand edits to `research/catalog.yaml`:
 
 * `cargo xtask research admit --file <paper-or-array.json>` validates Trust Tier, GRADE rules, claims, artifact paths, and STE prose before admission.
 * `cargo xtask research reject --id <canonical-id> --title <t> --url <u> --domain <d> --code <reason_code> --reason <text>` adds negative-dedup entries.
@@ -119,7 +119,7 @@ Use the validated `srx-research` mutation subcommands instead of hand edits to `
 
 ## 9. Clean-Room Local Full-Text Cache
 
-* Run `cargo xtask research fetch --id <canonical-id> --write-digests` to download a PDF, extract text locally, and record SHA-256 digests in `catalog.json`.
+* Run `cargo xtask research fetch --id <canonical-id> --write-digests` to download a PDF, extract text locally, and record SHA-256 digests in `catalog.yaml`.
 * Files land in gitignored `.srx/research-cache/<domain>/<stem>.pdf` and `.md`.
 * `srx-research` computes pure-Rust SHA-256 digests and stores metadata in `.srx/research-cache/index.json`.
 * `srx-research check` fails closed if any `.pdf` file appears inside `research/`.
@@ -137,7 +137,7 @@ cargo xtask docs check
 ## Cross-References
 
 * [Research Index](./README.md)
-* [Authoritative Catalog](./catalog.json)
+* [Authoritative Catalog](./catalog.yaml)
 * [Discovery Receipts](./receipts.jsonl)
 * [Normative Specifications Index](../specs/README.md)
 * [ADR Index](../adr/README.md)

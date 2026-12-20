@@ -393,6 +393,30 @@ fn count_research_briefs(dir: &Path) -> io::Result<usize> {
 }
 
 fn count_papers(root: &Path) -> io::Result<usize> {
+    let catalog_yaml = root.join("research/catalog.yaml");
+    if catalog_yaml.is_file() {
+        let text = fs::read_to_string(catalog_yaml)?;
+        let mut in_papers = false;
+        let mut count = 0;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed == "papers:" || trimmed.starts_with("\"papers\"") {
+                in_papers = true;
+                continue;
+            }
+            if in_papers && (trimmed == "rejected:" || trimmed.starts_with("\"rejected\"")) {
+                break;
+            }
+            if in_papers
+                && (trimmed.starts_with("- canonical_id:")
+                    || trimmed.starts_with("canonical_id:")
+                    || trimmed.starts_with("\"canonical_id\":"))
+            {
+                count += 1;
+            }
+        }
+        return Ok(count);
+    }
     let catalog = root.join("research/catalog.json");
     if catalog.is_file() {
         let text = fs::read_to_string(catalog)?;
@@ -408,6 +432,18 @@ fn count_papers(root: &Path) -> io::Result<usize> {
                 break;
             }
             if in_papers && trimmed.starts_with("\"canonical_id\":") {
+                count += 1;
+            }
+        }
+        return Ok(count);
+    }
+    let papers_yaml = root.join("research/papers.yaml");
+    if papers_yaml.is_file() {
+        let text = fs::read_to_string(papers_yaml)?;
+        let mut count = 0;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("- id:") || trimmed.starts_with("id:") {
                 count += 1;
             }
         }

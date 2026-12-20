@@ -277,7 +277,7 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-ar
 * [design/INDEX.md](./design/INDEX.md) — Master index of 458 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
 * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`193 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`), crate audit, and threat model.
 * [features/README.md](./features/README.md) — 20 feature docs (`16` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
-* [research/README.md](./research/README.md) — 124 verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and 12 domain briefs).
+* [research/README.md](./research/README.md) — 124 verified academic papers (`catalog.yaml`, `papers.yaml`, `references.bib`, and 12 domain briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.

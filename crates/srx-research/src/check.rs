@@ -1,4 +1,4 @@
-//! Fail-closed validator for `research/catalog.json`, receipts, prose, artifacts, and views.
+//! Fail-closed validator for `research/catalog.yaml`, receipts, prose, artifacts, and views.
 
 use crate::json::read_jsonl;
 use crate::model::{
@@ -491,7 +491,7 @@ pub fn read_version(root: &Path) -> Result<String, String> {
     Ok(trimmed.to_owned())
 }
 
-/// Audit arXiv and DOI links across `adr/`, `specs/`, and `features/` against `research/catalog.json`.
+/// Audit arXiv and DOI links across `adr/`, `specs/`, and `features/` against `research/catalog.yaml`.
 pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), String> {
     let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
     let mut known: HashSet<String> = HashSet::new();

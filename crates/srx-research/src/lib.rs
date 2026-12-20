@@ -7,6 +7,7 @@ pub mod query;
 pub mod render;
 pub mod sha256;
 pub mod stopping;
+pub mod yaml;
 
 pub use check::{Violation, audit_repo_citations, check_repo, read_version};
 pub use fetch::{FetchOutcome, fetch_paper};
