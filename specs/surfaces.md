@@ -9,9 +9,9 @@
 * **License:** `MIT` (allowlisted Cargo dependencies only)
 * **Owned Crates:** `srx`, `srx-tui`, `srx-ui`, `srx-kit`, `srx-drive`, `srx-editor`, `srx-web`, `srx-mobile`, `srx-design`, `srx-icons` (Tablet and TV shells reuse `srx-kit::breakpoints`, `srx-kit::tv`, unified `srx-mobile`, `srx-ui --kiosk-tv`, and `srx-web?mode=tv`)
 * **Frozen ADRs:** [ADR-0001: GPU UI Framework](../adr/ui.md), [ADR-0002: CRDT Engine](../adr/crdt.md), [ADR-0004: Text Buffer Line](../adr/buffer.md), [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md), [ADR Index](../adr/README.md)
-* **Cross-References:** [Surfaces Feature Spec](../features/surfaces.md) | [Editor Feature Spec](../features/editor.md) | [Sensible Defaults](../features/defaults.md) | [Frontier Capabilities](../features/frontier.md) | [Security Spec](../features/security.md) | [Feature Matrix](../features/matrix.md) | [Iconography Spec](../design/ICONOGRAPHY.md) | [AccessKit Dossier](../design/accesskit/README.md) | [RSCode Dossier](../design/rscode/README.md) | [Zed Dossier](../design/zed/README.md) | [Sublime Text Dossier](../design/sublime-text/README.md) | [Neovim Dossier](../design/neovim/README.md) | [LazyVim Dossier](../design/lazyvim/README.md) | [Doom Emacs Dossier](../design/doom-emacs/README.md) | [OpenCode Mobile Dossier](../design/opencode-mobile/README.md) | [ADEMark Dossier](../design/ademark/README.md) | [MCP Dossier](../design/mcp/README.md) | [Storybook MCP Dossier](../design/storybook-mcp/README.md) | [Cedar Policy Dossier](../design/cedar-policy/README.md) | [iroh Dossier](../design/iroh/README.md) | [Packaging Scripts](../scripts/README.md) | [Workspace Rules](../AGENTS.md)
+* **Cross-References:** [Surfaces Feature Spec](../features/surfaces.md) | [Editor Feature Spec](../features/editor.md) | [Sensible Defaults](../features/defaults.md) | [Frontier Capabilities](../features/frontier.md) | [Security Spec](../features/security.md) | [Feature Matrix](../features/matrix.md) | [Iconography Spec](../design/ICONOGRAPHY.md) | [AccessKit Dossier](../design/accesskit/README.md) | [RSCode Dossier](../design/rscode/README.md) | [Zed Dossier](../design/zed/README.md) | [Sublime Text Dossier](../design/sublime-text/README.md) | [Neovim Dossier](../design/neovim/README.md) | [LazyVim Dossier](../design/lazyvim/README.md) | [Doom Emacs Dossier](../design/doom-emacs/README.md) | [OpenCode Mobile Dossier](../design/opencode-mobile/README.md) | [Canario Dossier](../design/canario/README.md) | [OpenChamber Dossier](../design/openchamber/README.md) | [OpenDesign Dossier](../design/opendesign/README.md) | [DESIGN.md Dossier](../design/design-md/README.md) | [ADEMark Dossier](../design/ademark/README.md) | [MCP Dossier](../design/mcp/README.md) | [Storybook MCP Dossier](../design/storybook-mcp/README.md) | [Cedar Policy Dossier](../design/cedar-policy/README.md) | [iroh Dossier](../design/iroh/README.md) | [Packaging Scripts](../scripts/README.md) | [Workspace Rules](../AGENTS.md)
 
-This specification defines normative contracts for six Sharbh user interfaces, `srx-kit`, `srx-drive`, `srx-editor`, `srx-design`, and `srx-icons`. All twelve owned crates compile as pure Rust under the clean-room `MIT` boundary in [AGENTS.md](../AGENTS.md). They copy zero code, prompts, or schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo).
+This specification defines normative contracts for six Sharbh user interfaces, `srx-kit`, `srx-drive`, `srx-editor`, `srx-webview`, `srx-design`, `srx-computer`, and `srx-icons`. All twelve owned crates compile as pure Rust under the clean-room `MIT` boundary in [AGENTS.md](../AGENTS.md). They copy zero code, prompts, or schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 
@@ -113,7 +113,7 @@ Auto-select precedence evaluates in this order:
 
 ### 1.5 `srx-editor` Architecture and Coordinate Flow
 
-`srx-editor` isolates `ropey 1.6.x` `char` indexing from byte-indexed consumers (`Tree-sitter`, `ast-grep-core`, `parley`) and UTF-16 consumers (`LSP`).
+`srx-editor` isolates `ropey 1.6.x` `char` indexing from byte-indexed consumers (`Tree-sitter`, `ast-grep-core`) and UTF-16 consumers (`LSP`).
 
 ```mermaid
 flowchart LR
@@ -123,7 +123,6 @@ flowchart LR
     Buf --> Utf16["Utf16UnitOffset Newtype"]
 
     Byte --> Ts["Tree-sitter AST and ast-grep-core"]
-    Byte --> Parley["parley Text Layout"]
     Byte --> Syn["Optional syntect DFA Fallback (MIT)"]
     Utf16 --> Lsp["LSP Client Ranges (srx-index)"]
     Char --> Cursors["Multi-Cursor and Modal Engine (CUA, Vim, Helix)"]
@@ -373,31 +372,8 @@ pub enum PaneKind {
     CollabRoom,
 }
 
-/// Shared desktop and mobile approval card (zero focus-steal, 300 ms arming deadzone).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ApprovalCard {
-    pub request_id: [u8; 16],
-    pub rule_id: String,
-    pub scope_summary: String,
-    pub command_preview: String,
-    pub impacted_files: u32,
-    pub impacted_symbols: u32,
-    pub reversible: bool,
-    pub prompt_options: Vec<String>,
-    pub arming_deadzone_ms: u16, // Minimum 300
-}
-
-/// Canonical cross-surface live handoff payload (`srx-tui` <-> `srx-ui` <-> `srx-mobile`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TransferManifest {
-    pub active_worktree: String,
-    pub active_thread_id: [u8; 16],
-    pub active_mode: WorkspaceMode,
-    pub focused_pane: PaneKind,
-    pub diff_scope: DiffScopeMode,
-    pub keymap_mode: KeymapMode,
-    pub open_files_with_cursors: Vec<(String, u64, u32)>,
-}
+// Canonical ApprovalCard and TransferManifest live in srx-proto (no duplicate inline definitions).
+pub use srx_proto::{ApprovalCard, TransferManifest};
 
 /// Machine-local UI geometry saved by `srx-ui` at `$XDG_STATE_HOME/srx/ui-state.v1.json` (0600, <= 1 MiB).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -687,14 +663,14 @@ impl SurfaceSelector {
         if let Some(choice) = explicit {
             return choice;
         }
-        if is_tv_os {
-            return SurfaceChoice::TvKiosk;
-        }
         if !is_tty {
             return SurfaceChoice::Cli;
         }
         if has_ssh || !has_display {
             return SurfaceChoice::Tui;
+        }
+        if is_tv_os {
+            return SurfaceChoice::TvKiosk;
         }
         SurfaceChoice::Gui
     }
@@ -724,6 +700,43 @@ pub struct ResourceSparkline {
 pub trait SparklineProvider: Send + Sync {
     fn snapshot(&self, kind: ResourceMetricKind, max_samples: usize) -> Result<ResourceSparkline, SurfaceError>;
 }
+
+/// Normative UX types referenced by Section 5 verification cases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadCardKind { Prompt, ToolCall, CommandBlock, DiffSummary, Approval, Handoff }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MentionKind { File, Symbol, Worktree, Rule, UrlUntrusted }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposerCycleMode { Manual, PairXp, PlanOnly }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalDecisionOption { AllowOnce, AllowScopedSession, Deny, AskQuestion }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllowScopedSession { pub rule_id: String, pub scope_prefix: String, pub expires_ns: i64 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GhostPredictionState { pub target_line: u64, pub suggestion: String, pub buffer_rev: BufferRev }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandBlockCard { pub block_id: u64, pub cmd: String, pub exit_code: i32, pub collapsed: bool }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewFindingCard { pub finding_id: [u8; 16], pub path: String, pub line: u32, pub summary: String, pub deterministic: bool }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewWalkthroughModel { pub stops: Vec<ReviewFindingCard>, pub active_stop: usize, pub narration_only: bool }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewPinAnnotation { pub pin_id: u32, pub selector: String, pub x_px: i32, pub y_px: i32, pub comment: String }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CssTokenControl { pub token_name: String, pub css_var: String, pub value: String }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NavHistory { pub entries: Vec<String>, pub cursor: usize }
 ```
 
 ### 2.6 `srx-web` (`v0.3.0`) and Unified `srx-mobile` (`v0.1.0` `0E`) Contracts
@@ -938,15 +951,15 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | Script | Artifact Outputs | Linked Rust Staticlib / Crates |
 | :--- | :--- | :--- |
 | [scripts/cli.sh](../scripts/cli.sh) | `sharbh-cli-v<VERSION>-<triple>.tar.gz` / `.zip`, `sharbh.rb`, `sharbh.json` | `9` `v0.1.0` binaries across 3 isolated passes (`srxd`, `srx-proxy`, `srx-jail`, `srx-pty`, `srx-llm`, `srx-agent`, `srx-lint`, `srx`, `srx-tui`) |
-| [scripts/macos.sh](../scripts/macos.sh) | `Sharbh.app`, `.dmg`, `.pkg` (Universal Metal) | `13` `v0.2.0` binaries across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); inside-out signing |
-| [scripts/linux.sh](../scripts/linux.sh) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` (Vulkan / `lavapipe`) | `13` `v0.2.0` binaries across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); `ldd` and `GLIBC <= 2.35` checks |
-| [scripts/windows.ps1](../scripts/windows.ps1), [scripts/windows.sh](../scripts/windows.sh) | `.msi` (`sharbh.wxs`), `.msix`, `.zip`, `winget` v1.6.0 manifest (DirectX) | `13` `v0.2.0` binaries across 3 isolated passes (excludes `srx-drive`, `srx-wasm`) |
+| [scripts/macos.sh](../scripts/macos.sh) | `Sharbh.app`, `.dmg`, `.pkg` (Universal Metal) | `11` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); inside-out signing |
+| [scripts/linux.sh](../scripts/linux.sh) | `.deb`, `.rpm`, `.AppImage`, `.tar.zst` (Vulkan / `lavapipe`) | `11` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`); `ldd` and `GLIBC <= 2.35` checks |
+| [scripts/windows.ps1](../scripts/windows.ps1), [scripts/windows.sh](../scripts/windows.sh) | `.msi` (`sharbh.wxs`), `.msix`, `.zip`, `winget` v1.6.0 manifest (DirectX) | `11` `v0.1.0` binaries (`16` in `v0.2.0`) across 3 isolated passes (excludes `srx-drive`, `srx-wasm`) |
 | [scripts/web.sh](../scripts/web.sh) | `sharbh-web-v<VERSION>.tar.gz`, OCI `Containerfile` | `srx-web` (`wasm32-unknown-unknown`, `<8 MB` gzip CI cap) |
 | [scripts/mobile.sh](../scripts/mobile.sh) | `SrxMobile.xcframework` zip (`libsrx_mobile.a` + sim + headers), Android `cdylib` `16 KB` ELF tar | Unified `srx-mobile` for Universal iOS/iPadOS and Adaptive Android Phone/Tablet |
 | [scripts/relay.sh](../scripts/relay.sh) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` | `srx-relay` (`iroh-relay 1.4.2`, optional blind mailboxes in `v0.4.0`) |
 | [scripts/tv.sh](../scripts/tv.sh) | Kiosk `.tar.gz` (`srx-ui --kiosk-tv` + `wasm32` `srx-web`), Android TV Leanback, gated tvOS (`rustc >= 1.95.0`) | `srx-mobile`, `srx-ui`, `srx-web` |
 
-**Release Packaging Rule:** Desktop scripts bundle all `14` `v0.2.0` runtime binaries via three isolated Cargo build passes (keeping `srx-sandbox --bins --features proxy,kdf` separate from `srxd`). Release installers exclude `srx-drive`. Optional out-of-process `srx-webview` ships in `v0.3.0`.
+**Release Packaging Rule:** Desktop scripts bundle `11` `v0.1.0` desktop runtime binaries (`16` in `v0.2.0`) via three isolated Cargo build passes (keeping `srx-sandbox --bins --features proxy,jail` separate from `srxd`). Release installers exclude `srx-drive` and `srx-wasm`. Optional out-of-process `srx-webview` lands in `v0.2.0` per [roadmap.md](../design/roadmap.md).
 
 **C-ABI Binding License Boundary:** `UniFFI` and `cbindgen` carry `MPL-2.0` and remain forbidden as runtime or build dependencies under [AGENTS.md](../AGENTS.md). `libsrx_mobile.{a,so}` exports pure `extern "C"` C-ABI shims with hand-written or `MIT`/`Apache-2.0` Swift and Kotlin bindings behind `MobileBridge`. This keeps unified `srx-mobile` compliant with `cargo-deny`.
 
@@ -1052,7 +1065,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-14` | `srx-mobile` (Tablet) | Integration | Capture `StylusStroke` batch while offline (`Degraded-Queued`), reconnect, and trigger desktop handoff via `TransferManifest`. | Strokes sync losslessly via `loro` (`v0.3.0`); no duplicate strokes appear. |
 | `VER-SURF-15` | `srx-kit::tv` / `srx-mobile` | Integration + fault | Render `1080p` and `4K` wallboards, traverse all tiles via D-pad, and inject destructive approval RPC from TV remote. | `5%` overscan respected; focus rings visible; `Cedar` denies TV mutation and prompts phone step-up. |
 | `VER-SURF-16` | `srx-icons` | Unit + CI | Enumerate every `GlyphSpec` in `IconRegistry`. | Every entry has valid `license_tag` (`ISC`/`MIT`), dark/light token, BMP Unicode, ASCII, and ASD-STE100 label. |
-| `VER-SURF-17` | All 10 crates | `cargo-deny` + schema | Verify `srx-proto` wire compatibility across native, `wasm32`, and pure `extern "C"` `libsrx_mobile.{a,so}`, plus license allowlist check. | Zero wire decode mismatches; `cargo-deny` passes with zero `MPL-2.0` crates (no `UniFFI` or `cbindgen`). |
+| `VER-SURF-17` | All 12 crates | `cargo-deny` + schema | Verify `srx-proto` wire compatibility across native, `wasm32`, and pure `extern "C"` `libsrx_mobile.{a,so}`, plus license allowlist check. | Zero wire decode mismatches; `cargo-deny` passes with zero `MPL-2.0` crates (no `UniFFI` or `cbindgen`). |
 | `VER-SURF-18` | `srx`, `srx-ui` | Security fault | Supply repo `.srx/config.toml` that attempts `kiosk_read_only = false`, custom `allowed_hosts`, or `render_budget_rss_mb = 2048`. | Parser rejects all unsafe overrides; `srx doctor` reports exact policy violations. |
 | `VER-SURF-19` | `srx-ui` | Integration (`U-01`) | Run batch `Reject All` in `LastTurnOnly` and `CumulativeUnreviewed`; test undo inside `10_000 ms` and after TTL expiry. | Undo restores `checkpoint_ref` within TTL; expired toast leaves zero stale banners. |
 | `VER-SURF-20` | `srx-editor` | Unit (`U-03`) | Show LSP completion menu and `Zeta2` prediction together; press `Tab` under each `TabArbitrationPolicy`. | Exactly one target accepts per policy; zero dual-apply collisions. |
@@ -1070,7 +1083,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-32` | `srx-ui`, `srxd`, `srx-pty` | Restart + skew | Restart `srxd` mid-edit; test `N-1` and `N-2` `srx-proto` peers. | Non-blocking `Reconnecting` banner; `PackedViewportFrameV1` rebinds; `N-2` rejects. |
 | `VER-SURF-33` | `srx-ui`, `srx-policy` | Security + watchdog | Stall UI thread `3.5 s`, inject canary secrets into `.srxcap`, write 15 captures. | Stack sample captured; `0` canary matches; dir capped at `<= 50 MiB`; `0` dormant alerts. |
 | `VER-SURF-34` | `srx-ui`, `srx-icons` | `ldd` + contrast lint | Inspect Linux binary `ldd` and enumerate all `ICONOGRAPHY` tokens and TUI glyphs. | Zero `libwebkit*`/`libgtk*`/`libssl*`; `GLIBC <= 2.35`; WCAG AA `>= 4.5:1`; unique glyphs. |
-| `VER-SURF-35` | `scripts/*` | Cross-OS dry-run + smoke | Build macOS, Linux, and Windows packages; test decoy `srx_ui_core.dll` and `sharbh://`. | All `14` `v0.2.0` binaries present; no `--deep`; `srx-drive` excluded; valid `winget` v1.6. |
+| `VER-SURF-35` | `scripts/*` | Cross-OS dry-run + smoke | Build macOS, Linux, and Windows packages; test decoy `srx_ui_core.dll` and `sharbh://`. | All `11` `v0.1.0` (`16` `v0.2.0`) binaries present; no `--deep`; `srx-drive` excluded; valid `winget` v1.6. |
 | `VER-SURF-36` | `srx-ui`, `srx-editor` | IME + `AccessKit` | Compose CJK `preedit`, switch to Vim `Normal`, step ZWJ graphemes, type with `AccessKit` active. | `preedit` leaves `BufferRev` intact; `Normal` suspends IME; `0 ms` typing flush. |
 | `VER-SURF-37` | `srx-kit`, `srx-ui` | Desktop UX | Composer read grouping, `@mentions` (`@url` untrusted), `!shell`, `Shift+Tab`, `Steer`/`Queue`, `Esc-Esc` rewind. | Never enters `DarkFactory`; keeps `<= 180 MiB` PSS base. |
 | `VER-SURF-38` | `srx-editor`, `srx-kit` | Desktop UX | `Zeta2` partial accept (word/line/hunk), jump badge, `BufferRev` cancel, `Cmd+I` inline edit with `FileTurnCheckpoint`. | Zero stale applies; clean undo rollback. |
@@ -1088,12 +1101,16 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-50` | `srx-kit::tv` | Security + UX | Verify 5% overscan, OLED shift, Tarjan SCC focus proof, `TvSanitizedView`, opaque claim QR. | Zero secrets/PTY on TV; zero `PairingTicket` QR on wallboard. |
 | `VER-SURF-51` | `scripts/*` | Dry-run + gate | Run `package.sh`, `web.sh`, `mobile.sh`, `tv.sh`, `relay.sh`, `macos.sh`. | Regular-file `SHA256SUMS`; non-zero on missing tool; no `--deep`; `wasm32` web staged in `tv.sh`. |
 | `VER-SURF-52` | `srx-proto`, `srx-mobile` | Security fault | Round-trip unified `TransferManifest`; tamper P-256 `ApprovalReceipt`; attempt offline `Non-Reversible` replay. | Rejects tampered sig and offline destructive replay (`OfflineApprovalRequiresLiveNonce`). |
+| `VER-SURF-53` | `srx-design`, `srx-verify` | Security + UI | Commit `DESIGN.md` at `HEAD`, add dirty injection edit, and render off-palette low-contrast component. | Ignores dirty edit; tags `HEAD` `RepoUnverified`; catches WCAG `<4.5:1` and token drift deterministically. |
+| `VER-SURF-54` | `srx-pty`, `srx-ui` | Security (`INV-SURF-24`) | Render Cyrillic homograph `OSC 8` URL and test hover plus `Cmd+Shift+U` hints. | Displays ASCII `xn--` warning; blocks UNC/`smb://`; hints never auto-execute. |
+| `VER-SURF-55` | `srx-ui`, `srx-pty` | UX + resource | Float/dock PiP pane (`srx pane float`), hover dormant tab, emit Kitty/`OSC 1337` `12 MiB` image bomb. | PTY PID uninterrupted; dormant tabs stay `0 Hz`; `12 MiB` bomb fails closed; PSS `<= 180 MiB`. |
 
-### 5.1 Reconciled Multi-Surface Decisions (`A3` and GUI UX/DX)
+### 5.1 Reconciled Multi-Surface Decisions (`A3`, GUI UX/DX, and 22-Source Rerun)
 
-* **Canonical `srx-proto` imports:** Remove duplicate `ApprovalCard`, `MobileApprovalCard`, `TransferManifest`, and `McpAppManifest` definitions here; import the canonical structs from [proto.md](./proto.md).
+* **Canonical `srx-proto` imports:** Remove duplicate `ApprovalCard`, `MobileApprovalCard`, `TransferManifest`, and `McpAppManifest` definitions here; import canonical structs from [proto.md](./proto.md).
 * **Unified `SurfaceSelector` and `SurfaceError`:** Resolve `Explicit -> Non-TTY CLI -> SSH/Headless TUI -> TV OS -> Desktop GUI`. Replace stale `INV-SURF-05` loopback text with `INV-GUI-07` flat `<branch>-<hash>.localhost` `PreviewProxy`. Use typed ASD-STE100 `SurfaceError` variants including `OfflineApprovalRequiresLiveNonce`.
-* **Desktop GUI UX/DX rescues (`gui_ux_dx_addendum.md`):** Rescue single-file inline hunk edit (`i`), unfocused OS notifications plus Dock/Taskbar badge count (secret-free), and `File -> New Window`. Add expanded `TuiFallbackNode`, Live Preview Strip, and native `Cmd+Shift+V` Markdown/Image viewer. Define `ThreadCardKind`, `MentionKind`, `ComposerCycleMode`, and `ApprovalDecisionOption`. Add `GhostPredictionState` (`Zeta2`, `Cmd+I`), `ReviewWalkthroughModel`, `ReviewFindingCard`, and 5-way `NavHistory`. Add `CommandBlockCard`, `OSC 7501` beacons, `Cmd+Shift+Enter` zoom, and `Cmd+Shift+N` worktree launch. Include Welcome Canvas, `Cmd+P`/`Cmd+Shift+P`/`Cmd+J`, and live theme preview.
+* **Desktop GUI UX/DX contracts:** All Section 5.1 types (`ThreadCardKind`, `MentionKind`, `ComposerCycleMode`, `ApprovalDecisionOption`, `AllowScopedSession`, `GhostPredictionState`, `CommandBlockCard`, `ReviewFindingCard`, `ReviewWalkthroughModel`, `PreviewPinAnnotation`, `CssTokenControl`, `NavHistory`) reside in Section 2. Support inline hunk edit (`i`), non-stealing tray/menu-bar inbox (`Perch`/`Codealong`), Dock/Taskbar badges, `File -> New Window`, `Cmd+Shift+V` preview, Welcome Canvas, and Arbor-minimal `ThreadFirst` defaults.
+* **Terminal, review, and design-system crafts (`Canario`, `OpenChamber`, `OpenDesign`, `DESIGN.md`, `Crit`, `Plannotator`):** `srx-ui` adds `INV-SURF-24` Punycode hover cards (`Cmd+Shift+U`), PiP pop-out panes (`srx pane float`), live `PackedViewportFrameV1` SHM tab previews, and bounded Kitty `t=d`/`OSC 1337` image peek. Generalize `HashAnchoredAnnotation` across plans, Markdown specs, diffs, and HTML previews. Add a Session Goal toggle, blind A/B `srx duel` (`v0.2.0`), `srx top` fleet radar (`abtop`), and `srx share --qr` with mobile triage-first home feed. `srx-design` (`v0.2.0`) adds `PreviewPinAnnotation`, `CssTokenControl` scrubbers, committed-`HEAD` `DESIGN.md` loading, and anti-slop checks.
 * **Web, Mobile/Tablet, and TV staging:** Ship `srx-web` as hybrid DOM + Canvas2D PTY (`<= 2 MB` gzip core, `<8 MB` CI cap). Isolate `srx web serve`, Worker WebCrypto P-256 PoP, and `/r/<slug>` links. Ban `ServiceWorker` and `wasm32` `std::time::{Instant,SystemTime}`, and cap `WebTransport` certs at `14 d`. Set `MCP Apps` `frame-ancestors <srx-web-origin>` with per-mount nonce and `MessageChannel`. Unify Mobile and Tablet into `libsrx_mobile.{a,so}` (`srx_mobile.h`, 8 symbols). Enforce `<= 12 MiB` `srx-mobile-nse`, hardware P-256 `BiometricAssertion`, and Android anti-tapjacking. Reuse `srx-kit::breakpoints` and defer CRDT ink to `v0.4.0`. Ship TV via `srx-kit::tv`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`, and Android TV Leanback; gate native Apple tvOS on `rustc >= 1.95.0` Tier 2.
 
 ---
@@ -1107,10 +1124,15 @@ These normative subsections complete the pre-code feature freeze mapped in [feat
 `srx-webview` runs as a separate lazy process outside `srx-ui` (`0 MB` idle RSS). No `libwebkit` or `gtk` symbol links into `srx-ui`.
 
 ```rust
-#[derive(Clone, Debug, PartialEq, Eq)]
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BrowserProfileId(pub String);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ElementRef {
     pub handle: String, // Ephemeral "@eN" bound to frame_epoch
     pub frame_epoch: u64,
@@ -1118,25 +1140,26 @@ pub struct ElementRef {
     pub accessible_name: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WebviewPolicy {
     pub profile: BrowserProfileId,
     pub user_agent_override: Option<String>,
     pub allow_downloads: bool,
-    pub block_private_ips: bool, // Always true unless operator grants loopback
+    pub preview_proxy_only: bool, // Loopback routes exclusively through PreviewProxy (INV-GUI-07)
 }
 
+#[async_trait]
 pub trait WebviewHost: Send + Sync {
-    fn open_profile(&self, policy: WebviewPolicy) -> Result<(), SurfaceError>;
-    fn snapshot_refs(&self, profile: &BrowserProfileId, max_tokens: u32) -> Result<Vec<ElementRef>, SurfaceError>;
-    fn invoke_ref(&self, profile: &BrowserProfileId, target: &ElementRef, action_json: &str) -> Result<(), SurfaceError>;
-    fn vault_lookup(&self, profile: &BrowserProfileId, origin: &str) -> Result<Option<String>, SurfaceError>;
+    async fn open_profile(&self, policy: WebviewPolicy) -> Result<(), SurfaceError>;
+    async fn snapshot_refs(&self, profile: &BrowserProfileId, max_tokens: u32) -> Result<Vec<ElementRef>, SurfaceError>;
+    async fn invoke_ref(&self, profile: &BrowserProfileId, target: &ElementRef, action_json: &str) -> Result<(), SurfaceError>;
 }
 ```
 
-* **Profile and vault isolation:** Partition cookies, cache, and storage per `BrowserProfileId`. Store passwords strictly in the OS keychain or DPAPI. Never harvest foreign browser SQLite cookie or password databases.
-* **`agent-browser` `@eN` protocol:** Bind every element handle `@eN` to a monotonic `frame_epoch`. Stale epoch handles fail closed. Cross-origin form submits and file uploads require explicit user approval.
-* **SSRF guard:** Resolve DNS before connect and block loopback, link-local, RFC1918, and cloud metadata IPs by default.
+* **Profile and vault isolation:** Partition cookies, cache, and storage per `BrowserProfileId`. Password autofill occurs strictly inside trusted UI chrome on a verified top-frame origin with explicit human gesture and `Zeroizing<String>`. `WebviewHost` exposes zero password-read methods to agent automation. Never harvest foreign browser SQLite cookie or password databases.
+* **`agent-browser` `@eN` protocol:** Bind every element handle `@eN` to a monotonic `frame_epoch`. Reject stale handles (`StaleElementEpoch`). Require user approval for cross-origin form submit or file upload.
+* **SSRF and `EgressTier` guard:** Route loopback previews strictly through `PreviewProxy` (`<branch>-<hash>.localhost`, never wildcard `127.0.0.1`). Pin resolved IPs at dial time, recheck redirects, block metadata/RFC1918 ranges, and enforce `EgressTier::AirgapLocal`.
 
 ### 6.2 `srx-design` Design Mode Overlays (`v0.2.0`)
 
@@ -1151,50 +1174,66 @@ pub trait WebviewHost: Send + Sync {
 `srx-computer` runs as a lazy worker disabled by default until the operator grants a session capability.
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use srx_proto::Sha256Digest;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EmulatorKind {
     IosSimulator,
     AndroidScrcpy,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VerifiedHelperArtifact {
-    pub name: String,
-    pub version: String,
-    pub sha256_hex: String, // Mandatory pinned digest
-    pub https_mirror: String,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum InputEvent {
+    PointerMove { x: i32, y: i32 },
+    PointerClick { button: u8 },
+    KeyPress { key_code: u16, mods: u8 },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignedHelperManifest {
+    pub name: String,
+    pub version: String,
+    pub sha256: Sha256Digest,
+    #[serde(with = "srx_proto::codec::fixed_bytes_64")]
+    pub ed25519_sig: [u8; 64],
+    pub allowlisted_origin: String,
+}
+
+#[async_trait]
 pub trait ComputerControl: Send + Sync {
-    fn check_chord_allowed(&self, chord: &str) -> Result<(), SurfaceError>;
-    fn send_input(&self, action_json: &str) -> Result<(), SurfaceError>;
-    fn capture_frame(&self, max_bytes: usize) -> Result<Vec<u8>, SurfaceError>;
-    fn launch_emulator(&self, kind: EmulatorKind, helper: &VerifiedHelperArtifact) -> Result<(), SurfaceError>;
+    async fn send_input(&self, target_window_id: u64, event: InputEvent) -> Result<(), SurfaceError>;
+    async fn capture_frame(&self, max_bytes: u32) -> Result<Vec<u8>, SurfaceError>;
+    async fn launch_emulator(&self, kind: EmulatorKind, manifest: &SignedHelperManifest) -> Result<(), SurfaceError>;
 }
 ```
 
-* **Blocked destructive chords:** Hard-block `Cmd+Q`, `Alt+F4`, and `Win+L` inside `check_chord_allowed` regardless of agent request. Provide one global emergency stop hotkey.
-* **Emulator supply chain:** Drive iOS Simulator via local `simctl`. Pin every Android `scrcpy` or companion binary download to an HTTPS mirror and verified SHA-256 digest. Refuse unverified or unsigned helper downloads.
+* **Approval self-click defense (`INV-GUI-10`):** Restrict input strictly to an operator-allowlisted window, display, or VM. Block Sharbh windows and OS security/TCC dialogs. Pause `srx-computer` automatically whenever a `Cedar` approval modal opens.
+* **Stateful chord guard:** Reject destructive OS chords (`Cmd+Q`, `Alt+F4`, `Win+L`, `Cmd+Space`, `Win+R`, `Alt+Tab`, `Cmd+Option+Esc`) through a typed `InputEvent` modifier tracker. Provide one hardware emergency stop hotkey.
+* **Emulator supply chain:** Drive iOS Simulator via local `simctl`. Verify Android `scrcpy` binaries against a signed release manifest (`Ed25519` + `Sha256Digest` + allowlisted HTTPS origins), never caller-supplied pairs.
 
-### 6.4 Desktop Shell, Editor Parity, and Performance Gates (`v0.1.0` / `v0.2.0` / `v0.4.0`)
+### 6.4 Desktop Shell, Editor Parity, and Performance Gates
 
-* **Performance gates (`srx-editor`, `srx-pty`, `srx-ui`, `srx-drive`):** Enforce `<8 ms` scroll frame time, `<16 ms` `50k`-line typing and terminal echo latency, `<150 ms` `100k`-file quick-open, and `0` uninvolved `PartView` redraws. Execute benchmarks in isolated CI runs with recorded hardware tiers.
-* **RSCode clean-room editor ports (`v0.1.0`):** Port zero-dependency `diff` into `srx-editor`, `pixeldiff` into dev/CI `srx-drive`, native compiled `tree-sitter` `TokenStore` (`min_quality`, `MirrorText`, `1 ms` parse slice, zero `wasmtime`), two-pass `!`-exclude `WorkspaceSearch`, `75 ms` `EventCoalescer` plus `glob`, pure JSONC `json_edit`, and `scm_history` swimlane graphs.
-* **Accessibility and testing (`v0.1.0`):** Emit `38` semantic accessibility signals through `AccessKit`. Provide `F6` landmark cycling, roving tabindex, counter-keyed live regions, and high-contrast unset-border rules without `NSApplication` swizzling. Use `Os`-as-value fakes for clock, filesystem, clipboard, and notifications in tests.
-* **Rich previews and formatters (`v0.1.0`):** Ship `26` built-in sandboxed auto-formatters, side-by-side/swipe/onion-skin image diff (with pixel bomb caps), lazy CSV/TSV preview (no formula eval), WYSIWYG Markdown with `600 KB` auto-raw guard, native `merman` diagrams, `latex` math, and capability-granted `srx-media://` byte-range streaming.
-* **Notebooks and Test Explorer (`v0.2.0`):** Open untrusted Jupyter Python notebooks read-only with sanitized outputs; require explicit trust grant before kernel spawn. Render Test Explorer coverage prefix trees from `lcov` or LLVM JSON without running arbitrary hooks.
-* **OS shell and polish (`v0.1.0`):** Support `<768 px` narrow drawer/sheet layouts, `64` i18n locales with RTL, system tray/macOS menu bar, dock/launcher unread badges, dynamic menus, DND-aware notifications, keep-awake power assertions, hang watchdog, GPU crash circuit breaker (CPU-boot fallback), disk-space notices, guided uninstall (`UnverifiedTerminalDaemonError`), passive `Ghostty`/`Kitty`/`Warp`/`Conductor` importers, external editor launcher, Windows thin-exe plus DLL split, `MADV_NOHUGEPAGE` tuning, and declarative `rune-parts` generative UI cards.
+* **Performance gates (`v0.1.0`):** Keep scroll frames under `8 ms`. Keep `50k`-line typing and terminal echo under `16 ms`. Keep `100k`-file quick-open under `150 ms`. Keep uninvolved `PartView` redraws at `0`. Run benchmarks in isolated CI tiers.
+* **RSCode clean-room editor ports (`v0.1.0`):** Port `diff` into `srx-editor` and `pixeldiff` into dev/CI `srx-drive`. Port `TokenStore` for native `tree-sitter` (`min_quality`, `MirrorText`, `1 ms` slice, zero `wasmtime`). Port two-pass `WorkspaceSearch`, `EventCoalescer` (`75 ms` batch), and `glob`. Add UTF-8 BOM/CRLF preservation and `HostSync` edit-before-query flush (`FF-124`).
+* **Accessibility and test harness (`v0.1.0`):** Emit `38` `AccessKit` signals with `F6` landmark nav and roving tabindex. Use counter-keyed live regions and high-contrast unset borders without `NSApplication` swizzles. Inject fake clock, filesystem, clipboard, and notification backends in tests.
+* **Previews and formatters (`v0.1.0` / `v0.2.0`):** Ship read-only Markdown (`600 KB` auto-raw guard), basic Mermaid, side-by-side image diff, `4` WCAG themes, and `5` sandboxed formatters in `v0.1.0`. Defer WYSIWYG Markdown, LaTeX math, swipe/onion-skin image diff, CSV/TSV tables, repo-icon detect, `srx-media://` streaming, `33+` themes, and `26` formatters to `v0.2.0`.
+* **Notebooks and Test Explorer (`v0.2.0`):** Open untrusted Jupyter notebooks read-only with sanitized outputs. Require explicit trust before kernel spawn. Build Test Explorer coverage trees from `lcov` or LLVM JSON.
+* **OS shell (`v0.1.0` / `v0.2.0`):** Ship `<768 px` narrow drawer layout, `en` i18n seam, tray/menu bar, dock badges, dynamic menus, DND alerts, power assertions, hang watchdog, GPU circuit breaker, disk notices, guided uninstall (`UnverifiedTerminalDaemonError`), external editor launch, and declarative `rune-parts` cards in `v0.1.0`. Defer `64` locales with RTL, `4` terminal config importers, and Windows thin-exe/DLL split to `v0.2.0`.
 * **Delta updater (`v0.4.0`, opt-in):** Verify Ed25519 signatures over base and target hashes for `ocpatch-v1` Zstd delta updates. Stay disabled until explicit operator opt-in.
 
 ### 6.5 Mobile Companion Parity (`srx-mobile`, `v0.1.0` `0E`)
 
-* **Predictive echo and latches:** Render speculative terminal echo in distinct muted style and reconcile on daemon mismatch. Provide sticky `Ctrl`, `Alt`, and `Meta` modifier latches.
-* **Offline outbound draft queue:** Persist encrypted outbound drafts locally with idempotency keys and replay in order after reconnect. Never auto-execute `Non-Reversible` approvals from offline queues.
-* **E2E push handling:** Decrypt `<=2,600 B` `srx-relay` push boxes (`Permission`, `Form`, `Turn`, `Plugin`, `Clear`) on device inside `srx-mobile-nse` (`<=12 MiB` budget) and clear dismissed cards across paired devices.
+* **Predictive echo and latches:** Render speculative terminal echo in muted style and revert on daemon mismatch. Provide sticky `Ctrl`, `Alt`, and `Meta` modifier latches.
+* **Offline outbound draft queue:** Persist encrypted outbound drafts locally with idempotency keys and replay in order after reconnect. Never auto-approve `Non-Reversible` actions from offline queues.
+* **E2E push boxes:** Decrypt `<=2,600 B` `srx-relay` push boxes inside `srx-mobile-nse` (`<=12 MiB` budget). Clear dismissed alerts across paired devices on signed `PushEventKind::Clear`.
+
+### 6.6 Feature-Freeze Verification Additions
 
 | Verification ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
-| `VER-SURF-53` | `srx-webview` | Replay stale `@eN` handle and request `http://169.254.169.254/` | Fails closed on epoch mismatch and blocked private IP. |
-| `VER-SURF-54` | `srx-computer` | Send `Cmd+Q`, `Alt+F4`, `Win+L`, and unsigned `scrcpy` digest | All blocked before OS input dispatch or binary extraction. |
+| `VER-SURF-53` | `srx-webview` | Replay stale `@eN` handle; dial `169.254.169.254` or raw `127.0.0.1` | Fails closed on epoch mismatch; requires `PreviewProxy` for loopback. |
+| `VER-SURF-54` | `srx-computer` | Click `Cedar` approval modal, send `Cmd+Q`, or pass forged manifest | Blocks input, pauses on modal, and rejects invalid manifest signature. |
 | `VER-SURF-55` | `srx-editor`, `srx-ui` | Run RSCode perf suite on `50k`-line file and `100k`-file tree | `<8 ms` scroll, `<16 ms` type/echo, `<150 ms` quick-open, `0` extra redraws. |
-| `VER-SURF-56` | `srx-mobile` | Deliver `2,600 B` push box, mismatch echo, and queue offline draft | Decrypts cleanly, reverts speculative echo, replays draft once with zero auto-approval. |
+| `VER-SURF-56` | `srx-mobile` | Deliver `2,600 B` push box, mismatch echo, and queue offline draft | Decrypts cleanly, reverts speculative echo, and replays draft once without auto-approval. |

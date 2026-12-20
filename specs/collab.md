@@ -59,6 +59,7 @@ flowchart TD
 * `srx-vcs` never reads `.git/HEAD`, `.git/refs/*`, or `.git/packed-refs` as raw files. All ref access flows through `gix-reftable` or `git for-each-ref`.
 * New repositories default to `SHA-1` unless the user passes `srx init --sha256` or probes select `SHA-256`.
 * `srx-vcs` exposes a read-only `TasteDiffFeed` of accepted and rejected hunks for `srx-dream` and `.srx/taste.md`.
+* **Combined-wave `Refinery` rehearsal (`v0.2.0`):** Before updating `main`, merge a wave's ready branches onto one detached temporary CoW worktree and pass `VerifyLane::Lane0`/`Lane1` (`fanout` pattern). Catch cross-branch compile and type breaks before landing.
 
 ### 1.4 `srx-collab` Boundaries
 
@@ -351,12 +352,8 @@ pub enum SurfaceKind {
     ClusterNode,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum EgressTier {
-    AirgapLocal,
-    LanVpnMesh,
-    InternetRelay,
-}
+// Canonical EgressTier re-exported from srx-proto (no duplicate inline definition).
+pub use srx_proto::EgressTier;
 
 /// Single CRDT abstraction backed by loro (Eg-walker) per ADR-0002.
 pub trait CrdtStore: Send + Sync {
@@ -515,7 +512,8 @@ pub trait OfflineSyncReplay: Send + Sync {
     fn resolve_conflict(&self, op_id: &[u8; 32], policy: ConflictPolicy) -> Result<(), CollabError>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[error("collab error: {self:?}")]
 pub enum CollabError {
     PointerTooLarge { bytes: usize, max_bytes: usize },
     PrivateFlagMissing,
@@ -851,7 +849,7 @@ ptt_key = "Space"
 | `COL-08` | `srx-collab` | `cargo tree` gate | Build default features and `--features collab-livekit` offline | Zero `openssl-sys`; default build excludes `livekit-webrtc` and `kube`/`async-nats` |
 | `VOI-01` | `srx-voice` | Memory + perf | Monitor idle `srx-voice` on CPU `Silero VAD` (`512` samples, `16 kHz`) | Idle RSS `10–15 MB`; median frame time `<1 ms` (`RTF < 0.01`); wrong length returns `InvalidFrameLength` |
 | `VOI-02` | `srx-voice` | Fault injection | Pressure signal from lease broker during active `Parakeet INT8` | Clean unload ack within `5000 ms`; forced reap only after timeout; VAD recovers |
-| `VOI-03` | `srx-voice` | Supply-chain CI | Run `nm`/symbol scan on `srx-voice` and `sherpa-onnx` archives | Zero `espeak-ng` or `piper-phonemize` symbols; `CC-BY-4.0` attribution verified |
+| `VOI-03` | `srx-voice` | Supply-chain CI | Run `nm`/symbol scan on `srx-voice` and `srx-onnx` archives | Zero `espeak-ng` or `piper-phonemize` symbols; `CC-BY-4.0` attribution verified |
 | `VOI-04` | `srx-voice` | Security test | Issue destructive `git push` by voice only and via TV remote click | Blocked with `VoiceOnlyConfirmRejected` and `TvRemoteConfirmRejected`; requires desktop or mobile biometric proof |
 | `VOI-05` | `srx-voice` | Unit + UX test | Speak command with `Enter` phrase while PTY holds focus | Text stages inside preview only; zero raw `Enter` sent to PTY |
 | `VOI-06` | `srx-voice` | `two-halves` fixture | Clean silence clip vs planted speech clip during TTS playback | Clean clip keeps playback running; planted speech emits cancel frame on onset |
@@ -872,48 +870,49 @@ These normative contracts expand `srx-relay` to cover OpenCode v2.6.4 push boxes
 * **`srx-relay serve`:** Hosts blind-TLS TCP/443 SNI relay, `iroh` DERP/relay endpoints, and encrypted push-box queues. Reads zero plaintext payloads and logs zero bearer tokens.
 * **`srx-relay bridge`:** Runs lazily on the operator host to connect `srxd` to paired mobile devices and self-hosted Slack, Discord, GitHub, and Linear bot bridges (`v0.2.0`). Keeps `rustls` and `iroh` outside `srxd`.
 
-### 6.2 `<=2,600 B` E2E-Encrypted Push Box Schema
+### 6.2 Authenticated `<=2,600 B` E2E-Encrypted Push Boxes
+
+`MAX_PUSH_BOX_BYTES`, `PushEventKind` (with `serde_repr`), and `EncryptedPushBox` live canonically inside `srx-proto` ([proto.md](./proto.md)) so `v0.1.0` `srx-relay` and `srx-mobile` never depend on `v0.3.0` `srx-collab`.
 
 ```rust
-pub const MAX_PUSH_BOX_BYTES: usize = 2_600;
+use async_trait::async_trait;
+pub use srx_proto::{EncryptedPushBox, MAX_PUSH_BOX_BYTES, PushEventKind};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(u8)]
-pub enum PushEventKind {
-    Permission = 1,
-    Form = 2,
-    Turn = 3,
-    Plugin = 4,
-    Clear = 5,
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RelayError {
+    #[error("push box exceeds 2,600-byte ceiling: {bytes}")]
+    PushBoxTooLarge { bytes: usize },
+    #[error("Ed25519 challenge proof rejected")]
+    ChallengeFailed,
+    #[error("replayed or expired nonce rejected")]
+    NonceReplayed,
+    #[error("subscriber exceeded byte backpressure ceiling")]
+    BackpressureExceeded,
+    #[error("inline reply cannot approve non-reversible action")]
+    InlineApprovalForbidden,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EncryptedPushBox {
-    pub version: u8,
-    pub kind: PushEventKind,
-    pub box_id: [u8; 16],
-    pub sender_ephemeral_x25519: [u8; 32],
-    pub nonce: [u8; 12],
-    pub ciphertext: Vec<u8>, // Total encoded envelope <= MAX_PUSH_BOX_BYTES
-}
-
+#[async_trait]
 pub trait RelayPushTransport: Send + Sync {
-    fn verify_x25519_challenge(&self, challenge: &[u8; 32], proof: &[u8]) -> Result<(), CollabError>;
-    fn enqueue_push_box(&self, device_id: [u8; 32], push_box: &EncryptedPushBox) -> Result<(), CollabError>;
-    fn submit_inline_reply(&self, box_id: [u8; 16], nonce: [u8; 16], ciphertext: &[u8]) -> Result<(), CollabError>;
-    fn broadcast_clear(&self, box_id: [u8; 16]) -> Result<(), CollabError>;
+    async fn verify_ed25519_challenge(&self, challenge: &[u8; 32], peer_pubkey: &[u8; 32], sig: &[u8; 64]) -> Result<(), RelayError>;
+    async fn enqueue_push_box(&self, device_id: [u8; 16], push_box: &EncryptedPushBox) -> Result<(), RelayError>;
+    async fn submit_inline_reply(&self, box_id: [u8; 16], nonce: [u8; 16], ciphertext: &[u8]) -> Result<(), RelayError>;
+    async fn broadcast_clear(&self, box_id: [u8; 16], sender_sig: &[u8; 64]) -> Result<(), RelayError>;
 }
 ```
 
 ### 6.3 Backpressure and Security Rules
 
-* **Single-Encode SSE with byte backpressure:** Serialize each fanout event once per sequence ID. Track slow-consumer queues by exact byte ceiling (not frame count only) and drop or disconnect overflowing subscribers.
-* **Replay and CT-log hygiene:** Require short-lived single-use nonces on inline reply routes. Never place tokens, private keys, or pairing secrets inside TLS SNI hostnames or DNS names.
-* **Cross-device dismissal:** When any paired surface resolves a `Permission` or `Form` prompt, emit `PushEventKind::Clear` to dismiss stale notifications across remaining devices.
+* **Single-Encode SSE with byte backpressure:** Serialize each fanout event once per sequence ID. Track slow-consumer queues by exact byte ceiling (not frame count only) and drop slow subscribers cleanly.
+* **Authenticated boxes and CT-log hygiene:** Verify Ed25519 signatures on every `EncryptedPushBox` and `Clear` event (`AAD = version || box_id || sender_node_id || device_id || expires_ns`). Keep `PushEventKind` inside ciphertext. Never place tokens, keys, or pairing secrets inside TLS SNI hostnames or DNS names.
+* **No inline biometric bypass:** Inline notification replies may only `Deny` or reply to reversible chat turns. Every `ActionRisk >= LocalStateWrite` or `Non-Reversible` prompt requires opening the app for a hardware P-256 `BiometricAssertion` (`INV-SURF-09`, `INV-SURF-22`).
+* **Cross-device dismissal:** When any paired surface resolves a prompt, emit a signed `PushEventKind::Clear` event to dismiss stale alerts across other paired devices.
+
+### 6.4 Feature-Freeze Verification Additions
 
 | ID | Component | Test / Fault Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
-| `RLY-01` | `srx-relay` | Submit `2,601 B` push box and replayed inline reply nonce | Rejects oversized box and replayed nonce before forwarding. |
-| `RLY-02` | `srx-relay` | Stall one SSE client while streaming `10 MiB` of events | Slow client disconnects at byte cap; healthy clients see zero stalls. |
-| `RLY-03` | `srx-relay` | Approve prompt on desktop while phone holds active alert | Emits `PushEventKind::Clear`; phone dismisses alert without leaking plaintext to relay. |
+| `RLY-01` | `srx-relay` | Submit `2,601 B` push box, forged sig, and replayed reply nonce | Rejects oversized box, bad signature, and replayed nonce before forward. |
+| `RLY-02` | `srx-relay` | Stall one SSE client during a `10 MiB` event stream | Disconnects the slow client at byte cap; healthy clients stay responsive. |
+| `RLY-03` | `srx-relay` | Approve prompt on desktop while phone holds active alert | Sends signed `PushEventKind::Clear`; phone dismisses alert without plaintext exposure. |
+| `RLY-04` | `srx-relay` | Attempt inline notification approve on `Non-Reversible` prompt | Rejects with `InlineApprovalForbidden`; demands app-open biometric proof. |

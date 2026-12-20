@@ -1,15 +1,15 @@
 # Normative Specification: Agent Loop, LLM Router, Index, Dream, and Debug
 
-* **Author:** Sarvex (sarvex.jatasra@gmail.com)
+* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.0.1`
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
-* **Owned Crates:** `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug`
+* **Owned Crates:** `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug`, `srx-bots`
 * **Frozen ADRs:** [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
 * **Cross-References:** [Proto Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Sandbox Spec](./sandbox.md) | [Verify Spec](./verify.md) | [ADR Index](../adr/README.md) | [Token Optimization](../features/tokens.md) | [Auth Rotation](../features/auth.md) | [Compute Fabric](../features/compute.md) | [Frontier Parity](../features/frontier.md) | [Sensible Defaults](../features/defaults.md) | [Security Gate](../features/security.md) | [Orchestration](../features/orchestration.md) | [Sharbh Concept Brief](../design/sharbh.md) | [`opencode-ai` Dossier](../design/opencode-ai/README.md) | [OpenCode Dossier](../design/opencode/README.md) | [`rmcp` Dossier](../design/rmcp/README.md) | [ACP Dossier](../design/acp/README.md) | [`adebench` Dossier](../design/adebench-memory/README.md) | [Command Code Dossier](../design/command-code/README.md) | [Zed Delta Dossier](../design/zed-delta/README.md) | [Constrained Decoding Research](../research/decoding.md) | [Memory Research](../research/memory.md) | [Workspace Rules](../AGENTS.md)
 
-This document defines normative contracts for five pure-Rust worker crates inside Sharbh. All crates target Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`.
+This document defines normative contracts for eight pure-Rust worker crates inside Sharbh. All crates target Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`.
 
 ---
 
@@ -35,7 +35,7 @@ This specification declares these Technical Names:
 
 ### 1.2 Clean-Room and Dependency Rules
 
-All owned crates use the `MIT` license and obey the workspace allowlist in [Workspace Rules](../AGENTS.md). Allowed licenses are `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`. Add crate-scoped `Unicode-3.0` exceptions with `NOTICE` attribution for transitive data-table crates, plus `ring` `[[licenses.clarify]]`.
+All owned crates use the `MIT` license and obey the workspace allowlist in [Workspace Rules](../AGENTS.md). Allowed licenses are `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`. Add crate-scoped `Unicode-3.0` exceptions with `NOTICE` attribution for transitive data-table crates, scoped `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`) for `iroh`/`rustls-platform-verifier`, plus `ring` `[[licenses.clarify]]`.
 
 Implementers copy zero code, zero prompts, and zero verbatim schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo). Core crates set `#![forbid(unsafe_code)]`; narrow FFI leaves (`srx-index-sys`, `srx-onnx`) set `#![deny(unsafe_code)]`.
 
@@ -69,8 +69,8 @@ flowchart TD
     Daemon --> Debug["srx-debug (DAP probes)"]
     Agent -->|"LlmTransport RPC"| Llm
     Agent -->|"SearchIndex RPC"| Index
-    Agent -->|"srx-proto postcard (PtcRuntime)"| Wasm["srx-wasm (disposable psychoscript)"]
-    Agent -->|"srx-mcp (rmcp 3.15.x)"| Gate["AgentPolicyGate (Cedar + OPA)"]
+    Agent -->|"srx-proto postcard (PtcRuntime)"| Wasm["srx-wasm (WASI 0.3 AOT)"]
+    Agent -->|"srx-mcp (rmcp 3.15.x)"| Gate["AgentPolicyGate (Cedar)"]
     Gate --> Sandbox["srx-sandbox (Landlock / Seatbelt / microVM)"]
     Llm -->|".no_auth() local CA"| Proxy["Host Credential Proxy (OS Keyring)"]
     Proxy --> Cloud["38 opencode-ai Providers"]
@@ -102,7 +102,7 @@ Session navigation uses three native commands:
 * **`/fork [node_id]`:** Create a copy-on-write session branch anchored at the selected node ID and `ChangeId`.
 * **`/btw <question>`:** Run one ephemeral side query with `cacheRetention: "none"` and zero mutation to the main transcript.
 
-The minimal system prompt stays under `1,000` tokens (`PromptBudget::Minimal`). At startup, `srx-agent` loads only `50–100`-token `SKILL.md` stubs. It expands full skill bodies and `CAS`-pinned scripts only after explicit trigger.
+The minimal system prompt stays under `1,000` tokens (`PromptBudget::Minimal`, informed by `microsoft/freehand`). At startup, `srx-agent` caps inline Zone 0 `SKILL.md` stubs at `<= 8` stubs (`<= 600` tokens total). Overflow routes through lazy `skill_search`. It expands full skill bodies and `CAS`-pinned scripts only after explicit trigger and `Cedar` `ExecCommand`.
 
 Unchanged instruction documents sync through SHA-256 `instruction_blob` deltas. `srx-agent` skips resends whenever the session `instruction_state` matches the blob digest.
 
@@ -141,7 +141,7 @@ Cross-agent discovery scans `.srx/agents`, `.claude/agents`, `.codex/agents`, an
 
 `srx-agent` isolates `rmcp 3.15.x` (`Apache-2.0`) behind an internal `srx-mcp` crate boundary. It enforces per-mode and per-session `McpScopePolicy` allowlists, lazy `mcp_search` lookup, and `prompts/list` plus `resources/read` alongside `tools/call` (`U-05`). Every MCP call crosses `AgentPolicyGate`. It exposes outbound UI events through `ACP v2` (`Apache-2.0`), with stable `v1` session calls separated from `v2` background-subagent draft types. External CLI agents invoked over `ACP` act strictly as optional `Interop` BYO-subscription escape hatches.
 
-`PtcRuntime` (`psychoscript`, `MIT`) runs inside a disposable `srx-wasm` worker process, never in-process inside `srx-agent`. `srx-agent` invokes `PtcRuntime` over `srx-proto` framed `postcard` IPC and saves `toBytes` checkpoints in `srx-kernel.db`. See [sandbox.md](./sandbox.md) for fuel, heap, and step caps.
+`PtcRuntime` runs inside a disposable `srx-wasm` (`WASI 0.3` AOT) worker process, never in-process inside `srx-agent`. `srx-agent` invokes `PtcRuntime` over `srx-proto` framed `postcard` IPC and saves checkpoints in `srx-kernel.db` (`user_version = 4`). See [sandbox.md](./sandbox.md) for fuel, heap, and step caps.
 
 ### 1.5 `srx-llm` Execution Model
 
@@ -189,9 +189,9 @@ It stores zero `unsafe mmap` regions. This eliminates `SIGBUS` crashes when exte
 
 Merkle SHA-256 directory hashes skip unchanged subtrees on branch switches and watcher ticks. `Tree-sitter` and `SCIP` emitters construct interactive `Codemap` dependency graphs weighted by call-graph PageRank.
 
-`Auto-Wiki` generates deterministic Markdown pages backed by Git refs under `refs/sharbh/docs/*`. Every generated symbol link binds to a `ChangeId` and `SCIP` symbol ID.
+`Auto-Wiki` generates deterministic Markdown pages backed by Git refs under `refs/sharbh/wiki/<branch-slug>`. Every generated symbol link binds to a `ChangeId` and `SCIP` symbol ID.
 
-`srx-index` runs `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) directly over the single workspace `srx-onnx` pin (`ort = "=2.0.0-rc.15"`, `default-features = false`, `api-24`, `load-dynamic`, `ORT_DYLIB_PATH`) from a SHA-256-verified offline cache directory. Do not use `fastembed-rs` or `parakeet-rs`. To prevent symbol collisions, `srx-voice` (`v0.4.0`) runs STT/VAD-only `sherpa-onnx` in a separate worker process or links the same `ORT_DYLIB_PATH` library.
+`srx-index` runs `BAAI/bge-small-en-v1.5` (`MIT`, 384 dimensions) directly over the single workspace `srx-onnx` pin (`ort = "=2.0.0-rc.15"`, `default-features = false`, `api-24`, `load-dynamic`) from an operator-owned `0700` offline cache directory verified with `O_NOFOLLOW` SHA-256. Ignore untrusted `ORT_DYLIB_PATH`. Do not use `fastembed-rs`, `parakeet-rs`, or `sherpa-onnx`. `srx-voice` (`v0.4.0`) executes audio models over the same `srx-onnx` boundary.
 
 ### `v0.1.0` BYO CLI Interop, `FencedSessionPivot`, and `v0.2.0` `srx-bots`
 
@@ -202,7 +202,7 @@ Merkle SHA-256 directory hashes skip unchanged subtrees on branch switches and w
 
 `srx-index` tracks active language servers inside an LRU eviction table. When combined LSP RSS exceeds the configured ceiling (`400 MB` default minimum to `2 GB` maximum), it stops the least-recently-used idle server.
 
-`srx-index` also supports opt-in, read-only import of local session histories from `claude-code`, `codex`, `opencode`, and `gemini-cli` (`W-14`). The importer scrubs secrets before FTS5 write, assigns `TrustRank::ToolOutput`, and records `imported_ns`.
+`srx-index` also supports opt-in, read-only import of local session histories from `claude-code`, `codex`, `opencode`, and `gemini-cli` (`W-14`). The importer scrubs secrets before FTS5 write, assigns `TrustRank::UntrustedExternal` (`0`), and records `imported_ns`.
 
 ### 1.7 `srx-dream` Execution Model
 
@@ -827,14 +827,14 @@ CREATE TABLE IF NOT EXISTS scip_edges (
 ) STRICT;
 
 -- Opt-in read-only local transcript imports (W-14).
--- Secrets scrub before insert; trust_rank equals TrustRank::ToolOutput (2).
+-- Secrets scrub before insert; trust_rank equals TrustRank::UntrustedExternal (0).
 CREATE TABLE IF NOT EXISTS transcript_imports (
     import_id     INTEGER PRIMARY KEY,
-    source_tool   TEXT NOT NULL CHECK (source_tool IN ('claude-code', 'codex', 'opencode', 'gemini-cli')),
+    source_tool   TEXT NOT NULL CHECK (length(source_tool) > 0),
     session_key   TEXT NOT NULL,
     turn_index    INTEGER NOT NULL CHECK (turn_index >= 0),
     source_digest BLOB NOT NULL CHECK (length(source_digest) = 32),
-    trust_rank    INTEGER NOT NULL DEFAULT 2 CHECK (trust_rank = 2),
+    trust_rank    INTEGER NOT NULL DEFAULT 0 CHECK (trust_rank = 0),
     scrubbed      INTEGER NOT NULL DEFAULT 1 CHECK (scrubbed = 1),
     body          TEXT NOT NULL,
     imported_ns   INTEGER NOT NULL,
@@ -857,53 +857,9 @@ $$\text{score}(d) = \frac{1}{60 + r_{\text{fts}}(d)} + \frac{1}{60 + r_{\text{ve
 
 If `index_schema_version`, `sqlite_vec_version`, `embedding_model`, or `embedding_dim` differs from the compiled binary stamp, `srx-index` drops and rebuilds `srx-index.db` atomically. Durable facts remain inside `srx-kernel.db` and Git refs.
 
-### 3.2 `srx-agent` Durable Tables and `instruction_blob` Deltas
+### 3.2 `srx-agent` Durable Tables (Canonical DDL in `specs/kernel.md`)
 
-These mutable tables live in `srx-kernel.db` with `STRICT` typing and UTC nanosecond timestamps (`*_ns INTEGER NOT NULL`).
-
-```sql
-CREATE TABLE IF NOT EXISTS session_inbox (
-    inbox_id     INTEGER PRIMARY KEY,
-    session_id   BLOB NOT NULL CHECK (length(session_id) = 16),
-    mode         TEXT NOT NULL CHECK (mode IN ('steer', 'queue')),
-    payload_json TEXT NOT NULL,
-    trust_rank   INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
-    enqueued_ns  INTEGER NOT NULL,
-    consumed     INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1))
-) STRICT;
-
-CREATE TABLE IF NOT EXISTS instruction_blob (
-    sha256    BLOB PRIMARY KEY CHECK (length(sha256) = 32),
-    byte_len  INTEGER NOT NULL CHECK (byte_len >= 0),
-    body_zstd BLOB NOT NULL
-) STRICT;
-
-CREATE TABLE IF NOT EXISTS instruction_state (
-    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
-    slot_key   TEXT NOT NULL,
-    sha256     BLOB NOT NULL REFERENCES instruction_blob(sha256),
-    updated_ns INTEGER NOT NULL,
-    PRIMARY KEY (session_id, slot_key)
-) STRICT;
-
-CREATE TABLE IF NOT EXISTS ptc_checkpoints (
-    checkpoint_id BLOB PRIMARY KEY CHECK (length(checkpoint_id) = 16),
-    session_id    BLOB NOT NULL CHECK (length(session_id) = 16),
-    state_bytes   BLOB NOT NULL,
-    created_ns    INTEGER NOT NULL
-) STRICT;
-
-CREATE TABLE IF NOT EXISTS debug_probes (
-    probe_id         BLOB PRIMARY KEY CHECK (length(probe_id) = 16),
-    session_id       BLOB NOT NULL CHECK (length(session_id) = 16),
-    file_id          TEXT NOT NULL,
-    line_no          INTEGER NOT NULL CHECK (line_no >= 1),
-    is_source_marker INTEGER NOT NULL CHECK (is_source_marker IN (0, 1)),
-    marker_digest    BLOB NULL CHECK (marker_digest IS NULL OR length(marker_digest) = 32),
-    removed          INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1)),
-    created_ns       INTEGER NOT NULL
-) STRICT;
-```
+Mutable agent tables (`session_inbox`, `instruction_blob`, `instruction_state`, `ptc_checkpoints`, `debug_probes`) have their single canonical `STRICT` DDL inside [kernel.md](./kernel.md) Section 3.2.1. Do not maintain duplicate SQL copies here. Note: `instruction_blob` Zstd sync stays cut for `v0.1.0` per Section 5.1.
 
 ### 3.3 Wire Protocols (`ACP v2`, `MCP`, `cacheRetention`, VRAM Lease)
 
@@ -912,7 +868,7 @@ CREATE TABLE IF NOT EXISTS debug_probes (
 | UI to `srx-agent` | `ACP v2` (JSON-RPC 2.0 over UDS or stdio) | `initialize`, `session/new`, `session/prompt`, `session/update`, `session/tree`, `session/fork`, `session/btw` | Approval prompts pass through `srxd` kernel check |
 | `srx-agent` to tools | `MCP` via `rmcp 3.15.x` (`stdio` or Streamable HTTP) | `tools/list` (stub mode), `mcp_search`, `prompts/list`, `resources/read`, `tools/call` | `McpScopePolicy` allowlist + one `AgentPolicyGate` hop; tag `srx.policy_applied=true` |
 | `srx-agent` to `srx-llm` | `srx-proto` framed `postcard` over UDS | `session`, `prefix_hash`, `intent`, `cacheRetention: "none" \| "default"` | Transient compaction and `/btw` send `cacheRetention: "none"` |
-| `srx-agent` to `srx-wasm` | `srx-proto` framed `postcard` over UDS | `PtcInvoke`, `PtcCheckpoint` (`toBytes`) | Disposable `psychoscript` worker; checkpoints stored in `srx-kernel.db` |
+| `srx-agent` to `srx-wasm` | `srx-proto` framed `postcard` over UDS | `PtcInvoke`, `PtcCheckpoint` | Disposable `WASI 0.3` AOT worker (`v0.4.0`); checkpoints in `srx-kernel.db` (`user_version = 4`) |
 | `srx-llm` to proxy | HTTP/2 or WebSocket via `rustls` (`.no_auth()`) | `x-srx-account-handle`, `x-srx-prefix-hash`, `Retry-After`, `x-ratelimit-reset-*` | Host proxy injects bearer token only for pinned `(scheme, host, path_prefix)` |
 | `srxd` to `srx-llm` | `srx-proto` framed `postcard` control message | `LeaseRevoke { lease_id, deadline_ms: 5000 }`, `LeaseRevokeAck { lease_id }` | `srxd` waits `5 s` before forced kill |
 | `srx-debug` to target | `DAP` (JSON-RPC stdio or TCP loopback) | `setBreakpoints` (`logMessage`), `setExceptionBreakpoints`, `disconnect` | `terminateDebuggee: false` for attached targets |
@@ -1016,7 +972,7 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 | `V-IDX-02` | `srx-index` | Fault injection | Bump `sqlite_vec_version` stamp and truncate file | Drops and rebuilds `srx-index.db` with zero `SIGBUS` |
 | `V-IDX-03` | `srx-index` | Stress test | Spawn LSPs above `lsp_max_rss_mb` | LRU idle server stops until total RSS falls below ceiling |
 | `V-IDX-04` | `srx-index` | Integration | Generate `Auto-Wiki` and `Codemap` | Writes to `refs/sharbh/wiki/<branch-slug>` only; working tree stays clean |
-| `V-IDX-05` | `srx-index` | Security integration (`W-14`) | Opt-in import of 4 tool histories containing fake API token | Read-only source open; token scrubbed pre-index; rows tagged `TrustRank::ToolOutput` (`2`) |
+| `V-IDX-05` | `srx-index` | Security integration (`W-14`) | Opt-in import of 4 tool histories containing fake API token | Read-only source open; token scrubbed pre-index; rows tagged `TrustRank::UntrustedExternal` (`0`) |
 | `V-IDX-06` | `srx-index` | Integration (`CodeGraph`) | Query `build_codemap` on partial/stale index and oversized subgraph | Returns `indexed_tree_oid`, `completeness` (`Complete`, `Partial`, `Stale`), and `unindexed_scopes` within `<=1,500` tokens with `CAS` overflow |
 | `V-DRM-01` | `srx-dream` | Resource contention test | Trigger `Interactive` pressure mid-cycle | Pauses within `250 ms` without dropped UI frames |
 | `V-DRM-02` | `srx-dream` | Security negative test | Repo diff contains prompt-injection comment | Extracted `.srx/taste.md` rule tagged `RepoUnverified`; blocks escalation |
@@ -1050,10 +1006,10 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 
 * **Two-tier auth broker:** Reuse `srx-proxy` in two roles. Host singleton `--broker` holds OS Keyring secrets (`security-framework`, `windows-native-keyring-store`, pure-Rust `oo7` on Linux). It enforces `flock`, `token_epoch`, RFC 9700, and SigV4/DPoP. Per-session `--session` enforces `allowed_account_handles` and strips `x-srx-*`.
 * **`opencode-ai` patches and HTTP taxonomy:** Disable `rustls-ring`/`websocket` and supply local-CA transports. Patch `.no_auth()` and bundle 38-provider `models.dev`. Map `529 -> Cooldown`, `401` static/`402 -> Quarantined`, `401` OAuth -> one refresh, and `403 -> PermissionDenied`.
-* **Lean `srx-llm` and `srx-llm-local`:** Keep `v0.1.0` `srx-llm` `<25 MB` RSS (loopback HTTP engines with server-side grammar). Isolate `mistral.rs` + `llguidance` in optional `srx-llm-local` (`v0.2.0+`/`v0.4.0`). Replace `grammar_ebnf` with `GrammarConstraint`.
+* **Lean `srx-llm` (`--features local-infer`):** Keep `v0.1.0` `srx-llm` `<25 MB` RSS (patched `opencode-ai` `.no_auth()` + loopback HTTP engines with server-side grammar). Isolate `mistral.rs` + `llguidance` behind an optional Cargo feature (`--features local-infer`) inside `srx-llm` (`v0.2.0+`/`v0.4.0`, no 45th crate). Replace `grammar_ebnf` with `GrammarConstraint`.
 * **Three-zone prompt and YAGNI cuts:** Freeze Zone 0 (`tools[]` with `mcp_search` + `mcp_invoke`, `<1K` system prompt, `AlwaysApply` rules, `SKILL.md` stubs). Cut `Fusion`, `LLMLingua-2`, speculative decoding, and `v0.1.0` `instruction_blob` Zstd sync.
 * **`ACP v2` confinement:** Confine `ACP v2` JSON-RPC strictly to external `Interop` (`srx acp serve`). All first-party surfaces speak `srx-proto` `postcard`.
-* **First-60-seconds UX and composer:** Ship `<150 ms` `LocalEndpointProbe`, `/setup`, `srx init`, and `srx auth`. Add `AutonomyMode::Plan`, `Shift+Tab`, and 4-choice `ApprovalCard`. Support `@mentions`, `!cmd`, canonical slash commands, and `srx doctor --fix`. Add DST doubles and closed-enum `CacheMissReason`.
+* **First-60-seconds UX and composer:** Ship `<150 ms` `LocalEndpointProbe`, `/setup`, `srx init`, and `srx auth`. Add `AgentMode::Plan`, `Shift+Tab`, and 4-choice `ApprovalCard`. Support `@mentions`, `!cmd`, canonical slash commands, and `srx doctor --fix`. Add DST doubles and closed-enum `CacheMissReason`.
 
 ---
 
@@ -1061,33 +1017,33 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 
 These subsections finalize agent, account, forge, MCP, and bot contracts mapped in [features/freeze.md](../features/freeze.md).
 
-### 6.1 `AccountProfileStore`, `QuotaTracker`, and `EnvSecret` Redactor (`v0.1.0`)
+### 6.1 `AccountProfileStore` and `QuotaTracker` (`v0.1.0` / `v0.2.0`)
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountProvider {
     Claude,
     Codex,
-    Agy,
     OpenCode,
-    Devin,
-    CursorReadOnly,
-    GrokReadOnly,
+    Agy,          // v0.2.0
+    Devin,        // v0.2.0
+    CursorApiKey, // v0.2.0: explicit user API key only; zero DB scraping
+    GrokApiKey,   // v0.2.0: explicit user API key only; zero DB scraping
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuotaWindow {
-    pub provider_id: String, // Covers 13 tracked providers
+    pub provider_id: String,
     pub remaining_requests: Option<u64>,
     pub remaining_tokens: Option<u64>,
     pub reset_credits: Option<u64>,
     pub reset_at_ns: i64,
 }
 
-pub trait AccountProfileStore: Send + Sync {
-    fn list_handles(&self, provider: AccountProvider) -> Result<Vec<AccountHandle>, AgentError>;
-    fn activate_handle(&self, provider: AccountProvider, handle: &AccountHandle) -> Result<(), AgentError>;
-    fn resolve_env_ref(&self, ref_key: &str) -> Result<zeroize::Zeroizing<String>, AgentError>;
+#[async_trait]
+pub trait AccountProfileStore: Send + Sync + 'static {
+    async fn list_handles(&self, provider: AccountProvider) -> Result<Vec<AccountHandle>, AgentError>;
+    async fn activate_handle(&self, provider: AccountProvider, handle: &AccountHandle) -> Result<(), AgentError>;
 }
 
 pub trait QuotaTracker: Send + Sync {
@@ -1096,27 +1052,30 @@ pub trait QuotaTracker: Send + Sync {
 }
 ```
 
-* **Zero plaintext SQLite secrets:** Store all provider tokens strictly in OS keychain, Secret Service (`oo7`), or Windows DPAPI. SQLite tables keep opaque handles and references only.
-* **Local usage parsers:** Parse local `claude`, `codex`, `opencode`, and `muse` logs read-only with bounded memory caps. Redact every secret pattern through `EnvSecret` before storing indices or emitting logs.
+* **Zero secrets in `srx-agent`:** Store all tokens strictly inside `srx-proxy --broker` (OS keychain, `oo7`, or Windows DPAPI). `AccountProfileStore` returns opaque `AccountHandle` values only and exposes zero plaintext secret-read methods.
+* **Core vs expanded scope:** `v0.1.0` ships `Claude`, `Codex`, and `OpenCode` account switching plus standard `Retry-After` and `x-ratelimit-*` header tracking. Exotic providers, custom credit trackers, and external CLI usage log parsers ship in `v0.2.0`.
+* **Canonical redactor:** Scrub all logs and imports with `srx_policy::SecretMatcher` (`K-INV-12`).
 
-### 6.2 Agent Modes, `/goal`, `btw`, 3-Value `Tool.make`, and `ai-vault` (`v0.1.0`)
+### 6.2 Agent Modes, `/goal`, `btw`, `ToolOutputEnvelope`, and `ai-vault`
 
-* **Built-in modes:** Support `Build`, `Plan`, `General`, and `Explore`. `Plan` and `Explore` enforce read-only tool allowlists inside `srx-policy`. Permission evaluation enforces `deny > ask > allow` over closed `repo -> user -> org` precedence.
-* **Three-value `Tool.make` result:** Separate `ephemeral` (unpersisted bulk stdout), `durable` (capped summary stored in transcript), and `metadata` (hashes, timings, exit codes).
-* **`/goal` autonomous loop:** Enforce `MAX_ROUNDS = 50` and `MAX_STALLS = 3`. Stop automatically on stall limit, spend cap, or policy denial.
-* **`btw` and compaction:** Run `btw` against a read-only context snapshot with zero mutation. Run `60k`-lead background compaction precompute and retry overflows at context ratios `[0.85, 0.7, 0.5, 0.35]`.
-* **`ai-vault` history search:** Import user-consented local transcripts from `20+` agent CLIs read-only into FTS5 search (`ai-vault-search`), scrubbing secrets before indexing. Never read browser cookies or foreign credential DBs.
+* **Built-in modes:** Use `srx_proto::AgentMode` (`Build`, `Plan`, `General`, `Explore`). `Plan` and `Explore` enforce read-only tool allowlists inside `srx-policy`. Closed precedence is `BuiltIn < UserGlobal < TrustedRepoHead < Cli < OrgMdm`.
+* **Three-value tool output:** Reuse `srx_proto::ToolOutputEnvelope` (`ephemeral_cas`, `durable_summary`, `metadata_jcs`) with `ToolResult`. Keep oversized ephemeral output out of prompt history.
+* **`/goal` autonomous loop:** Cap `v0.1.0` `PairXp` iterations at `MAX_ROUNDS = 10` (`MAX_STALLS = 3`). Raise to `MAX_ROUNDS = 50` in `v0.2.0` once `srx-verify` and `srx-oracle` land. Bind `/goal` to `BreakerLedger` spend caps.
+* **`btw` and proportional compaction:** Run `btw` against a read-only context snapshot with zero transcript mutation. Trigger background compaction proportionally per `V-AGT-15`: `clamp(round(effective * 0.20), 4_096, 60_000)`, with overflow retries at `[0.85, 0.7, 0.5, 0.35]`.
+* **`ai-vault` history search (`v0.2.0`):** Import user-consented local transcripts read-only into `srx-index.db` FTS5 (`transcript_imports`, `trust_rank = 0` `UntrustedExternal`). Scrub every secret before index write. Never read browser cookies or foreign credential DBs.
 * **Session lifecycle:** Support `session.fork`, `session.move`, `session.export --sanitize`, `session.import`, and `session.stats`.
 
-### 6.3 Centralized MCP Manager, MCP Skills (`2026-07-28`), and CLI Updater
+### 6.3 Centralized MCP Manager and CLI Updater
 
-* **Centralized shared-process MCP manager (`v0.1.0`):** Host shared MCP server connections in `srx-mcp` inside `srx-sandbox`. Reject un-sandboxed stdio spawns and require explicit per-tool grants. Support MCP Skills (`2026-07-28`).
-* **Transactional `SKILL.md` installer (`v0.1.0`):** Stage skill packages in temp dirs, validate schema and SHA-256 digests, and swap atomically. Run zero scripts during install.
-* **Managed CLI registry and updater (`v0.2.0`):** Track installed external agent CLIs with age-gated npm release delays, SHA-256 checks, and opt-in upgrades.
+* **Centralized MCP manager (`v0.1.0`):** Host shared MCP connections inside `srx-mcp` under `srx-sandbox` (`rmcp 3.15.x`). Block unsandboxed stdio spawns and require explicit per-tool grants.
+* **Transactional `SKILL.md` installer (`v0.1.0`):** Stage packages in temp directories, validate schemas and SHA-256 digests, and swap atomically. Run zero scripts during install.
+* **Managed CLI updater (`v0.2.0`):** Enforce release-age delays, `--ignore-scripts`, Sigstore/npm provenance or pinned digest checks, and explicit opt-in before upgrades.
 
 ### 6.4 Unified Five-Forge `ForgeProvider` (`v0.1.0` / `v0.2.0`)
 
 ```rust
+use srx_proto::ApprovalReceipt;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForgeKind {
     GitHub,
@@ -1133,28 +1092,43 @@ pub struct ForgeOriginPolicy {
     pub api_version: String,   // Azure negotiates 7.1 -> 6.1 -> 5.1
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub number: u64,
+    pub title: String,
+    pub head_ref: String,
+    pub base_ref: String,
+    pub state: String,
+}
+
 #[async_trait]
 pub trait ForgeProvider: Send + Sync + 'static {
     async fn negotiate_version(&self, policy: &ForgeOriginPolicy) -> Result<String, AgentError>;
-    async fn fetch_pull_request(&self, repo: &str, number: u64) -> Result<String, AgentError>;
-    async fn merge_stack_through(&self, stack_id: &str, approval_token: &str) -> Result<(), AgentError>;
+    async fn fetch_pull_request(&self, repo: &str, number: u64) -> Result<PullRequestSummary, AgentError>;
+    async fn merge_stack_through(&self, stack_id: &str, receipt: &ApprovalReceipt) -> Result<(), AgentError>;
 }
 ```
 
-* **`v0.1.0` scope:** Full GitHub support (PRs, Stacks "Merge through", Actions, Projects v2) plus read-only Linear and Jira context fetch.
-* **`v0.2.0` scope:** GitLab (MRs, child pipelines, `GITLAB_HOST`), Bitbucket Cloud, Azure DevOps (`7.1 -> 6.1 -> 5.1` auto-negotiation), Gitea (strict origin-pinned token guard that blocks cross-origin redirects), and bidirectional Linear GraphQL plus Jira Cloud/DC (`ADF <-> Markdown` without raw HTML pass-through).
+* **Crate-wall rule:** Execute all HTTPS forge and tracker requests strictly inside `srx-agent` through `srx-proxy`. Keep `srx-vcs` free of HTTP and TLS dependencies.
+* **`v0.1.0` scope:** GitHub PRs, diff review, Actions status, and read-only Linear/Jira fetch.
+* **`v0.2.0` scope:** GitHub Projects v2 and Stacks "Merge through", GitLab (`GITLAB_HOST`, child pipelines), Bitbucket Cloud, Azure DevOps (`7.1 -> 6.1 -> 5.1`), origin-pinned Gitea, and bidirectional Linear/Jira (`ADF <-> Markdown` without raw HTML).
 
 ### 6.5 `srx-bots` Self-Hosted Runtime (`v0.2.0`)
 
-* **Templates and group rooms:** Ship `24` declarative bot templates and cross-host `@mention` group rooms authenticated by signed sender IDs.
-* **`SOUL.md` and `MEMORY.md`:** Run `Look Around` checks strictly read-only. Execute nightly `Memory Upkeep` with zero tools and strict byte/token caps. Tag bot-written entries as `TrustRank::ToolOutput` (or `UntrustedExternal` for webhook-derived facts).
-* **Secret-scrubbing importer:** Import OpenClaw, Hermes, and OpenBot definitions while refusing DB files, private keys, and cookie stores. Scrub detected secrets prior to persistence.
-* **Local-direct connectors and bridges:** Connect directly to Telegram, Feishu/Lark, iMessage, and Google Workspace with OS-keychain credentials. Replace private `stablyai/orca-cloud` with self-hosted `srx-relay bridge` adapters for Slack, Discord, GitHub, and Linear.
-* **Webhooks and offline eval:** Verify incoming HMAC webhook signatures in constant time (`subtle`) with replay windows. Provide offline `bot-eval` replay tests against recorded fixtures.
+* **Templates and group rooms:** Ship `24` declarative bot templates and cross-host `@mention` rooms authenticated by signed sender IDs.
+* **`SOUL.md` and `MEMORY.md`:** Run `Look Around` checks strictly read-only. Execute nightly `Memory Upkeep` with zero tools and strict token caps. Tag bot-written entries as `TrustRank::ToolOutput` (or `UntrustedExternal` for webhook facts).
+* **Secret-scrubbing importer:** Import OpenClaw, Hermes, and OpenBot definitions. Refuse database files, private keys, and cookie stores. Scrub secrets with `srx_policy::SecretMatcher` before write.
+* **Local-direct connectors and bridges:** Connect directly to Telegram, Feishu/Lark, and Google Workspace with OS-keychain tokens. Limit macOS iMessage to opt-in AppleScript/Shortcuts `Interop` (never read `chat.db` or require Full Disk Access). Replace `stablyai/orca-cloud` with self-hosted `srx-relay bridge` adapters for Slack, Discord, GitHub, and Linear.
+* **Webhooks and offline eval:** Verify HMAC webhook signatures in constant time (`subtle`) with replay windows. Run `bot-eval` offline against recorded fixtures.
+
+### 6.6 Feature-Freeze Verification Additions
 
 | Target ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
-| `V-AGT-21` | `srx-agent` | Store account profile and scan all SQLite DBs for token canary | Zero plaintext tokens in SQLite; resolves only from OS keychain. |
-| `V-AGT-22` | `srx-agent` | Run `/goal` past `50` rounds and inject `3` stalled turns | Halts deterministically at cap with audit record. |
-| `V-AGT-23` | `srx-vcs`, `srx-agent` | Redirect Gitea token request to foreign host; probe Azure `7.1` unsupported | Redirect denied; Azure caches fallback version (`6.1` or `5.1`). |
-| `V-AGT-24` | `srx-bots` | Import fixture containing SQLite DB + fake key; fire bad HMAC webhook | DB/key refused, secrets scrubbed, bad HMAC rejected constant-time. |
+| `V-AGT-21` | `srx-agent`, `srx-proxy` | Store account profile and scan all SQLite DBs for token canary | Zero plaintext tokens in SQLite or `srx-agent` memory. |
+| `V-AGT-22` | `srx-agent` | Run `/goal` past round cap and inject `3` stalled turns | Halts cleanly at cap (`10` in `v0.1.0`, `50` in `v0.2.0`) with audit row. |
+| `V-AGT-23` | `srx-agent`, `srx-proxy` | Redirect Gitea token request to foreign host; probe Azure `7.1` unsupported | Redirect denied; Azure caches fallback version (`6.1` or `5.1`). |
+| `V-AGT-24` | `srx-bots` | Import fixture with SQLite DB and fake key; fire bad HMAC webhook | Refuses DB/key, scrubs secrets, and rejects bad HMAC in constant time. |
+| `V-AGT-25` | `srx-agent`, `srx-llm` | Intra-task `LoopThrashGuard`, cache-break switch math, and visible `srx handoff` (`v0.1.0`/`v0.2.0`) | Halts after `3` identical error hashes or `4` edit-revert cycles before `$5` cap; rejects cache-negative opt-in switch; emits visible `Handoff` divider keeping `ChangeId` and `TrustRank`. |
+| `V-AGT-26` | `srx-agent`, `srx-kernel` | Load `400`-skill fixture and run two concurrent worktrees with `file_edit_intents` (`v0.2.0`) | Zone 0 stays `<1,000` tokens (`<= 8` inline stubs); colliding intent warns or blocks pre-write before disk mutation. |
+| `V-IDX-11` | `srx-index` | Query `4` concurrent worktrees over shared `base_tree_oid` plus per-worktree delta overlay + skeleton-first `read_file` (`>200` lines) | Zero cross-branch taint; `<= 1` base DB RSS; large reads return AST skeletons by default unless line range is given. |

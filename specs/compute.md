@@ -292,7 +292,7 @@ pub trait CloudReaper: Send + Sync {
 | `DbBranchProvider` | [kernel.md](./kernel.md) (`srx-kernel`) | Local SQLite snapshot; remote `Dolt`, `DoltgreSQL`, or `Neon`. |
 | `ArtifactSigner` | [verify.md](./verify.md) (`srx-verify`) | Offline Ed25519 / `sigstore`; opt-in keyless Fulcio/Rekor/TUF. |
 
-`PolicyEngine` returns the canonical 3-state `srx_policy::PolicyVerdict` (`Permit`, `RequireApproval { advice_reason }`, `Forbid { rule_id }`). Callers never collapse `RequireApproval` to a `bool`. Under the optional deny-wins `OPA` overlay, `Forbid` overrides `RequireApproval`, and `RequireApproval` overrides `Permit`.
+`PolicyEngine` returns the canonical 4-state `srx_policy::PolicyVerdict` (`Permit`, `RequireApproval { advice_reason }`, `RequireDeclassification`, `Forbid { rule_id }`). Callers never collapse `RequireApproval` to a `bool`. `Forbid` overrides `RequireApproval`, and `RequireApproval` overrides `Permit`.
 
 ```rust
 use srx_policy::{PolicyEngine, PolicyVerdict};
@@ -354,7 +354,7 @@ flowchart LR
 | State | Allowed Work | Forbidden Work | Exit Code on Denied Step |
 | :--- | :--- | :--- | :--- |
 | `Local-Full` | All 9 local traits, local `srx compute`, JSONL, `duckdb`, offline Ed25519 | Live `k8s`, cloud VM launch, keyless `sigstore`, remote `OTLP` | `75` (`HoldReason::PlatformUnavailable`) |
-| `Degraded-Queued` | Local traits plus bounded OTLP ring buffer and queued burst intents | Unconfirmed paid launches, stale `OPA` beyond cached TTL | `75` (`HoldReason::TransportLost`) |
+| `Degraded-Queued` | Local traits plus bounded OTLP ring buffer and queued burst intents | Unconfirmed paid launches | `75` (`HoldReason::TransportLost`) |
 | `Blocked-Requires-Network` | Status reads, queue cancel, local reroute, diagnostic export | Remote execution until probe passes or operator cancels | `75` (`HoldReason::TransportLost`) |
 
 ### 2.6 `srx-mcp` Read-Only DB Introspection Contract (`W-09`)
@@ -548,86 +548,7 @@ jitter = "full"
 
 ### 3.6 Storage Split: `srx-audit.db` Receipts and `srx-kernel.db` Mutable State
 
-The canonical `compute_receipts` DDL lives in `srx-audit.db`, owned by [kernel.md](./kernel.md). The single audit-writer task in `srxd` appends rows with `BEFORE UPDATE` and `BEFORE DELETE` abort triggers and hash chain formula `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`.
-
-```sql
--- Reference view of canonical srx-audit.db table owned by specs/kernel.md (STRICT, append-only)
-CREATE TABLE compute_receipts (
-    seq               INTEGER PRIMARY KEY AUTOINCREMENT,
-    receipt_id        BLOB NOT NULL UNIQUE CHECK (length(receipt_id) = 16),
-    request_id        TEXT NOT NULL,
-    leg_id            TEXT NOT NULL UNIQUE,
-    idempotency_key   BLOB NOT NULL CHECK (length(idempotency_key) = 16),
-    change_id         BLOB NOT NULL CHECK (length(change_id) = 16),
-    target_id         TEXT NOT NULL,
-    target_kind       TEXT NOT NULL,
-    platform          TEXT NOT NULL,
-    compute_class     TEXT NOT NULL,
-    input_digest      BLOB NOT NULL CHECK (length(input_digest) = 32),
-    output_digest     BLOB CHECK (output_digest IS NULL OR length(output_digest) = 32),
-    disposition       TEXT NOT NULL,
-    exit_code         INTEGER, -- NULL on AvailabilityHold
-    hold_reason       TEXT,
-    cost_micro_usd    INTEGER NOT NULL CHECK (cost_micro_usd >= 0),
-    duration_ms       INTEGER NOT NULL CHECK (duration_ms >= 0),
-    llm_ms            INTEGER NOT NULL CHECK (llm_ms >= 0),
-    remote_compute_ms INTEGER NOT NULL CHECK (remote_compute_ms >= 0),
-    queue_ms          INTEGER NOT NULL CHECK (queue_ms >= 0),
-    human_wait_ms     INTEGER NOT NULL CHECK (human_wait_ms >= 0),
-    local_tool_ms     INTEGER NOT NULL CHECK (local_tool_ms >= 0),
-    stdout_bytes      INTEGER NOT NULL CHECK (stdout_bytes >= 0),
-    stderr_bytes      INTEGER NOT NULL CHECK (stderr_bytes >= 0),
-    created_ns        INTEGER NOT NULL,
-    prev_row_hash     BLOB NOT NULL CHECK (length(prev_row_hash) = 32),
-    row_hash          BLOB NOT NULL CHECK (length(row_hash) = 32)
-) STRICT;
-
-CREATE TRIGGER trg_compute_receipts_no_update BEFORE UPDATE ON compute_receipts
-BEGIN
-    SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
-END;
-
-CREATE TRIGGER trg_compute_receipts_no_delete BEFORE DELETE ON compute_receipts
-BEGIN
-    SELECT RAISE(ABORT, 'srx-audit.db compute_receipts is append-only');
-END;
-```
-
-Mutable tables live inside `srx-kernel.db` instead of `srx-audit.db` because caches, leases, and reservations update in place:
-
-```sql
--- Mutable operational state stored in srx-kernel.db
-CREATE TABLE cache_ledger (
-    target_id         TEXT NOT NULL,
-    cache_key         TEXT NOT NULL,
-    owner_marker      TEXT NOT NULL CHECK (owner_marker = 'srx-compute-v1'),
-    bytes             INTEGER NOT NULL CHECK (bytes >= 0),
-    last_used_ns      INTEGER NOT NULL,
-    PRIMARY KEY (target_id, cache_key)
-) STRICT;
-
-CREATE TABLE cloud_leases (
-    lease_id          BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
-    provider          TEXT NOT NULL,
-    instance_id       TEXT NOT NULL,
-    region            TEXT NOT NULL,
-    started_ns        INTEGER NOT NULL,
-    expires_ns        INTEGER NOT NULL,
-    spend_cap_micro_usd INTEGER NOT NULL CHECK (spend_cap_micro_usd >= 0),
-    state             TEXT NOT NULL CHECK (state IN ('active', 'reaping', 'terminated'))
-) STRICT;
-
-CREATE TABLE spend_reservations (
-    leg_id            TEXT PRIMARY KEY,
-    request_id        TEXT NOT NULL,
-    target_id         TEXT NOT NULL,
-    reserved_micro_usd INTEGER NOT NULL CHECK (reserved_micro_usd >= 0),
-    settled_micro_usd INTEGER,
-    state             TEXT NOT NULL CHECK (state IN ('reserved', 'settled', 'released')),
-    created_ns        INTEGER NOT NULL,
-    updated_ns        INTEGER NOT NULL
-) STRICT;
-```
+The canonical `STRICT` DDL for `compute_receipts` (`srx-audit.db`), `cache_ledger`, `cloud_leases`, and `spend_reservations` (`srx-kernel.db`) lives solely in [kernel.md](./kernel.md) Sections 3.2.1 and 3.2.2. Do not duplicate SQL tables here.
 
 ### 3.7 One-Way `.srx/` to `kagent` CRD Export
 
@@ -694,7 +615,7 @@ CREATE TABLE spend_reservations (
 | `CMP-12` | Orphan VM reclamation | Every cloud VM carries a `lease_id` and `expires_ns` tag; `CloudReaper` runs on startup and `srx compute reap`. | Reap expired VMs idempotently and record `terminated` state. |
 | `CMP-13` | Zero K8s crate leak | CI checks `cargo tree --no-default-features` and `--all-features` on `srxd`, `srx-kernel`, `srx-store`, `srx-proto`, and `srx-vcs`. | Fail CI if `kube`, `k8s-openapi`, `async-nats`, `spiffe`, or `openssl-sys` appears. |
 | `CMP-14` | Platform-safe cluster burst | `SandboxProvider::supports` checks OS, arch, GPU, `SandboxTier 1`/`2`/`3`, and Metal/Xcode flags before burst. | Refuse macOS Xcode/Metal bursts to Linux pods (`exit 75`). |
-| `CMP-15` | Deny-wins 3-state policy parity | `PolicyEngine` returns `PolicyVerdict::{Permit, RequireApproval, Forbid}`; deny-wins `OPA` orders `Forbid` above `RequireApproval` above `Permit`. | Fail closed on unreachable `OPA` beyond signed cached TTL. |
+| `CMP-15` | Deny-wins 4-state policy parity | `PolicyEngine` returns canonical `PolicyVerdict`; `Forbid` overrides `RequireApproval`, which overrides `Permit`. | Fail closed on policy diagnostics errors. |
 | `CMP-16` | One-way GitOps export | `kagent` export reads `.srx/` and Git `HEAD` only; emits read-only CRD annotations. | Refuse reverse sync from cluster CRDs to local Git. |
 | `CMP-17` | Scrubbed opt-in telemetry | Run deterministic secret and PII scrubbing before JSONL write or OTLP export; ignore ambient `OTEL_EXPORTER_OTLP_*`. | Drop tainted text fields and increment redaction counters. |
 | `CMP-18` | Anti-spoof span markers | Strip untrusted `srx.policy_applied` and `srx.telemetry_role` headers at ingress; set only at authenticated boundaries. | Reject spoofed policy flags inside collector and proxy. |
@@ -751,11 +672,12 @@ All tests run automatically in CI with zero live cloud credentials required. Rem
 | `TC-14` | `CMP-01` | Run pool `@dual` with `@arm-box` saturated at `slots = 4`. | Reserves spend per `MatrixLeg`, spills over to `@amd-ec2`, and releases unused reservation on `PoolSaturated` (`exit 75`). |
 | `TC-15` | `CMP-13` | Run `cargo tree --no-default-features` and `--all-features` on `srxd`, `srx-kernel`, `srx-store`, `srx-proto`, and `srx-vcs`. | Zero `kube`, `k8s-openapi`, `async-nats`, `spiffe`, or `openssl-sys` nodes. |
 | `TC-16` | `CMP-14` | Submit `requires_metal_or_xcode = true` descriptor to Linux K8s `SandboxProvider`. | Fails closed with `HoldReason::PlatformUnavailable` (`exit 75`). |
-| `TC-17` | `CMP-15` | Return `Permit` from `Cedar` and `Forbid` from `OPA` (plus `RequireApproval` case). | Deny-wins overlay returns `Forbid`; `RequireApproval` never collapses to `bool`. |
+| `TC-17` | `CMP-15` | Return `Permit` and `Forbid` from `Cedar` (plus `RequireApproval` case). | Returns `Forbid`; `RequireApproval` never collapses to `bool`. |
+| `TC-21` | `CMP-19` | Query `8` rotated `32 MiB` JSONL files with pure-Rust rollup worker. | Aggregated `ActiveSpanBuckets` match `srx-audit.db` sums within `1 ms`; zero OpenSSL or `libduckdb` symbols linked. |
 | `TC-18` | `CMP-16` | Export `.srx/` to `kagent` YAML; attempt reverse import from mutated CRD. | Export carries `read-only` annotation and zero secrets; reverse import refused. |
 | `TC-19` | `CMP-17` | Set ambient `OTEL_EXPORTER_OTLP_ENDPOINT` without opt-in; emit span with fake secret. | Zero OTLP egress; local JSONL omits prompt text and scrubs secret. |
 | `TC-20` | `CMP-19` | Flood `srx-telemetry` channel with `10000` spans and paused disk sink. | Caller never blocks; `dropped_spans_total` matches dropped count. |
-| `TC-21` | `CMP-19` | Query `8` rotated `32 MiB` JSONL files with embedded `duckdb` worker. | Aggregated `ActiveSpanBuckets` match `srx-audit.db` sums within `1 ms`; zero OpenSSL symbols linked. |
+| `TC-21` | `CMP-19` | *(Superseded by pure-Rust rollup row above.)* | Zero C++ `libduckdb-sys` linked by default. |
 | `TC-22` | Offline FSM | Run `srx-cluster` trait suite with network disabled. | `Local-Full` stays `0 MB` spawned; remote burst transitions to `Blocked-Requires-Network` (`exit 75`). |
 | `TC-23` | `CMP-20` (`W-09`) | Call `DbIntrospect` with a `DROP TABLE` probe and a raw `postgres://` secret URL. | Returns live tables, columns, foreign keys, enums, and indexes on `RO` query; blocks DDL/DML and raw URLs. |
 | `TC-24` | `CMP-21` (`U-12`) | Simulate stale `SSH_AUTH_SOCK` after host sleep and normalize WSL2/Windows/Docker paths beside a `devcontainer` symlink. | Opener rebinds stale socket; normalized paths match target OS; external symlink stays unchanged. |
@@ -767,14 +689,14 @@ All tests run automatically in CI with zero live cloud credentials required. Rem
 | `TC-30` | `INV-CMP-11` | Trigger `ENOSPC`, corrupt JSONL, and DuckDB `read_text`/OOM/timeout probe. | Two-Class telemetry keeps `srxd` unblocked; locked DuckDB rejects external file reads. |
 | `TC-31` | `INV-CMP-08/09` | Spoof X.509-SVID SPIFFE ID, inject NATS wildcard segment, replay stale `fence_token`. | Exact-ID mTLS check rejects spoof; wildcards and stale tokens fail closed. |
 
-### 5.2 Reconciled Compute, Cluster, Telemetry, and `srx-mcp` Decisions (`A1`)
+### 5.1 Reconciled Compute, Cluster, Telemetry, and `srx-mcp` Decisions (`A1`)
 
 * **Hardened `srx-remote` (`v0.4.0`):** Use `russh 0.65.4` (`ring`) with short-lived `srx-remote-opener` acting strictly as a `Signer` over a `socketpair`. Ship scale-to-zero warm sidecars, CAS Merkle delta sync, and dual `TransferCaps`. Add `srx compute @arm`, zero-TOFU `srx compute add-ssh`, and offline price catalogs. Include Cost & TTL Preview Cards, `--forward` into `PreviewProxy`, and `exit 75` Hold Cards. Enforce zero-IAM/zero-IMDS cloud VMs and `up_cmd`/`down_cmd` hooks.
 * **Slim `srx-cluster` (`v0.4.0`):** Ship one hardened `K8sJobTarget` (`automountServiceAccountToken: false`, `PodSecurity: restricted`, `RuntimeClass`, default-deny `NetworkPolicy`, `ResourceQuota`, `activeDeadlineSeconds`, exact-ID SPIFFE pinning, 4-state Offline FSM). Defer `async-nats`, `Argo`, `Tekton`, `kagent`, `Dolt`/`DoltgreSQL`, and `Neon` post-`v1.0.0`.
 * **Pure-Rust Two-Class `srx-telemetry` (`v0.4.0`):** Split Class A (lossless -> `srx-audit.db`) from Class B (`4096`-ring -> rotating JSONL + 1-min micro-rollups). Ship `srx diag top` (`<10 ms`, `<5 MB`), pointer-by-digest `srx.cas.ref`, and typed `W-11` `IncidentSummary`. Cut default C++ `libduckdb-sys` and `OpenInference`.
 * **`srx-mcp` trim:** Remove `DbIntrospect` from `srx-mcp` (use external DB MCPs). Set `rmcp` to `reqwest-tls-no-provider` + `ring`.
 
-### 5.1 Property-Based and Determinism Targets
+### 5.2 Property-Based and Determinism Targets
 
 * Run `proptest` on `RouteResolver` precedence merge logic to prove no lower-trust input widens caps or disables host-key pin checks.
 * Run `proptest` on `ActiveSpanBuckets` calculation to prove bucket sums remain monotonic and bounded by `duration_ms + 1`.
@@ -789,17 +711,23 @@ These normative subsections complete remote host parity mapped in [features/free
 
 ### 6.1 WSL 2 Hosts and Guest Relays
 
-* **Discovery and verification:** Discover installed WSL 2 distributions without executing arbitrary guest profiles. Verify the guest relay binary SHA-256 digest before start.
-* **IPC binding:** Bind guest-to-host relay traffic strictly over `vsock` or authenticated loopback IPC. Reject unauthenticated TCP listeners.
+* **Discovery and verification:** Discover installed WSL 2 distributions. Do not run arbitrary guest shell profiles. Verify the guest relay binary SHA-256 digest before launch.
+* **IPC binding:** Bind guest-to-host relay traffic strictly over `vsock` with mutual Ed25519/HMAC challenge auth. Reject unauthenticated TCP or loopback listeners.
 
 ### 6.2 Managed Remote `srxd` Server (Transactional SSH Activation)
 
 ```rust
-#[derive(Clone, Debug, PartialEq, Eq)]
+use srx_proto::{ProtoVersion, Sha256Digest};
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RemoteServerPlan {
-    pub target_id: TargetId,
-    pub binary_sha256: [u8; 32],
+    pub target_id: String,
+    pub binary_sha256: Sha256Digest,
+    #[serde(with = "srx_proto::codec::fixed_bytes_64")]
     pub ed25519_sig: [u8; 64],
+    pub min_protocol_ver: ProtoVersion,
+    pub release_epoch_ns: i64,
     pub health_timeout_ms: u64,
 }
 
@@ -810,15 +738,17 @@ pub trait ManagedRemoteServer: Send + Sync {
 }
 ```
 
-* **Transactional upgrade:** Upload to a versioned staging path, verify SHA-256 and Ed25519 signature, switch symlink atomically, and run a bounded health probe. Roll back automatically to the prior binary on any probe failure.
+* **Transactional upgrade:** Upload the binary to a versioned staging path. Verify SHA-256, Ed25519 signature, `min_protocol_ver`, and monotonic `release_epoch_ns`. Switch the symlink atomically and run a health probe. Roll back to the prior binary if the probe fails.
 
-### 6.3 Ephemeral Cloud VMs (`srx.yaml` `environmentRecipes`) and Layout Snapshot
+### 6.3 Ephemeral Cloud VMs (`.srx/config.toml`) and Layout Snapshot
 
-* **Recipe validation:** Parse `environmentRecipes` strictly from committed Git `HEAD` with `ConfigLayer::TrustedRepoHead`. Track every provisioned instance in `cloud_leases` with hard TTL auto-reap and worst-case micro-USD ceiling.
+* **Recipe validation:** Read `environment_recipes` strictly from committed Git `HEAD` `.srx/config.toml` (`ConfigLayer::TrustedRepoHead`, no YAML parser). Require `UserGlobal` cloud provider opt-in and operator cost/TTL approval. Track every lease in `cloud_leases` with hard TTL auto-reap and micro-USD ceiling.
 * **Remote layout snapshot:** Save and restore declarative pane layouts across remote hosts only. Strip embedded commands, env values, and credentials from snapshot payloads.
+
+### 6.4 Feature-Freeze Verification Additions
 
 | Test ID | Target | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
-| `TC-32` | `srx-remote` | Tamper guest WSL relay digest | Fails closed before launch; emits audit event. |
-| `TC-33` | `srx-remote` | Fail remote `srxd` health probe after SSH upload | Rolls back atomically to prior verified binary. |
-| `TC-34` | `srx-remote` | Include shell secret inside remote layout snapshot | Secret fields rejected; only declarative layout restores. |
+| `TC-32` | `srx-remote` | Tamper guest WSL relay digest or attempt unauthenticated loopback bind | Fails closed before launch; emits audit event. |
+| `TC-33` | `srx-remote` | Downgrade `release_epoch_ns` or fail remote `srxd` health probe | Rejects downgrade; rolls back atomically on probe fault. |
+| `TC-34` | `srx-remote` | Include shell secret inside remote layout snapshot | Rejects secret fields; restores declarative layout only. |
