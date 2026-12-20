@@ -145,3 +145,69 @@ fn daemon_cold_start_and_zero_config_rpc_roundtrip() -> Result<(), Box<dyn std::
     let _ = std::fs::remove_dir_all(&workspace);
     Ok(())
 }
+
+#[test]
+fn handshake_nonce_version_range_symlink_state_dir_and_hook_validation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let hello = ClientHello {
+        min_ver: DAEMON_PROTO_VERSION,
+        max_ver: DAEMON_PROTO_VERSION,
+        plane: SocketPlane::Client,
+        client_nonce: [1u8; 32],
+        client_caps: 1,
+        auth: HandshakeAuth::OsPeerCredOnly,
+    };
+    let (sh1, _) = DaemonRuntime::handshake(&hello)?;
+    let (sh2, _) = DaemonRuntime::handshake(&hello)?;
+    assert_ne!(sh1.daemon_nonce, [0u8; 32]);
+    assert_ne!(sh1.daemon_nonce, sh2.daemon_nonce);
+
+    let mut inverted = hello.clone();
+    inverted.min_ver = srx_proto::ProtoVersion { major: 1, minor: 2 };
+    inverted.max_ver = srx_proto::ProtoVersion { major: 1, minor: 0 };
+    assert!(DaemonRuntime::handshake(&inverted).is_err());
+
+    let mut too_high = hello;
+    too_high.min_ver = srx_proto::ProtoVersion { major: 1, minor: 5 };
+    too_high.max_ver = srx_proto::ProtoVersion { major: 1, minor: 5 };
+    assert!(DaemonRuntime::handshake(&too_high).is_err());
+
+    let state_dir = temp_dir("hook-state");
+    let workspace = temp_dir("hook-ws");
+    std::fs::create_dir_all(&workspace)?;
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        workspace.clone(),
+    ))?;
+    let bad_hook = RpcEnvelope {
+        proto_version: DAEMON_PROTO_VERSION,
+        kind: CMD_HOOK_STATUS,
+        body_bytes: serde_json::to_vec(&HookStatusUpdate {
+            session_id: SessionId([9u8; 16]),
+            state: "running\nforged".to_owned(),
+            recorded_ns: 1,
+        })?,
+        ext_bytes: Vec::new(),
+    };
+    assert!(rt.handle_rpc(SocketPlane::Client, &bad_hook).is_err());
+    drop(rt);
+
+    #[cfg(unix)]
+    {
+        let link_dir = temp_dir("state-link");
+        let _ = std::fs::remove_file(&link_dir);
+        std::os::unix::fs::symlink(&state_dir, &link_dir)?;
+        assert!(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                link_dir.clone(),
+                workspace.clone(),
+            ))
+            .is_err()
+        );
+        let _ = std::fs::remove_file(&link_dir);
+    }
+
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&workspace);
+    Ok(())
+}

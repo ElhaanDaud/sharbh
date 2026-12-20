@@ -118,6 +118,11 @@ impl DaemonRuntime {
     /// Opens SQLite stores, acquires the daemon lock, and resolves fail-closed config.
     pub fn open(config: DaemonConfig) -> Result<Self, DaemonError> {
         std::fs::create_dir_all(&config.state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let state_meta = std::fs::symlink_metadata(&config.state_dir)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        if state_meta.file_type().is_symlink() || !state_meta.file_type().is_dir() {
+            return Err(DaemonError::Io("state_dir cannot be a symlink".to_owned()));
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -174,9 +179,17 @@ impl DaemonRuntime {
 
     /// Evaluates the two-step greeting for local IPC connections.
     pub fn handshake(hello: &ClientHello) -> Result<(ServerHello, Ready), DaemonError> {
-        if hello.max_ver.major != DAEMON_PROTO_VERSION.major {
+        let min_pair = (hello.min_ver.major, hello.min_ver.minor);
+        let max_pair = (hello.max_ver.major, hello.max_ver.minor);
+        let daemon_pair = (DAEMON_PROTO_VERSION.major, DAEMON_PROTO_VERSION.minor);
+        if min_pair > max_pair {
             return Err(DaemonError::BadRequest(
-                "protocol major mismatch".to_owned(),
+                "protocol version range inverted (min_ver > max_ver)".to_owned(),
+            ));
+        }
+        if daemon_pair < min_pair || daemon_pair > max_pair {
+            return Err(DaemonError::BadRequest(
+                "protocol version outside client supported range".to_owned(),
             ));
         }
         if !matches!(
@@ -191,9 +204,23 @@ impl DaemonRuntime {
             major: DAEMON_PROTO_VERSION.major,
             minor: DAEMON_PROTO_VERSION.minor,
         };
+        let mut daemon_nonce = [0u8; 32];
+        for i in 0..4usize {
+            use std::collections::hash_map::RandomState;
+            use std::hash::{BuildHasher, Hasher};
+            let mut h = RandomState::new().build_hasher();
+            h.write_usize(i);
+            h.write_u32(std::process::id());
+            h.write(uuid::Uuid::now_v7().as_bytes());
+            let chunk = h.finish().to_le_bytes();
+            daemon_nonce[i * 8..(i + 1) * 8].copy_from_slice(&chunk);
+        }
+        if daemon_nonce == [0u8; 32] {
+            daemon_nonce[0] = 1;
+        }
         let server_hello = ServerHello {
             negotiated,
-            daemon_nonce: [0u8; 32],
+            daemon_nonce,
             requires_reconnect_mac: false,
             session_caps: hello.client_caps,
         };
@@ -243,12 +270,33 @@ impl DaemonRuntime {
                 Ok((mermaid.into_bytes(), false))
             }
             CMD_HOOK_STATUS => {
+                const MAX_TRACKED_HOOK_SESSIONS: usize = 1024;
                 let update: HookStatusUpdate = serde_json::from_slice(&env.body_bytes)
                     .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                if update.state.is_empty()
+                    || update.state.len() > 64
+                    || !update
+                        .state
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                {
+                    return Err(DaemonError::BadRequest(
+                        "invalid hook status state".to_owned(),
+                    ));
+                }
                 let mut guard = self
                     .hook_states
                     .lock()
                     .map_err(|_| DaemonError::Io("hook map poisoned".to_owned()))?;
+                if !guard.contains_key(&update.session_id.0)
+                    && guard.len() >= MAX_TRACKED_HOOK_SESSIONS
+                    && let Some(oldest_key) = guard
+                        .iter()
+                        .min_by_key(|(_, v)| v.recorded_ns)
+                        .map(|(k, _)| *k)
+                {
+                    guard.remove(&oldest_key);
+                }
                 guard.insert(update.session_id.0, update.clone());
                 let bytes =
                     serde_json::to_vec(&update).map_err(|e| DaemonError::Io(e.to_string()))?;
