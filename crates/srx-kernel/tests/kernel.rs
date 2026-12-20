@@ -261,6 +261,11 @@ fn report_engine_redacts_paths_builds_offline_bundle_and_metadata_only_audit() {
         bundle.receipt.offline_bundle_path.as_deref(),
         Some(format!("{}.md", bundle.filename_stem).as_str())
     );
+    let files = bundle.files();
+    assert_eq!(files[0].0, format!("{}.md", bundle.filename_stem));
+    assert_eq!(files[0].1, bundle.markdown.as_bytes());
+    assert_eq!(files[1].0, format!("{}.json", bundle.filename_stem));
+    assert_eq!(files[1].1, bundle.json_jcs.as_bytes());
 
     // Secret canary fails closed.
     let mut leaky = draft.clone();

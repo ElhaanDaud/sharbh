@@ -363,3 +363,26 @@ impl OsFs for NativeFs {
         imp::write_atomic_under(root, rel_path, bytes)
     }
 }
+
+/// Validates every relative path upfront (rejecting traversal and duplicate targets)
+/// and atomically writes all files strictly beneath `root`.
+pub fn write_atomic_batch_under(
+    fs: &dyn OsFs,
+    root: &ConfinedDir,
+    files: &[(&str, &[u8])],
+) -> Result<(), SysError> {
+    let mut seen = std::collections::BTreeSet::new();
+    for &(rel_path, _) in files {
+        let parts = validate_rel_components(rel_path)?;
+        let normalized = parts.join("/");
+        if !seen.insert(normalized) {
+            return Err(SysError::PathTraversal(format!(
+                "duplicate batch target: {rel_path}"
+            )));
+        }
+    }
+    for &(rel_path, bytes) in files {
+        fs.write_atomic_under(root, rel_path, bytes)?;
+    }
+    Ok(())
+}

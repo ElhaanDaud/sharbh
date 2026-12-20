@@ -153,6 +153,44 @@ impl KernelStore {
         Ok(())
     }
 
+    /// Enqueues a caller-constructed `AuditOutboxEntry` (such as a `/report` receipt)
+    /// into `srx-kernel.db`'s `audit_outbox` idempotently by `event_id` and returns its `OutboxSeq`.
+    pub fn enqueue_audit_outbox(&self, entry: &AuditOutboxEntry) -> Result<OutboxSeq, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin outbox tx failed: {e}")))?;
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT outbox_seq FROM audit_outbox WHERE event_id = ?1",
+                params![entry.event_id.as_bytes().as_slice()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query outbox event_id failed: {e}")))?;
+        if let Some(seq) = existing {
+            tx.commit()
+                .map_err(|e| KernelError::Storage(format!("commit outbox tx failed: {e}")))?;
+            return Ok(OutboxSeq(seq as u64));
+        }
+        tx.execute(
+            "INSERT INTO audit_outbox (event_id, category, actor, payload_jcs, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                entry.event_id.as_bytes().as_slice(),
+                audit_category_name(entry.category),
+                entry.actor,
+                entry.payload_jcs,
+                entry.created_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert outbox failed: {e}")))?;
+        let seq = tx.last_insert_rowid() as u64;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit outbox tx failed: {e}")))?;
+        Ok(OutboxSeq(seq))
+    }
+
     /// Validates and persists one OS-keychain env reference (`KRN-FF-01`).
     pub fn insert_workspace_env_ref(
         &self,
@@ -1338,6 +1376,24 @@ fn parse_checkpoint_phase(s: &str) -> Result<CheckpointPhase, KernelError> {
         other => Err(KernelError::Storage(format!(
             "unknown CheckpointPhase `{other}`"
         ))),
+    }
+}
+
+fn audit_category_name(cat: srx_kernel::AuditCategory) -> &'static str {
+    use srx_kernel::AuditCategory;
+    match cat {
+        AuditCategory::TaskLifecycle => "TaskLifecycle",
+        AuditCategory::LeaseEvent => "LeaseEvent",
+        AuditCategory::CheckpointEvent => "CheckpointEvent",
+        AuditCategory::BreakerEvent => "BreakerEvent",
+        AuditCategory::OracleReceipt => "OracleReceipt",
+        AuditCategory::PolicyDecision => "PolicyDecision",
+        AuditCategory::InboxEvent => "InboxEvent",
+        AuditCategory::WorkerHealth => "WorkerHealth",
+        AuditCategory::OperatorOverride => "OperatorOverride",
+        AuditCategory::ConfigDrift => "ConfigDrift",
+        AuditCategory::Attestation => "Attestation",
+        AuditCategory::Tombstone => "Tombstone",
     }
 }
 

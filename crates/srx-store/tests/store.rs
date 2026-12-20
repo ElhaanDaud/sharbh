@@ -567,3 +567,56 @@ fn report_audit_entry_appends_and_verifies_hash_chain() {
     assert!(!ev1.payload_jcs.contains("Cargo.toml"));
     assert_eq!(audit.verify_chain(1, None), Ok(1));
 }
+
+#[test]
+fn report_outbox_relays_idempotently_from_kernel_to_audit_store() {
+    use srx_proto::ProtoVersion;
+
+    let kernel = KernelStore::open_in_memory().unwrap_or_else(|e| panic!("kernel: {e}"));
+    let audit = AuditStore::open_in_memory(BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("audit: {e}"));
+    let matcher = LinearSecretMatcher::new();
+    let ctx = PathRedactionContext {
+        repo_root: Some("/Users/dev/sharbh".to_owned()),
+        home_dir: Some("/Users/dev".to_owned()),
+    };
+    let draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::Cli,
+        symptom_kind: Some(ReportSymptomKind::Crash),
+        title: "[bug]: private-outbox-title".to_owned(),
+        rendered_body: "repro at /Users/dev/sharbh/src/lib.rs".to_owned(),
+        crate_scope: Some("srx-kernel".to_owned()),
+        labels: vec!["bug".to_owned()],
+    };
+    let (sanitized, validated) = ReportEngine::validate_and_redact(&draft, &ctx, &matcher)
+        .unwrap_or_else(|e| panic!("validate: {e}"));
+    let bundle = ReportEngine::build_offline_bundle(&draft, &validated.body_sha256, &ctx, &matcher)
+        .unwrap_or_else(|e| panic!("bundle: {e}"));
+    let entry = ReportEngine::build_audit_entry(
+        OutboxSeq(0),
+        Uuid::now_v7(),
+        "sarvex",
+        &sanitized,
+        &validated,
+        &bundle.receipt,
+        150,
+    )
+    .unwrap_or_else(|e| panic!("entry: {e}"));
+
+    let seq1 = kernel
+        .enqueue_audit_outbox(&entry)
+        .unwrap_or_else(|e| panic!("enqueue1: {e}"));
+    let seq2 = kernel
+        .enqueue_audit_outbox(&entry)
+        .unwrap_or_else(|e| panic!("enqueue2: {e}"));
+    assert_eq!(seq1, seq2);
+
+    let relay = SqliteOutboxRelay::new(&kernel, &audit);
+    assert_eq!(relay.pending_count(), Ok(1));
+    assert_eq!(relay.drain_batch(10, 200), Ok(1));
+    assert_eq!(relay.pending_count(), Ok(0));
+    assert_eq!(relay.drain_batch(10, 201), Ok(0));
+    assert_eq!(audit.verify_chain(1, None), Ok(1));
+}

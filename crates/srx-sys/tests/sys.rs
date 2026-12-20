@@ -184,3 +184,58 @@ fn event_coalescer_batches_and_flushes_sorted_unique_paths() {
     let flushed = coalescer.push_path("c.md".into(), 75_001_000);
     assert_eq!(flushed, vec!["a.md", "b.md", "c.md"]);
 }
+
+#[test]
+fn write_atomic_batch_under_validates_all_paths_before_writing() {
+    let root = temp_dir("batch");
+    let confined = match ConfinedDir::open(&root) {
+        Ok(c) => c,
+        Err(e) => panic!("open confined root failed: {e}"),
+    };
+    let fs_impl = NativeFs;
+
+    // Valid 2-file batch writes both files atomically and round-trips.
+    let valid = [
+        ("reports/report-abc.md", b"# report\n".as_slice()),
+        ("reports/report-abc.json", b"{\"ok\":true}".as_slice()),
+    ];
+    if let Err(e) = write_atomic_batch_under(&fs_impl, &confined, &valid) {
+        panic!("valid batch failed: {e}");
+    }
+    assert_eq!(
+        fs_impl
+            .read_capped_under(&confined, "reports/report-abc.md", 64)
+            .ok(),
+        Some(b"# report\n".to_vec())
+    );
+    assert_eq!(
+        fs_impl
+            .read_capped_under(&confined, "reports/report-abc.json", 64)
+            .ok(),
+        Some(b"{\"ok\":true}".to_vec())
+    );
+
+    // Traversal in second path rejects the entire batch before writing the first file.
+    let traversal = [
+        ("reports/never-written.md", b"nope".as_slice()),
+        ("../escape.json", b"bad".as_slice()),
+    ];
+    assert!(matches!(
+        write_atomic_batch_under(&fs_impl, &confined, &traversal),
+        Err(SysError::PathTraversal(_))
+    ));
+    assert!(!root.join("reports/never-written.md").exists());
+
+    // Duplicate normalized target rejects the entire batch before writing.
+    let duplicate = [
+        ("a/b.md", b"first".as_slice()),
+        ("./a/b.md", b"second".as_slice()),
+    ];
+    assert!(matches!(
+        write_atomic_batch_under(&fs_impl, &confined, &duplicate),
+        Err(SysError::PathTraversal(_))
+    ));
+    assert!(!root.join("a/b.md").exists());
+
+    let _ = fs::remove_dir_all(&root);
+}

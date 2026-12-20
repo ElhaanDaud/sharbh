@@ -29,6 +29,22 @@ pub struct OfflineReportBundle {
     pub receipt: ReportReceipt,
 }
 
+impl OfflineReportBundle {
+    /// Returns the relative `(filename, bytes)` pair (`<stem>.md`, `<stem>.json`) for confined offline export.
+    pub fn files(&self) -> [(String, &[u8]); 2] {
+        [
+            (
+                format!("{}.md", self.filename_stem),
+                self.markdown.as_bytes(),
+            ),
+            (
+                format!("{}.json", self.filename_stem),
+                self.json_jcs.as_bytes(),
+            ),
+        ]
+    }
+}
+
 /// Error returned by [`ReportEngine`] operations.
 #[derive(Debug, Error)]
 pub enum ReportKernelError {

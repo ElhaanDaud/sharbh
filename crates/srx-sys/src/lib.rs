@@ -10,7 +10,7 @@ mod platform;
 mod tar;
 
 pub use coalesce::DefaultEventCoalescer;
-pub use fs::{ConfinedDir, NativeFs};
+pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
 pub use lock::AdvisoryFileLock;
 pub use platform::{LoopbackPortScanner, NativeCowClone, SystemClock, SystemEnv};
 pub use tar::DeterministicTarArchive;
