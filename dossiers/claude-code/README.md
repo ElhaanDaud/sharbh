@@ -41,6 +41,9 @@
 * **Deterministic hooks & subagent hardening:** Supports `command`, HTTP, `mcp_tool`, and prompt hooks in `settings.json`. Plugin-scoped subagents strip raw `hooks` and `mcpServers` frontmatter to block third-party privilege escalation.
 * **Multi-tier cache-safe compaction:** Combines token budgeting, microcompaction, and full compaction to preserve hot prompt-cache prefixes while re-injecting critical runtime state post-compaction.
 * **Hierarchical instructions (`CLAUDE.md`):** Composes user, workspace, and directory-scoped instructions alongside `SKILL.md` progressive disclosure.
+* **5-layer `settings.json` precedence:** Evaluates `managed-settings.json` > `--settings` > `.claude/settings.local.json` > `.claude/settings.json` > `~/.claude/settings.json`, with enterprise lock keys (`allowManagedPermissionRulesOnly`, `allowManagedHooksOnly`, `allowedHttpHookUrls`, `settingSources: []`).
+* **Hook events and diagnostics:** Supports `SessionStart`, `PreToolUse`, `FileChanged`, `SubagentStop`, `PreModelSwitch`, and `PostModelSwitch`, plus `claude doctor` and `claude -p --output-format json` (`earlier_results`).
+* **Open ACP bridge and remote flags:** Exposes `@agentclientprotocol/claude-agent-acp` (`Apache-2.0`), `--remote-control` / `--rc` / `BRIDGE_MODE`, `/teleport`, and compile-time flags (`KAIROS`, `AUTO_DREAM`, `ULTRAPLAN`, `VOICE_MODE`, `BUDDY`).
 
 ```mermaid
 flowchart LR
@@ -113,6 +116,72 @@ flowchart LR
 * **Shell-only sandbox asymmetry:** Native file tools, MCP servers, and hooks run outside `bwrap`/Seatbelt, leaving real escalation paths (`CVE-2026-25725`).
 * **Bundled Bun + external Node ACP weight:** Adds substantial runtime overhead when hosted as a subprocess.
 * **Config-as-code hazards:** Multiple CVEs (`CVE-2025-59536`, `CVE-2026-21852`) stemmed from loading untrusted repo `.claude/settings.json` before trust confirmation.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Simple, cache-tuned `tool_use` while-loop; domain-filtered shell sandbox (`bwrap` + `socat` / Seatbelt); mature 5-layer `settings.json` enterprise lock keys; strips raw `hooks` and `mcpServers` frontmatter from plugin-scoped subagents; wide surface reach (`CLI`, `TUI`, Desktop `Code`, `claude.ai/code`, VS Code/JetBrains, `claude-agent-acp`). |
+| **Weaknesses** | Proprietary closed-source binary locked strictly to Anthropic models and billing; critical shell-only sandbox asymmetry (`Read`/`Edit`/`Write`/MCP/hooks run outside kernel wrapper); four severe 2025-2026 CVEs (`CVE-2025-59536`, `CVE-2026-25725`, `CVE-2026-21852`, `CVE-2026-46406`); bundled Bun + Node ACP weight (`Unmeasured` RSS); no native multi-worktree DAG or `Refinery` merge queue. |
+| **Opportunities** | Optional BYO-subscription `Interop` bridge via `Apache-2.0` `claude-agent-acp`; enterprise governance demand for cache-staleness telemetry and hook hardening; clean-room native reimplementation of proactive inbox, sleep-time memory, and push-to-talk voice inside Sharbh. |
+| **Threats** | Enterprises blocking single-vendor cloud lock-in or pre-trust hook CVEs; pure-Rust OSS alternatives (`Codex CLI`, Sharbh) closing ergonomics and safety gaps; upstream pricing/API policy changes breaking external ACP integrations. |
+
+### Strategic Takeaways
+
+* **SO:** Support `claude-agent-acp` strictly as an optional out-of-process `Interop` target behind `srx-sandbox` and `AgentPolicyGate`.
+* **WO:** Replace Anthropic-only billing and closed code with vendor-neutral `srx-llm` routing across cloud APIs and local quantized weights.
+* **ST:** Close the shell-only sandbox gap by confining file tools, MCP servers, hooks, Git helpers, and shell commands uniformly inside `srx-sandbox`.
+* **WT:** Never load untrusted repo hooks, override base URLs, or write predictable `/tmp` files without fail-closed trust roots.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Claude Code (Anthropic) | Direct Category Rivals (`Codex CLI`, `OpenCode`, `Gemini CLI`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Commercial Anthropic API / subscription (`Undisclosed` fixed price in repo) | OpenCode/Codex/Gemini OSS + API (`Undisclosed`) | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (Bun native binary + optional Node ACP shim) | Codex pure Rust (`Unmeasured`); OpenCode TS/Bun (`Unmeasured`) | `<50 MB` `srxd` + `<40 MB` `srx-agent` target |
+| **Offline / Air-Gap** | Blocked; requires Anthropic cloud API | OpenCode supports local endpoints; Codex targets OpenAI API | `AirgapLocal` default + local weights |
+| **Extensibility** | `CLAUDE.md`, `SKILL.md`, hooks, MCP, `claude-agent-acp` | `AGENTS.md`, `SKILL.md`, MCP, ACP | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | Proprietary core (`claude-agent-acp` `Apache-2.0`); 5-layer policy locks | Codex `Apache-2.0`; OpenCode `MIT` | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Individual Agent Developer** | Run fast terminal coding loops with high prompt-cache hit rates. | Single-vendor lock-in and no local multi-worktree `Refinery` queue. | `CLAUDE.md`, `.claude/settings.json` hooks, and Anthropic subscription. | Drop-in `claude-agent-acp` interop plus native `srx-agent` and `srx-vcs` worktrees. |
+| **Enterprise Security Lead** | Govern tool hooks, HTTP URLs, and egress across developer laptops. | Pre-trust hook RCE (`CVE-2025-59536`) and unconfined native tools/MCP. | Deployed `managed-settings.json` policies and SSO seats. | Uniform kernel sandbox across every tool/hook + Z3-checked `Cedar` policy. |
+| **CI Automation Engineer** | Execute headless `-p --output-format json` checks inside pipelines. | Bun/Node weight and lack of isolated blind holdout oracle. | Custom hook scripts and JSON output parsers. | Lightweight pure-Rust `srx` CLI + `srx-oracle` blind verification. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Config-driven `ANTHROPIC_BASE_URL` redirect hijacks credentials (`CVE-2026-21852`). | Enterprise `allowedHttpHookUrls` and `settingSources: []` locks added. | Untrusted repo configs remain dangerous if loaded before trust dialog. |
+| **Tampering** | Sandboxed command writes `.claude/settings.json` to inject `SessionStart` hooks (`CVE-2026-25725`). | Plugin subagents strip raw `hooks`/`mcpServers` frontmatter; patches shipped. | Native file tools and hooks run outside `bwrap`/Seatbelt wrapper. |
+| **Repudiation** | Unattended hook or background subagent modifies repo without signed receipt. | `PreToolUse`/`SubagentStop` hooks and session-resume telemetry. | No append-only hash-chained local audit DB (`srx-audit.db`). |
+| **Information Disclosure** | Predictable world-readable temp path exposes session data (`CVE-2026-46406`). | `bwrap` + `socat` domain filter restricts shell egress when enabled. | `/tmp/claude/response.md` flaw showed shared-host temp path risk. |
+| **Denial of Service** | Re-cache thrashing or `30-minute` `ULTRAPLAN` subagent burns API budgets. | Multi-tier cache-safe compaction and staleness cost telemetry. | No local `5`-breaker SQLite cost/fault ledger. |
+| **Elevation of Privilege** | Pre-trust `.claude/settings.json` executes arbitrary commands (`CVE-2025-59536`). | Workspace trust dialog and `allowManagedHooksOnly` enterprise lock. | Unconfined local MCP servers and command hooks hold host user rights. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Pre-trust repo hook execution** | Critical | Medium | Host RCE on repo open | Trust dialog / `claude doctor` | Disable project hooks; audit `.claude/settings.json`. |
+| **`bwrap` config persistence escape** | Critical | Low | Persistent host escalation on restart | Endpoint integrity / vendor advisory | Patch CLI, remove injected `SessionStart` hook, rotate keys. |
+| **Prompt-cache staleness spike** | Low | High | Elevated API token cost on resume | Session-resume telemetry | Trim context or accept re-cache cost. |
+| **Windows-style sandbox path on POSIX** | Medium | Medium | Broken sandbox enforcement | `claude doctor` diagnostic check | Fix path syntax in `settings.json`. |
+| **Anthropic API outage or rate limit** | High | Medium | Complete coding loop halt | HTTP error / backoff | Wait for recovery (no local quantized fallback). |
+| **Unconfined MCP server compromise** | Critical | Low | Full host FS and secret access | Manual audit / OS logs | Kill server, revoke credentials, isolate manually. |
 
 ---
 

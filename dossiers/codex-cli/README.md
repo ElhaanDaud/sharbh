@@ -42,6 +42,9 @@
 * **Bidirectional `codex-app-server`:** Unifies CLI, VS Code, and desktop frontends over one JSON-RPC 2.0 wire protocol so every surface shares identical turn semantics, approvals, and tool execution.
 * **Native MCP client:** Connects to external stdio and HTTP MCP servers with OAuth credential handling and subprocess isolation.
 * **Project instructions (`AGENTS.md`):** Reads hierarchical `AGENTS.md` files alongside repository trust gates before loading project hooks or MCP configs.
+* **Config schema and trust gating:** Reads `~/.codex/config.toml` and trusted `.codex/config.toml` (only after explicit trust or `--trust` in `codex exec`), rejecting obsolete `on-failure` and `untrusted` keys strictly.
+* **Granular safety enums:** Combines `sandbox_mode` (`read-only`, `workspace-write`, `external-sandbox`, `danger-full-access`) with independent `approval_policy` (`on-request`, `never`, `granular`) and `[sandbox_workspace_write]` controls (`network_access`, `writable_roots`).
+* **Model routing and UX features:** Targets GPT-6.1 *Sol* and GPT-6 *Astra*, provides `Ctrl+X o` sidebar toggles, Vim transcript motions, Codex Cloud thread reconnect, and sleep prevention during active voice sessions.
 
 ```mermaid
 flowchart LR
@@ -112,6 +115,72 @@ flowchart LR
 * **No formal policy engine:** Relies on three coarse `sandbox_mode` presets plus interactive prompts instead of Z3-analyzable `Cedar` policies and host credential-injecting egress proxies.
 * **Git helper blind spot lesson:** Shows that *every* subprocess (including metadata readers like `git status`) must run inside the sandbox or strip executable repo hooks (`core.fsmonitor`).
 * **No blind holdout oracle:** Self-checks run inside the same workspace where the agent writes code.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust `codex-rs` workspace (`Apache-2.0`, `139,250` stars, active `rust-v0.179.0`); native zero-Docker OS sandboxing (`bwrap`+`Landlock` Linux, `Seatbelt` `.sbpl` macOS); decoupled `codex-app-server` JSON-RPC 2.0 protocol; monotonic append-only history targeting `97%+` KV-cache hit rates; clean two-axis `sandbox_mode` vs `approval_policy` design. |
+| **Weaknesses** | Single-thread CLI scope (zero local multi-worktree DAG, `Refinery` merge queue, or blind `srx-oracle`); coarse 3-mode sandbox presets instead of Z3-checked `Cedar` rules; `CVE-2026-19592` exposed unconfined `core.fsmonitor` Git helper hook execution; defaults tuned strictly for OpenAI endpoints; exact idle RSS `Unmeasured` in Sharbh CI; no native mobile client. |
+| **Opportunities** | Strong developer preference for `Apache-2.0` pure-Rust coding agents; clean-room adoption of monotonic KV-cache invariance, two-axis safety separation, and `app-server` JSON-RPC separation inside Sharbh. |
+| **Threats** | Rapid competition from Claude Code, OpenCode, and Cursor; vendor-alignment tension when enterprises demand local quantized weights (`llama-server`, `mlx-lm`, `mistral.rs`); ongoing discovery of auxiliary helper escapes (`git`, formatters, MCP subprocesses) outside shell wrappers. |
+
+### Strategic Takeaways
+
+* **SO:** Match Codex CLI's pure-Rust speed, monotonic KV-cache invariance, and zero-Docker `Landlock`/`Seatbelt` baseline inside `srx-agent` and `srx-sandbox`.
+* **WO:** Add multi-worktree CoW orchestration, `Refinery` merge queue, vendor-neutral local LLM routing, and blind `srx-oracle` verification.
+* **ST:** Close `CVE-2026-19592`-class helper blind spots by stripping repo Git hooks (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path) and gating every tool with `Cedar`+Z3.
+* **WT:** Keep optional `ByoProxyInjected` ACP interop for existing Codex subscribers without coupling Sharbh's core to OpenAI defaults.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Codex CLI (`openai/codex`) | Direct Category Rivals (`Claude Code`, `OpenCode`, `Gemini CLI`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `Apache-2.0` CLI; OpenAI API / ChatGPT tiers (`Undisclosed`) | Claude proprietary (`Undisclosed`); OpenCode/Gemini OSS + API | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (pure Rust `codex-rs` + `Ratatui`) | Claude Bun (`Unmeasured`); OpenCode TS/Bun (`Unmeasured`) | `<50 MB` `srxd` + `<40 MB` `srx-agent` target |
+| **Offline / Air-Gap** | Local sandbox works offline; primary inference targets OpenAI API | OpenCode supports local endpoints; Claude requires cloud API | `AirgapLocal` default + local weights |
+| **Extensibility** | `AGENTS.md`, `MCP` subprocesses, `codex-app-server` JSON-RPC 2.0 | `CLAUDE.md`/`SKILL.md`, MCP, ACP | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | `Apache-2.0` CLI (hosted API/app proprietary) | OpenCode `MIT`; Claude Code proprietary | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Terminal Engineer** | Run fast sandboxed coding sessions with Vim navigation and low overhead. | Single-session CLI lacks multi-worktree DAG, `Refinery`, and IDE editor. | `~/.codex/config.toml`, `AGENTS.md`, and OpenAI subscription habits. | Shared `AGENTS.md`, `<50 MB` `srxd`, native `srx-editor`, and CoW worktrees. |
+| **CI / Headless Operator** | Execute deterministic non-interactive `codex exec` runs safely. | `CVE-2026-19592` required `--trust`; no blind holdout oracle. | CI wrappers around `codex exec` and `approval_policy = "never"`. | `srx-oracle` blind verification + `Cedar` deny-wins + fail-closed Git helpers. |
+| **Multi-Model Team** | Route simple loops to local weights and complex tasks to frontier APIs. | Defaults align to GPT-6.1 *Sol* / GPT-6 *Astra* rather than local engines. | OpenAI enterprise billing and Codex Cloud thread workflows. | Vendor-neutral `srx-llm` + local `mistral.rs`/`llama-server`/`mlx-lm` routing. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious MCP server or rogue local client connects to `codex-app-server`. | Direct subprocess MCP model; `--trust` gates project config loading. | Shared-UID local sockets still need capability tokens. |
+| **Tampering** | Repository `.git/config` injects `core.fsmonitor` helper (`CVE-2026-19592`). | Hardened Git monitoring calls and mandatory `--trust` in `codex exec`. | Auxiliary non-shell helpers remain a recurring bypass class. |
+| **Repudiation** | Headless `codex exec` runs under `approval_policy = "never"` without signed proof. | Append-only thread history (`Thread -> Session -> Turn -> Step`). | No cryptographic `prev_row_hash` chain (`srx-audit.db`). |
+| **Information Disclosure** | Secret leaks during MCP OAuth or network-enabled sandbox run. | `network_access = false` default in `read-only` and `workspace-write`. | No host credential-injecting proxy isolating keys from child env. |
+| **Denial of Service** | Unbounded retries or long voice session drains laptop battery/API budget. | `97%+` KV-cache append-only ordering; sleep prevention during voice. | No local `5`-breaker SQLite cost/fault guard. |
+| **Elevation of Privilege** | Failed sandbox command retried with `danger-full-access`. | Mandatory secondary explicit human approval before unsandboxed retry. | Coarse 3-mode presets lack fine-grained `Cedar` capability limits. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Git `core.fsmonitor` sandbox bypass** | Critical | Low | Host user code execution | Security advisory / trust gate | Upgrade past `CVE-2026-19592` fix; require `--trust`. |
+| **Deprecated config key error** | Low | Medium | CLI startup failure | Strict TOML validator (`on-failure`/`untrusted`) | Migrate to `on-request` in `config.toml`. |
+| **MCP OAuth/credential race** | Medium | Medium | Broken external tool calls | Tool auth failure log | Direct subprocess invocation + manual re-auth. |
+| **Codex Cloud thread disconnect** | Low | Medium | Remote async run visibility | Network timeout | Reconnect thread cleanly (`rust-v0.179.x`). |
+| **Unsandboxed retry approval error** | High | Low | Host filesystem writes | Secondary human approval gate | Restore via Git/worktree manually (no `HolisticCheckpoint`). |
+| **OpenAI API outage or quota limit** | High | Medium | Session stall | HTTP rate-limit/error | Wait for quota reset or switch manually to local endpoint. |
 
 ---
 

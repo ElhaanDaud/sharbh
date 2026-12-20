@@ -149,6 +149,72 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Massive OSS adoption (`234,617` stars, `MIT`, active `v2.6.6`); event-sourced SQLite separating `session_inbox` (`steer`/`queue`) from execution; single-encode SSE fan-out (`553.9 ms -> 12.4 ms` at `50` clients); `38`-provider `opencode-ai` Rust crate (`#![deny(unsafe_code)]`); shadow-Git two-phase revert; multi-surface coverage (`CLI`, `TUI`, `Rune` desktop, `wasm32` web, mobile). |
+| **Weaknesses** | Core server/CLI remains TypeScript/Bun (`Effect 4`, `15` patched npm packages) alongside `4` separate Rust workspaces; zero LSP runtime in `v2.6.4` (`TODO` markers); `packages/desktop` forbids automated tests (`arch-check.sh` Rule 7); `25-60 min` / `~10 GB` fat-LTO desktop builds; frame-count-only SSE backpressure; no offline cache for Console-managed policy. |
+| **Opportunities** | Reuse of `MIT` `opencode-ai` (`Foundation` candidate) and optional `opencode acp` migration path; strong ecosystem momentum (`OpenChamber`, `CodeNomad`, `OpenTunnel`); clean-room adoption of single-encode `Arc<str>` fan-out and shadow-Git `stage`/`clear`/`commit` semantics. |
+| **Threats** | Dual-lockfile drift between Bun core and `cli-rs` (still delegates `serve` to TS); unverified desktop regressions from zero automated tests; upstream `anomalyco/rune` commit pin churn; competition from pure-Rust `Codex CLI` and cloud-backed `Cursor`/`Claude Code`. |
+
+### Strategic Takeaways
+
+* **SO:** Preserve OpenCode's event-sourced SQLite inbox, single-encode SSE fan-out, and `opencode-ai` provider breadth inside pure-Rust `srxd` and `srx-llm`.
+* **WO:** Ship native per-worktree LSP/DAP, byte-bounded SSE/IPC backpressure, and full automated test coverage across every desktop crate.
+* **ST:** Close the plugin sandbox gap with OS confinement, Z3-checked `Cedar` policies, and cached offline policy bundles.
+* **WT:** Eliminate the Bun/`Effect 4` dual-language split and long `rune` fat-LTO build pinning.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | OpenCode (`anomalyco/opencode`) | Direct Category Rivals (`Codex CLI`, `Claude Code`, `Goose`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `MIT` core; BYOK across `38` providers | Codex/Goose OSS + API; Claude Code proprietary subscription (`Undisclosed`) | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (TS/Bun server + `Rune` desktop) | Codex pure Rust (`Unmeasured`); Claude Code Bun (`Unmeasured`) | `<50 MB` `srxd` + `<40 MB` `srx-agent` target |
+| **Offline / Air-Gap** | Supports local model endpoints; Console policy lacks offline cache | Codex/Claude target vendor cloud APIs primarily | `AirgapLocal` default + offline policy cache |
+| **Extensibility** | `22` Psychoscript plugins, `MCP`, `ACP`, `SKILL.md` | MCP, hooks, ACP adapters | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | `MIT` across TS and `4` Rust workspaces | Codex/Goose `Apache-2.0`; Claude Code proprietary | `MIT` core + `Cedar` + full desktop tests |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Open-Source Power User** | Run any of `38` model providers from TUI, desktop, web, or mobile. | Missing LSP runtime in `v2.6.4`; `cli-rs` still depends on TS `serve`; dual lockfiles. | `opencode.json` rules, custom `.opencode/agents/*.md`, and Psychoscript plugins. | Drop-in `opencode acp` interop, `opencode-ai` provider parity, and native Rust LSP. |
+| **Enterprise Policy Admin** | Enforce closed action rules (`provider.use`, `mcp.use`, `tool.use`) across teams. | Policy rules do not sandbox arbitrary plugins; no durable offline policy cache. | Console-managed policy rollout and org hierarchy rules. | Z3-checked `Cedar` policies, OS-confined `WASI 0.3` plugins, and offline TTL cache. |
+| **Reliability-Focused Maintainer** | Upgrade desktop builds without silent UI regressions. | `packages/desktop` bans `#[test]`/`#[cfg(test)]` and takes `25-60 min` fat-LTO builds. | Ecosystem clients (`OpenChamber`, `CodeNomad`) and Rune pin habits. | Full unit/`proptest`/`srx-drive` pixeldiff suites and faster modular builds. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Cross-site fetch or unauthorized client attaches to local/remote OpenCode server. | Stricter cross-site fetch controls in `v2.6.x`; explicit `repo -> user -> org` managed policy. | Pairing/relay relies on external `OpenTunnel` add-on. |
+| **Tampering** | Untrusted plugin or concurrent step mutates files during revert or crash recovery. | Two-phase shadow-Git revert (`stage`/`clear`/`commit`); write-ahead execution claims. | Single-process claims lack distributed fencing for external side effects. |
+| **Repudiation** | Agent runs tool or switches provider without immutable attribution. | Event-sourced SQLite `event` + `event_sequence` with monotonic `seq`. | No cryptographic `prev_row_hash` chain or `BEFORE UPDATE`/`DELETE` trigger lock. |
+| **Information Disclosure** | Prompt/artifact leak or unbounded snapshot uploads large untracked secrets. | Shadow-Git skips untracked files `>2 MiB` and disables on `/` and `$HOME`; `instruction_blob` SHA-256. | Heuristic token counts; no default host credential-injecting egress proxy. |
+| **Denial of Service** | Large SSE frames exhaust RAM or compaction retries thrash provider quotas. | `EventFeed` drops past `4,096` frames; overflow retries `[0.85, 0.7, 0.5, 0.35]`. | Frame-count cap does not bound total byte memory under large payloads. |
+| **Elevation of Privilege** | Executable plugin bypasses ordered `permissions` lattice. | Lattice enforces `deny > ask > allow` with `reachableEffects` check. | `specs/v2/provider-policy.md` states policy does not sandbox arbitrary plugin code. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Server crash mid-tool-loop** | High | Low | Active session step | Write-ahead claim check on startup | Resume from projected SQLite history; orphan reconciliation fails stale tools. |
+| **Console-managed policy unreachable** | High | Medium | Org policy enforcement | Network/API error | Lacks durable offline cache in `v2.6.4`. |
+| **SSE buffer memory spike** | Medium | Medium | Multi-client server RSS | `Queue.dropping` at `4,096` frames | Drops slow clients; large frames still risk RAM spikes. |
+| **Plugin cold-start race** | Low | Medium | Initial tool/agent list | Missing items until `*.updated` event | Refresh after async plugin activation completes. |
+| **Shadow-Git skips `>2 MiB` file** | Medium | Medium | Revert completeness | File-size filter (`snapshot.ts`) | Manual Git restore for excluded large files. |
+| **Desktop regression on release** | High | Medium | `packages/desktop` UI | Manual QA only (Rule 7 bans tests) | Hotfix release; long `25-60 min` fat-LTO rebuild. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenCode Effective Today

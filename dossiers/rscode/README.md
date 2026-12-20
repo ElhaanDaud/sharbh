@@ -134,6 +134,72 @@ Measured M1 Max medians (`port/results/project/benchmark.md`, `1.151.0.4`, media
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Measured M1 Max efficiency (`234 MiB` footprint vs VS Code `741 MiB`, `1.79 s` ready vs `11.99 s`); `9` of `11` Rust Edition `2024` crates enforce `#![forbid(unsafe_code)]`; Retained-Mode `PartView` caching with render-count tests; `ghostty_vt` `FlowControl` (`100 KB`/`5 KB`, `2 ms` parse slice, `4 MiB` reply cap); telemetry packages stubbed inert. |
+| **Weaknesses** | Not an ADE (removed AI chat, agents, MCP, Copilot, settings sync, SSH/WSL); hard build/runtime coupling to external `VSCODE_SRC` (`1.151.0`), Bun `1.4.5`, Node `24`, and Zig `0.17`; zero native Rust Git or LSP; unsandboxed `~81 MiB` Bun extension host; `Vec<String>` buffer hits `20 MB`/`300k`-line syntax cutoff; Windows CI manual-only. |
+| **Opportunities** | Developers seeking a fast, zero-AI, zero-telemetry native VS Code shell; selective `Apache-2.0` crate/pattern reuse (`diff`, `TokenStore`, `search`, `pixeldiff`, `PartView`) inside Sharbh with `NOTICE` attribution. |
+| **Threats** | Permanent `442`-row uplift burden on every VS Code upstream release; Bun runtime gaps (missing `@vscode/native-watchdog`, `oven-sh/bun#50026`); four vendored forks (`gpui-fast`, `libghostty-rs`, `onig`, `notify`); `exthost` Ed25519 key URLs without pinned roots and missing zip-bomb byte caps. |
+
+### Strategic Takeaways
+
+* **SO:** Adopt RSCode's `PartView` invalidation discipline, `#![forbid(unsafe_code)]` leaf layout, and `FlowControl` limits inside Sharbh's native `srx-kit` and `srx-pty`.
+* **WO:** Eliminate the `81 MiB` Bun host and `VSCODE_SRC` uplift debt by shipping native Rust Git 3.0, LSP, and DAP inside `srx-vcs` and `srx-index`.
+* **ST:** Replace `Vec<String>` with `ropey` typed offsets and enforce pinned Sigstore/OIDC roots plus zip-bomb caps for extensions.
+* **WT:** Keep Sharbh focused on full 16-track ADE workflows rather than maintaining a patched classic VS Code shell.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | RSCode (`rokartur/rscode`) | Direct Category Rivals (`VS Code`, `Zed`, `Cursor`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `Apache-2.0` OSS; zero AI inference cost | VS Code free OSS core; Cursor commercial tiers (`Undisclosed`) | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `234 MiB` footprint / `353 MiB` RSS (90 s M1 Max) | VS Code `741 MiB` / `1,674 MiB`; Zed `176 MiB` / `228 MiB` | `<50 MB` `srxd` + `<=250 MiB` `srx-ui` target |
+| **Offline / Air-Gap** | Local editing works offline; zero AI/remote features | VS Code local; Cursor cloud-coupled | `AirgapLocal` default with full local ADE |
+| **Extensibility** | Unmodified VS Code extensions via Open VSX / Bun `1.4.5` | VS Code Marketplace; Zed WASM extensions | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | `Apache-2.0` (+ VS Code `MIT` notice); 4 vendored forks | VS Code `MIT` binary wrapper; Zed `GPL`/`AGPL` parts; Cursor proprietary | `MIT` core + clean `deny.toml` allowlist |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Performance-Focused Developer** | Open familiar VS Code workspaces quickly without Electron RAM bloat. | Zero AI/agents, zero SSH/WSL, `20 MB` syntax cutoff, manual Windows builds. | Existing VS Code extensions, themes, and keybinding JSON habits. | Native `gpui` + `ropey` editor with `PartView` speed and full ADE workflows. |
+| **Telemetry-Averse Engineer** | Run classic extensions locally with telemetry stubbed out. | Still trusts Open VSX extensions inside an unsandboxed Bun host. | Open VSX extension reliance and `extensions.stores` settings. | Pinned `sigstore` verification, `WASI 0.3` sandbox, and off-by-default OTLP. |
+| **Rust Systems Builder** | Study clean `#![forbid(unsafe_code)]` GPUI workbench patterns. | `VSCODE_SRC` and 4-language toolchain (`Rust`, `Bun`, `Node`, `Zig`) slow builds. | Fork maintenance across `11` VS Code patches and `442` rows. | Single self-contained Rust workspace (`Edition 2024`, zero Bun/Node core). |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Compromised extension store serves spoofed Ed25519 key URL over valid TLS. | `exthost/src/sign.rs::verify` checks Ed25519 signatures via TLS URL. | No pinned root key or certificate chain. |
+| **Tampering** | Malicious VSIX archive unpacks zip bomb or modifies local workspace files. | `9` of `11` Rust crates enforce `#![forbid(unsafe_code)]`; inventory in `docs/memory-safety.md`. | `exthost/src/zip.rs` lacks total uncompressed byte cap; unsandboxed Bun host. |
+| **Repudiation** | Extension performs silent filesystem or secret-store writes without audit trail. | Telemetry packages replaced with inert no-op modules. | Zero append-only extension action audit ledger. |
+| **Information Disclosure** | Untrusted extension exfiltrates files or environment variables. | Removed cloud settings sync and telemetry modules. | Bun extension host runs with full host OS user privileges. |
+| **Denial of Service** | Giant file (`>20 MB`) or PTY flood stalls UI rendering. | Syntax disables past `20 MB` / `300k` lines; PTY `FlowControl` + `2 ms` parse slice + `4 MiB` reply cap. | Stuck Bun host lacks `@vscode/native-watchdog` on macOS and can linger. |
+| **Elevation of Privilege** | Unsafe memory/env race or malicious extension executes host commands. | `unsafe_op_in_unsafe_fn = "deny"` and documented unsafe inventory. | `std::env::set_var` after thread spawn (`app/src/main.rs`); uncaught Obj-C selectors. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Bun extension host crash or hang** | High | Medium | All Git, LSP, and extension features | IPC pipe EOF on 13-byte `PersistentProtocol` | Manual reload; macOS lacks `@vscode/native-watchdog` cleanup. |
+| **Window close or reload** | Medium | High | All active embedded terminals | Process exit event | Replays serialized escape history only; live PTYs die. |
+| **Large file syntax cutoff** | Low | Medium | Files `>20 MB` or `>300,000` lines | Size/line guard (`docs/tree-sitter.md`) | Plain unhighlighted view fallback. |
+| **Upstream VS Code release drift** | Medium | High | Build compatibility across `11` patches | Manual uplift audit (`442` ledger rows) | Re-apply patches and rebuild `out-exthost/bootstrap-exthost.js`. |
+| **Uncomposited webview z-order leak** | Low | Medium | Overlays under native OS webviews | Manual `covered` visibility checks | Hide OS webview beneath active GPUI overlay. |
+| **Windows platform regression** | Medium | Medium | Windows desktop users | Manual-only Windows CI | Patch release after manual reproduction. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes RSCode Effective Today

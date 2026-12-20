@@ -41,6 +41,9 @@
 * **Speculative intent prediction + RL filter:** Pre-computes next likely edits in the background and gates Tab ghost-text display with an acceptance filter to cut noisy suggestions.
 * **Built-in subagents (`Explore`, `Bash`, `Browser`):** Delegates search, shell verification, and live DOM inspection to scoped sub-loops.
 * **Graphite acquisition (Dec 2025):** Added stacked pull requests, merge queues, and AI PR review (*Diamond*) to address review bottlenecks created by faster AI code generation.
+* **Model and marketplace configuration:** Supports `.cursor/mcp.json` (project) and `~/.cursor/mcp.json` (global), `CURSOR_CONFIG_DIR`, `Team MCPs`, `/add-plugin`, `Cursor Origin`, and `Service Accounts` for shared Cloud Agent follow-ups.
+* **Safety and review tooling:** Pairs `Bugbot` (`~90 s` PR review, `/review`, `Fix in Cursor`), `Cursor Blame` line attribution, `Debug Mode` log instrumentation, and lifecycle hooks (`stop`, `beforeSubmitPrompt`, `PreToolUse`, `PostToolUse`).
+* **Runtime surfaces and limits:** Ships Electron `Code - OSS` desktop, `cursor-agent` Ink TUI, Cloud Agent VMs, iOS Beta, and `Canvases`, while docs advise capping active MCP tools near `~40` tools to limit context bloat.
 
 ```mermaid
 flowchart LR
@@ -111,6 +114,72 @@ flowchart LR
 * **Mandatory cloud coupling:** Core prediction, team Merkle indexing, and Background Agents depend on proprietary Anysphere servers rather than local-first `AirgapLocal` execution.
 * **Unverifiable safety boundary:** Prompt injection into dotfile config (`CurXecute`) and symlink escapes (`DuneSlide`) showed why prompt-level checks fail without hard OS + `Cedar` boundaries.
 * **No local blind oracle:** Self-checks run inside the writable agent workspace without isolated `srx-oracle` custody.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Category-defining three-tier latency UX (sub-`300 ms` Tab, `2-5 s` inline edit, async Composer/Agent); SHA-256 Merkle peer-index reuse (`~92%` overlap on enterprise clones); stacked PR review via Graphite acquisition; mature VS Code extension compatibility, Cloud Agents, `Bugbot`, `Design Mode`, and iOS Beta. |
+| **Weaknesses** | Closed-source Electron/`Code - OSS` fork (`Unmeasured` high idle RAM and upstream rebase drag); mandatory Anysphere cloud coupling for Tab, Merkle index, and Background Agents; severe CVE history (`CVE-2025-54135` CurXecute, `CVE-2026-50548/50549` DuneSlide); no local blind holdout oracle; reduced OSS ecosystem choices after Continue Dev archival. |
+| **Opportunities** | Enterprise expansion via Team Marketplaces, Team MCPs, Service Accounts, and Remote Control governance; growing market demand for review queues and design-to-code loops alongside generation. |
+| **Threats** | Air-gapped enterprises migrating to local-first open stacks (Sharbh, OpenCode, Zed); model-provider vertical competition from Anthropic Claude Code and OpenAI Codex; ongoing Electron/Chromium attack surface and prompt-injection research targeting MCP configs. |
+
+### Strategic Takeaways
+
+* **SO:** Match Cursor's latency-tiered UX (sub-`300 ms` local FIM, AST inline edits, async worktree agents) and stacked diffs inside pure-Rust `srx-editor`, `srx-llm`, and `srx-vcs`.
+* **WO:** Keep SHA-256 Merkle indexing 100% local in `srx-index.db` to win regulated teams barred from cloud code uploads.
+* **ST:** Defend against `CurXecute`/`DuneSlide`-class attacks structurally using read-only config trust roots, symlink-safe OS confinement, and `Cedar` policies.
+* **WT:** Stay `MIT` and model-vendor-neutral to avoid proprietary consolidation fatigue.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Cursor (Anysphere) | Direct Category Rivals (`Windsurf`, `Zed`, `VS Code Copilot`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Commercial subscription tiers (`Undisclosed` fixed price in repo) | Windsurf/Copilot commercial tiers (`Undisclosed`); Zed OSS + hosted AI | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | `Unmeasured` (Electron + Chromium + Node fork) | Windsurf Electron (`Unmeasured`); Zed `176 MiB` / `228 MiB` RSS | `<50 MB` `srxd` + `<=250 MiB` `srx-ui` target |
+| **Offline / Air-Gap** | Limited; prediction, Merkle index, and Cloud Agents need cloud | Windsurf cloud-coupled; Zed local editor works offline | `AirgapLocal` default + local Merkle index |
+| **Extensibility** | VS Code extensions, MCP (`~40` tool cap advice), `/add-plugin`, hooks | VS Code extensions or Zed WASM extensions | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | Proprietary closed-source; Team MCPs & Service Accounts | Windsurf/Copilot proprietary; Zed `GPL`/`AGPL` components | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Full-Stack Product Engineer** | Move smoothly from Tab edits to DOM visual tweaks to PR review. | Electron memory growth and cloud dependency for fast predictions. | Tab habit, `.cursor/mcp.json`, Graphite stacked PRs, and VS Code extensions. | Sub-`300 ms` local FIM, `srx-design`, and native `ChangeId` stacked diffs. |
+| **Regulated Enterprise Team** | Adopt AI coding without uploading source embeddings to external vendors. | Cloud Merkle indexing and `CurXecute`/`DuneSlide` CVEs raise audit risk. | Enterprise SSO/Service Accounts and Team Marketplace rollout. | `AirgapLocal` SQLite Merkle index, OS sandbox, and Z3-checked `Cedar`. |
+| **AFK Cloud Agent User** | Dispatch background tasks before closing laptop and steer from mobile. | Requires Anysphere Cloud VMs or `Keep this computer awake` laptop mode. | Cloud Agent workflow integration and iOS Beta pairing. | Self-hostable `srx-relay` + `srx-mobile` + optional `srx-cluster` burst. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue remote-control client or spoofed MCP server impersonates team service. | Org admin gating (`Org Settings -> Security`); `Service Accounts` isolate shared runs. | Closed-source verification limits independent audit. |
+| **Tampering** | Indirect prompt injection rewrites `~/.cursor/mcp.json` (`CVE-2025-54135` CurXecute). | Stricter dotfile protection and `PreToolUse` hooks added post-disclosure. | Prompt-driven tools remain high-value targets without kernel RO mounts. |
+| **Repudiation** | Disputed AI vs human line authorship or silent background edit. | `Cursor Blame` attributes lines across human, Tab, and agent turns. | Proprietary server-side logs lack local cryptographic hash chain. |
+| **Information Disclosure** | Repository chunks uploaded to cloud index or sandbox reaches forbidden domains. | Merkle tree hashes skip unchanged subtrees; enterprise domain allowlists/denylists. | Cloud-coupled indexing conflicts with strict air-gap mandates. |
+| **Denial of Service** | Over `~40` MCP tools saturate context budget or Electron tabs bloat host RAM. | Docs recommend capping MCP tools near `~40`; Cloud VMs offload heavy runs. | Electron/`Code - OSS` baseline memory stays high on laptops. |
+| **Elevation of Privilege** | Symlink/cwd manipulation breaks sandbox (`CVE-2026-50548/50549`, CVSS `9.8`). | Vendor security patches and sandbox network controls. | Shared-kernel escapes and lack of blind external oracle. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Indirect prompt injection edits dotfiles** | Critical | Medium | Host RCE and secret theft | Dotfile protection + `PreToolUse` hook | Revoke keys, restore dotfiles, apply vendor patch. |
+| **Sandbox symlink escape (`DuneSlide`)** | Critical | Low | Full host OS compromise | Advisory / endpoint EDR | Upgrade IDE immediately and rotate credentials. |
+| **Cloud index or API outage** | High | Low | Tab, Merkle search, Cloud Agents | Network timeout / status alert | Fall back to local editor editing without cloud AI. |
+| **Context budget overflow (`>40` MCP tools)** | Medium | High | Degraded edit quality / retries | Token limit warning | Disable unused MCP servers manually. |
+| **Upstream `Code - OSS` rebase conflict** | Medium | High | Release velocity / extension compat | Vendor CI rebase pipeline | Manual patch uplift by Anysphere engineering. |
+| **Laptop sleep drops Remote Control** | Low | Medium | Mobile/web steering | Disconnected session indicator | Enable `Keep this computer awake` with plugged-in power. |
 
 ---
 

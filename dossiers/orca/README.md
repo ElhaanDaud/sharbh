@@ -134,6 +134,72 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Git-worktree-first isolation accelerated by APFS `clonefile` and Linux `FICLONE` CoW cloning; crash-surviving `prepareHandover` PTY swaps and lockless socket ownership; `MIT` client license with `197,486` stars and active `v1.4.315` releases; mobile Expo companion with E2EE v2 QR pairing (`pairing.e2ee-v2-aes256gcm.v1`). |
+| **Weaknesses** | Electron `45.6.1`, Node `24`, and `34,030` non-test TS/TSX files inflate memory (`~124 MiB` macOS `Orca Agents.app` helper alone); `32` `patchedDependencies` across 6 native languages; split JS-VT / Rust-PTY IPC across `75` protocol versions; default `Full access` chat permissions and fail-open POSIX-only `agent.tool.before` hook; no local merge queue (`Refinery`); Linux `/usr/bin/orca` name collision. |
+| **Opportunities** | Strong developer demand for multi-worktree orchestration with remote/mobile steering; clean-room adoption of CoW clone stat patching, `OSC 7501` dual-channel status hooks, and dynamic `SKILL.md` discovery stubs inside pure-Rust `srxd`. |
+| **Threats** | Rapid convergence from Anysphere/Cursor Cloud Agents, Codex App Server, and OpenCode Desktop; private `stablyai/orca-cloud` connector repo limits self-hosted parity; upstream Electron/Chromium security churn and Linux `--headless` segfaults; growing enterprise scrutiny of plaintext `0600` stdio MCP secret fallbacks and PostHog CI telemetry. |
+
+### Strategic Takeaways
+
+* **SO:** Preserve Orca's CoW worktree UX and `prepareHandover` PTY survival while collapsing its multi-language stack into pure Rust (`srxd` + `srx-pty`).
+* **WO:** Add the missing sequential local `Refinery` merge queue and single-active-lease SQLite DAG on top of worktree isolation.
+* **ST:** Replace default `Full access` and fail-open hooks with fail-closed `Cedar` policies and host credential-injecting egress proxies.
+* **WT:** Eliminate private cloud connector dependency and opt-out telemetry via self-hostable `iroh` + `srx-relay` and off-by-default `AdeSpanEvent`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Orca (`stablyai/orca`) | Direct Category Rivals (`Conductor`, `Vibe Kanban`, `OpenCode`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `MIT` client; cloud connector pricing `Undisclosed` (`orca-cloud` private) | Mix of free OSS and commercial hosted relays (`Undisclosed`) | `MIT` free core; BYOK or local weights only |
+| **Idle Footprint** | Electron `45.6.1` + `~124 MiB` macOS helper (full RSS `Unmeasured`) | Electron/TS rivals carry heavy runtime overhead (`Unmeasured`) | `<50 MB` `srxd` + `<15 MB` `srx-pty` target |
+| **Offline / Air-Gap** | Local worktrees work offline; connectors rely on private `orca-cloud` | Local-first varies; several rely on cloud sync | `AirgapLocal` default + local `srx-relay` option |
+| **Extensibility** | Dynamic `SKILL.md` stubs, MCP, `orca.yaml` VM recipes, `32` npm patches | Skills/MCP/ACP vary across orchestrators | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
+| **Governance / License** | `MIT` root (`cloud/` included); private `stablyai/orca-cloud` | Mixed `MIT`, `Apache-2.0`, and `AGPL-3.0`/`FSL` | `MIT` core + `Cedar` + `srx-audit.db` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Parallel Agent Operator** | Run 5-15 isolated Git worktree agents with reliable terminals and decision gates. | No local merge queue; Electron `--headless` crashes on Linux; multi-language patch drag. | `orca.yaml` VM recipes, mobile QR pairing, and Run/Task/Gate muscle memory. | Native CoW worktrees + `Refinery` merge queue + `<15 MB` crash-surviving `srx-pty`. |
+| **Security-Conscious Team** | Steer parallel coding agents across local and remote servers without secret exposure. | Default `Full access` permissions, fail-open Claude hooks, plaintext `0600` MCP secret files. | Private `stablyai/orca-cloud` Slack/Linear/GitHub connector setup. | Fail-closed `Cedar` policy, host egress proxy, and self-hostable `srx-relay`. |
+| **Mobile-Assisted Developer** | Monitor blocked workers and approve gates away from the desk. | Requires bundled PostHog opt-out and Expo companion bound to Orca relay. | Paired mobile device keys and push notification wiring. | `srx-mobile` over `iroh` Ed25519 `NodeId` and blind encrypted mailboxes. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue client attaches to daemon Unix socket or pairs with remote server. | Lockless `.p<hex>` `link -> probe -> rename` ownership; `pairing.device-key.v1` revocable QR keys. | Shared-UID local processes without capability tokens can probe sockets. |
+| **Tampering** | Malicious repo script or patch modifies worktree index or computer-use stdin payload. | CoW clone rejects initialized submodules; patches Git index stat fields and checksum. | `--value-stdin` briefly touches disk on Linux/Windows computer-use. |
+| **Repudiation** | Dispatched worker executes destructive shell steps without tamper-evident log. | Run/Task/Dispatch requires `taskId` + `dispatchId` on `worker_done`. | No append-only hash-chained local audit ledger like `srx-audit.db`. |
+| **Information Disclosure** | Agent reads plaintext stdio MCP secrets or CI telemetry sends metadata. | E2EE v2 (`pairing.e2ee-v2-aes256gcm.v1`) encrypts relay traffic. | Plaintext `0600` MCP secret fallback files; opt-out PostHog CI telemetry. |
+| **Denial of Service** | Bulk emulator suspend stalls Node event loop or runaway nested helpers spawn infinitely. | `25 ms` yield pacer during `60,000 ms` suspend; default nested depth cap `4`; `16 MiB` PTY write queue. | Electron `--headless` segfaults on Linux; `2,041` lines of blocking-FS allowlists. |
+| **Elevation of Privilege** | Bot or plugin runs unsafe tool calls outside expected policy scope. | POSIX-only `agent.tool.before` hook for Claude Code. | Default `Full access` chat mode; hook fails open (`{}`) on timeout or error. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **TS `DaemonServer` crash or restart** | High | Medium | All attached GUI/mobile views | Socket disconnect + `PROTOCOL_VERSION = 75` check | `orca-terminal-host` keeps raw PTYs alive; `prepareHandover` swaps `4 MiB`/PTY buffers. |
+| **CoW clone fails on submodules or FS** | Medium | Medium | New worktree creation | `orca-worktree-cow-clone` exit codes `10`/`12` | Automatic fallback to standard `git worktree add`. |
+| **Linux Electron `--headless` segfault** | High | Medium | Headless CI or remote server runs | Process SIGSEGV exit | Requires Xvfb wrapper workaround. |
+| **Fail-open hook timeout** | High | Low | Host workspace and credentials | Hook timeout/error returns `{}` | Manual recovery; no built-in fail-closed rollback. |
+| **Parallel worktree merge conflict** | Medium | High | Landing branch integration | External GitHub PR check only | Manual rebase or PR resolution (no local `Refinery`). |
+| **Blocked-FS event-loop stall** | Medium | Medium | UI responsiveness across panes | `35` `check:*-ratchet` scripts and `50 ms` canary | Restart client or wait for Node event loop flush. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Orca Effective Today
