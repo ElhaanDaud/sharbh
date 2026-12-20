@@ -1095,3 +1095,106 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 * **Unified `SurfaceSelector` and `SurfaceError`:** Resolve `Explicit -> Non-TTY CLI -> SSH/Headless TUI -> TV OS -> Desktop GUI`. Replace stale `INV-SURF-05` loopback text with `INV-GUI-07` flat `<branch>-<hash>.localhost` `PreviewProxy`. Use typed ASD-STE100 `SurfaceError` variants including `OfflineApprovalRequiresLiveNonce`.
 * **Desktop GUI UX/DX rescues (`gui_ux_dx_addendum.md`):** Rescue single-file inline hunk edit (`i`), unfocused OS notifications plus Dock/Taskbar badge count (secret-free), and `File -> New Window`. Add expanded `TuiFallbackNode`, Live Preview Strip, and native `Cmd+Shift+V` Markdown/Image viewer. Define `ThreadCardKind`, `MentionKind`, `ComposerCycleMode`, and `ApprovalDecisionOption`. Add `GhostPredictionState` (`Zeta2`, `Cmd+I`), `ReviewWalkthroughModel`, `ReviewFindingCard`, and 5-way `NavHistory`. Add `CommandBlockCard`, `OSC 7501` beacons, `Cmd+Shift+Enter` zoom, and `Cmd+Shift+N` worktree launch. Include Welcome Canvas, `Cmd+P`/`Cmd+Shift+P`/`Cmd+J`, and live theme preview.
 * **Web, Mobile/Tablet, and TV staging:** Ship `srx-web` as hybrid DOM + Canvas2D PTY (`<= 2 MB` gzip core, `<8 MB` CI cap). Isolate `srx web serve`, Worker WebCrypto P-256 PoP, and `/r/<slug>` links. Ban `ServiceWorker` and `wasm32` `std::time::{Instant,SystemTime}`, and cap `WebTransport` certs at `14 d`. Set `MCP Apps` `frame-ancestors <srx-web-origin>` with per-mount nonce and `MessageChannel`. Unify Mobile and Tablet into `libsrx_mobile.{a,so}` (`srx_mobile.h`, 8 symbols). Enforce `<= 12 MiB` `srx-mobile-nse`, hardware P-256 `BiometricAssertion`, and Android anti-tapjacking. Reuse `srx-kit::breakpoints` and defer CRDT ink to `v0.4.0`. Ship TV via `srx-kit::tv`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`, and Android TV Leanback; gate native Apple tvOS on `rustc >= 1.95.0` Tier 2.
+
+---
+
+## 6. Feature-Freeze Parity Additions (ORCA + RSCode + OpenCode v2.6.4)
+
+These normative subsections complete the pre-code feature freeze mapped in [features/freeze.md](../features/freeze.md). No subsection adds a crate beyond the `44`-crate partition.
+
+### 6.1 `srx-webview` Out-of-Process Browser Engine (`v0.2.0`)
+
+`srx-webview` runs as a separate lazy process outside `srx-ui` (`0 MB` idle RSS). No `libwebkit` or `gtk` symbol links into `srx-ui`.
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserProfileId(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElementRef {
+    pub handle: String, // Ephemeral "@eN" bound to frame_epoch
+    pub frame_epoch: u64,
+    pub role: String,
+    pub accessible_name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebviewPolicy {
+    pub profile: BrowserProfileId,
+    pub user_agent_override: Option<String>,
+    pub allow_downloads: bool,
+    pub block_private_ips: bool, // Always true unless operator grants loopback
+}
+
+pub trait WebviewHost: Send + Sync {
+    fn open_profile(&self, policy: WebviewPolicy) -> Result<(), SurfaceError>;
+    fn snapshot_refs(&self, profile: &BrowserProfileId, max_tokens: u32) -> Result<Vec<ElementRef>, SurfaceError>;
+    fn invoke_ref(&self, profile: &BrowserProfileId, target: &ElementRef, action_json: &str) -> Result<(), SurfaceError>;
+    fn vault_lookup(&self, profile: &BrowserProfileId, origin: &str) -> Result<Option<String>, SurfaceError>;
+}
+```
+
+* **Profile and vault isolation:** Partition cookies, cache, and storage per `BrowserProfileId`. Store passwords strictly in the OS keychain or DPAPI. Never harvest foreign browser SQLite cookie or password databases.
+* **`agent-browser` `@eN` protocol:** Bind every element handle `@eN` to a monotonic `frame_epoch`. Stale epoch handles fail closed. Cross-origin form submits and file uploads require explicit user approval.
+* **SSRF guard:** Resolve DNS before connect and block loopback, link-local, RFC1918, and cloud metadata IPs by default.
+
+### 6.2 `srx-design` Design Mode Overlays (`v0.2.0`)
+
+`srx-design` links into `srx-ui` only and drives `srx-webview` over typed IPC (`0 MB` idle RSS).
+
+* **Overlay modes:** Support keyboard-accessible `A` (alignment guides), `G` (layout grid), and `D` (dimension inspector) overlays.
+* **Source-map inspection:** Resolve clicked DOM nodes to workspace files via validated source maps. Reject any source-map path that escapes the workspace root.
+* **Security rule:** Return sanitized CSS token diffs and file/line metadata only. Do not send raw DOM secrets or full CDP dumps into agent prompts.
+
+### 6.3 `srx-computer` Three-OS Automation and Emulators (`v0.4.0`)
+
+`srx-computer` runs as a lazy worker disabled by default until the operator grants a session capability.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmulatorKind {
+    IosSimulator,
+    AndroidScrcpy,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedHelperArtifact {
+    pub name: String,
+    pub version: String,
+    pub sha256_hex: String, // Mandatory pinned digest
+    pub https_mirror: String,
+}
+
+pub trait ComputerControl: Send + Sync {
+    fn check_chord_allowed(&self, chord: &str) -> Result<(), SurfaceError>;
+    fn send_input(&self, action_json: &str) -> Result<(), SurfaceError>;
+    fn capture_frame(&self, max_bytes: usize) -> Result<Vec<u8>, SurfaceError>;
+    fn launch_emulator(&self, kind: EmulatorKind, helper: &VerifiedHelperArtifact) -> Result<(), SurfaceError>;
+}
+```
+
+* **Blocked destructive chords:** Hard-block `Cmd+Q`, `Alt+F4`, and `Win+L` inside `check_chord_allowed` regardless of agent request. Provide one global emergency stop hotkey.
+* **Emulator supply chain:** Drive iOS Simulator via local `simctl`. Pin every Android `scrcpy` or companion binary download to an HTTPS mirror and verified SHA-256 digest. Refuse unverified or unsigned helper downloads.
+
+### 6.4 Desktop Shell, Editor Parity, and Performance Gates (`v0.1.0` / `v0.2.0` / `v0.4.0`)
+
+* **Performance gates (`srx-editor`, `srx-pty`, `srx-ui`, `srx-drive`):** Enforce `<8 ms` scroll frame time, `<16 ms` `50k`-line typing and terminal echo latency, `<150 ms` `100k`-file quick-open, and `0` uninvolved `PartView` redraws. Execute benchmarks in isolated CI runs with recorded hardware tiers.
+* **RSCode clean-room editor ports (`v0.1.0`):** Port zero-dependency `diff` into `srx-editor`, `pixeldiff` into dev/CI `srx-drive`, native compiled `tree-sitter` `TokenStore` (`min_quality`, `MirrorText`, `1 ms` parse slice, zero `wasmtime`), two-pass `!`-exclude `WorkspaceSearch`, `75 ms` `EventCoalescer` plus `glob`, pure JSONC `json_edit`, and `scm_history` swimlane graphs.
+* **Accessibility and testing (`v0.1.0`):** Emit `38` semantic accessibility signals through `AccessKit`. Provide `F6` landmark cycling, roving tabindex, counter-keyed live regions, and high-contrast unset-border rules without `NSApplication` swizzling. Use `Os`-as-value fakes for clock, filesystem, clipboard, and notifications in tests.
+* **Rich previews and formatters (`v0.1.0`):** Ship `26` built-in sandboxed auto-formatters, side-by-side/swipe/onion-skin image diff (with pixel bomb caps), lazy CSV/TSV preview (no formula eval), WYSIWYG Markdown with `600 KB` auto-raw guard, native `merman` diagrams, `latex` math, and capability-granted `srx-media://` byte-range streaming.
+* **Notebooks and Test Explorer (`v0.2.0`):** Open untrusted Jupyter Python notebooks read-only with sanitized outputs; require explicit trust grant before kernel spawn. Render Test Explorer coverage prefix trees from `lcov` or LLVM JSON without running arbitrary hooks.
+* **OS shell and polish (`v0.1.0`):** Support `<768 px` narrow drawer/sheet layouts, `64` i18n locales with RTL, system tray/macOS menu bar, dock/launcher unread badges, dynamic menus, DND-aware notifications, keep-awake power assertions, hang watchdog, GPU crash circuit breaker (CPU-boot fallback), disk-space notices, guided uninstall (`UnverifiedTerminalDaemonError`), passive `Ghostty`/`Kitty`/`Warp`/`Conductor` importers, external editor launcher, Windows thin-exe plus DLL split, `MADV_NOHUGEPAGE` tuning, and declarative `rune-parts` generative UI cards.
+* **Delta updater (`v0.4.0`, opt-in):** Verify Ed25519 signatures over base and target hashes for `ocpatch-v1` Zstd delta updates. Stay disabled until explicit operator opt-in.
+
+### 6.5 Mobile Companion Parity (`srx-mobile`, `v0.1.0` `0E`)
+
+* **Predictive echo and latches:** Render speculative terminal echo in distinct muted style and reconcile on daemon mismatch. Provide sticky `Ctrl`, `Alt`, and `Meta` modifier latches.
+* **Offline outbound draft queue:** Persist encrypted outbound drafts locally with idempotency keys and replay in order after reconnect. Never auto-execute `Non-Reversible` approvals from offline queues.
+* **E2E push handling:** Decrypt `<=2,600 B` `srx-relay` push boxes (`Permission`, `Form`, `Turn`, `Plugin`, `Clear`) on device inside `srx-mobile-nse` (`<=12 MiB` budget) and clear dismissed cards across paired devices.
+
+| Verification ID | Crate | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `VER-SURF-53` | `srx-webview` | Replay stale `@eN` handle and request `http://169.254.169.254/` | Fails closed on epoch mismatch and blocked private IP. |
+| `VER-SURF-54` | `srx-computer` | Send `Cmd+Q`, `Alt+F4`, `Win+L`, and unsigned `scrcpy` digest | All blocked before OS input dispatch or binary extraction. |
+| `VER-SURF-55` | `srx-editor`, `srx-ui` | Run RSCode perf suite on `50k`-line file and `100k`-file tree | `<8 ms` scroll, `<16 ms` type/echo, `<150 ms` quick-open, `0` extra redraws. |
+| `VER-SURF-56` | `srx-mobile` | Deliver `2,600 B` push box, mismatch echo, and queue offline draft | Decrypts cleanly, reverts speculative echo, replays draft once with zero auto-approval. |

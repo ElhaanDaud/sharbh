@@ -860,3 +860,60 @@ ptt_key = "Space"
 | `VCS-07` | `srx-vcs` | Security + atomic (`W-01`) | Parse `.worktreeinclude` from `HEAD` with `..`, absolute path, raw `.env`, and valid cache entries | Unsafe entries return `BootstrapPathRejected` or `BootstrapSecretRejected`; valid entries run in one atomic `worktree add` |
 | `COL-09` | `srx-collab` | Partition replay (`W-13`) | Queue issue, doc, and PR edits offline in `sync_queue`; reconnect with remote conflicts | Replay applies `Ours`, `Theirs`, `BranchIsolate`, or `PromptHuman` before any LLM call |
 | `VOI-07` | `srx-voice` | Accuracy + egress (`W-14`) | Build `VoiceVocab` from `srx-index` names and decode domain terms with `Parakeet INT8` | Local `repo_oid` and `updated_ns` populate; term accuracy improves; zero cloud audio upload |
+
+---
+
+## 6. Feature-Freeze Parity Additions: `srx-relay` (`v0.1.0` `0E`)
+
+These normative contracts expand `srx-relay` to cover OpenCode v2.6.4 push boxes and ORCA remote/bridge parity mapped in [features/freeze.md](../features/freeze.md).
+
+### 6.1 `serve` and Lazy `bridge` Modes
+
+* **`srx-relay serve`:** Hosts blind-TLS TCP/443 SNI relay, `iroh` DERP/relay endpoints, and encrypted push-box queues. Reads zero plaintext payloads and logs zero bearer tokens.
+* **`srx-relay bridge`:** Runs lazily on the operator host to connect `srxd` to paired mobile devices and self-hosted Slack, Discord, GitHub, and Linear bot bridges (`v0.2.0`). Keeps `rustls` and `iroh` outside `srxd`.
+
+### 6.2 `<=2,600 B` E2E-Encrypted Push Box Schema
+
+```rust
+pub const MAX_PUSH_BOX_BYTES: usize = 2_600;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum PushEventKind {
+    Permission = 1,
+    Form = 2,
+    Turn = 3,
+    Plugin = 4,
+    Clear = 5,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EncryptedPushBox {
+    pub version: u8,
+    pub kind: PushEventKind,
+    pub box_id: [u8; 16],
+    pub sender_ephemeral_x25519: [u8; 32],
+    pub nonce: [u8; 12],
+    pub ciphertext: Vec<u8>, // Total encoded envelope <= MAX_PUSH_BOX_BYTES
+}
+
+pub trait RelayPushTransport: Send + Sync {
+    fn verify_x25519_challenge(&self, challenge: &[u8; 32], proof: &[u8]) -> Result<(), CollabError>;
+    fn enqueue_push_box(&self, device_id: [u8; 32], push_box: &EncryptedPushBox) -> Result<(), CollabError>;
+    fn submit_inline_reply(&self, box_id: [u8; 16], nonce: [u8; 16], ciphertext: &[u8]) -> Result<(), CollabError>;
+    fn broadcast_clear(&self, box_id: [u8; 16]) -> Result<(), CollabError>;
+}
+```
+
+### 6.3 Backpressure and Security Rules
+
+* **Single-Encode SSE with byte backpressure:** Serialize each fanout event once per sequence ID. Track slow-consumer queues by exact byte ceiling (not frame count only) and drop or disconnect overflowing subscribers.
+* **Replay and CT-log hygiene:** Require short-lived single-use nonces on inline reply routes. Never place tokens, private keys, or pairing secrets inside TLS SNI hostnames or DNS names.
+* **Cross-device dismissal:** When any paired surface resolves a `Permission` or `Form` prompt, emit `PushEventKind::Clear` to dismiss stale notifications across remaining devices.
+
+| ID | Component | Test / Fault Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `RLY-01` | `srx-relay` | Submit `2,601 B` push box and replayed inline reply nonce | Rejects oversized box and replayed nonce before forwarding. |
+| `RLY-02` | `srx-relay` | Stall one SSE client while streaming `10 MiB` of events | Slow client disconnects at byte cap; healthy clients see zero stalls. |
+| `RLY-03` | `srx-relay` | Approve prompt on desktop while phone holds active alert | Emits `PushEventKind::Clear`; phone dismisses alert without leaking plaintext to relay. |

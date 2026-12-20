@@ -790,3 +790,19 @@ mirror_batch_size = 32
 | `ORC-13` | `srx-oracle` | Inject `SIGKILL` mid-probe and tamper with mirrored receipt in `srx-audit.db`. | `PRAGMA fullfsync = ON` preserves `campaign_id` spent state; tamper raises `TamperAlert`. | `VerifyLane::Lane1` |
 | `ORC-14` | `srx-oracle` | Run Ubuntu AppArmor `userns` probe and macOS/Windows single-UID laptop check. | Linux delegates mount-NS to `srx-jail`; macOS/Windows report `OracleIsolation::LocalBestEffort`. | `VerifyLane::Lane1` |
 | `ORC-15` | `srx-oracle` | Assert zero egress from nested candidate worker and replay identical `eval_utc`. | Zero outbound packets; identical outputs and full uncached `post_tree_sha384`. | `VerifyLane::Lane1` |
+
+---
+
+## 6. Feature-Freeze Parity Additions: `FlowControl` and Extended `OSC`
+
+These thresholds align `srx-pty` with RSCode and ORCA/OpenCode parity in [features/freeze.md](../features/freeze.md).
+
+* **Bounded `FlowControl` watermarks:** Pause PTY reading at `100 KB` buffered unparsed output (`HIGH_WATER_BYTES = 102_400`) and resume at `5 KB` (`LOW_WATER_BYTES = 5_120`). Limit each VT parse slice to `2 ms`.
+* **Query reply cap:** Cap terminal-generated query replies (DA/DSR/OSC color queries) at `4 MiB` per session to block reply-amplification attacks.
+* **Extended `OSC` sequence policy:**
+  * `OSC 133` and `OSC 633`: Semantic prompt and command zones.
+  * `OSC 7501` and `OSC 7577`: Agent lifecycle status and HMAC-verified resume tokens.
+  * `OSC 1337`: Bounded inline images (`t=d` inline data only; LRU evicted at `64 MiB`).
+  * `OSC 7`: Working-directory URI updates (sanitized; zero shell execution).
+  * `OSC 52`: Clipboard writes allowed inside focus policy; clipboard reads require explicit user grant.
+  * `OSC 99`: Desktop notification payloads (length-capped and secret-redacted).

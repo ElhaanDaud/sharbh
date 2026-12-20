@@ -1730,7 +1730,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`: `37` active tables), `2` (`v0.2.0`: `7` tables — `refinery_queue`, `taste_diff_events`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `bot_triggers`, `bot_memory_index`), `3` (`v0.3.0`: `1` table — `sync_queue`, plus `srx-collab.db`), and `4` (`v0.4.0`: `5` tables — `cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, `ptc_checkpoints`). Total: `50` tables. Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1` (`v0.1.0`: `41` active tables, including `project_groups`, `multi_repo_projects`, `workspace_env_refs`, and `activity_events`), `2` (`v0.2.0`: `7` tables — `refinery_queue`, `taste_diff_events`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `bot_triggers`, `bot_memory_index`), `3` (`v0.3.0`: `1` table — `sync_queue`, plus `srx-collab.db`), and `4` (`v0.4.0`: `5` tables — `cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, `ptc_checkpoints`). Total: `54` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `61` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
@@ -1821,3 +1821,84 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 2. All 17 invariants (`K-INV-01` through `K-INV-17`) have deterministic pass criteria and `two-halves` liveness fixtures.
 3. Zero forbidden licenses, forbidden dependencies, or copied third-party code patterns appear.
 4. All prose passes ASD-STE100 Issue 9 checks (`srx-lint` once built) with zero broken links.
+
+---
+
+## 6. Feature-Freeze Parity Additions (`user_version = 1` DDL, MDM, Shadow-Git, and `ProviderRelay`)
+
+These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md). Total `srx-kernel.db` tables rise from `50` to `54` (`41 + 7 + 1 + 5 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
+
+### 6.1 Additional `STRICT` Tables (`user_version = 1`)
+
+```sql
+CREATE TABLE project_groups (
+    group_id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE multi_repo_projects (
+    project_id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT REFERENCES project_groups(group_id) ON DELETE SET NULL,
+    root_path TEXT NOT NULL,
+    repo_rel_paths_json TEXT NOT NULL,
+    icon_digest TEXT,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE workspace_env_refs (
+    workspace_id TEXT NOT NULL,
+    env_name TEXT NOT NULL,
+    secret_backend TEXT NOT NULL, -- "keychain" | "dpapi" | "oo7" | "aws" | "op"
+    secret_ref TEXT NOT NULL,     -- Reference only; zero plaintext secret values
+    updated_ns INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, env_name)
+) STRICT;
+
+CREATE TABLE activity_events (
+    event_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id TEXT,
+    kind TEXT NOT NULL,
+    summary_text TEXT NOT NULL,   -- Secret-redacted summary
+    read_state INTEGER NOT NULL DEFAULT 0,
+    cleared_state INTEGER NOT NULL DEFAULT 0,
+    created_ns INTEGER NOT NULL
+) STRICT;
+```
+
+### 6.2 `MdmPolicyLoader`, Two-Phase Shadow-Git Undo/Redo, and `ProviderRelay`
+
+```rust
+pub trait MdmPolicyLoader: Send + Sync {
+    /// Loads enterprise MDM overrides under closed repo -> user -> org precedence.
+    /// Any parse error or invalid signature fails closed to strict deny.
+    fn load_org_policy(&self) -> Result<Option<String>, KernelError>;
+}
+
+pub trait ShadowGitUndo: Send + Sync {
+    /// Two-phase stage then commit inside isolated shadow Git refs.
+    fn stage_snapshot(&self, workspace_id: &str, label: &str) -> Result<String, KernelError>;
+    fn commit_snapshot(&self, staged_id: &str) -> Result<String, KernelError>;
+    fn undo_to(&self, snapshot_id: &str, expected_tree_oid: &str) -> Result<(), KernelError>;
+}
+
+pub trait ProviderRelay: Send + Sync {
+    /// Hosts child agent transports inside srxd so UI restarts do not kill runs.
+    fn attach_client(&self, session_id: SessionId, client_id: &str) -> Result<u64, KernelError>;
+    fn detach_client(&self, session_id: SessionId, client_id: &str) -> Result<(), KernelError>;
+    fn active_subscriber_count(&self, session_id: SessionId) -> usize;
+}
+```
+
+* **Zero plaintext secrets (`K-INV-12`):** `workspace_env_refs` holds backend reference identifiers only. Values resolve in memory at child spawn and zeroize on drop.
+* **Fail-closed MDM:** Any unreadable, malformed, or tampered MDM policy file returns `KernelError::ConfigWeakenDenied` and denies untrusted escalations.
+* **Two-phase shadow-Git safety:** Verify `expected_tree_oid` before undo so uncommitted user edits are never overwritten silently.
+* **Existing inbox and CAS reuse:** `session_inbox` (`steer` versus `queue`) and `instruction_blob` (SHA-256 CAS) already reside in `user_version = 1`.
+
+| Target ID | Crate | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `KRN-FF-01` | `srx-store` | Insert plaintext canary into `workspace_env_refs` validator | Rejects non-reference values before SQLite write. |
+| `KRN-FF-02` | `srx-kernel` | Supply malformed MDM policy file | Fails closed to strict deny and records `ConfigDrift`. |
+| `KRN-FF-03` | `srx-kernel`, `srx-vcs` | Call `undo_to` after user modifies tracked file | Refuses overwrite on `expected_tree_oid` mismatch. |
+| `KRN-FF-04` | `srxd` | Disconnect and reconnect UI client mid-agent-turn | `ProviderRelay` keeps session running and resumes from exact sequence ID. |

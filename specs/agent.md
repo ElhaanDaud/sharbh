@@ -1054,3 +1054,107 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 * **Three-zone prompt and YAGNI cuts:** Freeze Zone 0 (`tools[]` with `mcp_search` + `mcp_invoke`, `<1K` system prompt, `AlwaysApply` rules, `SKILL.md` stubs). Cut `Fusion`, `LLMLingua-2`, speculative decoding, and `v0.1.0` `instruction_blob` Zstd sync.
 * **`ACP v2` confinement:** Confine `ACP v2` JSON-RPC strictly to external `Interop` (`srx acp serve`). All first-party surfaces speak `srx-proto` `postcard`.
 * **First-60-seconds UX and composer:** Ship `<150 ms` `LocalEndpointProbe`, `/setup`, `srx init`, and `srx auth`. Add `AutonomyMode::Plan`, `Shift+Tab`, and 4-choice `ApprovalCard`. Support `@mentions`, `!cmd`, canonical slash commands, and `srx doctor --fix`. Add DST doubles and closed-enum `CacheMissReason`.
+
+---
+
+## 6. Feature-Freeze Parity Additions (Accounts, Modes, Forges, MCP, and `srx-bots`)
+
+These subsections finalize agent, account, forge, MCP, and bot contracts mapped in [features/freeze.md](../features/freeze.md).
+
+### 6.1 `AccountProfileStore`, `QuotaTracker`, and `EnvSecret` Redactor (`v0.1.0`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountProvider {
+    Claude,
+    Codex,
+    Agy,
+    OpenCode,
+    Devin,
+    CursorReadOnly,
+    GrokReadOnly,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuotaWindow {
+    pub provider_id: String, // Covers 13 tracked providers
+    pub remaining_requests: Option<u64>,
+    pub remaining_tokens: Option<u64>,
+    pub reset_credits: Option<u64>,
+    pub reset_at_ns: i64,
+}
+
+pub trait AccountProfileStore: Send + Sync {
+    fn list_handles(&self, provider: AccountProvider) -> Result<Vec<AccountHandle>, AgentError>;
+    fn activate_handle(&self, provider: AccountProvider, handle: &AccountHandle) -> Result<(), AgentError>;
+    fn resolve_env_ref(&self, ref_key: &str) -> Result<zeroize::Zeroizing<String>, AgentError>;
+}
+
+pub trait QuotaTracker: Send + Sync {
+    fn record_headers(&self, provider_id: &str, headers: &[(String, String)], now_ns: i64);
+    fn snapshot(&self, provider_id: &str) -> Option<QuotaWindow>;
+}
+```
+
+* **Zero plaintext SQLite secrets:** Store all provider tokens strictly in OS keychain, Secret Service (`oo7`), or Windows DPAPI. SQLite tables keep opaque handles and references only.
+* **Local usage parsers:** Parse local `claude`, `codex`, `opencode`, and `muse` logs read-only with bounded memory caps. Redact every secret pattern through `EnvSecret` before storing indices or emitting logs.
+
+### 6.2 Agent Modes, `/goal`, `btw`, 3-Value `Tool.make`, and `ai-vault` (`v0.1.0`)
+
+* **Built-in modes:** Support `Build`, `Plan`, `General`, and `Explore`. `Plan` and `Explore` enforce read-only tool allowlists inside `srx-policy`. Permission evaluation enforces `deny > ask > allow` over closed `repo -> user -> org` precedence.
+* **Three-value `Tool.make` result:** Separate `ephemeral` (unpersisted bulk stdout), `durable` (capped summary stored in transcript), and `metadata` (hashes, timings, exit codes).
+* **`/goal` autonomous loop:** Enforce `MAX_ROUNDS = 50` and `MAX_STALLS = 3`. Stop automatically on stall limit, spend cap, or policy denial.
+* **`btw` and compaction:** Run `btw` against a read-only context snapshot with zero mutation. Run `60k`-lead background compaction precompute and retry overflows at context ratios `[0.85, 0.7, 0.5, 0.35]`.
+* **`ai-vault` history search:** Import user-consented local transcripts from `20+` agent CLIs read-only into FTS5 search (`ai-vault-search`), scrubbing secrets before indexing. Never read browser cookies or foreign credential DBs.
+* **Session lifecycle:** Support `session.fork`, `session.move`, `session.export --sanitize`, `session.import`, and `session.stats`.
+
+### 6.3 Centralized MCP Manager, MCP Skills (`2026-07-28`), and CLI Updater
+
+* **Centralized shared-process MCP manager (`v0.1.0`):** Host shared MCP server connections in `srx-mcp` inside `srx-sandbox`. Reject un-sandboxed stdio spawns and require explicit per-tool grants. Support MCP Skills (`2026-07-28`).
+* **Transactional `SKILL.md` installer (`v0.1.0`):** Stage skill packages in temp dirs, validate schema and SHA-256 digests, and swap atomically. Run zero scripts during install.
+* **Managed CLI registry and updater (`v0.2.0`):** Track installed external agent CLIs with age-gated npm release delays, SHA-256 checks, and opt-in upgrades.
+
+### 6.4 Unified Five-Forge `ForgeProvider` (`v0.1.0` / `v0.2.0`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForgeKind {
+    GitHub,
+    GitLab,
+    BitbucketCloud,
+    AzureDevOps,
+    Gitea,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgeOriginPolicy {
+    pub kind: ForgeKind,
+    pub pinned_origin: String, // Scheme + host + port for token guard
+    pub api_version: String,   // Azure negotiates 7.1 -> 6.1 -> 5.1
+}
+
+#[async_trait]
+pub trait ForgeProvider: Send + Sync + 'static {
+    async fn negotiate_version(&self, policy: &ForgeOriginPolicy) -> Result<String, AgentError>;
+    async fn fetch_pull_request(&self, repo: &str, number: u64) -> Result<String, AgentError>;
+    async fn merge_stack_through(&self, stack_id: &str, approval_token: &str) -> Result<(), AgentError>;
+}
+```
+
+* **`v0.1.0` scope:** Full GitHub support (PRs, Stacks "Merge through", Actions, Projects v2) plus read-only Linear and Jira context fetch.
+* **`v0.2.0` scope:** GitLab (MRs, child pipelines, `GITLAB_HOST`), Bitbucket Cloud, Azure DevOps (`7.1 -> 6.1 -> 5.1` auto-negotiation), Gitea (strict origin-pinned token guard that blocks cross-origin redirects), and bidirectional Linear GraphQL plus Jira Cloud/DC (`ADF <-> Markdown` without raw HTML pass-through).
+
+### 6.5 `srx-bots` Self-Hosted Runtime (`v0.2.0`)
+
+* **Templates and group rooms:** Ship `24` declarative bot templates and cross-host `@mention` group rooms authenticated by signed sender IDs.
+* **`SOUL.md` and `MEMORY.md`:** Run `Look Around` checks strictly read-only. Execute nightly `Memory Upkeep` with zero tools and strict byte/token caps. Tag bot-written entries as `TrustRank::ToolOutput` (or `UntrustedExternal` for webhook-derived facts).
+* **Secret-scrubbing importer:** Import OpenClaw, Hermes, and OpenBot definitions while refusing DB files, private keys, and cookie stores. Scrub detected secrets prior to persistence.
+* **Local-direct connectors and bridges:** Connect directly to Telegram, Feishu/Lark, iMessage, and Google Workspace with OS-keychain credentials. Replace private `stablyai/orca-cloud` with self-hosted `srx-relay bridge` adapters for Slack, Discord, GitHub, and Linear.
+* **Webhooks and offline eval:** Verify incoming HMAC webhook signatures in constant time (`subtle`) with replay windows. Provide offline `bot-eval` replay tests against recorded fixtures.
+
+| Target ID | Crate | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `V-AGT-21` | `srx-agent` | Store account profile and scan all SQLite DBs for token canary | Zero plaintext tokens in SQLite; resolves only from OS keychain. |
+| `V-AGT-22` | `srx-agent` | Run `/goal` past `50` rounds and inject `3` stalled turns | Halts deterministically at cap with audit record. |
+| `V-AGT-23` | `srx-vcs`, `srx-agent` | Redirect Gitea token request to foreign host; probe Azure `7.1` unsupported | Redirect denied; Azure caches fallback version (`6.1` or `5.1`). |
+| `V-AGT-24` | `srx-bots` | Import fixture containing SQLite DB + fake key; fire bad HMAC webhook | DB/key refused, secrets scrubbed, bad HMAC rejected constant-time. |

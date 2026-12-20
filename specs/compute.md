@@ -780,3 +780,45 @@ All tests run automatically in CI with zero live cloud credentials required. Rem
 * Run `proptest` on `ActiveSpanBuckets` calculation to prove bucket sums remain monotonic and bounded by `duration_ms + 1`.
 * Run deterministic simulation tests on pool spillover, atomic `spend_reservations`, jitter bounds, and `CloudReaper` idempotency across repeated crash restarts.
 * Verify `compute_receipts` `prev_row_hash` chain (`SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))`) and abort-trigger enforcement against simulated `UPDATE` and `DELETE` calls.
+
+---
+
+## 6. Feature-Freeze Parity Additions: `srx-remote` Hosts and VMs (`v0.4.0`)
+
+These normative subsections complete remote host parity mapped in [features/freeze.md](../features/freeze.md).
+
+### 6.1 WSL 2 Hosts and Guest Relays
+
+* **Discovery and verification:** Discover installed WSL 2 distributions without executing arbitrary guest profiles. Verify the guest relay binary SHA-256 digest before start.
+* **IPC binding:** Bind guest-to-host relay traffic strictly over `vsock` or authenticated loopback IPC. Reject unauthenticated TCP listeners.
+
+### 6.2 Managed Remote `srxd` Server (Transactional SSH Activation)
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteServerPlan {
+    pub target_id: TargetId,
+    pub binary_sha256: [u8; 32],
+    pub ed25519_sig: [u8; 64],
+    pub health_timeout_ms: u64,
+}
+
+#[async_trait]
+pub trait ManagedRemoteServer: Send + Sync {
+    async fn stage_and_verify(&self, plan: &RemoteServerPlan) -> Result<String, HoldReason>;
+    async fn activate_with_rollback(&self, plan: &RemoteServerPlan, staged_ref: &str) -> Result<(), HoldReason>;
+}
+```
+
+* **Transactional upgrade:** Upload to a versioned staging path, verify SHA-256 and Ed25519 signature, switch symlink atomically, and run a bounded health probe. Roll back automatically to the prior binary on any probe failure.
+
+### 6.3 Ephemeral Cloud VMs (`srx.yaml` `environmentRecipes`) and Layout Snapshot
+
+* **Recipe validation:** Parse `environmentRecipes` strictly from committed Git `HEAD` with `ConfigLayer::TrustedRepoHead`. Track every provisioned instance in `cloud_leases` with hard TTL auto-reap and worst-case micro-USD ceiling.
+* **Remote layout snapshot:** Save and restore declarative pane layouts across remote hosts only. Strip embedded commands, env values, and credentials from snapshot payloads.
+
+| Test ID | Target | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `TC-32` | `srx-remote` | Tamper guest WSL relay digest | Fails closed before launch; emits audit event. |
+| `TC-33` | `srx-remote` | Fail remote `srxd` health probe after SSH upload | Rolls back atomically to prior verified binary. |
+| `TC-34` | `srx-remote` | Include shell secret inside remote layout snapshot | Secret fields rejected; only declarative layout restores. |
