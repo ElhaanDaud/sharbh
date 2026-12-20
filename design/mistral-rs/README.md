@@ -1,56 +1,119 @@
-# `mistral.rs`
+# `mistral.rs` (`EricLBuehler/mistral.rs`)
 
 * **Category:** Section 8A. Local LLM Inference Engines
 * **Source / Distribution:** [EricLBuehler/mistral.rs](https://github.com/EricLBuehler/mistral.rs)
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** **Rust** (Candle-based, Metal/CUDA/CPU kernels, in-situ quantization)
+* **Language / Stack:** **Rust** (`Candle` backend, `mistralrs-core`, `mistralrs-audio`, `mistralrs-flash-attn`, `mistralrs-mcp`, Metal/CUDA/CPU, `ISQ`, `PagedAttention`)
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **`mistral.rs`** (`EricLBuehler/mistral.rs`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `EricLBuehler/mistral.rs` | SPDX `MIT` | release `v0.9.5` | stars `7,954` | pushed `2026-12-04` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-`mistral.rs` is a pure-Rust local LLM and VLM inference engine built on Candle that removes Python and C++ server dependencies for supported model families:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `mistralrs serve` and interactive runner with OpenAI (`/v1/chat`, `/v1/responses`) and Anthropic (`/v1/messages`) endpoints. |
+| **TUI** | Partial | Interactive CLI chat mode for local model testing. |
+| **Desktop GUI** | None | Embeddable Rust SDK and headless inference server. |
+| **IDE** | Indirect | Any IDE connects over local OpenAI/Anthropic-compatible HTTP endpoints. |
+| **Web** | None | No browser `wasm32` runtime; server exposes HTTP/SSE APIs. |
+| **Mobile** | Library | Rust library compiles for Metal/iOS targets within memory limits. |
+| **Tablet** | Library | Same Metal/Apple Silicon unified-memory path. |
+| **TV** | None | Headless compute engine only. |
 
-* **In-Situ Quantization (ISQ) & GGUF:** Quantizes Hugging Face safetensors directly at load time into memory-efficient formats (or loads pre-quantized GGUF weights) for macOS Metal, Linux CUDA, and CPU targets.
-* **PagedAttention & prefix caching:** Reduces KV-cache fragmentation across concurrent local agent turns and repeated system/context prefixes.
-* **LoRA, tool calling & OpenAI/Anthropic HTTP serving:** Supports adapter loading, structured tool-call extraction, and standard wire-compatible endpoints directly from Rust.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Metal default (`v0.9.5`):** Enables `PagedAttention` by default on supported Metal models with automated unified-memory planning across CLI and SDK.
+* **Anthropic Messages parity:** Serves `/v1/messages` and `/v1/messages/count_tokens` directly alongside `/v1/chat`, `/v1/responses`, and `/v1/skills`.
+* **Built-in quantization formats:** Supports dynamic in-situ quantization (`ISQ`) across `GGUF`, `GPTQ`, `AWQ`, `HQQ`, `FP8`, and `bitsandbytes` (`Bnb`).
+* **CUDA kernel builds:** `mistralrs-flash-attn` targets NVIDIA H100 SXM, B200, GB10, and CUDA 13.4 source builds.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Heavy compile-time & binary footprint:** Pulling `mistral.rs` and GPU kernels inflates link times, binary sizes, and idle RSS well beyond Sharbh's `<50 MB` `srxd` target.
-* **GPU-driver & toolchain coupling:** CUDA/Metal feature flags, shader compilation, and driver mismatches can crash the host process on unsupported GPUs.
-* **Day-zero architecture lag:** New open-weight model architectures frequently reach `llama.cpp` GGUF kernels before `mistral.rs` adds Rust implementations.
-* **External weight license tracking:** Code is **MIT**, but downloaded model weights carry heterogeneous licenses (`Apache-2.0`, `MIT`, `CC-BY-4.0`, or custom non-commercial terms) that must be tracked separately under Section 17.2.
+* **Modular Rust workspace:** Splits core inference (`mistralrs-core`), speech pipelines (`mistralrs-audio`), FlashAttention-2 CUDA kernels (`mistralrs-flash-attn`), and MCP client/server hooks (`mistralrs-mcp`).
+* **`Candle`-backed execution:** Runs pure-Rust tensor graphs with zero Python interpreter, avoiding PyTorch/CUDA wheel sprawl during inference.
+* **In-Situ Quantization (`ISQ`):** Quantizes unquantized safetensors weights dynamically on load, trimming VRAM footprints without shipping separate pre-quantized artifacts on disk.
+* **`PagedAttention` + prefix caching:** Cuts KV-cache fragmentation for long-context concurrent requests while chunked prefill lowers time-to-first-token (`TTFT`).
+* **Interleaved multimodal pipelines:** Processes text, images, audio, and video streams inside one ordered transformer input stream.
+* **Built-in constrained decoding:** Integrates `llguidance` natively for CFG and JSON Schema token masking with minimal CPU overhead.
+
+```mermaid
+flowchart LR
+    Client["srx-agent / HTTP / SDK"] --> Api["OpenAI /v1/chat + Anthropic /v1/messages"]
+    Api --> Core["mistralrs-core (Candle + PagedAttention)"]
+    Core --> Isq["ISQ Quantizer (GGUF / AWQ / FP8 / HQQ)"]
+    Core --> Llg["llguidance Grammar Masking"]
+    Core --> Hw["Metal / CUDA FlashAttention-2 / CPU"]
+    Core --> Mcp["mistralrs-mcp"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `7,954` GitHub stars (`EricLBuehler/mistral.rs`, `v0.9.5`, pushed `2026-12-04`).
+* **Tok/s and VRAM vs. `llama.cpp` / `mlx-lm`:** Exact model-specific decode throughput, `TTFT`, and unified-memory RSS inside Sharbh `srx-llm` remain `Unmeasured` until Checkpoint `0C` local inference benchmarks.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Note that `mistral.rs` ships an optional built-in agentic loop (Python code execution, shell execution, web search) inside its server mode. Sharbh disables built-in tool execution and uses pure inference behind `srx-llm` + `srx-sandbox`.
+* **CVEs and advisories:** No major standalone NVD CVE disclosed for `EricLBuehler/mistral.rs` as of `2026-12-20`. Supply-chain audits must cover optional CUDA C/C++ kernels and downloaded Hugging Face weights (SHA-256 verification required).
+* **Compile time and feature bloat (pain point):** Compiling CUDA/Metal kernels plus full multimodal crates inflates build times and binary size if linked directly into `srxd`.
+* **Model parity lag (pain point):** Newly released model architectures occasionally land earlier in `llama.cpp` or `mlx-lm` before `Candle`/`mistral.rs` kernels catch up.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Heavy compile-time footprint:** Must stay isolated inside lazy `srx-llm` worker binaries — never linked into minimal `<50 MB` `srxd`.
+* **Built-in server tool surface:** Enabling `mistral.rs`'s optional Python/shell/search loop bypasses ADE `Cedar` gating unless disabled explicitly.
+* **CUDA/Metal driver matrix:** Custom `mistralrs-flash-attn` kernels add GPU driver and toolchain pinning overhead outside pure CPU Cargo builds.
+* **Weight provenance:** Requires external SHA-256 digest pinning and user-cache separation outside Sharbh's `MIT` release archive.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Pure-Rust local inference supporting GGUF, ISQ, PagedAttention, LoRA adapters, and structured tool calling on both macOS Metal and Linux CUDA/CPU.
-* Eliminates Python virtualenv friction for embedded offline model execution.
+### What Makes `mistral.rs` Effective Today
+
+* Eliminates Python/vLLM server overhead for local `MIT` Rust inference with `ISQ`, `PagedAttention`, Metal default support (`v0.9.5`), and native `llguidance` grammar masking.
+* Speaks both OpenAI and Anthropic `/v1/messages` APIs directly out of process.
 
 ### How Sharbh Outperforms or Uses It
-* **Linked strictly inside disposable `srx-llm` (`Foundation`):**
-  * **Never linked into `srxd`:** Enforced by `cargo tree` CI gates so idle daemon RSS stays `<50 MB` and GPU/Metal faults never crash live PTYs in `srx-pty`.
-  * **Governed by the Resource Lease Broker:** Reserves unified memory / VRAM slots before model load and preempts `Batch` jobs behind `Interactive` and `Foreground` developer work.
-  * **Paired with `llguidance` (~50 µs token masking):** Enforces dynamic JSON/schema grammar constraints during decoding so smaller local models emit valid tool calls reliably.
-  * **Unified fallback via `LlmTransport`:** When a model architecture is unsupported by `mistral.rs` (e.g., day-zero releases), `srx-llm` switches routes to auto-discovered `llama-server`, `mlx-lm`, or `vLLM` endpoints behind the same trait.
-  * **Offline weight manifest:** Pre-downloaded weights are verified by SHA-256 hash and tracked in Section 17.2 external attribution manifests; zero surprise downloads when `Airgap-Local` egress is active.
+
+* **`Foundation` inference backend (`srx-llm`):** Runs strictly inside lazy, VRAM-leased `srx-llm` child processes (`ADR-0002`, `ADR-0004`, `FF-025`) behind Sharbh's `LocalInferenceBackend` trait alongside `llama-server` and `mlx-lm` (`Interop`).
+* **Zero bundled weights & disabled server tools:** Fetches user-selected weights into cache with SHA-256 checks and strips `mistral.rs`'s built-in Python/shell loop so `AgentPolicyGate` + `Cedar` stay the sole tool boundary. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never embeds inference weights, Metal/CUDA runtimes, or `mistral.rs` inside `srxd` or `srx-ui`.
-* Never triggers implicit Hugging Face downloads without explicit user opt-in and egress permission.
-* Never bundles model weights inside Sharbh's `MIT` release archives.
+
+* Linking heavy GPU/CUDA inference crates into the `<50 MB` `srxd` daemon.
+* Running un-gated Python or shell tools inside the inference server process.
+* Bundling external model weights directly inside Sharbh release archives.
+
+---
+
+## Primary Sources
+
+* [mistral.rs GitHub Repository](https://github.com/EricLBuehler/mistral.rs)
+* [mistral.rs Releases (`v0.9.5`)](https://github.com/EricLBuehler/mistral.rs/releases)
+* [mistral.rs Crate Documentation](https://docs.rs/mistralrs)
+* [Candle ML Framework](https://github.com/huggingface/candle)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 8A, Section 17.2, Section 18.1)
+* [Candle Dossier](../candle/README.md)
+* [llguidance Dossier](../llguidance/README.md)
+* [llama.cpp Dossier](../llama-cpp/README.md)
+* [MLX-LM Dossier](../mlx-lm/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 8A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

@@ -1,66 +1,116 @@
-# Z3 SMT Solver
+# Z3 SMT Solver (`Z3Prover/z3`)
 
-* **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
-* **Source / Distribution:** [Z3Prover/z3](https://github.com/Z3Prover/z3)
-* **Access & License:** **MIT** (`Z3Prover/z3`, plus Rust bindings `z3` `0.25.x` / `z3-sys` `0.14.x` from `prove-rs/z3.rs`)
-* **Language / Stack:** C++ core library (`libz3`) + Rust FFI crates (`z3`, `z3-sys`, `z3-src`) supporting macOS and Linux
+* **Category:** Section 6. Sandboxing, MicroVMs, Policy & Security
+* **Source / Distribution:** [Z3Prover/z3](https://github.com/Z3Prover/z3) | [microsoft.github.io/z3guide](https://microsoft.github.io/z3guide/)
+* **Access & License:** Open-source, **MIT** *(GitHub classifier reports `NOASSERTION` due to notice/subcomponents)*
+* **Language / Stack:** **C++** DPLL(T)/CDCL SMT solver (`SMT-LIB2` / `SMT-LIB3` alpha) + C/C++/Python/.NET/Java/OCaml/Rust bindings
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Z3 SMT Solver (`z3` / `z3-sys`)**
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `Z3Prover/z3` | SPDX `NOASSERTION` | release `z3-5.5.0` | stars `13,153` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Z3 is a high-performance **Satisfiability Modulo Theories (SMT)** solver supporting bit-vectors, arrays, linear and non-linear integer/real arithmetic, strings/sequences, algebraic datatypes, and first-order quantifiers. In Sharbh, Z3 serves as the automated reasoning engine behind:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `z3` binary solves `.smt2` formulas with timeout, memory, tactic, and proof-export flags. |
+| **TUI** | None | Batch solver CLI and embeddable library. |
+| **Desktop GUI** | None | Headless verification engine. |
+| **IDE** | Indirect | Powers static analyzers, Verus, Kani, Lean/F* exporters, and policy verifiers (`Cedar`). |
+| **Web** | Partial | Official WASM builds power interactive browser guides (`z3guide`). |
+| **Mobile** | None | Heavy C++ build; server/desktop verification only. |
+| **Tablet** | None | Unsupported. |
+| **TV** | None | Unsupported. |
 
-* **`Cedar` policy analysis:** Statically checking authorization rules for unreachable grants, overly broad permissions, or policy conflicts across Autonomy x Sandbox x Egress axes before applying agent policies.
-* **Invariant & constraint checking:** Solving scheduling, resource-lease, and schema compatibility constraints locally without external cloud calls.
-* **Verification backend ecosystem:** Underlying solver powering external `Interop` verifiers (`Verus`, `Dafny`, and optional `CBMC` configurations).
+### Hidden Flags, Environment Variables, and Wrappers
 
-### Critical `prove-rs/z3` Cargo Feature Flags (Build Trap)
-
-Feature flags determine how `z3-sys` locates or builds `libz3`:
-
-* **Default (no feature flags):** Links against a **system-installed `libz3`** (e.g., Homebrew `z3` on macOS or distro `libz3-dev` on Linux). Fastest CI/dev builds and clean binary separation.
-* **`vendored` (replaces deprecated `bundled`):** The historical `bundled` feature was **deprecated as a compatibility alias** for **`vendored`**. Enabling `vendored` compiles the bundled Z3 C++ source tree in `z3-src` locally via **CMake** and statically links it—**fully offline-capable**, but adds multi-minute cold C++ compilation time and substantial binary size.
-* **`gh-release`:** Downloads a pre-compiled `libz3` static binary directly from **GitHub Releases** during `build.rs` (commonly paired with `Z3_SYS_Z3_VERSION`). **Breaks air-gapped/offline builds** and pulls un-audited external binaries outside Cargo checksums unless explicitly cached.
+* **Tactic combinators:** Composes solver pipelines with `and-then`, `or-else`, `repeat`, timeouts, and parallel local-search (`SLS`) workers.
+* **Algebraic bit-vector abstraction:** `int-blast` reduces large bit-width problems without exponential bit-blasting memory blowups.
+* **Proof certificates (`v4.15`–`v5.5`):** Exports native proofs targeting **Lean** and **F*** reconstruction for fragments including `QF_UF` and `QF_LRA`.
+* **Platform wheels:** Ships pre-built binaries/wheels across `x86_64`, `ARM64`, and `riscv64`.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Undecidability & solver timeouts:** Quantified formulas and non-linear arithmetic are undecidable in general. Unbounded quantifier-instantiation loops can stall checks until explicit solver timeouts (`timeout` param) fire, returning `unknown` rather than `sat`/`unsat`.
-* **C++ compile & binary cost:** Enabling `vendored` requires CMake and a C++ toolchain, lengthening cold workspace builds and inflating the binary if linked directly into the main daemon.
-* **Version parity watch-item:** PyPI `z3-solver` reached `4.14.0` (Feb 2025), `4.15.x` (May 2025–Feb 2026), `4.16.0` (Feb 2026), `5.0.0` (July 2026), and `5.1–5.5` later in 2026; exact `Z3Prover/z3` GitHub release tag parity was not directly confirmed and should be checked before pinning `z3-sys` / `Z3_SYS_Z3_VERSION`.
-* **Licensing & supply-chain posture:** Both `Z3Prover/z3` and `prove-rs/z3` / `z3-sys` are **MIT**.
+* **DPLL(T) / CDCL architecture:** Couples a conflict-driven clause-learning (`CDCL`) SAT core with modular decidable theory solvers communicating via shared equality and conflict propagation.
+* **Rich built-in theories:** Covers Linear/Non-linear Arithmetic (`LIA`, `LRA`, `NIA`, `NRA` with Hensel-lifting factorization in `NLSAT`), Bit-Vectors, extensional Arrays, algebraic Datatypes, Strings/Sequences, Uninterpreted Functions (`UF`), and Quantifiers (E-matching / MBQI).
+* **Tactics & tacticals pipeline:** Breaks complex verification goals into simplified subgoals via Gaussian elimination, rewriting, bit-blasting, and parallel solver portfolios.
+* **Policy invariant proving:** Evaluates symbolic encodings of `Cedar` authorization sets (`cedar-policy-symcc`) to prove properties mathematically — for example proving no rule path grants `SecretRead` + `NetworkWrite` without a `DeclassificationReceipt`.
+* **`z3-5.x` modernization:** Expanded alpha polymorphic types (`declare-type-var`), cut multi-threaded difference-logic mutex contention, and broadened proof-certificate exporters.
+
+```mermaid
+flowchart LR
+    Pol["Cedar Policies / Formal Specs"] --> Enc["SMT-LIB2 Symbolic Encoder"]
+    Enc --> Tac["Z3 Tactics Pipeline (Simplify / Blast)"]
+    Tac --> Sat["CDCL SAT Core + Theory Solvers (BV / LIA / Str)"]
+    Sat --> Res["SAT (Counterexample) / UNSAT (Proof / Lean)"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and release pace:** `13,153` GitHub stars (`Z3Prover/z3`, `z3-5.5.0`, pushed `2026-12-19`).
+* **Benchmark ecosystem:** Evaluated annually in international **SMT-COMP** competitions across `QF_BV`, `QF_LRA`, `QF_UF`, and quantified logics.
+* **Policy-check latency:** Exact `srx-policy` pre-flight check timings on Sharbh's `Cedar` invariant suite remain `Unmeasured` until `srx-policy` lands in `v0.1.0`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Heavy C++ parser/solver running on caller-supplied SMT-LIB inputs. Treat solver invocations on untrusted formulas as DoS-sensitive (enforce hard `-T:<sec>` and `-memory:<mb>` limits out of process).
+* **Soundness vs. CVEs:** Most critical Z3 advisories are **soundness bugs** (wrong `sat`/`unsat` verdicts) or memory-safety/assertion crashes triggered by deeply nested quantifiers or extreme polynomials — tracked via GitHub issues rather than traditional web CVEs.
+* **C++ compile weight (pain point):** Linking `z3-sys` directly into Cargo multiplies build times and pulls C++ toolchain requirements into pure-Rust workflows.
+* **Non-determinism across versions (pain point):** Small formula changes or version bumps can shift heuristic solver runtimes from milliseconds to timeouts.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Heavy C++ dependency:** Must *not* compile directly into `srxd --no-default-features`; invoke `z3` binary out of process (or optional feature gate) during `srx doctor` / CI policy verification.
+* **Hot-path unsuitability:** Runs strictly at policy-load/authoring/CI time — runtime tool checks stay inside microsecond `cedar-policy`.
+* **Soundness risk mitigation:** Safety-critical invariants benefit from cross-checking proofs with `cvc5` (`BSD-3-Clause`, `Interop`) or Lean proof certificates.
+* **Timeout sensitivity:** Complex quantified formulas can diverge unpredictably without explicit tactic bounds.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* **MIT**-licensed, battle-tested SMT engine spanning bit-vectors, strings, arrays, arithmetic, and quantifiers.
-* Official-quality Rust bindings (`prove-rs/z3`) expose structured AST/solver APIs rather than spawning fragile SMT-LIB2 string-piping scripts for every query.
-* Directly powers static **`Cedar` policy verification** and automated reasoning without cloud services.
+### What Makes Z3 Effective Today
+
+* Industry-standard `MIT` SMT solver powering `Cedar` symbolic analysis, `Verus`, `Kani`, and `SMT-COMP` baselines with `Lean`/`F*` proof export (`z3-5.5.0`).
+* Gives mathematical counterexamples showing the *exact* policy input that violates a security invariant.
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Optional feature-gated crate isolated inside Sharbh's policy-analysis and `srx-verify` crates—never mandatory in `srxd`'s minimal runtime path so default idle RSS stays `<50 MB`.
-* **Strict offline build policy:** Defaults to system `libz3` (via package manager / pre-installed SDK); allows opt-in **`vendored`** (never deprecated `bundled`) for self-contained offline builds; **forbids `gh-release`** in offline/reproducible CI build profiles.
-* **Bounded timeout discipline:** Every solver invocation sets deterministic resource limits (`rlimit` / timeout) and treats `unknown` as **fail-closed** for security-critical `Cedar` policy checks rather than silently allowing unverified grants.
-* **Single pin across workspace:** Checked via CI `cargo tree` and Section 17.2 non-Cargo SBOM gates so conflicting `libz3` versions never collide in one binary.
+
+* **Out-of-process `Foundation` verifier (`srx-policy`):** Invokes Z3 strictly off the hot path (policy-load, `srx doctor`, CI gates) with hard CPU timeout and memory caps (`ADR-0003`, `ADR-0006`, `FF-023`) — zero C++ linked into `srxd`.
+* **Dual-solver cross-check:** Pairs Z3 (`MIT`) with optional `cvc5` (`BSD-3-Clause`, `Interop`) to guard against single-solver soundness bugs on critical security invariants. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Using deprecated `bundled` feature aliases or enabling `gh-release` downloads inside air-gapped or reproducible release builds.
-* Linking multi-megabyte C++ `libz3` unconditionally into the always-running `srxd` process.
-* Treating Z3 `unknown`/timeout results as implicit pass states on security policies.
+
+* Compiling C++ `z3-sys` into the default pure-Rust `srxd` binary.
+* Running unbounded SMT solver queries on the live per-tool-call hot path.
+* Relying on unverified policy checks without hard `-T`/`-memory` bounds.
+
+---
+
+## Primary Sources
+
+* [Z3 GitHub Repository](https://github.com/Z3Prover/z3)
+* [Z3 Releases (`z3-5.5.0`)](https://github.com/Z3Prover/z3/releases)
+* [Z3 Interactive Guide](https://microsoft.github.io/z3guide/)
+* [SMT-COMP Benchmarks](https://smt-comp.github.io)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 14)
+* [Cedar Policy Dossier](../cedar-policy/README.md)
+* [Verus Dossier](../verus/README.md)
+* [CBMC Dossier](../cbmc/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

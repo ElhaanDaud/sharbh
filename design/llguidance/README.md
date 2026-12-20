@@ -1,59 +1,116 @@
-# llguidance
+# `llguidance` (`guidance-ai/llguidance`)
 
-* **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
-* **Source / Distribution:** [guidance-ai/llguidance](https://github.com/guidance-ai/llguidance)
-* **Access & License:** **MIT** (`guidance-ai/llguidance`, including companion derivative regex lexer crate **`derivre`**)
-* **Language / Stack:** **Rust** core with C, C++, and Python FFI bindings
+* **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [guidance-ai/llguidance](https://github.com/guidance-ai/llguidance) | [crates.io/crates/llguidance](https://crates.io/crates/llguidance)
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Rust** constrained-decoding engine (JSON Schema, regex, Lark-like CFG) + C/Python/TS bindings (`toktrie`)
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **`llguidance`** (`guidance-ai/llguidance`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `guidance-ai/llguidance` | SPDX `MIT` | release `v1.11.0` | stars `936` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-`llguidance` is a pure-Rust **grammar-constrained decoding** engine integrated into `llama.cpp`, vLLM, SGLang, and Chromium. It enforces strict JSON Schema, regex, or context-free grammar (CFG/Lark) compliance directly on LLM logit distributions so local models cannot emit malformed tool arguments or broken structured diffs:
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Minimal | Benchmark and grammar test binaries; primary artifact is an embeddable Rust crate. |
+| **TUI** | None | Library only. |
+| **Desktop GUI** | Library | Embedded inside local LLM inference runtimes (`srx-llm`, `mistral.rs`, `llama.cpp`). |
+| **IDE** | Library | Guarantees syntactically valid tool-call JSON payloads for agent loops. |
+| **Web** | Library | Integrated into Chromium browser AI (`window.ai`) and WASM-compatible Rust builds. |
+| **Mobile** | Library | Pure-Rust `toktrie` + parser core embeds cleanly on mobile targets. |
+| **Tablet** | Library | Same mobile crate path. |
+| **TV** | None | Inference-layer library only. |
 
-* **Earley CFG parser + derivative regex lexer (`derivre`):** Unlike upfront FSM compilers (such as `outlines`), `llguidance` lazily compiles automata on demand and walks token prefix tries incrementally during decoding.
-* **Latency profile:** Computes per-step vocabulary token masks in **~50 µs of single-core CPU time** for a 128k-token vocabulary, with minimal cold schema compilation delay (critical when dynamic per-turn MCP tool schemas change frequently).
-* **Pure-Rust core:** Links straight into Rust inference workers without Python, PyTorch, or a C++ build toolchain.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Runtime integrations:** Ships native backends for `vLLM` (`--grammar-backend llguidance`), `SGLang`, `llama.cpp` (`-DLLAMA_LLGUIDANCE=ON`), `mistral.rs`, `onnxruntime-genai`, `TensorRT-LLM` (`LLGTRT`), and Chromium.
+* **Grammar formats:** Accepts official JSON Schema subsets, regular expressions, and Lark-like Context-Free Grammars (`CFG`) that embed localized JSON schemas or regexes.
+* **Companion benchmarks:** `JSONSchemaBench` (`10,000+` real-world schemas) and `MaskBench` micro-benchmark mask computation across tokenizers.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Strict JSON Schema keyword rules:** Rejects unsupported or ambiguous JSON Schema keywords rather than silently ignoring them, and requires explicit flags (such as `disable_additional_properties`) when enforcing tight object contracts.
-* **Logit-access requirement:** Full token-level masking requires direct sampler access (local `llama.cpp`, `mistral.rs`, or servers supporting `llguidance` natively). Remote cloud APIs that omit grammar hooks still need post-generation validation and retry fallback.
-* **Not a semantic validator:** Guarantees syntactic/schema conformance (valid JSON, required fields, enum values), not logical correctness (e.g., whether a referenced file path exists or compiles).
-* **Licensing & supply-chain posture:** **MIT** (including `derivre`), fully inside Sharbh's core Cargo allowlist.
+* **Per-token logit masking (`toktrie`):** Computes a boolean bitmask over the full vocabulary at each decoding step, zeroing probabilities of every token violating the grammar before sampling — guaranteeing syntactic conformance with zero retry loops.
+* **Microsecond CPU mask computation:** Written in pure Rust (`~50 µs` per token for a `128k`-token vocabulary) with minimal compilation startup latency compared to Python FSA generators.
+* **Async GPU/CPU overlap:** Computes the next token mask on CPU concurrently while the GPU executes the preceding transformer forward pass, yielding near-zero wall-clock decoding overhead.
+* **Fast-forward deterministic spans:** Injects mandatory literal tokens (JSON braces, fixed keys, colons) directly without invoking full GPU sampling steps when only one token transition is valid.
+* **Broad schema coverage:** Handles nested objects, arrays, enums, conditionals, regex patterns, and hybrid CFG grammars across `10,000+` `JSONSchemaBench` schemas.
+
+```mermaid
+flowchart LR
+    Schema["Tool JSON Schema / CFG / Regex"] --> Comp["llguidance Parser Compiler (Rust)"]
+    Comp --> Trie["toktrie Mask Engine (~50 us / token)"]
+    Gpu["GPU Forward Pass (LLM Logits)"] --> Sample["Masked Token Sampler"]
+    Trie --> Sample
+    Sample --> Out["Guaranteed Valid Tool Call JSON"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Mask latency:** Upstream reports **`~50 µs` CPU time per token** for a `128k` tokenizer vocabulary.
+* **Benchmark coverage:** Evaluated against **`JSONSchemaBench`** (`10,000+` real-world JSON schemas) and **`MaskBench`**.
+* **Adoption:** `936` GitHub stars (`guidance-ai/llguidance`, `v1.11.0`, pushed `2026-12-18`); embedded in `vLLM`, `SGLang`, `llama.cpp`, `mistral.rs`, and Chromium.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Pure in-memory grammar engine with zero filesystem, network, or shell access. *Critical distinction:* Grammar compliance guarantees **syntactic shape only** — it does *not* guarantee semantic safety, safe file paths, or benign shell arguments.
+* **CVEs and advisories:** No major NVD CVE entries disclosed for `guidance-ai/llguidance` as of `2026-12-20`. Enforce grammar compilation timeouts and schema-size limits against pathological regex/CFG backtracking bombs from untrusted MCP tool schemas.
+* **Semantic illusion (pain point):** Developers sometimes mistake valid JSON schema output for validated security invariants, skipping `Cedar` and semantic validators.
+* **Tokenizer alignment (pain point):** Requires exact vocabulary byte-level alignment with the target model (`toktrie` adapter per tokenizer family).
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Syntax vs. semantics:** Still requires post-generation typed Rust deserialization (`serde` + semantic checks) and `AgentPolicyGate` (`Cedar`) enforcement.
+* **Tokenizer coupling:** Wrong tokenizer tables cause silent grammar misalignment or illegal token stalls.
+* **No remote API control:** Applies directly to local inference engines (`srx-llm`); hosted APIs enforce structured outputs server-side.
+* **Complex schema edge cases:** Extreme recursive schemas or unbounded regexes require explicit compilation caps.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* **MIT**-licensed pure-Rust core avoiding C++ FFI (`xgrammar`) and Python dependencies (`outlines`).
-* Lazy automaton compilation cuts time-to-first-token (TTFT) overhead on dynamic, per-request agent tool schemas compared with upfront FSM compilation.
-* **~50 µs** single-core mask computation per token across 128k vocabularies keeps local GPU decoding un-stalled.
-* Already aligned with upstream `llama.cpp`, vLLM, and SGLang.
+### What Makes `llguidance` Effective Today
+
+* `~50 µs`/token pure-Rust `MIT` mask engine running asynchronously alongside GPU passes with zero Python dependency.
+* First-class integration across `mistral.rs`, `llama.cpp`, `vLLM`, and `SGLang`, validated on `10,000+` real schemas (`JSONSchemaBench`).
 
 ### How Sharbh Outperforms or Uses It
-* **Reused directly as a `Foundation`:** Default structured-output and grammar-constrained decoder inside `srx-llm`, isolated behind Sharbh's `ConstraintEngine` trait.
-* **Dynamic MCP tool-schema compilation:** Because MCP tool sets shift per workspace and `Cedar` role grant, Sharbh compiles active tool JSON Schemas lazily via `llguidance` per turn without incurring upfront 20–50 ms cold FSM rebuild penalties (`xgrammar`) or large upfront state-table RAM spikes (`outlines`).
-* **Unified local + typed contract pipeline:** Pairs `llguidance` syntax guarantees with `BAML`-style typed extraction and post-decode semantic checks (file-path/AST validation, `Cedar` policy checks) before executing any tool call.
-* **Supersedes Python query languages:** Replaces Python-heavy constraint languages like `LMQL` (Section 8D) with native Rust masking inside the local inference path.
+
+* **`Foundation` structured-output layer (`srx-llm`):** Embeds `llguidance` behind Sharbh's `GrammarConstraint` trait (`ADR-0002`, `ADR-0004`, `FF-025`) to constrain local tool calls, edit payloads, and Task DAG IR updates cleanly inside `srx-llm` worker processes.
+* **Enforces schema caps + semantic `Cedar` gates:** Caps compilation size/time for MCP-supplied JSON schemas and validates every decoded payload through `AgentPolicyGate` (`Cedar`) before execution. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Upfront FSM pre-compilation stalls on dynamic per-turn agent tool schemas (the reason `outlines` is `Disqualified`).
-* Adding C++ FFI build complexity inside `srx-llm` just to compute token masks (`xgrammar` stays `Interop` via external vLLM/SGLang).
-* Silently ignoring unsupported JSON Schema keywords during constrained decoding instead of failing loudly with actionable diagnostics.
+
+* Legacy Python constrained-decoding libraries (`Outlines`) adding interpreter overhead and slow first-token latency.
+* Treating syntactic JSON validity as sufficient security authorization.
+* Compiling unbounded untrusted MCP schemas without resource caps.
+
+---
+
+## Primary Sources
+
+* [llguidance GitHub Repository](https://github.com/guidance-ai/llguidance)
+* [llguidance Releases (`v1.11.0`)](https://github.com/guidance-ai/llguidance/releases)
+* [Generating Structured Outputs from Language Models (`JSONSchemaBench`)](https://arxiv.org/abs/2501.10868)
+* [vLLM Structured Outputs Docs](https://docs.vllm.ai)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 15)
+* [mistral.rs Dossier](../mistral-rs/README.md)
+* [Outlines Dossier](../outlines/README.md)
+* [XGrammar Dossier](../xgrammar/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 8A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

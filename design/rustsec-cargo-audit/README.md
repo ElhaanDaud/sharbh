@@ -1,99 +1,116 @@
-# RustSec / cargo-audit
+# RustSec and `cargo-audit` (`rustsec/rustsec`)
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
-* **Source / Distribution:** [rustsec/rustsec](https://github.com/rustsec/rustsec)
-* **Access & License:** **RustSec** (`rustsec`, `cargo-audit`): **`Apache-2.0 OR MIT`**; **`advisory-db`**: mixed **`CC0-1.0`** and GitHub-imported **`CC-BY-4.0`** (attribute in `NOTICE`)
-* **Language / Stack:** **Rust** library crate (`rustsec`) and CLI binary (`cargo-audit`)
+* **Source / Distribution:** [rustsec/rustsec](https://github.com/rustsec/rustsec) | [rustsec.org](https://rustsec.org)
+* **Access & License:** Open-source, **Apache-2.0 OR MIT** *(GitHub classifier reports `NOASSERTION` due to monorepo crates)*
+* **Language / Stack:** **Rust** (`rustsec` crate, `cargo-audit` CLI, `advisory-db` TOML/Markdown repo, `cargo-auditable` integration)
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **`rustsec` / `cargo-audit`**
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `rustsec/rustsec` | SPDX `NOASSERTION` | release `platforms/v4.4.1` | stars `2,018` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-RustSec maintains an open advisory database and pure-Rust audit tools for Rust dependency lockfiles. `cargo-audit` wraps the `rustsec` crate and compares `Cargo.lock` entries against known advisories.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `cargo audit` (including `cargo audit update-db`) scans `Cargo.lock` and auditable binaries. |
+| **TUI** | None | CLI/CI reporter and embeddable Rust crate. |
+| **Desktop GUI** | None | Feeds CI gates and ADE security badges (`srx-verify`). |
+| **IDE** | Indirect | Surfaces advisories through `cargo-deny` / CI diagnostics. |
+| **Web** | Portal | [rustsec.org](https://rustsec.org) hosts browsable advisory catalog synced with OSV and GHSA. |
+| **Mobile** | None | Build/CI security tooling. |
+| **Tablet** | None | Build/CI security tooling. |
+| **TV** | None | Build/CI security tooling. |
 
-* **Lockfile checks:** The engine parses `Cargo.lock` dependency graphs and matches crate names and SemVer versions against advisory ranges.
-* **Advisory classes:** Advisories report security vulnerabilities (`RUSTSEC-YYYY-NNNN`), yanked crates, unsound APIs, and unmaintained packages.
-* **Pure-Rust `gix` migration:** Recent `rustsec` releases migrate Git fetch logic from C `libgit2` (`git2`) to pure-Rust `gix` (Gitoxide). This change removes C linker complexity for database sync tasks.
-* **Offline snapshot format:** Sharbh compiles verified advisory records into a local `srx-advisory.db` snapshot. The verifier records `advisory_db_sha256` with each scan envelope to track database staleness.
-* **Mixed database license:** Original RustSec entries use `CC0-1.0`. Entries imported from GitHub Security Advisories use `CC-BY-4.0`. Release builds must retain upstream attribution in `NOTICE`.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Dedicated DB command (`v0.23.0`):** `cargo audit update-db` manages local `advisory-db` Git sync state explicitly (offline-friendly with `--no-fetch`).
+* **`abscissa` removal (`v0.23.0`):** Stripped legacy `abscissa` framework dependency from `cargo-audit` for leaner builds and simpler maintenance.
+* **Ecosystem companion (`cargo-deny`):** Combines `rustsec` advisories with license allowlists, source/registry pinning, duplicate-version checks, and crate bans via `deny.toml`.
+* **Malicious-crate tracking:** `advisory-db` flags removed typosquatted/compromised `crates.io` payloads (for example `pretty-changelog-logger`, `microsoftsystem64`).
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Decoupled advisory data plane (`advisory-db`):** Stores community-curated `RUSTSEC-YYYY-NNNN` TOML+Markdown files mapped to affected semver ranges, categories (`memory-corruption`, `unmaintained`, `denial-of-service`, `unsound`), and CVE/GHSA aliases.
+* **Cross-ecosystem sync:** Publishes advisories continuously into **OSV** and **GitHub Advisory Database** so `osv-scanner`, Dependabot, and Trivy consume identical Rust data.
+* **Pure-Rust `rustsec` matcher crate:** Parses `Cargo.lock` dependency graphs directly against local Git `advisory-db` clones — zero SaaS API calls needed during air-gapped CI builds.
+* **Remediation guidance (`v0.23+`):** Suggests unaffected patched crate versions for both hard vulnerabilities and informational warnings.
+* **Binary auditability:** Pairs with `cargo-auditable` to embed compressed dependency manifests inside compiled ELF/Mach-O/PE release artifacts.
 
 ```mermaid
 flowchart LR
-    Lock["Cargo.lock"] --> Parser["srx-verify AdvisoryCheck trait"]
-    Db["srx-advisory.db snapshot"] --> Parser
-    Sha["advisory_db_sha256"] --> Env["VerificationEnvelope"]
-    Parser --> Env
-    Parser --> RustSec["rustsec crate (default-features = false)"]
+    Db["rustsec/advisory-db (TOML + MD)"] --> Crate["rustsec Crate (Local Git Clone)"]
+    Lock["Cargo.lock / cargo-auditable Binary"] --> Crate
+    Crate --> Audit["cargo-audit CLI (v0.23+)"]
+    Crate --> Deny["cargo-deny (deny.toml Licenses + Bans)"]
+    Db --> Osv["OSV / GHSA Upstream Sync"]
 ```
 
-### Critical Feature Trap (`git2`, `openssl-sys`, `native-tls`)
+---
 
-Set `default-features = false` on the `rustsec` dependency in `Cargo.toml`. Default or legacy feature sets can pull `git2`, `openssl-sys`, `native-tls`, and unproxied HTTPS clients into the build graph.
+## Empirical Metrics and Benchmarks
 
-1. Disable default features with `default-features = false`.
-2. Omit online Git fetch and unproxied HTTPS features inside core Sharbh crates.
-3. Read advisories from the local `srx-advisory.db` snapshot inside `srx-verify`.
-4. Reject network egress inside `AirgapLocal` workspaces.
-5. Verify `Cargo.lock` in CI so `git2`, `openssl-sys`, and `native-tls` never enter `srx-verify`.
+* **Adoption and release pace:** `2,018` GitHub stars (`rustsec/rustsec`, pushed `2026-12-17`); canonical advisory source for the Rust ecosystem.
+* **Scan speed:** Local `Cargo.lock` matching completes in sub-second time once `advisory-db` is cloned; exact offline cache timings inside `srx-verify` remain `Unmeasured`.
 
 ---
 
-## Surface Audit
+## Security Posture, CVEs, and User Pain Points
 
-| Surface | Upstream Status | Sharbh Replacement or Notes |
-| --- | --- | --- |
-| `CLI` | `cargo-audit` binary with `--json`, `--db`, `--no-fetch`, and `--stale` flags. | `srx audit` reads `srx-advisory.db` offline and emits JSON and `SARIF 2.1.0`. |
-| `TUI` | None. Upstream outputs plain or ANSI terminal text only. | Sharbh displays advisory findings and `advisory_db_sha256` age in the verification pane. |
-| `Desktop GUI` | None. | Sharbh renders dependency trees and remediation targets inside its desktop verification view. |
-| `IDE` | None upstream. Third-party VS Code wrappers call `cargo-audit` as a subprocess. | Sharbh shows inline diagnostics on `Cargo.toml` and `Cargo.lock` through `srx-editor`. |
-| `Web` | `rustsec.org` hosts a static advisory index and search site. | Sharbh serves read-only scan envelopes in its local web workspace view. |
-| `Mobile` | None. | Sharbh exposes summary counts and staleness alerts on mobile companion views. |
-| `Tablet` | None. | Sharbh displays advisory tables and patch diffs in the tablet layout. |
-| `TV` | None. | Sharbh shows workspace status indicators for stale or vulnerable snapshots on TV dashboards. |
+* **Sandbox boundary:** Reads `Cargo.lock` statically without executing `build.rs` scripts or untrusted workspace code. Offline `--no-fetch` mode avoids outbound network egress.
+* **Ecosystem toolchain CVE lesson (`CVE-2026-5222`):** Cargo itself had a sparse-registry URL normalization flaw risking auth-token exposure under niche multi-registry setups — underscoring that build-tool versions must be audited alongside crate lockfiles.
+* **Unmaintained noise (pain point):** Informational `unmaintained` advisories on transitive crates occasionally break strict CI pipelines unless explicitly triaged with justification comments.
+* **Non-Cargo blind spot (pain point):** `cargo-audit` / `cargo-deny` cannot inspect bundled C/C++/Zig dependencies (`libghostty-vt`, `simdutf`, `scanner.c`), requiring separate SBOM checks.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Architectural Trade-offs and Limitations
 
-* **Rust-only scope:** `rustsec` checks `Cargo.lock` crates only. Multi-language projects need OSV 1.x packs or external scanners.
-* **Staleness risk:** Offline snapshots drift behind newly published CVEs. `srx-verify` records `advisory_db_sha256` and warns when snapshot age passes policy thresholds.
-* **Binary crate bloat:** Upstream `fix` or online `git` features add transitive crates that Sharbh does not need.
-* **Pre-1.0 crate churn:** `rustsec` uses `0.x` SemVer releases. Sharbh wraps it behind a first-party trait to isolate API changes.
-* **Attribution obligation:** `CC-BY-4.0` advisories imported from GitHub require `NOTICE` attribution when shipped or mirrored in snapshot packs.
+* **Cargo-only scope:** Leaves npm, Python, Go, OS packages, and C/C++ vendored code to `osv-scanner` and non-Cargo SBOM gates.
+* **No call-graph reachability:** Reports version presence in `Cargo.lock`, even when vulnerable functions are unused at runtime.
+* **Manual Git DB freshness:** Air-gapped deployments must mirror `advisory-db` periodically into local caches (`srx-advisory.db`).
+* **Advisory latency:** Novel zero-days appear only after community or GHSA publication.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
+### What Makes RustSec and `cargo-audit` Effective Today
 
-* The `rustsec` advisory database gives curated, machine-readable coverage for Rust vulnerabilities, yanked crates, and unmaintained packages.
-* The migration from `git2` to pure-Rust `gix` eliminates mandatory `libgit2` and `openssl-sys` dependencies for repository sync tasks.
-* Dual `Apache-2.0 OR MIT` library licenses fit Sharbh core license policy.
+* Canonical `MIT OR Apache-2.0` Rust vulnerability intelligence syncing natively with OSV and GHSA, supporting fully offline CI scans.
+* Clean remediation hints (`v0.23+`) and malware-removal tracking directly on `crates.io`.
 
 ### How Sharbh Outperforms or Uses It
 
-* Sharbh uses `rustsec` as a **`Foundation`** crate behind a first-party Sharbh trait inside `srx-verify`.
-* Sharbh compiles `rustsec` with `default-features = false` so `git2`, `openssl-sys`, `native-tls`, and unproxied HTTPS stay out of core builds.
-* Sharbh replaces ad-hoc network clones with signed offline `srx-advisory.db` snapshots and records `advisory_db_sha256` in every verification envelope.
-* Sharbh includes `CC-BY-4.0` advisory-db attribution inside `NOTICE` via the `cargo-about` compliance pipeline.
-* Sharbh surfaces advisory findings across all workspace surfaces without shell wrappers around `cargo-audit`.
+* **`Foundation` supply-chain gate (`srx-verify` + CI):** Combines `rustsec` / `cargo-audit` / `cargo-deny` (`deny.toml`) for Rust crates with `osv-scanner` for polyglot repos and Sharbh's non-Cargo SBOM gate for C/C++/Zig helpers (`ADR-0006`).
+* **Rebuildable `srx-advisory.db` cache:** Mirrors advisories locally with timestamped freshness warnings so air-gapped workspaces audit dependencies deterministically without leaking repo metadata. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Sharbh refuses default runtime fetches that leak crate lists or fail inside `AirgapLocal` workspaces.
-* Sharbh refuses C TLS or `libgit2` build dependencies inside `srx-verify`.
-* Sharbh refuses silent scans against an untracked or unversioned advisory database.
+* Relying on `Cargo.lock` scans alone while ignoring bundled C/C++/Zig code (`scanner.c`, `simdutf`).
+* Allowing un-triaged `ignore` entries in `deny.toml` without explicit expiry or rationale.
+* Unaudited build-tool (`cargo`/`rustc`) version drift (`CVE-2026-5222` lesson).
+
+---
+
+## Primary Sources
+
+* [RustSec GitHub Repository](https://github.com/rustsec/rustsec)
+* [RustSec Official Advisory Portal](https://rustsec.org)
+* [RustSec Advisory Database](https://github.com/rustsec/advisory-db)
+* [Rust Blog — CVE-2026-5222](https://blog.rust-lang.org)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md)
+* [OSV-Scanner Dossier](../osv-scanner/README.md)
+* [Sigstore Dossier](../sigstore/README.md)
+* [Trivy Dossier](../trivy/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 6)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)

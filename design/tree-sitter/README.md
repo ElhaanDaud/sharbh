@@ -1,56 +1,121 @@
-# Tree-sitter
+# Tree-sitter (`tree-sitter/tree-sitter`)
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
-* **Source / Distribution:** [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter)
-* **Access & License:** **MIT** (`0.25–0.27.x`; audit each C grammar license)
-* **Language / Stack:** C core (`build.rs`) + **Rust** bindings
+* **Source / Distribution:** [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter) | [tree-sitter.github.io](https://tree-sitter.github.io/tree-sitter/)
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** Dependency-free **C11** runtime + **Rust** CLI/bindings + Lisp-like query DSL + optional `wasmtime-c-api` dynamic grammar loader
 * **Sharbh Verdict:** **Foundation**
-* **Source Entry:** **Tree-sitter**
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `tree-sitter/tree-sitter` | SPDX `MIT` | release `v0.27.3` | stars `27,809` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-Tree-sitter is an incremental, error-tolerant concrete syntax tree (CST) parser written in C with Rust bindings (`0.25.x–0.27.x`).
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `tree-sitter` CLI generates C parsers, runs corpus tests, evaluates queries, and parses files. |
+| **TUI** | None | Embeddable parser library and CLI tooling. |
+| **Desktop GUI** | Library | Embedded inside Zed, RSCode, Helix, Neovim, Emacs, and Sharbh `srx-editor`. |
+| **IDE** | Library | Core syntax/folding/indent/tag extraction layer across modern editors. |
+| **Web** | Full (`WASM`) | Compiles grammars to WASM modules for browser playgrounds and web IDEs. |
+| **Mobile** | Library | Pure C11 core embeds cleanly on iOS and Android. |
+| **Tablet** | Library | Same C11/Rust library path. |
+| **TV** | Library | Optional lightweight code-preview highlighting only. |
 
-* **Incremental sub-millisecond re-parses:** Rebuilds only the changed subtree after an edit, keeping syntax highlighting, code folding, bracket matching, and symbol outlines responsive inside sub-16 ms frame budgets even while source files contain syntax errors mid-keystroke.
-* **S-expression query engine:** Runs declarative structural queries over CSTs for highlighting captures, local symbol extraction, structural folding, and AST-aware chunking boundaries (functions, structs, traits, classes) used in hybrid RAG indexing.
-* **Byte-indexed coordinate model:** Operates strictly on UTF-8 byte offsets — distinct from `ropey 1.6.x` `char` offsets and LSP UTF-16 code-unit offsets.
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Query dialects (`v0.26+`–`v0.27+`):** Lets minor language variants share base query files cleanly without duplicating highlight/tag definitions.
+* **Range-bounded cursors:** `QueryCursor` restricts matches to visible viewport byte ranges to keep large-file highlighting bounded per frame.
+* **CLI refactor (`v0.26`–`v0.27`):** Removed legacy flags such as `--build` and `--emit=lib` in favor of streamlined build pipelines.
+* **Rust binding crate:** Official `tree-sitter` Rust crate wraps the C11 runtime with `Input` callbacks reading directly from `ropey` chunks without copying whole files.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Core Concepts and Technical Mechanisms
 
-* **Stack & runtime profile:** Compiles a C core via `build.rs` plus Rust bindings. Used inside `srx-editor` (in-process per UI client) and `srx-index` (lazy indexing worker).
-* **Licensing & supply-chain posture:** Core `tree-sitter` is **MIT**. However, **every individual `tree-sitter-*` grammar repository carries its own license** and ships generated C parser code — requiring explicit auditing under Section 17.2 non-Cargo SBOM gates before bundling.
-* **Syntactic only:** Provides zero cross-file type resolution, macro expansion, or compiler-accurate semantics; must be paired with LSP (live edits) and SCIP (cross-file symbol graphs).
-* **Build-time & binary weight:** Statically compiling dozens of C grammars inflates build times and binary size unless curated or loaded dynamically (e.g., WASM grammars).
-* **Verdict rationale:** Core syntactic parsing inside `srx-editor` and `srx-index`.
+* **Incremental subtree reuse:** Accepts edit descriptors (`start_byte`, `old_end_byte`, `new_end_byte`, row/column points), shifts unaffected spans, and reparses only modified local subtrees — keeping keystroke parsing sub-millisecond even in large source files.
+* **GLR-inspired LR parsing:** Uses ahead-of-time deterministic LR tables augmented with GLR-style dynamic branching and precedence rules to handle ambiguous real-world grammars (for example C++ templates and nested `>>`).
+* **Context-aware lexing:** Shares current parser state with the lexer/external scanner so token ambiguity resolves syntactically rather than via brittle regex rules.
+* **Error-tolerant recovery:** Produces usable partial concrete syntax trees (`ERROR` and `MISSING` nodes) mid-keystroke while code is incomplete.
+* **Lisp-like query DSL:** Matches structural patterns with `@capture` bindings and predicates (`#eq?`, `#match?`, `#any-of?`) for highlighting, code folding, AST navigation, and repo-map tag extraction.
+* **Dependency-free C11 runtime:** Zero runtime external dependencies; heavily fuzzed via **OSS-Fuzz**.
+
+```mermaid
+flowchart LR
+    Edit["ropey Buffer Edit (byte / point delta)"] --> Core["Tree-sitter C11 Runtime (GLR/LR)"]
+    Gram["Compiled Native Grammar"] --> Core
+    Core --> Tree["Incremental CST (Reused Subtrees)"]
+    Tree --> Query["QueryCursor (Viewport Range / Tags)"]
+    Query --> Ed["srx-editor Highlights & Folds"]
+    Query --> Idx["srx-index Repo-Map Symbols"]
+```
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption and cadence:** `27,809` GitHub stars (`tree-sitter/tree-sitter`, `v0.27.3`, pushed `2026-12-20`).
+* **Incremental latency:** Designed for sub-millisecond incremental reparses on single keystrokes; exact `srx-editor` frame-budget timings with `ropey` + `TokenStore` remain `Unmeasured` until Checkpoint `0B`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Sandbox boundary:** Pure in-memory parser over caller-supplied bytes. *Note:* Optional dynamic WASM grammars pull `wasmtime-c-api` into host memory — Sharbh compiles native grammars statically and bans `wasmtime` inside `srx-editor` / `srxd`.
+* **CVEs and advisories:** Continuously fuzzed via OSS-Fuzz; no major critical RCE CVEs dominating NVD listings as of `2026-12-20`. `v0.27.x` patched reverse cursor traversal bounds, terminal error-node handling, and malformed symbol validation.
+* **External C scanner bugs (pain point):** Community language grammars include custom handwritten C external scanners (`scanner.c`) that require individual supply-chain review and fuzzing.
+* **No semantic type resolution (pain point):** Syntax-only CSTs cannot resolve cross-file types, overloaded methods, or generics without pairing with `LSP` or `SCIP`.
+* **Grammar ABI churn (pain point):** Upgrading core ABI versions forces synchronized bumps across dozens of language grammar crates.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Syntax-only scope:** Requires `LSP` / `SCIP` for semantic go-to-definition, type inference, and cross-file rename precision.
+* **C11 build toolchain:** Compiling grammar crates pulls a C compiler (`cc`) into builds and puts handwritten `scanner.c` code outside `cargo-deny` memory-safety guarantees.
+* **Optional `wasmtime-c-api` tax:** Enabling dynamic WASM grammar loading adds heavy runtime dependencies unsuitable for core `srx-editor`.
+* **Memory overhead on huge generated files:** Full CSTs over multi-tens-of-MB minified files require explicit size guards and graceful fallback.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes It Effective Today
-* Error-tolerant incremental parsing handles half-typed code during active editing without crashing or blocking the UI thread.
-* Single parser/query ecosystem serves highlighting, outlines, folding, structural diff hashing (`ast_hash` verification caches), and AST-aware retrieval chunking.
+### What Makes Tree-sitter Effective Today
+
+* Universal `MIT`-licensed incremental parser across `100+` languages with sub-millisecond keystroke updates, error recovery, and OSS-Fuzz backing.
+* Clean `QueryCursor` range APIs and zero-copy `Input` callbacks integrate smoothly over `ropey` text buffers.
 
 ### How Sharbh Outperforms or Uses It
-* **Typed offset safety (`ByteOffset` / `CharOffset` / `Utf16UnitOffset`):** Wraps `tree-sitter` byte spans in strongly typed newtypes alongside `ropey` and LSP conversions so multi-byte UTF-8 and emoji characters never trigger silent panics or shifted highlights.
-* **AST-aware retrieval & caching:** Inside `srx-index`, splits code at semantic CST boundaries rather than arbitrary line windows before feeding SQLite FTS5 / `sqlite-vec` hybrid search. Computes `ast_hash` keys for 3-tier verification caches (`Tier 0/1/2`) so whitespace-only edits avoid re-running slow checks.
-* **Grammar license & C-SBOM discipline:** Audits each `tree-sitter-*` C grammar individually in Section 17.2 non-Cargo SBOM checks and favors dynamic/curated grammar loading to keep cold installs compact.
+
+* **`Foundation` parser (`srx-editor` + `srx-index`):** Embeds native compiled `tree-sitter` grammars (zero `wasmtime`!) behind Sharbh's `SyntaxEngine` trait (`ADR-0002`, `FF-014`), paired with RSCode's `Apache-2.0` `TokenStore` 2-3 tree design.
+* **Fuses syntax + semantics:** Pairs Tree-sitter structural tags (Personalized PageRank repo-maps, AST-aware edits via `ast-grep-core`) with `SCIP` and native `LSP 3.18` type intelligence inside `srx-index`.
+* **Non-Cargo C scanner gate:** Audits every bundled grammar `scanner.c` through Sharbh's non-Cargo SBOM gate. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **No assumption that all grammars share core's MIT license:** Unaudited or copyleft grammars are excluded from default builds.
-* **No misuse as a substitute for compiler semantics:** Routes cross-file definitions, diagnostics, and type checking to SCIP and LSP rather than fragile syntax-only heuristics (unlike archived `stack-graphs`).
+
+* Linking `wasmtime-c-api` into `srx-editor` for dynamic grammar loading.
+* Treating syntax-only CST tags as a substitute for `SCIP`/LSP semantic resolution.
+* Shipping un-audited community `scanner.c` files without size cutoffs or fuzz coverage.
+
+---
+
+## Primary Sources
+
+* [Tree-sitter GitHub Repository](https://github.com/tree-sitter/tree-sitter)
+* [Tree-sitter Official Documentation](https://tree-sitter.github.io/tree-sitter/)
+* [Tree-sitter Releases (`v0.27.3`)](https://github.com/tree-sitter/tree-sitter/releases)
+* [Tree-sitter Query Language Docs](https://tree-sitter.github.io/tree-sitter/using-parsers)
 
 ---
 
 ## Cross-References
 
-* [ADE Landscape Matrix](../landscape.md) (Section 16A, Section 17.1, Section 17.2)
+* [ast-grep-core Dossier](../ast-grep-core/README.md)
+* [SCIP Dossier](../scip/README.md)
+* [LSP / DAP Dossier](../lsp-dap/README.md)
+* [Aider Dossier](../aider/README.md)
+* [ADE Landscape Matrix](../landscape.md) (Section 16A)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
