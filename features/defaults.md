@@ -38,7 +38,7 @@ flowchart TD
 | **Workers and resource caps** | All 8 workers lazy (`0 MB` idle); `compute.routes.* = local`; LRU LSP (`400 MB–2 GB`); VAD `<15 MB` | Keeps 16 GB laptops fast with zero Docker, K8s, or auto-cloud bills. | `srx compute`, user config |
 | **Collaboration and blobs** | Local Git refs (`refs/sharbh/*`), `loro` CRDT, LAN `iroh` P2P, `BEP 27` `private=1` ON | Zero SaaS accounts needed; blocks public DHT metadata leaks. | `srx collab relay`, `--public` |
 | **Verification and breakers** | Tier 0 (`<200 ms`: `cargo check`, `ast-grep-core`, `srx-lint`) ON; 5 SQLite breakers armed | Catches syntax, AST, and STE-100 errors before loops burn tokens. | `.srx/policy.cedar`, `--tier` |
-| **Iconography and a11y** | `Lucide` (`ISC`), monochrome mark, `AccessKit` `10–15 Hz`, auto `--ascii-icons` on dumb `TERM` | Clear across high-DPI, SSH, monochrome, and screen readers; never color-only. | `--ascii-icons`, `NO_COLOR`, theme |
+| **Iconography and a11y** | `Lucide` (`ISC`), monochrome mark, `AccessKit` `10–15 Hz`, auto `--ascii-icons` on dumb `TERM` | Clear across high-DPI, SSH, monochrome, and screen readers; never color-only. | `--ascii-icons`, `NO_COLOR`, `UserGlobal` theme |
 
 ---
 
@@ -46,7 +46,7 @@ flowchart TD
 
 1. **Zero-config first run:** `srx` and `srx-ui` launch cleanly with zero `.srx/` files, zero Docker, and zero cloud accounts.
 2. **Progressive disclosure:** Show core controls by default. Reveal advanced DAGs, `Cedar` editors, `WASI 0.3` plugins, and `srx-cluster` on demand.
-3. **Fail-closed precedence:** Project `.srx/config.toml` may tighten limits or set style options. It never weakens sandboxes, widens egress, injects URLs, or disables breakers.
+3. **Fail-closed precedence:** Project `.srx/config.toml` may tighten limits. It never styles ADE chrome, relaxes `reduced_motion`, enables `nerd-font`, weakens sandboxes, widens egress, injects URLs, or disables breakers.
 4. **Inspectable provenance:** `srx config show --defaults` prints each resolved value with its source (`default`, `user`, `project`, `cli`). `srx doctor` flags unsafe drift.
 5. **Standard environment respect:** Honor `NO_COLOR`, `EDITOR`, `VISUAL`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `SSH_CONNECTION`, and OS theme or reduced-motion flags automatically.
 

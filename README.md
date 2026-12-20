@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/sarvex/sharbh/actions/workflows/docs.yml"><img alt="Docs Check CI" src="https://github.com/sarvex/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
-  <a href="./VERSION"><img alt="Status 0.0.1 Pre-Code" src="https://img.shields.io/badge/Status-0.0.1_Pre--Code-0EA5E9?style=flat-square" /></a>
+  <a href="./VERSION"><img alt="Status 0.0.1 Pre-Code" src="https://img.shields.io/badge/Status-0.0.1_Pre--Code-0369A1?style=flat-square" /></a>
   <a href="./specs/README.md"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" /></a>
 </p>
@@ -98,7 +98,7 @@ Every surface connects to the same resident `srxd` kernel over authenticated IPC
 | **Mobile & Tablet** | `libsrx_mobile` + `srx-relay` | `v0.1.0` | Encrypted iOS and Android companion approvals and session handoff. |
 | **CLI & Daemon** | `srx` + `srxd` | `v0.1.0` | Scriptable automation, policy checks, audit export, and headless CI. |
 | **Web** | `wasm32` DOM + Canvas2D PTY | `v0.3.0` | Thin browser client (`<= 2.0 MiB` gzip core) with optional WebGPU shard. |
-| **TV Kiosk** | `srx-tv` (10-foot read-only UI) | `v0.3.0` | D-pad wallboard (`<= 2 Hz` redraw) with phone step-up approvals. |
+| **TV Kiosk** | `srx-kit::tv` (10-foot read-only UI) | `v0.3.0` | D-pad wallboard (`<= 2 Hz` redraw) with phone step-up approvals. |
 
 <details>
 <summary><strong>Planned <code>v0.1.0</code> CLI Preview and Core Capabilities</strong></summary>
@@ -234,7 +234,7 @@ Key security invariants:
 ## Roadmap
 
 <!-- srx:sync:start:readme_roadmap_summary -->
-All `44` crates map across four releases (`30 + 4 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`18` crates).
+All `44` crates map across four releases (`30 + 4 + 2 + 8 = 44`). Sharbh self-hosts at Checkpoint `0C` (`19` crates).
 <!-- srx:sync:end:readme_roadmap_summary -->
 
 | Release | Crates | Scope | Platforms |

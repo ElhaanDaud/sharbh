@@ -32,7 +32,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
   * Per-tool dossiers: `design/<tool-slug>/README.md`
   * Architecture Decision Records: `adr/README.md`
-  * Technical design stays in `design/`; graphics and brand design live in `brand/` (`brand/ICONOGRAPHY.md` and `brand/assets/`).
+  * Technical design stays in `design/`; graphics and brand design live in `brand/` (`brand/DESIGN.md`, `brand/tokens.toml`, `brand/ICONOGRAPHY.md`, `brand/generated/`, `brand/fonts/`, and `brand/assets/`).
   * Iconography standard: `brand/ICONOGRAPHY.md`
   * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, `features/freeze.md`, `features/ledger.json`, and `features/unified.md`
   * Parallel workflow brief: `design/workflows.md`

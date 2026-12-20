@@ -12,7 +12,7 @@
 ## 1. Release Principles
 
 * **ORCA-core + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Mobile/Relay ADE with verification and indexing (`30` crates).
-* **Self-hosting gate:** Checkpoint `0C` (`18` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
+* **Self-hosting gate:** Checkpoint `0C` (`19` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All eight ADRs frozen:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, `WASI 0.3` AOT, and optional `nvx` microVM `Interop` (`ADR-0008`).
 * **No premature runtime scaffolding:** `crates/srx-xtask`, `crates/srx-docgen`, `crates/srx-track`, `crates/srx-flow`, `crates/srx-research`, `crates/srx-dossier`, and `crates/srx-site` run as standalone repository-tooling packages (`--manifest-path crates/<name>/Cargo.toml`) excluded from the runtime Cargo workspace. Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
 * **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`30 + 4 + 2 + 8 = 44`).
@@ -25,9 +25,9 @@
 ```mermaid
 flowchart LR
     V00["v0.0.1 (Design Hold)"] --> C0A["v0.1.0-alpha.1 (0A: Kernel, 6 Crates)"]
-    C0A --> C0B["v0.1.0-alpha.2 (0B: 3-OS Sandbox and PTY, 6 Crates)"]
-    C0B --> C0C["v0.1.0-alpha.3 (0C: Self-Host TUI/VCS/Agent, +6 = 18)"]
-    C0C --> C0D["v0.1.0-beta.1 (0D: 3-OS Desktop Beta, +5 = 23)"]
+    C0A --> C0B["v0.1.0-alpha.2 (0B: 3-OS Sandbox, PTY, and Icons, 7 Crates)"]
+    C0B --> C0C["v0.1.0-alpha.3 (0C: Self-Host TUI/VCS/Agent, +6 = 19)"]
+    C0C --> C0D["v0.1.0-beta.1 (0D: 3-OS Desktop Beta, +4 = 23)"]
     C0D --> C0E["v0.1.0-rc.1 (0E: Mobile + Relay, +2 = 25)"]
     C0E --> V01["v0.1.0 (0F: Verify + Index GA, +5 = 30)"]
     V01 --> V02["v0.2.0 (WebView, Design, Bots, Dream, +4 = 34)"]
@@ -43,9 +43,9 @@ flowchart LR
 | Release | Checkpoint | Count | Crates / Binaries | Platform Scope |
 | :--- | :--- | ---: | :--- | :--- |
 | **`v0.1.0`** | `0A` (`0.1.0-alpha.1`) | 6 | `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, `srx-store` | macOS + Linux + Windows |
-| **`v0.1.0`** | `0B` (`0.1.0-alpha.2`) | 6 | `srx-sandbox-sys`, `srx-sandbox` (`srx-proxy`, `srx-jail`), `srxd`, `srx-pty-sys`, `srx-pty`, `srx` | macOS + Linux + Windows (ConPTY + Job Objects) |
+| **`v0.1.0`** | `0B` (`0.1.0-alpha.2`) | 7 | `srx-sandbox-sys`, `srx-sandbox` (`srx-proxy`, `srx-jail`), `srxd`, `srx-pty-sys`, `srx-pty`, `srx`, `srx-icons` | macOS + Linux + Windows (ConPTY + Job Objects) |
 | **`v0.1.0`** | `0C` (`0.1.0-alpha.3` Self-Host) | 6 | `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, `srx-lint` | macOS + Linux + Windows |
-| **`v0.1.0`** | `0D` (`0.1.0-beta.1` Desktop) | 5 | `srx-icons`, `srx-editor`, `srx-kit`, `srx-ui`, `srx-drive` (dev/CI only) | macOS + Linux + Windows (`WARP` CI) |
+| **`v0.1.0`** | `0D` (`0.1.0-beta.1` Desktop) | 4 | `srx-editor`, `srx-kit`, `srx-ui`, `srx-drive` (dev/CI only) | macOS + Linux + Windows (`WARP` CI) |
 | **`v0.1.0`** | `0E` (`0.1.0-rc.1` Mobile + Relay) | 2 | `srx-relay`, `srx-mobile` (Universal Phone/Tablet/TV) | iOS/iPadOS + Android + `iroh` relay |
 | **`v0.1.0`** | `0F` (`v0.1.0` Verify + Index GA) | 5 | `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, `srx-oracle` | macOS + Linux + Windows |
 | **`v0.2.0`** | Browser, Design, Bots and Dream | 4 | `srx-webview`, `srx-design`, `srx-bots`, `srx-dream` | macOS + Linux + Windows |
@@ -110,7 +110,9 @@ flowchart LR
 * `srx-audit.db` creates all `7` append-only hash-chained tables with abort triggers and RFC 8785 `JCS` golden vectors.
 * `srx-policy` passes `WriteFile` protected-path denial tests and `K-INV-12` secret-matcher parity checks.
 
-### Checkpoint `0B` (`v0.1.0-alpha.2` — 6 Crates, Cumulative 12)
+### Checkpoint `0B` (`v0.1.0-alpha.2` — 7 Crates, Cumulative 13)
+
+* `srx-icons` ships as a zero-dependency leaf crate holding static tokens (`< 20 KiB`) and the headless `ThemeResolver` (zero filesystem I/O).
 
 * `srxd` starts in `<150 ms` under `50 MB` idle RSS with zero `.srx/` files and zero Docker on macOS, Linux, and Windows.
 * `srx-pty` stays under `15 MB` base RSS and survives `srxd` restart (`PTY-*` handover tests) across UDS and Windows Named Pipes (`FILE_FLAG_FIRST_PIPE_INSTANCE` + SDDL).
@@ -119,7 +121,7 @@ flowchart LR
 * Separate `srx-sandbox --bins --features proxy,jail` build passes SSRF, `ScopedReverseProxy`, `OptInLocalCaMitm`, and 3-OS confinement tests.
 * `srx doctor` passes in a clean `HOME` on macOS, Linux, and Windows and prints `EgressEnforcement`.
 
-### Checkpoint `0C` (`v0.1.0-alpha.3` Self-Hosting Milestone — +6 = 18 Crates)
+### Checkpoint `0C` (`v0.1.0-alpha.3` Self-Hosting Milestone — +6 = 19 Crates)
 
 * `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint` build and pass on macOS, Linux, and Windows.
 * `ByoExecutionTier` (`NativeCedar`, `ByoProxyInjected`, opt-in `ByoOAuthEscrow`) and `FencedSessionPivot` (`hooks > OSC 7501` 2-minute fallback) pass tests.
@@ -127,9 +129,9 @@ flowchart LR
 * `V-LLM-01..08` and `V-AGT-01..07`, `10`, `12` pass. `scripts/cli.sh` bundles all `9` `v0.1.0` CLI+TUI binaries.
 * Sharbh builds and tests Checkpoints `0D` and `0E` inside Sharbh itself.
 
-### Checkpoint `0D` (`v0.1.0-beta.1` 3-OS Desktop Beta — +5 = 23 Crates)
+### Checkpoint `0D` (`v0.1.0-beta.1` 3-OS Desktop Beta — +4 = 23 Crates)
 
-* `srx-icons`, `srx-editor`, `srx-kit`, `srx-ui`, and dev/CI `srx-drive` pass on macOS Metal, Linux Vulkan `lavapipe`, and automated `windows-latest` WARP CI.
+* `srx-editor`, `srx-kit`, `srx-ui`, and dev/CI `srx-drive` pass on macOS Metal, Linux Vulkan `lavapipe`, and automated `windows-latest` WARP CI.
 * `srx-ui` stays `<= 250 MB` `VmRSS` (`<= 180 MiB` PSS) at `1440p` with `<= 5 MiB` leak slope per `1,000` frames and zero `libwebkit*`, `libgtk*`, `WebView2`, or `libssl*` linkage.
 * `PTY-17` (`PackedViewportFrameV1` SHM via `SCM_RIGHTS` on Unix and `CreateFileMappingW` + `DuplicateHandle` on Windows) passes on all three operating systems.
 * `HashAnchoredAnnotation` diff review, Git commit/PR drafting, full GitHub views, and read-only Linear/Jira `UntrustedExternal` views pass `VER-SURF-26..36`. Markdown/Image/PDF-metadata previews and declarative themes/`SKILL.md`/MCP manifests also pass.

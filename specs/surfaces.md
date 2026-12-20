@@ -405,6 +405,19 @@ pub trait UiTelemetrySink {
     fn record(&self, event: UiTelemetryEvent);
 }
 
+/// Non-PII UI theme and font telemetry event (`font_profile` uses enum slug or `"custom"`, never raw OS font names).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UiTelemetryEvent {
+    pub theme_id: String,
+    pub theme_source: String,
+    pub cvd_safe: bool,
+    pub tokens_schema_sha256: String,
+    pub font_profile: String,
+    pub font_fallback_reason: Option<String>,
+    pub safety_capsule_lock_enforced: bool,
+    pub rejected_repo_style_keys: Vec<String>, // K-INV-12 scrubbed
+}
+
 /// Zero-`taffy` logical TV grid; spanning-tile tie-break selects lowest `row`, then lowest `col`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NormalizedTileGrid {
@@ -500,6 +513,8 @@ pub struct ContextAuditSnapshot {
 }
 
 /// High-contrast theme tokens for streaming inline Mermaid blocks (U-09).
+/// Stage 2 (`0B`/`0D`) migrates these four fields from `ColorToken` to resolved `ThemeSpec` colors;
+/// `GlyphSpec::color: ColorToken` stays intact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MermaidThemeTokens {
     pub background: ColorToken,
@@ -912,7 +927,7 @@ Blind-TLS port-443 fallback forwards opaque ciphertext only through a self-hoste
 
 ### 3.3 `.srx/config.toml` Surface, Editor, and Icon Keys
 
-Project `.srx/config.toml` may tighten limits or set style preferences. It must not weaken sandboxes, widen egress, inject custom URLs, or disable policy breakers per [Sensible Defaults](../features/defaults.md).
+Project `.srx/config.toml` may tighten resource limits. It must not style ADE chrome, relax `reduced_motion`, enable `nerd-font`, weaken sandboxes, widen egress, inject custom URLs, or disable policy breakers per [Sensible Defaults](../features/defaults.md). Theme and font keys live in `UserGlobal`, `OrgMdm`, or `Cli` layers only (`SRX_THEME` overrides env). Legacy `UserGlobal` `[icons].theme` works during `v0.1.0` with a deprecation warning in `srx doctor`.
 
 ```toml
 [surface]
@@ -932,9 +947,19 @@ syntect_max_line_bytes = 4096
 tab_arbitration = "lsp-menu-first" # "lsp-menu-first" | "prediction-first" | "dedicated-key"
 
 [icons]
-mode = "auto"                   # values: auto, unicode, ascii, nerd-font
-theme = "dark"                  # values: dark, light, high-contrast-dark, high-contrast-light, system
-reduced_motion = "system"       # "system" | "always" | "never"
+mode = "auto"                   # values: auto, unicode, ascii (nerd-font requires UserGlobal/OrgMdm/Cli)
+reduced_motion = "system"       # "system" | "always" (relaxation to "never" requires UserGlobal/OrgMdm/Cli)
+
+# UserGlobal / OrgMdm / Cli only (rejected in repo-local .srx/config.toml per INV-SURF-02):
+[theme]
+theme = "dark"                  # dark, light, hc-dark, hc-light, parchment, twilight, oled, system, cvd-safe
+cvd_safe = false                # Composable CVD-safe modifier across all 7 polarities
+auto_hc = true                  # Honor OS High Contrast (overrides oled to hc-dark)
+
+[fonts]
+font_profile = "system-native"  # "system-native" | "sharbh-go" (0D desktop sidecar)
+ui_family = ""                  # Optional UserGlobal local OS font override
+mono_family = ""                # Optional UserGlobal local OS monospace override
 
 [design]
 enabled = false                 # Lazy-loaded on user command
@@ -1023,7 +1048,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | ID | Normative Invariant | Failure Mode | Required Fail-Closed Action |
 | :--- | :--- | :--- | :--- |
 | `INV-SURF-01` | Zero code, prompts, or schemas originate from incompatible, source-available, copyleft, or proprietary repositories (including omo); Cargo graph permits allowlisted licenses only. | Disqualified dependency (`GPL`, `AGPL`, `MPL`, `BSL`) enters lockfile. | Fail CI build immediately via `cargo-deny` before merge. |
-| `INV-SURF-02` | Repository `.srx/config.toml` must not weaken sandboxes, widen egress, set custom LLM URLs, or disable `kiosk_read_only`. | Untrusted repo supplies elevated flags. | Reject disallowed keys, log warning in `srx doctor`, keep safe defaults. |
+| `INV-SURF-02` | Repository `.srx/config.toml` must not set `[theme]`, `[fonts]`, `[icons].theme`, relax `reduced_motion`, enable `nerd-font`, weaken sandboxes, widen egress, set custom LLM URLs, or disable `kiosk_read_only`. | Untrusted repo supplies elevated or chrome-style flags. | Reject disallowed keys, log warning in `srx doctor`, keep safe defaults. |
 | `INV-SURF-03` | Zero raw `usize` indices cross `srx-editor` coordinate boundaries; edits require matching `BufferRev`. | Stale cursor transaction or multi-byte boundary split. | Return `BufferError::RevisionMismatch` or `InvalidBoundary`; leave rope intact. |
 | `INV-SURF-04` | `MCP Apps` frames mount only `ui://` URIs inside opaque-origin sandboxes with strict CSP and `64 KiB` / `30 msg/s` caps. | Malicious widget attempts network egress, parent access, or flood. | Drop frame, terminate mount ID, record audit event under `Cedar`. |
 | `INV-SURF-05` | `srx-design` preview navigates only to `allowed_hosts` (default `127.0.0.1`, `localhost`) unless user approves an explicit LAN host. | Remote URL redirects preview to internal metadata IP (`169.254.169.254`). | Block navigation, clear preview context, notify user. |
@@ -1245,7 +1270,7 @@ pub trait ComputerControl: Send + Sync {
 * **Performance gates (`v0.1.0`):** Keep scroll frames under `8 ms`. Keep `50k`-line typing and terminal echo under `16 ms`. Keep `100k`-file quick-open under `150 ms`. Keep uninvolved `PartView` redraws at `0`. Run benchmarks in isolated CI tiers.
 * **RSCode clean-room editor ports (`v0.1.0`):** Port `diff` into `srx-editor` and `pixeldiff` into dev/CI `srx-drive`. Port `TokenStore` for native `tree-sitter` (`min_quality`, `MirrorText`, `1 ms` slice, zero `wasmtime`). Port two-pass `WorkspaceSearch`, `EventCoalescer` (`75 ms` batch), and `glob`. Add UTF-8 BOM/CRLF preservation and `HostSync` edit-before-query flush (`FF-124`).
 * **Accessibility and test harness (`v0.1.0`):** Emit `38` `AccessKit` signals with `F6` landmark nav and roving tabindex. Use counter-keyed live regions and high-contrast unset borders without `NSApplication` swizzles. Inject fake clock, filesystem, clipboard, and notification backends in tests.
-* **Previews and formatters (`v0.1.0` / `v0.2.0`):** Ship read-only Markdown (`600 KB` auto-raw guard), basic Mermaid, side-by-side image diff, `4` WCAG themes, and `5` sandboxed formatters in `v0.1.0`. Defer WYSIWYG Markdown, LaTeX math, swipe/onion-skin image diff, CSV/TSV tables, repo-icon detect, `srx-media://` streaming, `33+` themes, and `26` formatters to `v0.2.0`.
+* **Previews and formatters (`v0.1.0` / `v0.2.0`):** Ship read-only Markdown (`600 KB` auto-raw guard), basic Mermaid, side-by-side image diff, `7` polarity themes (`dark`, `light`, `hc-dark`, `hc-light`, `parchment`, `twilight`, `oled`, plus `system`) with composable `cvd_safe = true` (`< 20 KiB` static tables; `high-contrast-*` deprecated aliases), and `5` sandboxed formatters in `v0.1.0`. Defer WYSIWYG Markdown, LaTeX math, swipe/onion-skin image diff, CSV/TSV tables, repo-icon detect, `srx-media://` streaming, `33+` themes, and `26` formatters to `v0.2.0`.
 * **Notebooks and Test Explorer (`v0.2.0`):** Open untrusted Jupyter notebooks read-only with sanitized outputs. Require explicit trust before kernel spawn. Build Test Explorer coverage trees from `lcov` or LLVM JSON.
 * **OS shell (`v0.1.0` / `v0.2.0`):** Ships `<768 px` narrow drawer layout, `en` i18n seam, tray/menu bar, dock badges, dynamic menus, DND alerts, and power assertions. Adds hang watchdog, GPU circuit breaker, disk notices, guided uninstall (`UnverifiedTerminalDaemonError`), external editor launch, and declarative `rune-parts` cards in `v0.1.0`. Defer `64` locales with RTL, `4` terminal config importers, and Windows thin-exe/DLL split to `v0.2.0`.
 * **Delta updater (`v0.4.0`, opt-in):** Verify Ed25519 signatures over base and target hashes for `ocpatch-v1` Zstd delta updates. Stay disabled until explicit operator opt-in.
@@ -1276,3 +1301,7 @@ pub trait ComputerControl: Send + Sync {
 | `VER-SURF-60` | `srx-kit`, `srx-ui` | Layout `250`-node DAG with a cycle; render Mermaid with `click`/`href`/`%%{init}%%` | Off-thread layout finishes without errors; paint stays `< 4 ms` with `0` extra redraws; renderer ignores dangerous directives. |
 | `VER-SURF-61` | `srx-mobile`, `srx-tui` | Open `plan/` offline on `80x24` SSH and `< 600 px` mobile | Tree and tabbed list render without text overflow; mobile disables offline dispatch. |
 | `VER-SURF-62` | `srx`, `srx-kit`, `srx-ui`, `srx-tui` | Submit `/report` with canary secret, host path, stale `body_sha256`, `AirgapLocal`, and TV kiosk role | Secret fails closed; host path redacts to `<REPO>`/`<HOME>`; stale digest rejects; offline writes sanitized bundle; TV kiosk denies submission. |
+| `VER-SURF-63` | `srx-docgen`, `brand/` | Validate strict `brand/tokens.toml` schema, OKLCH gamut clamp, WCAG 2.1 matrix (separate focus ring column), Machado CVD `ΔE_OK >= 0.12`, and Markdown/SVG/`tokens.rs` drift | All 7 polarity themes and `cvd_safe = true` pass zero errors; `tokens.rs` compiles standalone under `rustc --edition 2024 -D warnings`. |
+| `VER-SURF-64` | `srx-docgen`, `srx-ui` | Checkpoint `0D` Gate 2 CI check of `brand/fonts/go/MANIFEST.toml`, SHA-256, `BSD-3-Clause` SPDX, SFNT `name` IDs `0, 8, 10, 13, 14`, `NOTICE`, and CycloneDX `1.6` SBOM | Fails closed on `OFL` / `Open Font License`; asserts `0 B` font binaries in `srx-icons` and `srx-web`. |
+| `VER-SURF-65` | `srx-icons`, `srx-kit`, `srx` | Supply repo-local `[theme]`, `[fonts]`, `reduced_motion = "never"`, `nerd-font`, unknown built-in slug, and legacy `[icons].theme` | Rejects repo keys (`INV-SURF-02`), keeps `SafetyCapsuleStyle` sealed, falls back to `system`/`dark` with `theme_fallback_reason`, emits scrubbed `UiTelemetryEvent`. |
+| `VER-SURF-66` | `srx`, `srx-tui`, `srx-ui` | Run terminal fallback (`NO_COLOR`/`TERM=dumb` > `ANSI-16` > `ANSI-256` > `TrueColor`), static size assertions, and 3-tier `pixeldiff` pyramid | Static tables `< 20 KiB`, `srx-icons < 1 MB`, `srx-web <= 2.0 MiB`; PR checks math, TUI snapshots, baseline `pixeldiff`, and 1 swatch sheet per curated theme. |
