@@ -1,0 +1,25 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Desktop and TV kiosk `StranglerSeam` shell for Sharbh (`ADR-0001`, `specs/surfaces.md`).
+
+pub mod backend;
+pub mod security;
+pub mod shell;
+pub mod shm;
+
+pub use backend::{
+    ACTIVE_TICK_HZ, GPU_RESET_TRIP_COUNT, GPU_RESET_WINDOW_SECS, GpuBackend, GpuCircuitBreaker,
+    HEADLESS_FRAME_HEIGHT, HEADLESS_FRAME_WIDTH, HeadlessDesktopBackend, RgbaFrame, SurfaceBackend,
+    select_default_backend, software_fallback_for,
+};
+pub use security::{
+    DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DropPasteGuard, DropPastePayload,
+    MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_DIM, MAX_MARKDOWN_PREVIEW_BYTES, Osc8LinkGuard,
+    Osc8LinkKind, Osc8LinkResult, PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard,
+};
+pub use shell::{DesktopShell, SmokeSummary, parse_theme_slug};
+pub use shm::{
+    MAX_SEQLOCK_RETRIES, MAX_VIEWPORT_COLS, MAX_VIEWPORT_ROWS, PACKED_CELL_LEN, ShmViewportReader,
+    VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, ViewportSnapshot, encode_viewport_frame,
+};

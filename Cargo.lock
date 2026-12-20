@@ -3552,6 +3552,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-drive"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_json",
+ "srx-icons",
+ "srx-kit",
+ "srx-proto",
+ "srx-ui",
+ "thiserror",
+]
+
+[[package]]
 name = "srx-editor"
 version = "0.1.0-alpha.2"
 dependencies = [
@@ -3818,6 +3832,22 @@ dependencies = [
  "serde_json",
  "srx-icons",
  "srx-mcp",
+ "srx-policy",
+ "srx-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "srx-ui"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_json",
+ "sha2",
+ "srx-editor",
+ "srx-icons",
+ "srx-kit",
  "srx-policy",
  "srx-proto",
  "thiserror",

@@ -1,0 +1,269 @@
+//! Desktop `StranglerSeam` surface backend, GPU circuit breaker, and headless RGBA8 rasterizer.
+
+use srx_icons::theme::ThemeSpec;
+use srx_kit::{SurfaceError, WorkspaceMode};
+use std::collections::VecDeque;
+
+/// Maximum GPU device resets allowed inside [`GPU_RESET_WINDOW_SECS`] before software fallback.
+pub const GPU_RESET_TRIP_COUNT: usize = 3;
+/// Sliding window duration in seconds for [`GpuCircuitBreaker`] (`VER-SURF-31`).
+pub const GPU_RESET_WINDOW_SECS: u64 = 60;
+/// Active streaming frame rate target in Hz.
+pub const ACTIVE_TICK_HZ: u32 = 60;
+/// Default headless smoke frame width in pixels.
+pub const HEADLESS_FRAME_WIDTH: u32 = 160;
+/// Default headless smoke frame height in pixels.
+pub const HEADLESS_FRAME_HEIGHT: u32 = 96;
+
+/// Hardware or software rendering backend selection (`specs/surfaces.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuBackend {
+    Metal,
+    DirectX,
+    Vulkan,
+    VulkanLavapipe,
+    Warp,
+}
+
+impl GpuBackend {
+    /// Returns `true` for CPU software fallback backends.
+    pub const fn is_software(self) -> bool {
+        matches!(self, Self::VulkanLavapipe | Self::Warp)
+    }
+
+    /// Returns a stable lowercase identifier for diagnostics.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Metal => "metal",
+            Self::DirectX => "directx",
+            Self::Vulkan => "vulkan",
+            Self::VulkanLavapipe => "vulkan-lavapipe",
+            Self::Warp => "warp",
+        }
+    }
+}
+
+/// Selects the default hardware backend for a target operating system name.
+pub fn select_default_backend(os: &str) -> GpuBackend {
+    match os {
+        "macos" => GpuBackend::Metal,
+        "windows" => GpuBackend::DirectX,
+        _ => GpuBackend::Vulkan,
+    }
+}
+
+/// Selects the deterministic software fallback backend for a target operating system name.
+pub fn software_fallback_for(os: &str) -> GpuBackend {
+    if os == "windows" {
+        GpuBackend::Warp
+    } else {
+        GpuBackend::VulkanLavapipe
+    }
+}
+
+/// Trips from hardware rendering to software fallback after `3` resets in `60 s` (`VER-SURF-31`).
+#[derive(Debug, Clone)]
+pub struct GpuCircuitBreaker {
+    active: GpuBackend,
+    fallback: GpuBackend,
+    resets: VecDeque<u64>,
+    tripped: bool,
+}
+
+impl GpuCircuitBreaker {
+    /// Creates a breaker for the current OS default and fallback backends.
+    pub fn for_os(os: &str) -> Self {
+        Self::new(select_default_backend(os), software_fallback_for(os))
+    }
+
+    /// Creates a breaker with explicit hardware and software fallback backends.
+    pub fn new(primary: GpuBackend, fallback: GpuBackend) -> Self {
+        Self {
+            active: primary,
+            fallback,
+            resets: VecDeque::new(),
+            tripped: primary.is_software(),
+        }
+    }
+
+    /// Records a device reset at `now_sec` and returns `true` if tripped to software fallback.
+    pub fn record_reset(&mut self, now_sec: u64) -> bool {
+        self.prune(now_sec);
+        self.resets.push_back(now_sec);
+        if self.resets.len() >= GPU_RESET_TRIP_COUNT {
+            self.active = self.fallback;
+            self.tripped = true;
+        }
+        self.tripped
+    }
+
+    /// Returns the number of device resets inside the sliding 60-second window.
+    pub fn reset_count_in_window(&mut self, now_sec: u64) -> usize {
+        self.prune(now_sec);
+        self.resets.len()
+    }
+
+    /// Returns the currently active rendering backend.
+    pub const fn active_backend(&self) -> GpuBackend {
+        self.active
+    }
+
+    /// Returns `true` after software fallback activates.
+    pub const fn is_tripped(&self) -> bool {
+        self.tripped
+    }
+
+    fn prune(&mut self, now_sec: u64) {
+        let cutoff = now_sec.saturating_sub(GPU_RESET_WINDOW_SECS);
+        while let Some(&oldest) = self.resets.front() {
+            if oldest < cutoff {
+                self.resets.pop_front();
+            } else {
+                break;
+            }
+        }
+    }
+}
+
+/// Deterministic RGBA8 raster output produced by a [`SurfaceBackend`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RgbaFrame {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+impl RgbaFrame {
+    /// Returns the pixel count (`width * height`).
+    pub const fn pixel_count(&self) -> usize {
+        (self.width as usize) * (self.height as usize)
+    }
+
+    /// Reads an RGBA8 pixel tuple at `(x, y)` if inside bounds.
+    pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
+        let slice = self.pixels.get(idx..idx + 4)?;
+        Some([slice[0], slice[1], slice[2], slice[3]])
+    }
+}
+
+/// First-party `StranglerSeam` trait decoupling `srx-ui` from any specific GPU crate (`ADR-0001`).
+pub trait SurfaceBackend: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn backend_kind(&self) -> GpuBackend;
+    fn render_frame(
+        &mut self,
+        frame_index: u64,
+        theme: &ThemeSpec,
+        mode: WorkspaceMode,
+    ) -> Result<RgbaFrame, SurfaceError>;
+    fn tick_hz(&self, active_streaming: bool) -> u32;
+}
+
+/// Pure-Rust deterministic headless backend requiring zero GPU drivers or windowing libraries.
+#[derive(Debug, Clone)]
+pub struct HeadlessDesktopBackend {
+    width: u32,
+    height: u32,
+    kind: GpuBackend,
+}
+
+impl Default for HeadlessDesktopBackend {
+    fn default() -> Self {
+        Self::new(
+            HEADLESS_FRAME_WIDTH,
+            HEADLESS_FRAME_HEIGHT,
+            software_fallback_for(std::env::consts::OS),
+        )
+    }
+}
+
+impl HeadlessDesktopBackend {
+    /// Creates a deterministic headless backend with explicit dimensions and backend label.
+    pub const fn new(width: u32, height: u32, kind: GpuBackend) -> Self {
+        Self {
+            width,
+            height,
+            kind,
+        }
+    }
+}
+
+impl SurfaceBackend for HeadlessDesktopBackend {
+    fn name(&self) -> &'static str {
+        "headless-desktop"
+    }
+
+    fn backend_kind(&self) -> GpuBackend {
+        self.kind
+    }
+
+    fn render_frame(
+        &mut self,
+        frame_index: u64,
+        theme: &ThemeSpec,
+        mode: WorkspaceMode,
+    ) -> Result<RgbaFrame, SurfaceError> {
+        if self.width == 0 || self.height == 0 {
+            return Err(SurfaceError::Platform(
+                "headless frame dimensions must be positive".to_owned(),
+            ));
+        }
+        let byte_len = (self.width as usize)
+            .checked_mul(self.height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(|| SurfaceError::Platform("frame byte length overflow".to_owned()))?;
+        let mut pixels = vec![0u8; byte_len];
+        let rail_end = match mode {
+            WorkspaceMode::ThreadFirst => self.width / 4,
+            WorkspaceMode::IdeFull => self.width / 5,
+        };
+        let header_end = (self.height / 8).max(4);
+        let footer_start = self.height.saturating_sub(header_end);
+        let pulse_x = if self.width > 0 {
+            (frame_index as u32) % self.width
+        } else {
+            0
+        };
+
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let color = if y < header_end {
+                    theme.chrome.bg_recessed
+                } else if y >= footer_start {
+                    if x < self.width / 3 {
+                        theme.chrome.status_pass
+                    } else if x < (self.width * 2) / 3 {
+                        theme.chrome.accent_primary
+                    } else {
+                        theme.chrome.fg_primary
+                    }
+                } else if x < rail_end {
+                    theme.chrome.bg_elevated
+                } else if x == pulse_x && y == header_end + 1 {
+                    theme.chrome.focus_ring
+                } else {
+                    theme.chrome.bg_canvas
+                };
+                let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
+                pixels[idx] = color.r;
+                pixels[idx + 1] = color.g;
+                pixels[idx + 2] = color.b;
+                pixels[idx + 3] = color.a;
+            }
+        }
+
+        Ok(RgbaFrame {
+            width: self.width,
+            height: self.height,
+            pixels,
+        })
+    }
+
+    fn tick_hz(&self, active_streaming: bool) -> u32 {
+        if active_streaming { ACTIVE_TICK_HZ } else { 0 }
+    }
+}

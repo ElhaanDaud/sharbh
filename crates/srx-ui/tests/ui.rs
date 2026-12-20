@@ -1,0 +1,305 @@
+use srx_icons::theme::ThemeId;
+use srx_kit::{
+    McpAppCapability, McpAppManifest, McpAppUri, SurfaceError, TuiFallbackNode, WorkspaceMode,
+};
+use srx_proto::{
+    PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind,
+    SurfaceKind,
+};
+use srx_ui::{
+    DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
+    DropPastePayload, GpuBackend, GpuCircuitBreaker, HeadlessDesktopBackend, MAX_IMAGE_BYTES,
+    MAX_MARKDOWN_PREVIEW_BYTES, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
+    PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, VIEWPORT_HEADER_LEN,
+    VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame, select_default_backend,
+    software_fallback_for,
+};
+use std::cell::Cell;
+
+#[test]
+fn ver_surf_26_28_29_31_32_shell_morph_idle_breaker_mcp_and_restart() {
+    assert_eq!(select_default_backend("macos"), GpuBackend::Metal);
+    assert_eq!(select_default_backend("windows"), GpuBackend::DirectX);
+    assert_eq!(select_default_backend("linux"), GpuBackend::Vulkan);
+    assert_eq!(software_fallback_for("windows"), GpuBackend::Warp);
+    assert_eq!(software_fallback_for("linux"), GpuBackend::VulkanLavapipe);
+
+    let mut breaker = GpuCircuitBreaker::for_os("linux");
+    assert!(!breaker.is_tripped());
+    assert!(!breaker.record_reset(10));
+    assert!(!breaker.record_reset(20));
+    assert!(breaker.record_reset(65));
+    assert!(breaker.is_tripped());
+    assert_eq!(breaker.active_backend(), GpuBackend::VulkanLavapipe);
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    assert_eq!(shell.webview_count(), 0);
+    assert_eq!(shell.tick_hz(false), 0);
+    assert_eq!(shell.tick_hz(true), 60);
+
+    let mut mode = WorkspaceMode::ThreadFirst;
+    for _ in 0..50 {
+        let next = shell.morph_workspace();
+        assert_ne!(next, mode);
+        mode = next;
+    }
+    assert_eq!(shell.layout.morph_count, 50);
+
+    // Mount MCP App via native tui_fallback with zero WebViews.
+    let manifest = McpAppManifest {
+        uri: McpAppUri("ui://metrics/overview".to_owned()),
+        title: "Metrics".to_owned(),
+        mime_type: "application/vnd.srx.fallback+json".to_owned(),
+        max_payload_bytes: 1024,
+        requested_caps: vec![McpAppCapability::ReadScopedResource],
+        tui_fallback: vec![TuiFallbackNode::Heading("Latency".to_owned())],
+    };
+    let (mount_id, fallback) = shell
+        .mount_mcp_app(manifest)
+        .unwrap_or_else(|e| panic!("mount: {e}"));
+    assert!(mount_id > 0);
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(shell.webview_count(), 0);
+
+    // Daemon restart N-1 allowed, N-2/major mismatch rejected.
+    let ok_proto = shell
+        .handle_daemon_restart(
+            ProtoVersion { major: 1, minor: 0 },
+            ProtoVersion { major: 1, minor: 0 },
+        )
+        .unwrap_or_else(|e| panic!("restart ok: {e}"));
+    assert_eq!(ok_proto, ProtoVersion::CURRENT);
+    assert!(
+        shell
+            .handle_daemon_restart(
+                ProtoVersion { major: 2, minor: 0 },
+                ProtoVersion { major: 2, minor: 0 },
+            )
+            .is_err()
+    );
+
+    // Corrupt or mismatched UI state rotates cleanly to default.
+    let expected = [7u8; 32];
+    let rotated = DesktopShell::load_or_rotate_ui_state(b"{bad json", expected);
+    assert_eq!(rotated.repo_root_hash, expected);
+    assert_eq!(rotated.schema_ver, 1);
+
+    // 1,000-frame headless render budget smoke check.
+    for i in 0..1000u64 {
+        let frame = shell
+            .render_frame(i)
+            .unwrap_or_else(|e| panic!("frame {i}: {e}"));
+        assert_eq!(frame.pixel_count(), (frame.width * frame.height) as usize);
+    }
+}
+
+#[test]
+fn ver_surf_37_41_58_59_62_security_guards_preview_and_report() {
+    // Deep link guard (INV-GUI-01).
+    let mut dl = DeepLinkGuard::new();
+    let action = dl
+        .validate("sharbh://v1/open-session?id=42", 1000)
+        .unwrap_or_else(|e| panic!("deep link: {e}"));
+    assert_eq!(
+        action,
+        DeepLinkAction::OpenSession {
+            query: "id=42".to_owned()
+        }
+    );
+    assert!(
+        dl.validate("sharbh://v1/show-plan", 1000 + DEEP_LINK_MIN_DWELL_MS - 1)
+            .is_err()
+    );
+    assert!(dl.validate("sharbh://v1/exec-shell?cmd=id", 3000).is_err());
+    assert!(
+        dl.validate(&format!("sharbh://v1/show-plan?{}", "a".repeat(2050)), 4000)
+            .is_err()
+    );
+
+    // Drop/paste guard (INV-GUI-02, VER-SURF-59).
+    let dp = DropPasteGuard::new();
+    assert!(dp.validate_path("repo/.env").is_err());
+    assert!(dp.validate_path("repo/.ssh/id_ed25519").is_err());
+    assert!(dp.validate_path("repo/src/lib.rs").is_ok());
+    assert!(dp.sanitize_text("hi\x1b[201~evil").is_err());
+    assert!(dp.sanitize_text("token=ghp_1234567890abcdef").is_err());
+    let cleaned = dp
+        .sanitize_text("<b>hello</b>")
+        .unwrap_or_else(|e| panic!("text: {e}"));
+    assert_eq!(cleaned, DropPastePayload::Text("hello".to_owned()));
+
+    // Block 12 MiB bomb and oversized dimensions; strip JPEG APP1 EXIF segment.
+    let bomb = vec![0u8; MAX_IMAGE_BYTES + 2 * 1024 * 1024];
+    assert!(dp.sanitize_image(&bomb, 100, 100).is_err());
+    let png_hdr = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x08";
+    assert!(dp.sanitize_image(png_hdr, 8192, 16).is_err());
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x06, b'E', b'X', b'I', b'F'];
+    jpeg.extend_from_slice(&[0xFF, 0xD9]);
+    let stripped = dp
+        .sanitize_image(&jpeg, 32, 32)
+        .unwrap_or_else(|e| panic!("jpeg: {e}"));
+    assert_eq!(
+        stripped,
+        DropPastePayload::Image {
+            bytes: vec![0xFF, 0xD8, 0xFF, 0xD9],
+            format: "jpeg",
+        }
+    );
+
+    // OSC 8 guard (INV-SURF-24, VER-SURF-58).
+    let osc = Osc8LinkGuard::new("/work/repo");
+    let safe_link = osc
+        .validate("https://example.com")
+        .unwrap_or_else(|e| panic!("https: {e}"));
+    assert_eq!(safe_link.kind, Osc8LinkKind::Https);
+    assert!(!safe_link.homograph_warning);
+    let puny = osc
+        .validate("https://xn--80ak6aa92e.com")
+        .unwrap_or_else(|e| panic!("puny: {e}"));
+    assert!(puny.homograph_warning);
+    let bidi = osc
+        .validate("https://example.com/\u{202E}txt.exe")
+        .unwrap_or_else(|e| panic!("bidi: {e}"));
+    assert!(bidi.homograph_warning);
+    assert!(osc.validate("smb://evil/share").is_err());
+    assert!(osc.validate("file://\\\\evil\\share").is_err());
+    assert!(osc.validate("file:///work/repo/../../etc/passwd").is_err());
+    assert!(osc.validate("file:///work/repo/src/main.rs").is_ok());
+
+    // Preview URL guard (INV-GUI-07).
+    let purl = PreviewUrlGuard::new();
+    assert!(purl.validate("https://feat-1a2b.localhost").is_ok());
+    assert!(purl.validate("http://127.0.0.1:8080").is_err());
+    assert!(
+        purl.validate("http://169.254.169.254/latest/meta-data")
+            .is_err()
+    );
+    assert!(purl.validate("http://localhost:3000").is_err());
+
+    // Preview renderer (Markdown 600 KiB auto-raw, Mermaid sanitize, PNG/PDF header).
+    let pr = PreviewRenderer::new();
+    let big_md = "x".repeat(MAX_MARKDOWN_PREVIEW_BYTES + 1);
+    assert!(matches!(
+        pr.render_markdown(&big_md)
+            .unwrap_or_else(|e| panic!("md big: {e}")),
+        PreviewRenderOutput::RawFallback { .. }
+    ));
+    let md = "Hi <script>x</script>\n```mermaid\nflowchart LR\nclick A \"https://evil\"\nA[\"OK\"] --> B[\"Go\"]\n```\n";
+    let rendered = pr.render_markdown(md).unwrap_or_else(|e| panic!("md: {e}"));
+    match rendered {
+        PreviewRenderOutput::Markdown {
+            safe_text,
+            mermaid_blocks,
+        } => {
+            assert!(!safe_text.contains("<script>"));
+            assert_eq!(mermaid_blocks.len(), 1);
+            assert!(!mermaid_blocks[0].contains("click "));
+            assert!(mermaid_blocks[0].contains("A[\"OK\"] --> B[\"Go\"]"));
+        }
+        other => panic!("unexpected markdown output: {other:?}"),
+    }
+    assert_eq!(
+        pr.inspect_image_header(png_hdr)
+            .unwrap_or_else(|e| panic!("png hdr: {e}")),
+        PreviewRenderOutput::ImageMeta {
+            width: 16,
+            height: 8,
+            format: "png",
+        }
+    );
+    assert_eq!(
+        pr.inspect_pdf_header(b"%PDF-1.7\n%ok")
+            .unwrap_or_else(|e| panic!("pdf: {e}")),
+        PreviewRenderOutput::PdfHeader {
+            version: "1.7".to_owned(),
+            bytes_len: 12,
+        }
+    );
+
+    // /report redaction + TV kiosk denial (INV-SURF-10, K-INV-12).
+    let desktop = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    let mut draft = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::DesktopGui,
+        symptom_kind: Some(ReportSymptomKind::WrongResult),
+        title: "Crash in /Users/dev/repo".to_owned(),
+        rendered_body: "Path /Users/dev/repo and home /Users/dev".to_owned(),
+        crate_scope: Some("srx-ui".to_owned()),
+        labels: vec!["ui".to_owned()],
+    };
+    desktop
+        .prepare_report_draft(&mut draft, "/Users/dev/repo", "/Users/dev")
+        .unwrap_or_else(|e| panic!("report: {e}"));
+    assert_eq!(draft.title, "Crash in <REPO>");
+    assert_eq!(draft.rendered_body, "Path <REPO> and home <HOME>");
+
+    let kiosk = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        true,
+        ThemeId::Dark,
+    );
+    assert_eq!(
+        kiosk.prepare_report_draft(&mut draft, "/Users/dev/repo", "/Users/dev"),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+}
+
+#[test]
+fn pty_17_shm_viewport_seqlock_reader_bounds_retries() {
+    let reader = ShmViewportReader::new();
+    let header = PackedViewportFrameV1 {
+        magic: VIEWPORT_MAGIC,
+        version: VIEWPORT_VERSION,
+        cols: 2,
+        rows: 2,
+        cursor_col: 1,
+        cursor_row: 0,
+        cursor_style: 1,
+        flags: 0,
+        active_slot_gen: 4,
+        sync_frame_gen: 9,
+        palette_gen: 1,
+        grapheme_pool_off: 0,
+        image_count: 0,
+        dirty_row_bitmap_len: 0,
+    };
+    let cells = vec![
+        PackedCell {
+            codepoint_or_pool_idx: b'S' as u32,
+            fg: 0xFFFFFFFF,
+            bg: 0x000000FF,
+            attrs_flags: 0,
+        };
+        4
+    ];
+    let stable_bytes =
+        encode_viewport_frame(&header, &cells).unwrap_or_else(|e| panic!("encode: {e}"));
+    assert_eq!(stable_bytes.len(), VIEWPORT_HEADER_LEN + 4 * 16);
+
+    let snap = reader
+        .decode_frame(&stable_bytes)
+        .unwrap_or_else(|e| panic!("decode: {e}"));
+    assert_eq!(snap.header, header);
+    assert_eq!(snap.cells, cells);
+
+    let mut odd_header = header;
+    odd_header.active_slot_gen = 5;
+    let odd_bytes =
+        encode_viewport_frame(&odd_header, &cells).unwrap_or_else(|e| panic!("encode odd: {e}"));
+    let calls = Cell::new(0usize);
+    let err = reader.read_consistent(|| {
+        calls.set(calls.get() + 1);
+        odd_bytes.clone()
+    });
+    assert!(err.is_err());
+    assert_eq!(calls.get(), MAX_SEQLOCK_RETRIES);
+}

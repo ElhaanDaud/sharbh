@@ -37,6 +37,9 @@ jobs:
       - name: Check srx-editor pure-Rust wasm32-clean build
         run: cargo check --no-default-features -p srx-editor
 
+      - name: Check srx-kit pure-Rust wasm32-clean build
+        run: cargo check --no-default-features -p srx-kit
+
       - name: Build srxd without optional proxy or jail crates
         run: cargo build -p srxd --no-default-features
 
@@ -48,6 +51,13 @@ jobs:
 
       - name: Smoke-test srx-tui headless render
         run: cargo run -p srx-tui -- --smoke-render
+
+      - name: Smoke-test srx-ui desktop, kiosk-tv, and srx-drive
+        run: |
+          cargo run -p srx-ui -- --smoke-render
+          cargo run -p srx-ui -- --kiosk-tv --smoke-render
+          cargo run -p srx-drive -- smoke
+          cargo run -p srx-drive -- swatches
 
       - name: Smoke-test srx-relay serve and bridge dry-runs
         run: |
@@ -82,7 +92,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile; do
+          for pkg in srx-proto srx-kernel srx-store srxd srx-sandbox srx-icons srx-editor srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ]; then
               MODES="--no-default-features"
             else
@@ -145,6 +155,12 @@ jobs:
               if [ "$pkg" = "srx-mobile" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|uniffi|cbindgen|rusqlite|srxd)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden mobile crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-kit" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-drive" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|native-tls|uniffi|cbindgen|libduckdb-sys|gtk4-sys|webkit2gtk-sys|fltk-sys|mupdf|wry|tao|srxd)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden surface/UI crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi

@@ -1,0 +1,36 @@
+[package]
+name = "srx-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Desktop and TV kiosk StranglerSeam shell for Sharbh"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "srx-ui"
+path = "src/main.rs"
+
+[features]
+default = []
+# Reserved for vendored gpui_platform_apple without MPL-2.0 cbindgen (ADR-0001).
+gpui-native = []
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+srx-policy = { workspace = true }
+srx-icons = { workspace = true }
+srx-editor = { workspace = true, default-features = false }
+srx-kit = { workspace = true }
+serde = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+postcard = { workspace = true, features = ["use-std"] }
+sha2 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

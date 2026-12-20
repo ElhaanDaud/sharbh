@@ -1,0 +1,29 @@
+[package]
+name = "srx-drive"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Dev and CI headless UI pixeldiff and swatch audit harness for Sharbh"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "srx-drive"
+path = "src/main.rs"
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+srx-kit = { workspace = true }
+srx-ui = { workspace = true }
+srx-icons = { workspace = true }
+serde = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+postcard = { workspace = true, features = ["use-std"] }
+thiserror = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
