@@ -31,7 +31,7 @@ All canonical human-facing specifications, decisions, CLI help text, UI labels, 
 
 | Gate | Status | Owner / Check |
 | :--- | :--- | :--- |
-| `srx-lint` `STE-001..STE-005` and dictionary `O_NOFOLLOW` | Live | `crates/srx-lint/tests/lint.rs` (`DEF-006` closed) |
+| `srx-lint` `STE-001..STE-005` and dictionary `O_NOFOLLOW` | Live | `crates/srx-lint/tests/lint.rs` (`DEF-006` closed) and `--errors-only` in `.github/workflows/ci.yml` |
 | Header, link, Mermaid, arXiv, and banned-term checks | Live | `cargo xtask docs check` (`.githooks/pre-commit`, `docs.yml`) |
 | `PUBLIC_JARGON` check on public docs and site HTML | Live | `srx-docgen` and `srx-site` checks (`docs.yml`) |
 | External dictionary SHA-256 runtime opt-in | Live | `crates/srx-lint/` (`V-INV-09`) |

@@ -33,7 +33,8 @@ Sharbh ships core software under a single permissive license (`MIT`) and builds 
 | :--- | :--- | :--- |
 | SPDX license and ban allowlist | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
 | `K-INV-15` dependency wall | Live | `cargo tree` checks in `.github/workflows/ci.yml` |
-| Unsafe-code lint and `Miri` | Planned (`v0.1.0` `0F` / `v1.0.0`) | `#![forbid(unsafe_code)]` workspace attrs and `srx-verify` |
+| `unsafe_code = "forbid"` + 4-crate `deny` allowlist | Live | `Cargo.toml` and `cargo xtask validate` (`.github/workflows/ci.yml`, `docs.yml`) |
+| `Miri` unsafe-boundary checks | Planned (`v0.1.0` `0F` / `v1.0.0`) | `srx-verify` |
 | Non-Cargo SBOM and symbol audit | Planned (`v0.1.0` / `v1.0.0`) | `cargo-about` plus external binary manifest gate ([specs/verify.md](../specs/verify.md)) |
 
 ## 4. Refused Anti-Patterns
