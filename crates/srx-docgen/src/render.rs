@@ -165,7 +165,7 @@ pub fn sync_text_with_options(
         let line = lines[i];
         let trimmed = line.trim();
 
-        if update_fence_marker(line, &mut in_fence, &mut fence_marker) || in_fence {
+        if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             out.push_str(line);
             if i + 1 < lines.len() {
                 out.push('\n');
@@ -258,22 +258,25 @@ pub fn parse_marker_id(trimmed: &str, prefix: &str) -> Option<String> {
     }
 }
 
-fn update_fence_marker(line: &str, in_fence: &mut bool, marker: &mut String) -> bool {
+pub(crate) fn update_fence(line: &str, in_fence: &mut bool, marker: &mut String) -> bool {
     let trimmed = line.trim_start();
-    if let Some(ch) = ['`', '~']
-        .into_iter()
-        .find(|c| trimmed.starts_with(&c.to_string().repeat(3)))
-    {
+    for ch in ['`', '~'] {
         let count = trimmed.chars().take_while(|&c| c == ch).count();
-        if !*in_fence {
-            *in_fence = true;
-            *marker = ch.to_string().repeat(count);
-            return true;
-        } else if trimmed.starts_with(marker.as_str()) && trimmed[marker.len()..].trim().is_empty()
-        {
-            *in_fence = false;
-            marker.clear();
-            return true;
+        if count >= 3 {
+            let rest = &trimmed[count..];
+            if !*in_fence {
+                if ch == '`' && rest.contains('`') {
+                    return false;
+                }
+                *in_fence = true;
+                *marker = std::iter::repeat_n(ch, count).collect();
+                return true;
+            } else if marker.starts_with(ch) && count >= marker.len() && rest.trim().is_empty() {
+                *in_fence = false;
+                marker.clear();
+                return true;
+            }
+            return false;
         }
     }
     false

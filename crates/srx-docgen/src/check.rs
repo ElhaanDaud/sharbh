@@ -1,4 +1,6 @@
-use crate::render::{SYNC_END_PREFIX, SYNC_START_PREFIX, parse_marker_id, render_block};
+use crate::render::{
+    SYNC_END_PREFIX, SYNC_START_PREFIX, parse_marker_id, render_block, update_fence,
+};
 use crate::scan::RepoFacts;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -14,7 +16,7 @@ pub struct Violation {
 }
 
 const SKIP_DIRS: &[&str] = &[
-    ".git", "target", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra",
+    ".git", "target", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra", "plan",
 ];
 
 const PUBLIC_DOCS: &[&str] = &[
@@ -260,14 +262,22 @@ fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Vio
 }
 
 fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) {
-    let head: Vec<&str> = text.lines().take(18).collect();
-    let has_h1 = head.iter().any(|l| l.starts_with("# "));
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
+    let mut head: Vec<(usize, &str)> = Vec::new();
+    for (idx, line) in text.lines().take(20).enumerate() {
+        if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
+            continue;
+        }
+        head.push((idx + 1, line));
+    }
+    let has_h1 = head.iter().any(|(_, l)| l.starts_with("# "));
     if !has_h1 {
         out.push(Violation {
             file: rel.to_owned(),
             line: 1,
             code: "HEADER_MISSING",
-            message: "Missing `# Title` heading in top 18 lines.".to_owned(),
+            message: "Missing `# Title` heading in top 20 lines.".to_owned(),
         });
     }
 
@@ -277,7 +287,7 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
         ("* **Status:**", "Status"),
         ("* **Standard:**", "Standard"),
     ] {
-        if !head.iter().any(|l| l.starts_with(key)) {
+        if !head.iter().any(|(_, l)| l.starts_with(key)) {
             out.push(Violation {
                 file: rel.to_owned(),
                 line: 1,
@@ -288,11 +298,11 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
     }
 
     let expected_ver = format!("* **Version:** `{version}`");
-    for (idx, line) in head.iter().enumerate() {
+    for (line_no, line) in head {
         if line.starts_with("* **Version:**") && !line.starts_with(&expected_ver) {
             out.push(Violation {
                 file: rel.to_owned(),
-                line: idx + 1,
+                line: line_no,
                 code: "HEADER_STALE",
                 message: format!("Header Version does not match VERSION (`{version}`)."),
             });
@@ -300,7 +310,7 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
         if line.contains("Full Vision Induction (release slicing deferred)") {
             out.push(Violation {
                 file: rel.to_owned(),
-                line: idx + 1,
+                line: line_no,
                 code: "HEADER_STALE",
                 message: "Remove stale `Full Vision Induction (release slicing deferred)` phase."
                     .to_owned(),
@@ -309,7 +319,7 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
         if line.contains("MIT OR Apache-2.0") && line.contains("core") {
             out.push(Violation {
                 file: rel.to_owned(),
-                line: idx + 1,
+                line: line_no,
                 code: "HEADER_STALE",
                 message: "Core Sharbh license is `MIT`, not `MIT OR Apache-2.0`.".to_owned(),
             });
@@ -453,41 +463,52 @@ pub fn slugify(heading: &str) -> String {
 
 fn check_mermaid(rel: &str, text: &str, out: &mut Vec<Violation>) {
     let lines: Vec<&str> = text.lines().collect();
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
     let mut i = 0;
     while i < lines.len() {
-        let trimmed = lines[i].trim();
-        if trimmed == "```mermaid" {
-            let start = i + 1;
-            let mut j = i + 1;
-            let mut first_non_empty: Option<(usize, &str)> = None;
-            while j < lines.len() && lines[j].trim() != "```" {
-                let l = lines[j].trim();
-                if first_non_empty.is_none() && !l.is_empty() {
-                    first_non_empty = Some((j + 1, l));
+        let was_in_fence = in_fence;
+        let toggled = update_fence(lines[i], &mut in_fence, &mut fence_marker);
+        if !was_in_fence && toggled {
+            let trimmed = lines[i].trim_start();
+            let info = trimmed[fence_marker.len()..].trim();
+            if info == "mermaid" {
+                let start = i + 1;
+                let mut j = i + 1;
+                let mut first_non_empty: Option<(usize, &str)> = None;
+                while j < lines.len() {
+                    if update_fence(lines[j], &mut in_fence, &mut fence_marker) && !in_fence {
+                        break;
+                    }
+                    let l = lines[j].trim();
+                    if first_non_empty.is_none() && !l.is_empty() {
+                        first_non_empty = Some((j + 1, l));
+                    }
+                    check_mermaid_label_chars(rel, j + 1, lines[j], out);
+                    j += 1;
                 }
-                check_mermaid_label_chars(rel, j + 1, lines[j], out);
-                j += 1;
+                match first_non_empty {
+                    Some((_, decl))
+                        if decl.starts_with("flowchart TD") || decl.starts_with("flowchart LR") => {
+                    }
+                    Some((ln, decl)) => out.push(Violation {
+                        file: rel.to_owned(),
+                        line: ln,
+                        code: "MERMAID_INVALID",
+                        message: format!(
+                            "Mermaid must start with `flowchart TD` or `flowchart LR`: `{decl}`"
+                        ),
+                    }),
+                    None => out.push(Violation {
+                        file: rel.to_owned(),
+                        line: start,
+                        code: "MERMAID_INVALID",
+                        message: "Empty Mermaid diagram block.".to_owned(),
+                    }),
+                }
+                i = j + 1;
+                continue;
             }
-            match first_non_empty {
-                Some((_, decl))
-                    if decl.starts_with("flowchart TD") || decl.starts_with("flowchart LR") => {}
-                Some((ln, decl)) => out.push(Violation {
-                    file: rel.to_owned(),
-                    line: ln,
-                    code: "MERMAID_INVALID",
-                    message: format!(
-                        "Mermaid must start with `flowchart TD` or `flowchart LR`: `{decl}`"
-                    ),
-                }),
-                None => out.push(Violation {
-                    file: rel.to_owned(),
-                    line: start,
-                    code: "MERMAID_INVALID",
-                    message: "Empty Mermaid diagram block.".to_owned(),
-                }),
-            }
-            i = j + 1;
-            continue;
         }
         i += 1;
     }
@@ -649,26 +670,6 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
             return true;
         }
         start = abs + 1;
-    }
-    false
-}
-
-fn update_fence(line: &str, in_fence: &mut bool, marker: &mut String) -> bool {
-    let trimmed = line.trim_start();
-    for ch in ['`', '~'] {
-        let count = trimmed.chars().take_while(|&c| c == ch).count();
-        if count >= 3 {
-            let token: String = std::iter::repeat_n(ch, count).collect();
-            if !*in_fence {
-                *in_fence = true;
-                *marker = token;
-                return true;
-            } else if marker.starts_with(ch) && count >= marker.len() {
-                *in_fence = false;
-                marker.clear();
-                return true;
-            }
-        }
     }
     false
 }

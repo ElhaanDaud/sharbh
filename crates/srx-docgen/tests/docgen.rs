@@ -224,3 +224,54 @@ fn plan_files_skip_fenced_markers_and_header_version_sync() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn nested_fences_and_longer_close_and_plan_dir_are_handled() {
+    let dir = temp_repo("fences");
+    seed_minimal_repo(&dir);
+
+    let nested_doc = "# Editor\n\n\
+        * **Author:** Test\n\
+        * **Version:** `0.0.1`\n\
+        * **Status:** Active\n\
+        * **Standard:** ASD-STE100 Issue 9\n\n\
+        ````markdown\n\
+        ```toml\n\
+        title = \"example\"\n\
+        ```\n\
+        <!-- srx:sync:start:unknown_nested -->\n\
+        ```mermaid\n\
+        sequenceDiagram\n\
+        A[\"bad <tag>\"] --> B\n\
+        ```\n\
+        ````\n\n\
+        ```mermaid\n\
+        flowchart LR\n\
+        X[\"Ok\"] --> Y[\"Done\"]\n\
+        ````\n";
+    fs::write(dir.join("features/editor.md"), nested_doc).ok();
+
+    fs::create_dir_all(dir.join("plan/tasks")).ok();
+    fs::write(
+        dir.join("plan/tasks/t-demo.md"),
+        "# Task Demo\n\nMention <!-- srx:sync:start:unknown --> in plain text.\n",
+    )
+    .ok();
+
+    let (_facts, modified) = sync_repo(&dir).unwrap_or_else(|e| panic!("sync failed: {e}"));
+    assert!(
+        !modified.iter().any(|p| p.contains("features/editor.md")),
+        "nested fences must stay untouched: {modified:?}"
+    );
+    let after_editor = fs::read_to_string(dir.join("features/editor.md"))
+        .unwrap_or_else(|e| panic!("read failed: {e}"));
+    assert_eq!(after_editor, nested_doc);
+
+    let (_facts, violations) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(
+        violations.is_empty(),
+        "unexpected violations: {violations:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
