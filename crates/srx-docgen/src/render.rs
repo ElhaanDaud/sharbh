@@ -146,17 +146,37 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
 }
 
 pub fn sync_text(text: &str, facts: &RepoFacts) -> Result<(String, bool), String> {
+    sync_text_with_options(text, facts, true)
+}
+
+pub fn sync_text_with_options(
+    text: &str,
+    facts: &RepoFacts,
+    sync_header: bool,
+) -> Result<(String, bool), String> {
     let mut out = String::with_capacity(text.len());
     let mut changed = false;
     let lines: Vec<&str> = text.split('\n').collect();
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
     let mut i = 0;
 
     while i < lines.len() {
         let line = lines[i];
         let trimmed = line.trim();
 
-        // Keep standardized header Version line aligned with root VERSION.
-        if i < 20
+        if update_fence_marker(line, &mut in_fence, &mut fence_marker) || in_fence {
+            out.push_str(line);
+            if i + 1 < lines.len() {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+
+        // Keep standardized header Version line aligned with root VERSION on governed docs only.
+        if sync_header
+            && i < 20
             && let Some(updated) = sync_header_version(line, &facts.version)
         {
             if updated != line {
@@ -236,4 +256,25 @@ pub fn parse_marker_id(trimmed: &str, prefix: &str) -> Option<String> {
     } else {
         Some(id.to_owned())
     }
+}
+
+fn update_fence_marker(line: &str, in_fence: &mut bool, marker: &mut String) -> bool {
+    let trimmed = line.trim_start();
+    if let Some(ch) = ['`', '~'].into_iter().find(|c| {
+        trimmed.starts_with(&c.to_string().repeat(3))
+    }) {
+        let count = trimmed.chars().take_while(|&c| c == ch).count();
+        if !*in_fence {
+            *in_fence = true;
+            *marker = ch.to_string().repeat(count);
+            return true;
+        } else if trimmed.starts_with(marker.as_str())
+            && trimmed[marker.len()..].trim().is_empty()
+        {
+            *in_fence = false;
+            marker.clear();
+            return true;
+        }
+    }
+    false
 }

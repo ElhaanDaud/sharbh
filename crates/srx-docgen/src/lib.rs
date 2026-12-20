@@ -2,8 +2,8 @@ pub mod check;
 pub mod render;
 pub mod scan;
 
-use check::{Violation, collect_markdown_files, rel_path};
-use render::sync_text;
+use check::{Violation, collect_markdown_files, is_header_required, rel_path};
+use render::sync_text_with_options;
 use scan::{RepoFacts, scan_repo};
 use std::fs;
 use std::io;
@@ -15,12 +15,13 @@ pub fn sync_repo(root: &Path) -> io::Result<(RepoFacts, Vec<String>)> {
     let mut modified = Vec::new();
 
     for path in files {
+        let rel = rel_path(root, &path);
         let text = fs::read_to_string(&path)?;
-        let (updated, changed) =
-            sync_text(&text, &facts).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let (updated, changed) = sync_text_with_options(&text, &facts, is_header_required(&rel))
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         if changed {
             fs::write(&path, updated)?;
-            modified.push(rel_path(root, &path));
+            modified.push(rel);
         }
     }
     Ok((facts, modified))

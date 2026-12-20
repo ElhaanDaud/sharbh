@@ -188,3 +188,36 @@ fn live_workspace_scans_all_dossiers_cleanly() {
     assert_eq!(facts.roadmap.total, 44);
     assert_eq!(facts.paper_count, 63);
 }
+
+#[test]
+fn plan_files_skip_fenced_markers_and_header_version_sync() {
+    let dir = temp_repo("plan-guard");
+    seed_minimal_repo(&dir);
+    fs::create_dir_all(dir.join("plan/tasks")).ok();
+    let plan_doc = "# Task Example\n\n\
+        * **Version:** `v0.2.0`\n\n\
+        <!-- srx:plan:start:dag -->\n\
+        ```mermaid\n\
+        flowchart TD\n\
+        A[\"Task\"] --> B[\"Done\"]\n\
+        ```\n\
+        <!-- srx:plan:end:dag -->\n\n\
+        ```markdown\n\
+        <!-- srx:sync:start:example_only -->\n\
+        ignored inside fence\n\
+        <!-- srx:sync:end:example_only -->\n\
+        ```\n";
+    fs::write(dir.join("plan/tasks/t-1a2b3c.md"), plan_doc).ok();
+
+    let (_facts, _modified) = sync_repo(&dir).unwrap_or_else(|e| panic!("sync failed: {e}"));
+    let after_text = fs::read_to_string(dir.join("plan/tasks/t-1a2b3c.md"))
+        .unwrap_or_else(|e| panic!("read failed: {e}"));
+    assert!(
+        after_text.contains("* **Version:** `v0.2.0`"),
+        "plan doc version must not be overwritten: {after_text}"
+    );
+    let (_facts, violations) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(violations.is_empty(), "unexpected violations: {violations:?}");
+
+    let _ = fs::remove_dir_all(&dir);
+}

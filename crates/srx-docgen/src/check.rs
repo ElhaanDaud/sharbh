@@ -186,7 +186,7 @@ pub fn rel_path(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn is_header_required(rel: &str) -> bool {
+pub fn is_header_required(rel: &str) -> bool {
     if rel == "scripts/README.md" {
         return true;
     }
@@ -203,8 +203,14 @@ fn is_core_doc(rel: &str) -> bool {
 
 fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Violation>) {
     let lines: Vec<&str> = text.split('\n').collect();
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
     let mut i = 0;
     while i < lines.len() {
+        if update_fence(lines[i], &mut in_fence, &mut fence_marker) || in_fence {
+            i += 1;
+            continue;
+        }
         let trimmed = lines[i].trim();
         if let Some(id) = parse_marker_id(trimmed, SYNC_START_PREFIX) {
             let Some(expected) = render_block(&id, facts) else {
