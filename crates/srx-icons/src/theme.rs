@@ -4,7 +4,6 @@
 //! Zero heap allocation for theme switching, zero filesystem I/O, and `wasm32`-clean.
 
 use crate::palette::ColorToken;
-use core::mem::size_of;
 
 mod generated {
     #![allow(dead_code, clippy::redundant_static_lifetimes)]
@@ -12,24 +11,28 @@ mod generated {
 }
 
 pub use generated::{
-    AnsiColor, AnsiTokens, ChromeColor, ChromeTokens, DiffTokens, MOTION, MotionSpec,
-    OutputCapability, ResolveInput, ResolvedTheme, Rgba8, SafetyCapsuleSet, SafetyCapsuleStyle,
-    SyntaxTokens, THEMES, TOKENS_SCHEMA_SHA256, ThemeId, ThemeResolver, ThemeSelection, ThemeSpec,
+    ANSI, AnsiColor, AnsiTokens, CHROME, ChromeColor, ChromeTokens, DIFF, DiffTokens,
+    FAMILY_COUNT, MOTION, MotionSpec, OutputCapability, ResolveInput, ResolvedTheme, Rgba8,
+    SAFETY_CAPSULE_COUNT, SAFETY_CAPSULES, SPECS, STATIC_TABLE_BYTES, SYNTAX, SafetyCapsuleSet,
+    SafetyCapsuleStyle, SafetyCapsuleVariant, SyntaxTokens, THEME_COUNT, THEMES,
+    TOKENS_SCHEMA_SHA256, ThemeFamily, ThemeId, ThemePolarity, ThemeResolver, ThemeSelection,
+    ThemeSource, ThemeSpec, spec_for,
 };
 
 /// Projects one canonical 10-variant `ColorToken` onto the active `ThemeSpec`.
 pub const fn resolve_color_token(token: ColorToken, spec: &ThemeSpec) -> Rgba8 {
+    let chrome = spec.chrome();
     match token {
-        ColorToken::ObsidianSlate => spec.chrome.bg_canvas,
-        ColorToken::DeepVoid => spec.chrome.bg_recessed,
-        ColorToken::ForgedRust => spec.chrome.accent_primary,
-        ColorToken::MoltenAmber => spec.chrome.status_warn,
-        ColorToken::LuminousGold => spec.chrome.focus_ring,
-        ColorToken::CrimsonFury => spec.chrome.status_fail,
-        ColorToken::StormCobalt => spec.chrome.status_info,
-        ColorToken::EmeraldSeal => spec.chrome.status_pass,
-        ColorToken::SilverCrescent => spec.chrome.fg_primary,
-        ColorToken::MutedAsh => spec.chrome.fg_muted,
+        ColorToken::ObsidianSlate => chrome.bg_canvas,
+        ColorToken::DeepVoid => chrome.bg_recessed,
+        ColorToken::ForgedRust => chrome.accent_primary,
+        ColorToken::MoltenAmber => chrome.status_warn,
+        ColorToken::LuminousGold => chrome.focus_ring,
+        ColorToken::CrimsonFury => chrome.status_fail,
+        ColorToken::StormCobalt => chrome.status_info,
+        ColorToken::EmeraldSeal => chrome.status_pass,
+        ColorToken::SilverCrescent => chrome.fg_primary,
+        ColorToken::MutedAsh => chrome.fg_muted,
     }
 }
 
@@ -121,15 +124,7 @@ pub fn format_safety_capsule_line(
     }
 }
 
-/// Exact combined static size in bytes of the materialized `THEMES[7][2]` tables.
+/// Exact combined static `.rodata` size in bytes of the materialized 22-theme tables.
 pub const fn static_table_bytes() -> usize {
-    // 7 base + 7 CVD ChromeTokens, 7 shared SafetyCapsuleSet, 7 base + 7 CVD DiffTokens,
-    // 7 shared AnsiTokens, 7 shared SyntaxTokens, 14 ThemeSpec, plus THEMES pointer table.
-    14 * size_of::<ChromeTokens>()
-        + 7 * size_of::<SafetyCapsuleSet>()
-        + 14 * size_of::<DiffTokens>()
-        + 7 * size_of::<AnsiTokens>()
-        + 7 * size_of::<SyntaxTokens>()
-        + 14 * size_of::<ThemeSpec>()
-        + size_of::<[[&'static ThemeSpec; 2]; 7]>()
+    STATIC_TABLE_BYTES
 }

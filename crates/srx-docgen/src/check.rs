@@ -36,7 +36,8 @@ impl Violation {
 }
 
 const SKIP_DIRS: &[&str] = &[
-    ".git", "target", "dist", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra", "plan",
+    ".git", "target", "dist", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra",
+    "shulni", "prangri", "plan",
 ];
 
 const PUBLIC_DOCS: &[&str] = &[
@@ -190,7 +191,7 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
         Err(errs) => {
             for e in errs {
                 out.push(Violation::error(
-                    "brand/tokens.toml".to_owned(),
+                    e.file.clone(),
                     e.line,
                     e.code,
                     e.message.clone(),
@@ -289,8 +290,9 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
                     "SVG palette sync block is stale. Run `cargo xtask docs sync`.".to_owned(),
                 ));
             }
+            let svg_known = tokens.svg_known_hexes_for(&rel);
             for (idx, line) in text.lines().enumerate() {
-                scan_line_hex_drift(&rel, idx + 1, line, &known, out);
+                scan_line_hex_drift(&rel, idx + 1, line, &svg_known, out);
             }
         }
     }

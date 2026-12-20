@@ -92,7 +92,7 @@ macro_rules! srx_svg {
     };
 }
 
-/// Complete static catalog of Sharbh semantic glyphs (`53` entries).
+/// Complete static catalog of Sharbh semantic glyphs (`55` entries).
 pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
     // 1. Brand marks (2)
     GlyphEntry {
@@ -861,6 +861,37 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             license_tag: "MIT",
         },
     },
+    // 9. Sharbh Trinity wings (2)
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: Some("sn"),
+        spec: GlyphSpec {
+            id: "shulni-lang",
+            svg_bytes: srx_svg!(
+                r#"<path d="M14 3v18"/><path d="M14 11c3 0 5-2 5-6"/><path d="M11 10C8 8.8 5.8 6.8 4 4"/><path d="M11 13.8C8.5 13 6.8 11.7 5.5 10"/><path d="M11 17h6"/>"#
+            ),
+            tui_unicode: "λ",
+            tui_ascii: "SN",
+            color: ColorToken::MoltenAmber,
+            a11y_label: "Shulni language",
+            license_tag: "MIT",
+        },
+    },
+    GlyphEntry {
+        group: GlyphGroup::CustomDomain,
+        alias: Some("prx"),
+        spec: GlyphSpec {
+            id: "prangri-gui",
+            svg_bytes: srx_svg!(
+                r#"<path d="M10 3v18"/><path d="M10 3L5 7v4c0 2 2 3 5 3"/><path d="M13 10C16 8.8 18.2 6.8 20 4"/><path d="M13 13.8C15.5 13 17.2 11.7 18.5 10"/><path d="M7 17h6"/>"#
+            ),
+            tui_unicode: "Φ",
+            tui_ascii: "PRX",
+            color: ColorToken::StormCobalt,
+            a11y_label: "Prangri graphics engine",
+            license_tag: "MIT",
+        },
+    },
 ];
 
 /// Flat array of all canonical `GlyphSpec` items.
@@ -918,6 +949,8 @@ pub(crate) const ALL_GLYPH_SPECS: &[GlyphSpec] = &[
     GLYPH_ENTRIES[50].spec,
     GLYPH_ENTRIES[51].spec,
     GLYPH_ENTRIES[52].spec,
+    GLYPH_ENTRIES[53].spec,
+    GLYPH_ENTRIES[54].spec,
 ];
 
 /// Maps spinning icon IDs to the static hourglass under `reduced_motion`.

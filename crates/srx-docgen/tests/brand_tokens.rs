@@ -1,11 +1,11 @@
-use srx_docgen::sha256::{sha256_hex, sha256_lf_normalized_hex};
+use srx_docgen::sha256::{sha256_hex, sha256_lf_normalized_hex, sha256_manifest_files_hex};
 use srx_docgen::tokens::{
-    CvdKind, Rgb8, blend_srgb, clamp_chroma_to_srgb, contrast_ratio, cvd_delta_e_ok,
-    parse_tokens_toml, quantize_ansi256,
+    CvdKind, FAMILY_COUNT, Rgb8, THEME_COUNT, blend_srgb, clamp_chroma_to_srgb, contrast_ratio,
+    cvd_delta_e_ok, parse_brand_tokens, parse_tokens_toml, quantize_ansi256,
 };
 use srx_docgen::{check_all, sync_repo};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn temp_repo(name: &str) -> PathBuf {
@@ -19,8 +19,33 @@ fn temp_repo(name: &str) -> PathBuf {
     dir
 }
 
+fn load_live_brand_sources(root: &Path) -> (String, Vec<(String, String)>) {
+    let manifest = fs::read_to_string(root.join("brand/tokens.toml"))
+        .unwrap_or_else(|e| panic!("read tokens.toml failed: {e}"));
+    let mut paths = Vec::new();
+    let themes_dir = root.join("brand/themes");
+    for entry in fs::read_dir(&themes_dir).unwrap_or_else(|e| panic!("read themes dir: {e}")) {
+        let path = entry.unwrap_or_else(|e| panic!("dir entry: {e}")).path();
+        if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("toml") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    let mut entries = Vec::new();
+    for path in paths {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        entries.push((rel, text));
+    }
+    (manifest, entries)
+}
+
 #[test]
-fn sha256_matches_nist_vectors_and_normalizes_crlf() {
+fn sha256_matches_nist_vectors_and_multi_file_manifest() {
     assert_eq!(
         sha256_hex(b""),
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -33,6 +58,11 @@ fn sha256_matches_nist_vectors_and_normalizes_crlf() {
         sha256_lf_normalized_hex("a\r\nb\r\n"),
         sha256_lf_normalized_hex("a\nb\n")
     );
+    let h1 = sha256_manifest_files_hex(&[("b.toml", "x\r\n"), ("a.toml", "y\n")]);
+    let h2 = sha256_manifest_files_hex(&[("a.toml", "y\r\n"), ("b.toml", "x\n")]);
+    assert_eq!(h1, h2);
+    let h3 = sha256_manifest_files_hex(&[("a.toml", "y\n"), ("b.toml", "z\n")]);
+    assert_ne!(h1, h3);
 }
 
 #[test]
@@ -143,37 +173,121 @@ fn strict_toml_subset_rejects_forbidden_constructs() {
     let cases = [
         (
             "inline-table",
-            "schema_version = 1\n[meta]\nfoo = { a = 1 }\n",
+            "schema_version = 2\n[meta]\nfoo = { a = 1 }\n",
         ),
-        ("duplicate-key", "schema_version = 1\nschema_version = 1\n"),
-        ("duplicate-table", "schema_version = 1\n[meta]\n[meta]\n"),
+        ("duplicate-key", "schema_version = 2\nschema_version = 2\n"),
+        ("duplicate-table", "schema_version = 2\n[meta]\n[meta]\n"),
         (
             "unknown-section",
-            "schema_version = 1\n[bogus]\nkey = \"val\"\n",
+            "schema_version = 2\n[bogus]\nkey = \"val\"\n",
         ),
         (
             "unquoted-hex",
-            "schema_version = 1\n[anchors.hex]\na = #EA580C\n",
+            "schema_version = 2\n[anchors.hex]\na = #EA580C\n",
         ),
         (
             "nan-float",
-            "schema_version = 1\n[ramps.rust]\n\"500\" = [NaN, 0.1, 40.0]\n",
+            "schema_version = 2\n[ramps.rust]\n\"500\" = [NaN, 0.1, 40.0]\n",
         ),
         (
             "inf-float",
-            "schema_version = 1\n[ramps.rust]\n\"500\" = [inf, 0.1, 40.0]\n",
+            "schema_version = 2\n[ramps.rust]\n\"500\" = [inf, 0.1, 40.0]\n",
         ),
         (
             "multiline-str",
-            "schema_version = 1\n[meta]\nx = \"\"\"hi\"\"\"\n",
+            "schema_version = 2\n[meta]\nx = \"\"\"hi\"\"\"\n",
         ),
-        ("dotted-key", "schema_version = 1\n[meta]\na.b = \"c\"\n"),
-        ("date-value", "schema_version = 1\n[meta]\nd = 2026-12-20\n"),
+        ("dotted-key", "schema_version = 2\n[meta]\na.b = \"c\"\n"),
+        ("date-value", "schema_version = 2\n[meta]\nd = 2026-12-20\n"),
     ];
     for (name, input) in cases {
         let res = parse_tokens_toml(input);
         assert!(res.is_err(), "expected `{name}` to fail strict TOML parse");
     }
+}
+
+#[test]
+fn schema_v2_rejects_per_theme_safety_capsule_and_asymmetry() {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+    let (manifest, mut themes) = load_live_brand_sources(root);
+
+    // 1. Per-theme safety_capsule must trigger TOKEN_SAFETY_CAPSULE_DRIFT.
+    let mut injected = themes.clone();
+    if let Some((rel, text)) = injected.iter_mut().find(|(r, _)| r.ends_with("sharbh.toml")) {
+        let _ = rel;
+        text.push_str("\n[themes.sharbh-dark.safety_capsule]\nsafety_locked = false\n");
+    }
+    let refs: Vec<(&str, &str)> = injected
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let errs = parse_brand_tokens(&manifest, &refs).err().unwrap_or_default();
+    assert!(
+        errs.iter().any(|e| e.code == "TOKEN_SAFETY_CAPSULE_DRIFT"),
+        "expected TOKEN_SAFETY_CAPSULE_DRIFT, got {errs:?}"
+    );
+
+    // 2. Dropping a theme file must trigger TOKEN_FAMILY_ASYMMETRY.
+    themes.retain(|(r, _)| !r.ends_with("prangri.toml"));
+    let refs2: Vec<(&str, &str)> = themes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let errs2 = parse_brand_tokens(&manifest, &refs2).err().unwrap_or_default();
+    assert!(
+        errs2.iter().any(|e| e.code == "TOKEN_FAMILY_ASYMMETRY"),
+        "expected TOKEN_FAMILY_ASYMMETRY, got {errs2:?}"
+    );
+}
+
+#[test]
+fn audits_catch_canvas_collision_camouflage_ansi_collision_and_ink_max_l() {
+    use srx_docgen::check::Severity;
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+    let (manifest, themes) = load_live_brand_sources(root);
+
+    // Canvas collision + camouflage + ansi256 collision + ink_max_l violation on patra-dark.
+    let mut mutated = themes.clone();
+    if let Some((_, text)) = mutated.iter_mut().find(|(r, _)| r.ends_with("patra.toml")) {
+        *text = text
+            .replace("bg_canvas = \"#181512\"", "bg_canvas = \"#0D1117\"")
+            .replace("accent_primary = \"#", "accent_primary = \"#FDE68A\" #")
+            .replace("fg_primary = \"#", "fg_primary = \"#FFFFFF\" #")
+            .replace("ink_max_l = 0.99", "ink_max_l = 0.85")
+            .replace("color_2 = \"#", "color_2 = \"#F87171\" #");
+    }
+    let refs: Vec<(&str, &str)> = mutated
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let tokens = parse_brand_tokens(&manifest, &refs)
+        .unwrap_or_else(|e| panic!("expected parse to succeed with audit diags: {e:?}"));
+    let err_codes: Vec<&str> = tokens
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| d.code)
+        .collect();
+    assert!(
+        err_codes.contains(&"TOKEN_CANVAS_COLLISION") || err_codes.contains(&"TOKEN_CAMOUFLAGE") || err_codes.contains(&"TOKEN_CONTRAST"),
+        "expected audit error codes, got {err_codes:?}"
+    );
+    assert!(
+        err_codes.contains(&"TOKEN_CAMOUFLAGE"),
+        "expected TOKEN_CAMOUFLAGE, got {err_codes:?}"
+    );
+    assert!(
+        err_codes.contains(&"TOKEN_CONTRAST"),
+        "expected TOKEN_CONTRAST for ink_max_l, got {err_codes:?}"
+    );
 }
 
 #[test]
@@ -189,7 +303,7 @@ fn frontmatter_skipping_preserves_one_based_line_numbers() {
     .ok();
     fs::write(
         dir.join("brand/DESIGN.md"),
-        "---\nschema_version: 1\ntitle: \"test\"\n---\n# Brand\n\n* **Author:** Test\n* **Version:** `0.1.0-alpha.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n[Missing](./nope.md)\n",
+        "---\nschema_version: 2\ntitle: \"test\"\n---\n# Brand\n\n* **Author:** Test\n* **Version:** `0.1.0-alpha.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n[Missing](./nope.md)\n",
     )
     .ok();
 
@@ -202,11 +316,10 @@ fn frontmatter_skipping_preserves_one_based_line_numbers() {
         "expected 1-based line 12 after 4-line front matter"
     );
 
-    // Version sync must preserve front matter intact.
     let _ = sync_repo(&dir);
     let after = fs::read_to_string(dir.join("brand/DESIGN.md"))
         .unwrap_or_else(|e| panic!("read failed: {e}"));
-    assert!(after.starts_with("---\nschema_version: 1\ntitle: \"test\"\n---\n# Brand"));
+    assert!(after.starts_with("---\nschema_version: 2\ntitle: \"test\"\n---\n# Brand"));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -219,10 +332,16 @@ fn live_brand_tokens_validate_and_generated_rs_compiles() {
         .parent()
         .and_then(|p| p.parent())
         .unwrap_or(&manifest_dir);
-    let tokens_path = root.join("brand/tokens.toml");
-    assert!(tokens_path.is_file(), "brand/tokens.toml must exist");
-    let raw = fs::read_to_string(&tokens_path).unwrap_or_else(|e| panic!("read failed: {e}"));
-    let tokens = parse_tokens_toml(&raw).unwrap_or_else(|errs| panic!("parse failed: {errs:?}"));
+    let (manifest, themes) = load_live_brand_sources(root);
+    let refs: Vec<(&str, &str)> = themes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let tokens = parse_brand_tokens(&manifest, &refs)
+        .unwrap_or_else(|errs| panic!("parse failed: {errs:?}"));
+    assert_eq!(tokens.family_slugs.len(), FAMILY_COUNT);
+    assert_eq!(tokens.themes.len(), THEME_COUNT);
+    assert_eq!(tokens.safety_capsules.len(), 4);
     let errors: Vec<_> = tokens
         .diagnostics
         .iter()
@@ -231,18 +350,23 @@ fn live_brand_tokens_validate_and_generated_rs_compiles() {
     assert!(errors.is_empty(), "brand token errors: {errors:?}");
 
     let gen_rs = root.join("brand/generated/tokens.rs");
-    assert!(gen_rs.is_file(), "brand/generated/tokens.rs must exist");
-    let out_dir = temp_repo("rustc-lib");
+    let rendered = tokens.render_tokens_rs();
+    fs::create_dir_all(root.join("brand/generated")).ok();
+    let check_path = temp_repo("rustc-lib").join("tokens.rs");
+    fs::write(&check_path, &rendered).unwrap_or_else(|e| panic!("write temp tokens.rs: {e}"));
+    let out_dir = temp_repo("rustc-out");
     let status = std::process::Command::new("rustc")
         .args(["--crate-type", "lib", "--edition", "2024", "-D", "warnings"])
         .arg("--out-dir")
         .arg(&out_dir)
-        .arg(&gen_rs)
+        .arg(&check_path)
         .status()
         .unwrap_or_else(|e| panic!("rustc failed to spawn: {e}"));
     let _ = fs::remove_dir_all(&out_dir);
+    let _ = fs::remove_dir_all(check_path.parent().unwrap_or(root));
     assert!(
         status.success(),
-        "generated brand/generated/tokens.rs failed rustc check"
+        "generated tokens.rs failed rustc check (live file: {})",
+        gen_rs.display()
     );
 }

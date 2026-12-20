@@ -576,7 +576,7 @@ fn page_shell(
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset("brand/emblem.jpg")
+            resolver.asset("brand/social-banner.jpg")
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
@@ -920,6 +920,13 @@ fn build_gh_pages(
 <a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--ok\">{}</div><h3>Feature Specs ({})</h3><p>Terminal, editor, tokens, VCS, voice, and auth specs.</p></div><span class=\"card-foot\">Read Features {}</span></a>\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--info\">{}</div><h3>Research ({} Papers)</h3><p>{} domain briefs plus pure-CSS filter and BibTeX export.</p></div><span class=\"card-foot\">Browse Research {}</span></a>\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"icon-chip icon-chip--danger\">{}</div><h3>Interactive Games (4)</h3><p>Cedar Gatekeeper, Token Golf, Trishula Lattice, and CAS /undo.</p></div><span class=\"card-foot\">Launch Arcade {}</span></a>\
+</div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY ARTWORK</div><h2>Prangri, Sharbh, and Shulni</h2></div><a class=\"btn\" href=\"{}\">Iconography {}</a></div>\n\
+<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh Trinity banner showing Prangri, Sharbh, and Shulni\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\n\
+<div class=\"grid grid-3\">\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Prangri hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Prangri (Left Wing)</span><a href=\"{}\">prangri-hero.jpg</a></div></div>\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Sharbh hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Sharbh (Center)</span><a href=\"{}\">hero.jpg</a></div></div>\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Shulni hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Shulni (Right Wing)</span><a href=\"{}\">shulni-hero.jpg</a></div></div>\
 </div>\n",
         html_escape(&data.facts.version),
         data.catalog.papers.len(),
@@ -972,6 +979,15 @@ fn build_gh_pages(
         resolver.href("/games/"),
         icon("gamepad-2"),
         icon("arrow-right"),
+        resolver.href("/guides/iconography/"),
+        icon("arrow-right"),
+        resolver.asset("brand/trinity-banner.jpg"),
+        resolver.asset("brand/prangri-hero.jpg"),
+        resolver.asset("brand/prangri-hero.jpg"),
+        resolver.asset("brand/hero.jpg"),
+        resolver.asset("brand/hero.jpg"),
+        resolver.asset("brand/shulni-hero.jpg"),
+        resolver.asset("brand/shulni-hero.jpg"),
     );
     insert(
         "/",
@@ -1430,10 +1446,16 @@ fn build_website(
 </div>\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">{} LIVE IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\
 <div class=\"topo-wrap\">{}</div>\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">BRAND ARTWORK</div><h2>Black Titanium, Brushed Champagne &amp; Containment</h2></div><a class=\"btn\" href=\"{}\">Brand Kit {}</a></div>\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY ARTWORK</div><h2>Prangri, Sharbh, and Shulni</h2></div><a class=\"btn\" href=\"{}\">Brand Kit {}</a></div>\n\
+<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh Trinity panoramic banner showing Prangri, Sharbh, and Shulni\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\n\
+<div class=\"grid grid-3\">\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Prangri hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Prangri (prx)</span><a href=\"{}\">prangri-hero.jpg</a></div></div>\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Sharbh hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Sharbh (srx)</span><a href=\"{}\">hero.jpg</a></div></div>\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Shulni hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Shulni (.sn)</span><a href=\"{}\">shulni-hero.jpg</a></div></div>\
+</div>\n\
 <div class=\"grid grid-2\">\
-<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh flagship black titanium and brushed champagne artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
-<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh Trishula containment artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
+<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh flagship artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
+<div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh containment artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\
 </div>\n\
 </section>\n\
 <section id=\"live-playground\" class=\"reveal-card\">\n\
@@ -1490,6 +1512,13 @@ fn build_website(
         render_ipc_topology_svg(),
         resolver.href("/brand/"),
         icon("arrow-right"),
+        resolver.asset("brand/trinity-banner.jpg"),
+        resolver.asset("brand/prangri-hero.jpg"),
+        resolver.asset("brand/prangri-hero.jpg"),
+        resolver.asset("brand/hero.jpg"),
+        resolver.asset("brand/hero.jpg"),
+        resolver.asset("brand/shulni-hero.jpg"),
+        resolver.asset("brand/shulni-hero.jpg"),
         resolver.asset("brand/hero.jpg"),
         resolver.asset("brand/containment.jpg"),
         icon("sparkles"),
@@ -2259,8 +2288,8 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
     ];
     let mut s = format!(
         "<div class=\"eyebrow\">{} DESIGN SYSTEM &amp; VISUAL GALLERY</div>\n\
-<h1>Brand Kit &amp; 7-Theme Studio</h1>\n\
-<p class=\"lead\">Open the <strong>Theme</strong> drawer in the header to test all seven polarity themes plus the live CVD-Safe overlay from <code>brand/tokens.toml</code>.</p>\n\
+<h1>Brand Kit &amp; 10-Family Trinity Studio</h1>\n\
+<p class=\"lead\">Open the <strong>Theme</strong> drawer in the header to test core polarity themes plus the live CVD-Safe overlay from <code>brand/tokens.toml</code> (10 symmetric families, 22 themes, 44 states).</p>\n\
 <div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a></div>\n\
 <input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\
 <label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\
@@ -2281,11 +2310,24 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
         "</tbody></table></div>\n<h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
     );
     let gallery: &[(&str, &str, bool)] = &[
-        ("mark.svg", "Primary Mark", true),
-        ("mono.svg", "Monochrome Mark", true),
-        ("hero.jpg", "Flagship Hero", false),
-        ("containment.jpg", "Trishula Containment", false),
-        ("emblem.jpg", "Social Emblem", false),
+        ("trinity-banner.jpg", "Trinity Panoramic Banner", false),
+        ("social-banner.jpg", "Trinity Social Card", false),
+        ("hero.jpg", "Sharbh Flagship Hero", false),
+        ("prangri-hero.jpg", "Prangri Hero", false),
+        ("shulni-hero.jpg", "Shulni Hero", false),
+        ("containment.jpg", "Containment Scene", false),
+        ("emblem.jpg", "Sharbh Emblem", false),
+        ("prangri-emblem.jpg", "Prangri Emblem", false),
+        ("shulni-emblem.jpg", "Shulni Emblem", false),
+        ("icon.jpg", "Sharbh App Icon", false),
+        ("prangri-icon.jpg", "Prangri App Icon", false),
+        ("shulni-icon.jpg", "Shulni App Icon", false),
+        ("mark.svg", "Sharbh Mark", true),
+        ("mono.svg", "Sharbh Monochrome", true),
+        ("prangri-mark.svg", "Prangri Mark", true),
+        ("prangri-mono.svg", "Prangri Monochrome", true),
+        ("shulni-mark.svg", "Shulni Mark", true),
+        ("shulni-mono.svg", "Shulni Monochrome", true),
         ("terminal-dark.svg", "Terminal Preview", true),
         ("topology-dark.svg", "Platform Topology", true),
         ("budgets-dark.svg", "Target Budgets", true),

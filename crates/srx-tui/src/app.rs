@@ -13,17 +13,6 @@ use thiserror::Error;
 /// Default undo toast lifetime after batch `Reject All` (`U-01`).
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
 
-/// Built-in theme slugs cycled by `SPC u t`.
-const THEME_CYCLE: [&str; 7] = [
-    "dark",
-    "light",
-    "hc-dark",
-    "hc-light",
-    "parchment",
-    "twilight",
-    "oled",
-];
-
 /// Typed errors emitted by `srx-tui`.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -420,15 +409,11 @@ impl TuiApp {
     /// Creates a default `srx-tui` state instance with clean sample placeholders.
     pub fn new() -> Self {
         let theme = ThemeResolver::resolve(ResolveInput {
-            org_mdm_locked: None,
-            os_high_contrast: false,
             auto_hc: true,
             cli_theme: Some("dark"),
-            env_srx_theme: None,
-            user_global: None,
-            org_mdm_default: None,
             os_prefers_dark: Some(true),
             explicit_cvd_safe: Some(false),
+            ..ResolveInput::default()
         });
         Self {
             active_pane: TuiPane::ChatPty,
@@ -472,15 +457,11 @@ impl TuiApp {
     /// Updates the active theme from a slug and optional explicit CVD-safe override.
     pub fn set_theme(&mut self, slug: &str, cvd_safe: Option<bool>) {
         self.theme = ThemeResolver::resolve(ResolveInput {
-            org_mdm_locked: None,
-            os_high_contrast: false,
             auto_hc: true,
             cli_theme: Some(slug),
-            env_srx_theme: None,
-            user_global: None,
-            org_mdm_default: None,
             os_prefers_dark: Some(self.theme.selection.id.is_dark()),
             explicit_cvd_safe: cvd_safe,
+            ..ResolveInput::default()
         });
     }
 
@@ -556,12 +537,7 @@ impl TuiApp {
             }
             (LeaderGroup::Ui, 't') => {
                 self.cancel_leader();
-                let cur = self.theme.selection.id.slug();
-                let next_idx = THEME_CYCLE
-                    .iter()
-                    .position(|s| *s == cur)
-                    .map_or(0, |i| (i + 1) % THEME_CYCLE.len());
-                let next_slug = THEME_CYCLE[next_idx];
+                let next_slug = self.theme.selection.id.counterpart().slug();
                 self.set_theme(next_slug, None);
                 SlashCommandResult::ThemeChanged(next_slug.to_owned())
             }

@@ -179,15 +179,7 @@ fn ver_surf_65_66_tui_themes_safety_capsule_and_no_color_snapshots() {
         Color::Rgb(12, 34, 56)
     );
 
-    let all_themes = [
-        ThemeId::Dark,
-        ThemeId::Light,
-        ThemeId::HcDark,
-        ThemeId::HcLight,
-        ThemeId::Parchment,
-        ThemeId::Twilight,
-        ThemeId::Oled,
-    ];
+    let all_themes = ThemeId::ALL;
     let backend = TestBackend::new(120, 40);
     let mut terminal = match Terminal::new(backend) {
         Ok(t) => t,
@@ -297,8 +289,8 @@ fn ver_surf_65_66_tui_themes_safety_capsule_and_no_color_snapshots() {
         Ok(_) => {}
         Err(e) => match e {},
     }
-    let add_fg = tc_app.theme.spec.diff.add_fg;
-    let del_fg = tc_app.theme.spec.diff.del_fg;
+    let add_fg = tc_app.theme.spec.diff().add_fg;
+    let del_fg = tc_app.theme.spec.diff().del_fg;
     assert_eq!(
         find_line_start_fg(&terminal, "+added"),
         Some(Color::Rgb(add_fg.r, add_fg.g, add_fg.b))
@@ -468,7 +460,7 @@ fn report_composer_slash_commands_leader_hud_and_offline_export() {
     let theme_res = app.handle_leader_key('t', ctx.clone());
     assert_eq!(
         theme_res,
-        srx_tui::SlashCommandResult::ThemeChanged("light".to_owned())
+        srx_tui::SlashCommandResult::ThemeChanged("sharbh-light".to_owned())
     );
 
     // Esc cancels leader HUD cleanly.

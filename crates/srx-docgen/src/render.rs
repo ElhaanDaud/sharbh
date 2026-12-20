@@ -194,6 +194,11 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             .as_ref()
             .and_then(|res| res.as_ref().ok())
             .map(|t| t.render_palette_table())?,
+        "brand_families_table" => facts
+            .tokens
+            .as_ref()
+            .and_then(|res| res.as_ref().ok())
+            .map(|t| t.render_families_table())?,
         "brand_themes_table" => facts
             .tokens
             .as_ref()

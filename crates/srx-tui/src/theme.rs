@@ -157,8 +157,8 @@ pub const fn project_color(role_idx: i8, rgb: Rgba8, idx256: u8, cap: OutputCapa
 
 /// Looks up the precomputed ANSI-256 index for a signed ANSI-16 role index.
 pub const fn idx256_for_role(spec: &ThemeSpec, role_idx: i8) -> u8 {
-    if role_idx >= 0 && (role_idx as usize) < spec.ansi.palette256_indices.len() {
-        spec.ansi.palette256_indices[role_idx as usize]
+    if role_idx >= 0 && (role_idx as usize) < spec.ansi().palette256_indices.len() {
+        spec.ansi().palette256_indices[role_idx as usize]
     } else {
         0
     }
@@ -180,11 +180,11 @@ pub fn safety_border_style(spec: &ThemeSpec, cap: OutputCapability) -> Style {
     if cap == OutputCapability::NoColor {
         Style::default().add_modifier(Modifier::BOLD)
     } else {
-        let role = spec.ansi.role_warn;
+        let role = spec.ansi().role_warn;
         Style::default()
             .fg(project_color(
                 role,
-                spec.safety.cedar.border(),
+                spec.safety().cedar.border(),
                 idx256_for_role(spec, role),
                 cap,
             ))
@@ -200,9 +200,9 @@ pub fn safety_badge_style(spec: &ThemeSpec, critical: bool, cap: OutputCapabilit
         Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
     } else {
         let (role, rgb) = if critical {
-            (spec.ansi.role_fail, spec.safety.cedar_non_reversible)
+            (spec.ansi().role_fail, spec.safety().cedar_non_reversible)
         } else {
-            (spec.ansi.role_pass, spec.safety.cedar_allow)
+            (spec.ansi().role_pass, spec.safety().cedar_allow)
         };
         Style::default()
             .fg(project_color(role, rgb, idx256_for_role(spec, role), cap))
@@ -224,15 +224,12 @@ pub fn detect_runtime_theme(
     let output_cap = detect_output_capability(no_color, term.as_deref(), colorterm.as_deref());
     let icon_mode = IconMode::resolve(ascii_icons, term.as_deref(), no_color, false);
     let resolved = ThemeResolver::resolve(ResolveInput {
-        org_mdm_locked: None,
-        os_high_contrast: false,
         auto_hc: true,
         cli_theme,
         env_srx_theme: env_srx_theme.as_deref(),
-        user_global: None,
-        org_mdm_default: None,
         os_prefers_dark: Some(true),
         explicit_cvd_safe: cli_cvd_safe,
+        ..ResolveInput::default()
     });
     (resolved, output_cap, icon_mode)
 }

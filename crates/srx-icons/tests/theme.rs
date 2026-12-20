@@ -2,9 +2,10 @@
 
 use srx_icons::ColorToken;
 use srx_icons::theme::{
-    AnsiColor, AnsiTokens, MOTION, OutputCapability, ResolveInput, Rgba8, THEMES,
-    TOKENS_SCHEMA_SHA256, ThemeId, ThemeResolver, detect_output_capability, format_ansi_fg,
-    format_safety_capsule_line, resolve_color_token, static_table_bytes,
+    AnsiColor, AnsiTokens, FAMILY_COUNT, MOTION, OutputCapability, ResolveInput, Rgba8,
+    SAFETY_CAPSULE_COUNT, SafetyCapsuleVariant, THEME_COUNT, THEMES, TOKENS_SCHEMA_SHA256,
+    ThemeFamily, ThemeId, ThemePolarity, ThemeResolver, ThemeSource, detect_output_capability,
+    format_ansi_fg, format_safety_capsule_line, resolve_color_token, spec_for, static_table_bytes,
 };
 
 #[test]
@@ -14,46 +15,56 @@ fn ver_surf_66_static_tables_fit_budget_and_schema_hash_is_valid() {
         bytes < 20_480,
         "static theme tables exceeded 20 KiB budget: {bytes} bytes"
     );
+    assert_eq!(FAMILY_COUNT, 10);
+    assert_eq!(THEME_COUNT, 22);
+    assert_eq!(SAFETY_CAPSULE_COUNT, 4);
     assert_eq!(TOKENS_SCHEMA_SHA256.len(), 64);
     assert!(TOKENS_SCHEMA_SHA256.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_eq!(MOTION.reduced_motion_ms, 0);
     const { assert!(MOTION.max_flash_hz <= 3) };
 
-    for (idx, pair) in THEMES.iter().enumerate() {
-        assert_eq!(pair[0].id.index(), idx);
-        assert_eq!(pair[1].id.index(), idx);
-        assert!(!pair[0].cvd_safe);
-        assert!(pair[1].cvd_safe);
-        assert!(pair[0].safety.cedar.scrim_min_alpha() >= 140);
-        assert!(pair[0].safety.cedar.outer_halo_px() >= 2);
+    for (idx, _pair) in THEMES.iter().enumerate() {
+        let id = ThemeId::ALL[idx];
+        let base = spec_for(id, false);
+        let cvd = spec_for(id, true);
+        assert_eq!(base.id.index(), idx);
+        assert_eq!(cvd.id.index(), idx);
+        assert!(!base.cvd_safe);
+        assert!(cvd.cvd_safe);
+        assert!(base.safety().cedar.scrim_min_alpha() >= 140);
+        assert!(base.safety().cedar.outer_halo_px() >= 2);
+        assert_eq!(id.counterpart().counterpart(), id);
     }
+    assert!(ThemeId::ShunyaDark.true_black_canvas());
+    assert!(ThemeId::HcDark.true_black_canvas());
+    assert!(!ThemeId::SharbhDark.true_black_canvas());
 }
 
 #[test]
 fn ver_surf_65_three_axis_precedence_and_aliases() {
     let base = ResolveInput {
-        org_mdm_locked: None,
-        os_high_contrast: false,
         auto_hc: true,
-        cli_theme: None,
-        env_srx_theme: None,
-        user_global: None,
-        org_mdm_default: None,
         os_prefers_dark: Some(true),
-        explicit_cvd_safe: None,
+        ..ResolveInput::default()
     };
 
     // OrgMdm locked overrides OS HC, CLI, env, and UserGlobal.
     let locked = ThemeResolver::resolve(ResolveInput {
         org_mdm_locked: Some("parchment"),
+        org_mdm_locked_cvd_safe: Some(true),
+        org_mdm_locked_auto_hc: Some(false),
         os_high_contrast: true,
         cli_theme: Some("oled"),
         env_srx_theme: Some("twilight"),
         user_global: Some("light"),
+        explicit_cvd_safe: Some(false),
         ..base
     });
-    assert_eq!(locked.selection.id, ThemeId::Parchment);
-    assert_eq!(locked.capsule_variant, ThemeId::Light);
+    assert_eq!(locked.selection.id, ThemeId::PatraLight);
+    assert_eq!(locked.source, ThemeSource::OrgMdm);
+    assert_eq!(locked.capsule_variant, SafetyCapsuleVariant::Light);
+    assert!(locked.selection.cvd_safe);
+    assert_eq!(locked.alias_resolved_from, Some("patra-light"));
 
     // OS High Contrast overrides OLED to HcDark when auto_hc = true.
     let hc_on = ThemeResolver::resolve(ResolveInput {
@@ -63,7 +74,19 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         ..base
     });
     assert_eq!(hc_on.selection.id, ThemeId::HcDark);
-    assert_eq!(hc_on.capsule_variant, ThemeId::HcDark);
+    assert_eq!(hc_on.source, ThemeSource::OsHighContrast);
+    assert_eq!(hc_on.capsule_variant, SafetyCapsuleVariant::HcDark);
+
+    // Explicit hc-light preserves user polarity when OS high-contrast prefers dark.
+    let hc_explicit = ThemeResolver::resolve(ResolveInput {
+        os_high_contrast: true,
+        auto_hc: true,
+        os_prefers_dark: Some(true),
+        cli_theme: Some("hc-light"),
+        ..base
+    });
+    assert_eq!(hc_explicit.selection.id, ThemeId::HcLight);
+    assert_eq!(hc_explicit.polarity, ThemePolarity::Light);
 
     // auto_hc = false keeps user choice.
     let hc_off = ThemeResolver::resolve(ResolveInput {
@@ -72,8 +95,8 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         user_global: Some("oled"),
         ..base
     });
-    assert_eq!(hc_off.selection.id, ThemeId::Oled);
-    assert_eq!(hc_off.capsule_variant, ThemeId::Dark);
+    assert_eq!(hc_off.selection.id, ThemeId::ShunyaDark);
+    assert_eq!(hc_off.capsule_variant, SafetyCapsuleVariant::Dark);
 
     // CLI > Env > UserGlobal > OrgMdm default > OS Light/Dark.
     let cli_wins = ThemeResolver::resolve(ResolveInput {
@@ -83,7 +106,8 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         org_mdm_default: Some("oled"),
         ..base
     });
-    assert_eq!(cli_wins.selection.id, ThemeId::Twilight);
+    assert_eq!(cli_wins.selection.id, ThemeId::SandhyaDark);
+    assert_eq!(cli_wins.source, ThemeSource::CliFlag);
 
     let env_wins = ThemeResolver::resolve(ResolveInput {
         env_srx_theme: Some("light"),
@@ -91,13 +115,63 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         org_mdm_default: Some("oled"),
         ..base
     });
-    assert_eq!(env_wins.selection.id, ThemeId::Light);
+    assert_eq!(env_wins.selection.id, ThemeId::SharbhLight);
+    assert_eq!(env_wins.source, ThemeSource::EnvVar);
 
     let os_light = ThemeResolver::resolve(ResolveInput {
         os_prefers_dark: Some(false),
         ..base
     });
-    assert_eq!(os_light.selection.id, ThemeId::Light);
+    assert_eq!(os_light.selection.id, ThemeId::SharbhLight);
+    assert_eq!(os_light.source, ThemeSource::SystemDefault);
+    assert!(os_light.auto_polarity);
+
+    // Bare family & Trinity aliases auto-follow OS polarity.
+    for (alias, expected_fam, expected_dark, expected_light) in [
+        ("patra", ThemeFamily::Patra, ThemeId::PatraDark, ThemeId::PatraLight),
+        ("shulni", ThemeFamily::Shulni, ThemeId::ShulniDark, ThemeId::ShulniLight),
+        ("shulini", ThemeFamily::Shulni, ThemeId::ShulniDark, ThemeId::ShulniLight),
+        ("sn", ThemeFamily::Shulni, ThemeId::ShulniDark, ThemeId::ShulniLight),
+        ("prangri", ThemeFamily::Prangri, ThemeId::PrangriDark, ThemeId::PrangriLight),
+        ("pratyangira", ThemeFamily::Prangri, ThemeId::PrangriDark, ThemeId::PrangriLight),
+        ("prx", ThemeFamily::Prangri, ThemeId::PrangriDark, ThemeId::PrangriLight),
+    ] {
+        let d = ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some(alias),
+            os_prefers_dark: Some(true),
+            ..base
+        });
+        assert_eq!(d.selection.id, expected_dark, "dark mismatch for {alias}");
+        assert_eq!(d.family, Some(expected_fam));
+        assert!(d.auto_polarity);
+        let l = ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some(alias),
+            os_prefers_dark: Some(false),
+            ..base
+        });
+        assert_eq!(l.selection.id, expected_light, "light mismatch for {alias}");
+        assert!(l.auto_polarity);
+    }
+
+    // Legacy aliases (`dark`, `eink`, `oled`).
+    assert_eq!(
+        ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some("dark"),
+            ..base
+        })
+        .selection
+        .id,
+        ThemeId::SharbhDark
+    );
+    assert_eq!(
+        ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some("eink"),
+            ..base
+        })
+        .selection
+        .id,
+        ThemeId::ShunyaLight
+    );
 
     // cvd-safe preset resolves system + cvd_safe = true; explicit false overrides.
     let preset = ThemeResolver::resolve(ResolveInput {
@@ -105,7 +179,7 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         os_prefers_dark: Some(false),
         ..base
     });
-    assert_eq!(preset.selection.id, ThemeId::Light);
+    assert_eq!(preset.selection.id, ThemeId::SharbhLight);
     assert!(preset.selection.cvd_safe);
 
     let preset_override = ThemeResolver::resolve(ResolveInput {
@@ -115,20 +189,21 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
     });
     assert!(!preset_override.selection.cvd_safe);
 
-    // Deprecated aliases resolve canonical HC themes with flag.
-    let dep_dark = ThemeResolver::resolve(ResolveInput {
-        user_global: Some("high-contrast-dark"),
-        ..base
-    });
-    assert_eq!(dep_dark.selection.id, ThemeId::HcDark);
-    assert!(dep_dark.deprecated_alias);
-
-    let dep_light = ThemeResolver::resolve(ResolveInput {
-        user_global: Some("high-contrast-light"),
-        ..base
-    });
-    assert_eq!(dep_light.selection.id, ThemeId::HcLight);
-    assert!(dep_light.deprecated_alias);
+    // Deprecated aliases resolve canonical targets with flag.
+    for (dep, expected) in [
+        ("high-contrast-dark", ThemeId::HcDark),
+        ("high-contrast-light", ThemeId::HcLight),
+        ("bhairav", ThemeId::ShulniDark),
+        ("bhairav-light", ThemeId::ShulniLight),
+    ] {
+        let r = ThemeResolver::resolve(ResolveInput {
+            user_global: Some(dep),
+            os_prefers_dark: Some(true),
+            ..base
+        });
+        assert_eq!(r.selection.id, expected, "deprecated alias {dep}");
+        assert!(r.deprecated_alias, "missing deprecated_alias flag on {dep}");
+    }
 
     // Unknown slug falls back safely with reason.
     let unknown = ThemeResolver::resolve(ResolveInput {
@@ -136,21 +211,21 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         os_prefers_dark: Some(false),
         ..base
     });
-    assert_eq!(unknown.selection.id, ThemeId::Light);
+    assert_eq!(unknown.selection.id, ThemeId::SharbhLight);
     assert_eq!(unknown.fallback_reason, Some("unknown_theme_slug"));
 }
 
 #[test]
 fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
-    let dark = THEMES[ThemeId::Dark.index()][0];
-    assert_eq!(dark.syntax.resolve_capture("keyword"), dark.syntax.keyword);
+    let dark = spec_for(ThemeId::SharbhDark, false);
+    assert_eq!(dark.syntax().resolve_capture("keyword"), dark.syntax().keyword);
     assert_eq!(
-        dark.syntax.resolve_capture("keyword.return"),
-        dark.syntax.keyword
+        dark.syntax().resolve_capture("keyword.return"),
+        dark.syntax().keyword
     );
     assert_eq!(
-        dark.syntax.resolve_capture("unknown.nested"),
-        dark.syntax.variable
+        dark.syntax().resolve_capture("unknown.nested"),
+        dark.syntax().variable
     );
 
     for &token in ColorToken::ALL {
@@ -179,9 +254,9 @@ fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
         OutputCapability::Ansi16
     );
 
-    let fail_rgb = dark.chrome.status_fail;
+    let fail_rgb = dark.chrome().status_fail;
     let c_no = AnsiTokens::project_role(
-        dark.ansi.role_fail,
+        dark.ansi().role_fail,
         fail_rgb,
         203,
         OutputCapability::NoColor,
@@ -197,7 +272,7 @@ fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
     assert!(line_no.contains("[NON-REVERSIBLE]"));
 
     let c_tc = AnsiTokens::project_role(
-        dark.ansi.role_fail,
+        dark.ansi().role_fail,
         fail_rgb,
         203,
         OutputCapability::TrueColor,

@@ -39,28 +39,47 @@ pub fn write_theme_and_assets(
 fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
     let mut out =
         String::from("/* --- Dynamic syntax & CVD tokens from brand/tokens.toml --- */\n");
-    let theme_map: &[(&str, &str)] = &[
-        ("dark", ":root"),
-        ("light", ":root:has(#theme-light:checked)"),
-        ("parchment", ":root:has(#theme-parchment:checked)"),
-        ("twilight", ":root:has(#theme-twilight:checked)"),
-        ("oled", ":root:has(#theme-oled:checked)"),
-        ("hc-dark", ":root:has(#theme-hc-dark:checked)"),
-        ("hc-light", ":root:has(#theme-hc-light:checked)"),
+    let theme_map: &[(&str, &str, &str)] = &[
+        ("sharbh-dark", ":root", ":root:has(#cvd-safe:checked)"),
+        (
+            "sharbh-light",
+            ":root:has(#theme-light:checked)",
+            ":root:has(#theme-light:checked):has(#cvd-safe:checked)",
+        ),
+        (
+            "patra-light",
+            ":root:has(#theme-parchment:checked)",
+            ":root:has(#theme-parchment:checked):has(#cvd-safe:checked)",
+        ),
+        (
+            "sandhya-dark",
+            ":root:has(#theme-twilight:checked)",
+            ":root:has(#theme-twilight:checked):has(#cvd-safe:checked)",
+        ),
+        (
+            "shunya-dark",
+            ":root:has(#theme-oled:checked)",
+            ":root:has(#theme-oled:checked):has(#cvd-safe:checked)",
+        ),
+        (
+            "hc-dark",
+            ":root:has(#theme-hc-dark:checked)",
+            ":root:has(#theme-hc-dark:checked):has(#cvd-safe:checked)",
+        ),
+        (
+            "hc-light",
+            ":root:has(#theme-hc-light:checked)",
+            ":root:has(#theme-hc-light:checked):has(#cvd-safe:checked)",
+        ),
     ];
-    for (slug, selector) in theme_map {
+    for (slug, selector, _) in theme_map {
         if let Some(theme) = bt.themes.get(*slug) {
             emit_syntax_block(&mut out, selector, theme);
         }
     }
-    for (slug, _) in theme_map {
-        let cvd_sel = if *slug == "dark" {
-            ":root:has(#cvd-safe:checked)".to_owned()
-        } else {
-            format!(":root:has(#theme-{slug}:checked):has(#cvd-safe:checked)")
-        };
+    for (slug, _, cvd_sel) in theme_map {
         if let Some(theme) = bt.themes.get(*slug) {
-            emit_cvd_block(&mut out, &cvd_sel, theme);
+            emit_cvd_block(&mut out, cvd_sel, theme);
         }
     }
     if let Some(light) = bt.themes.get("light") {

@@ -178,3 +178,18 @@ pub fn sha256_lf_normalized_hex(text: &str) -> String {
     let normalized = text.replace("\r\n", "\n");
     sha256_hex(normalized.as_bytes())
 }
+
+/// Computes a deterministic SHA-256 over a multi-file manifest by sorting entries
+/// by relative path and feeding `<rel_path>\0<lf_normalized_bytes>` for each file.
+pub fn sha256_manifest_files_hex(entries: &[(&str, &str)]) -> String {
+    let mut sorted: Vec<(&str, &str)> = entries.to_vec();
+    sorted.sort_by(|a, b| a.0.cmp(b.0));
+    let mut buf = Vec::new();
+    for (rel, text) in sorted {
+        let normalized = text.replace("\r\n", "\n");
+        buf.extend_from_slice(rel.as_bytes());
+        buf.push(0);
+        buf.extend_from_slice(normalized.as_bytes());
+    }
+    sha256_hex(&buf)
+}

@@ -104,19 +104,19 @@ fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 fn pane_block(pane: TuiPane, app: &TuiApp) -> Block<'static> {
     let spec = app.theme.spec;
     let style = if pane == app.active_pane {
-        let role = spec.ansi.role_accent;
+        let role = spec.ansi().role_accent;
         fg_style(
             role,
-            spec.chrome.focus_ring,
+            spec.chrome().focus_ring,
             idx256_for_role(spec, role),
             app.output_cap,
         )
         .add_modifier(Modifier::BOLD)
     } else {
-        let role = spec.ansi.role_muted;
+        let role = spec.ansi().role_muted;
         fg_style(
             role,
-            spec.chrome.border_default,
+            spec.chrome().border_default,
             idx256_for_role(spec, role),
             app.output_cap,
         )
@@ -153,10 +153,10 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
     if let Some(sp) = &app.sparkline {
         let spec = app.theme.spec;
-        let role = spec.ansi.role_pass;
+        let role = spec.ansi().role_pass;
         let spark_style = fg_style(
             role,
-            spec.chrome.status_pass,
+            spec.chrome().status_pass,
             idx256_for_role(spec, role),
             app.output_cap,
         );
@@ -215,34 +215,34 @@ fn render_diff(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         for h in &app.diff_review.hunks {
             let clean = app.scrub_text(h);
             if clean.starts_with("@@") {
-                let role = spec.ansi.role_hunk;
+                let role = spec.ansi().role_hunk;
                 lines.push(Line::from(Span::styled(
                     clean,
                     fg_style(
                         role,
-                        spec.diff.hunk_fg,
+                        spec.diff().hunk_fg,
                         idx256_for_role(spec, role),
                         app.output_cap,
                     ),
                 )));
             } else if clean.starts_with('+') && !clean.starts_with("+++") {
-                let role = spec.ansi.role_diff_add;
+                let role = spec.ansi().role_diff_add;
                 lines.push(Line::from(Span::styled(
                     clean,
                     fg_style(
                         role,
-                        spec.diff.add_fg,
+                        spec.diff().add_fg,
                         idx256_for_role(spec, role),
                         app.output_cap,
                     ),
                 )));
             } else if clean.starts_with('-') && !clean.starts_with("---") {
-                let role = spec.ansi.role_diff_del;
+                let role = spec.ansi().role_diff_del;
                 lines.push(Line::from(Span::styled(
                     clean,
                     fg_style(
                         role,
-                        spec.diff.del_fg,
+                        spec.diff().del_fg,
                         idx256_for_role(spec, role),
                         app.output_cap,
                     ),
@@ -253,10 +253,10 @@ fn render_diff(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         }
     }
     if let Some(toast) = &app.diff_review.active_toast {
-        let role = spec.ansi.role_warn;
+        let role = spec.ansi().role_warn;
         let toast_style = fg_style(
             role,
-            spec.chrome.status_warn,
+            spec.chrome().status_warn,
             idx256_for_role(spec, role),
             app.output_cap,
         )

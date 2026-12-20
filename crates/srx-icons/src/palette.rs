@@ -190,7 +190,7 @@ impl ColorToken {
 
 fn srgb_channel_to_linear(channel: u8) -> f64 {
     let s = f64::from(channel) / 255.0;
-    if s <= 0.03928 {
+    if s <= 0.04045 {
         s / 12.92
     } else {
         ((s + 0.055) / 1.055).powf(2.4)

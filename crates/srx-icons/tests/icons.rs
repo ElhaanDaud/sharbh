@@ -56,7 +56,7 @@ fn ver_surf_34_palette_meets_wcag_aa_and_aaa_high_contrast() {
 fn inv_surf_13_registry_integrity_unique_ids_and_embedded_cap() {
     let reg = DefaultIconRegistry::new();
     let specs = reg.all_specs();
-    assert_eq!(specs.len(), 53);
+    assert_eq!(specs.len(), 55);
     assert!(
         total_embedded_bytes() < 1_048_576,
         "embedded SVGs exceeded 1 MiB: {}",
@@ -212,4 +212,14 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
         Some(("DONE", "Task status done", ColorToken::EmeraldSeal))
     );
     assert_eq!(reg.text_symbol("missing-id", IconMode::AsciiOnly), "?");
+    assert_eq!(reg.lookup("sn").map(|s| s.id), Some("shulni-lang"));
+    assert_eq!(reg.lookup("prx").map(|s| s.id), Some("prangri-gui"));
+    assert_eq!(
+        reg.status_label("shulni-lang", IconMode::BmpUnicode, false),
+        Some(("λ", "Shulni language", ColorToken::MoltenAmber))
+    );
+    assert_eq!(
+        reg.status_label("prangri-gui", IconMode::AsciiOnly, false),
+        Some(("PRX", "Prangri graphics engine", ColorToken::StormCobalt))
+    );
 }

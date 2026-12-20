@@ -90,7 +90,32 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let tokens_path = root.join("brand/tokens.toml");
     let tokens = if tokens_path.is_file() {
         let raw = fs::read_to_string(&tokens_path)?;
-        Some(crate::tokens::parse_tokens_toml(&raw))
+        let themes_dir = root.join("brand/themes");
+        let mut theme_entries: Vec<(String, String)> = Vec::new();
+        if themes_dir.is_dir() {
+            let mut paths = Vec::new();
+            for entry in fs::read_dir(&themes_dir)? {
+                let path = entry?.path();
+                if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("toml") {
+                    paths.push(path);
+                }
+            }
+            paths.sort();
+            for path in paths {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let content = fs::read_to_string(&path)?;
+                theme_entries.push((rel, content));
+            }
+        }
+        let theme_refs: Vec<(&str, &str)> = theme_entries
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        Some(crate::tokens::parse_brand_tokens(&raw, &theme_refs))
     } else {
         None
     };

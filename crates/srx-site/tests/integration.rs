@@ -400,6 +400,24 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
+    assert!(web_home.contains("social-banner.jpg"));
+    assert!(web_home.contains("trinity-banner.jpg"));
+    assert!(web_home.contains("prangri-hero.jpg"));
+    assert!(web_home.contains("shulni-hero.jpg"));
+    assert!(web_home.contains("hero.jpg"));
+    let web_brand = fs::read_to_string(web_out.join("brand/index.html"))
+        .unwrap_or_else(|e| panic!("read web brand failed: {e}"));
+    for asset in [
+        "trinity-banner.jpg",
+        "social-banner.jpg",
+        "prangri-emblem.jpg",
+        "shulni-emblem.jpg",
+        "prangri-mark.svg",
+        "shulni-mark.svg",
+    ] {
+        assert!(web_brand.contains(asset), "brand page missing '{asset}'");
+    }
+
     assert!(css.contains("#F5F5F7"));
     assert!(css.contains("#000000"));
 
@@ -430,6 +448,11 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         .unwrap_or_else(|e| panic!("read gh home failed: {e}"));
     assert!(gh_home.contains("surface-telemetry"));
     assert!(gh_home.contains("heatmap-svg"));
+    assert!(gh_home.contains("social-banner.jpg"));
+    assert!(gh_home.contains("trinity-banner.jpg"));
+    assert!(gh_home.contains("prangri-hero.jpg"));
+    assert!(gh_home.contains("shulni-hero.jpg"));
+    assert!(gh_home.contains("hero.jpg"));
 
     // Assert zero nested <svg> tags across generated HTML.
     let mut tree = Vec::new();

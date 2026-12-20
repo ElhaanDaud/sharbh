@@ -165,6 +165,8 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
         "mycelium",
         "trinity",
         "yantra",
+        "shulni",
+        "prangri",
         "node_modules",
     ];
     const BANNED_EXTS: &[&str] = &["pdf", "ttf", "otf", "woff", "woff2"];

@@ -411,15 +411,13 @@ fn resolve_cli_theme(
 
     let explicit_cvd_safe = cli_cvd_safe.or(user_cvd_safe);
     let resolved = ThemeResolver::resolve(ResolveInput {
-        org_mdm_locked: None,
-        os_high_contrast: false,
         auto_hc,
         cli_theme,
         env_srx_theme: env_srx_theme.as_deref(),
         user_global: user_global_theme.as_deref(),
-        org_mdm_default: None,
         os_prefers_dark: Some(true),
         explicit_cvd_safe,
+        ..ResolveInput::default()
     });
     let output_cap = detect_output_capability(no_color, term.as_deref(), colorterm.as_deref());
     let icon_mode = IconMode::resolve(ascii_icons, term.as_deref(), no_color, false);
@@ -604,7 +602,10 @@ fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<()
     println!("  font_profile:       {}", theme_ctx.font_profile);
     println!("  safety_lock:        true");
     if theme_ctx.resolved.deprecated_alias {
-        println!("  warn:               deprecated theme alias used (prefer hc-dark/hc-light)");
+        println!(
+            "  warn:               deprecated theme alias used (prefer {})",
+            theme_ctx.resolved.selection.id.slug()
+        );
     }
     if theme_ctx.legacy_icons_theme_warning {
         println!("  warn:               legacy [icons].theme used (move to [theme].theme)");
@@ -814,15 +815,15 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
             } else {
                 let spec = theme_ctx.resolved.spec;
                 let fail_color = AnsiTokens::project_role(
-                    spec.ansi.role_fail,
-                    spec.chrome.status_fail,
-                    spec.ansi.palette256_indices[spec.ansi.role_fail.max(0) as usize],
+                    spec.ansi().role_fail,
+                    spec.chrome().status_fail,
+                    spec.ansi().palette256_indices[spec.ansi().role_fail.max(0) as usize],
                     theme_ctx.output_cap,
                 );
                 let pass_color = AnsiTokens::project_role(
-                    spec.ansi.role_pass,
-                    spec.chrome.status_pass,
-                    spec.ansi.palette256_indices[spec.ansi.role_pass.max(0) as usize],
+                    spec.ansi().role_pass,
+                    spec.chrome().status_pass,
+                    spec.ansi().palette256_indices[spec.ansi().role_pass.max(0) as usize],
                     theme_ctx.output_cap,
                 );
                 let (marker, glyph, color) =
@@ -876,9 +877,9 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
             } else {
                 let spec = theme_ctx.resolved.spec;
                 let fail_color = AnsiTokens::project_role(
-                    spec.ansi.role_fail,
-                    spec.chrome.status_fail,
-                    spec.ansi.palette256_indices[spec.ansi.role_fail.max(0) as usize],
+                    spec.ansi().role_fail,
+                    spec.chrome().status_fail,
+                    spec.ansi().palette256_indices[spec.ansi().role_fail.max(0) as usize],
                     theme_ctx.output_cap,
                 );
                 let glyph = icons.text_symbol("verify-fail", theme_ctx.icon_mode);

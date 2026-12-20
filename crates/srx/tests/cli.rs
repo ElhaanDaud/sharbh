@@ -783,7 +783,7 @@ fn ver_surf_65_66_cli_theme_resolution_no_color_and_repo_style_rejection()
         .output()?;
     assert!(out.status.success());
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout)?;
-    assert_eq!(doc["theme"]["theme_id"], "parchment");
+    assert_eq!(doc["theme"]["theme_id"], "patra-light");
     assert_eq!(doc["theme"]["cvd_safe"], true);
     assert_eq!(doc["theme"]["safety_capsule_lock_enforced"], true);
 
