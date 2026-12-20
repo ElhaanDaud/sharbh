@@ -240,6 +240,8 @@ pub fn parse_glossary_toml(raw: &str) -> Result<SteGlossary, LintError> {
     toml::from_str(raw).map_err(|e| LintError::GlossaryParseError(e.to_string()))
 }
 
+const MAX_EXTERNAL_DICT_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Validates a user-supplied runtime ASD dictionary policy with `O_NOFOLLOW` and SHA-256.
 pub fn validate_external_dict(policy: &ExternalDictPolicy) -> Result<(), LintError> {
     let Some(path) = &policy.dict_path else {
@@ -258,10 +260,16 @@ pub fn validate_external_dict(policy: &ExternalDictPolicy) -> Result<(), LintErr
             path.display()
         )));
     }
-    let Some(parent) = path.parent() else {
+    if meta.len() > MAX_EXTERNAL_DICT_BYTES {
         return Err(LintError::UntrustedDictPath(
-            "dictionary path lacks parent directory".to_owned(),
+            "dictionary exceeds 16 MiB cap".to_owned(),
         ));
+    }
+    let raw_parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let parent = if raw_parent.as_os_str().is_empty() {
+        std::path::Path::new(".")
+    } else {
+        raw_parent
     };
     let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
         return Err(LintError::UntrustedDictPath(
@@ -271,8 +279,13 @@ pub fn validate_external_dict(policy: &ExternalDictPolicy) -> Result<(), LintErr
     let root = ConfinedDir::open(parent)
         .map_err(|e| LintError::UntrustedDictPath(format!("confined open failed: {e}")))?;
     let bytes = NativeFs
-        .read_capped_under(&root, file_name, 16 * 1024 * 1024)
+        .read_capped_under(&root, file_name, MAX_EXTERNAL_DICT_BYTES + 1)
         .map_err(|e| LintError::UntrustedDictPath(format!("read rejected: {e}")))?;
+    if bytes.len() as u64 > MAX_EXTERNAL_DICT_BYTES {
+        return Err(LintError::UntrustedDictPath(
+            "dictionary exceeds 16 MiB cap".to_owned(),
+        ));
+    }
 
     if let Some(expected) = policy.expected_sha256 {
         let mut hasher = Sha256::new();

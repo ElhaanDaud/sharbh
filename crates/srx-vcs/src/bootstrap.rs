@@ -3,6 +3,7 @@
 use crate::{VcsError, WorktreeBootstrapRunner, WorktreeBootstrapSpec};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{ConfigLayer, Oid};
+use srx_sys::{ConfinedDir, NativeFs, OsFs, SysError};
 use std::path::Path;
 
 /// Detected workspace VCS classification.
@@ -59,7 +60,7 @@ impl SafeWorktreeBootstrapRunner {
 
     fn is_secret_path(rel: &str) -> bool {
         let lower = rel.to_ascii_lowercase();
-        let file_name = lower.rsplit('/').next().unwrap_or(&lower);
+        let file_name = lower.rsplit(['/', '\\']).next().unwrap_or(&lower);
         SECRET_FILE_PATTERNS.contains(&file_name)
             || file_name.ends_with(".pem")
             || file_name.ends_with(".key")
@@ -82,7 +83,13 @@ impl WorktreeBootstrapRunner for SafeWorktreeBootstrapRunner {
         }
         for entry in &spec.entries {
             let p = &entry.relative_path;
-            if p.is_empty() || p.starts_with('/') || p.starts_with('\\') || p.contains("..") {
+            if p.is_empty()
+                || p.starts_with('/')
+                || p.starts_with('\\')
+                || p.contains('\\')
+                || p.contains('\0')
+                || p.contains("..")
+            {
                 return Err(VcsError::BootstrapPathRejected {
                     path: p.clone(),
                     reason: "absolute or traversal path rejected".to_owned(),
@@ -97,23 +104,27 @@ impl WorktreeBootstrapRunner for SafeWorktreeBootstrapRunner {
 
     fn apply_atomic(&self, worktree: &Path, spec: &WorktreeBootstrapSpec) -> Result<(), VcsError> {
         self.validate_spec(spec)?;
+        let confined =
+            ConfinedDir::open(worktree).map_err(|e| VcsError::BootstrapPathRejected {
+                path: worktree.display().to_string(),
+                reason: e.to_string(),
+            })?;
         for entry in &spec.entries {
-            let full = worktree.join(&entry.relative_path);
-            if let Ok(meta) = std::fs::symlink_metadata(&full) {
-                if meta.file_type().is_symlink() {
+            match NativeFs.read_capped_under(&confined, &entry.relative_path, 1024 * 1024) {
+                Ok(bytes) => {
+                    if matches!(self.matcher.scan(&bytes), ScrubStatus::SecretFound { .. }) {
+                        return Err(VcsError::BootstrapSecretRejected {
+                            path: entry.relative_path.clone(),
+                        });
+                    }
+                }
+                Err(SysError::PathTraversal(reason)) => {
                     return Err(VcsError::BootstrapPathRejected {
                         path: entry.relative_path.clone(),
-                        reason: "symlink entry rejected".to_owned(),
+                        reason,
                     });
                 }
-                if meta.file_type().is_file()
-                    && let Ok(bytes) = std::fs::read(&full)
-                    && matches!(self.matcher.scan(&bytes), ScrubStatus::SecretFound { .. })
-                {
-                    return Err(VcsError::BootstrapSecretRejected {
-                        path: entry.relative_path.clone(),
-                    });
-                }
+                Err(_) => {}
             }
         }
         Ok(())

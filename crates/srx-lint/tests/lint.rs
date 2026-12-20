@@ -121,3 +121,28 @@ fn v_test_06_rejects_symlink_and_digest_mismatch() -> Result<(), Box<dyn std::er
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn oversize_external_dictionary_rejected() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::env::temp_dir().join(format!("srx-lint-big-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let big = dir.join("oversize.dict");
+    let file = std::fs::File::create(&big)?;
+    file.set_len(16 * 1024 * 1024 + 1)?;
+    drop(file);
+
+    let linter = DefaultSteLinter::default();
+    let res = linter.lint_document(
+        "a.md",
+        "Run tests.",
+        &SteGlossary::default(),
+        &ExternalDictPolicy {
+            dict_path: Some(big),
+            expected_sha256: None,
+            source_origin: DictSourceOrigin::CliFlag,
+        },
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(matches!(res, Err(LintError::UntrustedDictPath(_))));
+    Ok(())
+}

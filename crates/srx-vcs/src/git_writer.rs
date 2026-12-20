@@ -85,9 +85,10 @@ impl VcsWriter for HardenedGitWriter {
     }
 
     fn probe_remote_algo(&self, remote_url: &str) -> Result<RepoHashAlgo, VcsError> {
+        validate_no_flag_prefix(remote_url, "remote_url")?;
         let out = self.run_git(
             &self.repo_root,
-            &["ls-remote", "--symref", remote_url, "HEAD"],
+            &["ls-remote", "--symref", "--", remote_url, "HEAD"],
         )?;
         let first = out.split_whitespace().next().unwrap_or("");
         if first.len() == 64 {
@@ -105,9 +106,10 @@ impl VcsWriter for HardenedGitWriter {
     ) -> Result<WorktreeStrategy, VcsError> {
         let base_hex = oid_to_hex(base);
         let dst_str = dst.to_string_lossy().into_owned();
+        validate_no_flag_prefix(&dst_str, "worktree_dst")?;
         let _ = self.run_git(
             &self.repo_root,
-            &["worktree", "add", "--detach", &dst_str, &base_hex],
+            &["worktree", "add", "--detach", "--", &dst_str, &base_hex],
         )?;
         let strategy = if cfg!(target_os = "macos") {
             WorktreeStrategy::Clonefile
@@ -128,6 +130,7 @@ impl VcsWriter for HardenedGitWriter {
         change_id: &ChangeId,
         checkpoint_id: &str,
     ) -> Result<GhostCommit, VcsError> {
+        validate_ref_segment(checkpoint_id, "checkpoint_id")?;
         let head_hex = self.run_git(worktree, &["rev-parse", "HEAD"])?;
         let base_oid = Self::parse_oid_hex(&head_hex)?;
         let tree_hex = self.run_git(worktree, &["rev-parse", "HEAD^{tree}"])?;
@@ -159,6 +162,7 @@ impl VcsWriter for HardenedGitWriter {
     }
 
     fn promote_ghost_commit(&self, ghost: &GhostCommit, branch: &str) -> Result<Oid, VcsError> {
+        validate_ref_segment(branch, "branch")?;
         let oid_hex = self.run_git(&self.repo_root, &["rev-parse", &ghost.shadow_ref])?;
         let ref_name = format!("refs/heads/{branch}");
         let _ = self.run_git(&self.repo_root, &["update-ref", &ref_name, &oid_hex])?;
@@ -176,7 +180,11 @@ impl VcsWriter for HardenedGitWriter {
             if r.is_empty() {
                 continue;
             }
-            if !keep_ids.iter().any(|k| r.ends_with(k)) {
+            let keep = r
+                .rsplit('/')
+                .next()
+                .is_some_and(|leaf| keep_ids.iter().any(|k| k == leaf));
+            if !keep {
                 let _ = self.run_git(&self.repo_root, &["update-ref", "-d", r])?;
                 removed += 1;
             }
@@ -185,6 +193,7 @@ impl VcsWriter for HardenedGitWriter {
     }
 
     fn update_ref_cas(&self, ref_name: &str, old: Option<&Oid>, new: &Oid) -> Result<(), VcsError> {
+        validate_ref_segment(ref_name, "ref_name")?;
         let new_hex = oid_to_hex(new);
         let old_hex = old
             .map(oid_to_hex)
@@ -202,12 +211,39 @@ impl VcsWriter for HardenedGitWriter {
 
     fn drop_worktree(&self, path: &Path) -> Result<(), VcsError> {
         let path_str = path.to_string_lossy().into_owned();
+        validate_no_flag_prefix(&path_str, "worktree_path")?;
         let _ = self.run_git(
             &self.repo_root,
-            &["worktree", "remove", "--force", &path_str],
+            &["worktree", "remove", "--force", "--", &path_str],
         )?;
         Ok(())
     }
+}
+
+fn validate_no_flag_prefix(val: &str, label: &str) -> Result<(), VcsError> {
+    if val.is_empty() || val.starts_with('-') || val.chars().any(char::is_control) {
+        return Err(VcsError::Io(format!("unsafe git argument for {label}")));
+    }
+    Ok(())
+}
+
+fn validate_ref_segment(val: &str, label: &str) -> Result<(), VcsError> {
+    if val.is_empty()
+        || val.starts_with('-')
+        || val.starts_with('.')
+        || val.ends_with('.')
+        || val.starts_with('/')
+        || val.ends_with('/')
+        || val.ends_with(".lock")
+        || val.contains("..")
+        || val.contains("@{")
+        || val.contains([
+            '\0', ' ', '\t', '\r', '\n', '~', '^', ':', '?', '*', '[', '\\',
+        ])
+    {
+        return Err(VcsError::Io(format!("invalid git ref for {label}")));
+    }
+    Ok(())
 }
 
 /// Convenience helper invoking `srx-sys::NativeCowClone` for file-level CoW copies.

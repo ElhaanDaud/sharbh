@@ -163,3 +163,72 @@ fn refinery_queue_and_taste_diff_feed_roundtrip() -> Result<(), Box<dyn std::err
     assert_eq!(feed.read_since(0, 10)?.len(), 1);
     Ok(())
 }
+
+#[test]
+fn git_flag_injection_ref_traversal_gc_exact_match_and_symlink_bootstrap_rejected()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("sec-repo");
+    let _ = std::fs::remove_dir_all(&dir);
+    let writer = HardenedGitWriter::new(dir.clone());
+    writer.init_repo(&dir, RepoHashAlgo::Sha1, false)?;
+    std::fs::write(dir.join("seed.txt"), b"seed\n")?;
+    assert!(
+        Command::new("git")
+            .current_dir(&dir)
+            .args(["add", "seed.txt"])
+            .status()?
+            .success()
+    );
+    assert!(
+        Command::new("git")
+            .current_dir(&dir)
+            .args(["-c", "commit.gpgsign=false", "commit", "-m", "seed"])
+            .status()?
+            .success()
+    );
+
+    // Leading '-' remote URL rejected before invoking git.
+    assert!(writer.probe_remote_algo("--upload-pack=sh").is_err());
+
+    let change_id = ChangeId([0x42; 16]);
+    let g1 = writer.write_ghost_commit(&dir, &change_id, "cp-1")?;
+    let _g11 = writer.write_ghost_commit(&dir, &change_id, "cp-11")?;
+
+    // Ref traversal rejected on promote.
+    assert!(writer.promote_ghost_commit(&g1, "../../tags/v1").is_err());
+
+    // Exact leaf match removes cp-11 even when cp-1 is kept.
+    let removed = writer.garbage_collect_ghosts(&["cp-1".to_owned()])?;
+    assert_eq!(removed, 1);
+
+    #[cfg(unix)]
+    {
+        let outside = temp_dir("outside");
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&outside)?;
+        std::fs::write(outside.join("data.txt"), b"ok")?;
+        std::os::unix::fs::symlink(&outside, dir.join("symdir"))?;
+
+        let runner = SafeWorktreeBootstrapRunner::new();
+        let Some(oid) = Oid::from_slice(RepoHashAlgo::Sha1, &[0; 20]) else {
+            panic!("valid sha1 oid");
+        };
+        let spec = WorktreeBootstrapSpec {
+            head_oid: oid,
+            manifest_path: ".worktreeinclude".to_owned(),
+            entries: vec![BootstrapEntry {
+                relative_path: "symdir/data.txt".to_owned(),
+                link_kind: BootstrapLinkKind::Copy,
+                sandbox_template: false,
+            }],
+        };
+        assert!(matches!(
+            runner.apply_atomic(&dir, &spec),
+            Err(VcsError::BootstrapPathRejected { .. })
+        ));
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
