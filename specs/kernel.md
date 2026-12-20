@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owned Crates:** `srxd`, `srx-kernel`, `srx-store`, `srx-sys`
 * **Frozen ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Brief](../design/sharbh.md) | [ADE Landscape Matrix](../design/landscape.md) | [ADR Index](../adr/README.md) | [Orchestration Spec](../features/orchestration.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [Compute Spec](../features/compute.md) | [Frontier Spec](../features/frontier.md) | [Workloads Spec](../features/workloads.md) | [Orchestration Research](../research/orchestration.md) | [Verification Research](../research/verification.md) | [Memory Research](../research/memory.md) | [Security Research](../research/security.md)
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Brief](../design/sharbh.md) | [ADE Landscape Matrix](../design/landscape.md) | [ADR Index](../adr/README.md) | [Orchestration Spec](../features/orchestration.md) | [Plan Spec](../features/plan.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [Compute Spec](../features/compute.md) | [Frontier Spec](../features/frontier.md) | [Workloads Spec](../features/workloads.md) | [Orchestration Research](../research/orchestration.md) | [Verification Research](../research/verification.md) | [Memory Research](../research/memory.md) | [Security Research](../research/security.md)
 
 This specification defines the normative contracts for `srxd`, `srx-kernel`, and `srx-store`. It locks types, traits, SQL schemas, state machines, invariants, and fault-injection gates.
 
@@ -22,7 +22,7 @@ Sharbh separates durable control-plane state from specialized worker runtimes. T
 | Crate | Kind | Responsibility | Allowed Direct Runtime Dependencies |
 | :--- | :--- | :--- | :--- |
 | `srxd` | Binary daemon | Socket host, task scheduler, audit-writer task, broker host, inbox host, ordered shutdown. | `srx-kernel`, `srx-store`, `srx-proto`, `srx-policy`, `srx-sandbox` (supervisor trait facade only), `tokio`, `tracing`, `serde`, `serde_json`, `zeroize` |
-| `srx-kernel` | Library crate | Task DAG IR, lease logic, checkpoint state machine, breaker rules, broker math, inbox gate, config resolver. | `srx-proto`, `serde`, `serde_json`, `sha2`, `thiserror`, `toml`, `uuid`, `zeroize` |
+| `srx-kernel` | Library crate | Task DAG IR, lease logic, checkpoint state machine, breaker rules, broker math, inbox gate, config resolver. | `srx-proto`, `blake3`, `serde`, `serde_json`, `sha2`, `thiserror`, `toml`, `toml_edit`, `uuid`, `zeroize` |
 | `srx-store` | Library crate | Four single-writer SQLite WAL adapters, SQL DDL, outbox relay, hash chain, migration lock. | `srx-kernel`, `srx-proto`, `rusqlite` (bundled SQLite), `sha2`, `serde`, `serde_json`, `thiserror`, `ed25519-dalek` |
 
 CI enforces a compile-time dependency wall across `srxd`, `srx-kernel`, and `srx-store`. Run both `cargo tree --no-default-features` and `cargo tree --all-features` on each crate.
@@ -134,7 +134,7 @@ use uuid::Uuid;
 pub use srx_proto::{
     AutonomyMode, ByteOffset, ChangeId, CharOffset, ContentDigest, EgressTier,
     IdempotencyKey, Oid, RepoHashAlgo, SandboxTier, SessionId, SessionTierOverride,
-    Sha384Digest, TrustRank, Utf16UnitOffset,
+    Sha256Digest, Sha384Digest, TrustRank, Utf16UnitOffset,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -160,9 +160,6 @@ pub struct Generation(pub u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct MicroUsd(pub u64);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Sha256Digest(pub [u8; 32]);
 ```
 
 ### 2.2 Task DAG IR and Transactional Idempotency
@@ -1619,7 +1616,7 @@ flowchart TD
 * **Topology accounting:** Track `Unified` (Apple Silicon / AMD APU) vs `Discrete` VRAM pools separately.
 * **Eviction order:** Evict in order: (1) idle `srx-index` and LSP, (2) idle `srx-voice` and `srx-collab`, (3) idle `srx-llm`, (4) `srx-verify`, (5) `srx-wasm`. `srxd` is never evicted.
 * **Dual-priority `srx-audit.db` writer:** Group-commit low-risk allow rows every `10 ms` or `64` rows for `>10,000` rows/s sustained. Flush forbids, mutations, receipts, and revocations with immediate `FULL` sync.
-* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, `approval_nonces`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, and `activity_events`.
+* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, `approval_nonces`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, and `plan_exec_links`. `revert_to_checkpoint` marks only the reverted `campaign_id`'s `Active` rows in `plan_exec_links` as `Reverted` atomically.
 * **Encrypted collaboration store (`srx-collab.db`):** Owned exclusively by `srx-collab` (`v0.4.0`) to persist OS-keyring-encrypted MLS ratchet trees, consumed watermarks, and `mailbox_pending`.
 
 ### 3.7 Proactive Always-On Inbox (`KAIROS`-Class)
@@ -1770,7 +1767,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 
 ---
 
-## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, and `ProviderRelay`)
+## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, `ProviderRelay`, and `PlanEngine`)
 
 These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md) and [features/plan.md](../features/plan.md). Total `srx-kernel.db` tables equal `54` (`46 + 3 + 1 + 4 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
 
@@ -1819,15 +1816,23 @@ CREATE INDEX idx_activity_workspace_seq ON activity_events (workspace_id, event_
 
 CREATE TABLE plan_exec_links (
     plan_item_id BLOB NOT NULL CHECK (length(plan_item_id) = 16),
-    task_id BLOB NOT NULL CHECK (length(task_id) = 16),
-    run_id BLOB NOT NULL CHECK (length(run_id) = 16),
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    campaign_id BLOB NOT NULL CHECK (length(campaign_id) = 16),
+    task_id BLOB NOT NULL CHECK (length(task_id) = 16) REFERENCES dag_nodes(task_id),
+    run_id BLOB NOT NULL CHECK (length(run_id) = 16) REFERENCES orchestration_runs(run_id),
     frontmatter_sha256 BLOB NOT NULL CHECK (length(frontmatter_sha256) = 32),
+    content_blake3 BLOB NOT NULL CHECK (length(content_blake3) = 32),
+    link_state TEXT NOT NULL CHECK (link_state IN ('Active','Settled','Reverted')),
     linked_ns INTEGER NOT NULL,
     PRIMARY KEY (plan_item_id, task_id)
 ) STRICT;
+
+CREATE INDEX idx_plan_exec_links_task ON plan_exec_links (task_id);
+CREATE INDEX idx_plan_exec_links_run ON plan_exec_links (run_id);
+CREATE UNIQUE INDEX uq_plan_exec_active ON plan_exec_links (plan_item_id) WHERE link_state = 'Active';
 ```
 
-### 6.2 `srx-sys` API, `MdmPolicyLoader`, and `ProviderRelay`
+### 6.2 `srx-sys` API, `MdmPolicyLoader`, `ProviderRelay`, and `PlanEngine`
 
 ```rust
 use async_trait::async_trait;
@@ -1835,8 +1840,15 @@ use bytes::Bytes;
 use srx_proto::{Oid, SeqId, SessionId};
 use tokio::sync::mpsc;
 
+/// Opaque validated directory root handle for confined filesystem access.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfinedDir(String);
+
 pub trait OsClock: Send + Sync { fn now_ns(&self) -> i64; }
-pub trait OsFs: Send + Sync { fn read_capped(&self, path: &str, max_bytes: u64) -> Result<Vec<u8>, SysError>; }
+pub trait OsFs: Send + Sync {
+    fn read_capped_under(&self, root: &ConfinedDir, rel_path: &str, max_bytes: u64) -> Result<Vec<u8>, SysError>;
+    fn write_atomic_under(&self, root: &ConfinedDir, rel_path: &str, bytes: &[u8]) -> Result<(), SysError>;
+}
 pub trait OsEnv: Send + Sync { fn get(&self, key: &str) -> Option<String>; }
 pub trait FileLock: Send + Sync { fn try_lock_exclusive(&self, path: &str) -> Result<bool, SysError>; }
 pub trait CowClone: Send + Sync { fn clone_tree(&self, src: &str, dst: &str) -> Result<(), SysError>; }
@@ -1874,27 +1886,34 @@ pub trait ProviderRelay: Send + Sync {
 
 /// Pure in-memory Git-native project management engine (zero PathBuf, zero HTTP, zero YAML).
 pub trait PlanEngine: Send + Sync {
-    /// Parses a leading `<!-- srx:plan:meta -->` fenced `toml` block capped at 8 KiB.
-    fn parse_meta_slice(&self, bytes: &[u8]) -> Result<srx_proto::PlanItemSummary, KernelError>;
-    /// Runs Tarjan SCC cycle detection and flags cyclic edges without dropping valid nodes.
+    /// Parses the top `<!-- srx:plan:meta -->` fenced `toml` block capped at 8 KiB.
+    fn parse_meta_slice(&self, expected_key: &str, bytes: &[u8]) -> Result<srx_proto::PlanItemSummary, KernelError>;
+    /// Runs Tarjan SCC cycle detection, flags cyclic edges, and keeps all valid nodes.
     fn validate_graph(
         &self,
         items: &[srx_proto::PlanItemSummary],
         edges: &[srx_proto::PlanEdge],
     ) -> Vec<srx_proto::PlanDiagnostic>;
-    /// Emits deterministic guarded `<!-- srx:plan:start:* -->` blocks (`<= 40` nodes, `<= 32 KB`).
+    /// Emits deterministic guarded `<!-- srx:plan:start:* -->` blocks (`<= 40` nodes, `<= 32 KiB`).
     fn render_readme_blocks(
         &self,
         items: &[srx_proto::PlanItemSummary],
         edges: &[srx_proto::PlanEdge],
     ) -> Result<String, KernelError>;
-    /// Applies one `PlanOp` while preserving `[ext]` tables and raw body bytes/line endings.
-    fn apply_plan_op(&self, raw_doc: &[u8], op: &srx_proto::PlanOp) -> Result<Vec<u8>, KernelError>;
+    /// Applies one `PlanOp` after `expected_blake3` match and preserves `[ext]`, body bytes, and line endings.
+    fn apply_plan_op(
+        &self,
+        raw_doc: &[u8],
+        expected_blake3: srx_proto::ContentDigest,
+        op: &srx_proto::PlanOp,
+    ) -> Result<Vec<u8>, KernelError>;
 }
 ```
 
 * **Desktop feature gate:** `srx-sys` gates GUI shell APIs (`tray`, `notifications`, `power`, `clipboard`) behind a default-off `desktop` Cargo feature. `srxd` compiles with zero GUI or HTTP crates.
 * **Native config format:** `.srx/config.toml` and `.worktreeinclude` are the sole native config files in `srx-kernel`. No YAML parser enters `srx-kernel`.
+* **Root-confined `OsFs` and lock path:** On Linux, resolve paths with `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS)`. On POSIX, walk components with `openat(..., O_NOFOLLOW | O_DIRECTORY | O_NONBLOCK)` and require `fstat` `S_ISREG`. On Windows, use `FILE_FLAG_OPEN_REPARSE_POINT`, `GetFinalPathNameByHandleW` prefix checks, and `\\?\` paths. Stage atomic writes with `O_CREAT | O_EXCL | O_NOFOLLOW` temp files under `.git/srx-tmp/` outside `plan/`. Share an advisory `FileLock` at `$XDG_RUNTIME_DIR/srx/<profile_hash>/<repo_hash>.plan.lock` between CLI and `srxd`.
+* **`PlanEngine` parse and dispatch pin:** Scan raw bytes for line-1 `<!-- srx:plan:meta -->`, line-2 ```` ```toml ````, and closing ```` ``` ```` before UTF-8 decode. Reject `filename_stem != key` and Windows reserved device keys (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9`). Map lowercase TOML strings through an internal DTO. Bound `[ext]` to depth `<= 4`, `<= 32` keys, and `<= 2 KiB`; apply recursive `K-INV-13` checks and drop `[ext]` from `srxd` RAM after parse. Cap `title <= 256 B`, `labels <= 16 x 48 B`, and `depends_on <= 64`. On `DispatchPlanTask`, read `<= 256 KiB` once, pin those bytes in CAS, bind `DeclassificationReceipt.source_digest` to `content_blake3`, and emit `PlanOverlayMismatch` on frontmatter or body drift.
 * **Profile namespacing (`FF-013`):** Namespace sockets, Named Pipes, `srx-kernel.lock`, and OS-keyring entries by an 8-hex `profile_hash` (keep Unix `sun_path <= 104 B`).
 * **Unified rollback (`FF-004`):** Delete duplicate shadow-Git traits. Reuse `FileTurnCheckpoint` (per-turn undo) and `CheckpointCoordinator::revert_to_checkpoint` backed by `VcsWriter::write_ghost_commit` with an `expected_tree_oid: Oid` guard so rollback never overwrites uncommitted user edits silently.
 * **Zero plaintext secrets (`K-INV-12`):** `workspace_env_refs` holds backend reference names only (`keychain`, `dpapi`, `oo7`). Resolution occurs strictly inside `srx-proxy --broker` for `ConfigLayer::UserGlobal` dev tools, never for agent panes.
@@ -1912,6 +1931,6 @@ pub trait PlanEngine: Send + Sync {
 | `KRN-FF-05` | `srx-sys` | Scan loopback ports and run `TarArchive` extract on `../escape` | Blocks traversal; binds loopback only without LAN grant. |
 | `KRN-FF-06` | `srx-sys`, `srxd` | Launch two concurrent profile roots with traversal name | Isolates sockets, locks, and keyring slots; rejects traversal. |
 | `KRN-FF-07` | `srx-store` | Store artifacts past workspace quota | Evicts oldest unpinned BLAKE3 entries cleanly. |
-| `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` | All four Section 6.1 non-rewindable tables stay intact across revert. |
-| `KRN-FF-09` | `srx-sys`, `srx-kernel` | Feed `5,000` plan files, symlink escape, `9 KiB` header, and `A -> B -> A` cycle | Rejects symlink, caps header at `8 KiB`, quarantines cycle, keeps `srxd` RAM `< 2 MB`. |
-| `KRN-FF-10` | `srx-kernel`, `srx-vcs` | Merge two parallel branches; drift frontmatter while lease stays active | `Refinery` outputs byte-identical `plan/README.md`; emits `PlanOverlayMismatch`. |
+| `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` and concurrent `plan_exec_links` | All five Section 6.1 non-rewindable tables stay excluded from snapshot overwrite; only the reverted campaign's active `plan_exec_links` rows transition to `Reverted`. |
+| `KRN-FF-09` | `srx-sys`, `srx-kernel` | Feed `5,000` plan files, parent-dir symlink (`plan/tasks -> ~/.ssh`), FIFO, `con` key, `9 KiB` header, and `A -> B -> A` cycle | Rejects symlink, FIFO, and reserved key; caps header at `8 KiB`; quarantines cycle; keeps `srxd` RAM `< 2 MB`. |
+| `KRN-FF-10` | `srx-kernel`, `srx-vcs` | Merge two parallel branches; drift frontmatter or body while lease stays active; supply stale `expected_blake3` | `Refinery` outputs byte-identical `plan/README.md`; emits `PlanOverlayMismatch` on frontmatter or body drift; rejects stale write. |

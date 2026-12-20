@@ -29,8 +29,8 @@
 | [adr/README.md](../adr/README.md) | Eight Frozen Architecture Decision Records (ADR-0001 through ADR-0008, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
 | [../brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
-| [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`19` feature docs including `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
-| [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-120` plus `26` cut anti-features across `ORCA`, `RSCode`, and `OpenCode v2.6.4`) |
+| [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`20` feature docs including `plan.md`, `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
+| [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-131` plus `31` cut anti-features across `ORCA`, `RSCode`, and `OpenCode v2.6.4`) |
 | [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (106 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
 | [../research/README.md](../research/README.md) | Curated arXiv Literature Index, BibTeX, Metadata, Mermaid Map, and 8 ASD-STE100 Topic Briefs |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |

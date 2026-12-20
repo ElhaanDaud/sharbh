@@ -37,7 +37,7 @@ flowchart TD
     Vcs --> Taste[".srx/taste.md Diff Feed (srx-dream)"]
     Kernel --> Collab["srx-collab (under 40 MB Idle)"]
     Collab --> Crdt["CrdtStore (loro Eg-walker)"]
-    Crdt --> Cobs["Git Refs: docs, issues, boards, reviews"]
+    Crdt --> Cobs["Git Refs: docs, plan (subsumes issues/boards), reviews"]
     Collab --> Swarm["BlobSwarm (BEP 52, BEP 27 private=1)"]
     Collab --> Mesh["iroh QUIC P2P + Blind Mailboxes"]
     Mesh --> Relay["Blind-TLS TCP/443 SNI (srx-relay)"]
@@ -365,12 +365,11 @@ pub trait CrdtStore: Send + Sync {
     fn compact(&self, doc_id: &str, target_rss_bytes: usize) -> Result<usize, CollabError>;
 }
 
-/// Git-backed Collaborative Object categories stored under refs/sharbh/*.
+/// Git-backed Collaborative Object categories (`Plan` subsumes legacy `Issue` and `Board` per `features/plan.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CobKind {
     Doc,
-    Issue,
-    Board,
+    Plan,
     Review,
 }
 
@@ -699,12 +698,12 @@ Shadow refs use `refs/sharbh/ghost/<change_id_hex>/<checkpoint_id>`.
 | Namespace | Content Type | Serialization | Signature |
 | :--- | :--- | :--- | :--- |
 | `refs/sharbh/docs/<doc_id>` | Markdown pages, TOML metadata, relational tables, backlinks | Canonical CBOR + `loro` shallow snapshot | `SSHSIG` per op |
-| `plan/` ([plan.md](../features/plan.md); subsumes `refs/sharbh/{issues,boards}/*` in `v0.3.0`) | Epics, tasks, dependencies, Kanban tables, Mermaid DAGs | Sharded `loro` (`1` `plan-index` doc + `<= 8` hot `LoroText` prose docs; `PeerID(0)` genesis) | `SSHSIG` per op |
+| `plan/` ([plan.md](../features/plan.md); subsumes `refs/sharbh/{issues,boards}/*` in `v0.3.0`) | Epics, tasks, dependencies, Kanban tables, Mermaid DAGs | Sharded `loro` (`1` `plan-index:<genesis_oid_hex>` doc + `<= 8` hot `LoroText` prose docs) | `SSHSIG` per op |
 | `refs/sharbh/reviews/<change_id>` | Inline diff comments, EGM notes, `VerificationEnvelope` badges | Rebase-stable `ChangeId` COB | `SSHSIG` per op |
 | `loro` doc `srx:pins:v1` (`v0.3.0`) | Ordered desktop and mobile pinned thread IDs | `LoroMovableList` mirroring `thread_pins` | `SSHSIG` / MLS peer auth |
 | `.srx/blobs/<name>.torrent` | `BEP 52` SHA-256 Merkle-tree pointer manifest | Bencode; strict maximum `2048` bytes | Git commit + optional `SSHSIG` |
 
-Sharded `plan/` CRDT rules (`v0.3.0`): Bootstrap from committed Git `HEAD` using `PeerID(0)` in sorted `PlanItemId` order to prevent prose duplication. Accept merged edges convergently; run Tarjan SCC and flag newer `(hlc_ts, peer_id)` back-edges as `EdgeStatus::ConflictCycle` (blocking dispatch until human fix). Provide `srx plan export --materialize` for clean rollback to plain `v0.1.0` Git files.
+Sharded `plan/` CRDT rules (`v0.3.0`): Pin `PeerID(0)` genesis to one immutable `genesis_commit_oid` in a signed migration marker and embed it in `plan-index:<genesis_oid_hex>`. Refuse bootstrap unless that exact commit tree exists; replay later commits under real peer IDs. Quarantine every node and intra-SCC edge in each nontrivial Tarjan SCC (`|SCC| >= 2` or self-loop) with `PlanEdge.cycle_conflict = true`. Block dispatch for the whole SCC until human repair. This quarantine is DFS-order-independent and ignores self-asserted `hlc_ts` (`CLB-03`). For UX "latest edge" display only, compare `(loro_lamport, peer_id, from_id, to_id)`. Transfer `plan-index` shallow snapshots through `iroh-blobs` (or shard by epic) so `5,000`-task sync respects `CLB-10` frame caps. Before `srx plan export --materialize`, verify all prose shards, `SSHSIG` and non-revoked peer status (`CLB-03`), plus `K-INV-12` and `K-INV-13`. Make `loro` the sole write authority in `v0.3.0`; disable bidirectional file-watcher writes into CRDT to prevent `CLB-01` rollback loops.
 
 Three-tier `ChangeId` provenance rule: Git `COBs` and `srx-audit.db` hold digests only. Local encrypted CAS (`0600`) holds purgeable raw prompts. `Srx::Peer` click-through defaults to metadata-only and requires `RoomShared && ScrubStatus::Clean` plus `Cedar` `ReadProvenance`.
 
@@ -809,7 +808,7 @@ ptt_key = "Space"
 | `VCS-04` | `srx-vcs` | Rollback test | Crash mid-`HolisticCheckpoint` that leaves a `Preparing` `ghost_commit` | Startup GC cleans orphan; main branch intact; `srx-audit.db` and `srx-oracle.db` stay monotonic |
 | `VCS-05` | `srx-vcs` | Unit + `proptest` | Rebase commit stack and query `blame_ai` plus `TasteDiffFeed` | `AiBlameSpan` resolves via `ChangeId` and `patch_hash`; accepted/rejected hunks persist once |
 | `VCS-06` | `srx-vcs` | Concurrency test | Submit duplicate `RefineryItem` with same `idempotency_key` | One merge per `target_branch`; payload mismatch rejected |
-| `COL-01` | `srx-collab` | `turmoil` DST | 30 s network partition across 4 peers that edit docs, issues, boards | Deterministic `loro` convergence after heal; zero lost ops |
+| `COL-01` | `srx-collab` | `turmoil` DST | 30 s network partition across 4 peers that edit docs, plan items, reviews | Deterministic `loro` convergence after heal; zero lost ops |
 | `COL-02` | `srx-collab` | Security test | Load `.torrent` pointer without `private=1` or over `2048` bytes | Rejected with `PrivateFlagMissing` or `PointerTooLarge`; zero `BEP 5` DHT or `BEP 14` multicast packets under `AirgapLocal` |
 | `VCS-08` | `srx-vcs` | Crash test | Inject `SIGKILL` and `ENOSPC` mid-`.staging/` + `.worktreeinclude` copy | Startup cleans `.staging/`, releases ports, clears Windows RO flags, leaves zero orphaned locks |
 | `VCS-09` | `srx-vcs` | Recovery test | Crash `Refinery` mid-rebase and inject split-brain `update-ref` CAS mismatch | Reconciles tip deterministically; `ConflictWaiting` offers 3-button resolver with `VerifyLane` re-run |

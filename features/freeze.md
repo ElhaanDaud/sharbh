@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Feature Freeze Reconciled (5-lens cold `/egm-review` resolved)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Unified Tracker](./unified.md) | [Normative Specs](../specs/README.md) | [Release Roadmap](../design/roadmap.md)
+* **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Plan Spec](./plan.md) | [Unified Tracker](./unified.md) | [Normative Specs](../specs/README.md) | [Release Roadmap](../design/roadmap.md)
 
 This ledger locks the Sharbh feature scope across `ORCA`, `RSCode`, and `OpenCode v2.6.4`.
 All items map onto the `44`-crate roadmap without a `45`th crate.
@@ -13,14 +13,14 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-125)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-131)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
-    F --> W1["v0.1.0: 25 crates (0A-0E)"]
-    F --> W2["v0.2.0: 9 crates"]
+    F --> W1["v0.1.0: 30 crates (0A-0F)"]
+    F --> W2["v0.2.0: 4 crates"]
     F --> W3["v0.3.0: 2 crates"]
     F --> W4["v0.4.0: 8 crates"]
-    F --> X["Section 10: Cut Anti-Features"]
+    F --> X["Section 12: Cut Anti-Features"]
 ```
 
 ---
@@ -44,7 +44,7 @@ flowchart LR
 | `FF-013` | Isolated profile roots and workspace switcher | ORCA `src/main/orca-profiles`, `src/cli/profiles` | `srx-kernel`, `srx-store`, `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Namespace DBs, sockets (`sun_path <= 104 B`), locks, and keyring slots by 8-hex `profile_hash`. Reject traversal names. |
 | `FF-014` | Preflight checks and environment doctor | ORCA `src/main/preflight`, `src/main/environment-doctor`, `src/cli/diagnostics` | `srx-sys`, `srx` | `v0.1.0` | Supersede. Report OS sandbox tier, daemon health, tool versions, and disk space. Do not mutate host state. |
 | `FF-015` | Native OS Copy-on-Write worktree clones | ORCA `native/worktree-cow-clone` | `srx-vcs`, `srx-sys` | `v0.1.0` | Supersede. Use APFS `clonefile`, Linux `FICLONE`, and Windows Dev Drive ReFS CoW with fallback copy. Never hardlink writable files. |
-| `FF-016` | Durable crash-safe SQLite storage with hash-chained audit DB | ORCA `src/main/sqlite`; OpenCode `packages/effect-drizzle-sqlite` | `srx-store` | `v0.1.0` | Foundation (`rusqlite`, `WAL`, `STRICT`). Split mutable `srx-kernel.db` (`53` tables across `user_version = 1..4`) from `7`-table `srx-audit.db`. |
+| `FF-016` | Durable crash-safe SQLite storage with hash-chained audit DB | ORCA `src/main/sqlite`; OpenCode `packages/effect-drizzle-sqlite` | `srx-store` | `v0.1.0` | Foundation (`rusqlite`, `WAL`, `STRICT`). Split mutable `srx-kernel.db` (`54` tables across `user_version = 1..4`) from `7`-table `srx-audit.db`. |
 | `FF-017` | Trigram and hybrid semantic code index | RSCode `docs/files-and-search.md`; ORCA `src/main/ripgrep` | `srx-index`, `srx-index-sys`, `srx-onnx` | `v0.2.0` | Supersede + Foundation (`ort = "=2.0.0-rc.15"`). Respect `.gitignore`, unload ONNX via `ResourceLeaseBroker`, and never index `.env` files. |
 | `FF-018` | Ephemeral artifact store and quota eviction | ORCA `src/main/artifacts`, `src/cli/artifacts`, `src/cli/screenshots` | `srx-store`, `srx-kernel` | `v0.1.0` | Supersede. Address artifacts by BLAKE3 digest and evict oldest unpinned entries past workspace quota. |
 
@@ -212,16 +212,23 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-118` | Cross-host `host-oauth` PKCE broker | ORCA `src/main/host-oauth` | `srx-sandbox`, `srx-remote` | `v0.4.0` | Supersede. Run PKCE `S256` inside `srx-proxy --broker` loopback listener (zero HTTP in `srx-store`). |
 | `FF-120` | `cache_ledger` (`user_version = 4`) | Sharbh `specs/kernel.md` | `srx-store`, `srx-remote` | `v0.4.0` | Supersede. Track cache digests in `srx-kernel.db` (`user_version = 4`). |
 | `FF-122` | Federated `--on <server>` dispatch execution (`task_leases.target_host_id`) | ORCA `src/cli/dispatch` | `srx-store`, `srx-remote` | `v0.4.0` | Supersede. Reserve nullable `target_host_id` column in `user_version = 1`; activate execution in `v0.4.0`. |
-| `FF-126` | Git-native `plan/` layout (`<!-- srx:plan:meta -->` fenced `toml` block, UUIDv7 `id`, lowercase `key`, `[ext]`) | Sharbh [features/plan.md](./plan.md) | `srx-proto`, `srx-kernel`, `srx-sys` | `v0.1.0` | Supersede. Zero YAML crate. Read `<= 8 KiB` slices via `O_NOFOLLOW`; preserve raw body and `[ext]`; zero security keys in metadata. |
-| `FF-127` | `srx plan` CLI (`new`, `list`, `show`, `move`, `dep`, `dag`, `sync`, `check`, `inspect`, `dispatch`) + `Refinery` `plan/README.md` sync | Sharbh [features/plan.md](./plan.md) | `srx`, `srx-kernel`, `srx-vcs`, `srx-ui` | `v0.1.0` | Supersede. Offline CLI fallback (`INV-SURF-16`). Disjoint `<!-- srx:plan:start:* -->` markers; `<= 40`-node Mermaid export; merge-boundary write only. |
-| `FF-128` | `plan_exec_links` overlay bridge + `Cedar` Invariant 3c `plan/**` + `DispatchPlanTask` receipt | Sharbh [features/plan.md](./plan.md) | `srx-store`, `srx-policy`, `srxd` | `v0.1.0` | Supersede. Zero agent heartbeats in Git. Pin human dispatch to `content_blake3`; keep `AgentMode::Plan` proposal-only (`PlanOp`). |
-| `FF-129` | Interactive Desktop/TUI Kanban + off-thread Sugiyama + Manhattan DAG canvas + `srx-index.db` plan cache | Sharbh [features/plan.md](./plan.md) | `srx-kit`, `srx-ui`, `srx-tui`, `srx-index` | `v0.2.0` | Supersede. `< 4 ms` frustum-culled `PartView`, `80x24` tree/tabbed TUI, `F6`/`SPC p` keyboard parity; mobile view/approve-only. |
-| `FF-130` | One-way GitHub, Linear, and Jira import plus clickable `external_ref` links into `plan/` | Sharbh [features/plan.md](./plan.md) | `srx-agent`, `srx-bots`, `srx-sandbox` | `v0.2.0` | Supersede. Fetch via `srx-proxy --broker`, scrub with `SecretMatcher`, and keep `TrustRank::UntrustedExternal` (`0`). |
-| `FF-131` | Sharded `loro` CRDT over `plan/` subsuming `refs/sharbh/{issues,boards}/*` COBs | Sharbh [features/plan.md](./plan.md) | `srx-collab` | `v0.3.0` | Foundation (`loro`). `1` index doc + `<= 8` hot `LoroText` prose docs, `PeerID(0)` genesis, Tarjan SCC cycle flags, `export --materialize`. |
 
 ---
 
-## 10. Canonical 44-Crate Multi-Binary Mapping
+## 10. Git-Native Project Management (`v0.1.0`–`v0.3.0`)
+
+| ID | Capability | Source Lineage (ORCA / RSCode / OpenCode) | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-126` | Git-native `plan/` layout (`<!-- srx:plan:meta -->` fenced `toml` block, UUIDv7 `id`, lowercase `key`, `[ext]`) | Sharbh [features/plan.md](./plan.md) | `srx-proto`, `srx-kernel`, `srx-sys` | `v0.1.0` | Supersede. Zero YAML crate. Read `<= 8 KiB` slices via confined `OsFs`; preserve raw body and `[ext]`; reject reserved device keys and security keys. |
+| `FF-127` | `srx plan` CLI (`new`, `list`, `show`, `move`, `dep`, `dag`, `sync`, `resolve`, `check`, `inspect`, `dispatch`) + `Refinery` `plan/README.md` sync | Sharbh [features/plan.md](./plan.md) | `srx`, `srx-kernel`, `srx-vcs`, `srx-ui` | `v0.1.0` | Supersede. Offline CLI fallback (`INV-SURF-16`). Disjoint `<!-- srx:plan:start:* -->` markers; `<= 40`-node Mermaid export; merge-boundary write only. |
+| `FF-128` | `plan_exec_links` overlay bridge + `Cedar` Invariants 3c/3e/4/8/9 `plan/**` + `DispatchPlanTask` receipt | Sharbh [features/plan.md](./plan.md) | `srx-store`, `srx-policy`, `srxd` | `v0.1.0` | Supersede. Zero agent heartbeats in Git. Pin human dispatch to CAS `content_blake3`; keep `AgentMode::Plan` proposal-only (`PlanOp`). |
+| `FF-129` | Interactive Desktop/TUI Kanban + off-thread Sugiyama + Manhattan DAG canvas + `srx-index.db` plan cache | Sharbh [features/plan.md](./plan.md) | `srx-kit`, `srx-ui`, `srx-tui`, `srx-index` | `v0.2.0` | Supersede. `< 4 ms` frustum-culled `PartView`, `80x24` tree/tabbed TUI, `F6`/`SPC p` keyboard parity; mobile view/approve-only. |
+| `FF-130` | One-way GitHub, Linear, and Jira import plus clickable `external_ref` links into `plan/` | Sharbh [features/plan.md](./plan.md) | `srx-agent`, `srx-bots`, `srx-sandbox` | `v0.2.0` | Supersede. Fetch via `srx-proxy --broker`, scrub with `SecretMatcher`, require human confirm, and clamp to `TrustRank::UntrustedExternal` (`0`). |
+| `FF-131` | Sharded `loro` CRDT over `plan/` that subsumes `refs/sharbh/{issues,boards}/*` COBs | Sharbh [features/plan.md](./plan.md) | `srx-collab` | `v0.3.0` | Foundation (`loro`). `1` `plan-index:<genesis_oid_hex>` doc + `<= 8` hot `LoroText` prose docs, `iroh-blobs` sync, full-SCC cycle quarantine, `export --materialize`. |
+
+---
+
+## 11. Canonical 44-Crate Multi-Binary Mapping
 
 | Parent Crate | Sub-Binaries / Feature Gates | Milestone |
 | :--- | :--- | :--- |
@@ -234,7 +241,7 @@ Full `44`-crate partition (`30 + 4 + 2 + 8 = 44`) lives in [design/roadmap.md](.
 
 ---
 
-## 11. Explicitly Cut and Refused Anti-Features
+## 12. Explicitly Cut and Refused Anti-Features
 
 Sharbh refuses every item below for security, license, reliability, or architecture reasons.
 
@@ -268,6 +275,6 @@ Sharbh refuses every item below for security, license, reliability, or architect
 | Unsandboxed stdio MCP servers | OpenCode `packages/core` | Every stdio MCP process runs inside `srx-sandbox` with tool grants. |
 | `MPL-2.0` `UniFFI` and `cbindgen` | Legacy drafts | The Sharbh license allowlist excludes `MPL-2.0`. Use pure `extern "C"` `srx_mobile.h`. |
 | Bare `+++` TOML frontmatter for `plan/` tasks | Brainstorm fork ([plan.md](./plan.md)) | GitHub `cmark-gfm` collapses `+++` lines and turns `# comments` into `<h1>`. Use fenced `toml` block (`<!-- srx:plan:meta -->`). |
-| Bidirectional Jira/Linear Markdown mirroring (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Causes sync-loop tarpits and noisy commits. Ship one-way import and `external_ref` links in `v0.2.0`. |
+| Bidirectional Jira/Linear Markdown mirror sync (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Creates sync loops and excessive commits. Ship one-way import and `external_ref` links in `v0.2.0`. |
 | Out-of-process `srx-webview` Gantt chart (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Agent schedules follow dependency waves, not calendar dates. Use DAG waves and optional native `gpui` timeline. |
 | Dual-master `refs/sharbh/{issues,boards}/*` COBs + `plan/` | Brainstorm fork ([plan.md](./plan.md)) | Creates split-brain merge loops. Subsume those COBs into `plan/` sharded `loro` CRDT in `v0.3.0`. |

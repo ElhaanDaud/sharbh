@@ -441,11 +441,12 @@ pub enum SandboxError {
 * **`NativeCedar` (default, `srx-agent`):** Full per-tool `Cedar` gate, zero ambient secrets, `ScopedReverseProxy`, and `FileTurnCheckpoint`.
 * **`ByoProxyInjected` (API-key CLIs):** Runs inside `srx-sandbox` with an ephemeral single-session nonce and loopback `*_BASE_URL` pointing at `ScopedReverseProxy`. UI displays `ToolGate: OsSandboxOnly`. `PreToolUse` hooks act strictly as best-effort UX pause and observability, never as fail-closed `Cedar`.
 * **`ByoOAuthEscrow` (explicit opt-in):** Operator opts in per session for OAuth subscription CLIs inside `srx-sandbox` (still OS-confined worktree, protected-path mounts, and `srx-audit.db` receipt). Zero modes default to Full Access.
+* **Read-only `plan/**` OS mount:** Confine `plan/**` read-only inside `srx-jail`, `Landlock`, `Seatbelt`, and `AppContainer` for all agent and BYO sessions.
 
 Additional trust rules:
 
 * **`PlainFolder` workspaces:** Disable `TrustedRepoHead` permanently (`BuiltIn < UserGlobal < Cli` only; zero `.srx/` or `.mcp/` auto-load).
-* **Issue and bot taint ranks:** External GitHub, Linear, and Jira bodies carry `TrustRank::UntrustedExternal`. For `v0.2.0` `srx-bots`, `~/.config/srx/bots/<id>/SOUL.md` ranks `UserGlobal`, `.srx/bots/` at `HEAD` ranks `RepoUnverified`, and bot-written `MEMORY.md` ranks `ToolOutput` (or `UntrustedExternal` when derived from webhooks).
+* **Issue and bot taint ranks:** External GitHub, Linear, and Jira bodies carry `TrustRank::UntrustedExternal`. Any `plan/` item with `[ext].external_ref` evaluates at `min(base_rank, TrustRank::UntrustedExternal)`. Metadata lowers trust only; it never raises trust. For `v0.2.0` `srx-bots`, `~/.config/srx/bots/<id>/SOUL.md` ranks `UserGlobal`, `.srx/bots/` at `HEAD` ranks `RepoUnverified`, and bot-written `MEMORY.md` ranks `ToolOutput` (or `UntrustedExternal` when derived from webhooks).
 
 When `can_enforce_airgap_alone == false` without a verified `netns` or proxy wrapper, `SandboxProvider::spawn` surfaces `EgressEnforcement::BestEffort` and requires explicit operator acknowledgment (never silent downgrade). Strict airgap-required profiles fail closed with `SandboxError::InsufficientAirgap`.
 
@@ -626,7 +627,7 @@ namespace Srx {
            EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
            InvokeTool, CallMcp, CallA2a, ReadProvenance,
            SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
-           DispatchPlanTask appliesTo {
+           MutatePlan, DispatchPlanTask appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext
@@ -713,14 +714,35 @@ forbid (
 // **/SKILL.md, .claude/**, .codex/**, .cursor/**, and .mcp.json.
 // Scraped external DESIGN.md imports carry TrustRank::UntrustedExternal; committed HEAD DESIGN.md and plan/** carry RepoUnverified.
 // Human DispatchPlanTask requires a content_blake3-pinned DeclassificationReceipt; AgentMode::Plan emits PlanOp proposals only.
+// For non-existent target paths (for example plan/tasks/t-new.md), walk ancestors with O_NOFOLLOW; fail closed to protectedPath = true on error.
 forbid (
     principal,
-    action == Srx::Action::"WriteFile",
+    action in [Srx::Action::"WriteFile", Srx::Action::"MutatePlan"],
     resource
 ) when {
     context.actionConsumesTaintedInput &&
     context.protectedPath &&
     !context.humanApproved &&
+    !context.declassified
+};
+
+// Invariant 3e (features/plan.md): Only human User or verified non-TvKiosk Peer may dispatch plan tasks,
+// and every dispatch requires a verified DeclassificationReceipt pinned to full-file content_blake3 (never bare humanApproved).
+forbid (
+    principal,
+    action == Srx::Action::"DispatchPlanTask",
+    resource
+) when {
+    principal is Srx::Agent ||
+    principal is Srx::Worker ||
+    principal is Srx::Plugin
+};
+
+forbid (
+    principal,
+    action == Srx::Action::"DispatchPlanTask",
+    resource
+) when {
     !context.declassified
 };
 
@@ -744,7 +766,9 @@ forbid (
         Srx::Action::"InjectSecret",
         Srx::Action::"ForcePush",
         Srx::Action::"PromoteTier",
-        Srx::Action::"ConfirmDestructive"
+        Srx::Action::"ConfirmDestructive",
+        Srx::Action::"MutatePlan",
+        Srx::Action::"DispatchPlanTask"
     ],
     resource
 ) when {
@@ -781,10 +805,16 @@ forbid (
     principal.revoked
 };
 
-// Invariant 8: Remote destructive actions require hardware-backed P-256 biometric verification.
+// Invariant 8: Remote destructive and plan-dispatch actions require hardware-backed P-256 biometric verification.
 forbid (
     principal is Srx::Peer,
-    action in [Srx::Action::"ConfirmDestructive", Srx::Action::"PromoteTier", Srx::Action::"ForcePush"],
+    action in [
+        Srx::Action::"ConfirmDestructive",
+        Srx::Action::"PromoteTier",
+        Srx::Action::"ForcePush",
+        Srx::Action::"MutatePlan",
+        Srx::Action::"DispatchPlanTask"
+    ],
     resource
 ) when {
     !context.hardwareBiometricVerified
@@ -793,7 +823,15 @@ forbid (
 // Invariant 9: Plan and Explore agent modes block all write, exec, and mutation actions.
 forbid (
     principal is Srx::Agent,
-    action in [Srx::Action::"WriteFile", Srx::Action::"ExecCommand", Srx::Action::"ForcePush", Srx::Action::"InstallPlugin", Srx::Action::"ConfirmDestructive"],
+    action in [
+        Srx::Action::"WriteFile",
+        Srx::Action::"ExecCommand",
+        Srx::Action::"ForcePush",
+        Srx::Action::"InstallPlugin",
+        Srx::Action::"ConfirmDestructive",
+        Srx::Action::"MutatePlan",
+        Srx::Action::"DispatchPlanTask"
+    ],
     resource
 ) when {
     context.agentMode in ["Plan", "Explore"]
@@ -1008,4 +1046,5 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | `V-27` | `Argon2id` concurrency cap | Memory stress test | Dispatch 50 concurrent unlock calls against `max_concurrent_kdf = 2` (`queue = 16`). | Peak RSS stays `<= 128 MiB`; calls beyond queue fail fast with retry status. |
 | `V-28` | `srx policy explain --suggest` and `PolicyMode::Observe` | Security + negative test | Run `--suggest` on pinned registry, metadata IP, and `.srx/config.toml` denials; test `Observe` on baseline Invariant 1–8. | Excludes metadata IP and protected paths; `Observe` rejected on baseline invariants; `SuggestedDraft` denied in `DarkFactory`. |
 | `V-29` | `Invariant 3c` instruction-file guard and Windows `AppContainer` | Security test | Attempt tainted `WriteFile` to `AGENTS.md`, `DESIGN.md`, `SKILL.md`, and `.mcp.json`; test AppContainer `AirgapLocal` socket. | All tainted writes return `Forbid`; AppContainer blocks outbound sockets unprivileged; `nvx` `Interop` tested per [ADR-0008](../adr/microvm.md). |
+| `V-30` | `plan/**`, `MutatePlan`, and `DispatchPlanTask` (`Invariants 3c, 3e, 4, 8, 9`) | Security test | Attempt tainted `MutatePlan`, non-human `DispatchPlanTask`, bare `humanApproved` dispatch, voice-only dispatch, non-biometric `Peer` dispatch, `AgentMode::Plan` dispatch, missing `plan/tasks/t-new.md` ancestor check, and BYO write to `plan/**`. | All unauthorized requests return `Forbid`; ancestor-walk canonicalization fails closed to `protectedPath = true`; OS sandbox keeps `plan/**` read-only for BYO agents. |
 | `WASM-01` | Deferred `srx-wasm` (`v0.4.0`) | Security test | Attempt unscoped `cas-stream` read, `100 MiB` `put-blob`, Cranelift compile bomb, forged `VerificationEnvelope`. | All blocked; host overwrites verifier fields; disposable worker exits cleanly. |

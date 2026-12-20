@@ -498,6 +498,8 @@ pub struct RpcEnvelope {
 #[repr(transparent)]
 pub struct PlanItemId(pub [u8; 16]);
 
+/// Wire enums `PlanKind`, `PlanStatus`, and `PlanPriority` encode as `u8` via `serde_repr`.
+/// `srx-kernel` maps lowercase TOML strings to these enums through an internal TOML DTO.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
 #[repr(u8)]
 pub enum PlanKind {
@@ -531,6 +533,7 @@ pub enum PlanPriority {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlanItemSummary {
+    pub schema_version: u16,
     pub id: PlanItemId,
     pub key: String,
     pub kind: PlanKind,
@@ -538,8 +541,10 @@ pub struct PlanItemSummary {
     pub git_status: PlanStatus,
     pub priority: PlanPriority,
     pub epic: Option<String>,
+    pub depends_on: Vec<String>,
     pub labels: Vec<String>,
     pub frontmatter_sha256: Sha256Digest,
+    pub content_blake3: ContentDigest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -556,17 +561,45 @@ pub struct PlanDiagnostic {
     pub key_or_path: String,
     pub code: String,
     pub line: u32,
+    pub col: u32,
     pub message: String,
+}
+
+/// Closed mutable scalar fields for `PlanOp::SetScalarField` (`id`, `key`, and `schema_version` stay immutable).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr)]
+#[repr(u8)]
+pub enum PlanScalarField {
+    Title = 1,
+    Status = 2,
+    Priority = 3,
+    Epic = 4,
+    Labels = 5,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum PlanOp {
     CreateTask { id: PlanItemId, key: String, kind: PlanKind, title: String },
-    SetScalarField { id: PlanItemId, field: String, value_json: String },
+    SetScalarField { id: PlanItemId, field: PlanScalarField, value_json: String },
     AddDep { id: PlanItemId, blocker: PlanItemId },
     RemoveDep { id: PlanItemId, blocker: PlanItemId },
     PatchBody { id: PlanItemId, body_diff: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanMutateRequest {
+    pub expected_blake3: ContentDigest,
+    pub op: PlanOp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanOverlayMismatch {
+    pub plan_item_id: PlanItemId,
+    pub expected_frontmatter_sha256: Sha256Digest,
+    pub expected_content_blake3: ContentDigest,
+    pub actual_content_blake3: ContentDigest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1594,7 +1627,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
 | `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER` |
-| `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox, plan | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE`; `0x0130..=0x013F` `PLAN_*` (`LIST`, `GET`, `MUTATE`, `DISPATCH`, `SYNC`, `DELTA`) |
+| `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox, plan | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE`; `0x0130..=0x013F` `PLAN_*` (`LIST`, `GET`, `MUTATE`, `PROPOSE`, `DISPATCH`, `SYNC`, `DELTA`) |
 | `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
 | `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span` |
 | `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410..=0x0411` `PROVENANCE_*`; `0x0412..=0x0414` `VCS_TIMELINE_*`; `0x0420..=0x0421` `VCS_STACK_*`; `0x0430..=0x0431` `REFINERY_*` |

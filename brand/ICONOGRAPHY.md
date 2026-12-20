@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design Index](../design/INDEX.md) | [Concept Brief](../design/sharbh.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design Index](../design/INDEX.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 
@@ -190,17 +190,17 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 | `Degraded-Queued` | `cloud-off` | `◴` | `DQ` | `molten-amber` | `Offline queue mode` |
 | `Local-Full` | `hard-drive` | `▣` | `LF` | `emerald-seal` | `Local full mode` |
 
-### 5.1 Plan Task Status Glyphs ([features/plan.md](../features/plan.md))
+### 5.5 Plan Task Status Glyphs ([features/plan.md](../features/plan.md))
 
 These glyphs stay distinct from `OSC 7501` agent lifecycle glyphs so cards display plan status and live agent state without collision.
 
-| Task Status | `Lucide` Icon (`ISC`) | BMP Unicode | ASCII Fallback | Token | `AccessKit` Label (ASD-STE100) |
+| Task Status | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Backlog` | `inbox` | `☐` | `BKLG` | `muted-ash` | `Task status backlog` |
-| `Todo` | `circle-dashed` | `○` | `TODO` | `cloud-mist` | `Task status todo` |
+| `Todo` | `circle-dashed` | `□` | `TODO` | `silver-crescent` | `Task status todo` |
 | `In Progress` | `loader` | `◔` | `WIP` | `storm-cobalt` | `Task status in progress` |
 | `In Review` | `git-pull-request` | `◩` | `REV` | `molten-amber` | `Task status in review` |
-| `Blocked` | `ban` | `⊘` | `BLK` | `crimson-fury` | `Task status blocked` |
+| `Blocked` | `octagon-alert` | `⊠` | `BLK` | `crimson-fury` | `Task status blocked` |
 | `Done` | `check-square` | `☑` | `DONE` | `emerald-seal` | `Task status done` |
 | `Cancelled` | `x-square` | `☒` | `CANC` | `muted-ash` | `Task status cancelled` |
 
