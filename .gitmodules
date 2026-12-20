@@ -1,24 +1,15 @@
 [submodule "rscode"]
-	path = rscode
-	url = git@github.com:rokartur/rscode.git
-	branch = main
-[submodule "yantra"]
-	path = yantra
-	url = org-302118749@github.com:EtharaLabs/yantra.git
-	branch = main
+  path = rscode
+  url = git@github.com:rokartur/rscode.git
+  branch = main
+  update = merge
 [submodule "opencode"]
-	path = opencode
-	url = git@github.com:anomalyco/opencode.git
-	branch = dev
-[submodule "trinity"]
-	path = trinity
-	url = org-302118749@github.com:EtharaLabs/trinity.git
-	branch = main
-[submodule "mycelium"]
-	path = mycelium
-	url = org-302118749@github.com:EtharaLabs/mycelium.git
-	branch = main
+  path = opencode
+  url = git@github.com:anomalyco/opencode.git
+  branch = dev
+  update = merge
 [submodule "orca"]
-	path = orca
-	url = git@github.com:stablyai/orca.git
-	branch = main
+  path = orca
+  url = git@github.com:stablyai/orca.git
+  branch = main
+  update = merge
