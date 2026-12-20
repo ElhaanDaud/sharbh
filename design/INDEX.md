@@ -10,7 +10,7 @@
 * **Total Tool Dossiers:** 449 (7 manual source-level audits + 442 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 184 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 9 crate specs | 8 ADRs | 20 feature docs (16 subsystem) | 63 arXiv papers
+* **Core Artifacts:** 9 crate specs | 8 ADRs | 20 feature docs (16 subsystem) | 95 papers
 <!-- srx:sync:end:design_index_stats -->
 
 ---
@@ -32,7 +32,7 @@
 | [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`20` feature docs including `plan.md`, `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
 | [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-131` plus `31` cut anti-features across `ORCA`, `RSCode`, and `OpenCode v2.6.4`) |
 | [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (106 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
-| [../research/README.md](../research/README.md) | Curated arXiv Literature Index, BibTeX, Metadata, Mermaid Map, and 8 ASD-STE100 Topic Briefs |
+| [../research/README.md](../research/README.md) | Verified Academic Literature Catalog (`catalog.json`, `protocol.md`, `receipts.jsonl`, BibTeX, and 12 ASD-STE100 Domain Briefs) |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |
 
 ---

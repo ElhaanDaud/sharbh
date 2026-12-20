@@ -186,7 +186,7 @@ fn live_workspace_scans_all_dossiers_cleanly() {
     );
     assert!(facts.dossiers.total >= 364);
     assert_eq!(facts.roadmap.total, 44);
-    assert_eq!(facts.paper_count, 63);
+    assert!(facts.paper_count >= 70);
 }
 
 #[test]

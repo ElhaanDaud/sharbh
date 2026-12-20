@@ -597,17 +597,19 @@ fn contains_bare_arxiv_id(line: &str) -> bool {
         if is_pattern {
             let before_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
             let prefix = &line[..i];
-            let linked_url =
-                prefix.ends_with("arxiv.org/abs/") || prefix.ends_with("arxiv.org/pdf/");
+            let linked_url = prefix.ends_with("arxiv.org/abs/")
+                || prefix.ends_with("arxiv.org/pdf/")
+                || is_inside_doi_prefix(prefix);
             let in_md_link_text = prefix.ends_with('[') || prefix.ends_with("[`");
-            if before_ok && !linked_url {
-                let mut end = i + 10;
-                if end + 1 < bytes.len() && bytes[end] == b'v' && bytes[end + 1].is_ascii_digit() {
-                    end += 2;
-                    while end < bytes.len() && bytes[end].is_ascii_digit() {
-                        end += 1;
-                    }
+            let mut end = i + 10;
+            if end + 1 < bytes.len() && bytes[end] == b'v' && bytes[end + 1].is_ascii_digit() {
+                end += 2;
+                while end < bytes.len() && bytes[end].is_ascii_digit() {
+                    end += 1;
                 }
+            }
+            let after_ok = end == bytes.len() || !bytes[end].is_ascii_alphanumeric();
+            if before_ok && after_ok && !linked_url {
                 let after = &line[end..];
                 let closes_to_arxiv = (in_md_link_text
                     && (after.starts_with("](https://arxiv.org/abs/")
@@ -623,6 +625,14 @@ fn contains_bare_arxiv_id(line: &str) -> bool {
         i += 1;
     }
     false
+}
+
+fn is_inside_doi_prefix(prefix: &str) -> bool {
+    let token = prefix
+        .rsplit(|c: char| c.is_whitespace() || matches!(c, '[' | '(' | '`' | '"' | '\''))
+        .next()
+        .unwrap_or("");
+    token.starts_with("10.") || token.starts_with("https://doi.org/10.")
 }
 
 fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {
@@ -662,10 +672,23 @@ fn check_forbidden_style(
 ) {
     let mut in_fence = false;
     let mut fence_marker = String::new();
+    let mut in_paper_catalog = false;
     let contractions = ["don't", "won't", "can't", "it's", "isn't", "aren't"];
     for (idx, line) in text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
             continue;
+        }
+        if rel == "research/README.md" {
+            let trimmed = line.trim();
+            if trimmed.starts_with("## Master Paper Catalog") {
+                in_paper_catalog = true;
+                continue;
+            } else if trimmed.starts_with("## ") {
+                in_paper_catalog = false;
+            }
+            if in_paper_catalog && trimmed.starts_with("| [`") {
+                continue;
+            }
         }
         let cleaned = strip_inline_code(line).to_lowercase();
         for term in contractions {

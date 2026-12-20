@@ -61,6 +61,7 @@ Revisit crate-level `Foundation` linkage if `microsoft/nvx` reaches stable `1.0`
 ## Cross-References
 
 * [ADR Index](./README.md)
+* [Security Research Brief](../research/security.md)
 * [`nvx` Dossier](../design/nvx/README.md)
 * [`microsandbox` Dossier](../design/microsandbox/README.md)
 * [Sandbox Normative Specification](../specs/sandbox.md)

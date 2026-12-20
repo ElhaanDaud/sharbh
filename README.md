@@ -27,7 +27,7 @@
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [449-tool audit](./design/INDEX.md), [63 arXiv papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 8 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [449-tool audit](./design/INDEX.md), [95 papers](./research/README.md), and [9 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
 
 <p align="center">
@@ -50,7 +50,7 @@ Clone the repository and use the live research catalog, normative specs, and pur
 | :--- | :--- |
 | [ADE Tool Audit](./design/INDEX.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
 | [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
-| [63 Verified arXiv Papers](./research/README.md) | Indexed citations (`papers.json`, `references.bib`) and eight focused topic briefs. |
+| [95 Verified Papers](./research/README.md) | `catalog.json`, PRISMA-S receipts, BibTeX, and 12 Sharbh domain briefs. |
 | [9 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
 
 ```bash
@@ -277,10 +277,10 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-le
 * [design/INDEX.md](./design/INDEX.md) — Master index of 449 tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.
 * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`184 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`), crate audit, and threat model.
 * [features/README.md](./features/README.md) — 20 feature docs (`16` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).
-* [research/README.md](./research/README.md) — 63 verified arXiv papers (`papers.json`, `references.bib`, and 8 topic briefs).
+* [research/README.md](./research/README.md) — 95 verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and 12 domain briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
-* [scripts/README.md](./scripts/README.md) — 14 automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
+* [scripts/README.md](./scripts/README.md) — 15 automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->
 
 </details>

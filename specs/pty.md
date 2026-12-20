@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-pty`, `srx-oracle`
 * **Frozen ADRs:** [ADR-0005: VT Parser Backend](../adr/vt.md), [ADR-0007: PTC and Extension Boundary](../adr/sandbox.md)
-* **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Terminal Spec](../features/terminal.md) | [Verification Spec](../features/verification.md) | [Token Spec](../features/tokens.md) | [Security Spec](../features/security.md) | [Surfaces Spec](../features/surfaces.md) | [Alacritty Dossier](../design/alacritty/README.md) | [Ghostty Dossier](../design/ghostty/README.md) | [opencode-pty Dossier](../design/opencode-pty/README.md) | [Orca Dossier](../design/orca/README.md) | [Workspace Rules](../AGENTS.md)
+* **Cross-References:** [Protocol Spec](./proto.md) | [Kernel Spec](./kernel.md) | [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Terminal Spec](../features/terminal.md) | [Verification Spec](../features/verification.md) | [Token Spec](../features/tokens.md) | [Security Spec](../features/security.md) | [Surfaces Spec](../features/surfaces.md) | [Terminal Research Brief](../research/terminal.md) | [Alacritty Dossier](../design/alacritty/README.md) | [Ghostty Dossier](../design/ghostty/README.md) | [opencode-pty Dossier](../design/opencode-pty/README.md) | [Orca Dossier](../design/orca/README.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines normative contracts for `srx-pty` and `srx-oracle`. Both crates target Rust Edition `2024`, Cargo resolver `3`, stable toolchain `1.100.x`, and rolling MSRV `1.92.0+`.
 

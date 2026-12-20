@@ -60,6 +60,8 @@ Fork `opencode-ai`, build `srx-transport`, or switch to `genai` if `opencode-ai`
 ## Cross-References
 
 * [ADR Index](./README.md)
+* [Transport Research Brief](../research/transport.md)
+* [Decoding Research Brief](../research/decoding.md)
 * [`opencode-ai` Dossier](../design/opencode-ai/README.md)
 * [OpenCode Dossier](../design/opencode/README.md)
 * [Constrained Decoding Paper (`2603.03305v2`)](https://arxiv.org/abs/2603.03305v2)

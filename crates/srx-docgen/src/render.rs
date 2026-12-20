@@ -13,7 +13,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
     let out = match id {
         "readme_status" => format!(
             "> [!NOTE]\n\
-             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} arXiv papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
+             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./design/INDEX.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`{v010}` crates; `9` CLI+TUI binaries, `14` desktop binaries, `srx-mobile`, and `srx-relay`).",
             total_d = d.total,
             papers = facts.paper_count,
             specs = facts.spec_count,
@@ -29,7 +29,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             "* [design/INDEX.md](./design/INDEX.md) — Master index of {total_d} tool dossiers, 3 workspace audits, and 23 `anomalyco` projects.\n\
              * [design/landscape.md](./design/landscape.md) — 16-track verdict ledger (`{sup} Supersede`, `{fnd} Foundation`, `{intp} Interop`, `{dis} Disqualified`), crate audit, and threat model.\n\
              * [features/README.md](./features/README.md) — {fdoc} feature docs (`{fsub}` subsystem specs, `matrix.md`, `freeze.md`, `unified.md`, and `wishlist.md`).\n\
-             * [research/README.md](./research/README.md) — {papers} verified arXiv papers (`papers.json`, `references.bib`, and {briefs} topic briefs).\n\
+             * [research/README.md](./research/README.md) — {papers} verified academic papers (`catalog.json`, `papers.json`, `references.bib`, and {briefs} domain briefs).\n\
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
              * [scripts/README.md](./scripts/README.md) — {scnt} automation and cross-platform packaging scripts (dry-run ready ahead of `v0.1.0`).",
@@ -84,7 +84,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             "* **Total Tool Dossiers:** {total_d} (7 manual source-level audits + {track_d} track dossiers)\n\
              * **Verdict Breakdown:** `Supersede`: {sup} | `Foundation`: {fnd} | `Interop`: {intp} | `Disqualified`: {dis}\n\
              * **Roadmap Partition:** `{part}` crates (`v0.1.0` through `v1.0.0`)\n\
-             * **Core Artifacts:** {specs} crate specs | {adr_count} ADRs | {fdoc} feature docs ({fsub} subsystem) | {papers} arXiv papers",
+             * **Core Artifacts:** {specs} crate specs | {adr_count} ADRs | {fdoc} feature docs ({fsub} subsystem) | {papers} papers",
             total_d = d.total,
             track_d = d.total.saturating_sub(7),
             sup = d.supersede,
@@ -130,7 +130,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             part = r.partition_label(),
         ),
         "research_index_summary" => format!(
-            "* **Version:** `{v}` | **Verified arXiv Papers:** {papers} | **Topic Briefs:** {briefs}",
+            "* **Version:** `{v}` | **Verified Papers:** {papers} | **Domain Briefs:** {briefs}",
             papers = facts.paper_count,
             briefs = facts.topic_brief_count,
         ),

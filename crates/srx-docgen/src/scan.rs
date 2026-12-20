@@ -63,8 +63,8 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let spec_count = count_md_excluding_readme(&root.join("specs"))?;
     let adrs = scan_adrs(root)?;
     let (feature_doc_count, subsystem_spec_count) = scan_features(root)?;
-    let paper_count = count_papers(&root.join("research/papers.json"))?;
-    let topic_brief_count = count_md_excluding_readme(&root.join("research"))?;
+    let paper_count = count_papers(root)?;
+    let topic_brief_count = count_research_briefs(&root.join("research"))?;
     let scripts = scan_scripts(&root.join("scripts"))?;
 
     Ok(RepoFacts {
@@ -362,11 +362,53 @@ fn parse_meta_value(text: &str, key: &str) -> Option<String> {
     None
 }
 
-fn count_papers(path: &Path) -> io::Result<usize> {
-    if !path.is_file() {
+fn count_research_briefs(dir: &Path) -> io::Result<usize> {
+    if !dir.is_dir() {
         return Ok(0);
     }
-    let text = fs::read_to_string(path)?;
+    let mut count = 0;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file()
+            && path.extension().and_then(|e| e.to_str()) == Some("md")
+            && !matches!(
+                path.file_name().and_then(|n| n.to_str()),
+                Some("README.md" | "protocol.md")
+            )
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn count_papers(root: &Path) -> io::Result<usize> {
+    let catalog = root.join("research/catalog.json");
+    if catalog.is_file() {
+        let text = fs::read_to_string(catalog)?;
+        let mut in_papers = false;
+        let mut count = 0;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("\"papers\"") {
+                in_papers = true;
+                continue;
+            }
+            if in_papers && trimmed.starts_with("\"rejected\"") {
+                break;
+            }
+            if in_papers && trimmed.starts_with("\"canonical_id\":") {
+                count += 1;
+            }
+        }
+        return Ok(count);
+    }
+    let legacy = root.join("research/papers.json");
+    if !legacy.is_file() {
+        return Ok(0);
+    }
+    let text = fs::read_to_string(legacy)?;
     let mut count = 0;
     for line in text.lines() {
         if line.trim_start().starts_with("\"id\":") {

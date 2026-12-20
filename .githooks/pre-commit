@@ -30,3 +30,7 @@ if [ -n "$MODIFIED" ]; then
 fi
 
 "$REPO_ROOT/scripts/docs.sh" check
+
+if [ -f "$REPO_ROOT/crates/srx-research/Cargo.toml" ] && [ -f "$REPO_ROOT/research/catalog.json" ]; then
+  "$REPO_ROOT/scripts/research.sh" check
+fi

@@ -57,6 +57,7 @@ Upgrade to `ropey 2.0.x` (or author `srx-rope`) after `2.0.0` exits beta, passes
 ## Cross-References
 
 * [ADR Index](./README.md)
+* [Editor Research Brief](../research/editor.md)
 * [RSCode Dossier](../design/rscode/README.md)
 * [ADE Landscape Matrix](../design/landscape.md)
 * [Sharbh Concept Brief](../design/sharbh.md)
