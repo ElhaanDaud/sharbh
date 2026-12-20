@@ -1,0 +1,339 @@
+#[cfg(unix)]
+mod unix_gateway_tests {
+    use srx_proto::{
+        CMD_APPROVAL_LIST, CMD_PAIR_LIST, CMD_PING, CMD_RUN_CREATE, CMD_SESSION_LIST,
+        CMD_SESSION_READ, CMD_SESSION_WRITE, CMD_WORKTREE_LIST, FrameFlags, KIND_CLIENT_HELLO,
+        KIND_SERVER_HELLO, PairedDeviceRecord, ProtoVersion, RpcEnvelope, ServerHello,
+        SessionReadResp, SocketPlane, StreamSeqTracker, read_wire_frame, write_wire_frame,
+    };
+    use srx_relay::{GatewayConfig, compute_websocket_accept, serve_gateway};
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::Notify;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-gw-live-{tag}-{nanos}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        dir
+    }
+
+    fn spawn_mock_srxd(
+        state_dir: PathBuf,
+        writes: Arc<Mutex<Vec<String>>>,
+        read_sent: Arc<Mutex<bool>>,
+    ) {
+        let sock_path = state_dir.join("client.sock");
+        let _ = std::fs::remove_file(&sock_path);
+        let listener = std::os::unix::net::UnixListener::bind(&sock_path)
+            .unwrap_or_else(|e| panic!("bind uds: {e}"));
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let writes = Arc::clone(&writes);
+                let read_sent = Arc::clone(&read_sent);
+                std::thread::spawn(move || {
+                    let mut stream = conn;
+                    let mut recv_seq = StreamSeqTracker::new();
+                    let Ok((_hdr, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq)
+                    else {
+                        return;
+                    };
+                    if hello_env.kind != KIND_CLIENT_HELLO {
+                        return;
+                    }
+                    let sh = ServerHello {
+                        negotiated: ProtoVersion::CURRENT,
+                        daemon_nonce: [7u8; 32],
+                        requires_reconnect_mac: false,
+                        session_caps: 0,
+                    };
+                    let Ok(sh_bytes) = postcard::to_allocvec(&sh) else {
+                        return;
+                    };
+                    let sh_env = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: KIND_SERVER_HELLO,
+                        body_bytes: sh_bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        0,
+                        &sh_env,
+                        true,
+                    )
+                    .is_err()
+                    {
+                        return;
+                    }
+                    if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                        return;
+                    }
+                    let mut send_seq = 1u64;
+                    while let Ok((_h, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                        let body = match env.kind {
+                            CMD_PING => serde_json::json!({ "proto_major": 1, "ok": true })
+                                .to_string()
+                                .into_bytes(),
+                            CMD_PAIR_LIST => {
+                                let rec = PairedDeviceRecord {
+                                    id: "dev-1".to_owned(),
+                                    surface: "mobile".to_owned(),
+                                    ticket_code: "SRX-PAIR-OK".to_owned(),
+                                    revoked: false,
+                                    created_ns: 0,
+                                    expires_ns: i64::MAX / 2,
+                                };
+                                serde_json::to_vec(&vec![rec]).unwrap_or_default()
+                            }
+                            CMD_RUN_CREATE => serde_json::json!({ "id": "run-1", "name": "gw" })
+                                .to_string()
+                                .into_bytes(),
+                            CMD_WORKTREE_LIST | CMD_SESSION_LIST | CMD_APPROVAL_LIST => {
+                                b"[]".to_vec()
+                            }
+                            CMD_SESSION_READ => {
+                                let mut sent = read_sent.lock().unwrap_or_else(|e| e.into_inner());
+                                let resp = if !*sent {
+                                    *sent = true;
+                                    SessionReadResp {
+                                        session_id: "sess-1".to_owned(),
+                                        next_seq: 1,
+                                        data_utf8: "PTY_READY".to_owned(),
+                                        alive: true,
+                                        exit_code: None,
+                                    }
+                                } else {
+                                    SessionReadResp {
+                                        session_id: "sess-1".to_owned(),
+                                        next_seq: 1,
+                                        data_utf8: String::new(),
+                                        alive: true,
+                                        exit_code: None,
+                                    }
+                                };
+                                serde_json::to_vec(&resp).unwrap_or_default()
+                            }
+                            CMD_SESSION_WRITE => {
+                                if let Ok(v) =
+                                    serde_json::from_slice::<serde_json::Value>(&env.body_bytes)
+                                    && let Some(data) =
+                                        v.get("data_utf8").and_then(serde_json::Value::as_str)
+                                {
+                                    writes
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .push(data.to_owned());
+                                }
+                                b"{\"written\":true}".to_vec()
+                            }
+                            _ => b"{}".to_vec(),
+                        };
+                        let resp_env = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes: body,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::RESPONSE,
+                            send_seq,
+                            &resp_env,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        send_seq = send_seq.saturating_add(1);
+                    }
+                });
+            }
+        });
+    }
+
+    async fn http_call(port: u16, raw: &str) -> String {
+        let mut s = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        s.write_all(raw.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    #[tokio::test]
+    async fn gateway_rest_auth_pairing_sse_and_websocket_roundtrip() {
+        let state_dir = temp_dir("state");
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let read_sent = Arc::new(Mutex::new(false));
+        spawn_mock_srxd(state_dir.clone(), Arc::clone(&writes), read_sent);
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr: {e}"))
+            .port();
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        cfg.bearer_token = Some("secret-tok".to_owned());
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        // 1. Health is unauthenticated.
+        let health = http_call(
+            port,
+            "GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await;
+        assert!(health.starts_with("HTTP/1.1 200 OK"), "health={health}");
+        assert!(
+            health.contains("\"daemon_connected\":true"),
+            "health={health}"
+        );
+
+        // 2. Unauthenticated status is rejected (401).
+        let unauth = http_call(
+            port,
+            "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await;
+        assert!(
+            unauth.starts_with("HTTP/1.1 401 Unauthorized"),
+            "unauth={unauth}"
+        );
+
+        // 3. Bearer token succeeds.
+        let status = http_call(
+            port,
+            "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\n\r\n",
+        )
+        .await;
+        assert!(status.starts_with("HTTP/1.1 200 OK"), "status={status}");
+        assert!(status.contains("\"proto_major\":1"), "status={status}");
+
+        // 4. Active pairing ticket authorizes POST /api/v1/runs.
+        let body = "{\"name\":\"gw\"}";
+        let run_req = format!(
+            "POST /api/v1/runs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer SRX-PAIR-OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let run_resp = http_call(port, &run_req).await;
+        assert!(run_resp.starts_with("HTTP/1.1 200 OK"), "run={run_resp}");
+
+        // 5. SSE emits initial snapshot event.
+        let mut sse = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("sse connect: {e}"));
+        sse.write_all(
+            b"GET /api/v1/events/sse?token=secret-tok HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await
+        .unwrap_or_else(|e| panic!("sse write: {e}"));
+        let mut sse_buf = [0u8; 1024];
+        let mut sse_text = String::new();
+        while !sse_text.contains("event: snapshot") {
+            let n = tokio::time::timeout(Duration::from_secs(2), sse.read(&mut sse_buf))
+                .await
+                .unwrap_or_else(|_| panic!("sse timeout; got={sse_text}"))
+                .unwrap_or_else(|e| panic!("sse read: {e}"));
+            assert!(n > 0, "sse closed early; got={sse_text}");
+            sse_text.push_str(&String::from_utf8_lossy(&sse_buf[..n]));
+        }
+        assert!(sse_text.contains("event: snapshot"), "sse={sse_text}");
+        drop(sse);
+
+        // 6. WebSocket upgrade + PTY output frame + masked client write frame.
+        let mut ws = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("ws connect: {e}"));
+        let client_key = "dGhlIHNhbXBsZSBub25jZQ==";
+        let expected_accept = compute_websocket_accept(client_key);
+        assert_eq!(expected_accept, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+        let upgrade = format!(
+            "GET /api/v1/sessions/ws?id=sess-1&token=secret-tok HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {client_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        );
+        ws.write_all(upgrade.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("ws write: {e}"));
+        let mut ws_buf = vec![0u8; 1024];
+        let mut acc = Vec::new();
+        let header_end = loop {
+            let n = tokio::time::timeout(Duration::from_secs(2), ws.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws header timeout"))
+                .unwrap_or_else(|e| panic!("ws read: {e}"));
+            acc.extend_from_slice(&ws_buf[..n]);
+            if let Some(pos) = acc.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos;
+            }
+        };
+        let hdr = String::from_utf8_lossy(&acc[..header_end]);
+        assert!(
+            hdr.starts_with("HTTP/1.1 101 Switching Protocols"),
+            "hdr={hdr}"
+        );
+        assert!(hdr.contains(&expected_accept), "missing accept in {hdr}");
+
+        // Ensure we receive the server text frame containing PTY_READY.
+        let mut frame_bytes = acc[header_end + 4..].to_vec();
+        if frame_bytes.len() < 11 {
+            let n = tokio::time::timeout(Duration::from_secs(2), ws.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws frame timeout"))
+                .unwrap_or_else(|e| panic!("ws frame read: {e}"));
+            frame_bytes.extend_from_slice(&ws_buf[..n]);
+        }
+        assert_eq!(frame_bytes[0], 0x81);
+        let plen = frame_bytes[1] as usize;
+        let payload_str = String::from_utf8_lossy(&frame_bytes[2..2 + plen]);
+        assert_eq!(payload_str, "PTY_READY");
+
+        // Send masked client text frame "ls\n".
+        let msg = b"ls\n";
+        let mask = [0x11u8, 0x22, 0x33, 0x44];
+        let mut out_frame = vec![0x81u8, 0x80 | (msg.len() as u8)];
+        out_frame.extend_from_slice(&mask);
+        for (i, b) in msg.iter().enumerate() {
+            out_frame.push(b ^ mask[i % 4]);
+        }
+        ws.write_all(&out_frame)
+            .await
+            .unwrap_or_else(|e| panic!("ws send: {e}"));
+
+        // Wait briefly for mock daemon write capture.
+        let mut saw_write = false;
+        for _ in 0..20 {
+            if writes
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .any(|w| w == "ls\n")
+            {
+                saw_write = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(saw_write, "expected CMD_SESSION_WRITE with 'ls\\n'");
+
+        shutdown.notify_waiters();
+        let _ = srv.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+    }
+}

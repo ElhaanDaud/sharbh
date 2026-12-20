@@ -26,6 +26,7 @@ ed25519-dalek.workspace = true
 ring = "0.17"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
 serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
 postcard = { workspace = true, features = ["use-std"] }
 toml.workspace = true
 sha2 = { workspace = true, features = ["std"] }

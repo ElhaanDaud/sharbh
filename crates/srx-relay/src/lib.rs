@@ -4,6 +4,7 @@
 //! Self-hosted blind-TLS SNI relay, proxy dialer, and E2E push-box hub (`srx-relay`).
 
 pub mod config;
+pub mod gateway;
 pub mod proxy;
 pub mod push;
 pub mod sni;
@@ -11,6 +12,7 @@ pub mod sni;
 use thiserror::Error;
 
 pub use config::{MAX_ALLOWED_CLIENT_HELLO_BYTES, MAX_ALLOWED_HANDSHAKE_TIMEOUT_MS, RelayConfig};
+pub use gateway::{GatewayConfig, compute_websocket_accept, serve_gateway};
 pub use proxy::{connect_via_http_proxy, connect_via_socks5_domain};
 pub use push::{
     BridgeSession, EncryptedPushBox, InMemoryRelayHub, MAX_PAIRING_TTL_NS, MAX_PUSH_BOX_BYTES,

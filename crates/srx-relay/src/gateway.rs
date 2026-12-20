@@ -1,0 +1,749 @@
+//! Authenticated HTTP/1.1, SSE, and RFC 6455 WebSocket gateway bridging `srxd` for Flutter clients.
+
+use crate::RelayError;
+use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, digest};
+use srx_proto::{
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
+    CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+    CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST,
+    CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq,
+    PairedDeviceRecord, SessionReadReq, SessionReadResp, SessionResizeReq, SessionWriteReq,
+    TaskListReq,
+};
+#[cfg(unix)]
+use srx_proto::{LocalRpcClient, SocketPlane};
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use subtle::ConstantTimeEq;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
+
+const MAX_HTTP_HEADER_BYTES: usize = 32 * 1024;
+const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
+const MAX_WS_FRAME_BYTES: usize = 256 * 1024;
+const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+/// Configuration for the Flutter client HTTP/SSE/WebSocket gateway.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GatewayConfig {
+    pub listen_addr: String,
+    pub state_dir: PathBuf,
+    pub bearer_token: Option<String>,
+    pub allow_lan: bool,
+    pub allowed_origin: Option<String>,
+}
+
+impl GatewayConfig {
+    /// Creates a loopback-only gateway config bound to `127.0.0.1:7840`.
+    pub fn loopback(state_dir: PathBuf) -> Self {
+        Self {
+            listen_addr: "127.0.0.1:7840".to_owned(),
+            state_dir,
+            bearer_token: None,
+            allow_lan: false,
+            allowed_origin: None,
+        }
+    }
+
+    /// Validates that non-loopback binds require `allow_lan = true`.
+    pub fn validate(&self) -> Result<(), RelayError> {
+        let addr: SocketAddr = self
+            .listen_addr
+            .parse()
+            .map_err(|_| RelayError::ConfigInvalid {
+                detail: format!("invalid listen_addr '{}'", self.listen_addr),
+            })?;
+        if !addr.ip().is_loopback() && !self.allow_lan {
+            return Err(RelayError::ConfigInvalid {
+                detail: "non-loopback gateway bind requires --allow-lan".to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Serves authenticated REST, SSE, and RFC 6455 WebSocket routes until `shutdown`.
+pub async fn serve_gateway(
+    config: GatewayConfig,
+    listener: TcpListener,
+    shutdown: Arc<Notify>,
+) -> Result<(), RelayError> {
+    config.validate()?;
+    let shared = Arc::new(config);
+    loop {
+        tokio::select! {
+            _ = shutdown.notified() => break,
+            res = listener.accept() => {
+                match res {
+                    Ok((stream, _peer)) => {
+                        let cfg = Arc::clone(&shared);
+                        let stop = Arc::clone(&shutdown);
+                        tokio::spawn(async move {
+                            let _ = handle_client(stream, cfg, stop).await;
+                        });
+                    }
+                    Err(e) => return Err(RelayError::Io(format!("gateway accept failed: {e}"))),
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+struct HttpRequest {
+    method: String,
+    path: String,
+    query: BTreeMap<String, String>,
+    headers: BTreeMap<String, String>,
+    body: Vec<u8>,
+}
+
+async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, RelayError> {
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 4096];
+    let header_end = loop {
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break pos;
+        }
+        if buf.len() > MAX_HTTP_HEADER_BYTES {
+            return Err(RelayError::ConfigInvalid {
+                detail: "HTTP headers exceed 32 KiB limit".to_owned(),
+            });
+        }
+        let n = stream
+            .read(&mut tmp)
+            .await
+            .map_err(|e| RelayError::Io(e.to_string()))?;
+        if n == 0 {
+            return Err(RelayError::Io("client closed before headers".to_owned()));
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    };
+
+    let header_str =
+        std::str::from_utf8(&buf[..header_end]).map_err(|_| RelayError::ConfigInvalid {
+            detail: "HTTP headers are not valid UTF-8".to_owned(),
+        })?;
+    let mut lines = header_str.split("\r\n");
+    let req_line = lines.next().unwrap_or_default();
+    let mut parts = req_line.split_whitespace();
+    let method = parts.next().unwrap_or_default().to_ascii_uppercase();
+    let raw_target = parts.next().unwrap_or("/");
+    let (path, query_str) = match raw_target.split_once('?') {
+        Some((p, q)) => (p.to_owned(), Some(q)),
+        None => (raw_target.to_owned(), None),
+    };
+    let mut query = BTreeMap::new();
+    if let Some(qs) = query_str {
+        for pair in qs.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                query.insert(k.to_owned(), percent_decode(v));
+            }
+        }
+    }
+
+    let mut headers = BTreeMap::new();
+    let mut content_len = 0usize;
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            let key = k.trim().to_ascii_lowercase();
+            let val = v.trim().to_owned();
+            if key == "content-length" {
+                content_len = val
+                    .parse::<usize>()
+                    .map_err(|_| RelayError::ConfigInvalid {
+                        detail: "invalid Content-Length".to_owned(),
+                    })?;
+                if content_len > MAX_HTTP_BODY_BYTES {
+                    return Err(RelayError::ConfigInvalid {
+                        detail: "HTTP body exceeds 1 MiB limit".to_owned(),
+                    });
+                }
+            }
+            headers.insert(key, val);
+        }
+    }
+
+    let mut body = buf[header_end + 4..].to_vec();
+    while body.len() < content_len {
+        let n = stream
+            .read(&mut tmp)
+            .await
+            .map_err(|e| RelayError::Io(e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&tmp[..n]);
+        if body.len() > MAX_HTTP_BODY_BYTES {
+            return Err(RelayError::ConfigInvalid {
+                detail: "HTTP body exceeds 1 MiB limit".to_owned(),
+            });
+        }
+    }
+    body.truncate(content_len);
+
+    Ok(HttpRequest {
+        method,
+        path,
+        query,
+        headers,
+        body,
+    })
+}
+
+async fn handle_client(
+    mut stream: TcpStream,
+    config: Arc<GatewayConfig>,
+    shutdown: Arc<Notify>,
+) -> Result<(), RelayError> {
+    let req = read_http_request(&mut stream).await?;
+    let origin = cors_origin(&config, req.headers.get("origin").map(String::as_str));
+
+    if req.method == "OPTIONS" {
+        return write_cors_preflight(&mut stream, origin.as_deref()).await;
+    }
+
+    // Unauthenticated health probe reports live daemon reachability.
+    if req.method == "GET" && req.path == "/api/v1/health" {
+        let ok = daemon_rpc(config.state_dir.clone(), CMD_PING, Vec::new())
+            .await
+            .is_ok();
+        let body = serde_json::json!({ "ok": true, "daemon_connected": ok });
+        return write_json(&mut stream, 200, "OK", &body, origin.as_deref()).await;
+    }
+
+    // Fail-closed Bearer or `?token=` authentication for all other routes.
+    let presented = extract_token(&req);
+    let Some(token) = presented else {
+        let err = serde_json::json!({ "error": "unauthorized" });
+        return write_json(&mut stream, 401, "Unauthorized", &err, origin.as_deref()).await;
+    };
+    if !is_token_authorized(&config, &token).await {
+        let err = serde_json::json!({ "error": "unauthorized" });
+        return write_json(&mut stream, 401, "Unauthorized", &err, origin.as_deref()).await;
+    }
+
+    if req.method == "GET" && req.path == "/api/v1/events/sse" {
+        return handle_sse(stream, config, shutdown, origin.as_deref()).await;
+    }
+
+    if req.method == "GET" && req.path == "/api/v1/sessions/ws" {
+        let Some(ws_key) = req.headers.get("sec-websocket-key").cloned() else {
+            let err = serde_json::json!({ "error": "missing Sec-WebSocket-Key" });
+            return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+        };
+        let Some(session_id) = req.query.get("id").cloned().filter(|s| !s.is_empty()) else {
+            let err = serde_json::json!({ "error": "missing session id query parameter" });
+            return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+        };
+        return handle_ws(stream, config, shutdown, &ws_key, session_id).await;
+    }
+
+    let (cmd, payload) = match route_rest(&req) {
+        Some(pair) => pair,
+        None => {
+            let err = serde_json::json!({ "error": "not found" });
+            return write_json(&mut stream, 404, "Not Found", &err, origin.as_deref()).await;
+        }
+    };
+
+    match daemon_rpc(config.state_dir.clone(), cmd, payload).await {
+        Ok(resp_bytes) => {
+            write_raw_json(&mut stream, 200, "OK", &resp_bytes, origin.as_deref()).await
+        }
+        Err(err) => {
+            let payload = serde_json::json!({ "error": err.to_string() });
+            write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
+        }
+    }
+}
+
+fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/api/v1/status") => Some((CMD_PING, Vec::new())),
+        ("GET", "/api/v1/worktrees") => Some((CMD_WORKTREE_LIST, Vec::new())),
+        ("POST", "/api/v1/worktrees") => Some((CMD_WORKTREE_CREATE, req.body.clone())),
+        ("POST", "/api/v1/worktrees/status") => Some((CMD_WORKTREE_STATUS, req.body.clone())),
+        ("POST", "/api/v1/worktrees/card") => Some((CMD_WORKTREE_UPDATE_CARD, req.body.clone())),
+        ("POST", "/api/v1/worktrees/remove") => Some((CMD_WORKTREE_REMOVE, req.body.clone())),
+        ("GET", "/api/v1/runs") => Some((CMD_RUN_LIST, Vec::new())),
+        ("POST", "/api/v1/runs") => Some((CMD_RUN_CREATE, req.body.clone())),
+        ("GET", "/api/v1/tasks") => {
+            let run_id = req.query.get("run_id")?.clone();
+            let bytes = serde_json::to_vec(&TaskListReq { run_id }).ok()?;
+            Some((CMD_TASK_LIST, bytes))
+        }
+        ("POST", "/api/v1/tasks") => Some((CMD_TASK_CREATE, req.body.clone())),
+        ("POST", "/api/v1/tasks/update") => Some((CMD_TASK_UPDATE, req.body.clone())),
+        ("POST", "/api/v1/workers/start") => Some((CMD_WORKER_START, req.body.clone())),
+        ("POST", "/api/v1/workers/done") => Some((CMD_WORKER_DONE, req.body.clone())),
+        ("POST", "/api/v1/inbox/send") => Some((CMD_MAILBOX_SEND, req.body.clone())),
+        ("POST", "/api/v1/inbox/check") => Some((CMD_MAILBOX_CHECK, req.body.clone())),
+        ("GET", "/api/v1/gates") => {
+            let run_id = req.query.get("run_id")?.clone();
+            let bytes = serde_json::to_vec(&GateListReq { run_id }).ok()?;
+            Some((CMD_GATE_LIST, bytes))
+        }
+        ("POST", "/api/v1/gates") => Some((CMD_GATE_CREATE, req.body.clone())),
+        ("POST", "/api/v1/gates/resolve") => Some((CMD_GATE_RESOLVE, req.body.clone())),
+        ("GET", "/api/v1/sessions") => Some((CMD_SESSION_LIST, Vec::new())),
+        ("POST", "/api/v1/sessions") => Some((CMD_SESSION_SPAWN, req.body.clone())),
+        ("POST", "/api/v1/sessions/write") => Some((CMD_SESSION_WRITE, req.body.clone())),
+        ("POST", "/api/v1/sessions/read") => Some((CMD_SESSION_READ, req.body.clone())),
+        ("POST", "/api/v1/sessions/resize") => Some((CMD_SESSION_RESIZE, req.body.clone())),
+        ("POST", "/api/v1/sessions/kill") => Some((CMD_SESSION_KILL, req.body.clone())),
+        ("GET", "/api/v1/approvals") => Some((CMD_APPROVAL_LIST, Vec::new())),
+        ("POST", "/api/v1/approvals/decide") => Some((CMD_APPROVAL_DECIDE, req.body.clone())),
+        ("GET", "/api/v1/pairs") => Some((CMD_PAIR_LIST, Vec::new())),
+        ("POST", "/api/v1/pairs") => Some((CMD_PAIR_CREATE, req.body.clone())),
+        ("POST", "/api/v1/pairs/revoke") => Some((CMD_PAIR_REVOKE, req.body.clone())),
+        _ => None,
+    }
+}
+
+fn extract_token(req: &HttpRequest) -> Option<String> {
+    if let Some(auth) = req.headers.get("authorization")
+        && let Some(tok) = auth
+            .strip_prefix("Bearer ")
+            .or_else(|| auth.strip_prefix("bearer "))
+        && !tok.trim().is_empty()
+    {
+        return Some(tok.trim().to_owned());
+    }
+    req.query.get("token").filter(|s| !s.is_empty()).cloned()
+}
+
+async fn is_token_authorized(config: &GatewayConfig, presented: &str) -> bool {
+    if let Some(expected) = config.bearer_token.as_deref()
+        && !expected.is_empty()
+        && constant_time_str_eq(presented, expected)
+    {
+        return true;
+    }
+    // Fall back to active, non-revoked, non-expired pairing tickets from `srxd`.
+    let Ok(pair_bytes) = daemon_rpc(config.state_dir.clone(), CMD_PAIR_LIST, Vec::new()).await
+    else {
+        return false;
+    };
+    let Ok(pairs) = serde_json::from_slice::<Vec<PairedDeviceRecord>>(&pair_bytes) else {
+        return false;
+    };
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    pairs.iter().any(|p| {
+        !p.revoked && p.expires_ns >= now_ns && constant_time_str_eq(presented, &p.ticket_code)
+    })
+}
+
+fn constant_time_str_eq(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+}
+
+async fn handle_sse(
+    mut stream: TcpStream,
+    config: Arc<GatewayConfig>,
+    shutdown: Arc<Notify>,
+    origin: Option<&str>,
+) -> Result<(), RelayError> {
+    let cors_hdr = origin
+        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\n"))
+        .unwrap_or_default();
+    let headers = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n{cors_hdr}\r\n"
+    );
+    stream
+        .write_all(headers.as_bytes())
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))?;
+
+    let mut last_snapshot = build_snapshot(&config.state_dir).await;
+    let first = format!("event: snapshot\ndata: {last_snapshot}\n\n");
+    stream
+        .write_all(first.as_bytes())
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))?;
+
+    let mut tick_count = 0u64;
+    let mut interval = tokio::time::interval(Duration::from_secs(1));
+    interval.tick().await;
+    loop {
+        tokio::select! {
+            _ = shutdown.notified() => break,
+            _ = interval.tick() => {
+                tick_count = tick_count.saturating_add(1);
+                let snap = build_snapshot(&config.state_dir).await;
+                if snap != last_snapshot {
+                    let frame = format!("event: snapshot\ndata: {snap}\n\n");
+                    if stream.write_all(frame.as_bytes()).await.is_err() {
+                        break;
+                    }
+                    last_snapshot = snap;
+                } else if tick_count.is_multiple_of(15)
+                    && stream.write_all(b"event: heartbeat\ndata: {}\n\n").await.is_err()
+                {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn build_snapshot(state_dir: &Path) -> String {
+    let worktrees = daemon_rpc(state_dir.to_path_buf(), CMD_WORKTREE_LIST, Vec::new())
+        .await
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_else(|| serde_json::json!([]));
+    let sessions = daemon_rpc(state_dir.to_path_buf(), CMD_SESSION_LIST, Vec::new())
+        .await
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_else(|| serde_json::json!([]));
+    let approvals = daemon_rpc(state_dir.to_path_buf(), CMD_APPROVAL_LIST, Vec::new())
+        .await
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_else(|| serde_json::json!([]));
+    serde_json::json!({
+        "worktrees": worktrees,
+        "sessions": sessions,
+        "approvals": approvals,
+    })
+    .to_string()
+}
+
+/// Computes RFC 6455 `Sec-WebSocket-Accept` using `ring` SHA-1 and inline base64.
+pub fn compute_websocket_accept(client_key: &str) -> String {
+    let mut input = String::with_capacity(client_key.len() + WS_GUID.len());
+    input.push_str(client_key.trim());
+    input.push_str(WS_GUID);
+    let sum = digest(&SHA1_FOR_LEGACY_USE_ONLY, input.as_bytes());
+    base64_encode(sum.as_ref())
+}
+
+async fn handle_ws(
+    mut stream: TcpStream,
+    config: Arc<GatewayConfig>,
+    shutdown: Arc<Notify>,
+    ws_key: &str,
+    session_id: String,
+) -> Result<(), RelayError> {
+    let accept = compute_websocket_accept(ws_key);
+    let handshake = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+    );
+    stream
+        .write_all(handshake.as_bytes())
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))?;
+
+    let mut after_seq = 0u64;
+    let mut poll = tokio::time::interval(Duration::from_millis(40));
+    let mut read_buf = Vec::new();
+    let mut tmp = [0u8; 4096];
+
+    loop {
+        tokio::select! {
+            _ = shutdown.notified() => {
+                let _ = write_ws_frame(&mut stream, 0x8, &[]).await;
+                break;
+            }
+            _ = poll.tick() => {
+                let req_bytes = match serde_json::to_vec(&SessionReadReq {
+                    session_id: session_id.clone(),
+                    after_seq,
+                    max_bytes: None,
+                }) {
+                    Ok(b) => b,
+                    Err(_) => continue,
+                };
+                if let Ok(resp_bytes) = daemon_rpc(config.state_dir.clone(), CMD_SESSION_READ, req_bytes).await
+                    && let Ok(resp) = serde_json::from_slice::<SessionReadResp>(&resp_bytes)
+                {
+                    after_seq = resp.next_seq;
+                    if !resp.data_utf8.is_empty()
+                        && write_ws_frame(&mut stream, 0x1, resp.data_utf8.as_bytes()).await.is_err()
+                    {
+                        break;
+                    }
+                }
+            }
+            read_res = stream.read(&mut tmp) => {
+                let Ok(n) = read_res else { break };
+                if n == 0 {
+                    break;
+                }
+                read_buf.extend_from_slice(&tmp[..n]);
+                while let Some((opcode, payload, consumed)) = parse_ws_frame(&read_buf)? {
+                    read_buf.drain(..consumed);
+                    match opcode {
+                        0x1 => {
+                            let text = String::from_utf8_lossy(&payload).into_owned();
+                            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
+                                && val.get("type").and_then(serde_json::Value::as_str) == Some("resize")
+                                && let (Some(cols), Some(rows)) = (
+                                    val.get("cols").and_then(serde_json::Value::as_u64),
+                                    val.get("rows").and_then(serde_json::Value::as_u64),
+                                )
+                            {
+                                let resize = SessionResizeReq {
+                                    session_id: session_id.clone(),
+                                    cols: cols.clamp(20, 400) as u16,
+                                    rows: rows.clamp(5, 200) as u16,
+                                };
+                                if let Ok(bytes) = serde_json::to_vec(&resize) {
+                                    let _ = daemon_rpc(config.state_dir.clone(), CMD_SESSION_RESIZE, bytes).await;
+                                }
+                            } else {
+                                let write_req = SessionWriteReq {
+                                    session_id: session_id.clone(),
+                                    data_utf8: text,
+                                };
+                                if let Ok(bytes) = serde_json::to_vec(&write_req) {
+                                    let _ = daemon_rpc(config.state_dir.clone(), CMD_SESSION_WRITE, bytes).await;
+                                }
+                            }
+                        }
+                        0x9 => {
+                            let _ = write_ws_frame(&mut stream, 0xA, &payload).await;
+                        }
+                        0x8 => {
+                            let _ = write_ws_frame(&mut stream, 0x8, &[]).await;
+                            return Ok(());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn write_ws_frame(
+    stream: &mut TcpStream,
+    opcode: u8,
+    payload: &[u8],
+) -> Result<(), RelayError> {
+    let mut frame = Vec::with_capacity(payload.len() + 10);
+    frame.push(0x80 | (opcode & 0x0f));
+    let len = payload.len();
+    if len <= 125 {
+        frame.push(len as u8);
+    } else if len <= u16::MAX as usize {
+        frame.push(126);
+        frame.extend_from_slice(&(len as u16).to_be_bytes());
+    } else {
+        frame.push(127);
+        frame.extend_from_slice(&(len as u64).to_be_bytes());
+    }
+    frame.extend_from_slice(payload);
+    stream
+        .write_all(&frame)
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))
+}
+
+fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError> {
+    if buf.len() < 2 {
+        return Ok(None);
+    }
+    let opcode = buf[0] & 0x0f;
+    let masked = (buf[1] & 0x80) != 0;
+    let len_code = (buf[1] & 0x7f) as usize;
+    let mut offset = 2usize;
+    let payload_len = if len_code <= 125 {
+        len_code
+    } else if len_code == 126 {
+        if buf.len() < 4 {
+            return Ok(None);
+        }
+        offset = 4;
+        u16::from_be_bytes([buf[2], buf[3]]) as usize
+    } else {
+        if buf.len() < 10 {
+            return Ok(None);
+        }
+        offset = 10;
+        let len_u64 = u64::from_be_bytes([
+            buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9],
+        ]);
+        usize::try_from(len_u64).map_err(|_| RelayError::ConfigInvalid {
+            detail: "WebSocket frame length overflow".to_owned(),
+        })?
+    };
+    if payload_len > MAX_WS_FRAME_BYTES {
+        return Err(RelayError::ConfigInvalid {
+            detail: "WebSocket frame exceeds 256 KiB limit".to_owned(),
+        });
+    }
+    let mask_bytes = if masked { 4 } else { 0 };
+    let total = offset
+        .saturating_add(mask_bytes)
+        .saturating_add(payload_len);
+    if buf.len() < total {
+        return Ok(None);
+    }
+    let mut payload = buf[offset + mask_bytes..total].to_vec();
+    if masked {
+        let mask = &buf[offset..offset + 4];
+        for (i, b) in payload.iter_mut().enumerate() {
+            *b ^= mask[i % 4];
+        }
+    }
+    Ok(Some((opcode, payload, total)))
+}
+
+#[cfg(unix)]
+async fn daemon_rpc(state_dir: PathBuf, kind: u16, body: Vec<u8>) -> Result<Vec<u8>, RelayError> {
+    tokio::task::spawn_blocking(move || {
+        let sock = state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| RelayError::Io(format!("srxd connect failed: {e}")))?;
+        client
+            .call_raw(kind, body)
+            .map_err(|e| RelayError::Io(format!("srxd rpc failed: {e}")))
+    })
+    .await
+    .map_err(|e| RelayError::Io(format!("rpc task join failed: {e}")))?
+}
+
+#[cfg(not(unix))]
+async fn daemon_rpc(
+    _state_dir: PathBuf,
+    _kind: u16,
+    _body: Vec<u8>,
+) -> Result<Vec<u8>, RelayError> {
+    Err(RelayError::Io(
+        "live UDS gateway bridge requires Unix".to_owned(),
+    ))
+}
+
+fn cors_origin(config: &GatewayConfig, req_origin: Option<&str>) -> Option<String> {
+    if let Some(configured) = &config.allowed_origin {
+        return Some(configured.clone());
+    }
+    let origin = req_origin?;
+    if origin.starts_with("http://127.0.0.1")
+        || origin.starts_with("http://localhost")
+        || origin.starts_with("https://127.0.0.1")
+        || origin.starts_with("https://localhost")
+    {
+        return Some(origin.to_owned());
+    }
+    None
+}
+
+async fn write_cors_preflight(
+    stream: &mut TcpStream,
+    origin: Option<&str>,
+) -> Result<(), RelayError> {
+    let origin_hdr = origin
+        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\n"))
+        .unwrap_or_default();
+    let resp = format!(
+        "HTTP/1.1 204 No Content\r\n{origin_hdr}Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(resp.as_bytes())
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))
+}
+
+async fn write_json(
+    stream: &mut TcpStream,
+    code: u16,
+    reason: &str,
+    value: &serde_json::Value,
+    origin: Option<&str>,
+) -> Result<(), RelayError> {
+    let body = serde_json::to_vec(value).map_err(|e| RelayError::Io(e.to_string()))?;
+    write_raw_json(stream, code, reason, &body, origin).await
+}
+
+async fn write_raw_json(
+    stream: &mut TcpStream,
+    code: u16,
+    reason: &str,
+    body: &[u8],
+    origin: Option<&str>,
+) -> Result<(), RelayError> {
+    let origin_hdr = origin
+        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\n"))
+        .unwrap_or_default();
+    let header = format!(
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\n{origin_hdr}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream
+        .write_all(header.as_bytes())
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))?;
+    stream
+        .write_all(body)
+        .await
+        .map_err(|e| RelayError::Io(e.to_string()))
+}
+
+fn percent_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}

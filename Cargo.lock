@@ -3636,6 +3636,7 @@ dependencies = [
  "postcard",
  "ring",
  "serde",
+ "serde_json",
  "sha2",
  "srx-proto",
  "subtle",
