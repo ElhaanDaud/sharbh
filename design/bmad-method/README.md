@@ -68,6 +68,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v7.2.1` (`pushed 2026-12-20`, `57,047` stars, `MIT` with BMad trademark notice):** Redesigns legacy YAML templates into open `Agent Skills` modules, adds the `bmad` "Chief of Staff" coordinator, introduces layered `TOML` overrides under `_bmad/custom/`, and ships optional `Toolsmith`, `Test Architect`, `Founder`, and `Creative` packs.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Command / Pack | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Layered overrides** | `_bmad/custom/` (`TOML`) | Project and user tailoring without forking templates | Typed `.srx/config.toml` layers |
+| **Coordinator router** | `bmad` | Inspects modules and recommends next SDLC stage | `srx flow` typed Task DAG |
+| **Optional module packs** | `Toolsmith`, `Test Architect`, `Founder`, `Creative` | Extends baseline planning and QA tracks | Opt-in `.agents/skills/` bundles |
+| **Host roots** | `Claude Code`, `Copilot CLI`, `Cursor`, `Codex`, `Qwen Code` | Installs `Agent Skills` across coding tools | Canonical `.agents/` 6-runtime sync |
+| **Epic sharding** | Per-story sharded Markdown files | Splits large architecture specs for smaller context | `srx-index` symbol-sliced context |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install and override:** Developer installs `v7` modules and places project-specific `TOML` rules inside `_bmad/custom/`.
+2. **Route via coordinator:** Developer invokes `bmad` to pick the right specialist track for the current feature size.
+3. **Shard and execute:** Workflow splits epics into per-story files across Clarify, Plan, Build, and Retrospect phases.
+4. **Watch token overhead:** Teams weigh multi-persona prompt chains against direct typed Task DAG stages for routine fixes.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `57,047` GitHub stars, release `v7.2.1`, pushed `2026-12-20`, GitHub API SPDX `NOASSERTION` (`MIT` license + trademark notice).

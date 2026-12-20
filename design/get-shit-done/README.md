@@ -12,6 +12,27 @@
 
 ---
 
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Indirect | Prompt/slash workflow harness running inside host CLI coding agents. |
+| **TUI** | None | No standalone terminal UI ships. |
+| **Desktop GUI** | None | No desktop client ships. |
+| **IDE** | Indirect | Installs `.planning/` workflows into host IDE agents. |
+| **Web** | None | Repository docs only. |
+| **Mobile** | None | No mobile client ships. |
+| **Tablet** | None | No tablet client ships. |
+| **TV** | None | No TV surface ships. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Disk state root:** Keeps `PROJECT.md`, `REQUIREMENTS.md`, `ROADMAP.md`, `STATE.md`, and `phases/NN-PP-PLAN.md` inside `.planning/`.
+* **Plan frontmatter keys:** YAML headers declare `wave`, `depends_on`, and `target_files` to sequence parallel execution batches.
+* **Structured task blocks:** XML tags `read_first`, `action`, and `verify` cap each `PLAN.md` at `2`–`3` focused tasks.
+
+---
+
 ## Core Concepts & Technical Mechanisms
 
 GSD tackles **context rot**—the measurable quality drop observed when coding agents operate past ~30–50% context-window fill—by moving all durable project state onto disk and keeping every execution step inside a fresh, tightly scoped subagent.
@@ -28,9 +49,63 @@ GSD tackles **context rot**—the measurable quality drop observed when coding a
 
 ### Thin Orchestrator + Fresh Subagent Waves
 
-1. The orchestrator reads only `STATE.md` and plan frontmatter—never absorbing raw code edits or compiler logs.
-2. Independent `PLAN.md` nodes in the same `wave` dispatch concurrently to fresh-context subagents.
-3. Each plan ends with **goal-backward verification** checking requirement satisfaction before advancing `STATE.md`.
+* **Durable disk checkpoint (`STATE.md`):** Stores machine counters and current phase position outside volatile chat history.
+* **Thin orchestrator loop:** Reads only `STATE.md` and `PLAN.md` frontmatter, avoiding raw edits and noisy compiler logs.
+* **Wave-scoped concurrency:** Dispatches independent `wave` nodes simultaneously into fresh-context subagents capped at `2`–`3` tasks.
+* **Context-fill ceiling:** Targets under `30%` context-window fill per worker using explicit `read_first` file lists.
+* **Goal-backward verification:** Executes `verify` requirement checks before advancing `STATE.md` counters.
+
+```mermaid
+flowchart LR
+    State["STATE.md + ROADMAP.md"] --> Orch["Thin Orchestrator"]
+    Orch --> Wave["Wave Subagents (2-3 Tasks Each)"]
+    Wave --> Verify["Goal-Backward Verify"]
+    Verify --> Next["Updated STATE.md Checkpoint"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v1.42.3` (`pushed 2026-05-31`, `64,033` stars, `MIT`, `ARCHIVED`):** Popularized `.planning/` disk checkpoints, thin-orchestrator wave dispatch, and `2`–`3`-task atomic plans before upstream archival.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Key | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **System charter** | `.planning/PROJECT.md` | High-level goals and constraints | Root spec / ADR context |
+| **Requirements list** | `.planning/REQUIREMENTS.md` | Numbered `REQ-001` items mapped to phases | Typed `srx-kernel.db` task graph |
+| **Milestone plan** | `.planning/ROADMAP.md` | Ordered phase sequence | `plan/README.md` DAG |
+| **Living checkpoint** | `.planning/STATE.md` | YAML counters and blocker digest | Transactional SQLite state |
+| **Atomic wave spec** | `phases/NN-PP-PLAN.md` | `wave`, `depends_on`, `target_files`, `read_first`, `verify` | CoW worktrees + `srx-oracle` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Initialize `.planning/`:** Developer authors `PROJECT.md`, `REQUIREMENTS.md`, and `ROADMAP.md` for the milestone.
+2. **Read thin state:** Orchestrator loads only `STATE.md` and `PLAN.md` frontmatter to select the next wave.
+3. **Run fresh wave:** Independent `PLAN.md` nodes dispatch to fresh subagents kept below `30%` context fill.
+4. **Verify and advance:** Workers execute goal-backward `verify` checks and update `STATE.md` before the next wave starts.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption snapshot:** `64,033` GitHub stars at archival (`gsd-build/get-shit-done`, `v1.42.3`, pushed `2026-05-31`).
+* **Scoping targets:** Aims for under `30%` context-window fill with `2`–`3` tasks per atomic plan.
+* **Completion delta:** Exact pass-rate gains versus monolithic threads remain `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Archived maintenance status:** Receives zero upstream security or bug fixes after `2026-05-31`.
+* **Concurrent write races:** Parallel workers updating `.planning/STATE.md` overwrite counters without SQLite transactions.
+* **Shared working tree hazard:** Prompt-based waves collide on files unless backed by isolated CoW worktrees and leases.
+* **LLM-parsed YAML fragility:** Free-form frontmatter edits risk dependency cycles or lost retry metadata.
 
 ---
 
@@ -62,6 +137,13 @@ GSD tackles **context rot**—the measurable quality drop observed when coding a
 * Never uses unguarded concurrent Markdown files as the authoritative multi-agent scheduler database.
 * Never runs parallel wave executors against the same mutable working directory.
 * Never relies on an LLM to remember dependency edges, retry counts, or wave completion flags.
+
+---
+
+## Primary Sources
+
+* [gsd-build/get-shit-done GitHub Repository (Archived)](https://github.com/gsd-build/get-shit-done)
+* [GSD Releases (`v1.42.3`)](https://github.com/gsd-build/get-shit-done/releases)
 
 ---
 

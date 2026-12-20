@@ -51,6 +51,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`1.0.12` (`pushed 2026-12-16`, `123,942` stars, `MIT` core plus commercial Browser Use Cloud):** Unites indexed DOM overlay badges with optional screenshots, `BrowserProfile` local/cloud session state, and Playwright/CDP attachment across local Chromium and hosted browsers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Env / Parameter | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Cloud authentication** | `BROWSER_USE_API_KEY`, `browser-use login` | Required for Browser Use Cloud and `bu-4.0` gateway | Denied under `AirgapLocal`; opt-in `Interop` |
+| **Profile state** | `BrowserProfile`, `profile`, `cloud_profile_id` | Persists cookies and logins across runs | Isolated disposable profile (`FF-QA-001`) |
+| **Headless mode** | `headless=True`, `--headless` | Runs Chromium without a visible GUI window | Default for CI and background QA |
+| **User data dir** | `user_data_dir`, `--user-data-dir` | Custom directory for cache and session data | Ephemeral sandbox directory |
+| **Attach via CDP** | `cdp_url` (`--remote-debugging-port=9222`) | Drives an already-running Chromium window | Never attach personal profiles by default |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Configure isolation:** Developer sets `--headless` and a disposable `user_data_dir` (avoiding personal browser profiles).
+2. **Submit QA goal:** Developer gives an open-ended navigation or verification goal over Python or CLI runner.
+3. **Act on indexed DOM:** Agent alternates between numeric DOM badges and screenshots over Playwright/CDP to click and type accurately.
+4. **Gate auth and evidence:** Runner pauses for logins or CAPTCHAs, tags page text `UntrustedExternal`, and feeds findings into `srx-verify`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release velocity:** `123,942` GitHub stars (`browser-use/browser-use`, release `1.0.12`, pushed `2026-12-16`).

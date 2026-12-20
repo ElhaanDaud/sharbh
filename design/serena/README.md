@@ -24,6 +24,12 @@
 | **Tablet** | None | No tablet layout. |
 | **TV** | None | No wallboard view. |
 
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **MCP server flags:** `serena start-mcp-server --context <claude-code|ide|desktop-app|codex> --project <path> --project-from-cwd --transport <stdio|streamable-http|sse>` scopes tools and target workspace.
+* **Global config file:** `~/.serena/serena_config.yml` controls `gui_log_window`, `web_dashboard_listen_address`, default language backends, and logging preferences.
+* **Context profiles:** `--context` filters exposed MCP tool schemas to match host editor or CLI capabilities.
+
 ---
 
 ## Core Concepts and Technical Mechanisms
@@ -33,6 +39,59 @@
 * **Cross-file reference map:** `find_referencing_symbols` traces callers and dependents before refactors. Agents assess blast radius without blind full-repo scans.
 * **Atomic structural edits:** Operations such as symbol body replace, global rename, and `insert_after_symbol` update files cleanly in one call. Line-number drift breaks fewer patches.
 * **Polyglot `SolidLSP` backend:** A Python abstraction manages LSP child processes across more than 40 programming languages. Optional JetBrains bridges reuse IDE indexes directly.
+* **Profile-scoped MCP server:** `serena start-mcp-server` reads `~/.serena/serena_config.yml`, applies `--context` tool filtering, binds `--project-from-cwd`, and serves `stdio`, `streamable-http`, or `sse` transports.
+
+```mermaid
+flowchart LR
+    Client["MCP Client (IDE / CLI Agent)"] --> Server["serena start-mcp-server (Python, v2.1.0)"]
+    Server --> Backend["SolidLSP Backend (40+ Languages / JetBrains)"]
+    Backend --> Tools["find_symbol / find_referencing_symbols / insert_after_symbol"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v2.1.0` (`pushed 2026-12-14`, `32,387` stars, `MIT`):** Python `SolidLSP` MCP server supporting `40+` languages, `--context` client filtering, `streamable-http` and `sse` transports, and optional JetBrains index reuse.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / File / Tool | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **MCP startup** | `serena init`, `serena start-mcp-server` | Stateful single-project MCP daemon | Shared `srxd` `srx-index` daemon |
+| **Client profile** | `--context <claude-code\|ide\|desktop-app\|codex>` | Filters exposed tools per host client | Role-scoped `srx-mcp` catalogs |
+| **Project targeting** | `--project <path>`, `--project-from-cwd` | Selects workspace root to index | Pooled multi-worktree `srx-index` |
+| **Transport** | `--transport <stdio\|streamable-http\|sse>` | Defaults to local `stdio` subprocess | Pure-Rust `MCP` / `ACP v2` UDS |
+| **Global config** | `~/.serena/serena_config.yml` | `gui_log_window`, `web_dashboard_listen_address` | Loopback-only `.srx/config.toml` |
+| **Semantic tools** | `find_symbol`, `find_referencing_symbols`, `insert_after_symbol` | AST-scoped reads and atomic symbol edits | Zero-copy `ropey` + `Cedar` + `ChangeId` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Register MCP server:** Developer configures `serena start-mcp-server --context ide --project-from-cwd` in client MCP JSON.
+2. **Locate definitions:** Agent calls `find_symbol` instead of full-file reads to fetch compact symbol spans.
+3. **Trace blast radius:** Agent calls `find_referencing_symbols` across `40+` LSP backends before editing shared APIs.
+4. **Apply symbol edits:** Agent executes `insert_after_symbol` or global rename in one atomic call.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption snapshot:** `32,387` GitHub stars (`oraios/serena`, release `v2.1.0`, pushed `2026-12-14`).
+* **Language breadth:** Covers `40+` programming languages through `SolidLSP` and optional JetBrains bridges.
+* **Memory footprint:** Python plus per-worktree LSP RAM versus pooled `srx-index` remains `Unmeasured` inside Sharbh CI.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Unsandboxed edits:** Semantic mutation tools write files directly without `Cedar` checks or pre-write intent leases.
+* **Per-worktree LSP RAM bloat (pain point):** Spawning fresh language servers per worktree strains laptop memory.
+* **Cold index delay (pain point):** First-turn symbol lookups stall while new `SolidLSP` processes warm up.
+* **Dashboard bind risk:** Misconfiguring `web_dashboard_listen_address` beyond loopback exposes local trace views.
 
 ---
 
@@ -66,6 +125,13 @@
 * Python MCP wrappers that duplicate heavy language-server instances for each agent worktree.
 * Unsandboxed symbol mutation tools detached from `ChangeId` diffs and intent leases.
 * Disconnected CLI servers with no shared `ropey` buffer or interactive call-graph UI.
+
+---
+
+## Primary Sources
+
+* [oraios/serena GitHub Repository](https://github.com/oraios/serena)
+* [Serena Releases (`v2.1.0`)](https://github.com/oraios/serena/releases)
 
 ---
 
