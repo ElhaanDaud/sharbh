@@ -35,7 +35,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 
 | ADR | Gate | Status | Chosen Stack | License | Unlocked Spec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | `gpui` (`0.2.x–0.3.x`) behind UDS RPC | `Apache-2.0` | Desktop client and `AccessKit` |
+| [ADR-0001](./ui.md) | GPU UI Framework | **Accepted** | `gpui` (`0.3.x`, patched) behind semantic `srx-kit` seam | `Apache-2.0` | Desktop client and `AccessKit` |
 | [ADR-0002](./crdt.md) | CRDT Engine | **Accepted** | `loro 1.20.0` (Eg-walker) | `MIT` | `ChangeId` provenance and `srx-collab` |
 | [ADR-0003](./search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`, `srx-index-sys`) | `MIT` / Public Domain | `srx-index` (`ort = "=2.0.0-rc.15"`) |
 | [ADR-0004](./buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srx-editor` |
@@ -48,7 +48,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 
 | ADR | Primary Trade-off | Mitigation | First-Party / Fork Path | Key Future Enhancements |
 | :--- | :--- | :--- | :--- | :--- |
-| [ADR-0001](./ui.md) | Missing table/editor widgets; `cbindgen` build dep; unthrottled `AccessKit` | Patch `gpui_platform_apple`; throttle `AccessKit`; build `srx-editor` and `srx-kit` | Fork `gpui` or build `sharbh-gpu` over `srx-kit` | Partial-damage paint, `srx-drive` UDS harness, narrow `<768 px`, `wasm32` |
+| [ADR-0001](./ui.md) | Missing table/editor widgets; `cbindgen` build dep; unthrottled `AccessKit` | Patch `gpui_platform_apple`; throttle `AccessKit`; build `srx-editor` and `srx-kit` | Fork `gpui` or build `srx-gui` over `srx-kit` | Partial-damage paint, `srx-drive` UDS harness, narrow `<768 px`, `wasm32` |
 | [ADR-0002](./crdt.md) | Non-Yjs wire bytes; undo vs checkpoint split | JSON/OT edge bridge; separate `Keystroke Undo` | Fork `loro` or build clean-room `srx-crdt` | Binary `iroh` deltas, `ChangeId` compaction, MLS mailboxes, time-travel UI |
 | [ADR-0003](./search.md) | Slower than `tantivy` on huge regex queries; alpha vectors | Optional `Zoekt`; rebuildable schema stamp | Build safe pure-Rust `srx-search` | Merkle SHA-256 skip, `SCIP` PageRank RRF, quantized HNSW/IVF |
 | [ADR-0004](./buffer.md) | `char`-to-byte conversion; no generic `SumTree` | Typed offset newtypes and `proptest` round-trips | Fork `ropey` or build clean-room `srx-rope` | `ropey 2.0` bytes, multi-cursor CAS, `O(log n)` block heights, `>100 MB` paging |
