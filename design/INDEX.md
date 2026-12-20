@@ -10,7 +10,7 @@
 * **Total Tool Dossiers:** 364 (7 manual source-level audits + 357 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 115 | `Foundation`: 59 | `Interop`: 145 | `Disqualified`: 45
 * **Roadmap Partition:** `25 + 9 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 9 crate specs | 7 ADRs | 18 feature docs (16 subsystem) | 63 arXiv papers
+* **Core Artifacts:** 9 crate specs | 7 ADRs | 19 feature docs (15 subsystem) | 63 arXiv papers
 <!-- srx:sync:end:design_index_stats -->
 
 ---
@@ -27,7 +27,8 @@
 | [adr/README.md](../adr/README.md) | Seven Frozen Architecture Decision Records (ADR-0001 through ADR-0007, Accepted) |
 | [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
 | [ICONOGRAPHY.md](./ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
-| [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (16 feature docs including `voice.md` and internet wishlist) |
+| [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`19` feature docs including `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
+| [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-120` plus `26` cut anti-features across `ORCA`, `RSCode`, and `OpenCode v2.6.4`) |
 | [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (106 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
 | [../research/README.md](../research/README.md) | Curated arXiv Literature Index, BibTeX, Metadata, Mermaid Map, and 8 ASD-STE100 Topic Briefs |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |
