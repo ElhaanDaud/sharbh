@@ -11,6 +11,8 @@ use thiserror::Error;
 pub const SQLITE_VEC_VERSION: &str = "0.1.7";
 /// Default embedding dimension (`BAAI/bge-small-en-v1.5`, `384` floats).
 pub const EMBEDDING_DIM: usize = 384;
+/// Maximum vector dimension accepted by math and codec helpers.
+pub const MAX_VECTOR_DIM: usize = 65_536;
 
 /// Errors returned by vector validation and codec operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -21,6 +23,10 @@ pub enum VecSysError {
     InvalidByteLength(usize),
     #[error("cannot normalize a zero-norm vector")]
     ZeroNorm,
+    #[error("vector contains non-finite float (NaN or Infinity)")]
+    NonFiniteValue,
+    #[error("vector dimension {dim} exceeds cap {max}")]
+    DimensionTooLarge { dim: usize, max: usize },
 }
 
 /// Process-wide registration record initialized exactly once (`V-IDX-10`).
@@ -49,20 +55,33 @@ pub fn init_count() -> usize {
     INIT_COUNT.load(Ordering::SeqCst)
 }
 
-/// Normalizes a slice of `f32` values to unit L2 length in place.
+/// Normalizes a slice of `f32` values to unit L2 length in place using `f64` accumulation.
 pub fn normalize_l2(vec: &mut [f32]) -> Result<(), VecSysError> {
-    let norm_sq: f32 = vec.iter().map(|v| v * v).sum();
-    if norm_sq <= f32::EPSILON {
+    if vec.len() > MAX_VECTOR_DIM {
+        return Err(VecSysError::DimensionTooLarge {
+            dim: vec.len(),
+            max: MAX_VECTOR_DIM,
+        });
+    }
+    if vec.iter().any(|v| !v.is_finite()) {
+        return Err(VecSysError::NonFiniteValue);
+    }
+    let norm_sq: f64 = vec.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    let norm = norm_sq.sqrt();
+    if !norm.is_finite() || norm <= f64::from(f32::MIN_POSITIVE) {
         return Err(VecSysError::ZeroNorm);
     }
-    let inv = 1.0_f32 / norm_sq.sqrt();
     for v in vec.iter_mut() {
-        *v *= inv;
+        let scaled = (f64::from(*v) / norm) as f32;
+        if !scaled.is_finite() {
+            return Err(VecSysError::NonFiniteValue);
+        }
+        *v = scaled;
     }
     Ok(())
 }
 
-/// Computes cosine similarity between two equal-length `f32` vectors.
+/// Computes cosine similarity between two equal-length `f32` vectors using `f64` accumulation.
 pub fn cosine_similarity(left: &[f32], right: &[f32]) -> Result<f32, VecSysError> {
     if left.len() != right.len() {
         return Err(VecSysError::DimensionMismatch {
@@ -70,18 +89,34 @@ pub fn cosine_similarity(left: &[f32], right: &[f32]) -> Result<f32, VecSysError
             right: right.len(),
         });
     }
-    let mut dot = 0.0_f32;
-    let mut left_sq = 0.0_f32;
-    let mut right_sq = 0.0_f32;
-    for (&a, &b) in left.iter().zip(right.iter()) {
-        dot += a * b;
-        left_sq += a * a;
-        right_sq += b * b;
+    if left.len() > MAX_VECTOR_DIM {
+        return Err(VecSysError::DimensionTooLarge {
+            dim: left.len(),
+            max: MAX_VECTOR_DIM,
+        });
     }
-    if left_sq <= f32::EPSILON || right_sq <= f32::EPSILON {
+    let mut dot = 0.0_f64;
+    let mut left_sq = 0.0_f64;
+    let mut right_sq = 0.0_f64;
+    for (&a, &b) in left.iter().zip(right.iter()) {
+        if !a.is_finite() || !b.is_finite() {
+            return Err(VecSysError::NonFiniteValue);
+        }
+        let af = f64::from(a);
+        let bf = f64::from(b);
+        dot += af * bf;
+        left_sq += af * af;
+        right_sq += bf * bf;
+    }
+    let denom = left_sq.sqrt() * right_sq.sqrt();
+    if !denom.is_finite() || denom <= f64::from(f32::MIN_POSITIVE) {
         return Err(VecSysError::ZeroNorm);
     }
-    Ok(dot / (left_sq.sqrt() * right_sq.sqrt()))
+    let sim = (dot / denom) as f32;
+    if !sim.is_finite() {
+        return Err(VecSysError::NonFiniteValue);
+    }
+    Ok(sim.clamp(-1.0_f32, 1.0_f32))
 }
 
 /// Encodes an `f32` vector into deterministic little-endian bytes.
@@ -93,11 +128,26 @@ pub fn encode_f32_le(vec: &[f32]) -> Vec<u8> {
     out
 }
 
-/// Decodes deterministic little-endian bytes into an `f32` vector.
+/// Decodes deterministic little-endian bytes into a finite bounded `f32` vector.
 pub fn decode_f32_le(bytes: &[u8]) -> Result<Vec<f32>, VecSysError> {
     if !bytes.len().is_multiple_of(4) {
         return Err(VecSysError::InvalidByteLength(bytes.len()));
     }
+    let dim = bytes.len() / 4;
+    if dim > MAX_VECTOR_DIM {
+        return Err(VecSysError::DimensionTooLarge {
+            dim,
+            max: MAX_VECTOR_DIM,
+        });
+    }
     let (chunks, _) = bytes.as_chunks::<4>();
-    Ok(chunks.iter().map(|c| f32::from_le_bytes(*c)).collect())
+    let mut out = Vec::with_capacity(dim);
+    for chunk in chunks {
+        let v = f32::from_le_bytes(*chunk);
+        if !v.is_finite() {
+            return Err(VecSysError::NonFiniteValue);
+        }
+        out.push(v);
+    }
+    Ok(out)
 }

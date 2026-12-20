@@ -1,6 +1,6 @@
 use srx_index_sys::{
-    EMBEDDING_DIM, SQLITE_VEC_VERSION, VecSysError, cosine_similarity, decode_f32_le,
-    encode_f32_le, ensure_vec_registered, init_count, normalize_l2,
+    EMBEDDING_DIM, MAX_VECTOR_DIM, SQLITE_VEC_VERSION, VecSysError, cosine_similarity,
+    decode_f32_le, encode_f32_le, ensure_vec_registered, init_count, normalize_l2,
 };
 use std::thread;
 
@@ -47,4 +47,44 @@ fn vector_math_and_le_codec_roundtrip() {
         Err(VecSysError::DimensionMismatch { left: 1, right: 2 })
     );
     assert_eq!(normalize_l2(&mut [0.0, 0.0]), Err(VecSysError::ZeroNorm));
+}
+
+#[test]
+fn rejects_non_finite_floats_caps_dims_and_avoids_f32_overflow() {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert_eq!(
+            normalize_l2(&mut [bad, 1.0]),
+            Err(VecSysError::NonFiniteValue)
+        );
+        assert_eq!(
+            cosine_similarity(&[bad, 1.0], &[1.0, 0.0]),
+            Err(VecSysError::NonFiniteValue)
+        );
+        assert_eq!(
+            decode_f32_le(&bad.to_le_bytes()),
+            Err(VecSysError::NonFiniteValue)
+        );
+    }
+
+    let mut huge = [1e20_f32, 0.0_f32];
+    assert!(normalize_l2(&mut huge).is_ok());
+    assert!((huge[0] - 1.0).abs() < 1e-5);
+
+    let mut tiny = [1e-20_f32, 0.0_f32];
+    assert!(normalize_l2(&mut tiny).is_ok());
+    assert!((tiny[0] - 1.0).abs() < 1e-5);
+
+    let sim = cosine_similarity(&[1e20_f32, 0.0], &[1e20_f32, 0.0])
+        .unwrap_or_else(|e| panic!("huge cos: {e}"));
+    assert!((-1.0..=1.0).contains(&sim));
+    assert!((sim - 1.0).abs() < 1e-5);
+
+    let oversized = vec![0u8; (MAX_VECTOR_DIM + 1) * 4];
+    assert_eq!(
+        decode_f32_le(&oversized),
+        Err(VecSysError::DimensionTooLarge {
+            dim: MAX_VECTOR_DIM + 1,
+            max: MAX_VECTOR_DIM
+        })
+    );
 }
