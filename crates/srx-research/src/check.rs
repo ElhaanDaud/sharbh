@@ -267,7 +267,9 @@ pub fn check_repo(
                 Err(_) => violations.push(Violation {
                     code: "RENDER_DRIFT",
                     file: rel.clone(),
-                    message: format!("Missing rendered file `{rel}`. Run `scripts/research.sh render`."),
+                    message: format!(
+                        "Missing rendered file `{rel}`. Run `cargo xtask research render`."
+                    ),
                 }),
             }
         }
@@ -491,7 +493,8 @@ pub fn read_version(root: &Path) -> Result<String, String> {
     Ok(trimmed.to_owned())
 }
 
-/// Audit arXiv and DOI links across `adr/`, `specs/`, and `features/` against `research/catalog.yaml`.
+/// Audit arXiv, DOI, RFC, and OpenAlex links across `adr/`, `specs/`, `features/`,
+/// `principles/`, and `design/principles.md` against `research/catalog.yaml`.
 pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), String> {
     let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
     let mut known: HashSet<String> = HashSet::new();
@@ -504,15 +507,16 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
 
     let mut total_checked = 0usize;
     let mut violations = Vec::new();
+    let mut files = Vec::new();
 
-    for dir_name in ["adr", "specs", "features"] {
+    for dir_name in ["adr", "specs", "features", "principles"] {
         let dir = root.join(dir_name);
         if !dir.is_dir() {
             continue;
         }
-        let mut files = Vec::new();
         let entries =
             fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+        let mut dir_files = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
             let path = entry.path();
@@ -522,42 +526,44 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
                 {
                     continue;
                 }
-                files.push(path);
+                dir_files.push(path);
             }
         }
-        files.sort();
+        dir_files.sort();
+        files.extend(dir_files);
+    }
 
-        for path in files {
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let text = fs::read_to_string(&path)
-                .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-            let mut in_fence = false;
-            for (idx, line) in text.lines().enumerate() {
-                let trimmed = line.trim_start();
-                if trimmed.starts_with("```") {
-                    in_fence = !in_fence;
-                    continue;
-                }
-                if in_fence {
-                    continue;
-                }
-                for cid in extract_citation_ids(line) {
-                    total_checked += 1;
-                    let norm = normalize_canonical_id(&cid);
-                    if !known.contains(&norm) {
-                        violations.push(Violation {
-                            code: "UNCITED_IN_CATALOG",
-                            file: rel.clone(),
-                            message: format!(
-                                "Line {}: citation `{cid}` is missing from `{CATALOG_REL_PATH}`.",
-                                idx + 1
-                            ),
-                        });
-                    }
+    let design_principles = root.join("design/principles.md");
+    if design_principles.is_file() {
+        files.push(design_principles);
+    }
+
+    for path in files {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let mut fence_char: Option<char> = None;
+        let mut fence_len = 0usize;
+        for (idx, line) in text.lines().enumerate() {
+            if update_fence_state(line, &mut fence_char, &mut fence_len) || fence_char.is_some() {
+                continue;
+            }
+            for cid in extract_citation_ids(line) {
+                total_checked += 1;
+                let norm = normalize_canonical_id(&cid);
+                if !known.contains(&norm) {
+                    violations.push(Violation {
+                        code: "UNCITED_IN_CATALOG",
+                        file: rel.clone(),
+                        message: format!(
+                            "Line {}: citation `{cid}` is missing from `{CATALOG_REL_PATH}`.",
+                            idx + 1
+                        ),
+                    });
                 }
             }
         }
@@ -566,11 +572,47 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
     Ok((total_checked, violations))
 }
 
+fn update_fence_state(line: &str, fence_char: &mut Option<char>, fence_len: &mut usize) -> bool {
+    let trimmed = line.trim_start();
+    let Some(first) = trimmed.chars().next() else {
+        return false;
+    };
+    if first != '`' && first != '~' {
+        return false;
+    }
+    let count = trimmed.chars().take_while(|&c| c == first).count();
+    if count < 3 {
+        return false;
+    }
+    match *fence_char {
+        None => {
+            *fence_char = Some(first);
+            *fence_len = count;
+            true
+        }
+        Some(active) if active == first && count >= *fence_len => {
+            let rest = trimmed[count * first.len_utf8()..].trim();
+            if rest.is_empty() {
+                *fence_char = None;
+                *fence_len = 0;
+                true
+            } else {
+                false
+            }
+        }
+        Some(_) => false,
+    }
+}
+
 fn normalize_canonical_id(raw: &str) -> String {
     if let Some(rest) = raw.strip_prefix("arxiv:") {
         format!("arxiv:{}", strip_arxiv_version(rest).to_ascii_lowercase())
     } else if let Some(rest) = raw.strip_prefix("doi:") {
         format!("doi:{}", rest.to_ascii_lowercase())
+    } else if let Some(rest) = raw.strip_prefix("rfc:") {
+        format!("rfc:{}", rest.trim())
+    } else if let Some(rest) = raw.strip_prefix("openalex:") {
+        format!("openalex:{}", rest.to_ascii_uppercase())
     } else {
         raw.to_ascii_lowercase()
     }
@@ -582,26 +624,61 @@ fn extract_citation_ids(line: &str) -> Vec<String> {
         "https://arxiv.org/abs/",
         "https://arxiv.org/pdf/",
         "https://doi.org/",
+        "https://openalex.org/",
+        "https://www.rfc-editor.org/rfc/rfc",
     ] {
         let mut rest = line;
         while let Some(pos) = rest.find(prefix) {
             let after = &rest[pos + prefix.len()..];
-            let end = after
-                .find(|c: char| {
-                    c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`' | ',' | ';')
-                })
-                .unwrap_or(after.len());
+            let end = if prefix == "https://doi.org/" {
+                scan_doi_end(after)
+            } else {
+                after
+                    .find(|c: char| {
+                        c.is_whitespace()
+                            || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`' | ',' | ';')
+                    })
+                    .unwrap_or(after.len())
+            };
             let raw = after[..end].trim_end_matches('.');
             if !raw.is_empty() {
                 if prefix.contains("arxiv.org/") {
                     let clean = raw.trim_end_matches(".pdf");
                     out.push(format!("arxiv:{}", strip_arxiv_version(clean)));
-                } else {
+                } else if prefix == "https://doi.org/" {
                     out.push(format!("doi:{}", raw.to_ascii_lowercase()));
+                } else if prefix == "https://openalex.org/" {
+                    let clean = raw.trim_end_matches('/');
+                    if clean.starts_with('W') && clean[1..].bytes().all(|b| b.is_ascii_digit()) {
+                        out.push(format!("openalex:{}", clean.to_ascii_uppercase()));
+                    }
+                } else if prefix == "https://www.rfc-editor.org/rfc/rfc" {
+                    let digits: String = raw.chars().take_while(char::is_ascii_digit).collect();
+                    if !digits.is_empty() {
+                        out.push(format!("rfc:{digits}"));
+                    }
                 }
             }
             rest = &after[end..];
         }
     }
     out
+}
+
+fn scan_doi_end(after: &str) -> usize {
+    let mut paren_depth = 0usize;
+    for (idx, ch) in after.char_indices() {
+        if ch.is_whitespace() || matches!(ch, ']' | '>' | '"' | '\'' | '`' | ',' | ';') {
+            return idx;
+        }
+        if ch == '(' {
+            paren_depth += 1;
+        } else if ch == ')' {
+            if paren_depth == 0 {
+                return idx;
+            }
+            paren_depth -= 1;
+        }
+    }
+    after.len()
 }

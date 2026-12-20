@@ -334,6 +334,40 @@ fn audit_repo_citations_flags_uncataloged_urls() {
     assert_eq!(checked2, 1);
     assert!(violations2.is_empty());
 
+    // Principles dir, design/principles.md, OpenAlex, RFC, and parenthesized DOIs.
+    fs::create_dir_all(dir.join("principles")).ok();
+    fs::create_dir_all(dir.join("design")).ok();
+    fs::write(
+        dir.join("principles/test.md"),
+        "# Test\n\n[OA](https://openalex.org/W9999999999) [RFC](https://www.rfc-editor.org/rfc/rfc9999) [DOI](https://doi.org/10.1016/0005-1098(83)90046-8)\n~~~markdown\nhttps://arxiv.org/abs/8888.88888v1\n~~~\n",
+    )
+    .ok();
+    fs::write(
+        dir.join("design/principles.md"),
+        "# Brief\n\n[Missing](https://doi.org/10.1234/missing)\n",
+    )
+    .ok();
+    let (checked3, violations3) =
+        audit_repo_citations(&dir).unwrap_or_else(|e| panic!("audit3 failed: {e}"));
+    assert_eq!(checked3, 5);
+    assert_eq!(violations3.len(), 4);
+    assert!(
+        violations3
+            .iter()
+            .any(|v| v.message.contains("openalex:W9999999999"))
+    );
+    assert!(violations3.iter().any(|v| v.message.contains("rfc:9999")));
+    assert!(
+        violations3
+            .iter()
+            .any(|v| v.message.contains("doi:10.1016/0005-1098(83)90046-8"))
+    );
+    assert!(
+        violations3
+            .iter()
+            .any(|v| v.file == "design/principles.md" && v.message.contains("10.1234/missing"))
+    );
+
     let _ = fs::remove_dir_all(&dir);
 }
 

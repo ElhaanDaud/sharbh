@@ -68,7 +68,15 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "brand/ICONOGRAPHY.md",
 ];
 
-const HEADER_DIRS: &[&str] = &["design", "brand", "specs", "adr", "features", "research"];
+const HEADER_DIRS: &[&str] = &[
+    "design",
+    "brand",
+    "specs",
+    "adr",
+    "features",
+    "research",
+    "principles",
+];
 
 pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> {
     let mut violations = Vec::new();
@@ -93,6 +101,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
     // 1b3. Enforce sequential 4-digit ADR filename and heading numbering.
     check_adr_numbering(facts, &mut violations);
+
+    // 1b4. Enforce single-word principle filenames, sequential P-NN IDs, and Rank precedence.
+    check_principle_numbering(facts, &mut violations);
 
     // 1c. Load project STE-100 glossary (falls back to built-in defaults on error).
     let glossary = match crate::glossary::load_glossary(root) {
@@ -140,7 +151,10 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
             check_public_jargon(&rel, &text, &mut violations);
         }
 
-        if STYLE_STRICT_DOCS.contains(&rel.as_str()) {
+        if STYLE_STRICT_DOCS.contains(&rel.as_str())
+            || rel.starts_with("principles/")
+            || rel == "design/principles.md"
+        {
             check_forbidden_style(&rel, &text, &glossary, &mut violations);
         }
 
@@ -411,6 +425,96 @@ fn check_adr_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
                     1,
                     "ADR_NUMBERING",
                     format!("ADR numbering gap: missing `ADR-{expected:04}`."),
+                ));
+            }
+        }
+    }
+}
+
+fn is_single_word_md_filename(filename: &str) -> bool {
+    let Some(stem) = filename.strip_suffix(".md") else {
+        return false;
+    };
+    !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+fn parse_principle_id_number(id: &str) -> Option<u32> {
+    let rest = id.strip_prefix("P-")?;
+    if rest.len() != 2 || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let num = rest.parse::<u32>().ok()?;
+    if num == 0 {
+        return None;
+    }
+    Some(num)
+}
+
+fn check_principle_numbering(facts: &RepoFacts, out: &mut Vec<Violation>) {
+    let mut seen: HashMap<u32, String> = HashMap::new();
+    for principle in &facts.principles {
+        let rel = format!("principles/{}", principle.filename);
+        if !is_single_word_md_filename(&principle.filename) {
+            out.push(Violation::error(
+                rel.clone(),
+                1,
+                "PRINCIPLE_FILENAME",
+                format!(
+                    "Principle filename `{}` must be lowercase single-word ASCII (`^[a-z]+\\.md$`).",
+                    principle.filename
+                ),
+            ));
+        }
+        if let Some(num) = parse_principle_id_number(&principle.id) {
+            if let Some(prev) = seen.insert(num, principle.filename.clone()) {
+                out.push(Violation::error(
+                    rel.clone(),
+                    1,
+                    "PRINCIPLE_NUMBERING",
+                    format!(
+                        "Duplicate principle ID `{}` (also used by `{prev}`).",
+                        principle.id
+                    ),
+                ));
+            }
+        } else {
+            out.push(Violation::error(
+                rel.clone(),
+                1,
+                "PRINCIPLE_NUMBERING",
+                format!(
+                    "Principle heading ID `{}` must match `P-NN` with 2 digits >= 01.",
+                    principle.id
+                ),
+            ));
+        }
+        let prec = principle.precedence.trim();
+        let valid_rank = prec.starts_with("Rank 1")
+            || prec.starts_with("Rank 2")
+            || prec.starts_with("Rank 3")
+            || prec.starts_with("Rank 4");
+        if !valid_rank {
+            out.push(Violation::error(
+                rel,
+                1,
+                "PRINCIPLE_PRECEDENCE",
+                format!(
+                    "Principle `{}` must declare `* **Precedence:** Rank 1..4` (found `{prec}`).",
+                    principle.id
+                ),
+            ));
+        }
+    }
+    if !seen.is_empty() {
+        let mut nums: Vec<u32> = seen.keys().copied().collect();
+        nums.sort();
+        for expected in 1..=(nums.len() as u32) {
+            if !seen.contains_key(&expected) {
+                out.push(Violation::error(
+                    "principles/README.md".to_owned(),
+                    1,
+                    "PRINCIPLE_NUMBERING",
+                    format!("Principle numbering gap: missing `P-{expected:02}`."),
                 ));
             }
         }
@@ -973,6 +1077,8 @@ fn check_forbidden_style(
     let mut in_fence = false;
     let mut fence_marker = String::new();
     let mut in_paper_catalog = false;
+    let mut in_evidence_section = false;
+    let is_principle_doc = rel.starts_with("principles/") || rel == "design/principles.md";
     let contractions = ["don't", "won't", "can't", "it's", "isn't", "aren't"];
     for (idx, line) in body_text.lines().enumerate() {
         if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
@@ -987,6 +1093,20 @@ fn check_forbidden_style(
                 in_paper_catalog = false;
             }
             if in_paper_catalog && trimmed.starts_with("| [`") {
+                continue;
+            }
+        } else if is_principle_doc {
+            let trimmed = line.trim();
+            if trimmed.starts_with("## 6. Evidence Base")
+                || trimmed.starts_with("### 6.1")
+                || trimmed.starts_with("### 6.2")
+            {
+                in_evidence_section = true;
+                continue;
+            } else if trimmed.starts_with("## ") {
+                in_evidence_section = false;
+            }
+            if in_evidence_section && trimmed.starts_with("| [`") {
                 continue;
             }
         }

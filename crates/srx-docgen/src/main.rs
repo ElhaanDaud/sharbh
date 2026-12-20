@@ -98,7 +98,7 @@ fn main() -> ExitCode {
                     }
                     if error_count == 0 {
                         println!(
-                            "OK: version={} dossiers={} ({}/{}/{}/{}) crates={} ({}) specs={} adrs={} features={} ({} sub) papers={} scripts={}",
+                            "OK: version={} dossiers={} ({}/{}/{}/{}) crates={} ({}) specs={} adrs={} principles={} features={} ({} sub) papers={} scripts={}",
                             facts.version,
                             facts.dossiers.total,
                             facts.dossiers.supersede,
@@ -109,6 +109,7 @@ fn main() -> ExitCode {
                             facts.roadmap.partition_label(),
                             facts.spec_count,
                             facts.adrs.len(),
+                            facts.principles.len(),
                             facts.feature_doc_count,
                             facts.subsystem_spec_count,
                             facts.paper_count,

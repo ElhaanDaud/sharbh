@@ -118,6 +118,36 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             }
             rows
         }
+        "principles_index_summary" => {
+            let p_count = facts.principles.len();
+            let mut rows = format!(
+                "* **Normative Principles:** {p_count} | **Version:** `{v}`\n\n\
+                 | ID | Title | Precedence | Status | Scope |\n\
+                 | :--- | :--- | :--- | :--- | :--- |"
+            );
+            for principle in &facts.principles {
+                let precedence = if principle.precedence.is_empty() {
+                    "—".to_owned()
+                } else {
+                    principle.precedence.clone()
+                };
+                let scope = if principle.scope.is_empty() {
+                    "—".to_owned()
+                } else {
+                    principle.scope.clone()
+                };
+                rows.push_str(&format!(
+                    "\n| [{}](./{}) | {} | {} | **{}** | {} |",
+                    principle.id,
+                    principle.filename,
+                    principle.title,
+                    precedence,
+                    principle.status,
+                    scope
+                ));
+            }
+            rows
+        }
         "specs_index_summary" => format!(
             "* **Version:** `{v}` | **Normative Specs:** {specs} | **Planned Crates:** `{total_r}` (`{part}`) | **Workspace Members:** {ws_count}",
             specs = facts.spec_count,

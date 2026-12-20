@@ -456,3 +456,50 @@ fn adr_numbering_rejects_unnumbered_mismatched_and_gapped_adrs() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn principles_validation_sync_and_style_exemption() {
+    let dir = temp_repo("principles-validation");
+    seed_minimal_repo(&dir);
+    let _ = fs::create_dir_all(dir.join("principles"));
+    fs::write(
+        dir.join("principles/README.md"),
+        "# Sharbh Core Principles\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n<!-- srx:sync:start:principles_index_summary -->\n<!-- srx:sync:end:principles_index_summary -->\n",
+    )
+    .ok();
+    fs::write(
+        dir.join("principles/cleanroom.md"),
+        "# P-01: Clean Room\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Rank 1 — Hard Boundary\n* **Scope:** MIT core boundary.\n\n## 6. Evidence Base\n\n### 6.2 Counter-Evidence and Limits\n\n| Paper | Note |\n| :--- | :--- |\n| [`p`](https://doi.org/10.1/a) | Merge what you can, fork what you can't |\n",
+    )
+    .ok();
+
+    let (_facts, modified) = sync_repo(&dir).unwrap_or_else(|e| panic!("sync failed: {e}"));
+    assert!(modified.iter().any(|p| p == "principles/README.md"));
+    let readme = fs::read_to_string(dir.join("principles/README.md")).unwrap_or_default();
+    assert!(readme.contains("* **Normative Principles:** 1"));
+    assert!(readme.contains("| [P-01](./cleanroom.md) | Clean Room | Rank 1 — Hard Boundary |"));
+
+    let (_f, v_ok) = check_all(&dir).unwrap_or_else(|e| panic!("check ok failed: {e}"));
+    assert!(
+        v_ok.iter().all(|v| !v.file.starts_with("principles/")),
+        "unexpected violations on valid principle: {v_ok:?}"
+    );
+
+    // Bad filename, missing Rank precedence, numbering gap, and forbidden prose outside §6.
+    fs::write(
+        dir.join("principles/bad-name.md"),
+        "# P-03: Bad\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Tier 1\n\nWe utilize this.\n",
+    )
+    .ok();
+    let (_f, v_bad) = check_all(&dir).unwrap_or_else(|e| panic!("check bad failed: {e}"));
+    assert!(v_bad.iter().any(|v| v.code == "PRINCIPLE_FILENAME"));
+    assert!(v_bad.iter().any(|v| v.code == "PRINCIPLE_PRECEDENCE"));
+    assert!(v_bad.iter().any(|v| v.code == "PRINCIPLE_NUMBERING"));
+    assert!(
+        v_bad
+            .iter()
+            .any(|v| v.code == "FORBIDDEN_STYLE" && v.file == "principles/bad-name.md")
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

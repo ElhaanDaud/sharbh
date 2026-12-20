@@ -40,6 +40,16 @@ pub struct AdrEntry {
     pub scope: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrincipleEntry {
+    pub id: String,
+    pub filename: String,
+    pub title: String,
+    pub precedence: String,
+    pub status: String,
+    pub scope: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepoFacts {
     pub version: String,
@@ -48,6 +58,7 @@ pub struct RepoFacts {
     pub roadmap: RoadmapStats,
     pub spec_count: usize,
     pub adrs: Vec<AdrEntry>,
+    pub principles: Vec<PrincipleEntry>,
     pub feature_doc_count: usize,
     pub subsystem_spec_count: usize,
     pub paper_count: usize,
@@ -63,6 +74,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let roadmap = parse_roadmap(root)?;
     let spec_count = count_md_excluding_readme(&root.join("specs"))?;
     let adrs = scan_adrs(root)?;
+    let principles = scan_principles(root)?;
     let (feature_doc_count, subsystem_spec_count) = scan_features(root)?;
     let paper_count = count_papers(root)?;
     let topic_brief_count = count_research_briefs(&root.join("research"))?;
@@ -82,6 +94,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         roadmap,
         spec_count,
         adrs,
+        principles,
         feature_doc_count,
         subsystem_spec_count,
         paper_count,
@@ -341,6 +354,40 @@ fn scan_adrs(root: &Path) -> io::Result<Vec<AdrEntry>> {
             id,
             filename,
             title,
+            status,
+            scope,
+        });
+    }
+    entries.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(entries)
+}
+
+fn scan_principles(root: &Path) -> io::Result<Vec<PrincipleEntry>> {
+    let dir = root.join("principles");
+    let mut entries = Vec::new();
+    if !dir.is_dir() {
+        return Ok(entries);
+    }
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let filename = match path.file_name().and_then(|n| n.to_str()) {
+            Some("README.md") | None => continue,
+            Some(n) => n.to_owned(),
+        };
+        let text = fs::read_to_string(&path)?;
+        let (id, title) = parse_adr_heading(&text, &filename);
+        let precedence = parse_meta_value(&text, "Precedence:").unwrap_or_default();
+        let status = parse_meta_value(&text, "Status:").unwrap_or_else(|| "Normative".to_owned());
+        let scope = parse_meta_value(&text, "Scope:").unwrap_or_default();
+        entries.push(PrincipleEntry {
+            id,
+            filename,
+            title,
+            precedence,
             status,
             scope,
         });
