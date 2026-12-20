@@ -95,3 +95,17 @@ Run each Sharbh agent task in a dedicated Git worktree under `~/Knowledge/worktr
    ```bash
    git merge --ff-only origin/main
    ```
+
+## Parallel Refinery Mode
+
+When running multiple concurrent workers, use `./scripts/flow.sh` (`crates/srx-flow`, standalone zero-dependency tool):
+
+```bash
+./scripts/flow.sh start <slug>
+./scripts/flow.sh enqueue <slug>
+./scripts/flow.sh step
+./scripts/flow.sh promote
+./scripts/flow.sh cleanup <slug>
+```
+
+Workers create unsigned local commits inside isolated worktrees under `~/Knowledge/worktrees/sharbh-<slug>`. Refinery verifies candidate batches on `refinery/verified`. A human promotes the verified wave onto `origin/main` with one SSH-signed commit bound to the `promote` manifest.

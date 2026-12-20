@@ -237,11 +237,25 @@ pub struct RefineryItem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RefineryState {
     Queued,
+    Batched,
     Rebasing,
     Verifying,
+    Bisecting,
+    ConflictWaiting,
     ReadyToLand,
     Landed,
     Rejected,
+}
+
+/// Batched Refinery execution record covering adaptive batching and bisection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefineryBatch {
+    pub batch_id: u64,
+    pub item_ids: Vec<u64>,
+    pub head_oid: Oid,
+    pub bisect_depth: u8,
+    pub state: RefineryState,
 }
 
 /// Accepted or rejected diff event emitted for .srx/taste.md extraction.
@@ -288,10 +302,12 @@ pub trait VcsWriter: Send + Sync {
     fn drop_worktree(&self, path: &Path) -> Result<(), VcsError>;
 }
 
-/// Sequential local merge queue contract.
+/// Sequential or adaptive-batch local merge queue contract.
 pub trait RefineryQueue: Send + Sync {
     fn enqueue(&self, item: RefineryItem) -> Result<u64, VcsError>;
     fn step_next(&self) -> Result<Option<RefineryItem>, VcsError>;
+    fn claim_batch(&self, max_batch: usize) -> Result<Option<RefineryBatch>, VcsError>;
+    fn record_batch_state(&self, batch_id: u64, state: RefineryState) -> Result<(), VcsError>;
     fn record_decision(&self, event: TasteDiffEvent) -> Result<(), VcsError>;
 }
 

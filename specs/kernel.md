@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owned Crates:** `srxd`, `srx-kernel`, `srx-store`, `srx-sys`
-* **Frozen ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md)
+* **Frozen ADRs:** [ADR-0002](../adr/crdt.md), [ADR-0003](../adr/search.md), [ADR-0006](../adr/transport.md), [ADR-0007](../adr/sandbox.md), [ADR-0008](../adr/microvm.md)
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Sharbh Brief](../design/sharbh.md) | [ADE Landscape Matrix](../design/landscape.md) | [ADR Index](../adr/README.md) | [Orchestration Spec](../features/orchestration.md) | [Plan Spec](../features/plan.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [Compute Spec](../features/compute.md) | [Frontier Spec](../features/frontier.md) | [Workloads Spec](../features/workloads.md) | [Orchestration Research](../research/orchestration.md) | [Verification Research](../research/verification.md) | [Memory Research](../research/memory.md) | [Security Research](../research/security.md)
 
 This specification defines the normative contracts for `srxd`, `srx-kernel`, and `srx-store`. It locks types, traits, SQL schemas, state machines, invariants, and fault-injection gates.
@@ -1247,10 +1247,18 @@ CREATE TABLE ghost_commits (
 CREATE TABLE refinery_queue (
     queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
     change_id BLOB NOT NULL CHECK (length(change_id) = 16),
+    oid_algo INTEGER NOT NULL CHECK (oid_algo IN (1, 2)),
+    head_oid BLOB NOT NULL CHECK (length(head_oid) = 32),
+    worktree_slug TEXT NOT NULL,
     target_branch TEXT NOT NULL,
-    state TEXT NOT NULL,
+    required_lanes TEXT NOT NULL DEFAULT '[]',
+    batch_id INTEGER,
+    bisect_depth INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL CHECK (state IN ('Queued','Batched','Rebasing','Verifying','Bisecting','ConflictWaiting','ReadyToLand','Landed','Rejected')),
     idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
-    enqueued_ns INTEGER NOT NULL
+    enqueued_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL,
+    CHECK (oid_algo = 2 OR substr(head_oid, 21, 12) = zeroblob(12))
 ) STRICT;
 
 CREATE TABLE taste_diff_events (

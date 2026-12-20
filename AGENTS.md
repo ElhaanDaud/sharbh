@@ -33,7 +33,8 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Architecture Decision Records: `adr/README.md`
   * Technical design stays in `design/`; graphics and brand design live in `brand/` (`brand/ICONOGRAPHY.md` and `brand/assets/`).
   * Iconography standard: `brand/ICONOGRAPHY.md`
-  * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, and `features/freeze.md`
+  * Feature matrix, freeze ledger, and specs: `features/README.md`, `features/matrix.md`, `features/freeze.md`, `features/ledger.json`, and `features/unified.md`
+  * Parallel workflow brief: `design/workflows.md`
   * Normative crate specifications: `specs/README.md`
   * Master index: `design/INDEX.md`
   * Packaging scripts: `scripts/README.md`
@@ -53,7 +54,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * **Descriptive sentences:** Limit each sentence to 25 words. Use active voice and simple tenses only (present, past, future, infinitive, imperative). Do not use `-ing` verb forms except inside declared Technical Names (`TN`).
 * **Noun clusters:** Limit each noun cluster to 3 words. Declared Technical Names are exempt.
 * **Controlled vocabulary:** Use one word for one meaning. Use one term for each concept. Declare project Technical Names (`TN`) and Technical Verbs (`TV`) in `.srx/ste-glossary.toml` (mirrored in Section 20 of `design/landscape.md` until `.srx/ste-glossary.toml` lands).
-* **Standardized doc headers and auto-sync:** Add `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9` to each authored doc. This covers `design/*.md`, `brand/*.md`, `specs/*.md`, `adr/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` (`srx-docgen`, zero external crates). Enable `.githooks/pre-commit` with `./scripts/docs.sh install-hooks` so commits update and verify docs automatically.
+* **Standardized doc headers and auto-sync:** Add `# Title`, `Author`, `Version` (aligned to `VERSION`), `Status`, and `Standard: ASD-STE100 Issue 9` to each authored doc. This covers `design/*.md`, `brand/*.md`, `specs/*.md`, `adr/*.md`, `features/*.md`, `research/*.md`, and `scripts/README.md`. Wrap derived counts, versions, and tables in `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers. Run `./scripts/docs.sh sync` and `./scripts/docs.sh check` (`srx-docgen`, zero external crates). Enable `.githooks/pre-commit` with `./scripts/docs.sh install-hooks` so commits update and verify docs automatically. In parallel Refinery worker mode, worker `pre-commit` hooks run per-file checks only and Refinery runs `docs.sh sync` once per batch.
 * **Forbidden style:** Remove contractions, slang, idioms, promotional adjectives, and decorative adverbs. Remove filler verbs such as `utilize`, `leverage`, and `ensure`.
 * **IP boundary:** ASD owns copyright and EU Trademark `017966390` over ASD-STE100 Issue 9 text and its official dictionary (`asd-ste100.org`). Do not commit, bundle, or redistribute copyrighted ASD dictionary files. Let users supply a local dictionary path at runtime.
 
@@ -74,3 +75,4 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * Verify `git config user.email` equals `sarvex.jatasra@gmail.com` inside every Sharbh worktree before each commit.
 * Run `.githooks/pre-commit` and workspace checks inside the dedicated worktree. Do not pass `--no-verify` or `--no-gpg-sign`.
 * Rebase verified atomic commits onto `origin/main` per `pull.rebase=true`, push periodically without force-push, and remove the worktree once pushed.
+* Direct maintainer commits use `commit.gpgsign=true`. Unattended parallel workers inside Refinery create unsigned local commits; one human SSH-signed wave commit promotes them onto `origin/main`.

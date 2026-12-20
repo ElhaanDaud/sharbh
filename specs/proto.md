@@ -1085,6 +1085,7 @@ pub enum ApprovalDecision {
     DenyWithSteer { note: String },
     DeferToDesktop,
     SelectOption { option_idx: u8 },
+    WaiveAvailabilityHold { reason: String },
 }
 
 /// Canonical approval prompt payload pushed by srxd.
@@ -1115,6 +1116,7 @@ pub struct ApprovalCard {
 }
 
 /// Signed human approval receipt verified before Cedar evaluation.
+/// Plan and wave approvals bind `action_digest` (BLAKE3) and `card_display_digest` (Sha256Digest).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovalReceipt {
