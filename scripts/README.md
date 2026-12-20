@@ -58,7 +58,7 @@ flowchart LR
 | [windows.sh](./windows.sh) | GUI Desktop (`Windows` POSIX wrapper) | Delegates to `pwsh` or runs `cargo-xwin` + `.zip` | `pwsh` or `cargo-xwin`, `zip` |
 | [web.sh](./web.sh) | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz` (`<= 2.0 MiB` payload), `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, `wasm-opt` (`>= 119`) |
 | [mobile.sh](./mobile.sh) | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF `cdylib` tar | `cargo-ndk` (`-P 26`), `xcodebuild` (macOS), `zip`, `llvm-readelf` |
-| [tv.sh](./tv.sh) | TV (Kiosk, `Android TV`, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback tar | `cargo-ndk`, `xcodebuild` (macOS), `wasm-bindgen`, `tar` |
+| [tv.sh](./tv.sh) | TV (Kiosk, `Android TV`, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback tar | `cargo-ndk`, `xcodebuild` (macOS), `web.sh` toolchain, `tar` |
 | [relay.sh](./relay.sh) | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` | `cargo`, `tar` |
 
 ---

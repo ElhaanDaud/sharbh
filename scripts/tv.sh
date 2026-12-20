@@ -28,7 +28,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "[tv v$VERSION] Dry-run plan:"
   echo "  - tvOS (gated rustc >= 1.95.0): cargo build --release --target aarch64-apple-tvos and -sim -p srx-mobile -> sharbh-tvos-xcframework-v$VERSION.zip"
   echo "  - Android TV: cargo ndk -P 26 (-t arm64-v8a -t x86_64) build --release -p srx-mobile (16 KB ELF) -> sharbh-android-tv-jniLibs-v$VERSION.tar.gz"
-  echo "  - Kiosk TV: cargo build --release -p srx-ui + wasm32-unknown-unknown -p srx-web -> sharbh-tv-kiosk-v$VERSION.tar.gz"
+  echo "  - Kiosk TV: cargo build --release -p srx-ui + scripts/web.sh --stage-dir <stage>/web -> sharbh-tv-kiosk-v$VERSION.tar.gz"
   exit 0
 fi
 
@@ -74,14 +74,12 @@ if command -v cargo-ndk >/dev/null 2>&1; then
 fi
 
 cargo build --release -p srx-ui
-cargo build --release --target wasm32-unknown-unknown -p srx-web
-command -v wasm-bindgen >/dev/null 2>&1 || { echo "ERROR: wasm-bindgen not found." >&2; exit 1; }
 
 stage="$OUT_DIR/stage-tv-kiosk"
 rm -rf "$stage"
 mkdir -p "$stage/web"
 cp "$REPO_ROOT/target/release/srx-ui" "$stage/"
-wasm-bindgen "$REPO_ROOT/target/wasm32-unknown-unknown/release/srx_web.wasm" --out-dir "$stage/web" --target web
+"$SCRIPT_DIR/web.sh" --stage-dir "$stage/web"
 cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/NOTICE" "$REPO_ROOT/README.md" "$stage/"
 tar -czf "$OUT_DIR/sharbh-tv-kiosk-v$VERSION.tar.gz" -C "$stage" .
 rm -rf "$stage"
