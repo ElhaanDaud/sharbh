@@ -249,6 +249,92 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust `MIT` core (`srxd` target `<50 MB` idle RSS, zero Electron or Node runtime); 44-crate modular workspace with isolated lazy workers; Z3-checked `Cedar` policy engine; blind-holdout `srx-oracle` verification outside `srx-verify`; native Git 3.0 (`ChangeId`, `reftable`, CoW worktrees); zero-K8s-tax solo laptop baseline with nine local-default traits. |
+| **Weaknesses** | Pre-GA codebase (`0.1.0-alpha.2`) with unproven cold-start and idle RSS benchmarks until Checkpoint `0B`; high Rust compile cost (`gpui`, `wasmtime`, `tree-sitter`, optional `libwebrtc`); small initial extension ecosystem relative to VS Code and Open VSX; macOS Seatbelt remains a best-effort Tier 2 guardrail without Linux Landlock parity; solo maintainer bus factor until external contributors join. |
+| **Opportunities** | Rising enterprise demand for `AirgapLocal` agentic coding after high-severity rival CVEs (`CVE-2025-54135`, `CVE-2026-50548`, `CVE-2026-25725`, `CVE-2026-19592`); developer fatigue from Electron RAM overhead (`234-1,674 MiB` RSS) and SaaS seat sprawl; open-protocol momentum (`MCP`, `ACP`, `LSP`, `SCIP`, `WASI 0.3`, `SKILL.md`); clean-room capture of displaced OSS users after Continue Dev archival and Warp license split. |
+| **Threats** | Rapid vertical integration by well-funded incumbents (Anysphere/Cursor acquiring Graphite and Continue, Anthropic Claude Code, OpenAI Codex CLI); shifting `gpui`, `rune`, or `wasmtime` APIs forcing fork maintenance; upstream model-provider API restrictions blocking BYO-subscription ACP paths; supply-chain compromises in external packages or downloaded weights; local LLM quality lagging frontier cloud models on multi-file refactors. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Position `AirgapLocal`, `MIT` license transparency, and Z3-checked `Cedar` confinement directly at security-sensitive teams fleeing cloud-indexed Electron forks.
+* **WO (Weaknesses + Opportunities):** Ship zero-config `srx` CLI/TUI, `SKILL.md`, and `MCP`/`ACP` compatibility early so developers adopt Sharbh workflows before native plugin marketplaces mature.
+* **ST (Strengths + Threats):** Isolate fast-moving dependencies (`gpui`, `loro`, `opencode-ai`, `wasmtime`) behind first-party traits and `ADR-0001` through `ADR-0008` exit triggers to absorb upstream churn.
+* **WT (Weaknesses + Threats):** Freeze `v0.1.0` around Checkpoint `0A-0F` essentials with deterministic `cargo xtask` CI gates and publish reproducible `ADEMark` benchmarks before expanding optional surface scope.
+
+---
+
+## Porter's Five Forces Analysis
+
+| Force | Rating | Market Evidence | Sharbh Counter-Measure |
+| :--- | :--- | :--- | :--- |
+| **Threat of New Entrants** | High | Low barrier for thin Electron, TypeScript, or Python agent wrappers; 458 tools already cataloged in `design/INDEX.md`. | Build a deep pure-Rust kernel moat (`srx-pty`, `srx-oracle`, `Cedar`+Z3, four-DB SQLite split, six unified client surfaces) that thin wrappers cannot match. |
+| **Bargaining Power of Buyers** | High | Developers switch editors rapidly, expect free local tiers, and reject opaque SaaS lock-in or surprise token bills. | Keep core `MIT`, zero mandatory accounts, zero default telemetry, local-first `AirgapLocal`, and transparent BYOK or local model routing. |
+| **Bargaining Power of Suppliers** | High | Frontier coding quality concentrates in a small set of closed model vendors (Anthropic, OpenAI, Google) controlling pricing and rate limits. | Abstract model access behind `srx-llm` (`opencode-ai`, `genai`, `mistral.rs`, `llama-server`, `mlx-lm`), monotonic KV-cache reuse, and local LoRA distillation. |
+| **Threat of Substitutes** | High | Classic editors (`Neovim`, `Zed`, `VS Code`), standalone CLIs (`Codex`, `Claude Code`), and cloud sandboxes solve subsets of the workflow. | Unify terminal, editor, worktree DAG, `Refinery` queue, and blind oracle into one `<50 MB` daemon while preserving `ACP`/`MCP` escape hatches. |
+| **Competitive Rivalry** | Very High | Cursor, Windsurf, Claude Code, Codex CLI, OpenCode, Orca, and Zed ship weekly features and compete aggressively on latency and UX. | Differentiate on provable safety (`Cedar`, `srx-oracle`), pure-Rust RSS budgets, strict ASD-STE100 specs, and full six-surface parity (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`). |
+
+---
+
+## Competitive Positioning and Unit Economics (TCO)
+
+Note: Exact commercial seat pricing fluctuates frequently and is marked `Undisclosed` where primary sources inside this repo do not pin a fixed price. Idle RSS marked `Unmeasured` stays unbenchmarked until Sharbh Checkpoint `0B` runs on shared hardware.
+
+| Tool / Platform | Idle RSS / Footprint | Pricing / TCO Model | Offline / Air-Gap | License | Verification & Security | Primary Surfaces |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Sharbh** (target) | `<50 MB` `srxd` (`<15 MB` `srx-pty`) target | `MIT` free core; BYOK API or local weights only | `AirgapLocal` default | `MIT` core | `Cedar`+Z3, uniform OS sandbox, blind `srx-oracle`, 3 lanes | 6 (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`) |
+| **Cursor** | `Unmeasured` (Electron/`Code - OSS` fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled index & agents | Proprietary | Prompt-era CVEs (`CurXecute`, `DuneSlide`); dotfile/sandbox fixes added | `IDE`, `CLI`, `TUI`, `Web`, `iOS` beta |
+| **Claude Code** | `Unmeasured` (Bun binary + optional Node ACP) | Commercial Anthropic API / subscription (`Undisclosed`) | Requires Anthropic cloud API | Proprietary (`claude-agent-acp` `Apache-2.0`) | Shell-only `bwrap`/`Seatbelt`; native tools/MCP outside kernel wrapper | `CLI`, `TUI`, `Desktop`, `IDE`, `Web`, `Mobile` |
+| **Codex CLI** | `Unmeasured` (pure Rust `codex-rs`) | OSS CLI; OpenAI API / ChatGPT tiers (`Undisclosed`) | Primary flow targets OpenAI API | `Apache-2.0` CLI | `bwrap`+`Landlock`/`Seatbelt`; `CVE-2026-19592` hardened via `--trust` | `CLI`, `TUI`, `Desktop`, `IDE`, `Web` |
+| **Windsurf** | `Unmeasured` (Electron IDE fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled Cascade/indexing | Proprietary | See [windsurf dossier](./windsurf/README.md) | `IDE`, `Desktop` |
+| **Zed** | `176 MiB` footprint / `228 MiB` RSS (90 s M1 Max ref) | OSS editor; optional hosted AI/collab tiers (`Undisclosed`) | Local editor works offline | `GPL-3.0` / `AGPL-3.0` components (`Disqualified` for core link) | High-speed Rust GPU editor; limited multi-worktree factory | `Desktop GUI`, `IDE` |
+| **Orca** | Electron `45.6.1` + `~124 MiB` macOS helper | `MIT` client; private `orca-cloud` connectors | Local worktrees; cloud relay optional | `MIT` (`orca-cloud` private) | Default Full Access chat mode; fail-open POSIX-only Claude hook | `CLI`, `Desktop GUI`, `Web`, `Mobile`/`Tablet` |
+| **OpenCode** | `Unmeasured` (TS/Bun server + 4 Rust workspaces) | `MIT` core; BYOK 38 providers | Works with local model endpoints | `MIT` | Lattice policy (does not sandbox plugins); no LSP runtime in `v2.6.4` | `CLI`, `TUI`, `Desktop GUI`, `Web`, `Mobile` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Rival Friction | Switching Cost / Lock-In Trap | Sharbh Adoption Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Solo Staff Engineer** | Ship multi-file refactors rapidly with low RAM overhead and zero surprise breakages. | Electron RAM bloat (`234-1,674 MiB`), context drift, and silent edits outside scope. | Muscle memory on keybindings (`VS Code`, `Vim`), dotfiles, and prompt recipes. | Drop-in `AGENTS.md`, `SKILL.md`, `MCP`, and `<50 MB` `srxd` with instant `srx-tui` SSH start. |
+| **Enterprise Air-Gapped Team** | Run auditable coding agents inside strict zero-egress, compliance-bound repos. | Cloud Merkle indexing, untrusted repo hooks (`CVE-2025-59536`), and plaintext `0600` secrets. | Existing SSO/SCIM contracts, cloud admin dashboards, and proprietary PR bots. | `AirgapLocal` default, host credential-injecting proxy, Z3-checked `Cedar`, and `srx-audit.db` hash chain. |
+| **Parallel Agent Fleet Operator** | Orchestrate 5-20 concurrent isolated worktrees and land verified merges without babysitting. | No local merge queue, process crashes killing PTYs, and manual conflict triage. | Custom `tmux`/shell scripts, `orca.yaml` recipes, or GitHub-only PR automation. | CoW worktrees (`clonefile`/`FICLONE`), single-lease SQLite DAG, `Refinery` queue, and crash-surviving `srx-pty`. |
+| **Open-Source Maintainer** | Review PRs and enforce license, security, and style quality with minimal CI cost. | Noisy AI PR comments, copyleft contamination risk, and opaque verification verdicts. | GitHub Actions YAML debt, repository rulesets, and contributor tooling habits. | Pure-Rust `cargo xtask` checks, `srx-oracle` blind holdouts, `srx-lint` STE-100 rules, and `MIT` licensing. |
+
+---
+
+## STRIDE Threat Model Summary
+
+| STRIDE Category | Primary Threat Vector | Controlling Components | Key Mitigation | Residual Risk |
+| :--- | :--- | :--- | :--- | :--- |
+| **Spoofing** | Same-UID `Tier 3` child impersonates `srxd` client or rogue P2P peer joins collab room. | `srxd`, `srx-pty`, `srx-collab` | `SO_PEERCRED` / `LOCAL_PEERCRED` + ephemeral FD-only tokens; OS-keyring daemon-to-shim secret; `iroh` Ed25519 keypairs. | OS kernel/root compromise or unsandboxed `Tier 3` without `ptrace` isolation. |
+| **Tampering** | Indirect prompt injection rewrites `.srx/` rules, `mcp.json`, or `core.fsmonitor` hooks; TOCTOU plugin swap. | `srx-sandbox`, `srx-policy`, `srx-wasm`, `srx-vcs` | Read-only config trust roots; `GIT_CONFIG_NOSYSTEM=1` + empty hooks path; immutable CAS FD execution for verified `SKILL.md`/`.wasm`. | Zero-day Cranelift/JIT bugs or compromised upstream signed release keys. |
+| **Repudiation** | Agent or plugin executes mutating commands, overrides gates, or deletes history without proof. | `srx-kernel`, `srx-audit.db` | Exclusive audit-writer task with `BEFORE UPDATE`/`BEFORE DELETE` triggers, `prev_row_hash` chain, and transactional outbox. | Human deletes entire local data directory outside external backup/replication. |
+| **Information Disclosure** | Bearer secrets leak via child env vars, SSRF redirects, telemetry spans, or LoRA distillation traces. | `srx-proxy`, `srx-telemetry`, `srx-provenance` | Zero bearer keys in child env; `ScopedReverseProxy` + SSRF IP pinning; prompt capture OFF by default; hard taint drops (`secret_detected`, `pii_detected`, `holdout_derived`). | Novel custom secret formats evading regex and exact-match scrubbers. |
+| **Denial of Service** | Unbounded PTY paste floods, SSE fan-out spikes, runaway agent retry loops, or GPU/VRAM exhaustion. | `srx-pty`, `srx-kernel`, Resource Lease Broker | Bounded write queues and byte+frame backpressure; 5 SQLite circuit breakers; host-wide RSS/VRAM lease eviction with 5 s soft unload. | Local hardware saturation from external unmanaged processes (IDE, Docker, browser). |
+| **Elevation of Privilege** | Shell escape via symlink/mount flaw, double-masking confused deputy, or `Bucket N` overriding `Bucket D`. | `srx-sandbox`, `srx-policy`, `srx-oracle` | Uniform confinement across shell, file tools, MCP, and hooks; monotonic deny-wins (`cedar_allow && !cedar_forbid && opa_allow`); isolated `srx-oracle` mount namespace. | Shared-kernel Tier 2 exploits; human pasting holdout output back into agent prompts. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection Gate | Deterministic Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`srxd` crash during live PTY work** | High | Medium | Active daemon clients (shells must survive) | Peer socket EOF + `SessionManifest` health check | New `srxd` proves daemon-to-shim secret and reattaches live `srx-pty` peers without killing shells. |
+| **SQLite writer contention or corruption** | High | Low | Task DAG state or audit ledger | Single-writer startup lock + `PRAGMA integrity_check` + hash chain | Separate 4-DB split prevents cross-domain contention; restore `VACUUM INTO` pre-migration backup. |
+| **VRAM or RAM exhaustion under burst load** | Medium | High | Local LLM, LSP, and UI frame pacing | Linux PSI / macOS `memorystatus` + Resource Lease Broker | Issue 5 s soft unload ack; evict idle `srx-index`, then `srx-llm`, then paused `srx-verify`/`srx-wasm`. |
+| **Blind holdout oracle leakage** | Critical | Low | Evaluation integrity across all runs | `AuthorView`/`AuditorView` `deny_unknown_fields` + pre/post hash check | Decrement probe cap pre-execution in `srx-oracle.db`; mark `read_only_verified = false` on mutation. |
+| **Policy engine drift or unreachable OPA** | High | Medium | External MCP or egress tool calls | Single `AgentPolicyGate` hop + signed TTL cache check | Fail closed on unreachable `OPA`; retain Z3-checked `Cedar` `forbid` invariants unconditionally. |
+| **Two-phase rollback split-brain** | High | Low | Worktree code, DB branch, and agent memory | `HolisticCheckpoint` `phase` field check on startup | Restore only `Committed` records; garbage-collect orphaned `Preparing`/`RollingBack` trees; never rewind audit DB. |
+| **Malicious MCP or WASI supply-chain package** | Critical | Medium | Host filesystem, credentials, or repo | Offline/online `sigstore` pin check + `cargo-deny` + non-Cargo SBOM | Quarantine plugin; execute verified bundles only from immutable CAS FDs under `wasmtime` fuel/memory caps. |
+| **Offline P2P relay or cluster network cut** | Medium | High | Remote collab, mobile push, or Argo bursts | Connectivity probe + 30 s `ADEMark` cut test | Degrade cleanly to `Local-Full` or `Degraded-Queued`; buffer encrypted `iroh` mailbox frames and telemetry locally. |
+
+---
+
 ## Alternatives Weighed
 
 | Rejected / Disqualified Path | Reason |
