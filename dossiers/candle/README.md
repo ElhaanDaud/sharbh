@@ -65,6 +65,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`0.11.0` (verified `2026-12-17`, `21,575` stars):** Maintains a pure-Rust tensor workspace under dual `MIT OR Apache-2.0` terms with zero Python runtime requirements.
+* **Hardware kernel split:** Isolates `candle-metal-kernels`, `candle-flash-attn`, and optional `NCCL` bindings behind Cargo feature gates so CPU builds stay light.
+* **Zero-copy `safetensors` and `GGUF` loaders:** Maps model weights directly into host or GPU memory without `pickle` deserialization hazards.
+* **Ecosystem foundation:** Supplies low-level tensor execution for higher-level Rust inference servers such as `mistral.rs`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `--features cuda\|metal\|flash-attn` | Cargo build | Compiles NVIDIA CUDA, Apple Metal, or fused FlashAttention kernels | Enabled only in disposable `srx-llm` / `srx-index` workers |
+| `--features accelerate\|mkl` | Cargo build | Links BLAS acceleration for CPU-only inference | Optional release profile flag per host target |
+| `Device::new_cuda(0)` / Metal selector | Rust API | Chooses compute backend explicitly at worker startup | Configured by `ResourceLeaseBroker` device policy |
+| `HF_HOME` | Environment | Sets local cache directory for downloaded weights | Overridden by explicit Sharbh cache path with SHA-256 check |
+| `safetensors` / `GGUF` loaders | Weight format | Loads zero-copy tensors without Python `pickle` | Mandatory format rule; rejects `.pt` / `.pkl` weights |
+| `candle-core` / `candle-nn` / `candle-transformers` | Crate split | Separates tensors, layers, and model architectures | Wrapped behind Sharbh embedding/classifier traits |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Embedding worker boot:** `srx-index` spawns a disposable worker with CPU/Metal Candle kernels to generate dense embeddings and reranker scores.
+2. **Safe weight loading:** The worker maps pinned `.safetensors` weights from local cache after SHA-256 verification and skips all remote downloads.
+3. **VRAM lease release:** After batch indexing completes, `ResourceLeaseBroker` terminates the worker so interactive builds and chat reclaim GPU RAM.
+4. **Generative handoff:** Large chat decoding routes to `mistral.rs` or auto-discovered `llama-server` / `mlx-lm` instead of raw Candle loops.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `0.11.0` holds `21,575` GitHub stars with active commits pushed `2026-12-17`.

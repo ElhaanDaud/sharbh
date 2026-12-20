@@ -49,6 +49,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Stable `82M` release (last push `2025-08-06`, `10,920` stars):** Delivers decoder-only StyleTTS 2 + ISTFTNet weights under `Apache-2.0` for code and model weights.
+* **Quantized ONNX distribution:** Scales from `~300 MB` FP32 down to `~164 MB` FP16 and compact INT8 ONNX graphs runnable through `sherpa-onnx`.
+* **Preset voice library:** Ships `54+` fixed multi-language voice vectors and intentionally omits zero-shot voice cloning.
+* **G2P licensing split:** Pairs permissive `misaki` phonemization with an optional `espeak-ng` (`GPL-3.0`) fallback that permissive bundles must exclude.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Model precision (`FP32` `~300 MB` / `FP16` `~164 MB` / `INT8`) | Artifact | Balances audio quality against RAM and download size | User-opted cache download with SHA-256 check |
+| Preset voice selector (`54+` voices) | Runtime config | Picks fixed speaker vector without voice cloning | `.srx/voice.yaml` `tts_voice` key |
+| G2P backend (`misaki` vs. `espeak-ng`) | Build / Runtime | Selects permissive G2P or optional GPL fallback | Bundles zero `espeak-ng`; allows user-supplied path |
+| Execution runtime (`sherpa-onnx` / `ort`) | Worker | Runs ONNX graph natively without Python or PyTorch | Shares lazy `srx-voice` worker process |
+| VRAM / CPU target (`<2 GB` VRAM) | Hardware | Runs `36x–96x` real time on GPUs or real time on CPUs | Scheduled under `ResourceLeaseBroker` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Opt-in weight fetch:** Users enable local readout once; Sharbh downloads `Kokoro-82M` ONNX weights into user cache and checks SHA-256 digests.
+2. **Permissive text cleanup:** `srx-voice` converts short agent status text via a permissive G2P frontend with no bundled `espeak-ng`.
+3. **Instant local synthesis:** `sherpa-onnx` runs the `82M` StyleTTS 2 + ISTFTNet graph offline and streams PCM output with zero cloud latency.
+4. **Clean license boundary:** Release archives stay `MIT`-clean because weights stay external and GPL phonemizers stay excluded.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Model footprint:** `~300 MB` uncompressed (`~164 MB` FP16/quantized); `<2 GB` VRAM (runs comfortably on CPU).

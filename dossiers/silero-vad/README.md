@@ -38,7 +38,7 @@
 * **Single-thread synchronous design:** Runs each `32 ms` audio chunk on a single CPU thread, avoiding thread-pool contention inside real-time audio callback paths.
 * **Noise robustness (`v5` -> `v6.3`):** `v5` cut execution time `~10%`; `v6` / `v6.3` substantially reduced false triggers on non-stationary background noise (keyboards, fans, traffic) and simplified ONNX graph operators.
 * **Speech-probability hysteresis:** Uses separate start (`threshold`) and end (`min_silence_duration_ms`) thresholds plus padding (`speech_pad_ms`) to prevent clipped word starts/ends.
-* **Zero cloud telemetry:** Runs 100% locally on PCM frames prior to STT transcription.
+* **Zero cloud telemetry:** Runs 100% locally on PCM frames before STT transcription.
 
 ```mermaid
 flowchart LR
@@ -47,6 +47,37 @@ flowchart LR
     Hyst -->|"Speech Chunk"| Stt["srx-voice STT (sherpa-onnx / Parakeet)"]
     Hyst -->|"Silence"| Drop["Drop Frame (Zero STT Cost)"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v6.3` (verified `2026-11-26`, `10,936` stars):** Simplifies the ONNX graph by stripping complex control-flow `If` nodes for broader runtime compatibility.
+* **`v5` to `v6.3` accuracy gains:** Reduces inference time by `~10%` in `v5` and cuts false triggers from keyboards, fans, and traffic in `v6.x`.
+* **Fixed window framing:** Standardizes `16 kHz` frames at `512` samples (`32 ms`) and `8 kHz` frames at `256` samples for deterministic streaming.
+* **Lightweight LSTM state:** `VADIterator` preserves recurrent hidden state across consecutive frames with minimal heap allocation.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Model artifact (`~2 MB` `.onnx`) | Cache | `MIT`-licensed neural VAD graph for `8`/`16 kHz` mono PCM | SHA-256 pinned inside `srx-voice` model cache |
+| Window size (`512` / `256` samples) | Audio frame | `32 ms` chunks at `16 kHz` or `8 kHz` sample rate | Fixed resampler output inside `srx-voice` |
+| `threshold` | `VADIterator` | Probability cutoff that marks speech start | `.srx/voice.yaml` `vad_start_threshold` |
+| `min_silence_duration_ms` | `VADIterator` | Trailing silence duration before speech end fires | `.srx/voice.yaml` `vad_end_silence_ms` |
+| `speech_pad_ms` | `VADIterator` | Audio margin kept around speech boundaries | Prevents clipped first and last syllables |
+| Single CPU thread | Execution | Runs synchronously without thread-pool contention | Dedicated audio gate inside lazy `srx-voice` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Microphone framing:** `srx-voice` resamples live `44.1`/`48 kHz` mic input to `16 kHz` mono PCM in `32 ms` (`512`-sample) chunks.
+2. **Local silence drop:** Silero VAD scores each chunk in `~180–240 µs` (`150x–165x` real time) and drops silence before STT runs.
+3. **Barge-in interruption:** When a user speaks during TTS playback, hysteresis triggers cancel active speech synthesis immediately.
+4. **Shared runtime reuse:** Silero shares the single `sherpa-onnx` / `ort` runtime inside `srx-voice` to avoid duplicate ONNX binaries.
 
 ---
 

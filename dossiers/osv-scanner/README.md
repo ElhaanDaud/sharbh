@@ -52,6 +52,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.8.0` (verified `2026-12-19`, `11,833` stars):** Standardizes polyglot vulnerability scanning atop the OpenSSF OSV schema under `Apache-2.0`.
+* **`OSV-Scalibr` V2 engine:** Replaces separate ad-hoc parsers with a unified extractor for lockfiles, compiled binaries (`cargo-auditable`), and container layers.
+* **Transitive Python and PURL output (`v2.3+`–`v2.8`):** Adds `deps.dev` resolution for `requirements.txt` and emits native `purl` (`pkg:git`) plus CycloneDX SBOMs.
+* **Guided remediation (`osv-scanner fix`):** Computes minimal non-breaking version bumps and override rules for npm and Maven `pom.xml` files.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `osv-scanner scan` / `fix` | CLI | Scans artifacts or computes non-breaking bumps (npm/Maven) | Optional out-of-process `srx-verify` Tier 1 lane |
+| `osv-scanner.toml` | Project root | Configures ignored advisories, expiration dates, and reasons | Checked under `Cedar` policy; untrusted repos cannot mute highs |
+| Offline DB mirror | CLI / Env | Scans against local database snapshot with zero egress | Mandatory default under `AirgapLocal` mode |
+| `OSV-Scalibr` + `cargo-auditable` | Extractor | Reads lockfiles, container layers, and compiled Rust metadata | Supplements native `rustsec` and `cargo-deny` |
+| Call-graph reachability | Analysis | Lowers priority on CVEs inside unused transitive symbols | Feeds risk-tiered finding triage inside `srx-verify` |
+| `purl` (`pkg:git`) + CycloneDX | Output | Emits machine-readable SBOMs with exact package specifiers | Canonical format for `srx-advisory.db` reports |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-leak offline scan:** Under default `AirgapLocal` policy, `srx-verify` queries a local OSV database mirror so private package names never leave the host.
+2. **Polyglot lockfile check:** `OSV-Scalibr` audits `Cargo.lock`, `pnpm-lock.yaml`, `uv.lock`, `go.mod`, and container layers in one pass.
+3. **Reachability-ranked triage:** Findings separate reachable hot-path vulnerabilities from unused transitive packages to reduce review noise.
+4. **SBOM artifact export:** Release CI emits CycloneDX SBOMs with exact `purl` identifiers for supply-chain verification alongside `cargo-deny`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `11,833` GitHub stars (`google/osv-scanner`, `v2.8.0`, pushed `2026-12-19`).

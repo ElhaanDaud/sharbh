@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 409 | 3587 | 0 | 0 | 1875 | 158 | 6029 |
+| `feature` | 412 | 3587 | 0 | 0 | 1875 | 158 | 6032 |
 | `pain-point` | 234 | 4821 | 0 | 0 | 1 | 39 | 5095 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **643** | **8568** | **0** | **0** | **1961** | **233** | **11405** |
+| **Total** | **646** | **8568** | **0** | **0** | **1961** | **233** | **11408** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-643 items wait for maintainer approval before implementation.
+646 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -91,6 +91,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-AGENT-SKILLS-006` | `feature` | [agent-skills](../dossiers/agent-skills/README.md) | Zero-cost lazy assets | `dossier` | `cargo xtask track approve FEAT-AGENT-SKILLS-006` |
 | `FEAT-AGENT-SKILLS-007` | `feature` | [agent-skills](../dossiers/agent-skills/README.md) | Multi-agent portability | `dossier` | `cargo xtask track approve FEAT-AGENT-SKILLS-007` |
 | `FEAT-AGENT-SKILLS-008` | `feature` | [agent-skills](../dossiers/agent-skills/README.md) | Execution boundary gap | `dossier` | `cargo xtask track approve FEAT-AGENT-SKILLS-008` |
+| `FEAT-AST-GREP-CORE-013` | `feature` | [ast-grep-core](../dossiers/ast-grep-core/README.md) | Utility & Test Rules (utilDirs, testConfigs) | `dossier` | `cargo xtask track approve FEAT-AST-GREP-CORE-013` |
 | `FEAT-DUCKDB-009` | `feature` | [duckdb](../dossiers/duckdb/README.md) | Local-file zero-egress analytics | `dossier` | `cargo xtask track approve FEAT-DUCKDB-009` |
 | `FEAT-DUCKDB-010` | `feature` | [duckdb](../dossiers/duckdb/README.md) | Non-Cargo SBOM boundary | `dossier` | `cargo xtask track approve FEAT-DUCKDB-010` |
 | `FEAT-EGM-010` | `feature` | [egm](../dossiers/egm/README.md) | Divergence-only drift report (egm-drift-report) | `dossier` | `cargo xtask track approve FEAT-EGM-010` |
@@ -105,6 +106,8 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-KUBE-RS-011` | `feature` | [kube-rs](../dossiers/kube-rs/README.md) | Recent runtime hardening | `dossier` | `cargo xtask track approve FEAT-KUBE-RS-011` |
 | `FEAT-KUBE-RS-012` | `feature` | [kube-rs](../dossiers/kube-rs/README.md) | Idiomatic async Rust Kubernetes client and controller runtime under permissive CNCF San... | `dossier` | `cargo xtask track approve FEAT-KUBE-RS-012` |
 | `FEAT-KUBE-RS-013` | `feature` | [kube-rs](../dossiers/kube-rs/README.md) | Native tower middleware and default rustls TLS compose cleanly with SPIFFE mTLS identit... | `dossier` | `cargo xtask track approve FEAT-KUBE-RS-013` |
+| `FEAT-RMCP-011` | `feature` | [rmcp](../dossiers/rmcp/README.md) | Handler trait split (server / client) | `dossier` | `cargo xtask track approve FEAT-RMCP-011` |
+| `FEAT-RMCP-012` | `feature` | [rmcp](../dossiers/rmcp/README.md) | Schema derivation via schemars | `dossier` | `cargo xtask track approve FEAT-RMCP-012` |
 | `PAIN-KUBE-RS-008` | `pain-point` | [kube-rs](../dossiers/kube-rs/README.md) | Workspace compile bloat | `dossier` | `cargo xtask track approve PAIN-KUBE-RS-008` |
 | `PAIN-KUBE-RS-009` | `pain-point` | [kube-rs](../dossiers/kube-rs/README.md) | Over-broad RBAC risk | `dossier` | `cargo xtask track approve PAIN-KUBE-RS-009` |
 | `PAIN-KUBE-RS-010` | `pain-point` | [kube-rs](../dossiers/kube-rs/README.md) | TLS feature drift | `dossier` | `cargo xtask track approve PAIN-KUBE-RS-010` |
@@ -2607,7 +2610,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-012` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Cooldown quarantine (bulutmuf/opencode-failover, MIT) | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-016` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an... | `Supersede` | `approved` | `srx-llm` |
 
-### 3.6 Security and Sandboxing (790 features)
+### 3.6 Security and Sandboxing (791 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2660,6 +2663,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AST-GREP-CORE-004` | [ast-grep-core](../dossiers/ast-grep-core/README.md) | In-Process Library Surface | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-AST-GREP-CORE-005` | [ast-grep-core](../dossiers/ast-grep-core/README.md) | Pure-Rust, MIT-licensed library crate (0.51.x) already proven inside commercial reviewe... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-AST-GREP-CORE-007` | [ast-grep-core](../dossiers/ast-grep-core/README.md) | Eliminates subprocess startup overhead and JSON serialization when linked directly into... | `Foundation` | `approved` | `srx-verify` |
+| `FEAT-AST-GREP-CORE-013` | [ast-grep-core](../dossiers/ast-grep-core/README.md) | Utility & Test Rules (utilDirs, testConfigs) | `Foundation` | `pending-approval` | `srx-verify` |
 | `FEAT-ATHAS-007` | [athas](../dossiers/athas/README.md) | Supports local, Docker, SSH, and cloud sandbox execution targets inside one lightweight... | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ATLANTIS-001` | [atlantis](../dossiers/atlantis/README.md) | Atlantis is Team Atlanta's DARPA AIxCC-winning multi-language Cyber Reasoning System co... | `Disqualified` | `approved` | `srx-cluster` |
 | `FEAT-ATLANTIS-002` | [atlantis](../dossiers/atlantis/README.md) | Validated combining fuzzing, symbolic/static analysis, and LLM patch synthesis on large... | `Disqualified` | `approved` | `srx-cluster` |
@@ -5948,7 +5952,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-XCODE-MCPBRIDGE-009` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Only official first-party bridge into Xcode private XPC services, including SwiftUI Ren... | `Interop` | `deferred` | `srx-ui` |
 | `FEAT-XCODE-MCPBRIDGE-010` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Executes builds, tests, and local Swift completion on Apple Silicon without mandatory e... | `Interop` | `deferred` | `srx-ui` |
 
-### 3.15 Ecosystem and Interop (862 features)
+### 3.15 Ecosystem and Interop (864 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6671,6 +6675,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-RMCP-008` | [rmcp](../dossiers/rmcp/README.md) | [rmcp-v3.16.0] (client)* reject server-to-client requests on 2026-07-28 (#1665) | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-RMCP-009` | [rmcp](../dossiers/rmcp/README.md) | [rmcp-v3.16.0] (transport)* reject duplicate Mcp-Session-Id and MCP-Protocol-Version he... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-RMCP-010` | [rmcp](../dossiers/rmcp/README.md) | [rmcp-v3.16.0] (server)* unblock peer use in initialize (#1647) | `Foundation` | `deferred` | `unassigned` |
+| `FEAT-RMCP-011` | [rmcp](../dossiers/rmcp/README.md) | Handler trait split (server / client) | `Foundation` | `pending-approval` | `srx-sandbox` |
+| `FEAT-RMCP-012` | [rmcp](../dossiers/rmcp/README.md) | Schema derivation via schemars | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-ROO-CODE-007` | [roo-code](../dossiers/roo-code/README.md) | Release v3.54.0: Release v3.54.0 | `Supersede` | `rejected` | `unassigned` |
 | `FEAT-RSCODE-026` | [rscode](../dossiers/rscode/README.md) | [v1.151.0.4] Linux AppImages run on Ubuntu 22.04 without a separate WebKitGTK installat... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-RSCODE-027` | [rscode](../dossiers/rscode/README.md) | [v1.151.0.4] The extension host restarts after a crash and has time to shut down when i... | `Supersede` | `approved` | `srxd` |
@@ -12257,7 +12263,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [arize-phoenix](../dossiers/arize-phoenix/README.md) | `Interop` | [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) | `tier4-interop` | 17 | 13 | 0 | 0 | 13 |
 | [artiphishell](../dossiers/artiphishell/README.md) | `Supersede` | [shellphish/artiphishell](https://github.com/shellphish/artiphishell) | `tier2-supersede` | 16 | 12 | 0 | 0 | 27 |
 | [asd-ste100-linters](../dossiers/asd-ste100-linters/README.md) | `Supersede` | [errata-ai/vale](https://github.com/errata-ai/vale) | `tier2-supersede` | 13 | 10 | 0 | 0 | 23 |
-| [ast-grep-core](../dossiers/ast-grep-core/README.md) | `Foundation` | [ast-grep/ast-grep](https://github.com/ast-grep/ast-grep) | `tier3-foundation` | 12 | 7 | 3 | 0 | 14 |
+| [ast-grep-core](../dossiers/ast-grep-core/README.md) | `Foundation` | [ast-grep/ast-grep](https://github.com/ast-grep/ast-grep) | `tier3-foundation` | 13 | 7 | 3 | 1 | 14 |
 | [async-nats](../dossiers/async-nats/README.md) | `Foundation` | — | `none` | 11 | 12 | 0 | 0 | 23 |
 | [async-openai](../dossiers/async-openai/README.md) | `Disqualified` | [64bit/async-openai](https://github.com/64bit/async-openai) | `none` | 15 | 9 | 0 | 0 | 23 |
 | [athas](../dossiers/athas/README.md) | `Supersede` | [athasdev/athas](https://github.com/athasdev/athas) | `tier2-supersede` | 7 | 8 | 0 | 0 | 15 |
@@ -12582,7 +12588,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [rex](../dossiers/rex/README.md) | `Supersede` | — | `none` | 20 | 14 | 0 | 0 | 34 |
 | [rig](../dossiers/rig/README.md) | `Supersede` | [0xPlaygrounds/rig](https://github.com/0xPlaygrounds/rig) | `tier2-supersede` | 12 | 8 | 0 | 0 | 20 |
 | [rio](../dossiers/rio/README.md) | `Supersede` | [raphamorim/rio](https://github.com/raphamorim/rio) | `tier2-supersede` | 9 | 8 | 0 | 2 | 14 |
-| [rmcp](../dossiers/rmcp/README.md) | `Foundation` | [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk) | `tier3-foundation` | 10 | 6 | 0 | 0 | 11 |
+| [rmcp](../dossiers/rmcp/README.md) | `Foundation` | [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk) | `tier3-foundation` | 12 | 6 | 0 | 2 | 11 |
 | [roo-code](../dossiers/roo-code/README.md) | `Supersede` | [RooCodeInc/Roo-Code](https://github.com/RooCodeInc/Roo-Code) | `tier2-supersede` | 9 | 9 | 2 | 0 | 17 |
 | [rqbit-mtorrent](../dossiers/rqbit-mtorrent/README.md) | `Foundation` | [ikatson/rqbit](https://github.com/ikatson/rqbit) | `tier3-foundation` | 24 | 12 | 0 | 0 | 31 |
 | [rscode](../dossiers/rscode/README.md) | `Supersede` | [rokartur/rscode](https://github.com/rokartur/rscode) | `tier1-submodule` | 28 | 15 | 0 | 0 | 29 |

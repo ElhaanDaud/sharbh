@@ -13146,7 +13146,7 @@ items:
     title: Pattern & Metavariable Engine
     summary: "Matches concrete syntax fragments with typed metavariables ($EXPR, $$$ARGS, $_) against Tree-sitter nodes, binding subtrees for downstream predicates and fix templates."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L21
+    origin_ref: dossiers/ast-grep-core/README.md#L44
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -13166,7 +13166,7 @@ items:
     title: Relational Constraints
     summary: "Combines kind, pattern, regex, inside, has, precedes, follows, and boolean combinators (all, any, not) with optional stopBy depth bounds to keep traversal predictable on large f..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L22
+    origin_ref: dossiers/ast-grep-core/README.md#L45
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -13186,7 +13186,7 @@ items:
     title: Deterministic Rewrites (fix)
     summary: "Emits byte-range text replacements derived from captured metavariable spans without invoking an LLM, keeping rewrites reproducible and diff-friendly."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L23
+    origin_ref: dossiers/ast-grep-core/README.md#L46
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -13206,7 +13206,7 @@ items:
     title: In-Process Library Surface
     summary: "Exposes Rust traits (Language, Doc, Pattern, Matcher, AstGrep) independent of the CLI runner, Node bindings, or Python bindings."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L24
+    origin_ref: dossiers/ast-grep-core/README.md#L47
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -13226,7 +13226,7 @@ items:
     title: "Pure-Rust, MIT-licensed library crate (0.51.x) already proven inside commercial reviewe..."
     summary: "Pure-Rust, MIT-licensed library crate (0.51.x) already proven inside commercial reviewers (including CodeRabbit's sandboxed review pipeline)."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L50
+    origin_ref: dossiers/ast-grep-core/README.md#L122
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -13246,7 +13246,7 @@ items:
     title: "Delivers deterministic, zero-token structural linting, API-migration checks, and securi..."
     summary: "Delivers deterministic, zero-token structural linting, API-migration checks, and security smell detection across dozens of languages in milliseconds."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L51
+    origin_ref: dossiers/ast-grep-core/README.md#L123
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -13266,7 +13266,7 @@ items:
     title: Eliminates subprocess startup overhead and JSON serialization when linked directly into...
     summary: Eliminates subprocess startup overhead and JSON serialization when linked directly into a Rust worker.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L52
+    origin_ref: dossiers/ast-grep-core/README.md#L124
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -13377,6 +13377,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked upstream Foundation or Interop release note; inherited on dependency upgrade.
     fingerprint: 783f7f8af3128993
+  - id: FEAT-AST-GREP-CORE-013
+    kind: feature
+    source_slug: ast-grep-core
+    source_name: ast-grep-core
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: "Utility & Test Rules (utilDirs, testConfigs)"
+    summary: Shares named sub-rules across packs and verifies valid/invalid fixtures before deployment in CI.
+    origin: dossier
+    origin_ref: dossiers/ast-grep-core/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd32e02020618cda
   - id: FEAT-ASYNC-NATS-001
     kind: feature
     source_slug: async-nats
@@ -22406,7 +22426,7 @@ items:
     title: "Dual MIT OR Apache-2.0 pure-Rust tensor framework with native Metal, CUDA, FlashAttenti..."
     summary: "Dual MIT OR Apache-2.0 pure-Rust tensor framework with native Metal, CUDA, FlashAttention, WASM, and zero-copy safetensors support."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L90
+    origin_ref: dossiers/candle/README.md#L121
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -22426,7 +22446,7 @@ items:
     title: "Eliminates Python and libtorch completely for small encoders, rerankers, classifiers, a..."
     summary: "Eliminates Python and libtorch completely for small encoders, rerankers, classifiers, and Whisper-style utilities."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L91
+    origin_ref: dossiers/candle/README.md#L122
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -57306,7 +57326,7 @@ items:
     title: "1/50th the memory of LanguageTool, millisecond offline speed, Apache-2.0 licensing, Fst..."
     summary: "1/50th the memory of LanguageTool, millisecond offline speed, Apache-2.0 licensing, FstDictionary, and Tree-sitter code-comment awareness."
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L84
+    origin_ref: dossiers/harper-core/README.md#L115
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -57326,7 +57346,7 @@ items:
     title: Clean harper-core crate separation makes embedding inside srx-lint straightforward.
     summary: Clean harper-core crate separation makes embedding inside srx-lint straightforward.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L85
+    origin_ref: dossiers/harper-core/README.md#L116
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -66646,7 +66666,7 @@ items:
     title: "Delivers near-commercial offline English narration at 82M parameters (~164 MB FP16), 36..."
     summary: "Delivers near-commercial offline English narration at 82M parameters (~164 MB FP16), 36x–96x real-time GPU speed, and clean Apache-2.0 weight licensing."
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L83
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L113
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -66666,7 +66686,7 @@ items:
     title: Runs smoothly through sherpa-onnx with zero Python interpreter.
     summary: Runs smoothly through sherpa-onnx with zero Python interpreter.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L84
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L114
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -72506,7 +72526,7 @@ items:
     title: "Combines Fugue non-interleaving text, Kleppmann movable trees with fractional indexing,..."
     summary: "Combines Fugue non-interleaving text, Kleppmann movable trees with fractional indexing, shallow snapshots, and MIT Rust licensing with zero AGPL-3.0 (zed/crates/collab) taint."
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L86
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L118
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -72526,7 +72546,7 @@ items:
     title: "Active 1.x engineering delivers O(log N) hot paths, RFC 9535 JSONPath, and clean UniFFI..."
     summary: "Active 1.x engineering delivers O(log N) hot paths, RFC 9535 JSONPath, and clean UniFFI/WASM support."
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L87
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L119
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -76786,7 +76806,7 @@ items:
     title: Eliminates fragile hand-maintained context-limit and pricing tables across dozens of co...
     summary: Eliminates fragile hand-maintained context-limit and pricing tables across dozens of commercial and open models.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L89
+    origin_ref: dossiers/models-dev/README.md#L120
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -76806,7 +76826,7 @@ items:
     title: Permissive MIT static JSON format embeds cleanly into pure-Rust binaries for zero-laten...
     summary: Permissive MIT static JSON format embeds cleanly into pure-Rust binaries for zero-latency offline startup.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L90
+    origin_ref: dossiers/models-dev/README.md#L121
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -91426,7 +91446,7 @@ items:
     title: "Unified polyglot V2 architecture (OSV-Scalibr), exact OpenSSF OSV schema (zero CPE gues..."
     summary: "Unified polyglot V2 architecture (OSV-Scalibr), exact OpenSSF OSV schema (zero CPE guesswork), cargo-auditable binary support, call-graph reachability, and CycloneDX PURL output..."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L84
+    origin_ref: dossiers/osv-scanner/README.md#L115
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -91446,7 +91466,7 @@ items:
     title: "Consumes RustSec, GHSA, PyPA, and distro feeds through one consistent schema."
     summary: "Consumes RustSec, GHSA, PyPA, and distro feeds through one consistent schema."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L85
+    origin_ref: dossiers/osv-scanner/README.md#L116
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -100606,7 +100626,7 @@ items:
     title: Protocol codec & session lifecycle
     summary: "Implements JSON-RPC 2.0 MCP capability negotiation, tool/resource/prompt listing, streaming notifications, cancellation, and structured error mapping."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L19
+    origin_ref: dossiers/rmcp/README.md#L41
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -100626,7 +100646,7 @@ items:
     title: rmcp-macros
     summary: Procedural macros generating typed JSON Schema tool descriptors and handlers directly from Rust structs and schemars.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L20
+    origin_ref: dossiers/rmcp/README.md#L42
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -100644,9 +100664,9 @@ items:
     verdict: Foundation
     domain: Ecosystem and Interop
     title: Transport separation
-    summary: Runs over child-process stdin/stdout (standard for local tools) or Streamable HTTP/SSE for remote MCP servers.
+    summary: Runs over child-process stdin/stdout (transport-io) or Streamable HTTP/SSE (transport-streamable-http-server) for remote MCP servers.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L21
+    origin_ref: dossiers/rmcp/README.md#L43
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -100666,7 +100686,7 @@ items:
     title: "Official, Apache-2.0, Tokio-native Rust MCP SDK eliminating hand-rolled JSON-RPC framin..."
     summary: "Official, Apache-2.0, Tokio-native Rust MCP SDK eliminating hand-rolled JSON-RPC framing and schema derivation boilerplate."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L36
+    origin_ref: dossiers/rmcp/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -100686,7 +100706,7 @@ items:
     title: "First-class stdio and Streamable HTTP support aligns with Sharbh's external Interop str..."
     summary: "First-class stdio and Streamable HTTP support aligns with Sharbh's external Interop strategy for browser QA, memory servers, and SRE tools."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L37
+    origin_ref: dossiers/rmcp/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -100797,6 +100817,46 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked upstream Foundation or Interop release note; inherited on dependency upgrade.
     fingerprint: 49163a73bf4cc4b0
+  - id: FEAT-RMCP-011
+    kind: feature
+    source_slug: rmcp
+    source_name: rmcp
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Handler trait split (server / client)
+    summary: Separates ServerHandler implementations from outbound client session state to keep compile footprints minimal.
+    origin: dossier
+    origin_ref: dossiers/rmcp/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 53c51f4e2668a1a7
+  - id: FEAT-RMCP-012
+    kind: feature
+    source_slug: rmcp
+    source_name: rmcp
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Schema derivation via schemars
+    summary: "Derives JSON Schema parameter validators from Rust types, reducing manual schema drift between code and tool metadata."
+    origin: dossier
+    origin_ref: dossiers/rmcp/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-20
+    last_seen: 2026-12-20
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4dcf366dde22f2f
   - id: FEAT-ROO-CODE-001
     kind: feature
     source_slug: roo-code
@@ -105366,7 +105426,7 @@ items:
     title: "One actively maintained Apache-2.0 (16.7k+ stars, v2.0.4) C/Rust runtime covering STT, ..."
     summary: "One actively maintained Apache-2.0 (16.7k+ stars, v2.0.4) C/Rust runtime covering STT, TTS, VAD, diarization, and keyword spotting across desktop, mobile, and edge NPUs."
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L83
+    origin_ref: dossiers/sherpa-onnx/README.md#L114
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -105386,7 +105446,7 @@ items:
     title: "Cleanly replaces archived tazz4843/whisper-rs with faster streaming Zipformer, Moonshin..."
     summary: "Cleanly replaces archived tazz4843/whisper-rs with faster streaming Zipformer, Moonshine, and Parakeet-TDT models."
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L84
+    origin_ref: dossiers/sherpa-onnx/README.md#L115
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -105844,7 +105904,7 @@ items:
     verdict: Foundation
     domain: Voice and Accessibility
     title: Zero cloud telemetry
-    summary: Runs 100% locally on PCM frames prior to STT transcription.
+    summary: Runs 100% locally on PCM frames before STT transcription.
     origin: dossier
     origin_ref: dossiers/silero-vad/README.md#L41
     sharbh_owner: srx-voice
@@ -105866,7 +105926,7 @@ items:
     title: MIT-licensed ~2 MB model running 150x–165x faster than real time (~0.2 ms per 32 ms chu...
     summary: MIT-licensed ~2 MB model running 150x–165x faster than real time (~0.2 ms per 32 ms chunk) on a single CPU thread.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L82
+    origin_ref: dossiers/silero-vad/README.md#L113
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -105886,7 +105946,7 @@ items:
     title: Eliminates wasted STT compute and prevents Whisper silence hallucinations automatically.
     summary: Eliminates wasted STT compute and prevents Whisper silence hallucinations automatically.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L83
+    origin_ref: dossiers/silero-vad/README.md#L114
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -120326,7 +120386,7 @@ items:
     title: "Ratified 2026-06-11 with wasmtime 46+ default support, eliminating wasi:io polling boil..."
     summary: "Ratified 2026-06-11 with wasmtime 46+ default support, eliminating wasi:io polling boilerplate via native async func, stream<T>, and future<T>."
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L83
+    origin_ref: dossiers/wasm-wasi/README.md#L113
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -120346,7 +120406,7 @@ items:
     title: Delivers clean capability-based sandboxing for third-party multi-language ADE plugins w...
     summary: Delivers clean capability-based sandboxing for third-party multi-language ADE plugins with zero ambient host access.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L84
+    origin_ref: dossiers/wasm-wasi/README.md#L114
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -124086,7 +124146,7 @@ items:
     title: "Industry-standard MIT SMT solver powering Cedar symbolic analysis, Verus, Kani, and SMT..."
     summary: "Industry-standard MIT SMT solver powering Cedar symbolic analysis, Verus, Kani, and SMT-COMP baselines with Lean/F* proof export (z3-5.5.0)."
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L84
+    origin_ref: dossiers/z3-smt-solver/README.md#L116
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -124106,7 +124166,7 @@ items:
     title: Gives mathematical counterexamples showing the *exact* policy input that violates a sec...
     summary: Gives mathematical counterexamples showing the *exact* policy input that violates a security invariant.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L85
+    origin_ref: dossiers/z3-smt-solver/README.md#L117
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -132526,7 +132586,7 @@ items:
     title: Syntax-only scope
     summary: "ast-grep-core operates per file on Tree-sitter CSTs without cross-file symbol resolution, type inference, or interprocedural taint tracking. Complex vulnerability classes requir..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L40
+    origin_ref: dossiers/ast-grep-core/README.md#L112
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -132546,7 +132606,7 @@ items:
     title: Grammar license heterogeneity
     summary: "ast-grep-core itself is MIT, but each tree-sitter-* C grammar crate ships its own license and C build step. Under Section 17.2 of the landscape matrix, Sharbh's CI audits every ..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L41
+    origin_ref: dossiers/ast-grep-core/README.md#L113
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -132566,7 +132626,7 @@ items:
     title: Byte-index coordinate conversion
     summary: "Tree-sitter and ast-grep-core report byte offsets, whereas ropey 1.6.x uses char indices and LSP uses UTF-16 code units. Unchecked casts corrupt non-ASCII edits."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L42
+    origin_ref: dossiers/ast-grep-core/README.md#L114
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -132586,7 +132646,7 @@ items:
     title: Untrusted rule regex DoS
     summary: User- or skill-supplied rule packs can contain expensive regex predicates or unbounded inside/has traversals if executed without timeouts or stopBy defaults.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L43
+    origin_ref: dossiers/ast-grep-core/README.md#L115
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -132606,7 +132666,7 @@ items:
     title: Never links ast-grep-core or C tree-sitter-* grammars into the idle <50 MB srxd process...
     summary: Never links ast-grep-core or C tree-sitter-* grammars into the idle <50 MB srxd process; keeps parsing isolated inside disposable srx-verify and srx-index binaries.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L61
+    origin_ref: dossiers/ast-grep-core/README.md#L133
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -132626,7 +132686,7 @@ items:
     title: Never bundles the standalone ast-grep CLI binary or npm/Python wrappers; never permits ...
     summary: Never bundles the standalone ast-grep CLI binary or npm/Python wrappers; never permits network fetches for grammars during offline builds.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L62
+    origin_ref: dossiers/ast-grep-core/README.md#L134
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -132646,7 +132706,7 @@ items:
     title: Refuses to treat syntactic pattern hits as complete security proofs—every finding feeds...
     summary: "Refuses to treat syntactic pattern hits as complete security proofs—every finding feeds a risk-tiered lane (Tier 0 <200 ms, Tier 1 sec, Tier 2 min+) with explicit severity and v..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L63
+    origin_ref: dossiers/ast-grep-core/README.md#L135
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -139986,7 +140046,7 @@ items:
     title: No turnkey chat-serving engine
     summary: "Lacks built-in PagedAttention, continuous batching, or OpenAI HTTP routing—leaving large generative LLM serving to mistral.rs or llama-server."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L78
+    origin_ref: dossiers/candle/README.md#L109
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -140006,7 +140066,7 @@ items:
     title: Kernel throughput gap on large CUDA batches
     summary: "Trails deeply tuned C++/CUDA runtimes (llama.cpp, vLLM) on certain high-batch generative decoding workloads."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L79
+    origin_ref: dossiers/candle/README.md#L110
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -140026,7 +140086,7 @@ items:
     title: Compile-time & GPU driver risk
     summary: "Enabling metal, cuda, or flash-attn adds substantial compile overhead and native driver crash surface if linked into srxd."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L80
+    origin_ref: dossiers/candle/README.md#L111
     sharbh_owner: srxd
     sharbh_spec: specs/compute.md
     status: approved
@@ -140046,7 +140106,7 @@ items:
     title: Separate model-weight licensing
     summary: "Code carries MIT OR Apache-2.0, while downloaded .safetensors weights carry distinct model licenses requiring explicit gating."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L81
+    origin_ref: dossiers/candle/README.md#L112
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -140066,7 +140126,7 @@ items:
     title: Safe mmap hygiene
     summary: safetensors memory-mapping requires careful bounds/file-lifecycle handling so deleted weights cannot disrupt live workers.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L82
+    origin_ref: dossiers/candle/README.md#L113
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -140086,7 +140146,7 @@ items:
     title: Linking GPU tensor backends directly into srxd or srx-editor.
     summary: Linking GPU tensor backends directly into srxd or srx-editor.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L101
+    origin_ref: dossiers/candle/README.md#L132
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -140106,7 +140166,7 @@ items:
     title: Rebuilding PagedAttention chat serving over raw Candle tensors instead of reusing mistr...
     summary: Rebuilding PagedAttention chat serving over raw Candle tensors instead of reusing mistral.rs / llama-server.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L102
+    origin_ref: dossiers/candle/README.md#L133
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -140126,7 +140186,7 @@ items:
     title: Bundling unverified third-party model weights inside Sharbh release archives.
     summary: Bundling unverified third-party model weights inside Sharbh release archives.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L103
+    origin_ref: dossiers/candle/README.md#L134
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -168806,7 +168866,7 @@ items:
     title: English-only scope
     summary: Focuses on English dialects rather than multilingual grammar checking.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L73
+    origin_ref: dossiers/harper-core/README.md#L104
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -168826,7 +168886,7 @@ items:
     title: Deterministic rules vs. semantic nuance
     summary: Fast rule matching cannot evaluate complex domain semantics or deep technical clarity like an LLM review pass.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L74
+    origin_ref: dossiers/harper-core/README.md#L105
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -168846,7 +168906,7 @@ items:
     title: No built-in ASD-STE100 Issue 9 rulepack
     summary: "Needs Sharbh's dedicated srx-lint engine for controlled technical English compliance (without bundling copyrighted ASD dictionary files)."
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L75
+    origin_ref: dossiers/harper-core/README.md#L106
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -168866,7 +168926,7 @@ items:
     title: Opt-in concurrent flag
     summary: Default Rc types require enabling concurrent (Arc) before sharing across async Tokio tasks.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L76
+    origin_ref: dossiers/harper-core/README.md#L107
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -168886,7 +168946,7 @@ items:
     title: Cloud grammar APIs sending proprietary source comments or docs off-machine.
     summary: Cloud grammar APIs sending proprietary source comments or docs off-machine.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L94
+    origin_ref: dossiers/harper-core/README.md#L125
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -168906,7 +168966,7 @@ items:
     title: Multi-gigabyte JVM + n-gram datasets (LanguageTool) inside a lean Rust ADE.
     summary: Multi-gigabyte JVM + n-gram datasets (LanguageTool) inside a lean Rust ADE.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L95
+    origin_ref: dossiers/harper-core/README.md#L126
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -168926,7 +168986,7 @@ items:
     title: Bundling copyrighted ASD-STE100 dictionary files directly in Git.
     summary: Bundling copyrighted ASD-STE100 dictionary files directly in Git.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L96
+    origin_ref: dossiers/harper-core/README.md#L127
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -176006,7 +176066,7 @@ items:
     title: espeak-ng G2P license boundary
     summary: Must substitute a permissive lexicon/G2P frontend (or let users supply optional external espeak-ng at runtime) to preserve MIT distribution.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L72
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L102
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -176026,7 +176086,7 @@ items:
     title: Static voices only
     summary: Does not support custom voice cloning.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L73
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L103
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -176046,7 +176106,7 @@ items:
     title: Paused upstream repo cadence
     summary: No new pushes since 2025-08-06; model weights remain stable and widely supported through sherpa-onnx.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L74
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L104
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -176066,7 +176126,7 @@ items:
     title: External weights
     summary: Weights download separately into user cache — never committed or bundled inside Sharbh release archives.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L75
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L105
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -176086,7 +176146,7 @@ items:
     title: Bundling GPL-3.0 espeak-ng inside permissive desktop/mobile release packages.
     summary: Bundling GPL-3.0 espeak-ng inside permissive desktop/mobile release packages.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L92
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L122
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -176106,7 +176166,7 @@ items:
     title: Shipping 300 MB model weights directly inside base Sharbh installers.
     summary: Shipping 300 MB model weights directly inside base Sharbh installers.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L93
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L123
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -176126,7 +176186,7 @@ items:
     title: Sending private terminal/code summaries to cloud TTS SaaS vendors by default.
     summary: Sending private terminal/code summaries to cloud TTS SaaS vendors by default.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L94
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L124
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -180946,7 +181006,7 @@ items:
     title: Not a source-code buffer replacement
     summary: CRDT character histories carry higher memory overhead than ropey single-user buffers; code editing stays disk-canonical with BufferRev CAS while CRDTs govern collaborative metad...
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L75
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L107
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -180966,7 +181026,7 @@ items:
     title: No built-in transport or auth
     summary: "Must pair with iroh, MLS group encryption, and signed peer identities."
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L76
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L108
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -180986,7 +181046,7 @@ items:
     title: Legacy v0 drop
     summary: Persisted archives require explicit schema_version checks before import.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L77
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L109
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -181006,7 +181066,7 @@ items:
     title: WASM bridge cost
     summary: High-frequency updates require batching across JS/WASM boundaries.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L78
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L110
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -181026,7 +181086,7 @@ items:
     title: AGPL-3.0 collaboration servers (zed/crates/collab) contaminating core workspace licensing.
     summary: AGPL-3.0 collaboration servers (zed/crates/collab) contaminating core workspace licensing.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L96
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L128
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -181046,7 +181106,7 @@ items:
     title: Using heavyweight CRDTs for single-user large source-file editing buffers.
     summary: Using heavyweight CRDTs for single-user large source-file editing buffers.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L97
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L129
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -181066,7 +181126,7 @@ items:
     title: Importing untrusted CRDT binary blobs without frame-size and allocation limits.
     summary: Importing untrusted CRDT binary blobs without frame-size and allocation limits.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L98
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L130
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -184566,7 +184626,7 @@ items:
     title: Cloud pricing drift
     summary: Rapid vendor model launches and silent price changes cause vendored offline snapshots to drift between explicit refreshes.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L77
+    origin_ref: dossiers/models-dev/README.md#L108
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -184586,7 +184646,7 @@ items:
     title: Community-PR accuracy risk
     summary: Unvalidated crowdsourced edits to token pricing could miscalculate spend caps if ingested without schema and bounds validation.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L78
+    origin_ref: dossiers/models-dev/README.md#L109
     sharbh_owner: srx-llm
     sharbh_spec: specs/agent.md
     status: approved
@@ -184606,7 +184666,7 @@ items:
     title: Static metadata only
     summary: "Cannot enforce live budgets, track billed invoices, or detect provider-side model deprecation at runtime."
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L79
+    origin_ref: dossiers/models-dev/README.md#L110
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -184626,7 +184686,7 @@ items:
     title: Upstream TS tooling
     summary: Build/validation scripts rely on TypeScript/Node; Sharbh must consume only compiled JSON artifacts to stay Node-free.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L80
+    origin_ref: dossiers/models-dev/README.md#L111
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -184646,7 +184706,7 @@ items:
     title: No local-weight VRAM estimates
     summary: Focuses primarily on hosted cloud APIs and model specs rather than local GPU quantization fit curves.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L81
+    origin_ref: dossiers/models-dev/README.md#L112
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -184666,7 +184726,7 @@ items:
     title: Fetching remote pricing JSON implicitly on startup (breaking offline guarantees and cre...
     summary: Fetching remote pricing JSON implicitly on startup (breaking offline guarantees and creating silent egress).
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L100
+    origin_ref: dossiers/models-dev/README.md#L131
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -184686,7 +184746,7 @@ items:
     title: Passing raw floating-point or unvalidated external catalog prices into hard spend-limit...
     summary: Passing raw floating-point or unvalidated external catalog prices into hard spend-limit breakers.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L101
+    origin_ref: dossiers/models-dev/README.md#L132
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -184706,7 +184766,7 @@ items:
     title: "Pulling upstream Node/TypeScript build tooling into Sharbh's runtime path."
     summary: "Pulling upstream Node/TypeScript build tooling into Sharbh's runtime path."
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L102
+    origin_ref: dossiers/models-dev/README.md#L133
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -196026,7 +196086,7 @@ items:
     title: External Go binary (Interop/out-of-process)
     summary: Not embeddable as a Rust crate inside srxd.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L73
+    origin_ref: dossiers/osv-scanner/README.md#L104
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196046,7 +196106,7 @@ items:
     title: Default network lookup
     summary: Requires explicit offline DB sync flags for air-gapped enterprise repos.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L74
+    origin_ref: dossiers/osv-scanner/README.md#L105
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196066,7 +196126,7 @@ items:
     title: Partial auto-fix ecosystem reach
     summary: "osv-scanner fix covers npm and Maven strongest; Cargo/Python fixes still lean on native tools (cargo update, uv)."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L75
+    origin_ref: dossiers/osv-scanner/README.md#L106
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196086,7 +196146,7 @@ items:
     title: Reachability language gaps
     summary: Deep call-graph pruning varies in fidelity across languages.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L76
+    origin_ref: dossiers/osv-scanner/README.md#L107
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196106,7 +196166,7 @@ items:
     title: Sending internal package names to external osv.dev / deps.dev APIs by default.
     summary: Sending internal package names to external osv.dev / deps.dev APIs by default.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L94
+    origin_ref: dossiers/osv-scanner/README.md#L125
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196126,7 +196186,7 @@ items:
     title: "Embedding a Go binary directly inside Sharbh's Rust core workspace."
     summary: "Embedding a Go binary directly inside Sharbh's Rust core workspace."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L95
+    origin_ref: dossiers/osv-scanner/README.md#L126
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196146,7 +196206,7 @@ items:
     title: Treating un-reachable CVE presence as identical in severity to reachable hot-path expos...
     summary: Treating un-reachable CVE presence as identical in severity to reachable hot-path exposure.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L96
+    origin_ref: dossiers/osv-scanner/README.md#L127
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -203406,7 +203466,7 @@ items:
     title: MSRV floor driver
     summary: "rmcp 3.15.x requires Rust 1.88.0, setting Sharbh's workspace-wide MSRV floor (superseding alacritty_terminal's 1.85.0 and gix's 1.82.0)."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L27
+    origin_ref: dossiers/rmcp/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -203426,7 +203486,7 @@ items:
     title: Spec-churn API breaks
     summary: "MCP revisions continue evolving rapidly (auth/OAuth, Streamable HTTP, structured outputs, elicitation), producing breaking changes across rmcp minor versions."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L28
+    origin_ref: dossiers/rmcp/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -203446,7 +203506,7 @@ items:
     title: No built-in policy engine
     summary: "rmcp encodes and decodes wire messages; it does not enforce Cedar authorization, TrustRank tainting, double-masking prevention, or sandboxed child-process isolation."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L29
+    origin_ref: dossiers/rmcp/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -203466,7 +203526,7 @@ items:
     title: Never exposes raw rmcp client types across the whole Sharbh workspace.
     summary: Never exposes raw rmcp client types across the whole Sharbh workspace.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L47
+    origin_ref: dossiers/rmcp/README.md#L128
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -203486,7 +203546,7 @@ items:
     title: "Never builds a duplicate standalone MCP proxy stack alongside srx-agent's single AgentP..."
     summary: "Never builds a duplicate standalone MCP proxy stack alongside srx-agent's single AgentPolicyGate."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L48
+    origin_ref: dossiers/rmcp/README.md#L129
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: approved
@@ -203506,7 +203566,7 @@ items:
     title: Never trusts tool descriptions or tool responses emitted by external MCP servers withou...
     summary: Never trusts tool descriptions or tool responses emitted by external MCP servers without TrustRank taint tracking.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L49
+    origin_ref: dossiers/rmcp/README.md#L130
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -207326,7 +207386,7 @@ items:
     title: Non-Cargo C++/ONNX Runtime stack
     summary: Sits outside cargo-deny inspection and requires non-Cargo SBOM verification.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L73
+    origin_ref: dossiers/sherpa-onnx/README.md#L104
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207346,7 +207406,7 @@ items:
     title: Static espeak-ng licensing trap
     summary: Default TTS bundles require careful license vetting to strip GPL-3.0 phonemizers.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L74
+    origin_ref: dossiers/sherpa-onnx/README.md#L105
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207366,7 +207426,7 @@ items:
     title: Model download UX
     summary: Voice weights live outside the base binary and require verified digest fetching into local user cache.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L75
+    origin_ref: dossiers/sherpa-onnx/README.md#L106
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207386,7 +207446,7 @@ items:
     title: Bundling prebuilt TTS archives containing statically linked GPL-3.0 espeak-ng.
     summary: Bundling prebuilt TTS archives containing statically linked GPL-3.0 espeak-ng.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L92
+    origin_ref: dossiers/sherpa-onnx/README.md#L123
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207406,7 +207466,7 @@ items:
     title: Loading ONNX Runtime into the core <50 MB srxd process at startup.
     summary: Loading ONNX Runtime into the core <50 MB srxd process at startup.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L93
+    origin_ref: dossiers/sherpa-onnx/README.md#L124
     sharbh_owner: srxd
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207426,7 +207486,7 @@ items:
     title: Relying on cloud speech APIs for private voice dictation.
     summary: Relying on cloud speech APIs for private voice dictation.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L94
+    origin_ref: dossiers/sherpa-onnx/README.md#L125
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207886,7 +207946,7 @@ items:
     title: Speech detection only (no speaker ID / wake word)
     summary: Needs downstream sherpa-onnx diarization or keyword spotting if multi-speaker tracking is needed.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L72
+    origin_ref: dossiers/silero-vad/README.md#L103
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207906,7 +207966,7 @@ items:
     title: Requires ONNX Runtime (ort / sherpa-onnx)
     summary: "Pure-Rust dependency-free alternatives exist experimentally, though Silero .onnx remains the reliability standard."
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L73
+    origin_ref: dossiers/silero-vad/README.md#L104
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207926,7 +207986,7 @@ items:
     title: Fixed 8/16 kHz rates
     summary: Host audio pipeline must resample 44.1/48 kHz microphone streams cleanly.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L74
+    origin_ref: dossiers/silero-vad/README.md#L105
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207946,7 +208006,7 @@ items:
     title: "Spawning a duplicate ONNX Runtime just for VAD instead of sharing srx-voice's runtime."
     summary: "Spawning a duplicate ONNX Runtime just for VAD instead of sharing srx-voice's runtime."
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L91
+    origin_ref: dossiers/silero-vad/README.md#L122
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -207966,7 +208026,7 @@ items:
     title: Streaming raw microphone audio continuously to cloud STT APIs without local silence gat...
     summary: Streaming raw microphone audio continuously to cloud STT APIs without local silence gating.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L92
+    origin_ref: dossiers/silero-vad/README.md#L123
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -220806,7 +220866,7 @@ items:
     title: Heavy host runtime
     summary: Must live in an isolated out-of-process srx-wasm worker — never inside srxd --no-default-features or srx-editor.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L72
+    origin_ref: dossiers/wasm-wasi/README.md#L102
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -220826,7 +220886,7 @@ items:
     title: Not an OS replacement for native tools
     summary: "Arbitrary native binaries (cargo, git, python) still require Tier1MicroVm / Tier2OsSandbox (srx-sandbox)."
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L73
+    origin_ref: dossiers/wasm-wasi/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -220846,7 +220906,7 @@ items:
     title: Host-export bug surface
     summary: "Every WIT host import must enforce strict path canonicalization, byte caps, fuel limits, and Cedar checks."
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L74
+    origin_ref: dossiers/wasm-wasi/README.md#L104
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -220866,7 +220926,7 @@ items:
     title: 0.2 vs 0.3 split
     summary: Plugins targeting older toolchains still emit 0.2 components requiring fallback handling.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L75
+    origin_ref: dossiers/wasm-wasi/README.md#L105
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -220886,7 +220946,7 @@ items:
     title: Embedding wasmtime directly inside core daemons (Zellij) or editor syntax engines (RSCo...
     summary: Embedding wasmtime directly inside core daemons (Zellij) or editor syntax engines (RSCode).
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L93
+    origin_ref: dossiers/wasm-wasi/README.md#L123
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -220906,7 +220966,7 @@ items:
     title: Exposing uncanonicalized host filesystem exports to untrusted guest plugins.
     summary: Exposing uncanonicalized host filesystem exports to untrusted guest plugins.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L94
+    origin_ref: dossiers/wasm-wasi/README.md#L124
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -220926,7 +220986,7 @@ items:
     title: Running guest plugins without CPU fuel limits or memory ceilings.
     summary: Running guest plugins without CPU fuel limits or memory ceilings.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L95
+    origin_ref: dossiers/wasm-wasi/README.md#L125
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226346,7 +226406,7 @@ items:
     title: Heavy C++ dependency
     summary: Must *not* compile directly into srxd --no-default-features; invoke z3 binary out of process (or optional feature gate) during srx doctor / CI policy verification.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L73
+    origin_ref: dossiers/z3-smt-solver/README.md#L105
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226366,7 +226426,7 @@ items:
     title: Hot-path unsuitability
     summary: Runs strictly at policy-load/authoring/CI time — runtime tool checks stay inside microsecond cedar-policy.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L74
+    origin_ref: dossiers/z3-smt-solver/README.md#L106
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226386,7 +226446,7 @@ items:
     title: Soundness risk mitigation
     summary: "Safety-critical invariants benefit from cross-checking proofs with cvc5 (BSD-3-Clause, Interop) or Lean proof certificates."
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L75
+    origin_ref: dossiers/z3-smt-solver/README.md#L107
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226406,7 +226466,7 @@ items:
     title: Timeout sensitivity
     summary: Complex quantified formulas can diverge unpredictably without explicit tactic bounds.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L76
+    origin_ref: dossiers/z3-smt-solver/README.md#L108
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226426,7 +226486,7 @@ items:
     title: Compiling C++ z3-sys into the default pure-Rust srxd binary.
     summary: Compiling C++ z3-sys into the default pure-Rust srxd binary.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L94
+    origin_ref: dossiers/z3-smt-solver/README.md#L126
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226446,7 +226506,7 @@ items:
     title: Running unbounded SMT solver queries on the live per-tool-call hot path.
     summary: Running unbounded SMT solver queries on the live per-tool-call hot path.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L95
+    origin_ref: dossiers/z3-smt-solver/README.md#L127
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226466,7 +226526,7 @@ items:
     title: Relying on unverified policy checks without hard -T/-memory bounds.
     summary: Relying on unverified policy checks without hard -T/-memory bounds.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L96
+    origin_ref: dossiers/z3-smt-solver/README.md#L128
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved

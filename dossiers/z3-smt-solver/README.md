@@ -51,6 +51,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`z3-5.5.0` (verified `2026-12-19`, `13,153` stars):** Advances alpha polymorphic types (`declare-type-var`) and lowers multi-threaded difference-logic mutex contention.
+* **Lean and F\* proof export (`v4.15`–`v5.5`):** Emits checkable proof certificates for fragments including `QF_UF` and `QF_LRA`.
+* **Tactic and abstraction upgrades:** Composes `and-then`, `or-else`, `repeat`, parallel `SLS`, and `int-blast` to avoid bit-blasting blowups.
+* **Cross-platform builds:** Distributes pre-built binaries and wheels across `x86_64`, `ARM64`, and `riscv64` targets.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `-T:<sec>` | CLI | Hard CPU timeout per SMT-LIB2 invocation | Mandatory cap inside `srx-policy` pre-flight check |
+| `-memory:<mb>` | CLI | Hard heap ceiling to prevent runaway solver OOM | Enforced by out-of-process `srx-policy` worker |
+| `and-then` / `or-else` / `repeat` / `SLS` | Tactics | Chains simplification, rewriting, and local-search portfolios | Reproducible tactic profile per invariant suite |
+| `int-blast` | Tactic | Abstracts wide bit-vectors into integer arithmetic | Keeps wide policy-mask proofs tractable |
+| `declare-type-var` | SMT-LIB3 | Enables polymorphic type declarations in alpha formulas | Optional future formal-spec input |
+| Proof export (Lean / F\*) | Output | Generates independently checkable `UNSAT` certificates | Optional CI attestation for critical invariants |
+| `cedar-policy-symcc` + `cvc5` | Integration | Encodes `Cedar` rules and cross-checks verdicts across solvers | Dual-solver check guards against soundness bugs |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Policy authoring check:** When engineers edit `.srx/policy.cedar`, `srx doctor` or CI encodes the rules via `cedar-policy-symcc` off the hot path.
+2. **Bounded solver execution:** `srx-policy` spawns `z3` out of process with explicit `-T:<sec>` and `-memory:<mb>` bounds and zero C++ inside `srxd`.
+3. **Counterexample debugging:** If Z3 returns `SAT`, it prints the exact input request that violates an invariant such as secret-read plus network-write.
+4. **Dual-solver confirmation:** Safety-critical invariants cross-check Z3 `UNSAT` results against optional `cvc5` (`BSD-3-Clause`, `Interop`) or Lean proof certificates.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `13,153` GitHub stars (`Z3Prover/z3`, `z3-5.5.0`, pushed `2026-12-19`).

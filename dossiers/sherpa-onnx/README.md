@@ -52,6 +52,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.0.4` (verified `2026-12-20`, `16,727` stars):** Consolidates offline/streaming STT, TTS, VAD, diarization, and keyword spotting under one `Apache-2.0` C/Rust API.
+* **Unified model zoo:** Adds broad support for `Zipformer`, `Moonshine`, `Parakeet-TDT`, `SenseVoice`, `Whisper`, `Kokoro`, `Matcha`, `VITS`, and `Silero VAD`.
+* **Execution-provider expansion:** Routes graphs across `cpu`, `coreml`, `cuda`, `tensorrt`, `openvino`, and `nnapi` via runtime config strings.
+* **Rust binding coverage:** Maintains official `rust-api-examples/` alongside community `sherpa-rs` crates for Python-free voice workers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Provider (`cpu`/`coreml`/`cuda`/`tensorrt`/`openvino`/`nnapi`) | Runtime config | Selects hardware execution provider per session | Auto-selected by `ResourceLeaseBroker` |
+| STT engine (`Zipformer`/`Moonshine`/`Parakeet-TDT`/`SenseVoice`/`Whisper`) | Pipeline | Picks streaming partial or high-accuracy offline ASR | `.srx/voice.yaml` `stt_model` selector |
+| TTS engine (`Kokoro`/`Matcha`/`VITS`/`Kitten`) | Pipeline | Picks local neural speech synthesis model | `.srx/voice.yaml` `tts_model` (no `espeak-ng`) |
+| `Silero VAD` segmenter | Front stage | Cuts continuous audio into speech segments | Shares the same ONNX Runtime instance |
+| `rust-api-examples` / `sherpa-rs` | Rust API | Wraps stable C API for safe worker embedding | Confined behind `VoiceEngine` trait in `srx-voice` |
+| Non-GPL build filter | Packaging | Excludes statically linked `GPL-3.0` `espeak-ng` archives | Enforced by non-Cargo SBOM gate in CI |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Lazy voice worker boot:** `srx-voice` starts only when push-to-talk or dictation begins, keeping core `srxd` under `50 MB` idle RSS.
+2. **Low-latency partial dictation:** Streaming `Zipformer` emits live draft text while `Silero VAD` trims silence frames locally.
+3. **High-accuracy final pass:** Offline `Parakeet-TDT` or `Moonshine` (`int8`) finalizes transcripts before prompt insertion into editor or agent panes.
+4. **Local spoken readout:** Optional `Kokoro` or `Matcha` synthesis reads concise agent summaries back with zero cloud billing.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `16,727` GitHub stars (`k2-fsa/sherpa-onnx`, `v2.0.4`, pushed `2026-12-20`).
