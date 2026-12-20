@@ -1,34 +1,83 @@
 # Caveman (`JuliusBrussee/caveman`)
 
 * **Category:** Track 7 — Agent Skills, Spec-Driven Methodologies, and Planning Harnesses
-* **Source Repository:** `https://github.com/JuliusBrussee/caveman`
-* **Access & License:** Open-source **`Apache-2.0`** from `v3.0.0` onward (`LICENSING.md`). Earlier versions mixed `MIT` (`LICENSE-MIT`) and `BSL`.
-* **Language / Stack:** Agent skill files (`SKILL.md` tiers + `caveman-compress`) and a local Node.js proxy CLI (`@caveman-ai/cli`) with Content-Addressed Recovery (`ccr`).
+* **Source / Distribution:** [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman)
+* **Access & License:** Open-source **`Apache-2.0`** from `v3.0.0` onward (`LICENSING.md`; earlier versions mixed `MIT` and `BSL`)
+* **Language / Stack:** Agent skill files (`SKILL.md`, `caveman-compress`) + local Node.js proxy CLI (`@caveman-ai/cli`), **`Trim-2`** local compressor, **SQLite** recovery store (`caveman_retrieve`)
 * **Sharbh Verdict:** **`Supersede`**
+* **Source Entry:** **Caveman** (`JuliusBrussee/caveman`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `JuliusBrussee/caveman` | SPDX `Apache-2.0` | release `v5.1.0` | stars `127,726` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Overview
+## Core Concepts & Technical Mechanisms
 
-Caveman cuts token use and response latency for coding agents such as Claude Code, Codex, and OpenCode. It removes conversational filler while keeping code blocks, file paths, errors, and commands byte-for-byte exact.
+Caveman (`JuliusBrussee/caveman`, `v5.1.0`) evolved from a viral terse-output prompt skill into a hybrid **input + output token-compression ecosystem** combining prompt constraints, a local proxy, and lossless span recovery (`caveman_retrieve`).
 
-### Two Compression Layers
-
-* **Output skill (`Lite` / `Full` / `Ultra`):** Prompts the agent to drop greetings, hedges, and prose filler. `Lite` fits PR reviews; `Full` fits agent loops; `Ultra` produces dense telegraphic replies.
-* **`caveman-compress` skill:** Compresses persistent context files (`CLAUDE.md`, task lists, preferences) loaded at every session start. It stores backups before edits.
-* **Local proxy (`@caveman-ai/cli`):** Intercepts verbose tool output, test logs, and web pages before the model reads them. Content-Addressed Recovery (`ccr`) stores raw text so the agent can fetch exact originals on demand.
+* **Three output compression tiers:** Provides `lite`, `full`, and `ultra` skill modes removing greetings, hedges, and filler prose while preserving code blocks, paths, commands, and errors exact.
+* **Classical Chinese mode (`wenyan`):** Offers an optional ultra-dense semantic packing style for extreme output-token compression.
+* **`caveman-compress` context skill:** Shrinks persistent session-start files (`CLAUDE.md`, task lists, preferences) while writing pre-edit backups.
+* **Local v5 proxy (`@caveman-ai/cli`):** Intercepts oversized tool payloads (`400`-line logs, test traces, web pages) before repeated turn resends inflate cache-write costs.
+* **`Trim-2` local compression model:** Filters verbose tool output locally down to lines relevant to the agent's immediate step.
+* **Lossless SQLite recovery store (`ccr`):** Archives every omitted line or folded span in local SQLite (`Content-Addressed Recovery`) so agents pull exact raw slices via `caveman_retrieve`.
+* **Template block reuse:** Tracks repeated scripts across turns inside smart blocks to cut redundant rewrites and cache misses.
+* **Multi-agent skill compatibility:** Installs across `Claude Code`, `Codex`, `Cursor`, and `Gemini CLI` via `npx skills add JuliusBrussee/caveman -g`.
+* **License transition (`v3.0.0+`):** Consolidated core under `Apache-2.0` (`LICENSING.md`) after earlier versions mixed `MIT` (`LICENSE-MIT`) and `BSL`.
+* **Benchmark-driven v5 positioning:** Shifts focus from output prose brevity to cutting inflated input context and expensive prompt cache writes.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## Surface Audit
 
-* **Broken grammar leaks into human outputs:** Dropping articles and verbs saves tokens. However, telegraphic text cuts clarity in specs, PR reviews, UI labels, and error messages.
-* **Separate Node.js proxy process:** Adding `@caveman-ai/cli` introduces another runtime hop, install step, and token-inspection surface outside the host policy gate.
-* **License history check:** Projects must pin `v3.0.0+` (`Apache-2.0`) to avoid historical `BSL` code paths documented in `LICENSING.md`.
-* **Prompt-only compliance:** Skill instructions rely on model adherence rather than deterministic runtime byte budgets.
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Primary | Local Node.js proxy CLI (`@caveman-ai/cli`, `v5.1.0` installer). |
+| TUI | Not shipped | Runs transparently as a proxy/skill behind host CLIs. |
+| Desktop GUI | Not shipped | No native desktop app. |
+| IDE | Skill / plugin | Installs `SKILL.md` rules into `Claude Code`, `Cursor`, `Codex`, `Gemini CLI`. |
+| Web | Docs only | Marketing/docs site (`caveman.so`); no hosted IDE workspace. |
+| Mobile | Not shipped | No iOS or Android client. |
+| Tablet | Not shipped | No tablet interface. |
+| TV | Not shipped | No TV interface. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Install commands:** `npx skills add JuliusBrussee/caveman -g` (skill-only) or full v5 CLI/proxy installer (`v5.1.0`).
+* **Modes & recovery tool:** Output modes `lite`, `full`, `ultra`, `wenyan`; retrieval MCP/tool name `caveman_retrieve` (`ccr`).
+* **License pin:** Always audit/pin `v3.0.0+` (`Apache-2.0`) to stay clear of historical `BSL` code paths.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Tool["Verbose Tool / Test Log (400+ lines)"] --> Proxy["@caveman-ai/cli Proxy (Node.js v5.1.0)"]
+    Proxy --> Trim["Trim-2 Local Compressor"]
+    Proxy --> Store["SQLite Recovery Store (ccr)"]
+    Trim --> Agent["Host Agent (lite / full / ultra / wenyan)"]
+    Agent -. "caveman_retrieve (Exact Span)" .-> Store
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** Release `v5.1.0` holds `127,726` GitHub stars with active commits pushed `2026-12-16`.
+* **Official 32-task v5 benchmark:** Reports **`~42.9%` total session cost cut**, **`16.3%`–`33.2%` input-token reduction**, **`65%`–`75%` output-token compression** (`full`/`ultra`), and **`32/32` pass rate** (upstream-published suite on `Claude Sonnet 5.5`; independent Sharbh Rust replay `unmeasured`).
+* **Cache impact:** Highlights zero cache busts across the 32-task suite with minimal recovery round-trips.
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Broken grammar leaks into human outputs:** Telegraphic prose degrades readability and audit precision inside PR reviews, specs, UI labels, and error messages.
+* **Extra Node.js proxy hop:** Adds `@caveman-ai/cli` installation, latency, and token-inspection surface outside the ADE's host credential proxy.
+* **Historical `BSL` license shadow:** Earlier pre-`v3.0.0` commits mixed `BSL` code paths requiring careful pin auditing.
+* **Prompt-only output compliance:** Skill-only mode depends on LLM adherence rather than deterministic runtime byte budgets.
+* **Shell bootstrap install:** Full v5 setup promotes a curl-to-bash installer from GitHub tags.
 
 ---
 
@@ -36,25 +85,31 @@ Caveman cuts token use and response latency for coding agents such as Claude Cod
 
 ### What Makes It Effective Today
 
-* Separates removable filler words from exact code, paths, commands, and error output.
-* Combines input compression (`caveman-compress` for session files) with lossless tool-output recovery (`ccr`).
-* Cuts repeated session-start token overhead measured by benchmarks such as `ADEMark`.
+* Validated the massive cost gain (`~42.9%` upstream) from pairing lossless local tool-output compression (`Trim-2` + SQLite `ccr`) with exact on-demand span recovery (`caveman_retrieve`).
+* Separates removable prose filler from byte-exact paths, commands, and errors.
 
 ### How Sharbh Outperforms or Uses It
 
-* **In-process CAS compaction in `srx-agent`:** Sharbh compacts large tool logs and test outputs natively in Rust and stores raw bytes inside Content-Addressable Storage (`CAS`). Agents call `read_cas_span` to inspect exact raw slices with zero Node.js proxy hop.
-* **Deterministic token savings:** Sharbh pairs `<1k`-token minimal prompt mode, `50–100`-token `SKILL.md` stubs, SHA-256 `instruction_blob` deltas, and `llguidance` structured outputs. That cuts the `ADEMark` "hello tax" deterministically instead of relying on prompt discipline alone.
-* **Strict ASD-STE100 boundary:** Sharbh applies terse CAS compression only to internal agent-to-tool traffic. All human-facing docs, specs, PR summaries, CLI help text, UI labels, and errors follow strict ASD-STE100 Issue 9 rules via `srx-lint`.
+* **In-process pure-Rust CAS compaction (`Supersede`):** `srx-agent` compacts large tool logs and test outputs natively in Rust under `MIT`, archiving raw bytes in Content-Addressable Storage (`CAS`) with `read_cas_span`—zero Node.js proxy hop.
+* **Deterministic byte & schema savings:** Combines `<1k`-token minimal prompt mode, `50`–`100`-token `SKILL.md` stubs, SHA-256 `instruction_blob` deltas, and `llguidance` constrained outputs.
+* **Strict ASD-STE100 human boundary:** Keeps terse CAS compaction strictly on internal agent-to-tool traffic while enforcing clear ASD-STE100 Issue 9 prose on all human docs, PR summaries, UI labels, and errors via `srx-lint`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* **Node.js proxy sidecar:** Sharbh ships zero Node.js compression proxies inside its runtime path.
-* **Broken telegraphic prose for humans:** Sharbh refuses to drop grammar rules in human-facing documentation or error messages.
-* **Historical `BSL` exposure:** Sharbh writes its native compaction logic clean-room in `MIT` Rust.
+* Shipping a Node.js compression proxy sidecar outside the host policy gate.
+* Dropping grammar rules in human-facing specifications, PR summaries, or error messages.
+* Pulling historical `BSL` artifacts instead of writing clean-room `MIT` Rust compaction.
 
 ---
 
-## References
+## Primary Sources
+
+* [JuliusBrussee/caveman GitHub repository](https://github.com/JuliusBrussee/caveman)
+* [Caveman official site](https://caveman.so)
+* [Caveman v5.1.0 benchmark and release notes](https://github.com/JuliusBrussee/caveman/releases/tag/v5.1.0)
+* [Caveman LICENSING.md](https://github.com/JuliusBrussee/caveman/blob/main/LICENSING.md)
+
+## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md)
 * [ADEMark Dossier](../ademark/README.md)

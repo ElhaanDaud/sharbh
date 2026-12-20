@@ -2,8 +2,8 @@
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 * **Source / Distribution:** [pipecat-ai/pipecat](https://github.com/pipecat-ai/pipecat)
-* **Access & License:** **BSD-2-Clause** (open source, maintained by Daily)
-* **Language / Stack:** Python-first async orchestration framework with WebRTC/media transport layers (C++/Rust/WebRTC underneath) targeting 150+ mostly cloud STT/LLM/TTS providers
+* **Access & License:** Open-source, **`BSD-2-Clause`** (maintained by Daily)
+* **Language / Stack:** **Python** async voice/multimodal **frame pipeline** (`Silero VAD`, **`Smart Turn`**, `WebRTC`, **Daily**, **LiveKit**, `150+` cloud STT/LLM/TTS adapters)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Pipecat** (Daily)
 <!-- srx:research:start -->
@@ -14,50 +14,103 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Pipecat is a Python-first async orchestration framework for real-time conversational voice agents. Its primary architectural contribution is a **composable async frame pipeline**:
+Pipecat (`pipecat-ai/pipecat`, `v1.19.0`) is a `BSD-2-Clause` Python async orchestration framework for real-time voice and multimodal agents built around a **composable streaming frame pipeline**: `Transport Input -> STT -> LLM -> TTS -> Transport Output`.
 
-`Transport Input -> STT -> LLM -> TTS -> Transport Output`
-
-Data travels as typed frames (`AudioRawFrame`, `TextFrame`, `TranscriptionFrame`), while **barge-in interruption** is handled via **out-of-band system control frames** that bypass normal FIFO queues:
-
-* When VAD detects speech onset during active TTS output, an interruption system frame jumps ahead of queued audio/text frames.
-* Pipeline stages receiving the interruption frame immediately halt TTS playback, flush transport output audio buffers, and cancel stale downstream LLM generation tasks so the agent reacts to the user's new utterance without finishing obsolete speech.
+* **Typed async frame pipeline:** Streams audio, video, text, and metadata as typed frame objects (`AudioRawFrame`, `TextFrame`, `TranscriptionFrame`) concurrently across stage processors.
+* **Out-of-band barge-in cancellation:** Uses priority system control frames that bypass normal FIFO media queues whenever speech onset interrupts active TTS playback.
+* **Instant stale-task flushing:** Interruption frames halt TTS audio output, flush transport buffers, and cancel downstream LLM token generation immediately.
+* **`Silero VAD` speech detection:** Integrates Silero voice-activity detection to pinpoint utterance start and end accurately for responsive turn-taking.
+* **`Smart Turn` endpointing:** Adds semantic/prosodic turn-taking controls distinguishing brief thinking pauses from completed user utterances.
+* **Transport-agnostic media layer:** Connects across `WebRTC`, **Daily**, **LiveKit**, and WebSocket audio/video transports with identical pipeline code.
+* **Broad provider catalog (`150+`):** Integrates mostly cloud STT, LLM, and TTS services alongside selected local plugins.
+* **Multimodal concurrency:** Runs audio, vision frames, and text streaming simultaneously without waiting for full-block completion.
+* **Python async ergonomics:** Allows rapid prototyping of conversational callbots and web voice demos inside standard Python virtualenvs.
+* **Clean `BSD-2-Clause` license:** Permits clean-room architectural study of its interruption and turn-taking patterns.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## Surface Audit
 
-* **Python runtime & GIL overhead:** Embedding a Python async runtime inside a `<50 MB` idle Rust ADE daemon adds tens of megabytes of interpreter memory, packaging fragility (`uv`/wheels/native extensions), and cross-process IPC latency for every audio frame.
-* **Cloud & WebRTC transport gravity:** The ecosystem centers on 150+ cloud STT/LLM/TTS providers and WebRTC media servers (e.g., Daily transports). Local desktop mic/speaker I/O does not need WebRTC SFU framing or Python adapter glue.
-* **Reimplementation simplicity:** Inside Rust, Pipecat's core state machine—bounded audio/text data queues plus prioritized cancellation frames—maps directly onto `tokio::sync::mpsc`, `tokio::select!`, and `CancellationToken` in a few hundred lines of statically typed code.
-* **Missing IDE security semantics:** Pipecat treats barge-in and spoken turns as pure media events; it has no concept of `Cedar` authorization, voice control classes, or destructive-action confirmation gates for coding agents.
-* **Unverified benchmarks:** Exact memory footprint and offline local-pipeline latency numbers for Pipecat remain unverified.
-* **Licensing & supply-chain posture:** **BSD-2-Clause** (permissive; compatible conceptually, yet excluded as a runtime dependency).
+| Surface | Status | Implementation & Notes |
+| --- | --- | --- |
+| CLI | Examples / SDK | Python library and example runners; no standalone developer ADE CLI. |
+| TUI | Not shipped | No terminal UI. |
+| Desktop GUI | Not shipped | Server/backend pipeline feeding browser or WebRTC clients. |
+| IDE | Not shipped | No code editor extension or symbol hotword awareness. |
+| Web | Client SDKs | Pairs with browser WebRTC / Daily / LiveKit frontends. |
+| Mobile | Client SDKs | Pairs with iOS/Android Daily/LiveKit client SDKs. |
+| Tablet | Client SDKs | Same client-transport integration path. |
+| TV | Not shipped | No TV target. |
+
+### Hidden Flags, Environment Variables & Community Wrappers
+
+* **Transport & provider env vars:** Reads `DAILY_API_KEY`, `LIVEKIT_URL`/`LIVEKIT_API_KEY`, and selected cloud STT/LLM/TTS keys (`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `CARTESIA_API_KEY`).
+* **Core frame classes:** `AudioRawFrame`, `TextFrame`, `TranscriptionFrame`, and priority `InterruptionFrame` / system control frames.
+* **Community ecosystem:** Maintained by Daily with companion client SDKs (`pipecat-client-web`, mobile SDKs) and `Smart Turn` open models.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    In["Transport Input (WebRTC / Daily / LiveKit)"] --> VAD["Silero VAD + Smart Turn"]
+    VAD --> STT["STT Processor"]
+    STT --> LLM["LLM Processor"]
+    LLM --> TTS["TTS Processor"]
+    TTS --> Out["Transport Output"]
+    VAD -. "Out-of-Band Interruption Frame" .-> Cancel["Flush TTS + Cancel LLM Stream"]
+```
+
+---
+
+## Empirical Metrics & Benchmarks
+
+* **Adoption baseline:** Release `v1.19.0` carries `17,945` GitHub stars with active commits pushed `2026-12-19`.
+* **Provider integration breadth:** Supports `150+` mostly cloud STT, LLM, and TTS adapters across Daily/LiveKit/WebRTC transports.
+* **Measured local benchmarks:** Exact idle-RSS and fully offline desktop pipeline latency for Pipecat remain unpublished (`unmeasured` vs. Sharbh's Rust `srx-voice` `Silero VAD` `RTF < 0.01`).
+
+---
+
+## Architectural Trade-offs, Security & User Pain Points
+
+* **Python runtime & GIL overhead:** Adding Python async runtimes, `uv`/wheels, and native media extensions violates Sharbh's `<50 MB` idle Rust daemon budget and adds IPC latency per audio frame.
+* **Cloud & WebRTC SFU gravity:** Local desktop microphone/speaker I/O needs zero WebRTC SFU framing or external cloud call infrastructure.
+* **Trivial pure-Rust equivalent:** Bounded queues + priority cancellation map straight onto `tokio::sync::mpsc`, biased `tokio::select!`, and `CancellationToken` in a few hundred lines of Rust.
+* **Zero IDE security semantics:** Treats spoken turns as raw media events with no `Cedar` policy, voice control classes, or destructive-command confirmation gates.
+* **External credential exposure:** Connecting `150+` cloud voice APIs expands egress surfaces relative to local `Parakeet` / `Kokoro-82M`.
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Clean, proven **out-of-band system control frame** pattern that separates urgent barge-in cancellations from queued media and token streams.
-* Composable pipeline abstraction allowing independent swapping of VAD, STT, LLM, and TTS stages.
-* Broad ecosystem of reference patterns for conversational turn-taking and interruption recovery.
+
+* Clean, proven **out-of-band system control frame** pattern separating urgent barge-in cancellation from FIFO audio/token queues, paired with `Silero VAD` and `Smart Turn`.
 
 ### How Sharbh Outperforms or Uses It
-* **First-party pure-Rust replacement:** Sharbh implements a clean-room typed frame pipeline and out-of-band barge-in cancellation natively inside `srx-voice` using `tokio` biased `select!`, priority control channels, and `CancellationToken`—with zero Python runtime or WebRTC SFU requirement for local audio.
-* **Sub-millisecond control propagation:** System interruption frames triggered by Silero VAD (`RTF < 0.01`) cancel active `Kokoro-82M` synthesis tasks, flush OS audio ring buffers, and drop stale `srx-llm` token streams over local typed channels rather than Python coroutine graphs.
-* **Voice-control policy gates:** Unlike generic conversational pipelines, Sharbh tags frames with voice control classes (`Dictation`, `Navigation`, `SafeCommand`, `DestructiveAction`) enforced by `Cedar` policies and explicit visual/key confirmation before interrupting or mutating running builds and worktrees.
-* **Unified daemon integration:** Operates as one disposable worker under `srxd`'s supervision and Resource Lease Broker instead of a separate Python service.
+
+* **First-party pure-Rust `srx-voice` (`Supersede`):** Implements typed frame pipelines and out-of-band barge-in cancellation natively in `MIT` Rust using biased `tokio::select!`, priority channels, and `CancellationToken`—zero Python or WebRTC SFU tax.
+* **Sub-millisecond local interruption:** `Silero VAD` (`RTF < 0.01`) cancels `Kokoro-82M` synthesis, flushes OS audio buffers, and drops stale `srx-llm` streams in-process.
+* **Policy-gated voice control classes:** Tags frames as `Dictation`, `Navigation`, `SafeCommand`, or `DestructiveAction`, enforcing `Cedar` policies and explicit confirmation before mutating builds or worktrees.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Shipping a Python interpreter, virtualenv, or cloud-oriented WebRTC transport layer just to run local desktop voice pipelines.
-* FIFO queue head-of-line blocking where stale TTS buffers finish playing after a user starts speaking.
-* Allowing unauthenticated or unclassified spoken interruptions to trigger mutating tool calls or cancel critical Refinery merge tasks without policy checks.
+
+* Shipping a Python interpreter or WebRTC SFU stack solely to run local desktop voice pipelines.
+* FIFO head-of-line blocking where stale TTS audio finishes playing after user barge-in.
+* Allowing unclassified spoken commands to cancel Refinery merges or trigger mutating tools.
 
 ---
+
+## Primary Sources
+
+* [pipecat-ai/pipecat GitHub repository](https://github.com/pipecat-ai/pipecat)
+* [Pipecat official documentation](https://docs.pipecat.ai)
+* [Pipecat Smart Turn overview](https://www.daily.co/blog/)
 
 ## Cross-References
 
 * [ADE Landscape Matrix](../landscape.md) (Section 13)
+* [Hex Dossier](../hex/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../sharbh.md)
 * [Design Directory Index](../INDEX.md)
