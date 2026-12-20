@@ -1,0 +1,110 @@
+//! Bounded zeroized `Argon2id` key derivation helper (`>= 64 MiB`, `max_concurrent_kdf = 2`).
+
+use crate::{MIN_KDF_MEMORY_KIB, SandboxError};
+use argon2::{Algorithm, Argon2, Params, Version};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::sync::Semaphore;
+use zeroize::Zeroizing;
+
+/// Minimum `Argon2id` iteration count.
+pub const MIN_KDF_ITERATIONS: u32 = 3;
+
+/// Minimum `Argon2id` parallelism lane count.
+pub const MIN_KDF_PARALLELISM: u32 = 1;
+
+/// Maximum concurrent in-flight KDF derivations (`<= 128 MiB` peak at `64 MiB` each).
+pub const MAX_CONCURRENT_KDF: usize = 2;
+
+/// Maximum queued unlock calls before fast-failing with `KdfQueueFull`.
+pub const MAX_KDF_QUEUE: usize = 16;
+
+/// Concurrency-capped `Argon2id` key deriver executed outside `srxd`.
+pub struct BoundedArgon2id {
+    permits: Arc<Semaphore>,
+    waiting: Arc<AtomicUsize>,
+}
+
+impl Default for BoundedArgon2id {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl BoundedArgon2id {
+    /// Creates a new limiter with `MAX_CONCURRENT_KDF` active slots.
+    pub fn new() -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(MAX_CONCURRENT_KDF)),
+            waiting: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    /// Validates KDF cost floors without running the derivation.
+    pub fn validate_params(
+        memory_kib: u32,
+        iterations: u32,
+        parallelism: u32,
+    ) -> Result<(), SandboxError> {
+        if memory_kib < MIN_KDF_MEMORY_KIB {
+            return Err(SandboxError::KdfMemoryCapViolation {
+                requested_kib: memory_kib,
+                min_kib: MIN_KDF_MEMORY_KIB,
+            });
+        }
+        if iterations < MIN_KDF_ITERATIONS || parallelism < MIN_KDF_PARALLELISM {
+            return Err(SandboxError::HelperSpawnFailed(
+                "Argon2id iterations or parallelism below minimum floor".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Derives a 32-byte key from a zeroizing passphrase buffer within the queue cap.
+    pub async fn derive(
+        &self,
+        passphrase: Zeroizing<Vec<u8>>,
+        salt: [u8; 32],
+        memory_kib: u32,
+        iterations: u32,
+        parallelism: u32,
+    ) -> Result<Zeroizing<[u8; 32]>, SandboxError> {
+        Self::validate_params(memory_kib, iterations, parallelism)?;
+
+        let queued = self.waiting.fetch_add(1, Ordering::AcqRel);
+        if queued >= MAX_KDF_QUEUE {
+            self.waiting.fetch_sub(1, Ordering::AcqRel);
+            return Err(SandboxError::KdfQueueFull);
+        }
+
+        let permit_res = self.permits.clone().acquire_owned().await;
+        self.waiting.fetch_sub(1, Ordering::AcqRel);
+        let _permit = permit_res
+            .map_err(|_| SandboxError::HelperSpawnFailed("KDF semaphore closed".into()))?;
+
+        tokio::task::spawn_blocking(move || {
+            derive_sync(&passphrase, &salt, memory_kib, iterations, parallelism)
+        })
+        .await
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("KDF join error: {e}")))?
+    }
+}
+
+/// Runs one synchronous zeroized `Argon2id` derivation.
+pub fn derive_sync(
+    passphrase: &[u8],
+    salt: &[u8; 32],
+    memory_kib: u32,
+    iterations: u32,
+    parallelism: u32,
+) -> Result<Zeroizing<[u8; 32]>, SandboxError> {
+    BoundedArgon2id::validate_params(memory_kib, iterations, parallelism)?;
+    let params = Params::new(memory_kib, iterations, parallelism, Some(32))
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("invalid Argon2 params: {e}")))?;
+    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut out = Zeroizing::new([0u8; 32]);
+    argon
+        .hash_password_into(passphrase, salt, out.as_mut())
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("Argon2id failed: {e}")))?;
+    Ok(out)
+}

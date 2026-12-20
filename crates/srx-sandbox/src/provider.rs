@@ -1,0 +1,258 @@
+//! Local `SandboxProvider` facade and `srx doctor` probe runner.
+
+use crate::{
+    BlockExplainCard, DoctorReport, EgressEnforcement, FsMode, LatencyClass, SandboxCapabilities,
+    SandboxError, SandboxHandle, SandboxProvider, SandboxSpec,
+};
+use srx_proto::{EgressTier, SandboxTier};
+use srx_sandbox_sys::{
+    ChildProcessHandle, HostSandboxProbe, JailPlan, probe_host_sandbox, spawn_confined_process,
+    terminate_process_group,
+};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+/// Minimum `Argon2id` memory cost in KiB (`64 MiB`).
+pub const MIN_KDF_MEMORY_KIB: u32 = 65_536;
+
+/// Local OS confinement provider backed by `srx-sandbox-sys`.
+pub struct LocalSandboxProvider {
+    probe: HostSandboxProbe,
+    strict_airgap_required: bool,
+    handles: Mutex<BTreeMap<String, ChildProcessHandle>>,
+}
+
+impl Default for LocalSandboxProvider {
+    fn default() -> Self {
+        Self::new(false)
+    }
+}
+
+impl LocalSandboxProvider {
+    /// Creates a provider using live host OS probes.
+    pub fn new(strict_airgap_required: bool) -> Self {
+        Self {
+            probe: probe_host_sandbox(),
+            strict_airgap_required,
+            handles: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Creates a provider from an explicit probe snapshot (useful for fault-injection tests).
+    pub fn from_probe(probe: HostSandboxProbe, strict_airgap_required: bool) -> Self {
+        Self {
+            probe,
+            strict_airgap_required,
+            handles: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Builds a three-line `BlockExplainCard` for sandbox or policy denials.
+    pub fn explain_block(summary: &str, reason: &str, remediation: &str) -> BlockExplainCard {
+        BlockExplainCard {
+            summary: summary.to_owned(),
+            reason: reason.to_owned(),
+            remediation: remediation.to_owned(),
+        }
+    }
+
+    /// Runs non-destructive host diagnostics for `srx doctor`.
+    pub fn doctor_report(&self) -> DoctorReport {
+        let caps = self.probe_capabilities();
+        DoctorReport {
+            os: self.probe.os.clone(),
+            arch: self.probe.arch.clone(),
+            kernel_version: self.probe.kernel_version.clone(),
+            backend_id: caps.backend_id,
+            recommended_tier: caps.tier,
+            egress_enforcement: caps.egress_enforcement,
+            can_enforce_airgap_alone: caps.can_enforce_airgap_alone,
+            same_uid_ptrace_isolated: caps.same_uid_ptrace_isolated,
+            has_kvm: self.probe.has_kvm,
+            landlock_abi: self.probe.landlock_abi,
+            has_bwrap: self.probe.has_bwrap,
+            has_seatbelt: self.probe.has_seatbelt,
+            has_apple_container: self.probe.has_apple_container,
+            windows_job_objects: self.probe.windows_job_objects,
+            cedar_schema_valid: srx_policy::CedarPolicyEngine::new([0u8; 32]).is_ok(),
+            kdf_min_memory_kib: MIN_KDF_MEMORY_KIB,
+            notes: self.probe.notes.clone(),
+        }
+    }
+}
+
+impl SandboxProvider for LocalSandboxProvider {
+    fn probe_capabilities(&self) -> SandboxCapabilities {
+        let (backend_id, tier, egress_enforcement, fs_mode, max_latency_class) =
+            if self.probe.has_kvm {
+                (
+                    "linux-kvm-tier1".to_owned(),
+                    SandboxTier::Tier1MicroVm,
+                    EgressEnforcement::Strict,
+                    FsMode::IsolatedCopyWithDiffWriteback,
+                    LatencyClass::MicroVmBoot,
+                )
+            } else if self.probe.has_apple_container {
+                (
+                    "macos-containerization".to_owned(),
+                    SandboxTier::Tier1MicroVm,
+                    EgressEnforcement::Strict,
+                    FsMode::IsolatedCopyWithDiffWriteback,
+                    LatencyClass::MicroVmBoot,
+                )
+            } else if self.probe.landlock_abi.is_some_and(|v| v >= 4) || self.probe.has_bwrap {
+                (
+                    "linux-landlock-seccomp".to_owned(),
+                    SandboxTier::Tier2OsSandbox,
+                    EgressEnforcement::Strict,
+                    FsMode::ImmutableRootRwWorktree,
+                    LatencyClass::TenToHundredMs,
+                )
+            } else if self.probe.landlock_abi.is_some() {
+                (
+                    "linux-landlock-legacy".to_owned(),
+                    SandboxTier::Tier2OsSandbox,
+                    EgressEnforcement::BestEffort,
+                    FsMode::ImmutableRootRwWorktree,
+                    LatencyClass::TenToHundredMs,
+                )
+            } else if self.probe.has_seatbelt {
+                (
+                    "macos-seatbelt".to_owned(),
+                    SandboxTier::Tier2OsSandbox,
+                    EgressEnforcement::BestEffort,
+                    FsMode::ImmutableRootRwWorktree,
+                    LatencyClass::TenToHundredMs,
+                )
+            } else if self.probe.windows_job_objects {
+                (
+                    "windows-job-object".to_owned(),
+                    SandboxTier::Tier2OsSandbox,
+                    EgressEnforcement::BestEffort,
+                    FsMode::ImmutableRootRwWorktree,
+                    LatencyClass::TenToHundredMs,
+                )
+            } else {
+                (
+                    "worktree-only".to_owned(),
+                    SandboxTier::Tier3WorktreeOnly,
+                    EgressEnforcement::None,
+                    FsMode::WorktreeOnly,
+                    LatencyClass::SubMillisecond,
+                )
+            };
+
+        SandboxCapabilities {
+            backend_id,
+            tier,
+            target_os_arch: format!("{}-{}", self.probe.os, self.probe.arch),
+            supports_suspend_resume: false,
+            egress_enforcement,
+            fs_mode,
+            max_latency_class,
+            can_enforce_airgap_alone: self.probe.can_enforce_airgap_alone,
+            same_uid_ptrace_isolated: self.probe.same_uid_ptrace_isolated,
+        }
+    }
+
+    fn spawn(&self, spec: &SandboxSpec) -> Result<SandboxHandle, SandboxError> {
+        let caps = self.probe_capabilities();
+        if spec.egress_tier == EgressTier::AirgapLocal
+            && self.strict_airgap_required
+            && !caps.can_enforce_airgap_alone
+        {
+            return Err(SandboxError::InsufficientAirgap {
+                backend: caps.backend_id,
+                reason: "Host backend cannot enforce strict AirgapLocal alone.".to_owned(),
+            });
+        }
+        if spec.requested_tier == SandboxTier::Tier2OsSandbox
+            && self.probe.os == "macos"
+            && !self.probe.has_seatbelt
+            && !self.probe.has_apple_container
+        {
+            return Err(SandboxError::SeatbeltUnavailable);
+        }
+
+        let mut ro_mounts = spec.read_only_mounts.clone();
+        let plan_dir = Path::new(&spec.worktree_root)
+            .join("plan")
+            .to_string_lossy()
+            .into_owned();
+        if !ro_mounts.contains(&plan_dir) {
+            ro_mounts.push(plan_dir);
+        }
+
+        let plan = JailPlan {
+            worktree_root: spec.worktree_root.clone(),
+            read_only_mounts: ro_mounts,
+            command: spec.command.clone(),
+            clean_env: spec.clean_env.clone(),
+            deny_network: spec.egress_tier == EgressTier::AirgapLocal,
+            allow_loopback_port: None,
+            use_seatbelt_if_available: spec.requested_tier != SandboxTier::Tier3WorktreeOnly,
+        };
+
+        let child = spawn_confined_process(&plan)
+            .map_err(|e| SandboxError::HelperSpawnFailed(e.to_string()))?;
+        let instance_id = format!("sbx-{}", child.pid);
+        let residual_risk_note = if spec.requested_tier == SandboxTier::Tier3WorktreeOnly
+            || caps.egress_enforcement != EgressEnforcement::Strict
+        {
+            Some(format!(
+                "egress_enforcement={:?}; same_uid_ptrace_isolated={}",
+                caps.egress_enforcement, caps.same_uid_ptrace_isolated
+            ))
+        } else {
+            None
+        };
+
+        let mut guard = self
+            .handles
+            .lock()
+            .map_err(|_| SandboxError::HelperSpawnFailed("handle map lock poisoned".into()))?;
+        guard.insert(instance_id.clone(), child);
+
+        Ok(SandboxHandle {
+            instance_id,
+            tier_used: spec.requested_tier,
+            residual_risk_note,
+        })
+    }
+
+    fn suspend(&self, _handle: &SandboxHandle) -> Result<(), SandboxError> {
+        Err(SandboxError::PlatformMismatch {
+            required: "Tier1MicroVm".to_owned(),
+            actual: "local-process".to_owned(),
+        })
+    }
+
+    fn resume(&self, _handle: &SandboxHandle) -> Result<(), SandboxError> {
+        Err(SandboxError::PlatformMismatch {
+            required: "Tier1MicroVm".to_owned(),
+            actual: "local-process".to_owned(),
+        })
+    }
+
+    fn terminate_tree(&self, handle: &SandboxHandle) -> Result<(), SandboxError> {
+        let mut child = {
+            let mut guard = self
+                .handles
+                .lock()
+                .map_err(|_| SandboxError::HelperSpawnFailed("handle map lock poisoned".into()))?;
+            guard.remove(&handle.instance_id)
+        };
+        if let Some(ref mut proc_handle) = child {
+            terminate_process_group(proc_handle, Duration::from_millis(200))
+                .map_err(|e| SandboxError::HelperSpawnFailed(e.to_string()))?;
+        }
+        Ok(())
+    }
+}
+
+/// Convenience helper for `srx doctor` and `srxd`.
+pub fn run_doctor_probes() -> DoctorReport {
+    LocalSandboxProvider::default().doctor_report()
+}

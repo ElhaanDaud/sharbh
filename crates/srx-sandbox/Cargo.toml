@@ -1,0 +1,51 @@
+[package]
+name = "srx-sandbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "SandboxProvider facade, SSRF guard, PreviewProxy, and isolated srx-proxy and srx-jail binaries."
+
+[features]
+default = []
+jail = ["srx-sandbox-sys/jail"]
+proxy = [
+    "dep:tokio",
+    "dep:rustls",
+    "dep:webpki-roots",
+    "dep:argon2",
+    "dep:rcgen",
+]
+
+[[bin]]
+name = "srx-proxy"
+path = "src/bin/srx_proxy.rs"
+required-features = ["proxy"]
+
+[[bin]]
+name = "srx-jail"
+path = "src/bin/srx_jail.rs"
+required-features = ["jail"]
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-policy.workspace = true
+srx-sandbox-sys.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+zeroize.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+blake3 = { workspace = true, features = ["std"] }
+subtle.workspace = true
+
+tokio = { version = "1", optional = true, default-features = false, features = ["rt", "net", "io-util", "time", "sync", "macros"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = { version = "1", optional = true }
+argon2 = { version = "0.5", optional = true, features = ["std"] }
+rcgen = { version = "0.13", optional = true, default-features = false, features = ["ring", "crypto", "pem"] }
