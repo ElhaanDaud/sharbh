@@ -6,7 +6,7 @@ use srx_track::json::JsonValue;
 use srx_track::model::{LEDGER_REL_PATH, Ledger};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const SUBTRACK_DEFS: &[(&str, &str)] = &[
     ("1", "1. Terminals & Mux"),
@@ -94,6 +94,7 @@ pub struct ReleaseManifest {
 
 #[derive(Debug, Clone)]
 pub struct SiteData {
+    pub repo_root: PathBuf,
     pub facts: RepoFacts,
     pub ledger: Ledger,
     pub catalog: Catalog,
@@ -104,6 +105,8 @@ pub struct SiteData {
     pub feature_docs: Vec<DocPage>,
     pub research_briefs: Vec<DocPage>,
     pub guide_docs: Vec<DocPage>,
+    pub learn_handbooks: BTreeMap<String, DocPage>,
+    pub changelog_md: String,
     pub matrix_md: String,
     pub roadmap_md: String,
     pub readme_md: String,
@@ -258,7 +261,14 @@ pub fn ingest_repo(
     let feature_docs = scan_dir_md_docs(root, "features", true, false)?;
     let research_briefs = scan_dir_md_docs(root, "research", true, false)?;
     let guide_docs = load_guide_docs(root)?;
+    let learn_handbooks = load_learn_handbooks(root)?;
 
+    let changelog_path = root.join("CHANGELOG.md");
+    let changelog_md = if changelog_path.is_file() {
+        fs::read_to_string(&changelog_path)?
+    } else {
+        String::new()
+    };
     let matrix_md = fs::read_to_string(root.join("features/matrix.md"))?;
     let roadmap_md = fs::read_to_string(root.join("design/roadmap.md"))?;
     let readme_md = fs::read_to_string(root.join("README.md"))?;
@@ -269,6 +279,7 @@ pub fn ingest_repo(
     };
 
     Ok(SiteData {
+        repo_root: root.to_path_buf(),
         facts,
         ledger,
         catalog,
@@ -279,6 +290,8 @@ pub fn ingest_repo(
         feature_docs,
         research_briefs,
         guide_docs,
+        learn_handbooks,
+        changelog_md,
         matrix_md,
         roadmap_md,
         readme_md,
@@ -502,6 +515,23 @@ fn build_doc_page(slug: String, rel_path: String, source_dir: String, text: Stri
         summary,
         body_md: text,
     }
+}
+
+fn load_learn_handbooks(root: &Path) -> Result<BTreeMap<String, DocPage>, SiteError> {
+    let mut out = BTreeMap::new();
+    for slug in ["intern", "developer", "architect", "manager"] {
+        let rel = format!("learn/{slug}.md");
+        let path = root.join(&rel);
+        if !path.is_file() {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        out.insert(
+            slug.to_owned(),
+            build_doc_page(slug.to_owned(), rel, "learn".to_owned(), text),
+        );
+    }
+    Ok(out)
 }
 
 fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {

@@ -439,3 +439,117 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     let _ = fs::remove_dir_all(&web_out);
     let _ = fs::remove_dir_all(&gh_out);
 }
+
+#[test]
+fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
+    let root = repo_root();
+    let gh_a = temp_dir("full-gh-a");
+    let gh_b = temp_dir("full-gh-b");
+    let web_out = temp_dir("full-web");
+
+    let m_gh_a = build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_a.clone(),
+        origin: "https://sarvex.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Full,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages full build A failed: {e}"));
+
+    let m_gh_b = build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_b.clone(),
+        origin: "https://sarvex.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Full,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages full build B failed: {e}"));
+
+    let m_web = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Full,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("website full build failed: {e}"));
+
+    assert_eq!(m_gh_a.to_json_string(), m_gh_b.to_json_string());
+    assert_eq!(m_gh_a.js_file_count, 0);
+    assert_eq!(m_gh_a.wasm_file_count, 0);
+    assert_eq!(m_gh_a.broken_link_count, 0);
+    assert!(
+        m_gh_a.total_bytes < 21 * 1024 * 1024,
+        "gh-pages full size {} exceeded 21 MB target",
+        m_gh_a.total_bytes
+    );
+
+    // Every dossier emits /audit/<slug>/index.html.
+    let audit_dir = gh_a.join("audit");
+    let mut dossier_pages = 0usize;
+    for entry in fs::read_dir(&audit_dir)
+        .unwrap_or_else(|e| panic!("read audit dir failed: {e}"))
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if entry.path().is_dir() && name != "verdict" && name != "track" {
+            assert!(
+                entry.path().join("index.html").is_file(),
+                "missing dossier index.html for {name}"
+            );
+            dossier_pages += 1;
+        }
+    }
+    assert_eq!(dossier_pages, m_gh_a.dossier_count);
+
+    // /llms-full.txt includes normative corpus and excludes competitor dossiers.
+    let llms_full = fs::read_to_string(gh_a.join("llms-full.txt"))
+        .unwrap_or_else(|e| panic!("read llms-full.txt failed: {e}"));
+    assert!(llms_full.contains("<!-- source: specs/sandbox.md -->"));
+    assert!(llms_full.contains("<!-- source: learn/developer.md -->"));
+    assert!(
+        !llms_full.contains("<!-- source: features/unified.md -->"),
+        "llms-full.txt must exclude auto-generated features/unified.md"
+    );
+    assert!(
+        !llms_full.contains("/README.md -->"),
+        "llms-full.txt must exclude competitor dossier README files"
+    );
+
+    // /rss.xml is valid RSS 2.0 derived from CHANGELOG.md.
+    let rss = fs::read_to_string(gh_a.join("rss.xml"))
+        .unwrap_or_else(|e| panic!("read rss.xml failed: {e}"));
+    assert!(rss.contains("<rss version=\"2.0\">"));
+    assert!(rss.contains("<item>"));
+    assert!(rss.contains("Sharbh Changelog"));
+
+    // All 4 persona handbooks render inline on website /learn/<slug>/.
+    assert_eq!(m_web.js_file_count, 0);
+    assert_eq!(m_web.wasm_file_count, 0);
+    assert_eq!(m_web.broken_link_count, 0);
+    for slug in ["intern", "developer", "architect", "manager"] {
+        let html = fs::read_to_string(web_out.join(format!("learn/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("missing learn/{slug}: {e}"));
+        assert!(html.contains("doc-article"), "{slug} missing doc-article");
+        assert!(html.contains("doc-toc"), "{slug} missing doc-toc");
+        assert!(
+            html.contains("COMPLETE PERSONA HANDBOOK"),
+            "{slug} missing handbook heading"
+        );
+    }
+
+    // /tools/ links to canonical gh-pages /audit/<slug>/ dossiers in full mode.
+    let tools_html = fs::read_to_string(web_out.join("tools/index.html"))
+        .unwrap_or_else(|e| panic!("read tools/index.html failed: {e}"));
+    assert!(tools_html.contains("https://sarvex.github.io/sharbh/audit/"));
+
+    let _ = fs::remove_dir_all(&gh_a);
+    let _ = fs::remove_dir_all(&gh_b);
+    let _ = fs::remove_dir_all(&web_out);
+}

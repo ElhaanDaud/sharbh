@@ -76,6 +76,7 @@ const HEADER_DIRS: &[&str] = &[
     "features",
     "research",
     "principles",
+    "learn",
 ];
 
 pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> {

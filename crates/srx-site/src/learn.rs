@@ -1,7 +1,7 @@
 use crate::diagrams::{render_cas_dag_svg, render_cedar_shield_svg, render_trishula_rings_svg};
 use crate::error::SiteError;
-use crate::ingest::GameScenario;
-use crate::markdown::html_escape;
+use crate::ingest::{DocPage, GameScenario};
+use crate::markdown::{RenderedDoc, html_escape};
 use crate::theme::icon;
 use srx_docgen::check::slugify;
 use std::collections::{BTreeMap, HashSet};
@@ -427,7 +427,8 @@ pub fn render_learn_hub(
 <div class=\"eyebrow\">TARGET BADGE: {}</div>\
 <h3>{} — {}</h3><p>{}</p>\
 <div class=\"game-meta\"><span class=\"status-pill status-pill--accent\">{} Steps</span>\
-<span class=\"status-pill status-pill--ok\">{} Games Assigned</span></div>\
+<span class=\"status-pill status-pill--ok\">{} Games Assigned</span>\
+<span class=\"status-pill status-pill--info\">Full Handbook</span></div>\
 <p class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Launch {} {}</a></p>\
 </div>\n",
             t.slug,
@@ -458,6 +459,7 @@ pub fn render_persona_track(
     doc_route_map: &BTreeMap<String, String>,
     href: &dyn Fn(&str) -> String,
     games_base: &str,
+    handbook: Option<(&DocPage, &RenderedDoc)>,
 ) -> String {
     let base = games_base.trim_end_matches('/');
     let total_items = track.steps.len() + track.games.len();
@@ -511,6 +513,43 @@ pub fn render_persona_track(
         }
     }
     html.push_str("</div>\n");
+    if let Some((doc, rendered)) = handbook {
+        let mut toc_html = String::from(
+            "<aside class=\"doc-toc\" aria-label=\"Handbook contents\"><div class=\"sidebar-group-title\">On this page</div><ul>",
+        );
+        for item in &rendered.toc {
+            let cls = if item.level == 3 {
+                " class=\"toc-h3\""
+            } else {
+                ""
+            };
+            toc_html.push_str(&format!(
+                "<li{cls}><a href=\"#{}\">{}</a></li>",
+                html_escape(&item.slug),
+                html_escape(&item.text)
+            ));
+        }
+        toc_html.push_str("</ul></aside>\n");
+        let article_html = if rendered.html.starts_with("<h1 ") {
+            rendered
+                .html
+                .split_once("</h1>\n")
+                .map(|(_, rest)| rest)
+                .unwrap_or(&rendered.html)
+        } else {
+            &rendered.html
+        };
+        html.push_str(&format!(
+            "<div class=\"section-head\"><div><div class=\"eyebrow\">{} COMPLETE PERSONA HANDBOOK</div><h2>{}</h2></div>\
+<div class=\"game-meta\"><span class=\"status-pill status-pill--accent\">{} min read</span>\
+<a class=\"badge-pill\" href=\"https://github.com/sarvex/sharbh/blob/main/{}\">Source</a></div></div>\
+<div class=\"doc-layout handbook-layout\"><article class=\"doc-article\">{article_html}</article>\n{toc_html}</div>\n",
+            icon("book-open"),
+            html_escape(&doc.title),
+            rendered.read_minutes,
+            html_escape(&doc.rel_path),
+        ));
+    }
     html
 }
 

@@ -48,6 +48,7 @@ jobs:
         run: |
           SRX_NO_PREBUILT=1 cargo xtask site build \
             --target website \
+            --mode full \
             --repo . \
             --out dist/website \
             --origin https://sharbh.dev \
@@ -55,7 +56,7 @@ jobs:
 
       - name: Verify website target and _headers
         run: |
-          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target website
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target website --mode full
           test -f dist/website/_headers
 
       - name: Check Cloudflare Pages credentials

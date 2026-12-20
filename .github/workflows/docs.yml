@@ -178,4 +178,6 @@ jobs:
           cargo test --manifest-path crates/srx-site/Cargo.toml
 
       - name: Verify dual-target static builds (gh-pages and website)
-        run: SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website
+        run: |
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode full

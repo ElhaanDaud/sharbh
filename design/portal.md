@@ -1,9 +1,9 @@
 # Sharbh Unified Web Platform Design (`sarvex.github.io/sharbh`, `sharbh.dev`, and `app.sharbh.dev`)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-20
+* **Date:** 2026-12-21
 * **Version:** `0.1.0-alpha.2`
-* **Status:** Proposed (Reviewed; ready for Phase 0-1 implementation)
+* **Status:** Implemented (Phases 0–2A live; Phase 2B signed release manifest and Phase 3 v0.3.0 app.sharbh.dev staged)
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](./INDEX.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
 
@@ -35,7 +35,8 @@ This document specifies the **Sharbh Unified Web Platform** across three separat
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | Pre-Build Hygiene (`0.1.0-alpha.1`) | Repository canonical files | Fix [features/matrix.md](../features/matrix.md) line 12 (`FF-001`–`FF-120` to `FF-001`–`FF-131`), add `/dist/` to [.gitignore](../.gitignore) and `srx-docgen` `SKIP_DIRS`, export `check_public_jargon_text`, and add `Lucide` (`ISC`) attribution to [NOTICE](../NOTICE). |
 | **Phase 1** | Separate GitHub Pages, Pure-HTML/CSS Website, Persona Tracks, Drills, and CI (`0.1.0-alpha.1`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Flat standalone `crates/srx-site` (`--target gh-pages` and `--target website`), `crates/srx-xtask/**`, `.github/workflows/pages.yml`, `.github/workflows/website.yml`, parallel `docs.yml` job, `.nojekyll`, Cloudflare `_headers`, pure-CSS tool filter and `24` facet permalinks, `/learn/` tracks, four pure-HTML/CSS `/learn/play/*` drills, `/llms.txt`, and static dark/light topology SVGs. |
-| **Phase 2** | Signed Release Hub, Complete Persona Handbooks, Full Corpus, and `srx-kit` SVGs (`v0.1.0–v0.2.0`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Signed `releases/v<VERSION>.json` activation on `release: [published]` (`--release-manifest`), post-`0C` handbooks (`learn/{intern,developer,architect,manager}.md`), `--mode full` corpus pages (`/specs/<slug>/`, `/adr/<slug>/`, `/features/<slug>/`, `/audit/<slug>/`, `/llms-full.txt`, `/rss.xml`), and shared `v0.2.0` `srx-kit` Sugiyama SVGs. |
+| **Phase 2A** | Complete Persona Handbooks, Full Corpus, and Motion Craft (`0.1.0-alpha.2`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Four persona handbooks (`learn/{intern,developer,architect,manager}.md`) registered in `srx-docgen` `HEADER_DIRS`, `--mode full` (`/audit/<slug>/` dossiers, normative-only `/llms-full.txt`, `/rss.xml` from `CHANGELOG.md`), pure-Rust syntax highlighting + Mermaid flowchart SVG compiler, Black Titanium & Brushed Champagne theme tokens from `brand/tokens.toml`, scroll-driven cinema, and four bespoke interactive consoles (`0 B JS`, `0 B WASM`). |
+| **Phase 2B** | Signed Release Hub and `srx-kit` SVGs (`v0.1.0–v0.2.0`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Signed `releases/v<VERSION>.json` activation on `release: [published]` (`--release-manifest`) and shared `v0.2.0` `srx-kit` Sugiyama SVGs. |
 | **Phase 3** | Origin-Isolated Web Workspace and Live Kernel Labs (`v0.3.0`) | `app.sharbh.dev` + local `srx web serve` | Origin handoff from `sharbh.dev` to `app.sharbh.dev` governed by [renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/collab.md](../specs/collab.md). |
 
 ---
@@ -148,7 +149,7 @@ No open questions block Phases 0–2. Two post-`v0.3.0` workstreams remain defer
 ## Technical Plan (Architecture)
 
 > [!NOTE]
-> Phase 1–3 components below are specified build targets, not live deployed code. Unregistered `srx:sync` markers are omitted until `srx-docgen` registers a dedicated sync ID (matching [renderer.md](./renderer.md)). Live counts (`450` dossiers `185/60/158/47`, `124` papers, `12` domain briefs, `20` sub-tracks, and live ledger items) derive dynamically from `srx-docgen`, `srx-track`, and `srx-research` on every build.
+> Phases 0–2A are implemented in `crates/srx-site`, `learn/*.md`, and `.github/workflows/{docs,pages,website}.yml`. Phase 2B (signed release manifests and `v0.2.0` `srx-kit` SVGs) and Phase 3 (`v0.3.0` `app.sharbh.dev`) remain staged. Live counts derive dynamically from `srx-docgen`, `srx-track`, and `srx-research` on every build.
 
 ### 1. Three-Surface Topology and Automation Data Flow
 

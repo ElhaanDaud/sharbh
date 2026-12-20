@@ -4,7 +4,7 @@ use crate::diagrams::{
     render_verdict_bar_svg,
 };
 use crate::error::SiteError;
-use crate::ingest::{DocPage, SUBTRACK_DEFS, SiteData, ToolRow};
+use crate::ingest::{DocPage, SUBTRACK_DEFS, SiteData, ToolRow, strip_front_matter};
 use crate::learn::{
     PERSONA_TRACKS, render_drill, render_game_cards, render_games_arcade,
     render_home_micro_playground, render_learn_hub, render_persona_track, render_play_hub,
@@ -93,9 +93,17 @@ fn doc_prefix_for(target: SiteTarget) -> DocPrefix {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DossierLinkMode {
+    GitHub,
+    LocalAudit,
+    GhPagesAudit,
+}
+
 fn build_doc_route_map(
     data: &SiteData,
     target: SiteTarget,
+    mode: BuildMode,
     p: &DocPrefix,
 ) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
@@ -121,6 +129,14 @@ fn build_doc_route_map(
     if target == SiteTarget::Website {
         map.insert("features/matrix.md".to_owned(), "/matrix/".to_owned());
         map.insert("design/roadmap.md".to_owned(), "/roadmap/".to_owned());
+        for (slug, doc) in &data.learn_handbooks {
+            map.insert(doc.rel_path.clone(), format!("/learn/{slug}/"));
+        }
+    }
+    if target == SiteTarget::GhPages && mode == BuildMode::Full {
+        for tool in &data.tools {
+            map.insert(tool.dossier_path.clone(), format!("/audit/{}/", tool.slug));
+        }
     }
     map
 }
@@ -206,6 +222,77 @@ struct ShellCtx<'a> {
     resolver: &'a UrlResolver,
     data: &'a SiteData,
     git_sha: &'a str,
+}
+
+fn page_shell_compact(
+    ctx: &ShellCtx<'_>,
+    route: &str,
+    title: &str,
+    description: &str,
+    body_html: &str,
+) -> String {
+    let ShellCtx {
+        resolver,
+        data,
+        git_sha,
+        ..
+    } = *ctx;
+    let nav_items: &[(&str, &str)] = &[
+        ("/docs/", "Docs"),
+        ("/specs/", "Specs"),
+        ("/adr/", "ADRs"),
+        ("/features/", "Features"),
+        ("/research/", "Research"),
+        ("/audit/", "Audit"),
+        ("/games/", "Games"),
+    ];
+    let mut nav_links = String::new();
+    for (path, label) in nav_items {
+        let current = if route == *path || (path != &"/" && route.starts_with(path)) {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        nav_links.push_str(&format!(
+            "<a href=\"{}\"{current}>{label}</a>",
+            resolver.href(path)
+        ));
+    }
+    let page_title = format!("{title} — Sharbh");
+    let short_sha: String = git_sha.chars().take(7).collect();
+    let canonical = resolver.canonical(route);
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n\
+<meta charset=\"utf-8\">\n\
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+<title>{}</title>\n\
+<meta name=\"description\" content=\"{}\">\n\
+<link rel=\"canonical\" href=\"{}\">\n\
+<meta http-equiv=\"Content-Security-Policy\" content=\"{GH_PAGES_CSP}\">\n\
+<link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
+<link rel=\"stylesheet\" href=\"{}\">\n\
+</head>\n<body class=\"surface-telemetry\">\n\
+<a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
+<header class=\"site-header\"><div class=\"header-inner\">\
+<a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"26\" height=\"26\"><span>SHARBH</span></a>\
+<nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\
+<div class=\"nav-actions\"><a class=\"nav-ext-link nav-pill-hide\" href=\"https://sharbh.dev/\">Forge</a></div>\
+</div></header>\n\
+<main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
+<footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
+<span><strong>SHARBH</strong> v{} &middot; {short_sha}</span>\
+<span class=\"nowrap\">0 B JS &middot; 0 B WASM &middot; <a href=\"{}\">Audit Index</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a></span>\
+</div></div></footer>\n</body>\n</html>\n",
+        html_escape(&page_title),
+        html_escape(description),
+        html_escape(&canonical),
+        resolver.asset("brand/mark.svg"),
+        resolver.asset("site.css"),
+        resolver.href("/"),
+        resolver.asset("brand/mark.svg"),
+        html_escape(&data.facts.version),
+        resolver.href("/audit/"),
+    )
 }
 
 fn page_shell(
@@ -745,7 +832,12 @@ fn build_gh_pages(
     static_files: &mut BTreeMap<String, String>,
 ) -> Result<(), SiteError> {
     let p = doc_prefix_for(SiteTarget::GhPages);
-    let route_map = build_doc_route_map(data, SiteTarget::GhPages, &p);
+    let route_map = build_doc_route_map(data, SiteTarget::GhPages, mode, &p);
+    let dossier_link_mode = if mode == BuildMode::Full {
+        DossierLinkMode::LocalAudit
+    } else {
+        DossierLinkMode::GitHub
+    };
     let ctx = ShellCtx {
         target: SiteTarget::GhPages,
         resolver,
@@ -1011,6 +1103,7 @@ fn build_gh_pages(
         "/audit",
         "Clean-Room Tool Audit",
         "All analyzed tools grouped by verdict tier and 20 canonical sub-tracks.",
+        dossier_link_mode,
     );
     insert(
         "/audit/",
@@ -1037,10 +1130,21 @@ fn build_gh_pages(
         );
     }
 
+    let full_links = if mode == BuildMode::Full {
+        format!(
+            "<li><a href=\"{}\">llms-full.txt</a> — Full normative Markdown corpus (excludes competitor dossiers).</li>\n\
+<li><a href=\"{}\">rss.xml</a> — Changelog RSS 2.0 feed.</li>\n",
+            resolver.href("/llms-full.txt"),
+            resolver.href("/rss.xml")
+        )
+    } else {
+        String::new()
+    };
     let ref_body = format!(
         "<h1>Repository Reference and Governance</h1>\n<ul>\n\
 <li><a href=\"{}\">AGENTS.md (in-site)</a> — Workspace rules and ASD-STE100 standard.</li>\n\
 <li><a href=\"{}\">Brand Design System (in-site)</a> — 7 polarity themes and CVD floors.</li>\n\
+{full_links}\
 <li><a href=\"https://github.com/sarvex/sharbh/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a> — Signed commit policy.</li>\n\
 <li><a href=\"https://github.com/sarvex/sharbh/blob/main/SECURITY.md\">SECURITY.md</a> — Disclosure policy.</li>\n\
 </ul>\n",
@@ -1085,11 +1189,40 @@ fn build_gh_pages(
     insert("/404.html", "Not Found", "Page not found.", &not_found);
 
     if mode == BuildMode::Full {
-        let mut llms_full = format!("# Sharbh Normative Corpus (v{})\n\n", data.facts.version);
-        for d in &data.specs_docs {
-            llms_full.push_str(&format!("## {}\nSource: {}\n\n", d.title, d.rel_path));
+        let mut llms_full = format!(
+            "# Sharbh Normative Corpus (v{})\n\n> Normative guides, crate specs, ADRs, feature specs, and persona handbooks. Excludes competitor dossiers.\n",
+            data.facts.version
+        );
+        let groups: &[&[DocPage]] = &[
+            &data.guide_docs,
+            &data.specs_docs,
+            &data.adr_docs,
+            &data.feature_docs,
+        ];
+        for docs in groups {
+            for d in *docs {
+                if d.rel_path == "features/unified.md" {
+                    continue;
+                }
+                llms_full.push_str(&format!(
+                    "\n---\n\n<!-- source: {} -->\n{}\n",
+                    d.rel_path,
+                    strip_front_matter(&d.body_md).trim()
+                ));
+            }
+        }
+        for d in data.learn_handbooks.values() {
+            llms_full.push_str(&format!(
+                "\n---\n\n<!-- source: {} -->\n{}\n",
+                d.rel_path,
+                strip_front_matter(&d.body_md).trim()
+            ));
         }
         static_files.insert("llms-full.txt".to_owned(), llms_full);
+        static_files.insert(
+            "rss.xml".to_owned(),
+            render_changelog_rss(&data.changelog_md, resolver, &data.facts.version),
+        );
     }
 
     emit_doc_section(
@@ -1148,21 +1281,30 @@ fn build_gh_pages(
         resolver,
         git_sha,
         "/audit",
+        dossier_link_mode,
         pages,
     );
+    if mode == BuildMode::Full {
+        emit_audit_dossiers(&ctx, data, &route_map, pages)?;
+    }
     Ok(())
 }
 
 fn build_website(
     data: &SiteData,
-    _mode: BuildMode,
+    mode: BuildMode,
     resolver: &UrlResolver,
     git_sha: &str,
     pages: &mut BTreeMap<String, String>,
     _static_files: &mut BTreeMap<String, String>,
 ) -> Result<(), SiteError> {
     let p = doc_prefix_for(SiteTarget::Website);
-    let route_map = build_doc_route_map(data, SiteTarget::Website, &p);
+    let route_map = build_doc_route_map(data, SiteTarget::Website, mode, &p);
+    let dossier_link_mode = if mode == BuildMode::Full {
+        DossierLinkMode::GhPagesAudit
+    } else {
+        DossierLinkMode::GitHub
+    };
     let ctx = ShellCtx {
         target: SiteTarget::Website,
         resolver,
@@ -1470,6 +1612,7 @@ fn build_website(
         "/tools",
         "Tool Verdict Explorer",
         "Filter analyzed tools by verdict tier or sub-track with pure CSS.",
+        dossier_link_mode,
     );
     insert(
         "/tools/",
@@ -1562,7 +1705,21 @@ fn build_website(
         &render_learn_hub(&data.scenarios, &href_fn, "/games"),
     );
     for track in PERSONA_TRACKS {
-        let html = render_persona_track(track, &data.scenarios, &route_map, &href_fn, "/games");
+        let rendered_hb = data.learn_handbooks.get(track.slug).map(|doc| {
+            (
+                doc,
+                render_markdown_doc(&doc.body_md, &resolver.base_path, Some("learn"), &route_map),
+            )
+        });
+        let hb_ref = rendered_hb.as_ref().map(|(doc, ren)| (*doc, ren));
+        let html = render_persona_track(
+            track,
+            &data.scenarios,
+            &route_map,
+            &href_fn,
+            "/games",
+            hb_ref,
+        );
         insert(
             &format!("/learn/{}/", track.slug),
             track.title,
@@ -1651,6 +1808,7 @@ fn build_website(
         resolver,
         git_sha,
         "/tools",
+        dossier_link_mode,
         pages,
     );
     Ok(())
@@ -1662,6 +1820,7 @@ fn render_tool_explorer(
     prefix: &str,
     heading: &str,
     lead: &str,
+    link_mode: DossierLinkMode,
 ) -> String {
     let mut s = format!(
         "<h1>{} ({} Tools)</h1>\n<p class=\"lead\">{}</p>\n",
@@ -1703,7 +1862,7 @@ fn render_tool_explorer(
         ));
     }
     s.push_str("</div>\n");
-    s.push_str(&render_tools_table(&data.tools));
+    s.push_str(&render_tools_table(&data.tools, resolver, link_mode));
     s.push_str("<h2>Static Facet Permalinks</h2>\n<div class=\"filter-bar\">");
     for tier in ["supersede", "foundation", "interop", "disqualified"] {
         s.push_str(&format!(
@@ -1721,7 +1880,11 @@ fn render_tool_explorer(
     s
 }
 
-fn render_tools_table(rows: &[ToolRow]) -> String {
+fn render_tools_table(
+    rows: &[ToolRow],
+    resolver: &UrlResolver,
+    link_mode: DossierLinkMode,
+) -> String {
     let mut s = String::from(
         "<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Tool</th><th>Verdict</th><th>Track</th><th>License</th><th>Dossier</th></tr></thead><tbody>\n",
     );
@@ -1732,15 +1895,31 @@ fn render_tools_table(rows: &[ToolRow]) -> String {
             "int" => "status-pill--warn",
             _ => "status-pill--danger",
         };
+        let (href, label) = match link_mode {
+            DossierLinkMode::GitHub => (
+                format!(
+                    "https://github.com/sarvex/sharbh/blob/main/{}",
+                    r.dossier_path
+                ),
+                "README",
+            ),
+            DossierLinkMode::LocalAudit => {
+                (resolver.href(&format!("/audit/{}/", r.slug)), "Dossier")
+            }
+            DossierLinkMode::GhPagesAudit => (
+                format!("https://sarvex.github.io/sharbh/audit/{}/", r.slug),
+                "Dossier",
+            ),
+        };
         s.push_str(&format!(
-            "<tr data-v=\"{}\" data-t=\"{}\"><td>{}</td><td><span class=\"status-pill {pill}\">{}</span></td><td>{}</td><td>{}</td><td><a href=\"https://github.com/sarvex/sharbh/blob/main/{}\">README</a></td></tr>\n",
+            "<tr data-v=\"{}\" data-t=\"{}\"><td>{}</td><td><span class=\"status-pill {pill}\">{}</span></td><td>{}</td><td>{}</td><td><a href=\"{}\">{label}</a></td></tr>\n",
             r.verdict_code,
             r.subtrack_id,
             html_escape(&r.name),
             html_escape(&r.verdict),
             html_escape(r.subtrack_id),
             html_escape(&r.license),
-            html_escape(&r.dossier_path)
+            html_escape(&href)
         ));
     }
     s.push_str("</tbody></table></div>\n");
@@ -1753,6 +1932,7 @@ fn insert_facet_pages(
     resolver: &UrlResolver,
     git_sha: &str,
     prefix: &str,
+    link_mode: DossierLinkMode,
     pages: &mut BTreeMap<String, String>,
 ) {
     let ctx = ShellCtx {
@@ -1778,7 +1958,7 @@ fn insert_facet_pages(
             "<p class=\"breadcrumb\"><a href=\"{}\">All Tools</a> / {label}</p>\n<h1>{label} Tools ({})</h1>\n{}",
             resolver.href(&format!("{prefix}/")),
             filtered.len(),
-            render_tools_table(&filtered)
+            render_tools_table(&filtered, resolver, link_mode)
         );
         pages.insert(route.clone(), page_shell(&ctx, &route, label, label, &body));
     }
@@ -1796,10 +1976,174 @@ fn insert_facet_pages(
             html_escape(label),
             html_escape(label),
             filtered.len(),
-            render_tools_table(&filtered)
+            render_tools_table(&filtered, resolver, link_mode)
         );
         pages.insert(route.clone(), page_shell(&ctx, &route, label, label, &body));
     }
+}
+
+fn emit_audit_dossiers(
+    ctx: &ShellCtx<'_>,
+    data: &SiteData,
+    route_map: &BTreeMap<String, String>,
+    pages: &mut BTreeMap<String, String>,
+) -> Result<(), SiteError> {
+    let resolver = ctx.resolver;
+    for tool in &data.tools {
+        let path = data.repo_root.join(&tool.dossier_path);
+        if !path.is_file() {
+            continue;
+        }
+        let md = fs::read_to_string(&path)?;
+        let src_dir = format!("design/{}", tool.slug);
+        let rendered = render_markdown_doc(&md, &resolver.base_path, Some(&src_dir), route_map);
+        let pill = match tool.verdict_code {
+            "sup" => "status-pill--accent",
+            "fnd" => "status-pill--info",
+            "int" => "status-pill--warn",
+            _ => "status-pill--danger",
+        };
+        let route = format!("/audit/{}/", tool.slug);
+        let desc = format!(
+            "Clean-room audit dossier for {} ({}, {}).",
+            tool.name, tool.verdict, tool.license
+        );
+        let body = format!(
+            "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Audit</a> / {}</p>\n\
+<article class=\"doc-article\">\n\
+<div class=\"doc-meta-bar\">\
+<span class=\"status-pill {pill}\">{}</span>\
+<span class=\"badge-pill\">{}</span>\
+<span class=\"badge-pill\">{}</span>\
+<span>{} min read</span>\
+<span>Source: <a href=\"https://github.com/sarvex/sharbh/blob/main/{}\"><code>{}</code></a></span>\
+</div>\n{}\n</article>\n",
+            resolver.href("/"),
+            resolver.href("/audit/"),
+            html_escape(&tool.name),
+            html_escape(&tool.verdict),
+            html_escape(tool.subtrack_label),
+            html_escape(&tool.license),
+            rendered.read_minutes,
+            html_escape(&tool.dossier_path),
+            html_escape(&tool.dossier_path),
+            rendered.html
+        );
+        pages.insert(
+            route.clone(),
+            page_shell_compact(ctx, &route, &tool.name, &desc, &body),
+        );
+    }
+    Ok(())
+}
+
+fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn rfc2822_date(iso: &str) -> Option<String> {
+    let mut parts = iso.trim().split('-');
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: usize = parts.next()?.parse().ok()?;
+    let day: i32 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const OFFSETS: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let y = if month < 3 { year - 1 } else { year };
+    let dow = ((y + y / 4 - y / 100 + y / 400 + OFFSETS[month - 1] + day).rem_euclid(7)) as usize;
+    Some(format!(
+        "{}, {:02} {} {:04} 00:00:00 +0000",
+        DAYS[dow],
+        day,
+        MONTHS[month - 1],
+        year
+    ))
+}
+
+fn render_changelog_rss(changelog_md: &str, resolver: &UrlResolver, version: &str) -> String {
+    let mut sections: Vec<(String, Option<String>, String)> = Vec::new();
+    let mut cur_title: Option<String> = None;
+    let mut cur_date: Option<String> = None;
+    let mut cur_body = String::new();
+    for line in changelog_md.lines() {
+        if let Some(heading) = line.strip_prefix("## [") {
+            if let Some(t) = cur_title.take() {
+                sections.push((t, cur_date.take(), std::mem::take(&mut cur_body)));
+            }
+            let title = format!("[{heading}");
+            let date = heading
+                .split_once("] - ")
+                .map(|(_, d)| d.trim().to_owned())
+                .filter(|d| d.len() == 10);
+            cur_title = Some(title);
+            cur_date = date;
+        } else if cur_title.is_some() {
+            cur_body.push_str(line);
+            cur_body.push('\n');
+        }
+    }
+    if let Some(t) = cur_title {
+        sections.push((t, cur_date, cur_body));
+    }
+
+    let site_url = resolver.canonical("/");
+    let changelog_url = "https://github.com/sarvex/sharbh/blob/main/CHANGELOG.md";
+    let mut xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<rss version=\"2.0\">\n\
+  <channel>\n\
+    <title>Sharbh Changelog (v{})</title>\n\
+    <link>{}</link>\n\
+    <description>Sharbh releases and repository changes.</description>\n",
+        xml_escape(version),
+        xml_escape(&site_url)
+    );
+    for (idx, (title, date_opt, body)) in sections.iter().enumerate() {
+        let trimmed = body.trim();
+        let desc: String = if trimmed.chars().count() > 1200 {
+            let prefix: String = trimmed.chars().take(1197).collect();
+            format!("{prefix}...")
+        } else {
+            trimmed.to_owned()
+        };
+        let guid = format!("sharbh-changelog-{idx}-{}", title.replace(' ', "-"));
+        xml.push_str("    <item>\n");
+        xml.push_str(&format!("      <title>{}</title>\n", xml_escape(title)));
+        xml.push_str(&format!(
+            "      <link>{}</link>\n",
+            xml_escape(changelog_url)
+        ));
+        xml.push_str(&format!(
+            "      <guid isPermaLink=\"false\">{}</guid>\n",
+            xml_escape(&guid)
+        ));
+        if let Some(d) = date_opt.as_deref().and_then(rfc2822_date) {
+            xml.push_str(&format!("      <pubDate>{d}</pubDate>\n"));
+        }
+        xml.push_str(&format!(
+            "      <description>{}</description>\n",
+            xml_escape(&desc)
+        ));
+        xml.push_str("    </item>\n");
+    }
+    xml.push_str("  </channel>\n</rss>\n");
+    xml
 }
 
 fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
