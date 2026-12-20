@@ -6,6 +6,11 @@ fn cve_2024_24576_blocks_unsafe_batch_args() {
     assert!(validate_windows_batch_args("run.cmd", &["a\"b".to_owned()]).is_err());
     assert!(validate_windows_batch_args("run.BAT", &["%COMSPEC%".to_owned()]).is_err());
     assert!(validate_windows_batch_args("run.cmd", &["line1\nline2".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("run.cmd.", &["a&b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("run.cmd.", &["a|b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("run.cmd.", &["a^b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("run.cmd.", &["a>b".to_owned()]).is_err());
+    assert!(validate_windows_batch_args("cmd.exe", &["a&b".to_owned()]).is_err());
 }
 
 #[cfg(unix)]
@@ -61,6 +66,23 @@ fn pipe_log_nofollow_rejects_symlink() -> Result<(), Box<dyn std::error::Error>>
 
     assert!(srx_pty_sys::open_pipe_log_nofollow(&target).is_ok());
     assert!(srx_pty_sys::open_pipe_log_nofollow(&link).is_err());
+
+    // FIFO rejected without blocking.
+    let fifo = dir.join("pipe.log");
+    let status = std::process::Command::new("mkfifo").arg(&fifo).status()?;
+    if status.success() {
+        assert!(srx_pty_sys::open_pipe_log_nofollow(&fifo).is_err());
+    }
+
+    // Symlinked parent directory rejected by claim_socket_lock.
+    let real_parent = dir.join("real");
+    let link_parent = dir.join("sym-parent");
+    std::fs::create_dir_all(&real_parent)?;
+    std::os::unix::fs::symlink(&real_parent, &link_parent)?;
+    assert!(matches!(
+        srx_pty_sys::claim_socket_lock(&link_parent.join("grp.sock")),
+        Err(srx_pty_sys::PtySysError::SymlinkRejected(_))
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }

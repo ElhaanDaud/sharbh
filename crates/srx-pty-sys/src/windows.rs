@@ -74,30 +74,41 @@ impl SpawnedPty {
     }
 
     /// Terminates the nested Job Object and closes the pseudoconsole on a worker thread.
-    pub fn terminate_and_close(self) -> Result<(), PtySysError> {
+    pub fn terminate_and_close(mut self) -> Result<(), PtySysError> {
+        self.close_handles();
+        Ok(())
+    }
+
+    fn close_handles(&mut self) {
         if !self.job.is_null() && self.job != INVALID_HANDLE_VALUE {
-            {
-                #[allow(unsafe_code)]
-                // SAFETY: `self.job` is an owned valid Job Object handle.
-                unsafe {
-                    TerminateJobObject(self.job, 1);
-                    CloseHandle(self.job);
-                }
+            let job = self.job;
+            self.job = std::ptr::null_mut();
+            #[allow(unsafe_code)]
+            // SAFETY: `job` is an owned valid Job Object handle closed exactly once.
+            unsafe {
+                TerminateJobObject(job, 1);
+                CloseHandle(job);
             }
         }
-        let raw_hpc = self.hpc as usize;
-        let _ = std::thread::spawn(move || {
-            let hpc = raw_hpc as HPCON;
-            if !hpc.is_null() {
+        if !self.hpc.is_null() {
+            let raw_hpc = self.hpc as usize;
+            self.hpc = std::ptr::null_mut();
+            let _ = std::thread::spawn(move || {
+                let hpc = raw_hpc as HPCON;
                 #[allow(unsafe_code)]
                 // SAFETY: Closing `HPCON` on a dedicated worker avoids draining deadlocks.
                 unsafe {
                     ClosePseudoConsole(hpc);
                 }
-            }
-        })
-        .join();
-        Ok(())
+            })
+            .join();
+        }
+    }
+}
+
+impl Drop for SpawnedPty {
+    fn drop(&mut self) {
+        self.close_handles();
     }
 }
 
@@ -176,7 +187,12 @@ pub fn create_conpty_handle(
 /// Validates batch arguments and returns a placeholder error until full Win32 launch wiring lands.
 pub fn spawn_pty(req: &SpawnPtyRequest) -> Result<SpawnedPty, PtySysError> {
     validate_windows_batch_args(&req.program, &req.args)?;
-    let _job = create_nested_kill_on_close_job()?;
+    let job = create_nested_kill_on_close_job()?;
+    #[allow(unsafe_code)]
+    // SAFETY: `job` is an owned valid handle created above and must be closed before returning error.
+    unsafe {
+        CloseHandle(job);
+    }
     Err(PtySysError::Io(
         "ConPTY child launch requires active Windows pipe setup".to_owned(),
     ))

@@ -331,7 +331,21 @@ pub fn claim_socket_lock(sock_path: &Path) -> Result<SocketClaimGuard, PtySysErr
     if let Some(parent) = lock_path.parent()
         && !parent.as_os_str().is_empty()
     {
-        std::fs::create_dir_all(parent).map_err(|e| PtySysError::Io(e.to_string()))?;
+        match std::fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(PtySysError::SymlinkRejected(
+                        parent.to_string_lossy().into_owned(),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir_all(parent).map_err(|err| PtySysError::Io(err.to_string()))?;
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
+            Err(e) => return Err(PtySysError::Io(e.to_string())),
+        }
     }
     let file = OpenOptions::new()
         .read(true)
@@ -339,7 +353,7 @@ pub fn claim_socket_lock(sock_path: &Path) -> Result<SocketClaimGuard, PtySysErr
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .open(&lock_path)
         .map_err(|e| PtySysError::Io(format!("open claim lock failed: {e}")))?;
 
@@ -391,7 +405,7 @@ pub fn open_pipe_log_nofollow(path: &Path) -> Result<File, PtySysError> {
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .open(path)
         .map_err(|e| PtySysError::SymlinkRejected(format!("{}: {e}", path.display())))?;
     let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
