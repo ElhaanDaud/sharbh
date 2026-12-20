@@ -1,10 +1,14 @@
 # Roo Code
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [RooCodeInc/Roo-Code](https://github.com/RooCodeInc/Roo-Code)
 * **Access & License:** Open-source, **Apache-2.0** *(official VS Code extension archived May 15, 2026; community forks such as `ZooCode` continue)*
 * **Language / Stack:** TypeScript VS Code extension (forked historically from Cline)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Roo Code** (`RooCodeInc/Roo-Code`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `RooCodeInc/Roo-Code` | SPDX `Apache-2.0` | release `v3.54.0` | stars `24,218` | pushed `2026-05-15` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

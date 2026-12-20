@@ -1,10 +1,14 @@
 # Falco
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [falcosecurity/falco](https://github.com/falcosecurity/falco)
 * **Access & License:** **`Apache-2.0`** (CNCF Graduated project, February 2024)
 * **Language / Stack:** **C++** rules engine + **Linux eBPF** / kernel module + **Go** (`Falcosidekick`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Falco** (`falcosecurity/falco`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `falcosecurity/falco` | SPDX `Apache-2.0` | release `0.45.2` | stars `9,721` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # Braintrust
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [Braintrust](https://www.braintrust.dev)
 * **Access & License:** **Proprietary** commercial SaaS platform *(closed web UI, auth, control plane, and Brainstore database; peripheral repos `autoevals` and `braintrust-proxy` are MIT, SDKs and Helm/Terraform modules are Apache-2.0 with minor historical package metadata discrepancies)*
 * **Language / Stack:** Proprietary SaaS control plane + closed Brainstore trace engine over object storage (S3/GCS); Python and JS/TS SDKs
 * **Sharbh Verdict:** **Disqualified**

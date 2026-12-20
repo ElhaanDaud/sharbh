@@ -5,6 +5,9 @@
 * **Access & License:** **Apache-2.0** (experimental research preview)
 * **Language / Stack:** **TypeScript / Node.js** wrapper over native OS sandbox primitives
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anthropics/sandbox-runtime` | SPDX `Apache-2.0` | release `v0.0.84` | stars `7,604` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

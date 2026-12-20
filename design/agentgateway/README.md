@@ -1,10 +1,14 @@
 # agentgateway
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [agentgateway/agentgateway](https://github.com/agentgateway/agentgateway)
 * **Access & License:** Linux Foundation / AAIF, **Apache-2.0**
 * **Language / Stack:** Standalone **Rust** proxy binary (**NOT on `crates.io`**)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`agentgateway`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `agentgateway/agentgateway` | SPDX `Apache-2.0` | release `v1.8.1` | stars `6,937` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,7 +25,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** Out-of-process standalone **Rust** proxy binary (discovered/launched optionally for remote egress, never bundled inside Sharbh's `MIT OR Apache-2.0` desktop archives — tracked under Section 17.2 external binary policy).
+* **Stack & runtime profile:** Out-of-process standalone **Rust** proxy binary (discovered/launched optionally for remote egress, never bundled inside Sharbh's `MIT` desktop archives — tracked under Section 17.2 external binary policy).
 * **Licensing & supply-chain posture:** **Apache-2.0** under Linux Foundation / AAIF governance.
 * **Double-proxy & double-masking hazard:** Because Sharbh already runs in-process `cedar-policy` authorization and `rmcp` tool routing inside `AgentPolicyGate`, inserting `agentgateway` blindly creates two policy hops — risking duplicate PII masking, skewed OTel token counts, or inconsistent RBAC decisions.
 * **Solo-laptop overhead:** Running a separate proxy daemon for purely local `stdio` MCP tools adds avoidable process latency and config complexity.

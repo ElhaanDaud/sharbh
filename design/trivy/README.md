@@ -1,10 +1,14 @@
 # Trivy
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [aquasecurity/trivy](https://github.com/aquasecurity/trivy)
 * **Access & License:** **Aqua Security** (`aquasecurity/trivy`): **`Apache-2.0`**; separate vulnerability database terms apply to `trivy-db`, `trivy-java-db`, and `trivy-checks`
 * **Language / Stack:** **Go** CLI binary, plugin ecosystem, and `trivy-mcp` server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`trivy` (`aquasecurity/trivy`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `aquasecurity/trivy` | SPDX `Apache-2.0` | release `v0.77.0` | stars `41,225` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # async-nats
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [nats-io/nats.rs](https://github.com/nats-io/nats.rs)
 * **Access & License:** CNCF Graduated, **Apache-2.0**
 * **Language / Stack:** **Rust** client
 * **Sharbh Verdict:** **Foundation**

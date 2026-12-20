@@ -1,10 +1,14 @@
 # LangGraph / DeepAgents / DBOS
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [langchain-ai/langgraph](https://github.com/langchain-ai/langgraph)
 * **Access & License:** Core libraries **MIT / Apache-2.0** (`langgraph`, `deepagents`, `deepagentsjs`, `dbos-transact-*`); **LangGraph Platform / Cloud** and **DBOS Conductor** are **Proprietary**
 * **Language / Stack:** **Python / TypeScript / Java** (PostgreSQL required for DBOS; no official Rust SDK verified)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **LangGraph / DeepAgents / DBOS**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `langchain-ai/langgraph` | SPDX `MIT` | release `1.3.5` | stars `46,536` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

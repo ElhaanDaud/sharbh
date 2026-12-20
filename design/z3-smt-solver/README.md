@@ -1,10 +1,14 @@
 # Z3 SMT Solver
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [Z3Prover/z3](https://github.com/Z3Prover/z3)
 * **Access & License:** **MIT** (`Z3Prover/z3`, plus Rust bindings `z3` `0.25.x` / `z3-sys` `0.14.x` from `prove-rs/z3.rs`)
 * **Language / Stack:** C++ core library (`libz3`) + Rust FFI crates (`z3`, `z3-sys`, `z3-src`) supporting macOS and Linux
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Z3 SMT Solver (`z3` / `z3-sys`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Z3Prover/z3` | SPDX `NOASSERTION` | release `z3-5.5.0` | stars `13,153` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

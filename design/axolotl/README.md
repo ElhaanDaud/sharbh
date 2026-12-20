@@ -1,10 +1,14 @@
 # Axolotl
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl)
 * **Access & License:** **Apache-2.0** (`axolotl-ai-cloud/axolotl`)
 * **Language / Stack:** Python, PyTorch, declarative YAML config; integrates Hugging Face Transformers, FlashAttention, Triton, Liger Kernel, DeepSpeed, and FSDP
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Axolotl**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `axolotl-ai-cloud/axolotl` | SPDX `Apache-2.0` | release `v0.22.0` | stars `12,804` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

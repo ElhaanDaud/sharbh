@@ -1,6 +1,7 @@
 # Factory SaaS
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Factory](https://factory.ai)
 * **Access & License:** **Proprietary** SaaS (`factory.com`, formerly `factory.ai`; Pro $20/mo, Plus $100/mo, Max $200/mo, Teams/Enterprise) *(distinct from Factory Droid CLI in Section 4)*
 * **Language / Stack:** Proprietary Droid 1.0 harness, CLI, desktop apps, TypeScript SDK, managed cloud environments ("Droid Computers" on Plus+) *(internal runtime language unverified)*
 * **Sharbh Verdict:** **Supersede**

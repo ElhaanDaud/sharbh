@@ -1,10 +1,14 @@
 # sccache
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [mozilla/sccache](https://github.com/mozilla/sccache)
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** **Rust** (`RUSTC_WRAPPER` client binary + local background caching server daemon)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`sccache`** (`mozilla/sccache`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mozilla/sccache` | SPDX `Apache-2.0` | release `v0.22.0` | stars `8,115` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

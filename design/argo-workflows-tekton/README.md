@@ -1,10 +1,14 @@
 # Argo Workflows / Tekton
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [argoproj/argo-workflows](https://github.com/argoproj/argo-workflows)
 * **Access & License:** CNCF Graduated, **Apache-2.0**
 * **Language / Stack:** Go / Kubernetes CRDs
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`Argo Workflows` / `Tekton`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `argoproj/argo-workflows` | SPDX `Apache-2.0` | release `v4.1.8` | stars `17,168` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

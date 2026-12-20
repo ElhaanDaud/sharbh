@@ -5,6 +5,9 @@
 * **Access & License:** Open-source **`Apache-2.0`** from `v3.0.0` onward (`LICENSING.md`). Earlier versions mixed `MIT` (`LICENSE-MIT`) and `BSL`.
 * **Language / Stack:** Agent skill files (`SKILL.md` tiers + `caveman-compress`) and a local Node.js proxy CLI (`@caveman-ai/cli`) with Content-Addressed Recovery (`ccr`).
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `JuliusBrussee/caveman` | SPDX `Apache-2.0` | release `v5.1.0` | stars `127,726` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -47,7 +50,7 @@ Caveman cuts token use and response latency for coding agents such as Claude Cod
 
 * **Node.js proxy sidecar:** Sharbh ships zero Node.js compression proxies inside its runtime path.
 * **Broken telegraphic prose for humans:** Sharbh refuses to drop grammar rules in human-facing documentation or error messages.
-* **Historical `BSL` exposure:** Sharbh writes its native compaction logic clean-room in `MIT OR Apache-2.0` Rust.
+* **Historical `BSL` exposure:** Sharbh writes its native compaction logic clean-room in `MIT` Rust.
 
 ---
 

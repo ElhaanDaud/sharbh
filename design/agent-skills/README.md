@@ -1,10 +1,14 @@
 # Agent Skills (`SKILL.md`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [anthropics/skills](https://github.com/anthropics/skills)
 * **Access & License:** Open standard, **Apache-2.0 / Open Spec** (Agentic AI Foundation / AAIF portable format)
 * **Language / Stack:** Portable directory bundle (`SKILL.md` with YAML frontmatter + optional `scripts/`, `references/`, `assets/`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Agent Skills (`SKILL.md`)** (AAIF)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anthropics/skills` | stars `209,999` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

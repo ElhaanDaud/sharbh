@@ -1,10 +1,14 @@
 # sherpa-onnx
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
 * **Access & License:** **Apache-2.0** *(critical watch-item: verify/exclude bundled `espeak-ng` **`GPL-3.0`** / **`GPL-3.0-or-later`** linkage if TTS paths are enabled)*
 * **Language / Stack:** C++ core on ONNX Runtime (`k2-fsa`) + C API (`sherpa-onnx-sys`) + official safe RAII Rust crate (`sherpa-onnx`, e.g., `2.0.4`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`sherpa-onnx`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `k2-fsa/sherpa-onnx` | SPDX `Apache-2.0` | release `v2.0.4` | stars `16,727` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

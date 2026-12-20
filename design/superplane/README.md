@@ -5,6 +5,9 @@
 * **Access & License:** Mixed / open-core (**Apache-2.0** core plus separate enterprise license under `/ee/LICENSE`; verified via GitHub `/license` API)
 * **Language / Stack:** **Go** control plane coordinating coding agents, SCM, CI, review, approvals, and feedback into PRs
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `superplanehq/superplane` | SPDX `NOASSERTION` | release `runner/v0.7.1` | stars `10,606` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

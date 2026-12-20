@@ -1,10 +1,14 @@
 # Inspect AI (UK AISI)
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai)
 * **Access & License:** **MIT** (`UKGovernmentBEIS/inspect_ai`)
 * **Language / Stack:** Python 3.11+ (commonly managed with `uv`), CLI (`inspect eval`, `inspect view`), VS Code extension, companion benchmark suite (`Inspect Evals`, 200+ tasks including SWE-bench/GPQA)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Inspect AI** (UK AISI)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `UKGovernmentBEIS/inspect_ai` | SPDX `MIT` | release `0.3.298` | stars `3,586` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source (Copyleft, Public Beta)** (`AGPL-3.0`; free beta with no API markup; incompatible with Sharbh `MIT` core)
 * **Language / Stack:** **Tauri** native **macOS 13+** IDE, **macOS Seatbelt**, **Linux micro-VMs**, vendored `codegraph` **MCP** server
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `fwdai/fletch` | SPDX `AGPL-3.0` | release `v0.8.35` | stars `40` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

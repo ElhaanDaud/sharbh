@@ -1,6 +1,7 @@
 # Augment CLI (`@augmentcode/auggie`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [Augment Code](https://www.augmentcode.com)
 * **Access & License:** **Proprietary** commercial SaaS/token-based license (`SEE LICENSE IN LICENSE.md` on npm)
 * **Language / Stack:** **TypeScript / Node.js** (`@augmentcode/auggie` CLI and `@augmentcode/auggie-sdk`)
 * **Sharbh Verdict:** **Interop**

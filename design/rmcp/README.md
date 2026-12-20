@@ -1,10 +1,14 @@
 # `rmcp`
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk)
 * **Access & License:** Open-source, **Apache-2.0** *(transitioned from MIT under the Model Context Protocol organization)*
 * **Language / Stack:** **Rust** (`rmcp` `3.x` / `3.15.x`, **MSRV `1.88.0`**, Tokio async, `rmcp-macros`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`rmcp`** (`modelcontextprotocol/rust-sdk`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `modelcontextprotocol/rust-sdk` | SPDX `NOASSERTION` | release `rmcp-v3.16.0` | stars `4,259` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

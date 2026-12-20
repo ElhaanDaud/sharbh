@@ -1,10 +1,14 @@
 # ForgeCode (`tailcallhq/forgecode`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [tailcallhq/forgecode](https://github.com/tailcallhq/forgecode)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Rust** Cargo workspace (`forge_domain`, `forge_services`, `forge_infra`, `forge_repo`, `forge_app`, `forge_main`) supporting 300+ LLM models
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **ForgeCode** (`tailcallhq/forgecode`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `tailcallhq/forgecode` | SPDX `Apache-2.0` | release `v2.14.0` | stars `7,639` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

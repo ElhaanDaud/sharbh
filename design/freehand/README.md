@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **Python 3.10+** CLI harness, single **Bash** tool, ~200-word prompt, self-managed context file
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `microsoft/FreeHand` | SPDX `MIT` | release `v0.1.6` | stars `13,742` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

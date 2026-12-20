@@ -5,6 +5,9 @@
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** **Rust** context gateway, **tree-sitter** AST engine, and **MCP** tool suite
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `yvgude/lean-ctx` | SPDX `Apache-2.0` | release `v3.12.25` | stars `3,994` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

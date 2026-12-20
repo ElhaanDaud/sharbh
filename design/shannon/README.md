@@ -1,10 +1,14 @@
 # Shannon (`KeygraphHQ/shannon`)
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [KeygraphHQ/shannon](https://github.com/KeygraphHQ/shannon)
 * **Access & License:** Open-source core **`AGPL-3.0`** *(strong network copyleft)*; Keygraph Pro/Enterprise **Proprietary**
 * **Language / Stack:** **TypeScript** (Node.js)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Shannon** (`KeygraphHQ/shannon`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `KeygraphHQ/shannon` | SPDX `AGPL-3.0` | release `v3.7.0` | stars `54,929` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -14,7 +18,7 @@ Shannon runs a white-box multi-agent web/API penetration-testing pipeline coveri
 
 ### Critical License Hazard (`AGPL-3.0`)
 
-* Shannon's open-source core is **`AGPL-3.0`**. Copying code, prompts, or linking modules into Sharbh would contaminate Sharbh's `MIT OR Apache-2.0` core and impose network-copyleft source disclosure obligations.
+* Shannon's open-source core is **`AGPL-3.0`**. Copying code, prompts, or linking modules into Sharbh would contaminate Sharbh's `MIT` core and impose network-copyleft source disclosure obligations.
 
 ---
 
@@ -35,7 +39,7 @@ Shannon runs a white-box multi-agent web/API penetration-testing pipeline coveri
 * **Native clean-room verification:** General repo review, Tier 0 checks (`ast-grep-core`), and PoC-gated verification run purely inside MIT/Apache-2.0 `srx-verify` + `srx-oracle`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Zero `AGPL-3.0` source, prompt, or binary contamination inside Sharbh's `MIT OR Apache-2.0` workspace.
+* Zero `AGPL-3.0` source, prompt, or binary contamination inside Sharbh's `MIT` workspace.
 * Never permits active web/API pentest traffic outside explicit `srx-sandbox` egress allowlists.
 
 ---

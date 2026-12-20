@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **TypeScript**, **Electron**, **SolidJS**, **Git worktrees**, wrapped CLI agents
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `johannesjo/parallel-code` | SPDX `MIT` | release `v6.0.1` | stars `1,131` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

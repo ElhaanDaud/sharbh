@@ -1,10 +1,14 @@
 # Ollama
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [ollama/ollama](https://github.com/ollama/ollama)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Go** daemon wrapping `llama.cpp` + OpenAI-compatible localhost HTTP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Ollama** (`ollama/ollama`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ollama/ollama` | SPDX `MIT` | release `v0.40.25` | stars `190,800` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

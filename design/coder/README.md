@@ -1,10 +1,14 @@
 # Coder
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [coder/coder](https://github.com/coder/coder)
 * **Access & License:** Self-hosted core **AGPL-3.0** (`coder/coder`); enterprise governance/RBAC features **Commercial** (JWT license key)
 * **Language / Stack:** **Go** (`coderd` control plane, `provisionerd` Terraform runner, in-workspace agent daemon), PostgreSQL state store, Terraform templates, WireGuard (Tailscale-derived)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Coder** (`coder/coder`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `coder/coder` | SPDX `AGPL-3.0` | release `v2.39.7` | stars `17,684` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -20,7 +24,7 @@ Coder provisions standardized remote developer workspaces defined as Terraform t
 
 ## Architectural Trade-offs & Limitations
 
-* **`AGPL-3.0` copyleft boundary:** Network copyleft precludes embedding `coderd` or its Go modules into Sharbh's `MIT OR Apache-2.0` core.
+* **`AGPL-3.0` copyleft boundary:** Network copyleft precludes embedding `coderd` or its Go modules into Sharbh's `MIT` core.
 * **Heavy infrastructure footprint:** Running PostgreSQL, Terraform (`provisionerd`), and `coderd` is disproportionate for a local-first single-developer desktop ADE.
 * **Linux/cloud host focus:** macOS serves primarily as a client rather than the workspace host sandbox.
 

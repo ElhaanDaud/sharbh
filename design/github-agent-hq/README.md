@@ -1,6 +1,7 @@
 # GitHub Agent HQ / Copilot Mission Control
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [GitHub Copilot](https://github.com/features/copilot)
 * **Access & License:** **Proprietary** SaaS / IDE control plane (bundled in GitHub Copilot Pro/Pro+/Max and GitHub Enterprise tiers, metered by AI Credits and Actions minutes)
 * **Language / Stack:** Proprietary GitHub cloud control plane spanning GitHub.com, VS Code, JetBrains, GitHub CLI, and GitHub Mobile; ephemeral compute on GitHub Actions runners / Codespaces
 * **Sharbh Verdict:** **Interop**

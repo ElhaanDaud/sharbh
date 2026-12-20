@@ -1,10 +1,14 @@
 # VS Code Copilot Agent Mode
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [microsoft/vscode-copilot-chat](https://github.com/microsoft/vscode-copilot-chat)
 * **Access & License:** Extension **MIT** (`microsoft/vscode-copilot-chat`); official VS Code binary, Copilot cloud inference, and marketplace **Proprietary**
 * **Language / Stack:** TypeScript/Electron (VS Code host) + `MIT` client extension + MCP `stdio`/HTTP servers (including MIT local GitHub MCP server)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **VS Code Copilot Agent Mode** (`microsoft/vscode-copilot-chat`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `microsoft/vscode-copilot-chat` | SPDX `MIT` | release `v0.43.0` | stars `9,930` | pushed `2026-05-20` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

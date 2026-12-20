@@ -1,10 +1,14 @@
 # sigstore
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [sigstore/sigstore](https://github.com/sigstore/sigstore)
 * **Access & License:** **OpenSSF** (Linux Foundation), **mixed permissive** (`Apache-2.0`, `BSD-3-Clause` for `sigstore-sign`, `MIT`)
 * **Language / Stack:** **Rust** pre-1.0 verification crates
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`sigstore` (`sigstore-rs`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `sigstore/sigstore` | SPDX `Apache-2.0` | release `v1.11.4` | stars `540` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

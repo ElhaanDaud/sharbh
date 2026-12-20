@@ -1,10 +1,14 @@
 # Linux Landlock + seccompiler
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [landlock-lsm/linux](https://github.com/landlock-lsm/linux)
 * **Access & License:** `landlock` **MIT OR Apache-2.0**; `seccompiler` **Apache-2.0 OR BSD-3-Clause**
 * **Language / Stack:** **Rust** crates calling Linux LSM (Landlock) and BPF (`seccomp`) syscalls directly
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Linux Landlock + `seccompiler`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `landlock-lsm/linux` | SPDX `NOASSERTION` | release `v7.3-rc5` | stars `48` | pushed `2026-10-01` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

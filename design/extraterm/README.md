@@ -1,10 +1,14 @@
 # Extraterm
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [sedwards2009/extraterm](https://github.com/sedwards2009/extraterm)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript, Electron, Qt
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Extraterm**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `sedwards2009/extraterm` | SPDX `MIT` | release `v0.82.0` | stars `2,838` | pushed `2026-12-12` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

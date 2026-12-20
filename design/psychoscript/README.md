@@ -1,10 +1,14 @@
 # `psychoscript`
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [anomalyco/psychoscript](https://github.com/anomalyco/psychoscript)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Confined, resumable bytecode JS virtual machine (Rust `rune-psychoscript` integration + JS host bindings)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`psychoscript`** (`anomalyco/psychoscript`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/psychoscript` | SPDX `MIT` | release `v0.20.0` | stars `828` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

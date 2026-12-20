@@ -5,6 +5,9 @@
 * **Access & License:** Open-source copyleft, **AGPL-3.0-or-later** (verified via GitHub `/license` API; flagged `NOASSERTION` by classifier; clean-room reference only)
 * **Language / Stack:** **TypeScript** desktop app running blind A/B model duels in separate Git worktrees over bundled OpenCode
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bottomless/agent-duel` | SPDX `NOASSERTION` | release `v0.4.0-beta.33` | stars `112` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

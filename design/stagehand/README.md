@@ -1,10 +1,14 @@
 # Stagehand (`browserbase/stagehand`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [browserbase/stagehand](https://github.com/browserbase/stagehand)
 * **Access & License:** SDK **MIT**; optional Browserbase cloud **Proprietary**
 * **Language / Stack:** **TypeScript** (primary) / Python + Playwright
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Stagehand** (`browserbase/stagehand`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `browserbase/stagehand` | SPDX `MIT` | release `@browserbasehq/stagehand@4.5.0` | stars `26,376` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

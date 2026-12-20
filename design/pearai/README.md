@@ -1,10 +1,14 @@
 # PearAI
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [trypear/pearai-master](https://github.com/trypear/pearai-master)
 * **Access & License:** Mixed OSS + commercial *(reverted Sept 2024 "Pear Enterprise License" violation; `pearai-submodule` `Apache-2.0`; `pearai-app` `Apache-2.0`/`MIT` inheritance with occasional README/LICENSE inconsistencies; hosted `PearAI Server` commercial/credit-billed)*
 * **Language / Stack:** TypeScript, Electron VS Code fork (`pearai-app`) embedding a forked Continue layer (`pearai-submodule`) plus agent extension integrations
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **PearAI**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `trypear/pearai-master` | release `v1.8.9` | stars `771` | pushed `2026-06-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

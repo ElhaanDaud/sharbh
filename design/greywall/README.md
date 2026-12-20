@@ -5,6 +5,9 @@
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** Native Linux and macOS sandbox CLI with companion transparent proxy
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `GreyhavenHQ/greywall` | SPDX `Apache-2.0` | release `v0.3.7` | stars `322` | pushed `2026-10-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

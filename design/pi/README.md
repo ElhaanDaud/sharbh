@@ -1,10 +1,14 @@
 # Pi (`earendil-works/pi`, formerly `badlogic/pi-mono`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [earendil-works/pi](https://github.com/earendil-works/pi)
 * **Access & License:** Open-source, **MIT** (`pi.dev`)
 * **Language / Stack:** **TypeScript / Node.js** (also runnable on Bun), npm workspace monorepo (`pi-ai`, `pi-agent-core`, `pi-tui`, `pi-web-ui`, `pi-coding-agent`)
 * **Sharbh Verdict:** **Supersede** *(clean-room deliver `<1k`-token minimal mode, branchable session trees, and cache-safe compaction natively in Rust; optional `pi-acp` escape hatch)*
 * **Source Entry:** **Pi** (`earendil-works/pi`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `earendil-works/pi` | SPDX `MIT` | release `v1.10.0` | stars `127,827` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

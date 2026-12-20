@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Pure **Rust** backend (`codenomad-rs`), **Rune** GPU UI (`codenomad-rune`), **WebAssembly** web client, native **iOS and Android** apps, for **OpenCode**
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `NeuralNomadsAI/CodeNomad` | SPDX `MIT` | release `v2.0.3` | stars `2,712` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

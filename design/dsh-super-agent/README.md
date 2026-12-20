@@ -5,6 +5,9 @@
 * **Access & License:** **MIT**
 * **Language / Stack:** **TypeScript** orchestrator with **SQLite** (`better-sqlite3`) single-writer state
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vicfei/dsh-super-agent` | SPDX `MIT` | release `v2.0.1` | stars `35` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

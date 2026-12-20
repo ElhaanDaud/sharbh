@@ -1,6 +1,7 @@
 # Android Studio Gemini
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [Android Studio Gemini](https://developer.android.com/studio/preview/features)
 * **Access & License:** Mixed — Android Studio base (IntelliJ IDEA Community Edition) is **Apache-2.0**; Gemini plugin and Agent Mode are **Proprietary** closed-source Google components (free tier permits training on prompts/context; paid Code Assist Standard/Enterprise excludes training). Standalone Gemini CLI is a separate `Apache-2.0` tool.
 * **Language / Stack:** Java/Kotlin (IntelliJ Platform), cloud Gemini backend, `.gemini/mcp.json`, repository `AGENTS.md` rules
 * **Sharbh Verdict:** **Supersede**

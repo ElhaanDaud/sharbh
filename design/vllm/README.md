@@ -1,10 +1,14 @@
 # vLLM
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [vllm-project/vllm](https://github.com/vllm-project/vllm)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Python** + **CUDA** (PagedAttention, continuous batching)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **vLLM** (`vllm-project/vllm`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vllm-project/vllm` | SPDX `Apache-2.0` | release `v0.35.0` | stars `99,175` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

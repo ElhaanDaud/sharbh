@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **Go** CLI and compiler, **JavaScript/Shell** helpers, **GitHub Actions** runtime
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `github/gh-aw` | SPDX `MIT` | release `v1.4.8` | stars `5,871` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

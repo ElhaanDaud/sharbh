@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`MIT`**
 * **Language / Stack:** TypeScript / Node.js CLI (plus ecosystem `repomix-rs` ports), Tree-sitter compression, and Secretlint checks
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `yamadashy/repomix` | SPDX `MIT` | release `v1.19.0` | stars `30,024` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

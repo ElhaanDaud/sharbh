@@ -1,10 +1,14 @@
 # OMP / Oh-My-Pi (`can1357/oh-my-pi`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi)
 * **Access & License:** Open-source, **MIT** (`cargo-deny` enforced)
 * **Language / Stack:** ~80k LOC **Rust** core + TypeScript / **Bun** harness (Stencil Labs; evolved from Mario Zechner's `Pi` framework); 60+ LLM providers
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OMP / Oh-My-Pi** (`can1357/oh-my-pi`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `can1357/oh-my-pi` | SPDX `MIT` | release `v19.8.6` | stars `41,511` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

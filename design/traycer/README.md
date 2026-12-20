@@ -1,10 +1,14 @@
 # Traycer (`traycerai/traycer`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [traycerai/traycer](https://github.com/traycerai/traycer)
 * **Access & License:** Core desktop app **MIT**; Sync and managed inference tiers **Proprietary** *(note: retired legacy VS Code extension in favor of standalone Electron desktop app)*
 * **Language / Stack:** TypeScript / **Electron**
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Traycer** (`traycerai/traycer`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `traycerai/traycer` | SPDX `MIT` | release `desktop-v1.5.4` | stars `1,912` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

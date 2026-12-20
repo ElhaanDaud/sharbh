@@ -1,10 +1,14 @@
 # Kodo IDE
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [ikamensh/kodo](https://github.com/ikamensh/kodo)
 * **Access & License:** **Proprietary** / .NET
 * **Language / Stack:** .NET desktop coding client
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Kodo IDE** *(distinct from MIT Python `ikamensh/kodo` orchestrator and `OpenKodo/openkodo` desktop IDE)*
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ikamensh/kodo` | SPDX `MIT` | release `0.5.1` | stars `140` | pushed `2026-09-26` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

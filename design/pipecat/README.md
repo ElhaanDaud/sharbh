@@ -1,10 +1,14 @@
 # Pipecat (Daily)
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [pipecat-ai/pipecat](https://github.com/pipecat-ai/pipecat)
 * **Access & License:** **BSD-2-Clause** (open source, maintained by Daily)
 * **Language / Stack:** Python-first async orchestration framework with WebRTC/media transport layers (C++/Rust/WebRTC underneath) targeting 150+ mostly cloud STT/LLM/TTS providers
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Pipecat** (Daily)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `pipecat-ai/pipecat` | SPDX `BSD-2-Clause` | release `v1.19.0` | stars `17,945` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

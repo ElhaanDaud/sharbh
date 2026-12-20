@@ -1,10 +1,14 @@
 # outlines
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [dottxt-ai/outlines](https://github.com/dottxt-ai/outlines)
 * **Access & License:** **Apache-2.0** (`dottxt-ai/outlines` and `dottxt-ai/outlines-core`)
 * **Language / Stack:** Python (`outlines`) backed by Rust (`outlines-core` with `pyo3` bindings)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`outlines` (`outlines-core`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dottxt-ai/outlines` | SPDX `Apache-2.0` | release `1.3.3` | stars `16,062` | pushed `2026-12-01` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

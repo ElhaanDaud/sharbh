@@ -1,6 +1,7 @@
 # Wiz
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [Wiz](https://www.wiz.io)
 * **Access & License:** **Proprietary** commercial SaaS (Google Cloud acquired Wiz on March 11, 2026)
 * **Language / Stack:** Closed cloud platform, Go CLI binary, eBPF Linux sensor, TypeScript IDE plugins, MCP server
 * **Sharbh Verdict:** **Interop**

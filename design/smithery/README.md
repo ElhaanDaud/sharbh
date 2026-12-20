@@ -1,6 +1,7 @@
 # Smithery
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [Smithery](https://smithery.ai)
 * **Access & License:** Companion CLI (`arcadeai-labs/smithery-cli`) **AGPL-3.0**; directory backend proprietary/unverified; managed proxy **shut down** *(acquired by Arcade.dev in August 2026)*
 * **Language / Stack:** Hosted SaaS metadata directory + TypeScript/Node-era CLI
 * **Sharbh Verdict:** **Disqualified**
@@ -21,7 +22,7 @@ Smithery originally operated as a centralized MCP server directory, packaging la
 ## Architectural Trade-offs & Limitations
 
 * **Defunct execution plane:** Proxied runtime features that previously distinguished Smithery are shut down.
-* **Incompatible license:** `AGPL-3.0` on the CLI conflicts with Sharbh's `MIT OR Apache-2.0` core boundary.
+* **Incompatible license:** `AGPL-3.0` on the CLI conflicts with Sharbh's `MIT` core boundary.
 * **SaaS dependency:** The remaining web catalog is proprietary/unverified and cannot be self-hosted or mirrored offline under permissive terms.
 
 ---
@@ -37,7 +38,7 @@ Smithery originally operated as a centralized MCP server directory, packaging la
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never depends on centralized commercial SaaS proxies that can be shut down post-acquisition.
-* Never links, vendors, or wraps `AGPL-3.0` CLI tooling inside Sharbh's `MIT OR Apache-2.0` workspace.
+* Never links, vendors, or wraps `AGPL-3.0` CLI tooling inside Sharbh's `MIT` workspace.
 
 ---
 

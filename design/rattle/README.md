@@ -1,10 +1,14 @@
 # Rattle (`anthropics/rattle` + AnTT)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [anthropics/rattle](https://github.com/anthropics/rattle)
 * **Access & License:** Open-source, **Apache-2.0** *(with folder-specific license exceptions; December 2026 research preview)*
 * **Language / Stack:** Rust-like dependently-typed systems language compiler + **AnTT** (dependently-typed proof assistant) targeting x86-64 Linux executables
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Rattle** (`anthropics/rattle` + **AnTT**)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anthropics/rattle` | SPDX `Apache-2.0` | stars `22,496` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -42,7 +46,7 @@ Rattle is an experimental systems programming language released as a research pr
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never bets core ADE runtime stability or macOS ARM64 portability on a December 2026 x86-64 research preview.
-* Never bundles AnTT/Rattle artifacts with un-audited folder-specific license exceptions into Sharbh's `MIT OR Apache-2.0` core.
+* Never bundles AnTT/Rattle artifacts with un-audited folder-specific license exceptions into Sharbh's `MIT` core.
 * Never treats an uncached slow proof run as blocking interactive editing (`srx-editor` stays `<16 ms`).
 
 ---

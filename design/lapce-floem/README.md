@@ -1,10 +1,14 @@
 # Lapce & Floem
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [lapce/lapce](https://github.com/lapce/lapce)
 * **Access & License:** `lapce/lapce` **Apache-2.0** *(maintenance mode 2025–2026)*; `lapce/floem` **MIT**
 * **Language / Stack:** Rust, Floem (reactive signals + Taffy layout on `wgpu`), `lapce-proxy`, WASI WebAssembly plugins
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Lapce & Floem** (`lapce/lapce`, `floem`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `lapce/lapce` | SPDX `Apache-2.0` | release `v0.4.6` | stars `39,250` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

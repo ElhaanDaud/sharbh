@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **Electron** (**TypeScript** / **React** frontend) and **Python** backend (~56.7% of repository)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `imbue-ai/sculptor` | SPDX `MIT` | release `sculptor-v0.50.0` | stars `289` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

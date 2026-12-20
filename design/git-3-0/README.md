@@ -1,6 +1,7 @@
 # Git 3.0 CLI & Spec
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [Git Documentation](https://git-scm.com/docs)
 * **Access & License:** Spec public; `git` CLI **`GPL-2.0`**
 * **Language / Stack:** C + Rust build components (`BreakingChanges.adoc`)
 * **Sharbh Verdict:** **Interop**
@@ -22,7 +23,7 @@ Git 3.0 (`BreakingChanges.adoc`) formalizes major format and security transition
 ## Architectural Trade-offs & Limitations
 
 * **Stack & runtime profile:** External `git` C + Rust binary invoked out-of-process, paired with in-process `gix` `0.80.x` strictly for read-only object/status inspection.
-* **Licensing & supply-chain posture:** Specification is public; `git` CLI is **`GPL-2.0`** (never bundled inside Sharbh's `MIT OR Apache-2.0` release archives — discovered via `srx doctor`).
+* **Licensing & supply-chain posture:** Specification is public; `git` CLI is **`GPL-2.0`** (never bundled inside Sharbh's `MIT` release archives — discovered via `srx doctor`).
 * **Hook & config execution risk:** Untrusted repositories can embed malicious `.git/config` aliases, `fsmonitor` commands, pager/diff filters, or hooks. All subprocess calls must pass hardened flags (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path, disabled external filters/fsmonitor).
 * **Ecosystem split:** Initializing local repositories as SHA-256 by default breaks pushing to SHA-1-only remotes and CI services.
 * **Verdict rationale:** Out-of-process `git` CLI is write authority (`GIT_CONFIG_NOSYSTEM=1`, empty hooks path); initialize new repos as SHA-1 unless opted in.

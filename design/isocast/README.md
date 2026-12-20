@@ -1,10 +1,14 @@
 # Isocast
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [anomalyco/isocast](https://github.com/anomalyco/isocast)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** macOS Apple Silicon native media stack + CLI + MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Isocast** (`anomalyco/isocast`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/isocast` | SPDX `Apache-2.0` | release `v0.0.11` | stars `303` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Mem0 (`mem0ai/mem0`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [mem0ai/mem0](https://github.com/mem0ai/mem0)
 * **Access & License:** Open-source core **Apache-2.0**; managed cloud platform **Proprietary**
 * **Language / Stack:** **Python / TypeScript**
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Mem0** (`mem0ai/mem0`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mem0ai/mem0` | SPDX `Apache-2.0` | release `ts-v3.3.1` | stars `70,742` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

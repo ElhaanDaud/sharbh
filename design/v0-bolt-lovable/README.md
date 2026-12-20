@@ -1,6 +1,7 @@
 # v0 / Bolt.new / Lovable
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [v0 (Vercel)](https://v0.dev)
 * **Access & License:** **Proprietary** commercial SaaS platforms (`v0.app` / Vercel; `bolt.new` / StackBlitz commercial terms prohibiting self-hosted competing backends; `lovable.dev` / GPT Engineer)
 * **Language / Stack:**
   * **v0:** Composite LLM/RAG pipeline via Vercel AI Gateway; **Vercel Sandbox** on Firecracker microVMs running Node.js; outputs Next.js/React/Tailwind/`shadcn/ui`.

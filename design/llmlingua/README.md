@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`MIT`**
 * **Language / Stack:** Python library using small causal models (`LLMLingua`) or bidirectional Transformer encoders such as `XLM-RoBERTa-large` (`LLMLingua-2`)
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `microsoft/LLMLingua` | SPDX `MIT` | release `v0.2.2` | stars `7,107` | pushed `2026-11-30` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

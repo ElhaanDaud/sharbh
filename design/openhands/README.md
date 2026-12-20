@@ -1,10 +1,14 @@
 # OpenHands (formerly OpenDevin)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [OpenHands/OpenHands](https://github.com/OpenHands/OpenHands)
 * **Access & License:** Dual-licensed — open-source **MIT** core (`software-agent-sdk`, `agent_server`, `Agent Canvas`, standard tools); source-available **PolyForm Free Trial / Commercial** for `enterprise` backend (RBAC, SSO/SAML, billing, Slack/Jira/GitHub apps)
 * **Language / Stack:** Python V1 SDK (4 packages: `openhands.sdk` with immutable Pydantic models, `openhands.tools`, `openhands.workspace`, `openhands.agent_server` REST/WebSocket API) + React/TypeScript frontend (`Agent Canvas`); optional LiteLLM Proxy, PostgreSQL, Redis, S3/MinIO, Docker/Kubernetes
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenHands**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `OpenHands/OpenHands` | SPDX `MIT` | release `v1.57.0` | stars `95,919` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -23,7 +27,7 @@
 ## Architectural Trade-offs & Limitations
 
 * **Heavy deployment footprint:** Python + optional LiteLLM/PostgreSQL/Redis/S3/Docker/K8s stack far exceeds a local-first desktop/CLI ADE's idle RSS and offline goals.
-* **Non-permissive enterprise boundary:** RBAC, SSO/SAML, and connector governance require PolyForm Free Trial / commercial licensing incompatible with Sharbh's `MIT OR Apache-2.0` core.
+* **Non-permissive enterprise boundary:** RBAC, SSO/SAML, and connector governance require PolyForm Free Trial / commercial licensing incompatible with Sharbh's `MIT` core.
 * **Not designed for local Git-worktree fleet multiplexing:** Targets containerized remote tasks rather than low-overhead local CoW worktrees and native PTY multiplexing.
 
 ---

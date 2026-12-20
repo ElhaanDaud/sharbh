@@ -1,6 +1,7 @@
 # OpenRouter
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [OpenRouter](https://openrouter.ai)
 * **Access & License:** **Proprietary** commercial SaaS *(credit-purchase fee ~5.5–8%; BYOK supported; underlying models carry separate upstream licenses)*
 * **Language / Stack:** Hosted OpenAI-compatible HTTP API (`/chat/completions`, `/completions`, `/responses`)
 * **Sharbh Verdict:** **Interop**

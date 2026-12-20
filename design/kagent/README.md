@@ -1,10 +1,14 @@
 # kagent
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [kagent-dev/kagent](https://github.com/kagent-dev/kagent)
 * **Access & License:** CNCF Sandbox, **Apache-2.0**
 * **Language / Stack:** Go / Kubernetes CRDs
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`kagent`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `kagent-dev/kagent` | SPDX `Apache-2.0` | release `v1.1.0` | stars `4,771` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

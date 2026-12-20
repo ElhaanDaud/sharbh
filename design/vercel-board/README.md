@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript** message board for teams and coding agents backed by Vercel's API
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vercel/board` | SPDX `Apache-2.0` | release `@vercel/board@0.87.1` | stars `622` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

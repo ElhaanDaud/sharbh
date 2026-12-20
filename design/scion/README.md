@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Go** orchestration testbed running agents in parallel isolated containers with normalized telemetry
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `GoogleCloudPlatform/scion` | SPDX `Apache-2.0` | release `v0.4.0` | stars `2,237` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

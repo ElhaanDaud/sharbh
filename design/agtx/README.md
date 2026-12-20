@@ -1,10 +1,14 @@
 # agtx (`fynnfluegge/agtx`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [fynnfluegge/agtx](https://github.com/fynnfluegge/agtx)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** Rust TUI (~94% of codebase), SQLite (`~/.config/agtx/`), dedicated `tmux` server (`agtx server tmux`), built-in stdio MCP server (`agtx mcp-serve`), optional QR-paired mobile monitoring web app over Wi-Fi/Tailscale
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **agtx** (`fynnfluegge/agtx`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `fynnfluegge/agtx` | SPDX `Apache-2.0` | release `v1.0.7` | stars `1,770` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

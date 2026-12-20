@@ -1,10 +1,14 @@
 # Buck2
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [meta/buck2](https://github.com/meta/buck2)
 * **Access & License:** **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust** core build engine + **`starlark-rust`** Starlark interpreter (rule DSL separated from core)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Buck2** (`meta/buck2`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `meta/buck2` | SPDX `Apache-2.0` | release `latest` | stars `4,569` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

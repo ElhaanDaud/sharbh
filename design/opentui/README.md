@@ -1,10 +1,14 @@
 # OpenTUI
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [anomalyco/opentui](https://github.com/anomalyco/opentui)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Zig core + Rust, TypeScript, React, Solid bindings
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenTUI** (`anomalyco/opentui`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opentui` | SPDX `MIT` | release `v0.9.19` | stars `14,178` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

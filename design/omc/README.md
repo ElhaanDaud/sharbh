@@ -1,10 +1,14 @@
 # OMC (`oh-my-claudecode`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript / Node.js CLI wrapper orchestrating Claude Code subagents
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OMC (`oh-my-claudecode`)** (`Yeachan-Heo/oh-my-claudecode`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Yeachan-Heo/oh-my-claudecode` | SPDX `MIT` | release `v5.24.0` | stars `41,402` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

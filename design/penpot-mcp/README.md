@@ -1,10 +1,14 @@
 # Penpot MCP
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [penpot/penpot-mcp](https://github.com/penpot/penpot-mcp)
 * **Access & License:** **MPL-2.0** (file-level copyleft; free and self-hostable; incompatible with strict `MIT OR Apache-2.0` source incorporation)
 * **Language / Stack:** TypeScript MCP server (`penpot/penpot` `mcp` directory), browser-hosted Penpot MCP Plugin, WebSocket bridge
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Penpot MCP**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `penpot/penpot-mcp` | SPDX `MPL-2.0` | stars `539` | pushed `2026-03-19` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -20,7 +24,7 @@ Penpot is a free, self-hostable open-source design platform; its official MCP in
 
 ## Architectural Trade-offs & Limitations
 
-* **Copyleft License Boundary (`MPL-2.0`):** `MPL-2.0` file-level copyleft prevents vendoring, copying, or linking Penpot MCP source directly into Sharbh's `MIT OR Apache-2.0` core.
+* **Copyleft License Boundary (`MPL-2.0`):** `MPL-2.0` file-level copyleft prevents vendoring, copying, or linking Penpot MCP source directly into Sharbh's `MIT` core.
 * **Active Browser Session Requirement:** Because mutations execute inside the Penpot Plugin API sandbox, a live browser tab running Penpot and the connected plugin must stay open — limiting headless CI automation.
 * **Arbitrary Generated Code Execution:** Passing LLM-generated JavaScript snippets into the plugin sandbox increases blast radius unless scoped by strict user confirmation and policy gates.
 

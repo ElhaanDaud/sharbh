@@ -1,10 +1,14 @@
 # `opencode-ai` (`packages/ai-rs/`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode)
 * **Access & License:** Open-source, **MIT** (`anomalyco/opencode` repository `LICENSE`)
 * **Language / Stack:** **Rust** Edition 2024 (**MSRV `1.88.0`**, `#![deny(unsafe_code)]`, `reqwest 0.13` + `rustls 0.23` + `ring 0.17` + `rustls-platform-verifier 0.7` + `tokio 1.53` + `tokio-tungstenite 0.30`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`opencode-ai`** (`anomalyco/opencode`, `packages/ai-rs/`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.6` | stars `234,617` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

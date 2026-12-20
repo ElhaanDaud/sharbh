@@ -1,10 +1,14 @@
 # WrenAI
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [Canner/WrenAI](https://github.com/Canner/WrenAI)
 * **Access & License:** Path-based multi-licensing: `core/**`, `sdk/**`, `skills/**`, `examples/**`, and root files **`Apache-2.0`**; `docs/**` `CC-BY-4.0`; repository root carries preemptive **`LICENSE-AGPL-3.0`** for potential future/enterprise modules
 * **Language / Stack:** Rust (`wren-core` built on Apache DataFusion) + Python (`wrenai` CLI/SDK, PyO3, FastAPI, Hamilton, LanceDB/ONNX memory) + TypeScript/Next.js (`wren-ui`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **WrenAI** (`Canner/WrenAI`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Canner/WrenAI` | SPDX `NOASSERTION` | release `wren-v0.19.0` | stars `18,589` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

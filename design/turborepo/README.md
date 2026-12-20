@@ -1,10 +1,14 @@
 # Turborepo
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [vercel/turborepo](https://github.com/vercel/turborepo)
 * **Access & License:** **MIT** *(Vercel Remote Cache is an optional managed SaaS; HTTP remote cache protocol is also self-hostable)*
 * **Language / Stack:** **Rust** core CLI and task runner (migrated from Go) + JS/TS workspace package tooling
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Turborepo**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vercel/turborepo` | SPDX `MIT` | release `v2.11.17` | stars `31,491` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

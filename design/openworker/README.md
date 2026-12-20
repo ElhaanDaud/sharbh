@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** desktop AI coworker for security review with re-scanned fixes, cloud posture audits, and inbox triage
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `andrewyng/openworker` | SPDX `MIT` | release `v0.3.1` | stars `23,999` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

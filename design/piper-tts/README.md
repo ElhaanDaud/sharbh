@@ -1,10 +1,14 @@
 # Piper TTS
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [rhasspy/piper](https://github.com/rhasspy/piper)
 * **Access & License:** **`GPL-3.0-or-later`** (`OHF-Voice/piper1-gpl`); embedded **`espeak-ng`** is **`GPL-3.0`**; voice model weights carry separate dataset-dependent licenses; legacy `MIT` `rhasspy/piper` archived read-only in late 2025
 * **Language / Stack:** C++ / Python VITS neural TTS executed via ONNX Runtime with embedded `espeak-ng` text-to-phoneme (G2P)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Piper TTS (`piper1-gpl`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `rhasspy/piper` | SPDX `MIT` | release `2023.11.14-2` | stars `11,349` | pushed `2025-08-26` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -22,7 +26,7 @@ Project lineage and licensing changed decisively in late 2025:
 
 ## Architectural Trade-offs & Limitations
 
-* **Copyleft license incompatibility:** Both active `piper1-gpl` (`GPL-3.0-or-later`) and `espeak-ng` (`GPL-3.0`) conflict with Sharbh's strict `MIT OR Apache-2.0` core linking and redistribution policy.
+* **Copyleft license incompatibility:** Both active `piper1-gpl` (`GPL-3.0-or-later`) and `espeak-ng` (`GPL-3.0`) conflict with Sharbh's strict `MIT` core linking and redistribution policy.
 * **Archived MIT lineage:** Pinning the old `rhasspy/piper` MIT snapshot does not resolve the embedded `espeak-ng` `GPL-3.0` dependency and leaves Sharbh carrying unmaintained C++ code.
 * **Exact Rust metrics unverified:** Latency and RAM measurements for `piper1-gpl` under Rust orchestration are unverified because it is excluded from Sharbh's build graph.
 * **Licensing & supply-chain posture:** Disqualified for Cargo linking, bundling, or release-archive inclusion.

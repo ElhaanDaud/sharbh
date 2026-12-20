@@ -5,6 +5,9 @@
 * **Access & License:** Code **`Apache-2.0`** (`LICENSE`); published benchmark data **`CC-BY-4.0`** (`LICENSE-DATA`). The ADEMark name and logo are excluded from both licenses.
 * **Language / Stack:** Open evaluation harness and raw v1/v2 data suites on macOS (tested against a **Bare CLI** control: Claude Code in Ghostty).
 * **Sharbh Verdict:** **`Interop`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `zqkra/ademark` | SPDX `Apache-2.0` | release `v1.0.1` | stars `67` | pushed `2026-12-06` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

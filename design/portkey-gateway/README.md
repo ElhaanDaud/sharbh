@@ -1,10 +1,14 @@
 # Portkey Gateway
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [Portkey-AI/gateway](https://github.com/Portkey-AI/gateway)
 * **Access & License:** **MIT** core *(Gateway 2.0 merged core gateway capabilities into `Portkey-AI/gateway`; managed cloud control plane, SOC 2/ISO 27001/HIPAA compliance, SSO, and isolated storage remain commercial tiers)*
 * **Language / Stack:** TypeScript (Node.js, Bun, Cloudflare Workers, Docker, or Kubernetes/Helm; ~100–120 KB build footprint) with extensible `/plugins` middleware pipeline
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Portkey Gateway** (`Portkey-AI/gateway`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Portkey-AI/gateway` | SPDX `MIT` | release `v1.15.2` | stars `13,533` | pushed `2026-11-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

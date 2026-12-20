@@ -1,10 +1,14 @@
 # Playwright MCP
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Node.js** + Chromium / Playwright MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Playwright MCP** (`microsoft/playwright-mcp`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `microsoft/playwright-mcp` | SPDX `Apache-2.0` | release `v0.0.88` | stars `41,252` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Plandex (`plandex-ai/plandex`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [plandex-ai/plandex](https://github.com/plandex-ai/plandex)
 * **Access & License:** Open-source, **MIT** *(Plandex Cloud began winding down October 3, 2025; GitHub repo remains unarchived for local/self-hosted BYOK runs)*
 * **Language / Stack:** **Go** (CLI + local REST server with 60+ endpoints), Docker Compose + PostgreSQL, Tree-sitter (30+ languages)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Plandex** (`plandex-ai/plandex`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `plandex-ai/plandex` | SPDX `MIT` | release `cli/v2.2.1` | stars `15,938` | pushed `2025-10-03` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

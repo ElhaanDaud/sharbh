@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Native **macOS** menu-bar app (Apple Silicon) with **Node.js** server and **web browser** terminal proxy (`vt` CLI wrapper)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `amantus-ai/vibetunnel` | SPDX `MIT` | release `v1.0.0-beta.18` | stars `4,710` | pushed `2026-08-05` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

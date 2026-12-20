@@ -1,10 +1,14 @@
 # Get Shit Done (`get-shit-done` / `gsd-2`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [gsd-build/get-shit-done](https://github.com/gsd-build/get-shit-done)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Markdown procedural workflows + `.planning/` disk state + subagent dispatch (CLI/prompt harness)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Get Shit Done (`get-shit-done` / `gsd-2`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `gsd-build/get-shit-done` | SPDX `MIT` | release `v1.42.3` | stars `64,033` | pushed `2026-05-31` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

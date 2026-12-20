@@ -1,10 +1,14 @@
 # SQLx
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [launchbadge/sqlx](https://github.com/launchbadge/sqlx)
 * **Access & License:** **MIT OR Apache-2.0** (`launchbadge/sqlx`)
 * **Language / Stack:** Pure **Rust** async SQL toolkit + `sqlx-cli` (PostgreSQL, MySQL, SQLite)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **SQLx** (`launchbadge/sqlx`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `transact-rs/sqlx` | SPDX `Apache-2.0` | release `v0.9.1` | stars `17,884` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -29,7 +33,7 @@ SQLx provides async, non-ORM Rust database access, parameterized query execution
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Dual `MIT OR Apache-2.0` pure-Rust library matching Sharbh's exact license posture and async Tokio runtime.
+* Dual `MIT OR Apache-2.0` pure-Rust library within Sharbh's Cargo license allowlist and async Tokio runtime.
 * Plain parameterized SQL prevents string-concatenation injection classes (such as LiteLLM's `CVE-2026-42208`) while `.sqlx/` enables reproducible offline compilation.
 
 ### How Sharbh Outperforms or Uses It

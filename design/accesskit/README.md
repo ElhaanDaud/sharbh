@@ -1,10 +1,14 @@
 # AccessKit
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [AccessKit/accesskit](https://github.com/AccessKit/accesskit)
 * **Access & License:** **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust** (`accesskit` `0.25.x`, `accesskit_consumer` `0.39.x`, `accesskit_macos` `0.27.x` over `objc2`/`NSAccessibility`, `accesskit_unix` `0.24.x` over `zbus`/`AT-SPI`, `accesskit_winit` / `accesskit_xplat`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`AccessKit`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `AccessKit/accesskit` | SPDX `BSD-3-Clause` | release `accesskit_winit-v0.34.3` | stars `1,589` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -26,7 +30,7 @@ Inside Sharbh, this enables custom GPU editors, diff views, Kanban boards, and t
 * **Terminal grid-to-tree mismatch:** Raw character-cell terminal grids map poorly to linear `TextRun` or `Role::Terminal` nodes. Exposing split panes, ANSI borders, and box-drawing glyphs directly causes screen readers to interleave unrelated columns and read decorative glyphs aloud.
 * **High-frequency streaming saturation:** Unthrottled build logs, `cat`, or full-screen TUIs (`htop`) generate thousands of cell mutations per second. Pushing every frame delta straight over `AT-SPI`/D-Bus saturates the desktop accessibility bus and spikes CPU usage in `accesskit_consumer` and Orca.
 * **Multi-line text parity:** Historically, `accesskit_macos` and `accesskit_unix` have lagged Windows UIA on complex multi-line editable and rich-text range APIs. Exact feature parity for multi-line editable text navigation in `accesskit_unix 0.24` / `accesskit_macos 0.27` remains unverified and requires integration testing against VoiceOver and Orca.
-* **Licensing & supply-chain posture:** Dual-licensed **MIT OR Apache-2.0**, fully inside Sharbh's core Cargo license allowlist.
+* **Licensing & supply-chain posture:** Dual-licensed **MIT OR Apache-2.0**, fully inside Sharbh's Cargo license allowlist.
 
 ---
 

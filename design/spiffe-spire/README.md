@@ -1,10 +1,14 @@
 # SPIFFE / SPIRE
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [spiffe/spire](https://github.com/spiffe/spire)
 * **Access & License:** CNCF Graduated, **Apache-2.0**
 * **Language / Stack:** Go / standard specs
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`SPIFFE / SPIRE`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `spiffe/spire` | SPDX `Apache-2.0` | release `v1.16.1` | stars `2,677` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

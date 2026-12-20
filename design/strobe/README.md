@@ -1,10 +1,14 @@
 # Strobe
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [anomalyco/strobe](https://github.com/anomalyco/strobe)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** CLI + MCP server (measuring web pages, Electron apps, native binaries, Node/Bun runtimes)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Strobe** (`anomalyco/strobe`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/strobe` | SPDX `MIT` | release `v0.44.1` | stars `209` | pushed `2026-12-11` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

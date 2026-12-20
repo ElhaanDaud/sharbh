@@ -1,10 +1,14 @@
 # nats-server
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [nats-io/nats-server](https://github.com/nats-io/nats-server)
 * **Access & License:** CNCF Graduated, **Apache-2.0**
 * **Language / Stack:** Go server binary
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`nats-server`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `nats-io/nats-server` | SPDX `Apache-2.0` | release `v2.15.4` | stars `21,399` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # Google Big Sleep / XBOW
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [Google Big Sleep](https://googleprojectzero.blogspot.com)
 * **Access & License:** **Proprietary / Closed** (Google Big Sleep fka Project Naptime: closed internal research agent; XBOW: proprietary managed enterprise SaaS)
 * **Language / Stack:** Closed cloud offensive vulnerability-discovery swarms
 * **Sharbh Verdict:** **Disqualified**

@@ -1,10 +1,14 @@
 # Daytona
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [daytonaio/daytona](https://github.com/daytonaio/daytona)
 * **Access & License:** **Major June 2026 pivot:** legacy `daytonaio/daytona` **archived & frozen** (`Apache-2.0`); **Daytona 2.0 server/runtime Proprietary**; client SDKs (Python/TS/Go) **Apache-2.0**
 * **Language / Stack:** Closed microVM server (Firecracker, gVisor, etc.) behind proprietary control plane + `Apache-2.0` SDKs *(internal v2 control-plane language unverified)*
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Daytona**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `daytonaio/daytona` | release `v0.190.0` | stars `71,096` | pushed `2026-07-24` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

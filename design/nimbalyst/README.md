@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT** *(optional cloud sync or enterprise terms unverified)*
 * **Language / Stack:** **TypeScript** desktop workspace, **Monaco** code editor, **WYSIWYG** Markdown/diagram editors, **Git worktrees**, companion **iOS/Android** apps
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `nimbalyst/nimbalyst` | SPDX `MIT` | release `v0.86.4` | stars `2,209` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

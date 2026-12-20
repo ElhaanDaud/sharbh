@@ -1,10 +1,14 @@
 # ToolHive
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [stacklok/toolhive](https://github.com/stacklok/toolhive)
 * **Access & License:** **Apache-2.0** (`stacklok/toolhive`, `stacklok/toolhive-core`)
 * **Language / Stack:** Go (`thv` CLI, desktop app, gateway/proxy, registry server, Kubernetes operator with `MCPServer`/`VirtualMCPServer` CRDs); shared packages in `toolhive-core` (OCI image/skill handling, CEL policy evaluation, OTel metrics)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **ToolHive** (`stacklok/toolhive`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `stacklok/toolhive` | SPDX `Apache-2.0` | release `v0.81.0` | stars `2,401` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

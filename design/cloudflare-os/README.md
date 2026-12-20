@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript**, **Cloudflare Workers**, self-hostable chat workspace with company context and sandboxed apps
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `cloudflare/cloudflare-os` | SPDX `Apache-2.0` | stars `12,118` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

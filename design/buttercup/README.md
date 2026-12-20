@@ -1,10 +1,14 @@
 # Trail of Bits Buttercup
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [trailofbits/buttercup](https://github.com/trailofbits/buttercup)
 * **Access & License:** Open-source, **`AGPL-3.0`** *(strong copyleft)*
 * **Language / Stack:** **Python / C** multi-agent + fuzzing + static analysis (DARPA AIxCC 2nd-place Cyber Reasoning System)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Buttercup** (`trailofbits/buttercup` / `afc-buttercup`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `trailofbits/buttercup` | SPDX `AGPL-3.0` | release `v1.0` | stars `1,784` | pushed `2026-11-02` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -16,7 +20,7 @@ Buttercup is Trail of Bits' DARPA AIxCC Cyber Reasoning System combining static 
 
 ## Architectural Trade-offs & Limitations
 
-* **`AGPL-3.0` copyleft license:** Directly incompatible with Sharbh's `MIT OR Apache-2.0` core license boundary (`AGENTS.md` Section 1).
+* **`AGPL-3.0` copyleft license:** Directly incompatible with Sharbh's `MIT` core license boundary (`AGENTS.md` Section 1).
 * **Competition cluster footprint:** Built around multi-node DARPA AIxCC infrastructure rather than a single-user local desktop ADE.
 
 ---

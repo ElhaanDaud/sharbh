@@ -1,10 +1,14 @@
 # xgrammar
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [mlc-ai/xgrammar](https://github.com/mlc-ai/xgrammar)
 * **Access & License:** **Apache-2.0** (`mlc-ai/xgrammar`)
 * **Language / Stack:** C++ backend with Python, JavaScript, and Swift bindings *(no official first-party Rust binding; community ports exist)*
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`xgrammar`** (`mlc-ai/xgrammar`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mlc-ai/xgrammar` | SPDX `Apache-2.0` | release `v0.2.9` | stars `2,062` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

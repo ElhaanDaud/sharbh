@@ -1,10 +1,14 @@
 # Superpowers (`obra/superpowers`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [obra/superpowers](https://github.com/obra/superpowers)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Agent-agnostic Markdown procedural skills + lightweight hook scripts
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Superpowers (`obra/superpowers`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `obra/superpowers` | SPDX `MIT` | release `v7.1.0` | stars `341,021` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Tree-sitter
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter)
 * **Access & License:** **MIT** (`0.25–0.27.x`; audit each C grammar license)
 * **Language / Stack:** C core (`build.rs`) + **Rust** bindings
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Tree-sitter**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `tree-sitter/tree-sitter` | SPDX `MIT` | release `v0.27.3` | stars `27,809` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

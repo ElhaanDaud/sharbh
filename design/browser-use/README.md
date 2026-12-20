@@ -1,10 +1,14 @@
 # Browser-Use (`browser-use/browser-use`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [browser-use/browser-use](https://github.com/browser-use/browser-use)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Python** + Playwright / CDP + vision-language models
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Browser-Use** (`browser-use/browser-use`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `browser-use/browser-use` | SPDX `MIT` | release `1.0.12` | stars `123,942` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

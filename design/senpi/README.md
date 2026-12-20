@@ -1,10 +1,14 @@
 # `senpi` (`code-yeongyu/senpi`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [code-yeongyu/senpi](https://github.com/code-yeongyu/senpi)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript / **Bun** (fork of `badlogic/pi-mono`, powering the `OmO` / `omo` v5.x CLI ecosystem)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`senpi`** (`code-yeongyu/senpi`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `code-yeongyu/senpi` | SPDX `MIT` | release `v2026.12.20-3` | stars `543` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -31,7 +35,7 @@
 * Preserves lightweight session-loop ergonomics and provider abstraction inherited from `pi-mono`.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Users invested in `OmO` v5.x workflows can attach `senpi` / `omo` externally across stdio **ACP**/CLI boundaries behind `srx-sandbox`, `AgentPolicyGate`, and the host credential-injecting egress proxy — never embedded inside Sharbh's `MIT OR Apache-2.0` Rust core.
+* **Optional out-of-process `Interop` only:** Users invested in `OmO` v5.x workflows can attach `senpi` / `omo` externally across stdio **ACP**/CLI boundaries behind `srx-sandbox`, `AgentPolicyGate`, and the host credential-injecting egress proxy — never embedded inside Sharbh's `MIT` Rust core.
 * **Native pure-Rust replacement for `OmO` workflows:** Sharbh executes its own `srx-agent` (`<40 MB` idle RSS, zero Bun/TS) combining `Kibitzer`-style read-only sidecar memory warnings (OmO clean-room), Task DAG IR waves, `<1k`-token minimal mode, branchable session trees, and `srx-oracle` blind holdout verification.
 * **Unified `Cedar` and sandbox enforcement:** Even when `senpi` runs as an external `Interop` child, `srx-sandbox` enforces Tier 1/2 OS confinement and `egress_tier` boundaries so external Bun extensions cannot read host credentials or escape the assigned worktree.
 

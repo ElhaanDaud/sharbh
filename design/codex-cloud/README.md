@@ -1,6 +1,7 @@
 # Codex Cloud
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [OpenAI Codex](https://openai.com/codex/)
 * **Access & License:** **Proprietary** OpenAI SaaS *(distinct from open-source `openai/codex` CLI)*
 * **Language / Stack:** Managed OpenAI containers/microVMs + Agents SDK partner providers (Modal, E2B, Cloudflare, Daytona) *(internal backend languages unverified)*
 * **Sharbh Verdict:** **Interop**

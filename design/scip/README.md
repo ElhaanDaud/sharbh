@@ -1,10 +1,14 @@
 # SCIP
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [scip-code/scip](https://github.com/scip-code/scip)
 * **Access & License:** **Apache-2.0** (indep. gov. Mar 2026)
 * **Language / Stack:** Protobuf symbol graph (`scip-code.org`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **SCIP**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `scip-code/scip` | SPDX `Apache-2.0` | release `v0.10.0` | stars `939` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

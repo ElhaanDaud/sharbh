@@ -1,10 +1,14 @@
 # Lean 4 (+ Pantograph / LeanDojo-v2)
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [leanprover/lean4](https://github.com/leanprover/lean4)
 * **Access & License:** `leanprover/lean4` **Apache-2.0** (stable line ~`v4.37.x` late 2026); `leanprover/Pantograph` **Apache-2.0**; `lean-dojo/LeanDojo-v2` **MIT** *(supersedes deprecated original `LeanDojo`)*
 * **Language / Stack:** Lean 4 (self-hosted parser, elaborator, compiler frontend, LSP) + small C++ trusted typechecker kernel (TCB) & runtime; compiles to C then native via `clang`/`gcc`; Pantograph is Lean 4; LeanDojo-v2 is Python + Lean instrumentation (macOS and Linux)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Lean 4 (+ Pantograph / LeanDojo-v2)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `leanprover/lean4` | SPDX `Apache-2.0` | release `v4.37.1` | stars `11,094` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`Apache-2.0`** (both workspaces)
 * **Language / Stack:** Pure Rust async BitTorrent engines (`librqbit` zero-`unsafe` core; `mtorrent` native `BEP 52` BitTorrent v2, DHT, uTP, IPv4/IPv6, PEX)
 * **Sharbh Verdict:** **`Foundation`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ikatson/rqbit` | SPDX `NOASSERTION` | release `v9.1.0` | stars `2,080` | pushed `2026-11-03` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

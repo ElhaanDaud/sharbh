@@ -1,10 +1,14 @@
 # Atuin Desktop (`atuinsh/desktop`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [atuinsh/desktop](https://github.com/atuinsh/desktop)
 * **Access & License:** Open-source, **Apache-2.0** *(note: upstream repository **archived read-only on September 30, 2026**)*
 * **Language / Stack:** **Rust** execution engine (Tauri backend) + TypeScript/web frontend
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Atuin Desktop** (`atuinsh/desktop`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `atuinsh/desktop` | SPDX `Apache-2.0` | release `v0.2.20` | stars `2,442` | pushed `2026-04-29` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

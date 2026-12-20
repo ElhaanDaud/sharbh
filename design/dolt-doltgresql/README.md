@@ -1,10 +1,14 @@
 # Dolt / DoltgreSQL + dolt-mcp
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [dolthub/dolt](https://github.com/dolthub/dolt)
 * **Access & License:** **Apache-2.0** (`dolthub/dolt`, `dolthub/doltgresql`, `dolthub/dolt-mcp`; optional DoltHub cloud hosting is commercial and separate)
 * **Language / Stack:** Go (storage engine over prolly trees, MySQL-wire Dolt, Postgres-wire DoltgreSQL 1.0, and `dolt-mcp` MCP server with `--doltgres` flag)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Dolt / DoltgreSQL + `dolt-mcp`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dolthub/dolt` | SPDX `Apache-2.0` | release `v2.8.6` | stars `25,166` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -39,7 +43,7 @@ Dolt and DoltgreSQL implement Git-style version control directly inside relation
 * **Zero idle tax:** Solo repos that do not use Dolt/DoltgreSQL never spawn the Go daemon, keeping `srxd` idle RSS under `<50 MB`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never embeds a Go runtime inside Sharbh's core `MIT OR Apache-2.0` Cargo graph.
+* Never embeds a Go runtime inside Sharbh's core `MIT` Cargo graph.
 * Never assumes DoltgreSQL can load upstream PostgreSQL C `.so` extensions (`PostGIS`, `pgcrypto`, `pgvector`).
 * Never leaves orphaned per-worktree database processes running without lease-based GC and dynamic socket cleanup.
 

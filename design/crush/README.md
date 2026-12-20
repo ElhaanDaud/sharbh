@@ -1,10 +1,14 @@
 # Crush (`charmbracelet/crush`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [charmbracelet/crush](https://github.com/charmbracelet/crush)
 * **Access & License:** **Source-available, NOT OSI open source** — **FSL-1.1-MIT** *(Functional Source License 1.1; converts each release to MIT 2 years after release; prohibits competing commercial products/services)*
 * **Language / Stack:** **Go** (single binary; Bubble Tea, Bubbles, Lip Gloss, Glamour); continuation of the archived original Go `opencode-ai/opencode` repository (mid-2025 transition to Charm)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Crush** (`charmbracelet/crush`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `charmbracelet/crush` | SPDX `NOASSERTION` | release `v1.1.0` | stars `29,787` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -18,7 +22,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Incompatible FSL-1.1-MIT license:** Competing-use restriction fails Sharbh's immediate permissive `MIT OR Apache-2.0` redistribution allowlist and prohibits embedding or adapting Crush code for 2 years post-release.
+* **Incompatible FSL-1.1-MIT license:** Competing-use restriction fails Sharbh's immediate permissive `MIT` redistribution allowlist and prohibits embedding or adapting Crush code for 2 years post-release.
 * **No native ACP server mode & Go binary mismatch:** Lacks stdio ACP framing for clean external attachment and relies on Go rather than linkable pure-Rust crates.
 
 ---

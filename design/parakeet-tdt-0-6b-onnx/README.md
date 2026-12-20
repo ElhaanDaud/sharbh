@@ -1,10 +1,14 @@
 # Parakeet TDT 0.6B ONNX
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [NVIDIA-NeMo/Speech](https://github.com/NVIDIA-NeMo/Speech)
 * **Access & License:** Model weights **`CC-BY-4.0`** (external download; NVIDIA attribution required); `parakeet-rs` crate **MIT OR Apache-2.0**; `sherpa-onnx` host runtime **Apache-2.0**
 * **Language / Stack:** FastConformer encoder + Token-and-Duration Transducer (TDT) decoder (~600M params), ONNX format via `parakeet-rs` (`ort` or pure-Rust `burn`) or `sherpa-onnx`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Parakeet TDT `0.6B` ONNX (`parakeet-rs`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `NVIDIA-NeMo/Speech` | SPDX `Apache-2.0` | release `v3.1.0` | stars `18,852` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -44,7 +48,7 @@ NVIDIA Parakeet TDT `0.6B` (v2 English / v3 multilingual variants) pairs a FastC
 ### How Sharbh Outperforms or Uses It
 * **Reused directly as a `Foundation`:** Default downloadable local ASR model inside `srx-voice`, gated behind the Resource Lease Broker so its ~1.5–2.0 GB INT8 footprint is loaded on demand and evicted on idle TTL when GPU/RAM is needed by local coding LLMs.
 * **VAD-coupled pseudo-streaming:** Silero VAD gates silence before chunks reach Parakeet TDT, turning short utterances into responsive preview transcripts while avoiding wasted CPU cycles during idle mic monitoring.
-* **Explicit `CC-BY-4.0` separation:** Weights are fetched into the user's model cache with SHA-256 verification and bundled NVIDIA `CC-BY-4.0` attribution metadata outside Sharbh's `MIT OR Apache-2.0` source license and release binary.
+* **Explicit `CC-BY-4.0` separation:** Weights are fetched into the user's model cache with SHA-256 verification and bundled NVIDIA `CC-BY-4.0` attribution metadata outside Sharbh's `MIT` source license and release binary.
 * **Consistent `RT`/`RTF` telemetry:** Sharbh's internal voice profiler records both `RT` and `RTF` explicitly in benchmark outputs so model-routing decisions never invert throughput ratios across Whisper, Parakeet, and Zipformer backends.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

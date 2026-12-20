@@ -1,10 +1,14 @@
 # `genai`
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [jeremychone/rust-genai](https://github.com/jeremychone/rust-genai)
 * **Access & License:** Open-source, dual **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust** (Tokio, `reqwest`, `serde`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`genai`** (`jeremychone/rust-genai`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `jeremychone/rust-genai` | SPDX `Apache-2.0` | release `vid-0060-start` | stars `975` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

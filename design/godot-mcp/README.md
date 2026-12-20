@@ -1,10 +1,14 @@
 # Godot MCP
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp)
 * **Access & License:** Godot Engine **MIT** *(June 30, 2026 Foundation policy: no official AI/MCP server; autonomous AI PRs to engine core banned, game-level AI/MCP tooling unrestricted)*; `Coding-Solo/godot-mcp` **MIT**; `IvanMurzak/Godot-MCP` **Apache-2.0**; `NPGameDev/godot-mcp-server` **MIT** *(paired `godot-mcp-toolkit` language unverified)*; `youichi-uda/godot-mcp-pro` mixed (**MIT** plugin + **Proprietary** commercial backend)
 * **Language / Stack:** `Coding-Solo/godot-mcp`: Node.js/TypeScript (`stdio` via `npx`) + Godot CLI + `godot_operations.gd` GDScript utility; `IvanMurzak/Godot-MCP`: C# editor addon (requires Godot `.NET`/Mono build + .NET SDK), NuGet Roslyn code-exec, RQL (`rql-query`/`rql-mutate`/`rql-schema`), local loopback or cloud relay (`GameDev-MCP-Server`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Godot MCP**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Coding-Solo/godot-mcp` | SPDX `MIT` | stars `7,193` | pushed `2026-04-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

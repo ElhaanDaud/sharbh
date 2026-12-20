@@ -1,6 +1,7 @@
 # Claude Desktop / Dispatch / Cowork (Anthropic)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [Claude Desktop](https://claude.ai/download)
 * **Access & License:** **Proprietary** (bundled with Claude Pro/Max/Ultra/Enterprise subscriptions; **Dispatch** local mobile-to-desktop relay officially retired December 2026 in favor of cloud-backed Cowork sessions)
 * **Language / Stack:** Electron desktop shell (Chromium + Node.js) running Claude Code CLI + MCP connectors inside hardware-isolated Linux VMs: macOS via native Swift addon (`@ant/claude-swift`, `Virtualization.framework` + `VirtioFS` + ~2 GB Linux rootfs); Windows via Hyper-V / Virtual Machine Platform; Linux via `cowork-vm-service` daemon; guest confinement via `bubblewrap`, `seccomp`, and egress proxy allowlists; host-VM IPC over `stdin`/`stdout`
 * **Sharbh Verdict:** **Supersede** *(clean-room replace desktop shell, scheduled dispatch, and artifact panes natively in pure Rust; optional BYO-subscription `claude-agent-acp` interop tracked under `claude-code`)*

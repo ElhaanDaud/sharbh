@@ -1,10 +1,14 @@
 # Graphiti (`getzep/graphiti`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [getzep/graphiti](https://github.com/getzep/graphiti)
 * **Access & License:** Open-source, **Apache-2.0** *(active replacement for deprecated `getzep/zep` CE)*
 * **Language / Stack:** **Python** (`graphiti-core`) + external graph database (Neo4j, FalkorDB, or Neptune)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Graphiti** (`getzep/graphiti`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `getzep/graphiti` | SPDX `Apache-2.0` | release `v1.0.1` | stars `33,689` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

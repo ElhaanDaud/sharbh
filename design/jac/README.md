@@ -1,10 +1,14 @@
 # Jac (`jaseci-labs/jac`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [jaseci-labs/jac](https://github.com/jaseci-labs/jac)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Object-Spatial Programming (OSP) language compiling/transpiling across Python, JS, and native targets
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Jac** (`jaseci-labs/jac`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `jaseci-labs/jac` | SPDX `MIT` | release `v0.40.4` | stars `950` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -40,7 +44,7 @@ Jac is an MIT-licensed superset/OSP (Object-Spatial Programming) language integr
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds hidden `by llm()` network side effects inside pure business-logic or kernel functions.
-* Never bundles Python/JS Jac runtimes inside Sharbh's core `MIT OR Apache-2.0` Rust distribution.
+* Never bundles Python/JS Jac runtimes inside Sharbh's core `MIT` Rust distribution.
 * Never obscures transaction, egress, or token-budget boundaries behind magical language persistence.
 
 ---

@@ -1,10 +1,14 @@
 # Kodo (`ikamensh/kodo`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [ikamensh/kodo](https://github.com/ikamensh/kodo)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Python CLI orchestrator wrapping external coding-agent CLIs (Claude Code, Cursor, Codex, Gemini CLI) with Git worktree isolation
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Kodo** (`ikamensh/kodo`) *(distinct from `OpenKodo/openkodo` desktop IDE and proprietary `.NET` `Kodo IDE`)*
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ikamensh/kodo` | SPDX `MIT` | release `0.5.1` | stars `140` | pushed `2026-09-26` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

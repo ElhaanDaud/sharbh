@@ -7,6 +7,9 @@
   * **`senpi` (runtime fork of `pi-mono`):** Open-source, **MIT** (tracked separately as `Interop`).
 * **Language / Stack:** TypeScript / Bun (`omo-ai` / `oh-my-openagent` npm packages); standalone `omo` CLI on `senpi`, plus legacy/companion plugin editions for OpenCode and Codex
 * **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation of the core orchestration mechanisms inside `srx-agent`, `srx-kernel`, and Apache-2.0 `EGM`; zero `SUL-1.0` code bundled)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `code-yeongyu/oh-my-openagent` | SPDX `NOASSERTION` | release `v5.1.164` | stars `71,603` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

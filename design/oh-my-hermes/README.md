@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Python** operating layer over `Hermes Agent` with per-lane skills, models, and `dag-ulw` execution
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `rlaope/oh-my-hermes` | SPDX `MIT` | release `v5.0.8` | stars `6,807` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

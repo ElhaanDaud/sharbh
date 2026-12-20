@@ -1,10 +1,14 @@
 # DuckDB
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [duckdb/duckdb](https://github.com/duckdb/duckdb)
 * **Access & License:** **MIT** (`duckdb/duckdb`, `duckdb/duckdb-rs`, `motherduckdb/mcp-server-motherduck`; *MotherDuck cloud SaaS is proprietary and separate*)
 * **Language / Stack:** C++ analytical core + crates.io package **`duckdb`** (`libduckdb-sys`); optional Python `mcp-server-motherduck` (`uvx`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **DuckDB (`duckdb`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `duckdb/duckdb` | SPDX `MIT` | release `v2.0.1` | stars `44,161` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

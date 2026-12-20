@@ -1,10 +1,14 @@
 # dagger/container-use
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [dagger/container-use](https://github.com/dagger/container-use)
 * **Access & License:** **Apache-2.0** *(archived read-only upstream on December 3, 2026)*
 * **Language / Stack:** Go CLI / MCP `stdio` server wrapping Dagger Engine + Git worktrees
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`dagger/container-use`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dagger/container-use` | SPDX `Apache-2.0` | release `v0.4.2` | stars `4,121` | pushed `2026-12-07` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

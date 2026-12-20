@@ -1,10 +1,14 @@
 # proptest / cargo-fuzz
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [proptest-rs/proptest](https://github.com/proptest-rs/proptest)
 * **Access & License:** **MIT OR Apache-2.0** (`proptest-rs/proptest` and `rust-fuzz/cargo-fuzz`)
 * **Language / Stack:** **Rust** (`proptest 1.12.0`, MSRV `1.88+`; `cargo-fuzz` wrapping LLVM/C++ `libFuzzer` + `arbitrary` + nightly sanitizers ASan/TSan)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`proptest` / `cargo-fuzz`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `proptest-rs/proptest` | SPDX `Apache-2.0` | release `0.9.6` | stars `2,335` | pushed `2026-10-10` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -22,7 +26,7 @@ These two permissive Rust verification tools cover complementary input-space exp
 * **`proptest` scope:** Mature and stable, but lacks native async property scheduling and explores generated inputs without branch-coverage feedback. Slow shrinking can happen on deeply nested AST/document strategies unless ranges are bounded.
 * **`cargo-fuzz` platform & toolchain friction:** Requires **nightly Rust**, a C++ compiler/linker, and LLVM `libFuzzer`. On macOS, sanitizer builds frequently hit Apple vs. Homebrew LLVM mismatches, SIP restrictions, or architecture linker flags, making Linux CI the primary continuous-fuzzing target while macOS developers run `proptest` locally. Exact latest `cargo-fuzz` release tag as of Dec 2026 is unverified.
 * **Dev-only boundary:** Neither crate belongs in Sharbh's production runtime binary; both are isolated under `[dev-dependencies]` or dedicated `fuzz/` workspaces.
-* **Licensing & supply-chain posture:** Both are dual-licensed **MIT OR Apache-2.0**, fully inside Sharbh's core allowlist.
+* **Licensing & supply-chain posture:** Both are dual-licensed **MIT OR Apache-2.0**, fully inside Sharbh's Cargo license allowlist.
 
 ---
 

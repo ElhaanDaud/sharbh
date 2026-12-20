@@ -1,10 +1,14 @@
 # Dafny
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [dafny-lang/dafny](https://github.com/dafny-lang/dafny)
 * **Access & License:** **MIT** (`dafny-lang/dafny`; intermediate verifier **Boogie** `boogie-org/boogie` **MIT**; backend **Z3** **MIT**)
 * **Language / Stack:** C# / .NET toolchain -> Boogie IVL -> Z3 SMT solver; compiles verified code to C#, Java, JavaScript, Python, and **Rust** (`-t:rs` + `dafny_runtime` crate) on macOS and Linux
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Dafny** (`dafny-lang/dafny`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dafny-lang/dafny` | SPDX `NOASSERTION` | release `v4.11.0` | stars `3,752` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

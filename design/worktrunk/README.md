@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT OR Apache-2.0`)
 * **Language / Stack:** **Rust** CLI binary with shell integration and filesystem CoW helpers
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `max-sixty/worktrunk` | SPDX `Apache-2.0` | release `v0.85.1` | stars `13,085` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

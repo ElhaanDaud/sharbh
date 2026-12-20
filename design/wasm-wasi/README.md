@@ -1,10 +1,14 @@
 # WASM / WASI Component Model (0.2 & 0.3)
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [WebAssembly/WASI](https://github.com/WebAssembly/WASI)
 * **Access & License:** `wasmtime` **Apache-2.0 WITH LLVM-exception**
 * **Language / Stack:** `wasmtime 48.0.x` LTS + `srx-wit`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **WASM / WASI Component Model (0.2 & 0.3)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `WebAssembly/WASI` | SPDX `NOASSERTION` | release `v0.3.3` | stars `5,863` | pushed `2026-12-08` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

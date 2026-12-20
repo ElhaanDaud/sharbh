@@ -1,10 +1,14 @@
 # Tabby
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [Eugeny/tabby](https://github.com/Eugeny/tabby)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript, Electron, Angular
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Tabby**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Eugeny/tabby` | SPDX `MIT` | release `v1.0.238` | stars `75,923` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

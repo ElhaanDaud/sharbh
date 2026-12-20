@@ -5,6 +5,9 @@
 * **Access & License:** **Unverified / NOASSERTION** (license terms undetermined upstream; zero code reuse permitted)
 * **Language / Stack:** **Rust** (Edition 2024, Cargo resolver 3, `1.94+`) with custom **Inazuma** GPU UI framework
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `raijin-hq/raijin` | stars `4` | pushed `2026-04-22` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

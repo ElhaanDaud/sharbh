@@ -1,10 +1,14 @@
 # OSS-Fuzz-Gen
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [google/oss-fuzz-gen](https://github.com/google/oss-fuzz-gen)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Python** + Docker / OSS-Fuzz build toolchains
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OSS-Fuzz-Gen** (`google/oss-fuzz-gen`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `google/oss-fuzz-gen` | SPDX `Apache-2.0` | release `v1.0` | stars `1,455` | pushed `2026-11-10` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

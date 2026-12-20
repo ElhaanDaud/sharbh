@@ -1,10 +1,14 @@
 # Claude Squad
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad)
 * **Access & License:** Open-source, **AGPL-3.0**
 * **Language / Stack:** Go TUI wrapping `tmux` + `git`
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Claude Squad** (`smtg-ai/claude-squad`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `smtg-ai/claude-squad` | SPDX `AGPL-3.0` | release `v1.0.20` | stars `9,003` | pushed `2026-11-13` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -18,7 +22,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **AGPL-3.0 Copyleft License:** Strict **AGPL-3.0** licensing prohibits incorporating or linking Claude Squad code inside Sharbh's `MIT OR Apache-2.0` core.
+* **AGPL-3.0 Copyleft License:** Strict **AGPL-3.0** licensing prohibits incorporating or linking Claude Squad code inside Sharbh's `MIT` core.
 * **External `tmux` & `git` Wrapper Overhead:** Embeds no PTY engine, VT parser, or worktree manager — spawning external `tmux` servers and shelling out to `git` inside a Go TUI runtime.
 * **Zero OS Sandboxing ("Yolo" Risk):** Agents execute with full host-user filesystem, environment, and network permissions. Running auto-accept mode without OS-level isolation (`Landlock`/microVM) or egress allowlists exposes host credentials and unrelated repositories.
 * **Manual Conflict Resolution:** Parallel branches still collide manually at merge time with no automated sequential merge queue, blind holdout verification, or `HolisticCheckpoint` rollback.
@@ -38,7 +42,7 @@
 * **First-party + BYOA flexibility:** Drives Sharbh's native pure-Rust `srx-agent` by default while still supporting optional BYO-subscription `ACP` CLI escape hatches (Claude Code, Codex, Gemini CLI) strictly as out-of-process `Interop`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* **AGPL-3.0** copyleft licensing incompatible with Sharbh's `MIT OR Apache-2.0` core.
+* **AGPL-3.0** copyleft licensing incompatible with Sharbh's `MIT` core.
 * External `tmux` process dependency and Go wrapper indirection.
 * Unsandboxed "yolo" auto-accept execution granting full host-user filesystem and credential access.
 * Clean-room boundary: zero AGPL-3.0 source code, prompts, or verbatim schemas are copied.

@@ -1,10 +1,14 @@
 # `async-openai` (`64bit/async-openai`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [64bit/async-openai](https://github.com/64bit/async-openai)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** (Tokio, `reqwest`, `serde`)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`async-openai`** (`64bit/async-openai`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `64bit/async-openai` | SPDX `MIT` | release `async-openai-v0.43.0` | stars `2,050` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # Endor Labs
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [Endor Labs](https://www.endorlabs.com)
 * **Access & License:** **Proprietary** commercial SaaS + `endorctl` CLI + **AURI** MCP server
 * **Language / Stack:** Closed cloud analysis engine, Go CLI binary (`endorctl`), call-graph analyzers, MCP server
 * **Sharbh Verdict:** **Supersede**

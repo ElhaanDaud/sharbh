@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`Apache-2.0`** core (commercial governance features offered under `RTK Pro`)
 * **Language / Stack:** Zero-dependency statically linked Rust CLI proxy binary
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `rtk-ai/rtk` | SPDX `Apache-2.0` | release `v1.4.0` | stars `90,432` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

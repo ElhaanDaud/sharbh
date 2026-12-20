@@ -1,6 +1,7 @@
 # Aikido Security
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [Aikido Security](https://www.aikido.dev)
 * **Access & License:** **Proprietary** commercial SaaS + CLI + IDE + MCP (**SafeChain** companion tool uses `AGPL-3.0-or-later` / commercial dual license)
 * **Language / Stack:** Closed cloud platform, Node/TypeScript MCP and IDE plugins, CLI scanner, package-manager wrapper
 * **Sharbh Verdict:** **Supersede**

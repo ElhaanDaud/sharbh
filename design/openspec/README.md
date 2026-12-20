@@ -1,10 +1,14 @@
 # OpenSpec
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Lightweight CLI + Markdown/YAML delta-specification directory (`spec.md`, `proposal.md`, `tasks.md`)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenSpec** (`Fission-AI/OpenSpec`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Fission-AI/OpenSpec` | SPDX `MIT` | release `v2.4.1` | stars `77,450` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

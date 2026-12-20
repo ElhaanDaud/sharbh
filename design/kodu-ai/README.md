@@ -1,10 +1,14 @@
 # Kodu AI
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [kodu-ai/claude-coder](https://github.com/kodu-ai/claude-coder)
 * **Access & License:** Open-source, **MIT** *(VS Code extension)*
 * **Language / Stack:** TypeScript / VS Code extension runtime
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Kodu AI**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `kodu-ai/claude-coder` | SPDX `NOASSERTION` | stars `5,184` | pushed `2025-04-30` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

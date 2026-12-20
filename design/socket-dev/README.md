@@ -1,6 +1,7 @@
 # Socket (socket.dev)
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [Socket](https://socket.dev)
 * **Access & License:** **Proprietary** commercial SaaS + Firewall + MCP (`socket-cli` is `MIT`; `sfw-free` uses custom license terms)
 * **Language / Stack:** Closed cloud analysis engine, Node/Python/Go CLI wrappers, local install firewall proxy, MCP server
 * **Sharbh Verdict:** **Supersede**

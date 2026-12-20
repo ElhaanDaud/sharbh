@@ -1,6 +1,7 @@
 # Zed Delta & DeltaDB
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [Zed](https://zed.dev)
 * **Access & License:** **Proprietary** desktop/CLI (launched August 2026); `zed-industries/delta-claude` **AGPL-3.0**; DeltaDB closed *(no OSI release verified as of Dec 2026)*
 * **Language / Stack:** Rust/GPUI (+ WASM for browser tabs), operation-level edit-to-prompt provenance log *(internal binary decomposition unverified)*
 * **Sharbh Verdict:** **Supersede**

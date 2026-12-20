@@ -42,7 +42,7 @@ Storybook's official MCP addon turns a running local component workbench into a 
 * **Zero idle cost for non-web repos:** Pure-Rust, backend, or embedded repositories pay zero memory, startup, or dependency penalty.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding Node.js/Vite runtimes or managing heavy headless browser binaries inside Sharbh's core `MIT OR Apache-2.0` binary.
+* Embedding Node.js/Vite runtimes or managing heavy headless browser binaries inside Sharbh's core `MIT` binary.
 * Treating a dev server's in-memory module graph as the sole system of record when `srx-vcs` and `VerificationEnvelope` govern repository state.
 * Allowing unmonitored agent calls to spawn arbitrary background dev servers without Resource Lease Broker supervision.
 

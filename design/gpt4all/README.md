@@ -1,10 +1,14 @@
 # GPT4All
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [nomic-ai/gpt4all](https://github.com/nomic-ai/gpt4all)
 * **Access & License:** **MIT** (`nomic-ai/gpt4all` desktop app, backend, and SDKs; downloaded model weights carry separate licenses); **active core development slowed / stalled since `v3.10.0` (Feb 2025)**
 * **Language / Stack:** C/C++ (`gpt4all-backend`, derived from `llama.cpp`), **Qt/QML** (`gpt4all-chat`), Python SDK (`gpt4all`, ~`v2.8.2` on PyPI), OpenAI-compatible HTTP server (`127.0.0.1:4891`)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **GPT4All**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `nomic-ai/gpt4all` | SPDX `MIT` | release `v3.10.0` | stars `77,336` | pushed `2025-05-27` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

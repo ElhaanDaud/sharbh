@@ -1,10 +1,14 @@
 # bolero / turmoil
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [tokio-rs/turmoil](https://github.com/tokio-rs/turmoil)
 * **Access & License:** **MIT** (`camshaft/bolero` `v0.13.x` line up to `v0.13.7`; `tokio-rs/turmoil`) *(note: optional **`bolero-kani`** backend invokes `Kani`/`CBMC`, which carries a **`BSD-4-Clause`** external dependency)*
 * **Language / Stack:** **Rust** (`bolero` unified harness macro; `turmoil` single-threaded Tokio deterministic simulation testing runtime with `turmoil-net` / `turmoil-fs` / optional `turmoil-io_uring`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`bolero` / `turmoil`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `tokio-rs/turmoil` | SPDX `MIT` | release `v0.7.2` | stars `1,357` | pushed `2026-12-07` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -19,7 +23,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **`bolero` backend portability:** The `AFL++` engine is primarily Linux-oriented and weak on macOS; `libFuzzer` inherits nightly Rust and macOS LLVM setup friction. Enabling **`bolero-kani`** brings in **Kani/CBMC**, whose `CBMC` backend is **`BSD-4-Clause`** (advertising clause)—incompatible with Sharbh's strict `MIT OR Apache-2.0` distributed artifacts.
+* **`bolero` backend portability:** The `AFL++` engine is primarily Linux-oriented and weak on macOS; `libFuzzer` inherits nightly Rust and macOS LLVM setup friction. Enabling **`bolero-kani`** brings in **Kani/CBMC**, whose `CBMC` backend is **`BSD-4-Clause`** (advertising clause)—incompatible with Sharbh's strict `MIT` distributed artifacts.
 * **`turmoil` single-thread & Tokio coupling:** Runs strictly on a single thread, so it cannot catch true multi-core CPU contention, lock-free memory ordering bugs (`Ordering::Relaxed` vs `Acquire`/`Release`), or blocking synchronous syscalls. It is Tokio-specific.
 * **Unix Domain Socket (UDS) gap & determinism leaks:** `turmoil` skips **Unix Domain Sockets (UDS)** by default, which matters directly for Sharbh's local `srxd` / `srx-pty` IPC. Determinism silently breaks whenever any transitive dependency reads `std::time::Instant::now()`, host OS entropy, or un-shimmed OS sockets/files directly.
 * **Exact version check:** Latest `tokio-rs/turmoil` crate patch tag as of Dec 2026 is unverified.

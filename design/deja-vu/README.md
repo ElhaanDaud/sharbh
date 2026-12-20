@@ -5,6 +5,9 @@
 * **Access & License:** **MIT**
 * **Language / Stack:** **Go** offline **BM25** full-text index with local **MCP** and hook adapters
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vshulcz/deja-vu` | SPDX `MIT` | release `v0.26.1` | stars `1,955` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

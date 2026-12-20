@@ -1,10 +1,14 @@
 # PR-Agent / Qodo
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [The-PR-Agent/pr-agent](https://github.com/The-PR-Agent/pr-agent)
 * **Access & License:** Community repo (`The-PR-Agent/pr-agent`) **MIT** *(historical license churn: Apache-2.0 -> AGPL-3.0 -> MIT)*; Qodo platform / Merge Pro **Proprietary**
 * **Language / Stack:** **Python** CLI & Git-host actions (PR-Agent); commercial multi-agent SaaS / on-prem platform (Qodo)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **PR-Agent / Qodo** (`The-PR-Agent/pr-agent`, fka `Codium-ai/pr-agent` / `qodo-ai/pr-agent`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `The-PR-Agent/pr-agent` | SPDX `MIT` | release `v0.51.0` | stars `17,159` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

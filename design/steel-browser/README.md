@@ -5,6 +5,9 @@
 * **Access & License:** **Apache-2.0** (self-hosted open-source server; optional commercial Steel Cloud exists separately)
 * **Language / Stack:** **TypeScript / Node.js** API server, **Docker**, and headless **Chromium** over **CDP**
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `steel-dev/steel-browser` | SPDX `Apache-2.0` | release `v0.5.7-beta` | stars `8,128` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

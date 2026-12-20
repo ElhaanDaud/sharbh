@@ -1,10 +1,14 @@
 # LMQL (`eth-sri/lmql`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [eth-sri/lmql](https://github.com/eth-sri/lmql)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Python** / SQL-superset query language + token-level logit-masking runtime
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **LMQL** (`eth-sri/lmql`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `eth-sri/lmql` | SPDX `Apache-2.0` | release `v0.7.3` | stars `4,231` | pushed `2025-05-22` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

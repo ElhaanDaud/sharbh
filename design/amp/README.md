@@ -1,6 +1,7 @@
 # Amp (Amp Frontier Corporation)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [Amp Code](https://ampcode.com)
 * **Access & License:** **Proprietary** commercial license (free Hobby/BYOK tier; paid subscription tiers for hosted resources/team Spaces; spun out of Sourcegraph)
 * **Language / Stack:** Rust binary with **embedded Bun JavaScript runtime** (`@ampcode/cli`)
 * **Sharbh Verdict:** **Interop**

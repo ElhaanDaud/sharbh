@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`)
 * **Language / Stack:** **Python 3.10+** (`cao-server`, CLI, MCP tools), **`tmux` 3.3+**, WebSocket PTY streaming, local Web UI (`localhost:9889`)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `awslabs/cli-agent-orchestrator` | SPDX `Apache-2.0` | release `v2.6.0` | stars `1,987` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

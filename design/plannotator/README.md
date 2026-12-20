@@ -5,6 +5,9 @@
 * **Access & License:** **MIT**
 * **Language / Stack:** Local-first **TypeScript** server, browser review UI, and agent lifecycle hooks
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `backnotprop/plannotator` | SPDX `Apache-2.0` | release `v0.29.47` | stars `17,608` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

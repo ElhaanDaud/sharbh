@@ -5,6 +5,9 @@
 * **Access & License:** **MIT** for the Rust VMM wrapper and tools. The Linux guest kernel stays under **GPL-2.0** and must stay externally provisioned.
 * **Language / Stack:** **Rust** over Microsoft **OpenVMM** with **Linux** guest userlands
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `microsoft/nvx` | SPDX `MIT` | release `v0.1.0-dev.7131135067d5` | stars `919` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

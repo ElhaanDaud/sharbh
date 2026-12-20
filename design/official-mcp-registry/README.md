@@ -1,10 +1,14 @@
 # Official MCP Registry
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [modelcontextprotocol/registry](https://github.com/modelcontextprotocol/registry)
 * **Access & License:** **Apache-2.0** *(legacy un-relicensed code remains MIT; non-spec docs CC-BY-4.0)*
 * **Language / Stack:** OpenAPI specification (v0 / v0.1); Go + PostgreSQL reference server (`modelcontextprotocol/registry`, Docker / `ko` builds)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Official MCP Registry** (`modelcontextprotocol/registry`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `modelcontextprotocol/registry` | SPDX `NOASSERTION` | release `v1.8.41` | stars `7,585` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

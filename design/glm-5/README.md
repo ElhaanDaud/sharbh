@@ -1,6 +1,7 @@
 # Zhipu GLM-5 Harnesses
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [Z.ai GLM](https://z.ai)
 * **Access & License:** Model weights mostly **MIT** *(verify license per release checkpoint)*; hosted API **Commercial**
 * **Language / Stack:** OpenAI/Anthropic-compatible local/remote inference endpoints plus community ACP adapters
 * **Sharbh Verdict:** **Interop**

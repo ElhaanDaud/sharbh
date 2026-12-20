@@ -1,10 +1,14 @@
 # MetaGPT / ChatDev
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [FoundationAgents/MetaGPT](https://github.com/FoundationAgents/MetaGPT)
 * **Access & License:** Open-source — MetaGPT **MIT**; ChatDev **Apache-2.0**
 * **Language / Stack:** **Python** multi-agent simulation frameworks
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **MetaGPT / ChatDev** (`FoundationAgents/MetaGPT`, `OpenBMB/ChatDev`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `FoundationAgents/MetaGPT` | SPDX `MIT` | release `v0.8.1` | stars `71,813` | pushed `2026-01-21` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

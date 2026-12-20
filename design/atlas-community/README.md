@@ -1,10 +1,14 @@
 # Atlas Community
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [ariga/atlas](https://github.com/ariga/atlas)
 * **Access & License:** GitHub source and **Community Edition** builds **`Apache-2.0`**; **default prebuilt CLI binaries (`atlasgo.sh`, Homebrew, `arigaio/atlas` Docker) = proprietary Ariga EULA / MSA** *(commercial Atlas Pro / Cloud tiers gate additional linting, testing, CI/CD governance, and enterprise drivers)*
 * **Language / Stack:** Go CLI (`ariga/atlas`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Atlas Community** (`ariga/atlas`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ariga/atlas` | SPDX `Apache-2.0` | release `v1.4.0` | stars `8,879` | pushed `2026-12-10` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

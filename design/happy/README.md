@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **TypeScript** desktop app and CLI, **E2E-encrypted relay**, **iOS and Android** apps, **web** client
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `slopus/happy` | SPDX `MIT` | release `cli-1.2.5` | stars `25,136` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

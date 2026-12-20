@@ -1,10 +1,14 @@
 # Langfuse
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [langfuse/langfuse](https://github.com/langfuse/langfuse)
 * **Access & License:** **MIT** core + commercial `ee/` *(acquired by ClickHouse in January 2026)*
 * **Language / Stack:** TypeScript monorepo (Turborepo): `web` (Next.js App Router, React, tRPC, REST), `worker` (Node.js/Express, BullMQ), `packages/shared` (Zod); data stores: PostgreSQL (Prisma), ClickHouse (modern releases such as 25.12+), Redis/Valkey, S3-compatible object storage
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Langfuse**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `langfuse/langfuse` | SPDX `NOASSERTION` | release `v4.101.0` | stars `38,844` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

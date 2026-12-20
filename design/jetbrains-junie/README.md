@@ -1,6 +1,7 @@
 # JetBrains Junie / AI Assistant
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [JetBrains Junie](https://www.jetbrains.com/junie/)
 * **Access & License:** **Proprietary** commercial products (Junie plugin/CLI, JetBrains Air, CI runner, AI Assistant); **Mellum** code-focused MoE model weights (e.g., Mellum 2 / 2.1, 12B MoE) are **Apache-2.0**
 * **Language / Stack:** JVM/Kotlin/IntelliJ Platform; standalone Junie CLI with ACP server mode (`junie --acp true`); open-weight Mellum models runnable locally (Ollama, etc.) or in cloud
 * **Sharbh Verdict:** **Interop**
@@ -28,7 +29,7 @@ JetBrains combines proprietary JVM/Kotlin agent tooling with an open agent wire 
 ## Architectural Trade-offs & Limitations
 
 * **Proprietary JVM footprint:** Junie and IntelliJ Platform carry commercial licensing, JetBrains AI credit/BYOK dependencies, and heavy JVM memory consumption incompatible with a `<50 MB` idle daemon.
-* **External trust boundary:** Running `junie` requires isolating an opaque commercial binary outside Sharbh's `MIT OR Apache-2.0` core.
+* **External trust boundary:** Running `junie` requires isolating an opaque commercial binary outside Sharbh's `MIT` core.
 
 ---
 

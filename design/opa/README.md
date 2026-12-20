@@ -1,10 +1,14 @@
 # OPA
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [open-policy-agent/opa](https://github.com/open-policy-agent/opa)
 * **Access & License:** CNCF Graduated, **Apache-2.0**
 * **Language / Stack:** Go / Rego
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`OPA`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `open-policy-agent/opa` | SPDX `Apache-2.0` | release `v1.23.3` | stars `12,609` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

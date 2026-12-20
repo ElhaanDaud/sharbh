@@ -1,10 +1,14 @@
 # webrtc-rs
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [webrtc-rs/webrtc](https://github.com/webrtc-rs/webrtc)
 * **Access & License:** **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust**
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`webrtc-rs`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `webrtc-rs/webrtc` | SPDX `Apache-2.0` | release `v0.21.4` | stars `5,209` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -5,6 +5,9 @@
 * **Access & License:** **Apache-2.0** for the runtime and SDKs. The `libkrunfw` guest kernel stays under **GPL-2.0** and must stay externally provisioned.
 * **Language / Stack:** **Rust** runtime over **libkrun** with **OCI** image support
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `superradcompany/microsandbox` | SPDX `Apache-2.0` | release `v0.8.7` | stars `9,502` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

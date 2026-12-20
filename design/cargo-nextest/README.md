@@ -1,10 +1,14 @@
 # cargo-nextest
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [nextest-rs/nextest](https://github.com/nextest-rs/nextest)
 * **Access & License:** **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust** Cargo subcommand binary
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`cargo-nextest`** (`nextest-rs/nextest`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `nextest-rs/nextest` | SPDX `Apache-2.0` | release `cargo-nextest-0.9.154` | stars `3,471` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

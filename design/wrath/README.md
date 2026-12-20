@@ -1,10 +1,14 @@
 # Wrath
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [anomalyco/wrath](https://github.com/anomalyco/wrath)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Rust** (`wrathd` daemon + CLI + `wrath-mcp`)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Wrath** (`anomalyco/wrath`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/wrath` | SPDX `Apache-2.0` | stars `174` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

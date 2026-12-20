@@ -1,10 +1,14 @@
 # CodeQL
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [github/codeql](https://github.com/github/codeql)
 * **Access & License:** **Split / Proprietary Trap** — query libraries (`github/codeql`, incl. `codeql/rust-queries`) **MIT**; **CLI & analysis engine (`github/codeql-cli-binaries`) Proprietary** (`GitHub CodeQL Terms and Conditions`, non-OSI)
 * **Language / Stack:** Closed proprietary engine + declarative QL query language (Rust support: public preview Jul 1, 2025 in CLI `2.22.1`; GA Oct 14, 2025 in CLI `2.23.3`) on macOS and Linux
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **CodeQL** (`github/codeql`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `github/codeql` | SPDX `MIT` | release `v1.27.0` | stars `10,538` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -17,7 +21,7 @@ GitHub CodeQL performs database-backed interprocedural semantic, taint, and data
 ## Architectural Trade-offs & Limitations
 
 * **Proprietary CLI/engine restrictions:** Under the `GitHub CodeQL Terms and Conditions`, free use covers academic research, testing OSI queries, and analysis of public OSI-licensed open-source repositories. Analyzing **private, closed-source, or commercial local codebases** (or third-party commercial CI) requires a paid **GitHub Advanced Security / commercial license**. Exact verbatim clause text governing offline local scans of non-GitHub-hosted OSI repos was not fetched verbatim and requires legal review if ever considered.
-* **Non-redistributable closed binary:** Cannot be bundled, modified, audited, or shipped inside an open-source `MIT OR Apache-2.0` local-first ADE.
+* **Non-redistributable closed binary:** Cannot be bundled, modified, audited, or shipped inside an open-source `MIT` local-first ADE.
 * **Heavy extraction & evaluation latency:** Building full relational AST/IR databases and evaluating interprocedural QL queries consumes substantial disk, RAM, and wall-clock time on large workspaces—unsuitable for tight inner-loop agent self-correction.
 * **Licensing & supply-chain posture:** Disqualified due to proprietary engine terms restricting local private-repo scanning.
 

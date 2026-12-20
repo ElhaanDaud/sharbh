@@ -1,10 +1,14 @@
 # Miri
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [rust-lang/miri](https://github.com/rust-lang/miri)
 * **Access & License:** **MIT OR Apache-2.0**
 * **Language / Stack:** Rust nightly MIR interpreter (`rust-lang/miri`, distributed as a `rustup` component on macOS and Linux)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`Miri`** (`rust-lang/miri`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `rust-lang/miri` | SPDX `Apache-2.0` | stars `6,834` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

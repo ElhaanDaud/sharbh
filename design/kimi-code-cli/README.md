@@ -1,10 +1,14 @@
 # Kimi Code CLI
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [MoonshotAI/kimi-cli](https://github.com/MoonshotAI/kimi-cli)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Node.js / TypeScript
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kimi Code CLI**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `MoonshotAI/kimi-cli` | SPDX `Apache-2.0` | release `1.52.0` | stars `11,373` | pushed `2026-09-22` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

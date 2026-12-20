@@ -1,10 +1,14 @@
 # containerd / BuildKit / Kata Containers / gVisor
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [containerd/containerd](https://github.com/containerd/containerd)
 * **Access & License:** CNCF Graduated / **Apache-2.0**
 * **Language / Stack:** Go / Rust / C
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`containerd` / `BuildKit` / `Kata Containers` / `gVisor`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `containerd/containerd` | SPDX `Apache-2.0` | release `v2.4.3` | stars `21,610` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

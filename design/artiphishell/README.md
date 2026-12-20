@@ -1,10 +1,14 @@
 # Shellphish Artiphishell
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [shellphish/artiphishell](https://github.com/shellphish/artiphishell)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Python / C / **Kubernetes** microservices (DARPA AIxCC finalist Cyber Reasoning System)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Shellphish Artiphishell** (`shellphish/artiphishell`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `shellphish/artiphishell` | SPDX `MIT` | release `Semi-Finals` | stars `143` | pushed `2025-08-27` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

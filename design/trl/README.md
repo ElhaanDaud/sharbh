@@ -1,10 +1,14 @@
 # TRL
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [huggingface/trl](https://github.com/huggingface/trl)
 * **Access & License:** **Apache-2.0** (`huggingface/trl`)
 * **Language / Stack:** Python, PyTorch (built on Hugging Face `transformers`, `peft`, and `accelerate`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **TRL**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `huggingface/trl` | SPDX `Apache-2.0` | release `v1.20.0` | stars `20,049` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

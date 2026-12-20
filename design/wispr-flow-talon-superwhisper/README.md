@@ -1,6 +1,7 @@
 # Wispr Flow / Talon Voice / Superwhisper
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [Wispr Flow](https://wisprflow.ai)
 * **Access & License:** **Proprietary** SaaS / closed-source EULAs (Wispr Flow: $15/mo Pro or $144/yr, $23/mo Growth; Talon: proprietary freeware EULA + optional Patreon beta; Superwhisper: Free local Whisper/2 modes, Pro $8.49/mo, $84.99/yr, or $249.99 lifetime)
 * **Language / Stack:** Closed native desktop apps (Wispr Flow: macOS + Linux x86_64 Rust hotkey/text-injection layer over X11/Wayland + cloud `Canto-2` STT/LLM; Talon: proprietary binary embedding CPython 3 + local Conformer + eye tracking + X11-only on Linux; Superwhisper: macOS/Windows/Wayland/mobile wrapping local Whisper/Parakeet/Cohere Transcribe + optional cloud post-processing)
 * **Sharbh Verdict:** **Supersede**
@@ -10,7 +11,7 @@
 
 ## Core Concepts & Technical Mechanisms
 
-These three commercial products represent the leading observable UX patterns for voice-first coding and system-wide dictation—none of which meet Sharbh's `MIT OR Apache-2.0`, local-first, cross-platform macOS/Linux Wayland requirements:
+These three commercial products represent the leading observable UX patterns for voice-first coding and system-wide dictation—none of which meet Sharbh's `MIT`, local-first, cross-platform macOS/Linux Wayland requirements:
 
 * **Wispr Flow (cloud dictation + light context):** System-wide hotkey dictation backed by server-side `Canto-2` STT and cloud LLM formatting. Reads limited visible text from the active textbox (`Context Awareness`) to guide capitalization and spacing, combined with manual user/team `Dictionary` entries for proper nouns and technical terms. Not workspace-AST-aware.
 * **Talon Voice (deterministic hands-free coding grammars):** Offline proprietary core with an embedded CPython 3 interpreter and declarative `.talon` grammar/context files (community command sets like `talonhub/community` are open source). Maps spoken commands and acoustic non-verbal noises (pops/hisses) to deterministic editor/OS actions scoped by active app context, plus optional Tobii 4C/5 eye-tracking integration. Avoids LLM hallucination for symbol entry and navigation.

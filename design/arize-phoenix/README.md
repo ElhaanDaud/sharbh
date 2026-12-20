@@ -1,10 +1,14 @@
 # Arize Phoenix
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix)
 * **Access & License:** Server **Elastic License 2.0 (ELv2)** *(source-available, not OSI open-source)*; client packages (`arize-phoenix-otel`, `arize-phoenix-client`) and **OpenInference** instrumentors **Apache-2.0**
 * **Language / Stack:** Python backend (FastAPI, Starlette, Strawberry GraphQL, SQLAlchemy), React + Relay frontend served as static assets on port `6006`, SQLite (`~/.phoenix/`) or PostgreSQL
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Arize Phoenix**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Arize-ai/phoenix` | SPDX `NOASSERTION` | release `arize-phoenix-v23.2.0` | stars `12,737` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

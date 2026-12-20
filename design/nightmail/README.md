@@ -1,10 +1,14 @@
 # Nightmail
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [anomalyco/nightmail](https://github.com/anomalyco/nightmail)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Nightmail** (`anomalyco/nightmail`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/nightmail` | SPDX `MIT` | release `v0.6.1` | stars `288` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

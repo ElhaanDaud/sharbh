@@ -1,10 +1,14 @@
 # kgateway
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [kgateway-dev/kgateway](https://github.com/kgateway-dev/kgateway)
 * **Access & License:** CNCF Sandbox, **Apache-2.0**
 * **Language / Stack:** Envoy + Gateway API (embeds `agentgateway` v2.1+)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`kgateway`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `kgateway-dev/kgateway` | SPDX `Apache-2.0` | release `v2.5.3` | stars `5,781` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

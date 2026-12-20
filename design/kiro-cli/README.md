@@ -1,6 +1,7 @@
 # Kiro CLI (AWS)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [Kiro CLI (AWS)](https://kiro.dev/cli/)
 * **Access & License:** **Proprietary** (AWS)
 * **Language / Stack:** Rust / Node.js CLI binary
 * **Sharbh Verdict:** **Interop**
@@ -16,7 +17,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Closed-source AWS product:** Proprietary licensing prevents source auditing, crate reuse, or redistribution inside Sharbh's `MIT OR Apache-2.0` core.
+* **Closed-source AWS product:** Proprietary licensing prevents source auditing, crate reuse, or redistribution inside Sharbh's `MIT` core.
 * **Vendor ecosystem coupling:** Ties authentication, cloud workflows, and tooling assumptions to AWS accounts and services rather than offline local-first operation.
 
 ---

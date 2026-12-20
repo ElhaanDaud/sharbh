@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **`MIT`**
 * **Language / Stack:** Rust monorepo crates (`opentunnel`, `opentunnel-cli`, `opentunnel-server` on `tokio`, `hyper`, `rustls`, `sqlx`/PlanetScale on Fly.io) plus TypeScript SDK (`@opentunnel/client@0.6.2`, `@opentunnel/protocol@0.6.2` on `Effect`)
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opentunnel` | SPDX `MIT` | release `v0.7.0` | stars `693` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

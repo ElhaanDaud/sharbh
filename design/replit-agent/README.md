@@ -1,6 +1,7 @@
 # Replit Agent
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Replit Agent](https://replit.com/products/agent)
 * **Access & License:** **Proprietary** cloud SaaS
 * **Language / Stack:** Cloud container/microVM infrastructure ("Agent Habitat") with **Nix** (`replit.nix`) declarative environments *(agent harness internals unverified)*
 * **Sharbh Verdict:** **Supersede**

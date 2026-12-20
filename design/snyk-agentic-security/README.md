@@ -1,10 +1,14 @@
 # Snyk Agentic Security
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [snyk/cli](https://github.com/snyk/cli)
 * **Access & License:** **Proprietary** commercial SaaS / CLI / IDE / MCP hooks (contributor + credit pricing)
 * **Language / Stack:** Proprietary cloud + CLI/IDE/MCP policy interceptors
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Snyk Agentic Security** (Evo / Snyk Studio / Agent Fix)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `snyk/cli` | SPDX `NOASSERTION` | release `v1.1310.0` | stars `5,727` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -31,7 +35,7 @@ Snyk Agentic Security targets enterprise governance over coding-agent toolchains
 
 ### How Sharbh Outperforms or Uses It
 * **Optional enterprise `Interop` hook only:** Organizations standardizing on Snyk can invoke user-installed Snyk CLI/MCP checks externally (emitted into `srx-audit.db` as SARIF).
-* **Open native supply-chain auditing in Sharbh core:** Sharbh enforces MCP/skill security natively in `MIT OR Apache-2.0` Rust via **CAS-pinned immutable skill FDs**, **Sigstore** bundle checks, **`cargo-deny` + non-Cargo SBOM gates** (Section 17.2), and a single monotonic deny-wins **`AgentPolicyGate`** (`cedar-policy`).
+* **Open native supply-chain auditing in Sharbh core:** Sharbh enforces MCP/skill security natively in `MIT` Rust via **CAS-pinned immutable skill FDs**, **Sigstore** bundle checks, **`cargo-deny` + non-Cargo SBOM gates** (Section 17.2), and a single monotonic deny-wins **`AgentPolicyGate`** (`cedar-policy`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never gates basic MCP/skill supply-chain safety behind a proprietary SaaS account or cloud telemetry.

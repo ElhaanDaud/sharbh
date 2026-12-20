@@ -1,10 +1,14 @@
 # kube-rs
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [kube-rs/kube](https://github.com/kube-rs/kube)
 * **Access & License:** CNCF Sandbox, **Apache-2.0**
 * **Language / Stack:** **Rust** (Tokio client + controller runtime)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`kube-rs`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `kube-rs/kube` | SPDX `Apache-2.0` | release `5.3.0` | stars `3,883` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

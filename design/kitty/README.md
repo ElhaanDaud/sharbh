@@ -1,10 +1,14 @@
 # Kitty
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [kovidgoyal/kitty](https://github.com/kovidgoyal/kitty)
 * **Access & License:** Open-source, **GPL-3.0**
 * **Language / Stack:** C, Python, Go
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kitty** (`kovidgoyal/kitty`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `kovidgoyal/kitty` | SPDX `GPL-3.0` | release `v0.51.1` | stars `36,151` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -19,7 +23,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **GPL-3.0 Copyleft Incompatibility:** Strict GPL-3.0 licensing prohibits linking, vendoring, or copying Kitty source code into Sharbh's `MIT OR Apache-2.0` core binaries.
+* **GPL-3.0 Copyleft Incompatibility:** Strict GPL-3.0 licensing prohibits linking, vendoring, or copying Kitty source code into Sharbh's `MIT` core binaries.
 * **Multi-Language Runtime Stack (C + Python + Go):** Requires C compilation, a Python runtime for kittens, and Go helpers rather than a single memory-safe Rust binary.
 * **Host-Socket Security Boundary:** Generic remote-control sockets (`kitty @`) exposing arbitrary text injection and screen capture expand local privilege-escalation risk unless gated by explicit per-launch authentication and policy checks.
 * **Terminal-Only Scope:** Lacks integrated code editing (`ropey` + Tree-sitter), persistent daemon restart survival independent of GUI windows, CoW worktree orchestration, and `Cedar`-verified sandboxing.

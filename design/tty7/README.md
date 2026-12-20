@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** Pure **Rust** client-server architecture with **GPUI** GPU frontend, `alacritty_terminal` VT core, and `russh` native SSH/SFTP
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `l0ng-ai/tty7` | SPDX `Apache-2.0` | release `v26.10.0` | stars `1,614` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

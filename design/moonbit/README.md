@@ -1,10 +1,14 @@
 # MoonBit
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [moonbitlang/moonbit-docs](https://github.com/moonbitlang/moonbit-docs)
 * **Access & License:** **Apache-2.0** core standard libraries; **Source-Available** compiler (non-OSI license — cannot be linked or embedded into Sharbh's core)
 * **Language / Stack:** Statically-typed multi-target language compiling to compact WebAssembly (WASM/WASI), JS, and native code
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **MoonBit** (`moonbitlang/*`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `moonbitlang/moonbit-docs` | SPDX `NOASSERTION` | release `v1.0.0-rc2` | stars `2,607` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,7 +25,7 @@ MoonBit is designed for fast compilation, small WebAssembly binaries, and strict
 > **Mixed License Trap:** MoonBit's core libraries are **Apache-2.0**, but the **MoonBit compiler itself is Source-Available** (non-OSI).
 >
 > Under Sharbh's `AGENTS.md` Section 1 clean-room rule and Section 17.2 external binary policy:
-> * **Never** link, vendor, or copy MoonBit compiler source code or prebuilt compiler binaries into Sharbh's `MIT OR Apache-2.0` core or release archives.
+> * **Never** link, vendor, or copy MoonBit compiler source code or prebuilt compiler binaries into Sharbh's `MIT` core or release archives.
 > * Invoke the compiler strictly as an **externally user-installed CLI** (`srx doctor`) if enabled.
 
 ---
@@ -47,7 +51,7 @@ MoonBit is designed for fast compilation, small WebAssembly binaries, and strict
   * **Non-Cargo SBOM enforcement:** Any optional MoonBit `.wasm` guest enters CAS storage with content hash + external attribution metadata under Section 17.2.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never bundles or links a **Source-Available** compiler into Sharbh's `MIT OR Apache-2.0` distribution.
+* Never bundles or links a **Source-Available** compiler into Sharbh's `MIT` distribution.
 * Never gates Sharbh's plugin ecosystem, WASI runtime, or offline developer workflows on MoonBit availability.
 * Never executes compiled guest `.wasm` modules without `wasmtime` `fuel`, memory limits, and capability attenuation.
 

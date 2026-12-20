@@ -1,10 +1,14 @@
 # Strix
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [usestrix/strix](https://github.com/usestrix/strix)
 * **Access & License:** Open-source core **Apache-2.0**; managed cloud platform (`usestrix.com`) **Proprietary**
 * **Language / Stack:** **Python** CLI + Docker/containerized dynamic execution + GitHub Actions workflows
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Strix** (`usestrix/strix`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `usestrix/strix` | SPDX `Apache-2.0` | release `v1.8.1` | stars `81,249` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

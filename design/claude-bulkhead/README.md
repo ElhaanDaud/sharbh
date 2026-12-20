@@ -5,6 +5,9 @@
 * **Access & License:** **MIT**
 * **Language / Stack:** Zero-dependency **Node.js** `PreToolUse` hook scripts
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dooly6276/claude-bulkhead` | SPDX `MIT` | release `v0.5.4` | stars `32` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

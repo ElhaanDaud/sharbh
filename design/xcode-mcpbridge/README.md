@@ -1,6 +1,7 @@
 # Xcode Intelligence / xcrun mcpbridge
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [Apple Xcode](https://developer.apple.com/xcode/)
 * **Access & License:** **Proprietary**, closed-source, governed by the Apple Developer Program License Agreement and Xcode EULA (Predictive Code Completion from Xcode 16; agentic coding and `xcrun mcpbridge` in Xcode 26+)
 * **Language / Stack:** Swift/Objective-C proprietary IDE internals, XPC IPC, `xcrun mcpbridge` CLI (`stdio` MCP to Xcode XPC)
 * **Sharbh Verdict:** **Interop**

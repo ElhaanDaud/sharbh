@@ -1,10 +1,14 @@
 # Opik (Comet)
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [comet-ml/opik](https://github.com/comet-ml/opik)
 * **Access & License:** **Apache-2.0** (`comet-ml/opik`, covering backend, frontend UI, evaluation engine, Python SDK, and npm packages; no `ee/` split reported in current public references, though full subdirectory audit of HEAD remains unverified)
 * **Language / Stack:** Java backend (Dropwizard, Jetty/Jersey/Jackson, JDBI, Liquibase, virtual threads, Guava `AsyncEventBus`), Python evaluator service (Flask + Gunicorn), React/TypeScript SPA (TanStack Query/Router, Zustand behind Nginx); data stores: ClickHouse (`ReplacingMergeTree`, async inserts), MySQL, Redis (Streams), MinIO/S3
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Opik** (Comet)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `comet-ml/opik` | SPDX `Apache-2.0` | release `2.5.7` | stars `23,676` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

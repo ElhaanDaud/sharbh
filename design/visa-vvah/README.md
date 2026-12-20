@@ -1,10 +1,14 @@
 # Visa VVAH
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [visa/visa-vulnerability-agentic-harness](https://github.com/visa/visa-vulnerability-agentic-harness)
 * **Access & License:** Open-source, **Apache-2.0** (released by Visa following learnings from Anthropic's Project Glasswing to reduce Mean Time to Adapt)
 * **Language / Stack:** **Python 3.11+** CLI (`vvaharness`), symbol extraction across 17+ languages, deep taint focus on Python/Java/C#/JS/TS, model-agnostic LLM endpoints (patch/validation stages tuned for Anthropic)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Visa VVAH** (`visa/visa-vulnerability-agentic-harness`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `visa/visa-vulnerability-agentic-harness` | SPDX `NOASSERTION` | release `v1.7.0` | stars `3,307` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

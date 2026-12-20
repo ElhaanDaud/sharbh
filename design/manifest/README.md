@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **TypeScript** (**NestJS 11** backend, **SQLite** via TypeORM, web dashboard)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mnfst/llm-gateway` | SPDX `MIT` | release `manifest@6.34.1` | stars `7,715` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

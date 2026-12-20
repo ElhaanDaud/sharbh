@@ -1,10 +1,14 @@
 # livekit-webrtc
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [livekit/rust-sdks](https://github.com/livekit/rust-sdks)
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** **Rust** bindings + static `libwebrtc`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`livekit-webrtc`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `livekit/rust-sdks` | SPDX `Apache-2.0` | release `livekit-session/v0.1.2` | stars `526` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -43,7 +47,7 @@
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * **No silent network fetches in `build.rs`:** Hermetic builds fail explicitly rather than pulling opaque 40–100+ MB binaries dynamically.
 * **No C++ `libwebrtc` crash blast radius in the core daemon:** Media-plane faults or decoder panics terminate only `srx-collab`, never `srxd` or live terminals in `srx-pty`.
-* **No proprietary turn-detection weight bundling:** Restricted external turn-detection model weights remain excluded from Sharbh's `MIT OR Apache-2.0` release archives; Sharbh's local voice loop uses Silero VAD inside `srx-voice`.
+* **No proprietary turn-detection weight bundling:** Restricted external turn-detection model weights remain excluded from Sharbh's `MIT` release archives; Sharbh's local voice loop uses Silero VAD inside `srx-voice`.
 
 ---
 

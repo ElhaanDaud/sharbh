@@ -1,10 +1,14 @@
 # CBMC
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [diffblue/cbmc](https://github.com/diffblue/cbmc)
 * **Access & License:** **`BSD-4-Clause`** (`diffblue/cbmc`, **original BSD license with Clause 3 advertising clause**; optional external SAT/SMT backends like Z3, CVC5, Boolector, MiniSat carry separate licenses)
 * **Language / Stack:** C++ (CPROVER framework) on macOS and Linux
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **CBMC** (`diffblue/cbmc`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `diffblue/cbmc` | SPDX `NOASSERTION` | release `cbmc-6.11.0` | stars `1,211` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

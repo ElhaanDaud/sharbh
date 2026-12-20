@@ -1,10 +1,14 @@
 # Dagger
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [dagger/dagger](https://github.com/dagger/dagger)
 * **Access & License:** **Apache-2.0** *(active v0.21.x releases through late 2026; optional Dagger Cloud SaaS tracing/cache exists separately)*
 * **Language / Stack:** **Go** engine (BuildKit-based container DAG execution) exposing a GraphQL API; native SDKs including **Rust** (`dagger-sdk`), Go, Python, TypeScript, PHP, Java, .NET, Elixir
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Dagger** (`dagger/dagger`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dagger/dagger` | SPDX `Apache-2.0` | release `v0.21.12` | stars `16,714` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

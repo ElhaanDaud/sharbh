@@ -1,10 +1,14 @@
 # Anthropic Claude Agent SDK
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [anthropics/claude-agent-sdk-python](https://github.com/anthropics/claude-agent-sdk-python)
 * **Access & License:** **Mixed / Proprietary core** — `claude-agent-sdk-python` wrapper repo is **MIT**, but the TypeScript package and bundled **Claude Code CLI runtime** fall under **Anthropic Commercial Terms (Proprietary)**
 * **Language / Stack:** Python / TypeScript wrappers spawning a closed-source bundled Claude Code binary
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Claude Agent SDK** (`anthropics/claude-agent-sdk-python`, `anthropics/claude-agent-sdk-typescript`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anthropics/claude-agent-sdk-python` | SPDX `MIT` | release `v0.2.200` | stars `8,828` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -16,7 +20,7 @@ Exposes programmatic bindings over the Claude Code harness (file editing, bash t
 
 ## Architectural Trade-offs & Limitations
 
-* **Proprietary core binary & vendor lock-in:** Wraps a closed-source Claude-only runtime incompatible with Sharbh's `MIT OR Apache-2.0` core, multi-provider routing, and offline local-first architecture.
+* **Proprietary core binary & vendor lock-in:** Wraps a closed-source Claude-only runtime incompatible with Sharbh's `MIT` core, multi-provider routing, and offline local-first architecture.
 * **License confusion trap:** The MIT wrapper label on Python obscures that the actual executing engine is governed by proprietary commercial terms.
 
 ---

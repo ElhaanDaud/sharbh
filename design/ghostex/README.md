@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust**, **GPUI** GPU-accelerated UI, **`libghostty` / `libghostty-vt`** native terminal core, companion mobile apps over **Tailscale**
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `maddada/Ghostex` | SPDX `MIT` | release `v13.8.0` | stars `1,908` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

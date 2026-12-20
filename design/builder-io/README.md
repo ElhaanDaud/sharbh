@@ -1,6 +1,7 @@
 # Builder.io Fusion / Visual Copilot
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [Builder.io](https://www.builder.io)
 * **Access & License:** Fusion and Visual Copilot **Proprietary** commercial SaaS/plugins (exact pricing/tier limits unverified); `@builder.io/dev-tools` repo-wide license unverified (connects to proprietary Builder.io services; some sub-packages `MIT`); separate `@builder.io/mitosis` and `BuilderIO/agent-native` projects are **MIT**
 * **Language / Stack:** Cloud SaaS visual IDE, TypeScript/Node.js CLI and build plugins (Vite/Webpack), local MCP bridge in dev-tools; Mitosis compiles a JSX-like IR to React, Vue, Solid, Svelte, Angular, and Qwik
 * **Sharbh Verdict:** **Supersede**

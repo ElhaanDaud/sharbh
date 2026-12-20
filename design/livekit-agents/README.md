@@ -1,10 +1,14 @@
 # LiveKit Agents
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [livekit/agents](https://github.com/livekit/agents)
 * **Access & License:** Core LiveKit SFU server and Agents SDKs **Apache-2.0**; **turn-detection model weights restricted** (**LiveKit Model License Agreement** — strictly limited to use inside the LiveKit Agents framework, no standalone or third-party reuse)
 * **Language / Stack:** Python and Node.js (TypeScript) Agents orchestration SDKs; Go SFU server + Rust/Go/C++/Swift/Kotlin WebRTC client SDKs (no official Rust `Agents` orchestration framework verified)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **LiveKit Agents**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `livekit/agents` | SPDX `Apache-2.0` | release `livekit-agents@1.9.6` | stars `15,834` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -24,7 +28,7 @@ LiveKit Agents is a full-duplex WebRTC voice-agent session framework built on to
 * **Disproportionate local runtime overhead:** Deploying a Python/Node.js Agents orchestration process plus a Go WebRTC SFU server is excessive for single-user local desktop microphone/speaker I/O.
 * **No official Rust Agents framework:** While LiveKit ships Rust WebRTC client bindings (`livekit-webrtc`, tracked in Section 16A), it offers no first-party Rust `Agents` orchestration layer.
 * **Unverified benchmarks:** Exact self-hosted SFU + Python/Node Agents RAM/CPU footprint and end-to-end voice turn latency remain unverified.
-* **Licensing & supply-chain posture:** Core SFU/SDK is **Apache-2.0**, but the proprietary turn-detection model license disqualifies those weights from Sharbh's core `MIT OR Apache-2.0` distribution.
+* **Licensing & supply-chain posture:** Core SFU/SDK is **Apache-2.0**, but the proprietary turn-detection model license disqualifies those weights from Sharbh's core `MIT` distribution.
 
 ---
 

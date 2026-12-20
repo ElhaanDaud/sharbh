@@ -1,10 +1,14 @@
 # dmux
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [standardagents/dmux](https://github.com/standardagents/dmux)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript/Node.js wrapping `tmux` + `git`
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **dmux** (`standardagents/dmux`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `standardagents/dmux` | SPDX `MIT` | release `v5.11.1` | stars `1,835` | pushed `2026-08-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

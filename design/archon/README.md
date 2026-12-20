@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **TypeScript** deterministic workflow builder combining agent steps, scripts, validation gates, and Git worktrees
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `coleam00/Archon` | SPDX `MIT` | release `v0.20.2` | stars `24,161` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

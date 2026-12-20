@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`)
 * **Language / Stack:** **Rust** Cargo workspace (`impeccable-detect`, `impeccable-html`) plus **npm** CLI wrapper and agent skill
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `pbakaus/impeccable` | SPDX `Apache-2.0` | release `loop-v0.3.2` | stars `128,647` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

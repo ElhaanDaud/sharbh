@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **TypeScript**, **Node.js** WebSocket server (`t3`), **Electron** desktop, **Web** UI, **iOS and Android** apps, **Git worktrees**
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `pingdotgg/t3code` | SPDX `MIT` | release `v0.1.17` | stars `106,052` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

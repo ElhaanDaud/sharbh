@@ -1,10 +1,14 @@
 # Vanna
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [vanna-ai/vanna](https://github.com/vanna-ai/vanna)
 * **Access & License:** **MIT** *(`vanna-ai/vanna` **archived read-only on March 29, 2026**; active development shifted to commercial Vanna Cloud)*
 * **Language / Stack:** Python (Vanna 2.0 agent framework, vector tool memory, row-level security hooks, SSE frontend components)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Vanna** (`vanna-ai/vanna`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `vanna-ai/vanna` | SPDX `MIT` | release `v2.0.2` | stars `23,771` | pushed `2026-02-02` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

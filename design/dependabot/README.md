@@ -1,10 +1,14 @@
 # Dependabot
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [dependabot/dependabot-core](https://github.com/dependabot/dependabot-core)
 * **Access & License:** `dependabot/dependabot-core` **MIT** (owned by GitHub); hosted GitHub Dependabot service **Proprietary**
 * **Language / Stack:** **Ruby** (`dependabot-core`), typically containerized per package ecosystem updater
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Dependabot (`dependabot-core`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dependabot/dependabot-core` | SPDX `MIT` | release `v0.409.0` | stars `5,911` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -38,7 +42,7 @@ Dependabot automates outdated and vulnerable dependency updates across 30+ packa
 * **Policy-gated upgrades:** Dependency bump branches pass through Sharbh's local Refinery (`sccache` + `cargo-nextest` + `cargo test --doc` + `VerificationEnvelope`) before merge, catching breaking transitive updates locally.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding Ruby interpreters or container-per-ecosystem updater stacks inside Sharbh's core `MIT OR Apache-2.0` binary.
+* Embedding Ruby interpreters or container-per-ecosystem updater stacks inside Sharbh's core `MIT` binary.
 * Coupling dependency-update hygiene strictly to hosted GitHub PR pipelines.
 * Accepting automated dependency bumps without full local build/test/license verification.
 

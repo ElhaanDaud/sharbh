@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript** desktop ADE, local **SQLite** (Drizzle ORM), **SSH/SFTP** remote hosts, **Git worktrees**, issue-tracker adapters
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `generalaction/emdash` | SPDX `Apache-2.0` | release `v1.2.19` | stars `6,385` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

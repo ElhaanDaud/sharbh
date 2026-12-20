@@ -1,10 +1,14 @@
 # Checkov
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [bridgecrewio/checkov](https://github.com/bridgecrewio/checkov)
 * **Access & License:** **`Apache-2.0`** (Bridgecrew / Palo Alto Networks open-source project)
 * **Language / Stack:** **Python** CLI + graph policy engine + YAML/Python checks
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Checkov** (`bridgecrewio/checkov`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bridgecrewio/checkov` | SPDX `Apache-2.0` | release `3.4.15` | stars `9,234` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

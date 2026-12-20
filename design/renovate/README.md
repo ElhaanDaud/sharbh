@@ -1,10 +1,14 @@
 # Renovate
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [renovatebot/renovate](https://github.com/renovatebot/renovate)
 * **Access & License:** **AGPL-3.0** *(strong copyleft)* — maintained by **Mend** (formerly WhiteSource), which also sells commercial Community/Enterprise agreements
 * **Language / Stack:** **TypeScript** (Node.js runtime)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Renovate**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `renovatebot/renovate` | SPDX `AGPL-3.0` | release `45.44.5` | stars `23,573` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -16,7 +20,7 @@ Renovate (`renovatebot/renovate`) is a widely deployed dependency automation bot
 
 ## Architectural Trade-offs & Limitations
 
-* **Strong Copyleft (`AGPL-3.0`):** `AGPL-3.0` directly violates Sharbh's `MIT OR Apache-2.0` licensing policy for modifying, embedding, vendoring, or offering networked services built on its code.
+* **Strong Copyleft (`AGPL-3.0`):** `AGPL-3.0` directly violates Sharbh's `MIT` licensing policy for modifying, embedding, vendoring, or offering networked services built on its code.
 * **Heavy Node.js Runtime & Forge Coupling:** Requires Node.js and targets remote Git forge PR pipelines rather than local-first multi-agent worktree verification lanes.
 
 ---
@@ -27,7 +31,7 @@ Renovate (`renovatebot/renovate`) is a widely deployed dependency automation bot
 * Broadest package-manager coverage (90+ ecosystems) and expressive grouping/scheduling rules (`renovate.json`) across nearly all Git hosting providers.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** `AGPL-3.0` strong copyleft prevents embedding, modifying, or bundling Renovate in Sharbh's `MIT OR Apache-2.0` core.
+* **Status (`Disqualified`):** `AGPL-3.0` strong copyleft prevents embedding, modifying, or bundling Renovate in Sharbh's `MIT` core.
 * **No direct integration or bundling:** Sharbh excludes Renovate from its Cargo graph, release archives, and default workflows. Users may continue running Renovate independently inside their own external CI pipelines, while Sharbh reviews any resulting PRs through `srx-vcs` and Refinery.
 * **Permissive local alternative:** Sharbh keeps local Cargo dependency/license/advisory checks in native Rust lanes and treats `MIT`-licensed `dependabot-core` strictly as an optional external `Interop` target where needed.
 

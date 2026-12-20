@@ -1,10 +1,14 @@
 # TruffleHog
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog)
 * **Access & License:** v3+: **`AGPL-3.0`**; pre-v3 legacy: **`GPL-2.0`**; Enterprise tier: **Proprietary commercial** *(all excluded from Sharbh core)*
 * **Language / Stack:** **Go** CLI + SaaS/cloud connectors + live API verifiers
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **TruffleHog** (`trufflesecurity/trufflehog`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `trufflesecurity/trufflehog` | SPDX `AGPL-3.0` | release `v3.100.2` | stars `30,232` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

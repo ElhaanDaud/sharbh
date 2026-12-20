@@ -1,10 +1,14 @@
 # CAI (Cybersecurity AI)
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [aliasrobotics/cai](https://github.com/aliasrobotics/cai)
 * **Access & License:** **Split / tiered license** — `CAI FREE` (frozen ~`v0.5.10`, research use); `CAI PRO` (`v1.1.5+`, **Proprietary commercial**)
 * **Language / Stack:** **Python** CLI
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **CAI** (`aliasrobotics/cai`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `aliasrobotics/cai` | SPDX `NOASSERTION` | stars `9,902` | pushed `2026-08-22` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

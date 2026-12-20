@@ -1,10 +1,14 @@
 # Verus
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [verus-lang/verus](https://github.com/verus-lang/verus)
 * **Access & License:** **MIT** (`verus-lang/verus`; depends on **Z3** `MIT`; project logos separately `CC-BY-4.0`)
 * **Language / Stack:** Rust (`rustc`-integrated verifier driver) + Z3 SMT solver (Linux primary; macOS Intel and Apple Silicon)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Verus** (`verus-lang/verus`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `verus-lang/verus` | SPDX `MIT` | release `release/0.2026.12.13.c2ee748` | stars `4,393` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

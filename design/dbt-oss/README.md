@@ -1,10 +1,14 @@
 # dbt OSS v2.0 + dbt-mcp
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [dbt-labs/dbt](https://github.com/dbt-labs/dbt)
 * **Access & License:** `dbt OSS` v2.0 **Apache-2.0** *(mid-2026 merge of former ELv2 `dbt-fusion` back into `dbt-core`)*; default proprietary `dbt` Fusion distribution governed by **dbt Product Licensing Agreement** *(excluded)*; `dbt-labs/dbt-mcp` verified **`Apache-2.0`** *(note: verify exact bundled distribution/feature delta per release)*
 * **Language / Stack:** **Rust** (v2.0 / `dbt OSS` engine; legacy v1.x was Python) + `dbt-mcp` MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **dbt OSS v2.0 + `dbt-mcp`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dbt-labs/dbt` | SPDX `Apache-2.0` | release `v2.0.15` | stars `14,317` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

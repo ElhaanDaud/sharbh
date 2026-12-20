@@ -1,10 +1,14 @@
 # LSIF / stack-graphs
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [github/stack-graphs](https://github.com/github/stack-graphs)
 * **Access & License:** Archived upstream
 * **Language / Stack:** Legacy formats
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **LSIF / `stack-graphs`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `github/stack-graphs` | SPDX `Apache-2.0` | release `tree-sitter-stack-graphs-v0.10.0` | stars `876` | pushed `2025-09-09` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

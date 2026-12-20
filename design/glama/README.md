@@ -1,6 +1,7 @@
 # Glama
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [Glama](https://glama.ai)
 * **Access & License:** **Proprietary** closed-source SaaS (`glama.ai`, freemium/paid workspace tiers; separate creator-maintained community lists such as `awesome-mcp-servers` are `MIT`)
 * **Language / Stack:** Closed hosted web platform and managed SSE / streamable-HTTP reverse proxy
 * **Sharbh Verdict:** **Disqualified**

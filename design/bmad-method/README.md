@@ -1,10 +1,14 @@
 # BMAD-Method
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [bmad-code-org/BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD)
 * **Access & License:** Open-source, **MIT** *(with trademark guidelines governing use of the "BMad" name)*
 * **Language / Stack:** Node.js installer + Markdown/YAML persona, checklist, and agile workflow definitions
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **BMAD-Method** (`bmad-code-org/BMAD-METHOD`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bmad-code-org/BMAD-METHOD` | SPDX `NOASSERTION` | release `v7.2.1` | stars `57,047` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

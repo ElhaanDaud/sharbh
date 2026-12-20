@@ -1,6 +1,7 @@
 # `AGENTS.md`
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [agentsmd/agents.md](https://github.com/agentsmd/agents.md)
 * **Access & License:** Open convention (AAIF ecosystem standard, no proprietary lock-in)
 * **Language / Stack:** Hierarchical Markdown files (`AGENTS.md`) placed at repo root and subdirectories
 * **Sharbh Verdict:** **Foundation**

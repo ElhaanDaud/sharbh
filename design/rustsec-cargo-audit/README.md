@@ -1,10 +1,14 @@
 # RustSec / cargo-audit
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [rustsec/rustsec](https://github.com/rustsec/rustsec)
 * **Access & License:** **RustSec** (`rustsec`, `cargo-audit`): **`Apache-2.0 OR MIT`**; **`advisory-db`**: mixed **`CC0-1.0`** and GitHub-imported **`CC-BY-4.0`** (attribute in `NOTICE`)
 * **Language / Stack:** **Rust** library crate (`rustsec`) and CLI binary (`cargo-audit`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`rustsec` / `cargo-audit`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `rustsec/rustsec` | SPDX `NOASSERTION` | release `platforms/v4.4.1` | stars `2,018` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

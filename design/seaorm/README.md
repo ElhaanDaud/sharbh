@@ -1,10 +1,14 @@
 # SeaORM
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [SeaQL/sea-orm](https://github.com/SeaQL/sea-orm)
 * **Access & License:** **MIT OR Apache-2.0** (`SeaQL/sea-orm`)
 * **Language / Stack:** Async **Rust** ORM built on `sqlx` and `sea-query`, plus `sea-orm-cli`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **SeaORM**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `SeaQL/sea-orm` | SPDX `Apache-2.0` | release `2.0.4` | stars `10,044` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

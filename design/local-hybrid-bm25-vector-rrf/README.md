@@ -1,6 +1,7 @@
 # Local Hybrid BM25 + Vector + RRF
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [SQLite FTS5](https://www.sqlite.org/fts5.html)
 * **Access & License:** **MIT / Apache-2.0**
 * **Language / Stack:** SQLite FTS5 (or `tantivy 0.27.x`) + `sqlite-vec` / `fastembed-rs`
 * **Sharbh Verdict:** **Foundation**

@@ -1,10 +1,14 @@
 # Chrome DevTools MCP
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Node.js** + Chromium DevTools Protocol (CDP) MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Chrome DevTools MCP**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ChromeDevTools/chrome-devtools-mcp` | SPDX `BSD-3-Clause` | release `chrome-devtools-mcp-v1.17.0` | stars `63,979` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

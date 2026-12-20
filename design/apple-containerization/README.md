@@ -1,10 +1,14 @@
 # Apple Containerization
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [apple/containerization](https://github.com/apple/containerization)
 * **Access & License:** Open-source, **Apache-2.0** (`apple/containerization` and companion `apple/container` CLI)
 * **Language / Stack:** **Swift** framework on macOS `Virtualization.framework`; minimal `vminitd` (Swift/C) speaking gRPC-over-vsock; `virtio-blk` (EXT4) and `virtiofs` host mounts
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Apple Containerization (`apple/containerization`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `apple/containerization` | SPDX `Apache-2.0` | release `0.61.0` | stars `9,065` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

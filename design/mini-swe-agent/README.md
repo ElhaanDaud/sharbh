@@ -1,10 +1,14 @@
 # SWE-agent / `mini-swe-agent`
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [SWE-agent/mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent)
 * **Access & License:** Open-source, **MIT** *(original monolithic `SWE-agent` in maintenance mode; superseded by `mini-swe-agent`)*
 * **Language / Stack:** Python (>=3.10), distributed via PyPI / `uv` (`uvx`); LiteLLM / OpenRouter / custom LLM routing; local execution, Docker, Podman, Singularity/Apptainer, or `bubblewrap` sandboxing
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **SWE-agent / `mini-swe-agent`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `SWE-agent/mini-swe-agent` | SPDX `MIT` | release `v3.1.0` | stars `10,702` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

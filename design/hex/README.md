@@ -1,10 +1,14 @@
 # Hex
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [anomalyco/hex](https://github.com/anomalyco/hex)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** (macOS, Windows, Linux); custom `transcribe.cpp` fork (Metal on macOS, Vulkan on Windows/Linux); CLI, MCP server, local HTTP API, and TypeScript SDK
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Hex** (`anomalyco/hex`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/hex` | SPDX `MIT` | release `v3.9.1` | stars `11,228` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Darkline
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [anomalyco/darkline](https://github.com/anomalyco/darkline)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Rust** (`rune` UI framework) + programmatic CLI + MCP server
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Darkline** (`anomalyco/darkline`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/darkline` | SPDX `Apache-2.0` | release `v1.2.0` | stars `973` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

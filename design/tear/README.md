@@ -1,10 +1,14 @@
 # Tear
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [anomalyco/tear](https://github.com/anomalyco/tear)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** core (`tear-pbt-core`) compiling to native static libs, C ABI, and WebAssembly (WASM); bindings for Rust (`cargo test`), TypeScript (Bun/Vitest/Jest), and Swift (Swift Testing/XCTest)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Tear (`tear-pbt`)** (`anomalyco/tear`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/tear` | SPDX `MIT` | release `v0.4.0` | stars `2,144` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # fastembed-rs
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [anush008/fastembed-rs](https://github.com/anush008/fastembed-rs)
 * **Access & License:** **Apache-2.0** (`v4.0.0` and later; earlier `v3.x` versions were **MIT**)
 * **Language / Stack:** **Rust** (`fastembed` crate wrapping `ort`, Hugging Face `tokenizers`, and `rayon` parallel CPU batching)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`fastembed-rs`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anush008/fastembed-rs` | SPDX `Apache-2.0` | release `v8.0.0` | stars `1,075` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

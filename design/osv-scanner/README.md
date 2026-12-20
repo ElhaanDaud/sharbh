@@ -1,10 +1,14 @@
 # OSV-Scanner
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [google/osv-scanner](https://github.com/google/osv-scanner)
 * **Access & License:** **Google** (`google/osv-scanner`): **`Apache-2.0`**; aggregated OSV data mixes **`CC0-1.0`** and **`CC-BY-4.0`** upstream licenses (attribute in `NOTICE`)
 * **Language / Stack:** **Go** CLI binary and library; open **OSV 1.x** JSON schema
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`osv-scanner` / OSV 1.x schema**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `google/osv-scanner` | SPDX `Apache-2.0` | release `v2.8.0` | stars `11,833` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

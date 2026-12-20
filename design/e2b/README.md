@@ -1,10 +1,14 @@
 # E2B
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [e2b-dev/runtime](https://github.com/e2b-dev/runtime)
 * **Access & License:** Open-source, **Apache-2.0** (`e2b-dev/runtime`, control plane, SDKs, in-VM agent, dashboard); managed E2B Cloud and E2B Embed commercial offerings available
 * **Language / Stack:** **Go** runtime/control plane, AWS **Firecracker** microVMs, object-storage snapshot backend, Linux `userfaultfd` + CoW rootfs overlay, `nftables` egress firewall with SNI/Host inspection; Python/JS SDKs
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **E2B** (`e2b-dev/runtime`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `e2b-dev/runtime` | SPDX `Apache-2.0` | release `2026.30` | stars `1,966` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

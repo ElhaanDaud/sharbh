@@ -1,10 +1,14 @@
 # cmux
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [manaflow-ai/cmux](https://github.com/manaflow-ai/cmux)
 * **Access & License:** Open-source, **GPL-3.0-or-later**
 * **Language / Stack:** Swift/AppKit (macOS-only) + `libghostty` + WebKit
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **cmux** (`manaflow-ai/cmux`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `manaflow-ai/cmux` | SPDX `NOASSERTION` | release `v0.65.2.2` | stars `29,252` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -20,7 +24,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **GPL-3.0-or-Later Copyleft License:** Previously AGPL-3.0 and now **GPL-3.0-or-later** — strictly incompatible with code reuse or linking inside Sharbh's `MIT OR Apache-2.0` core.
+* **GPL-3.0-or-Later Copyleft License:** Previously AGPL-3.0 and now **GPL-3.0-or-later** — strictly incompatible with code reuse or linking inside Sharbh's `MIT` core.
 * **macOS-Only Platform Boundary:** Built with Swift/AppKit targeting macOS 14+ with no native Linux or Windows builds.
 * **Fragile App-Restart PTY Persistence:** Live child PTYs can be disrupted during app updates or restarts that send `SIGHUP` to child processes; closing or sleeping the laptop also halts local agents unless hosted remotely.
 * **Ambient Socket & Browser Risk:** Importing real browser cookies into an embedded WebKit pane accessible over a local automation socket expands prompt-injection and credential-exfiltration exposure unless strictly airlocked from agent sandboxes.

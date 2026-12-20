@@ -36,7 +36,7 @@ Prisma is a widely deployed TypeScript ORM providing declarative schemas (`schem
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never requires a proprietary cloud account or OAuth 2.1 remote MCP endpoint to inspect or migrate local project schemas.
-* Never bundles Node.js or Prisma CLI inside Sharbh's core `MIT OR Apache-2.0` binary.
+* Never bundles Node.js or Prisma CLI inside Sharbh's core `MIT` binary.
 
 ---
 

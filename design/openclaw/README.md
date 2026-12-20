@@ -1,10 +1,14 @@
 # OpenClaw (`openclaw/openclaw`)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [openclaw/openclaw](https://github.com/openclaw/openclaw)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript / Node.js, WebSocket gateway bridging messaging channels (Slack, Discord, Telegram, WhatsApp) to MCP/skills and agents
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenClaw** (`openclaw/openclaw`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `openclaw/openclaw` | SPDX `MIT` | release `v2026.12.16` | stars `396,484` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

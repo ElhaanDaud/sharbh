@@ -1,10 +1,14 @@
 # Baku
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [anomalyco/baku](https://github.com/anomalyco/baku)
 * **Access & License:** Open-source, **`GPL-3.0-or-later`** *(strong copyleft — strict out-of-process isolation required)*
 * **Language / Stack:** **Rust** warm headless Blender daemon + **Psychoscript** (confined JS VM exposing `bpy`) + separate GPU render workers (EEVEE/Cycles/bakes) + CLI (`ba`) + MCP (`ba mcp`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Baku** (`anomalyco/baku`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/baku` | SPDX `NOASSERTION` | release `v0.7.5` | stars `1,233` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,7 +25,7 @@ Baku is an agent-first headless Blender daemon from Anomaly (`anomalyco`) built 
 
 ## Architectural Trade-offs & Limitations
 
-* **`GPL-3.0-or-later` Copyleft Isolation Requirement:** Because Blender linkage pulls Baku under **`GPL-3.0-or-later`**, zero Baku source code, Rust crates, bindings, or schemas may be linked, vendored, copied, or statically/dynamically combined into Sharbh's `MIT OR Apache-2.0` core.
+* **`GPL-3.0-or-later` Copyleft Isolation Requirement:** Because Blender linkage pulls Baku under **`GPL-3.0-or-later`**, zero Baku source code, Rust crates, bindings, or schemas may be linked, vendored, copied, or statically/dynamically combined into Sharbh's `MIT` core.
 * **Blender Runtime Footprint:** Requires an installed headless Blender runtime and dedicated GPU render workers for Cycles/EEVEE outputs.
 * **3D-Specific Domain Scope:** Scene manipulation belongs outside Sharbh's general-purpose software-engineering kernel.
 
@@ -41,7 +45,7 @@ Baku is an agent-first headless Blender daemon from Anomaly (`anomalyco`) built 
 * **Zero offline/core dependency:** Non-3D projects run without Blender or Baku installed.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Any `GPL-3.0-or-later` code, crate linkage, or derivative contamination entering Sharbh's `MIT OR Apache-2.0` license boundary.
+* Any `GPL-3.0-or-later` code, crate linkage, or derivative contamination entering Sharbh's `MIT` license boundary.
 * Raw unrestricted Python `bpy` execution inside agent loops with ambient filesystem/network privileges.
 * Co-locating stateful document/session history inside crash-prone GPU rendering processes.
 * Mandatory Blender runtime weight inside a `<50 MB` idle ADE control plane.

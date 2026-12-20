@@ -1,6 +1,7 @@
 # Factory Droid (`droid`, Factory AI)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [Factory Droid](https://factory.ai)
 * **Access & License:** **Proprietary** commercial software (Free/BYOK, Pro, Enterprise tiers; distinct from Factory SaaS cloud platform)
 * **Language / Stack:** Standalone CLI binary packaged via **Bun Single Executable Application (SEA)** (Linux requires `glibc`; Alpine/musl unsupported)
 * **Sharbh Verdict:** **Interop**

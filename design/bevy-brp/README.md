@@ -1,10 +1,14 @@
 # Bevy BRP / bevy_brp_mcp
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [bevyengine/bevy](https://github.com/bevyengine/bevy)
 * **Access & License:** Bevy (`bevy_remote`) and `natepiano/bevy_brp` (`bevy_brp_mcp`) **MIT OR Apache-2.0** *(secondary community crates `bevy_brp_extras`, `bevy_fairy`, `mcp-bevy-buddy`, `bevy-manual-mcp` exact SPDX licenses unverified)*
 * **Language / Stack:** **Rust** (`bevy_remote` JSON-RPC 2.0 over HTTP via `RemoteHttpPlugin`, default TCP `:15702`; optional render subapp on `:15703`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bevy BRP / `bevy_brp_mcp`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bevyengine/bevy` | SPDX `Apache-2.0` | release `v0.20.1` | stars `50,631` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

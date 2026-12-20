@@ -1,10 +1,14 @@
 # Figma Code Connect
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [figma/code-connect](https://github.com/figma/code-connect)
 * **Access & License:** CLI/repository code **MIT** (`figma/code-connect`, `@figma/code-connect`); native publication/display inside Figma requires Organization or Enterprise plan with Full Design or Dev Mode seat
 * **Language / Stack:** TypeScript CLI (`npx figma connect`), framework-agnostic `.figma.ts` / `.figma.js` templates emitting `figma.code` literals (Code Connect v2.0+)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Figma Code Connect** (`@figma/code-connect`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `figma/code-connect` | SPDX `MIT` | release `v2.2.0` | stars `1,628` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

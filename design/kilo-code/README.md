@@ -1,10 +1,14 @@
 # Kilo Code
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode)
 * **Access & License:** Client/runtime **MIT**; hosted `Kilo Gateway`, cloud agents (`Kilo-Org/cloud`), and team billing **Proprietary**
 * **Language / Stack:** TypeScript/JavaScript SDK, local daemon/CLI (`kilo serve`), `@kilocode/kilo-indexing`, VS Code & JetBrains extensions; cloud control plane on Cloudflare Workers/Durable Objects/Queues
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Kilo Code** (`Kilo-Org/kilocode`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Kilo-Org/kilocode` | SPDX `MIT` | release `v7.10.0` | stars `28,351` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

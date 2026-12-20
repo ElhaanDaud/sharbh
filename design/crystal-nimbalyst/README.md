@@ -1,10 +1,14 @@
 # Crystal (`stravu/crystal`, deprecated)
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [stravu/crystal](https://github.com/stravu/crystal)
 * **Access & License:** Open-source, **MIT** *(upstream deprecated `stravu/crystal` in February 2026; active MIT `nimbalyst/nimbalyst` moved to a standalone dossier)*
 * **Language / Stack:** TypeScript monorepo, Electron desktop shell, React + Jotai, Monaco Editor, Lexical rich-text/markdown editor, Excalidraw extension, local PGLite (Postgres in WASM) or SQLite, `node-pty` terminal/SDK wrapping
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Crystal** (`stravu/crystal`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `stravu/crystal` | SPDX `MIT` | release `v0.3.5` | stars `3,134` | pushed `2026-02-26` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -19,7 +23,7 @@
 
 * **Deprecated upstream repository:** `stravu/crystal` was deprecated in February 2026, ending maintenance and security fixes on the original codebase.
 * **Heavy Electron + PGLite/Monaco footprint:** Bundling Chromium, Monaco, Lexical, Excalidraw, `node-pty`, and Postgres-in-WASM incurs substantial idle RAM and native-addon rebuild fragility relative to native Rust.
-* **No reusable Rust crates:** TypeScript/Electron architecture shares no linkable components with Sharbh's `MIT OR Apache-2.0` Rust workspace.
+* **No reusable Rust crates:** TypeScript/Electron architecture shares no linkable components with Sharbh's `MIT` Rust workspace.
 
 ---
 

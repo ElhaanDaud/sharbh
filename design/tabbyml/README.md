@@ -1,10 +1,14 @@
 # TabbyML (`TabbyML/tabby`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [TabbyML/tabby](https://github.com/TabbyML/tabby)
 * **Access & License:** Open-core — core **Apache-2.0**; `ee/` directory **Proprietary Enterprise License**
 * **Language / Stack:** **Rust** (Tokio, SQLite, Tree-sitter, Tantivy) + TypeScript web UI
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **TabbyML** (`TabbyML/tabby`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `TabbyML/tabby` | SPDX `NOASSERTION` | release `v0.32.0` | stars `33,922` | pushed `2026-06-30` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

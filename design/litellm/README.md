@@ -1,10 +1,14 @@
 # LiteLLM
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [BerriAI/litellm](https://github.com/BerriAI/litellm)
 * **Access & License:** Open-core: **MIT** core SDK/proxy + proprietary `litellm/enterprise/` *(requires `LITELLM_LICENSE` for SSO/SAML, audit logs, advanced guardrails, and granular RBAC/budgets)*
 * **Language / Stack:** Python SDK & FastAPI-style HTTP proxy gateway (OpenAI-compatible endpoints, virtual keys, PostgreSQL backend)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **LiteLLM** (`BerriAI/litellm`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `BerriAI/litellm` | SPDX `NOASSERTION` | release `v1.114.2` | stars `65,357` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

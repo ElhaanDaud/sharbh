@@ -1,10 +1,14 @@
 # A2A (Linux Foundation)
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [a2aproject/A2A](https://github.com/a2aproject/A2A)
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** HTTP/gRPC/SSE Agent Cards
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **A2A** (Linux Foundation)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `a2aproject/A2A` | SPDX `Apache-2.0` | release `v1.0.1` | stars `27,010` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

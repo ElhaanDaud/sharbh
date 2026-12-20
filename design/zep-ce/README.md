@@ -1,10 +1,14 @@
 # `getzep/zep` Community Edition (CE)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [getzep/zep](https://github.com/getzep/zep)
 * **Access & License:** Open-source, **Apache-2.0** *(**deprecated and unmaintained** upstream; Zep Cloud / BYOC is proprietary)*
 * **Language / Stack:** **Go** legacy memory server
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`getzep/zep` CE** (`getzep/zep`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `getzep/zep` | SPDX `Apache-2.0` | release `zep-ingest-v0.4.1` | stars `5,052` | pushed `2026-12-04` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

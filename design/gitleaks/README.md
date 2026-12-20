@@ -1,10 +1,14 @@
 # Gitleaks
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)
 * **Access & License:** Core CLI and native TOML rules: **`MIT`**; `gitleaks/gitleaks-action` v2+: **Proprietary commercial EULA**; Semgrep `p/gitleaks` port: **`Semgrep Rules License v1.0`** *(excluded)*
 * **Language / Stack:** **Go** (`RE2` regex engine) + TOML rule definitions
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Gitleaks** (`gitleaks/gitleaks`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `gitleaks/gitleaks` | SPDX `MIT` | release `v8.30.1` | stars `31,955` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

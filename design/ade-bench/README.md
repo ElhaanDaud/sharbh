@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **`Apache-2.0`**
 * **Language / Stack:** Python harness (`ade run`) with Docker / Docker Compose sandboxes, `dbt` projects, `DuckDB`, and `Snowflake` backends.
 * **Sharbh Verdict:** **`Interop`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `dbt-labs/ade-bench` | SPDX `Apache-2.0` | release `databases` | stars `129` | pushed `2026-09-30` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

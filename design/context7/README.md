@@ -1,10 +1,14 @@
 # Context7 (`upstash/context7`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [upstash/context7](https://github.com/upstash/context7)
 * **Access & License:** Client / CLI / MCP wrapper **MIT**; hosted documentation index backend **Proprietary** (Upstash SaaS)
 * **Language / Stack:** TypeScript / **Node.js** MCP client calling remote Upstash API
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Context7** (`upstash/context7`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `upstash/context7` | SPDX `MIT` | release `@upstash/context7-mcp@4.9.15` | stars `66,705` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

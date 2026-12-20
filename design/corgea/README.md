@@ -1,6 +1,7 @@
 # Corgea
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [Corgea](https://corgea.com)
 * **Access & License:** **Proprietary** commercial SaaS platform, CLI client, and MCP server.
 * **Language / Stack:** Cloud orchestration backend, Python/CLI client (`corgea-cli`), LLM triage and patch agents, and third-party SAST connectors.
 * **Sharbh Verdict:** **Supersede**

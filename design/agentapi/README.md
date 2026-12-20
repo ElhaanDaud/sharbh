@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`)
 * **Language / Stack:** **Go** (`lib/termexec`, `lib/screentracker`, `lib/httpapi`) plus embedded **Next.js** web UI
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `coder/agentapi` | SPDX `MIT` | release `v0.12.2` | stars `1,493` | pushed `2026-09-13` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

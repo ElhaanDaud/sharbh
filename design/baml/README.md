@@ -1,10 +1,14 @@
 # BAML (`baml-bridge` / `baml-macros`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [BoundaryML/baml](https://github.com/BoundaryML/baml)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** Statically-typed prompt/schema DSL compiling via Rust bridge crates (`baml-bridge`, `baml-macros`) + platform shared library
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **BAML (`baml-bridge` / `baml-macros`)** (`BoundaryML/baml`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `BoundaryML/baml` | SPDX `Apache-2.0` | release `baml-language-0.28.1-nightly.20261218.a` | stars `9,706` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -39,7 +43,7 @@ BAML (Boundary AI Markup Language) treats LLM calls as **statically-typed functi
 
 ### What Makes It Effective Today
 * Schema-aligned extraction and typed prompt contracts materially cut parse-retry loops compared to brittle ad-hoc JSON prompting.
-* Apache-2.0 license fits Sharbh's `MIT OR Apache-2.0` boundary once the prebuilt shared-library SBOM is audited.
+* Apache-2.0 license fits Sharbh's `MIT` boundary once the prebuilt shared-library SBOM is audited.
 
 ### How Sharbh Outperforms or Uses It
 * **Scoped strictly as schema/prompt parser inside `srx-agent` (`Foundation`):**

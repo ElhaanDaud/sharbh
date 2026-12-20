@@ -1,10 +1,14 @@
 # `k8sgpt` (`k8sgpt-ai/k8sgpt`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [k8sgpt-ai/k8sgpt](https://github.com/k8sgpt-ai/k8sgpt)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Go** (Cobra, Viper; CLI and Kubernetes operator)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`k8sgpt`** (`k8sgpt-ai/k8sgpt`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `k8sgpt-ai/k8sgpt` | SPDX `Apache-2.0` | release `v0.4.41` | stars `8,403` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

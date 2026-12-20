@@ -5,6 +5,9 @@
 * **Access & License:** Source-available / modified license (**Apache-2.0** text plus custom `# Multica License` addendum; verified via GitHub `/license` API)
 * **Language / Stack:** **Go** managed agents platform with task assignment, progress tracking, and compounding skills
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `multica-ai/multica` | SPDX `NOASSERTION` | release `v0.17.0` | stars `61,007` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

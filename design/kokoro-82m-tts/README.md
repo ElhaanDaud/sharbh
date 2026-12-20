@@ -1,10 +1,14 @@
 # Kokoro-82M TTS
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [hexgrad/kokoro](https://github.com/hexgrad/kokoro)
 * **Access & License:** Model weights **Apache-2.0** *(critical caveat: default Python G2P `misaki` and many Rust/Go ONNX ports fall back to **`espeak-ng` `GPL-3.0` / `GPL-3.0-or-later`**)*
 * **Language / Stack:** 82M-parameter StyleTTS 2 / ISTFTNet-inspired architecture; ONNX exports (`onnx-community/Kokoro-82M-ONNX`); Rust runners (`kokoro-rs`, `kokoroxide`, or `sherpa-onnx`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Kokoro-82M TTS**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `hexgrad/kokoro` | SPDX `Apache-2.0` | stars `10,920` | pushed `2025-08-06` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -15,13 +19,13 @@ Kokoro-82M is a compact 82-million-parameter neural text-to-speech model inspire
 The neural acoustic model itself is **Apache-2.0**, turning phoneme sequences into waveforms. However, neural TTS requires a **grapheme-to-phoneme (G2P)** frontend to convert raw text, code identifiers, numbers, and symbols into phonemes before inference:
 
 * Default Python G2P pipelines (`misaki`) and several community Rust/Go ports rely on **`espeak-ng`** as their fallback phonemizer for out-of-dictionary (OOD) English words and non-English languages.
-* `espeak-ng` is licensed **`GPL-3.0` / `GPL-3.0-or-later`**, which triggers copyleft obligations if linked into or distributed inside Sharbh's `MIT OR Apache-2.0` binary.
+* `espeak-ng` is licensed **`GPL-3.0` / `GPL-3.0-or-later`**, which triggers copyleft obligations if linked into or distributed inside Sharbh's `MIT` binary.
 
 ---
 
 ## Architectural Trade-offs & Limitations
 
-* **`espeak-ng` copyleft contamination risk:** Directly linking `espeak-ng` (or shipping a `sherpa-onnx` prebuilt TTS archive that statically links `espeak-ng` / `piper-phonemize`) breaks Sharbh's `MIT OR Apache-2.0` core policy. Note that `sherpa-onnx` CMake flags (`-DBUILD_ESPEAK_NG_EXE=OFF -DBUILD_ESPEAK_NG_TESTS=OFF -DBUILD_PIPER_PHONMIZE_EXE=OFF -DBUILD_PIPER_PHONMIZE_TESTS=OFF`) only suppress executables/tests—they do not strip the underlying library source across all TTS targets.
+* **`espeak-ng` copyleft contamination risk:** Directly linking `espeak-ng` (or shipping a `sherpa-onnx` prebuilt TTS archive that statically links `espeak-ng` / `piper-phonemize`) breaks Sharbh's `MIT` core policy. Note that `sherpa-onnx` CMake flags (`-DBUILD_ESPEAK_NG_EXE=OFF -DBUILD_ESPEAK_NG_TESTS=OFF -DBUILD_PIPER_PHONMIZE_EXE=OFF -DBUILD_PIPER_PHONMIZE_TESTS=OFF`) only suppress executables/tests—they do not strip the underlying library source across all TTS targets.
 * **Out-of-dictionary pronunciation drop:** Removing `espeak-ng` in favor of a pure permissive dictionary + rule-based G2P avoids copyleft obligations but reduces pronunciation fidelity on unusual non-English words, acronyms, and unspaced code identifiers unless Sharbh applies identifier-splitting rules first.
 * **Community Rust crate audit pending:** Exact latest license files, maintenance health, and `RT`/`RTF` latency benchmarks on macOS/Linux CPU for `kokoro-rs` and `kokoroxide` are unverified here and must pass `cargo-deny` review before pinning.
 * **Memory & lifecycle:** Small enough (`<2 GB` VRAM or CPU-only) to run alongside dictation, yet still warrants lease-based idle unloading on constrained laptops.

@@ -1,10 +1,14 @@
 # `anomalyco/browse`
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [anomalyco/browse](https://github.com/anomalyco/browse)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Local **MCP server / CLI relay** + Playwright execution + **Chromium-family browser extension**
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`anomalyco/browse`** (`anomalyco/browse`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/browse` | SPDX `MIT` | release `v0.5.1` | stars `1,544` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -40,7 +44,7 @@
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never defaults autonomous coding agents to a user's authenticated primary browser profile.
-* Never bundles Chromium or browser extensions inside Sharbh's core `MIT OR Apache-2.0` Rust workspace.
+* Never bundles Chromium or browser extensions inside Sharbh's core `MIT` Rust workspace.
 * Never bypasses human confirmation on login, 2FA, passkey, or payment walls.
 
 ---

@@ -1,6 +1,7 @@
 # Command Code (`commandcode.ai`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [Command Code](https://commandcode.ai)
 * **Access & License:** **Proprietary / commercial**
 * **Language / Stack:** Node.js CLI (`command-code`, installed via `npm i -g command-code`) supporting open and frontier LLMs (Claude, DeepSeek, GPT, Qwen)
 * **Sharbh Verdict:** **Supersede**

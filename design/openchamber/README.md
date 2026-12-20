@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Electron**, **React**, **Node.js**, **Capacitor** mobile wrapper, **VS Code** extension, built over the **OpenCode** SDK (HTTP/WebSocket)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `openchamber/openchamber` | SPDX `MIT` | release `v2.11.0` | stars `13,881` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

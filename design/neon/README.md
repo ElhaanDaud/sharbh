@@ -1,10 +1,14 @@
 # Neon
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [neondatabase/neon](https://github.com/neondatabase/neon)
 * **Access & License:** `neondatabase/neon` **Apache-2.0**; `neondatabase/mcp-server-neon` **MIT** *(acquired by Databricks in May 2025; managed serverless Postgres and Lakebase are proprietary cloud SaaS)*
 * **Language / Stack:** Rust (custom storage engine: pageserver, safekeepers) + C (PostgreSQL compute); TypeScript/Node.js (`mcp-server-neon`); Docker proxy (`neon_local`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Neon** (`neon`, `mcp-server-neon`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `neondatabase/neon` | SPDX `Apache-2.0` | release `release-proxy-8853` | stars `23,534` | pushed `2026-08-31` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

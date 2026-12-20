@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **Rust** single daemon, **Ratatui** TUI, `crates/jcode-harness-api` (NDJSON socket API), companion `agentgrep`
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `1jehuang/jcode` | SPDX `MIT` | release `v1.11.7` | stars `22,829` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

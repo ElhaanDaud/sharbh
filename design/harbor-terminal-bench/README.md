@@ -1,10 +1,14 @@
 # Harbor & Terminal-Bench
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [harbor-framework/harbor](https://github.com/harbor-framework/harbor)
 * **Access & License:** Open-source — Harbor **Apache-2.0**; Terminal-Bench **MIT / Apache**
 * **Language / Stack:** **Python** + containerized sandboxes (Docker / Daytona / Modal)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Harbor / Terminal-Bench** (`harbor-framework/harbor`, `harbor-framework/terminal-bench`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `harbor-framework/harbor` | SPDX `Apache-2.0` | release `v0.30.0` | stars `8,233` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

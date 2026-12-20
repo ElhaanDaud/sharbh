@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript** (`npm` CLI) driving YAML-defined agent teams inside persistent **`tmux`** sessions
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mvschwarz/openrig` | SPDX `Apache-2.0` | release `v0.8.0` | stars `9,136` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

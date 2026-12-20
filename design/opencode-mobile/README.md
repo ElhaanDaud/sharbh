@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **`MIT`**
 * **Language / Stack:** Native iOS (`ios/`: Swift, SwiftUI, TCA, Tuist `Project.swift`); Native Android (`android/`: Kotlin, Jetpack Compose, Material 3 Expressive); `relay/` (Cloudflare Workers / Bun `APNs` and `FCM` notification relay); `packages/voice-logs/` (TypeScript developer voice log sink)
 * **Sharbh Verdict:** **Supersede** (first-party mobile companion built atop Sharbh's `iroh` P2P transport, signed capability delegation, and `srxd` RPC)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opencode-mobile` | SPDX `MIT` | release `android/v0.9.11` | stars `110` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

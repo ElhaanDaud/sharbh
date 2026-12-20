@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source (Copyleft)** (`AGPL-3.0`; incompatible with Sharbh `MIT` core)
 * **Language / Stack:** **Rust**, **GPUI** (rewritten from Tauri and React), **ACP**, **LSP**, Docker / SSH / cloud sandboxes
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `athasdev/athas` | SPDX `AGPL-3.0` | release `v0.21.3` | stars `3,359` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

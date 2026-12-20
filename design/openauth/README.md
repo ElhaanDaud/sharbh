@@ -1,10 +1,14 @@
 # OpenAuth
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [anomalyco/openauth](https://github.com/anomalyco/openauth)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript / Hono
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenAuth** (`anomalyco/openauth`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/openauth` | SPDX `MIT` | release `@openauthjs/openauth@0.4.3` | stars `7,479` | pushed `2026-11-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

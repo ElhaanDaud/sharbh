@@ -1,10 +1,14 @@
 # opencode-pty
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Rust Edition 2024 (`0.6.1`, MSRV `1.90`, `portable-pty` + `ghostty-vt`)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`opencode-pty`** (`anomalyco/opencode`, `packages/process-daemon/`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.6` | stars `234,617` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # OpenAI Codex App
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [OpenAI Codex App](https://openai.com/codex/)
 * **Access & License:** Desktop app wrapper & hosted Codex Cloud **Proprietary** (tiered under ChatGPT Plus/Pro/Business/Enterprise); underlying CLI kernel **`openai/codex`** (`codex-rs`) **Apache-2.0**
 * **Language / Stack:** Electron desktop shell (`pnpm` monorepo; macOS, Windows with PowerShell/WSL2, Linux preview `.deb`/`.rpm` x64/ARM64) wrapping the Rust `openai/codex` execution kernel (~95–96% Rust)
 * **Sharbh Verdict:** **Supersede** *(clean-room replace the proprietary Electron desktop app; `openai/codex` CLI tracked separately in Section 4)*

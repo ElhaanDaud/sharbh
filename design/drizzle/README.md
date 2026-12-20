@@ -1,10 +1,14 @@
 # Drizzle
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [drizzle-team/drizzle-orm](https://github.com/drizzle-team/drizzle-orm)
 * **Access & License:** `drizzle-orm` **Apache-2.0**; `drizzle-kit` listed as **MIT** on npm *(historical GitHub issues noted source-availability discrepancies; full in-repo source openness remains unverified as of Dec 2026)*; **Drizzle Studio / Drizzle Gateway** **closed-source proprietary** *(local dev only; commercial license required for embedded/remote/B2B hosting)*
 * **Language / Stack:** TypeScript / JavaScript (`drizzle-team/drizzle-orm`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Drizzle**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `drizzle-team/drizzle-orm` | SPDX `Apache-2.0` | release `0.45.4` | stars `36,610` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

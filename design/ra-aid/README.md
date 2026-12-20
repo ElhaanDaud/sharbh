@@ -1,10 +1,14 @@
 # RA.Aid (`ai-christianson/RA.Aid`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [ai-christianson/RA.Aid](https://github.com/ai-christianson/RA.Aid)
 * **Access & License:** Open-source, **Apache-2.0** *(low-maintenance/stagnant after Q1–Q2 2025)*
 * **Language / Stack:** **Python** (3.12), **LangGraph**, **LangChain**, LiteLLM, Rich, GitPython
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **RA.Aid** (`ai-christianson/RA.Aid`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ai-christianson/RA.Aid` | SPDX `Apache-2.0` | release `v0.30.2` | stars `2,223` | pushed `2026-01-30` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

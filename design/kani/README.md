@@ -1,10 +1,14 @@
 # Kani
 
 * **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [model-checking/kani](https://github.com/model-checking/kani)
 * **Access & License:** Kani (`model-checking/kani`) **MIT OR Apache-2.0**; **mandatory backend trap: `CBMC` is `BSD-4-Clause`** (contains the Clause 3 advertising clause)
 * **Language / Stack:** Rust MIR compiler driver + C/C++ **CBMC** backend (`cargo kani`); Linux (primary) and macOS (`x86_64` and `aarch64`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kani** (`model-checking/kani`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `model-checking/kani` | SPDX `Apache-2.0` | release `kani-0.68.0` | stars `3,938` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Fire (`justrach/firelang`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [justrach/firelang](https://github.com/justrach/firelang)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** AI-agent-native language compiling to native code + WebAssembly with automated verification hooks (Z3 / Lean)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Fire** (`justrach/firelang`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `justrach/firelang` | SPDX `MIT` | release `v0.0.3.9` | stars `113` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -34,7 +38,7 @@ Fire (`firelang`) explores languages built explicitly for **multi-agent code evo
 
 ### How Sharbh Outperforms or Uses It
 * **Optional target & WASM guest language via CLI/LSP (`Interop`):**
-  * Discovered via `srx doctor`; never bundled inside Sharbh's `MIT OR Apache-2.0` release archive.
+  * Discovered via `srx doctor`; never bundled inside Sharbh's `MIT` release archive.
   * Executes compiled Fire WASM outputs inside `srx-wasm` (`wasmtime 48.0.x` LTS with `fuel` + memory caps) and invokes Z3/Lean verification jobs inside isolated `srx-verify` **Tier 2** lanes cached by `(ast_hash, spec_hash, solver_version, flags)`.
   * **Generalized contract-preserving optimization in Sharbh:** Brings Fire's core workflow ("propose optimization -> verify contract equivalence -> benchmark -> promote") to **mainstream languages (Rust, C, Python, TS)** via `srx-oracle` blind holdouts, `bolero`/`proptest` differential checks, and `cargo-bench` / `hyperfine` gates—without requiring developers to rewrite repositories in Fire.
 

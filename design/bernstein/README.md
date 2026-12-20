@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Python** deterministic orchestrator coordinating `40+` CLI agents with zero coordinator LLM tokens
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `sipyourdrink-ltd/bernstein` | SPDX `Apache-2.0` | release `v4.1.2` | stars `1,224` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

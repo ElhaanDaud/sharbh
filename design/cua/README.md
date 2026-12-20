@@ -5,6 +5,9 @@
 * **Access & License:** **MIT**
 * **Language / Stack:** **Swift** (`Lume` on Apple Silicon), **Python / TypeScript** SDKs, and cross-OS **MCP** drivers
 * **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `trycua/cua` | SPDX `MIT` | release `cua-spaces-v0.42.0` | stars `36,461` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

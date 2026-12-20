@@ -1,10 +1,14 @@
 # Blood (`anomalyco/blood`)
 
 * **Category:** Section 8D. AI-Specific & LLM-Native Programming Languages
+* **Source / Distribution:** [anomalyco/blood](https://github.com/anomalyco/blood)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Self-hosting memory-safe systems language compiling to native code + WebAssembly (no garbage collector)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Blood** (`anomalyco/blood`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/blood` | SPDX `MIT` | stars `2,605` | pushed `2026-12-13` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

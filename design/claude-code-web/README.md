@@ -1,6 +1,7 @@
 # Claude Code Web
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Claude Code Web](https://claude.ai/code)
 * **Access & License:** **Proprietary** Anthropic cloud service (`claude.ai/code`, CLI `--cloud` / `/remote-env`); separate `@anthropic-ai/sandbox-runtime` published for local OS sandboxing *(license not verified in this pass)*
 * **Language / Stack:** Managed Linux containers/VMs (Ubuntu LTS, ~8 GB RAM / 10 GB disk typical, pre-installed runtimes + Playwright/Chromium) or AWS/GCP environments *(internal orchestrator language unverified)*
 * **Sharbh Verdict:** **Interop**

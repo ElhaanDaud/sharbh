@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`; optional hosted Omnara Cloud SaaS)
 * **Language / Stack:** **Python** (**FastAPI**, **SQLAlchemy**), **Go** (`omnarad` agent daemon), **PostgreSQL**, **Redis**, **Next.js** / **React**, **React Native**
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `omnara-ai/omnara` | SPDX `Apache-2.0` | release `cluster-v0.2.42` | stars `3,502` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

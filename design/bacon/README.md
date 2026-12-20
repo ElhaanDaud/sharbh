@@ -1,10 +1,14 @@
 # bacon
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [Canop/bacon](https://github.com/Canop/bacon)
 * **Access & License:** **AGPL-3.0** *(strong copyleft)*
 * **Language / Stack:** **Rust** TUI background code-checker CLI
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`bacon`** (`Canop/bacon`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Canop/bacon` | SPDX `AGPL-3.0` | release `v3.27.0` | stars `3,488` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -16,7 +20,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Strong Copyleft (`AGPL-3.0`):** While running an unmodified `bacon` binary as a standalone user tool does not taint a user's own project, embedding, linking, modifying, redistributing, or adapting `bacon` source triggers **`AGPL-3.0`**, violating Sharbh's `MIT OR Apache-2.0` license requirement.
+* **Strong Copyleft (`AGPL-3.0`):** While running an unmodified `bacon` binary as a standalone user tool does not taint a user's own project, embedding, linking, modifying, redistributing, or adapting `bacon` source triggers **`AGPL-3.0`**, violating Sharbh's `MIT` license requirement.
 * **Redundant Interactive TUI:** `bacon` renders its own standalone interactive TUI pane, duplicating the diagnostics, file-watcher, and build-status surfaces that Sharbh already owns inside `srxd` and its native GPU/TUI panes.
 
 ---
@@ -27,7 +31,7 @@
 * Responsive background `cargo check` / `clippy` feedback loop with clean diagnostic deduplication and minimal configuration for terminal-only Rust developers.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** `AGPL-3.0` copyleft prohibits embedding, vendoring, or adapting `bacon` source inside Sharbh's `MIT OR Apache-2.0` core.
+* **Status (`Disqualified`):** `AGPL-3.0` copyleft prohibits embedding, vendoring, or adapting `bacon` source inside Sharbh's `MIT` core.
 * **No direct integration or bundling:** Sharbh excludes `bacon` from its Cargo graph, release archives, and default workflows.
 * **Clean-room native Rust replacement:** Sharbh builds background diagnostic watching directly in permissive Rust using standard filesystem notifications + `cargo check --message-format=json` (and `clippy`), streaming structured diagnostics directly to both human UI panes and coding agents inside `VerificationEnvelope` without an extra TUI wrapper or `AGPL-3.0` code.
 

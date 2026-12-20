@@ -1,10 +1,14 @@
 # SWE-smith (`SWE-bench/SWE-smith`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [SWE-bench/SWE-smith](https://github.com/SWE-bench/SWE-smith)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Python** + Docker repository environments
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **SWE-smith** (`SWE-bench/SWE-smith`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `SWE-bench/SWE-smith` | SPDX `MIT` | release `v0.0.6` | stars `852` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

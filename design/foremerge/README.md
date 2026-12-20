@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`)
 * **Language / Stack:** **Rust** (`tokio`, `clap`, bundled `rusqlite`), **SQLite** in `.git/common-dir`, **MCP** over `stdio`
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `naw103/foremerge` | SPDX `Apache-2.0` | release `v1.0.0` | stars `411` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

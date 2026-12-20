@@ -1,10 +1,14 @@
 # HolmesGPT (`HolmesGPT/holmesgpt`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [HolmesGPT/holmesgpt](https://github.com/HolmesGPT/holmesgpt)
 * **Access & License:** Open-source, **Apache-2.0** (CNCF Sandbox project; fka `robusta-dev/holmesgpt`)
 * **Language / Stack:** **Python** (FastAPI, Uvicorn, LiteLLM)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **HolmesGPT** (`HolmesGPT/holmesgpt`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `HolmesGPT/holmesgpt` | SPDX `Apache-2.0` | release `0.50.0` | stars `4,173` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -29,7 +33,7 @@ HolmesGPT is a read-only investigative SRE agent correlating Kubernetes cluster 
 * **External CLI/MCP SRE tool (`Interop`):** Discovered externally via `srx doctor` and invoked out-of-process behind `srx-mcp` + `Cedar` read-only policy—never linking Python or LiteLLM inside Sharbh. Feeds structured incident root-cause context back into Sharbh worktree debugging tasks.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never bundles Python/LiteLLM dependencies inside Sharbh's `MIT OR Apache-2.0` Rust core.
+* Never bundles Python/LiteLLM dependencies inside Sharbh's `MIT` Rust core.
 
 ---
 

@@ -1,10 +1,14 @@
 # WaveTerm
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [wavetermdev/waveterm](https://github.com/wavetermdev/waveterm)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** Go backend (`wavesrv`, `wsh`), Electron + React/TS, SQLite
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **WaveTerm** (`wavetermdev/waveterm`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `wavetermdev/waveterm` | SPDX `Apache-2.0` | release `v0.14.5` | stars `22,852` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

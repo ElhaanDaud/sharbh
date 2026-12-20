@@ -1,10 +1,14 @@
 # `mlx-lm`
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [ml-explore/mlx-lm](https://github.com/ml-explore/mlx-lm)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Python** + Apple **MLX** unified-memory framework
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`mlx-lm`** (`ml-explore/mlx-lm`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ml-explore/mlx-lm` | SPDX `MIT` | release `v0.32.2` | stars `8,024` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

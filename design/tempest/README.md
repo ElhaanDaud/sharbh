@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`)
 * **Language / Stack:** **Tauri 2** (**Rust** backend, **React 19** / **TypeScript** frontend), **SQLite** (Atlas graph), **D3**, **Hephaestus** sandbox crate
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `tempestai-dev/tempest` | SPDX `Apache-2.0` | release `v0.1.25` | stars `204` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

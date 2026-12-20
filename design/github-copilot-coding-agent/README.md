@@ -1,6 +1,7 @@
 # GitHub Copilot Coding Agent
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [GitHub Copilot Coding Agent](https://docs.github.com/en/copilot)
 * **Access & License:** **Proprietary** GitHub service *(GA since 2025, expanded 2026)*
 * **Language / Stack:** Ephemeral **GitHub Actions** runners (Ubuntu Linux default; optional larger/self-hosted/Windows runners) or custom registered Linux host (`copilotd`) *(internal harness language unverified)*
 * **Sharbh Verdict:** **Interop**

@@ -1,10 +1,14 @@
 # UI-TARS (`bytedance/UI-TARS`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [bytedance/UI-TARS](https://github.com/bytedance/UI-TARS)
 * **Access & License:** Open-source, **Apache-2.0** (desktop harness and open-weight VLM family)
 * **Language / Stack:** TypeScript / **Electron** desktop harness + local **vision-language model** weights
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **UI-TARS** (`bytedance/UI-TARS`, `bytedance/UI-TARS-desktop`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bytedance/UI-TARS` | SPDX `Apache-2.0` | stars `11,716` | pushed `2026-01-27` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

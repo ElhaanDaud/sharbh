@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **Python** (`SolidLSP` wrapper over 40+ language servers; optional JetBrains plugin)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `oraios/serena` | SPDX `NOASSERTION` | release `v2.1.0` | stars `32,387` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **`MIT`**
 * **Language / Stack:** Zero-dependency Python `3.11+` test harness (deterministic token matching; no LLM judge).
 * **Sharbh Verdict:** **`Interop`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `adecubed/adebench` | SPDX `MIT` | stars `11` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

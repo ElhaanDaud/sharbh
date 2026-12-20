@@ -1,6 +1,7 @@
 # `mistral.rs`
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [EricLBuehler/mistral.rs](https://github.com/EricLBuehler/mistral.rs)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** (Candle-based, Metal/CUDA/CPU kernels, in-situ quantization)
 * **Sharbh Verdict:** **Foundation**
@@ -44,7 +45,7 @@
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Never embeds inference weights, Metal/CUDA runtimes, or `mistral.rs` inside `srxd` or `srx-ui`.
 * Never triggers implicit Hugging Face downloads without explicit user opt-in and egress permission.
-* Never bundles model weights inside Sharbh's `MIT OR Apache-2.0` release archives.
+* Never bundles model weights inside Sharbh's `MIT` release archives.
 
 ---
 

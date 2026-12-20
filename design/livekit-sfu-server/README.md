@@ -1,10 +1,14 @@
 # LiveKit SFU Server
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [livekit/livekit](https://github.com/livekit/livekit)
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** Go binary
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **LiveKit SFU Server**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `livekit/livekit` | SPDX `Apache-2.0` | release `v1.14.1` | stars `22,767` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,7 +25,7 @@ LiveKit SFU Server is an open-source Go Selective Forwarding Unit (SFU) that rel
 ## Architectural Trade-offs & Limitations
 
 * **Stack & runtime profile:** Separate **Go** server daemon requiring UDP port ranges (or TURN relay configuration) and operational lifecycle management.
-* **Licensing & supply-chain posture:** **Apache-2.0**; distributed out-of-process, never bundled into Sharbh's `MIT OR Apache-2.0` desktop archives.
+* **Licensing & supply-chain posture:** **Apache-2.0**; distributed out-of-process, never bundled into Sharbh's `MIT` desktop archives.
 * **Solo-developer overhead:** Unnecessary for single-developer workflows or 1:1 text/CRDT collaboration, where `iroh` P2P and `webrtc-rs` handle traffic with no central media server.
 * **Verdict rationale:** Out-of-process self-hosted or remote SFU binary for multi-party A/V rooms.
 

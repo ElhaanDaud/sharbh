@@ -1,10 +1,14 @@
 # Temporal (`temporalio/temporal`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [temporalio/temporal](https://github.com/temporalio/temporal)
 * **Access & License:** Open-source, **MIT** (server and SDKs including Rust `sdk-core`)
 * **Language / Stack:** **Go** cluster server + Rust `sdk-core` (`temporalio/sdk-core`) + polyglot SDKs
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Temporal** (`temporalio/temporal`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `temporalio/temporal` | SPDX `MIT` | release `v1.33.0` | stars `25,171` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

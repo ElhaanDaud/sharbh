@@ -1,10 +1,14 @@
 # Candle
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [huggingface/candle](https://github.com/huggingface/candle)
 * **Access & License:** Open-source, **MIT OR Apache-2.0**
 * **Language / Stack:** **Rust** tensor framework (Metal, CUDA, CPU, WASM backends)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Candle** (`huggingface/candle`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `huggingface/candle` | SPDX `Apache-2.0` | release `0.11.0` | stars `21,575` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -29,7 +33,7 @@ Candle is a minimalist Rust ML tensor framework focused on compact, dependency-l
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Dual `MIT OR Apache-2.0` license matches Sharbh's exact core license boundary.
+* Dual `MIT OR Apache-2.0` license fits Sharbh's Cargo license allowlist.
 * Ideal footprint for **non-chat auxiliary models**—dense embeddings, cross-encoder rerankers, secret/PII classifiers, and small local routing heads—inside a pure-Rust binary.
 
 ### How Sharbh Outperforms or Uses It

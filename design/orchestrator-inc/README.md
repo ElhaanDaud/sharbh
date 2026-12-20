@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript** desktop workspace (macOS, Windows, Linux), **Git worktrees**, **Kanban** dashboard, **iPhone and Android** companion apps (QR pair)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `OrchestratorInc/agent-orchestrator` | SPDX `Apache-2.0` | release `v0.16.2` | stars `16,028` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

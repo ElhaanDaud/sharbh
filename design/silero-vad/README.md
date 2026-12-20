@@ -1,10 +1,14 @@
 # Silero VAD
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [snakers4/silero-vad](https://github.com/snakers4/silero-vad)
 * **Access & License:** **MIT** (model weights and standard ONNX export; community Rust wrapper crates typically `MIT` or `MIT OR Apache-2.0`)
 * **Language / Stack:** ~1–2 MB ONNX model executed on 1-thread CPU via `ort` (pinned inside `srx-onnx`) or bundled inside `sherpa-onnx`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Silero VAD**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `snakers4/silero-vad` | SPDX `MIT` | release `v6.3` | stars `10,936` | pushed `2026-11-26` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

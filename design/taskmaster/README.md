@@ -1,10 +1,14 @@
 # Taskmaster
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [eyaltoledano/claude-task-master](https://github.com/eyaltoledano/claude-task-master)
 * **Access & License:** Source-available, **Commons Clause** *(non-OSI restriction incompatible with `MIT OR Apache-2.0` core)*
 * **Language / Stack:** Node.js / JavaScript CLI
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Taskmaster**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `eyaltoledano/claude-task-master` | SPDX `NOASSERTION` | release `task-master-ai@0.43.1` | stars `28,641` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

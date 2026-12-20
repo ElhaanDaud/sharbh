@@ -1,10 +1,14 @@
 # OpenPencil
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil)
 * **Access & License:** Core editor, rendering engine, CLI, Vue SDK, and `@open-pencil/mcp` **MIT**; optional OpenPencil Cloud server **Apache-2.0**
 * **Language / Stack:** TypeScript, Vue 3, Reka UI, Tailwind CSS 4, Rust/Tauri v2 desktop wrapper, Skia (CanvasKit WASM), `Taffy` WASM (Rust CSS Flexbox/Grid), Kiwi binary + Zstd `.fig` codec, Yjs CRDT + WebRTC (Trystero), `@open-pencil/mcp`
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenPencil** (`open-pencil/open-pencil`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `open-pencil/open-pencil` | SPDX `MIT` | release `v0.18.0` | stars `10,904` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

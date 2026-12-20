@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0` code; `CC-BY-4.0` for `orca-trace v0` specification)
 * **Language / Stack:** **TypeScript** core (~88.5%), **Python** (~6.1%), and **JavaScript** (~5.4%)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Continuum-AI-Corp/OrcaReplay` | SPDX `Apache-2.0` | release `v0.5.0` | stars `1,242` | pushed `2026-10-01` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

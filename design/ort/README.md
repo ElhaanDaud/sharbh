@@ -1,10 +1,14 @@
 # ort
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [pykeio/ort](https://github.com/pykeio/ort)
 * **Access & License:** **MIT OR Apache-2.0** (`pykeio/ort`, unofficial Rust wrapper over Microsoft's MIT-licensed ONNX Runtime)
 * **Language / Stack:** **Rust** (`2.0.0-rc.12+` supporting ONNX Runtime `1.17–1.31+` via `api-*` feature flags; upstream `microsoft/onnxruntime` reached `v1.32.0` in Nov 2026); CPU, CUDA, TensorRT, CoreML, and DirectML execution providers
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`ort`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `pykeio/ort` | SPDX `Apache-2.0` | release `v2.0.0-rc.15` | stars `2,661` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

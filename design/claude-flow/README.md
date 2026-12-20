@@ -1,6 +1,7 @@
 # Claude Flow (`ruvnet/ruflo`, formerly `ruvnet/claude-flow`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [ruvnet/ruflo](https://github.com/ruvnet/ruflo)
 * **Access & License:** Open-source, **MIT** *(renamed/graduated from `ruvnet/claude-flow` to `ruvnet/ruflo`)*
 * **Language / Stack:** TypeScript / **Node.js**
 * **Sharbh Verdict:** **Disqualified**
@@ -8,6 +9,9 @@
 * **Rename Alias:** `ruvnet/ruflo` (formerly `ruvnet/claude-flow`)
 
 > **Rename notice:** Upstream renamed `ruvnet/claude-flow` to `ruvnet/ruflo`. Both names refer to the same repository.
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ruvnet/ruflo` | SPDX `MIT` | release `v3.88.0` | stars `84,782` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

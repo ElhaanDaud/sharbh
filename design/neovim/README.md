@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`Apache-2.0`** (with legacy Vim charityware portions)
 * **Language / Stack:** C core, `libuv`, `LuaJIT`, MessagePack-RPC, `Tree-sitter`, and built-in `LSP` client
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `neovim/neovim` | SPDX `NOASSERTION` | release `v0.13.0` | stars `104,488` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

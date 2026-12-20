@@ -1,10 +1,14 @@
 # Bolt.diy
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [stackblitz-labs/bolt.diy](https://github.com/stackblitz-labs/bolt.diy)
 * **Access & License:** App repository **MIT** (`stackblitz-labs/bolt.diy`); runtime dependency `@webcontainer/api` **Proprietary** *(free for personal/PoC/open-source; commercial/production use requires agreement with StackBlitz)*
 * **Language / Stack:** TypeScript, Remix, Vite, Tailwind CSS, Nano Stores + Zustand, Vercel AI SDK (22+ providers including Ollama/LM Studio), CodeMirror/Monaco + `@xterm/xterm`, Node.js/pnpm, Docker, optional Electron wrapper
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Bolt.diy** (`stackblitz-labs/bolt.diy`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `stackblitz-labs/bolt.diy` | SPDX `MIT` | release `v1.0.3` | stars `20,221` | pushed `2026-12-04` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -16,7 +20,7 @@ Bolt.diy is an open-source full-stack web-app generator running Node.js inside b
 
 ## Architectural Trade-offs & Limitations
 
-* **Commercial `@webcontainer/api` restriction:** Despite the `MIT` app repo, embedding `@webcontainer/api` in commercial distributions violates StackBlitz terms without a separate proprietary agreement—incompatible with Sharbh's unrestricted `MIT OR Apache-2.0` core.
+* **Commercial `@webcontainer/api` restriction:** Despite the `MIT` app repo, embedding `@webcontainer/api` in commercial distributions violates StackBlitz terms without a separate proprietary agreement—incompatible with Sharbh's unrestricted `MIT` core.
 * **Browser WASM sandbox ceiling:** Cannot run native OS toolchains (`rustc`, Cargo, Docker, native Postgres, Xcode, Metal, or arbitrary Linux binaries).
 * **Heavy web-stack coupling:** Remix/Vite/Electron/CodeMirror stack duplicates editor and terminal runtimes unnecessarily.
 

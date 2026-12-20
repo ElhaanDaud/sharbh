@@ -1,10 +1,14 @@
 # cosign
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [sigstore/cosign](https://github.com/sigstore/cosign)
 * **Access & License:** **OpenSSF** (Linux Foundation), **Apache-2.0**
 * **Language / Stack:** Go CLI
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`cosign`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `sigstore/cosign` | SPDX `Apache-2.0` | release `v3.1.7` | stars `6,548` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -19,7 +23,7 @@
 
 ## Architectural Trade-offs & Limitations
 
-* **Stack & runtime profile:** External **Go CLI** binary; excluded from Sharbh `MIT OR Apache-2.0` desktop release archives under Section 17.2 external binary policy.
+* **Stack & runtime profile:** External **Go CLI** binary; excluded from Sharbh `MIT` desktop release archives under Section 17.2 external binary policy.
 * **Licensing & supply-chain posture:** **Apache-2.0** (OpenSSF / Linux Foundation).
 * **Subprocess & network profile:** Shelling out to `cosign` for local plugin verification adds process spawn overhead and may attempt online Fulcio/Rekor/TUF calls unless configured offline.
 * **Verdict rationale:** Optional out-of-process signing/verification CLI for cluster CI pipelines.

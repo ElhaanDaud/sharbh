@@ -1,10 +1,14 @@
 # Expo MCP
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [expo/expo-mcp](https://github.com/expo/expo-mcp)
 * **Access & License:** Official `expo/expo-mcp` **MIT** *(hosted Expo MCP service available on Free Expo accounts with monthly quota limits — exact figures unverified — and paid EAS plans; community `JubaKitiashvili/everything-react-native-expo` `MIT`, `Divagnz/mcp-react-native-expo` license unverified)*
 * **Language / Stack:** TypeScript/JavaScript built for **Bun** runtime, `@modelcontextprotocol/sdk`, `ws`, `zod`, `@expo/mcp-tunnel` WebSocket transport
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Expo MCP** (`expo/expo-mcp`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `expo/expo-mcp` | SPDX `MIT` | stars `9` | pushed `2026-07-29` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -38,7 +42,7 @@ Expo's official MCP tooling connects coding agents to React Native/Expo document
 * **Graceful offline operation:** Local coding, linting, and testing continue offline when Expo cloud quotas are exhausted or unreachable.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding a Bun runtime inside Sharbh's core `MIT OR Apache-2.0` binary.
+* Embedding a Bun runtime inside Sharbh's core `MIT` binary.
 * Tying local mobile verification loops to hosted SaaS quota limits or remote WebSocket tunnels by default.
 * Assuming macOS-only iOS Simulator tooling exists on Linux developer hosts or CI runners.
 

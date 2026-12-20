@@ -5,6 +5,9 @@
 * **Access and License:** **`MIT`** configuration framework atop **GNU Emacs (`GPL-3.0-or-later`)** — clean-room UX reference only; zero `GPL-3.0` Emacs or Elisp code copied
 * **Language / Stack:** Emacs Lisp modules, `Evil` modal layer, `Magit`, `Org-mode`, `Vertico`/`Consult` narrowing, and declarative `doom` CLI
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `doomemacs/core` | SPDX `MIT` | release `v2.2.4` | stars `22,871` | pushed `2026-12-12` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

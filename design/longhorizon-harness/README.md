@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Python** long-running computer-use harness with fresh-context execution, independent auditing, and verified checkpoints
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `AMAP-ML/LongHorizon-Harness` | SPDX `MIT` | release `v0.1.8` | stars `1,936` | pushed `2026-12-01` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

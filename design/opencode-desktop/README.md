@@ -1,10 +1,14 @@
 # OpenCode Desktop (`anomalyco/opencode`, `packages/desktop/`)
 
 * **Category:** Track 3 — Code Editors & Full IDEs (native GPU agent desktop shell)
+* **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode)
 * **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/opencode/packages/desktop/` (also mirrored as `anomalyco/opencode-rune`)
 * **Access & License:** Open-source, **MIT** (`packages/desktop/Cargo.toml:85`, `opencode/LICENSE`)
 * **Language / Stack:** Rust Edition `2024`, Cargo resolver `3`, **76 workspace members** built on `anomalyco/rune` (`rev = a1fcfba7c6ba27e0c1a80031b95933a3f01cef46`), `rune-psychoscript` JS plugins, `libghostty-vt` terminal, CEF sidecar (`apps/browser-engine`), BetterOffice sidecar (`apps/office-engine`), `wasm32`/WebGPU web build (`apps/web`), Windows thin-launcher DLL split (`apps/desktop-thin` + `apps/desktop-library`)
 * **Sharbh Verdict:** **Supersede** (native pure-Rust modular ADE shell with full testing, OS sandboxing, LSP/DAP, collaboration, and zero TypeScript server dependency)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.6` | stars `234,617` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

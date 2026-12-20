@@ -1,10 +1,14 @@
 # Compound Engineering
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Markdown workflow plugin (`EveryInc/compound-engineering-plugin`) operating over coding agent instruction files
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Compound Engineering** (`EveryInc/compound-engineering-plugin`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `EveryInc/compound-engineering-plugin` | SPDX `MIT` | release `compound-engineering-v3.41.0` | stars `26,522` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

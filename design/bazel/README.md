@@ -1,10 +1,14 @@
 # Bazel
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [bazelbuild/bazel](https://github.com/bazelbuild/bazel)
 * **Access & License:** **Apache-2.0** *(note: specific bundled installer/classpath components carry separate licenses such as `GPLv2` with Classpath Exception)*
 * **Language / Stack:** **Java** (Skyframe incremental evaluation framework) + **Starlark** build DSL + gRPC **REAPI** / CAS / Action Cache
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bazel** (`bazelbuild/bazel`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bazelbuild/bazel` | SPDX `Apache-2.0` | release `9.4.0` | stars `26,227` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -33,7 +37,7 @@ Bazel is the canonical hermetic, reproducible build system for large polyglot mo
 * Strong reproducibility guarantees across multi-language enterprise monorepos and CI fleets.
 
 ### How Sharbh Outperforms or Uses It
-* **External CLI/REAPI `Interop` bridge only:** For existing Bazel monorepos, Sharbh invokes `bazel` out-of-process from `srx-verify` and Refinery — zero JVM runtime, Skyframe server, or `GPLv2+CE` installer items ever enter Sharbh's `MIT OR Apache-2.0` core.
+* **External CLI/REAPI `Interop` bridge only:** For existing Bazel monorepos, Sharbh invokes `bazel` out-of-process from `srx-verify` and Refinery — zero JVM runtime, Skyframe server, or `GPLv2+CE` installer items ever enter Sharbh's `MIT` core.
 * **Resource Lease Broker protection:** Because Bazel JVM servers consume substantial RSS per workspace, Sharbh's Resource Lease Broker coordinates output-base reuse and bounds concurrent Bazel server instances across parallel agent worktrees.
 * **Credential-isolated REAPI egress:** Remote CAS/AC credentials stay in Sharbh's host egress proxy rather than inside disposable worker sandboxes, and `Cedar` policies govern remote-cache write permissions.
 * **Native Rust default for Cargo repos:** Pure-Rust projects run cleanly via `cargo` + `sccache` + `cargo-nextest` (+ `cargo test --doc`) with zero Bazel/JVM overhead.

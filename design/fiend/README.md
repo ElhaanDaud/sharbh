@@ -1,10 +1,14 @@
 # Fiend
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [anomalyco/fiend](https://github.com/anomalyco/fiend)
 * **Access & License:** Open-source *(exact root `LICENSE` file SPDX identifier requires direct verification prior to any dependency decision)*
 * **Language / Stack:** TypeScript, Three.js 3D editor, Cloudflare Workers, Durable Objects (SQLite storage chunks), Cloudflare Browser Run (headless rendering/export), MCP server, GLB export
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Fiend** (`anomalyco/fiend`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/fiend` | stars `19` | pushed `2026-11-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -34,7 +38,7 @@ Fiend is a live collaborative 3D asset workshop from Anomaly (`anomalyco`) enabl
 * Applies the `anomalyco` MCP-first contract so agents manipulate structured scene state directly rather than blindly patching binary assets.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Sharbh connects to Fiend strictly as an optional external MCP endpoint when users author 3D GLB assets — keeping TypeScript, Three.js, and Cloudflare services completely outside Sharbh's core `MIT OR Apache-2.0` Cargo graph.
+* **Optional out-of-process `Interop` only:** Sharbh connects to Fiend strictly as an optional external MCP endpoint when users author 3D GLB assets — keeping TypeScript, Three.js, and Cloudflare services completely outside Sharbh's core `MIT` Cargo graph.
 * **Credential & egress boundary:** Any remote Cloudflare Workers or Browser Run access traverses Sharbh's host credential-injecting egress proxy and `Cedar` policy checks, preventing autonomous uploads of proprietary scene assets.
 * **Local-first asset pipeline:** Exported `.glb` outputs land inside project worktrees under `srx-vcs` tracking and `VerificationEnvelope` validation, feeding downstream local engines (such as Bevy BRP or Godot MCP) cleanly without coupling Sharbh's core to Cloudflare.
 

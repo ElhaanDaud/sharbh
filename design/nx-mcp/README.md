@@ -1,10 +1,14 @@
 # Nx + nx-mcp
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [nrwl/nx](https://github.com/nrwl/nx)
 * **Access & License:** Core framework and `nx-mcp` **MIT** *(Nx Cloud — distributed cache, Nx Agents, self-healing CI — is a separate commercial SaaS platform)*
 * **Language / Stack:** **TypeScript** CLI/plugin ecosystem paired with a **Rust** core/daemon for task scheduling, file hashing, and computation caching
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Nx + `nx-mcp`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `nrwl/nx` | SPDX `MIT` | release `24.1.1` | stars `29,503` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Diesel
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [diesel-rs/diesel](https://github.com/diesel-rs/diesel)
 * **Access & License:** **MIT OR Apache-2.0** (`diesel-rs/diesel`)
 * **Language / Stack:** **Rust** ORM/query builder + `diesel_cli` (PostgreSQL, MySQL, SQLite)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Diesel**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `diesel-rs/diesel` | SPDX `Apache-2.0` | release `v2.4.1` | stars `14,308` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

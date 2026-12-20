@@ -1,10 +1,14 @@
 # Mergify
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [Mergifyio/mergify](https://github.com/Mergifyio/mergify)
 * **Access & License:** **Proprietary** closed-source core engine (removed from `Mergifyio/mergify` in mid-2022); delivered as commercial SaaS GitHub App / Enterprise Server (free tier for open-source repos); auxiliary CLI tools, browser extensions, and helper actions carry **Apache-2.0**
 * **Language / Stack:** Closed-source backend service (core implementation language not publicly verified post-2022 removal); GitHub-centric rulesets and API integrations
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Mergify**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Mergifyio/mergify` | SPDX `Apache-2.0` | release `5.0.0` | stars `341` | pushed `2023-09-07` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

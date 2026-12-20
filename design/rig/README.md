@@ -1,10 +1,14 @@
 # Rig (`0xPlaygrounds/rig`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [0xPlaygrounds/rig](https://github.com/0xPlaygrounds/rig)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **Rust** (Tokio async)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Rig** (`0xPlaygrounds/rig`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `0xPlaygrounds/rig` | SPDX `MIT` | release `v0.47.2` | stars `9,496` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

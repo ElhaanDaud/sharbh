@@ -1,6 +1,7 @@
 # LM Studio
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [LM Studio](https://lmstudio.ai)
 * **Access & License:** **Proprietary** closed-source GUI *(free for workplace use; commercial distribution restricted)*
 * **Language / Stack:** Closed Electron/desktop GUI wrapping `llama.cpp` and MLX engines + OpenAI-compatible localhost server
 * **Sharbh Verdict:** **Interop**

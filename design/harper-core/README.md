@@ -1,10 +1,14 @@
 # Harper Core (`harper-core`)
 
 * **Category:** Track 14 — Formal Verification, Proof Assistants, and Static Analysis (Domain F)
+* **Source / Distribution:** [automattic/harper](https://github.com/automattic/harper)
 * **Source Repository:** `automattic/harper` (`crates.io/crates/harper-core`)
 * **Access & License:** Open-source, **`Apache-2.0`**
 * **Language / Stack:** Pure Rust (grammar, part-of-speech tagging, and dictionary lint engine)
 * **Sharbh Verdict:** **`Foundation`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Automattic/harper` | SPDX `Apache-2.0` | release `v3.4.0` | stars `18,528` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -26,7 +30,7 @@ Sharbh links `harper-core` inside `srx-verify` (Tier 0 check) and `srx-editor` (
 
 ### What Makes It Effective Today
 
-* Permissive `Apache-2.0` license fits Sharbh's `MIT OR Apache-2.0` core and Cargo allowlist.
+* Permissive `Apache-2.0` license fits Sharbh's `MIT` core and Cargo allowlist.
 * Pure-Rust design matches Sharbh's `<200 ms` Tier 0 verification target and offline-first posture.
 * Explicit separation of code spans from prose prevents false positives on crate names, CLI flags, and Rust identifiers.
 

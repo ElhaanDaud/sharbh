@@ -1,10 +1,14 @@
 # ZenTerm
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [praxis-labs-io/zen-term](https://github.com/praxis-labs-io/zen-term)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** Swift/AppKit (macOS-only) + Zig `libghostty-vt` C ABI
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **ZenTerm** (`praxis-labs-io/zen-term`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `praxis-labs-io/zen-term` | SPDX `MIT` | release `v2.1.0` | stars `51` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

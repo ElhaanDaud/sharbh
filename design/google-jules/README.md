@@ -1,6 +1,7 @@
 # Google Jules
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Google Jules](https://jules.google)
 * **Access & License:** **Proprietary** Google Labs cloud service *(read-only / stopped accepting new tasks **November 11, 2026**; permanent shutdown **December 31, 2026**)*
 * **Language / Stack:** Google Cloud VMs powered by Gemini (2.5 Pro / 3 Pro), web app (`jules.google`), CLI (`Jules Tools`), Alpha REST API *(internal runtime stack unverified)*
 * **Sharbh Verdict:** **Disqualified**

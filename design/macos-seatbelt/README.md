@@ -1,6 +1,7 @@
 # macOS Seatbelt
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Apple Sandbox Guide](https://developer.apple.com/documentation/security/app_sandbox)
 * **Access & License:** **Proprietary** macOS kernel facility (TrustedBSD MAC framework); **deprecated** by Apple with no un-entitled CLI replacement
 * **Language / Stack:** Scheme-like Sandbox Profile Language (SBPL) executed via `/usr/bin/sandbox-exec`
 * **Sharbh Verdict:** **Interop**

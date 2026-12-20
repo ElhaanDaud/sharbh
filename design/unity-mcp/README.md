@@ -1,6 +1,7 @@
 # Unity AI / Unity MCP
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [Unity](https://unity.com)
 * **Access & License:** Official Unity AI (`com.unity.ai.assistant` + Unity CLI `unity mcp`) **Proprietary** (Unity EULA/Terms); community `CoplayDev/unity-mcp` (formerly `justinpbarnett/unity-mcp`) **MIT**; community `IvanMurzak/Unity-MCP` **Apache-2.0**
 * **Language / Stack:** Official: proprietary C# package + native relay binaries (`relay_linux` via Unix sockets/pipes) + Unity CLI; `CoplayDev`: Python `FastMCP` + WebSocket hub (`/hub/plugin`) + C# `MCPForUnity` editor package; `IvanMurzak`: C# ASP.NET Core bridge (`GameDev-MCP-Server`) + SignalR (`:8080`) + C# plugin (`com.IvanMurzak.McpPlugin`) using `[AiTool]`/`[AiPrompt]`/`[AiResource]` reflection
 * **Sharbh Verdict:** **Interop**
@@ -40,7 +41,7 @@ Unity's agentic surface spans a proprietary official CLI bridge and two widely u
 * **Git-safe workflow coordination:** Pairs live Editor mutations with `srx-vcs` diff inspection so generated `.meta` files, prefab YAML edits, and test logs land inside Sharbh's `VerificationEnvelope` before merge.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Embedding Python or .NET/SignalR bridge stacks inside Sharbh's core `MIT OR Apache-2.0` binary.
+* Embedding Python or .NET/SignalR bridge stacks inside Sharbh's core `MIT` binary.
 * Coupling Sharbh's agent runtime to credit-metered proprietary AI gateways.
 * Unbounded headless mutations against running Editor state outside explicit policy and VCS checkpoints.
 

@@ -1,10 +1,14 @@
 # Claude Code Security
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review)
 * **Access & License:** **Proprietary** commercial cloud/plugin (local `/claude-security` plugin & GitHub Action wrapper + managed enterprise cloud)
 * **Language / Stack:** Proprietary cloud backend + **Python 3.9+** / Claude Code hooks
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Claude Code Security** (`anthropics/claude-code-security-review`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anthropics/claude-code-security-review` | SPDX `MIT` | stars `7,410` | pushed `2026-02-11` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

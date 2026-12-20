@@ -1,10 +1,14 @@
 # Zoekt
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [sourcegraph/zoekt](https://github.com/sourcegraph/zoekt)
 * **Access & License:** **Apache-2.0**
 * **Language / Stack:** Go daemon (`sourcegraph/zoekt`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Zoekt**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `sourcegraph/zoekt` | SPDX `Apache-2.0` | stars `2,149` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # Firebase Studio
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Firebase Studio](https://firebase.studio)
 * **Access & License:** **Proprietary** Google Cloud IDE service *(built on `Code - OSS` + Open VSX; sunset announced **March 19, 2026**; new workspaces disabled **June 22, 2026**; permanent shutdown & data deletion **March 22, 2027**)*
 * **Language / Stack:** `Code - OSS` frontend, dedicated Google Cloud Linux VMs, **Nix** (`idx.nix`) declarative environments, Gemini multimodal agents, browser-streamed Android/web emulators
 * **Sharbh Verdict:** **Disqualified**

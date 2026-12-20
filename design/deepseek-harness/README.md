@@ -1,10 +1,14 @@
 # DeepSeek Harness (`deepseek-ai/deepseek-harness`, `dsh`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript (Node.js) built atop the **Cordis** plugin kernel
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **DeepSeek Harness (`dsh`)** (`deepseek-ai/deepseek-harness`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `deepseek-ai/deepseek-harness` | SPDX `MIT` | release `dsh-v0.3.0-rc.4` | stars `297,734` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

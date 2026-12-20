@@ -1,6 +1,7 @@
 # Anthropic Computer Use / OpenAI CUA
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [Anthropic Computer Use](https://docs.anthropic.com/en/docs/agents-and-tools/computer-use)
 * **Access & License:** Sample demos **MIT** (`anthropics/claude-quickstarts` `computer-use-demo`, `openai/openai-cua-sample-app`); underlying models and APIs **Proprietary** cloud services
 * **Language / Stack:** **Python** + Docker / X11 / VNC or Playwright sandboxes + vendor cloud screenshot-action APIs
 * **Sharbh Verdict:** **Supersede**

@@ -1,10 +1,14 @@
 # Jan
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [janhq/jan](https://github.com/janhq/jan)
 * **Access & License:** **Apache-2.0** (`janhq/jan`; **relicensed from GNU AGPLv3 to Apache-2.0 in May 2025** — exact commit/PR identifier not retrieved / unverified)
 * **Language / Stack:** Tauri + Rust backend, TypeScript/React frontend, direct native `llama.cpp` integration *(legacy `Cortex` / `cortex.cpp` layer deprecated and removed starting around `v0.6.6` in mid-2025)*
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Jan** (`janhq/jan`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `janhq/jan` | SPDX `NOASSERTION` | release `v0.8.8` | stars `46,763` | pushed `2026-11-23` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

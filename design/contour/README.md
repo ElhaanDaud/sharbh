@@ -1,10 +1,14 @@
 # Contour
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [contour-terminal/contour](https://github.com/contour-terminal/contour)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** C++ (OpenGL/Qt)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Contour** (`contour-terminal/contour`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `contour-terminal/contour` | SPDX `Apache-2.0` | release `v0.8.0.9335` | stars `3,126` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

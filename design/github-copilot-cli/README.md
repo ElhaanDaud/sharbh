@@ -1,10 +1,14 @@
 # GitHub Copilot CLI (`github/copilot-cli`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [github/copilot-cli](https://github.com/github/copilot-cli)
 * **Access & License:** **Proprietary**
 * **Language / Stack:** Node.js / standalone binary
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **GitHub Copilot CLI** (`github/copilot-cli`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `github/copilot-cli` | SPDX `NOASSERTION` | release `v1.0.129` | stars `11,598` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

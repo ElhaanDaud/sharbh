@@ -5,6 +5,9 @@
 * **Access & License:** **Split License — Source `Apache-2.0`; Prebuilt Binaries Restricted (`BINARY-TERMS.md` Preview Terms — Binaries Disqualified)**
 * **Language / Stack:** **Rust** single binary (~15 MB), **MCP**, embedded local inference (`llama.cpp`), 12+ cloud LLM providers
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `AntigmaLabs/ante` | SPDX `Apache-2.0` | release `v0.4.11` | stars `2,398` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

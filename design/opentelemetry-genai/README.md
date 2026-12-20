@@ -1,10 +1,14 @@
 # OpenTelemetry GenAI
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [open-telemetry/semantic-conventions](https://github.com/open-telemetry/semantic-conventions)
 * **Access & License:** **Apache-2.0** (`open-telemetry/semantic-conventions-genai`, extracted from core at v1.42.0 on June 12, 2026)
 * **Language / Stack:** Schema/YAML (OpenTelemetry Weaver); Rust `opentelemetry`, `opentelemetry-otlp`, `tracing-opentelemetry`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **OpenTelemetry GenAI (`gen_ai.*`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `open-telemetry/semantic-conventions` | SPDX `Apache-2.0` | release `v1.46.0` | stars `706` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

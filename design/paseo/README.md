@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0** *(relicensed from AGPL-3.0 upstream; clean-room boundary applies)*
 * **Language / Stack:** **TypeScript** local daemon (`packages/server`), **Electron** desktop (`packages/desktop`), **Web**, **Expo/React Native** mobile (`packages/app`), **CLI**, local **STT/TTS voice** (Parakeet, Kokoro)
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `getpaseo/paseo` | SPDX `NOASSERTION` | release `v0.22.1` | stars `28,470` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,10 +1,14 @@
 # Promptfoo
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo)
 * **Access & License:** **MIT** *(acquired by OpenAI on March 9, 2026; maintainers stated the repository remains open source and multi-provider)*
 * **Language / Stack:** TypeScript / Node.js CLI driven by YAML configuration files
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Promptfoo**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `promptfoo/promptfoo` | SPDX `MIT` | release `0.128.0` | stars `28,643` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

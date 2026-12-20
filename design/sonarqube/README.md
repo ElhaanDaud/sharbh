@@ -1,6 +1,7 @@
 # SonarQube
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [SonarQube](https://www.sonarsource.com/products/sonarqube/)
 * **Access & License:** Community Build uses **`LGPL-3.0`**; Developer, Enterprise, and Data Center editions use **`Proprietary`** commercial licenses.
 * **Language / Stack:** Java server runtime, Elasticsearch index, PostgreSQL database, multi-language analyzers, CLI scanners, IDE plugins, and MCP server.
 * **Sharbh Verdict:** **Supersede**

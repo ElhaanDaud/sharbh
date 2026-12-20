@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`MIT`** (code license only; upstream endpoint use carries provider ToS risk)
 * **Language / Stack:** Go HTTP proxy wrapping CLI and IDE OAuth flows as OpenAI-, Gemini-, and Claude-compatible REST APIs
 * **Sharbh Verdict:** **`Disqualified`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `router-for-me/CLIProxyAPI` | SPDX `MIT` | release `v8.1.32` | stars `61,008` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

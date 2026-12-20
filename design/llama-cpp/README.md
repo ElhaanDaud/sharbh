@@ -1,10 +1,14 @@
 # `llama.cpp` (`llama-server`)
 
 * **Category:** Section 8A. Local LLM Inference Engines
+* **Source / Distribution:** [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **C / C++** (`ggml`, Metal, Vulkan, CUDA, CPU) exposing OpenAI-compatible HTTP server (`llama-server`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`llama.cpp` (`llama-server`)** (`ggml-org/llama.cpp`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ggml-org/llama.cpp` | SPDX `MIT` | release `v1.2.0` | stars `139,924` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

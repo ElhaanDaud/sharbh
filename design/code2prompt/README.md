@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`MIT`**
 * **Language / Stack:** Rust CLI using glob filtering, Handlebars prompt templates, Git diff inclusion, and tokenizer counting
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mufeedvh/code2prompt` | SPDX `MIT` | release `v4.2.0` | stars `7,792` | pushed `2026-12-11` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

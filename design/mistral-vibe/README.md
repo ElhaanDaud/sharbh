@@ -1,10 +1,14 @@
 # Mistral Vibe (`mistralai/mistral-vibe`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [mistralai/mistral-vibe](https://github.com/mistralai/mistral-vibe)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** Hybrid **Python (~73%) + Rust (~27%)** — core loop in Python (`vibe/core/`); native Rust TUI binary **`vibe-rs`** built with **`Ratatui` + `Crossterm`** communicating newline-delimited JSON-RPC 2.0 over stdio to `vibe-app-server`
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Mistral Vibe**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mistralai/mistral-vibe` | SPDX `Apache-2.0` | release `v3.2.7` | stars `5,678` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

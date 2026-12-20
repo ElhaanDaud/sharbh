@@ -1,10 +1,14 @@
 # OpenGrep
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [opengrep/opengrep](https://github.com/opengrep/opengrep)
 * **Access & License:** **`LGPL-2.1`** open-source engine fork of Semgrep CE `v1.100.0` (exclude **`Semgrep Rules License v1.0`** packs).
 * **Language / Stack:** OCaml core analysis engine, Python CLI wrapper, YAML rule syntax, and multi-language AST/taint parsers.
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenGrep** (Community SAST Engine & CLI)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `opengrep/opengrep` | SPDX `LGPL-2.1` | release `v2.2.0` | stars `3,534` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

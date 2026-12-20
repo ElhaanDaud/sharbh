@@ -5,6 +5,9 @@
 * **Access & License:** Open-source copyleft, **GPL-3.0** (clean-room reference only; excluded from code, prompt, and schema reuse)
 * **Language / Stack:** **Rust** personal agent harness, desktop app, built-in memory, token compression, and tool search
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `tinyhumansai/openhuman` | SPDX `GPL-3.0` | release `v0.64.15` | stars `43,249` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

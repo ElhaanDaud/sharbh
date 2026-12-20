@@ -1,6 +1,7 @@
 # Devin
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
+* **Source / Distribution:** [Devin (Cognition)](https://devin.ai)
 * **Access & License:** **Proprietary** SaaS (Free, Pro $20/mo, Max $200/mo, Teams $80/mo base + per-seat, Enterprise ACU billing; integrates Windsurf acquisition as Devin Desktop); companion repo `CognitionAI/blockdiff` published **without an explicit license** (effectively all-rights-reserved)
 * **Language / Stack:** Custom proprietary microVM hypervisor (`otterlink`) and `blockdiff` block-level disk snapshot diff engine *(agent runtime/model internals unverified)*
 * **Sharbh Verdict:** **Supersede**

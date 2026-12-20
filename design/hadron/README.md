@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`Apache-2.0`)
 * **Language / Stack:** **Rust** (`hadron` GPUI desktop app, `hadron-gluon` daemon, `hadron-forge-mcp` server), **Tree-sitter**, **blake3**, **Seatbelt**, **Landlock**
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `s0lda/hadron` | SPDX `Apache-2.0` | release `v0.34.11` | stars `35` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

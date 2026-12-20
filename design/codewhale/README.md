@@ -5,6 +5,9 @@
 * **Access & License:** **Open Source** (`MIT`)
 * **Language / Stack:** **Rust** workspace (`crates/cli`, `crates/tui`, `crates/engine`, `crates/sandbox`), **Ratatui**, **Seatbelt**, **Bubblewrap**, **Landlock**, **MCP**
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `codewhale-hq/Codewhale` | SPDX `MIT` | release `v0.10.5` | stars `41,289` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

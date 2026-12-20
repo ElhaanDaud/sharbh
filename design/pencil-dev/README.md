@@ -1,6 +1,7 @@
 # Pencil.dev
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
+* **Source / Distribution:** [Pencil.dev](https://www.pencil.dev)
 * **Access & License:** **Proprietary** core desktop app, IDE extensions, and CLI (free with BYOK models; exact EULA text unverified); `.pen` JSON file format is open/accessible
 * **Language / Stack:** Closed-source desktop/CLI runtime (implementation language unverified), local MCP server, Git-tracked `.pen` JSON files
 * **Sharbh Verdict:** **Supersede**

@@ -1,10 +1,14 @@
 # Letta (fka MemGPT)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [letta-ai/letta](https://github.com/letta-ai/letta)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Python** server/runtime (typically backed by Postgres/`pgvector`) + Python/TypeScript SDKs
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Letta** (fka MemGPT) (`letta-ai/letta`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `letta-ai/letta` | SPDX `Apache-2.0` | release `0.16.8` | stars `25,777` | pushed `2026-10-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

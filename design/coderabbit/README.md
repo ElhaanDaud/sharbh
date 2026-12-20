@@ -1,6 +1,7 @@
 # CodeRabbit
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [CodeRabbit](https://www.coderabbit.ai)
 * **Access & License:** **Proprietary** SaaS, CLI binaries, IDE extensions, and MCP server (`.coderabbit.yaml` schemas and templates use permissive terms).
 * **Language / Stack:** Cloud ingress workers, TypeScript and YAML configuration, sandboxed `ast-grep`, ecosystem linters (`clippy`, `golangci-lint`, `eslint`), and LLM agents.
 * **Sharbh Verdict:** **Supersede**

@@ -1,6 +1,7 @@
 # LSP & DAP
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [Language Server Protocol](https://microsoft.github.io/language-server-protocol/)
 * **Access & License:** Open specs (**MIT** / `CC-BY`)
 * **Language / Stack:** JSON-RPC stdio/pipe
 * **Sharbh Verdict:** **Foundation**

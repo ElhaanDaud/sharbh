@@ -1,10 +1,14 @@
 # Cognee (`topoteretes/cognee`)
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
+* **Source / Distribution:** [topoteretes/cognee](https://github.com/topoteretes/cognee)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **Python** (modular ECL: Extract, Cognify, Load pipeline over vector + graph stores)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Cognee** (`topoteretes/cognee`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `topoteretes/cognee` | SPDX `Apache-2.0` | release `v1.6.17` | stars `34,099` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

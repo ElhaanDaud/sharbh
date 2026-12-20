@@ -1,10 +1,14 @@
 # Syft / Grype
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [anchore/syft](https://github.com/anchore/syft)
 * **Access & License:** **Anchore** (`anchore/syft`, `anchore/grype`): **`Apache-2.0`**; separate vulnerability database feed terms apply to Grype DB packs
 * **Language / Stack:** **Go** CLI binaries and libraries
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`syft` / `grype` (`anchore/syft`, `anchore/grype`)**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anchore/syft` | SPDX `Apache-2.0` | release `v1.58.0` | stars `10,095` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

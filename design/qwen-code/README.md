@@ -1,10 +1,14 @@
 # Qwen Code (`QwenLM/qwen-code`)
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript / Node.js** monorepo (forked from Gemini CLI; `packages/cli`, `packages/core`, `packages/acp-bridge`, `packages/sdk-typescript`)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Qwen Code**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `QwenLM/qwen-code` | SPDX `Apache-2.0` | release `sdk-typescript-v0.1.58` | stars `31,493` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

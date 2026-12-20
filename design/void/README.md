@@ -1,10 +1,14 @@
 # Void
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [voideditor/void](https://github.com/voideditor/void)
 * **Access & License:** **Apache-2.0** *(switched from `MIT`; core `voideditor/void` archived/deprecated read-only by Glass Devtools 2025–2026)*
 * **Language / Stack:** TypeScript, Electron (Chromium + Node.js) fork of `Code - OSS`, React + scoped Tailwind
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Void**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `voideditor/void` | SPDX `MIT` | release `v0.2.48` | stars `28,680` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

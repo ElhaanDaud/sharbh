@@ -1,10 +1,14 @@
 # models.dev
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
+* **Source / Distribution:** [anomalyco/models.dev](https://github.com/anomalyco/models.dev)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** JSON / TypeScript open database (`anomalyco/models.dev`)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`models.dev`** (`anomalyco/models.dev`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/models.dev` | SPDX `MIT` | release `sdk-v0.0.5` | stars `8,005` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

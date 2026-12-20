@@ -5,6 +5,9 @@
 * **Access and License:** Source-available **Elastic License 2.0 (`ELv2`)** — excluded from bundling; clean-room reference only
 * **Language / Stack:** Node.js MCP server and plugin (`~/.context-mode`), polyglot subprocess runner (`ctx_execute`), and SQLite FTS5/BM25 index
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mksglu/context-mode` | SPDX `NOASSERTION` | release `v2.2.22` | stars `42,988` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

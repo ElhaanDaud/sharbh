@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`GPL-3.0`** (excluded from linking or copying; clean-room concept reference only)
 * **Language / Stack:** Go CLI, TUI, and embedded web UI backed by Git references
 * **Sharbh Verdict:** **`Supersede`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `git-bug/git-bug` | SPDX `GPL-3.0` | release `v0.12.0` | stars `10,921` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
@@ -21,7 +24,7 @@
 
 ## Architectural Trade-offs and Limitations
 
-* **`GPL-3.0` copyleft license:** Bars linking, embedding, or copying Go source code into Sharbh's `MIT OR Apache-2.0` core.
+* **`GPL-3.0` copyleft license:** Bars linking, embedding, or copying Go source code into Sharbh's `MIT` core.
 * **No Task DAG or agent binding:** Tracks human issues only, with no native link to `ChangeId` checkpoints, `srx-kernel` leases, or `srx-oracle` verdicts.
 * **Separate Go binary:** Adds another runtime, indexer, and web server outside `srxd` and `srx-index.db`.
 

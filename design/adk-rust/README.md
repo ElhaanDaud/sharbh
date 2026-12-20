@@ -1,10 +1,14 @@
 # `adk-rust` (`zavora-ai/adk-rust`)
 
 * **Category:** Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+* **Source / Distribution:** [zavora-ai/adk-rust](https://github.com/zavora-ai/adk-rust)
 * **Access & License:** Core crates **Apache-2.0**; *(optional vision codec e.g. `adk-vision-sam-codec` uses non-permissive **SAM License**)*
 * **Language / Stack:** **Rust** async multi-crate workspace
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`adk-rust`** (`zavora-ai/adk-rust`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `zavora-ai/adk-rust` | SPDX `Apache-2.0` | release `v3.0.0` | stars `807` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

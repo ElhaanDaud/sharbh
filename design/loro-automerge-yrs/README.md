@@ -1,10 +1,14 @@
 # loro / automerge / yrs
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [loro-dev/loro](https://github.com/loro-dev/loro)
 * **Access & License:** `loro` **MIT**; `automerge`/`yrs` **MIT**
 * **Language / Stack:** **Rust**
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`loro` / `automerge` / `yrs`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `loro-dev/loro` | SPDX `MIT` | release `loro.js@0.4.5` | stars `6,371` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

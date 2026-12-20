@@ -1,6 +1,7 @@
 # Graphite
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [Graphite](https://graphite.dev)
 * **Access & License:** **Proprietary** (Cursor acq.)
 * **Language / Stack:** Cloud SaaS + CLI
 * **Sharbh Verdict:** **Supersede**

@@ -1,10 +1,14 @@
 # llama-swap
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [mostlygeek/llama-swap](https://github.com/mostlygeek/llama-swap)
 * **Access & License:** Open-source, **MIT** (`mostlygeek/llama-swap`)
 * **Language / Stack:** Go standalone binary (zero external dependencies), YAML configuration, built-in web UI
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`llama-swap`** (`mostlygeek/llama-swap`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `mostlygeek/llama-swap` | SPDX `MIT` | release `v285` | stars `6,548` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

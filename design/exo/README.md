@@ -1,10 +1,14 @@
 # Exo
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [exo-explore/exo](https://github.com/exo-explore/exo)
 * **Access & License:** Current main repo (`exo-explore/exo`, v1.0+) **Apache-2.0** *(note: older experimental/archived repos under the org such as `ex-exo` were **`GPL-3.0`**)*
 * **Language / Stack:** Python (control plane, coordinator, workers), Rust (networking and low-level runtime helpers), Swift (macOS app/menu wrapper), TypeScript/Svelte (web UI), **Apple MLX + `mlx-distributed`**
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Exo** (`exo-explore/exo`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `exo-explore/exo` | SPDX `Apache-2.0` | release `v1.0.71` | stars `48,885` | pushed `2026-11-06` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

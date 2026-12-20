@@ -1,10 +1,14 @@
 # wasmCloud
 
 * **Category:** Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
+* **Source / Distribution:** [wasmCloud/wasmCloud](https://github.com/wasmCloud/wasmCloud)
 * **Access & License:** CNCF Incubating (Nov 2024), **Apache-2.0**
 * **Language / Stack:** **Rust** (`wasmtime`) + NATS `wRPC` lattice
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`wasmCloud`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `wasmCloud/wasmCloud` | SPDX `Apache-2.0` | release `v2.14.0` | stars `2,520` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

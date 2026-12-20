@@ -1,10 +1,14 @@
 # whisper-rs / whisper.cpp
 
 * **Category:** Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)
+* **Source / Distribution:** [tazz4843/whisper-rs](https://github.com/tazz4843/whisper-rs)
 * **Access & License:** `whisper.cpp` and OpenAI Whisper model weights **MIT**; `whisper-rs` crate **`Unlicense`** (public-domain dedication)
 * **Language / Stack:** C/C++ inference engine (`whisper.cpp`, GGML/GGUF quantization) + Rust FFI (`whisper-rs` / `whisper-rs-sys`), Cargo features: `metal`, `coreml`, `cuda`, `vulkan`, `hipblas`, `openblas`
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`whisper-rs` / `whisper.cpp`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `tazz4843/whisper-rs` | SPDX `Unlicense` | stars `941` | pushed `2025-07-30` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

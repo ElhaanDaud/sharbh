@@ -1,10 +1,14 @@
 # ast-grep-core
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
+* **Source / Distribution:** [ast-grep/ast-grep](https://github.com/ast-grep/ast-grep)
 * **Access & License:** Open-source, **MIT** (`0.51.x` workspace; link library crate `ast-grep-core` separately from the CLI binary)
 * **Language / Stack:** **Rust** library built over Tree-sitter concrete syntax trees (CSTs)
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`ast-grep-core`** (`ast-grep/ast-grep`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `ast-grep/ast-grep` | SPDX `MIT` | release `0.51.4` | stars `17,147` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

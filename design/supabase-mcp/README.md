@@ -5,6 +5,9 @@
 * **Language / Stack:** TypeScript / Node.js (`@supabase/mcp-server-supabase`); local CLI stack runs Docker containers (PostgreSQL, PostgREST, GoTrue, Realtime, Storage API, Studio)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Supabase MCP** (`supabase/mcp`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `supabase/mcp` | SPDX `Apache-2.0` | release `mcp-server-supabase-v0.22.0` | stars `3,065` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -5,6 +5,9 @@
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** **TypeScript** desktop app from Block wrapping the **Goose** backend with per-folder worktree chats, skills, and sharing
 * **Sharbh Verdict:** **Supersede**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `block/berd` | SPDX `Apache-2.0` | release `v0.6.5` | stars `1,102` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

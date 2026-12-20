@@ -1,6 +1,7 @@
 # Trae
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [Trae (ByteDance)](https://www.trae.ai)
 * **Access & License:** **Proprietary** commercial product by ByteDance (`Code - OSS` / Electron fork)
 * **Language / Stack:** TypeScript/Electron VS Code fork; closed cloud routing across frontier and ByteDance `Seed` models
 * **Sharbh Verdict:** **Supersede**

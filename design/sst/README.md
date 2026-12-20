@@ -1,10 +1,14 @@
 # SST
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
+* **Source / Distribution:** [anomalyco/sst](https://github.com/anomalyco/sst)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** **TypeScript** (~56% SDK/components, `sst.config.ts`) + **Go** (~25% CLI/engine core) built atop **Pulumi** gRPC engine protocol and **Terraform-bridged providers** *(SST v3 / Ion)*
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **SST** (`anomalyco/sst`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `anomalyco/sst` | SPDX `MIT` | release `v4.17.2` | stars `26,504` | pushed `2026-11-14` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

@@ -1,6 +1,7 @@
 # OSC 7501 / 7577 / 133
 
 * **Category:** Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
+* **Source / Distribution:** [FinalTerm / OSC 133](https://gitlab.freedesktop.org/Per_Bothner/specifications/-/blob/master/proposals/semantic-prompts.md)
 * **Access & License:** Open terminal escape specs (7501 Oct 2026)
 * **Language / Stack:** Terminal escape sequences
 * **Sharbh Verdict:** **Foundation**

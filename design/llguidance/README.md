@@ -1,10 +1,14 @@
 # llguidance
 
 * **Category:** Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
+* **Source / Distribution:** [guidance-ai/llguidance](https://github.com/guidance-ai/llguidance)
 * **Access & License:** **MIT** (`guidance-ai/llguidance`, including companion derivative regex lexer crate **`derivre`**)
 * **Language / Stack:** **Rust** core with C, C++, and Python FFI bindings
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`llguidance`** (`guidance-ai/llguidance`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `guidance-ai/llguidance` | SPDX `MIT` | release `v1.11.0` | stars `936` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

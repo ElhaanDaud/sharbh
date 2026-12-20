@@ -1,10 +1,14 @@
 # OMX (`oh-my-codex`)
 
 * **Category:** Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
+* **Source / Distribution:** [Yeachan-Heo/oh-my-codex](https://github.com/Yeachan-Heo/oh-my-codex)
 * **Access & License:** Open-source, **MIT**
 * **Language / Stack:** TypeScript / Node.js CLI wrapper + `.omx/` durable state directory
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OMX (`oh-my-codex`)** (`Yeachan-Heo/oh-my-codex`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `Yeachan-Heo/oh-my-codex` | SPDX `MIT` | release `v0.27.0` | stars `33,965` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

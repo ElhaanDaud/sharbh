@@ -1,10 +1,14 @@
 # Continue
 
 * **Category:** Section 3. Code Editors & Full IDEs
+* **Source / Distribution:** [continuedev/continue](https://github.com/continuedev/continue)
 * **Access & License:** **Apache-2.0** *(discontinued / read-only following acquisition by Cursor / Anysphere in June 2026)*
 * **Language / Stack:** TypeScript VS Code / JetBrains extension + CLI; YAML configuration layer
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Continue**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `continuedev/continue` | SPDX `Apache-2.0` | release `v2.0.0-vscode` | stars `36,699` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

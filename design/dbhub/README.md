@@ -1,10 +1,14 @@
 # DBHub
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
+* **Source / Distribution:** [bytebase/dbhub](https://github.com/bytebase/dbhub)
 * **Access & License:** **MIT** (`bytebase/dbhub`)
 * **Language / Stack:** TypeScript MCP server (Node.js)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **DBHub** (`bytebase/dbhub`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bytebase/dbhub` | SPDX `MIT` | release `v2.3.0` | stars `4,164` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 

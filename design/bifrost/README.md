@@ -5,6 +5,9 @@
 * **Access and License:** Open-source **`Apache-2.0`**
 * **Language / Stack:** Go HTTP gateway supporting 20+ LLM providers, semantic caching, load balancing, and automatic failover
 * **Sharbh Verdict:** **`Interop`**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `maximhq/bifrost` | SPDX `Apache-2.0` | release `ent-v2.9.2-base` | stars `10,552` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
 
 ---
 
