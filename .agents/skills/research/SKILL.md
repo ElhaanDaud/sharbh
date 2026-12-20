@@ -49,6 +49,7 @@ Follow [research/protocol.md](../../../research/protocol.md) for all literature 
 
    ```bash
    ./scripts/research.sh sync
+   ./scripts/research.sh audit-citations
    ./scripts/docs.sh sync
    ./scripts/docs.sh check
    ```

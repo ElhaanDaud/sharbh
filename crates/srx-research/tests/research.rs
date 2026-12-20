@@ -5,7 +5,8 @@ use srx_research::policy::{
 };
 use srx_research::sha256::sha256_hex;
 use srx_research::{
-    BatchObservation, StoppingRuleConfig, check_repo, evaluate_stopping_rule, write_rendered_views,
+    BatchObservation, StoppingRuleConfig, audit_repo_citations, check_repo, evaluate_stopping_rule,
+    write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -305,6 +306,36 @@ fn render_is_deterministic_and_check_catches_drift_and_pdfs() {
 }
 
 #[test]
+fn audit_repo_citations_flags_uncataloged_urls() {
+    let dir = temp_repo("audit-citations");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    fs::write(
+        dir.join("specs/sandbox.md"),
+        "# Sandbox\n\nKnown: [CaMeL](https://arxiv.org/abs/2503.18813v1).\nUnknown: [Ghost](https://arxiv.org/abs/9999.99999v1).\n",
+    )
+    .ok();
+
+    let (checked, violations) =
+        audit_repo_citations(&dir).unwrap_or_else(|e| panic!("audit failed: {e}"));
+    assert_eq!(checked, 2);
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0].code, "UNCITED_IN_CATALOG");
+    assert!(violations[0].message.contains("9999.99999"));
+
+    fs::write(
+        dir.join("specs/sandbox.md"),
+        "# Sandbox\n\nKnown: [CaMeL](https://arxiv.org/abs/2503.18813v1).\n",
+    )
+    .ok();
+    let (checked2, violations2) =
+        audit_repo_citations(&dir).unwrap_or_else(|e| panic!("audit2 failed: {e}"));
+    assert_eq!(checked2, 1);
+    assert!(violations2.is_empty());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn live_workspace_research_catalog_is_valid() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir
@@ -318,5 +349,11 @@ fn live_workspace_research_catalog_is_valid() {
         check_repo(root, true).unwrap_or_else(|e| panic!("live check failed: {e}"));
     assert!(violations.is_empty(), "live violations: {violations:?}");
     assert_eq!(catalog.domains.len(), 12);
-    assert!(catalog.papers.len() >= 70);
+    assert!(catalog.papers.len() >= 95);
+    let (_checked, cit_violations) =
+        audit_repo_citations(root).unwrap_or_else(|e| panic!("citation audit failed: {e}"));
+    assert!(
+        cit_violations.is_empty(),
+        "uncataloged repo citations: {cit_violations:?}"
+    );
 }

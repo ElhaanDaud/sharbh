@@ -52,6 +52,17 @@ jobs:
           cargo clippy --manifest-path crates/srx-flow/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/srx-flow/Cargo.toml
 
+      - name: Check srx-research formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-research/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-research/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/srx-research/Cargo.toml
+
+      - name: Check research catalog and repo citation anchors
+        run: |
+          SRX_NO_PREBUILT=1 ./scripts/research.sh check
+          SRX_NO_PREBUILT=1 ./scripts/research.sh audit-citations
+
       - name: Check documentation sync and standards
         run: cargo run --quiet --manifest-path crates/srx-docgen/Cargo.toml -- check
 
@@ -106,3 +117,11 @@ jobs:
           arguments: ""
           command-arguments: --config deny.toml
           manifest-path: crates/srx-flow/Cargo.toml
+
+      - name: Check srx-research against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: ""
+          command-arguments: --config deny.toml
+          manifest-path: crates/srx-research/Cargo.toml

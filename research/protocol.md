@@ -123,6 +123,7 @@ Record every sweep in `catalog.json` under `swept[]` with `from`, `to`, `run`, `
 ```bash
 ./scripts/research.sh sync
 ./scripts/research.sh check
+./scripts/research.sh audit-citations
 ./scripts/docs.sh sync
 ./scripts/docs.sh check
 ```

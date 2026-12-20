@@ -6,6 +6,7 @@ use crate::model::{
     RECEIPTS_REL_PATH, TrustTier,
 };
 use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
+use crate::query::strip_arxiv_version;
 use crate::render::render_all;
 use std::collections::HashSet;
 use std::fs;
@@ -488,4 +489,119 @@ pub fn read_version(root: &Path) -> Result<String, String> {
         return Err("VERSION is empty".to_owned());
     }
     Ok(trimmed.to_owned())
+}
+
+/// Audit arXiv and DOI links across `adr/`, `specs/`, and `features/` against `research/catalog.json`.
+pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), String> {
+    let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
+    let mut known: HashSet<String> = HashSet::new();
+    for p in &catalog.papers {
+        known.insert(normalize_canonical_id(&p.canonical_id));
+        if let Some(doi) = &p.doi {
+            known.insert(format!("doi:{}", doi.to_ascii_lowercase()));
+        }
+    }
+
+    let mut total_checked = 0usize;
+    let mut violations = Vec::new();
+
+    for dir_name in ["adr", "specs", "features"] {
+        let dir = root.join(dir_name);
+        if !dir.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        let entries =
+            fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+            let path = entry.path();
+            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+                if dir_name == "features"
+                    && path.file_name().and_then(|n| n.to_str()) == Some("unified.md")
+                {
+                    continue;
+                }
+                files.push(path);
+            }
+        }
+        files.sort();
+
+        for path in files {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let text = fs::read_to_string(&path)
+                .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+            let mut in_fence = false;
+            for (idx, line) in text.lines().enumerate() {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with("```") {
+                    in_fence = !in_fence;
+                    continue;
+                }
+                if in_fence {
+                    continue;
+                }
+                for cid in extract_citation_ids(line) {
+                    total_checked += 1;
+                    let norm = normalize_canonical_id(&cid);
+                    if !known.contains(&norm) {
+                        violations.push(Violation {
+                            code: "UNCITED_IN_CATALOG",
+                            file: rel.clone(),
+                            message: format!(
+                                "Line {}: citation `{cid}` is missing from `{CATALOG_REL_PATH}`.",
+                                idx + 1
+                            ),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    Ok((total_checked, violations))
+}
+
+fn normalize_canonical_id(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix("arxiv:") {
+        format!("arxiv:{}", strip_arxiv_version(rest).to_ascii_lowercase())
+    } else if let Some(rest) = raw.strip_prefix("doi:") {
+        format!("doi:{}", rest.to_ascii_lowercase())
+    } else {
+        raw.to_ascii_lowercase()
+    }
+}
+
+fn extract_citation_ids(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for prefix in [
+        "https://arxiv.org/abs/",
+        "https://arxiv.org/pdf/",
+        "https://doi.org/",
+    ] {
+        let mut rest = line;
+        while let Some(pos) = rest.find(prefix) {
+            let after = &rest[pos + prefix.len()..];
+            let end = after
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`' | ',' | ';')
+                })
+                .unwrap_or(after.len());
+            let raw = after[..end].trim_end_matches('.');
+            if !raw.is_empty() {
+                if prefix.contains("arxiv.org/") {
+                    let clean = raw.trim_end_matches(".pdf");
+                    out.push(format!("arxiv:{}", strip_arxiv_version(clean)));
+                } else {
+                    out.push(format!("doi:{}", raw.to_ascii_lowercase()));
+                }
+            }
+            rest = &after[end..];
+        }
+    }
+    out
 }

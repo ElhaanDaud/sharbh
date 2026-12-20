@@ -11,6 +11,7 @@ members = [
 exclude = [
     "crates/srx-docgen",
     "crates/srx-flow",
+    "crates/srx-research",
     "crates/srx-track",
     "opencode",
     "orca",

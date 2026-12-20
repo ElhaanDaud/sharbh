@@ -1,8 +1,8 @@
 use srx_research::json::JsonValue;
 use srx_research::{
-    BatchObservation, CATALOG_REL_PATH, Catalog, StoppingRuleConfig, check_ledger_due, check_repo,
-    evaluate_stopping_rule, fetch_paper, query_arxiv, query_openalex, read_version,
-    resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, write_rendered_views,
+    BatchObservation, CATALOG_REL_PATH, Catalog, StoppingRuleConfig, audit_repo_citations,
+    check_ledger_due, check_repo, evaluate_stopping_rule, fetch_paper, query_arxiv, query_openalex,
+    read_version, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::env;
@@ -24,6 +24,7 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!("  srx-research check [--repo <path>]");
+    println!("  srx-research audit-citations [--repo <path>]");
     println!("  srx-research sync [--repo <path>]");
     println!("  srx-research stats [--repo <path>] [--json]");
 }
@@ -55,6 +56,7 @@ fn main() -> ExitCode {
         "stop-eval" => cmd_stop_eval(rest),
         "render" => cmd_render(rest),
         "check" => cmd_check(rest),
+        "audit-citations" => cmd_audit_citations(rest),
         "sync" => cmd_sync(rest),
         "stats" => cmd_stats(rest),
         other => Err(format!("unknown subcommand: {other}")),
@@ -370,6 +372,30 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
     }
     Err(format!(
         "{} research validation error(s) found",
+        violations.len()
+    ))
+}
+
+fn cmd_audit_citations(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let (checked, violations) = audit_repo_citations(&repo)?;
+    if violations.is_empty() {
+        println!("OK: audit-citations checked={checked} uncited=0");
+        return Ok(());
+    }
+    for v in &violations {
+        eprintln!("FAIL [{}] {}: {}", v.code, v.file, v.message);
+    }
+    Err(format!(
+        "{} uncataloged citation(s) found",
         violations.len()
     ))
 }

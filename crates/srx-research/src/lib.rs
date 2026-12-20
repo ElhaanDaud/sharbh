@@ -8,7 +8,7 @@ pub mod render;
 pub mod sha256;
 pub mod stopping;
 
-pub use check::{Violation, check_repo, read_version};
+pub use check::{Violation, audit_repo_citations, check_repo, read_version};
 pub use fetch::{FetchOutcome, fetch_paper};
 pub use model::{CATALOG_REL_PATH, Catalog, PaperRecord, RECEIPTS_REL_PATH};
 pub use policy::{DueStatus, check_ledger_due};
