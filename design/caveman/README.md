@@ -63,6 +63,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v5.1.0` (`pushed 2026-12-16`, `127,726` stars, `Apache-2.0` from `v3.0.0+`):** Expanded from terse prompt skills (after earlier `MIT`/`BSL` mix) into `@caveman-ai/cli` local proxy, `Trim-2` local tool-output compression, and SQLite `ccr` (`caveman_retrieve`) lossless span recovery.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Mode / Command / Tool | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Output tiers** | `lite`, `full`, `ultra`, `wenyan` | Strips prose filler while keeping paths/code exact | Internal agent traffic only (`srx-lint` human prose) |
+| **Context shrinker** | `caveman-compress` | Compresses `CLAUDE.md` with pre-edit backups | `<= 1,000`-token Zone 0 cap |
+| **Local proxy CLI** | `@caveman-ai/cli`, `npx skills add JuliusBrussee/caveman -g` | Intercepts `400+`-line tool outputs | In-process pure-Rust `srx-agent` |
+| **Local compressor** | `Trim-2` | Keeps lines relevant to the active step | Pure-Rust `OSC 133` + JSON reducers |
+| **Lossless recovery** | SQLite `ccr`, `caveman_retrieve` | Restores exact raw archived spans on demand | Native `CAS` + `read_cas_span` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install `v3.0.0+`:** Developer pins `Apache-2.0` skill packs or `@caveman-ai/cli` to stay clear of historical `BSL` code paths.
+2. **Select compression tier:** Developer picks `lite`, `full`, or `ultra` output mode to match task readability needs.
+3. **Archive verbose logs:** Proxy filters `400+`-line logs with `Trim-2` and writes exact raw bytes into local SQLite `ccr`.
+4. **Recover exact spans:** Agent invokes `caveman_retrieve` for full traces while keeping human specs and PR summaries in clear prose.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v5.1.0` holds `127,726` GitHub stars with active commits pushed `2026-12-16`.

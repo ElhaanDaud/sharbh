@@ -26,7 +26,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Cross-runtime shim files:** Repos frequently keep `AGENTS.md` canonical and generate/symlink `CLAUDE.md` and `GEMINI.md` (or use `./scripts/flow.sh doors render` in Sharbh) to serve every runtime from one source.
+* **Cross-runtime shim files:** Repos frequently keep `AGENTS.md` canonical and generate/symlink `CLAUDE.md` and `GEMINI.md` (or use `cargo xtask flow agents render` in Sharbh) to serve every runtime from one source.
 * **Nested directory scoping:** Subdirectory `AGENTS.md` files override or append rules for specific packages/crates while keeping root files concise.
 * **No hidden executable syntax:** Deliberately plain Markdown with zero embedded YAML frontmatter hooks or script execution blocks.
 
@@ -47,6 +47,33 @@ flowchart LR
     Src --> Srx["Sharbh srx-agent (TrustRank: RepoUnverified)"]
     Srx --> Gate["Cedar Policy Gate (Rules Never Weaken Security)"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **AAIF Open Convention (`pushed 2026-09-10`, `26,131` stars, `MIT`):** Standardizes plain Markdown root and nested directory `AGENTS.md` instructions across `Codex CLI`, `OpenCode`, `Gemini CLI`, `Goose`, `Cursor`, `Zed`, `Antigravity`, and Sharbh.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Command | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Root instructions** | `AGENTS.md` | Repo-wide build, test, and commit rules | Rendered from `.agents/rules/` |
+| **Nested directory rules** | `<pkg>/AGENTS.md` | Overrides or appends rules per package | Scoped crate guidance |
+| **Runtime shims** | `CLAUDE.md`, `GEMINI.md` | Bridges vendor-specific rule filenames | `cargo xtask flow agents render` |
+| **Drift check** | CI consistency check | Flags mismatched generated rule files | `cargo xtask flow agents check` |
+| **Zone 0 token cap** | Inline prompt budget | Caps root rules at `<= 1,000` tokens | `TrustRank::RepoUnverified` + `Cedar` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Author canonical rules:** Maintainer writes concise build, test, and security rules once under `.agents/rules/`.
+2. **Render runtime shims:** Maintainer runs `cargo xtask flow agents render` to sync root `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`.
+3. **Scope monorepo packages:** Team places compact nested `<pkg>/AGENTS.md` files inside crates with specialized commands.
+4. **Prevent rule drift:** CI runs `cargo xtask flow agents check` so rendered files match canonical rules cleanly.
 
 ---
 
