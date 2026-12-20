@@ -20,6 +20,10 @@ pub const DEFAULT_PROBE_PORTS: &[(&str, u16)] = &[
 
 /// Maximum parallel probe budget in milliseconds (`V-LLM-13`).
 pub const MAX_PROBE_BUDGET_MS: u64 = 150;
+/// Default loopback proxy HTTP timeout in milliseconds.
+pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 30_000;
+/// Maximum HTTP response payload accepted from loopback `srx-proxy` (`16 MiB`).
+pub const MAX_HTTP_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// One local engine discovered on loopback.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,12 +110,12 @@ pub struct LoopbackProxyTransport {
 }
 
 impl LoopbackProxyTransport {
-    /// Creates a loopback transport after rejecting every non-loopback address.
+    /// Creates a loopback transport after rejecting every non-loopback address or port zero.
     pub fn new(host: &str, port: u16) -> Result<Self, LlmError> {
         let ip: IpAddr = host.parse().map_err(|_| LlmError::NonLoopbackRejected {
             endpoint: format!("{host}:{port}"),
         })?;
-        if !ip.is_loopback() {
+        if !ip.is_loopback() || port == 0 {
             return Err(LlmError::NonLoopbackRejected {
                 endpoint: format!("{host}:{port}"),
             });
@@ -127,35 +131,106 @@ impl LoopbackProxyTransport {
         account: &AccountHandle,
         body: &str,
     ) -> Result<String, LlmError> {
-        let mut stream =
-            TcpStream::connect(self.addr)
-                .await
-                .map_err(|e| LlmError::TransportFailed {
-                    detail: format!("connect failed: {e}"),
-                })?;
+        if path.is_empty()
+            || !path.starts_with('/')
+            || path.chars().any(|c| c == '\0' || c.is_control())
+            || account.0.chars().any(|c| c == '\0' || c.is_control())
+        {
+            return Err(LlmError::TransportFailed {
+                detail: "invalid header or path characters".to_owned(),
+            });
+        }
+
+        let timeout = Duration::from_millis(DEFAULT_HTTP_TIMEOUT_MS);
+        let mut stream = tokio::time::timeout(timeout, TcpStream::connect(self.addr))
+            .await
+            .map_err(|_| LlmError::TransportFailed {
+                detail: "connect timed out".to_owned(),
+            })?
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("connect failed: {e}"),
+            })?;
         let req = format!(
             "POST {path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nX-Srx-Account: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             self.addr,
             account.0,
             body.len()
         );
-        stream
-            .write_all(req.as_bytes())
+        tokio::time::timeout(timeout, stream.write_all(req.as_bytes()))
             .await
+            .map_err(|_| LlmError::TransportFailed {
+                detail: "write timed out".to_owned(),
+            })?
             .map_err(|e| LlmError::TransportFailed {
                 detail: format!("write failed: {e}"),
             })?;
         let mut buf = Vec::new();
-        stream
-            .read_to_end(&mut buf)
-            .await
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("read failed: {e}"),
-            })?;
+        tokio::time::timeout(
+            timeout,
+            (&mut stream)
+                .take(MAX_HTTP_RESPONSE_BYTES + 1)
+                .read_to_end(&mut buf),
+        )
+        .await
+        .map_err(|_| LlmError::TransportFailed {
+            detail: "read timed out".to_owned(),
+        })?
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("read failed: {e}"),
+        })?;
+        if (buf.len() as u64) > MAX_HTTP_RESPONSE_BYTES {
+            return Err(LlmError::TransportFailed {
+                detail: "response exceeded maximum allowed size".to_owned(),
+            });
+        }
         let text = String::from_utf8_lossy(&buf);
-        let (_, payload) = text.split_once("\r\n\r\n").unwrap_or(("", text.as_ref()));
-        Ok(payload.to_owned())
+        let Some((headers, payload)) = text.split_once("\r\n\r\n") else {
+            return Err(LlmError::TransportFailed {
+                detail: "malformed HTTP response: missing header terminator".to_owned(),
+            });
+        };
+        let mut lines = headers.split("\r\n");
+        let status_line = lines.next().unwrap_or_default();
+        let status = parse_http_status(status_line).ok_or_else(|| LlmError::TransportFailed {
+            detail: "malformed HTTP status line".to_owned(),
+        })?;
+        match status {
+            200..=299 => Ok(payload.to_owned()),
+            402 => Err(LlmError::BillingExhausted),
+            401 | 403 => Err(LlmError::PermissionDenied { status }),
+            429 | 529 => {
+                let retry_after_ms = lines
+                    .find_map(parse_retry_after_ms)
+                    .unwrap_or(1_000);
+                Err(LlmError::RateLimited { retry_after_ms })
+            }
+            _ => Err(LlmError::TransportFailed {
+                detail: format!("unexpected HTTP status {status}"),
+            }),
+        }
     }
+}
+
+fn parse_http_status(status_line: &str) -> Option<u16> {
+    let mut parts = status_line.split_whitespace();
+    let version = parts.next()?;
+    if version != "HTTP/1.0" && version != "HTTP/1.1" {
+        return None;
+    }
+    let code = parts.next()?;
+    if code.len() != 3 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    code.parse::<u16>().ok()
+}
+
+fn parse_retry_after_ms(header_line: &str) -> Option<u64> {
+    let (name, value) = header_line.split_once(':')?;
+    if !name.trim().eq_ignore_ascii_case("retry-after") {
+        return None;
+    }
+    let secs = value.trim().parse::<u64>().ok()?;
+    Some(secs.saturating_mul(1_000))
 }
 
 #[async_trait]

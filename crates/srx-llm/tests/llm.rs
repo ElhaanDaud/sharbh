@@ -302,3 +302,133 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
     assert!(found[0].airgap_local_safe);
     assert!(found[0].latency_ms < 150);
 }
+
+#[tokio::test]
+async fn loopback_http_hardening_grammar_and_pool_safety() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    assert!(LoopbackProxyTransport::new("127.0.0.1", 0).is_err());
+
+    let req = LlmRequest {
+        session: SessionId([1u8; 16]),
+        idempotency_key: IdempotencyKey([2u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest([3u8; 32])),
+        model_id: "local-gguf".to_owned(),
+        intent: ModelIntent::LocalPrivate,
+        cache_retention: CacheRetention::Default,
+        grammar: GrammarConstraint::None,
+        max_output_tokens: 32,
+        messages_json: "[]".to_owned(),
+    };
+
+    let bad_acct = AccountHandle("a\r\nX-Injected: 1".to_owned());
+    let dummy =
+        LoopbackProxyTransport::new("127.0.0.1", 9).unwrap_or_else(|e| panic!("transport: {e}"));
+    assert!(matches!(
+        dummy.complete(&bad_acct, req.clone()).await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr: {e}"))
+        .port();
+    let server = tokio::spawn(async move {
+        let responses = [
+            "HTTP/1.1 402 Payment Required\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 2\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+        ];
+        for resp in responses {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client =
+        LoopbackProxyTransport::new("127.0.0.1", port).unwrap_or_else(|e| panic!("client: {e}"));
+    let acct = AccountHandle("acct-ok".to_owned());
+    assert!(matches!(
+        client.complete(&acct, req.clone()).await,
+        Err(LlmError::BillingExhausted)
+    ));
+    assert!(matches!(
+        client.complete(&acct, req.clone()).await,
+        Err(LlmError::PermissionDenied { status: 401 })
+    ));
+    assert!(matches!(
+        client.complete(&acct, req.clone()).await,
+        Err(LlmError::RateLimited {
+            retry_after_ms: 2_000
+        })
+    ));
+    assert!(matches!(
+        client.complete(&acct, req.clone()).await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+    let (ok_body, _) = client
+        .complete(&acct, req)
+        .await
+        .unwrap_or_else(|e| panic!("expected 200 ok: {e}"));
+    assert_eq!(ok_body, "ok");
+    let _ = server.await;
+
+    let refresher = Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    });
+    let pool = StickyCredentialPool::new(refresher);
+    let h_max = AccountHandle("max-retry".to_owned());
+    let h_402 = AccountHandle("bill-cap".to_owned());
+    let h_403 = AccountHandle("forbidden".to_owned());
+    pool.add_account("openai", h_max.clone(), 1).await;
+    pool.add_account("openai", h_402.clone(), 1).await;
+    pool.add_account("openai", h_403.clone(), 1).await;
+    assert_eq!(
+        pool.report_status(&h_max, 429, Some(u64::MAX)).await,
+        QuarantineState::Quarantined { reason_code: 429 }
+    );
+    let _ = pool.report_status(&h_402, 402, None).await;
+    let _ = pool.report_status(&h_403, 403, None).await;
+    assert!(matches!(
+        pool.refresh_once(&h_402).await,
+        Err(LlmError::BillingExhausted)
+    ));
+    assert!(matches!(
+        pool.refresh_once(&h_403).await,
+        Err(LlmError::PermissionDenied { status: 403 })
+    ));
+
+    assert!(matches!(
+        GrammarValidator::validate(&GrammarConstraint::JsonSchema("123".to_owned()), "{}"),
+        Err(LlmError::GrammarRejected)
+    ));
+    assert!(matches!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(r#"{"required":[1]}"#.to_owned()),
+            "{}"
+        ),
+        Err(LlmError::GrammarRejected)
+    ));
+    assert!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(r#"{"type":"integer"}"#.to_owned()),
+            "42"
+        )
+        .is_ok()
+    );
+    assert!(
+        GrammarValidator::validate(
+            &GrammarConstraint::JsonSchema(r#"{"type":"null"}"#.to_owned()),
+            "null"
+        )
+        .is_ok()
+    );
+}

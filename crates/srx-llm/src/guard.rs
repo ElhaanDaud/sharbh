@@ -65,28 +65,39 @@ impl GrammarValidator {
             GrammarConstraint::JsonSchema(schema_str) => {
                 let schema: Value =
                     serde_json::from_str(schema_str).map_err(|_| LlmError::GrammarRejected)?;
+                if !schema.is_object() {
+                    return Err(LlmError::GrammarRejected);
+                }
                 let parsed: Value =
                     serde_json::from_str(payload).map_err(|_| LlmError::GrammarRejected)?;
-                if let Some(expected_type) = schema.get("type").and_then(Value::as_str) {
+                if let Some(type_val) = schema.get("type") {
+                    let Some(expected_type) = type_val.as_str() else {
+                        return Err(LlmError::GrammarRejected);
+                    };
                     let type_ok = match expected_type {
                         "object" => parsed.is_object(),
                         "array" => parsed.is_array(),
                         "string" => parsed.is_string(),
                         "number" => parsed.is_number(),
+                        "integer" => parsed.is_i64() || parsed.is_u64(),
                         "boolean" => parsed.is_boolean(),
+                        "null" => parsed.is_null(),
                         _ => false,
                     };
                     if !type_ok {
                         return Err(LlmError::GrammarRejected);
                     }
                 }
-                if let Some(required) = schema.get("required").and_then(Value::as_array) {
+                if let Some(required_val) = schema.get("required") {
+                    let Some(required) = required_val.as_array() else {
+                        return Err(LlmError::GrammarRejected);
+                    };
                     let Some(obj) = parsed.as_object() else {
                         return Err(LlmError::GrammarRejected);
                     };
                     for req_key in required {
                         let Some(key) = req_key.as_str() else {
-                            continue;
+                            return Err(LlmError::GrammarRejected);
                         };
                         if !obj.contains_key(key) {
                             return Err(LlmError::GrammarRejected);

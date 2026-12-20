@@ -201,13 +201,14 @@ impl CredentialPool for StickyCredentialPool {
             RotationStrategy::WeightedTier => {
                 let total_weight: usize = healthy_indices
                     .iter()
-                    .map(|idx| slots[*idx].weight as usize)
-                    .sum();
+                    .fold(0usize, |acc, idx| {
+                        acc.saturating_add(slots[*idx].weight as usize)
+                    });
                 let target = rr % total_weight.max(1);
                 let mut cursor = 0usize;
                 let mut picked = healthy_indices[0];
                 for idx in healthy_indices {
-                    cursor += slots[idx].weight as usize;
+                    cursor = cursor.saturating_add(slots[idx].weight as usize);
                     if target < cursor {
                         picked = idx;
                         break;
@@ -277,7 +278,10 @@ impl CredentialPool for StickyCredentialPool {
                             reason_code: http_status,
                         };
                     } else {
-                        let until_ns = now_ns.saturating_add((delay_ms as i64) * 1_000_000);
+                        let delay_ns = i64::try_from(delay_ms)
+                            .unwrap_or(i64::MAX)
+                            .saturating_mul(1_000_000);
+                        let until_ns = now_ns.saturating_add(delay_ns);
                         slot.state = QuarantineState::Cooldown {
                             until_ns,
                             retry_count: next_faults,
@@ -312,6 +316,12 @@ impl CredentialPool for StickyCredentialPool {
             let mut inner = self.inner.lock().await;
             for slots in inner.providers.values_mut() {
                 if let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) {
+                    if slot.state == (QuarantineState::Quarantined { reason_code: 402 }) {
+                        return Err(LlmError::BillingExhausted);
+                    }
+                    if slot.state == (QuarantineState::Quarantined { reason_code: 403 }) {
+                        return Err(LlmError::PermissionDenied { status: 403 });
+                    }
                     if slot.refresh_epoch > observed_epoch && slot.state == QuarantineState::Active
                     {
                         return Ok(());
@@ -331,6 +341,8 @@ impl CredentialPool for StickyCredentialPool {
                 match &result {
                     Ok(()) => {
                         slot.state = QuarantineState::Active;
+                        slot.consecutive_faults = 0;
+                        slot.retry_wall_ms = 0;
                         slot.refresh_epoch = slot.refresh_epoch.saturating_add(1);
                         self.total_refreshes.fetch_add(1, Ordering::SeqCst);
                     }
