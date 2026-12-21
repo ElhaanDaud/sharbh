@@ -48,14 +48,22 @@ const MAX_PTY_DIM: u16 = 512;
 const MAX_PLAN_DEPENDS_ON: usize = 64;
 const MAX_PLAN_LABELS: usize = 16;
 const MAX_PLAN_LABEL_BYTES: usize = 64;
+#[cfg(unix)]
 const MAX_WORKER_SUMMARY_BYTES: usize = 1_024;
+#[cfg(unix)]
 const MAX_MCP_SERVERS: usize = 16;
+#[cfg(unix)]
 const MAX_MCP_TOOLS: usize = 128;
+#[cfg(unix)]
 const MAX_MCP_STDERR_BYTES: usize = 512;
+#[cfg(unix)]
 const MAX_MCP_GRANTS: usize = 64;
+#[cfg(unix)]
 const MAX_MCP_RESULT_BYTES: usize = 8 * 1024;
+#[cfg(unix)]
 const MAX_PLAN_BODY_BYTES: usize = 32 * 1024;
 
+#[cfg(unix)]
 fn sanitize_mcp_grant(grant: &mut McpGrantDto) {
     grant.session_id = sanitize_inline_label(&grant.session_id, MAX_ID_BYTES);
     grant.server_id = sanitize_inline_label(&grant.server_id, MAX_ID_BYTES);
@@ -64,6 +72,7 @@ fn sanitize_mcp_grant(grant: &mut McpGrantDto) {
     grant.tool_fingerprint_hex = sanitize_inline_label(&grant.tool_fingerprint_hex, 64);
 }
 
+#[cfg(unix)]
 fn sanitize_mcp_grants_list(resp: &mut McpGrantsListResp) {
     resp.grants.truncate(MAX_MCP_GRANTS);
     for g in &mut resp.grants {
@@ -71,6 +80,7 @@ fn sanitize_mcp_grants_list(resp: &mut McpGrantsListResp) {
     }
 }
 
+#[cfg(unix)]
 fn sanitize_mcp_call(resp: &mut McpCallResp) {
     resp.server_id = sanitize_inline_label(&resp.server_id, MAX_ID_BYTES);
     resp.tool_name = sanitize_inline_label(&resp.tool_name, MAX_ID_BYTES);
@@ -92,6 +102,7 @@ fn sanitize_mcp_call(resp: &mut McpCallResp) {
         .map(|s| sanitize_inline_label(&s, MAX_MCP_STDERR_BYTES));
 }
 
+#[cfg(unix)]
 fn sanitize_mcp_status(resp: &mut McpStatusResp) {
     resp.protocol_version = sanitize_inline_label(&resp.protocol_version, 32);
     resp.last_diagnostic = resp
@@ -119,6 +130,7 @@ fn sanitize_mcp_status(resp: &mut McpStatusResp) {
     }
 }
 
+#[cfg(unix)]
 fn sanitize_mcp_probe(resp: &mut McpProbeResp) {
     resp.protocol_version = sanitize_inline_label(&resp.protocol_version, 32);
     resp.summary = sanitize_inline_label(&resp.summary, MAX_WORKER_SUMMARY_BYTES);
@@ -143,6 +155,7 @@ fn sanitize_mcp_probe(resp: &mut McpProbeResp) {
     }
 }
 
+#[cfg(unix)]
 fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
     if s.len() <= max_bytes {
         return (s, false);
@@ -154,6 +167,7 @@ fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
     (&s[..end], true)
 }
 
+#[cfg(unix)]
 fn sanitize_inline_label(raw: &str, max_bytes: usize) -> String {
     let stripped: String = raw.chars().filter(|c| !c.is_control()).collect();
     let (redacted, _) = LinearSecretMatcher::new().redact(&stripped);
@@ -169,9 +183,11 @@ fn validate_identifier(val: &str, label: &str) -> Result<(), WebError> {
     Ok(())
 }
 
+#[cfg(unix)]
 const MAX_GATE_OPTIONS: usize = 8;
 const MAX_REF_BYTES: usize = 256;
 
+#[cfg(unix)]
 fn sanitize_gate_record(gate: &mut GateRecord) {
     gate.id = sanitize_inline_label(&gate.id, MAX_ID_BYTES);
     gate.run_id = sanitize_inline_label(&gate.run_id, MAX_ID_BYTES);
@@ -200,6 +216,7 @@ fn sanitize_gate_record(gate: &mut GateRecord) {
         .map(|n| sanitize_inline_label(&n, MAX_NOTE_BYTES));
 }
 
+#[cfg(unix)]
 fn sanitize_pair_record(pair: &mut PairedDeviceRecord, redact_ticket: bool) {
     pair.id = sanitize_inline_label(&pair.id, MAX_ID_BYTES);
     pair.surface = sanitize_inline_label(&pair.surface, 32);
@@ -439,6 +456,7 @@ fn validate_loop_start_req(req: &LoopStartRequest) -> Result<(), WebError> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn sanitize_swarm_event(ev: &mut SwarmPushEvent) {
     ev.kind = sanitize_inline_label(&ev.kind, MAX_ID_BYTES);
     ev.task_key = sanitize_inline_label(&ev.task_key, MAX_ID_BYTES);
@@ -446,6 +464,7 @@ fn sanitize_swarm_event(ev: &mut SwarmPushEvent) {
     ev.summary = sanitize_inline_label(&ev.summary, MAX_NOTE_BYTES);
 }
 
+#[cfg(unix)]
 fn sanitize_work_dispatch_resp(resp: &mut WorkDispatchResponse) {
     if let Some(err) = resp.error.take() {
         resp.error = Some(sanitize_inline_label(&err, MAX_NOTE_BYTES));
@@ -456,6 +475,7 @@ fn sanitize_work_dispatch_resp(resp: &mut WorkDispatchResponse) {
     }
 }
 
+#[cfg(unix)]
 fn sanitize_loop_start_resp(resp: &mut LoopStartResponse) {
     resp.task_key = sanitize_inline_label(&resp.task_key, MAX_ID_BYTES);
     resp.status = sanitize_inline_label(&resp.status, MAX_ID_BYTES);

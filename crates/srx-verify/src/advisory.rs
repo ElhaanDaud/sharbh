@@ -237,8 +237,6 @@ impl AdvisoryStore {
         reject_if_symlink_or_nonfile(&shm_path)?;
 
         let resolved = resolve_nofollow_db_path(path);
-        let resolved_wal = sidecar_path(&resolved, "-wal");
-        let resolved_shm = sidecar_path(&resolved, "-shm");
         let conn = Connection::open_with_flags(
             &resolved,
             OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -274,6 +272,8 @@ impl AdvisoryStore {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
+            let resolved_wal = sidecar_path(&resolved, "-wal");
+            let resolved_shm = sidecar_path(&resolved, "-shm");
             for sidecar in [&resolved_wal, &resolved_shm] {
                 if let Ok(meta) = std::fs::symlink_metadata(sidecar)
                     && meta.file_type().is_file()
