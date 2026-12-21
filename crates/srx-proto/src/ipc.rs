@@ -116,6 +116,13 @@ impl LocalIpcTransport for UnixUdsTransport {
         stream: &Self::Stream,
         cap: usize,
     ) -> Result<(Vec<u8>, Vec<OwnedIpcHandle>), ProtoError> {
+        let max_cap = crate::MAX_FRAME_BYTES + crate::FRAME_HEADER_LEN;
+        if cap == 0 || cap > max_cap {
+            return Err(ProtoError::FrameTooLarge {
+                len: cap,
+                cap: max_cap,
+            });
+        }
         let mut buf = vec![0u8; cap];
         let (len, fds) = srx_proto_sys::recv_with_fds(stream, &mut buf).map_err(map_sys_err)?;
         buf.truncate(len);
@@ -235,6 +242,35 @@ pub struct LocalRpcClient {
 }
 
 #[cfg(unix)]
+fn fresh_client_nonce() -> [u8; 32] {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static CONN_COUNTER: AtomicU64 = AtomicU64::new(1);
+    let seq = CONN_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let mut hasher = blake3::Hasher::new();
+    for i in 0..4u64 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u64(i);
+        h.write_u64(seq);
+        h.write_u32(std::process::id());
+        h.write_u128(nanos);
+        hasher.update(&h.finish().to_le_bytes());
+    }
+    let mut nonce = *hasher.finalize().as_bytes();
+    if nonce == [0u8; 32] {
+        nonce[0] = 1;
+    }
+    nonce
+}
+
+#[cfg(unix)]
 impl LocalRpcClient {
     /// Connects to `socket_path` and completes the framed `ClientHello` handshake.
     pub fn connect(
@@ -247,7 +283,7 @@ impl LocalRpcClient {
             min_ver: crate::ProtoVersion::CURRENT,
             max_ver: crate::ProtoVersion::CURRENT,
             plane,
-            client_nonce: [0x5Au8; 32],
+            client_nonce: fresh_client_nonce(),
             client_caps: 0,
             auth: crate::HandshakeAuth::OsPeerCredOnly,
         };
@@ -269,7 +305,12 @@ impl LocalRpcClient {
         )?;
 
         let mut recv_seq = crate::StreamSeqTracker::new();
-        let (_hdr, resp_env) = read_wire_frame(&mut stream, true, &mut recv_seq)?;
+        let (hdr, resp_env) = read_wire_frame(&mut stream, true, &mut recv_seq)?;
+        if hdr.plane != plane {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "server hello plane mismatch",
+            });
+        }
         if resp_env.kind != KIND_SERVER_HELLO {
             return Err(ProtoError::PeerAuthFailed {
                 reason: "expected ServerHello frame",
@@ -277,6 +318,11 @@ impl LocalRpcClient {
         }
         let server_hello: crate::ServerHello = postcard::from_bytes(&resp_env.body_bytes)
             .map_err(|e| ProtoError::Codec(e.to_string()))?;
+        if server_hello.daemon_nonce == [0u8; 32] {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "daemon returned zero nonce",
+            });
+        }
 
         let ready = crate::Ready {
             negotiated: server_hello.negotiated,
@@ -327,6 +373,17 @@ impl LocalRpcClient {
             false,
         )?;
         let (hdr, resp) = read_wire_frame(&mut self.stream, false, &mut self.recv_seq)?;
+        if hdr.plane != self.plane {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "response plane mismatch",
+            });
+        }
+        if resp.kind != kind {
+            return Err(ProtoError::Io(format!(
+                "response kind mismatch: expected {kind:#06x}, got {:#06x}",
+                resp.kind
+            )));
+        }
         if hdr.flags.contains(crate::FrameFlags::ERROR) {
             let msg = String::from_utf8_lossy(&resp.body_bytes).into_owned();
             return Err(ProtoError::Io(msg));

@@ -890,3 +890,20 @@ fn g17_5_pqc_envelope_tofu_pin_and_xof_commitment() {
     assert_ne!(a1, b);
     assert_ne!(a1, c);
 }
+
+#[cfg(unix)]
+#[test]
+fn uds_recv_frame_rejects_zero_and_oversized_cap() {
+    let (stream, _peer) =
+        std::os::unix::net::UnixStream::pair().unwrap_or_else(|e| panic!("socketpair failed: {e}"));
+    let transport = UnixUdsTransport;
+    assert!(matches!(
+        transport.recv_frame(&stream, 0),
+        Err(ProtoError::FrameTooLarge { len: 0, .. })
+    ));
+    let over = MAX_FRAME_BYTES + FRAME_HEADER_LEN + 1;
+    assert!(matches!(
+        transport.recv_frame(&stream, over),
+        Err(ProtoError::FrameTooLarge { len, .. }) if len == over
+    ));
+}
