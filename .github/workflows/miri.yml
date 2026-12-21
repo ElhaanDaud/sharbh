@@ -1,0 +1,68 @@
+name: Miri Unsafe Boundary
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'crates/srx-proto-sys/**'
+      - 'crates/srx-pty-sys/**'
+      - 'crates/srx-sandbox-sys/**'
+      - 'crates/srx-pqc-sys/**'
+      - 'crates/srx-mobile/**'
+      - 'crates/srx-verify/**'
+      - '.github/workflows/miri.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  miri-boundary:
+    name: miri-boundary (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build srx-verify and audit unsafe-leaf SAFETY contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p srx-verify
+          ./target/debug/srx-verify miri --audit-safety --workspace . --json
+
+      - name: Install nightly Rust toolchain with Miri
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+
+      - name: Run Miri Stacked Borrows (blocking) and Tree Borrows (advisory)
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_miri_crate() {
+            local crate="$1"
+            shift
+            local sb_log="/tmp/miri-${crate}-sb.log"
+            local tb_log="/tmp/miri-${crate}-tb.log"
+            set +e
+            MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test "$@" --lib > /dev/null 2> "$sb_log"
+            local sb_rc=$?
+            MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test "$@" --lib > /dev/null 2> "$tb_log"
+            set -e
+            ./target/debug/srx-verify miri \
+              --crate "$crate" \
+              --exit-code "$sb_rc" \
+              --stderr "$sb_log" \
+              --tree-stderr "$tb_log" \
+              --json
+          }
+          run_miri_crate srx-proto-sys -p srx-proto-sys
+          run_miri_crate srx-pty-sys -p srx-pty-sys
+          run_miri_crate srx-sandbox-sys -p srx-sandbox-sys
+          run_miri_crate srx-mobile -p srx-mobile
+          run_miri_crate srx-pqc-sys --manifest-path crates/srx-pqc-sys/Cargo.toml

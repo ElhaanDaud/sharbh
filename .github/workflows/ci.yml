@@ -92,6 +92,7 @@ jobs:
       - name: Smoke-test srx-verify, srx-oracle, and srx-dream self-tests
         run: |
           cargo run -p srx-verify -- --self-test
+          cargo run -p srx-verify -- miri --audit-safety --workspace . --json
           cargo run -p srx-oracle -- --self-test
           cargo run -p srx-dream -- --self-test
 
