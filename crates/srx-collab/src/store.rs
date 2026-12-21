@@ -6,10 +6,15 @@ use crate::{
 };
 use rusqlite::{Connection, params};
 use srx_store::{KernelStore, SyncQueueEntry, SyncQueueState, SyncQueueStore};
-use std::path::Path;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+/// Maximum permitted serialized CRDT snapshot size in `srx-collab.db` (`16 MiB`).
+pub const MAX_COLLAB_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_DB_DOC_ID_BYTES: usize = 256;
 
 const COLLAB_DB_DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS crdt_snapshots (
@@ -62,21 +67,66 @@ impl CollabDb {
 
     /// Opens a symlink-safe `srx-collab.db` file (`0600` on Unix).
     pub fn open(path: &Path) -> Result<Self, CollabError> {
-        if let Ok(meta) = std::fs::symlink_metadata(path)
-            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-        {
-            return Err(CollabError::Storage(format!(
-                "collab db path '{}' must not be a symlink",
-                path.display()
-            )));
+        let mut existed = false;
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(CollabError::Storage(format!(
+                        "collab db path '{}' must not be a symlink",
+                        path.display()
+                    )));
+                }
+                existed = true;
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => return Err(CollabError::Storage(format!("stat collab db: {e}"))),
         }
-        let conn = Connection::open(path)
-            .map_err(|e| CollabError::Storage(format!("open collab db: {e}")))?;
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = PathBuf::from(format!("{}{suffix}", path.display()));
+            if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
+                && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+            {
+                return Err(CollabError::Storage(format!(
+                    "collab db sidecar '{}' must not be a symlink",
+                    sidecar.display()
+                )));
+            }
+        }
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+            use std::fs::OpenOptions;
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            if !existed {
+                let _ = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(path)
+                    .map_err(|e| CollabError::Storage(format!("create collab db: {e}")))?;
+            } else {
+                let file = OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(path)
+                    .map_err(|e| CollabError::Storage(format!("open collab db nofollow: {e}")))?;
+                let meta = file
+                    .metadata()
+                    .map_err(|e| CollabError::Storage(format!("stat collab db handle: {e}")))?;
+                if !meta.file_type().is_file() {
+                    return Err(CollabError::Storage(format!(
+                        "collab db path '{}' must be a regular file",
+                        path.display()
+                    )));
+                }
+            }
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| CollabError::Storage(format!("chmod 0600 collab db: {e}")))?;
         }
+        #[cfg(not(unix))]
+        let _ = existed;
+        let conn = Connection::open(path)
+            .map_err(|e| CollabError::Storage(format!("open collab db: {e}")))?;
         Self::init(conn, false)
     }
 
@@ -111,6 +161,18 @@ impl CollabDb {
         bytes: &[u8],
         updated_ns: i64,
     ) -> Result<(), CollabError> {
+        if doc_id.trim().is_empty()
+            || doc_id.len() > MAX_DB_DOC_ID_BYTES
+            || doc_id.chars().any(char::is_control)
+        {
+            return Err(CollabError::Storage("invalid snapshot doc_id".to_owned()));
+        }
+        if bytes.len() > MAX_COLLAB_SNAPSHOT_BYTES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: bytes.len(),
+                limit_bytes: MAX_COLLAB_SNAPSHOT_BYTES,
+            });
+        }
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO crdt_snapshots (doc_id, snapshot_bytes, updated_ns)
@@ -145,7 +207,7 @@ impl CollabDb {
         }
     }
 
-    /// Persists a peer identity and revocation flag.
+    /// Persists a peer identity with monotonic revocation (`revoked` never clears back to `0`).
     pub fn upsert_peer(
         &self,
         node_id: &[u8; 32],
@@ -154,6 +216,12 @@ impl CollabDb {
         revoked: bool,
         updated_ns: i64,
     ) -> Result<(), CollabError> {
+        if device_label.trim().is_empty() || device_label.chars().any(char::is_control) {
+            return Err(CollabError::Storage("invalid device_label".to_owned()));
+        }
+        if surface.trim().is_empty() || surface.chars().any(char::is_control) {
+            return Err(CollabError::Storage("invalid surface".to_owned()));
+        }
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO peer_identities (node_id, device_label, surface, revoked, updated_ns)
@@ -161,7 +229,7 @@ impl CollabDb {
              ON CONFLICT(node_id) DO UPDATE SET
                 device_label = excluded.device_label,
                 surface = excluded.surface,
-                revoked = excluded.revoked,
+                revoked = MAX(peer_identities.revoked, excluded.revoked),
                 updated_ns = excluded.updated_ns",
             params![
                 node_id.as_slice(),
@@ -173,6 +241,28 @@ impl CollabDb {
         )
         .map_err(|e| CollabError::Storage(format!("upsert_peer: {e}")))?;
         Ok(())
+    }
+
+    /// Returns persisted revocation status for `node_id`, or `Ok(None)` if unknown.
+    pub fn is_peer_revoked(&self, node_id: &[u8; 32]) -> Result<Option<bool>, CollabError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare("SELECT revoked FROM peer_identities WHERE node_id = ?1")
+            .map_err(|e| CollabError::Storage(format!("prepare is_peer_revoked: {e}")))?;
+        let mut rows = stmt
+            .query(params![node_id.as_slice()])
+            .map_err(|e| CollabError::Storage(format!("query is_peer_revoked: {e}")))?;
+        if let Some(row) = rows
+            .next()
+            .map_err(|e| CollabError::Storage(format!("row is_peer_revoked: {e}")))?
+        {
+            let flag: i64 = row
+                .get(0)
+                .map_err(|e| CollabError::Storage(format!("get revoked: {e}")))?;
+            Ok(Some(flag != 0))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Counts user tables in `srx-collab.db` (`4` tables expected).

@@ -7629,6 +7629,7 @@ name = "srx-collab"
 version = "0.0.1"
 dependencies = [
  "ed25519-dalek",
+ "libc",
  "rusqlite",
  "serde",
  "serde_json",
@@ -7637,6 +7638,7 @@ dependencies = [
  "srx-policy",
  "srx-proto",
  "srx-store",
+ "subtle",
  "thiserror 2.0.21",
  "uuid",
  "zeroize",

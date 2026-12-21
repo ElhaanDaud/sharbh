@@ -3,7 +3,7 @@
 
 use crate::cob::PeerRegistry;
 use crate::{CollabError, decode_sshsig_armor, encode_sshsig_armor, hex_encode};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -11,6 +11,11 @@ use std::path::Component;
 
 /// Maximum concurrent hot `LoroText`-style prose shards kept resident (`FF-131`).
 pub const MAX_HOT_PROSE_SHARDS: usize = 8;
+/// Maximum permitted body size for one signed plan prose shard (`512 KiB`).
+pub const MAX_PLAN_SHARD_BYTES: usize = 512 * 1024;
+/// Maximum total shards (hot + cold) held in one [`PlanShardIndex`].
+pub const MAX_TOTAL_PLAN_SHARDS: usize = 512;
+const MAX_SHARD_ID_BYTES: usize = 128;
 const SHARD_SIGN_DOMAIN: &[u8] = b"SRX-PLAN-SHARD-V1\0";
 
 /// Directed dependency edge inside `plan-index:<genesis_oid_hex>`.
@@ -66,10 +71,14 @@ fn shard_signing_bytes(rel_path: &str, body: &str, author: &[u8; 32]) -> Vec<u8>
 }
 
 fn validate_rel_plan_path(rel_path: &str) -> Result<(), CollabError> {
-    if rel_path.trim().is_empty() || rel_path.chars().any(char::is_control) {
+    if rel_path.trim().is_empty()
+        || rel_path.contains('\0')
+        || rel_path.contains('\\')
+        || rel_path.chars().any(char::is_control)
+    {
         return Err(CollabError::Transport("invalid plan shard path".to_owned()));
     }
-    if rel_path.starts_with('/') || rel_path.starts_with('\\') {
+    if rel_path.starts_with('/') {
         return Err(CollabError::Transport(
             "plan shard path must be relative".to_owned(),
         ));
@@ -154,7 +163,26 @@ impl PlanShardIndex {
         rel_path: &str,
         body: &str,
     ) -> Result<(), CollabError> {
+        if shard_id.trim().is_empty()
+            || shard_id.len() > MAX_SHARD_ID_BYTES
+            || shard_id.chars().any(char::is_control)
+        {
+            return Err(CollabError::Transport("invalid shard_id".to_owned()));
+        }
+        if body.len() > MAX_PLAN_SHARD_BYTES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: body.len(),
+                limit_bytes: MAX_PLAN_SHARD_BYTES,
+            });
+        }
         validate_rel_plan_path(rel_path)?;
+        let is_new =
+            !self.hot_shards.contains_key(shard_id) && !self.cold_shards.contains_key(shard_id);
+        if is_new && self.hot_shards.len() + self.cold_shards.len() >= MAX_TOTAL_PLAN_SHARDS {
+            return Err(CollabError::ShardLimitExceeded {
+                max_shards: MAX_TOTAL_PLAN_SHARDS,
+            });
+        }
         let author = signing_key.verifying_key().to_bytes();
         let sig = signing_key.sign(&shard_signing_bytes(rel_path, body, &author));
         let shard = SignedProseShard {
@@ -318,7 +346,7 @@ impl PlanShardIndex {
             })?;
             let sig_bytes = decode_sshsig_armor(&shard.sshsig_armor, shard_id)?;
             let sig = Signature::from_bytes(&sig_bytes);
-            vk.verify(
+            vk.verify_strict(
                 &shard_signing_bytes(&shard.rel_path, &shard.body, &shard.author_pubkey),
                 &sig,
             )
@@ -331,6 +359,12 @@ impl PlanShardIndex {
             ) {
                 return Err(CollabError::Transport(format!(
                     "secret detected in plan shard '{shard_id}' (K-INV-12)"
+                )));
+            }
+            if out.contains_key(&shard.rel_path) {
+                return Err(CollabError::Transport(format!(
+                    "duplicate plan shard path '{}'",
+                    shard.rel_path
                 )));
             }
             out.insert(shard.rel_path.clone(), shard.body.clone());

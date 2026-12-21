@@ -5,10 +5,11 @@ use crate::{
     AvRoomTransport, CollabError, EgressTier, MailboxEntry, MeshTransport, PeerIdentity,
     TransferManifest, TransportPath, decode_sshsig_armor, encode_sshsig_armor, hex_encode,
 };
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use subtle::ConstantTimeEq;
 
 /// Little-endian 2-byte magic header (`"SR"`, `specs/collab.md` §3.3).
 pub const WAN_FRAME_MAGIC: u16 = 0x5352;
@@ -24,6 +25,19 @@ pub const MAX_WAN_FRAME_BYTES: usize = 512 * 1024;
 pub const DEFAULT_MAILBOX_TTL_NS: i64 = 14 * 86_400 * 1_000_000_000;
 /// Default `/teleport` / `/handoff` manifest lifetime (`60 s` in UTC nanoseconds).
 pub const DEFAULT_TRANSFER_TTL_NS: i64 = 60 * 1_000_000_000;
+/// Maximum permitted `/teleport` / `/handoff` manifest TTL (`10 min` in UTC nanoseconds).
+pub const MAX_TRANSFER_TTL_NS: i64 = 10 * DEFAULT_TRANSFER_TTL_NS;
+/// Maximum offline mailbox entries queued per recipient peer.
+pub const MAX_MAILBOX_ENTRIES_PER_PEER: usize = 1_024;
+/// Maximum deduplication keys tracked across offline mailbox deliveries.
+pub const MAX_SEEN_MAILBOX_KEYS: usize = 65_536;
+/// Maximum framed packets retained in `LocalMeshTransport`.
+pub const MAX_SENT_FRAMES_LOG: usize = 4_096;
+/// Maximum transfer manifests retained in `LocalMeshTransport`.
+pub const MAX_TRANSFERS_LOG: usize = 1_024;
+/// Maximum A/V data-channel messages retained in `LocalAvRoomTransport`.
+pub const MAX_AV_MESSAGES_LOG: usize = 4_096;
+const MAX_ROOM_OR_LABEL_BYTES: usize = 128;
 
 const TRANSFER_SIGN_DOMAIN: &[u8] = b"SRX-TRANSFER-V1\0";
 const SDP_SIGN_DOMAIN: &[u8] = b"srx-sdp-v1\0";
@@ -99,7 +113,8 @@ impl WanFrame {
     }
 }
 
-/// Validates outbound proxy URLs, allowing only `http://`, `https://`, and `socks5://`.
+/// Validates outbound proxy URLs, allowing only `http://`, `https://`, and `socks5://`
+/// without userinfo, whitespace, control characters, empty host, or invalid port.
 pub fn validate_proxy_url(url: &str) -> Result<(), CollabError> {
     let trimmed = url.trim();
     let Some((scheme, rest)) = trimmed.split_once("://") else {
@@ -111,14 +126,65 @@ pub fn validate_proxy_url(url: &str) -> Result<(), CollabError> {
     if !matches!(lower.as_str(), "http" | "https" | "socks5") {
         return Err(CollabError::ProxySchemeRejected { scheme: lower });
     }
-    if rest.trim().is_empty() || trimmed.chars().any(char::is_control) {
+    if rest.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(CollabError::ProxySchemeRejected { scheme: lower });
+    }
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    if authority.is_empty() || authority.contains('@') {
+        return Err(CollabError::ProxySchemeRejected { scheme: lower });
+    }
+    let (host, port_opt) = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6, tail)) = after_open.split_once(']') else {
+            return Err(CollabError::ProxySchemeRejected { scheme: lower });
+        };
+        if ipv6.is_empty() {
+            return Err(CollabError::ProxySchemeRejected { scheme: lower });
+        }
+        if tail.is_empty() {
+            (ipv6, None)
+        } else if let Some(port_str) = tail.strip_prefix(':') {
+            (ipv6, Some(port_str))
+        } else {
+            return Err(CollabError::ProxySchemeRejected { scheme: lower });
+        }
+    } else if let Some((h, port_str)) = authority.split_once(':') {
+        if port_str.contains(':') {
+            return Err(CollabError::ProxySchemeRejected { scheme: lower });
+        }
+        (h, Some(port_str))
+    } else {
+        (authority, None)
+    };
+    if host.is_empty() {
+        return Err(CollabError::ProxySchemeRejected { scheme: lower });
+    }
+    if let Some(port_str) = port_opt {
+        let port = port_str
+            .parse::<u16>()
+            .map_err(|_| CollabError::ProxySchemeRejected {
+                scheme: lower.clone(),
+            })?;
+        if port == 0 {
+            return Err(CollabError::ProxySchemeRejected { scheme: lower });
+        }
     }
     Ok(())
 }
 
+fn push_opt_str(buf: &mut Vec<u8>, opt: Option<&str>) {
+    match opt {
+        Some(s) => {
+            buf.push(1);
+            buf.extend_from_slice(&(s.len() as u64).to_le_bytes());
+            buf.extend_from_slice(s.as_bytes());
+        }
+        None => buf.push(0),
+    }
+}
+
 fn transfer_signing_bytes(m: &TransferManifest) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(128);
+    let mut buf = Vec::with_capacity(160);
     buf.extend_from_slice(TRANSFER_SIGN_DOMAIN);
     buf.extend_from_slice(&m.session_id.0);
     buf.push(m.source_surface as u8);
@@ -127,6 +193,8 @@ fn transfer_signing_bytes(m: &TransferManifest) -> Vec<u8> {
     buf.extend_from_slice(&(m.crdt_version_hex.len() as u64).to_le_bytes());
     buf.extend_from_slice(m.crdt_version_hex.as_bytes());
     buf.extend_from_slice(&m.pty_last_seq_id.to_le_bytes());
+    push_opt_str(&mut buf, m.active_doc_id.as_deref());
+    push_opt_str(&mut buf, m.call_room_id.as_deref());
     buf.push(m.direction as u8);
     buf.extend_from_slice(&m.issued_ns.to_le_bytes());
     buf.extend_from_slice(&m.expires_ns.to_le_bytes());
@@ -143,7 +211,7 @@ pub fn sign_transfer_manifest(
     manifest
 }
 
-/// Verifies revocation, expiry, and `SSHSIG` armor on a [`TransferManifest`] (`CLB-08`).
+/// Verifies revocation, expiry, TTL cap, and strict `SSHSIG` armor on a [`TransferManifest`] (`CLB-08`).
 pub fn verify_transfer_manifest(
     manifest: &TransferManifest,
     peer: &PeerIdentity,
@@ -154,7 +222,10 @@ pub fn verify_transfer_manifest(
             node_id_hex: hex_encode(&peer.node_id),
         });
     }
-    if now_ns > manifest.expires_ns || manifest.expires_ns < manifest.issued_ns {
+    if now_ns > manifest.expires_ns
+        || manifest.expires_ns < manifest.issued_ns
+        || manifest.expires_ns.saturating_sub(manifest.issued_ns) > MAX_TRANSFER_TTL_NS
+    {
         return Err(CollabError::ManifestExpired);
     }
     let sid_hex = hex_encode(&manifest.session_id.0);
@@ -164,7 +235,7 @@ pub fn verify_transfer_manifest(
         })?;
     let sig_bytes = decode_sshsig_armor(&manifest.sshsig_armor, &sid_hex)?;
     let sig = Signature::from_bytes(&sig_bytes);
-    vk.verify(&transfer_signing_bytes(manifest), &sig)
+    vk.verify_strict(&transfer_signing_bytes(manifest), &sig)
         .map_err(|_| CollabError::SignatureInvalid { op_id_hex: sid_hex })
 }
 
@@ -237,10 +308,14 @@ impl MeshTransport for LocalMeshTransport {
             payload: bytes.to_vec(),
         };
         let encoded = frame.encode()?;
-        self.sent_frames
+        let mut frames = self
+            .sent_frames
             .lock()
-            .map_err(|_| CollabError::Storage("sent_frames mutex poisoned".to_owned()))?
-            .push((peer.node_id, encoded));
+            .map_err(|_| CollabError::Storage("sent_frames mutex poisoned".to_owned()))?;
+        if frames.len() >= MAX_SENT_FRAMES_LOG {
+            let _ = frames.remove(0);
+        }
+        frames.push((peer.node_id, encoded));
         Ok(())
     }
 
@@ -248,21 +323,45 @@ impl MeshTransport for LocalMeshTransport {
         if tier == EgressTier::AirgapLocal {
             return Err(CollabError::RelayDeniedByEgress { tier });
         }
+        if entry.mls_ciphertext.is_empty() {
+            return Err(CollabError::Transport(
+                "mailbox ciphertext must not be empty".to_owned(),
+            ));
+        }
+        if entry.mls_ciphertext.len() > MAX_WAN_FRAME_BYTES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: entry.mls_ciphertext.len(),
+                limit_bytes: MAX_WAN_FRAME_BYTES,
+            });
+        }
+        if entry.expires_ns <= 0 {
+            return Err(CollabError::ManifestExpired);
+        }
         let dedup_key = (entry.sender_node_id, entry.epoch, entry.seq);
         let mut seen = self
             .seen_entries
             .lock()
             .map_err(|_| CollabError::Storage("seen_entries mutex poisoned".to_owned()))?;
-        if !seen.insert(dedup_key) {
+        if seen.contains(&dedup_key) {
             return Ok(());
         }
-        drop(seen);
-        self.mailboxes
+        if seen.len() >= MAX_SEEN_MAILBOX_KEYS {
+            return Err(CollabError::Transport(format!(
+                "seen mailbox key cap exceeded ({MAX_SEEN_MAILBOX_KEYS})"
+            )));
+        }
+        let mut boxes = self
+            .mailboxes
             .lock()
-            .map_err(|_| CollabError::Storage("mailbox mutex poisoned".to_owned()))?
-            .entry(entry.recipient_node_id)
-            .or_default()
-            .push(entry.clone());
+            .map_err(|_| CollabError::Storage("mailbox mutex poisoned".to_owned()))?;
+        let bucket = boxes.entry(entry.recipient_node_id).or_default();
+        if bucket.len() >= MAX_MAILBOX_ENTRIES_PER_PEER {
+            return Err(CollabError::Transport(format!(
+                "recipient mailbox cap exceeded ({MAX_MAILBOX_ENTRIES_PER_PEER})"
+            )));
+        }
+        seen.insert(dedup_key);
+        bucket.push(entry.clone());
         Ok(())
     }
 
@@ -275,13 +374,26 @@ impl MeshTransport for LocalMeshTransport {
     }
 
     fn execute_transfer(&self, manifest: &TransferManifest) -> Result<(), CollabError> {
-        if manifest.expires_ns < manifest.issued_ns || manifest.sshsig_armor.trim().is_empty() {
+        if manifest.expires_ns < manifest.issued_ns
+            || manifest.expires_ns.saturating_sub(manifest.issued_ns) > MAX_TRANSFER_TTL_NS
+        {
             return Err(CollabError::ManifestExpired);
         }
-        self.transfers
+        if manifest.crdt_version_hex.chars().any(char::is_control) {
+            return Err(CollabError::Transport(
+                "transfer crdt_version_hex contains control characters".to_owned(),
+            ));
+        }
+        let sid_hex = hex_encode(&manifest.session_id.0);
+        let _ = decode_sshsig_armor(&manifest.sshsig_armor, &sid_hex)?;
+        let mut transfers = self
+            .transfers
             .lock()
-            .map_err(|_| CollabError::Storage("transfers mutex poisoned".to_owned()))?
-            .push(manifest.clone());
+            .map_err(|_| CollabError::Storage("transfers mutex poisoned".to_owned()))?;
+        if transfers.len() >= MAX_TRANSFERS_LOG {
+            let _ = transfers.remove(0);
+        }
+        transfers.push(manifest.clone());
         Ok(())
     }
 }
@@ -344,13 +456,13 @@ pub fn sign_sdp_offer(
     offer
 }
 
-/// Verifies an `srx-sdp-v1` offer signature and expected DTLS fingerprint binding.
+/// Verifies an `srx-sdp-v1` offer strict signature and constant-time DTLS fingerprint binding.
 pub fn verify_sdp_offer(
     offer: &SignedSdpOffer,
     expected_dtls_fp: &[u8; 32],
 ) -> Result<(), CollabError> {
     let hex_id = hex_encode(&offer.sender_node_id);
-    if &offer.dtls_fingerprint_sha256 != expected_dtls_fp {
+    if !bool::from(offer.dtls_fingerprint_sha256.ct_eq(expected_dtls_fp)) {
         return Err(CollabError::SignatureInvalid { op_id_hex: hex_id });
     }
     let vk = VerifyingKey::from_bytes(&offer.sender_node_id).map_err(|_| {
@@ -365,8 +477,18 @@ pub fn verify_sdp_offer(
             op_id_hex: hex_id.clone(),
         })?;
     let sig = Signature::from_bytes(&sig_arr);
-    vk.verify(&sdp_signing_bytes(offer), &sig)
+    vk.verify_strict(&sdp_signing_bytes(offer), &sig)
         .map_err(|_| CollabError::SignatureInvalid { op_id_hex: hex_id })
+}
+
+fn validate_room_or_label(value: &str, field: &str) -> Result<(), CollabError> {
+    if value.trim().is_empty()
+        || value.len() > MAX_ROOM_OR_LABEL_BYTES
+        || value.chars().any(char::is_control)
+    {
+        return Err(CollabError::Transport(format!("invalid {field}")));
+    }
+    Ok(())
 }
 
 /// Lightweight in-memory A/V room transport with data channels (`ice_servers = []` safe).
@@ -392,6 +514,7 @@ impl LocalAvRoomTransport {
 
 impl AvRoomTransport for LocalAvRoomTransport {
     fn join_room(&self, room_id: &str, peer: &PeerIdentity) -> Result<(), CollabError> {
+        validate_room_or_label(room_id, "room_id")?;
         if peer.revoked {
             return Err(CollabError::PeerRevoked {
                 node_id_hex: hex_encode(&peer.node_id),
@@ -414,20 +537,27 @@ impl AvRoomTransport for LocalAvRoomTransport {
         label: &str,
         payload: &[u8],
     ) -> Result<(), CollabError> {
+        validate_room_or_label(room_id, "room_id")?;
+        validate_room_or_label(label, "label")?;
         if payload.len() > MAX_WAN_FRAME_BYTES {
             return Err(CollabError::CrdtRssBudgetExceeded {
                 rss_bytes: payload.len(),
                 limit_bytes: MAX_WAN_FRAME_BYTES,
             });
         }
-        self.messages
+        let mut messages = self
+            .messages
             .lock()
-            .map_err(|_| CollabError::Storage("av messages mutex poisoned".to_owned()))?
-            .push((room_id.to_owned(), label.to_owned(), payload.to_vec()));
+            .map_err(|_| CollabError::Storage("av messages mutex poisoned".to_owned()))?;
+        if messages.len() >= MAX_AV_MESSAGES_LOG {
+            let _ = messages.remove(0);
+        }
+        messages.push((room_id.to_owned(), label.to_owned(), payload.to_vec()));
         Ok(())
     }
 
     fn leave_room(&self, room_id: &str) -> Result<(), CollabError> {
+        validate_room_or_label(room_id, "room_id")?;
         self.rooms
             .lock()
             .map_err(|_| CollabError::Storage("av rooms mutex poisoned".to_owned()))?

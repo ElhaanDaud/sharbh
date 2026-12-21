@@ -17,6 +17,22 @@ pub const MAX_EXPANSION_RATIO: usize = 16;
 pub const IDLE_RSS_COMPACT_BYTES: usize = 40 * 1024 * 1024;
 /// Canonical ordered pins document ID (`specs/collab.md` §3.2).
 pub const PINS_DOC_ID: &str = "srx:pins:v1";
+/// Maximum permitted length for a CRDT `doc_id`.
+pub const MAX_DOC_ID_BYTES: usize = 256;
+/// Maximum permitted length for a pin `thread_id`.
+pub const MAX_PIN_ID_BYTES: usize = 256;
+/// Maximum permitted ordered pins inside `srx:pins:v1`.
+pub const MAX_PINS: usize = 256;
+
+fn validate_doc_id(doc_id: &str) -> Result<(), CollabError> {
+    if doc_id.trim().is_empty()
+        || doc_id.len() > MAX_DOC_ID_BYTES
+        || doc_id.chars().any(char::is_control)
+    {
+        return Err(CollabError::Transport("invalid doc_id".to_owned()));
+    }
+    Ok(())
+}
 
 /// One deterministic convergent CRDT operation ordered by `(lamport, peer_id, op_id)`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +89,28 @@ impl CrdtDeltaFrame {
                 rss_bytes: self.declared_uncompressed_bytes,
                 limit_bytes: max_uncompressed,
             });
+        }
+        let actual_ops_bytes = self
+            .ops
+            .iter()
+            .map(|o| {
+                96usize
+                    .saturating_add(o.key.len())
+                    .saturating_add(o.value.as_ref().map_or(0, String::len))
+            })
+            .fold(0usize, usize::saturating_add);
+        if actual_ops_bytes > max_uncompressed {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: actual_ops_bytes,
+                limit_bytes: max_uncompressed,
+            });
+        }
+        for op in &self.ops {
+            if op.inverse_of == Some(op.op_id) {
+                return Err(CollabError::Transport(
+                    "CRDT op cannot be inverse of itself".to_owned(),
+                ));
+            }
         }
         Ok(())
     }
@@ -193,6 +231,12 @@ impl LocalCrdtStore {
 
     /// Applies one op directly and returns whether it became visible.
     pub fn apply_op(&self, doc_id: &str, op: CrdtOp) -> Result<(), CollabError> {
+        validate_doc_id(doc_id)?;
+        if op.inverse_of == Some(op.op_id) {
+            return Err(CollabError::Transport(
+                "CRDT op cannot be inverse of itself".to_owned(),
+            ));
+        }
         let mut docs = self.lock_docs()?;
         let state = docs.entry(doc_id.to_owned()).or_default();
         state.apply_op(op);
@@ -201,6 +245,7 @@ impl LocalCrdtStore {
 
     /// Records a monotonic undo barrier so stale ops at or below `lamport` cannot resurrect (`CLB-01`).
     pub fn record_undo_barrier(&self, doc_id: &str, lamport: u64) -> Result<(), CollabError> {
+        validate_doc_id(doc_id)?;
         let mut docs = self.lock_docs()?;
         let state = docs.entry(doc_id.to_owned()).or_default();
         state.undo_barrier_lamport = state.undo_barrier_lamport.max(lamport);
@@ -242,11 +287,20 @@ impl LocalCrdtStore {
 
     /// Moves or inserts a pinned thread ID inside `srx:pins:v1` (`LoroMovableList` semantics).
     pub fn move_pin(&self, thread_id: &str, index: usize) -> Result<Vec<String>, CollabError> {
-        if thread_id.trim().is_empty() || thread_id.chars().any(char::is_control) {
+        if thread_id.trim().is_empty()
+            || thread_id.len() > MAX_PIN_ID_BYTES
+            || thread_id.chars().any(char::is_control)
+        {
             return Err(CollabError::Transport("invalid pin thread_id".to_owned()));
         }
         let mut docs = self.lock_docs()?;
         let state = docs.entry(PINS_DOC_ID.to_owned()).or_default();
+        let existed = state.pins.iter().any(|p| p == thread_id);
+        if !existed && state.pins.len() >= MAX_PINS {
+            return Err(CollabError::Transport(format!(
+                "pin count exceeds {MAX_PINS}"
+            )));
+        }
         state.pins.retain(|p| p != thread_id);
         let pos = index.min(state.pins.len());
         state.pins.insert(pos, thread_id.to_owned());
@@ -265,15 +319,14 @@ impl LocalCrdtStore {
 
 impl CrdtStore for LocalCrdtStore {
     fn doc_open(&self, doc_id: &str) -> Result<(), CollabError> {
-        if doc_id.trim().is_empty() || doc_id.chars().any(char::is_control) {
-            return Err(CollabError::Transport("invalid doc_id".to_owned()));
-        }
+        validate_doc_id(doc_id)?;
         let mut docs = self.lock_docs()?;
         docs.entry(doc_id.to_owned()).or_default();
         Ok(())
     }
 
     fn apply_delta(&self, doc_id: &str, bytes: &[u8]) -> Result<(), CollabError> {
+        validate_doc_id(doc_id)?;
         if bytes.len() > MAX_DELTA_FRAME_BYTES {
             return Err(CollabError::CrdtRssBudgetExceeded {
                 rss_bytes: bytes.len(),
@@ -293,6 +346,7 @@ impl CrdtStore for LocalCrdtStore {
     }
 
     fn export_delta(&self, doc_id: &str, since_version: &[u8]) -> Result<Vec<u8>, CollabError> {
+        validate_doc_id(doc_id)?;
         let min_lamport = if since_version.len() == 8 {
             let arr: [u8; 8] = since_version
                 .try_into()
@@ -336,6 +390,7 @@ impl CrdtStore for LocalCrdtStore {
         doc_id: &str,
         change_id: ChangeId,
     ) -> Result<Vec<u8>, CollabError> {
+        validate_doc_id(doc_id)?;
         let docs = self.lock_docs()?;
         let map = docs
             .get(doc_id)
@@ -350,6 +405,7 @@ impl CrdtStore for LocalCrdtStore {
     }
 
     fn export_interop_json(&self, doc_id: &str) -> Result<Vec<u8>, CollabError> {
+        validate_doc_id(doc_id)?;
         let map = self.snapshot_map(doc_id)?;
         serde_json::to_vec(&map)
             .map_err(|e| CollabError::Transport(format!("encode interop JSON: {e}")))

@@ -20,22 +20,29 @@ pub use srx_proto::{
 use std::path::Path;
 use thiserror::Error;
 
-pub use cob::{PeerRegistry, SignedCobStore, sign_cob_op, verify_cob_op};
+pub use cob::{
+    MAX_COB_PARENTS, MAX_COB_PAYLOAD_BYTES, MAX_REVIEW_BADGES_PER_CHANGE, PeerRegistry,
+    SignedCobStore, sign_cob_op, verify_cob_op,
+};
 pub use crdt::{
     CrdtDeltaFrame, CrdtOp, IDLE_RSS_COMPACT_BYTES, LocalCrdtStore, MAX_DELTA_FRAME_BYTES,
-    MAX_DELTA_OPS, MAX_EXPANSION_RATIO, PINS_DOC_ID,
+    MAX_DELTA_OPS, MAX_EXPANSION_RATIO, MAX_PINS, PINS_DOC_ID,
 };
 pub use mesh::{
     DEFAULT_MAILBOX_TTL_NS, DEFAULT_TRANSFER_TTL_NS, LocalAvRoomTransport, LocalMeshTransport,
-    MAX_WAN_FRAME_BYTES, SdpGlareRole, SignedSdpOffer, WAN_FRAME_MAGIC, WAN_HEADER_LEN,
-    WAN_PROTO_MAJOR, WAN_PROTO_MINOR, WanFrame, resolve_sdp_glare, sign_sdp_offer,
-    sign_transfer_manifest, validate_proxy_url, verify_sdp_offer, verify_transfer_manifest,
+    MAX_MAILBOX_ENTRIES_PER_PEER, MAX_TRANSFER_TTL_NS, MAX_WAN_FRAME_BYTES, SdpGlareRole,
+    SignedSdpOffer, WAN_FRAME_MAGIC, WAN_HEADER_LEN, WAN_PROTO_MAJOR, WAN_PROTO_MINOR, WanFrame,
+    resolve_sdp_glare, sign_sdp_offer, sign_transfer_manifest, validate_proxy_url,
+    verify_sdp_offer, verify_transfer_manifest,
 };
-pub use plan::{MAX_HOT_PROSE_SHARDS, PlanCrEdge, PlanCrNode, PlanShardIndex};
-pub use store::{CollabDb, KernelOfflineSyncReplay};
+pub use plan::{
+    MAX_HOT_PROSE_SHARDS, MAX_PLAN_SHARD_BYTES, MAX_TOTAL_PLAN_SHARDS, PlanCrEdge, PlanCrNode,
+    PlanShardIndex,
+};
+pub use store::{CollabDb, KernelOfflineSyncReplay, MAX_COLLAB_SNAPSHOT_BYTES};
 pub use swarm::{
-    DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_TORRENT_POINTER_BYTES,
-    compute_bep52_merkle_root,
+    DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_PIECE_LENGTH, MAX_SWARM_CAS_ENTRIES,
+    MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, compute_bep52_merkle_root,
 };
 
 /// Opaque Ed25519 peer identity mapped to `Cedar` `Srx::Peer` entities.

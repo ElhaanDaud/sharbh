@@ -4,16 +4,77 @@
 use crate::{BlobPointer, BlobSwarm, CollabError, EgressTier, hex_encode};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::path::Path;
 use std::sync::Mutex;
+use subtle::ConstantTimeEq;
 
 /// Maximum `.srx/blobs/<name>.torrent` pointer size (`2048` bytes).
 pub const MAX_TORRENT_POINTER_BYTES: usize = 2048;
 /// Default `BEP 52` piece length (`16 KiB`).
 pub const DEFAULT_PIECE_LENGTH: usize = 16 * 1024;
+/// Minimum permitted `BEP 52` piece length (`16 KiB`).
+pub const MIN_PIECE_LENGTH: u32 = 16 * 1024;
+/// Maximum permitted `BEP 52` piece length (`16 MiB`).
+pub const MAX_PIECE_LENGTH: u32 = 16 * 1024 * 1024;
+/// Maximum entries held in [`LocalBlobSwarm`]'s in-memory CAS.
+pub const MAX_SWARM_CAS_ENTRIES: usize = 256;
 const MAX_POINTER_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
+
+fn validate_blob_name(name: &str) -> Result<(), CollabError> {
+    if name.trim().is_empty()
+        || name.len() > 255
+        || matches!(name, "." | "..")
+        || name.contains(['/', '\\', '\0'])
+        || name.chars().any(char::is_control)
+    {
+        return Err(CollabError::Transport(format!(
+            "invalid blob name '{name}'"
+        )));
+    }
+    Ok(())
+}
+
+fn open_regular_nofollow(file_path: &Path) -> Result<File, CollabError> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(not(unix))]
+    {
+        let meta = std::fs::symlink_metadata(file_path)
+            .map_err(|e| CollabError::Io(format!("stat {}: {e}", file_path.display())))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(CollabError::Io(format!(
+                "pointer source '{}' must be a regular non-symlink file",
+                file_path.display()
+            )));
+        }
+    }
+    let file = opts
+        .open(file_path)
+        .map_err(|e| CollabError::Io(format!("open {}: {e}", file_path.display())))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| CollabError::Io(format!("stat {}: {e}", file_path.display())))?;
+    if !meta.file_type().is_file() {
+        return Err(CollabError::Io(format!(
+            "pointer source '{}' must be a regular non-symlink file",
+            file_path.display()
+        )));
+    }
+    if meta.len() > MAX_POINTER_SOURCE_BYTES {
+        return Err(CollabError::PointerTooLarge {
+            bytes: usize::try_from(meta.len()).unwrap_or(usize::MAX),
+            max_bytes: MAX_POINTER_SOURCE_BYTES as usize,
+        });
+    }
+    Ok(file)
+}
 
 /// Exact discovery rules mapped from `specs/collab.md` §3.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,10 +174,22 @@ impl LocalBlobSwarm {
 
     /// Inserts raw bytes under `root` for seeding or Byzantine fault-injection tests.
     pub fn put_raw_block(&self, root: [u8; 32], bytes: Vec<u8>) -> Result<(), CollabError> {
+        if bytes.len() as u64 > MAX_POINTER_SOURCE_BYTES {
+            return Err(CollabError::PointerTooLarge {
+                bytes: bytes.len(),
+                max_bytes: MAX_POINTER_SOURCE_BYTES as usize,
+            });
+        }
         let mut cas = self
             .cas
             .lock()
             .map_err(|_| CollabError::Storage("swarm CAS mutex poisoned".to_owned()))?;
+        if !cas.contains_key(&root) && cas.len() >= MAX_SWARM_CAS_ENTRIES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: cas.len() + 1,
+                limit_bytes: MAX_SWARM_CAS_ENTRIES,
+            });
+        }
         cas.insert(root, bytes);
         Ok(())
     }
@@ -128,16 +201,7 @@ impl BlobSwarm for LocalBlobSwarm {
         file_path: &Path,
         public_release: bool,
     ) -> Result<BlobPointer, CollabError> {
-        let meta = std::fs::symlink_metadata(file_path)
-            .map_err(|e| CollabError::Io(format!("stat {}: {e}", file_path.display())))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(CollabError::Io(format!(
-                "pointer source '{}' must be a regular non-symlink file",
-                file_path.display()
-            )));
-        }
-        let file = File::open(file_path)
-            .map_err(|e| CollabError::Io(format!("open {}: {e}", file_path.display())))?;
+        let file = open_regular_nofollow(file_path)?;
         let mut bytes = Vec::new();
         file.take(MAX_POINTER_SOURCE_BYTES + 1)
             .read_to_end(&mut bytes)
@@ -154,6 +218,7 @@ impl BlobSwarm for LocalBlobSwarm {
             .and_then(|n| n.to_str())
             .unwrap_or("blob")
             .to_owned();
+        validate_blob_name(&name)?;
         let root = compute_bep52_merkle_root(&bytes, DEFAULT_PIECE_LENGTH);
         let private_flag = !public_release;
         let torrent_bytes = encode_bencode_pointer(
@@ -197,6 +262,33 @@ impl BlobSwarm for LocalBlobSwarm {
         if policy.private_required && !ptr.private_flag {
             return Err(CollabError::PrivateFlagMissing);
         }
+        validate_blob_name(&ptr.name)?;
+        if ptr.total_bytes > MAX_POINTER_SOURCE_BYTES {
+            return Err(CollabError::PointerTooLarge {
+                bytes: usize::try_from(ptr.total_bytes).unwrap_or(usize::MAX),
+                max_bytes: MAX_POINTER_SOURCE_BYTES as usize,
+            });
+        }
+        if !(MIN_PIECE_LENGTH..=MAX_PIECE_LENGTH).contains(&ptr.piece_length)
+            || !ptr.piece_length.is_power_of_two()
+        {
+            return Err(CollabError::Transport(format!(
+                "invalid BEP 52 piece length {}",
+                ptr.piece_length
+            )));
+        }
+        let expected_bencode = encode_bencode_pointer(
+            &ptr.name,
+            &ptr.pieces_root_sha256,
+            ptr.total_bytes,
+            ptr.piece_length,
+            ptr.private_flag,
+        );
+        if ptr.torrent_bytes != expected_bencode {
+            return Err(CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&ptr.pieces_root_sha256),
+            });
+        }
         Ok(())
     }
 
@@ -209,8 +301,13 @@ impl BlobSwarm for LocalBlobSwarm {
         let data = cas
             .get(&ptr.pieces_root_sha256)
             .ok_or_else(|| CollabError::Transport("blob missing from swarm".to_owned()))?;
-        let actual = compute_bep52_merkle_root(data, ptr.piece_length.max(1) as usize);
-        if actual != ptr.pieces_root_sha256 {
+        if data.len() as u64 != ptr.total_bytes {
+            return Err(CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&ptr.pieces_root_sha256),
+            });
+        }
+        let actual = compute_bep52_merkle_root(data, ptr.piece_length as usize);
+        if !bool::from(actual.ct_eq(&ptr.pieces_root_sha256)) {
             return Err(CollabError::SignatureInvalid {
                 op_id_hex: hex_encode(&ptr.pieces_root_sha256),
             });

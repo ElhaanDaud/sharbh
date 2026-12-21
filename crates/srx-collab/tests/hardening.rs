@@ -1,0 +1,498 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Security and operational hardening integration tests for `srx-collab`.
+
+use ed25519_dalek::SigningKey;
+use srx_collab::{
+    BlobPointer, BlobSwarm, ChangeId, CobKind, CobStore, CollabDb, CollabError, CollabSurfaceKind,
+    ContentDigest, CrdtDeltaFrame, CrdtOp, CrdtStore, DEFAULT_TRANSFER_TTL_NS, EgressTier,
+    LocalBlobSwarm, LocalCrdtStore, LocalMeshTransport, MAX_COB_PAYLOAD_BYTES,
+    MAX_COLLAB_SNAPSHOT_BYTES, MAX_PINS, MAX_PLAN_SHARD_BYTES, MAX_SWARM_CAS_ENTRIES,
+    MAX_TRANSFER_TTL_NS, MAX_WAN_FRAME_BYTES, MailboxEntry, MeshTransport, PeerIdentity,
+    PeerRegistry, PlanShardIndex, SessionId, SignedCobStore, TransferDirection, TransferManifest,
+    compute_bep52_merkle_root, sign_cob_op, sign_transfer_manifest, validate_proxy_url,
+    verify_transfer_manifest,
+};
+use srx_policy::LinearSecretMatcher;
+use srx_proto::{
+    Bucket, EvidenceTier, Oid, ProtoVersion, RepoHashAlgo, Sha384Digest, Verdict,
+    VerificationEnvelope, VerificationStatus,
+};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+use uuid::Uuid;
+
+fn peer_from_key(sk: &SigningKey, label: &str, revoked: bool) -> PeerIdentity {
+    PeerIdentity {
+        node_id: sk.verifying_key().to_bytes(),
+        device_label: label.to_owned(),
+        surface: CollabSurfaceKind::DesktopGui,
+        revoked,
+    }
+}
+
+fn temp_dir(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("srx-collab-harden-{label}-{}", Uuid::now_v7()));
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir temp failed: {e}"));
+    dir
+}
+
+fn sample_envelope(change_id: ChangeId, tag: u8, summary: &str) -> VerificationEnvelope {
+    VerificationEnvelope {
+        schema_version: ProtoVersion::CURRENT,
+        envelope_id: [tag; 16],
+        change_id,
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0xaa; 32],
+        },
+        pre_tree_sha384: Sha384Digest([0x11; 48]),
+        post_tree_sha384: Sha384Digest([0x11; 48]),
+        bucket: Bucket::Deterministic,
+        tier: EvidenceTier::DynamicTest,
+        status: VerificationStatus::Verified,
+        verdict: Verdict::Pass,
+        verifier_id: "srx-verify".to_owned(),
+        tool_version: "0.0.1".to_owned(),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 5,
+        evidence_digest: ContentDigest([0x22; 32]),
+        read_only_verified: true,
+        summary: summary.to_owned(),
+    }
+}
+
+#[test]
+fn cob_rejects_self_parent_equivocation_oversize_and_keeps_monotonic_revocation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sk = SigningKey::from_bytes(&[0x31; 32]);
+    let mut peers = PeerRegistry::new();
+    peers.register(peer_from_key(&sk, "laptop", false));
+    peers.revoke_peer(sk.verifying_key().to_bytes());
+    // Stale re-registration with revoked=false must NOT resurrect peer.
+    peers.register(peer_from_key(&sk, "laptop-stale", false));
+    assert!(matches!(
+        peers.check_active(&sk.verifying_key().to_bytes()),
+        Err(CollabError::PeerRevoked { .. })
+    ));
+
+    let sk_ok = SigningKey::from_bytes(&[0x32; 32]);
+    let mut active = PeerRegistry::new();
+    active.register(peer_from_key(&sk_ok, "workstation", false));
+    let store = SignedCobStore::new(active);
+    let cid = ChangeId([0x44; 16]);
+
+    // Self-parenting op rejected.
+    let self_parent = sign_cob_op(
+        &sk_ok,
+        CobKind::Review,
+        "rev-1",
+        [0x01; 32],
+        vec![[0x01; 32]],
+        Some(cid),
+        b"bad".to_vec(),
+        1,
+    );
+    assert!(matches!(
+        store.append_signed(&self_parent),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    // Oversized payload rejected.
+    let huge = sign_cob_op(
+        &sk_ok,
+        CobKind::Doc,
+        "doc-1",
+        [0x02; 32],
+        Vec::new(),
+        None,
+        vec![b'a'; MAX_COB_PAYLOAD_BYTES + 1],
+        2,
+    );
+    assert!(matches!(
+        store.append_signed(&huge),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+
+    // Idempotent duplicate passes; equivocating duplicate with same op_id fails.
+    let op_a = sign_cob_op(
+        &sk_ok,
+        CobKind::Plan,
+        "plan-1",
+        [0x03; 32],
+        Vec::new(),
+        Some(cid),
+        b"first".to_vec(),
+        3,
+    );
+    store.append_signed(&op_a)?;
+    store.append_signed(&op_a)?;
+    let op_equiv = sign_cob_op(
+        &sk_ok,
+        CobKind::Plan,
+        "plan-1",
+        [0x03; 32],
+        Vec::new(),
+        Some(cid),
+        b"second".to_vec(),
+        3,
+    );
+    assert!(matches!(
+        store.append_signed(&op_equiv),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    // Review badge equivocation rejected; identical replay allowed; cap enforced.
+    let b1 = sample_envelope(cid, 0x01, "ok");
+    let b1_mut = sample_envelope(cid, 0x01, "tampered");
+    store.attach_review_badge(cid, &b1)?;
+    store.attach_review_badge(cid, &b1)?;
+    assert!(matches!(
+        store.attach_review_badge(cid, &b1_mut),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+    for i in 2..=64u8 {
+        store.attach_review_badge(cid, &sample_envelope(cid, i, "ok"))?;
+    }
+    assert!(
+        store
+            .attach_review_badge(cid, &sample_envelope(cid, 99, "overflow"))
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn crdt_rejects_self_inverse_declared_size_lie_and_pin_overflow()
+-> Result<(), Box<dyn std::error::Error>> {
+    let store = LocalCrdtStore::new();
+    let self_inv = CrdtOp {
+        op_id: [0x11; 32],
+        lamport: 1,
+        peer_id: [1; 32],
+        key: "k".to_owned(),
+        value: Some("v".to_owned()),
+        inverse_of: Some([0x11; 32]),
+        deleted: false,
+    };
+    assert!(store.apply_op("doc", self_inv.clone()).is_err());
+
+    let self_inv_frame = serde_json::to_vec(&CrdtDeltaFrame {
+        version: 1,
+        declared_uncompressed_bytes: 128,
+        ops: vec![self_inv],
+    })?;
+    assert!(store.apply_delta("doc", &self_inv_frame).is_err());
+
+    // Declared uncompressed size lie cannot bypass expansion limit.
+    let mut ops = Vec::new();
+    for i in 0..400u16 {
+        let mut id = [0u8; 32];
+        id[0..2].copy_from_slice(&i.to_le_bytes());
+        ops.push(CrdtOp {
+            op_id: id,
+            lamport: u64::from(i),
+            peer_id: [1; 32],
+            key: "k".to_owned(),
+            value: None,
+            inverse_of: None,
+            deleted: false,
+        });
+    }
+    let lying_frame = CrdtDeltaFrame {
+        version: 1,
+        declared_uncompressed_bytes: 1,
+        ops,
+    };
+    // Test directly against a small wire_len so 400 * 97 = 38800 > 100 * 16 = 1600.
+    assert!(matches!(
+        lying_frame.validate(100),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+
+    // Invalid doc_id rejected across entrypoints.
+    assert!(store.doc_open(&"a".repeat(300)).is_err());
+    assert!(store.record_undo_barrier("", 1).is_err());
+    assert!(store.export_delta("bad\nid", &[]).is_err());
+    assert!(store.export_interop_json(" ").is_err());
+
+    // Pin list bounded to MAX_PINS.
+    for i in 0..MAX_PINS {
+        let _ = store.move_pin(&format!("pin-{i}"), i)?;
+    }
+    assert!(store.move_pin("pin-overflow", 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn mesh_signs_active_doc_and_call_room_validates_proxy_and_bounds_mailboxes()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Proxy URL hardening.
+    assert!(validate_proxy_url("socks5://[::1]:1080").is_ok());
+    assert!(validate_proxy_url("https://proxy.example:443").is_ok());
+    for bad in [
+        "http://user:pass@proxy:8080",
+        "http:///path",
+        "http://:8080",
+        "http://proxy:0",
+        "http://proxy:99999",
+        "http://proxy host:8080",
+        "socks5://[::1]extra",
+    ] {
+        assert!(
+            validate_proxy_url(bad).is_err(),
+            "expected proxy URL rejected: {bad}"
+        );
+    }
+
+    let sk = SigningKey::from_bytes(&[0x71; 32]);
+    let peer = peer_from_key(&sk, "tablet", false);
+    let manifest = sign_transfer_manifest(
+        &sk,
+        TransferManifest {
+            session_id: SessionId([0xaa; 16]),
+            source_surface: CollabSurfaceKind::DesktopGui,
+            target_surface: CollabSurfaceKind::Tablet,
+            change_id: ChangeId([0xbb; 16]),
+            crdt_version_hex: "0102".to_owned(),
+            pty_last_seq_id: 7,
+            active_doc_id: Some("doc-orig".to_owned()),
+            call_room_id: Some("room-orig".to_owned()),
+            direction: TransferDirection::Handoff,
+            issued_ns: 1_000,
+            expires_ns: 1_000 + DEFAULT_TRANSFER_TTL_NS,
+            sshsig_armor: String::new(),
+        },
+    );
+    verify_transfer_manifest(&manifest, &peer, 2_000)?;
+
+    let mut tamper_doc = manifest.clone();
+    tamper_doc.active_doc_id = Some("doc-evil".to_owned());
+    assert!(matches!(
+        verify_transfer_manifest(&tamper_doc, &peer, 2_000),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+    let mut tamper_room = manifest.clone();
+    tamper_room.call_room_id = Some("room-evil".to_owned());
+    assert!(matches!(
+        verify_transfer_manifest(&tamper_room, &peer, 2_000),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    // Excessive TTL rejected even when validly signed.
+    let long_ttl = sign_transfer_manifest(
+        &sk,
+        TransferManifest {
+            expires_ns: 1_000 + MAX_TRANSFER_TTL_NS + 1,
+            ..manifest.clone()
+        },
+    );
+    assert!(matches!(
+        verify_transfer_manifest(&long_ttl, &peer, 2_000),
+        Err(CollabError::ManifestExpired)
+    ));
+
+    let mesh = LocalMeshTransport::new();
+    let bad_armor = TransferManifest {
+        sshsig_armor: "not-valid-armor".to_owned(),
+        ..manifest
+    };
+    assert!(mesh.execute_transfer(&bad_armor).is_err());
+
+    // Mailbox payload & expiry checks.
+    let empty_mb = MailboxEntry {
+        recipient_node_id: [2; 32],
+        sender_node_id: [1; 32],
+        epoch: 1,
+        seq: 1,
+        mls_ciphertext: Vec::new(),
+        expires_ns: 5_000,
+    };
+    assert!(
+        mesh.enqueue_mailbox(&empty_mb, EgressTier::LanVpnMesh)
+            .is_err()
+    );
+    let huge_mb = MailboxEntry {
+        mls_ciphertext: vec![1u8; MAX_WAN_FRAME_BYTES + 1],
+        ..empty_mb.clone()
+    };
+    assert!(matches!(
+        mesh.enqueue_mailbox(&huge_mb, EgressTier::LanVpnMesh),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+    let expired_mb = MailboxEntry {
+        mls_ciphertext: vec![1u8; 8],
+        expires_ns: 0,
+        ..empty_mb
+    };
+    assert!(matches!(
+        mesh.enqueue_mailbox(&expired_mb, EgressTier::LanVpnMesh),
+        Err(CollabError::ManifestExpired)
+    ));
+    Ok(())
+}
+
+#[test]
+fn plan_rejects_backslash_traversal_oversize_shard_and_duplicate_rel_path()
+-> Result<(), Box<dyn std::error::Error>> {
+    let genesis = [0x99; 32];
+    let mut commits = BTreeSet::new();
+    commits.insert(genesis);
+    let mut idx = PlanShardIndex::new_pinned(genesis, &commits)?;
+    let sk = SigningKey::from_bytes(&[0x61; 32]);
+    let mut peers = PeerRegistry::new();
+    peers.register(peer_from_key(&sk, "maintainer", false));
+
+    assert!(
+        idx.write_signed_shard(&sk, "s1", "foo\\..\\bar.md", "escape")
+            .is_err()
+    );
+    assert!(matches!(
+        idx.write_signed_shard(
+            &sk,
+            "big",
+            "plan/big.md",
+            &"x".repeat(MAX_PLAN_SHARD_BYTES + 1)
+        ),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+
+    idx.write_signed_shard(&sk, "shard-a", "plan/tasks/dup.md", "body a")?;
+    idx.write_signed_shard(&sk, "shard-b", "plan/tasks/dup.md", "body b")?;
+    let matcher = LinearSecretMatcher::new();
+    assert!(idx.export_materialize(&peers, &matcher).is_err());
+    Ok(())
+}
+
+#[test]
+fn store_enforces_monotonic_revocation_snapshot_cap_and_unix_0600_no_symlink_wal()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("store");
+    let db_path = dir.join("srx-collab.db");
+    let db = CollabDb::open(&db_path)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::symlink_metadata(&db_path)?.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let node = [0x42; 32];
+    db.upsert_peer(&node, "dev-1", "DesktopGui", false, 10)?;
+    assert_eq!(db.is_peer_revoked(&node)?, Some(false));
+    db.upsert_peer(&node, "dev-1", "DesktopGui", true, 20)?;
+    assert_eq!(db.is_peer_revoked(&node)?, Some(true));
+    // Attempt to clear revocation must fail silently via SQL MAX().
+    db.upsert_peer(&node, "dev-1", "DesktopGui", false, 30)?;
+    assert_eq!(db.is_peer_revoked(&node)?, Some(true));
+
+    assert!(db.save_snapshot("", b"ok", 1).is_err());
+    assert!(matches!(
+        db.save_snapshot("doc-big", &vec![0u8; MAX_COLLAB_SNAPSHOT_BYTES + 1], 1),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+    drop(db);
+
+    #[cfg(unix)]
+    {
+        let wal_db = dir.join("wal-victim.db");
+        let outside = dir.join("outside.txt");
+        fs::write(&outside, b"victim")?;
+        std::os::unix::fs::symlink(&outside, format!("{}-wal", wal_db.display()))?;
+        assert!(CollabDb::open(&wal_db).is_err());
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn swarm_guards_piece_length_bencode_consistency_total_bytes_and_name_traversal()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("swarm");
+    let blob_path = dir.join("data.bin");
+    fs::write(&blob_path, b"bep52-payload-integrity")?;
+
+    let swarm = LocalBlobSwarm::new();
+    let ptr = swarm.create_pointer(&blob_path, false)?;
+    assert_eq!(
+        swarm.fetch_to_cas(&ptr, EgressTier::AirgapLocal)?,
+        ptr.pieces_root_sha256
+    );
+
+    // Invalid piece lengths rejected (0, 1, non-power-of-two).
+    for bad_len in [0u32, 1u32, 20_000u32] {
+        let bad = BlobPointer {
+            piece_length: bad_len,
+            ..ptr.clone()
+        };
+        assert!(
+            swarm
+                .validate_pointer(&bad, EgressTier::AirgapLocal)
+                .is_err()
+        );
+    }
+
+    // Traversal blob name rejected.
+    let bad_name = BlobPointer {
+        name: "../evil".to_owned(),
+        ..ptr.clone()
+    };
+    assert!(
+        swarm
+            .validate_pointer(&bad_name, EgressTier::AirgapLocal)
+            .is_err()
+    );
+
+    // Bencode spoofing rejected as SignatureInvalid.
+    let spoof = BlobPointer {
+        torrent_bytes: b"d4:infod6:lengthi1eee".to_vec(),
+        ..ptr.clone()
+    };
+    assert!(matches!(
+        swarm.validate_pointer(&spoof, EgressTier::AirgapLocal),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    // Total bytes mismatch against stored CAS block rejected.
+    let fake_bytes = b"different-length-payload";
+    let root = compute_bep52_merkle_root(fake_bytes, ptr.piece_length as usize);
+    swarm.put_raw_block(root, b"short".to_vec())?;
+    let root_hex: String = root.iter().map(|b| format!("{b:02x}")).collect();
+    let len_mismatch = BlobPointer {
+        name: "data.bin".to_owned(),
+        pieces_root_sha256: root,
+        total_bytes: fake_bytes.len() as u64,
+        piece_length: ptr.piece_length,
+        private_flag: true,
+        public_release: false,
+        torrent_bytes: format!(
+            "d4:infod6:lengthi{}e12:meta versioni2e4:name8:data.bin12:piece lengthi{}e11:pieces root64:{root_hex}7:privatei1eee",
+            fake_bytes.len(),
+            ptr.piece_length
+        )
+        .into_bytes(),
+    };
+    assert!(matches!(
+        swarm.fetch_to_cas(&len_mismatch, EgressTier::AirgapLocal),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    // CAS entry cap enforced.
+    let capped = LocalBlobSwarm::new();
+    for i in 0..MAX_SWARM_CAS_ENTRIES {
+        let mut key = [0u8; 32];
+        key[0..8].copy_from_slice(&(i as u64).to_le_bytes());
+        capped.put_raw_block(key, vec![1])?;
+    }
+    assert!(matches!(
+        capped.put_raw_block([0xff; 32], vec![1]),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

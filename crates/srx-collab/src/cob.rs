@@ -4,11 +4,20 @@ use crate::{
     ChangeId, CobKind, CobOp, CobStore, CollabError, ContentDigest, PeerIdentity,
     VerificationEnvelope, decode_sshsig_armor, encode_sshsig_armor, hex_encode,
 };
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use subtle::ConstantTimeEq;
 
 const COB_SIGN_DOMAIN: &[u8] = b"SRX-COB-SSHSIG-V1\0";
+/// Maximum permitted COB payload size (`512 KiB`).
+pub const MAX_COB_PAYLOAD_BYTES: usize = 512 * 1024;
+/// Maximum permitted parent op IDs referenced by one COB op.
+pub const MAX_COB_PARENTS: usize = 64;
+/// Maximum permitted length for a COB `object_id`.
+pub const MAX_COB_OBJECT_ID_BYTES: usize = 256;
+/// Maximum verification badges stored per `change_id`.
+pub const MAX_REVIEW_BADGES_PER_CHANGE: usize = 64;
 
 /// Peer registry tracking trusted Ed25519 identities and causal revocations (`CLB-03`).
 #[derive(Default, Debug, Clone)]
@@ -22,10 +31,11 @@ impl PeerRegistry {
         Self::default()
     }
 
-    /// Registers a peer identity; pre-revoked identities are recorded in the frontier.
-    pub fn register(&mut self, peer: PeerIdentity) {
-        if peer.revoked {
+    /// Registers a peer identity; revocation is monotonic and cannot be reverted by re-registering.
+    pub fn register(&mut self, mut peer: PeerIdentity) {
+        if peer.revoked || self.revoked.contains(&peer.node_id) {
             self.revoked.insert(peer.node_id);
+            peer.revoked = true;
         }
         self.peers.insert(peer.node_id, peer);
     }
@@ -113,11 +123,33 @@ pub fn sign_cob_op(
     op
 }
 
-/// Verifies `payload_digest`, peer revocation status, and Ed25519 `SSHSIG` armor (`CLB-02`/`03`).
+/// Verifies bounds, `payload_digest`, peer revocation status, and strict Ed25519 `SSHSIG` armor (`CLB-02`/`03`).
 pub fn verify_cob_op(op: &CobOp, peers: &PeerRegistry) -> Result<(), CollabError> {
     let op_hex = hex_encode(&op.op_id);
+    if op.object_id.trim().is_empty()
+        || op.object_id.len() > MAX_COB_OBJECT_ID_BYTES
+        || op.object_id.chars().any(char::is_control)
+    {
+        return Err(CollabError::Transport("invalid cob object_id".to_owned()));
+    }
+    if op.payload_cbor.len() > MAX_COB_PAYLOAD_BYTES {
+        return Err(CollabError::CrdtRssBudgetExceeded {
+            rss_bytes: op.payload_cbor.len(),
+            limit_bytes: MAX_COB_PAYLOAD_BYTES,
+        });
+    }
+    if op.parent_op_ids.len() > MAX_COB_PARENTS {
+        return Err(CollabError::Transport(format!(
+            "cob parent count {} exceeds {MAX_COB_PARENTS}",
+            op.parent_op_ids.len()
+        )));
+    }
+    if op.parent_op_ids.contains(&op.op_id) {
+        return Err(CollabError::SignatureInvalid { op_id_hex: op_hex });
+    }
     peers.check_active(&op.author_pubkey)?;
-    if ContentDigest::compute(&op.payload_cbor) != op.payload_digest {
+    let actual_digest = ContentDigest::compute(&op.payload_cbor);
+    if !bool::from(actual_digest.0.ct_eq(&op.payload_digest.0)) {
         return Err(CollabError::SignatureInvalid { op_id_hex: op_hex });
     }
     let vk =
@@ -126,7 +158,7 @@ pub fn verify_cob_op(op: &CobOp, peers: &PeerRegistry) -> Result<(), CollabError
         })?;
     let sig_bytes = decode_sshsig_armor(&op.sshsig_armor, &op_hex)?;
     let sig = Signature::from_bytes(&sig_bytes);
-    vk.verify(&canonical_cob_bytes(op), &sig)
+    vk.verify_strict(&canonical_cob_bytes(op), &sig)
         .map_err(|_| CollabError::SignatureInvalid { op_id_hex: op_hex })
 }
 
@@ -173,9 +205,15 @@ impl CobStore for SignedCobStore {
             .lock()
             .map_err(|_| CollabError::Storage("cob ops mutex poisoned".to_owned()))?;
         let chain = guard.entry(key).or_default();
-        if !chain.iter().any(|existing| existing.op_id == op.op_id) {
-            chain.push(op.clone());
+        if let Some(existing) = chain.iter().find(|existing| existing.op_id == op.op_id) {
+            if existing != op {
+                return Err(CollabError::SignatureInvalid {
+                    op_id_hex: hex_encode(&op.op_id),
+                });
+            }
+            return Ok(());
         }
+        chain.push(op.clone());
         Ok(())
     }
 
@@ -219,7 +257,24 @@ impl CobStore for SignedCobStore {
             .review_badges
             .lock()
             .map_err(|_| CollabError::Storage("review_badges mutex poisoned".to_owned()))?;
-        guard.entry(change_id.0).or_default().push(envelope.clone());
+        let badges = guard.entry(change_id.0).or_default();
+        if let Some(existing) = badges
+            .iter()
+            .find(|b| b.envelope_id == envelope.envelope_id)
+        {
+            if existing != envelope {
+                return Err(CollabError::SignatureInvalid {
+                    op_id_hex: hex_encode(&envelope.envelope_id),
+                });
+            }
+            return Ok(());
+        }
+        if badges.len() >= MAX_REVIEW_BADGES_PER_CHANGE {
+            return Err(CollabError::Transport(format!(
+                "review badges for change exceed {MAX_REVIEW_BADGES_PER_CHANGE}"
+            )));
+        }
+        badges.push(envelope.clone());
         Ok(())
     }
 }
