@@ -38,11 +38,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Ephemeral Actions runner isolation:** Spawns a fresh GitHub Actions runner (`ubuntu-latest`, larger, self-hosted, or Windows) per task and destroys the compute instance immediately after completion.
-* **Firewall allowlist + audit trail:** Confines outbound network traffic via configurable firewall allowlists (`copilot-setup-steps.yml`) and records co-authored commit attribution.
-* **Existing CI governance reuse:** Inherits repository branch protections, required reviewers, `CODEOWNERS`, and `CodeQL` rules directly without external RBAC sync.
+`GitHub Copilot Coding Agent` (`Proprietary`, GA since 2025, verified `2026-12-20`) runs asynchronous coding tasks inside ephemeral `GitHub Actions` runners restricted to `copilot/*` draft PR branches and human-approved CI workflows.
+
+* **Ephemeral `Actions` runner isolation:** Spawns a fresh `GitHub Actions` runner (`ubuntu-latest`, larger, self-hosted, or `Windows`) per task and destroys the compute instance immediately after completion.
+* **Firewall allowlist + audit trail:** Confines outbound network traffic via configurable firewall allowlists (`.github/copilot-setup-steps.yml`) and records co-authored commit attribution.
+* **Existing CI governance reuse:** Inherits repository branch protections, required reviewers, `CODEOWNERS`, and `CodeQL` rules directly without external `RBAC` sync.
 * **Draft-PR feedback loop:** Posts iterative commits onto one `copilot/*` draft PR so human reviewers comment inline and steer follow-up revisions.
-* **Custom runner bridge (`copilotd`):** Routes specialized jobs onto registered Linux hosts when default hosted Actions images lack GPU or internal-network access.
+* **Custom runner bridge (`copilotd`):** Routes specialized jobs onto registered Linux hosts when default hosted `Actions` images lack GPU or internal-network access.
+* **Restricted push boundary:** Blocks direct pushes to `main` or protected branches, enforcing draft-PR review on every task.
+* **Human CI trigger gate:** Holds downstream `Actions` workflows until a maintainer clicks approval on agent-authored commits.
+* **Repo instruction loading:** Automatically reads `.github/copilot-instructions.md` and `AGENTS.md` during task initialization.
+* **Secret scope separation:** Keeps Copilot-environment secrets isolated from production deployment environments.
+* **Single-forge cloud dependency:** Stores execution logs, issue assignments, and draft PR state exclusively inside proprietary GitHub SaaS.
 
 ```mermaid
 flowchart LR
@@ -53,6 +60,34 @@ flowchart LR
     Branch --> Gate["Human Approval Gate"]
     Gate --> Ci["Downstream CI + CodeQL"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`2026-12-20`, `manual`):** Commercial GitHub service (GA since 2025, expanded through 2026 across Copilot Pro / Pro+ / Enterprise tiers).
+* **Custom host expansion (`copilotd`):** Added routing to registered Linux hosts and larger/self-hosted/Windows runners beyond `ubuntu-latest`.
+* **Sharbh intake status (verified `2026-12-20`):** Git-standard remote **`Interop`** only; zero coupling between `srxd` and Actions runners.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `.github/copilot-setup-steps.yml` | Repo config | Bootstraps toolchains & deps pre-run | External Actions setup only |
+| `copilot/*` branch rule | Push scope | Blocks pushes to `main`/protected | Mirrors restricted worker refs |
+| `copilotd` | Host daemon | Custom registered Linux runner | Optional enterprise burst |
+| `.github/copilot-instructions.md` | Rules file | Loads repo rules alongside `AGENTS.md` | Rendered by `flow agents` |
+| Human CI approval | PR gate | Holds downstream CI until approved | Mirrors `Cedar` + Refinery |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Issue assignment:** Maintainer assigns a GitHub Issue to Copilot on web, `gh` CLI, or GitHub Mobile.
+2. **Ephemeral run:** GitHub provisions an Actions runner, executes `.github/copilot-setup-steps.yml`, enforces firewall allowlists, and pushes commits to `copilot/*`.
+3. **Sharbh bridge:** Local teams pull `copilot/*` draft PR branches into warm `srx-vcs` worktrees and verify changes in `<200 ms` `VerifyLane 0` + Refinery before approving CI or merge.
 
 ---
 
@@ -71,14 +106,68 @@ flowchart LR
 * **No local desktop parity:** Cannot run the exact closed coding-agent harness offline inside local developer workspaces.
 * **Indirect prompt injection via issues:** Untrusted public GitHub Issue bodies or PR comments can steer agent edits unless firewall allowlists and human CI approval gates hold.
 * **Secret scoping responsibility:** Repo maintainers must isolate Copilot-environment secrets from production deployment tokens.
+* **CVE status:** `Undisclosed` (proprietary SaaS); monitor GitHub security bulletins and Actions runner firewall defaults.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Closed proprietary harness:** Cannot audit, fork, or self-host the core GitHub agent orchestrator outside Actions.
-* **Single-forge model:** Zero support for GitLab, Gitea, Forgejo, or local-only `jj` / Radicle repositories.
-* **High iteration latency:** Waiting on remote VM provisioning and draft-PR checks slows small fixes drastically.
+* **Strengths:** Reuses GitHub governance (`CODEOWNERS`, `CodeQL`, branch protection); ephemeral VM teardown; `copilot/*` push restriction; human CI approval gate.
+* **Weaknesses:** Closed proprietary harness; single-forge lock-in; `0%` offline; metered Actions minutes + AI Credits; slow VM cold-start loop.
+* **Opportunities:** Pull `copilot/*` PR branches into Sharbh's local Refinery and `<200 ms` `VerifyLane 0` while preserving `AGENTS.md` parity.
+* **Threats:** Indirect prompt injection in public Issues steers edits; metered Actions retries inflate enterprise bills.
+
+### Strategic Takeaways
+
+* Interact strictly through standard GitHub Issues, `copilot/*` branches, and PRs—zero proprietary harness coupling in `srxd`.
+* Apply the same `TrustRank` issue-body tagging, restricted branch refs, and firewall allowlists natively on local Sharbh CoW worktrees.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Copilot Coding Agent` (`Proprietary`) | `Claude Code Web` / `Codex Cloud` | `srx-vcs` + `srx-kernel` (Local) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Copilot tier + Actions min + Credits | Vendor SaaS subscription | `MIT` (`$0` + BYO model) | Core strictly `MIT` |
+| **Forge Support** | GitHub-only | GitHub-centric | Any Git / `jj` / `Forgejo` / `GitLab` | Forge-neutral |
+| **Offline / Air-Gap** | `0%` offline | None (SaaS) | Full offline + `mistral.rs` | Local-first |
+| **Loop Latency** | Remote VM cold-start (PR loop) | Remote container | `<200 ms` `VerifyLane 0` | `<16 ms` UI |
+| **Sharbh Status** | Git-standard remote `Interop` | Remote `Interop` | Primary ADE lane | Zero SaaS lock-in |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **GitHub Maintainer** | Delegate small Issue fixes remotely. | Slow VM spins & Actions burn. | High on GitHub Enterprise. | Pull `copilot/*` into Refinery. |
+| **Enterprise SecOps** | Prevent rogue pushes to `main`. | Public Issues carry injection risk. | Low; `CODEOWNERS` + firewall. | `TrustRank` + `Cedar` local. |
+| **Offline / Multi-Forge Dev** | Run agents on `GitLab`/`Forgejo`. | Zero support off GitHub.com. | Zero; native `srx-vcs`. | Forge-neutral control plane. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Agent commit mimics human author. | Co-author trailers + App identity. | Verify provenance in `VerificationEnvelope`. |
+| **Tampering** | Public Issue text injects malicious patch. | `copilot/*` branch + human review. | Tag external Issue bodies `UntrustedExternal`. |
+| **Repudiation** | Disputed runner step or config edit. | Actions run logs. | Archive check digest alongside PR merge. |
+| **Information Disclosure** | Production token leaked to Copilot env. | Separate Copilot secret scope. | Audit repo secret scopes regularly. |
+| **Denial of Service** | Repeated agent retries drain Actions quota. | Manual Issue assignment. | Enforce local SQLite caps on fan-out. |
+| **Elevation of Privilege** | Agent pushes directly to `main`. | Restricted `copilot/*` push rule. | Never weaken branch protection rules. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Setup-step state loss** | Low | Medium | Missing tool during run | Runner log error | Move setup inside repo-scoped steps. |
+| **Issue prompt-injection PR** | High | Medium | Malicious diff on `copilot/*` | Human review + `CodeQL` | Close PR; sanitize Issue inputs. |
+| **Actions quota exhaustion** | Medium | High | Blocked CI org-wide | Billing alert | Shift routine iterations to local worktrees. |
+| **Single-forge lock-in** | High | Medium | Blocked `GitLab`/`Forgejo` move | Architecture audit | Keep orchestration Git-standard. |
+| **Unapproved CI trigger** | Critical | Low | Untrusted code runs CI secrets | Human approval gate | Require maintainer click before CI. |
 
 ---
 
@@ -91,7 +180,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Git-standard `Interop` bridge only:** Interacts purely via standard GitHub issues and PRs when teams already use Copilot Coding Agent — zero coupling between Sharbh internals and Actions runners (`ADR-0001`, `ADR-0006`, `FF-ORC-002`).
+* **Git-standard `Interop` bridge only:** Interacts purely via standard GitHub issues and PRs when teams already use Copilot Coding Agent—zero coupling between Sharbh internals and Actions runners (`ADR-0001`, `ADR-0006`, `FF-ORC-002`).
 * **Local-first parallel worktrees + `Cedar` gates:** Enforces restricted branch refs, `TrustRank` issue-body tagging, and host firewall allowlists natively on local laptops with zero Actions minute burn (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 * **Sub-second inner loop + Refinery:** Runs `VerifyLane 0` locally in `<200 ms` inside warm CoW worktrees before any remote push (`ADR-0002`, `ADR-0003`, `ADR-0008`).
 

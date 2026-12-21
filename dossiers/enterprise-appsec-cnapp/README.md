@@ -2,7 +2,7 @@
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
 * **Access & License:** **Proprietary** commercial enterprise suites (**Checkmarx One**, **Veracode**, **Datadog Code Security**, **Palo Alto Networks Cortex Cloud**)
-* **Language / Stack:** Vendor cloud SaaS platforms, multi-language engines, IDE plugins, and **MCP** bridges
+* **Language / Stack:** Vendor cloud SaaS platforms, multi-language engines, IDE plugins, and **`MCP`** bridges
 * **Sharbh Verdict:** **Interop**
 * **Source / Distribution:** [Checkmarx One](https://checkmarx.com) | [Veracode](https://www.veracode.com) | [Datadog Code Security](https://www.datadoghq.com/product/code-security/) | [Palo Alto Cortex Cloud](https://www.paloaltonetworks.com/cortex)
 * **Source Entry:** **Checkmarx One / Veracode / Datadog Code Security / Palo Alto Networks Cortex Cloud**
@@ -16,31 +16,37 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Full | Vendor CI scanners emit `SARIF 2.1.0` reports across build pipelines. |
-| **TUI** | None | Enterprise dashboards target web portals and IDE panes. |
-| **Desktop GUI** | None | No standalone offline desktop workspace ships. |
-| **IDE** | Full | Official VS Code and JetBrains extensions surface inline vulnerability triage. |
-| **Web** | Full | Cloud ASPM/CNAPP portals correlate code, runtime, and compliance graphs. |
-| **Mobile** | None | Alert notifications only via enterprise integrations. |
-| **Tablet** | None | Web-only responsive access. |
-| **TV** | None | Not applicable. |
+| **CLI** | Full | Vendor CI uploaders (`cx`, Veracode CLI/Java wrapper, `datadog-ci`, `cortexcli`) emit `SARIF 2.1.0`; most require tenant tokens and outbound SaaS egress. |
+| **TUI** | None | No interactive terminal UI ships across these four suites; CLI prints summaries and exit codes. |
+| **Desktop GUI** | None | No standalone offline desktop ADE ships; workflows stay in web consoles and IDEs. |
+| **IDE** | Full | First-party `VS Code`, `JetBrains`, `Visual Studio`, and `Eclipse` extensions display inline findings and fix guidance. |
+| **Web** | Full | Primary cloud SaaS consoles serve executive compliance reports, ASPM graphs, `RBAC`, policy editors, and audit logs. |
+| **Mobile** | Partial | `Datadog` ships native iOS/Android incident-alert apps; others rely on browsers or chat links. |
+| **Tablet** | Partial | Browser portals only; no dedicated tablet review workspace. |
+| **TV** | Partial | `Datadog` provides dashboard TV wallboards; others lack dedicated TV clients. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
 * **Standard `SARIF 2.1.0` interchange:** All four platforms export or ingest standardized `SARIF 2.1.0` finding bundles compatible with `srx-verify` local triage.
-* **Signed webhook alerts:** Push HMAC/mTLS-authenticated runtime and SAST alerts mapping cleanly onto Sharbh `IncidentAlert` (`W-11`).
-* **Read-only MCP queries:** Vendor MCP bridges (such as Checkmarx MCP) expose read-only finding queries behind explicit `InternetRelay` opt-in.
+* **Signed webhook alerts:** Push `HMAC`/`mTLS`-authenticated runtime and SAST alerts mapping cleanly onto Sharbh `IncidentAlert` (`W-11`).
+* **Read-only `MCP` queries:** Vendor `MCP` bridges (such as `Checkmarx MCP`) expose read-only finding queries behind explicit `InternetRelay` opt-in and `McpScopePolicy` (`U-05`).
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Core Concepts and Technical Mechanisms
 
-These commercial suites unify application security testing (AST) and cloud-native application protection (CNAPP) for regulated enterprises. Organizations adopt them for central compliance reports, cross-repo risk graphs, and audit retention.
+These commercial suites unify application security testing (`AST`) and cloud-native application protection (`CNAPP`) for regulated enterprises seeking central compliance reporting, cross-repo risk graphs, and audit retention.
 
-* **Compliance SAST and SCA:** **Checkmarx One** runs multi-language SAST, SCA, IaC, secrets, and API checks with ASPM correlation. **Veracode** pairs source SCA with mature bytecode and binary static analysis.
-* **Runtime-to-code correlation:** **Datadog Code Security** links APM traces and live service telemetry back to vulnerable source functions. **Palo Alto Networks Cortex Cloud** joins Prisma Cloud posture, runtime alerts, and code findings in one risk graph.
-* **Interchange formats:** All four suites export or ingest **`SARIF 2.1.0`** findings and emit structured webhook alerts compatible with Sharbh `IncidentAlert` (`W-11`).
-* **IDE plugins and MCP bridges:** Vendors ship VS Code and JetBrains extensions for inline issue triage. Bridges such as Checkmarx MCP expose read-only result queries to AI agents over `MCP`.
+* **Compliance SAST & SCA (`Checkmarx One`):** Runs multi-language `SAST`, `SCA`, `IaC`, secrets, and API checks joined inside `ASPM` correlation graphs.
+* **Bytecode & binary AST (`Veracode`):** Pairs source `SCA` with mature bytecode and binary static analysis for regulated releases.
+* **Trace-to-code correlation (`Datadog Code Security`):** Links `APM` traces and live service telemetry directly back to vulnerable source functions.
+* **Posture + runtime graph (`Cortex Cloud`):** Joins `Prisma Cloud` posture, runtime alerts, and code findings in one risk graph.
+* **Universal `SARIF 2.1.0` interchange:** Exports standardized `OASIS` `SARIF 2.1.0` reports ingested offline by `srx-verify` local diff views.
+* **Signed `IncidentAlert` (`W-11`) webhooks:** Delivers `HMAC`- or `mTLS`-verified runtime alerts into `srxd` with strict rate limits.
+* **Vendor `MCP` read bridges:** Exposes read-only finding queries (such as `Checkmarx MCP`) behind opt-in `InternetRelay` and `McpScopePolicy` (`U-05`).
+* **Untrusted external taint:** Tags every imported `SARIF`, webhook, and `MCP` payload `TrustRank::UntrustedExternal` so vendor text cannot bypass `Cedar`.
+* **Mandatory SaaS egress:** Core scan engines run in vendor clouds or require tenant license pings, conflicting with `AirgapLocal` defaults.
+* **Proprietary lock-in boundary:** Keeps custom query languages, score formulas, and triage databases strictly outside Sharbh's `MIT` core.
 
 ```mermaid
 flowchart LR
@@ -55,25 +61,38 @@ flowchart LR
 
 ---
 
-## Surface Audit
+## Release Notes and Feature Evolution
 
-| Surface | Upstream Support Status | Notes |
-| --- | --- | --- |
-| `CLI` | Vendor CLIs | Proprietary scan uploaders (`cx`, Veracode CLI/Java wrapper, `datadog-ci`, `cortexcli`). Most require tenant tokens and outbound SaaS egress. |
-| `TUI` | None | No full interactive terminal UI ships across these four suites. CLI commands print summaries and exit codes. |
-| `Desktop GUI` | None | No standalone native desktop ADE ships. Workflows stay inside web consoles and IDEs. |
-| `IDE` | Official plugins | First-party VS Code, JetBrains, Visual Studio, and Eclipse extensions display findings, severity tags, and vendor fix guidance. |
-| `Web` | Primary | Cloud SaaS consoles serve executive compliance reports, ASPM graphs, RBAC, policy editors, and audit logs. |
-| `Mobile` | Limited (Datadog) | Datadog ships native iOS and Android apps for incident alerts. Other suites rely on mobile web browsers or Slack/PagerDuty links. |
-| `Tablet` | Web browser only | Web portals work on tablet browsers. No dedicated stylus or tablet review workflow ships. |
-| `TV` | Limited (wallboards) | Datadog provides dashboard TV modes for operations centers. Other suites lack dedicated TV clients. |
+* **Verified snapshot (`2026-12-20`, `manual`):** Composite entry covering `Checkmarx One`, `Veracode`, `Datadog Code Security`, and `Palo Alto Networks Cortex Cloud` (`Proprietary`, `SARIF 2.1.0`).
+* **`MCP` bridge emergence:** Vendors now ship read-only `MCP` query adapters alongside `IDE` plugins and CI uploaders.
+* **Sharbh intake status (verified `2026-12-20`):** Read-only open-standard **`Interop`** only; zero vendor scanners or rule packs bundled in Sharbh.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `cx` / `datadog-ci` / `cortexcli` | Vendor CLI | Uploads scans to tenant cloud | External CI only |
+| `SARIF 2.1.0` bundle | Interchange | Offline standardized findings | Imported to `srx-verify` |
+| `IncidentAlert` (`W-11`) | Webhook | `HMAC`/`mTLS` runtime alert | Rate-limited `srxd` ingress |
+| `McpScopePolicy` (`U-05`) | `MCP` policy | Scopes read-only vendor bridges | Explicit `InternetRelay` opt-in |
+| `EgressTier` (`AirgapLocal`) | Sharbh gate | Zero outbound cloud upload | Default local-first posture |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Centralized CI / runtime scan:** Regulated enterprise runs `Checkmarx`, `Veracode`, `Datadog`, or `Cortex Cloud` inside CI or production fleets.
+2. **Untrusted standard ingest:** Offline `SARIF 2.1.0` exports or signed `IncidentAlert` (`W-11`) webhooks enter `srx-verify` / `srxd` tagged `TrustRank::UntrustedExternal`.
+3. **Gated local remediation:** Sharbh correlates alerts to local Git spans and opens draft branches strictly behind `Cedar` approval rules.
 
 ---
 
 ## Empirical Metrics and Benchmarks
 
 * **Commercial enterprise licensing:** Annual seat/LOC/workload contract pricing remains `Undisclosed` outside vendor quotes.
-* **Scan turnaround vs. `VerifyLane 0`:** Cloud SAST/CNAPP pipelines take minutes versus `<200 ms` local `ast-grep-core` and `rustsec` inner-loop checks (`Unmeasured`).
+* **Scan turnaround vs `VerifyLane 0`:** Cloud SAST/CNAPP pipelines take minutes versus `<200 ms` local `ast-grep-core` and `rustsec` inner-loop checks (`Unmeasured`).
 * **False-positive triage volume:** Enterprise findings frequently require tuning and runtime reachability filtering (`Datadog` / `Cortex`) to cut noise.
 
 ---
@@ -81,19 +100,71 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Mandatory cloud source egress:** Regulated codebases must upload source archives or bytecode to vendor clouds unless deploying private enterprise appliances.
-* **Untrusted external finding text:** Alert descriptions and stack snippets imported via webhooks or MCP carry `TrustRank::UntrustedExternal` taint to prevent indirect prompt injection.
+* **Untrusted external finding text:** Alert descriptions and stack snippets imported via webhooks or `MCP` carry `TrustRank::UntrustedExternal` taint to prevent indirect prompt injection.
 * **High contract lock-in:** Annual enterprise renewals tie compliance history to closed SaaS risk graphs.
 * **Slow local developer feedback:** Waiting on centralized CI scans blocks rapid iterative local fixes inside worktrees.
+* **CVE status:** `Undisclosed` (proprietary SaaS); monitor vendor advisories and keep tenant tokens strictly outside worker sandboxes.
 
 ---
 
-## Architectural Trade-offs & Limitations
+## SWOT Analysis
 
-* **Mandatory SaaS egress:** Core scan engines run inside vendor clouds or require tenant license pings. That architecture conflicts with Sharbh `AirgapLocal` defaults and zero-upload workspaces.
-* **Proprietary lock-in:** Custom query languages, score formulas, and triage states stay trapped inside vendor databases. Sharbh never copies vendor rules, prompts, or UI templates.
-* **High cost and latency:** Full enterprise binary or dataflow scans take minutes per commit and need per-seat or per-repo contracts. Solo developers and local agent loops need sub-second feedback.
-* **Untrusted external context:** Findings, stack traces, and ticket notes imported from SaaS APIs can contain injected text from HTTP requests or dependencies.
-* **Verdict rationale:** Regulated enterprises still require vendor compliance gates. Sharbh supports read-only `Interop` via open standards and avoids SaaS lock-in.
+* **Strengths:** Satisfies enterprise audit, SLA, `RBAC`, and regulatory compliance; runtime-to-code correlation; standard `SARIF 2.1.0` & `MCP` read bridges.
+* **Weaknesses:** Mandatory SaaS egress; proprietary lock-in; minute-scale scan latency; expensive annual contracts (`Undisclosed` list prices).
+* **Opportunities:** Bridge enterprise compliance findings cleanly via offline `SARIF 2.1.0` and `W-11` webhooks while keeping local `srx-verify` instant.
+* **Threats:** Prompt injection inside alert/stack snippets; raw source/secret upload out of `AirgapLocal` workspaces.
+
+### Strategic Takeaways
+
+* Keep proprietary `AppSec`/`CNAPP` suites strictly as open-standard read-only `Interop` (`SARIF 2.1.0`, `W-11`, `McpScopePolicy`).
+* Run baseline secret matchers, `ast-grep-core`, and static checks locally under `AirgapLocal` with zero SaaS dependency.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Enterprise AppSec/CNAPP` (`Proprietary`) | Self-Hosted OSS (`Trivy`/`ast-grep`) | Local `srx-verify` (`MIT`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Custom annual contracts (`Undisclosed`) | OSS (`$0` + ops) | `MIT` (`$0` local) | Core strictly `MIT` |
+| **Offline / Air-Gap** | Rare (private appliance only) | Offline DB supported | Full `AirgapLocal` default | Zero cloud upload |
+| **Loop Latency** | Minutes (cloud CI) | Seconds | `<200 ms` `VerifyLane 0` | `<50 MB` `srxd` idle |
+| **Compliance / SLA** | Enterprise audit portals | Manual reports | Signed `EvidenceTier` | Interop via `SARIF` |
+| **Sharbh Status** | Read-only `Interop` | Optional CI lane | Built-in local default | `UntrustedExternal` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Regulated CISO** | Maintain enterprise audit reports. | Devs bypass slow SaaS portals. | High annual vendor contract. | `SARIF` + `W-11` bridge. |
+| **App Developer** | Fix real bugs inside local diffs. | Minute-scale CI breaks flow. | Zero; local `srx-verify`. | `<200 ms` inner loop. |
+| **Airgap Lead** | Keep source code on-prem. | SaaS uploaders violate policy. | Zero; `AirgapLocal` default. | Zero cloud dependency. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged `IncidentAlert` (`W-11`) hits `srxd`. | `HMAC` / `mTLS` verification. | Drop unsigned payloads fail-closed. |
+| **Tampering** | Stack trace injects prompt instructions. | `TrustRank::UntrustedExternal`. | Require `Cedar` approval for edits. |
+| **Repudiation** | Disputed fix linked to vendor alert. | Audit record + Git span link. | Hash alert payload in `srx-audit.db`. |
+| **Information Disclosure** | `AirgapLocal` code uploaded to SaaS. | `EgressTier` fail-closed gate. | Block uploaders without opt-in. |
+| **Denial of Service** | Runtime alert flood saturates `srxd`. | Strict ingress rate limits. | Coalesce duplicate `W-11` alerts. |
+| **Elevation of Privilege** | Vendor `MCP` bridge runs write actions. | `McpScopePolicy` (`U-05`). | Restrict bridges strictly read-only. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unintended `AirgapLocal` upload** | Critical | Low | IP/source sent to SaaS | `EgressTier` policy block | Require explicit opt-in & approval. |
+| **Prompt injection via alert text** | Critical | Medium | Malicious local draft edit | `UntrustedExternal` tag | Quarantine suggestion; human review. |
+| **Webhook flood stalls `srxd`** | Medium | Medium | Delayed local review queue | Rate-limiter metric | Drop/coalesce burst alerts. |
+| **Vendor rule false-positive noise** | Low | High | Triage fatigue | Runtime reachability filter | Prioritize confirmed local repros. |
+| **Contract lock-in blocks exit** | High | Medium | Lost historical triage DB | Architecture review | Export/archive `SARIF 2.1.0` locally. |
 
 ---
 
@@ -101,16 +172,15 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Satisfies enterprise audit, SLA, RBAC, and regulatory compliance programs across thousands of repositories.
+* Satisfies enterprise audit, SLA, `RBAC`, and regulatory compliance programs across thousands of repositories.
 * Joins runtime observability and cloud exposure data to vulnerable source lines (`Datadog`, `Cortex Cloud`).
 * Exposes standard `SARIF 2.1.0` reports and `MCP` read bridges for agent triage.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Local-first non-SaaS default:** Sharbh runs baseline static checks, secret matchers, and `ast-grep-core` rules locally under `AirgapLocal`. Zero source code or prompt data leaves the machine unless an operator changes `EgressTier` and approves the destination.
-* **Open-standard `Interop`:** `srx-verify` ingests offline `SARIF 2.1.0` exports from Checkmarx, Veracode, Datadog, or Cortex Cloud into local diff views. Operators need no Sharbh cloud proxy.
-* **`IncidentAlert` (`W-11`) correlation:** Runtime alerts arrive at `srxd` via HMAC- or mTLS-verified webhooks with strict rate limits. Sharbh links alerts to local Git spans and opens gated draft branches for review.
-* **Scoped `MCP` bridges:** Opt-in `srx-mcp` connections wrap vendor `MCP` servers as read-only tools under `McpScopePolicy` (`U-05`). Every imported result carries `TrustRank::UntrustedExternal` so vendor text cannot bypass `Cedar` approval rules.
+* **Local-first non-SaaS default:** Runs baseline static checks, secret matchers, and `ast-grep-core` rules locally under `AirgapLocal`. Zero source code or prompt data leaves the machine unless an operator changes `EgressTier` (`ADR-0001`, `ADR-0002`, `ADR-0003`).
+* **Open-standard `Interop` (`FF-SEC-007`):** `srx-verify` ingests offline `SARIF 2.1.0` exports from `Checkmarx`, `Veracode`, `Datadog`, or `Cortex Cloud` into local diff views with no Sharbh cloud proxy (`ADR-0006`).
+* **`IncidentAlert` (`W-11`) & `McpScopePolicy` (`U-05`):** Accepts `HMAC`/`mTLS`-verified webhooks with strict rate limits and wraps vendor `MCP` servers read-only under `TrustRank::UntrustedExternal` so vendor text cannot bypass `Cedar` (`ADR-0004`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
