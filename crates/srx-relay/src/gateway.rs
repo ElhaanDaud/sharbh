@@ -13,11 +13,10 @@ use srx_proto::{
     CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
     CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq,
     McpGrantsListReq, PairedDeviceRecord, PlanGetRequest, SessionReadReq, SessionReadResp,
-    SessionResizeReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskListReq,
-    rpc_kind,
+    SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq, rpc_kind,
 };
 #[cfg(unix)]
-use srx_proto::{LocalRpcClient, SocketPlane};
+use srx_proto::{LocalRpcClient, SocketPlane, SwarmEventSubscribeRequest};
 use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -56,6 +55,7 @@ const MAX_PLAN_ITEMS_SNAPSHOT: usize = 250;
 const MAX_PLAN_MERMAID_BYTES: usize = 32 * 1024;
 const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const HTTP_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(unix)]
 const DAEMON_RPC_TIMEOUT: Duration = Duration::from_secs(10);
 const WS_REAUTH_TICKS: u64 = 375;
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
