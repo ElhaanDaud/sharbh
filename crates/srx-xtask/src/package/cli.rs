@@ -115,7 +115,8 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     let bins_list = V01_CLI_BINS.join(" ");
     if opts.dry_run {
         println!(
-            "[cli v{version}] Dry-run plan (9 binaries across 3 isolated Cargo passes, profile={}):",
+            "[cli v{version}] Dry-run plan ({} binaries across 3 isolated Cargo passes, profile={}):",
+            V01_CLI_BINS.len(),
             opts.profile
         );
         let triples: Vec<&str> = if !opts.triples.is_empty() {

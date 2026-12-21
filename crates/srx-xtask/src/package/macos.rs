@@ -70,13 +70,15 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
             "  - Combine aarch64-apple-darwin and x86_64-apple-darwin binaries with lipo -> universal"
         );
         println!(
-            "  - Emit {}/sharbh-cli-v{version}-universal-apple-darwin.tar.gz (+ .tar.zst, 9 CLI binaries)",
-            opts.out_dir.display()
+            "  - Emit {}/sharbh-cli-v{version}-universal-apple-darwin.tar.gz (+ .tar.zst, {} CLI binaries)",
+            opts.out_dir.display(),
+            V01_CLI_BINS.len()
         );
         if has_desktop {
             println!(
-                "  - Assemble {}/Sharbh.app (14 universal binaries, Sharbh.icns, Info.plist)",
-                opts.out_dir.display()
+                "  - Assemble {}/Sharbh.app ({} universal binaries, Sharbh.icns, Info.plist)",
+                opts.out_dir.display(),
+                V01_DESKTOP_BINS.len()
             );
             println!(
                 "  - Emit {}/sharbh-v{version}-macos-universal.dmg and .pkg (/Applications/Sharbh.app)",
@@ -233,7 +235,11 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     if opts.dry_run {
         println!(
             "[macos v{version}] Dry-run plan (3 isolated builds, {} binaries):",
-            if desktop { 14 } else { 9 }
+            if desktop {
+                V01_DESKTOP_BINS.len()
+            } else {
+                V01_CLI_BINS.len()
+            }
         );
         println!(
             "  - Pass 1 (arm64 + x86_64): cargo build --profile {} -p srxd --no-default-features",

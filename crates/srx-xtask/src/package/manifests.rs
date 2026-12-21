@@ -48,6 +48,8 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
         for rel in [
             "sharbh.rb",
             "manifests/homebrew/sharbh.rb",
+            "sharbh-cask.rb",
+            "manifests/homebrew/Casks/sharbh.rb",
             "sharbh.json",
             "manifests/scoop/sharbh.json",
             "dev.sharbh.srx.yaml",
@@ -72,6 +74,7 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
     let artifacts = scan_artifacts(out_dir)?;
 
     let brew = render_homebrew_formula(version, &artifacts);
+    let brew_cask = render_homebrew_cask(version, &artifacts);
     let scoop = render_scoop_manifest(version, &artifacts);
     let winget = render_winget_manifest(version, &artifacts);
     let pkgbuild = render_aur_pkgbuild(version, &artifacts);
@@ -84,6 +87,8 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
     let manifest_files: &[(&str, &str)] = &[
         ("sharbh.rb", &brew),
         ("manifests/homebrew/sharbh.rb", &brew),
+        ("sharbh-cask.rb", &brew_cask),
+        ("manifests/homebrew/Casks/sharbh.rb", &brew_cask),
         ("sharbh.json", &scoop),
         ("manifests/scoop/sharbh.json", &scoop),
         ("dev.sharbh.srx.yaml", &winget),
@@ -187,6 +192,7 @@ pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>,
                 | "SHA256SUMS.sig"
                 | "release-manifest.yaml"
                 | "sharbh.rb"
+                | "sharbh-cask.rb"
                 | "sharbh.json"
                 | "dev.sharbh.srx.yaml"
         ) || (name.starts_with("release-v") && name.ends_with(".json"))
@@ -325,6 +331,38 @@ end
         lin_arm_sha = hash_or_pending(hashes, &lin_arm),
         lin_x64_url = dl_url(version, &lin_x64),
         lin_x64_sha = hash_or_pending(hashes, &lin_x64),
+    )
+}
+
+pub fn render_homebrew_cask(version: &str, hashes: &BTreeMap<String, ArtifactEntry>) -> String {
+    let dmg = format!("sharbh-v{version}-macos-universal.dmg");
+    let dmg_url = dl_url(version, &dmg);
+    let dmg_sha = hash_or_pending(hashes, &dmg);
+
+    format!(
+        r##"cask "sharbh" do
+  version "{version}"
+  sha256 "{dmg_sha}"
+
+  url "{dmg_url}",
+      verified: "github.com/SharbhDev/sharbh/"
+  name "Sharbh"
+  desc "Modular pure-Rust Agentic Development Environment"
+  homepage "https://sharbh.dev"
+
+  depends_on macos: ">= :sonoma"
+
+  app "Sharbh.app"
+  binary "#{{appdir}}/Sharbh.app/Contents/MacOS/srx"
+  binary "#{{appdir}}/Sharbh.app/Contents/MacOS/srxd"
+
+  zap trash: [
+    "~/.srx",
+    "~/Library/Application Support/dev.sharbh.srx",
+    "~/Library/Caches/dev.sharbh.srx",
+  ]
+end
+"##
     )
 }
 

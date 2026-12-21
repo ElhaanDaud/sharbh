@@ -1,7 +1,8 @@
 use super::{
-    CargoBuilder, PackageOpts, V01_DESKTOP_BINS, available_bundle_bins, copy_file, create_zip, deb,
-    ensure_runtime_crate, has_desktop_crates, host_triple, installed_rustup_targets, manifests,
-    reset_dir, run_cmd, run_three_pass_cli_build, select_cargo_builder, target_bin_dir,
+    CargoBuilder, PackageOpts, V01_CLI_BINS, V01_DESKTOP_BINS, available_bundle_bins, copy_file,
+    create_zip, deb, ensure_runtime_crate, has_desktop_crates, host_triple,
+    installed_rustup_targets, manifests, reset_dir, run_cmd, run_three_pass_cli_build,
+    select_cargo_builder, target_bin_dir,
 };
 use crate::dispatch::command_exists;
 use std::env;
@@ -189,7 +190,11 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
     if opts.dry_run {
         println!(
             "[windows v{version}] Dry-run plan (3 isolated builds, {} binaries):",
-            if desktop { 14 } else { 9 }
+            if desktop {
+                V01_DESKTOP_BINS.len()
+            } else {
+                V01_CLI_BINS.len()
+            }
         );
         let tool = if cfg!(windows) { "cargo" } else { "cargo xwin" };
         for t in &targets {

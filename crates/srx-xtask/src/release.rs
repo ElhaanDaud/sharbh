@@ -991,6 +991,7 @@ fn print_usage() {
         "  dist [--out <dir>] [--triple <t>]... [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--publish] [--draft] [--dry-run]"
     );
     println!("  assemble [--out <dir>] [--bundle] [--dry-run]");
+    println!("  verify [--out <dir>] [--strict-all] [--signers <path> --principal <id>]");
     println!("  publish [--out <dir>] [--draft] [--dry-run]");
     println!("  readiness [--version <semver>] [--skip-tests]");
     println!("  notes [--version <semver>]");
@@ -1013,6 +1014,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "prepare" => cmd_prepare(repo_root, rest),
         "dist" => cmd_dist(repo_root, rest),
         "assemble" => cmd_assemble(repo_root, rest),
+        "verify" => cmd_verify(repo_root, rest),
         "publish" => cmd_publish(repo_root, rest),
         "readiness" => cmd_readiness(repo_root, rest),
         "notes" => cmd_notes(repo_root, rest),
@@ -1585,6 +1587,191 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
             out_dir.display()
         );
     }
+    Ok(())
+}
+
+pub fn verify_release_dir(
+    out_dir: &Path,
+    strict_all: bool,
+    signers: Option<(&Path, &str)>,
+) -> Result<usize, String> {
+    use std::io::Read;
+
+    let sums_path = out_dir.join("SHA256SUMS");
+    let sums_text = fs::read_to_string(&sums_path)
+        .map_err(|e| format!("Cannot read {}: {e}", sums_path.display()))?;
+    let mut verified_count = 0usize;
+
+    for (line_no, raw_line) in sums_text.lines().enumerate() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some((expected_hash, name)) = line.split_once("  ") else {
+            return Err(format!(
+                "Malformed SHA256SUMS entry at line {}: '{line}'",
+                line_no + 1
+            ));
+        };
+        if expected_hash.len() != 64 || !expected_hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!(
+                "Invalid SHA-256 hex digest at line {} for '{name}'",
+                line_no + 1
+            ));
+        }
+        let file_path = out_dir.join(name);
+        if !file_path.is_file() {
+            return Err(format!(
+                "Missing artifact listed in SHA256SUMS: {}",
+                file_path.display()
+            ));
+        }
+        let actual_hash = crate::sha256::sha256_file(&file_path)
+            .map_err(|e| format!("Cannot hash {}: {e}", file_path.display()))?;
+        if !actual_hash.eq_ignore_ascii_case(expected_hash) {
+            return Err(format!(
+                "Checksum mismatch for {name}: expected {expected_hash}, got {actual_hash}"
+            ));
+        }
+        verified_count += 1;
+    }
+    if verified_count == 0 {
+        return Err(format!(
+            "SHA256SUMS in {} contains zero entries.",
+            out_dir.display()
+        ));
+    }
+
+    let entries =
+        fs::read_dir(out_dir).map_err(|e| format!("Cannot read {}: {e}", out_dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let expected_magic: Option<&[u8]> = if name.ends_with(".deb") {
+            Some(b"!<arch>\n")
+        } else if name.ends_with(".rpm") {
+            Some(&[0xED, 0xAB, 0xEE, 0xDB])
+        } else if name.ends_with(".tar.gz") {
+            Some(&[0x1F, 0x8B])
+        } else if name.ends_with(".tar.zst") || name.ends_with(".pkg.tar.zst") {
+            Some(&[0x28, 0xB5, 0x2F, 0xFD])
+        } else if name.ends_with(".zip") {
+            Some(b"PK\x03\x04")
+        } else {
+            None
+        };
+        if let Some(magic) = expected_magic {
+            let mut file = fs::File::open(&path)
+                .map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+            let mut head = vec![0u8; magic.len()];
+            let n = file
+                .read(&mut head)
+                .map_err(|e| format!("Cannot read header of {}: {e}", path.display()))?;
+            if n < magic.len() || head != magic {
+                return Err(format!(
+                    "Invalid format magic bytes for artifact {name} in {}",
+                    out_dir.display()
+                ));
+            }
+        }
+    }
+
+    if strict_all {
+        let mut to_check = Vec::new();
+        for top in [
+            "sharbh.rb",
+            "sharbh-cask.rb",
+            "sharbh.json",
+            "dev.sharbh.srx.yaml",
+        ] {
+            let p = out_dir.join(top);
+            if p.is_file() {
+                to_check.push(p);
+            }
+        }
+        let manifests_dir = out_dir.join("manifests");
+        if manifests_dir.is_dir() {
+            collect_files_recursive(&manifests_dir, &mut to_check)?;
+        }
+        for path in to_check {
+            let content = fs::read_to_string(&path)
+                .map_err(|e| format!("Cannot read manifest {}: {e}", path.display()))?;
+            if content.contains("<SHA256_PENDING>") {
+                return Err(format!(
+                    "Unresolved <SHA256_PENDING> placeholder found in {}",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    if let Some((allowed_signers, principal)) = signers {
+        package::verify_sha256sums_sig(out_dir, allowed_signers, principal)?;
+    }
+
+    Ok(verified_count)
+}
+
+fn collect_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("Cannot read {}: {e}", dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files_recursive(&path, out)?;
+        } else if path.is_file() {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_verify(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let version = dispatch::read_version(repo_root)?;
+    let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
+    let mut strict_all = false;
+    let mut signers_path: Option<PathBuf> = None;
+    let mut principal: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                let raw = next_val(args, &mut i, "--out")?;
+                out_dir = package::resolve_abs_path(Path::new(raw))?;
+            }
+            "--strict-all" => strict_all = true,
+            "--signers" => {
+                let raw = next_val(args, &mut i, "--signers")?;
+                signers_path = Some(package::resolve_abs_path(Path::new(raw))?);
+            }
+            "--principal" => {
+                principal = Some(next_val(args, &mut i, "--principal")?.to_owned());
+            }
+            other => return Err(format!("Unknown release verify argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    let signers = match (signers_path.as_deref(), principal.as_deref()) {
+        (Some(path), Some(id)) => Some((path, id)),
+        (None, None) => None,
+        _ => {
+            return Err("Pass both --signers and --principal together, or neither.".to_owned());
+        }
+    };
+
+    let count = verify_release_dir(&out_dir, strict_all, signers)?;
+    println!(
+        "OK: verified {count} SHA256SUMS entries and archive headers in {}{}{}",
+        out_dir.display(),
+        if strict_all { " (strict-all)" } else { "" },
+        if signers.is_some() { " (SSHSIG)" } else { "" }
+    );
     Ok(())
 }
 

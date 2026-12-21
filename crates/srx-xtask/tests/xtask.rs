@@ -693,6 +693,7 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
         format!("sharbh-cli-v{version}-aarch64-unknown-linux-gnu.tar.gz"),
         format!("sharbh-cli-v{version}-x86_64-pc-windows-msvc.zip"),
         format!("sharbh-cli-v{version}-aarch64-pc-windows-msvc.zip"),
+        format!("sharbh-v{version}-macos-universal.dmg"),
     ];
     for name in &expected_archives {
         let _ = fs::write(dir.join(name), format!("payload-{name}"));
@@ -709,6 +710,16 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
     assert!(brew.contains("aarch64-apple-darwin.tar.gz"));
     assert!(brew.contains("x86_64-unknown-linux-gnu.tar.gz"));
     assert!(brew.contains("bin.install"));
+
+    let cask = fs::read_to_string(dir.join("sharbh-cask.rb")).unwrap_or_default();
+    let cask_nested =
+        fs::read_to_string(dir.join("manifests/homebrew/Casks/sharbh.rb")).unwrap_or_default();
+    assert_eq!(cask, cask_nested);
+    assert!(!cask.contains("<SHA256_PENDING>"));
+    assert!(cask.contains("cask \"sharbh\""));
+    assert!(cask.contains("Sharbh.app"));
+    assert!(cask.contains("github.com/SharbhDev/sharbh/"));
+    assert!(cask.contains("#{appdir}/Sharbh.app/Contents/MacOS/srx"));
 
     let scoop = fs::read_to_string(dir.join("sharbh.json")).unwrap_or_default();
     assert!(!scoop.contains("<SHA256_PENDING>"));
@@ -751,6 +762,7 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
 
     let sums = fs::read_to_string(dir.join("SHA256SUMS")).unwrap_or_default();
     assert!(sums.contains("sharbh.rb"));
+    assert!(sums.contains("sharbh-cask.rb"));
     assert!(sums.contains("release-manifest.yaml"));
 
     // With .msi files present, WinGet switches to InstallerType: wix with real hashes.
@@ -1501,5 +1513,89 @@ fn bench_hooks_json_and_cli_validation() {
     assert!(run(&dir, &["--help".to_owned()]).is_ok());
     assert!(run(&dir, &["unknown-sub".to_owned()]).is_err());
     assert!(run(&dir, &["hooks".to_owned(), "--bogus".to_owned()]).is_err());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn release_verify_validates_checksums_magic_bytes_and_catches_tampering() {
+    use srx_xtask::package::manifests;
+    use srx_xtask::release::verify_release_dir;
+
+    let version = "0.0.1";
+    let dir = temp_dir("release-verify");
+    let out = dir.join("dist/v0.0.1");
+    if let Err(e) = fs::create_dir_all(&out) {
+        panic!("mkdir out: {e}");
+    }
+
+    let _ = fs::write(
+        out.join(format!("sharbh-cli-v{version}-aarch64-apple-darwin.tar.gz")),
+        [0x1F, 0x8B, 0x08, 0x00, 0x01, 0x02],
+    );
+    let _ = fs::write(
+        out.join(format!("sharbh-v{version}-amd64.deb")),
+        b"!<arch>\ndebian-binary",
+    );
+    let _ = fs::write(
+        out.join(format!("sharbh-v{version}-x86_64.rpm")),
+        [0xED, 0xAB, 0xEE, 0xDB, 0x03, 0x00],
+    );
+    let _ = fs::write(
+        out.join(format!("sharbh-v{version}-x86_64-pc-windows-msvc.zip")),
+        b"PK\x03\x04zipdata",
+    );
+    let _ = fs::write(
+        out.join(format!(
+            "sharbh-v{version}-x86_64-unknown-linux-gnu.tar.zst"
+        )),
+        [0x28, 0xB5, 0x2F, 0xFD, 0x00],
+    );
+
+    manifests::assemble_dir(version, &out, false)
+        .unwrap_or_else(|e| panic!("assemble failed: {e}"));
+
+    // Valid artifacts and SHA256SUMS pass non-strict verification.
+    let count = verify_release_dir(&out, false, None)
+        .unwrap_or_else(|e| panic!("expected valid release dir to pass: {e}"));
+    assert!(count >= 5);
+
+    // Incomplete target set leaves <SHA256_PENDING> in manifests, which --strict-all rejects.
+    let strict_err = match verify_release_dir(&out, true, None) {
+        Ok(_) => panic!("expected strict_all to fail on <SHA256_PENDING>"),
+        Err(msg) => msg,
+    };
+    assert!(strict_err.contains("<SHA256_PENDING>"));
+
+    // Tampering with an artifact fails SHA256SUMS verification.
+    let deb_path = out.join(format!("sharbh-v{version}-amd64.deb"));
+    let _ = fs::write(&deb_path, b"!<arch>\ntampered");
+    let tamper_err = match verify_release_dir(&out, false, None) {
+        Ok(_) => panic!("expected checksum mismatch on tampered .deb"),
+        Err(msg) => msg,
+    };
+    assert!(tamper_err.contains("Checksum mismatch"));
+
+    // Bad RPM magic bytes fail even when SHA256SUMS matches.
+    let _ = fs::write(
+        out.join(format!("sharbh-v{version}-x86_64.rpm")),
+        b"not-an-rpm",
+    );
+    manifests::assemble_dir(version, &out, false)
+        .unwrap_or_else(|e| panic!("re-assemble failed: {e}"));
+    let magic_err = match verify_release_dir(&out, false, None) {
+        Ok(_) => panic!("expected magic byte check to reject bad .rpm"),
+        Err(msg) => msg,
+    };
+    assert!(magic_err.contains("Invalid format magic bytes"));
+
+    // Passing only one of --signers / --principal must fail cleanly.
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
+    let bad_args: Vec<String> = ["verify", "--signers", "allowed_signers"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&dir, &bad_args).is_err());
+
     let _ = fs::remove_dir_all(&dir);
 }

@@ -47,6 +47,7 @@ flowchart LR
 | `cargo xtask release readiness` | Usable-ADE and working-code gate | Checks usable-ADE crates and tasks for `0.1.0-alpha.N+`; checks backlog and smoke tests for stable `0.1.0+` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release publish` | Zero-CI-minute release upload | Manifest bundle, notes, and GitHub Release via free `gh` CLI | `gh`, `tar`, `srx-xtask` (zero external crates) |
 | `cargo xtask release assemble` | Manifest and checksum assembly | Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix, `SHA256SUMS`; `--bundle` stages archive and top-level copies | `cargo`, `srx-xtask` (zero external crates) |
+| `cargo xtask release verify` | Pure-Rust release verification | Verifies `SHA256SUMS`, archive magic bytes, optional `--strict-all`, and optional `SSHSIG` | `cargo`, `srx-xtask` (zero external crates), optional `ssh-keygen` |
 | `cargo xtask release notes` | Release notes extraction | Markdown release notes from `CHANGELOG.md` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask version` | Version source and parity | Shows, verifies, or syncs `VERSION` across manifests, lockfiles, docs, and backlog | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release prepare` | Guarded SemVer release helper | Updated `VERSION`, `Cargo.toml`, `CHANGELOG.md`, lockfiles, dry-run report | `cargo`, `git`, `srx-xtask` (zero external crates) |
@@ -124,6 +125,12 @@ Assemble manifests, top-level copies, bundle tarball, and checksums from downloa
 cargo xtask release assemble --out dist/v<VERSION> --bundle
 ```
 
+Verify checksums, archive headers, and manifest hashes before upload:
+
+```bash
+cargo xtask release verify --out dist/v<VERSION> --strict-all
+```
+
 Upload an assembled directory to GitHub Releases with free `gh`:
 
 ```bash
@@ -162,6 +169,7 @@ git push origin v<VERSION>
 | Ecosystem | Generated Files | Notes |
 | :--- | :--- | :--- |
 | **Homebrew** | `sharbh.rb`, `manifests/homebrew/sharbh.rb` | Covers macOS and Linux on ARM64 and x86_64. |
+| **Homebrew Cask** | `sharbh-cask.rb`, `manifests/homebrew/Casks/sharbh.rb` | Installs universal `Sharbh.app` on macOS Sonoma or newer. |
 | **Scoop** | `sharbh.json`, `manifests/scoop/sharbh.json` | Includes `64bit`, `arm64`, `checkver`, and `autoupdate`. |
 | **WinGet** | `dev.sharbh.srx.yaml`, `manifests/winget/dev.sharbh.srx.yaml` | Schema `v1.6.0`; emits `.msi` or portable `.zip` entries. |
 | **AUR** | `manifests/aur/PKGBUILD`, `manifests/aur/.SRCINFO` | Installs all 8 `sharbh-bin` binaries and licenses. |
