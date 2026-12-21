@@ -116,9 +116,9 @@ flowchart LR
 
 ## Jobs-to-be-Done, Personas, and Switching Costs
 
-* **Full-stack web developer:** Wants one fast `2.x` Rust tool replacing Prettier + ESLint across JS, TS, JSX, JSON, and CSS.
-* **Open-source IDE user:** Wants vendor-neutral **Open VSX** extensions backed by a native LSP server.
-* **Sharbh coding agent:** Wants deterministic formatting and linting of web patches inside `srx-sandbox` using the repo's `.biome.json`.
+* **Full-stack web engineer:** Wants one fast `2.x` Rust tool replacing Prettier + ESLint across JS, TS, JSX, JSON, and CSS.
+* **Open-source IDE team:** Wants vendor-neutral **Open VSX** extensions backed by a native LSP server.
+* **Sharbh platform operator:** Wants deterministic formatting and linting of web patches inside `srx-sandbox` using the repo's `.biome.json`.
 * **Switching costs:** Low; `biome` uses standard JSON config and integrates strictly out-of-process with zero lock-in.
 
 ---
