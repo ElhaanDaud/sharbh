@@ -1,0 +1,246 @@
+//! Confined pure-Rust host filesystem backend for `srx-editor` two-pass workspace search.
+
+use crate::search::{
+    MAX_GITIGNORE_BYTES, WorkspaceCandidate, WorkspaceFileRead, WorkspaceSearchConfig,
+    WorkspaceSearchError, WorkspaceSearchReport, WorkspaceSearchSource, WorkspaceWalkResult,
+    search_workspace_source,
+};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+/// Default maximum directory traversal depth for [`FsWorkspaceSource`].
+pub const DEFAULT_MAX_WALK_DEPTH: usize = 64;
+
+/// Host filesystem [`WorkspaceSearchSource`] confined to one canonical non-symlink root directory.
+#[derive(Debug, Clone)]
+pub struct FsWorkspaceSource {
+    root: PathBuf,
+    max_depth: usize,
+}
+
+impl FsWorkspaceSource {
+    /// Creates a confined workspace search source rooted at `root`.
+    ///
+    /// Rejects missing paths, symlink roots, and non-directory paths.
+    pub fn new(root: impl Into<PathBuf>) -> Result<Self, WorkspaceSearchError> {
+        let raw = root.into();
+        let meta = fs::symlink_metadata(&raw).map_err(|e| {
+            WorkspaceSearchError::Source(format!("cannot stat workspace root: {e}"))
+        })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(WorkspaceSearchError::Source(
+                "workspace root must be a regular non-symlink directory".to_owned(),
+            ));
+        }
+        let canonical = fs::canonicalize(&raw).map_err(|e| {
+            WorkspaceSearchError::Source(format!("cannot canonicalize workspace root: {e}"))
+        })?;
+        Ok(Self {
+            root: canonical,
+            max_depth: DEFAULT_MAX_WALK_DEPTH,
+        })
+    }
+
+    /// Sets the maximum directory walk depth (clamped to at least `1`).
+    pub fn with_max_depth(mut self, max_depth: usize) -> Self {
+        self.max_depth = max_depth.max(1);
+        self
+    }
+
+    /// Returns the canonicalized workspace root path.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+}
+
+fn resolve_confined_segments(rel_path: &str) -> Option<Vec<&str>> {
+    if rel_path.is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.starts_with('\\')
+        || rel_path.contains('\0')
+        || rel_path.contains('\\')
+        || rel_path.contains(':')
+        || rel_path.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let mut segments = Vec::new();
+    for seg in rel_path.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return None;
+        }
+        segments.push(seg);
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    Some(segments)
+}
+
+fn join_rel(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+fn read_gitignore_capped(path: &Path) -> Option<String> {
+    let file = File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.file_type().is_file() || meta.len() > MAX_GITIGNORE_BYTES as u64 {
+        return None;
+    }
+    let mut buf = Vec::new();
+    let limit = (MAX_GITIGNORE_BYTES as u64).saturating_add(1);
+    file.take(limit).read_to_end(&mut buf).ok()?;
+    if buf.len() > MAX_GITIGNORE_BYTES {
+        return None;
+    }
+    String::from_utf8(buf).ok()
+}
+
+impl WorkspaceSearchSource for FsWorkspaceSource {
+    fn walk_candidates(
+        &self,
+        max_files: usize,
+    ) -> Result<WorkspaceWalkResult, WorkspaceSearchError> {
+        let mut result = WorkspaceWalkResult::default();
+        let mut stack: Vec<(PathBuf, String, usize)> = vec![(self.root.clone(), String::new(), 0)];
+
+        while let Some((dir_path, rel_dir, depth)) = stack.pop() {
+            let Ok(read_dir) = fs::read_dir(&dir_path) else {
+                continue;
+            };
+            let mut entries: Vec<(String, PathBuf)> = Vec::new();
+            for entry_res in read_dir {
+                let Ok(entry) = entry_res else {
+                    continue;
+                };
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
+                if name == ".git" {
+                    continue;
+                }
+                entries.push((name, entry.path()));
+            }
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+            let mut subdirs: Vec<(PathBuf, String, usize)> = Vec::new();
+            for (name, entry_path) in entries {
+                let Ok(meta) = fs::symlink_metadata(&entry_path) else {
+                    continue;
+                };
+                let ft = meta.file_type();
+                if ft.is_symlink() {
+                    result.skipped_symlinks = result.skipped_symlinks.saturating_add(1);
+                    continue;
+                }
+                let rel_child = join_rel(&rel_dir, &name);
+                if ft.is_dir() {
+                    if depth < self.max_depth {
+                        subdirs.push((entry_path, rel_child, depth + 1));
+                    }
+                    continue;
+                }
+                if !ft.is_file() {
+                    continue;
+                }
+                if name == ".gitignore" {
+                    if let Some(content) = read_gitignore_capped(&entry_path) {
+                        result.gitignore_files.push((rel_dir.clone(), content));
+                    }
+                    continue;
+                }
+                if result.candidates.len() >= max_files {
+                    result.truncated_files = true;
+                    return Ok(result);
+                }
+                result.candidates.push(WorkspaceCandidate {
+                    rel_path: rel_child,
+                    size_bytes: meta.len(),
+                    is_symlink: false,
+                });
+            }
+
+            // Push subdirectories in reverse sorted order so stack pop visits them lexicographically.
+            for sub in subdirs.into_iter().rev() {
+                stack.push(sub);
+            }
+        }
+
+        Ok(result)
+    }
+
+    fn read_file_capped(&self, rel_path: &str, max_bytes: u64) -> WorkspaceFileRead {
+        let Some(segments) = resolve_confined_segments(rel_path) else {
+            return WorkspaceFileRead::NotFoundOrDenied;
+        };
+        let mut cur = self.root.clone();
+        let last_idx = segments.len().saturating_sub(1);
+
+        for (idx, seg) in segments.iter().enumerate() {
+            cur.push(seg);
+            let Ok(meta) = fs::symlink_metadata(&cur) else {
+                return WorkspaceFileRead::NotFoundOrDenied;
+            };
+            let ft = meta.file_type();
+            if ft.is_symlink() {
+                return WorkspaceFileRead::SkippedSymlink;
+            }
+            if idx < last_idx {
+                if !ft.is_dir() {
+                    return WorkspaceFileRead::NotFoundOrDenied;
+                }
+            } else {
+                if !ft.is_file() {
+                    return WorkspaceFileRead::SkippedNonRegular;
+                }
+                if meta.len() > max_bytes {
+                    return WorkspaceFileRead::Oversize;
+                }
+            }
+        }
+
+        let Ok(canonical) = fs::canonicalize(&cur) else {
+            return WorkspaceFileRead::NotFoundOrDenied;
+        };
+        if !canonical.starts_with(&self.root) {
+            return WorkspaceFileRead::NotFoundOrDenied;
+        }
+
+        let Ok(file) = File::open(&canonical) else {
+            return WorkspaceFileRead::NotFoundOrDenied;
+        };
+        let Ok(open_meta) = file.metadata() else {
+            return WorkspaceFileRead::NotFoundOrDenied;
+        };
+        if !open_meta.file_type().is_file() {
+            return WorkspaceFileRead::SkippedNonRegular;
+        }
+        if open_meta.len() > max_bytes {
+            return WorkspaceFileRead::Oversize;
+        }
+
+        let mut buf = Vec::new();
+        let cap = max_bytes.saturating_add(1);
+        if file.take(cap).read_to_end(&mut buf).is_err() {
+            return WorkspaceFileRead::NotFoundOrDenied;
+        }
+        if (buf.len() as u64) > max_bytes {
+            return WorkspaceFileRead::Oversize;
+        }
+        WorkspaceFileRead::Bytes(buf)
+    }
+}
+
+/// Runs two-pass workspace search directly against a confined host directory root.
+pub fn search_workspace_fs(
+    root: &Path,
+    config: &WorkspaceSearchConfig,
+) -> Result<WorkspaceSearchReport, WorkspaceSearchError> {
+    let source = FsWorkspaceSource::new(root)?;
+    search_workspace_source(&source, config)
+}

@@ -9,6 +9,8 @@
 
 pub mod buffer;
 pub mod diff;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fs_source;
 pub mod height;
 pub mod modal;
 pub mod search;
@@ -24,6 +26,8 @@ pub use diff::{
     WordDiffSegment, compute_buffer_diff, compute_line_blake3_prefix, compute_line_diff,
     compute_word_diff, compute_word_diff_bounded, reanchor_annotation,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use fs_source::{DEFAULT_MAX_WALK_DEPTH, FsWorkspaceSource, search_workspace_fs};
 pub use height::{FenwickHeightIndex, HeightIndex};
 pub use modal::{
     DefaultModalEngine, GhostPredictionState, GotoQuery, HelixSubMode, KeymapMode, LeaderHudEntry,
