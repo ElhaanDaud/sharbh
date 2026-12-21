@@ -194,7 +194,26 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         assert!(l.auto_polarity);
     }
 
-    // Legacy aliases (`dark`, `eink`, `oled`).
+    // Legacy aliases (`dark`, `eink`, `oled`) and two-letter polarity aliases (`sr-*`, `sn-*`, `pg-*`).
+    for (alias, expected) in [
+        ("sr-dark", ThemeId::SharbhDark),
+        ("sr-light", ThemeId::SharbhLight),
+        ("sn-dark", ThemeId::ShulniDark),
+        ("sn-light", ThemeId::ShulniLight),
+        ("pg-dark", ThemeId::PrangriDark),
+        ("pg-light", ThemeId::PrangriLight),
+    ] {
+        assert_eq!(
+            ThemeResolver::resolve(ResolveInput {
+                cli_theme: Some(alias),
+                ..base
+            })
+            .selection
+            .id,
+            expected,
+            "polarity alias mismatch for {alias}"
+        );
+    }
     assert_eq!(
         ThemeResolver::resolve(ResolveInput {
             cli_theme: Some("dark"),

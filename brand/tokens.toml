@@ -18,14 +18,20 @@ twilight = "sandhya-dark"
 oled = "shunya-dark"
 eink = "shunya-light"
 sr = "sharbh"
+sr-dark = "sharbh-dark"
+sr-light = "sharbh-light"
 shulini = "shulni"
 shulini-dark = "shulni-dark"
 shulini-light = "shulni-light"
 sn = "shulni"
+sn-dark = "shulni-dark"
+sn-light = "shulni-light"
 pratyangira = "prangri"
 pratyangira-dark = "prangri-dark"
 pratyangira-light = "prangri-light"
 pg = "prangri"
+pg-dark = "prangri-dark"
+pg-light = "prangri-light"
 
 [meta.deprecated_aliases]
 high-contrast-dark = "hc-dark"
@@ -37,7 +43,7 @@ bhairav-light = "shulni-light"
 [families.sharbh]
 dark = "sharbh-dark"
 light = "sharbh-light"
-subtitle = "Sovereign Forge — daily systems code, builds"
+subtitle = "Sharbh (sr) — Sovereign Forge, daily systems code, builds"
 syntax_strategy = "balanced-hexadic"
 
 [families.patra]
@@ -85,7 +91,7 @@ syntax_strategy = "triadic-cyanotype"
 [families.shulni]
 dark = "shulni-dark"
 light = "shulni-light"
-subtitle = "Shulni (.sn) — ash-violet, sindoor & indigo"
+subtitle = "Shulni (sn) — ash-violet, sindoor & indigo"
 syntax_strategy = "algebraic-editorial"
 
 [families.prangri]

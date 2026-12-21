@@ -16,7 +16,7 @@
 The arcade targets two outcomes:
 
 1. **Tactile systems pedagogy:** Teach real Cedar policy, containment, and taint invariants under real-time pressure.
-2. **Organic developer growth:** Turn systems engineers and Rust builders from Show HN, Reddit, and X into visitors of Sharbh, Shulni, and Prangri.
+2. **Organic developer growth:** Turn systems engineers and Rust builders from Show HN, Reddit, and X into visitors of Sharbh (`sr`), Shulni (`sn`), and Prangri (`pg`).
 
 WASM and JavaScript ship only on `sharbh.dev/learn/play/cedar/` in M2. Every other route on `sharbh.dev` and all of `sharbhdev.github.io/sharbh` stay at `0 B` JS and `0 B` WASM with `script-src 'none'`.
 

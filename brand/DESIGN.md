@@ -2,7 +2,7 @@
 # GENERATED FROM brand/tokens.toml + brand/themes/*.toml
 schema_version: 2
 version: "0.0.1"
-tokens_schema_sha256: "e5ce7b695716f832068f1c82c71e8a3af2c890b0e4ec6441ded5a1c1b1ac4bab"
+tokens_schema_sha256: "5a8ee5b53ed1426366af80449e755be20761bd771e2ccf062e0f0a84acf0ae8d"
 default_family: "sharbh"
 default_theme: "sharbh-dark"
 family_count: 10
@@ -74,13 +74,13 @@ The brand system unites three pillars derived from classical *Sharabheshwara* ic
 
 | Pillar | Source & Path | CLI / Extension | Palette & Syntax Strategy | Architecture Boundary |
 | :--- | :--- | :--- | :--- | :--- |
-| **`Sharbh`** (Center) | *Sharabha* / *Sharabheshwara* — Sovereign Synthesis | `sharbh` / `sr` (`srx`) | Slate / White (`258°`), balanced hexadic 6-hue spectrum, marbled blue-and-ivory wings. | Immutable `srxd` kernel and 6 native surfaces. |
+| **`Sharbh`** (Center) | *Sharabha* / *Sharabheshwara* — Sovereign Synthesis | `sharbh` / `sr` (`srx`) | Slate / White (`258°`), balanced hexadic 6-hue spectrum, marbled emerald-green and cosmic sapphire-blue wings. | Immutable `srxd` kernel and 6 native surfaces. |
 | **`Prangri`** (Left Wing) | *Pratyangira* — Left-Hand Path (`Vamacara` / `Aghora`) | `prangri` / `pg` | `Indranila` midnight-sapphire (`237°`), flame-gold (`L <= 0.76`), lion-crimson; component chiaroscuro. | Out-of-tree `MIT` GUI toolkit or conditional Phase B2 `srx-gui` behind `StranglerSeam`. |
 | **`Shulni`** (Right Wing) | *Shulini* — Right-Hand Path (`Dakshinacara`) | `shulni` / `sn` (`.sn`) | Volcanic ash-violet (`316°–319°`), vermilion/kumkum, amethyst-indigo; 4-anchor algebraic editorial. | External `Interop` language over frozen 20-role `SyntaxTokens` (dot-prefix fallback, zero invented `.sn` keywords). |
 
 * **`Prangri` toolkit contract:** Consume `brand/tokens.toml` and `brand/themes/*.toml` via `From<Rgba8>`, enforce the 4 sealed `Safety Capsule` palettes, align to the `4 px` grid, and obey motion caps (`120/200 ms`, `<= 3 Hz`, `0 ms` reduced). Keep `pg` types out of `srx-kit`, `srx-tui`, `srx-mobile`, and `srx-web`.
 * **`Shulni` (`.sn`) syntax contract:** Bind future permissive `tree-sitter-shulini` captures strictly onto the 20 canonical `SyntaxTokens` roles (`keyword`, `keyword_control`, `type`, `type_builtin`, `function`, `function_builtin`, `string`, `string_escape`, `number`, `constant`, `comment`, `comment_doc`, `operator`, `punctuation`, `variable`, `variable_parameter`, `property`, `attribute`, `macro`, `tag`).
-* **Aliases:** `sr` maps to `sharbh*`; `shulini*` and `sn` map to `shulni*`; `pratyangira*` and `pg` map to `prangri*`. `bhairav*` stays in `[meta.deprecated_aliases]` and resolves to `shulni*`.
+* **Aliases:** `sr*` maps to `sharbh*`; `shulini*` and `sn*` map to `shulni*`; `pratyangira*` and `pg*` map to `prangri*`. `bhairav*` stays in `[meta.deprecated_aliases]` and resolves to `shulni*`.
 
 ---
 
@@ -91,7 +91,7 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 <!-- srx:sync:start:brand_families_table -->
 | Family | Dark Theme | Light Theme | Syntax Strategy | Role |
 | :--- | :--- | :--- | :--- | :--- |
-| `sharbh` | `sharbh-dark` | `sharbh-light` | `balanced-hexadic` | Sovereign Forge — daily systems code, builds |
+| `sharbh` | `sharbh-dark` | `sharbh-light` | `balanced-hexadic` | Sharbh (sr) — Sovereign Forge, daily systems code, builds |
 | `patra` | `patra-dark` | `patra-light` | `rubrication` | Archival Folio — specs, ADRs, prose review |
 | `sandhya` | `sandhya-dark` | `sandhya-light` | `nocturnal` | Astral Twilight — night synthesis, DAG plans |
 | `shunya` | `shunya-dark` | `shunya-light` | `hairline-minimal` | Zero Emission — OLED darkroom, matte e-ink |
@@ -99,7 +99,7 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 | `aranya` | `aranya-dark` | `aranya-light` | `soft-botanical` | Botanical Canopy — long refactors, SRE calm |
 | `nalanda` | `nalanda-dark` | `nalanda-light` | `mineral-fresco` | Fired Terracotta — design craft, warm clay |
 | `yantra` | `yantra-dark` | `yantra-light` | `triadic-cyanotype` | Verdigris Blueprint — clusters, CodeGraph, diffs |
-| `shulni` | `shulni-dark` | `shulni-light` | `algebraic-editorial` | Shulni (.sn) — ash-violet, sindoor & indigo |
+| `shulni` | `shulni-dark` | `shulni-light` | `algebraic-editorial` | Shulni (sn) — ash-violet, sindoor & indigo |
 | `prangri` | `prangri-dark` | `prangri-light` | `component-chiaroscuro` | Prangri (pg) — Indranila sapphire & flame-gold |
 <!-- srx:sync:end:brand_families_table -->
 

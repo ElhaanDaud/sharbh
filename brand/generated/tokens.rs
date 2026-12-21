@@ -2,7 +2,7 @@
 // Zero-relocation .rodata tables, no_std-friendly Rust library.
 
 /// SHA-256 of LF-normalized `brand/tokens.toml` + sorted `brand/themes/*.toml`.
-pub const TOKENS_SCHEMA_SHA256: &str = "e5ce7b695716f832068f1c82c71e8a3af2c890b0e4ec6441ded5a1c1b1ac4bab";
+pub const TOKENS_SCHEMA_SHA256: &str = "5a8ee5b53ed1426366af80449e755be20761bd771e2ccf062e0f0a84acf0ae8d";
 
 pub const FAMILY_COUNT: usize = 10;
 pub const THEME_COUNT: usize = 22;
@@ -734,6 +734,8 @@ impl ThemeResolver {
             "oled" => (Some("shunya-dark"), false),
             "parchment" => (Some("patra-light"), false),
             "pg" => (Some("prangri"), false),
+            "pg-dark" => (Some("prangri-dark"), false),
+            "pg-light" => (Some("prangri-light"), false),
             "pratyangira" => (Some("prangri"), false),
             "pratyangira-dark" => (Some("prangri-dark"), false),
             "pratyangira-light" => (Some("prangri-light"), false),
@@ -741,7 +743,11 @@ impl ThemeResolver {
             "shulini-dark" => (Some("shulni-dark"), false),
             "shulini-light" => (Some("shulni-light"), false),
             "sn" => (Some("shulni"), false),
+            "sn-dark" => (Some("shulni-dark"), false),
+            "sn-light" => (Some("shulni-light"), false),
             "sr" => (Some("sharbh"), false),
+            "sr-dark" => (Some("sharbh-dark"), false),
+            "sr-light" => (Some("sharbh-light"), false),
             "twilight" => (Some("sandhya-dark"), false),
             "bhairav" => (Some("shulni"), true),
             "bhairav-dark" => (Some("shulni-dark"), true),

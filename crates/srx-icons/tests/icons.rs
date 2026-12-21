@@ -224,6 +224,14 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
         Some(("PG", "Prangri graphics engine", ColorToken::StormCobalt))
     );
     assert_eq!(
+        reg.status_label("sharbh-mark", IconMode::AsciiOnly, false),
+        Some(("SR", "Sharbh mark", ColorToken::ForgedRust))
+    );
+    assert_eq!(
+        reg.status_label("sharbh-mono", IconMode::AsciiOnly, false),
+        Some(("sr", "Sharbh tray mark", ColorToken::SilverCrescent))
+    );
+    assert_eq!(
         reg.status_label("sharbh-mark", IconMode::NerdFontOptIn, false),
         Some(("\u{E900}", "Sharbh mark", ColorToken::ForgedRust))
     );
