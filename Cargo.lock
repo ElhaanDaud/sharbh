@@ -7659,6 +7659,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-debug"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "blake3",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-kernel",
+ "srx-policy",
+ "srx-proto",
+ "srx-sandbox",
+ "srx-store",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "srx-design"
 version = "0.0.1"
 dependencies = [

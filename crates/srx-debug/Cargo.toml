@@ -1,0 +1,26 @@
+[package]
+name = "srx-debug"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Sandboxed DAP debugger, disassembly view, ANSI console scrubber, and durable probe store."
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+srx-policy.workspace = true
+srx-kernel.workspace = true
+srx-store.workspace = true
+srx-sandbox.workspace = true
+async-trait.workspace = true
+blake3.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+uuid.workspace = true
