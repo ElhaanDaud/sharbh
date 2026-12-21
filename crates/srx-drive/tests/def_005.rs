@@ -4,9 +4,9 @@ use srx_drive::{
     DEF005_LEAK_PROBE_FRAMES, Def005GateReport, DriveRunner, FOUR_K_RSS_BONUS_BYTES, HardwareTier,
     HardwareTierMetadata, MAX_ACTIVE_RSS_BYTES, MAX_IDLE_RSS_BYTES, MAX_LEAK_BYTES_PER_1K_FRAMES,
     MAX_TYPING_P99_US, MAX_W5_FAILOVER_MS, MAX_W5_GZIP_BYTES, MAX_WARM_READY_MS, RssLeakSample,
-    W5GateInput, WARN_W5_GZIP_BYTES, compute_leak_bytes_per_1k_frames, evaluate_forbidden_linkage,
-    evaluate_release_exclusion, evaluate_rss_and_leak_budget, evaluate_w5_gate,
-    parse_proc_status_vmrss_bytes,
+    W5GateInput, WARN_W5_GZIP_BYTES, compute_leak_bytes_per_1k_frames, compute_p99_us,
+    evaluate_forbidden_linkage, evaluate_release_exclusion, evaluate_rss_and_leak_budget,
+    evaluate_w5_gate, parse_proc_status_vmrss_bytes,
 };
 use std::fs;
 use std::path::Path;
@@ -267,4 +267,30 @@ fn runner_def005_gate_and_cli_json_end_to_end() {
     assert!(decoded.a11y.passed);
     assert!(decoded.w5.passed);
     assert_eq!(decoded.metadata.tier, HardwareTier::CiSoftware);
+}
+
+#[test]
+fn typing_p99_uses_nearest_rank_over_all_frames() {
+    assert_eq!(compute_p99_us(&[]), 0);
+    assert_eq!(compute_p99_us(&[42]), 42);
+
+    let seq_100: Vec<u64> = (1..=100).collect();
+    assert_eq!(compute_p99_us(&seq_100), 99);
+
+    let seq_1000: Vec<u64> = (1..=1_000).collect();
+    assert_eq!(compute_p99_us(&seq_1000), 990);
+
+    // 990 fast frames and 10 extreme scheduler outliers (unsorted) stay within budget.
+    let mut with_ten_outliers = vec![200u64; 990];
+    with_ten_outliers.extend_from_slice(&[50_000u64; 10]);
+    with_ten_outliers.swap(0, 999);
+    with_ten_outliers.swap(100, 995);
+    assert_eq!(compute_p99_us(&with_ten_outliers), 200);
+    assert!(compute_p99_us(&with_ten_outliers) <= MAX_TYPING_P99_US);
+
+    // 989 fast frames and 11 slow frames exceed the p99 budget.
+    let mut with_eleven_slow = vec![200u64; 989];
+    with_eleven_slow.extend_from_slice(&[20_000u64; 11]);
+    assert_eq!(compute_p99_us(&with_eleven_slow), 20_000);
+    assert!(compute_p99_us(&with_eleven_slow) > MAX_TYPING_P99_US);
 }

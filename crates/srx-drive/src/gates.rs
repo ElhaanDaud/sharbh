@@ -246,6 +246,19 @@ pub fn compute_leak_bytes_per_1k_frames(start_bytes: u64, end_bytes: u64, frames
     scaled.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
 }
 
+/// Computes the nearest-rank 99th percentile latency in microseconds (`0` if empty).
+#[must_use]
+pub fn compute_p99_us(samples_us: &[u64]) -> u64 {
+    if samples_us.is_empty() {
+        return 0;
+    }
+    let mut sorted = samples_us.to_vec();
+    sorted.sort_unstable();
+    let rank = sorted.len().saturating_mul(99).div_ceil(100);
+    let idx = rank.saturating_sub(1).min(sorted.len().saturating_sub(1));
+    sorted.get(idx).copied().unwrap_or(0)
+}
+
 /// Evaluates `W1`–`W4` RSS, leak slope, latency, observer leak, and webview budgets.
 pub fn evaluate_rss_and_leak_budget(sample: &RssLeakSample) -> RssLeakVerdict {
     let idle_limit_bytes = if sample.is_4k_display {
@@ -588,20 +601,15 @@ impl DriveRunner {
         );
         let idle_rss = sample_process_rss_bytes();
         let leak_start = idle_rss.unwrap_or(0);
-        let mut typing_samples_us = Vec::with_capacity(64);
+        let mut typing_samples_us =
+            Vec::with_capacity(usize::try_from(DEF005_LEAK_PROBE_FRAMES).unwrap_or(1_000));
         for frame in 0..DEF005_LEAK_PROBE_FRAMES {
-            if frame % 16 == 0 {
-                let t0 = Instant::now();
-                let _ = shell.render_frame(frame)?;
-                let elapsed = t0.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
-                typing_samples_us.push(elapsed);
-            } else {
-                let _ = shell.render_frame(frame)?;
-            }
+            let t0 = Instant::now();
+            let _ = shell.render_frame(frame)?;
+            let elapsed = t0.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+            typing_samples_us.push(elapsed);
         }
-        typing_samples_us.sort_unstable();
-        let p99_idx = typing_samples_us.len().saturating_sub(1);
-        let typing_p99_us = typing_samples_us.get(p99_idx).copied().unwrap_or(0);
+        let typing_p99_us = compute_p99_us(&typing_samples_us);
         let leak_end = sample_process_rss_bytes().unwrap_or(leak_start);
         let rss_sampling_available = idle_rss.is_some();
 
