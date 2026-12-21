@@ -259,6 +259,40 @@
   relation: baseline
   sharbh_components: "srx-agent, srx-oracle"
   summary: "SWE-Gym introduces an executable training environment with 2,438 Python repository instances and unit-test verifiers."
+- id: 2507.23370v1
+  canonical_id: arxiv:2507.23370
+  channel: arxiv
+  title: "Trae Agent: An LLM-based Agent for Software Engineering with Test-time Scaling"
+  authors:
+    - Trae Research Team
+    - Pengfei Gao
+    - Zhao Tian
+    - Xiangxin Meng
+    - Xinchen Wang
+    - Ruida Hu
+    - Yuanan Xiao
+    - Yizhou Liu
+    - Zhao Zhang
+    - Junjie Chen
+    - Cuiyun Gao
+    - Yun Lin
+    - Yingfei Xiong
+    - Chao Peng
+    - Xia Liu
+  published: 2025-07-31
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2507.23370v1
+  pdf_url: https://arxiv.org/pdf/2507.23370v1
+  doi: null
+  domain: agents
+  subdomain: test-time-scaling
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: baseline
+  sharbh_components: "srx-agent, ADEMark"
+  summary: "Trae Agent applies modular generation, pruning, and selection agents for test-time scaling on repository issue repair."
 - id: 2507.00014v1
   canonical_id: arxiv:2507.00014
   channel: arxiv
@@ -389,6 +423,29 @@
   relation: validate
   sharbh_components: "srx-oracle, ADEMark"
   summary: SWE-Bench+ identifies weak test coverage and solution leakage defects in the original SWE-bench evaluation set.
+- id: 2407.01489v2
+  canonical_id: arxiv:2407.01489
+  channel: arxiv
+  title: "Agentless: Demystifying LLM-based Software Engineering Agents"
+  authors:
+    - Chunqiu Steven Xia
+    - Yinlin Deng
+    - Soren Dunn
+    - Lingming Zhang
+  published: 2024-07-01
+  venue: FSE 2025
+  peer_reviewed: true
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2407.01489v2
+  pdf_url: https://arxiv.org/pdf/2407.01489v2
+  doi: 10.1145/3715754
+  domain: agents
+  subdomain: agentless-repair
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-agent, srx-oracle"
+  summary: "Agentless uses a fixed localization, repair, and validation pipeline to rival open-source autonomous agents at lower cost."
 - id: 2407.01502v1
   canonical_id: arxiv:2407.01502
   channel: arxiv
@@ -439,6 +496,29 @@
   relation: baseline
   sharbh_components: "srx-oracle, ADEMark"
   summary: SWE-bench defines repository-level issue resolution grounded in real GitHub issues and executable unit tests.
+- id: 2404.05427v3
+  canonical_id: arxiv:2404.05427
+  channel: arxiv
+  title: "AutoCodeRover: Autonomous Program Improvement"
+  authors:
+    - Yuntong Zhang
+    - Haifeng Ruan
+    - Zhiyu Fan
+    - Abhik Roychoudhury
+  published: 2024-04-08
+  venue: ISSTA 2024
+  peer_reviewed: true
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2404.05427v3
+  pdf_url: https://arxiv.org/pdf/2404.05427v3
+  doi: 10.1145/3650212.3680384
+  domain: agents
+  subdomain: program-repair
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-index, srx-agent"
+  summary: AutoCodeRover combines AST-aware code search and spectrum-based fault localization to resolve repository issues at low cost.
 - id: 10.1109/TSE.2023.3267446
   canonical_id: doi:10.1109/TSE.2023.3267446
   channel: doi
@@ -1254,6 +1334,41 @@
   relation: adopt
   sharbh_components: "srx-sandbox, AgentPolicyGate"
   summary: CaMeL enforces system-level control-flow and data-flow isolation around LLMs to block prompt injection by design.
+- id: 2503.17332v4
+  canonical_id: arxiv:2503.17332
+  channel: arxiv
+  title: "CVE-Bench: A Benchmark for AI Agents' Ability to Exploit Real-World Web Application Vulnerabilities"
+  authors:
+    - Yuxuan Zhu
+    - Antony Kellermann
+    - Dylan Bowman
+    - Philip Li
+    - Akul Gupta
+    - Adarsh Danda
+    - Richard Fang
+    - Conner Jensen
+    - Eric Ihli
+    - Jason Benn
+    - Jet Geronimo
+    - Avi Dhir
+    - Sudhit Rao
+    - Kaicheng Yu
+    - Twm Stone
+    - Daniel Kang
+  published: 2025-03-21
+  venue: ICML 2025 Spotlight
+  peer_reviewed: true
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2503.17332v4
+  pdf_url: https://arxiv.org/pdf/2503.17332v4
+  doi: 10.48550/arxiv.2503.17332
+  domain: security
+  subdomain: autonomous-exploitation
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srx-sandbox, srx-policy"
+  summary: CVE-Bench evaluates autonomous LLM agents against 40 critical real-world web vulnerabilities inside isolated sandboxes.
 - id: 2406.13352v3
   canonical_id: arxiv:2406.13352
   channel: arxiv

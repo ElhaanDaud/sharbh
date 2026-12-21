@@ -349,6 +349,17 @@ swept:
     admitted: 1
     rejected: 0
     notes: Admitted Cerberus adaptive parallel decoding paper for srx-llm entropy-gated speculative inference.
+  - from: 2024-04-08
+    to: 2026-12-22
+    run: 2026-12-21
+    battery: targeted
+    domains:
+      - agents
+      - security
+    hits_evaluated: 4
+    admitted: 4
+    rejected: 0
+    notes: "Closed four uncataloged citations in design/landscape.md (AutoCodeRover, Agentless, CVE-Bench, and Trae Agent) before expanding audit-citations across all design documents."
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -8874,6 +8885,204 @@ papers:
         target_artifact: principles/inference.md
     limitations: Cerberus requires trained auxiliary decoding heads and lacks peer-reviewed conference publication.
     cache_pdf_sha256: 30c31e51508df2147ed5906ab2a7dbc41907e5b4bd1b240f77190d00015fd8b3
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2404.05427
+    pinned_id: 2404.05427v3
+    channel: arxiv
+    title: "AutoCodeRover: Autonomous Program Improvement"
+    authors:
+      - Yuntong Zhang
+      - Haifeng Ruan
+      - Zhiyu Fan
+      - Abhik Roychoudhury
+    published: 2024-04-08
+    venue: ISSTA 2024
+    peer_reviewed: true
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2404.05427v3
+    pdf_url: https://arxiv.org/pdf/2404.05427v3
+    doi: 10.1145/3650212.3680384
+    code_url: null
+    domain: agents
+    subdomain: program-repair
+    sharbh_components:
+      - srx-index
+      - srx-agent
+    target_artifacts:
+      - design/landscape.md
+      - specs/agent.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: AutoCodeRover combines AST-aware code search and spectrum-based fault localization to resolve repository issues at low cost.
+    claims:
+      - id: C1
+        claim: Program-structure retrieval and fault localization solve GitHub issues with fewer tokens than flat file browsing.
+        evidence: AutoCodeRover solves 19% of SWE-bench Lite (300 issues) at $0.43 average cost per task (ISSTA 2024).
+        sharbh_implication: Expose AST and symbol search from `srx-index` before letting `srx-agent` scan raw files.
+        target_artifact: specs/agent.md
+    limitations: Spectrum-based fault localization requires an executable test suite to rank candidate locations.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2407.01489
+    pinned_id: 2407.01489v2
+    channel: arxiv
+    title: "Agentless: Demystifying LLM-based Software Engineering Agents"
+    authors:
+      - Chunqiu Steven Xia
+      - Yinlin Deng
+      - Soren Dunn
+      - Lingming Zhang
+    published: 2024-07-01
+    venue: FSE 2025
+    peer_reviewed: true
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2407.01489v2
+    pdf_url: https://arxiv.org/pdf/2407.01489v2
+    doi: 10.1145/3715754
+    code_url: null
+    domain: agents
+    subdomain: agentless-repair
+    sharbh_components:
+      - srx-agent
+      - srx-oracle
+    target_artifacts:
+      - design/landscape.md
+      - specs/agent.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Agentless uses a fixed localization, repair, and validation pipeline to rival open-source autonomous agents at lower cost."
+    claims:
+      - id: C1
+        claim: A simple three-phase pipeline outperforms complex autonomous agent loops on SWE-bench Lite at low cost.
+        evidence: Agentless achieves 32.00% (96/300) on SWE-bench Lite at $0.70 average cost per task (FSE 2025).
+        sharbh_implication: Keep deterministic localization-repair-verify pipelines as the baseline inside `ADEMark` and `srx-agent`.
+        target_artifact: specs/agent.md
+    limitations: Fixed pipelines handle open-ended multi-command repository exploration less flexibly than interactive agents.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2503.17332
+    pinned_id: 2503.17332v4
+    channel: arxiv
+    title: "CVE-Bench: A Benchmark for AI Agents' Ability to Exploit Real-World Web Application Vulnerabilities"
+    authors:
+      - Yuxuan Zhu
+      - Antony Kellermann
+      - Dylan Bowman
+      - Philip Li
+      - Akul Gupta
+      - Adarsh Danda
+      - Richard Fang
+      - Conner Jensen
+      - Eric Ihli
+      - Jason Benn
+      - Jet Geronimo
+      - Avi Dhir
+      - Sudhit Rao
+      - Kaicheng Yu
+      - Twm Stone
+      - Daniel Kang
+    published: 2025-03-21
+    venue: ICML 2025 Spotlight
+    peer_reviewed: true
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2503.17332v4
+    pdf_url: https://arxiv.org/pdf/2503.17332v4
+    doi: 10.48550/arxiv.2503.17332
+    code_url: null
+    domain: security
+    subdomain: autonomous-exploitation
+    sharbh_components:
+      - srx-sandbox
+      - srx-policy
+    target_artifacts:
+      - design/landscape.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: CVE-Bench evaluates autonomous LLM agents against 40 critical real-world web vulnerabilities inside isolated sandboxes.
+    claims:
+      - id: C1
+        claim: Autonomous LLM agents exploit real-world critical web CVEs without synthetic CTF simplifications.
+        evidence: The tested agent framework exploits up to 13% of critical web CVEs inside CVE-Bench (ICML 2025 Spotlight).
+        sharbh_implication: Enforce fail-closed egress deny-lists and sandbox isolation around every `srx` agent and browser worker.
+        target_artifact: specs/sandbox.md
+    limitations: Coverage focuses on web application CVEs rather than desktop kernel or IDE extension exploits.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2507.23370
+    pinned_id: 2507.23370v1
+    channel: arxiv
+    title: "Trae Agent: An LLM-based Agent for Software Engineering with Test-time Scaling"
+    authors:
+      - Trae Research Team
+      - Pengfei Gao
+      - Zhao Tian
+      - Xiangxin Meng
+      - Xinchen Wang
+      - Ruida Hu
+      - Yuanan Xiao
+      - Yizhou Liu
+      - Zhao Zhang
+      - Junjie Chen
+      - Cuiyun Gao
+      - Yun Lin
+      - Yingfei Xiong
+      - Chao Peng
+      - Xia Liu
+    published: 2025-07-31
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2507.23370v1
+    pdf_url: https://arxiv.org/pdf/2507.23370v1
+    doi: null
+    code_url: https://github.com/bytedance/trae-agent
+    domain: agents
+    subdomain: test-time-scaling
+    sharbh_components:
+      - srx-agent
+      - ADEMark
+    target_artifacts:
+      - design/landscape.md
+      - specs/agent.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Trae Agent applies modular generation, pruning, and selection agents for test-time scaling on repository issue repair."
+    claims:
+      - id: C1
+        claim: Modular ensemble search with pruning and selection improves SWE-bench Verified resolution over single-pass baselines.
+        evidence: Reported SWE-bench Verified Pass@1 reaches 75.20% with 10.22% average gain over four ensemble baselines.
+        sharbh_implication: Track test-time scaling compute budgets explicitly when comparing `srx-agent` candidates in `ADEMark`.
+        target_artifact: specs/agent.md
+    limitations: Preprint results rely on high multi-sample token budgets and lack peer-reviewed venue verification.
+    cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-22
 rejected:
