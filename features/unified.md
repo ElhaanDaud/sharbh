@@ -47,16 +47,16 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `feature` | 1961 | 3587 | 0 | 0 | 1875 | 158 | 7581 |
-| `pain-point` | 665 | 4821 | 0 | 0 | 1 | 39 | 5526 |
+| `pain-point` | 668 | 4821 | 0 | 0 | 1 | 39 | 5529 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **2626** | **8568** | **0** | **0** | **1961** | **233** | **13388** |
+| **Total** | **2629** | **8568** | **0** | **0** | **1961** | **233** | **13391** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-2626 items wait for maintainer approval before implementation.
+2629 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -2673,6 +2673,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-WINDSURF-020` | `feature` | [windsurf](../dossiers/windsurf/README.md) | Corporate lineage and OTA migration | `dossier` | `cargo xtask track approve FEAT-WINDSURF-020` |
 | `FEAT-ZEP-CE-015` | `feature` | [zep-ce](../dossiers/zep-ce/README.md) | Showed the value of separating short-term session windows from long-term structured ent... | `dossier` | `cargo xtask track approve FEAT-ZEP-CE-015` |
 | `PAIN-BRAINTRUST-012` | `pain-point` | [braintrust](../dossiers/braintrust/README.md) | Never lock developer agent traces inside a closed database blocking direct SQL or offli... | `dossier` | `cargo xtask track approve PAIN-BRAINTRUST-012` |
+| `PAIN-CONTINUE-012` | `pain-point` | [continue](../dossiers/continue/README.md) | Security & CVE posture | `dossier` | `cargo xtask track approve PAIN-CONTINUE-012` |
 | `PAIN-CRUSH-005` | `pain-point` | [crush](../dossiers/crush/README.md) | Non-OSI FSL-1.1-MIT restriction | `dossier` | `cargo xtask track approve PAIN-CRUSH-005` |
 | `PAIN-CRUSH-006` | `pain-point` | [crush](../dossiers/crush/README.md) | Go binary and GC mismatch | `dossier` | `cargo xtask track approve PAIN-CRUSH-006` |
 | `PAIN-CRUSH-007` | `pain-point` | [crush](../dossiers/crush/README.md) | No native ACP stdio framing | `dossier` | `cargo xtask track approve PAIN-CRUSH-007` |
@@ -2681,6 +2682,8 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-CRUSH-010` | `pain-point` | [crush](../dossiers/crush/README.md) | No source-available non-compete license (FSL-1.1-MIT) restricting open redistribution o... | `dossier` | `cargo xtask track approve PAIN-CRUSH-010` |
 | `PAIN-CRUSH-011` | `pain-point` | [crush](../dossiers/crush/README.md) | No interactive-only permission prompts unbacked by OS-level sandboxing or immutable pol... | `dossier` | `cargo xtask track approve PAIN-CRUSH-011` |
 | `PAIN-CRUSH-012` | `pain-point` | [crush](../dossiers/crush/README.md) | No unauthenticated external webhook push into active LLM context without policy sanitiz... | `dossier` | `cargo xtask track approve PAIN-CRUSH-012` |
+| `PAIN-LITELLM-007` | `pain-point` | [litellm](../dossiers/litellm/README.md) | Repeated supply-chain failures (pain point) | `dossier` | `cargo xtask track approve PAIN-LITELLM-007` |
+| `PAIN-LITELLM-008` | `pain-point` | [litellm](../dossiers/litellm/README.md) | Critical runtime attack surface (pain point) | `dossier` | `cargo xtask track approve PAIN-LITELLM-008` |
 | `PAIN-LLAMA-CPP-007` | `pain-point` | [llama-cpp](../dossiers/llama-cpp/README.md) | No C/C++ ggml or llama.cpp FFI linked directly into srxd, srx-pty, or srx-ui. | `dossier` | `cargo xtask track approve PAIN-LLAMA-CPP-007` |
 | `PAIN-LLAMA-CPP-008` | `pain-point` | [llama-cpp](../dossiers/llama-cpp/README.md) | No heavy CUDA, Metal, Vulkan, or ROCm server binaries bundled inside core Sharbh releas... | `dossier` | `cargo xtask track approve PAIN-LLAMA-CPP-008` |
 | `PAIN-LLAMA-CPP-009` | `pain-point` | [llama-cpp](../dossiers/llama-cpp/README.md) | No unmanaged background model processes holding unified memory during active builds or ... | `dossier` | `cargo xtask track approve PAIN-LLAMA-CPP-009` |
@@ -10354,7 +10357,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 5526 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 5529 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -11631,6 +11634,7 @@ This register lists 5526 pain points across analyzed ADEs, community reports, an
 | `PAIN-CONTINUE-009` | [continue](../dossiers/continue/README.md) | Cloud Hub drift | `approved` | `srx-llm` |
 | `PAIN-CONTINUE-010` | [continue](../dossiers/continue/README.md) | Depending on discontinued, acquisition-frozen extension repositories. | `approved` | `srx-llm` |
 | `PAIN-CONTINUE-011` | [continue](../dossiers/continue/README.md) | Splitting core agent, PTY, VCS, and editor state across separate IDE extension hosts. | `approved` | `srx-llm` |
+| `PAIN-CONTINUE-012` | [continue](../dossiers/continue/README.md) | Security & CVE posture | `pending-approval` | `srx-llm` |
 | `PAIN-CONTOUR-001` | [contour](../dossiers/contour/README.md) | C++ / Qt / OpenGL Stack | `approved` | `srx-kernel` |
 | `PAIN-CONTOUR-002` | [contour](../dossiers/contour/README.md) | Shell-Script Dependency | `approved` | `srx-kernel` |
 | `PAIN-CONTOUR-003` | [contour](../dossiers/contour/README.md) | No Agent Orchestration Core | `approved` | `srx-kernel` |
@@ -13139,6 +13143,8 @@ This register lists 5526 pain points across analyzed ADEs, community reports, an
 | `PAIN-LITELLM-004` | [litellm](../dossiers/litellm/README.md) | Never bundles or auto-installs Python HTTP proxies holding master LLM credentials. | `approved` | `srx-llm` |
 | `PAIN-LITELLM-005` | [litellm](../dossiers/litellm/README.md) | Never accepts floating mutable container tags (latest, main-latest, main-stable) or unp... | `approved` | `srx-llm` |
 | `PAIN-LITELLM-006` | [litellm](../dossiers/litellm/README.md) | Never mixes untrusted MCP stdio test execution with credential-bearing API gateway proc... | `approved` | `srx-llm` |
+| `PAIN-LITELLM-007` | [litellm](../dossiers/litellm/README.md) | Repeated supply-chain failures (pain point) | `pending-approval` | `srx-llm` |
+| `PAIN-LITELLM-008` | [litellm](../dossiers/litellm/README.md) | Critical runtime attack surface (pain point) | `pending-approval` | `srx-llm` |
 | `PAIN-LIVEKIT-AGENTS-001` | [livekit-agents](../dossiers/livekit-agents/README.md) | Turn-detection model license restriction | `approved` | `srx-collab` |
 | `PAIN-LIVEKIT-AGENTS-002` | [livekit-agents](../dossiers/livekit-agents/README.md) | Disproportionate local runtime overhead | `approved` | `srx-collab` |
 | `PAIN-LIVEKIT-AGENTS-003` | [livekit-agents](../dossiers/livekit-agents/README.md) | No official Rust Agents framework | `approved` | `srx-collab` |
@@ -16298,7 +16304,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [containerd-buildkit-kata-gvisor](../dossiers/containerd-buildkit-kata-gvisor/README.md) | `Interop` | [containerd/containerd](https://github.com/containerd/containerd) | `tier4-interop` | 13 | 14 | 0 | 15 | 6 |
 | [context-mode](../dossiers/context-mode/README.md) | `Supersede` | [mksglu/context-mode](https://github.com/mksglu/context-mode) | `tier2-supersede` | 21 | 14 | 0 | 17 | 18 |
 | [context7](../dossiers/context7/README.md) | `Interop` | [upstash/context7](https://github.com/upstash/context7) | `tier4-interop` | 14 | 9 | 0 | 0 | 9 |
-| [continue](../dossiers/continue/README.md) | `Disqualified` | [continuedev/continue](https://github.com/continuedev/continue) | `none` | 14 | 11 | 0 | 0 | 23 |
+| [continue](../dossiers/continue/README.md) | `Disqualified` | [continuedev/continue](https://github.com/continuedev/continue) | `none` | 14 | 12 | 0 | 1 | 23 |
 | [contour](../dossiers/contour/README.md) | `Supersede` | [contour-terminal/contour](https://github.com/contour-terminal/contour) | `tier2-supersede` | 26 | 10 | 0 | 14 | 22 |
 | [copyleft-ades](../dossiers/copyleft-ades/README.md) | `Disqualified` | [kdlbs/kandev](https://github.com/kdlbs/kandev) | `none` | 18 | 7 | 0 | 0 | 24 |
 | [copyleft-audit-tools](../dossiers/copyleft-audit-tools/README.md) | `Disqualified` | [cyl-castillo/agent-console](https://github.com/cyl-castillo/agent-console) | `none` | 14 | 9 | 0 | 0 | 18 |
@@ -16430,7 +16436,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [lean-ctx](../dossiers/lean-ctx/README.md) | `Supersede` | [yvgude/lean-ctx](https://github.com/yvgude/lean-ctx) | `tier2-supersede` | 21 | 10 | 0 | 14 | 17 |
 | [letta](../dossiers/letta/README.md) | `Supersede` | [letta-ai/letta](https://github.com/letta-ai/letta) | `tier2-supersede` | 12 | 7 | 0 | 5 | 14 |
 | [linux-landlock-seccompiler](../dossiers/linux-landlock-seccompiler/README.md) | `Foundation` | [landlock-lsm/linux](https://github.com/landlock-lsm/linux) | `tier3-foundation` | 21 | 10 | 0 | 15 | 16 |
-| [litellm](../dossiers/litellm/README.md) | `Disqualified` | [BerriAI/litellm](https://github.com/BerriAI/litellm) | `none` | 17 | 6 | 0 | 0 | 8 |
+| [litellm](../dossiers/litellm/README.md) | `Disqualified` | [BerriAI/litellm](https://github.com/BerriAI/litellm) | `none` | 17 | 8 | 0 | 2 | 8 |
 | [livekit-agents](../dossiers/livekit-agents/README.md) | `Interop` | [livekit/agents](https://github.com/livekit/agents) | `tier4-interop` | 19 | 16 | 0 | 0 | 16 |
 | [livekit-sfu-server](../dossiers/livekit-sfu-server/README.md) | `Interop` | [livekit/livekit](https://github.com/livekit/livekit) | `tier4-interop` | 18 | 14 | 0 | 0 | 14 |
 | [livekit-webrtc](../dossiers/livekit-webrtc/README.md) | `Foundation` | [livekit/rust-sdks](https://github.com/livekit/rust-sdks) | `tier3-foundation` | 17 | 16 | 0 | 0 | 33 |
