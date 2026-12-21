@@ -27,19 +27,27 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Third-party agent routing:** Qualifying Copilot subscriptions route issues directly to Copilot coding agent, Anthropic Claude Code, OpenAI Codex, Google, xAI, and Cognition agents inside one PR feed.
-* **Parallel comparative runs:** Developers can assign the same GitHub Issue to competing agents simultaneously to compare reasoning and PR diffs.
+* **Third-party agent routing:** Qualifying Copilot subscriptions route issues directly to Copilot coding agent, Anthropic `Claude Code`, OpenAI `Codex`, Google, xAI, and Cognition agents inside one PR feed.
+* **Parallel comparative runs:** Developers assign the same GitHub Issue to competing agents simultaneously to compare reasoning and PR diffs.
 * **Mid-run steering controls:** Mission Control supports pausing, refining via chat or review comments, and restarting sessions without waiting for full run completion.
-* **Enterprise governance layer:** Ties execution directly into branch protection rules, required code reviews, CodeQL checks, RBAC, SCIM, and AI Credit budgets.
+* **Enterprise governance layer:** Ties execution directly into branch protection rules, required code reviews, `CodeQL` checks, `RBAC`, `SCIM`, and AI Credit budgets.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-agent PR aggregator:** Normalizes heterogeneous cloud coding agents onto standard GitHub Issues, branches, pull requests, and check-runs.
-* **Cross-surface session handoff:** Moves active tasks between GitHub Mobile, web Mission Control, VS Code, Codespaces, and CLI.
-* **Ephemeral cloud sandboxes:** Executes agent jobs inside GitHub Actions runners governed by organization policies and firewall rules.
-* **Unified billing and admin policy:** Controls which teams access specific third-party agent vendors inside one enterprise contract.
+`GitHub Agent HQ` / `Copilot Mission Control` (`Proprietary`, verified `2026-12-20`) is GitHub's cloud multi-agent control plane unifying Copilot and partner coding agents across Issues, PRs, Actions runners, IDEs, web, and mobile.
+
+* **Multi-agent PR aggregator:** Normalizes heterogeneous cloud coding agents onto standard `GitHub Issues`, branches, `Pull Requests`, and `check-runs`.
+* **Cross-surface session handoff:** Moves active tasks between `GitHub Mobile`, web `Mission Control`, `VS Code`, `JetBrains`, `Codespaces`, and `GitHub CLI`.
+* **Ephemeral cloud sandboxes:** Executes agent jobs inside `GitHub Actions` runners governed by organization policies and firewall rules.
+* **Unified billing and admin policy:** Controls which teams access specific third-party agent vendors inside one enterprise contract (`AI Credits`).
+* **Partner agent routing:** Dispatches qualifying issues to `Copilot`, `Claude Code`, `Codex`, Google, xAI, and Cognition agents from one queue.
+* **Parallel comparative runs:** Launches competing partner agents against the same issue simultaneously to inspect side-by-side `PR` diffs.
+* **Mid-run steering:** Lets reviewers pause, comment, refine, and restart cloud sessions without discarding prior progress.
+* **Branch-protection binding:** Enforces existing required reviews, `CodeQL` scans, and `check-runs` before any agent `PR` merges.
+* **Enterprise IAM alignment:** Reuses GitHub `RBAC`, `SCIM`, and metered `AI Credit` admin controls across teams.
+* **GitHub-only authority:** Anchors session state exclusively inside proprietary GitHub SaaS rather than local offline `Git`/`SQLite` stores.
 
 ```mermaid
 flowchart LR
@@ -51,6 +59,34 @@ flowchart LR
     Runner --> Pr["Branch + Draft PR + CodeQL Check-Run"]
     Pr --> Review["Web / Mobile / VS Code Steering"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`2026-12-20`, `manual`):** Commercial GitHub SaaS feature set bundling Agent HQ multi-agent routing and Mission Control across Pro / Pro+ / Max and Enterprise tiers.
+* **Cross-surface expansion:** Syncs cloud sessions across GitHub.com, VS Code, JetBrains, GitHub CLI, and GitHub Mobile.
+* **Sharbh intake status (verified `2026-12-20`):** Git-standard remote **`Interop`** only; zero proprietary SDK coupling inside `srxd`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Copilot tier (Pro/Pro+/Max/Ent) | Billing | Gates third-party partner agent routing | External subscription only |
+| AI Credits + Actions minutes | Metering | Caps cloud agent compute spend | Replaced locally by SQLite caps |
+| Branch protection + `CodeQL` | Repo policy | Gates agent PR merge readiness | Mirrored by Refinery + `srx-verify` |
+| `RBAC` / `SCIM` / Firewall | Org admin | Controls vendor access & egress | Mirrored locally by `Cedar` |
+| GitHub Issues / PRs / Check-runs | Git API | Standard remote task interface | Only Sharbh `Interop` boundary |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Issue assignment:** Engineer assigns a GitHub Issue to one or more partner agents inside Agent HQ web, IDE, or Mobile.
+2. **Cloud execution & steering:** Ephemeral Actions runners or Codespaces build branches and draft PRs while reviewers steer runs mid-flight.
+3. **Sharbh bridge:** Teams subscribed to Agent HQ pull candidate PR branches into local `srx-vcs` worktrees and gate merges via local `srx-oracle` and Refinery.
 
 ---
 
@@ -69,14 +105,69 @@ flowchart LR
 * **Proprietary control plane:** Closed SaaS logic cannot be self-hosted, forked, or audited outside GitHub Enterprise terms.
 * **Credit exhaustion spikes:** Assigning one issue to multiple partner agents multiplies Actions and AI Credit consumption silently without strict local budgets.
 * **No local `ChangeId` provenance:** Tracks work at GitHub PR/commit boundaries rather than local sub-commit edit-to-prompt logs.
+* **Single-forge coupling:** Offers no parity for self-hosted `GitLab`, `Gitea`, `Forgejo`, or local `jj`/`Radicle` repositories.
+* **CVE status:** `Undisclosed` (proprietary SaaS); monitor GitHub security bulletins and Actions runner firewall policies.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **PR-centric latency:** Slow for tight local iteration compared to native worktrees and `<200 ms` `VerifyLane 0` checks.
-* **Single-forge coupling:** Offers no parity for self-hosted GitLab, Gitea, Forgejo, or local `jj`/Radicle repositories.
-* **Limited local model support:** Designed around cloud partner agents rather than offline `mistral.rs` weights.
+* **Strengths:** Single-pane PR aggregation across partner agents; mature enterprise `RBAC`/`SCIM`/`CodeQL` gates; strong cross-surface web/IDE/Mobile handoff.
+* **Weaknesses:** Proprietary SaaS lock-in; cloud-only (no `Airgap-Local`); metered AI Credits + Actions minutes burn; PR-centric latency.
+* **Opportunities:** Consume Agent HQ PRs over standard Git protocols while running fast offline parallel worktrees locally in Sharbh.
+* **Threats:** Multi-agent fan-out spikes enterprise compute bills; single-forge coupling leaves `GitLab`/`Forgejo`/`jj` teams stranded.
+
+### Strategic Takeaways
+
+* Interact with Agent HQ strictly over standard GitHub Issues, PRs, and check-runs—zero proprietary SDKs inside `srxd`.
+* Deliver faster, offline, forge-neutral parallel orchestration locally inside `srx-kernel`, `srx-vcs`, and `srx-ui`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `GitHub Agent HQ` (`Proprietary` SaaS) | `Claude Code Web` / `Codex Cloud` | `srx-kernel` + `srx-ui` (Local) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Paid tier + AI Credits + Actions min | Vendor SaaS subscription | `MIT` (`$0` + BYO model) | Core strictly `MIT` |
+| **Forge Support** | GitHub-only | GitHub-centric | Any Git / `jj` / `Forgejo` / `GitLab` | Forge-neutral |
+| **Offline / Air-Gap** | None (cloud SaaS) | None (cloud SaaS) | Full offline + `mistral.rs` | Local-first |
+| **Latency / Loop** | Cloud runner cold-start (PR loop) | Cloud container | CoW worktree + `<200 ms` `VerifyLane 0` | `<16 ms` UI |
+| **Sharbh Status** | Git-standard remote `Interop` | Remote `Interop` | Primary ADE control plane | Zero SaaS lock-in |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Enterprise Eng VP** | Govern partner agents centrally. | Fragmented billing & audit trails. | High on GitHub Enterprise. | Clean Git PR `Interop`. |
+| **Mobile-First Dev** | Steer cloud tasks away from desk. | No local offline session resume. | Medium; GitHub Mobile sync. | `srx` relay + local kernel. |
+| **Air-Gapped Team** | Run parallel coding agents offline. | SaaS-only cloud control plane. | Zero; stay local in Sharbh. | `srx-kernel` + local weights. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious partner agent PR mimics human. | GitHub App attribution. | Enforce `VerificationEnvelope` on pull. |
+| **Tampering** | Prompt injection in Issue alters runner. | Branch protection + firewall. | Restrict write scopes per cloud runner. |
+| **Repudiation** | Missing sub-commit prompt provenance. | PR/commit-level audit log. | Record local `ChangeId` logs in Sharbh. |
+| **Information Disclosure** | Source sent to third-party partner vendor. | Org admin vendor allowlist. | Enforce `Airgap-Local` for private repos. |
+| **Denial of Service** | Parallel runs exhaust AI Credits/Actions. | Org credit budgets. | Hard SQLite circuit breakers locally. |
+| **Elevation of Privilege** | Cloud runner reaches private networks. | Org firewall rules. | Audit runner egress & secret scopes. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Multi-agent credit spike** | High | High | Unexpected monthly invoice | Billing threshold alert | Enforce single-agent default & caps. |
+| **Cloud outage halts triage** | Medium | Low | Blocked remote sessions | Status page / timeout | Continue locally in offline `srx-vcs`. |
+| **Single-forge lock-in trap** | High | Medium | Painful `GitLab`/`Forgejo` move | Architecture review | Keep orchestration Git-standard. |
+| **Unreviewed partner PR merge** | High | Medium | Regressions on `main` | Required `CodeQL`/CI | Gate through local Refinery checks. |
+| **No sub-commit edit audit** | Low | High | Coarse provenance history | Audit review | Retain local `srx-audit.db` trails. |
 
 ---
 
@@ -84,12 +175,12 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Clean single-pane PR aggregation across Copilot, Claude Code, Codex, and partner agents with mid-run steering.
-* Reuses mature GitHub enterprise controls (branch protection, CodeQL, RBAC, SCIM, required human review).
+* Clean single-pane PR aggregation across Copilot, `Claude Code`, `Codex`, and partner agents with mid-run steering.
+* Reuses mature GitHub enterprise controls (branch protection, `CodeQL`, `RBAC`, `SCIM`, required human review).
 
 ### How Sharbh Outperforms or Uses It
 
-* **Git-standard remote `Interop` only:** Interacts strictly through standard GitHub issues, PRs, and check-runs when teams already subscribe to Agent HQ — zero proprietary SDK coupling (`ADR-0001`, `ADR-0006`, `FF-ORC-002`).
+* **Git-standard remote `Interop` only:** Interacts strictly through standard GitHub issues, PRs, and check-runs when teams already subscribe to Agent HQ—zero proprietary SDK coupling (`ADR-0001`, `ADR-0006`, `FF-ORC-002`).
 * **Local-first parallel control plane (`srx-kernel` + `srx-ui`):** Delivers multi-agent orchestration, mid-run steering, comparative side-by-side worktrees, and live diffs completely offline across any forge (`ADR-0002`, `ADR-0003`, `ADR-0005`).
 * **Deterministic budgets + Refinery:** Enforces SQLite circuit breakers and host Resource Lease Broker caps before spawning parallel workers, merging sequentially via `srx-oracle` blind holdouts (`ADR-0004`, `ADR-0007`, `ADR-0008`).
 
