@@ -103,6 +103,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Edits real React/Next.js/Vite apps directly, DOM-to-AST JSX/TSX write-back, Tailwind v4 inspector, infinite responsive canvas, `Apache-2.0`, and `28,397` stars (`v2.0.2`).
+* **Weaknesses:** Heavy `Electron` + live dev server RAM; React/Tailwind ecosystem lock-in; invasive build-plugin transforms; missing SSH TUI, Mobile/Tablet/TV, CoW worktrees, and `Cedar` safety.
+* **Opportunities:** Pure-Rust `tree-sitter` AST write-back extends visual editing across HTML, Svelte, Vue, CSS, and native layouts without bundler plugins ([ADR-0001](../../adr/0001-ui.md), [ADR-0004](../../adr/0004-buffer.md)).
+* **Threats:** Custom bundler configs frequently break when invasive source-location pre-processors clash with build pipelines.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Onlook (`v2.0.2`) | Sharbh `srx-design` Target |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` | Clean-room `MIT` core |
+| Idle footprint | `Electron` + Node dev server (`unmeasured`) | Shared `srxd` + `srx-ui` (`ADR-0001`) |
+| AST write-back | Bundler pre-processor plugins | Pure-Rust `tree-sitter` (`ADR-0004`) |
+| Framework reach | React / Next.js / Vite / Tailwind | HTML, Svelte, Vue, CSS, native |
+| Variant testing | Single live checkout | CoW worktree parallel variants |
+| Safety plane | No `Cedar` / `srx-oracle` gate | OS sandbox + `srx-oracle` checks |
+
+* **Operational TCO:** Eliminating bundler plugin hooks and duplicate Chromium processes cuts setup friction and laptop RAM spend.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Frontend engineer:** Wants direct visual style edits landing as clean Git diffs without manual mockup translation.
+* **UI designer:** Wants side-by-side responsive viewports with Tailwind/token controls and scoped AI tweaks.
+* **Multi-stack team:** Wants visual editing that works beyond React/Next.js without modifying Vite/PostCSS builds.
+* **Switching costs:** Low; existing Tailwind configs and Git repositories stay intact with zero lock-in during migration to `srx-design`.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Onlook (`v2.0.2`) | Mitigation in Sharbh (`srx-design`) |
+| --- | --- | --- |
+| **Spoofing** | Dev server URL hijacked across open local ports | Scoped loopback preview + `PortLeaseRegistry` |
+| **Tampering** | Scoped AI prompt rewrites unapproved JSX/TSX | Isolate edits inside CoW worktrees + `ChangeId` |
+| **Repudiation** | Visual drag tweaks lack provenance metadata | Log visual AST edits in `srx-audit.db` |
+| **Information Disclosure** | Embedded Chromium exposes local env/cookies | Clean isolated preview profile |
+| **Denial of Service** | `Electron` + multiple dev servers exhaust RAM | Single `srx-ui` GPU surface + resource broker |
+| **Elevation of Privilege** | Bundler pre-processor runs arbitrary JS hooks | Zero-plugin pure-Rust `tree-sitter` parser |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Pre-processor clashes with bundler | Project fails to build/preview | Medium | Vite/PostCSS build error | Pure-Rust `tree-sitter` mapping (`ADR-0004`) |
+| Non-React repo opened | AST write-back unavailable | Low | Framework check miss | Multi-grammar `tree-sitter` support |
+| High Electron + dev server RAM | Slow multi-viewport canvas | Medium | RSS monitor alert | Native `srx-ui` renderer (`ADR-0001`) |
+| Unverified AI component tweak | Visual or logic regression | Medium | Diff / visual check fail | CoW worktree + `srx-oracle` gate |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Onlook Effective Today
@@ -113,9 +170,9 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **`tree-sitter` AST write-back:** `srx-design` performs source-location mapping and deterministic AST edits in pure Rust without fragile bundler plugins.
+* **`tree-sitter` AST write-back:** `srx-design` performs source-location mapping and deterministic AST edits in pure Rust without fragile bundler plugins ([ADR-0004](../../adr/0004-buffer.md)).
 * **Framework-neutral design layer:** Native Rust grammars extend visual inspection beyond React/Tailwind to HTML, Svelte, Vue, CSS, and native Sharbh layouts.
-* **Low-RSS live preview:** `srx-ui` shares one `srxd` process with `srx-editor` and `ChangeId` stacked diffs instead of standalone Electron.
+* **Low-RSS live preview:** `srx-ui` shares one `srxd` process with `srx-editor` and `ChangeId` stacked diffs instead of standalone Electron ([ADR-0001](../../adr/0001-ui.md)).
 * **Isolated visual experiments:** CoW worktrees let agents and designers test parallel layout variants safely before merge.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

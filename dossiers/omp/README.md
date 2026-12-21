@@ -109,6 +109,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Content-hash `hashline` edits (`~61%` token cut), LSP semantic renames (`workspace/willRenameFiles`), DAP hooks (`dlv`, `debugpy`, `lldb-dap`), `60+` providers, `cargo-deny` `MIT` enforcement, and `41,511` stars (`v19.8.6`).
+* **Weaknesses:** Hybrid `TypeScript`/`Bun` outer harness over `~80k` LOC Rust core; per-worktree LSP/DAP RAM bloat (`400 MB`–`2 GB`); unconfined persistent Python/Bun kernels.
+* **Opportunities:** Reimplements `hashline` CAS edits, pooled LSP/DAP eviction, and confined `WASI 0.3` `PTC` natively in pure Rust ([ADR-0004](../../adr/0004-buffer.md), [ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Unbounded persistent kernels with tool callbacks widen prompt-injection blast radius on developer laptops.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | OMP (`v19.8.6`) | Sharbh `srx-agent` + `srx-index` |
+| --- | --- | --- |
+| Primary license | `MIT` (`cargo-deny`) | Clean-room `MIT` core |
+| Idle footprint | Hybrid `Bun` + `80k` LOC Rust + LSPs | Target `<40 MB` `srx-agent`, `<30 MB` `srx-index` |
+| Edit integrity | `hashline` content-hash anchors | `BufferRev` / CAS edits (`ADR-0004`) |
+| LSP/DAP scaling | Per-worktree server copies | Pooled LRU eviction + Lease Broker |
+| Script execution | Persistent Python / Bun kernels | `WASI 0.3` + `fuel` caps (`ADR-0007`) |
+| ADE unification | CLI + TUI only | All 6 surfaces + Refinery + oracle |
+
+* **Operational TCO:** Dropping the `Bun` harness and pooling heavy LSP/DAP servers prevents 16 GB laptop saturation during parallel worktree runs.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Compiler-grounded engineer:** Wants hash-anchored edits, LSP `workspace/willRenameFiles`, and DAP breakpoints inside one agent loop.
+* **Parallel swarm team:** Wants subagent worktrees without spawning duplicate `2 GB` language servers per branch.
+* **Security engineer:** Wants `WASI 0.3` capability caps instead of ambient persistent Python/Bun kernels.
+* **Switching costs:** Low; teams migrating off `omp` keep `MIT` Rust speed, `hashline` edit semantics, and LSP/DAP parity with zero `Bun` lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in OMP (`v19.8.6`) | Mitigation in Sharbh (`srx-agent` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Stale concurrent edit overwrites wrong lines | Content-hash `BufferRev` / CAS fail-closed edits |
+| **Tampering** | Prompt injection drives persistent kernel callbacks | Confined `WASI 0.3` + `Cedar` policy gate |
+| **Repudiation** | Unaudited stateful REPL side effects | Log confined tool calls in `srx-audit.db` |
+| **Information Disclosure** | Ambient kernel reads host credentials | OS sandbox isolation + secret scrubbing |
+| **Denial of Service** | Per-worktree LSP/DAP exhausts 16 GB RAM | Pooled LRU eviction + Resource Lease Broker |
+| **Elevation of Privilege** | Persistent Python/Bun kernel runs host ops | `fuel`/memory caps + default-deny WIT caps |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Parallel LSP/DAP OOM | Laptop thrashing or crash | High | `srx diag top` memory alert | Central LRU broker inside `srx-index` |
+| Concurrent edit race | Corrupts target file patch | Medium | `hashline` / `BufferRev` mismatch | Fail-closed CAS edit retry |
+| Kernel callback hijack | Arbitrary tool execution | High | `Cedar` deny / taint alert | Replace ambient kernels with `WASI 0.3` |
+| `Bun`/Rust FFI churn | Upgrade regressions | Low | Cross-runtime test fail | 100% pure-Rust `srx-agent` (`ADR-0006`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -116,9 +173,9 @@ flowchart LR
 * First-class **LSP** semantic editing and **DAP** live debugging move coding agents from blind text manipulation to compiler- and runtime-grounded engineering.
 
 ### How Sharbh Outperforms or Uses It
-* **100% pure-Rust implementation with zero TS/Bun runtime:** Reimplements hash-anchored edits (`BufferRev` / content-hash CAS), LSP semantic edit tools, and DAP debugging hooks natively inside `srx-agent` and `srx-index` — eliminating the hybrid Bun/TS split and keeping idle `srx-agent` RSS under `<40 MB`.
+* **100% pure-Rust implementation with zero TS/Bun runtime:** Reimplements hash-anchored edits (`BufferRev` / content-hash CAS), LSP semantic edit tools, and DAP debugging hooks natively inside `srx-agent` and `srx-index` — eliminating the hybrid Bun/TS split and keeping idle `srx-agent` RSS under `<40 MB` ([ADR-0004](../../adr/0004-buffer.md), [ADR-0006](../../adr/0006-transport.md)).
 * **LRU-bounded LSP/DAP + Resource Lease Broker:** Manages heavy per-worktree language servers and debuggers centrally inside `srx-index` (`<30 MB` idle, explicit LRU eviction and memory accounting in `srx diag top`) instead of duplicating unbounded LSP/DAP trees across subagents.
-* **Sandboxed PTC replacing ambient persistent kernels:** Offers multi-step tool chaining inside confined `psychoscript` / `WASI 0.3` (`wasmtime 48.0` LTS, `fuel`/memory caps, default-deny WIT) and OS-isolated `srx-sandbox` processes behind `Cedar` policies and `TrustRank × ActionRisk` memory non-amplification.
+* **Sandboxed PTC replacing ambient persistent kernels:** Offers multi-step tool chaining inside confined `psychoscript` / `WASI 0.3` (`wasmtime 48.0` LTS, `fuel`/memory caps, default-deny WIT) and OS-isolated `srx-sandbox` processes behind `Cedar` policies and `TrustRank × ActionRisk` memory non-amplification ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Full ADE integration:** Shares the same `ropey` + Tree-sitter + SCIP index, `srx-pty` terminal daemon, Task DAG IR, **Refinery** merge queue, and `srx-oracle` blind holdouts across both interactive editing and autonomous waves.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
@@ -132,6 +189,7 @@ flowchart LR
 
 * [can1357/oh-my-pi GitHub Repository](https://github.com/can1357/oh-my-pi)
 * [OMP Releases (`v19.8.6`)](https://github.com/can1357/oh-my-pi/releases)
+* [MIT License text](https://opensource.org/license/mit)
 
 ---
 

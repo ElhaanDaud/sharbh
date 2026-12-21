@@ -113,6 +113,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Crisp vertical telemetry sidebar (branch, PR, `cwd`, TCP ports), notification rings, `Cmd+Shift+U` unread jump, `libghostty` GPU rendering, `cmux ssh`, and `29,252` stars (`v0.65.2.2`).
+* **Weaknesses:** **`GPL-3.0-or-later` copyleft (SPDX `NOASSERTION`)** blocks code reuse; macOS 14+ `Swift`/`AppKit` lock-in; app-restart `SIGHUP` PTY loss; browser-cookie exposure via local socket.
+* **Opportunities:** Clean-room pure-Rust sidebar + `OSC 7501` rings run cross-platform on macOS and Linux inside crash-proof `srx-pty` ([ADR-0001](../../adr/0001-ui.md), [ADR-0005](../../adr/0005-vt.md)).
+* **Threats:** Importing cookies from 20+ browsers into a `WebKit` pane reachable from local sockets widens credential-exfiltration blast radius.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `cmux` (`v0.65.2.2`) | Sharbh `srx-ui` + `srx-pty` |
+| --- | --- | --- |
+| Primary license | `GPL-3.0-or-later` (`NOASSERTION`) | Clean-room `MIT` core |
+| Idle footprint | `Swift`/`AppKit` + `libghostty` + `WebKit` | Target `<15 MB` `srx-pty` base |
+| OS coverage | macOS 14+ only | macOS, Linux, Windows, Web, Mobile |
+| PTY persistence | App-bound (update `SIGHUP` risk) | Daemon-owned + `prepareHandover` |
+| Socket isolation | `/tmp/cmux.sock` (`CMUX_SOCKET_MODE`) | Partitioned UDS + `Cedar` (`ADR-0007`) |
+| Browser cookie boundary | 20+ browser imports in pane | Out-of-process `MCP`/`CDP` airlock |
+
+* **Compliance and platform TCO:** Building a clean-room `MIT` Rust sidebar removes `GPL-3.0` obligations and supports Linux and SSH workstations natively.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Parallel-agent engineer:** Wants live branch, PR, port, and blocked-ring telemetry eliminating "wall-of-panes" tab hunting.
+* **Mixed-OS team:** Wants identical workspace navigation on Linux and macOS instead of macOS-only `AppKit`.
+* **Security engineer:** Wants terminal automation sockets isolated from personal browser cookies.
+* **Switching costs:** Low; Sharbh preserves `Cmd+Shift+U`-style unread jumps and telemetry sidebars while removing macOS and `GPL-3.0` lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in `cmux` (`v0.65.2.2`) | Mitigation in Sharbh (`srx-pty` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Local peer targets `/tmp/cmux.sock` if `allowAll` | Partitioned UDS + `SO_PEERCRED` + cap token |
+| **Tampering** | Script sends keystrokes to unintended pane | Default-deny `Cedar` send/spawn policy |
+| **Repudiation** | Automated CLI control lacks signed log | Append-only `srx-audit.db` |
+| **Information Disclosure** | Imported cookies exposed to socket-driven `WebKit` | Isolated out-of-process `MCP`/`CDP` browser |
+| **Denial of Service** | App update sends `SIGHUP` to live agents | Persistent `srx-pty` + N-1 handover (`ADR-0005`) |
+| **Elevation of Privilege** | Combined browser + socket widens injection impact | Airlock cookies away from terminal sockets |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| App upgrade sends `SIGHUP` | All live agent PTYs killed | High | Child exit on restart | Daemon-owned `srx-pty` (`ADR-0005`) |
+| Cookie leak via `WebKit` pane | Account/session theft | High | Browser/socket policy check | Out-of-process `MCP`/`CDP` airlock |
+| `GPL-3.0` code enters core | `MIT` license violation | High | CI / SPDX `NOASSERTION` audit | Strict clean-room study; zero copy |
+| Linux developer blocked | Missing native client | Medium | OS support gap | Cross-platform `gpui` `srx-ui` (`ADR-0001`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -121,9 +178,9 @@ flowchart LR
 * `libghostty` integration and `cmux ssh` deliver responsive macOS UX.
 
 ### How Sharbh Outperforms or Uses It
-* **Cross-platform pure-Rust sidebar:** Clean-room implements the vertical priority sidebar inside `srx-ui` on both macOS and Linux using live `gix` branch/`ChangeId` reads, `srx-pty` port inspection, optional PR adapters, and `OSC 7501` (`state=blocked:kind=...`, `done`, `error`) badges.
-* **Update- and crash-proof PTY daemon:** Runs every shell inside `srx-pty` (`<15 MB` base RSS, N-1 `proto_minor` skew, `prepareHandover`) so UI updates, crashes, and reconnects never `SIGHUP` live agents.
-* **Partitioned sockets + cookie airlock:** Separates `client`, `worker`, and `admin` Unix sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + `LOCAL_PEERPID`, per-launch capability tokens, and `Cedar` policies. Browser previews isolate cleanly behind out-of-process `MCP`/`CDP` bridges—never exposing personal cookies to terminal sockets.
+* **Cross-platform pure-Rust sidebar:** Clean-room implements the vertical priority sidebar inside `srx-ui` on both macOS and Linux using live `gix` branch/`ChangeId` reads, `srx-pty` port inspection, optional PR adapters, and `OSC 7501` (`state=blocked:kind=...`, `done`, `error`) badges ([ADR-0001](../../adr/0001-ui.md)).
+* **Update- and crash-proof PTY daemon:** Runs every shell inside `srx-pty` (`<15 MB` base RSS, N-1 `proto_minor` skew, `prepareHandover`) so UI updates, crashes, and reconnects never `SIGHUP` live agents ([ADR-0005](../../adr/0005-vt.md)).
+* **Partitioned sockets + cookie airlock:** Separates `client`, `worker`, and `admin` Unix sockets with `SO_PEERCRED`/`LOCAL_PEERCRED` + `LOCAL_PEERPID`, per-launch capability tokens, and `Cedar` policies. Browser previews isolate cleanly behind out-of-process `MCP`/`CDP` bridges—never exposing personal cookies to terminal sockets ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Permissive `MIT` core:** Zero `GPL-3.0-or-later` source code, prompts, templates, or `Swift`/`AppKit` lock-in.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

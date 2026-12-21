@@ -102,6 +102,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Local `kilo serve` HTTP/SSE handoff across VS Code, JetBrains, and CLI; mid-task model switching; headless `kilo run --auto`; local `@kilocode/kilo-indexing`; `MIT` client; `28,351` stars (`v7.10.0`).
+* **Weaknesses:** Proprietary `Kilo Gateway`/cloud plane (`Cloudflare` Workers/Queues); `Node.js`/TS daemon RAM overhead; multi-lineage config sprawl (`.kilocodemodes`, `.kilo/agents/*.md`, `kilo.jsonc`).
+* **Opportunities:** Replaces `kilo serve` and JS indexing with `<50 MB` pure-Rust `srxd` UDS and unified `srx-index` + `srx-llm` routing ([ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Auto-approve globs in `kilo run --auto` bypass fine-grained `Cedar` policies and host credential-injecting egress proxies.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Kilo Code (`v7.10.0`) | Sharbh `srxd` + `srx-llm` Target |
+| --- | --- | --- |
+| Primary license | `MIT` client / proprietary cloud | Full `MIT` core + local-first |
+| Idle footprint | `Node.js` `kilo serve` + indexer (`unmeasured`) | Target `<50 MB` `srxd` base |
+| Config schema | `.kilocodemodes` + `.kilo/` + `kilo.jsonc` | Single `.srx/` + `AGENTS.md` layout |
+| Model routing | BYOK or proprietary `Kilo Gateway` | Zero-gateway `srx-llm` (`ADR-0006`) |
+| CI policy gate | Glob auto-approve rules | `Cedar` + OS sandbox (`ADR-0007`) |
+| Local IPC auth | Local HTTP/SSE server | Partitioned UDS + OS peer creds |
+
+* **Operational TCO:** Eliminating proprietary cloud gateways and `Node.js` indexer duplication lowers both recurring SaaS fees and laptop RAM cost.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Multi-IDE engineer:** Wants one live session reachable across VS Code, JetBrains, and CLI with mid-task model swaps.
+* **CI automation operator:** Wants headless `--auto` runs governed by strict, predictable permission boundaries.
+* **Offline/air-gapped team:** Wants local indexing and routing without proprietary `Cloudflare` gateways.
+* **Switching costs:** Low; migrating off `kilo.jsonc` consolidates overlapping configs into one `.srx/` layout with zero gateway lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Kilo Code (`v7.10.0`) | Mitigation in Sharbh (`srxd` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Local process accesses HTTP/SSE `kilo serve` | Partitioned UDS + `SO_PEERCRED` + cap token |
+| **Tampering** | Broad `kilo.jsonc` globs auto-approve unsafe edits | Default-deny `Cedar` policy floor |
+| **Repudiation** | Disconnected logs across CLI, IDE, and gateway | Unified `blake3` `srx-audit.db` |
+| **Information Disclosure** | BYOK keys lack host credential-injecting proxy | Single host egress proxy (`ByoProxyInjected`) |
+| **Denial of Service** | Duplicate JS indexer + IDE plugins bloat RAM | Single lazy `srx-index` + Lease Broker |
+| **Elevation of Privilege** | Headless `kilo run --auto` lacks OS sandbox | Enforce `Landlock` / `Seatbelt` / `Cedar` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Overlapping config precedence | Unexpected auto-approve rule | Medium | Config conflict check | Canonical `.srx/config.toml` + `config inspect` |
+| Gateway outage / offline | Hosted routing stops | Medium | HTTP 5xx / timeout | Local-first `srx-llm` + `Degraded-Queued` |
+| Auto-approve glob too wide | Unintended CI mutation | High | `Cedar` policy audit | Compile strict deny-wins `Cedar` rules |
+| JS daemon memory bloat | Slow IDE/CLI handoff | Low | RSS monitor alert | `<50 MB` pure-Rust `srxd` (`ADR-0006`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -110,8 +167,8 @@ flowchart LR
 * Autonomous CI mode (`--auto`) and Markdown rules keep local and headless workflows aligned.
 
 ### How Sharbh Outperforms or Uses It
-* **Single `<50 MB` idle Rust `srxd`:** Replaces `kilo serve` with a framed Unix-domain-socket daemon enforcing platform peer creds (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`) plus per-launch capability tokens across separate `client`, `worker`, and `admin` sockets.
-* **Unified local indexing and model router:** Moves indexing out of Node.js into lazy `srx-index` (SQLite FTS5/vec, Tree-sitter, SCIP, `fastembed`, LRU LSP/DAP) and mid-task model switching into `srx-llm` (`mistral.rs`/Candle/Ollama/`mlx-lm`/remote BYOK) governed by a host-wide Resource Lease Broker tracking CPU RSS and GPU VRAM.
+* **Single `<50 MB` idle Rust `srxd`:** Replaces `kilo serve` with a framed Unix-domain-socket daemon enforcing platform peer creds (`SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`) plus per-launch capability tokens across separate `client`, `worker`, and `admin` sockets ([ADR-0006](../../adr/0006-transport.md)).
+* **Unified local indexing and model router:** Moves indexing out of Node.js into lazy `srx-index` (SQLite FTS5/vec, Tree-sitter, SCIP, `fastembed`, LRU LSP/DAP) and mid-task model switching into `srx-llm` (`mistral.rs`/Candle/Ollama/`mlx-lm`/remote BYOK) governed by a host-wide Resource Lease Broker tracking CPU RSS and GPU VRAM ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Zero hosted gateway dependency:** Ships all local-first routing, session handoff, and offline `Degraded-Queued` buffering without requiring a proprietary cloud gateway or Cloudflare control plane.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
@@ -124,6 +181,7 @@ flowchart LR
 ## Primary Sources
 
 * [Kilo-Org/kilocode GitHub Repository](https://github.com/Kilo-Org/kilocode)
+* [Kilo Code Releases (`v7.10.0`)](https://github.com/Kilo-Org/kilocode/releases)
 * [Kilo Code Official Documentation](https://kilo.ai/docs)
 
 ---

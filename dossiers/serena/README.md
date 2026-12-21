@@ -105,6 +105,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Semantic `find_symbol` and `find_referencing_symbols` MCP tools, atomic symbol edits, `40+` languages via `SolidLSP`, JetBrains index reuse, and `32,387` stars (`v2.1.0`).
+* **Weaknesses:** **SPDX `NOASSERTION` watch-item** (manual license verification needed); Python daemon + per-worktree LSP RAM bloat; cold index startup delay; unsandboxed writes.
+* **Opportunities:** Pooled incremental `srx-index` (`tree-sitter` + `SCIP` + LRU `LSP`) eliminates duplicated Python/LSP overhead ([ADR-0003](../../adr/0003-search.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Misconfiguring `web_dashboard_listen_address` beyond loopback exposes local workspace trace views to LAN peers.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Serena (`v2.1.0`) | Sharbh `srx-index` Target |
+| --- | --- | --- |
+| Primary license | `MIT` (SPDX `NOASSERTION`) | Clean-room `MIT` core |
+| Idle footprint | Python MCP + LSP per worktree | Pooled `srx-index` (`<30 MB` idle) |
+| Edit safety | Direct unsandboxed file writes | `Cedar` + intent leases (`ADR-0007`) |
+| Rollback link | Outside VCS / buffer graph | Zero-copy `ropey` + `ChangeId` |
+| Transport | `stdio` / `streamable-http` / `sse` | Pure-Rust `MCP` / `ACP v2` UDS |
+| Human UI | None (MCP server only) | Integrated call-graph + diff UI |
+
+* **Operational TCO:** Pooling one `srx-index` across parallel worktrees cuts laptop RAM usage and removes cold-start LSP stalls.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Large-repo engineer:** Wants AST symbol definitions and callers without burning tokens on full-file regex scans.
+* **Multi-worktree team:** Wants shared symbol indexes that stay warm across parallel agent branches.
+* **Security engineer:** Wants `Cedar`-gated symbol edits and loopback-only local trace bindings.
+* **Switching costs:** Low; Serena's MCP config removes cleanly with zero repository lock-in when switching to built-in `srx-index` tools.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Serena (`v2.1.0`) | Mitigation in Sharbh (`srx-index` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Non-loopback `web_dashboard_listen_address` | Loopback-only / partitioned UDS + cap token |
+| **Tampering** | Unsandboxed symbol edit modifies sensitive code | `Cedar` policy + pre-write intent leases |
+| **Repudiation** | Semantic writes lack `ChangeId` provenance | Record symbol edits in `srx-audit.db` |
+| **Information Disclosure** | Exposed trace dashboard leaks source snippets | Zero LAN dashboard by default |
+| **Denial of Service** | Per-worktree LSP copies exhaust RAM | Shared pooled `srx-index` + LRU eviction |
+| **Elevation of Privilege** | Direct MCP writes bypass permission checks | Single `AgentPolicyGate` (`ADR-0007`) |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Per-worktree LSP RAM spike | Laptop OOM under swarms | High | High RSS monitor alert | Pool shared `srx-index` (`ADR-0003`) |
+| Cold LSP warm-up delay | First-turn lookup stalls | Low | Slow RPC telemetry | Incremental `tree-sitter` + `SCIP` cache |
+| Exposed trace bind address | Local LAN info leak | Medium | Bind host check | Lock to UDS / `127.0.0.1` |
+| Unchecked refactor mutation | Unintended cross-file break | Medium | Pre-write lease check | `Cedar` gate + `ChangeId` rollback |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Serena Effective Today
@@ -115,9 +172,9 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Shared Rust index daemon:** `srx-index` shares incremental `tree-sitter`, `SCIP`, and pooled `LSP` indexes across all parallel worktrees inside `srxd`.
+* **Shared Rust index daemon:** `srx-index` shares incremental `tree-sitter`, `SCIP`, and pooled `LSP` indexes across all parallel worktrees inside `srxd` ([ADR-0003](../../adr/0003-search.md)).
 * **Zero-copy `ropey` edits:** Atomic symbol transforms mutate `srx-editor` buffers directly with `ChangeId` rollback checkpoints.
-* **Policy-gated symbol writes:** Every refactor checks `Cedar` permissions and pre-write intent leases before disk changes occur.
+* **Policy-gated symbol writes:** Every refactor checks `Cedar` permissions and pre-write intent leases before disk changes occur ([ADR-0007](../../adr/0007-sandbox.md)).
 * **No Python daemon overhead:** Pure-Rust MCP and `ACP v2` endpoints eliminate Python startup latency and reduce idle RSS sharply.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

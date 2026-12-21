@@ -110,6 +110,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean `Apache-2.0` Rust `Tokio` FIM server, `tree-sitter` repo chunking, multi-IDE extensions (VS Code, JetBrains, Neovim, Eclipse), and `33,922` stars (`v0.32.0`).
+* **Weaknesses:** **Repository `ARCHIVED` `2026-06-30`**; **SPDX `NOASSERTION` watch-item** (proprietary `ee/` enterprise modules); `tantivy` `unsafe mmap` `SIGBUS` crash risk; standalone server overhead.
+* **Opportunities:** Embedded `tree-sitter` + `SCIP` + SQLite `FTS5` FIM routing removes both duplicate servers and proprietary `ee/` walls ([ADR-0004](../../adr/0004-buffer.md), [ADR-0011](../../adr/0011-inference.md)).
+* **Threats:** Frozen dependencies and unpatched security defects accumulate on read-only archived servers after `2026-06-30`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | TabbyML (`v0.32.0`, `ARCHIVED`) | Sharbh `srx-llm` + `srx-index` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` + proprietary `ee/` (`NOASSERTION`) | Clean-room `MIT` core |
+| Idle footprint | Separate `tabby serve` + `scheduler` | Shared `srxd` daemon (`<50 MB`) |
+| Index crash safety | `tantivy` `unsafe mmap` (`SIGBUS`) | SQLite `FTS5` (`srx-index.db`) |
+| Maintenance status | `ARCHIVED` `2026-06-30` | Active `MIT` development |
+| Enterprise RBAC | Proprietary `ee/` wall | Built-in `MIT` `Cedar` engine |
+| Inference coupling | Standalone `llama.cpp` runner | Lease-brokered `srx-llm` (`ADR-0011`) |
+
+* **Compliance and ops TCO:** Replacing an archived open-core server with embedded `MIT` indexing cuts legal review and server-ops maintenance.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Self-hosted engineer:** Wants low-latency local FIM inline completions backed by repository AST context.
+* **Enterprise security team:** Wants active security patches, RBAC, and audit trails without proprietary `ee/` lock-in.
+* **Reliability engineer:** Wants crash-safe indexes that cannot trigger `SIGBUS` when files change on disk.
+* **Switching costs:** Low; migrating off archived `v0.32.0` requires no proprietary export because local Git repos and `FIM` models stay reusable.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in TabbyML (`v0.32.0`) | Mitigation in Sharbh (`srx-index` / `ADR-0011`) |
+| --- | --- | --- |
+| **Spoofing** | Stale archived HTTP API lacks modern cap auth | Partitioned UDS + OS peer creds + cap token |
+| **Tampering** | External truncation of `tantivy` `mmap` crashes daemon | Safe SQLite `FTS5` storage in `srx-index.db` |
+| **Repudiation** | Audit logs gated behind proprietary `ee/` | Always-on `MIT` `srx-audit.db` |
+| **Information Disclosure** | Unpatched archived server CVEs leak repo data | Active maintained `srx-llm` + `AirgapLocal` |
+| **Denial of Service** | `SIGBUS` kills daemon; unbrokered VRAM OOM | SQLite `FTS5` + Resource Lease Broker |
+| **Elevation of Privilege** | Mixed `Apache-2.0`/`ee/` boundary confusion | Pure `MIT` core with `Cedar` policies |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| `tantivy` `mmap` deleted externally | Fatal `SIGBUS` daemon crash | High | Process crash / signal 7 | Use SQLite `FTS5` inside `srx-index.db` |
+| Archived dependency CVE | Unpatched security exposure | High | `ARCHIVED` repo / audit alert | Use active `srx-llm` (`ADR-0011`) |
+| Proprietary `ee/` leak into core | `MIT` license allowlist breach | High | SPDX `NOASSERTION` scan | Zero code reuse; clean-room `MIT` |
+| Duplicate completion server | Excess VRAM / RAM usage | Medium | Resource meter alert | Share one Resource Lease Broker |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -118,7 +175,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Embedded pure-Rust FIM + `srx-index` (`Supersede`):** Integrates `tree-sitter` + `SCIP` indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`srx-llm`) directly inside Sharbh's `MIT` daemon/worker topology.
+* **Embedded pure-Rust FIM + `srx-index` (`Supersede`):** Integrates `tree-sitter` + `SCIP` indexing, SQLite FTS5 / `sqlite-vec` retrieval, and FIM routing (`srx-llm`) directly inside Sharbh's `MIT` daemon/worker topology ([ADR-0004](../../adr/0004-buffer.md), [ADR-0011](../../adr/0011-inference.md)).
 * **Zero `ee/` proprietary code:** Ships full RBAC, `Cedar` policies, and audit trails cleanly under `MIT` with zero open-core enterprise walls.
 * **No `unsafe mmap` crash surface:** Uses SQLite FTS5 defaults inside `srx-index.db` instead of `tantivy` `mmap` inside `srxd`.
 
