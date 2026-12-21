@@ -8,6 +8,17 @@ use srx_store::{CloudLeaseRecord, KernelStore};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
+/// Maximum byte length allowed for `environment_recipes` TOML input (`256 KiB`).
+pub const MAX_RECIPES_TOML_BYTES: usize = 256 * 1024;
+/// Maximum number of environment recipes allowed in one config document.
+pub const MAX_ENVIRONMENT_RECIPES: usize = 64;
+/// Maximum CPU cores permitted in one ephemeral cloud VM recipe.
+pub const MAX_CLOUD_CPU_CORES: u16 = 256;
+/// Maximum memory (MiB) permitted in one ephemeral cloud VM recipe (`2 TiB`).
+pub const MAX_CLOUD_MEMORY_MIB: u32 = 2 * 1024 * 1024;
+/// Maximum default TTL (seconds) permitted in one ephemeral cloud VM recipe (`24 h`).
+pub const MAX_CLOUD_TTL_SECS: u64 = 86_400;
+
 /// Declarative cloud VM recipe parsed strictly from committed Git `HEAD` `.srx/config.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +51,27 @@ struct RawConfigFile {
     environment_recipes: BTreeMap<String, RawRecipe>,
 }
 
+fn validate_recipe(recipe: &EnvironmentRecipe) -> Result<(), RemoteError> {
+    validate_short_id("recipe name", &recipe.name, 64)?;
+    validate_short_id("provider", &recipe.provider, 64)?;
+    validate_short_id("region", &recipe.region, 64)?;
+    validate_short_id("image", &recipe.image, 256)?;
+    if recipe.cpu_cores == 0
+        || recipe.cpu_cores > MAX_CLOUD_CPU_CORES
+        || recipe.memory_mib < 256
+        || recipe.memory_mib > MAX_CLOUD_MEMORY_MIB
+        || recipe.default_ttl_secs == 0
+        || recipe.default_ttl_secs > MAX_CLOUD_TTL_SECS
+        || recipe.max_spend_micro_usd == 0
+    {
+        return Err(RemoteError::InvalidInput(format!(
+            "recipe '{}' has invalid compute, TTL, or spend bounds",
+            recipe.name
+        )));
+    }
+    Ok(())
+}
+
 /// Parses `[environment_recipes.<name>]` strictly from `ConfigLayer::TrustedRepoHead` TOML.
 pub fn parse_environment_recipes(
     toml_src: &str,
@@ -48,21 +80,22 @@ pub fn parse_environment_recipes(
     if layer != ConfigLayer::TrustedRepoHead {
         return Err(RemoteError::UntrustedConfigLayer(format!("{layer:?}")));
     }
+    if toml_src.len() > MAX_RECIPES_TOML_BYTES {
+        return Err(RemoteError::InvalidInput(format!(
+            "environment_recipes TOML exceeds {MAX_RECIPES_TOML_BYTES} bytes"
+        )));
+    }
     let parsed: RawConfigFile = toml::from_str(toml_src)
         .map_err(|e| RemoteError::InvalidInput(format!("invalid environment_recipes TOML: {e}")))?;
+    if parsed.environment_recipes.len() > MAX_ENVIRONMENT_RECIPES {
+        return Err(RemoteError::InvalidInput(format!(
+            "environment_recipes count exceeds {MAX_ENVIRONMENT_RECIPES}"
+        )));
+    }
 
     let mut recipes = Vec::with_capacity(parsed.environment_recipes.len());
     for (name, raw) in parsed.environment_recipes {
-        validate_short_id("recipe name", &name, 64)?;
-        validate_short_id("provider", &raw.provider, 64)?;
-        validate_short_id("region", &raw.region, 64)?;
-        validate_short_id("image", &raw.image, 256)?;
-        if raw.cpu_cores == 0 || raw.memory_mib < 256 || raw.default_ttl_secs == 0 {
-            return Err(RemoteError::InvalidInput(format!(
-                "recipe '{name}' has invalid compute or TTL bounds"
-            )));
-        }
-        recipes.push(EnvironmentRecipe {
+        let recipe = EnvironmentRecipe {
             name,
             provider: raw.provider,
             region: raw.region,
@@ -71,7 +104,9 @@ pub fn parse_environment_recipes(
             memory_mib: raw.memory_mib,
             default_ttl_secs: raw.default_ttl_secs,
             max_spend_micro_usd: raw.max_spend_micro_usd,
-        });
+        };
+        validate_recipe(&recipe)?;
+        recipes.push(recipe);
     }
     Ok(recipes)
 }
@@ -102,6 +137,7 @@ impl<'a> CloudLeaseManager<'a> {
         client_token: &str,
         now_ns: i64,
     ) -> Result<CloudLeaseRecord, RemoteError> {
+        validate_recipe(recipe)?;
         validate_short_id("client_token", client_token, 128)?;
         if !approval.user_global_opt_in {
             return Err(RemoteError::OptInRequired);

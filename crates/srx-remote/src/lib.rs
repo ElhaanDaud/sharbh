@@ -15,21 +15,31 @@ pub mod wsl;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-pub use cloud::{CloudLeaseManager, CloudVmApproval, EnvironmentRecipe, parse_environment_recipes};
-pub use dispatch::{FederatedDispatchRouter, FederatedHostSpec, FederatedLeaseAssignment};
+pub use cloud::{
+    CloudLeaseManager, CloudVmApproval, EnvironmentRecipe, MAX_CLOUD_CPU_CORES,
+    MAX_CLOUD_MEMORY_MIB, MAX_CLOUD_TTL_SECS, MAX_ENVIRONMENT_RECIPES, MAX_RECIPES_TOML_BYTES,
+    parse_environment_recipes,
+};
+pub use dispatch::{
+    ALLOWED_FEDERATED_TRANSPORTS, FederatedDispatchRouter, FederatedHostSpec,
+    FederatedLeaseAssignment, MAX_FEDERATED_HOSTS,
+};
 pub use layout::{
-    MAX_LAYOUT_DEPTH, MAX_LAYOUT_PANES, PaneLayoutNode, PaneSplitDirection, RemoteLayoutSnapshot,
-    sanitize_and_validate_layout,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_JSON_BYTES, MAX_LAYOUT_PANES, PaneLayoutNode, PaneSplitDirection,
+    RemoteLayoutSnapshot, sanitize_and_validate_layout,
 };
 pub use oauth::{
-    HostOAuthBroker, HostOAuthBrokerConfig, PkceSessionTicket, compute_pkce_s256_challenge,
+    HostOAuthBroker, HostOAuthBrokerConfig, MAX_OAUTH_PENDING_STATES, MAX_OAUTH_STATE_TTL_SECS,
+    PkceSessionTicket, compute_pkce_s256_challenge,
 };
 pub use ssh::{
-    ManagedRemoteServer, RemoteServerPlan, TransactionalSshActivator, sign_remote_server_plan,
+    MAX_STAGED_BINARY_BYTES, MAX_STAGED_TARGETS, ManagedRemoteServer, RemoteServerPlan,
+    TransactionalSshActivator, sign_remote_server_plan,
 };
 pub use wsl::{
-    WslAuthChallenge, WslAuthResponse, WslDistroSpec, WslTransportBinding, sign_wsl_challenge,
-    verify_wsl_challenge, verify_wsl_launch,
+    MAX_WSL_RELAY_BINARY_BYTES, MIN_WSL_SECRET_BYTES, WslAuthChallenge, WslAuthResponse,
+    WslDistroSpec, WslTransportBinding, sign_wsl_challenge, verify_wsl_challenge,
+    verify_wsl_launch,
 };
 
 /// Typed errors returned by `srx-remote`.

@@ -2,10 +2,15 @@
 //! Keeps all OAuth state handling outside `srx-store` with zero HTTP deps in storage.
 
 use crate::{RemoteError, base64url_encode_no_pad, sha256_bytes, validate_short_id};
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
+
+/// Maximum permitted lifetime for pending OAuth PKCE states (`15 min`).
+pub const MAX_OAUTH_STATE_TTL_SECS: i64 = 900;
+/// Maximum configurable pending OAuth PKCE states inside one broker.
+pub const MAX_OAUTH_PENDING_STATES: usize = 4_096;
 
 /// Configuration for the loopback `host-oauth` PKCE `S256` broker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,10 +31,15 @@ impl HostOAuthBrokerConfig {
                 "loopback bind port must be >= 1".to_owned(),
             ));
         }
-        if self.state_ttl_secs <= 0 || self.max_pending_states == 0 {
-            return Err(RemoteError::InvalidInput(
-                "state_ttl_secs and max_pending_states must be >= 1".to_owned(),
-            ));
+        if self.state_ttl_secs <= 0 || self.state_ttl_secs > MAX_OAUTH_STATE_TTL_SECS {
+            return Err(RemoteError::InvalidInput(format!(
+                "state_ttl_secs must be 1..={MAX_OAUTH_STATE_TTL_SECS}"
+            )));
+        }
+        if self.max_pending_states == 0 || self.max_pending_states > MAX_OAUTH_PENDING_STATES {
+            return Err(RemoteError::InvalidInput(format!(
+                "max_pending_states must be 1..={MAX_OAUTH_PENDING_STATES}"
+            )));
         }
         Ok(())
     }
@@ -67,7 +77,23 @@ pub struct PkceSessionTicket {
 struct PendingPkce {
     code_challenge: String,
     provider_host: String,
+    issued_secs: i64,
     expires_secs: i64,
+}
+
+fn is_valid_s256_challenge(ch: &str) -> bool {
+    ch.len() == 43
+        && ch
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn is_valid_provider_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host.chars().any(|c| {
+            c.is_control() || c.is_whitespace() || matches!(c, '/' | '\\' | '@' | '?' | '#')
+        })
 }
 
 /// Stateful loopback PKCE `S256` verifier enforcing single-use state and replay bounds.
@@ -75,8 +101,7 @@ struct PendingPkce {
 pub struct HostOAuthBroker {
     cfg: HostOAuthBrokerConfig,
     pending: BTreeMap<String, PendingPkce>,
-    consumed_order: VecDeque<String>,
-    consumed_set: HashSet<String>,
+    consumed: BTreeMap<String, i64>,
 }
 
 impl HostOAuthBroker {
@@ -85,8 +110,7 @@ impl HostOAuthBroker {
         Ok(Self {
             cfg,
             pending: BTreeMap::new(),
-            consumed_order: VecDeque::new(),
-            consumed_set: HashSet::new(),
+            consumed: BTreeMap::new(),
         })
     }
 
@@ -99,9 +123,19 @@ impl HostOAuthBroker {
         now_secs: i64,
     ) -> Result<PkceSessionTicket, RemoteError> {
         validate_short_id("state", state, 128)?;
-        validate_short_id("code_challenge", code_challenge, 128)?;
-        validate_short_id("provider_host", provider_host, 253)?;
-        if self.consumed_set.contains(state) || self.pending.contains_key(state) {
+        if !is_valid_s256_challenge(code_challenge) {
+            return Err(RemoteError::InvalidInput(
+                "code_challenge must be a 43-char base64url S256 digest".to_owned(),
+            ));
+        }
+        if !is_valid_provider_host(provider_host) {
+            return Err(RemoteError::InvalidInput(
+                "invalid OAuth provider_host".to_owned(),
+            ));
+        }
+        self.pending.retain(|_, p| p.expires_secs >= now_secs);
+        self.consumed.retain(|_, exp| *exp >= now_secs);
+        if self.consumed.contains_key(state) || self.pending.contains_key(state) {
             return Err(RemoteError::NonceReplayed);
         }
         if self.pending.len() >= self.cfg.max_pending_states {
@@ -117,6 +151,7 @@ impl HostOAuthBroker {
             PendingPkce {
                 code_challenge: code_challenge.to_owned(),
                 provider_host: provider_host.to_owned(),
+                issued_secs: now_secs,
                 expires_secs,
             },
         );
@@ -134,23 +169,24 @@ impl HostOAuthBroker {
         code_verifier: &str,
         now_secs: i64,
     ) -> Result<String, RemoteError> {
-        if self.consumed_set.contains(state) {
+        if self.consumed.contains_key(state) {
             return Err(RemoteError::NonceReplayed);
         }
         let entry = self
             .pending
             .remove(state)
             .ok_or(RemoteError::InvalidInput("unknown OAuth state".to_owned()))?;
-        // Record state consumed regardless of outcome to prevent brute-force replay.
-        if self.consumed_order.len() >= self.cfg.max_pending_states.saturating_mul(4)
-            && let Some(old) = self.consumed_order.pop_front()
-        {
-            self.consumed_set.remove(&old);
+        self.consumed.retain(|_, exp| *exp >= now_secs);
+        if self.consumed.len() >= self.cfg.max_pending_states.saturating_mul(4) {
+            return Err(RemoteError::InvalidInput(
+                "max consumed OAuth states reached".to_owned(),
+            ));
         }
-        self.consumed_set.insert(state.to_owned());
-        self.consumed_order.push_back(state.to_owned());
+        // Record state consumed regardless of outcome to prevent brute-force replay.
+        self.consumed
+            .insert(state.to_owned(), entry.expires_secs.max(now_secs));
 
-        if now_secs > entry.expires_secs {
+        if now_secs < entry.issued_secs || now_secs > entry.expires_secs {
             return Err(RemoteError::StateExpired);
         }
         let computed = compute_pkce_s256_challenge(code_verifier)?;

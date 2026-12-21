@@ -6,6 +6,11 @@ use srx_proto::EgressTier;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
+/// Maximum federated remote hosts registered inside one router.
+pub const MAX_FEDERATED_HOSTS: usize = 256;
+/// Allowlisted authenticated transports for federated `--on <server>` dispatch.
+pub const ALLOWED_FEDERATED_TRANSPORTS: &[&str] = &["ssh", "vsock", "iroh", "quic"];
+
 /// Registered remote host eligible for federated `--on <server>` task dispatch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +46,17 @@ impl FederatedDispatchRouter {
     pub fn register_host(&mut self, host: FederatedHostSpec) -> Result<(), RemoteError> {
         validate_short_id("host_id", &host.host_id, 128)?;
         validate_short_id("transport", &host.transport, 32)?;
+        if !ALLOWED_FEDERATED_TRANSPORTS.contains(&host.transport.as_str()) {
+            return Err(RemoteError::InvalidInput(format!(
+                "disallowed federated transport '{}'",
+                host.transport
+            )));
+        }
+        if !self.hosts.contains_key(&host.host_id) && self.hosts.len() >= MAX_FEDERATED_HOSTS {
+            return Err(RemoteError::InvalidInput(format!(
+                "federated host limit ({MAX_FEDERATED_HOSTS}) reached"
+            )));
+        }
         self.hosts.insert(host.host_id.clone(), host);
         Ok(())
     }

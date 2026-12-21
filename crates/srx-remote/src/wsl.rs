@@ -2,20 +2,25 @@
 //! (`FF-110`, `TC-32`, `specs/compute.md` §6.1).
 
 use crate::{RemoteError, sha256_bytes, validate_short_id};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use srx_proto::Sha256Digest;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 use subtle::ConstantTimeEq;
 
 type HmacSha256 = Hmac<Sha256>;
 const WSL_CHALLENGE_DOMAIN: &[u8] = b"SRX-WSL-VSOCK-V1\0";
+/// Maximum permitted WSL 2 guest relay binary size (`128 MiB`).
+pub const MAX_WSL_RELAY_BINARY_BYTES: usize = 128 * 1024 * 1024;
+/// Minimum required byte length for the WSL `vsock` mutual-auth HMAC secret.
+pub const MIN_WSL_SECRET_BYTES: usize = 16;
 
 /// IPC transport binding requested by a WSL 2 guest relay.
 /// Only authenticated `Vsock` is accepted; TCP and loopback binds fail closed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum WslTransportBinding {
     Vsock { cid: u32, port: u32 },
     TcpLoopback(u16),
@@ -56,14 +61,30 @@ pub fn verify_wsl_launch(
     actual_binary_bytes: &[u8],
 ) -> Result<(u32, u32), RemoteError> {
     validate_short_id("wsl distro name", &spec.name, 128)?;
+    if spec.relay_binary_path.as_os_str().is_empty()
+        || !spec.relay_binary_path.is_absolute()
+        || spec
+            .relay_binary_path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(RemoteError::InvalidInput(
+            "WSL relay binary path must be absolute without parent traversal".to_owned(),
+        ));
+    }
+    if spec.expected_sha256.0 == [0u8; 32] {
+        return Err(RemoteError::InvalidInput(
+            "expected_sha256 must not be all-zero".to_owned(),
+        ));
+    }
     if spec.run_login_shell_profile {
         return Err(RemoteError::ShellProfileBlocked);
     }
     let endpoint = spec.binding.validate_binding()?;
-    if actual_binary_bytes.is_empty() {
-        return Err(RemoteError::DigestMismatch(
-            "WSL guest relay binary is empty".to_owned(),
-        ));
+    if actual_binary_bytes.is_empty() || actual_binary_bytes.len() > MAX_WSL_RELAY_BINARY_BYTES {
+        return Err(RemoteError::DigestMismatch(format!(
+            "WSL guest relay binary size must be 1..={MAX_WSL_RELAY_BINARY_BYTES} bytes"
+        )));
     }
     let actual_digest = sha256_bytes(actual_binary_bytes);
     if !bool::from(actual_digest.ct_eq(&spec.expected_sha256.0)) {
@@ -100,10 +121,10 @@ fn challenge_bytes(ch: &WslAuthChallenge) -> Vec<u8> {
 }
 
 fn compute_challenge_hmac(secret: &[u8], msg: &[u8]) -> Result<[u8; 32], RemoteError> {
-    if secret.is_empty() {
-        return Err(RemoteError::InvalidInput(
-            "WSL shared secret must be non-empty".to_owned(),
-        ));
+    if secret.len() < MIN_WSL_SECRET_BYTES {
+        return Err(RemoteError::InvalidInput(format!(
+            "WSL shared secret must be at least {MIN_WSL_SECRET_BYTES} bytes"
+        )));
     }
     let mut mac = HmacSha256::new_from_slice(secret)
         .map_err(|_| RemoteError::InvalidInput("invalid HMAC key".to_owned()))?;
@@ -123,6 +144,11 @@ pub fn sign_wsl_challenge(
     if challenge.cid == 0 || challenge.port == 0 {
         return Err(RemoteError::VsockRequired(
             "challenge cid and port must be non-zero".to_owned(),
+        ));
+    }
+    if challenge.nonce == [0u8; 32] {
+        return Err(RemoteError::InvalidInput(
+            "WSL auth challenge nonce must not be all-zero".to_owned(),
         ));
     }
     let msg = challenge_bytes(challenge);
@@ -146,6 +172,11 @@ pub fn verify_wsl_challenge(
             "challenge cid and port must be non-zero".to_owned(),
         ));
     }
+    if challenge.nonce == [0u8; 32] {
+        return Err(RemoteError::InvalidInput(
+            "WSL auth challenge nonce must not be all-zero".to_owned(),
+        ));
+    }
     let msg = challenge_bytes(challenge);
     let expected_hmac = compute_challenge_hmac(shared_secret, &msg)?;
     if !bool::from(response.hmac_sha256.ct_eq(&expected_hmac)) {
@@ -155,6 +186,6 @@ pub fn verify_wsl_challenge(
     }
     let sig = Signature::from_bytes(&response.ed25519_sig);
     verifying_key
-        .verify(&msg, &sig)
+        .verify_strict(&msg, &sig)
         .map_err(|_| RemoteError::SignatureInvalid("WSL vsock Ed25519 mismatch".to_owned()))
 }

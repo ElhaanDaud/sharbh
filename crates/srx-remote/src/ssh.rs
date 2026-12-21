@@ -3,7 +3,7 @@
 
 use crate::{RemoteError, hex_encode, sha256_bytes, validate_short_id};
 use async_trait::async_trait;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use srx_proto::{ProtoVersion, Sha256Digest};
 use std::collections::BTreeMap;
@@ -11,6 +11,24 @@ use std::sync::Mutex;
 use subtle::ConstantTimeEq;
 
 const REMOTE_SRXD_DOMAIN: &[u8] = b"SRX-REMOTE-SRXD-V1\0";
+/// Maximum staged remote `srxd` binary payload size (`128 MiB`).
+pub const MAX_STAGED_BINARY_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum distinct staging targets tracked simultaneously.
+pub const MAX_STAGED_TARGETS: usize = 64;
+
+fn validate_target_id(target_id: &str) -> Result<(), RemoteError> {
+    validate_short_id("target_id", target_id, 128)?;
+    if target_id.contains('/')
+        || target_id.contains('\\')
+        || target_id.contains("..")
+        || target_id.chars().any(char::is_whitespace)
+    {
+        return Err(RemoteError::InvalidInput(format!(
+            "target_id '{target_id}' contains forbidden path or whitespace characters"
+        )));
+    }
+    Ok(())
+}
 
 /// Signed upgrade plan uploaded to a versioned remote staging path (`specs/compute.md` §6.2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,12 +76,18 @@ pub trait ManagedRemoteServer: Send + Sync {
     ) -> Result<(), RemoteError>;
 }
 
+struct StagedArtifact {
+    target_id: String,
+    binary_sha256: [u8; 32],
+    release_epoch_ns: i64,
+}
+
 struct ActivatorState {
     active_ref: String,
     previous_ref: Option<String>,
     active_epoch_ns: i64,
     staged_bytes: BTreeMap<String, Vec<u8>>,
-    staged_refs: BTreeMap<String, i64>,
+    staged_refs: BTreeMap<String, StagedArtifact>,
     probe_should_pass: bool,
 }
 
@@ -102,12 +126,22 @@ impl TransactionalSshActivator {
         target_id: &str,
         bytes: Vec<u8>,
     ) -> Result<(), RemoteError> {
-        validate_short_id("target_id", target_id, 128)?;
-        self.state
+        validate_target_id(target_id)?;
+        if bytes.is_empty() || bytes.len() > MAX_STAGED_BINARY_BYTES {
+            return Err(RemoteError::InvalidInput(format!(
+                "staged binary size must be 1..={MAX_STAGED_BINARY_BYTES} bytes"
+            )));
+        }
+        let mut st = self
+            .state
             .lock()
-            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?
-            .staged_bytes
-            .insert(target_id.to_owned(), bytes);
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?;
+        if !st.staged_bytes.contains_key(target_id) && st.staged_bytes.len() >= MAX_STAGED_TARGETS {
+            return Err(RemoteError::InvalidInput(format!(
+                "maximum staged targets ({MAX_STAGED_TARGETS}) reached"
+            )));
+        }
+        st.staged_bytes.insert(target_id.to_owned(), bytes);
         Ok(())
     }
 
@@ -142,7 +176,12 @@ impl TransactionalSshActivator {
         plan: &RemoteServerPlan,
         active_epoch_ns: i64,
     ) -> Result<(), RemoteError> {
-        validate_short_id("target_id", &plan.target_id, 128)?;
+        validate_target_id(&plan.target_id)?;
+        if plan.binary_sha256.0 == [0u8; 32] {
+            return Err(RemoteError::InvalidInput(
+                "binary_sha256 must not be all-zero".to_owned(),
+            ));
+        }
         if plan.health_timeout_ms == 0 {
             return Err(RemoteError::InvalidInput(
                 "health_timeout_ms must be >= 1".to_owned(),
@@ -162,12 +201,18 @@ impl TransactionalSshActivator {
                 candidate_epoch_ns: plan.release_epoch_ns,
             });
         }
+        if self.verifying_key == [0u8; 32] {
+            return Err(RemoteError::SignatureInvalid(
+                "verifying key must not be all-zero".to_owned(),
+            ));
+        }
         let vk = VerifyingKey::from_bytes(&self.verifying_key)
             .map_err(|_| RemoteError::SignatureInvalid("invalid verifying key".to_owned()))?;
         let sig = Signature::from_bytes(&plan.ed25519_sig);
-        vk.verify(&plan_signing_bytes(plan), &sig).map_err(|_| {
-            RemoteError::SignatureInvalid("RemoteServerPlan signature invalid".to_owned())
-        })
+        vk.verify_strict(&plan_signing_bytes(plan), &sig)
+            .map_err(|_| {
+                RemoteError::SignatureInvalid("RemoteServerPlan signature invalid".to_owned())
+            })
     }
 }
 
@@ -195,8 +240,14 @@ impl ManagedRemoteServer for TransactionalSshActivator {
             plan.release_epoch_ns,
             &hex_encode(&actual_digest)[..12]
         );
-        st.staged_refs
-            .insert(staged_ref.clone(), plan.release_epoch_ns);
+        st.staged_refs.insert(
+            staged_ref.clone(),
+            StagedArtifact {
+                target_id: plan.target_id.clone(),
+                binary_sha256: actual_digest,
+                release_epoch_ns: plan.release_epoch_ns,
+            },
+        );
         Ok(staged_ref)
     }
 
@@ -210,21 +261,33 @@ impl ManagedRemoteServer for TransactionalSshActivator {
             .lock()
             .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?;
         self.verify_plan(plan, st.active_epoch_ns)?;
-        let Some(&staged_epoch) = st.staged_refs.get(staged_ref) else {
+        let Some(staged) = st.staged_refs.get(staged_ref) else {
             return Err(RemoteError::InvalidInput(format!(
                 "unknown staged_ref '{staged_ref}'"
             )));
         };
-        if staged_epoch != plan.release_epoch_ns {
+        if staged.target_id != plan.target_id {
+            return Err(RemoteError::InvalidInput(format!(
+                "staged_ref '{staged_ref}' belongs to '{}', not '{}'",
+                staged.target_id, plan.target_id
+            )));
+        }
+        if !bool::from(staged.binary_sha256.ct_eq(&plan.binary_sha256.0)) {
+            return Err(RemoteError::DigestMismatch(format!(
+                "staged_ref '{staged_ref}' digest does not match plan"
+            )));
+        }
+        if staged.release_epoch_ns != plan.release_epoch_ns {
             return Err(RemoteError::DowngradeRejected {
                 active_epoch_ns: st.active_epoch_ns,
-                candidate_epoch_ns: staged_epoch,
+                candidate_epoch_ns: staged.release_epoch_ns,
             });
         }
 
         // Atomic symlink switch.
         let prior_ref = st.active_ref.clone();
         let prior_epoch = st.active_epoch_ns;
+        let prior_prev = st.previous_ref.clone();
         st.previous_ref = Some(prior_ref.clone());
         st.active_ref = staged_ref.to_owned();
         st.active_epoch_ns = plan.release_epoch_ns;
@@ -233,6 +296,7 @@ impl ManagedRemoteServer for TransactionalSshActivator {
         if !st.probe_should_pass {
             st.active_ref = prior_ref;
             st.active_epoch_ns = prior_epoch;
+            st.previous_ref = prior_prev;
             return Err(RemoteError::HealthProbeFailed(format!(
                 "probe failed for '{staged_ref}' within {} ms",
                 plan.health_timeout_ms
