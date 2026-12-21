@@ -55,12 +55,13 @@ const PROBE_SPECS: [ProbeSpec<'static>; 3] = [
 ];
 
 fn print_usage() {
-    println!("Usage: cargo xtask sn <check|test|deny|probe|bench>");
-    println!("  check  Run cargo check on excluded crates/srx-sn");
-    println!("  test   Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
-    println!("  deny   Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)");
-    println!("  probe  Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
-    println!("  bench  Validate Wave 0 G2 benchmark manifest and skip unset model endpoints");
+    println!("Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint>");
+    println!("  check        Run cargo check on excluded crates/srx-sn");
+    println!("  test         Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
+    println!("  deny         Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)");
+    println!("  probe        Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
+    println!("  bench        Validate Wave 0 G2 benchmark manifest and skip unset model endpoints");
+    println!("  parity-lint  Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint");
 }
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -77,6 +78,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "deny" => run_deny(repo_root),
         "probe" => run_probe(repo_root),
         "bench" => run_bench(repo_root),
+        "parity-lint" => run_parity_lint(repo_root),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
@@ -245,6 +247,246 @@ fn run_host_probes(
         )?;
         println!("OK: probe '{}' passed check, emit-c11, and host C11 smoke run.", spec.name);
     }
+    Ok(())
+}
+
+fn run_parity_lint(repo_root: &Path) -> Result<(), String> {
+    run_cargo(repo_root, &["build", "--package", "srx-lint", "--quiet"])?;
+    let rust_bin_name = format!("srx-lint{}", std::env::consts::EXE_SUFFIX);
+    let target_root = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo_root.join("target"));
+    let rust_bin = target_root.join("debug").join(rust_bin_name);
+    if !rust_bin.is_file() {
+        return Err(format!(
+            "Built Rust srx-lint binary not found at '{}'.",
+            rust_bin.display()
+        ));
+    }
+
+    if std::env::var("SRX_BACKEND_SRX_LINT").as_deref() == Ok("rust") {
+        let out = Command::new(&rust_bin)
+            .arg("--version")
+            .output()
+            .map_err(|e| format!("Failed invoking Rust srx-lint rollback binary: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "Rust srx-lint rollback check exited with {}.",
+                out.status
+            ));
+        }
+        println!(
+            "ROLLBACK: SRX_BACKEND_SRX_LINT=rust active; routed strictly to authoritative Rust srx-lint."
+        );
+        return Ok(());
+    }
+
+    let version = fs::read_to_string(repo_root.join("VERSION"))
+        .map_err(|e| format!("Failed reading VERSION: {e}"))?;
+    let version = version.trim();
+
+    run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
+    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
+    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    if !sn_bin.is_file() {
+        return Err(format!(
+            "Built srx-sn binary not found at '{}'.",
+            sn_bin.display()
+        ));
+    }
+
+    let cc = detect_host_c11()?;
+    let tmp_root = repo_root.join("target/sn-parity-lint-tmp");
+    let _ = fs::remove_dir_all(&tmp_root);
+    fs::create_dir_all(&tmp_root)
+        .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
+
+    let result = run_parity_lint_inner(repo_root, &rust_bin, &sn_bin, &cc, version, &tmp_root);
+    let _ = fs::remove_dir_all(&tmp_root);
+    result
+}
+
+fn run_parity_lint_inner(
+    repo_root: &Path,
+    rust_bin: &Path,
+    sn_bin: &Path,
+    cc: &str,
+    version: &str,
+    tmp_root: &Path,
+) -> Result<(), String> {
+    let rules_sn = repo_root.join("crates/srx-sn/wave1/lint/rules.sn");
+    let tracked_h = repo_root.join("crates/srx-sn/wave1/lint/abi/rules.h");
+    let runtime_c = repo_root.join("crates/srx-sn/wave1/lint/runtime.c");
+    let out_dir = tmp_root.join("out");
+    let abi_dir = tmp_root.join("abi");
+
+    run_cmd(
+        Command::new(sn_bin).args(["fmt", "--check"]).arg(&rules_sn),
+        "srx-sn fmt --check wave1/lint/rules.sn",
+    )?;
+    run_cmd(
+        Command::new(sn_bin).arg("check").arg(&rules_sn),
+        "srx-sn check wave1/lint/rules.sn",
+    )?;
+    run_cmd(
+        Command::new(sn_bin)
+            .args(["emit-c11", "--out-dir"])
+            .arg(&out_dir)
+            .args(["--abi-dir"])
+            .arg(&abi_dir)
+            .arg(&rules_sn),
+        "srx-sn emit-c11 wave1/lint/rules.sn",
+    )?;
+
+    let generated_h = fs::read(abi_dir.join("rules.h"))
+        .map_err(|e| format!("Failed reading generated rules.h: {e}"))?;
+    let committed_h = fs::read(&tracked_h)
+        .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
+    if generated_h != committed_h {
+        return Err(
+            "ABI drift (G16): generated rules.h differs from tracked crates/srx-sn/wave1/lint/abi/rules.h."
+                .to_owned(),
+        );
+    }
+
+    let canary_bin = tmp_root.join(format!("srx-lint-sn{}", std::env::consts::EXE_SUFFIX));
+    let ver_define = format!("-DSRX_LINT_VERSION=\"{version}\"");
+    run_cmd(
+        Command::new(cc)
+            .args([
+                "-std=c11",
+                "-pedantic-errors",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-ffp-contract=off",
+                "-fsanitize=undefined",
+                &ver_define,
+                "-I",
+            ])
+            .arg(&abi_dir)
+            .arg(out_dir.join("rules.c"))
+            .arg(&runtime_c)
+            .args(["-o"])
+            .arg(&canary_bin),
+        &format!("{cc} compile Wave 1 srx-lint-sn canary"),
+    )?;
+
+    let corpus_path = tmp_root.join("corpus.md");
+    let corpus = "\
+# Heading with don't utilize compiling
+
+We don't utilize this helper while compiling the code and we synergize and commence work now.
+See [guide](../docs/using-stuff.md#section) and `don't utilize compiling` inline code.
+Running tests stays fast. Setting values works. ADE handles routing.
+
+```rust
+let bad = \"don't utilize compiling\";
+```
+
+This sentence has one and two and three and four and five and six and seven and eight and nine and ten and eleven and twelve and thirteen and fourteen words.
+
+- Click the button and wait for the window and verify the label and confirm the setting and save the file and restart the service now.
+";
+    fs::write(&corpus_path, corpus)
+        .map_err(|e| format!("Failed writing '{}': {e}", corpus_path.display()))?;
+
+    let glossary_str = repo_root
+        .join(".srx/ste-glossary.toml")
+        .display()
+        .to_string();
+    let corpus_str = corpus_path.display().to_string();
+
+    let mut cases: Vec<Vec<String>> = vec![
+        vec!["--help".to_owned()],
+        vec!["--version".to_owned()],
+        vec![
+            "--glossary".to_owned(),
+            glossary_str.clone(),
+            corpus_str.clone(),
+        ],
+        vec![
+            "--json".to_owned(),
+            "--glossary".to_owned(),
+            glossary_str.clone(),
+            corpus_str.clone(),
+        ],
+        vec![
+            "--errors-only".to_owned(),
+            "--json".to_owned(),
+            "--glossary".to_owned(),
+            glossary_str.clone(),
+            corpus_str,
+        ],
+    ];
+    for doc in [
+        "design/shulini.md",
+        "adr/0009-shulini.md",
+        "adr/0010-pqc.md",
+        "specs/sn.md",
+    ] {
+        let doc_str = repo_root.join(doc).display().to_string();
+        cases.push(vec![
+            "--errors-only".to_owned(),
+            "--glossary".to_owned(),
+            glossary_str.clone(),
+            doc_str.clone(),
+        ]);
+        cases.push(vec![
+            "--errors-only".to_owned(),
+            "--json".to_owned(),
+            "--glossary".to_owned(),
+            glossary_str.clone(),
+            doc_str,
+        ]);
+    }
+
+    for (idx, args) in cases.iter().enumerate() {
+        let rust_out = Command::new(rust_bin)
+            .args(args)
+            .output()
+            .map_err(|e| format!("Failed running Rust srx-lint case {idx}: {e}"))?;
+        let sn_out = Command::new(&canary_bin)
+            .args(args)
+            .output()
+            .map_err(|e| format!("Failed running srx-lint-sn case {idx}: {e}"))?;
+
+        if rust_out.status.code() != sn_out.status.code() {
+            return Err(format!(
+                "Parity exit-code mismatch on case {idx} ({args:?}): rust={:?} sn={:?}",
+                rust_out.status.code(),
+                sn_out.status.code()
+            ));
+        }
+        if rust_out.stderr != sn_out.stderr {
+            return Err(format!(
+                "Parity stderr mismatch on case {idx} ({args:?}):\n--- rust ---\n{}\n--- sn ---\n{}",
+                String::from_utf8_lossy(&rust_out.stderr),
+                String::from_utf8_lossy(&sn_out.stderr)
+            ));
+        }
+        if rust_out.stdout != sn_out.stdout {
+            let r = String::from_utf8_lossy(&rust_out.stdout);
+            let s = String::from_utf8_lossy(&sn_out.stdout);
+            let first_diff = r
+                .lines()
+                .zip(s.lines())
+                .enumerate()
+                .find(|(_, (a, b))| a != b)
+                .map(|(ln, (a, b))| format!("line {}:\n  rust: {a}\n  sn:   {b}", ln + 1))
+                .unwrap_or_else(|| {
+                    format!("length mismatch: rust={} bytes, sn={} bytes", r.len(), s.len())
+                });
+            return Err(format!(
+                "Parity stdout mismatch on case {idx} ({args:?}): {first_diff}"
+            ));
+        }
+    }
+
+    println!(
+        "OK: Wave 1 srx-lint G3 canary matched authoritative Rust srx-lint byte-for-byte across {} parity cases (SRX_ABI_VERSION=1u).",
+        cases.len()
+    );
     Ok(())
 }
 

@@ -346,6 +346,9 @@ jobs:
       - name: Validate srx-sn G2 benchmark manifest
         run: cargo xtask sn bench
 
+      - name: Run Wave 1 srx-lint G3 byte-parity canary
+        run: cargo xtask sn parity-lint
+
       - name: Test srx-sn release gates (V-SN-03 10k LOC <= 100 ms)
         run: cargo test --release --manifest-path crates/srx-sn/Cargo.toml
 

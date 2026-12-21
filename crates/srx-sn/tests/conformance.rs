@@ -731,3 +731,92 @@ int main(void) {
 
     Ok(())
 }
+
+#[test]
+fn wave1_lint_rules_sn_checks_emits_and_matches_tracked_abi_header() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let rules_path = manifest_dir.join("wave1/lint/rules.sn");
+    let tracked_h_path = manifest_dir.join("wave1/lint/abi/rules.h");
+    let runtime_c_path = manifest_dir.join("wave1/lint/runtime.c");
+
+    let src = fs::read_to_string(&rules_path)
+        .map_err(|e| format!("failed reading wave1/lint/rules.sn: {e}"))?;
+    let ast = parse_module("rules.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
+    let once = format_module(&ast);
+    assert_eq!(once, src, "wave1/lint/rules.sn is not canonically formatted");
+    let ast2 = parse_module("rules.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
+    assert_eq!(once, format_module(&ast2), "formatter not idempotent");
+
+    let module = check_source("rules.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, "rules").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+    assert!(!artifacts.c_source.contains("setjmp"));
+    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+
+    let tracked_h = fs::read_to_string(&tracked_h_path)
+        .map_err(|e| format!("failed reading tracked rules.h: {e}"))?;
+    assert_eq!(
+        artifacts.header_source, tracked_h,
+        "tracked wave1/lint/abi/rules.h drifted from emit_c11 output"
+    );
+
+    let dir = temp_dir("wave1-lint");
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, "rules")?;
+
+    let bin_path = out_dir.join("srx-lint-sn");
+    let cc = host_cc();
+    let compile = Command::new(cc)
+        .args([
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=undefined",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .arg(out_dir.join("rules.c"))
+        .arg(&runtime_c_path)
+        .arg("-o")
+        .arg(&bin_path)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !compile.status.success() {
+        let stderr = String::from_utf8_lossy(&compile.stderr);
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed compiling srx-lint-sn:\n{stderr}"));
+    }
+
+    let help = Command::new(&bin_path)
+        .arg("--help")
+        .output()
+        .map_err(|e| format!("failed running --help: {e}"))?;
+    let version = Command::new(&bin_path)
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("failed running --version: {e}"))?;
+
+    let sample_md = out_dir.join("sample.md");
+    fs::write(&sample_md, "We don't utilize compiling tools.\n")
+        .map_err(|e| format!("failed writing sample.md: {e}"))?;
+    let lint_json = Command::new(&bin_path)
+        .args(["--json"])
+        .arg(&sample_md)
+        .output()
+        .map_err(|e| format!("failed running --json: {e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("srx-lint"));
+    assert!(version.status.success());
+    assert!(String::from_utf8_lossy(&version.stdout).starts_with("srx-lint "));
+    assert_eq!(lint_json.status.code(), Some(1));
+    let json_text = String::from_utf8_lossy(&lint_json.stdout);
+    assert!(json_text.contains("\"rule_id\": \"STE-001\""));
+    assert!(json_text.contains("\"rule_id\": \"STE-002\""));
+    assert!(json_text.contains("\"rule_id\": \"STE-003\""));
+    Ok(())
+}
