@@ -4,15 +4,18 @@
 //! Desktop and TV kiosk `StranglerSeam` shell for Sharbh (`ADR-0001`, `specs/surfaces.md`).
 
 pub mod backend;
+pub mod daemon;
 pub mod security;
 pub mod shell;
 pub mod shm;
+pub mod state;
 
 pub use backend::{
     ACTIVE_TICK_HZ, GPU_RESET_TRIP_COUNT, GPU_RESET_WINDOW_SECS, GpuBackend, GpuCircuitBreaker,
     HEADLESS_FRAME_HEIGHT, HEADLESS_FRAME_WIDTH, HeadlessDesktopBackend, RgbaFrame, SurfaceBackend,
     select_default_backend, software_fallback_for,
 };
+pub use daemon::{DaemonSnapshot, UiDaemonBridge};
 pub use security::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DropPasteGuard, DropPastePayload,
     MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_DIM, MAX_MARKDOWN_PREVIEW_BYTES, Osc8LinkGuard,
@@ -23,3 +26,4 @@ pub use shm::{
     MAX_SEQLOCK_RETRIES, MAX_VIEWPORT_COLS, MAX_VIEWPORT_ROWS, PACKED_CELL_LEN, ShmViewportReader,
     VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, ViewportSnapshot, encode_viewport_frame,
 };
+pub use state::{UiStateLoadOutcome, load_or_rotate_ui_state_file, save_ui_state_file};

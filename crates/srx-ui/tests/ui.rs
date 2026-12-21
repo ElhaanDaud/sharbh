@@ -1,8 +1,9 @@
 use srx_editor::KeymapMode;
 use srx_icons::theme::ThemeId;
 use srx_kit::{
-    DiffScopeMode, DpadDir, IntentEffect, McpAppCapability, McpAppManifest, McpAppUri, OverlayKind,
-    SurfaceError, TuiFallbackNode, UiIntent, WebRenderBackend, WorkspaceMode,
+    DiffScopeMode, DpadDir, IntentEffect, MAX_UI_STATE_BYTES, McpAppCapability, McpAppManifest,
+    McpAppUri, OverlayKind, SurfaceError, TuiFallbackNode, UiIntent, UiStateStore,
+    WebRenderBackend, WorkspaceMode,
 };
 use srx_proto::{
     PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind,
@@ -12,8 +13,9 @@ use srx_ui::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
     DropPastePayload, GpuBackend, GpuCircuitBreaker, HeadlessDesktopBackend, MAX_IMAGE_BYTES,
     MAX_MARKDOWN_PREVIEW_BYTES, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
-    PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, VIEWPORT_HEADER_LEN,
-    VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame, select_default_backend,
+    PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, UiDaemonBridge,
+    VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
+    load_or_rotate_ui_state_file, save_ui_state_file, select_default_backend,
     software_fallback_for,
 };
 use std::cell::Cell;
@@ -542,4 +544,116 @@ fn desktop_shell_dispatch_intent_and_tv_kiosk_denial() {
         tv.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 1 }),
         Ok(IntentEffect::GpuBreakerState { tripped: false })
     );
+}
+
+#[test]
+fn ver_surf_29_on_disk_ui_state_atomic_save_and_corrupt_bak_rotation() {
+    use std::fs;
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-state-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let path = dir.join("ui-state.v1.json");
+    let bak_path = dir.join("ui-state.v1.json.bak");
+    let hash_a = [0xAAu8; 32];
+    let hash_b = [0xBBu8; 32];
+
+    // 1. Missing file returns clean default without rotation.
+    let missing =
+        load_or_rotate_ui_state_file(&path, hash_a).unwrap_or_else(|e| panic!("missing: {e}"));
+    assert!(!missing.rotated_corrupt);
+    assert!(missing.backup_path.is_none());
+    assert_eq!(missing.state.repo_root_hash, hash_a);
+
+    // 2. Atomic save + reload round-trip preserves geometry and 0o600 mode on Unix.
+    let saved = UiStateStore {
+        schema_ver: 1,
+        repo_root_hash: hash_a,
+        mode: WorkspaceMode::IdeFull,
+        left_rail_open: false,
+        split_ratios: vec![0.3, 0.7],
+    };
+    save_ui_state_file(&path, &saved).unwrap_or_else(|e| panic!("save: {e}"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::symlink_metadata(&path)
+            .unwrap_or_else(|e| panic!("stat: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    let loaded =
+        load_or_rotate_ui_state_file(&path, hash_a).unwrap_or_else(|e| panic!("load: {e}"));
+    assert!(!loaded.rotated_corrupt);
+    assert_eq!(loaded.state, saved);
+
+    // 3. Repo hash mismatch resets cleanly without .bak rotation.
+    let mismatch =
+        load_or_rotate_ui_state_file(&path, hash_b).unwrap_or_else(|e| panic!("mismatch: {e}"));
+    assert!(!mismatch.rotated_corrupt);
+    assert!(mismatch.backup_path.is_none());
+    assert_eq!(mismatch.state.repo_root_hash, hash_b);
+    assert_eq!(mismatch.state.mode, WorkspaceMode::ThreadFirst);
+
+    // 4. Corrupt JSON rotates to .bak and returns default.
+    fs::write(&path, b"{not valid json").unwrap_or_else(|e| panic!("write corrupt: {e}"));
+    let corrupt =
+        load_or_rotate_ui_state_file(&path, hash_a).unwrap_or_else(|e| panic!("corrupt: {e}"));
+    assert!(corrupt.rotated_corrupt);
+    assert_eq!(corrupt.backup_path.as_deref(), Some(bak_path.as_path()));
+    assert!(!path.exists());
+    assert_eq!(
+        fs::read(&bak_path).unwrap_or_else(|e| panic!("read bak: {e}")),
+        b"{not valid json"
+    );
+
+    // 5. Schema skew rotates to .bak.
+    fs::write(&path, br#"{"schema_ver":99,"repo_root_hash":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"mode":"ThreadFirst","left_rail_open":true,"split_ratios":[1.0]}"#)
+        .unwrap_or_else(|e| panic!("write skew: {e}"));
+    let skew = load_or_rotate_ui_state_file(&path, hash_a).unwrap_or_else(|e| panic!("skew: {e}"));
+    assert!(skew.rotated_corrupt);
+    assert!(!path.exists());
+
+    // 6. Oversized file rotates to .bak before reading into JSON parser.
+    fs::write(&path, vec![b' '; MAX_UI_STATE_BYTES + 16])
+        .unwrap_or_else(|e| panic!("write huge: {e}"));
+    let huge = load_or_rotate_ui_state_file(&path, hash_a).unwrap_or_else(|e| panic!("huge: {e}"));
+    assert!(huge.rotated_corrupt);
+    assert!(!path.exists());
+
+    // 7. Symlink target rejected on both load and save on Unix.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let real = dir.join("real.json");
+        fs::write(&real, b"{}").unwrap_or_else(|e| panic!("write real: {e}"));
+        let link = dir.join("link.json");
+        symlink(&real, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(load_or_rotate_ui_state_file(&link, hash_a).is_err());
+        assert!(save_ui_state_file(&link, &saved).is_err());
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ui_daemon_bridge_offline_returns_disconnected_snapshot() {
+    let dir = std::env::temp_dir().join(format!("srx-ui-daemon-offline-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+    let bridge = UiDaemonBridge::new(dir.clone());
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    assert!(!bridge.sync_into(&mut shell));
+    assert!(!shell.daemon_snapshot.connected);
+    assert!(shell.daemon_snapshot.worktrees.is_empty());
+    assert!(shell.daemon_snapshot.sessions.is_empty());
+    assert_eq!(shell.daemon_snapshot.pending_approvals, 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

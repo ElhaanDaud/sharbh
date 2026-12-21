@@ -1,6 +1,7 @@
 //! Desktop `DesktopShell` integrating `srx-kit`, `srx-editor`, `srx-icons`, and `srx-policy`.
 
 use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend};
+use crate::daemon::DaemonSnapshot;
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
 use srx_icons::theme::{THEMES, ThemeId, ThemeSpec};
@@ -43,6 +44,7 @@ pub struct DesktopShell {
     pub tv_focus: Option<u64>,
     pub gpu_breaker: GpuCircuitBreaker,
     pub web_failover: WebGpuFailoverState,
+    pub daemon_snapshot: DaemonSnapshot,
     backend: Box<dyn SurfaceBackend>,
     theme_id: ThemeId,
     cvd_safe: bool,
@@ -105,6 +107,7 @@ impl DesktopShell {
             tv_focus: Some(1),
             gpu_breaker: GpuCircuitBreaker::for_os(std::env::consts::OS),
             web_failover: WebGpuFailoverState::default(),
+            daemon_snapshot: DaemonSnapshot::default(),
             backend,
             theme_id,
             cvd_safe: false,

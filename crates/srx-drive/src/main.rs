@@ -13,6 +13,7 @@ fn print_help() {
     println!("  srx-drive swatches");
     println!("  srx-drive bench [--frames <N>]");
     println!("  srx-drive workloads [--workload w1|w2|w3|w4|all] [--json]");
+    println!("  srx-drive send --sock <path> <ping|render|morph|swatches|bench>");
     println!("  srx-drive --version | --help");
 }
 
@@ -189,8 +190,82 @@ fn run() -> Result<(), String> {
                 )),
             }
         }
+        "send" => run_send(&args[1..]),
         other => Err(format!("unknown subcommand: {other}")),
     }
+}
+
+#[cfg(unix)]
+fn run_send(args: &[String]) -> Result<(), String> {
+    use srx_drive::{DriveOpcode, DriveRequest, DriveUdsClient};
+
+    let mut sock: Option<&str> = None;
+    let mut op_name: Option<&str> = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--sock" => {
+                let Some(val) = args.get(i + 1) else {
+                    return Err("missing value for --sock".to_owned());
+                };
+                sock = Some(val.as_str());
+                i += 1;
+            }
+            other if op_name.is_none() => op_name = Some(other),
+            other => {
+                return Err(format!("unexpected send argument: {other}"));
+            }
+        }
+        i += 1;
+    }
+
+    let Some(sock_path) = sock else {
+        return Err(
+            "usage: srx-drive send --sock <path> <ping|render|morph|swatches|bench>".to_owned(),
+        );
+    };
+    let Some(name) = op_name else {
+        return Err(
+            "usage: srx-drive send --sock <path> <ping|render|morph|swatches|bench>".to_owned(),
+        );
+    };
+    let opcode = match name {
+        "ping" => DriveOpcode::Ping,
+        "render" => DriveOpcode::RenderFrame,
+        "morph" => DriveOpcode::MorphWorkspace,
+        "swatches" => DriveOpcode::SwatchAudit,
+        "bench" => DriveOpcode::Benchmark,
+        other => {
+            return Err(format!(
+                "unknown send command: {other} (expected ping|render|morph|swatches|bench)"
+            ));
+        }
+    };
+    let resp = DriveUdsClient::send(
+        sock_path,
+        &DriveRequest {
+            opcode: opcode.as_u16(),
+            payload: Vec::new(),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    let payload_text = String::from_utf8_lossy(&resp.payload);
+    println!(
+        "srx-drive send: opcode={:#06x} ok={} payload={}",
+        resp.opcode, resp.ok, payload_text
+    );
+    if resp.ok {
+        Ok(())
+    } else {
+        Err(resp
+            .error
+            .unwrap_or_else(|| "remote drive command failed".to_owned()))
+    }
+}
+
+#[cfg(not(unix))]
+fn run_send(_args: &[String]) -> Result<(), String> {
+    Err("srx-drive send over UDS requires Unix".to_owned())
 }
 
 fn main() -> ExitCode {
