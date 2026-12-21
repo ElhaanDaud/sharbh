@@ -1278,4 +1278,294 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_uds_work_wave_loop_tick_execution_and_push_relay() {
+        use srx_proto::{
+            LoopConfigDto, LoopStartRequest, LoopStartResponse, SwarmEventSubscribeRequest,
+            SwarmPushEvent, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse,
+            WorkTaskSpec, rpc_kind,
+        };
+        use srx_store::AuditStore;
+
+        let state_dir = temp_dir("sw3-s");
+        let work_dir = temp_dir("sw3-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let client_sock_t = client_sock.clone();
+        let admin_sock_t = admin_sock.clone();
+        let state_dir_t = state_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            // Subscribe on a separate live connection before dispatching work/loop.
+            let mut sub_client = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect subscriber: {e}"));
+            let ack = sub_client
+                .call_raw(
+                    rpc_kind::SWARM_EVENT_SUBSCRIBE,
+                    serde_json::to_vec(&SwarmEventSubscribeRequest {
+                        run_id: None,
+                        max_events: 16,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("subscribe ack: {e}"));
+            let ack_json: serde_json::Value =
+                serde_json::from_slice(&ack).unwrap_or_else(|e| panic!("ack json: {e}"));
+            assert_eq!(ack_json["subscribed"], true);
+            sub_client
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap_or_else(|e| panic!("set timeout: {e}"));
+
+            let mut client = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // 1. Multi-wave passing /work executes all 3 tasks across 2 waves.
+            let pass_manifest = WorkDispatchManifest {
+                epic_key: "e-live-pass".to_owned(),
+                tasks: vec![
+                    WorkTaskSpec {
+                        key: "t-a".to_owned(),
+                        depends_on: vec![],
+                        owned_globs: vec!["crates/a/**".to_owned()],
+                        verify_cmd: "true".to_owned(),
+                    },
+                    WorkTaskSpec {
+                        key: "t-b".to_owned(),
+                        depends_on: vec![],
+                        owned_globs: vec!["crates/b/**".to_owned()],
+                        verify_cmd: "true".to_owned(),
+                    },
+                    WorkTaskSpec {
+                        key: "t-c".to_owned(),
+                        depends_on: vec!["t-a".to_owned(), "t-b".to_owned()],
+                        owned_globs: vec!["crates/c/**".to_owned()],
+                        verify_cmd: "true".to_owned(),
+                    },
+                ],
+                max_concurrency: 2,
+                budget_micro_usd: 500_000,
+            };
+            let wd_pass: WorkDispatchResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_WORK_DISPATCH,
+                        serde_json::to_vec(&WorkDispatchRequest {
+                            manifest: pass_manifest,
+                            dry_run: false,
+                            preset: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("work pass: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("wd pass json: {e}"));
+            assert!(wd_pass.valid);
+            assert_eq!(wd_pass.waves.len(), 2);
+            assert_eq!(wd_pass.task_results.len(), 3);
+            assert!(wd_pass.task_results.iter().all(|r| r.passed));
+            assert!(wd_pass.error.is_none());
+
+            // 2. Failing wave 0 stops dependent wave 1.
+            let fail_manifest = WorkDispatchManifest {
+                epic_key: "e-live-fail".to_owned(),
+                tasks: vec![
+                    WorkTaskSpec {
+                        key: "t-fail".to_owned(),
+                        depends_on: vec![],
+                        owned_globs: vec!["crates/x/**".to_owned()],
+                        verify_cmd: "false".to_owned(),
+                    },
+                    WorkTaskSpec {
+                        key: "t-dep".to_owned(),
+                        depends_on: vec!["t-fail".to_owned()],
+                        owned_globs: vec!["crates/y/**".to_owned()],
+                        verify_cmd: "true".to_owned(),
+                    },
+                ],
+                max_concurrency: 1,
+                budget_micro_usd: 500_000,
+            };
+            let wd_fail: WorkDispatchResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_WORK_DISPATCH,
+                        serde_json::to_vec(&WorkDispatchRequest {
+                            manifest: fail_manifest,
+                            dry_run: false,
+                            preset: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("work fail: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("wd fail json: {e}"));
+            assert!(wd_fail.valid);
+            assert_eq!(wd_fail.task_results.len(), 1);
+            assert!(!wd_fail.task_results[0].passed);
+            assert!(wd_fail.error.is_some());
+
+            // 3. Live /loop converges on `true` in 1 tick, halts on `false` in 3 ticks.
+            let lp_ok: LoopStartResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_LOOP_START,
+                        serde_json::to_vec(&LoopStartRequest {
+                            task_key: "t-loop-ok".to_owned(),
+                            config: LoopConfigDto {
+                                verify_cmd: "true".to_owned(),
+                                max_generations: 5,
+                                max_attempts_per_generation: 3,
+                                max_stalls: 3,
+                                task_usd_cap_micros: 100_000,
+                            },
+                            dry_run: false,
+                            preset: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("loop ok: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("lp ok json: {e}"));
+            assert!(lp_ok.accepted);
+            assert!(lp_ok.converged);
+            assert_eq!(lp_ok.ticks_executed, 1);
+            assert_eq!(lp_ok.final_exit_code, Some(0));
+            assert_eq!(lp_ok.status, "converged");
+
+            let lp_halt: LoopStartResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_LOOP_START,
+                        serde_json::to_vec(&LoopStartRequest {
+                            task_key: "t-loop-halt".to_owned(),
+                            config: LoopConfigDto {
+                                verify_cmd: "false".to_owned(),
+                                max_generations: 5,
+                                max_attempts_per_generation: 3,
+                                max_stalls: 3,
+                                task_usd_cap_micros: 100_000,
+                            },
+                            dry_run: false,
+                            preset: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("loop halt: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("lp halt json: {e}"));
+            assert!(lp_halt.accepted);
+            assert!(!lp_halt.converged);
+            assert_eq!(lp_halt.ticks_executed, 3);
+            assert_eq!(lp_halt.status, "halted");
+
+            // 4. Drain live SWARM_EVENT_PUSH frames received concurrently on sub_client.
+            let mut events = Vec::new();
+            while let Some((_hdr, env)) = sub_client
+                .try_recv_push()
+                .unwrap_or_else(|e| panic!("recv push: {e}"))
+            {
+                assert_eq!(env.kind, rpc_kind::SWARM_EVENT_PUSH);
+                let ev: SwarmPushEvent =
+                    serde_json::from_slice(&env.body_bytes).unwrap_or_else(|e| panic!("ev json: {e}"));
+                events.push(ev);
+                if events.len() >= 15 {
+                    break;
+                }
+            }
+            assert!(events.iter().any(|e| e.kind == "work_wave_started"));
+            assert!(events.iter().any(|e| e.kind == "work_task_done"));
+            assert!(events.iter().any(|e| e.kind == "work_completed"));
+            assert!(events.iter().any(|e| e.kind == "loop_started"));
+            assert!(events.iter().any(|e| e.kind == "loop_finished"));
+
+            // 5. Verify replay of recent events works for a late subscriber.
+            let mut late_sub = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect late sub: {e}"));
+            late_sub
+                .call_raw(
+                    rpc_kind::SWARM_EVENT_SUBSCRIBE,
+                    serde_json::to_vec(&SwarmEventSubscribeRequest {
+                        run_id: Some(lp_ok.run_id),
+                        max_events: 3,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("late sub ack: {e}"));
+            late_sub
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap_or_else(|e| panic!("late sub timeout: {e}"));
+            let mut replayed = Vec::new();
+            while let Some((_hdr, env)) = late_sub
+                .try_recv_push()
+                .unwrap_or_else(|e| panic!("late recv: {e}"))
+            {
+                assert_eq!(env.kind, rpc_kind::SWARM_EVENT_PUSH);
+                let ev: SwarmPushEvent =
+                    serde_json::from_slice(&env.body_bytes).unwrap_or_else(|e| panic!("ev: {e}"));
+                assert_eq!(ev.run_id, lp_ok.run_id);
+                replayed.push(ev);
+                if replayed.len() >= 3 {
+                    break;
+                }
+            }
+            assert!(!replayed.is_empty());
+
+            // 6. Audit DB keeps frozen 7 tables / 14 triggers and holds Bucket D receipts.
+            let audit = AuditStore::open(
+                &state_dir_t.join("srx-audit.db"),
+                srx_kernel::BreakerConfig::default(),
+            )
+            .unwrap_or_else(|e| panic!("open audit: {e}"));
+            assert_eq!(audit.table_count().unwrap_or(0), 7);
+            assert_eq!(audit.trigger_count().unwrap_or(0), 14);
+            drop(audit);
+            let conn = rusqlite::Connection::open(state_dir_t.join("srx-audit.db"))
+                .unwrap_or_else(|e| panic!("sqlite open: {e}"));
+            let work_wave_count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM verify_receipts WHERE attribution = 'srx-agent:work-wave' AND bucket = 'D'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            let loop_tick_count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM verify_receipts WHERE attribution = 'srx-agent:loop-tick' AND bucket = 'D'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            assert!(work_wave_count >= 4, "expected >=4 work-wave receipts, got {work_wave_count}");
+            assert!(loop_tick_count >= 2, "expected >=2 loop-tick receipts, got {loop_tick_count}");
+
+            let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

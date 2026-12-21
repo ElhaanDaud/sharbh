@@ -1537,3 +1537,410 @@ impl ObserverInspectionGuard {
         ))
     }
 }
+
+/// Maximum wall-clock timeout for one `Bucket D` `--verify` subprocess invocation.
+const WORKER_VERIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Maximum stdout or stderr bytes captured from one `Bucket D` `--verify` subprocess (`64 KiB`).
+const MAX_VERIFY_STREAM_BYTES: u64 = 64 * 1024;
+/// Maximum ticks executed by one `srx-agent loop-tick` worker invocation.
+const MAX_WORKER_LOOP_TICKS: u32 = 32;
+
+/// Splits a deterministic `Bucket D` `--verify` command into `argv` without invoking a shell.
+fn parse_verify_argv(cmd: &str) -> Result<Vec<String>, AgentError> {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return Err(AgentError::PolicyDenied {
+            reason: "verify_cmd must not be empty".to_owned(),
+        });
+    }
+    if trimmed.chars().any(|c| matches!(c, '\n' | '\r' | '\0')) {
+        return Err(AgentError::PolicyDenied {
+            reason: "verify_cmd contains forbidden control characters".to_owned(),
+        });
+    }
+
+    let mut argv = Vec::new();
+    let mut current = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut chars = trimmed.chars().peekable();
+    let mut had_token = false;
+
+    while let Some(ch) = chars.next() {
+        if in_single {
+            if ch == '\'' {
+                in_single = false;
+            } else {
+                current.push(ch);
+            }
+            continue;
+        }
+        if in_double {
+            match ch {
+                '"' => in_double = false,
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    } else {
+                        return Err(AgentError::PolicyDenied {
+                            reason: "verify_cmd has trailing escape inside double quotes"
+                                .to_owned(),
+                        });
+                    }
+                }
+                _ => current.push(ch),
+            }
+            continue;
+        }
+        match ch {
+            '\'' => {
+                in_single = true;
+                had_token = true;
+            }
+            '"' => {
+                in_double = true;
+                had_token = true;
+            }
+            ';' | '|' | '&' | '`' | '>' | '<' => {
+                return Err(AgentError::PolicyDenied {
+                    reason: format!("verify_cmd contains forbidden shell metacharacter '{ch}'"),
+                });
+            }
+            '$' if chars.peek() == Some(&'(') => {
+                return Err(AgentError::PolicyDenied {
+                    reason: "verify_cmd contains forbidden command substitution '$('".to_owned(),
+                });
+            }
+            c if c.is_ascii_whitespace() => {
+                if had_token {
+                    argv.push(std::mem::take(&mut current));
+                    had_token = false;
+                }
+            }
+            _ => {
+                current.push(ch);
+                had_token = true;
+            }
+        }
+    }
+
+    if in_single || in_double {
+        return Err(AgentError::PolicyDenied {
+            reason: "verify_cmd contains unclosed quote".to_owned(),
+        });
+    }
+    if had_token {
+        argv.push(current);
+    }
+    if argv.is_empty() || argv[0].is_empty() {
+        return Err(AgentError::PolicyDenied {
+            reason: "verify_cmd resolved to empty executable".to_owned(),
+        });
+    }
+    Ok(argv)
+}
+
+fn scrub_and_truncate_verify_output(raw: &[u8]) -> String {
+    let text = String::from_utf8_lossy(raw);
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if cached_secret_matcher().scan(trimmed.as_bytes()) != ScrubStatus::Clean {
+        return "[REDACTED_SECRET]".to_owned();
+    }
+    truncate_utf8_bytes(trimmed, MAX_FAILURE_DIGEST_SUMMARY_BYTES)
+}
+
+fn run_bucket_d_verify(
+    workspace_root: &std::path::Path,
+    verify_cmd: &str,
+    timeout: std::time::Duration,
+) -> Result<(i32, String, String, u64), AgentError> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
+    let argv = parse_verify_argv(verify_cmd)?;
+    let start = Instant::now();
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..])
+        .current_dir(workspace_root)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for key in [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "LANG",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+    ] {
+        if let Some(val) = std::env::var_os(key) {
+            cmd.env(key, val);
+        }
+    }
+
+    let mut child = cmd.spawn().map_err(|e| AgentError::PolicyDenied {
+        reason: format!("spawn verify command '{}': {e}", argv[0]),
+    })?;
+
+    let stdout_handle = child.stdout.take().map(|stdout| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stdout.take(MAX_VERIFY_STREAM_BYTES).read_to_end(&mut buf);
+            buf
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|stderr| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stderr.take(MAX_VERIFY_STREAM_BYTES).read_to_end(&mut buf);
+            buf
+        })
+    });
+
+    let deadline = start + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    if let Some(h) = stdout_handle {
+                        let _ = h.join();
+                    }
+                    if let Some(h) = stderr_handle {
+                        let _ = h.join();
+                    }
+                    return Err(AgentError::PolicyDenied {
+                        reason: format!("verify command '{}' timed out", argv[0]),
+                    });
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Some(h) = stdout_handle {
+                    let _ = h.join();
+                }
+                if let Some(h) = stderr_handle {
+                    let _ = h.join();
+                }
+                return Err(AgentError::PolicyDenied {
+                    reason: format!("wait verify command '{}': {e}", argv[0]),
+                });
+            }
+        }
+    };
+
+    let stdout_bytes = stdout_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let stderr_bytes = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let exit_code = status.code().unwrap_or(-1);
+    Ok((
+        exit_code,
+        scrub_and_truncate_verify_output(&stdout_bytes),
+        scrub_and_truncate_verify_output(&stderr_bytes),
+        duration_ms,
+    ))
+}
+
+fn is_forbidden_plan_glob(glob: &str) -> bool {
+    let trimmed = glob.trim();
+    let without_dot = trimmed.strip_prefix("./").unwrap_or(trimmed);
+    let norm = without_dot.trim_start_matches('/');
+    norm == "plan" || norm.starts_with("plan/")
+}
+
+/// Runs one `/work` DAG task verification command out-of-process with secret scrubbing.
+pub fn execute_work_wave_worker(
+    req: &srx_proto::WorkWaveWorkerRequest,
+) -> Result<srx_proto::WorkWaveWorkerResponse, AgentError> {
+    if req.task.key.trim().is_empty() {
+        return Err(AgentError::PolicyDenied {
+            reason: "work task key must not be empty".to_owned(),
+        });
+    }
+    if req
+        .task
+        .owned_globs
+        .iter()
+        .any(|g| is_forbidden_plan_glob(g))
+    {
+        return Ok(srx_proto::WorkWaveWorkerResponse {
+            task_key: req.task.key.clone(),
+            wave_index: req.wave_index,
+            exit_code: -1,
+            stdout_summary: String::new(),
+            stderr_summary: String::new(),
+            duration_ms: 0,
+            passed: false,
+            error: Some("owned_globs must not target plan/**".to_owned()),
+        });
+    }
+    if let Err(err) = parse_verify_argv(&req.task.verify_cmd) {
+        return Ok(srx_proto::WorkWaveWorkerResponse {
+            task_key: req.task.key.clone(),
+            wave_index: req.wave_index,
+            exit_code: -1,
+            stdout_summary: String::new(),
+            stderr_summary: String::new(),
+            duration_ms: 0,
+            passed: false,
+            error: Some(err.to_string()),
+        });
+    }
+    if req.dry_run {
+        return Ok(srx_proto::WorkWaveWorkerResponse {
+            task_key: req.task.key.clone(),
+            wave_index: req.wave_index,
+            exit_code: 0,
+            stdout_summary: "dry-run skipped".to_owned(),
+            stderr_summary: String::new(),
+            duration_ms: 0,
+            passed: true,
+            error: None,
+        });
+    }
+    match run_bucket_d_verify(
+        std::path::Path::new(&req.workspace_root),
+        &req.task.verify_cmd,
+        WORKER_VERIFY_TIMEOUT,
+    ) {
+        Ok((exit_code, stdout_summary, stderr_summary, duration_ms)) => {
+            let passed = exit_code == 0;
+            let error = (!passed).then(|| {
+                if !stderr_summary.is_empty() {
+                    stderr_summary.clone()
+                } else {
+                    format!("verify command failed with exit code {exit_code}")
+                }
+            });
+            Ok(srx_proto::WorkWaveWorkerResponse {
+                task_key: req.task.key.clone(),
+                wave_index: req.wave_index,
+                exit_code,
+                stdout_summary,
+                stderr_summary,
+                duration_ms,
+                passed,
+                error,
+            })
+        }
+        Err(err) => Ok(srx_proto::WorkWaveWorkerResponse {
+            task_key: req.task.key.clone(),
+            wave_index: req.wave_index,
+            exit_code: -1,
+            stdout_summary: String::new(),
+            stderr_summary: String::new(),
+            duration_ms: 0,
+            passed: false,
+            error: Some(err.to_string()),
+        }),
+    }
+}
+
+/// Runs bounded deterministic `/loop --verify` ticks inside [`UnifiedLoopDriver`].
+pub fn execute_loop_tick_worker(
+    req: &srx_proto::LoopTickWorkerRequest,
+) -> Result<srx_proto::LoopTickWorkerResponse, AgentError> {
+    parse_verify_argv(&req.config.verify_cmd)?;
+    let mut driver = UnifiedLoopDriver::new(
+        &req.task_key,
+        req.config.clone(),
+        SessionId(req.session_id),
+    )?;
+    if req.dry_run {
+        let snap = driver.snapshot();
+        return Ok(srx_proto::LoopTickWorkerResponse {
+            task_key: req.task_key.clone(),
+            final_generation: snap.generation,
+            final_attempt: snap.attempt,
+            final_session_id: snap.current_session.0,
+            status: "dry_run".to_owned(),
+            exit_code: 0,
+            converged: false,
+            ticks_executed: 0,
+            spent_micro_usd: snap.spent_micro_usd,
+            handoff: None,
+            error: None,
+        });
+    }
+
+    let workspace = std::path::Path::new(&req.workspace_root);
+    let mut ticks_executed = 0u32;
+    let mut last_exit_code = -1i32;
+    let mut prev_summary: Option<String> = None;
+    let mut last_handoff: Option<srx_proto::FailureDigestHandoff> = None;
+    let mut status = "halted".to_owned();
+    let mut converged = false;
+    let mut error_msg: Option<String> = None;
+
+    while ticks_executed < MAX_WORKER_LOOP_TICKS {
+        let (exit_code, stdout_summary, stderr_summary, _dur_ms) =
+            run_bucket_d_verify(workspace, &req.config.verify_cmd, WORKER_VERIFY_TIMEOUT)?;
+        ticks_executed = ticks_executed.saturating_add(1);
+        last_exit_code = exit_code;
+
+        let summary = if !stderr_summary.is_empty() {
+            stderr_summary
+        } else if !stdout_summary.is_empty() {
+            stdout_summary
+        } else if exit_code == 0 {
+            "ok".to_owned()
+        } else {
+            format!("verify command failed (exit {exit_code})")
+        };
+        let made_progress = prev_summary.as_deref() != Some(summary.as_str());
+        prev_summary = Some(summary.clone());
+
+        match driver.record_verify_result(exit_code, made_progress, &summary, Vec::new(), 0)? {
+            UnifiedLoopStepOutcome::Converged { .. } => {
+                status = "converged".to_owned();
+                converged = true;
+                error_msg = None;
+                break;
+            }
+            UnifiedLoopStepOutcome::RetryInnerAttempt { .. } => {}
+            UnifiedLoopStepOutcome::NextGeneration { handoff, .. } => {
+                last_handoff = Some(handoff);
+            }
+            UnifiedLoopStepOutcome::Halted { reason } => {
+                status = "halted".to_owned();
+                converged = false;
+                error_msg = Some(reason);
+                break;
+            }
+        }
+    }
+
+    if !converged && error_msg.is_none() {
+        error_msg = Some(format!(
+            "worker tick cap {MAX_WORKER_LOOP_TICKS} reached before convergence"
+        ));
+    }
+
+    let snap = driver.snapshot();
+    Ok(srx_proto::LoopTickWorkerResponse {
+        task_key: req.task_key.clone(),
+        final_generation: snap.generation,
+        final_attempt: snap.attempt,
+        final_session_id: snap.current_session.0,
+        status,
+        exit_code: last_exit_code,
+        converged,
+        ticks_executed,
+        spent_micro_usd: snap.spent_micro_usd,
+        handoff: last_handoff,
+        error: error_msg,
+    })
+}

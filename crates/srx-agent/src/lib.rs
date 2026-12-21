@@ -51,7 +51,7 @@ pub use runtime::{
     ObserverInspectionGuard, ObserverInspectionRequest, ReportDraftGuard, ReportRoute,
     ScoutArtifact, SessionInbox, Stage2AuditInput, ToolExecJournal, UnifiedLoopDriver,
     UnifiedLoopSnapshot, UnifiedLoopStepOutcome, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
-    execute_hyperplan_worker,
+    execute_hyperplan_worker, execute_loop_tick_worker, execute_work_wave_worker,
 };
 pub use types::{
     AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,

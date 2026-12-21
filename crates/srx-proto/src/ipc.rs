@@ -391,6 +391,73 @@ impl LocalRpcClient {
         Ok(resp.body_bytes)
     }
 
+    /// Sets the socket read timeout on the underlying Unix stream.
+    pub fn set_read_timeout(
+        &self,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<(), ProtoError> {
+        self.stream
+            .set_read_timeout(timeout)
+            .map_err(|e| ProtoError::Io(e.to_string()))
+    }
+
+    /// Reads the next framed message from the daemon without sending a request.
+    pub fn recv_raw(&mut self) -> Result<(crate::FrameHeader, crate::RpcEnvelope), ProtoError> {
+        let (hdr, env) = read_wire_frame(&mut self.stream, false, &mut self.recv_seq)?;
+        if hdr.plane != self.plane {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "push frame plane mismatch",
+            });
+        }
+        Ok((hdr, env))
+    }
+
+    /// Reads the next push frame, returning `Ok(None)` if the read timeout expires before any byte.
+    pub fn try_recv_push(
+        &mut self,
+    ) -> Result<Option<(crate::FrameHeader, crate::RpcEnvelope)>, ProtoError> {
+        use std::io::{ErrorKind, Read};
+
+        let mut len_buf = [0u8; 4];
+        let mut pos = 0usize;
+        while pos < 4 {
+            match self.stream.read(&mut len_buf[pos..]) {
+                Ok(0) => {
+                    return Err(ProtoError::Io(
+                        "unexpected eof waiting for push frame".to_owned(),
+                    ));
+                }
+                Ok(n) => {
+                    pos = pos.saturating_add(n);
+                }
+                Err(e) if pos == 0 && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    return Ok(None);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(ProtoError::Io(e.to_string())),
+            }
+        }
+        let total_len = u32::from_le_bytes(len_buf) as usize;
+        let cap = crate::MAX_FRAME_BYTES + crate::FRAME_HEADER_LEN;
+        if total_len < crate::FRAME_HEADER_LEN || total_len > cap {
+            return Err(ProtoError::FrameTooLarge {
+                len: total_len,
+                cap,
+            });
+        }
+        let mut buf = vec![0u8; total_len];
+        self.stream
+            .read_exact(&mut buf)
+            .map_err(|e| ProtoError::Io(e.to_string()))?;
+        let (hdr, env) = crate::decode_frame(&buf, false, &mut self.recv_seq)?;
+        if hdr.plane != self.plane {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "push frame plane mismatch",
+            });
+        }
+        Ok(Some((hdr, env)))
+    }
+
     /// Sends a JSON request body and decodes the JSON response body.
     #[cfg(feature = "std")]
     pub fn call_bytes_checked(

@@ -1178,11 +1178,13 @@ fn cmd_swarm_work(
             println!("{out}");
         } else {
             println!(
-                "Work valid={} dry_run={} cap={} waves={}",
+                "Work valid={} dry_run={} cap={} waves={} tasks={}/{}",
                 resp.valid,
                 resp.dry_run,
                 resp.concurrency_cap,
-                resp.waves.len()
+                resp.waves.len(),
+                resp.task_results.iter().filter(|r| r.passed).count(),
+                resp.task_results.len()
             );
         }
         return Ok(if resp.valid {
@@ -1262,8 +1264,11 @@ fn cmd_swarm_loop(
             println!("{out}");
         } else {
             println!(
-                "Loop accepted={} gen={} max_gen={} attempts={}",
+                "Loop accepted={} status={} converged={} ticks={} gen={} max_gen={} attempts={}",
                 resp.accepted,
+                resp.status,
+                resp.converged,
+                resp.ticks_executed,
                 resp.generation,
                 resp.max_generations,
                 resp.max_attempts_per_generation

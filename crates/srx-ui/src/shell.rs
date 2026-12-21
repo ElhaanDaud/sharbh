@@ -52,6 +52,7 @@ pub struct DesktopShell {
     pub diff_review: HeadlessDiffReview,
     pub plan_board: PlanBoardModel,
     pub proposal_review: Option<PlanProposalReviewModel>,
+    pub swarm_events: Vec<srx_proto::SwarmPushEvent>,
     pub keymap_mode: KeymapMode,
     pub render_guard: DefaultRenderGuard,
     pub tv_grid: NormalizedTileGrid,
@@ -138,6 +139,7 @@ impl DesktopShell {
             diff_review: HeadlessDiffReview::default(),
             plan_board: PlanBoardModel::default(),
             proposal_review: None,
+            swarm_events: Vec::new(),
             keymap_mode: KeymapMode::Cua,
             render_guard: DefaultRenderGuard::default(),
             tv_grid: default_tv_grid(),
@@ -177,6 +179,15 @@ impl DesktopShell {
         filename: &str,
     ) -> Result<SrxCapWriteReport, SurfaceError> {
         flush_srxcap_to_dir(dir, filename, &self.telemetry, MAX_SRXCAP_DIR_BYTES)
+    }
+
+    /// Records one live swarm push event inside a bounded 64-entry ring.
+    pub fn apply_swarm_push(&mut self, ev: srx_proto::SwarmPushEvent) {
+        const MAX_UI_SWARM_EVENTS: usize = 64;
+        while self.swarm_events.len() >= MAX_UI_SWARM_EVENTS {
+            self.swarm_events.remove(0);
+        }
+        self.swarm_events.push(ev);
     }
 
     /// Attaches a live `srxd` IPC client targeting `state_dir`.

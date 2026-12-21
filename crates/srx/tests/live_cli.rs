@@ -296,7 +296,7 @@ mod unix_cli_tests {
             "--epic",
             "e-auth",
             "--verify-cmd",
-            "cargo test",
+            "true",
             "--preset",
             "balanced",
             "--json",
@@ -309,6 +309,7 @@ mod unix_cli_tests {
         let work_json: serde_json::Value =
             serde_json::from_slice(&work_out.stdout).unwrap_or_else(|e| panic!("work json: {e}"));
         assert_eq!(work_json["valid"], true);
+        assert_eq!(work_json["task_results"][0]["passed"], true);
 
         let loop_out = run_srx(&[
             "loop",
@@ -317,7 +318,7 @@ mod unix_cli_tests {
             "--task-key",
             "t-loop",
             "--verify",
-            "cargo test",
+            "true",
             "--preset",
             "local-airgap",
             "--json",
@@ -331,6 +332,8 @@ mod unix_cli_tests {
             serde_json::from_slice(&loop_out.stdout).unwrap_or_else(|e| panic!("loop json: {e}"));
         assert_eq!(loop_json["accepted"], true);
         assert_eq!(loop_json["generation"], 1);
+        assert_eq!(loop_json["converged"], true);
+        assert_eq!(loop_json["ticks_executed"], 1);
 
         let stop_out = run_srx(&["daemon", "stop", "--state-dir", &state_str, "--json"]);
         assert!(stop_out.status.success());

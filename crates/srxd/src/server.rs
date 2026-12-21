@@ -12,16 +12,16 @@ use srx_proto::rpc_kind::{
     CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
     CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
     CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
-    CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+    CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD, SWARM_EVENT_PUSH, SWARM_EVENT_SUBSCRIBE,
 };
 use srx_proto::{
     ClientHello, DoctorLocalResponse, EXT_TAG_REQ_ID, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN,
     FrameFlags, KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LlmEngineMode, LlmInferChunk,
     LlmInferRequest, LlmStatusResponse, MAX_FRAME_BYTES, MAX_HANDSHAKE_FRAME_BYTES, ProtoVersion,
     Ready, Reject, ResetQuarantineRequest, RollbackRequest, RpcEnvelope, ServerHandshakeReply,
-    SocketPlane, StreamSeqTracker, UnixUdsTransport, decode_ext_tlv, decode_frame,
-    decode_handshake_msg, decode_worker_frame, decode_worker_frame_header, encode_ext_tlv,
-    encode_frame, encode_handshake_msg, encode_worker_frame,
+    SocketPlane, StreamSeqTracker, SwarmEventSubscribeRequest, UnixUdsTransport, decode_ext_tlv,
+    decode_frame, decode_handshake_msg, decode_worker_frame, decode_worker_frame_header,
+    encode_ext_tlv, encode_frame, encode_handshake_msg, encode_worker_frame,
 };
 use std::collections::HashMap;
 use std::path::Path;
@@ -926,6 +926,135 @@ fn dispatch_inbound(
                     &shutdown_notify,
                 )
                 .await;
+            }
+            SWARM_EVENT_SUBSCRIBE => {
+                if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "SWARM_EVENT_SUBSCRIBE requires Client or Admin plane",
+                    )
+                    .await;
+                    return;
+                }
+                let req = if env.body_bytes.is_empty() {
+                    SwarmEventSubscribeRequest::default()
+                } else {
+                    match serde_json::from_slice::<SwarmEventSubscribeRequest>(&env.body_bytes) {
+                        Ok(r) => r,
+                        Err(err) => {
+                            send_err(
+                                &out_tx,
+                                proto_ver,
+                                env.kind,
+                                orig_req_id,
+                                "bad_request",
+                                &format!("invalid SwarmEventSubscribeRequest: {err}"),
+                            )
+                            .await;
+                            return;
+                        }
+                    }
+                };
+                let (recent, mut rx) = runtime.subscribe_swarm_events();
+                send_json(
+                    &out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    &serde_json::json!({ "subscribed": true }),
+                )
+                .await;
+
+                let push_tx = out_tx.clone();
+                let push_shutdown = Arc::clone(&shutdown_notify);
+                tokio::spawn(async move {
+                    let mut last_seq = 0u64;
+                    let mut sent = 0u32;
+                    for ev in recent {
+                        if let Some(filter) = req.run_id
+                            && ev.run_id != filter
+                        {
+                            continue;
+                        }
+                        if ev.seq <= last_seq {
+                            continue;
+                        }
+                        let Ok(body_bytes) = serde_json::to_vec(&ev) else {
+                            continue;
+                        };
+                        match push_tx.try_send(OutboundFrame {
+                            flags: FrameFlags::empty(),
+                            env: RpcEnvelope {
+                                proto_version: proto_ver,
+                                kind: SWARM_EVENT_PUSH,
+                                body_bytes,
+                                ext_bytes: Vec::new(),
+                            },
+                        }) {
+                            Ok(()) => {
+                                last_seq = ev.seq;
+                                sent = sent.saturating_add(1);
+                                if req.max_events > 0 && sent >= req.max_events {
+                                    return;
+                                }
+                            }
+                            Err(mpsc::error::TrySendError::Full(_)) => {
+                                // K-INV-16 lossy backpressure on slow UI subscribers.
+                                last_seq = ev.seq;
+                            }
+                            Err(mpsc::error::TrySendError::Closed(_)) => return,
+                        }
+                    }
+                    loop {
+                        tokio::select! {
+                            _ = push_shutdown.notified() => break,
+                            res = rx.recv() => {
+                                match res {
+                                    Ok(ev) => {
+                                        if let Some(filter) = req.run_id
+                                            && ev.run_id != filter
+                                        {
+                                            continue;
+                                        }
+                                        if ev.seq <= last_seq {
+                                            continue;
+                                        }
+                                        let Ok(body_bytes) = serde_json::to_vec(&ev) else {
+                                            continue;
+                                        };
+                                        match push_tx.try_send(OutboundFrame {
+                                            flags: FrameFlags::empty(),
+                                            env: RpcEnvelope {
+                                                proto_version: proto_ver,
+                                                kind: SWARM_EVENT_PUSH,
+                                                body_bytes,
+                                                ext_bytes: Vec::new(),
+                                            },
+                                        }) {
+                                            Ok(()) => {
+                                                last_seq = ev.seq;
+                                                sent = sent.saturating_add(1);
+                                                if req.max_events > 0 && sent >= req.max_events {
+                                                    break;
+                                                }
+                                            }
+                                            Err(mpsc::error::TrySendError::Full(_)) => {
+                                                last_seq = ev.seq;
+                                            }
+                                            Err(mpsc::error::TrySendError::Closed(_)) => break,
+                                        }
+                                    }
+                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                                }
+                            }
+                        }
+                    }
+                });
             }
             _ => {
                 run_sync_rpc(

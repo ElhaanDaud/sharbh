@@ -963,3 +963,181 @@ fn ff136_council_debate_firewall_30pct_reserve_local_caps_and_observer_guard() {
         Err(AgentError::SecretBlocked)
     ));
 }
+
+#[test]
+fn work_wave_and_loop_tick_workers_enforce_safe_argv_and_secret_scrubbing() {
+    use srx_agent::{execute_loop_tick_worker, execute_work_wave_worker};
+    use srx_proto::{LoopConfigDto, LoopTickWorkerRequest, WorkTaskSpec, WorkWaveWorkerRequest};
+
+    let tmp = std::env::temp_dir().display().to_string();
+
+    // Passing verify command succeeds.
+    let pass = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-test".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-pass".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: vec!["crates/a/**".to_owned()],
+            verify_cmd: "true".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave pass: {e}"));
+    assert!(pass.passed);
+    assert_eq!(pass.exit_code, 0);
+
+    // Failing verify command returns passed = false.
+    let fail = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-test".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-fail".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: vec!["crates/b/**".to_owned()],
+            verify_cmd: "false".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave fail: {e}"));
+    assert!(!fail.passed);
+    assert_ne!(fail.exit_code, 0);
+
+    // Shell metacharacter rejected without spawning a shell.
+    let injected = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-test".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-inj".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: Vec::new(),
+            verify_cmd: "echo ok; rm -rf /".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave inject: {e}"));
+    assert!(!injected.passed);
+    assert!(injected.error.unwrap_or_default().contains("metacharacter"));
+
+    // plan/** glob rejected.
+    let plan_glob = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-test".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-plan".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: vec!["plan/tasks/t-1.md".to_owned()],
+            verify_cmd: "true".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave plan glob: {e}"));
+    assert!(!plan_glob.passed);
+    assert!(plan_glob.error.unwrap_or_default().contains("plan/**"));
+
+    // Dry-run skips subprocess execution.
+    let dry = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-test".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-dry".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: Vec::new(),
+            verify_cmd: "false".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: true,
+    })
+    .unwrap_or_else(|e| panic!("work wave dry: {e}"));
+    assert!(dry.passed);
+    assert_eq!(dry.stdout_summary, "dry-run skipped");
+
+    // Secret in stdout is scrubbed before leaving worker.
+    let scrubbed = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-test".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-secret".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: Vec::new(),
+            verify_cmd: "echo ghp_1234567890abcdef123456".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave secret: {e}"));
+    assert!(scrubbed.passed);
+    assert_eq!(scrubbed.stdout_summary, "[REDACTED_SECRET]");
+
+    // Loop converges in 1 tick on `true`.
+    let lp_ok = execute_loop_tick_worker(&LoopTickWorkerRequest {
+        run_id: [2u8; 16],
+        session_id: [3u8; 16],
+        task_key: "t-loop-ok".to_owned(),
+        config: LoopConfigDto {
+            verify_cmd: "true".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 100_000,
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("loop tick ok: {e}"));
+    assert!(lp_ok.converged);
+    assert_eq!(lp_ok.ticks_executed, 1);
+    assert_eq!(lp_ok.exit_code, 0);
+    assert_eq!(lp_ok.status, "converged");
+
+    // Loop halts in 3 ticks via LoopThrashGuard on identical `false` failure.
+    let lp_halt = execute_loop_tick_worker(&LoopTickWorkerRequest {
+        run_id: [4u8; 16],
+        session_id: [5u8; 16],
+        task_key: "t-loop-halt".to_owned(),
+        config: LoopConfigDto {
+            verify_cmd: "false".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 100_000,
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("loop tick halt: {e}"));
+    assert!(!lp_halt.converged);
+    assert_eq!(lp_halt.ticks_executed, 3);
+    assert_eq!(lp_halt.status, "halted");
+    assert!(lp_halt.error.is_some());
+
+    // Loop dry-run does not execute verify_cmd.
+    let lp_dry = execute_loop_tick_worker(&LoopTickWorkerRequest {
+        run_id: [6u8; 16],
+        session_id: [7u8; 16],
+        task_key: "t-loop-dry".to_owned(),
+        config: LoopConfigDto {
+            verify_cmd: "false".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 100_000,
+        },
+        workspace_root: tmp,
+        dry_run: true,
+    })
+    .unwrap_or_else(|e| panic!("loop tick dry: {e}"));
+    assert!(!lp_dry.converged);
+    assert_eq!(lp_dry.ticks_executed, 0);
+    assert_eq!(lp_dry.status, "dry_run");
+}

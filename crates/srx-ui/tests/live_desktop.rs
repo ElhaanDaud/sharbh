@@ -436,6 +436,14 @@ mod unix_desktop_tests {
                                     concurrency_cap: 2,
                                     low_memory_warning: false,
                                     waves,
+                                    task_results: vec![srx_proto::WorkTaskExecutionDto {
+                                        task_key: "t-ui".to_owned(),
+                                        wave_index: 0,
+                                        passed: true,
+                                        exit_code: 0,
+                                        duration_ms: 3,
+                                        summary: "ok".to_owned(),
+                                    }],
                                     error: None,
                                 })
                                 .unwrap_or_default()
@@ -466,9 +474,63 @@ mod unix_desktop_tests {
                                     max_attempts_per_generation,
                                     dry_run,
                                     accepted: true,
+                                    converged: true,
+                                    ticks_executed: 1,
+                                    final_exit_code: Some(0),
+                                    status: "converged".to_owned(),
                                     error: None,
                                 })
                                 .unwrap_or_default()
+                            }
+                            rpc_kind::SWARM_EVENT_SUBSCRIBE => {
+                                let ack = RpcEnvelope {
+                                    proto_version: ProtoVersion::CURRENT,
+                                    kind: env.kind,
+                                    body_bytes: br#"{"subscribed":true}"#.to_vec(),
+                                    ext_bytes: Vec::new(),
+                                };
+                                if write_wire_frame(
+                                    &mut stream,
+                                    SocketPlane::Client,
+                                    FrameFlags::RESPONSE,
+                                    send_seq,
+                                    &ack,
+                                    false,
+                                )
+                                .is_err()
+                                {
+                                    break;
+                                }
+                                send_seq = send_seq.saturating_add(1);
+                                let push = RpcEnvelope {
+                                    proto_version: ProtoVersion::CURRENT,
+                                    kind: rpc_kind::SWARM_EVENT_PUSH,
+                                    body_bytes: serde_json::to_vec(&srx_proto::SwarmPushEvent {
+                                        seq: 1,
+                                        run_id: [3u8; 16],
+                                        kind: "work_task_done".to_owned(),
+                                        task_key: "t-ui".to_owned(),
+                                        wave_index: 0,
+                                        generation: 1,
+                                        attempt: 0,
+                                        status: "passed".to_owned(),
+                                        exit_code: Some(0),
+                                        summary: "ok".to_owned(),
+                                        timestamp_ns: 1,
+                                    })
+                                    .unwrap_or_default(),
+                                    ext_bytes: Vec::new(),
+                                };
+                                let _ = write_wire_frame(
+                                    &mut stream,
+                                    SocketPlane::Client,
+                                    FrameFlags::empty(),
+                                    send_seq,
+                                    &push,
+                                    false,
+                                );
+                                send_seq = send_seq.saturating_add(1);
+                                continue;
                             }
                             rpc_kind::PLAN_PROPOSE => {
                                 let req: PlanProposeRequest = serde_json::from_slice(
@@ -800,6 +862,27 @@ mod unix_desktop_tests {
             kiosk.dispatch_live_action(DesktopLiveAction::WorktreeDiff(diff_req)),
             Ok(DesktopLiveResult::WorktreeDiff(r)) if r.diff_utf8.contains("+new_daemon_line")
         ));
+
+        // Read-only TV kiosk can subscribe to live swarm push events.
+        let sub_res = kiosk
+            .dispatch_live_action(DesktopLiveAction::SubscribeSwarmEvents(
+                srx_proto::SwarmEventSubscribeRequest {
+                    run_id: None,
+                    max_events: 1,
+                },
+            ))
+            .unwrap_or_else(|e| panic!("kiosk subscribe failed: {e}"));
+        match sub_res {
+            DesktopLiveResult::SwarmEvents(events) => {
+                assert_eq!(events.len(), 1);
+                for ev in events {
+                    kiosk.apply_swarm_push(ev);
+                }
+            }
+            other => panic!("expected SwarmEvents, got {other:?}"),
+        }
+        assert_eq!(kiosk.swarm_events.len(), 1);
+        assert_eq!(kiosk.swarm_events[0].kind, "work_task_done");
 
         let lp_req = srx_proto::LoopStartRequest {
             task_key: "t-ui".to_owned(),

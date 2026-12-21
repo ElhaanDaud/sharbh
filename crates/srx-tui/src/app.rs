@@ -387,6 +387,7 @@ pub struct TuiApp {
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
     pub dag_lines: Vec<String>,
+    pub swarm_events: Vec<srx_proto::SwarmPushEvent>,
     pub diff_review: TuiDiffReview,
     pub mcp_app: Option<McpAppManifest>,
     pub composer: ComposerState,
@@ -425,6 +426,7 @@ impl TuiApp {
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
+            swarm_events: Vec::new(),
             diff_review: TuiDiffReview::default(),
             mcp_app: None,
             composer: ComposerState::default(),
@@ -444,6 +446,30 @@ impl TuiApp {
             icon_mode: IconMode::BmpUnicode,
             secrets: LinearSecretMatcher::new(),
         }
+    }
+
+    /// Records one live swarm push event inside a bounded 64-entry ring and updates `dag_lines`.
+    pub fn apply_swarm_push(&mut self, ev: srx_proto::SwarmPushEvent) {
+        const MAX_TUI_SWARM_EVENTS: usize = 64;
+        let line = if ev.summary.trim().is_empty() {
+            format!("[{}] {} ({})", ev.status, ev.task_key, ev.kind)
+        } else {
+            format!(
+                "[{}] {} ({}) {}",
+                ev.status,
+                ev.task_key,
+                ev.kind,
+                ev.summary.trim()
+            )
+        };
+        while self.swarm_events.len() >= MAX_TUI_SWARM_EVENTS {
+            self.swarm_events.remove(0);
+        }
+        self.swarm_events.push(ev);
+        while self.dag_lines.len() >= MAX_TUI_SWARM_EVENTS {
+            self.dag_lines.remove(0);
+        }
+        self.dag_lines.push(line);
     }
 
     /// Replaces resolved theme, terminal output capability, and icon mode.

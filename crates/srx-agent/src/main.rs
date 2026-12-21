@@ -8,14 +8,17 @@ use srx_agent::{
     CancelToken, CompactionGuard, GrammarConstraint, LlmRequest, LlmTransport,
     LoopbackProxyTransport, MINIMAL_HELLO_TAX_TOKENS, ModelIntent, OVERFLOW_RETRY_FACTORS,
     PromptAssembler, PromptBudget, READ_ONLY_TOOLS, WireProtocol, cached_secret_matcher,
-    execute_hyperplan_worker, sha256_blob,
+    execute_hyperplan_worker, execute_loop_tick_worker, execute_work_wave_worker, sha256_blob,
 };
 use srx_policy::{
     ActionRisk, AgentMode, AutonomyMode, CedarPolicyEngine, EgressTier, PolicyContext,
     PolicyEngine, PolicyRequest, PolicyVerdict, SandboxTier, ScrubStatus, SecretMatcher,
     SurfaceKind, TrustRank,
 };
-use srx_proto::{ContentDigest, HyperplanWorkerRequest, IdempotencyKey, PlanOp, SessionId};
+use srx_proto::{
+    ContentDigest, HyperplanWorkerRequest, IdempotencyKey, LoopTickWorkerRequest, PlanOp,
+    SessionId, WorkWaveWorkerRequest,
+};
 use std::collections::BTreeMap;
 use std::env;
 use std::io::Read;
@@ -39,6 +42,8 @@ fn print_help() {
         "  srx-agent run --workspace <dir> --port <p> --model <m> --prompt <text> [--host 127.0.0.1] [--protocol openai|anthropic|srx] [--max-turns 8] [--json]"
     );
     println!("  srx-agent hyperplan --stdin-json [--llm-port <p> --model <m> [--host 127.0.0.1]]");
+    println!("  srx-agent work-wave --stdin-json");
+    println!("  srx-agent loop-tick --stdin-json");
     println!("  srx-agent acp serve --dry-run");
     println!("  srx-agent --help");
     println!("  srx-agent --version");
@@ -433,6 +438,44 @@ async fn run_hyperplan_cli(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn read_capped_stdin_json(label: &str) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    std::io::stdin()
+        .take(MAX_HYPERPLAN_STDIN_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("read stdin: {e}"))?;
+    if buf.len() as u64 > MAX_HYPERPLAN_STDIN_BYTES {
+        return Err(format!("{label} stdin payload exceeds 256 KiB cap"));
+    }
+    Ok(buf)
+}
+
+fn run_work_wave_cli(args: &[String]) -> Result<(), String> {
+    if !args.iter().any(|a| a == "--stdin-json") {
+        return Err("usage: srx-agent work-wave --stdin-json".to_owned());
+    }
+    let buf = read_capped_stdin_json("work-wave")?;
+    let req: WorkWaveWorkerRequest =
+        serde_json::from_slice(&buf).map_err(|e| format!("invalid work-wave request json: {e}"))?;
+    let resp = execute_work_wave_worker(&req).map_err(|e| e.to_string())?;
+    let out = serde_json::to_string(&resp).map_err(|e| e.to_string())?;
+    println!("{out}");
+    Ok(())
+}
+
+fn run_loop_tick_cli(args: &[String]) -> Result<(), String> {
+    if !args.iter().any(|a| a == "--stdin-json") {
+        return Err("usage: srx-agent loop-tick --stdin-json".to_owned());
+    }
+    let buf = read_capped_stdin_json("loop-tick")?;
+    let req: LoopTickWorkerRequest =
+        serde_json::from_slice(&buf).map_err(|e| format!("invalid loop-tick request json: {e}"))?;
+    let resp = execute_loop_tick_worker(&req).map_err(|e| e.to_string())?;
+    let out = serde_json::to_string(&resp).map_err(|e| e.to_string())?;
+    println!("{out}");
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -503,6 +546,20 @@ async fn main() -> ExitCode {
             }
         },
         "hyperplan" => match run_hyperplan_cli(rest).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        "work-wave" => match run_work_wave_cli(rest) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        "loop-tick" => match run_loop_tick_cli(rest) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("error: {err}");

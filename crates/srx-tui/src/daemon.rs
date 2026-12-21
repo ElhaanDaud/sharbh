@@ -11,8 +11,9 @@ use srx_proto::{
 use srx_proto::{
     LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse,
     PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
-    PlanProposeResponse, RunCreateReq, RunRecord, RunUpdateReq, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq, WorktreeDiffResp,
+    PlanProposeResponse, RunCreateReq, RunRecord, RunUpdateReq, SwarmEventSubscribeRequest,
+    SwarmPushEvent, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
+    WorktreeDiffReq, WorktreeDiffResp,
 };
 use std::path::{Path, PathBuf};
 
@@ -325,12 +326,15 @@ impl DaemonBridge {
                     dry_run: env.args.dry_run,
                     preset: env.args.preset.clone(),
                 })?;
+                let passed = resp.task_results.iter().filter(|r| r.passed).count();
                 let summary = format!(
-                    "[srxd] work valid={} epic={} waves={} cap={}",
+                    "[srxd] work valid={} epic={} waves={} cap={} tasks={}/{}",
                     resp.valid,
                     epic,
                     resp.waves.len(),
-                    resp.concurrency_cap
+                    resp.concurrency_cap,
+                    passed,
+                    resp.task_results.len()
                 );
                 app.chat_lines.push(summary.clone());
                 Ok(summary)
@@ -349,8 +353,11 @@ impl DaemonBridge {
                     preset: env.args.preset.clone(),
                 })?;
                 let summary = format!(
-                    "[srxd] loop accepted={} gen={} max_gen={} attempts={}",
+                    "[srxd] loop accepted={} status={} converged={} ticks={} gen={} max_gen={} attempts={}",
                     resp.accepted,
+                    resp.status,
+                    resp.converged,
+                    resp.ticks_executed,
                     resp.generation,
                     resp.max_generations,
                     resp.max_attempts_per_generation
@@ -359,6 +366,69 @@ impl DaemonBridge {
                 Ok(summary)
             }
         }
+    }
+
+    /// Subscribes to `SWARM_EVENT_SUBSCRIBE` (`0x013A`) and drains live push frames.
+    #[cfg(unix)]
+    pub fn subscribe_swarm_events(
+        &self,
+        req: &SwarmEventSubscribeRequest,
+        timeout: std::time::Duration,
+    ) -> Result<Vec<SwarmPushEvent>, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let body = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let _ack = client
+            .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
+            .map_err(|e| e.to_string())?;
+        client
+            .set_read_timeout(Some(timeout))
+            .map_err(|e| e.to_string())?;
+        let limit = if req.max_events == 0 {
+            64usize
+        } else {
+            req.max_events as usize
+        };
+        let mut events = Vec::new();
+        while events.len() < limit {
+            match client.try_recv_push() {
+                Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                    let ev: SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
+                        .map_err(|e| format!("invalid swarm push JSON: {e}"))?;
+                    events.push(ev);
+                }
+                Ok(Some(_)) => continue,
+                Ok(None) => break,
+                Err(_) if !events.is_empty() => break,
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Ok(events)
+    }
+
+    #[cfg(not(unix))]
+    pub fn subscribe_swarm_events(
+        &self,
+        _req: &SwarmEventSubscribeRequest,
+        _timeout: std::time::Duration,
+    ) -> Result<Vec<SwarmPushEvent>, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Drains live swarm push events into `app.swarm_events` and `app.dag_lines`.
+    pub fn drain_swarm_events_into(
+        &self,
+        app: &mut TuiApp,
+        req: &SwarmEventSubscribeRequest,
+        timeout: std::time::Duration,
+    ) -> Result<usize, String> {
+        let events = self.subscribe_swarm_events(req, timeout)?;
+        let count = events.len();
+        for ev in events {
+            app.apply_swarm_push(ev);
+        }
+        Ok(count)
     }
 
     /// Validates and applies the active `PlanProposalReviewModel` against `srxd`.

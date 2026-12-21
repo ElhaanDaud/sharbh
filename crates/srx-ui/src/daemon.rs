@@ -9,9 +9,9 @@ use srx_proto::{
     PairedDeviceRecord, PendingApprovalRecord, PlanProposalApplyRequest, PlanProposalApplyResponse,
     PlanProposeRequest, PlanProposeResponse, ProtoVersion, RunCreateReq, RunRecord, RunUpdateReq,
     SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
-    SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq,
+    TaskRecord, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
@@ -158,6 +158,7 @@ pub enum DesktopLiveAction {
     QueryMap(MapRpcRequest),
     DispatchWork(WorkDispatchRequest),
     StartLoop(LoopStartRequest),
+    SubscribeSwarmEvents(SwarmEventSubscribeRequest),
 }
 
 impl DesktopLiveAction {
@@ -168,7 +169,8 @@ impl DesktopLiveAction {
             | Self::ListTasks(_)
             | Self::ReadSession(_)
             | Self::QueryMap(_)
-            | Self::WorktreeDiff(_) => false,
+            | Self::WorktreeDiff(_)
+            | Self::SubscribeSwarmEvents(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -210,6 +212,7 @@ pub enum DesktopLiveResult {
     Map(MapRpcResponse),
     WorkDispatched(WorkDispatchResponse),
     LoopStarted(LoopStartResponse),
+    SwarmEvents(Vec<SwarmPushEvent>),
     Ack,
 }
 
@@ -375,6 +378,36 @@ impl DesktopDaemonClient {
                 rpc_kind::SWARM_LOOP_START,
                 &req,
             )?)),
+            DesktopLiveAction::SubscribeSwarmEvents(req) => {
+                let body = serde_json::to_vec(&req)
+                    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+                let _ack = client
+                    .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
+                    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+                client
+                    .set_read_timeout(Some(std::time::Duration::from_millis(500)))
+                    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+                let limit = if req.max_events == 0 {
+                    64usize
+                } else {
+                    req.max_events as usize
+                };
+                let mut events = Vec::new();
+                while events.len() < limit {
+                    match client.try_recv_push() {
+                        Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                            let ev: SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
+                                .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+                            events.push(ev);
+                        }
+                        Ok(Some(_)) => continue,
+                        Ok(None) => break,
+                        Err(_) if !events.is_empty() => break,
+                        Err(e) => return Err(SurfaceError::Platform(e.to_string())),
+                    }
+                }
+                Ok(DesktopLiveResult::SwarmEvents(events))
+            }
         }
     }
 

@@ -29,16 +29,18 @@ use srx_proto::rpc_kind::{
 use srx_proto::{
     ApprovalDecideReq, AutonomyMode, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
     GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
-    HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse, MailboxCheckReq,
-    MailboxSendReq, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
-    PlanItemId, PlanItemSummary, PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest,
-    PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
-    PlanProposeRequest, PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest,
-    ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq,
-    RunUpdateReq, SandboxTier, ServerHello, SessionId, SessionKillReq, SessionReadReq,
-    SessionResizeReq, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq,
-    TaskUpdateReq, WorkDispatchRequest, WorkDispatchResponse, WorkerDoneReq, WorkerHealthDto,
-    WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
+    LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
+    MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary,
+    PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse,
+    PlanProposalBatch, PlanProposalConflict, PlanProposalEntry, PlanProposeRequest,
+    PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest, ResourceGrantDto,
+    ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, RunUpdateReq, SandboxTier,
+    ServerHello, SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, SocketPlane, SwarmPushEvent, TaskCreateReq, TaskListReq, TaskUpdateReq,
+    WorkDispatchRequest, WorkDispatchResponse, WorkTaskExecutionDto, WorkTaskSpec,
+    WorkWaveWorkerRequest, WorkWaveWorkerResponse, WorkerDoneReq, WorkerHealthDto, WorkerStartReq,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
     WorktreeStatusReq, decode_ext_tlv, rpc_kind,
 };
 pub use srx_proto::{
@@ -56,7 +58,7 @@ pub use srx_proto::{
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
 use srx_sys::{AdvisoryFileLock, ConfinedDir, FileLock, NativeFs, OsClock, OsFs, SystemClock};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -150,6 +152,9 @@ pub struct DaemonRuntime {
     last_pressure: Arc<Mutex<Option<PressureLevel>>>,
     llm_serve_spawn: sup::LlmServeSpawnState,
     sup: sup::SupHandle,
+    swarm_event_seq: AtomicU64,
+    swarm_tx: tokio::sync::broadcast::Sender<SwarmPushEvent>,
+    swarm_recent: Mutex<VecDeque<SwarmPushEvent>>,
 }
 
 impl Drop for DaemonRuntime {
@@ -254,6 +259,7 @@ impl DaemonRuntime {
         })
         .map_err(DaemonError::Io)?;
 
+        let (swarm_tx, _) = tokio::sync::broadcast::channel(256);
         Ok(Self {
             config,
             axes,
@@ -275,7 +281,42 @@ impl DaemonRuntime {
             last_pressure: last_pressure_arc,
             llm_serve_spawn,
             sup,
+            swarm_event_seq: AtomicU64::new(0),
+            swarm_tx,
+            swarm_recent: Mutex::new(VecDeque::new()),
         })
+    }
+
+    /// Publishes one live swarm push event into the bounded in-memory ring and broadcast hub.
+    pub fn publish_swarm_event(&self, mut ev: SwarmPushEvent) {
+        const MAX_RECENT_SWARM_EVENTS: usize = 64;
+        ev.seq = self
+            .swarm_event_seq
+            .fetch_add(1, Ordering::AcqRel)
+            .saturating_add(1);
+        if let Ok(mut recent) = self.swarm_recent.lock() {
+            while recent.len() >= MAX_RECENT_SWARM_EVENTS {
+                recent.pop_front();
+            }
+            recent.push_back(ev.clone());
+        }
+        let _ = self.swarm_tx.send(ev);
+    }
+
+    /// Subscribes to live swarm push events and returns the bounded recent ring snapshot.
+    pub fn subscribe_swarm_events(
+        &self,
+    ) -> (
+        Vec<SwarmPushEvent>,
+        tokio::sync::broadcast::Receiver<SwarmPushEvent>,
+    ) {
+        let rx = self.swarm_tx.subscribe();
+        let recent = self
+            .swarm_recent
+            .lock()
+            .map(|q| q.iter().cloned().collect())
+            .unwrap_or_default();
+        (recent, rx)
     }
 
     /// Evaluates the two-step greeting for local IPC connections.
@@ -1201,20 +1242,25 @@ impl DaemonRuntime {
         let (host_cap, low_memory_warning) = compute_work_concurrency_cap(free_gib);
         let concurrency_cap = req.manifest.max_concurrency.clamp(1, host_cap);
         let run_id = uuid::Uuid::now_v7();
+        let run_bytes = *run_id.as_bytes();
         let waves = match WorkDagPlanner::validate_manifest(&req.manifest) {
             Ok(w) => w,
             Err(err) => {
                 return Ok(WorkDispatchResponse {
-                    run_id: *run_id.as_bytes(),
+                    run_id: run_bytes,
                     valid: false,
                     dry_run: req.dry_run,
                     concurrency_cap,
                     low_memory_warning,
                     waves: Vec::new(),
+                    task_results: Vec::new(),
                     error: Some(err.to_string()),
                 });
             }
         };
+
+        let mut task_results = Vec::new();
+        let mut wave_failed = false;
 
         if !req.dry_run {
             let now_ns = SystemClock.now_ns();
@@ -1240,23 +1286,268 @@ impl DaemonRuntime {
                 payload_jcs,
                 created_ns: now_ns,
             };
-            let audit = self
-                .audit_db
-                .lock()
-                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
-            audit
-                .append_event_with_ext(&entry, &ext_jcs)
-                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            {
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+                audit
+                    .append_event_with_ext(&entry, &ext_jcs)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+            }
+
+            let task_map: BTreeMap<&str, &WorkTaskSpec> = req
+                .manifest
+                .tasks
+                .iter()
+                .map(|t| (t.key.as_str(), t))
+                .collect();
+            let workspace_root = self.config.workspace_root.to_string_lossy().into_owned();
+            let agent_bin = crate::sup::locate_sibling_or_path("srx-agent")
+                .unwrap_or_else(|| PathBuf::from("srx-agent"));
+            let chunk_size = usize::from(concurrency_cap).max(1);
+
+            for (wave_idx, wave_keys) in waves.iter().enumerate() {
+                let wave_index = u32::try_from(wave_idx).unwrap_or(u32::MAX);
+                self.publish_swarm_event(SwarmPushEvent {
+                    seq: 0,
+                    run_id: run_bytes,
+                    kind: "work_wave_started".to_owned(),
+                    task_key: req.manifest.epic_key.clone(),
+                    wave_index,
+                    generation: 1,
+                    attempt: 0,
+                    status: "running".to_owned(),
+                    exit_code: None,
+                    summary: format!("wave {wave_index} ({} tasks)", wave_keys.len()),
+                    timestamp_ns: SystemClock.now_ns(),
+                });
+
+                for chunk in wave_keys.chunks(chunk_size) {
+                    let chunk_outcomes: Vec<(String, Result<WorkWaveWorkerResponse, DaemonError>)> =
+                        std::thread::scope(|scope| {
+                            let handles: Vec<_> = chunk
+                                .iter()
+                                .filter_map(|key| {
+                                    let task = (*task_map.get(key.as_str())?).clone();
+                                    let key_owned = key.clone();
+                                    let epic = req.manifest.epic_key.clone();
+                                    let ws = workspace_root.clone();
+                                    let bin = agent_bin.clone();
+                                    Some(scope.spawn(move || {
+                                        let worker_req = WorkWaveWorkerRequest {
+                                            run_id: run_bytes,
+                                            epic_key: epic,
+                                            wave_index,
+                                            task,
+                                            workspace_root: ws,
+                                            dry_run: false,
+                                        };
+                                        let res = serde_json::to_vec(&worker_req)
+                                            .map_err(|e| DaemonError::Io(e.to_string()))
+                                            .and_then(|stdin_bytes| {
+                                                let args = vec![
+                                                    "work-wave".to_owned(),
+                                                    "--stdin-json".to_owned(),
+                                                ];
+                                                run_worker_json(
+                                                    &bin,
+                                                    &args,
+                                                    Some(&stdin_bytes),
+                                                    std::time::Duration::from_secs(30),
+                                                )
+                                            })
+                                            .and_then(|raw| {
+                                                serde_json::from_slice::<WorkWaveWorkerResponse>(
+                                                    &raw,
+                                                )
+                                                .map_err(|e| DaemonError::Io(e.to_string()))
+                                            });
+                                        (key_owned, res)
+                                    }))
+                                })
+                                .collect();
+                            handles
+                                .into_iter()
+                                .filter_map(|h| h.join().ok())
+                                .collect()
+                        });
+
+                    for (task_key, outcome) in chunk_outcomes {
+                        let resp = match outcome {
+                            Ok(r) => r,
+                            Err(err) => WorkWaveWorkerResponse {
+                                task_key,
+                                wave_index,
+                                exit_code: -1,
+                                stdout_summary: String::new(),
+                                stderr_summary: String::new(),
+                                duration_ms: 0,
+                                passed: false,
+                                error: Some(err.to_string()),
+                            },
+                        };
+                        let summary = if resp.passed {
+                            resp.stdout_summary.clone()
+                        } else if let Some(ref e) = resp.error {
+                            e.clone()
+                        } else {
+                            resp.stderr_summary.clone()
+                        };
+                        let task_passed = resp.passed;
+                        let exit_code = resp.exit_code;
+                        let duration_ms = resp.duration_ms;
+
+                        if !task_passed {
+                            wave_failed = true;
+                        }
+
+                        let ev_now_ns = SystemClock.now_ns();
+                        self.publish_swarm_event(SwarmPushEvent {
+                            seq: 0,
+                            run_id: run_bytes,
+                            kind: "work_task_done".to_owned(),
+                            task_key: resp.task_key.clone(),
+                            wave_index,
+                            generation: 1,
+                            attempt: 0,
+                            status: if task_passed {
+                                "passed".to_owned()
+                            } else {
+                                "failed".to_owned()
+                            },
+                            exit_code: Some(exit_code),
+                            summary: summary.clone(),
+                            timestamp_ns: ev_now_ns,
+                        });
+
+                        let verify_ext_jcs = to_jcs(&serde_json::json!({
+                            "epic_key": req.manifest.epic_key,
+                            "task_key": resp.task_key,
+                            "wave_index": wave_index,
+                            "exit_code": exit_code,
+                            "passed": task_passed,
+                        }))
+                        .map_err(|e| DaemonError::Io(e.to_string()))?;
+                        let change_digest =
+                            srx_proto::ContentDigest::compute(
+                                format!("{run_id}:{}", resp.task_key).as_bytes(),
+                            )
+                            .0;
+                        let mut change_bytes = [0u8; 16];
+                        change_bytes.copy_from_slice(&change_digest[..16]);
+                        let change_id = ChangeId(change_bytes);
+                        let envelope_id = uuid::Uuid::now_v7();
+                        let receipt_id = uuid::Uuid::now_v7();
+                        let pre_sha = Sha384Digest([0u8; 48]);
+                        let post_sha = Sha384Digest([0u8; 48]);
+                        let audit = self
+                            .audit_db
+                            .lock()
+                            .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+                        audit
+                            .record_verify_receipt(&SwarmVerifyReceiptInput {
+                                envelope_id,
+                                change_id,
+                                lane: "lane0".to_owned(),
+                                bucket: "D".to_owned(),
+                                evidence_tier: 1,
+                                assurance_rank: 1,
+                                disposition: u8::from(!task_passed),
+                                status_tag: if task_passed {
+                                    "pass".to_owned()
+                                } else {
+                                    "fail".to_owned()
+                                },
+                                verdict: if task_passed {
+                                    "passed".to_owned()
+                                } else {
+                                    "failed".to_owned()
+                                },
+                                attribution: "srx-agent:work-wave".to_owned(),
+                                read_only_ok: true,
+                                pre_tree_sha384: pre_sha,
+                                post_tree_sha384: post_sha,
+                                ext_jcs: verify_ext_jcs.clone(),
+                                created_ns: ev_now_ns,
+                            })
+                            .map_err(|e| DaemonError::Store(e.to_string()))?;
+                        audit
+                            .record_compute_receipt(&SwarmComputeReceiptInput {
+                                receipt_id,
+                                idempotency_key: IdempotencyKey(*envelope_id.as_bytes()),
+                                leg_id: format!("work_wave_{wave_index}"),
+                                request_digest: Sha256Digest(change_digest),
+                                change_id,
+                                class: "verify".to_owned(),
+                                target_id: "srx-agent".to_owned(),
+                                target_kind: "local_worker".to_owned(),
+                                platform_os: std::env::consts::OS.to_owned(),
+                                platform_arch: std::env::consts::ARCH.to_owned(),
+                                input_digest: Sha256Digest(change_digest),
+                                output_digest: task_passed.then_some(Sha256Digest(change_digest)),
+                                exit_code: Some(exit_code),
+                                availability_hold: false,
+                                duration_ms,
+                                llm_ms: 0,
+                                remote_compute_ms: 0,
+                                queue_ms: 0,
+                                human_wait_ms: 0,
+                                local_tool_ms: duration_ms,
+                                cost_micro_usd: MicroUsd(0),
+                                ext_jcs: verify_ext_jcs,
+                                created_ns: ev_now_ns,
+                            })
+                            .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+                        task_results.push(WorkTaskExecutionDto {
+                            task_key: resp.task_key,
+                            wave_index,
+                            passed: task_passed,
+                            exit_code,
+                            duration_ms,
+                            summary,
+                        });
+                    }
+                }
+
+                if wave_failed {
+                    break;
+                }
+            }
+
+            self.publish_swarm_event(SwarmPushEvent {
+                seq: 0,
+                run_id: run_bytes,
+                kind: "work_completed".to_owned(),
+                task_key: req.manifest.epic_key.clone(),
+                wave_index: 0,
+                generation: 1,
+                attempt: 0,
+                status: if wave_failed {
+                    "failed".to_owned()
+                } else {
+                    "passed".to_owned()
+                },
+                exit_code: Some(i32::from(wave_failed)),
+                summary: format!(
+                    "{}/{} tasks passed",
+                    task_results.iter().filter(|r| r.passed).count(),
+                    task_results.len()
+                ),
+                timestamp_ns: SystemClock.now_ns(),
+            });
         }
 
         Ok(WorkDispatchResponse {
-            run_id: *run_id.as_bytes(),
+            run_id: run_bytes,
             valid: true,
             dry_run: req.dry_run,
             concurrency_cap,
             low_memory_warning,
             waves,
-            error: None,
+            task_results,
+            error: wave_failed.then(|| "one or more /work wave tasks failed".to_owned()),
         })
     }
 
@@ -1266,7 +1557,9 @@ impl DaemonRuntime {
         req: &LoopStartRequest,
     ) -> Result<LoopStartResponse, DaemonError> {
         let run_id = uuid::Uuid::now_v7();
+        let run_bytes = *run_id.as_bytes();
         let session_id = uuid::Uuid::now_v7();
+        let session_bytes = *session_id.as_bytes();
         let max_generations = if req.config.max_generations == 0 {
             DEFAULT_LOOP_MAX_GENERATIONS
         } else {
@@ -1282,56 +1575,82 @@ impl DaemonRuntime {
 
         if !is_valid_plan_key(&req.task_key) {
             return Ok(LoopStartResponse {
-                run_id: *run_id.as_bytes(),
-                session_id: *session_id.as_bytes(),
+                run_id: run_bytes,
+                session_id: session_bytes,
                 task_key: req.task_key.clone(),
                 generation: 0,
                 max_generations,
                 max_attempts_per_generation,
                 dry_run: req.dry_run,
                 accepted: false,
+                converged: false,
+                ticks_executed: 0,
+                final_exit_code: None,
+                status: "rejected".to_owned(),
                 error: Some(format!("invalid task_key `{}`", req.task_key)),
             });
         }
         if req.config.verify_cmd.trim().is_empty() {
             return Ok(LoopStartResponse {
-                run_id: *run_id.as_bytes(),
-                session_id: *session_id.as_bytes(),
+                run_id: run_bytes,
+                session_id: session_bytes,
                 task_key: req.task_key.clone(),
                 generation: 0,
                 max_generations,
                 max_attempts_per_generation,
                 dry_run: req.dry_run,
                 accepted: false,
+                converged: false,
+                ticks_executed: 0,
+                final_exit_code: None,
+                status: "rejected".to_owned(),
                 error: Some("mandatory non-empty verify_cmd required for /loop".to_owned()),
             });
         }
 
-        if !req.dry_run {
-            let now_ns = SystemClock.now_ns();
-            let payload_jcs = to_jcs(&serde_json::json!({
-                "event": "swarm_loop_start",
-                "task_key": req.task_key,
-                "generation": 1,
-                "max_generations": max_generations,
-                "max_attempts_per_generation": max_attempts_per_generation,
-            }))
-            .map_err(|e| DaemonError::Io(e.to_string()))?;
-            let ext_jcs = to_jcs(&serde_json::json!({
-                "run_id": run_id.to_string(),
-                "session_id": session_id.to_string(),
-                "preset": req.preset,
-            }))
-            .map_err(|e| DaemonError::Io(e.to_string()))?;
-            let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
-            let entry = AuditOutboxEntry {
-                outbox_seq: OutboxSeq(seq),
-                event_id: uuid::Uuid::now_v7(),
-                category: AuditCategory::PolicyDecision,
-                actor: "srxd:loop".to_owned(),
-                payload_jcs,
-                created_ns: now_ns,
-            };
+        if req.dry_run {
+            return Ok(LoopStartResponse {
+                run_id: run_bytes,
+                session_id: session_bytes,
+                task_key: req.task_key.clone(),
+                generation: 1,
+                max_generations,
+                max_attempts_per_generation,
+                dry_run: true,
+                accepted: true,
+                converged: false,
+                ticks_executed: 0,
+                final_exit_code: None,
+                status: "dry_run".to_owned(),
+                error: None,
+            });
+        }
+
+        let now_ns = SystemClock.now_ns();
+        let payload_jcs = to_jcs(&serde_json::json!({
+            "event": "swarm_loop_start",
+            "task_key": req.task_key,
+            "generation": 1,
+            "max_generations": max_generations,
+            "max_attempts_per_generation": max_attempts_per_generation,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let ext_jcs = to_jcs(&serde_json::json!({
+            "run_id": run_id.to_string(),
+            "session_id": session_id.to_string(),
+            "preset": req.preset,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "srxd:loop".to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        {
             let audit = self
                 .audit_db
                 .lock()
@@ -1341,16 +1660,182 @@ impl DaemonRuntime {
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
         }
 
-        Ok(LoopStartResponse {
-            run_id: *run_id.as_bytes(),
-            session_id: *session_id.as_bytes(),
+        self.publish_swarm_event(SwarmPushEvent {
+            seq: 0,
+            run_id: run_bytes,
+            kind: "loop_started".to_owned(),
             task_key: req.task_key.clone(),
+            wave_index: 0,
             generation: 1,
+            attempt: 0,
+            status: "running".to_owned(),
+            exit_code: None,
+            summary: format!("loop started (max_gen={max_generations})"),
+            timestamp_ns: now_ns,
+        });
+
+        let agent_bin = crate::sup::locate_sibling_or_path("srx-agent")
+            .unwrap_or_else(|| PathBuf::from("srx-agent"));
+        let worker_req = LoopTickWorkerRequest {
+            run_id: run_bytes,
+            session_id: session_bytes,
+            task_key: req.task_key.clone(),
+            config: req.config.clone(),
+            workspace_root: self.config.workspace_root.to_string_lossy().into_owned(),
+            dry_run: false,
+        };
+        let stdin_bytes =
+            serde_json::to_vec(&worker_req).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let start = Instant::now();
+        let worker_res = run_worker_json(
+            &agent_bin,
+            &["loop-tick".to_owned(), "--stdin-json".to_owned()],
+            Some(&stdin_bytes),
+            std::time::Duration::from_secs(30),
+        )
+        .and_then(|raw| {
+            serde_json::from_slice::<LoopTickWorkerResponse>(&raw)
+                .map_err(|e| DaemonError::Io(e.to_string()))
+        });
+        let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+        let worker = match worker_res {
+            Ok(w) => w,
+            Err(err) => LoopTickWorkerResponse {
+                task_key: req.task_key.clone(),
+                final_generation: 1,
+                final_attempt: 0,
+                final_session_id: session_bytes,
+                status: "halted".to_owned(),
+                exit_code: -1,
+                converged: false,
+                ticks_executed: 0,
+                spent_micro_usd: 0,
+                handoff: None,
+                error: Some(err.to_string()),
+            },
+        };
+
+        let finish_ns = SystemClock.now_ns();
+        if worker.ticks_executed > 0 {
+            self.publish_swarm_event(SwarmPushEvent {
+                seq: 0,
+                run_id: run_bytes,
+                kind: "loop_tick".to_owned(),
+                task_key: req.task_key.clone(),
+                wave_index: 0,
+                generation: worker.final_generation,
+                attempt: worker.final_attempt,
+                status: worker.status.clone(),
+                exit_code: Some(worker.exit_code),
+                summary: format!("{} tick(s) executed", worker.ticks_executed),
+                timestamp_ns: finish_ns,
+            });
+        }
+        self.publish_swarm_event(SwarmPushEvent {
+            seq: 0,
+            run_id: run_bytes,
+            kind: "loop_finished".to_owned(),
+            task_key: req.task_key.clone(),
+            wave_index: 0,
+            generation: worker.final_generation,
+            attempt: worker.final_attempt,
+            status: worker.status.clone(),
+            exit_code: Some(worker.exit_code),
+            summary: worker
+                .error
+                .clone()
+                .unwrap_or_else(|| worker.status.clone()),
+            timestamp_ns: finish_ns,
+        });
+
+        let verify_ext_jcs = to_jcs(&serde_json::json!({
+            "task_key": req.task_key,
+            "generation": worker.final_generation,
+            "ticks_executed": worker.ticks_executed,
+            "converged": worker.converged,
+            "exit_code": worker.exit_code,
+            "status": worker.status,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let change_digest = srx_proto::ContentDigest::compute(
+            format!("{run_id}:{}", req.task_key).as_bytes(),
+        )
+        .0;
+        let mut change_bytes = [0u8; 16];
+        change_bytes.copy_from_slice(&change_digest[..16]);
+        let change_id = ChangeId(change_bytes);
+        let pre_sha = Sha384Digest([0u8; 48]);
+        let post_sha = Sha384Digest([0u8; 48]);
+        let audit = self
+            .audit_db
+            .lock()
+            .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+        audit
+            .record_verify_receipt(&SwarmVerifyReceiptInput {
+                envelope_id: run_id,
+                change_id,
+                lane: "lane0".to_owned(),
+                bucket: "D".to_owned(),
+                evidence_tier: 1,
+                assurance_rank: 1,
+                disposition: u8::from(!worker.converged),
+                status_tag: if worker.converged {
+                    "pass".to_owned()
+                } else {
+                    "fail".to_owned()
+                },
+                verdict: worker.status.clone(),
+                attribution: "srx-agent:loop-tick".to_owned(),
+                read_only_ok: true,
+                pre_tree_sha384: pre_sha,
+                post_tree_sha384: post_sha,
+                ext_jcs: verify_ext_jcs.clone(),
+                created_ns: finish_ns,
+            })
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        audit
+            .record_compute_receipt(&SwarmComputeReceiptInput {
+                receipt_id: uuid::Uuid::now_v7(),
+                idempotency_key: IdempotencyKey(run_bytes),
+                leg_id: "loop_tick".to_owned(),
+                request_digest: Sha256Digest(change_digest),
+                change_id,
+                class: "verify".to_owned(),
+                target_id: "srx-agent".to_owned(),
+                target_kind: "local_worker".to_owned(),
+                platform_os: std::env::consts::OS.to_owned(),
+                platform_arch: std::env::consts::ARCH.to_owned(),
+                input_digest: Sha256Digest(change_digest),
+                output_digest: worker.converged.then_some(Sha256Digest(change_digest)),
+                exit_code: Some(worker.exit_code),
+                availability_hold: false,
+                duration_ms,
+                llm_ms: 0,
+                remote_compute_ms: 0,
+                queue_ms: 0,
+                human_wait_ms: 0,
+                local_tool_ms: duration_ms,
+                cost_micro_usd: MicroUsd(worker.spent_micro_usd),
+                ext_jcs: verify_ext_jcs,
+                created_ns: finish_ns,
+            })
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+        Ok(LoopStartResponse {
+            run_id: run_bytes,
+            session_id: worker.final_session_id,
+            task_key: req.task_key.clone(),
+            generation: worker.final_generation,
             max_generations,
             max_attempts_per_generation,
-            dry_run: req.dry_run,
+            dry_run: false,
             accepted: true,
-            error: None,
+            converged: worker.converged,
+            ticks_executed: worker.ticks_executed,
+            final_exit_code: Some(worker.exit_code),
+            status: worker.status,
+            error: worker.error,
         })
     }
 

@@ -231,6 +231,8 @@ pub mod rpc_kind {
     pub const PLAN_PROPOSE_APPLY: u16 = 0x0137;
     pub const SWARM_WORK_DISPATCH: u16 = 0x0138;
     pub const SWARM_LOOP_START: u16 = 0x0139;
+    pub const SWARM_EVENT_SUBSCRIBE: u16 = 0x013A;
+    pub const SWARM_EVENT_PUSH: u16 = 0x013B;
 
     pub const POLICY_RANGE_START: u16 = 0x0200;
     pub const PREVIEW_PROXY_START: u16 = 0x0210;

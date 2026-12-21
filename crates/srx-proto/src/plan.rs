@@ -408,6 +408,8 @@ pub struct WorkDispatchResponse {
     #[serde(default)]
     pub waves: Vec<Vec<String>>,
     #[serde(default)]
+    pub task_results: Vec<WorkTaskExecutionDto>,
+    #[serde(default)]
     pub error: Option<String>,
 }
 
@@ -436,5 +438,117 @@ pub struct LoopStartResponse {
     pub dry_run: bool,
     pub accepted: bool,
     #[serde(default)]
+    pub converged: bool,
+    #[serde(default)]
+    pub ticks_executed: u32,
+    #[serde(default)]
+    pub final_exit_code: Option<i32>,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
     pub error: Option<String>,
+}
+
+/// Execution summary for one `/work` DAG task inside a wave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkTaskExecutionDto {
+    pub task_key: String,
+    pub wave_index: u32,
+    pub passed: bool,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub summary: String,
+}
+
+/// Out-of-process worker request handed from `srxd` to `srx-agent work-wave --stdin-json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkWaveWorkerRequest {
+    pub run_id: [u8; 16],
+    pub epic_key: String,
+    pub wave_index: u32,
+    pub task: WorkTaskSpec,
+    pub workspace_root: String,
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Out-of-process worker response returned by `srx-agent work-wave --stdin-json` to `srxd`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkWaveWorkerResponse {
+    pub task_key: String,
+    pub wave_index: u32,
+    pub exit_code: i32,
+    #[serde(default)]
+    pub stdout_summary: String,
+    #[serde(default)]
+    pub stderr_summary: String,
+    pub duration_ms: u64,
+    pub passed: bool,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Out-of-process worker request handed from `srxd` to `srx-agent loop-tick --stdin-json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoopTickWorkerRequest {
+    pub run_id: [u8; 16],
+    pub session_id: [u8; 16],
+    pub task_key: String,
+    pub config: LoopConfigDto,
+    pub workspace_root: String,
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Out-of-process worker response returned by `srx-agent loop-tick --stdin-json` to `srxd`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoopTickWorkerResponse {
+    pub task_key: String,
+    pub final_generation: u32,
+    pub final_attempt: u32,
+    pub final_session_id: [u8; 16],
+    pub status: String,
+    pub exit_code: i32,
+    pub converged: bool,
+    pub ticks_executed: u32,
+    pub spent_micro_usd: u64,
+    #[serde(default)]
+    pub handoff: Option<FailureDigestHandoff>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Subscription filter for `rpc_kind::SWARM_EVENT_SUBSCRIBE` (`0x013A`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwarmEventSubscribeRequest {
+    #[serde(default)]
+    pub run_id: Option<[u8; 16]>,
+    #[serde(default)]
+    pub max_events: u32,
+}
+
+/// Push frame payload emitted on `rpc_kind::SWARM_EVENT_PUSH` (`0x013B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwarmPushEvent {
+    pub seq: u64,
+    pub run_id: [u8; 16],
+    pub kind: String,
+    pub task_key: String,
+    pub wave_index: u32,
+    pub generation: u32,
+    pub attempt: u32,
+    pub status: String,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub summary: String,
+    pub timestamp_ns: i64,
 }

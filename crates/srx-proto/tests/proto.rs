@@ -1120,6 +1120,8 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
 
     assert_eq!(rpc_kind::SWARM_WORK_DISPATCH, 0x0138);
     assert_eq!(rpc_kind::SWARM_LOOP_START, 0x0139);
+    assert_eq!(rpc_kind::SWARM_EVENT_SUBSCRIBE, 0x013A);
+    assert_eq!(rpc_kind::SWARM_EVENT_PUSH, 0x013B);
 
     let wd_req = WorkDispatchRequest {
         manifest,
@@ -1146,6 +1148,14 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
         concurrency_cap: 2,
         low_memory_warning: false,
         waves: vec![vec!["t-core".into()]],
+        task_results: vec![WorkTaskExecutionDto {
+            task_key: "t-core".into(),
+            wave_index: 0,
+            passed: true,
+            exit_code: 0,
+            duration_ms: 12,
+            summary: "ok".into(),
+        }],
         error: None,
     };
     let wd_resp_pc = postcard::to_allocvec(&wd_resp).unwrap_or_else(|e| panic!("wd resp pc: {e}"));
@@ -1157,7 +1167,7 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
 
     let ls_req = LoopStartRequest {
         task_key: "t-core".into(),
-        config: loop_cfg,
+        config: loop_cfg.clone(),
         dry_run: false,
         preset: Some("local-airgap".into()),
     };
@@ -1177,6 +1187,10 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
         max_attempts_per_generation: 3,
         dry_run: false,
         accepted: true,
+        converged: true,
+        ticks_executed: 1,
+        final_exit_code: Some(0),
+        status: "converged".into(),
         error: None,
     };
     let ls_resp_pc = postcard::to_allocvec(&ls_resp).unwrap_or_else(|e| panic!("ls resp pc: {e}"));
@@ -1194,6 +1208,152 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
     assert!(
         serde_json::from_str::<LoopStartResponse>(
             r#"{"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"session_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"task_key":"t-a","generation":1,"max_generations":10,"max_attempts_per_generation":3,"dry_run":false,"accepted":true,"extra":1}"#
+        )
+        .is_err()
+    );
+
+    let ww_req = WorkWaveWorkerRequest {
+        run_id: [0x11; 16],
+        epic_key: "e-core".into(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-core".into(),
+            depends_on: Vec::new(),
+            owned_globs: vec!["crates/a/**".into()],
+            verify_cmd: "true".into(),
+        },
+        workspace_root: "/tmp/ws".into(),
+        dry_run: false,
+    };
+    let ww_req_pc = postcard::to_allocvec(&ww_req).unwrap_or_else(|e| panic!("ww req pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<WorkWaveWorkerRequest>(&ww_req_pc)
+            .unwrap_or_else(|e| panic!("ww req dec: {e}")),
+        ww_req
+    );
+    let ww_req_json = serde_json::to_string(&ww_req).unwrap_or_else(|e| panic!("ww req json: {e}"));
+    assert_eq!(
+        serde_json::from_str::<WorkWaveWorkerRequest>(&ww_req_json)
+            .unwrap_or_else(|e| panic!("ww req json dec: {e}")),
+        ww_req
+    );
+    assert!(
+        serde_json::from_str::<WorkWaveWorkerRequest>(
+            r#"{"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"epic_key":"e","wave_index":0,"task":{"key":"t","verify_cmd":"true"},"workspace_root":"/tmp","extra":1}"#
+        )
+        .is_err()
+    );
+
+    let ww_resp = WorkWaveWorkerResponse {
+        task_key: "t-core".into(),
+        wave_index: 0,
+        exit_code: 0,
+        stdout_summary: "ok".into(),
+        stderr_summary: String::new(),
+        duration_ms: 5,
+        passed: true,
+        error: None,
+    };
+    let ww_resp_pc = postcard::to_allocvec(&ww_resp).unwrap_or_else(|e| panic!("ww resp pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<WorkWaveWorkerResponse>(&ww_resp_pc)
+            .unwrap_or_else(|e| panic!("ww resp dec: {e}")),
+        ww_resp
+    );
+    assert!(
+        serde_json::from_str::<WorkWaveWorkerResponse>(
+            r#"{"task_key":"t","wave_index":0,"exit_code":0,"duration_ms":1,"passed":true,"extra":1}"#
+        )
+        .is_err()
+    );
+
+    let lt_req = LoopTickWorkerRequest {
+        run_id: [0x22; 16],
+        session_id: [0x33; 16],
+        task_key: "t-loop".into(),
+        config: loop_cfg,
+        workspace_root: "/tmp/ws".into(),
+        dry_run: false,
+    };
+    let lt_req_pc = postcard::to_allocvec(&lt_req).unwrap_or_else(|e| panic!("lt req pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<LoopTickWorkerRequest>(&lt_req_pc)
+            .unwrap_or_else(|e| panic!("lt req dec: {e}")),
+        lt_req
+    );
+    assert!(
+        serde_json::from_str::<LoopTickWorkerRequest>(
+            r#"{"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"session_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"task_key":"t","config":{"verify_cmd":"true","max_generations":1,"max_attempts_per_generation":1,"max_stalls":1,"task_usd_cap_micros":1},"workspace_root":"/tmp","extra":1}"#
+        )
+        .is_err()
+    );
+
+    let lt_resp = LoopTickWorkerResponse {
+        task_key: "t-loop".into(),
+        final_generation: 1,
+        final_attempt: 0,
+        final_session_id: [0x33; 16],
+        status: "converged".into(),
+        exit_code: 0,
+        converged: true,
+        ticks_executed: 1,
+        spent_micro_usd: 0,
+        handoff: None,
+        error: None,
+    };
+    let lt_resp_pc = postcard::to_allocvec(&lt_resp).unwrap_or_else(|e| panic!("lt resp pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<LoopTickWorkerResponse>(&lt_resp_pc)
+            .unwrap_or_else(|e| panic!("lt resp dec: {e}")),
+        lt_resp
+    );
+    assert!(
+        serde_json::from_str::<LoopTickWorkerResponse>(
+            r#"{"task_key":"t","final_generation":1,"final_attempt":0,"final_session_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"status":"ok","exit_code":0,"converged":true,"ticks_executed":1,"spent_micro_usd":0,"extra":1}"#
+        )
+        .is_err()
+    );
+
+    let sub_req = SwarmEventSubscribeRequest {
+        run_id: Some([0x44; 16]),
+        max_events: 8,
+    };
+    let sub_pc = postcard::to_allocvec(&sub_req).unwrap_or_else(|e| panic!("sub pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<SwarmEventSubscribeRequest>(&sub_pc)
+            .unwrap_or_else(|e| panic!("sub dec: {e}")),
+        sub_req
+    );
+    assert!(serde_json::from_str::<SwarmEventSubscribeRequest>(r#"{"extra":1}"#).is_err());
+
+    let push_ev = SwarmPushEvent {
+        seq: 7,
+        run_id: [0x44; 16],
+        kind: "work_task_done".into(),
+        task_key: "t-core".into(),
+        wave_index: 0,
+        generation: 1,
+        attempt: 0,
+        status: "passed".into(),
+        exit_code: Some(0),
+        summary: "ok".into(),
+        timestamp_ns: 1_700_000_000,
+    };
+    let push_pc = postcard::to_allocvec(&push_ev).unwrap_or_else(|e| panic!("push pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<SwarmPushEvent>(&push_pc)
+            .unwrap_or_else(|e| panic!("push dec: {e}")),
+        push_ev
+    );
+    let push_json = serde_json::to_string(&push_ev).unwrap_or_else(|e| panic!("push json: {e}"));
+    assert_eq!(
+        serde_json::from_str::<SwarmPushEvent>(&push_json)
+            .unwrap_or_else(|e| panic!("push json dec: {e}")),
+        push_ev
+    );
+    assert!(
+        serde_json::from_str::<SwarmPushEvent>(
+            r#"{"seq":1,"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"kind":"x","task_key":"t","wave_index":0,"generation":1,"attempt":0,"status":"ok","timestamp_ns":1,"extra":1}"#
         )
         .is_err()
     );
