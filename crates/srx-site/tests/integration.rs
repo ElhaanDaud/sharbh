@@ -439,6 +439,9 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "v0.1.0 CI Exit Budgets",
         "Built Today vs. Spec",
         "https://app.sharbh.dev/",
+        "https://prangri.sharbh.dev/",
+        "https://shulni.sharbh.dev/",
+        "Sharbh Trinity",
         "Live Preview",
         "hero-mark",
         "hero-badge",
@@ -485,6 +488,15 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     }
     assert!(web_home.contains("mark.svg?v="));
     assert!(web_out.join("llms.txt").is_file());
+    let llms_txt = fs::read_to_string(web_out.join("llms.txt"))
+        .unwrap_or_else(|e| panic!("read llms.txt failed: {e}"));
+    for url in [
+        "https://sharbh.dev/",
+        "https://prangri.sharbh.dev/",
+        "https://shulni.sharbh.dev/",
+    ] {
+        assert!(llms_txt.contains(url), "llms.txt missing '{url}'");
+    }
     assert!(web_out.join("rss.xml").is_file());
     assert!(web_out.join("_redirects").is_file());
     let headers = fs::read_to_string(web_out.join("_headers"))
@@ -510,6 +522,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "grid-5",
         "Sharbh Nerd Font",
         "Sharbh Mono Nerd Font",
+        "font-specimen-sans",
+        "font-specimen-mono",
     ] {
         assert!(web_brand.contains(needle), "brand page missing '{needle}'");
     }
@@ -529,6 +543,10 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(css.contains("#0D1117"));
     assert!(css.contains("#EA580C"));
     assert!(css.contains("#F8FAFC"));
+    assert!(css.contains("--srx-font-sans: \"SF Pro Display\""));
+    assert!(css.contains("font-variant-ligatures: none"));
+    assert!(css.contains(".font-specimen-sans"));
+    assert!(css.contains(".font-specimen-mono"));
 
     let tok_game = fs::read_to_string(web_out.join("learn/play/tokens/index.html"))
         .unwrap_or_else(|e| panic!("read tokens drill failed: {e}"));
@@ -713,6 +731,8 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         .unwrap_or_else(|e| panic!("read tools/alacritty/index.html failed: {e}"));
     assert!(alacritty_html.contains("id=\"mobile-nav\""));
     assert!(alacritty_html.contains("for=\"theme-light\""));
+    assert!(alacritty_html.contains("https://prangri.sharbh.dev/"));
+    assert!(alacritty_html.contains("https://shulni.sharbh.dev/"));
     let downloads_html = fs::read_to_string(web_out.join("downloads/index.html"))
         .unwrap_or_else(|e| panic!("read downloads/index.html failed: {e}"));
     assert!(downloads_html.contains("Build From Source"));

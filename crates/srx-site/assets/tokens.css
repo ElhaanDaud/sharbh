@@ -82,8 +82,10 @@
   --srx-shadow-glow: 0 0 0 1px var(--srx-border-strong), 0 18px 44px -20px var(--srx-accent-glow);
   --srx-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --srx-spring: linear(0, 0.015, 0.06, 0.24, 0.56, 0.88, 1.04, 1.07, 1.04, 1.01, 0.996, 1);
-  --srx-font-sans: "Sharbh Nerd Font", "SF Pro Display", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --srx-font-mono: "Sharbh Mono Nerd Font", "Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --srx-font-sans: "SF Pro Display", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --srx-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --srx-font-specimen-sans: "Sharbh Nerd Font", var(--srx-font-sans);
+  --srx-font-specimen-mono: "Sharbh Mono Nerd Font", "Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font", var(--srx-font-mono);
   /* Strict 4-step concentric radius scale (R_outer = R_inner + padding) */
   --srx-r-xs: 4px;
   --srx-r-sm: 8px;
@@ -833,6 +835,7 @@ strong { color: var(--srx-ink); }
   background: var(--srx-bg); border: 1px solid var(--srx-border); border-radius: var(--srx-r-md);
   padding: 1rem 1.15rem; font-family: var(--srx-font-mono); font-size: 0.81rem; line-height: 1.68;
   color: var(--srx-ink); overflow-x: auto;
+  font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0;
 }
 .tc-line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tc-ok { color: var(--srx-ok); }
@@ -1041,6 +1044,7 @@ strong { color: var(--srx-ink); }
 }
 .card-link { display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; color: inherit; }
 .card-link:hover { color: inherit; }
+.card--active { border-color: var(--srx-border-strong); }
 .card-foot { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.84rem; font-weight: 700; color: var(--srx-accent-hi); margin-top: 0.75rem; }
 .icon-chip {
   display: flex; align-items: center; justify-content: center; width: 38px; height: 38px;
@@ -1140,6 +1144,7 @@ strong { color: var(--srx-ink); }
 .code-frame pre { margin: 0; border: 0; border-radius: 0; padding: 0.95rem 1.05rem; background: transparent; overflow-x: auto; box-shadow: none; }
 code {
   font-family: var(--srx-font-mono); font-size: 0.85em; overflow-wrap: anywhere;
+  font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0;
   background: var(--srx-elevated); border: 1px solid var(--srx-border); border-radius: 5px; padding: 0.08rem 0.34rem; color: var(--srx-ink);
 }
 pre code { background: none; border: 0; padding: 0; font-size: 0.84rem; line-height: 1.55; overflow-wrap: normal; }
@@ -1525,6 +1530,8 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 #brand-preview-light:checked ~ .brand-preview-box strong { color: #0F172A; }
 #brand-preview-light:checked ~ .brand-preview-box p { color: #334155; }
 #brand-preview-light:checked ~ .brand-preview-box .preview-cta { background: #0F172A; color: #FFFFFF; }
+.font-specimen-sans { font-family: var(--srx-font-specimen-sans); }
+.font-specimen-mono { font-family: var(--srx-font-specimen-mono); font-variant-ligatures: contextual common-ligatures; font-feature-settings: "calt" 1, "liga" 1; }
 .gallery-card { background: var(--srx-panel); border: 1px solid var(--srx-border); border-radius: var(--srx-r-md); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.65rem; height: 100%; }
 .gallery-card img { width: 100%; height: auto; border-radius: var(--srx-r-sm); background: var(--srx-band); display: block; }
 .gallery-img--wide { aspect-ratio: 16 / 9; object-fit: cover; }

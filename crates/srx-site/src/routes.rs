@@ -304,6 +304,10 @@ fn page_shell_compact(
         );
     }
     mobile_links.push_str(
+        "<a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
+<a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
+    );
+    mobile_links.push_str(
         "<a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a>",
     );
     let page_title = format!("{title} — Sharbh");
@@ -374,7 +378,7 @@ fn page_shell_compact(
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; MIT License</span>\
-<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a></span>\
+<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni</a></span>\
 </div></div></footer>\n</body>\n</html>\n",
         html_escape(&page_title),
         html_escape(description),
@@ -468,6 +472,10 @@ fn page_shell(
     }
     mobile_links.push_str(
         "<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Launch Workspace</a>",
+    );
+    mobile_links.push_str(
+        "<a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
+<a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
     mobile_links.push_str(
         "<a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a>",
@@ -564,6 +572,7 @@ fn page_shell(
 <li><a href=\"{}\">Accepted ADRs</a></li>\
 <li><a href=\"{}\">Feature Specs</a></li>\
 <li><a href=\"{}\">Research Briefs</a></li>\
+<li><a href=\"{}\">AGENTS.md</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Explore</h4><ul>\
 <li><a href=\"{footer_learn}\">Learn &amp; Drills</a></li>\
@@ -571,9 +580,10 @@ fn page_shell(
 <li><a href=\"{footer_brand}\">Brand &amp; Tokens</a></li>\
 <li><a href=\"{footer_downloads}\">Downloads</a></li>\
 </ul></div>\
-<div class=\"footer-col\"><h4>Repository</h4><ul>\
+<div class=\"footer-col\"><h4>Sharbh Trinity</h4><ul>\
+<li><a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a></li>\
+<li><a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
-<li><a href=\"{}\">AGENTS.md</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
 <li><a href=\"{}\">RSS Changelog</a></li>\
 </ul></div>\
@@ -1030,7 +1040,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
             resolver.canonical(&format!("{}/{}/", p.adr, d.slug))
         ));
     }
-    llms.push_str("\n## Website\n- [sharbh.dev](https://sharbh.dev/)\n");
+    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.sharbh.dev)](https://prangri.sharbh.dev/)\n- [Shulni (shulni.sharbh.dev)](https://shulni.sharbh.dev/)\n");
     llms
 }
 
@@ -1592,6 +1602,14 @@ fn build_website(
 </div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY</div><h2>Three Repositories, Clear Boundaries</h2></div><a class=\"btn\" href=\"{}\">Brand &amp; Tokens {}</a></div>\n\
+<div class=\"grid grid-3 reveal-item\">\
+<div class=\"card card--active\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx (You Are Here)</div><h3>Sharbh</h3><p class=\"muted\">Local-first pure-Rust runtime, PTY multiplexer, OS sandbox, and Cedar policy gate.</p></div><span class=\"card-foot\">sharbh.dev</span></div>\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">GUI TOOLKIT &middot; pg</div><h3>Prangri</h3><p class=\"muted\">Pure-Rust display IR, software compositor, hostile-input quarantine, and 512 MiB SBC framebuffer engine.</p></div><span class=\"card-foot\">prangri.sharbh.dev {}</span></a>\
+<a class=\"card-link\" href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">COMPILER &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Zero-dependency pure-Rust bootstrap compiler and strict ISO C11 systems language.</p></div><span class=\"card-foot\">shulni.sharbh.dev {}</span></a>\
+</div>\n\
+</section>\n\
+<section class=\"reveal-card\">\n\
 <div class=\"card span-12 reveal-item px-fast\">\
 <div class=\"section-head\"><div><div class=\"eyebrow\">VERIFY LOCALLY &amp; CONTRIBUTE</div><h2>Reproduce Checks on Your Own Machine</h2><p class=\"muted\">Clone the repository and run the policy tests and documentation checks with zero Node/npm toolchain.</p></div><a class=\"btn btn-primary\" href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source {}</a></div>\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
@@ -1647,6 +1665,10 @@ fn build_website(
         resolver.href("/learn/play/"),
         icon("arrow-right"),
         render_home_micro_playground(&|r| resolver.href(r)),
+        resolver.href("/brand/"),
+        icon("arrow-right"),
+        icon("arrow-right"),
+        icon("arrow-right"),
         icon("arrow-right"),
     );
     insert(
@@ -2568,7 +2590,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
 <tr><td><code>sharbh-go</code></td><td><code>desktop-sidecar</code></td><td><code>BSD-3-Clause</code></td><td><code>Go</code></td><td><code>Go Mono</code></td></tr>\n\
 <tr><td><code>system-native</code></td><td><code>os</code></td><td><code>Host OS</code></td><td><code>system-ui</code></td><td><code>ui-monospace</code></td></tr>\n\
 </tbody></table></div>\n\
-<div class=\"brand-preview-box\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>kern</code> pairs.</p><p><code>fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p></div>\n\
+<div class=\"brand-preview-box font-specimen-sans\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>kern</code> pairs.</p><p><code class=\"font-specimen-mono\">fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p></div>\n\
 <h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
     );
     let gallery: &[(&str, &str, &str)] = &[
