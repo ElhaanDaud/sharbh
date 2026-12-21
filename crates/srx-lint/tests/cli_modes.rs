@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_lint::{LintError, discover_markdown_files};
+#[cfg(unix)]
+use srx_lint::LintError;
+use srx_lint::discover_markdown_files;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
